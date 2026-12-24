@@ -115,6 +115,9 @@ use crate::link::metric::Reading;
 geom_core::decisions! {
     /// How the corners two faces leave at one vertex meet.
     pub enum SectorPairRead {
+        /// Two coplanar corners overlap, asked of their bounds and, where
+        /// those tie, of the crescents between them.
+        Overlap,
         /// Some pair of two corners' bounds opens a crescent, asked of every
         /// tied pair together.
         CrescentOpens,
@@ -2936,16 +2939,19 @@ fn sector_overlap<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (sa, sb) = (a.sector, b.sector);
-    match bounds_overlap(sa, sb, band)? {
-        BoundsOverlap::Overlap => Ok(true),
-        BoundsOverlap::Touch => Ok(false),
-        BoundsOverlap::Tied(_)
-            if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane =>
-        {
-            Ok(false)
+    // One question: which pairs of bounds tied is the route to it.
+    geom_core::k_stats::asked_bare(SectorPairRead::Overlap, || {
+        match bounds_overlap(sa, sb, band)? {
+            BoundsOverlap::Overlap => Ok(true),
+            BoundsOverlap::Touch => Ok(false),
+            BoundsOverlap::Tied(_)
+                if sa.bend.shape() != FaceShape::Plane || sb.bend.shape() != FaceShape::Plane =>
+            {
+                Ok(false)
+            }
+            BoundsOverlap::Tied(pairs) => crescent(a, b, &pairs, contacts, band),
         }
-        BoundsOverlap::Tied(pairs) => crescent(a, b, &pairs, contacts, band),
-    }
+    })
 }
 
 /// What [`bounds_overlap`] reads of two coplanar sectors.

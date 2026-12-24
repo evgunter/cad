@@ -149,6 +149,9 @@ use crate::validate::decide;
 geom_core::decisions! {
     /// Where a point lies against a planar loop.
     pub enum LoopRead {
+        /// A loop and the point asked of it lie in one plane, asked of every
+        /// datum together.
+        InPlane,
         /// A point is on a polygon, asked of every edge together.
         OnPolygon,
         /// The ray has a direction to be cast along.
@@ -1889,10 +1892,18 @@ fn certify_plane<T: Decide>(
         data.extend(margins.into_iter().map(|m| (LoopRead::Plane, m, cause)));
     }
     data.push((LoopRead::Query, off(q), OffPlaneCause::Query));
-    match read_identity(data.iter().map(|&(name, m, _)| (name, m)), band) {
-        IdentityLadder::Zero(_) => Ok(()),
-        IdentityLadder::Apart { at, .. } => Err(off_plane(data[at].2)),
-        IdentityLadder::Undecided(cause) => Err(escalate(cause)),
+    // Which datum is off the plane names the refusal, and decides nothing.
+    let mut off_by = None;
+    let in_plane = geom_core::k_stats::asked_bare(LoopRead::InPlane, || {
+        let read = read_identity(data.iter().map(|&(name, m, _)| (name, m)), band);
+        if let IdentityLadder::Apart { at, .. } = read {
+            off_by = Some(data[at].2);
+        }
+        read.holds().map_err(escalate)
+    })?;
+    match off_by {
+        Some(cause) if !in_plane => Err(off_plane(cause)),
+        _ => Ok(()),
     }
 }
 

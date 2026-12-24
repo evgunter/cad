@@ -336,6 +336,113 @@ pub use voids::{
     VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, insert_void, insert_voids,
 };
 
+/// **The questions this crate's ladders ask through the reader door, in
+/// words** ([`geom_core::k_stats::asked`]). A question's answer is the one
+/// verdict its readings leave on the record, so where a decision turns
+/// this is the name a flip report has to say.
+const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
+    (
+        crate::solid_contain::SolidPointRead::Boundary.erased(),
+        "whether a point lies on a solid's boundary",
+    ),
+    (
+        crate::containment::LoopRead::OnPolygon.erased(),
+        "whether a point lies on a loop's edges",
+    ),
+    (
+        crate::containment::LoopRead::InPlane.erased(),
+        "whether a loop and a point lie in one plane",
+    ),
+    (
+        crate::chart_region::ChartRegionRead::OnBoundary.erased(),
+        "whether a point lies on a face's outline",
+    ),
+    (
+        crate::sphere_region::SphereRegionRead::OnBoundary.erased(),
+        "whether a point lies on a sphere face's boundary",
+    ),
+    (
+        crate::torus_region::TorusRegionRead::OnBoundary.erased(),
+        "whether a point lies on a torus face's boundary",
+    ),
+    (
+        crate::ruled_region::RuledRegionRead::OnBoundary.erased(),
+        "whether a point lies on a cylinder or cone face's boundary",
+    ),
+    (
+        crate::contain::ContainRead::OneCircle.erased(),
+        "whether a loop's edges all lie on one circle",
+    ),
+    (
+        crate::rim_wedge::RimWedgeRead::RimExists.erased(),
+        "whether two faces end on one circle",
+    ),
+    (
+        crate::rim_wedge::RimWedgeRead::RidesLine.erased(),
+        "whether an edge runs along the line two faces touch on",
+    ),
+    (
+        crate::offset_nappe::OffsetNappeRead::GroupNappe.erased(),
+        "which side of its apex a cone's faces lie on",
+    ),
+    (
+        crate::shell::ShellRead::SidesTurn.erased(),
+        "whether both sides of a cut wind round the face's axis",
+    ),
+    (
+        crate::shell::ShellRead::MeetsAxis.erased(),
+        "whether a boundary passes through the face's axis",
+    ),
+    (
+        carrier_touch::CarrierTouchRead::OffFace.erased(),
+        "whether an edge's touches of a surface all lie off the face",
+    ),
+    (
+        face_reading::FaceReadingRead::BallClear.erased(),
+        "whether a face's boundary is clear of a crossing",
+    ),
+    (
+        overlap::OverlapRead::CornerMeets.erased(),
+        "whether a corner of one face meets an edge of the other",
+    ),
+    (
+        reduce::ReduceRead::PieceHeld.erased(),
+        "whether a face holds a piece of an edge that lies in it",
+    ),
+    (
+        crate::sector_shape::ApexSectorRead::RayWithin.erased(),
+        "whether a direction lies within two corners at once",
+    ),
+    (
+        sectors::SectorPairRead::Overlap.erased(),
+        "whether two corners in one plane overlap",
+    ),
+    (
+        sectors::SectorPairRead::CrescentOpens.erased(),
+        "whether two corners overlap between edges that leave tangent",
+    ),
+    (
+        vtxfac::VertexGlueRead::PartnerSide.erased(),
+        "which side of a face a vertex paired with one on it lies to",
+    ),
+    (
+        vtxfac::VertexGlueRead::PartnerAlong.erased(),
+        "whether a paired vertex's edges run along the face",
+    ),
+    (
+        vtxfac::VertexGlueRead::PartnerAlongCurved.erased(),
+        "whether a paired vertex's edges run along a curved face",
+    ),
+    (
+        geom_brep::MeetRead::Ringed.erased(),
+        "whether two edges' crossing is one already found",
+    ),
+    (
+        geom_brep::SphereFaceRead::PoleSide.erased(),
+        "which side of a sphere face's boundary a pole lies on",
+    ),
+];
+
 /// What one of this crate's decisions decides, in the words a flip
 /// report states in place of the predicate's name (which is routing,
 /// kept to `Debug`): a clause with no colon or dash of its own. `None`
@@ -356,6 +463,9 @@ pub use voids::{
 #[must_use]
 #[deny(clippy::wildcard_enum_match_arm)]
 pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
+    if let Some((_, words)) = QUESTIONS.iter().find(|(name, _)| *name == predicate) {
+        return Some(words);
+    }
     if let Some(words) = geom_brep::sector_shape::rung_words(predicate) {
         return Some(words);
     }
@@ -620,6 +730,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RayConeIncidence
             | R::RayTorusIncidence
+            | R::Boundary
             | R::Advance
             | R::Denom
             | R::Order
@@ -762,7 +873,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::RunAhead
             | R::BoundsParallel
             | R::EdgesCollinear
-            | R::CrescentOpens => return None,
+            | R::CrescentOpens
+            | R::Overlap => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1117,7 +1229,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineSide
             | R::SplineTurn
             | R::SplineAdvance => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
-            R::Plane | R::Query | R::OnPolygon => return None,
+            R::Plane | R::Query | R::OnPolygon | R::InPlane => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

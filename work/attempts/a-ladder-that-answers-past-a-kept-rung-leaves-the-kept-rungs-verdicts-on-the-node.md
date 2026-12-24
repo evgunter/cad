@@ -156,9 +156,16 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   `Region::on_boundary`; `off_face`, `ball_clear_at`, `crescent`,
   `loop_circle`. Two things for the rest:
   - `solid_contain::point_in_solid_faces`' pre-pass hands each face's
-    geometry (`face_geo`) out of its rungs to the rays that follow. What
-    building it decides would have no trace once the rungs are dropped, so
-    it is built outside the question, or its decisions are recorded.
+    geometry to the rays that follow, so what building it decided is held
+    and recorded after the answer where the rays go on from it, and let go
+    where a face holds the point.
+  - **A question's name is what a flip report says when a decision turns**,
+    so each needs its words: `topo`'s are one table, `QUESTIONS` in
+    `boolean/mod.rs`. `LoftRead::RimHeld` has none yet, as `RimPinned`
+    has none.
+  - Moved too: `sector_overlap` (over `bounds_overlap`, whose tied pairs
+    no two verdicts can state), `rides`, `certify_plane`, `rim_pinned`.
+  - `census.rs`'s ladders wait for PR 10267, which rewrites that file.
   - Two helpers named `asked`: `geom_core::k_stats::asked`, and a private
     one in geom-brep's `curve_pair/pose.rs` (PR 10567). One goes once both
     have landed.

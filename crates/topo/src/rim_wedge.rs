@@ -62,6 +62,8 @@ use geom_core::ladder::{
 geom_core::decisions! {
     /// How two rims on one circle cover each other.
     pub enum RimWedgeRead {
+        /// A line edge rides a line locus, asked of both its ends.
+        RidesLine,
         /// The two faces end on one circle, asked of every pair of theirs.
         RimExists,
         /// The two radii are one.
@@ -1324,14 +1326,16 @@ pub(crate) fn rides<T: Decide>(
         // ([`read_identity`]).
         (Locus::Line(line), geom::Curve3::Line(_)) => {
             let (t0, t1) = curve.params();
-            read_identity(
-                [t0, t1].map(|t| {
-                    let off = line.distance(curve.carrier().eval(t));
-                    (RimWedgeRead::LineCollinear, Margin::of(off))
-                }),
-                band,
-            )
-            .holds()
+            geom_core::k_stats::asked_bare(RimWedgeRead::RidesLine, || {
+                read_identity(
+                    [t0, t1].map(|t| {
+                        let off = line.distance(curve.carrier().eval(t));
+                        (RimWedgeRead::LineCollinear, Margin::of(off))
+                    }),
+                    band,
+                )
+                .holds()
+            })
         }
         _ => Ok(false),
     }

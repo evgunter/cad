@@ -3528,11 +3528,12 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
         "the far probe must be answered at infinity by an aimed ray, got {answered:?}"
     );
     assert_eq!(
-        read.iter()
-            .filter(|&&p| p != SolidPointRead::OnPlane.erased())
-            .collect::<Vec<_>>(),
-        [&SolidPointRead::Read.erased()],
-        "the log holds the point's side and nothing of a ray"
+        read,
+        [
+            SolidPointRead::Boundary.erased(),
+            SolidPointRead::Read.erased()
+        ],
+        "the log holds that the point is off the boundary, then its side, and nothing of a ray"
     );
     assert_eq!(validate_geometric(&body, tol), Ok(()));
 }

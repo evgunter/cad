@@ -110,13 +110,15 @@ fn rim_pinned<T: Decide>(
     b: &[Point3<T>],
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    read_identity(
-        a.iter()
-            .zip(b)
-            .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
-        band,
-    )
-    .holds()
+    geom_core::k_stats::asked_bare(LoftRead::RimHeld, || {
+        read_identity(
+            a.iter()
+                .zip(b)
+                .map(|(p, q)| (LoftRead::RimPinned, Margin::norm3(*q - *p))),
+            band,
+        )
+        .holds()
+    })
 }
 
 /// **The stacking door**, at the site the skin follows ([`fn@super::build`]):

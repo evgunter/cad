@@ -149,6 +149,7 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// composition rather than by the filter — stated rather than implied.
 const VALIDATOR_SHARED: &[geom_core::Predicate] = &[
     topo::LoopWindingRead::RingRun.erased(),
+    topo::SolidPointRead::Boundary.erased(),
     topo::SolidPointRead::OnPlane.erased(),
     topo::SolidPointRead::Read.erased(),
 ];

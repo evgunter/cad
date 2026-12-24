@@ -322,6 +322,8 @@ geom_core::decisions! {
         /// A segment is one curve in both sections: every control row is
         /// one point.
         RimPinned,
+        /// That, asked of every row together.
+        RimHeld,
         /// The step from a section to the next runs forward along a
         /// section's normal.
         Stacking,

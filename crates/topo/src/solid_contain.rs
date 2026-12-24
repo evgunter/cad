@@ -208,6 +208,7 @@
 
 pub(crate) use crate::rows::RayRows;
 use geom_core::UnitVec3;
+use geom_core::k_stats::{Detached, asked_bare, detached, splice};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
@@ -248,6 +249,11 @@ geom_core::decisions! {
         /// ([`ray_walk::walk`]): which side of the selection's material a
         /// point off its boundary lies.
         Read,
+        /// Where the point stands before any ray, asked of every face
+        /// together: Zero on the boundary, Positive off every face,
+        /// Negative where a face no ray can cross settles it, its side
+        /// under [`Self::Read`].
+        Boundary,
         /// The point stands past every face.
         PastEveryReach,
         /// The point stands off the faces' anchor.
@@ -1868,46 +1874,26 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
     // its standing ([`PointInSolidError::refusal`]). Each face's
     // geometry is built as the pass reaches it, so a point on an earlier
     // face answers before a later face is resolved.
+    //
+    // One question (`SolidPointRead::Boundary`), whose record is where `q`
+    // stands. **The faces' geometry outlives it**: the rays read what
+    // building it decided, so where `q` is off every face, and all of it
+    // was built, those decisions are recorded after the answer. Where a
+    // face holds `q` nothing reads them, and how many were built is the
+    // route: a box reaches a later face than its member does.
     let mut geos: FaceGeos<T> = Vec::with_capacity(faces.len());
-    // any-climb: pin — a_face_holding_the_point_answers_past_a_face_in_band
-    let climbed = climb(Answering::Any, faces, |&face| {
-        let geo = match face_geo(body, face, &sel.charts, band) {
-            Ok(geo) => geo,
-            // **A point past the whole selection's reach**, read only
-            // where the ray test cannot cross a face of it (its kind, or
-            // a spline face whose trim does not read): definitely
-            // outside the hull of every face's certified reach, it
-            // leaves along a straight path that meets no face, and takes
-            // the side at infinity. Outside each face's own reach is not
-            // enough — the centre of a box solid lies outside every
-            // face's slab and inside the solid. Either way this face
-            // decides the whole query.
-            Err(
-                refusal @ (PointInSolidError::KindUnsupported { .. }
-                | PointInSolidError::PartialSplineFace { .. }),
-            ) => {
-                if !past_every_reach(body, faces, q, band) {
-                    return Rung::Aborts(Err(refusal));
-                }
-                return Rung::Aborts(match missed_side(sel, band, tol, &QueryInfinity::new()) {
-                    Ok(side) => Ok(side.into()),
-                    Err(RayFault::InBand(e) | RayFault::Blocked(e) | RayFault::Fatal(e)) => Err(e),
-                    Err(RayFault::Graze | RayFault::Unread | RayFault::Unsettled) => Err(refusal),
-                });
-            }
-            Err(other) => return Rung::refused(other, PointInSolidError::refusal, Err),
-        };
-        geos.push((face, geo));
-        Rung::holds(
-            face_holds(body, face, &geos[geos.len() - 1].1, q, band),
-            SolidContainment::OnBoundary,
-            PointInSolidError::refusal,
-        )
-    });
-    match climbed {
-        Climb::Answered { answer, .. } => return answer,
-        Climb::Undecided(e) => return Err(e),
-        Climb::Passed => {}
+    let mut built: Vec<Detached> = Vec::with_capacity(faces.len());
+    let before = asked_bare(SolidPointRead::Boundary, || {
+        let read = pre_pass(sel, q, (&mut geos, &mut built), band, tol);
+        if !matches!(read, Ok(BeforeRays::On | BeforeRays::Off)) {
+            built.drain(..).for_each(splice);
+        }
+        read
+    })?;
+    match before {
+        BeforeRays::On => return Ok(SolidContainment::OnBoundary),
+        BeforeRays::Settled(side) => return Ok(side.into()),
+        BeforeRays::Off => built.into_iter().for_each(splice),
     }
 
     // ---- Closest-hit ray sweep over the fixed schedule. ----
@@ -1930,6 +1916,99 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
         || PointInSolidError::RayExhausted,
     )
     .map(SolidContainment::from)
+}
+
+/// Where a point stands to a selection before any ray
+/// ([`point_in_solid_faces`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BeforeRays {
+    /// On some face.
+    On,
+    /// Off every face.
+    Off,
+    /// On this side, past the reach of every face, one of which no ray can
+    /// cross.
+    Settled(Strict),
+}
+
+impl geom_core::k_stats::Answer for BeforeRays {
+    fn says(self) -> geom_core::k_stats::Says {
+        let (sign, side) = match self {
+            Self::On => (Sign::Zero, None),
+            Self::Off => (Sign::Positive, None),
+            Self::Settled(side) => (Sign::Negative, Some(side)),
+        };
+        geom_core::k_stats::Says {
+            sign,
+            beside: [
+                side.map(|side| (SolidPointRead::Read.erased(), side.sign())),
+                None,
+            ],
+        }
+    }
+}
+
+/// The boundary pre-pass of [`point_in_solid_faces`]: the ladder over the
+/// faces. Each face's geometry goes to `geos` as the pass reaches it, and
+/// what building it decided to `built`, for the caller to record or let go.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, inside the attempt: a face's geometry outlives the question, so what building it decided is held for the caller, who records it where the rays go on from it"
+)]
+fn pre_pass<T: Decide + crate::props::AtRestPolicy>(
+    sel: &SolidFaces<'_, T>,
+    q: Point3<T>,
+    (geos, built): (&mut FaceGeos<T>, &mut Vec<Detached>),
+    band: Band,
+    tol: Tol,
+) -> Result<BeforeRays, PointInSolidError> {
+    let (body, faces) = (sel.body, sel.faces());
+    // any-climb: pin — a_face_holding_the_point_answers_past_a_face_in_band
+    let climbed = climb(Answering::Any, faces, |&face| {
+        let (geo, run) = detached(|| face_geo(body, face, &sel.charts, band));
+        if geo.is_ok() {
+            built.push(run);
+        } else {
+            splice(run);
+        }
+        let geo = match geo {
+            Ok(geo) => geo,
+            // **A point past the whole selection's reach**, read only
+            // where the ray test cannot cross a face of it (its kind, or
+            // a spline face whose trim does not read): definitely
+            // outside the hull of every face's certified reach, it
+            // leaves along a straight path that meets no face, and takes
+            // the side at infinity. Outside each face's own reach is not
+            // enough — the centre of a box solid lies outside every
+            // face's slab and inside the solid. Either way this face
+            // decides the whole query.
+            Err(
+                refusal @ (PointInSolidError::KindUnsupported { .. }
+                | PointInSolidError::PartialSplineFace { .. }),
+            ) => {
+                if !past_every_reach(body, faces, q, band) {
+                    return Rung::Aborts(Err(refusal));
+                }
+                return Rung::Aborts(match missed_side(sel, band, tol, &QueryInfinity::new()) {
+                    Ok(side) => Ok(BeforeRays::Settled(side)),
+                    Err(RayFault::InBand(e) | RayFault::Blocked(e) | RayFault::Fatal(e)) => Err(e),
+                    Err(RayFault::Graze | RayFault::Unread | RayFault::Unsettled) => Err(refusal),
+                });
+            }
+            Err(other) => return Rung::refused(other, PointInSolidError::refusal, Err),
+        };
+        geos.push((face, geo));
+        Rung::holds(
+            face_holds(body, face, &geos[geos.len() - 1].1, q, band),
+            BeforeRays::On,
+            PointInSolidError::refusal,
+        )
+    });
+    match climbed {
+        Climb::Answered { answer, .. } => answer,
+        Climb::Undecided(e) => Err(e),
+        Climb::Passed => Ok(BeforeRays::Off),
+    }
 }
 
 /// **Whether `face` holds `q` on the boundary**, read off its query
@@ -4632,9 +4711,9 @@ enum Measure {
 ///
 /// It holds the first reading taken, at that one's band and in that one's
 /// scope. A query at another band, or that it cannot replay for, reads
-/// afresh each time and keeps nothing: where the first was taken outside
-/// an attempt of the reader door (the boundary pre-pass's), every later
-/// one inside an attempt (a ray's) pays for its own, and the reverse. The
+/// afresh each time and keeps nothing: were the first taken outside an
+/// attempt of the reader door, every later one inside an attempt (the
+/// boundary pre-pass's, a ray's) would pay for its own. The
 /// key has no tolerance, since [`Tol`] has one value; were there two, it
 /// would need it.
 #[derive(Clone, Debug, Default)]
@@ -5468,7 +5547,7 @@ mod infinity_rows {
         *body.surfaces.get_mut(key).unwrap() =
             crate::SurfaceSlot::plain(geom::test_support::unit_patch()).unwrap();
         let sel = Sel::of_body(&body).unwrap();
-        let _ = sel.infinity.get(keys().0, || Ok(Ok(Strict::In)));
+        let _ = in_attempt(|| sel.infinity.get(keys().0, || Ok(Ok(Strict::In))));
         assert!(refused_by_the_check(|| ask(&sel, (9.0, 9.0, 9.0))));
     }
 
