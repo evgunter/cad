@@ -109,27 +109,27 @@ fn ball_inside_the_prism(r: f64, (below, above): (f64, f64), inside: f64) -> f64
 /// swap. The wider one refines until the resolution is met and no further,
 /// so its half-width follows the resolution, not the knots of the wall's
 /// trim image. At the least ε the wider ones of the flat wall and the close
-/// arcs stop at the kernel's work first ([`WALLED`]), at about twice and
-/// seven times the half-width the resolution asks; four times that work
+/// arcs stop at the kernel's work first ([`WALLED`]), at about 1.5 and
+/// five times the half-width the resolution asks; four times that work
 /// meets it on both.
 const BALL_PADS: [(&str, [f64; 3]); 9] = [
     ("the flat wall: prism ∪ ball", [2.30e-8, 5.21e-6, 4.48e-3]),
-    ("the flat wall: ball ∪ prism", [7.10e-14, 1.22e-11, 2.43e-8]),
+    ("the flat wall: ball ∪ prism", [6.97e-14, 1.22e-11, 2.43e-8]),
     ("the flat wall: prism ∖ ball", [2.30e-8, 5.21e-6, 4.48e-3]),
     (
         "the flared wall: prism ∪ ball",
-        [1.49e-13, 9.61e-11, 2.86e-7],
+        [2.24e-13, 9.61e-11, 2.86e-7],
     ),
-    ("the flared wall: ball ∪ prism", [1.19e-8, 1.12e-5, 1.76e-4]),
+    ("the flared wall: ball ∪ prism", [1.20e-8, 1.12e-5, 1.76e-4]),
     (
         "the flared wall: prism ∖ ball",
-        [1.49e-13, 9.61e-11, 2.86e-7],
+        [2.24e-13, 9.61e-11, 2.86e-7],
     ),
-    ("the close arcs: prism ∪ ball", [4.50e-8, 2.78e-6, 2.26e-3]),
-    ("the close arcs: prism ∖ ball", [4.50e-8, 2.78e-6, 2.26e-3]),
+    ("the close arcs: prism ∪ ball", [4.49e-8, 2.78e-6, 2.26e-3]),
+    ("the close arcs: prism ∖ ball", [4.49e-8, 2.78e-6, 2.26e-3]),
     (
         "the close arcs: ball ∪ prism",
-        [5.19e-14, 2.51e-12, 6.36e-8],
+        [4.85e-14, 2.51e-12, 6.36e-8],
     ),
 ];
 

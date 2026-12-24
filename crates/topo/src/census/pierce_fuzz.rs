@@ -194,7 +194,7 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
     assert_eq!(place(5e-14), (None, vec![]), "a lever at most ε");
     assert_eq!(
         place(2.5e-12),
-        (None, vec![CensusRead::PierceLever.key()]),
+        (None, vec![CensusRead::PierceLever.erased()]),
         "a lever in band"
     );
     let (t, rows) = place(1e-3);
@@ -210,7 +210,7 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
     );
     assert_eq!(
         rising(1.25e-12),
-        (None, vec![CensusRead::PierceLever.key()]),
+        (None, vec![CensusRead::PierceLever.erased()]),
         "a negative lever in band"
     );
     let (t, rows) = rising(1e-3);

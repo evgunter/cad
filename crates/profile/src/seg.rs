@@ -796,7 +796,7 @@ pub(crate) struct AxisUnsigned<T: Real> {
 /// sign is known, not an opaque atom.
 pub(crate) fn literal_sign<T: Decide>(x: T) -> Option<geom_core::ArcSweep> {
     use geom_core::k_stats::{Pick, choose};
-    match choose(Gate::SegmentDirectionSign.key(), Margin::of(x), "F43") {
+    match choose(Gate::SegmentDirectionSign, Margin::of(x), "F43") {
         Pick::Positive => Some(geom_core::ArcSweep::Ccw),
         Pick::Negative => Some(geom_core::ArcSweep::Cw),
         Pick::Tie => None,
@@ -3020,11 +3020,11 @@ mod pair_contact_tests {
 
     /// What `line_arc` read: the contact count, or the predicate it
     /// escalated on.
-    type Read = Result<usize, Option<&'static str>>;
+    type Read = Result<usize, Option<geom_core::Predicate>>;
 
     /// What a pair read, kind by kind: its contacts' kinds, or the
     /// predicate it escalated on or that refused to build an arc.
-    type KindsRead = Result<Vec<CKind>, Option<&'static str>>;
+    type KindsRead = Result<Vec<CKind>, Option<geom_core::Predicate>>;
 
     fn pt<T: Real>((x, y): (f64, f64)) -> Point2<T> {
         Point2::new(T::from_f64(x), T::from_f64(y))
@@ -3032,7 +3032,7 @@ mod pair_contact_tests {
 
     fn line<T: Decide>(a: (f64, f64), b: (f64, f64), band: Band) -> Seg<T> {
         build_seg(pt(a), pt(b), Segment::Line, Consistency::Decide, band)
-            .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.gate().key()))
+            .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.gate().erased()))
     }
 
     /// A segment's two stored ends.
@@ -3070,8 +3070,8 @@ mod pair_contact_tests {
             let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
                 let bracket = geom_core::k_stats::Bracket::open();
-                let read =
-                    arcs_lie_along(a, b, band).map_err(|e| e.source().predicate.unwrap_or("none"));
+                let read = arcs_lie_along(a, b, band)
+                    .map_err(|e| e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
                 (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);
@@ -3081,8 +3081,8 @@ mod pair_contact_tests {
         for (gap, want) in [
             (0.5, Ok(true)),
             (-0.5, Ok(true)),
-            (5.0, Err(Gate::CircleSide.key())),
-            (-5.0, Err(Gate::CircleSide.key())),
+            (5.0, Err(Gate::CircleSide.erased())),
+            (-5.0, Err(Gate::CircleSide.erased())),
             (12.0, Ok(false)),
         ] {
             assert_eq!(along(gap, 1.0).0, want, "gap {gap}ε");
@@ -3399,7 +3399,7 @@ mod pair_contact_tests {
             band,
         );
         match collinear_overlap(&s1, &s2, None, band) {
-            Err(e) => assert_eq!(e.source().predicate, Some(Gate::CollinearOverlap.key())),
+            Err(e) => assert_eq!(e.source().predicate, Some(Gate::CollinearOverlap.erased())),
             Ok(PairOutcome::Overlap) => panic!("read an overlap"),
             Ok(PairOutcome::Contacts(c)) => panic!("read {} contacts", c.len()),
         }
@@ -3466,7 +3466,7 @@ mod pair_contact_tests {
                 continue;
             };
             let s1: Seg<f64> = build_seg(f(p0), f(p1), Segment::Line, Consistency::Decide, band)
-                .unwrap_or_else(|e| panic!("s1: {}", e.gate().key()));
+                .unwrap_or_else(|e| panic!("s1: {}", e.gate().erased()));
             if !touches_only_near_the_shared_end(&s1, &s2, band) {
                 continue;
             }
@@ -3551,7 +3551,7 @@ mod pair_contact_tests {
                 match pair_contacts(host, other, shared, band) {
                     Err(e) => assert_eq!(
                         e.source().predicate,
-                        Some(Gate::CollinearOverlap.key()),
+                        Some(Gate::CollinearOverlap.erased()),
                         "{shared:?}"
                     ),
                     Ok(_) => panic!("{shared:?}: the straddle must escalate"),
@@ -3630,7 +3630,7 @@ mod pair_contact_tests {
                         "rescued, and the joint decided {:?} on {}: prev {:?}→{:?}, \
                          next {:?}→{:?} — {}",
                         reading.class,
-                        reading.gate.key(),
+                        reading.gate.erased(),
                         prev.a,
                         prev.b,
                         next.a,
@@ -3702,7 +3702,7 @@ mod pair_contact_tests {
             Consistency::Decide,
             band,
         )
-        .unwrap_or_else(|e| panic!("arc at {centre:?}, r = {radius}: {}", e.gate().key()))
+        .unwrap_or_else(|e| panic!("arc at {centre:?}, r = {radius}: {}", e.gate().erased()))
     }
 
     fn read<T: Decide>(line: &Seg<T>, arc: &Seg<T>, band: Band) -> Read {
@@ -3872,7 +3872,7 @@ mod pair_contact_tests {
             ),
             (
                 "in-band secant: the arc skips the facing point but ends across the line",
-                Err(Some(Gate::CarrierLineCircle.key())),
+                Err(Some(Gate::CarrierLineCircle.erased())),
                 read(&line((-2.0, 0.0), (2.0, 0.0), band), &secant, band),
             ),
             (
@@ -3924,17 +3924,17 @@ mod pair_contact_tests {
             };
             rows.push((
                 format!("an end {name} above the line"),
-                want(Gate::ChordSide.key()),
+                want(Gate::ChordSide.erased()),
                 read(&line, &short(over_line(delta)), band),
             ));
             rows.push((
                 format!("an end {name} outside the circle under the line"),
-                want(Gate::CircleSide.key()),
+                want(Gate::CircleSide.erased()),
                 read_arcs(&short(over_below(delta)), &below, band),
             ));
             rows.push((
                 format!("an end {name} inside the circle around it"),
-                want(Gate::CircleSide.key()),
+                want(Gate::CircleSide.erased()),
                 read_arcs(&short(inside_around(delta)), &around, band),
             ));
         }
@@ -4076,7 +4076,7 @@ mod pair_contact_tests {
             ),
             (
                 "square: the arc holds the crossing 2Kε from its end, read in band",
-                Err(Some(Gate::ArcSpan.key())),
+                Err(Some(Gate::ArcSpan.erased())),
                 read(
                     &radial,
                     &arc::<T>((0.0, 0.0), 1.0, 0.0, three_quarters, band),
@@ -4163,7 +4163,7 @@ mod pair_contact_tests {
                 Consistency::Decide,
                 band,
             )
-            .map_err(|e| Some(e.gate().key()))
+            .map_err(|e| Some(e.gate().erased()))
         };
         let mut reads = Vec::new();
         for (name, [first, second]) in UNEQUAL_RADII {
@@ -4174,7 +4174,9 @@ mod pair_contact_tests {
                         Ok(PairOutcome::Contacts(contacts)) => {
                             Ok(contacts.iter().map(|c| c.kind).collect())
                         }
-                        Ok(PairOutcome::Overlap) => Err(Some("overlap")),
+                        Ok(PairOutcome::Overlap) => {
+                            panic!("two arcs on distinct carriers overlapped")
+                        }
                         Err(source) => Err(source.source().predicate),
                     }
                 });
@@ -4235,7 +4237,7 @@ mod pair_contact_tests {
         use CKind::{Crossing, Touch};
         let (small, large): (KindsRead, KindsRead) = if eps == 1e-6 {
             (
-                Err(Some(Gate::VertexSeparation.key())),
+                Err(Some(Gate::VertexSeparation.erased())),
                 Ok(vec![Touch, Touch]),
             )
         } else if eps == 1e-9 {
@@ -4243,7 +4245,7 @@ mod pair_contact_tests {
         } else if eps == test_utils::least_eps() {
             // Measured at the least ε: the large pair's circle side reads in
             // band and refuses typed (at 1e-12 it read one crossing).
-            (Ok(vec![Crossing]), Err(Some("circle_side")))
+            (Ok(vec![Crossing]), Err(Some(Gate::CircleSide.key())))
         } else {
             return None;
         };
@@ -4290,14 +4292,14 @@ mod pair_contact_tests {
         (c1, r1, t1): ((f64, f64), f64, f64),
         (c2, r2, t2): ((f64, f64), f64, f64),
         band: Band,
-    ) -> Result<Vec<(CKind, Point2<T>)>, Option<&'static str>> {
+    ) -> Result<Vec<(CKind, Point2<T>)>, Option<geom_core::Predicate>> {
         let s1 = arc::<T>(c1, r1, t1 - 0.5, 1.0, band);
         let s2 = arc::<T>(c2, r2, t2 - 0.5, 1.0, band);
         match pair_contacts(&s1, &s2, None, band) {
             Ok(PairOutcome::Contacts(contacts)) => {
                 Ok(contacts.into_iter().map(|c| (c.kind, c.point)).collect())
             }
-            Ok(PairOutcome::Overlap) => Err(Some("overlap")),
+            Ok(PairOutcome::Overlap) => panic!("two arcs on distinct carriers overlapped"),
             Err(source) => Err(source.source().predicate),
         }
     }
@@ -4430,7 +4432,7 @@ mod sweep_range_tests {
 
     /// What [`build_seg`] read: the segment's kind, or the predicate
     /// that refused it.
-    type Read = Result<&'static str, &'static str>;
+    type Read = Result<&'static str, geom_core::Predicate>;
 
     /// The carrier's radius and the short arc's sweep δ: a chord rδ
     /// = 1e-4 past every ε row's band, and a sagitta rδ²/8 ≈ 1.3e-13
@@ -4463,7 +4465,7 @@ mod sweep_range_tests {
                 kind: SegKind::Arc(..),
                 ..
             }) => Ok("arc"),
-            Err(issue) => Err(issue.gate().key()),
+            Err(issue) => Err(issue.gate().erased()),
         }
     }
 
@@ -4477,13 +4479,17 @@ mod sweep_range_tests {
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let tau = std::f64::consts::TAU;
         let rows: [(&str, f64, Read); 4] = [
-            ("4π + δ", 2.0 * tau + DELTA, Err(Gate::ArcSweepRange.key())),
+            (
+                "4π + δ",
+                2.0 * tau + DELTA,
+                Err(Gate::ArcSweepRange.erased()),
+            ),
             (
                 "−4π − δ",
                 -2.0 * tau - DELTA,
-                Err(Gate::ArcSweepRange.key()),
+                Err(Gate::ArcSweepRange.erased()),
             ),
-            ("2π + δ", tau + DELTA, Err(Gate::ArcSweepRange.key())),
+            ("2π + δ", tau + DELTA, Err(Gate::ArcSweepRange.erased())),
             ("δ", DELTA, Ok("line")),
         ];
         let mut wrong = Vec::new();

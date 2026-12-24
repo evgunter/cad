@@ -231,7 +231,7 @@ fn half_disc_read<T: Decide + crate::props::AtRestPolicy>(
     radius: f64,
     origin: (f64, f64),
     (x, y): ((f64, f64), f64),
-) -> (Found, Vec<&'static str>) {
+) -> (Found, Vec<geom_core::Predicate>) {
     let band = Band::new(1e-12, 1e-11).unwrap();
     let (body, cap) = half_disc::<T>(centre, radius, origin);
     let pair = Pair::new(&body, cap, level_ends(x, y).map(|p| p.map(T::from_f64)));

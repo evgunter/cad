@@ -228,13 +228,12 @@ pub(crate) enum Walk {
     /// [`first_unnamed_reader_fault`] over the variable table: a
     /// variable with no name has exactly one reader (VR2, VR9).
     UnnamedReader,
-    /// [`first_program_fault`] over the profile programs' lattice of
-    /// verbs and their blocks' indices against the document's variable
-    /// table (`Doc::block_fault`: an index that is no index, a read of
-    /// it outside its block), and the path programs' open walk of the
-    /// lattice ([`crate::program::ProfilePayload::path_fault`]) — the questions
-    /// the edit door asks a program too (`[recipe.doors]`): a violation
-    /// is the corrupt-file class, which no authoring surface produces.
+    /// [`first_program_fault`] over the profile programs
+    /// ([`crate::ProfileProgram::door_fault`]) and their blocks' indices
+    /// against the document's variable table (`Doc::block_fault`: an
+    /// index that is no index, a read of it outside its block), and the
+    /// path programs ([`crate::program::ProfilePayload::path_fault`]) —
+    /// the questions the edit door asks a program too (`[recipe.doors]`).
     /// A block whose index was deleted loads, as every reader of a
     /// deleted variable does, and is refused at evaluation. No value is read, so a program
     /// whose values refuse loads (V1 class 2: legal at rest) and is
@@ -389,8 +388,8 @@ impl Walk {
 ///
 /// The slot walks before [`Walk::Program`] is a contract of the same
 /// kind with a different reason: a step whose argument is an angle
-/// where the role fixes a length is a slot fault, and "your loop is not
-/// a legal lattice walk" is the wrong sentence for it.
+/// where the role fixes a length is a slot fault, and a program fault
+/// is the wrong sentence for it.
 ///
 /// The rest are FREE, and no row pins them: [`Walk::NonFinite`],
 /// [`Walk::Distribution`] and [`Walk::DisplayUnit`] read the param
@@ -2584,19 +2583,18 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 }
 
 /// The first program fault in the document's profile and path nodes
-/// (module docs): a step order the program's shape refuses at every
-/// value, read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), a
-/// step reading a trace the profile does not hold
-/// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
-/// a profile's blocks' faults in the document (`Doc::block_fault`); and
-/// a path's program that is not one chain drawn on no frame
+/// (module docs): what no edit can be on the way to, read off the
+/// program alone
+/// ([`ProfileProgram::door_fault`](crate::ProfileProgram::door_fault)),
+/// then a profile's blocks' faults in the document (`Doc::block_fault`);
+/// and a path's program that is not one chain drawn on no frame
 /// ([`crate::program::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
     use crate::program::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => crate::program::ProfilePayload::lattice(program)
+            Node::Profile(program) => program
+                .door_fault()
                 .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
@@ -3139,7 +3137,12 @@ mod tests {
         let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
             panic!("a polygon is a chain");
         };
-        steps.pop();
+        // A trace read by a profile that is drawn on nothing.
+        *steps.last_mut().expect("a triangle has steps") =
+            crate::program::ProgramStep::LineTo(crate::program::ProgramTarget::OnTrace {
+                face: 0,
+                crossing: crate::TraceCrossing::first(crate::TracePassage::Leave),
+            });
         match save(&doc, tol) {
             Err(e @ PersistError::ProfileProgram { .. }) => {
                 let PersistError::ProfileProgram { node, .. } = &e else {
@@ -3153,14 +3156,14 @@ mod tests {
                     "{said}"
                 );
             }
-            other => panic!("an unclosed chain refuses at save, got {other:?}"),
+            other => panic!("a trace read on no frame refuses at save, got {other:?}"),
         }
     }
 
     /// **A path's program is one open chain at the load door too**: a
     /// path node whose loop closes — here a circle over the straight
-    /// path's own variables — is refused as no path, by the walk the
-    /// edit door's check is shared with.
+    /// path's own variables — is refused as no path, as the edit door
+    /// refuses it.
     #[test]
     fn the_load_door_refuses_a_path_that_closes() {
         use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep};
@@ -3203,37 +3206,32 @@ mod tests {
         }
     }
 
-    /// A path's chain that returns to its start is refused at the load
-    /// door as closing the loop, the walk the edit door asks.
+    /// A path's chain that returns to its start is held by the save and
+    /// load doors: its steps are evaluation's to judge.
     #[test]
-    fn the_load_door_refuses_a_path_chain_that_closes() {
-        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep, ProgramTarget};
+    fn the_load_door_holds_a_path_chain_that_closes() {
+        use crate::program::{LoopProgram, ProgramStep, ProgramTarget};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path-closes", tol);
-        let applied = doc
-            .apply(
-                &crate::DocEdit::InsertNode {
-                    node: Box::new(crate::test_support::straight_path(1.0)),
-                    fresh: Vec::new(),
-                },
-                tol,
-            )
-            .expect("a straight path inserts");
-        let path = applied.record.minted.expect("an insert mints a node");
-        let mut doc = applied.doc;
-        let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
-            panic!("the path is a path");
+        let crate::Node::Path(mut program) = crate::test_support::straight_path(1.0) else {
+            panic!("a straight path is a path");
         };
         let LoopProgram::Chain(steps) = &mut program.loops[0] else {
             panic!("a straight path is a chain");
         };
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));
-        match save(&doc, tol) {
-            Err(PersistError::ProfileProgram { refusal, .. }) => {
-                assert_eq!(*refusal, ProgramRefusal::NotAPath(PathFault::Closes),)
-            }
-            other => panic!("a closing path refuses at save, got {other:?}"),
-        }
+        let applied = doc
+            .apply(
+                &crate::DocEdit::InsertNode {
+                    node: Box::new(crate::Node::Path(program)),
+                    fresh: Vec::new(),
+                },
+                tol,
+            )
+            .expect("the edit door holds it");
+        let text = save(&applied.doc, tol).expect("it saves");
+        let loaded = crate::persist::load(&text, tol).expect("the load door holds it");
+        assert_eq!(save(&loaded, tol).expect("it saves again"), text);
     }
 
     /// A non-finite metadata float names its record by the name's

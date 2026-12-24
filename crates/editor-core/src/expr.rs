@@ -287,7 +287,7 @@ impl core::fmt::Display for DimensionError {
             }
             Self::CountNeedsExplicitPromotion { op } => write!(
                 f,
-                "`{op}` on a count needs an explicit promotion (use count_to_scalar)"
+                "`{op}` on a count needs an explicit promotion (use scalar(…))"
             ),
             Self::NotCount { found } => {
                 write!(
@@ -2096,7 +2096,7 @@ impl crate::spoken::Say for EvalError {
             Self::CountExprInContinuousEval => write!(
                 f,
                 "a count expression does not evaluate continuously. {}",
-                Recourse("promote it explicitly through count_to_scalar")
+                Recourse("promote it with scalar(…)")
             ),
             Self::ContinuousExprInCountEval { found } => write!(
                 f,
