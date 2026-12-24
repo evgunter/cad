@@ -742,7 +742,14 @@ use it. *Not yet*: the intersection search (C3;
   columns, and the bounded approximation loop.
 - **A loft or a sweep defines its surface.** The NURBS *is* the wall and
   approximates nothing, so it owes no residual. Only what is derived
-  from it carries a certificate.
+  from it carries a certificate. A wall that has a kind of its own is
+  stored as that kind (DESIGN [surfaces]), which the verb that builds it
+  reads off its own inputs, by a margin. *Not yet*: a loft stores every
+  wall as a NURBS, a flat one
+  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`) and a
+  cylinder or a cone
+  (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`)
+  included.
 - By decision there is no surface fitting to scattered data, no
   reduction of degree, and no boolean in the chart beyond trim loops.
 
@@ -758,8 +765,8 @@ numbers are cited from code.
 3. **Splitting an edge** divides its carrier: a NURBS by inserting a
    knot, a conic by its interval (`EdgeCurveSpec::split_specs`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
-5. **Merging faces** joins runs on one surface by the same ladder, and
-   never by comparing numbers. A curved run that closes its chart's
+5. **Merging faces** joins runs on one surface by the same ladder, on a
+   margined verdict. A curved run that closes its chart's
    whole period refuses.
 6. **Meshing** draws a curved face in its chart, from its loops' stored
    pcurves, with a proved chord bound: in closed form on an analytic
@@ -775,6 +782,15 @@ numbers are cited from code.
    it stopped. It is never an uncertified quadrature, and never refuses
    for being wide. *Not yet*: a rational pcurve, which refuses
    `QuadratureUnsupported`.
+   A face past its closed chart's seam is integrated over the chart's net
+   repeated over the laps that its boundary touches. The seam's row there
+   is the hull of the two rows that close, so the gap between them is in
+   the enclosure, and so is the rounding of a knot moved a lap on.
+   *Not yet*: a wall with unequal weights whose knots do not move a lap
+   exactly, or whose seam's two rows differ in weight, which refuses
+   `QuadratureUnsupported`
+   (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
    (D9).

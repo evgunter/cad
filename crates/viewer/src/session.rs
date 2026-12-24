@@ -793,7 +793,8 @@ pub struct Stood {
 
 impl PartialEq for Stood {
     fn eq(&self, other: &Self) -> bool {
-        self.copies == other.copies && Arc::ptr_eq(&self.evaluation, &other.evaluation)
+        let Self { copies, evaluation } = self;
+        *copies == other.copies && Arc::ptr_eq(evaluation, &other.evaluation)
     }
 }
 
@@ -4173,14 +4174,11 @@ impl DocSession {
         // `50 mm + 1 mm` writes 51 mm and keeps the variable's identity
         // and distribution. Only a literal carries a notation to write.
         let env = pncad::document::VarEnv::<f64>::default();
-        let folded = if expr.dim() == Dimension::Count {
-            pncad::document::eval_count(&expr, &env).map(SlotValue::Count)
-        } else {
-            pncad::document::eval(&expr, &env).map(SlotValue::Continuous)
-        };
-        let value = folded.map_err(|source| Refusal::ConstantRefused {
-            var: self.committed_doc().spoken_var(var),
-            source,
+        let value = props::evaluated(&expr, expr.dim(), &env).map_err(|source| {
+            Refusal::ConstantRefused {
+                var: self.committed_doc().spoken_var(var),
+                source,
+            }
         })?;
         let doc = self.committed_doc();
         let Some(held) = doc.var(var) else {
@@ -9883,8 +9881,8 @@ mod tests {
     use pncad::geom_core::Tol;
 
     /// **An action that swallows a refusal commits nothing.** The
-    /// action lands a square profile, has a degenerate one refused (a
-    /// zero-radius circle), ignores the refusal, lands a second square and
+    /// action lands a square profile, has another refused (a circle split
+    /// into one arc), ignores the refusal, lands a second square and
     /// answers success; the door still refuses the whole action, so
     /// neither square is committed. This reds if the run goes on past a
     /// refusal, which would commit the two squares around it.
@@ -9896,20 +9894,19 @@ mod tests {
         let before = session.history().len();
         let outcome = session.commit_run(|run| {
             run.insert(square())?;
-            // A chain that never closes: the lattice refuses it.
-            let degenerate = crate::sketch::path_program(
-                &[
-                    pncad::profile::Step::At(pncad::geom_core::Point2::origin()),
-                    pncad::profile::Step::LineTo(pncad::profile::Target::Point(
-                        pncad::geom_core::Point2::new(0.01, 0.0),
-                    )),
-                ],
+            let one_arc = crate::sketch::path_program(
+                &[pncad::profile::Step::CircleSplit {
+                    centre: pncad::geom_core::Point2::origin(),
+                    radius: 0.01,
+                    n: 1,
+                    phase: 0.0,
+                }],
                 crate::props::Notation::CANONICAL,
                 &|_, _| None,
             )
-            .expect("an unclosed chain lowers");
+            .expect("a split circle lowers");
             let _ = run.insert(Node::Profile(ProfileProgram {
-                loops: vec![degenerate],
+                loops: vec![one_arc],
                 ids: Vec::new(),
                 on: None,
             }));
