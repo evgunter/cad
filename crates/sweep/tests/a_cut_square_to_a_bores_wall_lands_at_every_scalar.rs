@@ -4,9 +4,9 @@
 //! right angle on either side, so no reading of which side is the thin one
 //! can matter (`[topo.split-face]`, `crates/topo/README.md`).
 //!
-//! Red at `Interval` where that side is asked of a cosine that is zero: its
-//! enclosure turns the plane's normal by `[−1, 1]`, and the split refuses
-//! under `split_knife_edge_side`.
+//! Red at `Interval` where the plane's normal is turned toward the wall's
+//! before that is asked: a cosine whose enclosure holds zero turns it by
+//! `[−1, 1]`, and the split refuses under `split_knife_edge_side`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -94,6 +94,95 @@ fn a_cut_square_to_a_bores_wall_lands_at_interval() {
                 v.lo(),
                 v.hi()
             );
+        }
+    }
+}
+
+/// **Plain cuts of turned bodies land at `Interval`.** A counterbored
+/// ring, a boss on its base and a conical pit, each cut through a vertex
+/// its seam has on the round wall by the plane leaning 0.3 rad off the
+/// wall there and by the one square to it, under both normals. The parts'
+/// volumes enclose the whole's.
+#[test]
+fn plain_cuts_of_round_walls_land_at_interval() {
+    use std::f64::consts::PI;
+    let tol = Tol::witness();
+    // The wall's outward side at the cut's vertex and the direction the
+    // plane leans in: round the axis on a cylinder, along the pit's ruling.
+    let round = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let sloped = ([half, -half, 0.0], [half, half, 0.0]);
+    let cases: [(&str, &[(f64, f64)], (f64, f64), _, f64); 3] = [
+        (
+            "the counterbore",
+            &[
+                (0.3, 0.0),
+                (2.0, 0.0),
+                (2.0, 1.0),
+                (0.6, 1.0),
+                (0.6, 0.5),
+                (0.3, 0.5),
+            ],
+            (0.3, 0.0),
+            round,
+            PI * (4.0 - 0.045 - 0.18),
+        ),
+        (
+            "the boss",
+            &[
+                (0.0, -1.0),
+                (2.0, -1.0),
+                (2.0, 0.0),
+                (0.5, 0.0),
+                (0.5, 1.0),
+                (0.0, 1.0),
+            ],
+            (0.5, 0.0),
+            round,
+            PI * 4.25,
+        ),
+        (
+            "the pit",
+            &[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.5, 1.0), (0.0, 0.5)],
+            (0.5, 1.0),
+            sloped,
+            PI * (4.0 - 0.125 / 3.0),
+        ),
+    ];
+    for (name, ring, (x, y), (out, along), whole) in cases {
+        let body = sweep::test_support::revolved_about_y_at(
+            ring.iter().map(|&(x, y)| (p2(x, y), iv(0.0))).collect(),
+            sweep::Revolution::Full,
+            tol,
+        );
+        let body = sweep::test_support::finished(name, body, tol);
+        for (label, (sin, cos)) in [
+            ("leant", 0.3f64.sin_cos()),
+            ("square", (PI / 2.0).sin_cos()),
+        ] {
+            for s in [1.0, -1.0] {
+                let n = [0, 1, 2].map(|i| s * (out[i] * cos + along[i] * sin));
+                let plane =
+                    topo::test_support::split_plane(p3(x, y, 0.0), v3(n[0], n[1], n[2]), tol);
+                let label = format!("{name}, {label}, normal {s}");
+                let cut =
+                    topo::split(&body, &plane, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+                let [a, b] = [&cut.above, &cut.below].map(|part| {
+                    let resolution = topo::test_support::pinned_resolution(tol);
+                    topo::mass_properties(part.body().expect("two parts"), tol, resolution)
+                        .unwrap()
+                        .met()
+                        .expect("the pinned resolution is met")
+                        .volume
+                });
+                let sum = a + b;
+                assert!(
+                    sum.lo() - 1e-9 <= whole && whole <= sum.hi() + 1e-9,
+                    "{label}: [{}, {}] against {whole}",
+                    sum.lo(),
+                    sum.hi()
+                );
+            }
         }
     }
 }

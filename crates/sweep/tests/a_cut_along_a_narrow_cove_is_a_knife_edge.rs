@@ -10,7 +10,7 @@
 //! The refusal is `KnifeEdge` under either normal, by the reading from
 //! above and the one from below alike. Red, as two halves or as the band's
 //! refusal (`split_knife_edge_straddle`), where either lever counts the
-//! wall's run along the edge. Leant by 0.01 the wedge is a corner, and the
+//! wall's run along the edge. Leant by 0.3 the wedge is a corner, and the
 //! cut lands. At 1e-6 the cove's own bow, 3ε off its chord, is in the band
 //! at its far edge, so only the second cut is asked there.
 
@@ -69,7 +69,7 @@ fn a_cut_along_a_narrow_coves_edge_is_a_knife_edge() {
     let segment = 0.5 * RADIUS * RADIUS * (SPAN - SPAN.sin());
     let whole = 2.0 * WIDE * WIDE - segment;
     for side in [1.0, -1.0] {
-        let parts = cut(0.01, side).unwrap_or_else(|e| panic!("normal {side}: {e:?}"));
+        let parts = cut(0.3, side).unwrap_or_else(|e| panic!("normal {side}: {e:?}"));
         let volumes = [&parts.above, &parts.below].map(|part| {
             let part = part.body().expect("two halves");
             topo::test_support::pinned_volume("a half", part, tol).volume

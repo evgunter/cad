@@ -114,3 +114,8 @@ again into the `SomeNonzero` it makes. That is small for the analytic
 kinds and an `Arc` for a spline, and nothing reads claims at scale yet.
 A face-pair door that mints one claim per face pair should weigh it:
 the carrier shared (an `Arc` in the claim) or named by key.
+- 2026-12-24 (PR 10639): of the split readers named above,
+  `parallel_face::face_alignment`, `rules::wall_graze`, `tangency_readings`
+  and the osculation site with its `Margin::sagitta` are removed. A split
+  asks a face's own claim over its region, or the wedge of an edge
+  (`[topo.split-face]`, `crates/topo/README.md`).

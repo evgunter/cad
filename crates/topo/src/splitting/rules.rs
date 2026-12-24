@@ -911,6 +911,40 @@ mod tests {
         }
     }
 
+    /// **Every face beside an entry is asked, and not the first alone.** The
+    /// cube's corner against the plane that leans off its face `x = 0` into
+    /// the cube along `y`: of the two faces square to `x = 0`, `y = 0` is on
+    /// one side of the plane and `z = 0` reaches across it. Whichever comes
+    /// first, the one across refuses.
+    #[test]
+    fn every_face_beside_an_entry_is_asked_for_its_side() {
+        let (body, star) = corner_star();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let faces = corner_faces(&body, &star, &corner_plane((1.0, -0.5, 0.0)), band);
+        let square_to = |pick: fn(geom_core::Vec3<f64>) -> f64| {
+            (0..3)
+                .find(|&k| pick(star.sectors[k].at.tangent()) != 0.0)
+                .expect("the corner has a face square to each axis")
+        };
+        let (within, across) = (square_to(|n| n.y), square_to(|n| n.z));
+        for beside in [[within, across], [across, within]] {
+            let got = neighbours_side(&star, &beside, (&faces, &[O; 3]), A);
+            assert!(
+                matches!(
+                    got,
+                    Err(SplitReduceError::SliverSector {
+                        face,
+                        reading: SectorReading::FaceAcrossFromNeighbours { .. },
+                        ..
+                    }) if face == star.sectors[across].face
+                ),
+                "{beside:?}: {got:?}"
+            );
+        }
+        let alone = neighbours_side(&star, &[within], (&faces, &[O; 3]), A);
+        assert_eq!(alone.ok(), Some(A), "the face within is on its side");
+    }
+
     /// **Two faces in the plane that hold their material on both sides of
     /// it disagree**, and the split refuses rather than let the later one
     /// win: a flat tetrahedron a tenth of the band's zero high, against the

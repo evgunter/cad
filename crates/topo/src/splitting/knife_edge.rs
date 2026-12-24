@@ -62,10 +62,10 @@ use super::parallel_face::SectorReach;
 use super::{PlaneSide, SectorReading, SplitPlane};
 use crate::body::Body;
 use crate::live::Proven;
-use crate::star::{Bound, Star, StarFace};
+use crate::star::{Star, StarFace};
 use crate::validate::decide;
 
-/// The row a sector's bound is read on the thin wedge's side on.
+/// The row the face's outward normal is read on the plane's side on.
 const SIDE: &str = "split_knife_edge_side";
 
 /// The row a point known on the face is read on the thin wedge's side on.
@@ -94,7 +94,7 @@ const STRADDLE: &str = "split_knife_edge_straddle";
 /// # Errors
 ///
 /// [`SectorReading::Escalated`] where the wedge reads neither a corner
-/// nor a tangency, or whether the sector extends to its side is in band;
+/// nor a tangency, or which side it stands on is in band;
 /// [`SectorReading::KnifeEdgeUnread`] where no point known on the face
 /// gives the run from below.
 pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
@@ -120,7 +120,7 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
         surface: plane.surface(),
         wall,
         reach,
-        sector: bounds.map(|j| (&star.bounds[j], sides[j])),
+        sector: bounds.map(|j| sides[j]),
         band,
     };
     let vertex = body.resolve_vertex_point(star.vertex, Proven);
@@ -177,8 +177,8 @@ struct Cut<'a, T: geom_core::Real> {
     surface: geom::Surface<T>,
     wall: &'a geom::Surface<T>,
     reach: &'a SectorReach<T>,
-    /// The sector's bounds, each with its side of the plane.
-    sector: [(&'a Bound<T>, PlaneSide); 2],
+    /// The side of the plane each of the sector's bounds was read on.
+    sector: [PlaneSide; 2],
     band: Band,
 }
 
@@ -205,19 +205,20 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
         if matches!(above, Ok(None)) {
             return Ok(true);
         }
-        let [(_, first), (_, second)] = self.sector;
+        let [first, second] = self.sector;
         if first == second && first != PlaneSide::On {
             return Ok(false);
         }
         let edge = known.map(|at| (at, along()));
         for side in [PlaneSide::Above, PlaneSide::Below] {
-            let Err(reading) = self.corner_on(side, normal, edge, above) else {
+            let Err(reading) = self.corner_on(side, edge, above) else {
                 continue;
             };
             // The thin wedge is on the side the face's outward normal
             // points to.
             let facing = self.plane.normal.get().dot(normal.vec());
-            let thin = self.side(Margin::levered(facing, self.reach.above()))?;
+            let facing = Margin::levered(facing, self.reach.above());
+            let thin = decide(SIDE, facing, self.band).map_err(SectorReading::Escalated)?;
             if PlaneSide::of_sign(thin) != side.opposite() {
                 return Err(reading);
             }
@@ -261,9 +262,9 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
     }
 
     /// **The wedge on `side` of the plane, a corner or none there**: none
-    /// where the sector does not extend to that side, and otherwise read
-    /// from below at `edge`, a point known on the edge the cut would
-    /// leave and that edge's direction.
+    /// where a bound is off the plane and neither is on `side`, and
+    /// otherwise read from below at `edge`, a point known on the edge the
+    /// cut would leave and that edge's direction.
     ///
     /// # Errors
     ///
@@ -271,7 +272,6 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
     fn corner_on(
         &self,
         side: PlaneSide,
-        normal: OutwardNormal<T>,
         edge: Option<(Point3<T>, UnitVec3<T>)>,
         above: Result<Option<MarginDiag>, Indeterminate>,
     ) -> Result<(), SectorReading> {
@@ -279,7 +279,9 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
             PlaneSide::Below => self.plane.normal.reversed(),
             PlaneSide::Above | PlaneSide::On => self.plane.normal,
         };
-        if !self.extends_to(side, up, normal)? {
+        // Between two bounds on the plane nothing read parts the sector
+        // from either side.
+        if self.sector != [PlaneSide::On; 2] && !self.sector.contains(&side) {
             return Ok(());
         }
         let edge = edge.ok_or(SectorReading::KnifeEdgeUnread)?;
@@ -355,34 +357,6 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
             )),
             Err(never) => match never {},
         }
-    }
-
-    /// Whether the sector extends to the `thin` side of the plane, the one
-    /// `up` points to: where one of its bounds is read there. Between two
-    /// bounds on the plane it does where one leaves the other's tangent
-    /// line that way, along the face: `normal` is the face's at the edge.
-    fn extends_to(
-        &self,
-        thin: PlaneSide,
-        up: UnitVec3<T>,
-        normal: OutwardNormal<T>,
-    ) -> Result<bool, SectorReading> {
-        let [(first, a), (second, b)] = self.sector;
-        if (a, b) != (PlaneSide::On, PlaneSide::On) {
-            return Ok(a == thin || b == thin);
-        }
-        let (up, n) = (up.get(), normal.vec());
-        let across = UnitVec3::squared(up - n * up.dot(n)).get();
-        let leaves = |bound: &Bound<T>| {
-            let margin = Margin::levered(bound.dir.get().dot(across), bound.support().lever());
-            self.side(margin).map(|sign| sign == Sign::Positive)
-        };
-        Ok(leaves(first)? || leaves(second)?)
-    }
-
-    /// A reading of which side of the plane the wedge is on, or a bound.
-    fn side(&self, margin: Margin<T>) -> Result<Sign, SectorReading> {
-        decide(SIDE, margin, self.band).map_err(SectorReading::Escalated)
     }
 
     /// The plane against the face at `p`, over `run`.

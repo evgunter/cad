@@ -1678,6 +1678,8 @@ mod a_boxed_plates_volume_holds_every_members_exact_volume;
 mod a_face_in_the_split_plane_goes_with_its_material_whatever_its_kind;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
+#[path = "a_flat_past_the_end_of_its_smooth_edge_is_asked_whole.rs"]
+mod a_flat_past_the_end_of_its_smooth_edge_is_asked_whole;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
 mod a_loops_lift_runs_through_its_poles;
 #[path = "a_notch_beside_a_tangent_ruling_reads_its_run.rs"]

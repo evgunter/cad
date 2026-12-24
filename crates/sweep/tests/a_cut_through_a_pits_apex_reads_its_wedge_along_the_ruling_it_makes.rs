@@ -19,7 +19,7 @@ use std::f64::consts::PI;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{AtRestBody, BooleanResult, SplitPart};
+use topo::{AtRestBody, BooleanResult, KnifeEdgeSite, SplitPart};
 
 fn turned(profile: &[(f64, f64)], tol: Tol) -> AtRestBody<f64> {
     let points = profile
@@ -249,6 +249,44 @@ fn a_wall_with_a_hole_the_ruling_crosses_is_cut_through_its_apex() {
             (parts[0] + parts[1] - whole).abs() <= 1e-7 * whole
                 && (parts[0] - parts[1]).abs() <= 1e-7 * whole,
             "{label}: {parts:?} against {whole}"
+        );
+    }
+}
+
+/// **A knife edge on the wall's own edge is read there, though another
+/// ruling bounds the same sector.** The sector of a 45° pit turned through
+/// 2 rad, cut through the apex by the plane turned `50ε` over the rim's
+/// radius about the ruling its wall ends on, off the tangent plane into the
+/// wall. The plane meets the wall again a hair inside that edge, so the
+/// last sector of the wall has a ruling on the plane at both its bounds.
+/// The refusal names the edge.
+///
+/// Red (it names the vertex) where only the first ruling of a sector is
+/// read: the edge is the first of the next sector, in the pit's flat end.
+#[test]
+fn a_knife_edge_is_read_on_the_edge_a_pits_wall_ends_on() {
+    const TURN: f64 = 2.0;
+    let tol = Tol::witness();
+    let pit = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0), (0.0, 0.5)];
+    let pit = pit.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let body = revolved_about_y(pit, Revolution::Partial(TURN), tol);
+    let body = finished("the sector", body, tol);
+    let apex = Point3::new(0.0, 0.5, 0.0);
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    // About y the turn carries +x toward −z, and `back` is against it.
+    let out = Vec3::new(TURN.cos(), 0.0, -TURN.sin());
+    let back = Vec3::new(TURN.sin(), 0.0, TURN.cos());
+    let lean = 50.0 * tol.eps() / 0.5;
+    for s in [1.0, -1.0] {
+        let normal = (out - Vec3::unit_y()) * half;
+        let normal = (normal * lean.cos() + back * lean.sin()) * s;
+        let plane = topo::test_support::split_plane(apex, normal, tol);
+        let got = topo::split(&body, &plane, tol);
+        let knife = got.as_ref().err().and_then(|e| e.knife_edge());
+        assert!(
+            matches!(knife.map(|k| k.at), Some(KnifeEdgeSite::Edge(_))),
+            "normal {s}: {:.300}",
+            format!("{got:?}")
         );
     }
 }
