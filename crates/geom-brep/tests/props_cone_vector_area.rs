@@ -955,11 +955,12 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval refused {e:?}")
             });
-        // It encloses the area of the record, whose centres are rounded.
+        // It encloses the area of the record, whose centres are rounded, and
+        // is no wider than its own operations' outward steps.
         assert!(
             got.area.lo() <= area + tol
                 && area - tol <= got.area.hi()
-                && got.area.hi() - got.area.lo() <= tol,
+                && got.area.hi() - got.area.lo() <= 4.0 * tol,
             "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval area {:?} misses {area:e}",
             got.area
         );

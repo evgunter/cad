@@ -692,6 +692,8 @@ fn ellipse_far<T: Decide>(frame: &Frame<T>, face: &ConeFace<'_, T>, edge: &LoopE
 mod tests {
     use super::*;
     use core::f64::consts::PI;
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds;
 
     /// The cone of half angle `alpha` about `z` with its apex at the
     /// origin, an anchor on it at slant `v` and azimuth 0, and the ellipse
@@ -720,20 +722,29 @@ mod tests {
     }
 
     /// The face on the cone of [`cut`] whose one curved edge is `arc`.
-    fn face(alpha: f64, anchor: Vec3<f64>, arc: &LoopEdge<f64>) -> ConeFace<'_, f64> {
+    fn face<T: Decide>(alpha: T, anchor: Vec3<T>, arc: &LoopEdge<T>) -> ConeFace<'_, T> {
         ConeFace {
             apex: Point3::origin(),
             axis: Vec3::unit_z(),
             half_angle: alpha,
-            nappe: 1.0,
+            nappe: T::one(),
             anchor: FaceAnchor {
                 lever: Point3::origin() + anchor,
                 offset: Vec3::zero(),
             },
-            edges: vec![(arc, 0.0)],
+            edges: vec![(arc, T::zero())],
             holds_apex: false,
             va: Vec3::zero(),
         }
+    }
+
+    /// An anchor and an arc of [`cut`] as an enclosure reads them.
+    fn enclosed(at: Vec3<f64>, arc: &LoopEdge<f64>) -> (Vec3<Interval>, LoopEdge<Interval>) {
+        let [x, y, z] = [at.x, at.y, at.z].map(Interval::from_f64);
+        (
+            Vec3::new(x, y, z),
+            geom_core::scalar_map::Reads::read_brackets(arc),
+        )
     }
 
     /// The turn of an arc of [`cut`] about the axis.
@@ -951,6 +962,41 @@ mod tests {
                     far.proved
                 );
             }
+            // More than a turn, on discs the bounds on `sin` do not reach.
+            let (at, arc) = cut(alpha, 1.0, 0.0, 1.3 * PI);
+            let face = face(alpha, at, &arc);
+            let frame = Frame::of(&face).unwrap();
+            assert!(ellipse_far(&frame, &face, &arc).proved <= 0.0, "α {alpha}");
+        }
+    }
+
+    /// **The closed form encloses the slant the face reads** where the
+    /// ellipse stands off the cone: one a millionth of a radian narrower
+    /// or wider than the arc was cut from, by both readings of a slant.
+    #[test]
+    fn a_closed_form_encloses_an_arc_that_stands_off_its_cone() {
+        for alpha in [0.05, 0.4, 0.77, 0.8, 1.4] {
+            for off in [-1e-6, 1e-6] {
+                for lean in [0.02, 0.6] {
+                    let (at, arc) = cut(alpha, 1.0, lean / Real::tan(alpha), 0.4);
+                    let stored = face(alpha + off, at, &arc);
+                    let far = ellipse_far(&Frame::of(&stored).unwrap(), &stored, &arc);
+                    assert!(far.proved > 0.0, "α {alpha}: the quadrature reads it");
+
+                    let (at, wide) = enclosed(at, &arc);
+                    let held = face(Interval::from_f64(alpha + off), at, &wide);
+                    let du = Interval::from_f64(turn(&arc, 0.4));
+                    let near = ellipse_near(&Frame::of(&held).unwrap(), &held, &wide, du);
+                    for (name, near, far) in
+                        [("area", near.0, far.area), ("bend", near.1, far.bend)]
+                    {
+                        assert!(
+                            near.lo() <= far && far <= near.hi(),
+                            "α {alpha} {off:+e}, steepness {lean}: {name} {near:?} misses {far:e}"
+                        );
+                    }
+                }
+            }
         }
     }
 
@@ -958,35 +1004,13 @@ mod tests {
     /// area and in its bend.
     #[test]
     fn an_enclosed_arc_holds_what_its_rule_leaves_out() {
-        use geom_core::Interval;
-        use geom_core::test_support::RawEnds;
         for alpha in [0.05, 0.4, 1.4] {
             let (at, arc) = cut(alpha, 1.0, 0.05 / Real::tan(alpha), 0.4);
-            let arc: LoopEdge<Interval> = geom_core::scalar_map::Reads::read_brackets(&arc);
-            let point = |v: Vec3<f64>| {
-                Vec3::new(
-                    Interval::from_f64(v.x),
-                    Interval::from_f64(v.y),
-                    Interval::from_f64(v.z),
-                )
-            };
-            let one = Interval::one();
-            let face = ConeFace {
-                apex: Point3::origin(),
-                axis: Vec3::unit_z(),
-                half_angle: Interval::from_f64(alpha),
-                nappe: one,
-                anchor: FaceAnchor {
-                    lever: Point3::origin() + point(at),
-                    offset: Vec3::zero(),
-                },
-                edges: vec![(&arc, one)],
-                holds_apex: false,
-                va: Vec3::zero(),
-            };
+            let (at, arc) = enclosed(at, &arc);
+            let face = face(Interval::from_f64(alpha), at, &arc);
             let frame = Frame::of(&face).unwrap();
             let far = ellipse_far(&frame, &face, &arc);
-            let read = ellipse(&frame, &face, &arc, one);
+            let read = ellipse(&frame, &face, &arc, Interval::one());
             for (name, bare, left, read) in [
                 ("area", far.area, far.area_left, read.0),
                 ("bend", far.bend, far.bend_left, read.1),
