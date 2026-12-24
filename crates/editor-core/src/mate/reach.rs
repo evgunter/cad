@@ -238,7 +238,7 @@ pub(crate) fn loops_reach_from<T: Decide>(
     validated: &profile::ValidatedProfile<T>,
     origin: Point3<T>,
 ) -> Result<Option<T>, ReachRefusal> {
-    use geom::cover::{Cover, ParamWindow};
+    use geom::cover::{Cover, CoverSpan, ParamWindow};
     let lift = |p: geom_core::Point2<T>| Point3::new(p.x, p.y, T::zero());
     let mut reach: Option<T> = None;
     for s in validated
@@ -280,11 +280,26 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 ellipse,
                 turn,
                 phases: [start, _],
-            } => geom_brep::placed_ellipse(s.start, ellipse, turn, start, Affine3::identity())
-                .ok()
-                .and_then(|(carrier, span)| {
-                    carrier.cover_over(ParamWindow::new(T::zero(), span)).ok()
-                }),
+            } => {
+                // The arc read through its points bulges past them, so
+                // it is met with its whole ellipse, read on its centre
+                // and its principal frame, as a circular arc's cover is.
+                let u = ellipse.principal.get();
+                let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                    lift(ellipse.centre),
+                    geom_core::UnitVec3::exact_z(),
+                    geom_core::Vec3::new(u.x, u.y, T::zero()),
+                ));
+                let whole = Cover::arc(&frame, (ellipse.semi_u, ellipse.semi_v), CoverSpan::Whole);
+                let placed =
+                    geom_brep::placed_ellipse(s.start, ellipse, turn, start, Affine3::identity());
+                (placed.ok())
+                    .and_then(|(carrier, span)| {
+                        carrier.cover_over(ParamWindow::new(T::zero(), span)).ok()
+                    })
+                    .zip(whole)
+                    .map(|(arc, whole)| arc.meet(whole))
+            }
             profile::SegmentKind::Line { .. } => Cover::segment(lift(s.start), lift(s.end)),
         }
         .ok_or(ReachRefusal::NoFiniteBound)?;
@@ -349,14 +364,13 @@ mod tests {
         );
     }
 
-    /// **A whole ellipse's reach holds its far point**, past it by no more
-    /// than the few hundredths its cover bulges by: 3:1 about `(10, 0)`,
+    /// **A whole ellipse's reach is its far point's**: 3:1 about `(10, 0)`,
     /// its long axis along y, from its vertex at `(11, 0)`. The square of a
     /// point's distance from the origin is `(10 + cos E)² + 9·sin² E`,
     /// which grows with `cos E` up to 10/8, so `(11, 0)` is farthest from
     /// the origin, and `(10, ±3)` from `(10, 0)`.
     #[test]
-    fn a_whole_ellipses_reach_holds_its_far_point() {
+    fn a_whole_ellipses_reach_is_its_far_point() {
         let ellipse = geom_core::Ellipse2 {
             centre: Point2::new(10.0, 0.0),
             principal: geom_core::UnitVec2::exact_y(),
