@@ -42884,7 +42884,7 @@ mod presentation_rows {
     /// circle and below the vertex, so over `v` the arc and the line are
     /// one graph. Where the line reaches it from `(2, 0)`, along `u`, it
     /// is no run with the arc over `v` and is graphed over `u` in no
-    /// cell, and the corner is read by none
+    /// cell, and the corner is read over a turned axis alone
     /// ([`a_reflex_corner_of_a_curved_shared_edge_is_read_over_a_turned_axis_alone`]).
     /// Red if a reflex corner is read through by the circle continued.
     #[test]
