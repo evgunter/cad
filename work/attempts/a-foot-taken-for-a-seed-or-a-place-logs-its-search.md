@@ -2,11 +2,12 @@
 id: a-foot-taken-for-a-seed-or-a-place-logs-its-search
 kind: issue
 title: A foot taken for a seed or a place logs its search, so two lanes can part on how it was found
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [a-point-past-a-spans-end-leaves-its-carriers-reading-on-the-record, a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past]
+branch: attempts/foot-seeds
 ---
 
 
@@ -69,3 +70,6 @@ its question. Or an argument at the site why both lanes admit alike.
   the kill that takes it certifies the edge on both ends. What is owed is
   the reach in that one margin, and the parameter handed on as `On`'s and
   not as a seed. (BOXFINISH foot-reading lane)
+
+- 2026-12-24 — **Dispatched (ATTEMPTS), letter M, single and full**: the
+  sort of each reader into "means" or "answer" is what needs checking.

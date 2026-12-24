@@ -2,10 +2,11 @@
 id: connectedness-counts-outer-shells-where-it-could-count-solids
 kind: issue
 title: The Connectedness check counts solids but still walks every shell's sign, only to refuse a body whose shell role it cannot read
-status: open
+status: dispatched
 opened: 2026-10-03
 priority: P1
 cost: M
+branch: perf/count-solids
 ---
 
 Left by PR 3891 (the piece rule's sort), from the FUSE orchestrator's
