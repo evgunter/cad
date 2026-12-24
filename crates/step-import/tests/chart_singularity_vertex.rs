@@ -134,10 +134,28 @@ fn rows() -> Vec<Row> {
     ]
 }
 
+/// The two files whose sphere the file splits into faces, on which the
+/// import joins or keeps the split: a test of their own, for their time.
+fn of_a_seam_region(row: &Row) -> bool {
+    row.path.starts_with("seam-region/")
+}
+
 #[test]
 fn every_chart_singularity_a_file_puts_in_a_face_imports_as_a_vertex_of_it() {
+    singular_points_import_as_vertices(rows().into_iter().filter(|r| !of_a_seam_region(r)));
+}
+
+#[test]
+fn every_chart_singularity_of_a_seam_region_imports_as_a_vertex_of_it() {
+    singular_points_import_as_vertices(rows().into_iter().filter(of_a_seam_region));
+}
+
+/// Each row's file imports with the dispositions, census and volume the
+/// row states, passes tier 3, meshes, and has a vertex at every singular
+/// point of a face's chart.
+fn singular_points_import_as_vertices(rows: impl Iterator<Item = Row>) {
     let tol = Tol::witness();
-    for row in rows() {
+    for row in rows {
         let name = row.path;
         let imported = import_step(&fixture(name), &ImportOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{name} imports: {e:?}"));
