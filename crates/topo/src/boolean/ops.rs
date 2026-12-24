@@ -2595,6 +2595,14 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
             | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
     );
+    // A cone pair the value reads elsewhere and the table holds through
+    // its door (`geom_brep::ClosedDoor::on_the_value`) is read on that
+    // section, the one the join carries: its circles, or the parallel
+    // cones' plane conic with the plane's rounding charged
+    // (`geom_brep` `cones::parallel_plane`), so the guard derives no pose
+    // of its own. A pair no door lists (an unheld one, a sweep-only
+    // door's) keeps the certificate's own classifier
+    // (`section_cert::classify_known`).
     let held = sections
         .held((a, fa.face), (b, fb.face))
         .filter(|_| !plane_cone);
@@ -8322,9 +8330,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         let record =
             geom_brep::curve_pair::on_surface::Charted::record(sphere, face.expect_described());
         let axis = axis.normalize();
-        let read = |name: InteriorCutRead, m: T| {
-            decide(name, Margin::of(m), band).map_err(Escalation::erased)
-        };
+        let read = |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band);
         // A loop's tube along a direction from the centre.
         let tube_along = |tube: &[_], along: Vec3<T>| {
             interior_cuts::tube_along(tube, (cut.center, along))
@@ -8341,21 +8347,17 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 CutSection::Circle {
                     foot, rho, u_ref, ..
                 },
-            ) => interior_cuts::circle_meridian((cut.center, axis), (*foot, *rho, *u_ref), read)
-                .map_err(esc)?
+            ) => interior_cuts::circle_meridian((cut.center, axis), (*foot, *rho, *u_ref), read)?
                 .ok_or_else(|| {
-                    refuse_at(
-                        cut.face,
-                        "the section circle has no meridian of the face's chart",
-                    )
-                })?,
+                refuse_at(
+                    cut.face,
+                    "the section circle has no meridian of the face's chart",
+                )
+            })?,
             (None, CutSection::Loop { toward: d, .. }) => {
                 let k = axis.cross(*d);
                 // question-mark: not-a-search — every cut needs its own meridian.
-                if decide(InteriorCutRead::Meridian, Margin::of(k.norm()), band)
-                    .map_err(|e| esc(e.erased()))?
-                    == Sign::Zero
-                {
+                if decide(InteriorCutRead::Meridian, Margin::of(k.norm()), band)? == Sign::Zero {
                     return Err(refuse_at(
                         cut.face,
                         "the section loop has no meridian of the face's chart",
@@ -8419,9 +8421,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     k,
                     cut.meridian.is_none(),
                     read,
-                )
-                .map_err(esc)?
-                {
+                )? {
                     Ok(crossings) => Some(crossings),
                     Err(miss) => {
                         return Err(refuse_at(
@@ -8447,9 +8447,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     &tube_along(tube, h)?,
                     &tube_along(tube, k)?,
                     band,
-                )
-                .map_err(esc)?
-                {
+                )? {
                     Ok(()) => {}
                     Err(interior_cuts::LoopTubeRefusal::OffHalf) => {
                         return Err(refuse_at(
@@ -8600,7 +8598,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     if pole {
                         sign_as(BooleanOpsRead::SphereCutHitPole, Margin::of(s.1))
                     } else {
-                        interior_cuts::height_against_tube(heights, s.1, band).map_err(esc)
+                        interior_cuts::height_against_tube(heights, s.1, band)
+                            .map_err(BooleanError::from)
                     }
                 }
             }
