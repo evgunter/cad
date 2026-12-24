@@ -7908,11 +7908,12 @@ fn placed(
 /// out to it ([`move_side`]) and holds the strip.
 ///
 /// *Not yet* for two kinds of cell across, which are not widened to the
-/// line, so that a piece of the strip is held by neither: one that starts a
-/// few ulps short of the corner the line's edge ends at, whose span the
-/// edge then reaches by no more than [`meets`] concedes (a piece a few ulps
-/// of the chart each way); and one read by a curve ([`present_curved`]),
-/// over its own columns (a piece as wide as the strip). It is so whether or
+/// line, so that a piece of the strip is held by no cell: one that starts a
+/// few ulps short of a reflex corner the line's edge ends at, whose span
+/// the edge then reaches by no more than [`meets`] concedes (a piece a few
+/// ulps of the chart each way, which the cell along the line stops short of
+/// too); and one read by a curve ([`present_curved`]), over its own columns
+/// (a piece as wide as the strip). It is so whether or
 /// not the face has a farther line, and passing over that line here opens
 /// it to more cells
 /// (`work/embedgate/a-cell-past-a-line-and-its-neighbour-can-both-leave-unread-the-strip-the-touch-drops.md`).
@@ -31896,18 +31897,20 @@ mod presentation_rows {
         }
     }
 
-    /// **Known gap: a strip dropped beside a reflex corner is held by
-    /// neither cell** ([`vacuous`], *Not yet*). The face is below `v = 0.5`
-    /// for `u < 1.5` and goes on above it past `u = 1.5`. The cell above the
+    /// **Known gap: a strip dropped beside a reflex corner is held by no
+    /// cell** ([`vacuous`], *Not yet*). The face is below `v = 0.5` for
+    /// `u < 1.5` and goes on above it past `u = 1.5`. The cell above the
     /// line, its side `4` ulps inside the face, is empty and drops the strip,
-    /// with a farther line of the face or without. The cell below that cut
-    /// holds the strip up to the line where it starts well short of the
-    /// corner. Where it starts `2` or `4` ulps short, the line's edge
-    /// reaches it by less than the reach concedes: it stops at the cut, and
-    /// the strip over those ulps is held by neither. This states what is, and
-    /// turns red where that cell is widened to the line, as it should be.
+    /// with a farther line of the face or without. Below that cut two cells
+    /// meet at a column a few ulps short of the corner. The one along the
+    /// line holds the strip up to the line and stops at the column; the one
+    /// past it, which the line's edge reaches by less than the reach
+    /// concedes, stops at the cut. So the patch between the column, the
+    /// corner, the cut and the line is in no cell. Where the column is well
+    /// short of the corner the second cell holds it. This states what is,
+    /// and turns red where either cell takes the patch in, as one should.
     #[test]
-    fn a_strip_at_a_reflex_corner_is_held_by_neither_cell_beside_it() {
+    fn a_patch_at_a_reflex_corner_is_held_by_no_cell_beside_it() {
         let s = cylinder();
         let (corner, line) = (1.5, 0.5);
         let ulps = |n: f64| n * f64::EPSILON;
@@ -31934,20 +31937,22 @@ mod presentation_rows {
             };
             let above = chart(&s, &b, &near, (1.2, corner), (cut, 0.6));
             assert_eq!(above, Read::Vacuous, "{what}: the cell above");
-            let top = |start: f64| match chart(&s, &b, &near, (start, 1.8), (0.42, cut)) {
-                Read::Of(_, (_, top)) => top,
-                other => panic!("{what}: the cell below from {start}: {other:?}"),
+            // Whether the cell over `u` below the cut holds the patch from
+            // `column` to the corner, up to the line.
+            let holds = |u: (f64, f64), column: f64| match chart(&s, &b, &near, u, (0.42, cut)) {
+                Read::Of((lo, hi), (_, top)) => lo <= column && corner <= hi && line <= top,
+                other => panic!("{what}: the cell below over {u:?}: {other:?}"),
             };
-            assert!(
-                top(corner - 0.1) >= line,
-                "{what}: well short of the corner"
-            );
+            let short = corner - 0.1;
+            assert!(holds((short, 1.8), short), "{what}: a column well short");
             for n in [2.0, 4.0] {
-                let held = top(corner - ulps(n));
-                assert!(
-                    held < line,
-                    "{what}: {n} ulps short, held up to {held}: the gap is closed"
-                );
+                let column = corner - ulps(n);
+                for u in [(1.2, column), (column, 1.8)] {
+                    assert!(
+                        !holds(u, column),
+                        "{what}: the cell over {u:?} holds the patch: the gap is closed"
+                    );
+                }
             }
         }
     }
