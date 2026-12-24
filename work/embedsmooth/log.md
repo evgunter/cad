@@ -685,3 +685,13 @@ Interval comes next.
   - **Found:** the fix held only for boxes narrower than about ε. The expression's first-order enclosure is now read before the identity test, which carries it to about ±1.65e-5 on the fixture measured, at the default ε.
   - **Filed:** `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes` (P1), for what is wider.
   - **To delete by hand:** the branch `embedsmooth/contact-asks-the-tier-once-peak-probe`.
+
+## 2026-12-24 — PR 10178 merged
+
+In main as cd1e5e3ca7; its three P1 rows close. The merge of 9707, 10178
+and main passed the geom-core, geom-brep, topo and sweep `ci` suites
+(14111) and compiles across the workspace, which also settles my unchecked
+merge of 9707. What it leaves is
+`a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.
+Next: the donut and general-pose rows are timed on main, to close or keep
+`the-whole-edge-contact-readers-turn-bound-…`.
