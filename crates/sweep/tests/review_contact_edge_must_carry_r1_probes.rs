@@ -258,7 +258,7 @@ fn r1_the_screened_ratio_scaled_into_the_band_is_refused_at_the_mill() {
     let r = 0.5 * b.escalate() / 0.2717;
     match rod_with_flat_at(1.1 * r, r, 10.0 * r, 2.2 * r, tol()) {
         Err(text) => assert!(
-            text.contains(geom_brep::SectionPoseRead::PlaneCylinderGap.erased()),
+            text.contains(geom_brep::SectionPoseRead::PlaneCylinderGap.key()),
             "the mill escalates the belly graze at the glue door: {text}"
         ),
         Ok(body) => {

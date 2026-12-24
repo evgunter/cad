@@ -1123,7 +1123,7 @@ fn survives_near_collinear_cone_join_is_refused_upstream() {
         .unwrap_err();
     let msg = format!("{err:?}");
     assert!(
-        msg.contains("Escalated") || msg.contains(profile::Gate::ChordSide.erased()),
+        msg.contains("Escalated") || msg.contains(profile::Gate::ChordSide.key()),
         "expected an upstream validation escalation, got {msg}"
     );
 }

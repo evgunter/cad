@@ -2786,7 +2786,7 @@ fn a_two_arc_lune_turned_then_hollowed_holds() {
     let moves = crate::common::charts::hollow_moves(&twin, Interval::from_f64(0.05));
     let refused = topo::offset_charts_together(&mut twin, &moves, band(), tol());
     assert!(
-        matches!(&refused, Err(error) if format!("{error:?}").contains(topo::OffsetAxialRead::Pole.erased())),
+        matches!(&refused, Err(error) if format!("{error:?}").contains(topo::OffsetAxialRead::Pole.key())),
         "the Interval axial door refuses at its offset's axial pole: {:?}",
         refused.err()
     );

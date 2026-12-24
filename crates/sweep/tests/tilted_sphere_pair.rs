@@ -660,7 +660,7 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
                     let refused = format!("{got:?}");
                     assert!(
                         refused.contains("Coincidence(SectorSide")
-                            && refused.contains(geom_brep::WallRead::Departure.erased()),
+                            && refused.contains(geom_brep::WallRead::Departure.key()),
                         "δ {d}: the edge in band refuses its departure typed: {refused}"
                     );
                     continue;

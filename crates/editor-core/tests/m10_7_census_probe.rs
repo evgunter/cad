@@ -95,7 +95,7 @@ fn split(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<geom_core::Predica
 #[ignore = "evidence-only: prints the per-predicate symbolic/numeric split"]
 fn census_which_predicates_decide_symbolically() {
     let tol = Tol::witness();
-    let mut total: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+    let mut total: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
     let mut add = |name: &str, doc: &editor_core::ProfileDoc| {
         let rows = split(doc, tol);
         println!("== {name}");

@@ -157,7 +157,7 @@ fn a_needle_funnel_cut_at_its_apex_is_embedded() {
                             topo::splitting::SplitReduceError::SliverVertex { .. }
                         )
                     )
-                    && format!("{e:?}").contains(topo::SplitClassifyRead::VertexSide.erased()),
+                    && format!("{e:?}").contains(topo::SplitClassifyRead::VertexSide.key()),
                 "the cut splits at ε {:e}, got {e:?}",
                 tol().eps()
             );

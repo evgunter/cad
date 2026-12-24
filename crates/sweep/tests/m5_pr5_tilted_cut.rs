@@ -871,7 +871,7 @@ fn near_graze_escalates_typed() {
     let err = split(&body, &plane, Tol::witness()).unwrap_err();
     let msg = err.render(geom_brep::recourse::Reading::Build);
     assert!(
-        format!("{err:?}").contains(geom_brep::EdgeFacePose::BellyGraze.erased()),
+        format!("{err:?}").contains(geom_brep::EdgeFacePose::BellyGraze.key()),
         "{err:?}"
     );
     // One recourse, the split's own: a split takes no declaration.

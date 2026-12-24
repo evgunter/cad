@@ -1490,7 +1490,7 @@ fn a_disc_on_a_turned_plane_refuses_at_check_3_over_the_box() {
         turned_disc(Interval::from_bounds(lo, hi)).expect_err("the Interval disc refuses")
     );
     assert!(
-        plain.contains(geom_brep::CertifyRead::EndpointStart.erased()),
+        plain.contains(geom_brep::CertifyRead::EndpointStart.key()),
         "at Interval it refuses at check 3's start pin: {plain}"
     );
     in_session(|| {
@@ -1499,7 +1499,7 @@ fn a_disc_on_a_turned_plane_refuses_at_check_3_over_the_box() {
             turned_disc(boxed(0x9f2, lo, hi)).expect_err("the Sym<Interval> disc refuses")
         );
         assert!(
-            sym.contains(geom_brep::CertifyRead::EndpointEnd.erased()),
+            sym.contains(geom_brep::CertifyRead::EndpointEnd.key()),
             "at Sym<Interval> it refuses at check 3's end pin: {sym}"
         );
     });

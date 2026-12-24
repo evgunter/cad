@@ -1100,7 +1100,7 @@ fn torus_plane<T: Decide>(
             row, near: None, ..
         }) => Section::Tangent(row),
         Err(geom_brep::PtPinch::Undecided(diag)) => {
-            Section::Tangent(diag.predicate.unwrap_or("pt_tube_rows"))
+            Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE))
         }
     }
 }

@@ -576,7 +576,7 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
     })
     .0;
     assert!(
-        !undecided.contains(topo::AtRestRead::VolumeExact.erased()),
+        !undecided.contains(topo::AtRestRead::VolumeExact.key()),
         "the subtract's volume check is decided over the box: {undecided}"
     );
     let count = |row: &editor_core::drive::VerdictVector, name: &str| {

@@ -800,8 +800,8 @@ mod between_samples {
     /// refusal or escalation naming the nappe or the on-cone bound.
     fn incidence_passed(r: &Result<(), PropsError>) -> bool {
         let named = format!("{r:?}");
-        !(named.contains(geom_brep::ConeFaceRead::EllipseOnCone.erased())
-            || named.contains(geom_brep::ConeFaceRead::EllipseNappe.erased()))
+        !(named.contains(geom_brep::ConeFaceRead::EllipseOnCone.key())
+            || named.contains(geom_brep::ConeFaceRead::EllipseNappe.key()))
     }
 
     #[test]

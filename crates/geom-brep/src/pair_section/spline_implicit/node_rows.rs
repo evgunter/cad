@@ -1423,7 +1423,7 @@ fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
     let eps = Tol::witness().eps();
     let named = match &read {
         Err(SectionError::Pinched { predicate }) => *predicate,
-        Err(SectionError::Escalated(e)) => e.predicate.unwrap_or("no predicate"),
+        Err(SectionError::Escalated(e)) => e.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
         Err(SectionError::Unaccounted { cause })
             if cause.contains("comes within the tolerance of the carrier's start") =>
         {

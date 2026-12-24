@@ -1224,7 +1224,7 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         // walk's floor, or nothing.
         let why = match run {
             Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
-                diag.predicate.unwrap_or("unnamed")
+                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
             }
             Ok(RunOutcome::Unread(_)) => "an unread member",
             Ok(RunOutcome::Held(_)) => "held",

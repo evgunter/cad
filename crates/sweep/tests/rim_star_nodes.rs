@@ -1090,7 +1090,7 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                         && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
                             .contains(&cell.as_str())
                         && *decision == on_edge
-                        && said.contains(geom_brep::SpanRead::EndChord.erased());
+                        && said.contains(geom_brep::SpanRead::EndChord.key());
                     (*decision == want || end_chord) && !said.contains("Invalid")
                 }
                 Err(topo::BooleanError::NodeUnbuilt {

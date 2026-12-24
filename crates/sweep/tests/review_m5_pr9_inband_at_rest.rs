@@ -74,7 +74,7 @@ fn an_in_band_second_order_margin_at_rest_escalates_somewhere_loud() {
                     eprintln!("IN-BAND-AT-REST: tier-3 walk escalated: {errs:?}");
                     assert!(
                         errs.iter().any(|e| format!("{e:?}")
-                            .contains(geom_brep::WedgeRead::SecondOrder.erased())
+                            .contains(geom_brep::WedgeRead::SecondOrder.key())
                             || format!("{e:?}").contains("SliverDihedral")),
                         "the escalation must be the F6 second-order one: {errs:?}"
                     );

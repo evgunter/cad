@@ -1833,7 +1833,7 @@ mod tests {
         fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<geom_core::Predicate> {
             let verdicts = log.recorded().verdicts.iter().map(|v| v.predicate);
             verdicts
-                .filter(|p| geom_brep::curve_pair::decided_by_curve_pair(p))
+                .filter(|&p| geom_brep::curve_pair::decided_by_curve_pair(p))
                 .collect()
         }
         fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Option<bool> {

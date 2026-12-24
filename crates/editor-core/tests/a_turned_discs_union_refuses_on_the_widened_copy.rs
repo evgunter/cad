@@ -96,7 +96,7 @@ fn a_turned_discs_union_refuses_on_the_widened_copy_in_the_boolean() {
     };
     let said = format!("{error:?}");
     assert!(
-        said.contains(geom_brep::EdgeFacePose::Disc.erased()),
+        said.contains(geom_brep::EdgeFacePose::Disc.key()),
         "at the ray against the carried copy's cylinder disc: {said}"
     );
 }

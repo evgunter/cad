@@ -165,8 +165,7 @@ fn the_smallest_admitted_arm_escalates_under_any_admitted_obliquity() {
     // And it is the WEDGE that escalates, not the arm: the arm gate is
     // satisfied exactly.
     assert!(
-        v.unwrap_err()
-            .contains(geom_brep::WedgeRead::Wedge.erased()),
+        v.unwrap_err().contains(geom_brep::WedgeRead::Wedge.key()),
         "the escalation must name the wedge predicate, not the arm",
     );
 }
