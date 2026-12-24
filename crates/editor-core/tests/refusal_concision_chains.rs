@@ -824,7 +824,8 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, ContactUnbuilt, Size,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, CapTurnUnread, Repeated,
+            ContactUnbuilt, Size,
         ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
@@ -975,7 +976,8 @@ mod kernel {
             Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
-            NeighborPoseUnroutable, MovedEdgeOffRegion, EdgeUncovered, FittedBoundaryUnsupported,
+            NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
+            MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -2519,14 +2521,18 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             "WallSection(Section)",
             R::WallSection {
                 face,
-                why: W::Section(geom_brep::SectionError::Escalated(diag())),
+                why: W::Section(geom_brep::SectionError::Escalated(
+                    geom_brep::SectionMargin::fixture(diag(), geom_brep::SectionQuestion::Pose),
+                )),
             },
         ),
         (
             "WallSection(Carry)",
             R::WallSection {
                 face,
-                why: W::Carry(geom_brep::CarryError::Escalated(diag())),
+                why: W::Carry(geom_brep::CarryError::Escalated(
+                    geom_brep::CarryMargin::fixture(diag()),
+                )),
             },
         ),
         (
@@ -4578,6 +4584,18 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "Repeated",
             E::Repeated {
                 meet: sweep::blend::Meet::Edge(edge),
+            },
+        ),
+        (
+            "CapTurnUnread",
+            E::CapTurnUnread {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(edge),
+                    topo::Cell::Face(topo::FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                unread: loop_turn(),
             },
         ),
         (
@@ -7181,6 +7199,21 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     cause: topo::MovedEdgeCause::OffItsReading,
                 },
             ),
+            ("MovedEdgesMeet", R::MovedEdgesMeet { edge, other: edge }),
+            (
+                "MovedEdgesUnread",
+                R::MovedEdgesUnread {
+                    edge,
+                    other: edge,
+                    why: geom_brep::curve_pair::MeetUnread::of(
+                        geom_brep::curve_pair::MeetFault::Unwalked(
+                            geom::PieceWalkRefusal::Exhausted,
+                        ),
+                    )
+                    .expect("a spent walk is an unread meeting"),
+                },
+            ),
+            ("MovedCornersPass", R::MovedCornersPass { edge }),
             (
                 "EdgeUncovered",
                 R::EdgeUncovered {

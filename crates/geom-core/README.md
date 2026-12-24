@@ -279,6 +279,11 @@ numbers with it (`Decide::resting_on`), only in a deferring session:
 - `sym::deferred::rests_or_why` discharges a value's marks, or names one
   that is no identity.
 
+A `Sym` carries a second mark, on which real its number is a reading of
+(`NumberOf`, `sym/scalar.rs`). A `Decide::free_identity` margin's number
+bounds another real than its node, and a value computed from one is read by
+its number alone.
+
 ## Choosing among spellings of one quantity (W1)
 
 **W1 — a spelling is chosen by what its width and its error scale
@@ -496,23 +501,25 @@ somewhere by a map, of the body where the map puts it.
 that rotation, and nothing measures how far off they are. At `Interval`
 the frame is the enclosure of it.
 
-An operation that can add stretch, as a product of two motions, takes
-one step back towards that rotation, `M − ½·M·(MᵀM − I)`. One that
+The one place that stores a frame's axes is `held::Axes`
+(`src/linalg/rigid_motion.rs`), whose doc lists every way in. An
+operation that can add stretch, as a product of two motions, takes one
+step back towards that rotation, `M − ½·M·(MᵀM − I)`. One that
 rounds nothing, a translation or a product with a factor whose entries
 are all 0 or ±1, stores what it computed, as does every product at an
 enclosure scalar. No axis is truer than another. So two frames that
 stored one direction bit for bit need not after a move, and that they
-share it is held by their construction, or decided at the band.
+share it is held by their construction, or decided at the band. A frame
+read from two stated directions, as a file's, is corrected only while that
+brings it nearer square. So its first reading can move it by rounding, and
+written and read again it does not move.
 
 **No door takes twelve numbers.** A motion is made by a construction, as
 an axis and an angle, so a mirror, a scale and a shear cannot be
 spelled.
 
-*Not yet:* a product is still kept or squared by how far a measured
-defect stands from a rounding charge
-(`work/oneround/a-stored-frame-is-read-as-its-rotation-and-nothing-measures-its-defect.md`),
-takes no step, and `RigidMotion::check_rigid` still takes twelve numbers
-(`work/oneround/a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation.md`).
+*Not yet:* `RigidMotion::check_rigid` still takes twelve numbers
+(`work/oneround/no-door-takes-twelve-numbers-as-a-rigid-motion.md`).
 
 ## A stored direction
 

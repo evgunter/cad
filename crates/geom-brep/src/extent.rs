@@ -118,8 +118,8 @@ pub enum Forgets<T: Real> {
 /// a reading that consumes the datum takes it from, so a reading over a
 /// face or a verdict over an extent levers nothing past that extent
 /// (`[tolerance.epsilon]`). The one re-anchoring: the coincidence
-/// verdict passes the extent's centre, a face's measure a point of the
-/// face ([`surface_anchored_at`]).
+/// verdict passes the extent's centre. A face's measure re-anchors
+/// nothing: it reads its record as stored.
 #[must_use]
 pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>) -> Point3<T> {
     match forgets {
@@ -225,7 +225,8 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 /// widen the anchored datum by its lever along the orbit. The place is
 /// chosen here, and leaves only inside the anchored datum, which carries
 /// it (`geom_core`'s README, DL5.2's place row): a reader of that datum
-/// as a point reads the place.
+/// as a point reads the place. No production reading takes it
+/// (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
 /// With no door (a point scalar, a scalar that carries a tangent), the
 /// anchor is `at` itself.
 #[must_use]
@@ -2448,8 +2449,8 @@ impl<T: Real> Reach<T> {
 
 /// **How far a face runs from what it shares with another**: the
 /// supremum, over the face, of the distance from the shared locus (a
-/// shared edge's whole carrier; a shared vertex). Two faces
-/// are compared only where both exist, so a reading of how they part is
+/// shared edge's whole carrier). Two faces are compared only where both
+/// exist, so a reading of how they part is
 /// levered at the lesser of their two runs
 /// (`docs/DESIGN.md` `[topology.tiers]`).
 ///
@@ -2530,43 +2531,6 @@ impl<T: SpanLocate> BoundaryStations<T> {
             Some(centre + ball.radius())
         };
         Lever::of_consumed_extent(self.0.farthest(|p| locus.0.distance_below(p), above))
-    }
-
-    /// **[`Self::run_from_edge`] with every station read against each
-    /// piece's whole cover** ([`Cover::nearest_from`]), the reading
-    /// [`Pieced`] shares the work of: a reference a row holds the run
-    /// to, value for value. An edge on a line, a circle or an ellipse has
-    /// no pieces, and reads as [`Self::run_from_edge`].
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn run_from_edge_by_covers(&self, carrier: &Curve3<T>, _span: (T, T)) -> Lever<T> {
-        let locus = Locus::of(carrier);
-        let covers: Vec<Option<Cover<T>>> = match &locus {
-            Locus::About(_) | Locus::Ellipse { .. } => Vec::new(),
-            Locus::Pieces { over, .. } => span_pieces(carrier, *over)
-                .into_iter()
-                .map(|(_, cover)| cover)
-                .collect(),
-        };
-        let below = |p: Point3<T>| match &locus {
-            Locus::About(_) | Locus::Ellipse { .. } => locus.distance_below(p),
-            Locus::Pieces { .. } => covers
-                .iter()
-                .map(|cover| {
-                    cover
-                        .as_ref()
-                        .map_or_else(T::zero, |c| c.nearest_from(&Site::Point(p)))
-                })
-                .reduce(T::min)
-                .unwrap_or_else(T::zero),
-        };
-        let all = self.0.points().iter();
-        Lever::of_consumed_extent(all.fold(T::zero(), |far, &p| far.max(below(p))))
-    }
-
-    /// The face's run from `vertex`: the farthest of its stations from
-    /// it, each distance exact.
-    pub fn run_from_vertex(&self, vertex: Point3<T>) -> Lever<T> {
-        points_lever_from(vertex, self.0.points().iter().copied())
     }
 }
 
@@ -2736,18 +2700,12 @@ enum Locus<T: Real> {
         ellipse: Ellipse<T>,
         on: PointsOn<T>,
     },
-    /// Any other carrier, over the span `over` of its parameter that
+    /// Any other carrier, over the span of its parameter that
     /// holds the whole curve once ([`Locus::of`]), in `2^`
     /// [`LOCUS_HALVINGS`] pieces: the nearest any piece's cover stands
     /// to the station. A cover holds its piece, so that is never past
     /// the distance from the curve. A piece with no cover reads zero.
-    Pieces {
-        // Read only by `run_from_edge_by_covers`, a test-support reference.
-        #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
-        over: (T, T),
-        pieces: Pieced<T>,
-        on: PointsOn<T>,
-    },
+    Pieces { pieces: Pieced<T>, on: PointsOn<T> },
 }
 
 /// Points of a carrier spaced evenly in its parameter over a span: a
@@ -2799,7 +2757,6 @@ impl<T: SpanLocate> Locus<T> {
     /// points: any one period is the whole loop.
     fn of(carrier: &Curve3<T>) -> Self {
         let pieced = |over: (T, T)| Self::Pieces {
-            over,
             pieces: span_pieced(carrier, over).1,
             on: PointsOn::new(carrier, over),
         };
@@ -2857,6 +2814,7 @@ mod locus_fuzz;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use super::locus_fuzz::run_by_covers;
     use super::*;
     use geom::Surface;
 
@@ -3883,7 +3841,7 @@ mod tests {
     /// **A face's run from a line edge is across it, not along it.** A
     /// strip 4 along the `x` axis and 0.05 across: its run from the edge
     /// on the axis is 0.05, where its farthest station from that edge's
-    /// middle is 2.0006. From its corner it runs the diagonal.
+    /// middle is 2.0006.
     #[test]
     fn a_strips_run_from_its_long_edge_is_its_width() {
         let corners = [
@@ -3899,11 +3857,6 @@ mod tests {
         let (long, span) = &edges[0];
         let run = strip.run_from_edge(long, *span).length();
         assert!((run - 0.05).abs() < 1e-12, "across the edge: {run}");
-        let corner = strip.run_from_vertex(corners[0]).length();
-        assert!(
-            (corner - 16.0025_f64.sqrt()).abs() < 1e-12,
-            "from a vertex: {corner}"
-        );
     }
 
     /// **A station held as a box runs its whole enclosure, near side
@@ -4118,7 +4071,7 @@ mod tests {
     }
 
     /// **The run is the reading against each piece's whole cover, bit
-    /// for bit** ([`BoundaryStations::run_from_edge_by_covers`]): over a
+    /// for bit** ([`run_by_covers`]): over a
     /// spiric oval, a rational spline and a skew periodic loop run back, at
     /// `f64` and at `Interval`, with each station a point and each a
     /// box. A run past the reference anywhere levers a pair further than
@@ -4136,7 +4089,7 @@ mod tests {
                 let one = BoundaryStations(FarPoints::of(vec![*at]));
                 let (run, reference) = (
                     one.run_from_edge(carrier, *span).length(),
-                    one.run_from_edge_by_covers(carrier, *span).length(),
+                    run_by_covers(&one, carrier),
                 );
                 assert_eq!(
                     run.to_bits(),
@@ -4159,7 +4112,7 @@ mod tests {
             )]));
             let (run, reference) = (
                 one.run_from_edge(&lifted, span).length(),
-                one.run_from_edge_by_covers(&lifted, span).length(),
+                run_by_covers(&one, &lifted),
             );
             assert_eq!(
                 ends(run),

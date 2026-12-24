@@ -1001,10 +1001,7 @@ impl<T: Decide> ConicArc<T> {
                 ends: [carrier.eval(span.0), carrier.eval(span.1)],
                 span,
             })),
-            Err(k_stats::Refused {
-                refusal: TurnUndecided { diag, on, .. },
-                ..
-            }) => Err(ConicArcError::Escalated(ReadEscalation {
+            Err(TurnUndecided { diag, on, .. }) => Err(ConicArcError::Escalated(ReadEscalation {
                 escalation: match on {
                     TurnRow::Turn => Escalation::Margin,
                     TurnRow::Straddle => Escalation::Straddle,
@@ -1085,7 +1082,9 @@ impl<T: Decide> ConicArc<T> {
             Ok(Reading::Off) => ConicHit::Off,
             Ok(Reading::On { margin, .. }) => ConicHit::On(margin),
             Ok(Reading::End(_)) => ConicHit::End,
-            Err(geom::CarrierRefusal::Escalated(geom::CarrierEscalation::InBand(diag))) => {
+            Err(geom::CarrierRefusal::Escalated(
+                geom::CarrierEscalation::Gap(diag) | geom::CarrierEscalation::InBand(diag),
+            )) => {
                 return Err(diag.into());
             }
             // The ellipse's two bounds on its distance, which no margin

@@ -1144,7 +1144,7 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
         .flat_map(|e| e.turns())
         .filter_map(|t| match t {
             Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            Turn::Structure(_) => None,
+            Turn::Pair { .. } | Turn::Structure(_) => None,
         })
         .collect();
     assert!(
@@ -1323,7 +1323,7 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
             .turns()
             .map(|t| match t {
                 Turn::Verdict { flip, .. } => (flip.predicate, flip.from, flip.to),
-                Turn::Structure(_) => panic!("a structure turn: {t:?}"),
+                Turn::Pair { .. } | Turn::Structure(_) => panic!("no verdict's turn: {t:?}"),
             })
             .collect();
         assert_eq!(

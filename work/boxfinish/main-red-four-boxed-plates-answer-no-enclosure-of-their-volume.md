@@ -2,10 +2,11 @@
 id: main-red-four-boxed-plates-answer-no-enclosure-of-their-volume
 kind: issue
 title: Main red: a_boxed_plates_volume_holds_every_members_exact_volume answers no volume enclosure at four boxes
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
+branch: boxfinish/a-boxed-plates-volume-gives-its-bracket
 ---
 
 

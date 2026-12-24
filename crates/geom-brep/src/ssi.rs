@@ -187,6 +187,18 @@ pub const SSI_FIT_DEGREE: usize = 3;
 /// it is a typed refusal ([`SsiError::StepBudget`] in the march,
 /// [`RefineStop::StepBudget`] in refinement), never a truncated branch.
 ///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// - a seed of a closed loop, or of an arc between nodes, whose march or
+///   refinement spends it gives way to a later seed on the same arc
+///   (`handle::Banked::closed_loops`), whose carrier is the one stored. So a
+///   larger count can store another carrier; and it can refuse where a
+///   smaller one answered, since a loop that closes is certified, and a
+///   refused certificate ends the section;
+/// - [`trace_plane_nurbs_uncertified`] returns the last triple that the
+///   certificate refused.
+///
+/// Everywhere else spending it refuses.
+///
 /// A named resource wall like the cell budget ([`SSI_MAX_CELLS`]), not a
 /// derivation: 20 000 is agent-written (PR 7); deriving it needs a stated
 /// envelope of largest model, curvature and finest ε. A fitted carrier's
@@ -367,7 +379,7 @@ pub enum SsiError {
     /// Two tori decided one surface (`TorusCoincidenceRead::Coincident` decided `Zero`): a
     /// coincidence (D10), which no march traces, refused at the door.
     CoincidentTori,
-    /// A cone operand's half-angle is decided at or past an end of its
+    /// A cone operand's half-angle is decided at an end of its
     /// convention `0 < α < π/2`: refused by the pair's pose before any
     /// rung, as the section value refuses it
     /// ([`crate::ConeTorusPose`]).
@@ -807,6 +819,12 @@ pub enum SsiError {
     /// off its wall is located instead, at every parameter it stands off
     /// at: `certify::located_image_refusal`.)
     WallImage(crate::WallImageStop),
+    /// The pair's closed-form section, which seeds the march and counts
+    /// its branches, ran out of a cap of the kernel's
+    /// ([`crate::SectionError::Spent`]). It reads the pair's region and
+    /// never the caller's domain, so no knob of the door moves it, as the
+    /// seeding subdivision's ([`Self::CellBudget`]) does.
+    SectionSpent(geom_core::work::RanOut),
     /// Limb 2 has no certified net of the carrier over a span of its
     /// interval ([`crate::CarrierEnclosureRefusal`]): the carrier's
     /// kind and the span, from the one door every composite reads a
@@ -1355,6 +1373,10 @@ impl core::fmt::Display for SsiError {
                 "ssi: the Hermite candidate between two crossings is no branch ({what})"
             ),
             Self::WallImage(stop) => write!(f, "ssi: {stop}"),
+            Self::SectionSpent(out) => write!(
+                f,
+                "ssi: the pair's section was not read whole: {out} with the reading unfinished"
+            ),
             Self::CarrierEnclosure(r) => write!(f, "ssi: {r}"),
             Self::CarrierDomain(r) => write!(f, "ssi: {r}"),
             Self::ChartRow { source } => write!(
@@ -1513,14 +1535,14 @@ impl SsiError {
     }
 
     /// The march's refusal of a cone × torus pose that was not decided
-    /// ([`crate::ConeTorusRefusal`]): a cone outside its convention, a
+    /// ([`crate::ConeTorusRefusal`]): a cone at an end of its convention, a
     /// ruling in the torus's tangent plane at the apex, or a pose question
     /// in the band.
     #[must_use]
     pub fn of_cone_torus_pose(refusal: crate::ConeTorusRefusal) -> Self {
         use crate::{ConeTorusRefusal, KtQuestion};
         match refusal {
-            ConeTorusRefusal::Aperture { what, .. } => Self::DegenerateCone { what },
+            ConeTorusRefusal::Aperture { what } => Self::DegenerateCone { what },
             ConeTorusRefusal::ApexRuling { .. } => Self::UnsupportedCertificate {
                 what: crate::pair_section::cone_torus::APEX_RULING,
             },
@@ -1536,8 +1558,9 @@ impl SsiError {
 
     /// The march's refusal of a cone pair's pose or section
     /// ([`crate::pair_section::ConeRuledPose`]) that was not built: a question in the
-    /// band, an operand outside its convention, a pose pinched at the apex
-    /// or along a generator, or readings of the sweep that disagree.
+    /// band, a cone at an end of its convention, a pose pinched at the apex
+    /// or along a generator, a sweep out of the cells it may read, or
+    /// readings of the sweep that disagree.
     #[must_use]
     pub fn of_cone_section(refusal: crate::SectionError) -> Self {
         use crate::SectionError as E;
@@ -1549,12 +1572,10 @@ impl SsiError {
         ];
         match refusal {
             E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
-                TraceDecision::ConeRuledTangency.escalated(diag)
+                TraceDecision::ConeRuledTangency.escalated(diag.reading())
             }
-            E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag),
-            E::ConeAtTheBand { what } | E::DegenerateOperand { what } => {
-                Self::DegenerateCone { what }
-            }
+            E::Escalated(diag) => TraceDecision::ConeRuledPose.escalated(diag.reading()),
+            E::ConeAtTheBand { what } => Self::DegenerateCone { what },
             E::Pinched { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's pose is pinched: a generator along the cylinder's axis, \
                        both apexes on the other cone, a degenerate form at the apex, or a \
@@ -1564,11 +1585,13 @@ impl SsiError {
                 what: "the cone pair's ruling sweep reads disagree, so its section is not \
                        accounted",
             },
+            E::Spent(cap) => Self::SectionSpent(cap),
             E::Size { .. } => Self::UnsupportedCertificate {
                 what: "the cone pair's section circle is past what the representation \
                        carries",
             },
             E::WrongLane { .. }
+            | E::DegenerateOperand { .. }
             | E::ApexStandOff(_)
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
@@ -1613,6 +1636,20 @@ impl SsiError {
         self.end(reading).render(reading)
     }
 
+    /// **The cap this refusal stands on**, where it is one no knob of a
+    /// door moves and no margin reads: a wall image's work, or the pair's
+    /// section's. For a reader that tells such a cap from the refusals it
+    /// takes together.
+    #[must_use]
+    pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::WallImage(crate::WallImageStop::Spent(out)) | Self::SectionSpent(out) => {
+                Some(*out)
+            }
+            _ => None,
+        }
+    }
+
     /// **[`Self::ending`]'s [`End`]**, which the standing of a door that
     /// carries this refusal reads too (`crate::recourse::Decision::standing`).
     /// A refusal of a caller's knobs at the SSI door itself (a march
@@ -1637,6 +1674,9 @@ impl SsiError {
             }
             Self::WallImage(crate::WallImageStop::AmbiguousBranch { .. }) => {
                 End::lever(crate::AMBIGUOUS_BRANCH_ENDING)
+            }
+            Self::WallImage(crate::WallImageStop::Spent(_)) | Self::SectionSpent(_) => {
+                End::last_resort(geom_core::KERNEL_LIMIT_RECOURSE)
             }
             // The search's one lever ([`OneArcRefusal::ending`]).
             Self::TubeNotOneArc { cause, .. } => cause.end(OneArcDoor::Search),
@@ -2725,7 +2765,7 @@ fn fit_branch(points: &[Point3<f64>]) -> Result<NurbsCurve3<f64>, SsiError> {
 
 /// A wall image's refusal, in the trace's vocabulary
 /// ([`crate::carrier_image::ImageRefusal::into_lane`]): a foot the path
-/// could not reach as limb 1's own, the image's miss past its cap as
+/// could not reach as limb 1's own, the image's miss at its finest as
 /// limb 2's reading of it ([`SsiLimb::ImageMiss`]).
 impl crate::carrier_image::ImageLane for SsiError {
     fn carrier_domain(refusal: crate::CarrierDomainRefusal) -> Self {
@@ -3955,7 +3995,7 @@ pub fn march_torus_torus(
 /// # Errors
 ///
 /// As [`sphere_torus_ssi`], the pair's tangency being
-/// [`TangentPair::ConeTorus`]'s; a cone outside its convention refuses
+/// [`TangentPair::ConeTorus`]'s; a cone at an end of its convention refuses
 /// [`SsiError::DegenerateCone`]; [`march_cone_torus`]'s for the poses it
 /// does not march.
 pub fn cone_torus_ssi(
@@ -4039,8 +4079,8 @@ fn march_decided_cone_torus(
 /// [`TangentPair::ConeRuled`]'s; a coaxial or common-apex pose, the
 /// closed forms', is [`SsiError::WrongLane`]; an apex on the partner (a
 /// node or a touch) or a pose pinched there or along a generator,
-/// [`SsiError::UnsupportedCertificate`]; an operand outside its
-/// convention, [`SsiError::DegenerateCone`].
+/// [`SsiError::UnsupportedCertificate`]; a cone at an end
+/// of its convention, [`SsiError::DegenerateCone`].
 pub fn cone_ruled_ssi(
     a: &Surface<f64>,
     b: &Surface<f64>,
@@ -4796,8 +4836,8 @@ fn trace_plane_nurbs_within(
     // refinement on a coarser triple, passes here.
     let densified = refine::refine_by_certificate(&sys, states, &ctx, band, |states, limbs| {
         let carrier = ends::fit_states(&sys, states)?;
-        // An image that misses past its cap reads the partner's limbs
-        // first, by the one rule.
+        // An image that misses reads the partner's limbs first, by the
+        // one rule.
         let image = crate::carrier_image::carrier_image(
             &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
             carrier.knot_values().domain(),
@@ -5986,7 +6026,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 55;
+    const ARMS: usize = 56;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -6048,6 +6088,7 @@ mod ending_tests {
             SsiError::CarrierDomain(_) => 52,
             SsiError::WallImage(_) => 53,
             SsiError::HermiteCandidate { .. } => 54,
+            SsiError::SectionSpent(_) => 55,
         }
     }
 
@@ -6111,8 +6152,7 @@ mod ending_tests {
             (
                 "cone",
                 SsiError::DegenerateCone {
-                    what: "the cone's half-angle is past a right angle, outside its convention \
-                           0 < α < π/2",
+                    what: "the cone's half-angle is a right angle within the tolerance",
                 },
             ),
             (
@@ -6446,6 +6486,19 @@ mod ending_tests {
                     t: 0.5,
                     apart: 7.8e-9,
                 }),
+            ),
+            (
+                "wall image, out of rounds",
+                SsiError::WallImage(crate::WallImageStop::Spent(
+                    geom_core::work::Allowed::fixed(crate::carrier_image::IMAGE_ROUNDS).ran_out(24),
+                )),
+            ),
+            (
+                "section, out of cells",
+                SsiError::SectionSpent(
+                    geom_core::work::Allowed::fixed(crate::pair_section::ruling::CELLS)
+                        .ran_out(1 << 15),
+                ),
             ),
             (
                 "chart speed",

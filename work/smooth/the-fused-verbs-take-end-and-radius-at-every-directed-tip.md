@@ -2,7 +2,7 @@
 id: the-fused-verbs-take-end-and-radius-at-every-directed-tip
 kind: unit
 title: arc_fillet and arc_fillet_arc take End and Radius at every Directed tip, authored or inherited
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M
@@ -10,6 +10,14 @@ parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-p
 blocked_on: [arc-to-gains-the-end-mode]
 ---
 
+
+**PR 8631 (2026-12-09) folds the four fillet verbs into one
+`fillet(from, r, to)`, which REPEAT builds.** This unit still stands,
+because `from:` an arc spec is "admitted where `arc_to` of the spec is", so
+the carriers and trims built here are that verb's incoming side, and because
+the last unit deletes the bare leg-end `Radius` and needs its respelling. So
+**build the kernel and the admission, and keep what is particular to
+`arc_fillet` and `arc_fillet_arc` thin.**
 
 Ruled on PR 7251 (Ev, 2026-11-21). The text this implements is
 `docs/PATHS-DESIGN.md` as PR 7251 leaves it (read at `7c8acfd225`):
