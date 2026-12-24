@@ -18,15 +18,15 @@ use geom::Curve3;
 use geom::cover::{BoxAxes, Cover, CoverSpan, ParamWindow};
 use geom_core::{Band, Decide, Lever, Margin, MarginDiag, Point3, Sign};
 
-/// The decision on a region's cover: its margin the box's extent less
-/// the cover's largest `|coordinate|`, or, where the box is asked which
-/// of its faces a body's cover reaches past, its reach toward one.
-pub const SESSION_BOX_REACH: &str = "session_box_reach";
-
-/// The decision on points known to lie on a region, asked where its
-/// cover reaches past the box: its margin the box's extent less their
-/// largest `|coordinate|`, or their reach toward one face of the box.
-pub const SESSION_BOX_POINT: &str = "session_box_point";
+geom_core::decisions! {
+    /// Whether a model stays inside the session's box.
+    pub enum SessionBoxRead {
+        /// A region's cover stays inside the box.
+        Reach,
+        /// Points known to lie on a region stay inside the box.
+        Point,
+    }
+}
 
 /// The box's one recourse: the box bounds the model, not the tolerance,
 /// so the geometry moves.
@@ -66,7 +66,11 @@ pub enum BoxRefusal<U, P = MarginDiag> {
 /// ([`geom_core::Real::without_tangent`]): the number itself at a scalar
 /// that carries no tangent, and at a dual its base's, so no derivative
 /// enters the decision.
-pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> Option<MarginDiag> {
+pub fn past_the_box_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    reach: T,
+    band: Band,
+) -> Option<MarginDiag> {
     let reach = reach.without_tangent();
     let margin = Margin::of(Lever::<T::Value>::session_box().length() - reach);
     match geom_core::k_stats::decide_reported(name, margin, band) {
@@ -87,7 +91,8 @@ pub trait BoxReach: Copy {
     type Past;
     /// `name`'s decision on the box's extent less the reach: what is
     /// definitely past the box, `None` where nothing is.
-    fn past_the_box(self, name: &'static str, band: Band) -> Option<Self::Past>;
+    fn past_the_box<N: geom_core::decision::Names>(self, name: N, band: Band)
+    -> Option<Self::Past>;
     /// Whether every reading the reach holds is a finite number.
     fn reads_finite(&self) -> bool;
 }
@@ -95,7 +100,11 @@ pub trait BoxReach: Copy {
 impl<T: Decide> BoxReach for T {
     type Past = MarginDiag;
 
-    fn past_the_box(self, name: &'static str, band: Band) -> Option<MarginDiag> {
+    fn past_the_box<N: geom_core::decision::Names>(
+        self,
+        name: N,
+        band: Band,
+    ) -> Option<MarginDiag> {
         past_the_box_as(name, self, band)
     }
 
@@ -127,7 +136,7 @@ pub fn region_in_box<R: BoxReach, U>(
     band: Band,
 ) -> Result<(), BoxRefusal<U, R::Past>> {
     let unshown = match cover {
-        Ok(reach) => match reach.past_the_box(SESSION_BOX_REACH, band) {
+        Ok(reach) => match reach.past_the_box(SessionBoxRead::Reach, band) {
             None => return Ok(()),
             Some(margin) => BoxRefusal::Unshown { margin },
         },
@@ -137,7 +146,7 @@ pub fn region_in_box<R: BoxReach, U>(
     if !inside.reads_finite() {
         return Err(unshown);
     }
-    match inside.past_the_box(SESSION_BOX_POINT, band) {
+    match inside.past_the_box(SessionBoxRead::Point, band) {
         Some(margin) => Err(BoxRefusal::Point { margin }),
         None => Err(unshown),
     }

@@ -1,5 +1,5 @@
 //! **A carried turn that misses its ends still refuses**
-//! (`props_chart_loop_whole`), at `f64` and at the interval scalar. A rim's
+//! (`ChartLoopRead::LoopWhole`), at `f64` and at the interval scalar. A rim's
 //! or a parallel's turn about the axis is its stored turn carried there,
 //! and its miss is read in its own frame ([`EdgeTurn::carried`]): the
 //! carry cancels, so that miss is the stored turn's against the edge's
