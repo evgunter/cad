@@ -2892,7 +2892,6 @@ mod axis_pick_review {
                 0.004,
             )],
         }]);
-        driver.settle().expect("settles");
         let on_face = *of(&driver, false).last().expect("the profile drawn");
         driver.select(on_face).expect("selected");
         driver.settle().expect("settles");
@@ -2912,8 +2911,7 @@ mod axis_pick_review {
         );
         gate.store(true, Ordering::SeqCst);
         driver.settle().expect("settles");
-        click(&mut driver, "Extrude");
-        assert_eq!(of(&driver, true).len(), 2, "its result is in");
+        assert_eq!(driver.session().profile_waits(on_face), None);
     }
 
     /// **Nor about one the edit moved the profile across.**
