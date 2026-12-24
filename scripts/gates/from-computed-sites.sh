@@ -278,6 +278,7 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/topo/src/cover.rs:whole
+  crates/topo/src/spline_region.rs:grid_place
   crates/topo/src/spline_trim.rs:split
 )
 # The steps that enter a number found by iteration, read at and never
