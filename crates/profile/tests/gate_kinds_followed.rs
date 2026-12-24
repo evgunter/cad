@@ -420,7 +420,7 @@ const DRIVEN: &[Driven] = &[
         id: "a sweep whole at the ellipse's slow end and short at its fast one",
         gate: Gate::EllipseSweepStraddle,
         lever: MOVE,
-        offers: true,
+        offers: false,
         run: |e| nearly_whole_ellipse(1e3 * e),
     },
     Driven {

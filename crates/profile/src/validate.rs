@@ -3275,8 +3275,8 @@ mod ray_table_tests {
 
 #[cfg(test)]
 mod ellipse_containment_tests {
-    use super::{ProfileError, point_in_loop};
-    use crate::seg::{Consistency, Segment, build_seg};
+    use super::{ProfileError, Segment, point_in_loop};
+    use crate::seg::{Consistency, build_seg};
     use geom_core::{Band, Ellipse2, Point2, Tol, UnitVec2};
 
     /// Containment in a loop with an ellipse arc is refused as unbuilt,

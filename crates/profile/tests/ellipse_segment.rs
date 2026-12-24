@@ -143,8 +143,10 @@ fn a_whole_ellipse_validates_at_every_lane() {
     let at_d = validate(vec![table.fixture_at(|c| Dual::new(c, 1.0))]);
     assert!(at_d.is_ok(), "Dual: {:?}", at_d.err());
     in_session(|| {
-        let at_s = validate(vec![boxed(Some((1.75, 2.25)), 1.0)]);
-        assert!(at_s.is_ok(), "Sym<Interval>: {:?}", at_s.err());
+        for long in [(1.75, 2.25), (1.5, 6.0)] {
+            let at_s = validate(vec![boxed(Some(long), 1.0)]);
+            assert!(at_s.is_ok(), "Sym<Interval> {long:?}: {:?}", at_s.err());
+        }
     });
 }
 
@@ -461,7 +463,7 @@ fn an_arc_and_its_reverse_get_one_verdict() {
                 assert_eq!(got.err(), inconsistent(EllipseCheck::OnCarrier), "{aspect}");
             }
         }
-        for b in [Point2::new(1.0, 0.0), arc.landing(a)] {
+        for b in [Point2::new(1.0, 0.0), Point2::new(1.0 + 0.4 * eps, 0.0)] {
             for got in both(a, b) {
                 assert!(
                     matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
@@ -469,6 +471,19 @@ fn an_arc_and_its_reverse_get_one_verdict() {
                 );
             }
         }
+        // Beside the tip by what the start is above the flat: on the
+        // carrier, and there an anomaly that the way back takes farther.
+        let [ahead, back] = both(a, arc.landing(a)).map(|got| format!("{got:?}"));
+        assert_eq!(
+            ahead.contains("Escalated"),
+            back.contains("Escalated"),
+            "{aspect}: {ahead}, {back}"
+        );
+        assert_eq!(
+            ahead.contains("Unbuilt"),
+            back.contains("Unbuilt"),
+            "{aspect}: {ahead}, {back}"
+        );
     }
 }
 
@@ -497,8 +512,10 @@ fn a_vertex_past_a_needles_tip_is_not_read_as_on_it() {
 fn a_sound_arc_is_never_called_inconsistent() {
     let mut rng = test_utils::fuzz::start("profile::a_sound_ellipse_arc");
     let (mut read, mut unresolved) = (0, 0);
+    let thinnest = 1e2 * Tol::witness().eps();
     for _ in 0..4_000 {
-        let v = 1.0 / (1.5 * 10_f64.powf(rng.range(0.0, 6.0)));
+        // No thinner than a semi-axis the run's ε can read.
+        let v = (1.0 / (1.5 * 10_f64.powf(rng.range(0.0, 6.0)))).max(thinnest);
         let (semi_u, semi_v) = if rng.range(0.0, 1.0) < 0.5 {
             (1.0, v)
         } else {
@@ -524,6 +541,40 @@ fn a_sound_arc_is_never_called_inconsistent() {
         }
     }
     assert!(read > 1_000, "{read} read, {unresolved} unresolved");
+}
+
+/// **From a slender ellipse's slow end to its fast one a vertex's
+/// rounding grows by the aspect**, so a sound quarter far out can miss
+/// its landing by many ε though its coordinates round far within it. It
+/// is told that the scene cannot resolve it, and never that its numbers
+/// disagree.
+#[test]
+fn a_rounding_carried_to_the_fast_end_is_unresolved() {
+    let eps = Tol::witness().eps();
+    let mut rng = test_utils::fuzz::pinned("profile::a_rounding_at_the_fast_end", 0x9e11);
+    let mut unresolved = 0;
+    for _ in 0..200 {
+        // Coordinates that round within a hundredth of ε, on 1e5:1.
+        let at = UnitVec2::of_angle(rng.range(0.0, TAU)).get() * (1e13 * eps);
+        let ellipse = Ellipse2 {
+            centre: Point2::new(at.x, at.y),
+            principal: UnitVec2::of_angle(rng.range(0.0, TAU)),
+            semi_u: 1e8 * eps,
+            semi_v: 1e3 * eps,
+            sweep: FRAC_PI_2,
+        };
+        match validate(vec![chorded(ellipse, 0.0, FRAC_PI_2)]) {
+            Err(ProfileError::InconsistentEllipse { check, .. }) => {
+                panic!("{check:?} of a sound arc: {ellipse:?}")
+            }
+            Err(ProfileError::EllipseBelowSceneResolution { check, .. }) => {
+                assert_eq!(check, EllipseCheck::Landing);
+                unresolved += 1;
+            }
+            _ => {}
+        }
+    }
+    assert!(unresolved > 0, "no landing missed by more than the band");
 }
 
 /// A turn that is short of whole at the ellipse's fast end and whole at
@@ -716,15 +767,16 @@ fn a_validated_ellipses_value_channel_is_its_f64_form() {
     let kind = |vp: &ValidatedProfile<f64>| format!("{:?}", vp.loops()[0].segments());
     assert_eq!(kind(&down), kind(&at_f));
 
-    let lifted = at_f.lift_onto(SketchPlane::<Interval>::xy()).unwrap();
-    if let Ok(down) = lifted.value_channel() {
-        let SegmentKind::Ellipse { phases, .. } = down.loops()[0].segments()[0].kind else {
-            panic!("an ellipse arc");
-        };
-        let want = Vec2::new(0.7_f64.cos(), 0.7_f64.sin());
-        for phase in phases {
-            assert!((phase.get() - want).norm() < 1e-14, "{phase:?}");
-        }
+    // At an enclosure the recorded phases have width, so the channel
+    // mints them again, each at its own vertex.
+    let at_i = validate(vec![table.fixture_at(Interval::from_f64)]).unwrap();
+    let down = at_i.value_channel().unwrap();
+    let SegmentKind::Ellipse { phases, .. } = down.loops()[0].segments()[0].kind else {
+        panic!("an ellipse arc");
+    };
+    let want = Vec2::new(0.7_f64.cos(), 0.7_f64.sin());
+    for phase in phases {
+        assert!((phase.get() - want).norm() < 1e-14, "{phase:?}");
     }
 }
 

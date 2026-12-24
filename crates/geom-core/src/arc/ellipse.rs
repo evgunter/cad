@@ -70,13 +70,23 @@ impl<T: Real> Ellipse2<T> {
     /// The length is `(n − 1)/‖∇n‖`, `n` the length of
     /// [`Self::unstretched`], the function the carrier is the level
     /// `n = 1` of; zero, as a form, at a point built at a phase.
+    ///
+    /// Each component is `v`'s own, scaled, so a vertex on a principal
+    /// axis stays on it. The scale is held to a half or more: a point far
+    /// past a tip sharper than its offset would step across the ellipse,
+    /// and over a box of semi-axes the step's enclosure would hold the
+    /// centre. A shorter step leaves the foot on the carrier all the same.
     fn step(self, p: Point2<T>) -> (Vec2<T>, Vec2<T>) {
         let v = self.unstretched(p);
-        let along = Vec2::new(v.x / self.semi_u, v.y / self.semi_v);
-        let steepness = along.norm();
-        let back = (along / steepness) * (v.radius_gap(T::one()) * v.norm() / steepness);
-        let stepped = v - Vec2::new(back.x / self.semi_u, back.y / self.semi_v);
-        (back, stepped)
+        let half = T::from_f64(0.5);
+        let rise = v.radius_gap(T::one()) * v.norm();
+        let aspect = self.semi_u / self.semi_v;
+        let x = (rise / (v.x.powi(2) + (v.y * aspect).powi(2))).min(half);
+        let y = (rise / (v.y.powi(2) + (v.x / aspect).powi(2))).min(half);
+        (
+            Vec2::new(v.x * x * self.semi_u, v.y * y * self.semi_v),
+            Vec2::new(v.x * (T::one() - x), v.y * (T::one() - y)),
+        )
     }
 
     /// The vector, unstretched, whose direction is [`Self::phase_at`]'s.
