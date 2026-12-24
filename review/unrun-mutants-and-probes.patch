@@ -1,0 +1,208 @@
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1861,7 +1861,7 @@
+     let (arm, over) = span_reaches(a, b, mid);
+     let routed = match screened(den, height.abs(), &at, band) {
+         Some(clear) => clear,
+-        None if known.is_empty() && spans_apart((a, n), (b, n), band) => Route::Apart,
++        None if (mutant(4) || known.is_empty()) && spans_apart((a, n), (b, n), band) => Route::Apart,
+         None => route(den, (height.abs(), Offset::Height), (arm, over), band)?,
+     };
+     match routed {
+@@ -2241,6 +2241,17 @@
+     }
+ }
+ 
++/// Review mutants, by number (`N6_MUT`); 0 is the head.
++#[cfg(test)]
++pub(super) fn mutant(k: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    k == *M.get_or_init(|| std::env::var("N6_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
++}
++#[cfg(not(test))]
++pub(super) fn mutant(_: u32) -> bool {
++    false
++}
++
+ #[cfg(test)]
+ std::thread_local! {
+     pub(super) static STAGE_OFF: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+@@ -2278,29 +2289,36 @@
+     let terms = |s: &Span<'_, T>| {
+         let (t0, t1) = s.params();
+         let conic = s.carrier().conic().map(|k| k.speed_hi());
+-        conic.unwrap_or_else(|| t0.abs() + t1.abs())
++        conic.unwrap_or_else(|| if mutant(8) { T::zero() } else { t0.abs() + t1.abs() })
+     };
+     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+     let charge = geom_core::rounding_charge(terms(a) + terms(b));
++    let charge = if mutant(7) { charge * T::from_f64(0.25) } else if mutant(13) { T::zero() } else { charge };
+     let ranged = [(&ca, b), (&cb, a)]
+         .into_iter()
++        .enumerate()
++        .filter(|(i, _)| !(mutant(5 + *i as u32) || mutant(16)))
++        .map(|(_, x)| x)
+         .filter_map(|(cover, other)| Some(cover.range_about(&about(other.carrier())?).0));
+-    let across = [(a, na), (b, nb)].into_iter().filter_map(|(s, n)| {
++    let across = [(a, na), (b, nb)].into_iter().take(if mutant(10) { 1 } else { 2 }).filter_map(|(s, n)| {
+         let mut ends = s.ends().map(|(_, q)| q);
+         Some(n.cross(ends.next()? - ends.next()?))
+     });
+     let held = |s: &Span<'_, T>, q: Point3<T>| {
+         let (t0, t1) = s.params();
+         let t = s.branch(foot(s, q, band));
++        if mutant(9) { return s.carrier().eval(t); }
+         s.carrier().eval(t.max(t0.min(t1)).min(t0.max(t1)))
+     };
+     let beside = [(a, b), (b, a)]
+         .into_iter()
++        .take(if mutant(17) { 1 } else { 2 })
+         .flat_map(|(s, other)| s.ends().map(move |(_, q)| (q, other)))
+         .map(|(q, other)| held(other, q) - q);
+     let parted = across.chain(beside).map(|dir| {
+         let dir = dir.normalize();
+         let ((a0, a1), (b0, b1)) = (ca.range_along(dir), cb.range_along(dir));
++        if mutant(11) { return b0 - a1; }
+         (b0 - a1).max(a0 - b1)
+     });
+     ranged.chain(parted).any(|gap| holds(gap - charge))
+@@ -2317,10 +2335,19 @@
+     band: Band,
+ ) -> bool {
+     #[cfg(test)]
+-    if STAGE_OFF.with(core::cell::Cell::get) {
++    if mutant(2) || STAGE_OFF.with(core::cell::Cell::get) {
+         return false;
+     }
+     some_apart_bound(a, b, band, |gap| {
++        if mutant(1) {
++            return decide(EdgePairPose::SpanClear, Margin::of(gap), band) != Ok(Sign::Zero) && (gap - T::from_f64(band.zero())).point_value().is_some_and(|x| x > 0.0);
++        }
++        if mutant(15) {
++            return decide(EdgePairPose::SpanClear, Margin::of(gap), band) == Ok(Sign::Positive);
++        }
++        if mutant(14) {
++            return apart_from_the_log(|| decide(EdgePairPose::SpanClear, Margin::of(gap), band)).0 == Ok(Sign::Positive);
++        }
+         first_road(Sign::Positive, || {
+             decide(EdgePairPose::SpanClear, Margin::of(gap), band)
+                 .map_err(geom_core::Escalation::erased)
+@@ -2334,6 +2361,12 @@
+ /// one curve that reading is taken again, on the log, and where it is not
+ /// the stage answers from its own bounds or the readings after it answer.
+ fn decides_one_curve<T: Decide>(ka: &dyn Conic<T>, kb: &dyn Conic<T>, band: Band) -> bool {
++    if mutant(3) {
++        return false;
++    }
++    if mutant(12) {
++        return !matches!(apart_from_the_log(|| one_curve(ka, kb, band)).0, Ok(false));
++    }
+     matches!(apart_from_the_log(|| one_curve(ka, kb, band)).0, Ok(true))
+ }
+ 
+@@ -2365,7 +2398,7 @@
+             return Ok(Pose::Apart);
+         }
+     }
+-    if known.is_empty()
++    if (mutant(4) || known.is_empty())
+         && !decides_one_curve(&ka, &kb, band)
+         && spans_apart((a, ka.axis()), (b, kb.axis()), band)
+     {
+--- a/crates/geom-brep/src/curve_pair/pose/window.rs
++++ b/crates/geom-brep/src/curve_pair/pose/window.rs
+@@ -567,6 +567,9 @@
+     where
+         T: geom::StoresFoot,
+     {
++        if super::mutant(20) || (super::mutant(21) && joints.is_empty()) {
++            return false;
++        }
+         let two = T::from_f64(2.0);
+         if !positive(PairWindowRead::Width, T::pi() / two - (hi - lo) / two) {
+             return false;
+--- a/crates/geom-brep/src/curve_pair/review_n6_rows.rs
++++ b/crates/geom-brep/src/curve_pair/review_n6_rows.rs
+@@ -147,13 +147,21 @@
+         for g in bf.iter().copied().chain(bi_.iter().map(|x| RawEnds::lo(*x))) {
+             if g.is_nan() { continue; }
+             if g > 0.5 * d && d > 0.0 { near += 1; }
+-            if g > d + place { stagebad += 1; if stagebad < 6 { println!("BOUND {g:e} d {d:e} place {place:e} {} {}", show(&a), show(&b)); } }
++            if g > d + place + 1.8e-12 { stagebad += 1; if stagebad < 6 { println!("BOUND {g:e} d {d:e} place {place:e} {} {}", show(&a), show(&b)); } }
+         }
++        if n("N6ONLY", 9) < 3 && i % 3 != n("N6ONLY", 9) { continue; }
+         let c = [cls((&a.0, a.1), (&b.0, b.1), band), cls((&b.0, b.1), (&a.0, a.1), band),
+                  cls((&ai.0, ai.1), (&bi.0, bi.1), band), cls((&bi.0, bi.1), (&ai.0, ai.1), band)];
+         for (j, c) in c.iter().enumerate() {
+             let lane = if j < 2 { "f64" } else { "Interval" };
+             *by.entry(format!("{lane} d/eps={} {c}", (d / eps * 10.0).round() / 10.0)).or_default() += 1;
++            if c == "ok 0 None" {
++                pose::STAGE_OFF.with(|x| x.set(true));
++                let off = [cls((&a.0, a.1), (&b.0, b.1), band), cls((&b.0, b.1), (&a.0, a.1), band),
++                 cls((&ai.0, ai.1), (&bi.0, bi.1), band), cls((&bi.0, bi.1), (&ai.0, ai.1), band)];
++                pose::STAGE_OFF.with(|x| x.set(false));
++                println!("GAPNONE i {i} way {j} d {d:e} eps {eps:e} place {place:e} stage off {off:?} best {:?}: {} {}", bf, show(&a), show(&b));
++            }
+             if c == "ok 0 None" && d < 1.0 * eps - place {
+                 answered_none += 1;
+                 if answered_none < 6 { println!("MEET none, d {d:e} eps {eps:e} way {j}: {} {}", show(&a), show(&b)); }
+@@ -209,6 +217,11 @@
+                 for v in &l.escalations { *t.entry(format!("ESC {:?}", v.predicate())).or_default() += 1; }
+                 t
+             };
++            // Every escalation the stage's feet leave: is one like it on the log without the stage?
++            for e in &lon.escalations {
++                if !loff.escalations.iter().any(|f| f.predicate() == e.predicate()) && off != "refused" { *by.entry(format!("iv={iv} NEW ESC {:?} left, clear={clear}, on [{on}]", e.predicate())).or_default() += 1; }
++            }
++            if sw != on && on != "ok 1 None" { let (so, _) = run(true, true, iv); println!("ORDER iv={iv} on {on}/{sw} off {off}/{so} d {d:e}: {} {}", show(&a), show(&b)); }
+             if clear == 0 {
+                 let (x, mut y) = (tally(&lon), tally(&loff));
+                 for (k, c) in x { let extra = c - y.remove(&k).unwrap_or(0); if extra != 0 { *by.entry(format!("iv={iv} EXTRA LEFT BY AN UNANSWERING STAGE {k}: pairs")).or_default() += 1; *by.entry(format!("iv={iv} EXTRA {k}: readings")).or_default() += extra as u64; } }
+@@ -221,6 +234,8 @@
+                 let oc = lon.verdicts.iter().any(|v| v.predicate == EdgePairPose::OneCurve.erased()) || lon.escalations.iter().any(|v| v.predicate() == EdgePairPose::OneCurve.erased());
+                 *by.entry(format!("iv={iv} answered once, OneCurve on log={oc}, off refused on OneCurve={}", loff.escalations.iter().any(|v| v.predicate() == EdgePairPose::OneCurve.erased()))).or_default() += 1;
+             }
++            if iv { let f = run(false, false, false); let c = |l: &geom_core::k_stats::Recorded| l.verdicts.iter().map(|v| format!("{:?}{:?}", v.predicate, v.sign)).collect::<Vec<_>>();
++                if f.0 == on && on != "refused" { let (_, f0) = run(true, false, false); *by.entry(format!("lanes answer alike: verdict logs same with stage={}, without={}", c(&f.1) == c(&lon), c(&f0) == c(&loff))).or_default() += 1; } }
+             if off != "refused" && off != on { println!("CHANGED iv={iv} {off} -> {on}: {} {}", show(&a), show(&b)); }
+         }
+     }
+@@ -321,3 +336,38 @@
+     }
+     println!("DIGEST {:x} {by:?}", h.finish());
+ }
++
++/// Claim 11: does a line-line pair escalate though its spans are apart?
++#[test]
++fn n6_line_line_apart() {
++    let mut r = Rng::from_seed(81);
++    let band = super::meet_rows::band();
++    let (mut far, mut bad) = (0, 0);
++    for _ in 0..n("N6", 20000) {
++        let p = Point3::new(r.range(-9., 9.), r.range(-9., 9.), r.range(-9., 9.));
++        let t = sph(&mut r);
++        let s_ = t.cross(sph(&mut r)).normalize();
++        let t2 = (t + s_ * r.log_uniform(1e-10, 1e-7)).normalize();
++        let q = p + s_.cross(t) * (1e-9 * r.log_uniform(0.1, 20.)) + t * r.range(-2., 2.);
++        let (a, b) = (Curve3::line(p, geom::stated_direction(t)), Curve3::line(q, geom::stated_direction(t2)));
++        let (sa, sb) = ((-r.log_uniform(1e-3, 3.), r.log_uniform(1e-3, 3.)), (-r.log_uniform(1e-3, 3.), r.log_uniform(1e-3, 3.)));
++        let (a0, a1, b0, b1) = (a.eval(sa.0), a.eval(sa.1), b.eval(sb.0), b.eval(sb.1));
++        let lo = |x: Point3<f64>, y: Point3<f64>| { let (x, y) = ((x - p).dot(t), (y - p).dot(t)); (x.min(y), x.max(y)) };
++        let ((x0, x1), (y0, y1)) = (lo(a0, a1), lo(b0, b1));
++        if (y0 - x1).max(x0 - y1) > 1e-6 { far += 1; if cls((&a, sa), (&b, sb), band) != "ok 0 None" { bad += 1; } }
++    }
++    println!("line-line spans over 1e-6 apart: {far}, not read apart: {bad}");
++}
++
++/// The filed row's witness, and its profile claims.
++#[test]
++fn n6_filed_witness() {
++    let band = super::meet_rows::band();
++    let up_ = [0.0, 0.0, 1.0];
++    let e = super::meet_rows::ellipse([0.0, 0.7 - 5.5e-9, 0.0], up_, [1.0, 0.0, 0.0], 0.5, 0.3);
++    let c = circle([0.0; 3], up_, 1.0);
++    let br = Bracket::open();
++    let m = meet(&Span::new(&c, (3.0, 7.0)), &Span::new(&e, (2.0, 5.0)), band);
++    let log = br.finish();
++    println!("WITNESS {:?} {:?}", m.map(|m| m.points.len()).map_err(|r| r.fault), log.escalations.iter().map(|e| e.predicate()).collect::<Vec<_>>());
++}

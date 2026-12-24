@@ -1595,6 +1595,8 @@ mod plane_rows;
 #[cfg(test)]
 mod section_side_oracle_rows;
 #[cfg(test)]
+mod review_n6_rows;
+#[cfg(test)]
 mod section_side_rows;
 #[cfg(test)]
 mod span_rows;

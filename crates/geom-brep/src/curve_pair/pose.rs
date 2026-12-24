@@ -2241,6 +2241,11 @@ impl<T: Decide> Over<T> {
     }
 }
 
+#[cfg(test)]
+std::thread_local! {
+    pub(super) static STAGE_OFF: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
 /// **A carrier as a cover is measured about it**: a line or a circle
 /// itself, `None` for an ellipse, which no cover reads a distance about
 /// (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`).
@@ -2311,6 +2316,10 @@ fn spans_apart<T: geom::StoresFoot>(
     b: (&Span<'_, T>, Vec3<T>),
     band: Band,
 ) -> bool {
+    #[cfg(test)]
+    if STAGE_OFF.with(core::cell::Cell::get) {
+        return false;
+    }
     some_apart_bound(a, b, band, |gap| {
         first_road(Sign::Positive, || {
             decide(EdgePairPose::SpanClear, Margin::of(gap), band)
