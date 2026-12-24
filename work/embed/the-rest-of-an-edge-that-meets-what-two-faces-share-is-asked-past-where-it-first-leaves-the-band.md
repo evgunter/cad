@@ -220,10 +220,14 @@ on a moved body, the feet read as they run, and no ask after a held refusal
   (turned parts, fillets, rods, holes, pipes, wedges), 1 mm to 1 m, as built
   and turned, at eps 1e-9, and some of them at 1e-6 and 1e-12, each with the
   ask on and off. None of those that embeds without it was refused with it.
-  **Two everyday bodies outside those families are refused**, both of a curved
-  edge on the other face's own carrier: a donut cut by a rod across its tube
-  (`sweep`'s `a_rod_across_the_tubes_faces_are_parted_beside_their_corner`),
-  and a rod with a round cross hole. They hold the wiring.
+- **Bodies made by a boolean were refused away from the origin**: a donut cut
+  by a rod across its tube, a small rod with a hole drilled across it, a rod
+  through a cone, a ball on a donut. A run between two section edges read
+  nothing
+  (`a-run-between-two-section-edges-reads-nothing-off-the-origin-however-far-it-is-cut`,
+  PR 10420). With it mended all that were found are embedded: `sweep`'s
+  `a_rod_across_the_tubes_faces_are_parted_beside_their_corner` and
+  `a_small_cross_drilled_rod_is_embedded_turned`.
 - **What no row holds**: that `ask` reads `short_head` at all. With that call
   dropped the rows on the asking stay green; `short_head` itself has a row. No
   body is known whose head stops short.

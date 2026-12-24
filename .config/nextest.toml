@@ -2903,8 +2903,8 @@ failure-output = "immediate-final"
 #    0.90 s  sweep::all small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded
 # Ten rests that start beside a spline face's side (a 4-core box, opt 1, eps 1e-9; 13.1 s at 1e-12):
 #    4.4 s   topo clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears
-# Two rods with a hole drilled across, asked whole (tens of seconds, not timed alone yet):
-#   sweep::all a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned
+# Two rods with a hole drilled across, asked whole (a 4-core box, opt 1, eps 1e-9, beside other work):
+#   63 s    sweep::all a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
