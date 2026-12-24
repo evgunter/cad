@@ -33,15 +33,15 @@ topology.
 ## Numbers in and out of a scalar (DUAL-DESIGN DL5)
 
 A scalar `T` may carry more than a number: a dual its tangent, `Sym` its
-expression. Reading an `f64` off it (`Bounds::lo`, `hi`) drops the rest,
+expression. Reading an `f64` off it (`Bounds::ends`) drops the rest,
 and turning an `f64` back into a `T` claims that there was nothing to
 drop. These clauses say when each is honest.
 
 ### DL5.1: the read
 
 **An `f64` that never goes back into `T` may be read at any scalar.** At
-a dual the read gives the base scalar's bracket, bit for bit. What it
-yields either leaves (an error field, a box, a report) or only picks
+a dual the read gives the base scalar's answer, its ends bit for bit or
+the refusal. What it yields either leaves (an error field, a box, a report) or only picks
 what is tried or built (a branch, an index, a candidate), and neither
 owes a tangent. The branch taken carries `T` values with tangents of
 their own, as `min` returns its winner's.
@@ -81,7 +81,9 @@ In the expression graph a number that the code chose is a node carrying
 that number (`Real::from_place`). A read over the box that chose it
 takes the number, since it is the same at every member. A graph valued
 at any other inputs has no value there. The identity test takes it as an
-unknown, since a build at other values would choose another. A *solved*
+unknown, since a build at other values would choose another. A margin's
+bound is formed at its decision (`Real::from_bound`) as the same kind of
+node, one number for the box. A *solved*
 value that is only evaluated at, as an iterate of a search, is a place
 too, but it stands for each member's own root, so an expression takes it
 as an unknown throughout.
@@ -249,13 +251,32 @@ and drops the second
 **EX2 — a `Sym`'s number is its node evaluated.** A run at `Sym<T>`
 takes the plain run's branches, because each operation computes `T`'s
 number and makes a node beside it. A number comes from outside only at a
-leaf: a literal, π, a parameter, an opaque value, a place, the free
-variable. Every other is made by one function from the operation and its
+leaf: a literal, π, a parameter, an opaque value, a place, a margin's
+bound, the free variable. Every other is made by one function from the operation and its
 operands' numbers, and re-valuing a node calls the same function.
 `Sym`'s fields are private to that module, so the few numbers its node
 does not compute are named exceptions there, each with its reason. The
 node table holds no numbers, since one node is read at several scalars
 and over several boxes.
+
+**EX3 — a `Sym` carries the Zeros its form was taken on.** A
+construction that takes a closed form because a margin read Zero holds
+the form only while that margin is zero, and the form's expression does
+not say so. A proof that reads the form answers for the Zero (DESIGN
+`[coincidence.structural]`). Today the construction marks the form's
+numbers with it (`Decide::resting_on`), only in a deferring session:
+
+- The mark (`sym::resting::Rests`) is held beside the node and is no
+  part of the expression, so it moves no node, no normal form and no
+  verdict, and outlives a term that cancels.
+- Every number computed from a marked one carries its mark, and a number
+  that leaves the lane and enters again carries none.
+- A Zero is marked where the margin's other answers give another form. A
+  gate whose other answers refuse marks nothing: at those values there is
+  no body. Nor does a Zero the construction records as a coincidence,
+  which the lint reads.
+- `sym::deferred::rests_or_why` discharges a value's marks, or names one
+  that is no identity.
 
 ## Choosing among spellings of one quantity (W1)
 
@@ -293,8 +314,6 @@ A run is admitted at one door (`Tolerance`). Two lengths meet there:
 The floor has to fit the headroom, and ε has to be at least the spacing
 of coordinates at the box's edge. So the least ε follows from K, and a
 smaller K costs a larger one. K must exceed 2 (DESIGN `[verdicts]`).
-*Not yet:* the door admits any K above 1
-(`work/onecopy/ks-admitted-floor-rises-above-2.md`).
 
 ### Re-posing, never charging
 
@@ -562,7 +581,9 @@ since a bad file can reach every defect ending there. A sound file that
 reaches one is a kernel bug to fix, not a reason to hedge the words. The
 note on an unreadable margin follows the same choice. Endings that are
 constants at their own site name the culprit their door gives, and one
-that the import door renders takes that door's.
+that the import door renders takes that door's. So do the findings of the
+import's at-rest gate: the validator is the same function at the same
+tiers, its finding is typed data, and the import ends it as the file's.
 
 At a build the last two reach these words only from a refusal made by
 hand, since the kernel's own ends as a kernel bug, or is its input's
@@ -576,8 +597,7 @@ itself holds, moved or split at the run's own band, the caller says so
 panics.
 
 *Not yet:* a body at rest ends in words where DESIGN's clause (iv) calls
-for a panic, and the import gate's own verdicts still name the kernel or
-the file. Both wait until adoption checks all that the validator does
+for a panic
 (`work/encl/at-rest-stored-contradictions-and-unminted-sides-panic-once-import-validates-everything.md`).
 
 ## A number told to a person

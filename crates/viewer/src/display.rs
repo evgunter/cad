@@ -576,8 +576,14 @@ pub enum DisplayFault {
     WrongFreeMove,
 }
 
-impl core::fmt::Display for DisplayFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl DisplayFault {
+    /// The fault's words, a finding's ending read at `at`
+    /// ([`pncad::topo::NotFinished`] reads its own at rest).
+    fn write(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<pncad::geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
         match self {
             Self::Admission(fault) => write!(f, "{fault}"),
             Self::NonRigidFrame { determinant } => write!(
@@ -588,11 +594,13 @@ impl core::fmt::Display for DisplayFault {
             Self::PastSessionBox { findings } => write!(
                 f,
                 "the session box refuses the free-move, since nothing is moved outside it: \
-                 {findings}"
+                 {}",
+                pncad::geom_brep::recourse::read_at(findings, at)
             ),
             Self::UnmovablePicture { findings } => write!(
                 f,
-                "the free-move cannot be asked where it would draw the picture: {findings}"
+                "the free-move cannot be asked where it would draw the picture: {}",
+                pncad::geom_brep::recourse::read_at(findings, at)
             ),
             Self::NonFinitePlacement => write!(
                 f,
@@ -610,6 +618,8 @@ impl core::fmt::Display for DisplayFault {
         }
     }
 }
+
+pncad::geom_brep::ended_by_write!(DisplayFault);
 
 impl core::error::Error for DisplayFault {}
 
@@ -1288,7 +1298,7 @@ fn outline_reach_points(
         OutlineDrawing::Datum => {
             return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
         }
-        OutlineDrawing::StandIn(mark) => mark.arcs.clone(),
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.arcs.clone(),
         OutlineDrawing::Profile => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =
                 eval.value(drawing.node).map(|value| &value.payload)
@@ -1305,7 +1315,7 @@ fn outline_reach_points(
         }
     };
     let lit = match &drawing.kind {
-        OutlineDrawing::StandIn(mark) => mark.points().collect(),
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.points().collect(),
         OutlineDrawing::Profile | OutlineDrawing::Datum => Vec::new(),
     };
     let mut points: Vec<Point3<f64>> = (drawing.loops.iter())
@@ -1425,6 +1435,17 @@ pub struct DisplayView {
     /// on screen is then drawn at a stated size in metres
     /// ([`crate::sketch::DATUM_HALF_UNSEEN`]).
     pub screen: Option<crate::screen::View>,
+}
+
+/// The part of a [`DisplayView`] that bodies are drawn by
+/// ([`DisplayView::of_bodies`]), its fields as they are there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BodiesView {
+    moved: BTreeMap<FrameKey, Frame>,
+    moved_nodes: BTreeMap<RecipeNodeId, Frame>,
+    hidden_drawn: Vec<crate::world::Drawn>,
+    shown_drawn: Vec<crate::world::Drawn>,
+    previewed_placement: Option<PreviewedPlacement>,
 }
 
 /// **The copies drawn where the placement editor's draft stands them**,
@@ -1610,6 +1631,19 @@ impl DisplayView {
             frame.map(Frame::affine),
             previewed.map(PreviewedCopy::carry),
         )
+    }
+
+    /// **What of the view says where a body is drawn, and whether it is**:
+    /// what a mark measured off drawn bodies stands for
+    /// ([`DisplayView::display_map`], [`DisplayView::hides`]).
+    pub fn of_bodies(&self) -> BodiesView {
+        BodiesView {
+            moved: self.moved.clone(),
+            moved_nodes: self.moved_nodes.clone(),
+            hidden_drawn: self.hidden_drawn.clone(),
+            shown_drawn: self.shown_drawn.clone(),
+            previewed_placement: self.previewed_placement.clone(),
+        }
     }
 
     /// Whether the picture drops body `body` of `node`: a hidden

@@ -72,7 +72,7 @@ fn plane_outward(body: &Body<f64>, f: FaceKey) -> Vec3<f64> {
 }
 
 /// The reading of whichever clearance predicate refused, by name.
-fn refusal(err: BlendError) -> (&'static str, Sign, f64) {
+fn refusal(err: BlendError) -> (geom_core::Predicate, Sign, f64) {
     let margin = match err {
         BlendError::RingClearance { margin, .. }
         | BlendError::FaceClearanceUncertified { margin, .. } => margin,
@@ -147,12 +147,7 @@ fn r1_the_dome_rims_material_side_is_read_off_the_body() {
             geom_brep::FaceSense::of_same_sense(convex),
             "{name}: the band's stored sense bit is the chain's convexity"
         );
-        let delta = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-            tol(),
-        )
-        .volume
+        let delta = topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume
             - before;
         assert_eq!(
             delta > 0.0,
@@ -233,7 +228,7 @@ fn r1_a_convex_corner_arc_of_a_mixed_outer_cycle_takes_the_external_term() {
     validate_geometric(&out.body, tol()).expect("tier-3 valid");
     assert_eq!(out.band_faces.len(), 1);
     let after = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -276,7 +271,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_
     let (predicate, sign, read) = refusal(err);
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::RingClearance.key(),
+        sweep::blend::BlendDecision::RingClearance.erased(),
         "the exact backstop answers, not the screen"
     );
     assert_eq!(sign, Sign::Negative);
@@ -296,12 +291,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_
     .expect("a contained off-axis ring carves");
     validate_geometric(&out.body, tol()).expect("tier-3 valid");
     assert_eq!(
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-            tol()
-        )
-        .volume_pad,
+        topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume_pad,
         0.0
     );
 }
@@ -332,7 +322,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_ladder_backstop_at_the_front_d
     let (predicate, sign, read) = refusal(err);
     assert_eq!(
         predicate,
-        sweep::blend::BlendDecision::RingClearance.key(),
+        sweep::blend::BlendDecision::RingClearance.erased(),
         "the exact backstop answers, not the screen"
     );
     assert_eq!(sign, Sign::Negative);
@@ -348,12 +338,7 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_ladder_backstop_at_the_front_d
         .expect("a contained trim circle carves");
     validate_geometric(&out.body, tol()).expect("tier-3 valid");
     assert_eq!(
-        topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
-            tol()
-        )
-        .volume_pad,
+        topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume_pad,
         0.0
     );
 }
@@ -598,7 +583,7 @@ mod recorded {
                 .expect("carves");
                 let mut margins: Vec<f64> = k_stats::take_samples()
                     .iter()
-                    .filter(|s| s.predicate == sweep::blend::BlendDecision::RingClearance.key())
+                    .filter(|s| s.predicate == sweep::blend::BlendDecision::RingClearance.erased())
                     .map(|s| s.margin)
                     .collect();
                 margins.sort_by(f64::total_cmp);

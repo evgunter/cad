@@ -67,8 +67,11 @@ the final state; it implements D1's record sentence and
   edge-face record names the pair, and keeps only its own question,
   whether both walls go into the face's material (`walls_inside`);
   `Names`, `crossed_faces` and the geometric reading in `holding` go.
-  An assertion goes red on a missed parting
-  (`tier-3-reads-no-face-through-an-edges-wedge-within-a-solid`).
+  A missed parting is to be caught by the embedding question at `finish`
+  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`): the tier-3
+  assertion first meant for it
+  (`tier-3-reads-no-face-through-an-edges-wedge-within-a-solid`) is closed as
+  not wanted.
 - **Rejected:** a scan in the parting (every edge against every face
   its box meets) is a further reading of a coincidence from values, and
   parts silently what no record backs.
@@ -103,3 +106,11 @@ passes. Parked on `an-edge-lying-in-its-own-operands-face-reaches-the-parting-un
 not run): plane faces read records only; `divide` carries the edge's
 edge-face record to each piece the face holds (it dropped it before: 31
 reads); `ops::DoorInBand` and `PieceRead::Unread`'s payload go. (PARTING orchestrator)
+
+## 2026-12-23 — a line in a curved face is recorded and confirmed (REACHHOLD)
+
+`reachhold/line-in-a-curved-wall`: `reduce::settle_in_face` records each
+piece of a line edge a cylinder's or a cone's face holds, and
+`census::confirm_edge_face` confirms it. So for lines the design's order
+waits on no lane any more; a curved edge waits on
+`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`.

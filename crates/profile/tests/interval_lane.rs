@@ -31,7 +31,7 @@ fn rectangle_validates_at_interval() {
     );
     // The canonical start's enclosure is the exact point (0, 0).
     let v0 = vp.loops()[0].vertices()[0];
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     assert_eq!((v0.x.lo(), v0.x.hi()), (0.0, 0.0));
     assert_eq!((v0.y.lo(), v0.y.hi()), (0.0, 0.0));
 }
@@ -78,7 +78,7 @@ fn near_tangency_escalates_via_an_in_band_enclosure() {
         ProfileError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesInternal.key())
+                Some(profile::Gate::CarrierCirclesInternal.erased())
             );
             match source.margin.diagnostic_f64_for_error_text() {
                 ErrorTextReading::Enclosure { lo, hi } => {
@@ -137,7 +137,7 @@ fn a_circle_hole_the_first_ray_grazes_over_a_box_validates_with_no_escalation() 
             let vp = profile::ConstructedProfile::new(profile::SketchPlane::xy(), loops)
                 .validate(tol())
                 .expect("a square with a circle hole over a radius box validates");
-            let escalations: Vec<&'static str> = bracket
+            let escalations: Vec<geom_core::Predicate> = bracket
                 .finish()
                 .escalations
                 .iter()
@@ -342,7 +342,7 @@ fn exact_fit_arc_fillet_decides_its_fit_at_interval() {
 /// emitted bounds.
 #[test]
 fn vesica_near_pick_agrees_with_the_f64_lane_at_interval() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let s3 = 3.0f64.sqrt();
     let iv = profile::Open
         .arc_fillet_arc(

@@ -813,7 +813,7 @@ pub(crate) fn map_isometry<T: Decide>(
         // A squared line's parameter is stretched, so its chart images are
         // read on the new one: each stated image restated, each stored row
         // as the row answers ([`geom_brep::PcurveCache::stretched`]).
-        let stretched = stretch.structure_bracket() != Some((1.0, 1.0));
+        let stretched = stretch.point_value() != Some(1.0);
         if stretched {
             let edge = out.edges.get(ek).ok_or(TransformError::Corrupt {
                 found: "an edge vanished mid-walk",
@@ -1189,8 +1189,12 @@ mod tests {
     /// A reflection across a plane tilted off every world axis.
     fn reflection() -> crate::Reflection<f64> {
         let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
-        let n = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 2.0) / 3.0, "mirror", band)
-            .expect("a unit normal");
+        let n = geom_core::UnitVec3::new(
+            Vec3::new(1.0, 2.0, 2.0) / 3.0,
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .expect("a unit normal");
         crate::mirror::Reflection::across_unit(Point3::new(0.3, -0.2, 0.1), n)
     }
 

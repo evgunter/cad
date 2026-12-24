@@ -2,10 +2,11 @@
 id: one-run-per-pair-is-levered-at-the-least-sine-in-a-cell
 kind: issue
 title: one run per pair is levered at the least sine in a cell, so a part near the shared edge where the angle is wide can refuse a valid body
-status: open
+status: parked
 opened: 2026-12-05
 priority: P2
 cost: M
+blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 design: true
 ---
 
@@ -28,3 +29,7 @@ edge, with a hole near the wide end) and read its verdict.
 The cure would read the run per cell of the shared edge, and
 `[topology.tiers]` says the run is "never a cell of the question's own
 subdivision", so this is a design question before it is a unit.
+
+## Parked (2026-12-24, tracker clean-up)
+
+On `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`: it takes out the lever that this row is about. Read this row again when that lands, and close it if nothing is left of it.

@@ -2,8 +2,9 @@
 id: rule-gs-magnitude-door-never-asks-rule-c
 kind: issue
 title: rule G's magnitude door never asks rule C: manifest::magnitude never declines, so the certified fold and the atom door after it are unreachable
-status: open
+status: closed
 opened: 2026-09-25
+closed: 2026-12-24
 priority: P3
 refs: [rule-g-is-the-link-and-pads-leaf-cost, DECIDE-7]
 ---
@@ -74,3 +75,7 @@ fallback is the one arm still unreachable here. What is left is small:
 delete that fallback (or make it `unreachable!` with the argument), or
 let the manifest step decline. The second still changes what the pad
 and the link decide.
+
+## Closed (2026-12-24, tracker clean-up): merged into `rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms`
+
+One change would do both; what this row asks for is carried under its own heading in `rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms`.

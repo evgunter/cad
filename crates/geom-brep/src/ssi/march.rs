@@ -18,11 +18,11 @@
 //! 1. `Svd<M, N>` of `A`. The null direction is the unit tangent `d₁`,
 //!    oriented against the previous step; `σ_min` is Hoffmann's
 //!    transversality signal (p. 217), reported as diagnostic.
-//! 2. **`ssi_transversality`**: the *decision* uses the dimensionally
+//! 2. **`MarchRead::Transversality`**: the *decision* uses the dimensionally
 //!    honest form `sin θ · arm` in meters — θ the angle between the two
 //!    surface normals, `arm` the shorter of the surfaces' curvature
 //!    radius at the state and the extent —
-//!    exactly `dihedral_wedge`'s shape (D4 ¶1). `Sign::Zero` is the
+//!    exactly `WedgeRead::Wedge`'s shape (D4 ¶1). `Sign::Zero` is the
 //!    **sliver band**: refuse toward C7 (`TangentIntersection`, PR 9).
 //!    We never desingularize; Hoffmann §6.5's quadratic-transformation
 //!    tracing through singular points is deliberately not adopted.
@@ -49,7 +49,7 @@
 //!    and kept instead. Otherwise the step halves and predicts again,
 //!    every try counting against the step budget
 //!    ([`super::SSI_MAX_STEPS`]), down to the band, where
-//!    **`ssi_step_progress`** refuses: a stepper that cannot move at this
+//!    **`MarchRead::StepProgress`** refuses: a stepper that cannot move at this
 //!    tolerance says so.
 //! 7. Advance by the cubic approximant, then **Newton refinement** to
 //!    the surface pair: a fixed [`SSI_NEWTON_ITERS`] cap of
@@ -83,7 +83,7 @@
 //!
 //! Three named Q1 trileans, never raw comparisons (C3):
 //!
-//! - **`ssi_closure_return`** — "the trace returned to its start": the
+//! - **`MarchRead::ClosureReturn`** — "the trace returned to its start": the
 //!   margin is `h − ‖x − x₀‖` in meters, so closure means *the next
 //!   step would step over the seed*. Armed only after the trace has
 //!   left a three-step neighborhood of its seed (a structural latch,
@@ -92,7 +92,7 @@
 //!   the geometry's, so the band has nothing to escalate, and the
 //!   closure tangent still reads every return. Only a poisoned margin
 //!   escalates.
-//! - **`ssi_closure_tangent`** — "this branch closed, it did not merely
+//! - **`MarchRead::ClosureTangent`** — "this branch closed, it did not merely
 //!   arrive somewhere": the margin is `cos φ · arc`, `φ` the angle
 //!   between the returning tangent and the seed tangent, `arc` the
 //!   branch's own arc length as the lever arm. `Positive` is the
@@ -126,7 +126,7 @@
 //!   trace stops at its first state outside and hands back that step,
 //!   and the caller matches it to the crossing on the side it left.
 //! - **The ℝ³ lane ([`SlabExit`])** ends an open branch at the caller's
-//!   slab by its boundary search. **`ssi_branch_open_end`** — "the
+//!   slab by its boundary search. **`MarchRead::BranchOpenEnd`** — "the
 //!   branch ends on the slab": the margin is the signed distance to the
 //!   slab in meters. `Negative` and `Zero` both end the branch open, a
 //!   cut end ([`BranchEnd::Cut`]): a region no tube covers past an end
@@ -154,6 +154,30 @@ use super::exhaust::{self, ExhaustLane, UvRect};
 use super::section::{BandVerdict, band_verdict};
 use super::system::{LocalSystem, SectionSystem};
 use super::{SSI_FIT_DEGREE, SsiError, TraceDecision};
+
+geom_core::decisions! {
+    /// What the march reads of its steps, its closure and its ends.
+    pub enum MarchRead {
+        /// A branch's end is an open end.
+        BranchOpenEnd,
+        /// The march's lever has a length.
+        TransversalityArm,
+        /// The two surfaces cross.
+        Transversality,
+        /// A step moves.
+        StepProgress,
+        /// A return runs the way the march left.
+        ClosureTangent,
+        /// A march is back at its start.
+        ClosureReturn,
+        /// A branch is longer than a step.
+        ShortBranch,
+        /// A seed's foot on a chart is stationary.
+        SeedFoot,
+        /// A piece is wider than the refinement stops at.
+        RefineHalving,
+    }
+}
 
 /// The **candidate generator's** step tolerance, in meters.
 ///
@@ -989,7 +1013,7 @@ impl SlabEnd {
 }
 
 /// **The ℝ³ lane's open-end decision**, every exit's: a state's margin
-/// inside the exit's domain decided on `ssi_branch_open_end`, a seed in
+/// inside the exit's domain decided on `MarchRead::BranchOpenEnd`, a seed in
 /// the band admitted only where `holds` takes it, a step past the band
 /// ending the branch open with its last state pushed onto the boundary
 /// ([`push_boundary`]).
@@ -1005,14 +1029,18 @@ mod open_end {
         mode: StepperMode,
         band: Band,
     ) -> Result<(), SsiError> {
-        match decide("ssi_branch_open_end", Margin::of(margin), band) {
+        match decide(
+            crate::ssi::march::MarchRead::BranchOpenEnd,
+            Margin::of(margin),
+            band,
+        ) {
             Ok(Sign::Positive) => Ok(()),
             Ok(Sign::Zero) if held => Ok(()),
             Ok(Sign::Zero | Sign::Negative) => Err(SsiError::SeedOffDomain {
                 mode: mode.name(),
                 margin,
             }),
-            Err(diag) => Err(TraceDecision::BranchOpenEnd.escalated(diag)),
+            Err(diag) => Err(TraceDecision::BranchOpenEnd.escalated(diag.erased())),
         }
     }
 
@@ -1025,13 +1053,17 @@ mod open_end {
         holds: impl Fn(&[f64; 3]) -> bool,
         band: Band,
     ) -> Result<Option<SlabEnd>, SsiError> {
-        match decide("ssi_branch_open_end", Margin::of(margin), band) {
+        match decide(
+            crate::ssi::march::MarchRead::BranchOpenEnd,
+            Margin::of(margin),
+            band,
+        ) {
             Ok(Sign::Positive) => Ok(None),
             Ok(Sign::Zero | Sign::Negative) => {
                 push_boundary(sys, states, inside, next, ctx, holds);
                 Ok(Some(SlabEnd::Cut))
             }
-            Err(diag) => Err(TraceDecision::BranchOpenEnd.escalated(diag)),
+            Err(diag) => Err(TraceDecision::BranchOpenEnd.escalated(diag.erased())),
         }
     }
 }
@@ -1484,7 +1516,7 @@ pub(crate) trait TransversalityData<const N: usize> {
     fn max_curvature(&self, x: &[f64; N]) -> f64;
 }
 
-/// **`ssi_transversality`** at the state `x`: the surfaces cross at a
+/// **`MarchRead::Transversality`** at the state `x`: the surfaces cross at a
 /// clear angle there, `sin θ · arm` in metres with the arm
 /// [`super::point_arm`]'s, `sigma` the state's σ_min reported beside it.
 ///
@@ -1506,13 +1538,13 @@ pub(crate) fn decide_transversality<const N: usize>(
     let (lever, reach) =
         super::point_arm(sys.max_curvature(x), geom_core::Lever::unsourced(extent));
     let arm = lever.length();
-    decide_positive("ssi_transversality_arm", Margin::of(arm), band)
-        .map_err(|cause| TraceDecision::TransversalityArm.escalated(cause))?;
+    decide_positive(MarchRead::TransversalityArm, Margin::of(arm), band)
+        .map_err(|cause| TraceDecision::TransversalityArm.escalated(cause.erased()))?;
     let transversality = Margin::levered(sin_theta, lever);
     // Zero is the sliver band: a tangential (or in-band tangential)
     // contact along the candidate locus, C7's regime. `sin θ · arm` is a
     // magnitude, so a definite negative cannot arise.
-    match band_verdict("ssi_transversality", transversality, band) {
+    match band_verdict(MarchRead::Transversality, transversality, band) {
         None => Ok(()),
         Some(BandVerdict::Refused(verdict)) => Err(SsiError::TransversalityBand {
             sin_theta,
@@ -1599,7 +1631,7 @@ where
         if !speed.is_finite() || speed <= 0.0 {
             // At zero the state moves and the point does not; at `±∞`
             // or poison the step divides to `0` and the meters it
-            // claims are indeterminate, which `ssi_step_progress` would
+            // claims are indeterminate, which `MarchRead::StepProgress` would
             // escalate in the speed's place.
             return Err(unusable(StepFault::SpeedUnusable));
         }
@@ -1748,7 +1780,7 @@ where
         }
         longest_step = Real::max(longest_step, h_meters);
         // The stepper must be able to move at this tolerance.
-        match decide("ssi_step_progress", Margin::of(h_meters), band) {
+        match decide(MarchRead::StepProgress, Margin::of(h_meters), band) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => {
                 return Err(SsiError::StepCollapsed {
@@ -1757,14 +1789,14 @@ where
                     speed,
                 });
             }
-            Err(diag) => return Err(TraceDecision::StepProgress.escalated(diag)),
+            Err(diag) => return Err(TraceDecision::StepProgress.escalated(diag.erased())),
         }
 
         // The step itself, where it is minted: a positive finite speed
         // still overflows `h` (or `h²` in the realized approximant) when
         // it is small enough, and a large one shrinks the step below
         // the state's resolution. Either way no ε would help, so the
-        // refusal names the speed. Asked after `ssi_step_progress`, so
+        // refusal names the speed. Asked after `MarchRead::StepProgress`, so
         // a poisoned κ still escalates there.
         let mut next = x;
         for (i, v) in next.iter_mut().enumerate() {
@@ -1830,7 +1862,7 @@ where
             // Unsourced lever: the marched polyline's length, a measure of the march's
             // own output rather than a reach of consumed geometry from a pivot.
             match decide(
-                "ssi_closure_tangent",
+                MarchRead::ClosureTangent,
                 Margin::levered(cos_phi, geom_core::Lever::unsourced(arc)),
                 band,
             ) {
@@ -1866,7 +1898,7 @@ where
                         arc_length: arc,
                     });
                 }
-                Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag)),
+                Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag.erased())),
             }
         }
 
@@ -1882,7 +1914,7 @@ where
     })
 }
 
-/// **`ssi_closure_return`** (module docs) on its margin `h − ‖x − x₀‖`:
+/// **`MarchRead::ClosureReturn`** (module docs) on its margin `h − ‖x − x₀‖`:
 /// whether the trace is back at its seed. `Zero` is a return, and so is
 /// a margin the band cannot sign: it is the march's own sampling, not the
 /// geometry's, and the seed lies within a step and the band of the
@@ -1894,11 +1926,11 @@ where
 ///
 /// [`SsiError::Escalated`] on a poisoned margin.
 fn returned(margin: f64, band: Band) -> Result<bool, SsiError> {
-    match decide("ssi_closure_return", Margin::of(margin), band) {
+    match decide(MarchRead::ClosureReturn, Margin::of(margin), band) {
         Ok(Sign::Positive | Sign::Zero) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
-        Err(diag) if !diag.margin.is_invalid() => Ok(true),
-        Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag)),
+        Err(diag) if !diag.source().margin.is_invalid() => Ok(true),
+        Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag.erased())),
     }
 }
 
@@ -2582,7 +2614,7 @@ pub(crate) mod tests {
     /// `+∞` is the case a `is_nan() || <= 0.0` test admits, and what
     /// follows it is not a silent wrong answer but a wrong DIAGNOSIS:
     /// the idealized step `h = (step · extent)/∞` is exactly `0`, the
-    /// meters it claims are `0 · ∞ = NaN`, and `ssi_step_progress`
+    /// meters it claims are `0 · ∞ = NaN`, and `MarchRead::StepProgress`
     /// escalates on an indeterminate margin — telling the caller the
     /// stepper cannot progress at this ε when the truth is that this
     /// system has no usable speed and no ε would have helped.
@@ -2715,13 +2747,13 @@ pub(crate) mod tests {
     /// than being folded away by a `min` that keeps the other operand.
     /// Each row poisons one input of one guarded fold and pins the
     /// escalation by that guard's name: the surfaces' curvature through
-    /// the point arm to `ssi_transversality_arm`; the order-3 right-hand
+    /// the point arm to `MarchRead::TransversalityArm`; the order-3 right-hand
     /// side (with a finite, zero κ) through the cubic rung of the step
-    /// fold to `ssi_step_progress`; the order-2 right-hand side (κ
+    /// fold to `MarchRead::StepProgress`; the order-2 right-hand side (κ
     /// itself) to the same guard, through both `h_quad` and the κ²
     /// correction in `‖d₃‖`, so this row goes red only when both paths
     /// drop it; and a coordinate scale through the domain-margin fold
-    /// to `ssi_branch_open_end`.
+    /// to `MarchRead::BranchOpenEnd`.
     #[test]
     fn a_poisoned_fold_operand_escalates_at_its_own_guard() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
@@ -2794,7 +2826,7 @@ pub(crate) mod tests {
     /// locus at an underflowing speed makes the fit rung's `κ/speed²`
     /// a `0/0`; a curvature whose square overflows makes the Frenet
     /// correction's `κ²·0` an `∞·0`. Neither is the system's fault at
-    /// the step, so neither may surface as `ssi_step_progress`.
+    /// the step, so neither may surface as `MarchRead::StepProgress`.
     #[test]
     fn a_nan_manufactured_from_finite_inputs_is_not_a_step_escalation() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();

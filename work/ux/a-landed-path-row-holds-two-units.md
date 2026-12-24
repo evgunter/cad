@@ -1,7 +1,7 @@
 ---
 id: a-landed-path-row-holds-two-units
 kind: issue
-title: a path row made under m beside a typed mm lands holding two units, and its picker reads mixed
+title: a path row made under m beside a typed mm lands holding two units
 status: open
 opened: 2026-12-14
 priority: P2
@@ -17,9 +17,8 @@ What is left of `path-rows-show-bare-numbers-in-mixed-units` after PR
 (`HeldArgs::unit` → `held_units`). It reads `x = 15 y = 0  mm, m` when
 x was typed in mm and y was defaulted under m.
 
-Once the profile lands, the row's unit picker reads `mixed`
-(`crates/viewer/src/pane/properties.rs`, the "mixed" picker label). The
-row holds two units because a row made in a field is written in the
+Once the profile lands, each number says its own unit beside it. The row
+holds two units because a row made in a field is written in the
 notation that field showed. That is review 6302's rule, guarded by
 `review_6302_a_fresh_row_lands_in_the_notation_it_was_made_in`.
 

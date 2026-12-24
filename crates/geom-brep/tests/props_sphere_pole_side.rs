@@ -170,12 +170,12 @@ fn the_seamed_cap_measures_the_spherical_cap() {
 /// decide. The same full rim stated twice closes but runs round twice:
 /// its two edges are one curve, which the junctions' cusp premise reads
 /// as the census does, their largest distance apart Zero
-/// (`props_sphere_loop_cusp`), and refuses.
+/// (`geom_brep::SphereFaceRead::LoopCusp`), and refuses.
 #[test]
 fn a_rim_that_does_not_close_bounds_nothing() {
     let v0 = 0.5_f64;
     let open = Err(PropsError::SphereLoop {
-        what: "props_loop_closed",
+        what: geom_brep::SphereFaceRead::LoopClosed.key(),
     });
     for (name, edges) in [
         ("half a rim only", vec![rim(v0, 0.0, PI, 0, 1)]),
@@ -200,7 +200,7 @@ fn a_rim_that_does_not_close_bounds_nothing() {
         )
         .map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: "props_sphere_loop_cusp"
+            what: geom_brep::SphereFaceRead::LoopCusp.key()
         }),
         "the same full rim stated twice"
     );
@@ -239,7 +239,7 @@ fn arcs_that_total_a_turn_without_tiling_do_not_close() {
         assert_eq!(
             curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
             Err(PropsError::SphereLoop {
-                what: "props_loop_closed"
+                what: geom_brep::SphereFaceRead::LoopClosed.key()
             }),
             "{name}"
         );
@@ -273,7 +273,7 @@ fn rims_at_one_level_with_opposite_traversals_are_a_cusp() {
         )
         .map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: "props_sphere_loop_cusp"
+            what: geom_brep::SphereFaceRead::LoopCusp.key()
         })
     );
 }
@@ -421,7 +421,7 @@ fn verdict_multiset(edges: &[LoopEdge<f64>]) -> Vec<(String, usize)> {
 /// meridian, presented at every rotation of its edge list: each decide
 /// reads one arc, one junction or one pole against the whole loop, so
 /// the multiset of what the flux lane records is the same at every
-/// anchor, and it records no `props_rim_side` at all.
+/// anchor, and it records no `geom_brep::RimRead::Side` at all.
 #[test]
 fn the_recorded_verdicts_are_a_face_fact_under_re_anchoring() {
     let (lo, hi) = (-0.3_f64, 0.5_f64);
@@ -439,7 +439,9 @@ fn the_recorded_verdicts_are_a_face_fact_under_re_anchoring() {
     };
     let first = verdict_multiset(&rotated(0));
     assert!(
-        first.iter().all(|(k, _)| !k.starts_with("props_rim_side ")),
+        first
+            .iter()
+            .all(|(k, _)| !k.starts_with("geom_brep::RimRead::Side ")),
         "the flux lane reads no rim side: {first:?}"
     );
     for k in 0..patch.len() {
@@ -450,25 +452,25 @@ fn the_recorded_verdicts_are_a_face_fact_under_re_anchoring() {
 
 /// **The rim-only cap's recorded population says why it encodes no
 /// side:** the two poles read on opposite sides of the rim
-/// (`props_sphere_pole_winding`, once `Positive` and once `Negative`),
-/// each off a whole circle's projection (`props_sphere_pole_arc_full`)
-/// from a pole off the rim's circle (`props_sphere_pole_circle`), beside
+/// (`geom_brep::SphereFaceRead::PoleWinding`, once `Positive` and once `Negative`),
+/// each off a whole circle's projection (`geom_brep::SphereFaceRead::PoleArcFull`)
+/// from a pole off the rim's circle (`geom_brep::SphereFaceRead::PoleCircle`), beside
 /// the loop's own premises and the area range it measures under.
 #[test]
 fn the_rim_only_cap_records_two_opposite_pole_readings() {
     let got = verdict_multiset(&[rim(0.5, 0.0, TAU, 0, 0)]);
     let want: Vec<(String, usize)> = [
-        ("props_loop_closed Zero", 1),
-        ("props_sphere_arc_span_forward Positive", 1),
-        ("props_sphere_arc_span_winding Zero", 1),
-        ("props_sphere_circle_fit Zero", 1),
-        ("props_sphere_circle_on Zero", 1),
-        ("props_sphere_loop_area Positive", 1),
-        ("props_sphere_pole_arc_full Zero", 2),
-        ("props_sphere_pole_circle Negative", 1),
-        ("props_sphere_pole_circle Positive", 1),
-        ("props_sphere_pole_winding Negative", 1),
-        ("props_sphere_pole_winding Positive", 1),
+        ("geom_brep::SphereFaceRead::ArcSpanForward Positive", 1),
+        ("geom_brep::SphereFaceRead::ArcSpanWinding Zero", 1),
+        ("geom_brep::SphereFaceRead::CircleFit Zero", 1),
+        ("geom_brep::SphereFaceRead::CircleOn Zero", 1),
+        ("geom_brep::SphereFaceRead::LoopArea Positive", 1),
+        ("geom_brep::SphereFaceRead::LoopClosed Zero", 1),
+        ("geom_brep::SphereFaceRead::PoleArcFull Zero", 2),
+        ("geom_brep::SphereFaceRead::PoleCircle Negative", 1),
+        ("geom_brep::SphereFaceRead::PoleCircle Positive", 1),
+        ("geom_brep::SphereFaceRead::PoleWinding Negative", 1),
+        ("geom_brep::SphereFaceRead::PoleWinding Positive", 1),
     ]
     .into_iter()
     .map(|(k, n)| (k.to_string(), n))

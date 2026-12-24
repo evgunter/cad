@@ -208,16 +208,8 @@ fn p1_an_oblique_all_concave_cavity_carves_to_its_own_steiner_form() {
     };
     let added = prism_void - rounded_void_volume(&quad, 1.0, 3.0, r);
     let want = before + added;
-    let after = topo::test_support::pinned_volume(
-        "closed-form props",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&out.body),
-            Tol::witness(),
-        ),
-        Tol::witness(),
-    )
-    .volume;
+    let after =
+        topo::test_support::pinned_volume("closed-form props", &out.body, Tol::witness()).volume;
     assert!(
         (after - want).abs() <= 1e-12 * want,
         "the oblique concave fillet's volume: got {after}, want {want}"
@@ -281,11 +273,7 @@ fn p2_slim_skews_carve_valid_or_refuse_typed_never_worse() {
                 );
                 let vol = topo::test_support::pinned_volume(
                     "closed-form props",
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&out.body),
-                        Tol::witness(),
-                    ),
+                    &out.body,
                     Tol::witness(),
                 )
                 .volume;
@@ -302,7 +290,7 @@ fn p2_slim_skews_carve_valid_or_refuse_typed_never_worse() {
 
 /// A bit-level digest of a carved body: census, volume bits, and an
 /// order-independent FNV fold of every stored point's coordinate bits.
-fn digest(body: &Body<f64>) -> (usize, usize, usize, u64, u64) {
+fn digest(body: &topo::AtRestBody<f64>) -> (usize, usize, usize, u64, u64) {
     let (nv, ne, nf) = (
         body.vertices().count(),
         body.edges().count(),
@@ -323,12 +311,7 @@ fn digest(body: &Body<f64>) -> (usize, usize, usize, u64, u64) {
             h = h.wrapping_mul(0x0000_0100_0000_01b3);
         }
     }
-    let vol = topo::test_support::pinned_volume(
-        "closed-form props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume;
+    let vol = topo::test_support::pinned_volume("closed-form props", body, Tol::witness()).volume;
     (nv, ne, nf, h, vol.to_bits())
 }
 

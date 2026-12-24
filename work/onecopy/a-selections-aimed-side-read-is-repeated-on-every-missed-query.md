@@ -2,8 +2,9 @@
 id: a-selections-aimed-side-read-is-repeated-on-every-missed-query
 kind: issue
 title: A selection's aimed side read is repeated on every query whose ray misses, though two comments say it is read once
-status: open
+status: closed
 opened: 2026-11-16
+closed: 2026-12-24
 priority: P3
 refs: [6592]
 ---
@@ -15,3 +16,7 @@ Two comments say a selection's side at infinity is read once: `crates/topo/src/c
 **Fix:** PR 6592's part 2, where a selection carries its side from its constructor, retires the re-read entirely (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`). If that stalls, a selection-level cache of the aimed read fixes this alone. That cache is also one of the two ways part 2 can serve the census's instance containment, which runs before the solid's roles are known.
 
 **Done when:** a query count over a selection shows one aimed read however many queries miss, and the two comments are true as written.
+
+## Closed (2026-12-24, tracker clean-up): merged into `side-at-infinity-aimed-rays-disagree`
+
+The survivor's part 2 (a selection carries its side from its constructor) retires the repeated read entirely.

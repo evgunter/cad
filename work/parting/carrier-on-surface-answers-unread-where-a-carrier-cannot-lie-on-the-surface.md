@@ -1,10 +1,10 @@
 ---
 id: carrier-on-surface-answers-unread-where-a-carrier-cannot-lie-on-the-surface
 kind: issue
-title: carrier_on_surface answers None (unread) for a pair that is decidably not on, such as a line on a sphere or torus, conflating cannot-lie with unread
+title: The parting reads a line on a spindle, and a closed marched loop on an analytic surface, as Unread(SplineFace), so valid unions refuse
 status: open
 opened: 2026-11-01
-priority: P4
+priority: P2
 cost: E
 refs: [the-parting-reads-no-edge-lying-in-a-face-no-record-names]
 ---
@@ -36,3 +36,20 @@ everywhere (`PERIODIC_READS_ITS_VIEW`). Its clamped view
 (`PeriodicNurbs3::clamped_view`) would read as a NURBS span does
 (`slit::marched_rider` reads one that way). `sectors::closed_reach` is
 the caller that hands this reading a closed carrier.
+
+## 2026-12-23: a line against a spindle takes the same arm (BOXES, PR 10081)
+
+`conic_or_line_on` reads a line on a sphere or a torus off by degree and
+has no arm for a `Surface::Spindle`, a sheet of the same quartic. The
+pair falls to the last arm and reads
+`Unread(EdgeInFaceGap::SplineFace)`, though neither is a spline. A union
+of a partial revolve's lemon or apple meets it: the wedge's straight
+edge runs along the axis, apex to apex, so both its ends lie on the
+wedge's own spindle face. (Read off a debug print in the arm, on two
+such unions.) In 600 random poses of sphere and spindle bodies, 24
+unions refuse so, five of them before that PR and 19 where an earlier
+door had refused. No sampled point lies in both bodies of any of the
+24, so each is a union the parting stops, not a wrong answer. Adding
+`Spindle` to the degree arm would read it; untried.
+
+Re-banded P4 → P2 (2026-12-24, tracker clean-up): valid unions refuse on it (24 of 600 random sphere and spindle poses). What remains is two carriers that fall to `slit::conic_or_line_on`'s last arm: a line on a `Surface::Spindle`, and a `Curve3::Periodic` carrier on an analytic surface. A line on a sphere or a torus already reads off.

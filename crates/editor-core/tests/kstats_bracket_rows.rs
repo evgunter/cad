@@ -94,7 +94,7 @@ const PRE_PASS: usize = 56;
 /// placement. At `f64` the Profile node's op takes the pre-pass's
 /// validated form (`editor_core::eval::ProfileLane`) and logs what the second
 /// pass it skips decides, so its log is a lane scalar's. Its at-rest
-/// gate re-certifies the box's edges, where limb 2's distance bound (`ssi_hull_sup`, C2) adds 24 = 12 box edges × 2 operands
+/// gate re-certifies the box's edges, where limb 2's distance bound (`geom_brep::SectionLimbRead::HullSup`, C2) adds 24 = 12 box edges × 2 operands
 /// to the 655 it held before limb 2 was owed by every carrier. The
 /// extrude reads each of the 12 edges by its whole wedge, the arm, the
 /// wedge and a corner's sign at 7 stations where it read the arm and the
@@ -102,10 +102,10 @@ const PRE_PASS: usize = 56;
 /// caps are the sketch frame and its walls the frame turning their
 /// segments, so it fits no plane: 26 fewer, the two caps'
 /// `cap_plane_orientation` and the six planes' four corners each of
-/// `newell_plane_residual`. Each certification of the 12 edges, at its
+/// `geom_brep::NewellRead::PlaneResidual`. Each certification of the 12 edges, at its
 /// mint and at the gate's re-certification, asks the session box of the
-/// edge first (`session_box_reach`): 24 more, and reads the edge's two
-/// faces' contact over the whole edge (`contact_crossing`, one decision
+/// edge first (`geom_brep::SessionBoxRead::Reach`): 24 more, and reads the edge's two
+/// faces' contact over the whole edge (`geom_brep::ContactRead::Crossing`, one decision
 /// on a straight edge): 24 more.
 const EXTRUDE_LOG: usize = 929;
 /// The one-solid part's second pass: the op's own guided replay and
@@ -119,7 +119,7 @@ const PLACEMENT_LOG: usize = 0;
 /// as a motion (reading no pose and deciding no margin). The copy shares
 /// the part's product body under that motion, so it builds nothing, and
 /// it decides one thing: the placing door's ask of where the copy stands
-/// in its space (`session_box_reach`, `topo::session_box_at`).
+/// in its space (`geom_brep::SessionBoxRead::Reach`, `topo::session_box_at`).
 const INSTANCE_LOG: usize = 1;
 
 /// Two instances, both pinned to the world, so both ops do the same
@@ -339,12 +339,12 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
         "the pre-pass, then the second pass's"
     );
     let log = &full[..PRE_PASS];
-    let mut histogram: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut histogram: BTreeMap<geom_core::Predicate, usize> = BTreeMap::new();
     for v in log {
         *histogram.entry(v.predicate).or_default() += 1;
     }
     assert!(
-        !histogram.contains_key("pose_unit_norm"),
+        !histogram.contains_key(&topo::PoseQueryRead::UnitNorm.erased()),
         "the plane's axes are the FRAME's decision, not the profile's: {histogram:?}"
     );
     // Seven from the replay's junctions (each read at its arriving
@@ -352,12 +352,12 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
     // shorter arm once it is stored), four from validation's joint
     // pass, which reads the same turn.
     assert_eq!(
-        histogram[profile::Gate::PathJunctionTurn.key()],
+        histogram[&profile::Gate::PathJunctionTurn.erased()],
         11,
         "{histogram:?}"
     );
     assert_eq!(
-        histogram[profile::Gate::ChordSide.key()],
+        histogram[&profile::Gate::ChordSide.erased()],
         20,
         "{histogram:?}"
     );
@@ -365,19 +365,19 @@ fn the_profile_nodes_log_at_f64_opens_with_the_pre_pass() {
     // reading asks about (`profile::seg`'s `line_line`); no other pair
     // has an end on a carrier.
     for unread in [
-        profile::Gate::LineSpan.key(),
-        profile::Gate::ContactAtSharedVertex.key(),
+        profile::Gate::LineSpan.erased(),
+        profile::Gate::ContactAtSharedVertex.erased(),
     ] {
-        assert!(!histogram.contains_key(unread), "{unread}: {histogram:?}");
+        assert!(!histogram.contains_key(&unread), "{unread}: {histogram:?}");
     }
     assert_eq!(
         log[0].predicate,
-        profile::Gate::PathJunctionTurn.key(),
+        profile::Gate::PathJunctionTurn.erased(),
         "the replay decides first"
     );
     assert_eq!(
         log[7].predicate,
-        profile::Gate::VertexSeparation.key(),
+        profile::Gate::VertexSeparation.erased(),
         "then the f64 validation"
     );
 }
@@ -413,13 +413,13 @@ fn the_lane_log_opens_with_the_pre_pass<T: editor_core::test_support::AnyEvaluat
     );
     assert_eq!(
         op[0].predicate,
-        profile::Gate::PathJunctionTurn.key(),
+        profile::Gate::PathJunctionTurn.erased(),
         "{}: then the op's own replay at the lane scalar",
         T::NAME
     );
     assert!(
         op.iter()
-            .any(|v| v.predicate == profile::Gate::VertexSeparation.key()),
+            .any(|v| v.predicate == profile::Gate::VertexSeparation.erased()),
         "{}: and its own validation",
         T::NAME
     );
@@ -622,13 +622,13 @@ fn a_pre_pass_that_escalates_before_failing_carries_the_escalation() {
     let ev = run(&doc, &EvalOptions::default());
     let outside = outer.finish();
     let err = crate::fixture::own_failure(&ev, profile).expect("the profile refuses");
-    let named: Vec<&str> = err.escalations.iter().map(|e| e.predicate()).collect();
+    let named: Vec<geom_core::Predicate> = err.escalations.iter().map(|e| e.predicate()).collect();
     assert_eq!(
         named,
         [
-            profile::Gate::SegmentGap.key(),
-            profile::Gate::SegmentGap.key(),
-            profile::Gate::ChordSide.key()
+            profile::Gate::SegmentGap.erased(),
+            profile::Gate::SegmentGap.erased(),
+            profile::Gate::ChordSide.erased()
         ],
         "the pre-pass's escalation rides the refusal: {}",
         err.kind

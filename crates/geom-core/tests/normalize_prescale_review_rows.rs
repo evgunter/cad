@@ -5,7 +5,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::linalg::Vec3;
-use geom_core::{Bounds, Dual, Interval, Real, pow2};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual, Interval, Real, pow2};
+
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        ReviewProbe,
+    }
+}
 
 fn bits(v: Vec3<f64>) -> [u64; 3] {
     [v.x, v.y, v.z].map(f64::to_bits)
@@ -87,6 +95,7 @@ fn the_derivative_channel_survives_inside_the_unscaled_range() {
 /// The symbolic tier's `‖v̂‖ = 1` theorem fires on the prescaled arms
 /// too: the branch changes the term's shape, not what rule E can fold.
 mod sym {
+    use super::Asked;
     use geom_core::linalg::Vec3;
     use geom_core::predicate::{Band, Margin, Sign};
     use geom_core::sym::with_session_rules;
@@ -116,7 +125,7 @@ mod sym {
                         .norm()
                         - Sym::from_f64(1.0);
                     geom_core::k_stats::decide(
-                        "review_probe",
+                        Asked::ReviewProbe,
                         Margin::of(m),
                         Band::new(1.0e-9, 1.0e-8).unwrap(),
                     )

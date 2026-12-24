@@ -35,13 +35,21 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::validate::decide;
 
-/// The funnel row a crossing's sense is decided on: the cosine between
-/// the piece's direction and the outward normal, levered by the piece's
-/// reach.
-pub const TRACE_CROSSING_SENSE: &str = "trace_crossing_sense";
-/// The funnel row a plane's lead is decided on ([`plane_misses`]): how
-/// far it turns off parallel to a plane or a cylinder's axis.
-pub const TRACE_PLANE_LEAD: &str = "trace_plane_lead";
+geom_core::decisions! {
+    /// How a section's piece crosses the planes of its cells.
+    pub enum TraceRead {
+        /// Which way a piece crosses.
+        CrossingSense,
+        /// A plane turns off a cylinder's axis.
+        PlaneLead,
+        /// A circle's frame has a length.
+        CircleFrame,
+        /// A plane misses the carrier.
+        PlaneMisses,
+        /// Which side of a cone's apex a meeting lies.
+        ConeNappe,
+    }
+}
 
 /// Which way a piece passes a face's carrier at a crossing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -293,7 +301,7 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
 
 /// **Whether `point`, a meeting with `surface`, is on the nappe a cone
 /// face holds**: its station along the axis from the apex decided at
-/// `trace_cone_nappe`, positive on [`Nappe::Opening`] and negative on
+/// [`TraceRead::ConeNappe`], positive on [`Nappe::Opening`] and negative on
 /// [`Nappe::Mirror`]. Every point of any other carrier, or of a cone
 /// whose face names no nappe, is held.
 ///
@@ -311,7 +319,7 @@ fn on_nappe<T: Decide>(
         return Ok(true);
     };
     let station = (point - frame.origin()).dot(frame.axis());
-    match sign_as("trace_cone_nappe", Margin::of(station), band)? {
+    match sign_as(TraceRead::ConeNappe, Margin::of(station), band)? {
         Sign::Zero => Err(TraceFault::Apex),
         Sign::Positive => Ok(nappe == Nappe::Opening),
         Sign::Negative => Ok(nappe == Nappe::Mirror),
@@ -393,12 +401,12 @@ fn unstored<T: Real>(surface: &Surface<T>, why: geom_brep::curve_face::StoreRefu
     }
 }
 
-fn sign_as(
-    name: &'static str,
+fn sign_as<N: geom_core::decision::Names>(
+    name: N,
     margin: Margin<impl Decide>,
     band: Band,
 ) -> Result<Sign, TraceFault> {
-    decide(name, margin, band).map_err(TraceFault::Escalated)
+    decide(name, margin, band).map_err(|e| TraceFault::Escalated(N::erase(e)))
 }
 
 /// **The crossings of `ray` with `surface`**, nearest first, each ahead of
@@ -546,7 +554,7 @@ pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
 }
 
 /// **The frame a circle's stated axis and seam name, decided**: each is
-/// decided a direction at `trace_circle_frame`, the axis over its length
+/// decided a direction at `TraceRead::CircleFrame`, the axis over its length
 /// and the seam's part square to it over its own, and the frame is the
 /// one they state ([`geom_core::RigidMotion::from_axis_and_reference`]):
 /// where both are certified points it is minted at `f64` and read by
@@ -561,14 +569,20 @@ fn circle_frame<T: Decide>(
     (center, axis, u_ref): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
 ) -> Result<geom::Frame<T>, TraceFault> {
-    geom_core::RigidMotion::from_axis_and_reference(center, axis, u_ref, "trace_circle_frame", band)
-        .map(|motion| geom::Frame::of_motion(&motion))
-        .map_err(|refusal| match refusal.error {
-            // An in-band length is the band's, as every other sign the trace
-            // cannot call is: one spelling of undecided.
-            geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
-            _ => TraceFault::Frame(refusal),
-        })
+    geom_core::RigidMotion::from_axis_and_reference(
+        center,
+        axis,
+        u_ref,
+        TraceRead::CircleFrame,
+        band,
+    )
+    .map(|motion| geom::Frame::of_motion(&motion))
+    .map_err(|refusal| match refusal.error {
+        // An in-band length is the band's, as every other sign the trace
+        // cannot call is: one spelling of undecided.
+        geom_core::UnitVec3Error::Escalated(diag) => TraceFault::Escalated(diag),
+        _ => TraceFault::Frame(refusal),
+    })
 }
 
 /// **The crossings of the circle about `center` in the plane normal to
@@ -678,7 +692,7 @@ fn crossing<T: Decide>(
 ) -> Result<Crossing<T>, TraceFault> {
     let outward = crate::face_normal::surface_outward_normal(surface, point, sense).vec();
     let passage = match sign_as(
-        TRACE_CROSSING_SENSE,
+        TraceRead::CrossingSense,
         Margin::levered(outward.dot(velocity) / outward.norm(), lever),
         band,
     )? {
@@ -693,11 +707,6 @@ fn crossing<T: Decide>(
         outward,
     })
 }
-
-/// The funnel row a plane's miss of a carrier is decided on: how far the
-/// plane stands beyond the carrier, past its support on the plane's
-/// nearer side, or off a plane or a cylinder it is parallel to.
-pub const TRACE_PLANE_MISSES: &str = "trace_plane_misses";
 
 /// **Whether the plane through `point` with unit `normal` is shown to
 /// miss `surface`**: `true` grants that its trace is empty, and `false`
@@ -724,8 +733,9 @@ pub fn plane_misses<T: Decide>(
     let unsupported = || TraceFault::Unsupported {
         carrier: surface.kind(),
     };
-    let beyond =
-        |gap: T| sign_as(TRACE_PLANE_MISSES, Margin::of(gap), band).map(|s| s == Sign::Positive);
+    let beyond = |gap: T| {
+        sign_as(TraceRead::PlaneMisses, Margin::of(gap), band).map(|s| s == Sign::Positive)
+    };
     // How far the plane stands off a parallel carrier reaching `reach`
     // from `anchor` across it.
     let off = |anchor: Point3<T>, reach: T| beyond((anchor - point).dot(normal).abs() - reach);
@@ -735,7 +745,7 @@ pub fn plane_misses<T: Decide>(
             // A tilted plane meets it; a parallel one misses it off it.
             let tilt = n.cross(normal).norm();
             match sign_as(
-                TRACE_PLANE_LEAD,
+                TraceRead::PlaneLead,
                 // Unsourced lever: the plane carrier's stored origin's
                 // distance from `point`, a carrier term and no extent.
                 Margin::levered(tilt, geom_core::Lever::unsourced((origin - point).norm())),
@@ -763,7 +773,7 @@ pub fn plane_misses<T: Decide>(
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis());
             match sign_as(
-                TRACE_PLANE_LEAD,
+                TraceRead::PlaneLead,
                 Margin::levered(axis.dot(normal), geom_brep::uniform_curvature_arm(surface)),
                 band,
             )? {

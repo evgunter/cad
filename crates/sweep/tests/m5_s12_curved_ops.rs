@@ -63,10 +63,10 @@ fn slack() -> f64 {
     (1e3 * Tol::witness().get().eps).max(1e-9)
 }
 
-fn vol(body: &Body<f64>) -> f64 {
+fn vol(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &finished("the measured body", Body::clone(body), Tol::witness()),
+        &finished("the measured body", body.clone(), Tol::witness()),
         Tol::witness(),
     )
     .volume

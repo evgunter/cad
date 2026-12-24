@@ -278,14 +278,18 @@ pub fn with_reads<V: Decide<Value = V>, R>(
     carrier: &crate::Curve3<V>,
     f: impl FnOnce(&Reads<'_, V>) -> R,
 ) -> R {
-    let hi_of = |x: V| x.structure_bracket().map_or(f64::NAN, |(_, hi)| hi);
+    let hi_of = |x: V| {
+        x.structure_ends()
+            .map(geom_core::Ends::pair)
+            .map_or(f64::NAN, |(_, hi)| hi)
+    };
     let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
     let scale_over = |a: f64, b: f64| {
         carrier.cover_over_at(a, b).map_or(f64::INFINITY, |c| {
             let largest = crate::cover::box_reach(c.box_in(&crate::cover::BoxAxes::World));
             largest
-                .structure_bracket()
-                .map_or(f64::INFINITY, |(_, hi)| hi)
+                .structure_ends()
+                .map_or(f64::INFINITY, geom_core::Ends::hi)
         })
     };
     let whole = || {
@@ -318,8 +322,7 @@ fn along<T: Real>(q: Point3<T>, (c, d1): (Point3<T>, Vec3<T>)) -> (T, T) {
 /// The middle of a value's bracket: the `f64` the search reads, NaN for
 /// poison.
 fn mid<V: Decide>(x: V) -> f64 {
-    x.structure_bracket()
-        .map_or(f64::NAN, geom_core::bracket_mid)
+    x.middle().unwrap_or(f64::NAN)
 }
 
 /// **Whether a foot's residual is posed steep at `f64`** (the geom-core
@@ -885,6 +888,23 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         base: Jet<'_, Self::Value>,
         band: Band,
     ) -> Result<(Self, Reach), FootRefusal>;
+
+    /// **`found` with the tangents of the equations it solves**, each value
+    /// bit for bit: `step` reads a step to the solution from `found` held
+    /// fixed, whose own value is dropped and whose tangent is `found`'s. A
+    /// scalar that carries no tangent gives `found` back and never calls
+    /// `step`.
+    ///
+    /// Nothing refuses: a step with no bound, over a divisor that is zero or
+    /// straddles it, gives a tangent that is not real (ERROR-DESIGN E9).
+    #[must_use]
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let _ = step;
+        found
+    }
 }
 
 /// **The admitting door at a scalar that certifies** (module docs): the
@@ -1012,6 +1032,14 @@ where
             Ok(Sign::Zero) => Err(FootRefusal::FlatSlope(None)),
             Err(diag) => Err(FootRefusal::FlatSlope(Some(diag.erased()))),
         }
+    }
+
+    fn carried<const N: usize>(
+        found: [Self; N],
+        step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        let steps = step(found.map(|x| Self::still(x.value)));
+        core::array::from_fn(|k| Self::new(found[k].value, steps[k].deriv))
     }
 }
 

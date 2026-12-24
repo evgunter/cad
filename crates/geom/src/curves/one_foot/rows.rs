@@ -117,13 +117,7 @@ where
             geom_core::tolerance::SESSION_BOX_EXTENT,
         )
     });
-    let speed_hi = |a: f64, b: f64| {
-        carrier
-            .speed_hi_between_at(a, b)
-            .structure_bracket()
-            .unwrap()
-            .1
-    };
+    let speed_hi = |a: f64, b: f64| carrier.speed_hi_between_at(a, b).unasked_ends().unwrap().1;
     let speed = match found {
         FootSearch::Root(found) => speed_hi(found.bracket().0, found.bracket().1),
         _ => f64::NAN,
@@ -204,7 +198,8 @@ fn the_admitted_foots_enclosure_holds_the_exact_foot() {
 /// re-enters the base's value with a zero tangent, or solves its own.
 #[test]
 fn a_dual_foot_is_its_bases_bit_for_bit() {
-    use geom_core::{Bounds, Dual, Dual64, DualInterval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, Dual64, DualInterval};
     let base = cubic();
     let q = Point3::new(1.40625, 0.5, 0.0);
     let want = -3.0 / (3.0 * 0.375 - 9.5625);
@@ -254,11 +249,10 @@ fn a_dual_foot_is_its_bases_bit_for_bit() {
 /// `unlogged` passes it too (ledger row F55).
 #[test]
 fn the_searchs_route_is_off_the_verdict_log() {
-    use geom_core::decision::Decision as _;
-    fn route(log: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
+    fn route(log: &geom_core::k_stats::Recorded) -> Vec<geom_core::Predicate> {
         let names = log.verdicts.iter().map(|v| v.predicate);
         names
-            .filter(|p| crate::FootRead::of_key(p).is_some())
+            .filter(|&p| <crate::FootRead as geom_core::Decision>::of(p).is_some())
             .collect()
     }
     fn at<V: StoresFoot + geom_core::Decide<Value = V>>(case: &Case, scalar: &str) -> usize
@@ -273,7 +267,7 @@ fn the_searchs_route_is_off_the_verdict_log() {
         );
         assert_eq!(
             route(log.recorded()),
-            Vec::<&str>::new(),
+            Vec::<geom_core::Predicate>::new(),
             "{} at {scalar}",
             case.what
         );

@@ -52,6 +52,7 @@ use crate::band_open_mixed_chain::{
     assert_chamfer_unbuilt_at_the_tightest, assert_shared_row_unadmitted,
 };
 use geom_core::Point2;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point3, Tol, Vec3};
 use sweep::blend::{BlendError, Blended, chamfer_edges, fillet_edges};
 use sweep::test_support::{
