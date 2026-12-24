@@ -317,8 +317,8 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 /// it never says `On` at the far branch:
 ///
 /// - ±0.05 and ±1e-3: an escalation, the walk stopping at the first
-///   piece about the point that does not clear: one descent, a reading a
-///   level, where walking every such piece to the budget refused;
+///   piece about the point that does not clear, where walking every such
+///   piece to the budget refused;
 /// - ±1e-6: an escalation in the band (`Escalated(InBand)`), the
 ///   driver's cue to refine;
 /// - ±1e-11: `On` at the near branch, `t ≈ 0.08`.
@@ -344,20 +344,16 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     );
     for r in [0.05, 1e-3] {
         let (read, rec) = detached(|| ci.on_carrier(boxed(p, r), seed, band()));
-        let walk = rec
-            .recorded()
-            .escalations
-            .iter()
-            .filter(|e| e.predicate() == CarrierRead::Piece.erased())
-            .count();
         assert_eq!(
             name(read),
             "escalated",
-            "±{r}: the near piece escalates: {read:?} walk {walk}"
+            "±{r}: the near piece escalates: {read:?}"
         );
-        assert!(
-            walk <= 64,
-            "±{r}: the walk stops at its first near piece, one escalation a level: {walk}"
+        let left = &rec.recorded().escalations;
+        assert_eq!(
+            left.len(),
+            1,
+            "±{r}: the question's, and no level's: {left:?}"
         );
     }
     assert!(
