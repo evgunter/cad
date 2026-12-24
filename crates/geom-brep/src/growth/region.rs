@@ -45,6 +45,10 @@ pub struct Piece {
     station: Interval,
     radius: Interval,
     arc: Interval,
+    /// The ball's centre over the piece.
+    center: V3,
+    /// Each support's slope there.
+    slopes: [V3; 2],
 }
 
 fn halved(x: Interval) -> [Interval; 2] {
@@ -76,35 +80,38 @@ impl Region {
         self.cells
             .iter()
             .enumerate()
-            .map(|(cell, c)| Piece {
-                cell,
-                station: c.stations(),
-                radius: c.radii(),
-                arc,
-            })
+            .map(|(cell, c)| self.piece(cell, (c.stations(), c.radii()), arc))
             .collect()
     }
 
-    /// The centre over a piece, the supports' slopes there, and the radius.
+    /// The piece of `cell` over a range of its stations and radii.
     ///
     /// A cell is proved to hold one centre at each of its stations and
     /// radii, inside its own box of offsets. A part of it is read by
     /// meeting that box with images that keep every centre the box holds,
     /// so it encloses the same one and proves nothing afresh.
-    fn center(&self, p: &Piece) -> (V3, [V3; 2], Interval) {
-        let cell = &self.cells[p.cell];
-        let c = cell.over(&self.pair, p.station, p.radius);
-        let m = jets(&self.pair, c).map(|j| j.m);
-        // The cell's radii are padded past its layer by rounding, and no
-        // radius is below zero.
-        let rho = (Interval::point(cell.rho) + p.radius).clamped_to(0.0, f64::MAX);
-        (c, m, rho)
+    fn piece(&self, cell: usize, (station, radius): (Interval, Interval), arc: Interval) -> Piece {
+        let center = self.cells[cell].over(&self.pair, station, radius);
+        Piece {
+            cell,
+            station,
+            radius,
+            arc,
+            center,
+            slopes: jets(&self.pair, center).map(|j| j.m),
+        }
+    }
+
+    /// The radii of a piece. A cell's are padded past its layer by
+    /// rounding, and no radius is below zero.
+    fn radii(&self, p: &Piece) -> Interval {
+        (Interval::point(self.cells[p.cell].rho) + p.radius).clamped_to(0.0, f64::MAX)
     }
 
     /// A box about every point of the region in the piece.
     #[must_use]
     pub fn hold(&self, p: &Piece) -> Point3<Interval> {
-        let (c, [a, b], rho) = self.center(p);
+        let [a, b] = p.slopes;
         let along = p.arc;
         let toward = if along.width() > 0.0 {
             let w = a + (b - a) * along;
@@ -121,25 +128,25 @@ impl Region {
         } else {
             b
         };
-        boxed(c - toward * rho)
+        boxed(p.center - toward * self.radii(p))
     }
 
     /// The piece's two halves, across what it is longest in.
     #[must_use]
     pub fn halves(&self, p: &Piece) -> [Piece; 2] {
-        let (_, [a, b], rho) = self.center(p);
+        let [a, b] = p.slopes;
         // A choice of where to cut, which no enclosure rests on: the arc is
         // at most `π/2` times its chord.
         let turn = greatest(length(a - b)).min(2.0) * core::f64::consts::FRAC_PI_2;
         let station = p.station.width();
         let radius = p.radius.width();
-        let arc = p.arc.width() * greatest(rho) * turn;
+        let arc = p.arc.width() * greatest(self.radii(p)) * turn;
         if arc >= station && arc >= radius {
             halved(p.arc).map(|arc| Piece { arc, ..*p })
         } else if station >= radius {
-            halved(p.station).map(|station| Piece { station, ..*p })
+            halved(p.station).map(|station| self.piece(p.cell, (station, p.radius), p.arc))
         } else {
-            halved(p.radius).map(|radius| Piece { radius, ..*p })
+            halved(p.radius).map(|radius| self.piece(p.cell, (p.station, radius), p.arc))
         }
     }
 

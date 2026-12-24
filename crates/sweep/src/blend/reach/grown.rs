@@ -115,7 +115,9 @@ fn apart(a: &([f64; 3], [f64; 3]), b: &([f64; 3], [f64; 3])) -> f64 {
 
 /// **The least bound of the distance between some pieces and one
 /// obstacle**, `gap` a lower bound of it over a cell.
-fn least_gap<T: Bounds + geom_core::Decide>(
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn least_gap<T: geom_core::Decide + Bounds>(
     region: &Region,
     pieces: impl IntoIterator<Item = Piece>,
     gap: &dyn Fn(&Cell<T>) -> T,
@@ -139,6 +141,8 @@ fn least_gap<T: Bounds + geom_core::Decide>(
 /// [`Region::beyond`], in order. `leaves` says at which of the edge's ends
 /// it runs out of the strip it crosses: the stretch from there to the first
 /// piece past the trim is left out, where there is one.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
     region: &Region,
     support: usize,
@@ -152,7 +156,7 @@ fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
     // Where, in `left`, the pieces past the trim fall.
     let mut past: Vec<usize> = Vec::new();
     while let Some((a, b)) = stack.pop() {
-        // cover-reader: refuses — a support's edge piece read past the trim over its box: a looser box reads fewer pieces past it, which go on to the strip's own reading
+        // A support's edge piece read past the trim over its box: a looser box reads fewer pieces past it, which go on to the strip's own reading
         let boxed = carrier
             .cover_over(geom::cover::ParamWindow::new(a, b))
             .ok()
@@ -192,6 +196,8 @@ fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
 
 /// **Whether each strip stays on its supports** (module docs): the strip
 /// against every edge of them but the run's.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn strips<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     b: &GrownBand<'_>,
@@ -245,7 +251,7 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                         .ok_or_else(|| unresolved(EntityId::Edge(edge), "a support edge's ends"))?;
                     let leaves = [v0, v1].map(|v| cut && on_the_run.contains(&v));
                     for (a, b) in beside_the_trim(region, i, (&carrier, (t0, t1)), leaves, band) {
-                        // cover-reader: refuses — a support's edge read against the strip: a looser cover stands nearer and refuses as a bound
+                        // A support's edge read against the strip: a looser cover stands nearer and refuses as a bound
                         let cover = carrier.cover_over(geom::cover::ParamWindow::new(a, b)).ok();
                         read(&|cell| {
                             cover.as_ref().map_or_else(
@@ -356,6 +362,8 @@ fn hull(region: &Region) -> ([f64; 3], [f64; 3]) {
 /// **The least bound of the distance between a region and one face**, over
 /// each cell the greatest of three: how far the face's box is from it, how
 /// far its surface is, and how far its cover is.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn face_gap<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     region: &Region,
@@ -397,6 +405,8 @@ fn face_gap<T: geom_brep::ScalarLanes + Bounds>(
 
 /// **The least bound of the distance between two regions**, over pairs of
 /// their pieces, the longer of a pair halved.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
 fn regions_gap<T: geom_brep::ScalarLanes + Bounds>(a: &Region, b: &Region, band: Band) -> T {
     let long = |x: &([f64; 3], [f64; 3])| (0..3).map(|k| x.1[k] - x.0[k]).fold(0.0, f64::max);
     let whole = hull(b);

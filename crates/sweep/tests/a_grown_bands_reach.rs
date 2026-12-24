@@ -30,7 +30,7 @@ fn band() -> Band {
 
 /// `plane`'s circles of radii `r` about `(x, y)`, the first the outline and
 /// the rest holes, extruded by `h`.
-fn rods(plane: SketchPlane<f64>, circles: &[(f64, f64, f64)], h: f64) -> Body<f64> {
+fn rods(plane: SketchPlane<f64>, circles: &[(f64, f64, f64)], h: f64) -> AtRestBody<f64> {
     let circle = |&(r, x, y): &(f64, f64, f64)| {
         RawLoop::new([(
             Point2::new(x + r, y),
@@ -55,7 +55,7 @@ fn rods(plane: SketchPlane<f64>, circles: &[(f64, f64, f64)], h: f64) -> Body<f6
 fn rod_along_x(r: f64, (y, z): (f64, f64), x0: f64, h: f64) -> Body<f64> {
     let rod = rods(SketchPlane::yz(), &[(r, 0.0, 0.0)], h);
     let to = geom_core::RigidMotion::translation(Vec3::new(x0, y, z)).unwrap();
-    topo::transform_rigid(&*finished("rod", rod, tol()), &to).unwrap()
+    topo::transform_rigid(&*rod, &to).unwrap()
 }
 
 fn faces_of(b: &Body<f64>, e: EdgeKey) -> [FaceKey; 2] {
@@ -324,7 +324,7 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
                     body: &body,
                     records: &topo::ContactRecords::default(),
                     meets: vec![Meet::Edge(e)],
-                    size: Size::given(r * MM, "r").unwrap(),
+                    size: Size::given(r * MM).unwrap(),
                 };
                 let coaxial = band_reach(&req, band());
                 let general = asked(&body, vec![e], Convexity::Convex, r * MM);
@@ -355,7 +355,7 @@ fn shaft_with_a_hole() -> AtRestBody<f64> {
         &[(10.0 * MM, 0.0, 0.0)],
         80.0 * MM,
     );
-    drilled(&finished("shaft", shaft, tol()), 3.0 * MM, 0.0)
+    drilled(&shaft, 3.0 * MM, 0.0)
 }
 
 /// `body` less a hole of radius `r` along `x` at the height `z`.
@@ -387,12 +387,7 @@ fn the_pipe_tees_fillet_is_clear() {
         80.0 * MM,
     );
     let branch = rod_along_x(6.0 * MM, (0.0, 0.0), 0.0, 40.0 * MM);
-    let tee = topo::union(
-        &finished("run", run, tol()),
-        &finished("branch", branch, tol()),
-        tol(),
-    )
-    .unwrap();
+    let tee = topo::union(&run, &finished("branch", branch, tol()), tol()).unwrap();
     let tee = &tee.body().unwrap().body;
     let mut loops = crossing_loops(tee);
     assert_eq!(loops.len(), 1);
@@ -412,7 +407,7 @@ fn a_cross_holes_fillets_are_clear_until_another_hole_is_drilled_close() {
             .into_iter()
             .filter(|l| {
                 let (v, _) = b.edge_vertices(l[0]).unwrap();
-                let p = b.vertex_point(v).unwrap();
+                let (_, p) = b.vertex_points().find(|(w, _)| *w == v).unwrap();
                 (p.z - z).abs() <= 3.001 * MM
             })
             .map(|l| asked(b, l, Convexity::Convex, r))
