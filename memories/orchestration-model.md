@@ -12,7 +12,8 @@ were spawned as a subagent, this is not about you: do your task well.
 every compaction, since a summary carries tasks and not standing rules:
 
 - `CLAUDE.md` and `work/README.md`;
-- `docs/prompts/implementer-discipline.md`,
+- `docs/prompts/ci-and-merging.md`,
+  `docs/prompts/implementer-discipline.md`,
   `docs/prompts/reviewer-style-lane.md` and `docs/prompts/designer.md`.
   You adjudicate against these rules, and they bind your own judgement
   too. For example, a golden that changes is never a cost to set against
@@ -133,58 +134,15 @@ The reports stay on the fork's analysis branch. Act yourself on what
 they say apart from the design: missing context, errors in the brief,
 defects.
 
-## Merging and runners
+## Merging
 
-- **Merging is your judgement, and CI is a tool for it** (Ev, 2026-11-22
-  and 2026-11-23). You can always merge when you think that is right. A
-  check that is running or queued is no reason to wait where the risk is
-  low: a head that was green and has since gained only tests, text, a
-  small reviewed change or a straightforward merge of main; a reviewed
-  PR whose lane ran on that head what the gate would have. Read the
-  hosted run when it lands. A red in it that is the PR's is a red main,
-  and that lane fixes it first.
-- **A commit that touches only docs, comments or renders, on a head that
-  is already green, merges at once** (Ev, 2026-08-27, 2026-09-21 and
-  2026-10-02). That includes a merge commit whose conflict resolution
-  touched only those. A render here is `render.yml`'s own `[skip ci]`
-  commit, on a branch whose `[render]` commit is the green one. A commit
-  that reaches code is verified again.
+When to verify, when to merge and how sparing to be with runners are in
+`docs/prompts/ci-and-merging.md`.
+
 - **State-sync goes with the unit's own PR** (Ev, 2026-08-27), as its
   **last** commit, after every review is in, since an experiment's row
   can hold what a reviewer must not see. Anything that asks Ev, or that
   other orchestrators should see, gets its own PR.
-- **Runners are a budget** (Ev, 2026-09-28). When jobs queue for more
-  than a few seconds, you may combine the work in flight into one PR,
-  its body listing each part. What waits on Ev keeps its own PR, so that
-  it holds up nothing else.
-- **CI's mode: how sparing programs are with runners follows how short
-  runners are** (Ev, 2026-12-23). `python3 scripts/ci-busy.py status`
-  says which mode is on, `queue` measures the wait for a runner, and
-  `demand` estimates the runners wanted with nobody holding back.
-  - **Normal.** Mark a PR ready whenever its gate would tell you
-    something.
-  - **Mindful: stop what wastes a runner, and keep what finds breaks.**
-    Keep a PR in draft until its review is in and its fixes are pushed,
-    since each push to a ready PR throws away the run before it.
-    `closure.yml` runs.
-  - **Busy: runners go to gates and to little else.** As in mindful, and
-    `closure.yml` runs nothing, so a break in a dependent crate is found
-    by the nightly. Its runs already queued stand down by themselves.
-    Prefer a local run, in the lane's own cloud session
-    where that holds up nothing, by section 2 of
-    `docs/prompts/implementer-discipline.md`. Merge on it without
-    waiting for the hosted one.
-  - **Up by the queue, down one step at a time, and never down while
-    anything queues** (Ev, 2026-12-23). Any orchestrator turns busy on
-    when PR jobs wait a median of more than about 10 minutes for a
-    runner (`queue`; the time they then run is not counted). Busy goes
-    to mindful once nothing queues: nine jobs in ten get a runner within
-    about 2 minutes, over two hours. Mindful goes to normal only when
-    that holds and the runners would also have kept up with nobody
-    holding back, since an empty queue may be what holding back bought.
-    The nightly judges both over a day, and goes red on a mode left on
-    that the day did not need. A change of mode is a one-word PR that
-    merges at once.
 
 ## Records and channels
 
