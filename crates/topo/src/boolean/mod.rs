@@ -740,7 +740,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::boolean::sectors::SectorPairRead as R;
         return Some(match read {
             R::DepartureSense => Coincide::SectorSide.subject(),
-            R::Wall | R::CutOnRay | R::DividerSection | R::RunsIntoBend => {
+            R::Wall | R::CutOnRay | R::DividerSection | R::RunsIntoBend | R::OnGluedCarrier => {
                 Coincide::Sectors.subject()
             }
             R::EntersRise

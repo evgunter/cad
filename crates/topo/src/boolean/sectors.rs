@@ -3580,7 +3580,6 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
         Some(_) => {
             if let Ok(FirstOrder::Tied(tie)) =
                 crate::bound_side::read(dir, reach, other.datum(), Reading::plain(band))
-                && tie.by.at_first_order()
             {
                 return Ok(BoundRead {
                     code: SideCode::On,
@@ -3608,14 +3607,13 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
 
 /// **Whether a bound of `s` is an edge on `other`'s carrier by the glue's
 /// record** ([`BoundCurve::rides`]): a face it bounds was decided one
-/// carrier with `other`'s face at the glue door. An apex face's side is
-/// its fan's to read.
+/// carrier with `other`'s face at the glue door.
 fn rides<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>) -> bool {
     let edge = s.carried.as_deref().and_then(|c| match which {
         Which::Start => c.start.as_ref(),
         Which::End => c.end.as_ref(),
     });
-    other.apex().is_none() && edge.is_some_and(|edge| edge.rides.contains(&other.face))
+    edge.is_some_and(|edge| edge.rides.contains(&other.face))
 }
 
 /// The tie of a bound on a carrier by the glue's record ([`rides`]): the
@@ -3735,13 +3733,16 @@ pub(super) enum Departed {
 }
 
 /// **A bound's reading past first order against another sector's face,
-/// the one rule** ([`side_read`] and the line cone's membership): across
-/// a glued touch (`touch`), a bound tied at first order reads the touch's
-/// second order ([`touch_side`]); where it reads the bound on the locus,
-/// its curve's departure, which then holds in band rather than refusing
-/// ([`InBandDeparture::Holds`]). Any other bound whose edge the glue's
-/// record puts on the face's carrier rides it ([`Departed::Rides`]), and
-/// the rest read their departure. Where the touch abstains it says so ([`Departed::Abstains`]).
+/// the one rule** ([`side_read`] and the line cone's membership): a bound
+/// whose edge the glue's record puts on the face's carrier rides it
+/// ([`Departed::Rides`]), and nothing of it is measured. That holds across
+/// a glued touch too: such an edge is on both of the touch's faces, so on
+/// their locus. Any other bound, across a glued touch (`touch`) and tied
+/// at first order, reads the touch's second order ([`touch_side`]); where
+/// that reads the bound on the locus, its curve's departure, which then
+/// holds in band rather than refusing ([`InBandDeparture::Holds`]). The
+/// rest read their departure. Where the touch abstains it says so
+/// ([`Departed::Abstains`]).
 ///
 /// # Errors
 ///
@@ -3753,6 +3754,9 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
     touch: Option<TangentTouch<T>>,
     band: Band,
 ) -> Result<Departed, BooleanError> {
+    if rides(s, which, other) {
+        return glued_tie::<T>(band).map(Departed::Rides);
+    }
     let in_band = match touch {
         Some(touch) => match touch_side(s, which, other, touch, band)? {
             TouchSide::Second(read) => return Ok(Departed::Touch(read)),
@@ -3762,9 +3766,6 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
         },
         None => InBandDeparture::Refuses,
     };
-    if rides(s, which, other) {
-        return glued_tie::<T>(band).map(Departed::Rides);
-    }
     departure_side(s, which, other, in_band, band).map(Departed::Curve)
 }
 
@@ -7740,30 +7741,74 @@ mod edge_on_carrier_rows {
     }
 
     /// **The glue's record answers for the edge, whatever its direction
-    /// says.** An edge leaving a spline wall at an angle whose rise over
-    /// its reach is in the band, and at one far past it, reads `On` the
-    /// wall it was glued to, at either bound, tied. With no record the
-    /// first refuses and the second reads a side: red on a reading that
-    /// drops the record, and on one that asks it only where the direction
-    /// ties.
+    /// says**: an edge leaving a spline wall, or a plane, along it, at an
+    /// angle whose rise over its reach is in the band, and at one past it,
+    /// reads `On` the face it was glued to, at either bound, tied. With no
+    /// record it refuses in the band and reads a side past it. Red on a
+    /// reading that drops the record, and on one that asks it only once
+    /// something measured of the edge has answered.
     #[test]
     fn an_edge_of_a_glued_face_is_on_the_partners_carrier() {
         let b = band();
-        let wall = wall();
-        for which in [Which::Start, Which::End] {
-            for theta in [0.0, 3.0 * b.zero(), 0.1] {
-                let s = leaving(&spline(theta), 1.0, which, vec![wall.face]);
-                let read = side_read(&s, which, &wall, None, b).unwrap();
-                assert_eq!(read.code, SideCode::On, "{which:?} at {theta}");
-                assert!(read.tie.is_some_and(|tie| tie.on.by.at_first_order()));
+        let z = b.zero();
+        let rises: [(_, &[f64]); 2] = [(wall(), &[0.1]), (floor(), &[30.0 * z, 0.1])];
+        for (face, past) in rises {
+            for which in [Which::Start, Which::End] {
+                let read = |theta, rides| {
+                    let s = leaving(&spline(theta), 1.0, which, rides);
+                    side_read(&s, which, &face, None, b)
+                };
+                for theta in [0.0, 3.0 * z].iter().chain(past) {
+                    let read = read(*theta, vec![face.face]).unwrap();
+                    assert_eq!(read.code, SideCode::On, "{which:?} at {theta}");
+                    assert!(read.tie.is_some_and(|tie| tie.on.by.at_first_order()));
+                }
+                assert!(read(3.0 * z, Vec::new()).is_err(), "in band");
+                for &theta in past {
+                    let bare = read(theta, Vec::new()).unwrap().code;
+                    assert_eq!(bare, SideCode::Out, "bare at {theta}");
+                }
             }
-            let bare = |theta| {
-                let s = leaving(&spline(theta), 1.0, which, Vec::new());
-                bound_code(&s, which, &wall, None, b)
-            };
-            assert!(bare(3.0 * b.zero()).is_err(), "in band");
-            assert_eq!(bare(0.1).unwrap(), SideCode::Out, "past the charge");
         }
+    }
+
+    /// **The record answers at a cone's apex as at any point**: an edge
+    /// glued to the cone, rising off its ruling, is on it, where the fan's
+    /// own reading refuses in the band and reads a side past it.
+    #[test]
+    fn an_edge_of_a_glued_face_is_on_the_partners_cone_at_its_apex() {
+        let b = band();
+        let half = core::f64::consts::FRAC_PI_4;
+        let z = geom_core::UnitVec3::exact_z();
+        let cone = crate::sector_face::ConeApex::stated(
+            Point3::origin(),
+            z,
+            half,
+            Vec3::unit_x(),
+            geom_brep::FaceSense::ALONG,
+        );
+        let ruling = Vec3::new(half.sin(), 0.0, half.cos());
+        let face = BoolSector {
+            at_vertex: StarFace::Apex(cone),
+            ..hand_sector(
+                (ruling, cone.ruling_from(ruling, 1.0)),
+                Vec3::unit_z(),
+                1.0,
+                2,
+                FaceBend::Plane,
+            )
+        };
+        let read = |rise: f64, rides| {
+            let s = leaving(&spline(half + rise), 1.0, Which::Start, rides);
+            side_read(&s, Which::Start, &face, None, b)
+        };
+        for rise in [0.0, 3.0 * b.zero(), 0.1] {
+            let read = read(rise, vec![face.face]).unwrap();
+            assert_eq!(read.code, SideCode::On, "at {rise}");
+            assert!(read.tie.is_some(), "tied at {rise}");
+        }
+        assert!(read(3.0 * b.zero(), Vec::new()).is_err(), "in band");
+        assert_ne!(read(0.1, Vec::new()).unwrap().code, SideCode::On);
     }
 
     /// The record names faces: an edge on another face's carrier reads
@@ -7858,34 +7903,34 @@ mod edge_on_carrier_rows {
         }
     }
 
-    /// **A glued tangency reads its bound before the record does**: the
-    /// touch's second order says which side of the locus the sector is on,
-    /// which the edge's being on both faces does not. A touch whose run is
-    /// unread refuses, though the record holds the edge on the face.
+    /// **The record is read before a glued tangency**: an edge it holds on
+    /// the face is on both of the touch's faces, so on their locus, and
+    /// what the touch reads of its direction is not asked. Here the touch's
+    /// run is unread, which refuses a bound with no record.
     #[test]
-    fn a_glued_touch_is_read_before_the_record() {
+    fn the_record_is_read_before_a_glued_touch() {
         let (b, floor) = (band(), floor());
-        let mut s = leaving(&spline(0.0), 1.0, Which::Start, vec![floor.face]);
-        let carried = s.carried.as_deref().unwrap();
-        s.carried = Some(std::sync::Arc::new(BoundCarriers {
-            start: carried.start.clone(),
-            end: None,
-            face: floor.carried.as_deref().unwrap().face.clone(),
-            at: carried.at,
-            arm: None,
-        }));
-        let touch = TangentTouch {
-            run: super::super::GluedRun::Unread,
-            read: DeclarationRead::Spent(super::super::GlueClass::Tangent),
+        let touched = |rides| {
+            let mut s = leaving(&spline(0.0), 1.0, Which::Start, rides);
+            let carried = s.carried.as_deref().unwrap();
+            s.carried = Some(std::sync::Arc::new(BoundCarriers {
+                start: carried.start.clone(),
+                end: None,
+                face: floor.carried.as_deref().unwrap().face.clone(),
+                at: carried.at,
+                arm: None,
+            }));
+            let touch = TangentTouch {
+                run: super::super::GluedRun::Unread,
+                read: DeclarationRead::Spent(super::super::GlueClass::Tangent),
+            };
+            bound_code(&s, Which::Start, &floor, Some(touch), b)
         };
-        assert_eq!(
-            bound_code(&s, Which::Start, &floor, None, b).unwrap(),
-            SideCode::On
-        );
-        let got = bound_code(&s, Which::Start, &floor, Some(touch), b);
+        assert_eq!(touched(vec![floor.face]).unwrap(), SideCode::On);
+        let bare = touched(Vec::new());
         assert!(
-            matches!(got, Err(BooleanError::TangencyUnsupported)),
-            "{got:?}"
+            matches!(bare, Err(BooleanError::TangencyUnsupported)),
+            "{bare:?}"
         );
     }
 
