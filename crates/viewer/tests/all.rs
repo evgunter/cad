@@ -219,6 +219,8 @@ mod open_on_selection;
 mod open_on_selection_review;
 #[path = "outline_held.rs"]
 mod outline_held;
+#[path = "review_10160_viewer.rs"]
+mod review_10160_viewer;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
