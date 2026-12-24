@@ -114,5 +114,6 @@ there by tier 3's fact that this face's image of the edge lies on that surface
 **Left, and why this stays open**: the box with `y` from −12, both `∩` the donut
 and less it. The pair at the edge named above is parted. Each body now refuses
 `Departure` at a **vertex shared alone**, `22v1`: faces `4v3` and `6v1` after 246
-splits, `5v3` and `11v1` after 283. That is another reading's, and which corner is
+splits, `5v3` and `11v1` after 283. Main refuses both too, at the edges `28v1` and
+`29v1`, after 442 and 517. That is another reading's, and which corner is
 unread there was not traced. The draft was not asked again.
