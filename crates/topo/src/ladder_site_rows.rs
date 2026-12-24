@@ -304,8 +304,8 @@ fn a_loops_one_circle_records_what_every_member_records() {
         (0x1050_2005, 1_500),
         (cap::<f64>(alpha), cap::<geom_core::Interval>(alpha)),
         |draw| [(); 3].map(|()| moved(draw, alpha.tan())),
-        |p, body, arcs| read(p, body, arcs),
-        |p, body, arcs| read(p, body, arcs),
+        read,
+        read,
     );
     eprintln!("one circle: {said:?} {tally:?}");
     tally.holds("loop_circle", 300);
@@ -341,8 +341,8 @@ fn two_faces_common_rim_records_what_every_member_records() {
         (0x1050_2006, 1_500),
         (drum::<f64>(), drum::<geom_core::Interval>()),
         |draw| [(); 2].map(|()| [(); 2].map(|()| moved(draw, 1.5))),
-        |p, body, pose| read(p, body, pose),
-        |p, body, pose| read(p, body, pose),
+        read,
+        read,
     );
     eprintln!("rim: {said:?} {tally:?}");
     tally.holds("rim_exists", 300);
@@ -373,8 +373,8 @@ fn a_charts_nappe_records_what_every_member_records() {
         (0x1050_2007, 6_000),
         (cones::<f64>(), cones::<geom_core::Interval>()),
         |draw| [(); 4].map(|()| moved(draw, 0.0)),
-        |p, body, ends| read(p, body, ends),
-        |p, body, ends| read(p, body, ends),
+        read,
+        read,
     );
     eprintln!("nappe: {said:?} {tally:?}");
     tally.holds("group_nappe", 200);

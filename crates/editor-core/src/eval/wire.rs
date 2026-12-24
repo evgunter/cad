@@ -1769,10 +1769,6 @@ pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
         EvalRead::RevolveFullTurn.erased(),
         "whether the revolve makes a full turn",
     ),
-    (
-        sweep::LoftRead::RimHeld.erased(),
-        "whether a segment of a loft is one curve in two of its sections",
-    ),
 ];
 
 /// Normalizes a direction-valued vector; a non-finite length refuses,
