@@ -1067,6 +1067,10 @@ BOUND_AS = {
     # exclusions — ellipse, helix, open arcs — each land here when
     # their follow-up does.
     "PromotedCurveKind": "CurvePromotion.kind",
+    # `ReadbackError::NoCanonicalFrame`'s payload, at the same rule: the
+    # kind of the carrier that stores no frame, as text ("nurbs
+    # surface") at the exception's `carrier`, `None` on every other arm.
+    "CarrierKind": "ReadbackError.carrier",
     # THE OP FAMILIES' REFUSALS, at the same spelling and under the
     # same rule, applied at the carrier that holds the most of them.
     # `EvaluationError.kind` says WHICH DOOR refused (`revolve`,
@@ -3099,6 +3103,7 @@ NOT_BOUND = {
     # itself behind a door.
     "Reached": INTERIOR,
     "MemberEnv": INTERIOR,
+    "KeptMember": INTERIOR,
     # A document's binders read once (D10 `[repetition]`), the memo a
     # pass that spells many list entries reads (`Binders::spell`): no
     # value a Python caller holds.
@@ -4166,6 +4171,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::Pcurve": "ValidationFinding.variant",
     "ValidationError::RingMeetsOuter": "ValidationFinding.variant",
     "ValidationError::RingContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingContactUnread": "ValidationFinding.variant",
     "ValidationError::RingOutsideOuter": "ValidationFinding.variant",
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
@@ -4173,6 +4179,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingPairContactUnread": "ValidationFinding.variant",
     "ValidationError::RingInsideRing": "ValidationFinding.variant",
     "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
