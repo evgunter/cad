@@ -24681,7 +24681,8 @@ enum Held {
     Unread,
 }
 
-/// **Two flat faces near one shared crease, parted whole**: either face
+/// **Two flat faces near one shared crease, parted whole**, where no shared
+/// vertex is near but the crease's two ends: either face
 /// signed off the other's plane at its vertices ([`wall_at_its_vertices`]),
 /// its departure held to the band over the pair's extent ([`parts`]) and its
 /// side to tier 3's turn at the edge ([`held_to_turns`]). `None` where neither
@@ -24695,9 +24696,11 @@ fn flat_walls_part(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Opt
     let &[(ix, iy)] = near.edges.as_slice() else {
         return None;
     };
-    let edge = x.boundary.edges.get(ix)?.key;
+    let (edge, ends) = x.boundary.edges.get(ix).map(|r| (r.key, r.ends))?;
     let class = class_of(x, edge);
-    if !matches!(class, None | Some(crate::EdgeClass::Crease(_))) {
+    if !near.vertices.iter().all(|v| ends.contains(v))
+        || !matches!(class, None | Some(crate::EdgeClass::Crease(_)))
+    {
         return None;
     }
     let extent = extent_of(x, y, near);
@@ -24705,8 +24708,7 @@ fn flat_walls_part(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Opt
         .into_iter()
         .find_map(|(sep, wall, i)| {
             let psi = Psi::Carrier(implicit_of(sep, band)?);
-            let Departs::At(side, rate) = wall_at_its_vertices(sep, wall, i, near, &psi, band)?
-            else {
+            let Departs::At(side, rate) = wall_at_its_vertices(sep, wall, i, &psi, band)? else {
                 return None;
             };
             if !parts([rate], &psi, extent, band) {
@@ -24728,8 +24730,7 @@ fn flat_walls_part(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Opt
 
 /// **A flat wall signed by its partner's plane at its vertices**: `wall`, a
 /// plane face whose every edge is a line, against the plane `psi` of the face
-/// `sep`, where the pair's one shared edge near the cell is the wall's `edge`
-/// and no shared vertex is near but that edge's ends.
+/// `sep`, where the wall's `edge` is the one edge the pair shares near its cells.
 ///
 /// **What it reads.** The face is bounded by segments, so it lies in the hull
 /// of its vertices, each placed on its own plane: convex or not, and with
@@ -24769,7 +24770,6 @@ fn wall_at_its_vertices(
     sep: &Piece<'_>,
     wall: &Piece<'_>,
     edge: usize,
-    near: &Near,
     psi: &Psi,
     band: Band,
 ) -> Option<Departs> {
@@ -24780,7 +24780,7 @@ fn wall_at_its_vertices(
     let b = wall.boundary;
     let straight = |r: &Rim| r.over().is_some_and(|(c, _)| !c.is_curved());
     let ends = b.edges.get(edge)?.ends;
-    if !near.vertices.iter().all(|v| ends.contains(v)) || !b.edges.iter().all(straight) {
+    if !b.edges.iter().all(straight) {
         return None;
     }
     let held = |p: &Piece<'_>| {
