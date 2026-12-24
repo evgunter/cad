@@ -441,7 +441,7 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
     let escalation = geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(2e-10),
         band: geom_core::Band::linear(geom_core::Tol::witness()).expect("a witness band forms"),
-        predicate: Some(sweep::LoftRead::Stacking.key()),
+        predicate: Some(sweep::LoftRead::Stacking.erased()),
         terminal_sliver: false,
     };
     let band = geom_core::BandError::Empty {
@@ -528,7 +528,7 @@ fn the_document_layers_own_payloads_render_their_own_stories() {
         node: RecipeNodeId::new(0, tagged(5)),
         path: vec![RoleSeg::OutputBody],
     };
-    let cases: Vec<(String, &[&str])> = vec![
+    let cases: Vec<(String, &[geom_core::Predicate])> = vec![
         (
             EvalError::UnresolvedVar {
                 var: editor_core::VarId::new(0, tagged(7)),
@@ -548,7 +548,7 @@ fn the_document_layers_own_payloads_render_their_own_stories() {
             ResolveError::Vanished {
                 name: name(EntityKind::Face),
                 diagnosis: Diagnosis::PredicateFlip {
-                    predicate: editor_core::names::NameRead::OnMemberEdge.key(),
+                    predicate: editor_core::names::NameRead::OnMemberEdge.erased(),
                     from: geom_core::Sign::Zero,
                     to: geom_core::Sign::Positive,
                 },

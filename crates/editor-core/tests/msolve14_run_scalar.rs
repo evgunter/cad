@@ -2015,7 +2015,7 @@ fn assert_interval_structure(
 ) {
     use geom_core::MarginKind;
     let eps = Tol::witness().eps();
-    let allowed: Vec<&str> = INTERVAL_ESCALATIONS
+    let allowed: Vec<geom_core::Predicate> = INTERVAL_ESCALATIONS
         .iter()
         .filter(|(e, l, _)| e.to_bits() == eps.to_bits() && *l == label)
         .map(|(_, _, predicate)| *predicate)
@@ -2462,7 +2462,7 @@ fn a_gathers_finish_logs_alike_over_a_box() {
     assert!(
         witness
             .iter()
-            .any(|v| v.predicate == topo::ChartRegionRead::CarrierTilt.key()),
+            .any(|v| v.predicate == topo::ChartRegionRead::CarrierTilt.erased()),
         "the census reads a declared pair"
     );
     let boxed = boxed(&b.doc, &b.opts, spacing(), -1e-9, 1e-9);

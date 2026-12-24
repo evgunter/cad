@@ -138,11 +138,11 @@ fn document_from_env(tol: Tol) -> NamedStudy {
 }
 
 /// The four identity residuals the staged walk names, in its order.
-const THE_FOUR: [&str; 4] = [
-    geom_brep::CertifyRead::MappedSource.key(),
-    geom_brep::CertifyRead::OnSurface2.key(),
-    geom_brep::EnvelopeRead::MapResidual.key(),
-    geom_brep::CertifyRead::WitnessOnSurface2.key(),
+const THE_FOUR: [geom_core::Predicate; 4] = [
+    geom_brep::CertifyRead::MappedSource.erased(),
+    geom_brep::CertifyRead::OnSurface2.erased(),
+    geom_brep::EnvelopeRead::MapResidual.erased(),
+    geom_brep::CertifyRead::WitnessOnSurface2.erased(),
 ];
 
 /// The atom KINDS a rendered form carries, counted by name.
@@ -253,7 +253,7 @@ fn m10_10_the_four_residuals_rendered_at_the_nominal() {
     if let Ok(path) = std::env::var("CAD_M10_10_DUMP") {
         use std::io::Write as _;
         let mut out = std::io::BufWriter::new(std::fs::File::create(&path).expect("dump file"));
-        let mut index: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut index: BTreeMap<geom_core::Predicate, usize> = BTreeMap::new();
         for (k, s) in shapes.iter().enumerate() {
             let i = index.entry(s.predicate).or_default();
             let at = *i;
@@ -293,7 +293,7 @@ fn m10_10_the_four_residuals_rendered_at_the_nominal() {
     // that kept a residual numeric WITH a form (a decision the numeric
     // channel answered inside the band or could not, where the tier
     // had built the form and declined it).
-    let mut preds: Vec<&'static str> = THE_FOUR.to_vec();
+    let mut preds: Vec<geom_core::Predicate> = THE_FOUR.to_vec();
     for s in &shapes {
         if s.form.is_some() && !preds.contains(&s.predicate) {
             preds.push(s.predicate);
@@ -976,8 +976,8 @@ fn sym12_the_copysign_census_at_the_nominal() {
                 .as_deref()
                 .map(|r| crate::m10_8_harness::head(r, 160))
         );
-        let mut per: BTreeMap<&'static str, (usize, usize, usize)> = BTreeMap::new();
-        let mut atoms: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        let mut per: BTreeMap<geom_core::Predicate, (usize, usize, usize)> = BTreeMap::new();
+        let mut atoms: BTreeMap<geom_core::Predicate, Vec<String>> = BTreeMap::new();
         for s in &shapes {
             let Some(f) = &s.early_form else { continue };
             let e = per.entry(s.predicate).or_default();

@@ -601,8 +601,10 @@ struct Envelope {
 
 /// The per-predicate envelopes of one replay (symbolic decisions carry
 /// no enclosure and are only counted).
-fn envelopes(shapes: &[geom_core::sym::report::DecisionShape]) -> BTreeMap<&'static str, Envelope> {
-    let mut out: BTreeMap<&'static str, Envelope> = BTreeMap::new();
+fn envelopes(
+    shapes: &[geom_core::sym::report::DecisionShape],
+) -> BTreeMap<geom_core::Predicate, Envelope> {
+    let mut out: BTreeMap<geom_core::Predicate, Envelope> = BTreeMap::new();
     for s in shapes {
         let e = out.entry(s.predicate).or_insert(Envelope {
             lo: f64::INFINITY,
@@ -837,7 +839,7 @@ fn r2_evidence_plate_ceiling_with_identities_passed() {
         &at,
         &[
             "",
-            geom_brep::CertifyRead::MappedSource.key(),
+            geom_brep::CertifyRead::MappedSource.erased(),
             "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2",
             "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual",
             "geom_brep::CertifyRead::MappedSource,geom_brep::CertifyRead::OnSurface2,geom_brep::EnvelopeRead::MapResidual,geom_brep::CertifyRead::WitnessOnSurface2",
@@ -860,8 +862,8 @@ fn r2_evidence_pad_ceiling_with_the_tangency_passed() {
         &at,
         &[
             "",
-            profile::Gate::CarrierLineCircle.key(),
-            profile::Gate::LineSpan.key(),
+            profile::Gate::CarrierLineCircle.erased(),
+            profile::Gate::LineSpan.erased(),
             "profile::Gate::LineSpan,profile::Gate::CarrierLineCircle",
         ],
         2.0,
@@ -883,16 +885,16 @@ fn r2_evidence_plate_enclosure_vs_scale() {
             let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
             let (shapes, refusal, _) = replay(&doc, &ParamBox::of(&analyzed), rules, tol);
             let table = envelopes(&shapes);
-            let pick = |p: &'static str| {
+            let pick = |p: geom_core::Predicate| {
                 table
-                    .get(p)
+                    .get(&p)
                     .map_or("-".to_owned(), |w| format!("[{:.4e},{:.4e}]", w.lo, w.hi))
             };
             println!(
                 "   plate {label} {frac:>5}x: endpoint_start {} | endpoint_end {} | mapped_source {} | refusal {}",
-                pick(geom_brep::CertifyRead::EndpointStart.key()),
-                pick(geom_brep::CertifyRead::EndpointEnd.key()),
-                pick(geom_brep::CertifyRead::MappedSource.key()),
+                pick(geom_brep::CertifyRead::EndpointStart.erased()),
+                pick(geom_brep::CertifyRead::EndpointEnd.erased()),
+                pick(geom_brep::CertifyRead::MappedSource.erased()),
                 refusal
                     .as_deref()
                     .map_or("none", |r| if r.len() > 90 { &r[..90] } else { r })

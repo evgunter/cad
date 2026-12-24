@@ -589,8 +589,8 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
             .count()
     };
     for name in [
-        topo::ReduceRead::VertexFaceSide.key(),
-        geom_brep::PlaneEqRead::Parallel.key(),
+        topo::ReduceRead::VertexFaceSide.erased(),
+        geom_brep::PlaneEqRead::Parallel.erased(),
     ] {
         assert!(
             count(&leaf, name) > count(&witness, name),

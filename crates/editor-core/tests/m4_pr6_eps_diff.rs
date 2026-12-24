@@ -179,13 +179,13 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
         new_status: RunStatus::Ok,
         shifts: vec![
             editor_core::resolve::SummaryShift {
-                predicate: profile::Gate::ChordSide.key().into(),
+                predicate: profile::Gate::ChordSide.erased().into(),
                 from: Sign::Zero,
                 to: Sign::Positive,
                 count: 4,
             },
             editor_core::resolve::SummaryShift {
-                predicate: profile::Gate::SegmentStraightness.key().into(),
+                predicate: profile::Gate::SegmentStraightness.erased().into(),
                 from: Sign::Positive,
                 to: Sign::Zero,
                 count: 4,
@@ -193,12 +193,12 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
         ],
         diverged: vec![
             editor_core::resolve::SummaryDivergence {
-                predicate: profile::Gate::ArcDiameterClearance.key().into(),
+                predicate: profile::Gate::ArcDiameterClearance.erased().into(),
                 old_count: 4,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: profile::Gate::ArcSpan.key().into(),
+                predicate: profile::Gate::ArcSpan.erased().into(),
                 old_count: 16,
                 new_count: 0,
             },
@@ -207,32 +207,32 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
                 // their turn (`profile::Gate::PathJunctionTurn`), not this clearance,
                 // and that count does not diverge: the straight branch's
                 // joints read it too.
-                predicate: profile::Gate::CarrierLineCircle.key().into(),
+                predicate: profile::Gate::CarrierLineCircle.erased().into(),
                 old_count: 6,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: profile::Gate::ChordSide.key().into(),
+                predicate: profile::Gate::ChordSide.erased().into(),
                 old_count: 32,
                 new_count: 40,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: profile::Gate::CircleSide.key().into(),
+                predicate: profile::Gate::CircleSide.erased().into(),
                 old_count: 12,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: profile::Gate::ContactAtSharedVertex.key().into(),
+                predicate: profile::Gate::ContactAtSharedVertex.erased().into(),
                 old_count: 12,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: profile::Gate::LineSpan.key().into(),
+                predicate: profile::Gate::LineSpan.erased().into(),
                 old_count: 16,
                 new_count: 0,
             },
             editor_core::resolve::SummaryDivergence {
-                predicate: profile::Gate::SegmentGap.key().into(),
+                predicate: profile::Gate::SegmentGap.erased().into(),
                 old_count: 4,
                 new_count: 8,
             },
