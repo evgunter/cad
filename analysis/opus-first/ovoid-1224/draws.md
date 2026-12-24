@@ -65,3 +65,5 @@ PR 10332: w9's second read at 11:01Z, APPROVE-WITH-FIXES (ee4eaec92): MAJOR sett
 
 PR 10328: p5 (R1) reported ~11:06Z, started ~07:57Z (188.1 min, 223,596 tokens in its last context, 151 tool uses), report 365e3f82e2 on `ovoid/review-spheroid-p5`: APPROVE-WITH-FIXES, 3/8/5, five rubric scores (structure 3, tests 3, docs 3, refusals 2, risk 4). Also closed at the orchestrator's request with work open: excluded by rule 6(e). Blind coding byte 197, odd: A = R2 (v1), B = R1 (p5). Fix pass sent 11:10Z; every MAJOR TAKEN.
 Pre-note (orchestrator, unblinded). Bilateral: the two-loop panic (MAJOR both); the poles skipped (MAJOR both); refusals that misdescribe (MAJOR p5; MINOR and NOTE v1); the residual's factor; mutants alive; stale body on main's reds; the mesh refusal with no row. Only p5: the centre at f64; offset_axial's zero. Only v1: the twin; how far the residual is off.
+
+PR 10462's second read: t8 was refused a machine at 10:51Z and 10:53Z, so it was stood down, and a fresh local reviewer (q3, ~11:18Z) reads b1af4e3b87 with t8's report. It is a check of the fixes, and no part of the pair.
