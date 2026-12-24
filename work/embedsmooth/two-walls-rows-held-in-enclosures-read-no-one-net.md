@@ -2,10 +2,11 @@
 id: two-walls-rows-held-in-enclosures-read-no-one-net
 kind: issue
 title: Two walls' shared strut held in enclosures wider than points reads no one net, so an Interval loft's struts are unread
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: embedsmooth/one-row-two-walls
 ---
 
 

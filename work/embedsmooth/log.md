@@ -653,3 +653,29 @@ the pin as moved, subject to the reviewer's own arithmetic. At 1e-9 the
 same edge stays unread, which is the residue of
 `an-unread-edge-is-left-unmarked-not-refused-at-rest`. PR 10178 merges
 9707's head now instead of waiting for it to land.
+
+## 2026-12-24 — PR 9707 merged; its residue dispatched
+
+PR 9707 is in main (d128aa3637). Its delta review said merge: the elbow's
+crease is truly mixed by the reviewer's own arithmetic (the sine reaches
+−0.0476 on both rims, a lean of at least 2 mm). The one red of its gate
+is main's (GREEN's `main-red-a-withdrawn-offer-meets-…`).
+
+**A slip of mine**: I checked what main had gained with a pathspec that
+matches nothing, read that as "no code moved", and merged. Main had moved
+by some 400 files. The merged tree is being compiled and tested with PR
+10178 now.
+
+The refusal at rest is parked on the seven residue rows. Dispatched:
+- `embedsmooth/one-row-two-walls`: the row two walls share, held in
+  enclosures, which is behind most of the refusal's 27 reds. **Tier:
+  single, full**, on Opus: a new identity carried to the reader, and a
+  false one would read two different rows as one.
+- `embedsmooth/corner-arms`: the ruled collapsed corner, the skinned
+  scene's twisted loft, and the cone-apex fixture (scaled with ε: my
+  call, since it is a test's fixture). **Tier: single, full**, on Opus:
+  curvature bounds, where an unsound one certifies silently.
+
+The two apex rows (`…pinned-corner-that-is-an-apex`, the slow-set elbows)
+wait for the crease rule, which says how an apex end is read. The lens at
+Interval comes next.
