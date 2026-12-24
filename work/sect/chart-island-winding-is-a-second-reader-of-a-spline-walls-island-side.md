@@ -16,11 +16,11 @@ Two readers in `crates/topo/src/chord_join.rs` answer "which side of a ring
 island in a face holds the face's outer loop" for a spline wall:
 
 - `chart_island_winding`, on the wall's chart, closed along the plane the
-  solid's chords lie in. `boolean/join.rs` `ring_run_ccw` reads it for
+  solid's chords lie in. `boolean/join.rs` `ring_run_turn` reads it for
   `IslandClosing::Wall`.
 - `path_island_winding` / `path_island_winding_closed_by` (and, since PR
   7187, `loop_holds_outer`), chart-free. They read a spline wall as
-  `Carrier::Wall` wherever `SplineWall::of` offers paths; `ring_run_ccw`
+  `Carrier::Wall` wherever `SplineWall::of` offers paths; `ring_run_turn`
   reads them for `IslandClosing::Carried` on a spline face.
 
 Which reader a spline wall's island gets depends on how its chord was

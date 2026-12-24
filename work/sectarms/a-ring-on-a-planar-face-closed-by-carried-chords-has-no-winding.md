@@ -31,7 +31,7 @@ a run in debug).
 
 Admitting it takes two things. `choose_roles` hands the planar face to
 the planar ring lane (`RoleLane::Ring`), and that lane's winding
-(`ring_run_ccw`, through `Body::planar_run_winding_decided`) has to
+(`ring_run_turn`, through `Body::planar_run_winding_decided`) has to
 read a spline: the closing chord is one, and so are the run's earlier
 chords, which `run_spline_edge` refuses today
 (`EdgeCarrierUnsupported`, site `RingRun`) before the sum answers
@@ -57,7 +57,7 @@ already has line, conic and spiric terms:
   is wound by the sum, closed by the segment's curve, whichever lane
   minted it. `choose_roles` routes a plane's `RingClosure::Chord` to the
   planar ring lane, and `run_spline_edge`'s pre-refusal and
-  `ring_run_ccw`'s "no lane mints a spline on a plane" invariant go.
+  `ring_run_turn`'s "no lane mints a spline on a plane" invariant go.
 - **Every reader of the sum answers alike**: the merge's role
   assigner, tier 3's check 6 planar arm, the join's ring lane, the
   splitter's `section_loops::loop_sense` and `chord_join`'s plane
@@ -76,7 +76,7 @@ already has line, conic and spiric terms:
 - `a_nurbs_carrying_cycle_stays_undecidable` is re-pinned to a decided
   winding.
 - A rational spline edge is decided at a certifying scalar.
-- `loop_winding`'s module docs and `ring_run_ccw`'s doc describe the
+- `loop_winding`'s module docs and `ring_run_turn`'s doc describe the
   new carrier set.
 
 ## Closed (2026-11-13, `sectarms/planar-spline-winding`)

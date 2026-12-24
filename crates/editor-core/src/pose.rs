@@ -1399,7 +1399,6 @@ mod tests {
     use super::{PoseValue, pose_distance, pose_distance_sign};
     use geom_core::linalg::{Point3, UnitVec3, Vec3};
     use geom_core::predicate::{Band, Sign};
-    use topo::POSE_UNIT_NORM;
 
     /// **A pose built from any scale measures a LENGTH**: the same
     /// plane spelled at scale 1e6 answers the same distance.
@@ -1408,7 +1407,8 @@ mod tests {
         let band = Band::new(1e-6, 1e-3).expect("a well-ordered band");
         let p = Point3::new(3.0, 4.0, -2.0);
         let at = |v| PoseValue::Plane {
-            normal: UnitVec3::new(v, POSE_UNIT_NORM, band).expect("a vector with a length"),
+            normal: UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band)
+                .expect("a vector with a length"),
             offset: 0.0,
         };
         assert_eq!(
@@ -1420,7 +1420,12 @@ mod tests {
     #[test]
     fn the_decided_door_partitions_on_the_band() {
         let band = Band::new(1e-6, 1e-3).expect("a well-ordered band");
-        let up = UnitVec3::new(Vec3::new(0.0, 0.0, 1.0), POSE_UNIT_NORM, band).expect("a unit z");
+        let up = UnitVec3::new(
+            Vec3::new(0.0, 0.0, 1.0),
+            topo::PoseQueryRead::UnitNorm.key(),
+            band,
+        )
+        .expect("a unit z");
         let origin = Point3::new(0.0, 0.0, 0.0);
         let plane = PoseValue::plane_through(origin, up);
         let axis = PoseValue::axis_through(origin, up);
