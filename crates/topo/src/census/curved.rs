@@ -232,7 +232,7 @@ fn on_interior_reading<T: geom::StoresFoot>(
 /// direction is [`edge_tangent_at`]'s. `Some(None)` where `q` is not on a
 /// curved edge's interior; `None` where a decision escalated or the edge
 /// is not read (pushed). Its caller reads a straight edge's departure off
-/// the snapshot's chord first, so a straight edge never reaches it.
+/// the snapshot's direction first, so a straight edge never reaches it.
 pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
@@ -246,17 +246,22 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     let EdgeTangent::Curved { dir, t, .. } = tangent else {
         return Some(None);
     };
-    Some(
-        super::edge_halves(body, e, t, q).map(|halves| (geom_core::UnitVec3::squared(dir), halves)),
-    )
+    let halves = body
+        .edge(e)
+        .and_then(crate::live::EdgeView::certified)
+        .and_then(|curve| {
+            let (carrier, span) = crate::straight_edge::carrier_read(body, e, curve);
+            super::edge_halves(body, e, (&carrier, span), t, q)
+        });
+    Some(halves.map(|halves| (geom_core::UnitVec3::squared(dir), halves)))
 }
 
 /// An edge's unit tangent at a point, along its plus half
 /// ([`edge_tangent_at`]).
 #[derive(Clone, Copy, Debug)]
 pub(super) enum EdgeTangent<T: Real> {
-    /// A straight edge's direction: its line's ([`super::edge_line`]),
-    /// the same at every point.
+    /// A straight edge's direction: its course's
+    /// ([`crate::straight_edge::course`]), the same at every point.
     Straight(geom_core::Vec3<T>),
     /// A curve's tangent and curvature vector at the parameter the edge's
     /// span certifies the point on ([`Hit::On`]).
@@ -290,8 +295,8 @@ impl<T: Real> EdgeTangent<T> {
 
 /// **`e`'s unit tangent at `q`, where `q` lies on its interior**, along
 /// its plus half: the one reading of an edge's direction at a point.
-/// A straight edge's is its line's direction ([`super::edge_line`]),
-/// the same at every point, so it answers for any `q` and the caller
+/// A straight edge's is its course's direction
+/// ([`crate::straight_edge::course`]), the same at every point, so it answers for any `q` and the caller
 /// holds `q` on the edge. A curve's is its tangent, with its curvature
 /// vector, at the parameter its span certifies `q` on ([`Hit::On`]).
 /// That parameter is `q`'s own branch where the body's boundary is
@@ -385,9 +390,11 @@ pub(crate) fn meeting_unread(
     }
 }
 
-/// **An edge's span as these lanes read it**: its certified curve over
-/// its span, with no ends where it is closed on a conventional vertex
-/// ([`span`]). The ray's edge read (`solid_contain`) reads a
+/// **An edge's span as these lanes read it**: its carrier over its span, as
+/// [`crate::straight_edge::carrier_read`] hands the two, with no ends where
+/// it is closed on a conventional vertex ([`span`]). A straight edge's
+/// parameter runs from its first vertex, and is not one of its stored
+/// curve's. The ray's edge read (`solid_contain`) reads a
 /// point against an edge through it, so the census and the ray read one
 /// span.
 pub(crate) struct EdgeSpan<T: Real> {

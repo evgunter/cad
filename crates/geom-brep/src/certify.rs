@@ -5164,84 +5164,57 @@ pub struct StraightEdge<T: Real> {
     pub line: geom::Line<T>,
     /// The vertices' separation along it: the second vertex's parameter.
     pub length: T,
-    /// The most the line may miss the second vertex by, sideways. Zero on a
-    /// chord, and never past the rounding of the vertices' coordinates. A
-    /// reading charged by the edge's own length, and not by where it lies,
-    /// owes it beside that charge.
-    pub miss: T,
 }
 
-/// The greatest tilt between a stated direction and the chord
-/// [`line_along`] takes one for the other at: over `D` metres along the
-/// axis it moves a projection by at most `D·tilt²/2`, one unit of roundoff
-/// of `D` ([`geom_core::one_line`]'s axis contract).
-const DIRECTION_TILT: f64 = 1.0 / 67_108_864.0;
-
-/// **The line from `a` along `dir`, where it joins `a` and `b`**, the two
-/// vertices of a straight edge whose direction is known without them (its
-/// two planes'). `None` where it does not, and the chord is the line.
+/// **A straight edge's line through its two vertices**: their chord, whose
+/// direction an enclosure also reads off `dir`, one that the edge is known to
+/// run along without them (its two planes', up to sign).
 ///
-/// A chord's direction is worth its ends' rounding over its length, and over
-/// a box the box's width over it, so a direction that no vertex moves is the
-/// better one where both pass.
+/// Over a box a chord's direction is as wide as the box over its length,
+/// though every member's may be one and the same. Where it is, `dir` says so,
+/// and the line is as tight as the tighter of the two. At a point scalar the
+/// line is the chord, and `dir` is not read.
 ///
-/// **The question is one length**, `|(b − a) × dir|`, how far the line from
-/// the first vertex misses the second (`edge_line_at_vertices`, a choice,
-/// ledger row F64). It is asked against the rounding of the two vertices'
-/// coordinates at `|a| + |b|` ([`geom_core::rounding_charge`]) and against
-/// [`DIRECTION_TILT`] of the length.
+/// **Nothing rests on `dir` being the edge's own direction.** Two unit
+/// vectors `c` and `d` no more than a right angle apart have
+/// `|c − d| ≤ √2·|c × d|`, so the chord's direction lies within twice
+/// `|(b − a) × d|/|b − a|` of `d`, whatever `d` is. A direction that misses
+/// the second vertex widens its own reading by the miss, and none is chosen
+/// over the other: both are enclosures of the chord's
+/// ([`Real::meet_readings`]).
 ///
-/// **Why rounding, and not a share of the band's zero.** The pick is off the
-/// record, which is sound only while its two lines are one to rounding. A
-/// share of the zero would also be less than the rounding at a fine ε. The
-/// price is a body whose vertices carry the rounding of a farther place than
-/// they stand at, as one turned about a far pivot does: it is read on its
-/// chords.
-pub fn line_along<T: Decide>(
-    dir: geom_core::UnitVec3<T>,
+/// The chord is the first reading, so a symbolic scalar keeps its
+/// expression. The distance of a point of the chord from it cancels there,
+/// and the planes' cross product over its own length does not.
+pub fn line_through<T: Real>(
+    dir: Option<geom_core::UnitVec3<T>>,
     (a, b): (Point3<T>, Point3<T>),
-) -> Option<StraightEdge<T>> {
-    let across = b - a;
-    let off = across.cross(dir.get()).norm();
-    let scale = (a - Point3::origin()).norm() + (b - Point3::origin()).norm();
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let bound = geom_core::rounding_charge(scale).min(across.norm() * T::from_f64(DIRECTION_TILT));
-    let pick = geom_core::k_stats::choose("edge_line_at_vertices", Margin::of(bound - off), "F64");
-    (pick == geom_core::k_stats::Pick::Positive).then(|| {
-        let dir = run_along(dir.turned_toward(across), across, bound);
-        StraightEdge {
-            line: geom::Line { origin: a, dir },
-            length: across.dot(dir.get()),
-            miss: off.min(bound),
-        }
-    })
+) -> StraightEdge<T> {
+    let (mut line, length) = geom::Line::chord(a, b);
+    if let Some(dir) = dir {
+        line.dir = held_near(line.dir, dir, (b - a, length));
+    }
+    StraightEdge { line, length }
 }
 
-/// **`dir`, read off the edge's run as well**: `across` less its part square
-/// to `dir`, over its length. The two are one unit vector for any run, so
-/// their enclosures meet, and the direction handed out is as tight as the
-/// tighter of `dir` and the chord. Two planes that open with a parameter
-/// have a cross product that moves with its own length, whose quotient an
-/// interval reads wide, where the chord of a long edge is narrow. An edge
-/// whose end slides along it has a chord as wide as the box over its length,
-/// where `dir` does not move.
-///
-/// `bound` is the most `across` stands off `dir`, for every member of a box.
-fn run_along<T: Real>(
+/// `chord`, the direction of `across` over its `length`, each component read
+/// off `dir` as well ([`line_through`]).
+fn held_near<T: Real>(
+    chord: geom_core::UnitVec3<T>,
     dir: geom_core::UnitVec3<T>,
-    across: geom_core::Vec3<T>,
-    bound: T,
+    (across, length): (geom_core::Vec3<T>, T),
 ) -> geom_core::UnitVec3<T> {
-    let d = dir.get();
-    let run = core::cell::OnceCell::new();
+    let c = chord.get();
+    let near = core::cell::OnceCell::new();
     let read = |of: fn(geom_core::Vec3<T>) -> T| {
-        T::meet_readings(of(d), || {
-            of(*run.get_or_init(|| {
-                let aside = d.cross(across.cross(d));
-                let held = |x: T| x.max(T::zero() - bound).min(bound);
-                let aside = geom_core::Vec3::new(held(aside.x), held(aside.y), held(aside.z));
-                (across - aside).normalize()
-            }))
+        T::meet_readings(of(c), || {
+            let (d, off) = *near.get_or_init(|| {
+                let d = dir.turned_toward(across).get();
+                (d, across.cross(d).norm() / length * T::from_f64(2.0))
+            });
+            let held = of(d) + (of(c) - of(d)).max(T::zero() - off).min(off);
+            // A direction that nothing bounds says nothing of the chord.
+            if held.is_bounded() { held } else { of(c) }
         })
     };
     geom_core::UnitVec3::held(geom_core::Vec3::new(
@@ -5249,23 +5222,6 @@ fn run_along<T: Real>(
         read(|v| v.y),
         read(|v| v.z),
     ))
-}
-
-/// **A straight edge's line through its two vertices**: along `dir` where
-/// it is stated and joins them ([`line_along`]), and else their chord.
-pub fn line_through<T: Decide>(
-    dir: Option<geom_core::UnitVec3<T>>,
-    (a, b): (Point3<T>, Point3<T>),
-) -> StraightEdge<T> {
-    dir.and_then(|dir| line_along(dir, (a, b)))
-        .unwrap_or_else(|| {
-            let (line, length) = geom::Line::chord(a, b);
-            StraightEdge {
-                line,
-                length,
-                miss: T::zero(),
-            }
-        })
 }
 
 impl<T: SpanLocate> IntersectionDraft<T> {
@@ -8455,103 +8411,131 @@ mod tests {
         );
     }
 
-    /// **A straight edge is read along the direction stated for it where that
-    /// joins both vertices to rounding, and through both vertices always.**
-    ///
-    /// - A millimetre edge 600 m out, its second vertex rounded where it
-    ///   lies: the stated direction, bit for bit, where the chord's is off it
-    ///   by its ends' rounding over a millimetre. Red with the chord drawn.
-    /// - Vertices off the line by nearly half the band's zero to opposite
-    ///   sides: the chord. Red with the stated direction taken regardless.
-    /// - The same two to one side: the stated direction, whose parallel
-    ///   passes both. Red with each vertex asked against one line.
+    /// **At a point scalar a straight edge's line is its chord**, bit for bit,
+    /// whatever direction is stated for it: a millimetre edge 600 m out, whose
+    /// chord is 1e-12 off the direction it was laid along by its vertices'
+    /// rounding. Red with the stated direction handed on.
     #[test]
-    fn a_straight_edge_is_read_through_both_vertices_along_the_direction_stated() {
+    fn a_point_scalars_line_is_the_chord() {
         let held = geom_core::UnitVec3::squared(Vec3::new(3.0, 4.0, 1.2));
-        let side = geom_core::UnitVec3::squared(Vec3::new(4.0, -3.0, 0.0)).get();
-        let through = |(a, b): (Point3<f64>, Point3<f64>)| {
-            let read = line_through(Some(held), (a, b));
-            let past = (read.line.at(read.length) - b).norm();
-            let rounding = f64::EPSILON * ((a - Point3::origin()).norm() + read.length);
-            assert!(
-                past <= read.miss + 4.0 * rounding,
-                "{past:e} past {:e}",
-                read.miss
-            );
-            let off = (b - a).cross(read.line.dir.get()).norm();
-            assert!(
-                read.miss == 0.0 || read.miss == off,
-                "the miss is the stated direction's own: {:e} against {off:e}",
-                read.miss
-            );
-            (
-                read.line.dir.get(),
-                read.line.dir.get().cross(held.get()).norm(),
-            )
-        };
-        let far = Point3::new(301.7, 411.3, 306.1);
-        let short = (far, far + held.get() * 1e-3);
-        let chord = geom::Line::chord(short.0, short.1).0.dir.get();
-        assert!(chord.cross(held.get()).norm() > 1e-12, "the chord is off");
-        assert!(through(short).0.equals_exactly(held.get()), "held");
-
-        let near = Point3::new(0.3, 0.7, 0.2);
-        let off = side * (0.45 * band().zero());
-        let run = held.get() * 2.0;
-        let (_, tilt) = through((near + off, near + run - off));
-        let want = 0.45 * band().zero();
-        assert!((tilt - want).abs() < 1e-2 * want, "the chord: {tilt:e}");
-        let (dir, _) = through((near + off, near + run + off));
-        assert!(dir.equals_exactly(held.get()), "held, on its parallel");
+        let a = Point3::new(301.7, 411.3, 306.1);
+        let b = a + held.get() * 1e-3;
+        let (chord, length) = geom::Line::chord(a, b);
+        assert!(chord.dir.get().cross(held.get()).norm() > 1e-12);
+        let read = line_through(Some(held), (a, b));
+        assert!(read.line.dir.get().equals_exactly(chord.dir.get()));
+        assert!(read.line.origin.equals_exactly(a) && read.length == length);
     }
 
-    /// **Two nearly flat planes' line is not taken for an edge that it
-    /// misses.** The planes cross at a sine of forty band zeros a metre,
-    /// which certifies over a metre. A metre edge whose ends stand 2 cm to
-    /// either side of their line lies within 0.8 of the band's zero of both.
-    /// It certifies on its chord, 4 cm a metre off the planes' line, and is
-    /// read on it, at `f64` and at `Interval`. Red with the planes' direction
-    /// taken wherever the edge is certified as their crossing.
+    /// **Whatever direction is stated, every member's chord is in the
+    /// reading**: edges whose far end is a box, up to a kilometre out, read
+    /// beside a direction tilted from nothing to a right angle off them and
+    /// pointing either way. The chord of each corner of the box lies in the
+    /// direction handed out, which is no wider than the chord's own. Red with
+    /// the stated direction widened by its miss once and not twice, and with it
+    /// not turned toward the edge.
     #[test]
-    fn a_nearly_flat_pairs_line_is_not_read_for_an_edge_it_misses() {
-        let sine = 40.0 * band().zero();
-        let normal = Vec3::new(0.0, -sine, 1.0).normalize();
-        let plane = |n: Vec3<f64>| Surface::Plane {
-            frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-        };
-        let ends = (Point3::new(0.0, -0.02, 0.0), Point3::new(1.0, 0.02, 0.0));
-        let (keys, lookup) = table(vec![plane(Vec3::unit_z()), plane(normal)]);
-        let chord = EdgeCurveSpec::line_between(ends.0, ends.1);
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(keys[0], keys[1]),
-                selector: CurveSelector::Witness(
-                    chord.carrier.mid_point(chord.param_start, chord.param_end),
-                ),
-            },
-            ..chord
-        };
-        EdgeCurve::certify(
-            spec,
-            ends.0,
-            ends.1,
-            &lookup,
-            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-            band(),
-            NurbsLane::certified(),
-        )
-        .expect("the premise: the edge certifies");
-        let dir = geom_core::UnitVec3::squared(Vec3::unit_z().cross(normal));
-        assert!(line_along(dir, ends).is_none(), "f64");
+    fn a_stated_direction_never_loses_a_members_chord() {
+        use geom_core::{Interval, UnitVec3, test_support::RawEnds as _};
+        let mut rng = test_utils::fuzz::start("straight_edge_stated_direction");
         let up = |v: Vec3<f64>| {
-            let i = geom_core::Interval::from_f64;
+            let i = Interval::from_f64;
             Vec3::new(i(v.x), i(v.y), i(v.z))
         };
-        let at = |p: Point3<f64>| Point3::origin() + up(p - Point3::origin());
-        let dir = geom_core::UnitVec3::squared(up(Vec3::unit_z()).cross(up(normal)));
+        let (mut narrowed, mut lost) = (0, Vec::new());
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let mut vec = || {
+                Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                )
+            };
+            let (at, along, aside, box_way) = (vec(), vec().normalize(), vec(), vec());
+            // An edge along an axis in half the draws, its box along it too: a
+            // stated direction near it is then the narrow reading.
+            let slides = rng.below(2) == 0;
+            let along = if slides { Vec3::unit_y() } else { along };
+            let aside = (aside - along * aside.dot(along)).normalize();
+            let a = Point3::origin() + at * rng.log_uniform(0.1, 1e3);
+            let length = rng.log_uniform(1e-3, 10.0);
+            let far = a + along * length;
+            let half = length * rng.log_uniform(1e-9, 0.1);
+            let way = if slides { along } else { box_way };
+            let reach = way * half;
+            let tilt = if rng.below(3) == 0 {
+                rng.range(1.0, 1.5)
+            } else {
+                rng.log_uniform(1e-14, 1.5)
+            };
+            let stated = up(along * tilt.cos() + aside * tilt.sin());
+            let stated = if rng.below(2) == 0 { stated } else { -stated };
+            let hull = |x: f64, r: f64| Interval::from_bounds(x - r.abs(), x + r.abs());
+            let b = Point3::new(
+                hull(far.x, reach.x),
+                hull(far.y, reach.y),
+                hull(far.z, reach.z),
+            );
+            let ends = (Point3::origin() + up(a - Point3::origin()), b);
+            let read = line_through(Some(UnitVec3::squared(stated)), ends)
+                .line
+                .dir
+                .get();
+            let chord = line_through(None, ends).line.dir.get();
+            let pairs = [(read.x, chord.x), (read.y, chord.y), (read.z, chord.z)];
+            assert!(
+                pairs
+                    .iter()
+                    .all(|(r, c)| c.lo() <= r.lo() && r.hi() <= c.hi())
+            );
+            narrowed += usize::from(
+                pairs
+                    .iter()
+                    .any(|(r, c)| r.hi() - r.lo() < 0.5 * (c.hi() - c.lo())),
+            );
+            for corner in 0..8 {
+                let end =
+                    |k: usize, x: Interval| if corner >> k & 1 == 0 { x.lo() } else { x.hi() };
+                let to = Point3::new(end(0, b.x), end(1, b.y), end(2, b.z));
+                let member =
+                    line_through(None, (ends.0, Point3::origin() + up(to - Point3::origin())));
+                let m = member.line.dir.get();
+                // Two enclosures of one member's chord meet.
+                let meets = |r: Interval, m: Interval| r.lo() <= m.hi() && m.lo() <= r.hi();
+                if !(meets(read.x, m.x) && meets(read.y, m.y) && meets(read.z, m.z)) {
+                    lost.push(format!("tilt {tilt:e}, half {half:e}: {read:?} past {m:?}"));
+                }
+            }
+        }
+        assert!(narrowed > 100, "stated directions that narrow: {narrowed}");
         assert!(
-            line_along(dir, (at(ends.0), at(ends.1))).is_none(),
-            "Interval"
+            lost.is_empty(),
+            "{}; {}: {:?}",
+            lost.len(),
+            test_utils::fuzz::replay(),
+            lost[0]
+        );
+    }
+
+    /// **A stated direction that nothing bounds leaves the chord as it is**:
+    /// the cross product of two planes' normals whose boxes both hold one
+    /// vector. Red with the reading met regardless, which poisons the line.
+    #[test]
+    fn an_unbounded_direction_leaves_the_chord() {
+        use geom_core::{Interval, test_support::RawEnds as _};
+        let i = Interval::from_f64;
+        let near = Interval::from_bounds(-1e-3, 1e-3);
+        let normal = Vec3::new(near, near, i(1.0));
+        let stated = geom_core::UnitVec3::squared(normal.cross(normal));
+        assert!(!stated.get().x.is_bounded(), "the premise: {stated:?}");
+        let ends = (
+            Point3::new(i(0.0), i(0.0), i(0.0)),
+            Point3::new(i(1.5), near, i(0.0)),
+        );
+        let bits = |v: Vec3<Interval>| [v.x, v.y, v.z].map(|c| (c.lo(), c.hi()));
+        assert_eq!(
+            bits(line_through(Some(stated), ends).line.dir.get()),
+            bits(line_through(None, ends).line.dir.get())
         );
     }
 
@@ -8590,7 +8574,7 @@ mod tests {
                 );
                 let (planes, far) = pose(t);
                 let ends = (Point3::origin(), far);
-                let read = line_along(planes, ends).expect("the planes' line joins them");
+                let read = line_through(Some(planes), ends);
                 let chord = geom::Line::chord(ends.0, ends.1).0.dir;
                 [planes, chord, read.line.dir].map(|d| widest(d.get()))
             });
@@ -8620,95 +8604,6 @@ mod tests {
             "the premise: {chord:e}, {planes:e}"
         );
         assert!(read <= 1e-14, "{read:e}");
-    }
-
-    /// **A shallow pair's direction is taken only as well as it is known.**
-    /// Two planes that cross at 1e-3 and at 1e-6 rad give their line by a
-    /// cross product whose error is their normals' rounding over that sine.
-    /// The miss is asked of the computed direction, so it holds that error: a
-    /// metre edge on their line is read within its vertices' rounding of it at
-    /// both angles, at `f64` and at `Interval`. Red with the planes'
-    /// direction taken without asking.
-    #[test]
-    fn a_shallow_pairs_direction_is_taken_only_as_well_as_it_is_known() {
-        let along = Vec3::new(3.0, 4.0, 1.2).normalize();
-        let normal = along.cross(Vec3::new(0.3, -0.2, 0.9)).normalize();
-        let ends = {
-            let a = Point3::new(0.3, 0.7, 0.2);
-            (a, a + along)
-        };
-        let i = geom_core::Interval::from_f64;
-        let up = |v: Vec3<f64>| Vec3::new(i(v.x), i(v.y), i(v.z));
-        let at = |p: Point3<f64>| Point3::origin() + up(p - Point3::origin());
-        let mut unasked = 0.0_f64;
-        for angle in [1e-3_f64, 1e-6] {
-            let (sin, cos) = angle.sin_cos();
-            let other = (normal * cos + along.cross(normal) * sin).normalize();
-            let planes = geom_core::UnitVec3::squared(normal.cross(other));
-            unasked = unasked.max(planes.get().cross(along).norm());
-            let read = line_through(Some(planes), ends).line.dir.get();
-            assert!(read.cross(along).norm() < 1e-14, "{angle} rad: {read:?}");
-            let planes = geom_core::UnitVec3::squared(up(normal).cross(up(other)));
-            let read = line_through(Some(planes), (at(ends.0), at(ends.1)));
-            let off = read.line.dir.get().cross(up(along)).norm();
-            let off = geom_core::test_support::RawEnds::hi(off);
-            assert!(off < 1e-13, "{angle} rad, enclosed: {off:e}");
-        }
-        assert!(unasked > 1e-11, "the premise, a direction off: {unasked:e}");
-    }
-
-    /// **A box that leaves the miss open reads the chord** (F64's tie): an edge
-    /// along x a metre and a half long whose far vertex is a box 1e-4 wide
-    /// ACROSS it. No one direction passes every member's second vertex, so the
-    /// reading is the chord's, as wide as the box over the length, and it
-    /// charges no miss. Red with a tie taking the stated direction.
-    #[test]
-    fn a_box_that_leaves_the_miss_open_is_read_on_its_chord() {
-        use geom_core::{Interval, test_support::RawEnds as _};
-        let c = Interval::from_f64;
-        let a = Point3::new(c(0.0), c(0.0), c(0.0));
-        let b = Point3::new(c(1.5), Interval::from_bounds(-5e-5, 5e-5), c(0.0));
-        let read = line_through(Some(geom_core::UnitVec3::exact_x()), (a, b));
-        let across = read.line.dir.get().y;
-        assert!(
-            across.lo() <= -3e-5 && across.hi() >= 3e-5,
-            "the direction holds every member's chord: {across:?}"
-        );
-        assert!(
-            read.miss.hi() == 0.0,
-            "a chord misses nothing: {:?}",
-            read.miss
-        );
-    }
-
-    /// **The stated direction is not taken past `DIRECTION_TILT` of the length**: a
-    /// micron edge 600 m out whose second vertex stands 5e-14 m off the stated
-    /// direction, under the rounding of its coordinates (2e-13) and 5e-8 of
-    /// its length. Red with the bound the rounding charge alone.
-    #[test]
-    fn a_short_edge_tilted_past_the_cap_is_read_on_its_chord() {
-        let held = geom_core::UnitVec3::squared(Vec3::new(3.0, 4.0, 1.2));
-        let side = geom_core::UnitVec3::squared(Vec3::new(4.0, -3.0, 0.0)).get();
-        let far = Point3::new(301.7, 411.3, 306.1);
-        let b = far + held.get() * 1e-6 + side * 5e-14;
-        let read = line_through(Some(held), (far, b));
-        let off = (b - far).cross(held.get()).norm();
-        assert!(off > 2e-14 && off < 1e-13, "the premise: {off:e}");
-        assert!(read.miss == 0.0, "the chord: {:e}", read.miss);
-        assert!(read.line.dir.get().cross(held.get()).norm() > 1e-8);
-    }
-
-    /// **Vertices off the stated direction past their rounding read the chord,
-    /// however long the edge**: 2 m long near the origin, its second vertex
-    /// 1e-11 m across, a thousand roundings and a thousandth of `DIRECTION_TILT`.
-    /// Red with the bound `DIRECTION_TILT` of the length alone.
-    #[test]
-    fn a_long_edge_off_past_rounding_is_read_on_its_chord() {
-        let held = geom_core::UnitVec3::squared(Vec3::new(3.0, 4.0, 1.2));
-        let side = geom_core::UnitVec3::squared(Vec3::new(4.0, -3.0, 0.0)).get();
-        let a = Point3::new(0.3, 0.7, 0.2);
-        let read = line_through(Some(held), (a, a + held.get() * 2.0 + side * 1e-11));
-        assert!(read.miss == 0.0, "the chord: {:e}", read.miss);
     }
 
     /// **The box is asked before the span, whatever the span**: an edge

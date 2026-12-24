@@ -180,7 +180,7 @@ pub use certify::{
     EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf,
     RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
     StraightEdge, WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row,
-    line_along, line_through, sample_param, schedule_param,
+    line_through, sample_param, schedule_param,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};

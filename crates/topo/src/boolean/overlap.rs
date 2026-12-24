@@ -536,15 +536,19 @@ fn half_plane<T: Decide>(
     p: Point3<T>,
 ) -> Result<Corner<T>, OverlapRefusal> {
     let (curve, edge) = edge_record(body, he)?;
-    let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+    let key = half_edge(body, he)?.edge;
+    let (carrier, (t0, t1)) = crate::straight_edge::carrier_read(body, key, curve);
     let forward = edge.he_plus == he;
     let t = carrier
         .param_near(p, geom::mid_param(t0, t1))
         .ok_or(OverlapRefusal::Unread(OverlapUnread::UnplacedParameter))?;
     let d = carrier.deriv(t);
-    let (u, speed) = (d.normalize(), geom::carrier_speed::speed_at_any(carrier, t));
+    let (u, speed) = (
+        d.normalize(),
+        geom::carrier_speed::speed_at_any(&carrier, t),
+    );
     let unit = geom_core::UnitVec3::squared(if forward { d } else { -d });
-    let bend = match carrier {
+    let bend = match &carrier {
         geom::Curve3::Line(_) => Some(Vec3::new(T::zero(), T::zero(), T::zero())),
         geom::Curve3::Circle { .. } | geom::Curve3::Ellipse { .. } => {
             let dd = carrier.deriv2(t);
@@ -555,9 +559,7 @@ fn half_plane<T: Decide>(
     // The piece from `p` to a vertex: the edge's start at `t0`, its end
     // at `t1`.
     let torn = || OverlapRefusal::Unread(OverlapUnread::TornBoundary);
-    let (v0, v1) = body
-        .edge_vertices(half_edge(body, he)?.edge)
-        .ok_or_else(torn)?;
+    let (v0, v1) = body.edge_vertices(key).ok_or_else(torn)?;
     let vertex = |v| {
         body.get_vertex(v)
             .and_then(|d| body.get_point(d.point))
@@ -566,7 +568,7 @@ fn half_plane<T: Decide>(
     };
     let ends = (vertex(v0)?, vertex(v1)?);
     // cover-reader: refuses — each half's reach from the overlap point is read as bounds, and the half-plane side decides only where both bounds agree; the margin is monotone in the arm, so a bigger cover only turns agreement into a straddle, which refuses
-    let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
+    let reaches = crate::cover::halves_reach(&carrier, (t, (t0, t1)), p, ends);
     Ok(Leaving::halves(unit, bend, reaches, forward))
 }
 

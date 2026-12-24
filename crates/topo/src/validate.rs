@@ -18865,14 +18865,13 @@ mod tests {
             let ring_loop = f.rings[0];
             let first = loop_cycle_of(&body, ring_loop).unwrap()[0];
             let rp = vertex_point(&body, body.get_half_edge(first).unwrap().start).unwrap();
+            let corners: Vec<_> = loop_cycle_of(&body, outer_loop)
+                .unwrap()
+                .into_iter()
+                .map(|he| vertex_point(&body, body.get_half_edge(he).unwrap().start).unwrap())
+                .collect();
             assert_eq!(
-                crate::containment::point_in_vertex_polygon(
-                    body.cycle_loop(outer_loop).expect("a cycle"),
-                    normal,
-                    rp,
-                    band
-                )
-                .unwrap(),
+                crate::containment::polygon_walk(outer_loop, &corners, normal, rp, band).unwrap(),
                 crate::LoopContainment::Out,
                 "{name}: the polygon through the vertices places the ring outside"
             );

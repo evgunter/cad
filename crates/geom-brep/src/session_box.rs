@@ -295,12 +295,6 @@ impl core::fmt::Display for EdgeUncoveredCause {
 /// certification's ask, which is put before the turn is stored and reads
 /// the window.
 ///
-/// **A straight edge's region is the segment between its vertices.** Its
-/// ends are its vertices, and nothing else says where it is. The line it
-/// stores may stand off them by up to the band's zero, which certification's
-/// endpoint check allows and which is charged there. Over a box the line's
-/// own far end reads as wide as the box, where the vertex does not.
-///
 /// # Errors
 ///
 /// [`EdgeUncovered`]: the carrier's reading refused, or an end is not a
@@ -311,9 +305,6 @@ pub fn edge_cover<T: geom_core::spline::SpanLocate>(
     (a, b): (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     let arc = carrier.cover_over(span).map_err(EdgeUncovered::Carrier)?;
-    if carrier.as_line().is_some() {
-        return Cover::segment(a, b).ok_or(EdgeUncovered::Ends);
-    }
     let ends = Cover::points(vec![a, b]).ok_or(EdgeUncovered::Ends)?;
     Ok(arc.hull(ends))
 }

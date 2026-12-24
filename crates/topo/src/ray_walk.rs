@@ -642,24 +642,34 @@ where
     P: RaySpace<T>,
 {
     let n = verts.len();
-    // Any segment holding `q` puts it on the boundary, whatever an
-    // earlier segment read ([`climb`], [`Answering::Any`]): a segment read
-    // in band is kept, refusing only where no segment holds `q`.
+    any_segment(n, |i| {
+        on_segment(verts[i], verts[(i + 1) % n], q, &rows.segment_rows(), band)
+    })
+}
+
+/// **Whether any of a cycle's `n` closed segments holds a point**, each as
+/// `holds` reads it: one that does puts the point on the boundary, whatever
+/// an earlier one read ([`climb`], [`Answering::Any`]), and one read in band
+/// is kept, refusing only where none does.
+///
+/// # Errors
+///
+/// As [`on_boundary`].
+pub(crate) fn any_segment(
+    n: usize,
+    mut holds: impl FnMut(usize) -> Result<bool, Indeterminate>,
+) -> Result<bool, Indeterminate> {
     // any-climb: pin — a_segment_holding_the_point_answers_past_one_in_band
     climb(Answering::Any, 0..n, |i| {
-        Rung::of_reading(
-            on_segment(verts[i], verts[(i + 1) % n], q, &rows.segment_rows(), band)
-                .map(|on| on.then_some(())),
-        )
+        Rung::of_reading(holds(i).map(|on| on.then_some(())))
     })
     .into_reading()
     .map(|on| on.is_some())
 }
 
 /// Is `q` within the band of the closed segment `[a, b]`? One step of
-/// [`on_boundary`], between two bare points: a polygon's corners. No edge's
-/// line may be asked of it, since it draws the chord. A caller that holds an
-/// edge reads the edge's own line ([`on_segment_margin`]).
+/// [`on_boundary`], between two bare points: a polygon's corners. A caller
+/// that holds an edge reads the edge's own line ([`on_segment_margin`]).
 ///
 /// # Errors
 ///

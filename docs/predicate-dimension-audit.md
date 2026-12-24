@@ -2789,33 +2789,6 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
 
-- **F64** (added by BOXFINISH's straight-edge readers) `edge_line_at_vertices`
-  — `geom-brep/src/certify.rs` `line_along`: the rounding of a straight
-  edge's two vertices' coordinates (sixteen half-ulps of `|a| + |b|`),
-  held under `2⁻²⁶` of its length, less `|(b − a) × dir|`, how far a line
-  from the first vertex along the direction of the edge's two planes misses
-  the second, metres. Positive reads the edge along that direction,
-  otherwise along its chord. Read through `topo` `straight_edge` by the
-  census, the overlap's witness search and the point-in-loop walk.
-
-  What keeps it off the logged doors is that its two lines are one to
-  rounding wherever a member could take the planes' one: both pass the
-  first vertex, and the planes' direction is taken only where it passes the
-  second within the rounding of the two vertices' coordinates. That miss
-  rides on `StraightEdge::miss` and is charged where a reading's own charge
-  goes by lengths and not by coordinates. The pick leads to no other
-  question: a reader asks the same of either line. So a member that took
-  the other line than its box reads nothing that the box's reading does not
-  hold. Where the box falls back to the chord, what it reads is wider and
-  true, and costs a leaf at worst.
-
-  **Carried as `k_stats::choose(.., "F64")`**, its tie taking the chord.
-  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
-  `geom-brep` `certify::tests::a_straight_edge_is_read_through_both_vertices_along_the_direction_stated`,
-  `certify::tests::a_nearly_flat_pairs_line_is_not_read_for_an_edge_it_misses`;
-  `topo` `census::arc_interiors::a_short_edge_far_out_is_read_along_its_planes_direction`,
-  `census::segment_fuzz::a_stated_directions_miss_is_charged_at_the_end_that_has_it`.
-
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
