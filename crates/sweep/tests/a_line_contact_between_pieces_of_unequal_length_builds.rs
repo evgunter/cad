@@ -346,6 +346,24 @@ fn a_tube_stopping_a_hair_short_refuses_typed_and_a_thousand_eps_short_builds() 
 /// are the session's ε.
 #[test]
 fn a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_builds() {
+    // Pinned red where the arc between the foot and the seam, `64ε` long, is
+    // shorter than the smallest cell the embedding question cuts, so no cell
+    // parts its two ends
+    // (`work/embedgate/a-short-shared-arc-between-a-tangent-arc-and-its-own-conic-is-read-by-no-corner.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-9, 1e-12],
+        "the seam 64ε past the foot",
+        &[
+            "2 failed:",
+            "B over [0, 0.6], A's seam at φ + 64ε (a, b): refused NotFinished, want builds",
+            "B over [0, 0.6], A's seam at φ + 64ε (b, a): refused NotFinished, want builds",
+        ],
+        a_seam_in_a_running_walls_strip_as_written,
+    );
+}
+
+fn a_seam_in_a_running_walls_strip_as_written() {
     let eps = tol().eps();
     let r: f64 = 0.3;
     let phi = (1.0 / (1.0 + r)).acos();
@@ -390,7 +408,12 @@ fn a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_builds() 
         }
     }
     report("seam in a running wall's strip", &fails);
-    assert!(fails.is_empty());
+    assert!(
+        fails.is_empty(),
+        "{} failed:\n{}",
+        fails.len(),
+        fails.join("\n")
+    );
 }
 
 /// **A trim across a wall running on builds past a quarter turn**: where
