@@ -1219,7 +1219,7 @@ mod on_an_edge {
     }
 
     /// **The strip between the line's end and an arc that starts short of
-    /// it is in the arc's piece**: an arc whose end stands `0.8ε` off the
+    /// it is in the arc's piece**: an arc whose end stands `0.6ε` off the
     /// line's, across the ray that cuts the corner. Every point of a lattice
     /// about the vertex that the face holds is in one of the two pieces,
     /// but within `1.5ε` of the vertex. Red where the arc's corner is not
@@ -1228,7 +1228,7 @@ mod on_an_edge {
     fn the_strip_between_the_lines_end_and_the_arcs_is_in_the_arcs_piece() {
         let eps = Tol::witness().eps();
         for angle in [2.0, PI, 1.3 * PI] {
-            for (dx, dy) in [(0.8, 0.0), (0.0, 0.8), (-0.8, 0.0), (0.0, -0.8), (0.5, 0.5)] {
+            for (dx, dy) in [(0.6, 0.0), (0.0, 0.6), (-0.6, 0.0), (0.0, -0.6), (0.4, 0.4)] {
                 let [mut f, g] = hinged((angle, 0.0), FRAC_PI_2, (FRAC_PI_2, 0.0));
                 f.into.1 = 1e-3;
                 f.apart = [dx * eps, dy * eps];

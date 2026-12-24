@@ -2416,6 +2416,11 @@ failure-output = "immediate-final"
 #    0.55 s  topo injective::presentation_rows::cut_corner_rows::no_drawn_pair_certified_at_a_vertex_alone_meets_off_it
 #    0.46 s  topo injective::presentation_rows::cut_corner_rows::a_corner_moved_past_eps_off_its_vertex_is_not_parted
 #    0.32 s  topo injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector
+# The same at the end of a shared line (local, opt 1, on a loaded box):
+#     3.6 s  topo injective::presentation_rows::cut_corner_rows::on_an_edge::a_certified_pair_at_a_shared_lines_end_meets_on_the_line_alone
+#     2.5 s  topo injective::presentation_rows::cut_corner_rows::on_an_edge::a_shared_line_running_on_into_the_faces_own_arc_is_parted
+#    0.73 s  topo injective::presentation_rows::cut_corner_rows::on_an_edge::two_arcs_bent_over_the_shared_lines_continuation_are_not_certified
+#    0.71 s  topo injective::presentation_rows::cut_corner_rows::on_an_edge::a_partner_crossing_the_arcs_piece_past_the_lines_end_is_not_certified
 # Torus faces whose edges stand off their torus, read at f64 and at
 # Interval, and the meetings' reaches against the edges' own crossings
 # (a cloud box, at the gate's opt-level, side by side):
@@ -3064,7 +3069,7 @@ not (
   (binary_id(sweep::all) & test(=review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap)) |
   (binary_id(topo) & test(=solid_contain::volume_read_key_rows::a_second_band_racing_the_first_is_read_afresh)) |
   (binary_id(topo) & test(=injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random)) |
-  (binary_id(topo) & (test(=injective::presentation_rows::cut_corner_rows::drawn_faces_moved_within_eps_meet_only_inside_the_grant) | test(=injective::presentation_rows::cut_corner_rows::no_drawn_pair_certified_at_a_vertex_alone_meets_off_it) | test(=injective::presentation_rows::cut_corner_rows::a_corner_moved_past_eps_off_its_vertex_is_not_parted) | test(=injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector))) |
+  (binary_id(topo) & (test(=injective::presentation_rows::cut_corner_rows::on_an_edge::a_certified_pair_at_a_shared_lines_end_meets_on_the_line_alone) | test(=injective::presentation_rows::cut_corner_rows::on_an_edge::a_shared_line_running_on_into_the_faces_own_arc_is_parted) | test(=injective::presentation_rows::cut_corner_rows::on_an_edge::two_arcs_bent_over_the_shared_lines_continuation_are_not_certified) | test(=injective::presentation_rows::cut_corner_rows::on_an_edge::a_partner_crossing_the_arcs_piece_past_the_lines_end_is_not_certified) | test(=injective::presentation_rows::cut_corner_rows::drawn_faces_moved_within_eps_meet_only_inside_the_grant) | test(=injective::presentation_rows::cut_corner_rows::no_drawn_pair_certified_at_a_vertex_alone_meets_off_it) | test(=injective::presentation_rows::cut_corner_rows::a_corner_moved_past_eps_off_its_vertex_is_not_parted) | test(=injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector))) |
   (binary_id(topo) & (test(=clearance::lens_pencil_rows::the_curvature_is_read_from_below_at_any_angle_and_radius) | test(=clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it))) |
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |
