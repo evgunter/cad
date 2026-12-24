@@ -18,23 +18,23 @@ edge, or of a line edge beside a curved face, reads it too
 the carrier's reading. `curved_edges::passes` takes the point-on-span
 reading (`geom_brep::curve_pair::Span::read`), which asks for the sign of
 the point's distance from the carrier (`geom_brep::SpanRead::On`). In the
-sliver band that is logged as undecided, and `edge_gap::Reach::on_carrier`
-then reads it as the edge met. So a leaf whose answering ray does this is
-refused, and wrongly named a terminal sliver. Never a wrong certificate.
+sliver band that is logged as undecided, and `edge_gap::Gap::bounded`
+reads the edge as met on the gap at the foot. So a leaf whose answering
+ray does this is refused, and wrongly named a terminal sliver. Never a wrong certificate.
 
-## Measured (2026-12-24, the band-reading lane, PR 10504)
+## Measured (2026-12-24, on PR 10504 with PR 10499 merged)
 
 At `f64` and ε 1e-9, over the rays of `sweep`'s
 `rays_in_band_of_a_curved_edge_read_it_once`, each cast with a record
-open: 43 of those that read `Side(Out)` leave `SpanRead::On` undecided.
-Most also leave `CarrierRead::Clear`, a one-sided test that
-`a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past`
-takes off the record. No document has been driven into it.
+open: 153 of 252 read `Side(Out)`, and 61 of those leave `SpanRead::On`
+undecided and nothing else. `CarrierRead::Clear`, which each of them left
+too, is off the record since PR 10499.
 
-## The fix, as far as it is known
+A document is driven into it on the branch `attempts/curved-edge-sign`.
 
-The ray asks whether its point lies past the band of the carrier, and
-not for a sign. A carrier's distance is read by two bounds, so *past* is
-the lower bound's and *within* the upper bound's. The census reads the
-same span and does need the sign, so the span reading needs the question
-from its caller. That file is the one-sided lane's.
+## The fix
+
+In `curved_edges::passes`, with `Span::read` unchanged. The edge is
+already met on the gap at the foot, an upper bound, asked whether it is
+past the band (`edge_gap::Gap::bounded`). Where that is within, the span's
+record goes, since the answer rests on none of it, and stays otherwise.

@@ -1942,6 +1942,18 @@ failure-output = "immediate-final"
 #   39.51 s  viewer::all review_9783_delta::generated_documents
 #    0.62 s  viewer::all review_9783_delta::the_united_body_placed_again_stays_out_or_is_the_groups_place
 #    0.90 s  viewer::all review_9783_delta::two_of_a_pattern_united_leave_the_third_mated
+# Rays over boxes about both edges of the band, each against its members at
+# f64 (this box, opt 1, four at a time):
+#    34.9 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_disc_of_boxed_height_is_read_as_its_members_are
+#    35.8 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_disc_of_boxed_radius_is_read_as_its_members_are
+#    2.0 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_plate_thirty_eps_thick_is_read_as_its_members_are
+#    1.8 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_plate_twelve_eps_thick_is_read_as_its_members_are
+#    2.1 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_skew_prism_is_read_as_its_members_are
+#    1.9 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_square_prism_is_read_as_its_members_are
+#    1.7 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_wedge_is_read_as_its_members_are
+#    3.3 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::an_ell_is_read_as_its_members_are
+#    2.4 s   sweep::all review_band_rays::review_a_box_that_answers_holds_its_members
+#    28.2 s   sweep::all review_band_rays::review_a_box_that_answers_holds_its_members_curved_and_symbolic
 # A cut whose side's ray passes an edge in band, driven at eight boxes (this
 # box, opt 1, alone):
 #    3.3 s   editor-core::all a_side_read_past_an_edge_in_band_certifies_interval::a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole
@@ -4168,6 +4180,7 @@ not (
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish)) |
+  (binary_id(sweep::all) & (test(=rays_near_the_bands_edges_read_what_their_members_read::a_disc_of_boxed_height_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_disc_of_boxed_radius_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_plate_thirty_eps_thick_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_plate_twelve_eps_thick_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_skew_prism_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_square_prism_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::a_wedge_is_read_as_its_members_are) | test(=rays_near_the_bands_edges_read_what_their_members_read::an_ell_is_read_as_its_members_are) | test(=review_band_rays::review_a_box_that_answers_holds_its_members) | test(=review_band_rays::review_a_box_that_answers_holds_its_members_curved_and_symbolic))) |
   (binary_id(editor-core::all) & (test(=a_side_read_past_an_edge_in_band_certifies_interval::a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole) | test(=a_side_read_past_an_edge_in_band_certifies_interval::only_a_box_across_the_bands_edge_sets_the_ray_aside))) |
   (binary_id(editor-core::all) & (test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk) | test(=a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open))) |
   (binary_id(topo) & (test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_side_read_on_another_aim_is_every_members_side) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::review_a_box_answering_on_another_aim_holds_its_witness_record) | test(=side_reader::boxed_brick_rows::tilted_cap_rows::a_tilted_moving_caps_turn_holds_its_members))) |
