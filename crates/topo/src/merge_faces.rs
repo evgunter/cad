@@ -124,7 +124,7 @@ enum Doubled {
     /// On a carrier with no closed curve that winds
     /// ([`simply_connected`]): as a plane's, but for a wrap edge, which
     /// is the seam the author wrote (DESIGN `[topology]`) and stays.
-    Bridge,
+    Windless,
     /// On any other curved carrier, in a whole run: it may be the cut that
     /// keeps the face's period open. One that dangles goes where the
     /// carrier's chart is [`regular`] ([`Body::plan_strut_prune`]), and any
@@ -144,7 +144,7 @@ impl Doubled {
     fn stays<T: geom_core::Real>(&self, body: &Body<T>, edge: EdgeKey) -> bool {
         match self {
             Self::Plane | Self::PeriodCut => false,
-            Self::Bridge => crate::validate::wraps(body, edge),
+            Self::Windless => crate::validate::wraps(body, edge),
             Self::RoundAHole(own) => own.contains(&edge),
         }
     }
@@ -153,7 +153,7 @@ impl Doubled {
     /// doubled edge, where it would refuse the run otherwise.
     fn passes_over_struts(&self) -> bool {
         match self {
-            Self::Plane | Self::Bridge => false,
+            Self::Plane | Self::Windless => false,
             Self::PeriodCut | Self::RoundAHole(_) => true,
         }
     }
@@ -3684,7 +3684,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .surface()
             .is_ok_and(|surface| simply_connected(surface, band))
         {
-            Doubled::Bridge
+            Doubled::Windless
         } else {
             Doubled::PeriodCut
         }
@@ -3997,12 +3997,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // elsewhere; no unique positive cycle refuses with the verdict
         // that left none ([`Body::merged_outline_ring`]).
         //
-        // A bridging run ([`Doubled::Bridge`]) is read here after any same-face kill, ring or
+        // A bridging run ([`Doubled::Windless`]) is read here after any same-face kill, ring or
         // none: its loops must still close in the chart. A spline net
         // open at one height may meet itself at another, and an edge
         // along that meeting has its two halves on two sides of the
         // chart, so its kill leaves a loop that closes in space alone.
-        if !group.rings_made.is_empty() || (*doubled == Doubled::Bridge && closed_through) {
+        if !group.rings_made.is_empty() || (*doubled == Doubled::Windless && closed_through) {
             // The survivor is resolved HERE, where its liveness is
             // proven in this call: a same-face kill ran (`kemr` or a
             // strut's), which requires the duplicate's loop's face —

@@ -952,7 +952,7 @@ impl SplitNaming {
         split_from: &std::collections::BTreeMap<crate::entity::EdgeKey, crate::entity::EdgeKey>,
         joins: Vec<crate::boolean::EdgeJoin>,
     ) {
-        crate::boolean::edge_join::record_killed_lineage(
+        crate::lineage::record_killed_lineage(
             &mut self.joined_lineage,
             split_from,
             joins.iter().map(|j| j.gone),
@@ -1052,7 +1052,7 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<(), SplitFinishError> {
     // Taken before the kills, which drop it (`SplitNaming::joined_lineage`).
-    let split_from = crate::boolean::edge_join::split_records(body);
+    let split_from = crate::lineage::split_records(body);
     let crossed: Vec<(crate::entity::VertexKey, crate::entity::EdgeKey)> = body
         .vertices()
         .filter_map(|(v, _)| match body.vertex_provenance_of(v) {
@@ -1098,7 +1098,7 @@ pub(super) fn end_maximal<T: Decide + crate::props::AtRestPolicy>(
             .into_iter()
             .filter(|&(v, _)| body.get_vertex(v).is_none()),
     );
-    crate::boolean::edge_join::record_killed_lineage(
+    crate::lineage::record_killed_lineage(
         &mut naming.joined_lineage,
         &split_from,
         merged

@@ -251,9 +251,9 @@ pub(super) fn carved_lineage<T: geom_core::Real>(
     carved: &Body<T>,
 ) -> std::collections::BTreeMap<EdgeKey, EdgeKey> {
     let mut lineage = std::collections::BTreeMap::new();
-    super::edge_join::record_killed_lineage(
+    crate::lineage::record_killed_lineage(
         &mut lineage,
-        &super::edge_join::split_records(src),
+        &crate::lineage::split_records(src),
         src.edges()
             .map(|(e, _)| e)
             .filter(|&e| carved.get_edge(e).is_none()),
