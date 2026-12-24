@@ -6244,6 +6244,9 @@ where
 /// goes no further while `seen` holds it, so it takes what it wants (a
 /// clone copies no result) and returns.
 ///
+/// A run shown as stopped may still have nodes running, and is then shown
+/// again: the last word is what this returns.
+///
 /// A run refused before any node ([`Evaluation::refused_whole`]) shows
 /// nothing.
 ///

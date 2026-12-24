@@ -476,10 +476,10 @@ pub fn tangent_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
         .collect()
 }
 
-/// **A body node's word, its body where it stands**: the record
-/// [`value_digest_nodes`] feeds for a `Body` payload, with the body
-/// composed into its space ([`crate::fixture::in_space`]) first, and
-/// the words fed; a family's word is each member's body, in member
+/// **A body node's word, its body where it stands**: what
+/// [`value_digest_nodes`] feeds for a `Body` payload, without the node's
+/// id and with the body composed into its space
+/// ([`crate::fixture::in_space`]) first, and the words fed; a family's word is each member's body, in member
 /// order. `None` for a node whose value is neither.
 ///
 /// A placement's copy is its source's body under its frame (D10
@@ -487,9 +487,6 @@ pub fn tangent_digest_nodes<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
 /// coordinates; this one digests where the copy stands.
 pub fn placed_body_digest(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<(u64, usize)> {
     let mut d = Digest::new();
-    d.u64(u64::from(id.0.ordinal()));
-    d.u64(id.0.digest());
-    d.u64(3);
     let v = match ev.stand(id) {
         Ok(Stand::Value(v)) => v,
         // A family of bodies: each member's body, in member order, and a

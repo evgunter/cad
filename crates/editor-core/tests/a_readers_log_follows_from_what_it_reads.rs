@@ -19,7 +19,7 @@ use geom_core::sym::DriveMemo;
 use geom_core::{Interval, Sym, Tol};
 
 use crate::blocks::{block, block_on};
-use crate::fixture::{drive_table, insert, on_table};
+use crate::fixture::{drive_table, insert, on_pool, on_table};
 
 /// Which door the readers read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,6 +234,124 @@ fn at_interval() {
 fn at_sym() {
     let parted = each_reader_logs_what_it_logs_alone::<Sym<Interval>>("Sym", Some(&drive_table()));
     assert!(parted.is_empty(), "{parted:#?}");
+}
+
+/// **Readers that race each log the counting once**: eight threads ask one
+/// door's counting at one moment, each with a log of its own, and one asks
+/// after them. Nothing is kept yet when they start, so several run the
+/// counting side by side (the row says that at least two did, by the
+/// gathers each thread ran), and the rest are replayed to. Each holds the
+/// log that a lone reader holds.
+///
+/// Red where the counting is logged by those that run it alone: the one
+/// that asks after them logs nothing. Red where a reader that ran it is
+/// replayed to as well: it then holds the counting twice.
+#[test]
+fn readers_that_race_each_hold_the_counting_once() {
+    fn race<T: editor_core::eval::OwnRecord>(lane: &str) {
+        const READERS: usize = 8;
+        for door in DOORS {
+            let (doc, at, _) = read_twice(door);
+            let counted = || {
+                let ev = asked::<T>(None, &doc, &[at], None);
+                let census = ev.stand(at).unwrap().carry().census.clone();
+                census.expect("the door counts")
+            };
+            let ask = |census: &editor_core::product::Census<T>| {
+                let gathers = editor_core::gathers_on_this_thread();
+                let log = geom_core::k_stats::Bracket::open();
+                census.verdict(&doc, Tol::witness()).expect("it gathers");
+                (
+                    log.finish(),
+                    editor_core::gathers_on_this_thread() - gathers,
+                )
+            };
+            let (alone, _) = ask(&counted());
+            assert!(!alone.marks.is_empty(), "{lane}, {door:?}: it logs");
+            // A door is counted for the first time once, so each try is a
+            // new one, until two of its readers do race.
+            let raced = (0..50).any(|_| {
+                let census = counted();
+                let start = std::sync::Barrier::new(READERS);
+                let asked: Vec<_> = std::thread::scope(|scope| {
+                    let readers: Vec<_> = (0..READERS)
+                        .map(|_| {
+                            scope.spawn(|| {
+                                start.wait();
+                                ask(&census)
+                            })
+                        })
+                        .collect();
+                    readers.into_iter().map(|r| r.join().unwrap()).collect()
+                });
+                let after = ask(&census);
+                assert_eq!(after.1, 0, "{lane}, {door:?}: it is kept");
+                for (k, (log, _)) in asked.iter().chain([&after]).enumerate() {
+                    assert_eq!(log, &alone, "{lane}, {door:?}: reader {k}");
+                }
+                asked.iter().filter(|(_, gathers)| *gathers > 0).count() > 1
+            });
+            assert!(raced, "{lane}, {door:?}: two readers race");
+        }
+    }
+    race::<f64>("f64");
+    race::<Interval>("Interval");
+}
+
+/// **Two cuts of one assembly each hold what they hold evaluated alone**,
+/// one after another and in a pool of two, ten runs of ten.
+///
+/// Red where the counting is logged by those that run it alone: one after
+/// another the second cut then lacks it, and in the pool a cut lacks it or
+/// not by whether the two overlap.
+#[test]
+fn two_cuts_of_one_assembly_hold_their_logs_in_a_pool_of_two() {
+    let (doc, _, _) = read_twice(Door::Join);
+    let join = *doc
+        .ids()
+        .iter()
+        .find(|&&id| matches!(doc.node(id), Some(Node::Assemble { .. })))
+        .expect("the document assembles");
+    let mut doc = doc;
+    let mut cuts = Vec::new();
+    for x in [0.5, 1.0] {
+        let (next, tool) = block_on(doc, join, (x, x + 0.25), (0.5, 1.0), -1.0, 6.0);
+        let (next, cut) = insert(
+            next,
+            Node::Subtract {
+                from: join.into(),
+                tool: Bodies::spelled(vec![tool.into()]),
+            },
+        );
+        doc = next;
+        cuts.push(cut);
+    }
+    let run = |parallel| {
+        let opts = EvalOptions {
+            parallel,
+            ..EvalOptions::default()
+        };
+        let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+        cuts.iter().map(|&cut| left(&ev, cut)).collect::<Vec<_>>()
+    };
+    let alone: Vec<_> = (cuts.iter())
+        .map(|&cut| left(&asked::<f64>(None, &doc, &[cut], None), cut))
+        .collect();
+    let hold = |how: &str, ran: &[Left]| {
+        for (k, (now, alone)) in ran.iter().zip(&alone).enumerate() {
+            assert!(
+                now == alone,
+                "{how}, cut {k}: {} against {} alone{}",
+                now.said(),
+                alone.said(),
+                now.parts_from(alone)
+            );
+        }
+    };
+    for _ in 0..10 {
+        hold("in a pool of two", &on_pool(2, || run(true)));
+    }
+    hold("one after another", &run(false));
 }
 
 /// **A second landing of one evaluation logs what the first did**: the
