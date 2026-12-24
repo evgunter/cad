@@ -109,8 +109,7 @@
 //! - `TorusRegionRead::Component`: which of the two curves that a plane,
 //!   or the sphere square to the torus along a parallel leg, cuts from the
 //!   torus a root lies on, an edge's offset from a leg's plane it is
-//!   parallel to, and how far a parallel stands from a parallel leg past the
-//!   band.
+//!   parallel to, and a parallel's distance from a parallel leg, less the band.
 //! - `geom_brep::OnSurfaceRead::LegClear`: how far a leg's nearer extreme
 //!   stands from an edge's plane past what the edge stands off the
 //!   torus. `geom_brep::OnSurfaceRead::EndClear`: a crossing's distance from

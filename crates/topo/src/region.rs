@@ -1296,8 +1296,8 @@ pub(crate) trait Legs<T: Decide>: Region<T> {
     /// ([`Section`](geom_brep::curve_pair::on_surface::Section)), and an
     /// edge's offset from the plane: anywhere on an edge parallel to it,
     /// and beside a ruling leg a line edge's at its two ends and at the two
-    /// ends of its stretch along the leg; and how far a circle edge stands from
-    /// a round leg past the band ([`Course::clear_of`]).
+    /// ends of its stretch along the leg; and a circle edge's distance from a
+    /// round leg, less the band ([`Course::clear_of`]).
     const COMPONENT: Self::Row;
 
     /// The lever of the closest crossing's sine.
@@ -1821,11 +1821,12 @@ impl<T: Decide> Course<T> for Round<T> {
     /// a parallel well off another lies in its plane to second order, and
     /// would be read as running along it.
     ///
-    /// **Why twice.** The edge may stand off the surface by the band, and that
-    /// is no distance to the leg's side. What is left is: past the band to the
-    /// side, a vertex within the band of the edge's end is on that side too, so
-    /// at a corner the leg passes no gap that the next edge's end does not
-    /// show, as beside a straight leg ([`one_side_along`]).
+    /// **Why twice.** The edge may stand off the surface by the band, which is
+    /// no distance to the leg's side. So past twice the band it is past the
+    /// band to the side, as an edge clear of a straight leg is
+    /// ([`one_side_along`]). A vertex within the band of its end is then on that
+    /// side too, and the next edge's end is there or in band of the leg: the
+    /// leg slips through no corner.
     fn clear_of<N: geom_core::Names>(
         &self,
         edge: &RegionEdge<T>,
@@ -1853,9 +1854,10 @@ impl<T: Decide> Course<T> for Round<T> {
 ///
 /// Turn `b` onto `a`'s axis about its own centre, the shorter way, and slide
 /// it square to that axis until the two share it. A point of it moves by at
-/// most its radius times `2·sin(θ/2) ≤ √2·sin θ`, `θ ≤ π/2` the angle turned
-/// (read with 3/2 for `√2`, an exact literal over it), and then by how far its centre stood off the axis. Two circles about one
-/// axis are as far apart as their radii and their heights together say.
+/// most its radius times `2·sin(θ/2) ≤ √2·sin θ`, `θ ≤ π/2` the angle turned,
+/// and then by how far its centre stood off the axis. Two circles about one
+/// axis are as far apart as their radii and their heights together say. For
+/// `√2` the reading has 3/2, over it and exact.
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -2366,25 +2368,23 @@ mod tests {
             }
         }
         for (turn, (aside, height, radius)) in poses {
-            {
-                let (sin, cos) = geom_core::Real::sin_cos(turn);
-                let b = circle(
-                    Point3::new(aside, 0.0, height),
-                    Vec3::new(sin, 0.0, cos),
-                    radius,
-                );
-                let least = (0..720)
-                    .map(|k| {
-                        let y = geom::Curve3::Circle(b).eval(PI * f64::from(k) / 360.0);
-                        (y.x.hypot(y.y) - 1.0).hypot(y.z)
-                    })
-                    .fold(f64::INFINITY, f64::min);
-                let said = super::circles_apart(&a, &b);
-                let what = (turn, aside, height, radius);
-                assert!(said <= least + 1e-12, "{what:?}: {said} over {least}");
-                if aside == 0.0 && (turn == 0.0 || turn == PI) {
-                    assert!((said - least).abs() < 1e-12, "{what:?}: {said}, {least}");
-                }
+            let (sin, cos) = geom_core::Real::sin_cos(turn);
+            let b = circle(
+                Point3::new(aside, 0.0, height),
+                Vec3::new(sin, 0.0, cos),
+                radius,
+            );
+            let least = (0..720)
+                .map(|k| {
+                    let y = geom::Curve3::Circle(b).eval(PI * f64::from(k) / 360.0);
+                    (y.x.hypot(y.y) - 1.0).hypot(y.z)
+                })
+                .fold(f64::INFINITY, f64::min);
+            let said = super::circles_apart(&a, &b);
+            let what = (turn, aside, height, radius);
+            assert!(said <= least + 1e-12, "{what:?}: {said} over {least}");
+            if aside == 0.0 && (turn == 0.0 || turn == PI) {
+                assert!((said - least).abs() < 1e-12, "{what:?}: {said}, {least}");
             }
         }
     }
