@@ -11,10 +11,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::fixture::{self, against, ang, axes_at, desc, insert, len, on_frame};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, Formula, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    SplitHalf, StableName, evaluate, names::EntityKey, names::EntityRef, names::Entry,
-    names::Qualifier,
+    SplitHalf, StableName, names::EntityKey, names::EntityRef, names::Entry, names::Qualifier,
 };
 use geom_core::{Point3, Tol};
 
@@ -1654,7 +1654,7 @@ fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
     );
     assert_eq!(
         fixture::digest::digest(&ev),
-        0x5533_9c14_5231_454e,
+        0xb7ee_4859_61cd_d6aa,
         "the kite moat's evaluation, bodies and name tables"
     );
 }

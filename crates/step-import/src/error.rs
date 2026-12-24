@@ -58,6 +58,21 @@ impl fmt::Display for AdoptionCandidate {
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
 
+/// What [`BuildQuestion::SectionExit`] asks.
+pub(crate) const SECTION_EXIT_SUBJECT: &str = "whether the march of the section of an edge's surfaces has gone past the \
+     edge's own end";
+
+/// **Whether a section's march has left the edge's own ball, read at the
+/// run's band**. Where a step of the march lands is the march's own, no size
+/// of the geometry, and it moves with the band: another tolerance usually
+/// decides it, and no tolerance is known to, a smaller one included. So it
+/// ends in that and in no value.
+const SECTION_EXIT_READING: LeverOnly = LeverOnly {
+    lever: "import at another tolerance: where the march's steps land beside the edge's end \
+            moves with it, so most decide this and neither a smaller nor a larger one is sure \
+            to (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`)",
+};
+
 /// **Where an edge's surfaces meet, read at the run's band**, the build's
 /// sized decision of it: a reading of the run's ε that the band does not
 /// call (two surfaces nearly tangent, an end nearly at a third surface)
@@ -118,18 +133,33 @@ pub enum BuildQuestion {
     /// Whether the surfaces of an edge the file's band reads tangent
     /// touch along it: only their touching answers it.
     Tangency,
+    /// Whether the march of the section of the edge's surfaces has left the
+    /// ball it is marched in, which ends at the edge's own ends: another
+    /// tolerance may answer it, and none is sure to.
+    SectionExit,
     /// Whether an edge's surfaces cross along the circle it is an arc of:
     /// only their crossing there answers it.
     Crossing,
 }
 
 impl BuildQuestion {
-    /// What it asks, and the decision it ends as.
-    const fn told(self) -> (&'static str, SizedDecision) {
+    /// What it asks.
+    const fn subject(self) -> &'static str {
         match self {
-            Self::Meeting => (BUILD_SUBJECT, BUILD_READING),
-            Self::Tangency => (TANGENCY_SUBJECT, TANGENCY_READING),
-            Self::Crossing => (CROSSING_SUBJECT, CROSSING_READING),
+            Self::Meeting => BUILD_SUBJECT,
+            Self::Tangency => TANGENCY_SUBJECT,
+            Self::Crossing => CROSSING_SUBJECT,
+            Self::SectionExit => SECTION_EXIT_SUBJECT,
+        }
+    }
+
+    /// How its undecided reading `arm` ends, read at the door `at`.
+    fn recourse(self, arm: RefusedArm<'_>, at: geom_brep::recourse::ReadAt) -> String {
+        match self {
+            Self::Meeting => BUILD_READING.recourse(arm, at),
+            Self::Tangency => TANGENCY_READING.recourse(arm, at),
+            Self::Crossing => CROSSING_READING.recourse(arm, at),
+            Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
         }
     }
 }
@@ -584,6 +614,23 @@ pub enum StepImportError {
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
     },
+    /// **A cap of the kernel's was reached before a construction of the
+    /// build's was read**: the kernel constructs what `what` names, and
+    /// how much work it spends reading it decided that there is no
+    /// answer. Neither a lane not written ([`Self::NotYetSupported`]) nor
+    /// a reading in the band ([`Self::BuildEscalated`]).
+    BuildSpent {
+        /// Which kind of entity `id` is.
+        entity: BuiltEntity,
+        /// The `EDGE_CURVE` or `VERTEX_POINT` entity instance.
+        id: u64,
+        /// What was being read.
+        what: String,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
+        /// The file's ε_in, the import door the refusal is read at.
+        file: FileCoincidence,
+    },
     /// The adopted body failed the kernel's shared at-rest validation
     /// gate (M7-7, the #260 ruling (a)): `topo::validate_geometric` —
     /// tiers 1–3, the SAME function on the SAME body that a native
@@ -800,14 +847,30 @@ impl StepImportError {
                 source,
                 file,
             } => {
-                let (subject, decision) = question.told();
                 let ending =
-                    door(file).map(|at| decision.recourse(RefusedArm::Undecided(source), at));
+                    door(file).map(|at| question.recourse(RefusedArm::Undecided(source), at));
                 write!(
                     f,
                     "step import: {entity} #{id}: {}",
-                    geom_brep::recourse::undecided_at(source, subject, ending)
+                    geom_brep::recourse::undecided_at(source, question.subject(), ending)
                 )
+            }
+            Self::BuildSpent {
+                entity,
+                id,
+                what,
+                out,
+                file,
+            } => {
+                write!(
+                    f,
+                    "step import: {entity} #{id}: {what} was not read whole: {out} with the \
+                     reading unfinished"
+                )?;
+                if door(file).is_some() {
+                    write!(f, ". {}", geom_core::KERNEL_LIMIT_RECOURSE)?;
+                }
+                Ok(())
             }
             Self::TierInvalid {
                 solid,
