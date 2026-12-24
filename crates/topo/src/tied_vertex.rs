@@ -69,7 +69,7 @@
 //! ([`crate::edge_in_corner`]).
 
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Sign, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -104,6 +104,11 @@ geom_core::decisions! {
         Normal,
         /// Two vertices a record makes one lie at one place.
         Gap,
+        /// Which of two points of one edge comes first along it.
+        ///
+        /// How far one stands past the other along the edge, by its speed at
+        /// a tied vertex's foot ([`ties_at_feet`]), metres.
+        Order,
     }
 }
 
@@ -135,16 +140,17 @@ impl<T: geom_core::Real> Leaving<T> {
 /// `he`'s side out of its start; `None` where a key does not resolve or
 /// the edge's carrier is not certified.
 pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leaving<T>> {
-    leaving_from(body, he, None)
+    leaving_from(body, he, None, None)
 }
 
 /// The side that leaves a point along `he`'s walk: its start's, or, at
-/// `inside`, the point's at that parameter inside the edge, the side then
-/// running to the end `he` walks to and no further.
+/// `inside`, the point's at that parameter inside the edge. It runs to the end
+/// `he` walks to, or, at `to`, to the point at that parameter, and no further.
 fn leaving_from<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
     inside: Option<T>,
+    to: Option<T>,
 ) -> Option<Leaving<T>> {
     let h = body.half_edges.get(he)?;
     let view = body.edge(h.edge)?;
@@ -153,7 +159,8 @@ fn leaving_from<T: Decide>(
     let carrier = curve.carrier();
     let (t0, t1) = curve.params();
     let at = inside.unwrap_or(if plus { t0 } else { t1 });
-    let span = if plus { (at, t1) } else { (t0, at) };
+    let to = to.unwrap_or(if plus { t1 } else { t0 });
+    let span = if plus { (at, to) } else { (to, at) };
     let deriv = curve.walk_tangent_at(plus, at);
     Some(Leaving {
         he,
@@ -197,7 +204,7 @@ pub(crate) fn read_meeting<T: Decide>(
     let side = |k: usize, up: bool| {
         let edge = body.edges.get(edges[k])?;
         let he = if up { edge.he_plus } else { edge.he_minus };
-        leaving_from(body, he, Some(params[k]))
+        leaving_from(body, he, Some(params[k]), None)
     };
     let at = |k: usize| {
         let edge = body.edge(edges[k])?;
@@ -814,9 +821,9 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
 /// two of a class that holds a recorded vertex are read. Two on one point key
 /// that no record reaches are not
 /// (`work/embedgate/two-vertices-on-one-point-key-keep-no-tie-between-their-sides.md`),
-/// nor a vertex a record ties inside an edge or a face, against that edge or
-/// that face's
+/// nor a vertex a record ties inside a face, against that face
 /// (`work/embedgate/a-vertex-tied-inside-an-edge-or-a-face-keeps-no-tie-with-it.md`).
+/// One tied inside an edge is read against that edge by [`ties_at_feet`].
 ///
 /// **The two vertices' distance** is decided zero at the band, as a record's
 /// is ([`one_place`]): a chain may stand further apart than any record of it.
@@ -887,6 +894,216 @@ pub(crate) fn ties_across<T: Decide>(
                                 kept.insert(at, Vec::new());
                             }
                             kept[at].push(tie);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    kept
+}
+
+/// **A tie at a point a record puts inside an edge** ([`ties_at_feet`]): a
+/// vertex of the class the point is one with, the tie, and which of its two
+/// sides leave a point inside their edge, each then a piece of that edge and
+/// not the edge.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FootTie<T: geom_core::Real> {
+    pub(crate) at: VertexKey,
+    pub(crate) tie: TiedVertex<T>,
+    pub(crate) inside: [bool; 2],
+}
+
+/// Where a side read at a tied point runs to: its edge's end, or a point
+/// inside the edge the question cuts it at, a tied vertex's foot or a meeting
+/// by its place among the record ties'.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Far {
+    Vertex(VertexKey),
+    Meeting(usize),
+}
+
+/// One point of a class, with the sides that leave it: a vertex, or a
+/// vertex's foot inside an edge.
+struct Stand<T: geom_core::Real> {
+    at: Point3<T>,
+    foot: bool,
+    sides: Vec<(Leaving<T>, Far)>,
+}
+
+/// **Every tie between a side at a vertex and a way along an edge a record
+/// ties that vertex inside**, and between the ways along two edges tied so at
+/// one point. An edge has two ways there, each a side as a vertex's are, with
+/// its own tangent, curvature and arm. They are read against every side at
+/// every vertex of the class, as [`ties_across`] reads two vertices': one ray
+/// ([`tied`]), then the parting at the shorter arm less the distance between
+/// the two points ([`read_tie_off`]). Nothing refuses here, and a tie not
+/// decided is not kept.
+///
+/// **The foot is a point of the edge, and the tie is read at that point.** It
+/// is the edge's point nearest the vertex as it is computed, and the side is
+/// the edge's own there. The distance to the vertex is measured from it by
+/// value, decided zero at the band, and counted once against the parting. So
+/// whatever a foot is off by is in the distance: no rate stands in for it.
+/// Between the feet on two edges the distance is foot to foot, so two that
+/// stand within the band of the vertex on two sides of it are read at the
+/// sum. A foot's own two ways leave opposite ways and are no pair.
+///
+/// **A side runs to the next cut**, as the question reads the edge in pieces
+/// ([`crate::clearance::PointTies::cuts`]): the next tied vertex's foot or
+/// meeting on it, or its end, at a vertex of the class as at a foot. Which cut
+/// is next is decided at the band along the edge ([`TiedVertexRead::Order`]),
+/// and where it is not, no tie is read of that side. An edge two vertices of
+/// one class rest inside is cut there once, at the first one's foot.
+///
+/// **A lune is not kept** ([`ties_across`]): two sides whose far ends are one
+/// point other than this one. The two ways along a closed edge end at one
+/// vertex. Each is held to its own pair's far ends, so one way may close a
+/// lune with a side and the other not.
+pub(crate) fn ties_at_feet<T: Decide>(
+    body: &Body<T>,
+    records: &crate::rest_facts::RecordTies<T>,
+    band: Band,
+) -> Vec<FootTie<T>> {
+    let mut kept = Vec::new();
+    if records.on_edges.is_empty() {
+        return kept;
+    }
+    let mut classes = crate::clearance::vertex_classes(body, &records.vertices);
+    for &(v, _) in &records.on_edges {
+        if !classes.iter().any(|c| c.contains(&v)) {
+            classes.push([v].into());
+        }
+    }
+    let class_of = |v: VertexKey| classes.iter().position(|c| c.contains(&v));
+    let one = |a: Far, b: Far| match (a, b) {
+        (Far::Vertex(v), Far::Vertex(w)) => {
+            v == w || class_of(v).is_some_and(|c| classes[c].contains(&w))
+        }
+        (Far::Meeting(i), Far::Meeting(j)) => i == j,
+        _ => false,
+    };
+    let point = |v: VertexKey| body.points.get(body.vertices.get(v)?.point).copied();
+    let foot = |v: VertexKey, e: EdgeKey| {
+        let curve = body.edge(e)?.certified()?;
+        let (t0, t1) = curve.params();
+        curve
+            .carrier()
+            .param_near(point(v)?, (t0 + t1) * T::from_f64(0.5))
+    };
+    // Each edge's cuts, one a class and one a meeting; `None` for an edge one
+    // of whose feet does not read.
+    let cuts = |e: EdgeKey| -> Option<Vec<(Far, T)>> {
+        let mut cuts: Vec<(Far, T)> = Vec::new();
+        for &(v, on) in &records.on_edges {
+            if on == e && !cuts.iter().any(|&(c, _)| one(c, Far::Vertex(v))) {
+                cuts.push((Far::Vertex(v), foot(v, e)?));
+            }
+        }
+        for (i, meeting) in records.meetings.iter().enumerate() {
+            for (&on, &t) in meeting.edges.iter().zip(&meeting.params) {
+                if on == e {
+                    cuts.push((Far::Meeting(i), t));
+                }
+            }
+        }
+        Some(cuts)
+    };
+    // The side along `he` from its start, or from the cut `from` inside its
+    // edge, to the next cut or the end.
+    let side = |he: HalfEdgeKey, from: Option<Far>| -> Option<(Leaving<T>, Far)> {
+        let e = body.half_edges.get(he)?.edge;
+        let view = body.edge(e)?;
+        let (plus, curve) = (view.record().he_plus == he, view.certified()?);
+        let (t0, t1) = curve.params();
+        let cuts = cuts(e)?;
+        let at = match from {
+            Some(from) => cuts.iter().find(|&&(c, _)| one(c, from))?.1,
+            None if plus => t0,
+            None => t1,
+        };
+        let speed = curve.walk_tangent_at(true, at).norm();
+        // How `t` lies past `from` the way `he` runs, decided.
+        let past = |t: T, from: T| {
+            let on = if plus { t - from } else { from - t };
+            match crate::validate::decide(TiedVertexRead::Order, Margin::of(on * speed), band) {
+                Ok(Sign::Zero) | Err(_) => None,
+                Ok(sign) => Some(sign == Sign::Positive),
+            }
+        };
+        let mate = crate::validate::mate(body, he)?;
+        let end = Far::Vertex(body.half_edges.get(mate)?.start);
+        let mut to = (end, if plus { t1 } else { t0 });
+        if !past(to.1, at)? {
+            return None;
+        }
+        for &(cut, t) in &cuts {
+            if from.is_some_and(|from| one(cut, from)) {
+                continue;
+            }
+            if past(t, at)? && past(to.1, t)? {
+                to = (cut, t);
+            }
+        }
+        let inside = from.is_some().then_some(at);
+        Some((leaving_from(body, he, inside, Some(to.1))?, to.0))
+    };
+    for class in &classes {
+        let mut feet: Vec<(VertexKey, EdgeKey)> = Vec::new();
+        for &(v, e) in &records.on_edges {
+            if class.contains(&v) && !feet.iter().any(|&(_, on)| on == e) {
+                feet.push((v, e));
+            }
+        }
+        let Some(&at) = class.first().filter(|_| !feet.is_empty()) else {
+            continue;
+        };
+        let here = Far::Vertex(at);
+        let mut stands: Vec<Stand<T>> = Vec::new();
+        for &v in class {
+            let sides = body.half_edges.iter().filter(|(_, h)| h.start == v);
+            stands.extend(point(v).map(|at| Stand {
+                at,
+                foot: false,
+                sides: sides.filter_map(|(he, _)| side(he, None)).collect(),
+            }));
+        }
+        for (v, e) in feet {
+            let read = || {
+                let edge = body.edges.get(e)?;
+                let from = Far::Vertex(v);
+                Some(Stand {
+                    at: body.edge(e)?.certified()?.carrier().eval(foot(v, e)?),
+                    foot: true,
+                    sides: [edge.he_plus, edge.he_minus]
+                        .into_iter()
+                        .filter_map(|he| side(he, Some(from)))
+                        .collect(),
+                })
+            };
+            stands.extend(read());
+        }
+        for (i, a) in stands.iter().enumerate() {
+            // Two vertices' sides are [`ties_across`]'s.
+            for b in stands[i + 1..].iter().filter(|b| a.foot || b.foot) {
+                let gap = (b.at - a.at).norm();
+                if crate::validate::decide(TiedVertexRead::Gap, Margin::of(gap), band)
+                    != Ok(Sign::Zero)
+                {
+                    continue;
+                }
+                for (x, x_far) in &a.sides {
+                    for (y, y_far) in &b.sides {
+                        let lune = one(*x_far, *y_far) && !one(*x_far, here);
+                        if lune || !tied(x, y, band) {
+                            continue;
+                        }
+                        if let Ok(tie) = read_tie_off(x, y, Some(gap), None, band) {
+                            kept.push(FootTie {
+                                at,
+                                tie,
+                                inside: [a.foot, b.foot],
+                            });
                         }
                     }
                 }

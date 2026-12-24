@@ -1604,7 +1604,9 @@ pub(crate) struct TieSide {
 
 /// **The ties the face's record ties bring**, by the name of the point:
 /// where a record ties two edges tangent at a point inside both, one each
-/// way along their tangent, between the pieces they are cut into there
+/// way along their tangent, between the pieces they are cut into there; and
+/// where it ties a vertex inside an edge, one for each side there and each
+/// piece of that edge along one ray, under the vertex's class
 /// (`clearance::boundary_of`).
 pub(crate) type RecordedTies = BTreeMap<VertexKey, Vec<Tie>>;
 
@@ -1796,11 +1798,14 @@ impl Facts {
         }
     }
 
-    /// These facts with the ties the face's record ties bring. Each is
-    /// under a name that is no vertex of the body's, so tier 3 keeps none
-    /// there.
+    /// These facts with the ties the face's record ties bring, beside the
+    /// ones tier 3 keeps under the same name. A side is held only where every
+    /// tie of it agrees ([`held_to_facts`]), so two that put one side apart
+    /// two ways hold nothing, and neither stands in for the other.
     pub(crate) fn recording(mut self, ties: &RecordedTies) -> Self {
-        self.ties.extend(ties.iter().map(|(&v, t)| (v, t.clone())));
+        for (&v, brought) in ties {
+            self.ties.entry(v).or_default().extend(brought);
+        }
         self
     }
 

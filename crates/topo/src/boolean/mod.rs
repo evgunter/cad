@@ -643,7 +643,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Parting
             | R::PartingStraddle
             | R::Normal
-            | R::Gap => return None,
+            | R::Gap
+            | R::Order => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

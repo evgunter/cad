@@ -7141,6 +7141,10 @@ pub(crate) struct PointTies<T: Real> {
     /// record ties' meetings, with its two ties
     /// ([`crate::rest_facts::MeetingPart::Tangent`]).
     tangencies: Vec<(usize, [crate::TiedVertex<T>; 2])>,
+    /// The ties at the vertices of `resting`, between a way along the edge
+    /// from the vertex's foot and another side there
+    /// ([`crate::tied_vertex::ties_at_feet`]).
+    feet: Vec<crate::tied_vertex::FootTie<T>>,
 }
 
 /// **The classes of vertices the question reads as one**, each of two or
@@ -7186,6 +7190,7 @@ impl<T: Real> Default for PointTies<T> {
             slits: Vec::new(),
             meetings: BTreeMap::new(),
             tangencies: Vec::new(),
+            feet: Vec::new(),
         }
     }
 }
@@ -7237,6 +7242,7 @@ impl<T: Real> PointTies<T> {
             slits: records.slits.clone(),
             meetings,
             tangencies,
+            feet: records.feet.clone(),
         }
     }
 
@@ -7264,6 +7270,14 @@ impl<T: Real> PointTies<T> {
     /// way from the edge that name is: `e` itself where no record ties it.
     fn edge_class(&self, e: EdgeKey) -> (EdgeKey, bool) {
         self.edges.get(&e).copied().unwrap_or((e, false))
+    }
+
+    /// Whether a tie has the question read `e` as pieces.
+    fn is_pieced(&self, e: EdgeKey) -> bool {
+        self.resting.contains_key(&e)
+            || self.meetings.contains_key(&e)
+            || self.spans.iter().any(|s| s.edges.contains(&e))
+            || self.slits.iter().any(|s| s.edge == e)
     }
 
     /// Whether a vertex tie rests inside an edge of `face`, a meeting is
@@ -7535,6 +7549,19 @@ impl Pieces {
         Some((piece_key(body, least, piece)?, along != turned))
     }
 
+    /// **The piece of `e` at its start, or at its end**, as [`Self::leaving`]
+    /// names one: the piece a side at that end's vertex is.
+    fn leaving_end<T: Real>(
+        &self,
+        body: &Body<T>,
+        e: EdgeKey,
+        start: bool,
+    ) -> Option<(EdgeKey, bool)> {
+        let last = self.lined.get(&e)?.names.len().checked_sub(2)?;
+        let (least, piece, turned) = self.class(e, if start { 0 } else { last });
+        Some((piece_key(body, least, piece)?, start != turned))
+    }
+
     /// The class of piece `k` of `e`: its least piece, and whether `e`'s
     /// piece runs the other way from it. A piece no span reaches is its
     /// own class.
@@ -7712,6 +7739,22 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             .filter(|(_, [tie, _])| tie.edges().iter().any(|e| pieced.contains(e)))
             .collect();
         start.extend(tangencies.iter().flat_map(|(_, [tie, _])| tie.edges()));
+        // So does a tie at a vertex's foot inside an edge. One between two
+        // edges of this face is left out, as one across two vertices is
+        // ([`crate::rest_facts::FaceFacts::ties`]).
+        let feet: Vec<_> = ties
+            .feet
+            .iter()
+            .filter(|foot| {
+                let [a, b] = foot.tie.edges().map(&on_face);
+                a != b
+            })
+            .collect();
+        start.extend(
+            feet.iter()
+                .flat_map(|foot| foot.tie.edges())
+                .filter(|&e| ties.is_pieced(e)),
+        );
         let pieces = Pieces::of(ties, &start, line_of)?;
         for &&(i, ref each) in &tangencies {
             let name = crate::rest_facts::TiePoint::Meeting(i).key(body)?;
@@ -7730,6 +7773,24 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 })
                 .collect::<Option<Vec<_>>>()?;
             named.ties.insert(name, read);
+        }
+        for foot in feet {
+            let name = ties.class(foot.at);
+            let ([a, b], [x, y]) = (foot.tie.edges(), foot.tie.from_start());
+            let side = |e: EdgeKey, along: bool, inside: bool| {
+                if inside {
+                    pieces.leaving(body, e, name, along)
+                } else if ties.is_pieced(e) {
+                    pieces.leaving_end(body, e, along)
+                } else {
+                    let (class, turned) = ties.edge_class(e);
+                    Some((class, along != turned))
+                }
+            };
+            let sides = [side(a, x, foot.inside[0])?, side(b, y, foot.inside[1])?];
+            // Unread where its arm does not cross, as a meeting's tie is.
+            let read = injective::Tie::crossed(&foot.tie, sides)?;
+            named.ties.entry(name).or_default().push(read);
         }
         if ties.punctures.contains_key(&face) && !crate::census::puncturable(body, face) {
             return None;

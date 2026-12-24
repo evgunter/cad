@@ -1,9 +1,10 @@
-//! **The ties read across two vertices a record ties** ([`ties_across`]):
-//! what is kept, what is not, and what the question makes of one.
+//! **The ties read across two vertices a record ties** ([`ties_across`]), and
+//! at a vertex one ties inside an edge ([`ties_at_feet`]): what is kept, what
+//! is not, and what the question makes of one.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{Leaving, TiedVertex, leaving, ties_across};
+use super::{FootTie, Leaving, TiedVertex, leaving, ties_across, ties_at_feet};
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::test_support_fixtures::{arc_cap, seamless_drum};
@@ -672,5 +673,351 @@ fn faces_that_overlap_at_a_recorded_pair_are_not_embedded() {
             !matches!(got, crate::clearance::Embedding::Embedded),
             "{what}: {got:?}"
         );
+    }
+}
+
+/// [`drums`] with the unit drum turned by `turn` first, so that the second's
+/// vertex rests inside its rim: the body, that vertex, and the unit rim.
+fn resting<T: Decide + crate::AtRestPolicy>(
+    r: f64,
+    outside: bool,
+    off: [f64; 3],
+    turn: f64,
+) -> (Body<T>, VertexKey, EdgeKey) {
+    let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), T::from_f64(turn));
+    let unit = placed(&seamless_drum::<T>(1.0, 1.0, tol()), &spin);
+    let start = [turn.cos(), turn.sin(), 1.0];
+    let of_unit = unit.vertices.len();
+    let (body, _) = drums_on(unit, r, outside, off);
+    let near = |p: Point3<T>, w: [f64; 3]| {
+        let mut at = [p.x, p.y, p.z].into_iter().zip(w);
+        at.all(|(c, w)| about(c, w))
+    };
+    let own: Vec<VertexKey> = body.vertices.keys().take(of_unit).collect();
+    let rim = body
+        .vertex_points()
+        .find(|&(v, p)| own.contains(&v) && near(p, start))
+        .map(|(v, _)| side(&body, v).edge)
+        .unwrap();
+    let v = body
+        .vertex_points()
+        .find(|&(v, p)| !own.contains(&v) && near(p, [1.0, 0.0, 1.0]))
+        .map(|(v, _)| v)
+        .unwrap();
+    (body, v, rim)
+}
+
+/// `unit` with a drum of radius `r` standing on the plane `z = 1`, its vertex
+/// at `(1, 0, 1)` moved by `off`, inside the unit circle or `outside` it.
+fn drums_on<T: Decide + crate::AtRestPolicy>(
+    unit: Body<T>,
+    r: f64,
+    outside: bool,
+    off: [f64; 3],
+) -> (Body<T>, Vec<VertexKey>) {
+    let c = T::from_f64;
+    let (turn, x) = if outside {
+        (core::f64::consts::PI, 1.0 + r)
+    } else {
+        (0.0, 1.0 - r)
+    };
+    let to = Affine3::translation(Vec3::new(c(x + off[0]), c(off[1]), c(1.0 + off[2])));
+    let turned = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), c(turn));
+    let part = seamless_drum::<T>(r, 1.0, tol());
+    let before: Vec<VertexKey> = unit.vertices.keys().collect();
+    let body = joined(unit, &placed(&placed(&part, &turned), &to));
+    let new = body
+        .vertices
+        .keys()
+        .filter(|v| !before.contains(v))
+        .collect();
+    (body, new)
+}
+
+/// The record ties of vertices resting inside edges alone, with what is read
+/// of them.
+fn at_rest_on<T: Decide>(
+    body: &Body<T>,
+    on_edges: &[(VertexKey, EdgeKey)],
+    read: bool,
+) -> crate::rest_facts::RecordTies<T> {
+    let mut ties = crate::rest_facts::RecordTies {
+        on_edges: on_edges.to_vec(),
+        ..Default::default()
+    };
+    if read {
+        ties.feet = ties_at_feet(body, &ties, band());
+    }
+    ties
+}
+
+/// The ties at `body`'s feet on `on_edges`.
+fn feet<T: Decide>(body: &Body<T>, on_edges: &[(VertexKey, EdgeKey)]) -> Vec<FootTie<T>> {
+    at_rest_on(body, on_edges, true).feet
+}
+
+/// **A rim resting on the inside of another is tied to it each way**: a circle
+/// of radius `1/2` whose vertex touches the unit circle inside or outside it,
+/// away from the unit circle's own vertex. Both rims are closed, so both ways
+/// along each end at one vertex, and neither way is a lune: two ties are kept,
+/// one a ray, each with the unit rim's side a piece and the other's not, the
+/// parting from the first side to the second. At both scalars. Red if a way is
+/// lost, the pieces are told wrong, or a closed edge's two ways are dropped as
+/// a lune.
+#[test]
+fn a_vertex_inside_a_closed_rim_is_tied_to_it_each_way() {
+    fn at<T: Decide + crate::AtRestPolicy>(what: &str) {
+        for (outside, parts) in [(false, 1.0), (true, -3.0)] {
+            let (body, v, rim) = resting::<T>(0.5, outside, HERE, 2.0);
+            let own = side(&body, v).edge;
+            let kept = feet(&body, &[(v, rim)]);
+            assert_eq!(kept.len(), 2, "{what}, {outside}: one tie a way");
+            for way in [1.0, -1.0] {
+                let along = kept.iter().filter(|f| about(f.tie.ray().y, way)).count();
+                assert_eq!(along, 1, "{what}, {outside}: along {way}");
+            }
+            for foot in kept {
+                assert_eq!(foot.at, v, "{what}");
+                assert_eq!(
+                    foot.tie.edges(),
+                    [own, rim],
+                    "{what}: the vertex's side first"
+                );
+                assert_eq!(foot.inside, [false, true], "{what}: the piece is the rim's");
+                // From the resting rim to the unit one.
+                assert!(
+                    about(foot.tie.parting().x, parts),
+                    "{what}, {outside}: {:?}",
+                    foot.tie.parting()
+                );
+            }
+        }
+    }
+    at::<f64>("f64");
+    at::<Interval>("interval");
+}
+
+/// **The distance from the vertex to its foot is counted once against the
+/// parting**, as two vertices' is: off the unit rim by nine tenths of the
+/// band's zero, a sagitta past the escalation by nine tenths of that keeps no
+/// tie, and by eleven tenths does; and one past the zero keeps none. A vertex
+/// moved along the rim is no distance off it. Red if the distance is dropped,
+/// counted twice, or not decided.
+#[test]
+fn a_foots_distance_is_counted_once_against_the_parting() {
+    let past = band().escalate();
+    let half = arm(1.0).powi(2) / 2.0;
+    let kept = |sagitta: f64, off: [f64; 3]| {
+        let (body, v, rim) = resting::<f64>(1.0 / (1.0 + sagitta / half), false, off, 3.0);
+        feet(&body, &[(v, rim)]).len()
+    };
+    let gap = 0.9 * band().zero();
+    for off in [[gap, 0.0, 0.0], [-gap, 0.0, 0.0], [0.0, 0.0, gap]] {
+        assert_eq!(kept(past + 0.9 * gap, off), 0, "{off:?}: nine tenths of it");
+        assert_eq!(
+            kept(past + 1.1 * gap, off),
+            2,
+            "{off:?}: eleven tenths of it"
+        );
+    }
+    assert_eq!(kept(past + 0.1 * gap, [0.0, gap, 0.0]), 2, "along the rim");
+    let over = 1.1 * band().zero();
+    assert_eq!(kept(1.0, [over, 0.0, 0.0]), 0, "past the zero");
+}
+
+/// **A side runs from the foot to the next cut, and no further.** The unit
+/// rim's own vertex a little way past the foot: the way to it is tied where
+/// the parting reads over that much of the rim, and not where it does not,
+/// the other way being tied all the same. At half the band from it neither the
+/// rim's end nor the foot comes first, and that way keeps nothing. A second
+/// vertex resting at an angle past the first bounds the way between them to
+/// the chord from one to the other. Red if a way runs to its edge's far end
+/// whatever cuts it, or if a short way takes the long one with it.
+#[test]
+fn a_way_along_a_cut_edge_ends_at_the_next_cut() {
+    // The turn at which a metre's curvature apart reads the escalation.
+    let reads = (2.0 * band().escalate()).sqrt();
+    for (turn, ways) in [
+        (0.3, 2),
+        (3.0 * reads, 2),
+        (0.3 * reads, 1),
+        (0.5 * band().zero(), 1),
+    ] {
+        let (body, v, rim) = resting::<f64>(0.5, false, HERE, turn);
+        let kept = feet(&body, &[(v, rim)]);
+        assert_eq!(kept.len(), ways, "the rim's end {turn:e} past the foot");
+        for foot in kept.iter().filter(|_| ways == 1) {
+            assert!(about(foot.tie.ray().y, -1.0), "the long way");
+        }
+    }
+    let angle: f64 = 0.2;
+    let (body, v, rim) = resting::<f64>(0.5, false, HERE, 3.0);
+    let to = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), angle);
+    let small = placed(
+        &seamless_drum::<f64>(0.25, 1.0, tol()),
+        &Affine3::translation(Vec3::new(0.75, 0.0, 1.0)),
+    );
+    let before: Vec<VertexKey> = body.vertices.keys().collect();
+    let body = joined(body, &placed(&small, &to));
+    let w = body
+        .vertex_points()
+        .find(|&(w, p)| !before.contains(&w) && about(p.z, 1.0))
+        .map(|(w, _)| w)
+        .unwrap();
+    let chord = 2.0 * (angle / 2.0).sin();
+    let both = feet(&body, &[(v, rim), (w, rim)]);
+    assert_eq!(both.len(), 4, "each foot tied each way");
+    let short = |u: VertexKey| {
+        let arms = both.iter().filter(|f| f.at == u);
+        let mut arms: Vec<f64> = arms.map(|f| f.tie.arm().length()).collect();
+        arms.sort_by(f64::total_cmp);
+        arms
+    };
+    for u in [v, w] {
+        let arms = short(u);
+        assert!((arms[0] - chord).abs() < 1e-9, "between: {arms:?}");
+        assert!(arms[1] > 1.2 * chord, "the other way: {arms:?}");
+    }
+}
+
+/// **Two edges one vertex rests inside are read foot to foot**: a rim resting
+/// on the unit rim and on a third of radius `2`, the three tangent. The two it
+/// rests on are tied too, both sides pieces. Off the vertex by six tenths of
+/// the band's zero on its two sides, each is still tied to it, and the two are
+/// not to each other, being more than the zero apart. Red if two feet are read
+/// at the vertex and not at their own points.
+#[test]
+fn two_edges_one_vertex_rests_inside_are_read_foot_to_foot() {
+    let kept = |apart: f64| {
+        let (body, v, rim) = resting::<f64>(0.5, false, [0.0; 3], 2.0);
+        // The radius 2 circle about `(-1, 0)`, its vertex a turn of 2 away.
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), 2.0);
+        let to = Affine3::translation(Vec3::new(-1.0, 0.0, 1.0 + apart));
+        let wide = seamless_drum::<f64>(2.0, 1.0, tol());
+        let before: Vec<VertexKey> = body.vertices.keys().collect();
+        let body = joined(body, &placed(&placed(&wide, &turn), &to));
+        let start = body
+            .vertex_points()
+            .find(|&(w, p)| !before.contains(&w) && about(p.z, 1.0))
+            .map(|(w, _)| w)
+            .unwrap();
+        let mut body = body;
+        // The unit rim's drum stands as it is; the resting one between.
+        let at = body.vertices[v].point;
+        body.points[at] = body.points[at] + Vec3::new(0.0, 0.0, apart / 2.0);
+        let kept = feet(&body, &[(v, rim), (v, side(&body, start).edge)]);
+        let pieces = kept.iter().filter(|f| f.inside == [true, true]).count();
+        (kept.len() - pieces, pieces)
+    };
+    assert_eq!(kept(0.0), (4, 2), "three rims at one point");
+    let gap = 1.2 * band().zero();
+    assert_eq!(kept(gap), (4, 0), "the two on two sides of the vertex");
+}
+
+/// **The question reads a tie at a foot as one at a vertex**: a drum whose rim
+/// touches the unit rim inside or outside it, its vertex inside the unit rim's
+/// edge. Each pair named is tangent there and embedded by its tie on the gate's
+/// budgets; with the vertex tied and no tie kept it is not, nor where the tie
+/// is turned the other way. Red if the pieces are named so that no reader finds
+/// them.
+#[test]
+fn faces_tangent_at_a_vertex_inside_an_edge_are_embedded_by_their_tie() {
+    let embedded = |got: &_| matches!(got, crate::clearance::Embedding::Embedded);
+    let (flat, round) = (0, 1);
+    for (what, outside, which) in [
+        ("inside: wall and floor", false, (round, flat)),
+        ("inside: wall and wall", false, (round, round)),
+        ("outside: wall and floor", true, (round, flat)),
+        ("outside: wall and wall", true, (round, round)),
+        ("outside: top and wall", true, (flat, round)),
+    ] {
+        let (body, v, rim) = resting::<f64>(0.5, outside, HERE, 2.0);
+        let start = body.edge(rim).unwrap().record().he_plus;
+        let start = body.half_edges[start].start;
+        let pair = (beside(&body, start)[which.0], beside(&body, v)[which.1]);
+        let on = [(v, rim)];
+        let got = asked_on(&body, at_rest_on(&body, &on, true), true, pair);
+        assert!(embedded(&got), "{what}: {got:?}");
+        let got = asked_on(&body, at_rest_on(&body, &on, false), false, pair);
+        assert!(!embedded(&got), "{what}, no tie: {got:?}");
+        let mut turned = at_rest_on(&body, &on, true);
+        for foot in &mut turned.feet {
+            foot.tie = foot.tie.parting_the_other_way();
+        }
+        let got = asked_on(&body, turned, false, pair);
+        assert!(!embedded(&got), "{what}, the other way: {got:?}");
+    }
+}
+
+/// [`asked`] of `body` with the record ties `ties`.
+fn asked_on(
+    body: &Body<f64>,
+    ties: crate::rest_facts::RecordTies<f64>,
+    whole: bool,
+    (a, b): (FaceKey, FaceKey),
+) -> crate::clearance::Embedding {
+    let mut facts = crate::Geometric::fixture(body).facts().clone();
+    facts.keep_record_ties(body, ties, band());
+    let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
+    let solid = body.solids().map(|(s, _)| s).next().unwrap();
+    let budgets = if whole {
+        crate::clearance::GATE_BUDGETS
+    } else {
+        CONTROL
+    };
+    crate::clearance::embedded_at_rest(
+        &of,
+        body.faces_of_solid(solid).unwrap(),
+        crate::clearance::Asked::These([(a.min(b), a.max(b))].into()),
+        band(),
+        budgets,
+    )
+    .verdict
+}
+
+/// **A tie at a foot moves with the body, turned and mirrored**, its sides, its
+/// pieces and its directions with it. Red if a motion leaves it where it stood,
+/// or a mirror turns its sides and not which of them is the piece.
+#[test]
+fn a_tie_at_a_foot_moves_with_the_body() {
+    let (body, v, rim) = resting::<f64>(0.5, false, HERE, 2.0);
+    let on = [(v, rim)];
+    let mut held = crate::Geometric::fixture(&body).facts().clone();
+    held.keep_record_ties(&body, at_rest_on(&body, &on, true), band());
+    let turn = Affine3::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.5),
+        Vec3::new(1.0, 2.0, 3.0).normalize(),
+        0.7,
+    );
+    let mirror =
+        crate::Reflection::across(Point3::new(0.1, 0.2, 0.3), Vec3::new(2.0, -1.0, 0.5), tol())
+            .unwrap();
+    let mirrored = crate::mirror_body(&body, &mirror, geom_core::Tol::witness()).unwrap();
+    for (what, image, moved) in [
+        ("turned", placed(&body, &turn), held.turned(&turn)),
+        (
+            "mirrored",
+            mirrored,
+            held.moved(&body, &mirror.to_affine(), true).unwrap(),
+        ),
+    ] {
+        let read = feet(&image, &on);
+        let moved = &moved.record_ties().feet;
+        assert_eq!((read.len(), moved.len()), (2, 2), "{what}");
+        for foot in moved {
+            let same = read.iter().any(|t| {
+                let (order, way) = if t.tie.edges() == foot.tie.edges() {
+                    ([0, 1], 1.0)
+                } else {
+                    ([1, 0], -1.0)
+                };
+                order.map(|k| t.tie.edges()[k]) == foot.tie.edges()
+                    && order.map(|k| t.inside[k]) == foot.inside
+                    && order.map(|k| t.tie.from_start()[k]) == foot.tie.from_start()
+                    && (t.tie.ray() - foot.tie.ray()).norm() < 1e-9
+                    && (t.tie.parting() * way - foot.tie.parting()).norm() < 1e-9
+            });
+            assert!(same, "{what}: {foot:?} is read of the image: {read:?}");
+        }
     }
 }

@@ -410,6 +410,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         })
         .collect();
     out.ties.across = crate::tied_vertex::ties_across(body, &out.ties.vertices, band);
+    out.ties.feet = crate::tied_vertex::ties_at_feet(body, &out.ties, band);
     // The sides at every tied point are read, held or not: where a
     // record is held, it refuses `Held` above and the reading takes none
     // of the records, so the point keys are still read.

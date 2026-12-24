@@ -263,6 +263,14 @@ impl<T: geom_core::Real> TiedVertex<T> {
         self.arm
     }
 
+    /// This tie with its second side on the other side of its first, for a row.
+    #[cfg(test)]
+    pub(crate) fn parting_the_other_way(mut self) -> Self {
+        self.parting = -self.parting;
+        self.parting_dir = -self.parting_dir;
+        self
+    }
+
     /// This tie on its body's image under a rigid motion's affine form.
     fn turned(&mut self, map: &geom_core::Affine3<T>) {
         self.ray = map.transform_vec(self.ray);
@@ -396,6 +404,11 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// each of the two. The two are one shared vertex to the question, so
     /// it reads both alike.
     pub(crate) across: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+    /// **The same of a vertex of [`Self::on_edges`] and the two ways its edge
+    /// runs from it** ([`crate::tied_vertex::ties_at_feet`]): each tie with the
+    /// vertex's class and which of its sides are pieces of a cut edge, which
+    /// the question names (`clearance::boundary_of`).
+    pub(crate) feet: Vec<crate::tied_vertex::FootTie<T>>,
 }
 
 /// **What one record tie reaches** ([`RecordTies::reaches`]).
@@ -429,6 +442,8 @@ impl<T: geom_core::Real> RecordTies<T> {
             meetings,
             // Of the vertices `vertices` ties, whose faces it names.
             across: _,
+            // Of the vertices and edges `on_edges` ties.
+            feet: _,
         } = self;
         let sides = |e: EdgeKey| {
             let sides = (body.edges.get(e)).and_then(|e| {
@@ -553,6 +568,7 @@ impl<T: geom_core::Real> Default for RecordTies<T> {
             slits: Vec::new(),
             meetings: Vec::new(),
             across: SecondaryMap::new(),
+            feet: Vec::new(),
         }
     }
 }
@@ -1166,6 +1182,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 tie.reflected(body, map)?;
             }
         }
+        for foot in &mut records.feet {
+            foot.tie.reflected(body, map)?;
+            // The tie's sides change places.
+            foot.inside.reverse();
+        }
         for (_, facts) in &mut moved.edges_along {
             for fact in facts {
                 fact.side = crate::validate::mate(body, fact.side).ok_or(
@@ -1196,6 +1217,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             for tie in ties {
                 tie.turned(map);
             }
+        }
+        for foot in &mut records.feet {
+            foot.tie.turned(map);
         }
         turned
     }
