@@ -942,3 +942,49 @@ fn a_corner_not_cut_is_named() {
         Some(Uncut::Chart)
     );
 }
+
+/// **A leg starts at the vertex by its distance on the chart, however
+/// narrow the corner** ([`quadrant`]): between arcs of 6 and 8 m, corners
+/// from 0.76° to 80° wide are read at ε 1e-12 where both arcs end at the
+/// vertex or `0.8ε` from it, and refused where the second ends `1.2ε` off,
+/// across the corner or along it. Red if the start is read in the
+/// quadrant's frame (the narrow corners, which round by more than ε there)
+/// or not at all (`1.2ε`).
+#[test]
+fn a_narrow_corners_leg_starts_at_the_vertex_by_its_distance_on_the_chart() {
+    let eps = 1e-12;
+    let band = Band::new(eps, 10.0 * eps).unwrap();
+    let local = both_rims_and_vertex_1();
+    let none = FacePoses::default();
+    let cell = (-1e-6, 1e-6);
+    for wide in [0.76_f64, 5.0, 80.0] {
+        for turned in [0.0_f64, 33.0, 118.0] {
+            let read = |apart: [f64; 2]| {
+                let out = turned.to_radians();
+                let face = Face {
+                    u: X,
+                    w: [0.0, 1.0, 0.0],
+                    out: (out, 6.0_f64.recip()),
+                    into: (out + wide.to_radians(), -(8.0_f64.recip())),
+                    shift: [0.0; 3],
+                    apart: apart.map(|d| d * eps),
+                }
+                .built((10, 11));
+                present(
+                    &cell_keyed(1, &face, &local, cell, cell),
+                    &[],
+                    &[vertex(1)],
+                    band,
+                    &Poses::of(&none),
+                )
+                .is_ok()
+            };
+            let at = format!("{wide}° turned {turned}°");
+            assert!(read([0.0; 2]), "{at}: both at the vertex");
+            for way in [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]] {
+                assert!(read(way.map(|d| 0.8 * d)), "{at}: 0.8ε off, {way:?}");
+                assert!(!read(way.map(|d| 1.2 * d)), "{at}: 1.2ε off, {way:?}");
+            }
+        }
+    }
+}

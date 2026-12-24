@@ -14498,7 +14498,8 @@ fn one_vertex(gap: Interval, band: Band) -> bool {
 /// and to the far vertex where it is read from both ends), for [`leaving_edge`],
 /// [`leaves_curve`] and [`curve_onward`]; and the presented rectangle,
 /// in its frame's coordinates ([`Presented::jet`]), for [`leaves_line`]
-/// and [`lens_leaves`]. The other edge's end may lie past `R`'s side by
+/// and [`lens_leaves`]; and that rectangle's footprint on the chart, for
+/// [`quadrant`]. The other edge's end may lie past `R`'s side by
 /// the gap itself, the concession above. There `R`'s partials are
 /// carried over the gap: on a chart smooth across that side the error is
 /// of second order in the gap, and on a spline net creased there nothing
@@ -16925,7 +16926,7 @@ fn present_line_corner<'a>(
         leaves_line(
             c.vertex,
             &walked,
-            false,
+            ChartRead::Here,
             h,
             *span,
             End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
@@ -17241,7 +17242,7 @@ fn present_plane_corner<'a>(
         leaves_line(
             c.vertex,
             &reach,
-            false,
+            ChartRead::Here,
             &h,
             (certified_lo(span.0), certified_hi(span.1)),
             End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
@@ -18602,8 +18603,9 @@ struct Leg {
 /// turns but the one through `V` meets the footprint ([`copy_misses`]);
 /// both are load-bearing, each red without it in
 /// `a_cylinders_corner_at_a_vertex_alone_is_its_quadrant`;
-/// and each leg's copy through `V` leaves it into `x > 0` and `y > 0`
-/// and stays there within `R` ([`leaves_line`], once per axis per leg).
+/// and each leg's copy through `V` starts within ε of it, read on the
+/// chart ([`on_vertex`]), leaves it into `x > 0` and `y > 0` and stays
+/// there within `R` ([`leaves_line`], once per axis per leg).
 /// A straight wall is the side `y = 0` and needs no scan
 /// ([`present_vertex_corner`] argues it).
 ///
@@ -18733,6 +18735,7 @@ fn quadrant<'a>(
     if wraps(periodic, [footprint.0, footprint.1]) {
         return Err(Unpresented::Local(None));
     }
+    let jet = rect_jet(surface, footprint.0, footprint.1);
     let mut framed = Vec::with_capacity(legs.len());
     for leg in legs {
         let kc = turns_to(periodic, leg.chart.at(leg.t_v), vc);
@@ -18750,6 +18753,11 @@ fn quadrant<'a>(
                 return Err(Unpresented::Local(None));
             }
         }
+        // Where the leg starts, read before the frame rounds it.
+        let start = shifted(leg.chart.at(at(leg.end.pick(leg.span))), kc);
+        if !on_vertex(start, vc, jet, band) {
+            return Err(Unpresented::Local(None));
+        }
         framed.push(leg.chart.in_frame(shifted(vc, kc.map(|k| -k)), lin));
     }
     let walls = among.map_or(walls, |m| m.walls);
@@ -18759,11 +18767,11 @@ fn quadrant<'a>(
     let zero = at(0.0);
     for (leg, curve) in legs.iter().zip(&framed) {
         for held in [Axis::V, Axis::U] {
-            // The legs' copies were read above.
+            // The legs' copies and starts were read above.
             leaves_line(
                 v,
                 &reach,
-                true,
+                ChartRead::ByCaller,
                 curve,
                 leg.span,
                 leg.end,
@@ -18905,7 +18913,7 @@ impl FarCorner {
         leaves_line(
             self.vertex,
             reach,
-            false,
+            ChartRead::Here,
             path,
             self.span,
             self.end,
@@ -19061,6 +19069,22 @@ fn walls_read(
     })
 }
 
+/// **Who reads what [`leaves_line`] asks of a curve on the chart**, and not
+/// in the reach's frame: that no other copy of it by whole turns is in
+/// reach, and that it starts at the vertex.
+///
+/// [`quadrant`] reads both itself. Its frame's axes may stand near one line,
+/// and a point's coordinates in it then round by more than the point does
+/// on the chart: at ε 1e-12 a corner under a degree wide would read no leg
+/// as starting at its vertex, at any depth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChartRead {
+    /// [`leaves_line`], in the reach's coordinates.
+    Here,
+    /// The caller, on the chart.
+    ByCaller,
+}
+
 /// **The corner's other edge leaves the line toward the face's side and
 /// does not come back within `R`** ([`present_corner`]'s step 1, for a
 /// line), `R` the rectangle of `reach` and `h` the other edge's curve in
@@ -19092,12 +19116,13 @@ fn walls_read(
 /// Copies by whole turns are scanned on the chart, along its own axes.
 /// An affine frame's axes are not the chart's, so `h` in one is read as
 /// one copy: on a chart with a periodic axis only where the caller says
-/// it has read the others itself (`copies_read`); otherwise `Local`.
+/// it has read the others itself ([`ChartRead::ByCaller`]); otherwise `Local`.
+/// That caller has decided the start on the chart too.
 #[allow(clippy::too_many_arguments)]
 fn leaves_line(
     corner: VertexKey,
     reach: &Presented<'_>,
-    copies_read: bool,
+    on_the_chart: ChartRead,
     h: &ChartCurve,
     (t0, t1): (f64, f64),
     end: End,
@@ -19109,14 +19134,18 @@ fn leaves_line(
     let chart_periodic = periodic_axes(reach.surface);
     let periodic = match reach.map {
         Map::Chart => chart_periodic,
-        Map::Affine { .. } if copies_read || chart_periodic == [false; 2] => [false; 2],
+        Map::Affine { .. }
+            if on_the_chart == ChartRead::ByCaller || chart_periodic == [false; 2] =>
+        {
+            [false; 2]
+        }
         Map::Affine { .. } => return Err(Unpresented::Local(None)),
     };
     let (r, speed) = ((reach.x, reach.y), reach.speeds());
     let t_v = end.pick((t0, t1));
     let start = h.at(at(t_v));
     let k = turns_to(periodic, start, vertex);
-    if !on_vertex(shifted(start, k), vertex, reach.jet(), band) {
+    if on_the_chart == ChartRead::Here && !on_vertex(shifted(start, k), vertex, reach.jet(), band) {
         return Err(Unpresented::Local(None));
     }
     let span = t1 - t0;
@@ -48145,7 +48174,7 @@ mod presentation_rows {
         leaves_line(
             vertex(1),
             &reach,
-            false,
+            ChartRead::Here,
             &ChartCurve::harmonic_for_tests(h),
             span,
             end,
@@ -48399,7 +48428,7 @@ mod presentation_rows {
         leaves_line(
             vertex(1),
             &reach,
-            false,
+            ChartRead::Here,
             &ChartCurve::harmonic_for_tests(h),
             (0.0, 4.0),
             End::Start,
@@ -48976,7 +49005,7 @@ mod presentation_rows {
                 leaves_line(
                     vertex(1),
                     &reach,
-                    false,
+                    ChartRead::Here,
                     &h,
                     (0.0, 0.5),
                     End::Start,
@@ -49032,7 +49061,7 @@ mod presentation_rows {
             leaves_line(
                 vertex(1),
                 &reach,
-                false,
+                ChartRead::Here,
                 &h,
                 (0.0, 0.5),
                 End::Start,
