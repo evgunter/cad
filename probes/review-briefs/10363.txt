@@ -1,0 +1,21 @@
+Review evgunter/cad PR 10363 (a Rust B-rep CAD kernel), frozen head 26d7d2045f73b64abe3ec4b975871975a5b7f3bc (`git fetch origin refs/pull/10363/head`), base `embedgate/gate` (a branch that main's work and ours are merged into): `git diff 8f7cb3ed3d24d409478131356c39ccfa48d57880...26d7d2045f73b64abe3ec4b975871975a5b7f3bc`. Check out that exact commit. Don't read the commit log.
+
+An earlier reviewer read the first head, f730b25af0, and called it not mergeable for its cost: a right "yes" could spend the whole pair budget (65,535 splits) where a refusal had taken 5 ms. You are a fresh reader of the whole diff; the fix is `git diff f730b25af0..26d7d2045f`. The dispatcher ruled that the PR may not add a cap of its own (the README calls the pairs of cells "the only bound on its work"), so a pair that cannot finish ends at the walk's own budget, and that the cost is to be measured and said plainly.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10363 --jq .body`); `crates/topo/README.md` on the certificate, the walk's budget and refusals; then in `crates/topo/src/injective.rs` `departure`, `departure_of`, `stuck_together`, `parted_in_a_smaller`, `chart_point_at`, `over_rects`, `strip`, `grown_to_arc`, `first_order`, and in `crates/topo/src/clearance.rs` how the walk takes a split, `one_sphere`, `shown_to_cross`, and the test-only `walked`.
+
+Falsify:
+1. **It certifies nothing.** The narrow cell's certificate must reach no caller as one; the only effect is Split in place of Refuse. Look for any other effect, a kept presentation or a memo included.
+2. **A split in place of a refusal cannot turn a crossing body's answer into a wrong one**, nor name a different, false fault.
+3. **No pair that ended in a refusal by name now ends worse than `Budget::Pairs`**: no endless loop, no panic, nothing asked per cell more than once. The doc says it is asked once of each pair the walk would otherwise refuse: at every depth? What does it cost where the answer is no?
+4. **`over_rects` replaced three hand-written readings.** Is each caller's behaviour unchanged, `strip`'s early `None` on an empty `Near` included (the balls and `Local`s now read before it)?
+5. **`chart_point_at`**: right copy on a periodic chart; a vertex on an edge run twice; the test on the chart's speed at a pole or an apex, and near one; a torus; a spline chart.
+6. **The cost claims**: run one of the leaning bosses and the unit-row walk at 1e-6 yourself. The body says no reading beforehand tells the poses that hold from those that burn: is that so, or is there a simple one? The oblique rod at 1e-6 now takes over 280 s where it was refused in 0.8 s: the body says two other walls spend it, with the narrow cell never asked of them. Check that claim.
+7. **The rows** go red without what they guard (run the body's five mutants); whether the pinned `Budget::Pairs` row is worth its time and sits in the right set; no fast row over 0.25 s.
+8. Docs, comments, tracker rows and body say what is true, and no more than the reader needs.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10363b-*`. Put all scratch tests in one build and switch mutants at run time. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,300 words, headed "Review report, PR 10363". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
