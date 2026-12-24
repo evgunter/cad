@@ -2896,9 +2896,15 @@ pub(crate) mod margin_rows {
     /// front edge, at the chart points they had, are decided as they are on
     /// the cube at rest; at `ε/2` neither is. With the front edge moved
     /// `0.4ε` off either vertex first, it and both its vertices carry
-    /// `1.4ε`. At
-    /// `1e17 ε` out, where the rounding is wider than ε, the stops read the
-    /// band.
+    /// `1.4ε`.
+    ///
+    /// At `1e17 ε` out the coordinates stand further apart than ε, and the
+    /// move leaves each edge at a height of its own over the plane: some
+    /// within ε, most not. So every vertex reads the band, since each has an
+    /// edge that is off. An edge that reads certified is within ε as it is
+    /// stored, and carries beside that its vertices' true distances from the
+    /// line's ends. That part holds only where an edge reads certified there:
+    /// one does at ε 1e-9 and at 1e-12, and none at 1e-6.
     ///
     /// Red where a moved edge's stops read the band, where either vertex's
     /// distance from its end is dropped, and, farthest out, where the
@@ -2911,21 +2917,16 @@ pub(crate) mod margin_rows {
         let geom::Surface::Plane { frame } = *still.face(face).unwrap().surface().unwrap() else {
             unreachable!()
         };
-        for (steps, reads) in [(0.0, true), (1e11, true), (1e13, true), (1e17, false)] {
+        for steps in [0.0, 1e11, 1e13] {
             let out = steps * eps;
             let moved = turned(&still, out);
             let (arcs, vertices) = errors(&moved, face);
             assert!(
-                arcs.iter().chain(&vertices).all(|e| if reads {
-                    certified_in(*e, (eps, 1.1 * eps))
-                } else {
-                    *e == StopError::Band
-                }),
+                arcs.iter()
+                    .chain(&vertices)
+                    .all(|e| certified_in(*e, (eps, 1.1 * eps))),
                 "{out} out: {arcs:?} {vertices:?}"
             );
-            if !reads {
-                continue;
-            }
             // The front edge off one vertex by 0.4ε, moved: its error and
             // its vertices' hold that beside the bound.
             let (off, on) = (Vec3::new(0.0, -0.4 * eps, 0.0), Vec3::new(0.0, 0.0, 0.0));
@@ -2959,6 +2960,37 @@ pub(crate) mod margin_rows {
                     "{out} out, {y}ε off the edge"
                 );
             }
+        }
+        let far = lift_boundary(&turned(&still, 1e17 * eps), face, band());
+        let mut points = Vec::new();
+        for stop in &far {
+            if let BoundaryStop::Vertex(p, error) = stop {
+                assert_eq!(*error, StopError::Band, "a vertex far out: {far:?}");
+                points.push(*p);
+            }
+        }
+        for stop in &far {
+            let BoundaryStop::Arc(arc, StopError::Certified(error)) = stop else {
+                continue;
+            };
+            let geom::Curve3::Line(line) = arc.carrier() else {
+                unreachable!("the cube's edges are lines")
+            };
+            // The near points are subtracted first: a point of the line
+            // rounds, this far out, by more than the distance asked.
+            let off = |t: Interval| {
+                let gaps = points.iter().map(|p| {
+                    let gap = (line.origin - *p) + line.dir.get() * t;
+                    gap.norm().ends().unwrap().lo()
+                });
+                gaps.fold(f64::INFINITY, f64::min)
+            };
+            let (t0, t1) = arc.span();
+            let least = eps + off(t0).max(off(t1));
+            assert!(
+                least <= *error,
+                "an edge far out carries its vertices' distances, {least:e} at least: {error:e}"
+            );
         }
     }
 
