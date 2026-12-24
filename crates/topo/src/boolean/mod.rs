@@ -854,6 +854,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::TouchLineEnd => {
                 "whether a point a record names is an end of the line two faces of one solid touch along"
             }
+            R::TiedArcsSense => "whether two edges along one curve run the same way",
             R::EdgesLineGap => "whether two straight edges of one solid lie on one line",
             R::SpanOrder => "the order of two points along a straight edge",
             R::EdgesOverlap => "whether two edges on one line overlap along a length",

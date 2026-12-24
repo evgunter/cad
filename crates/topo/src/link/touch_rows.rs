@@ -478,6 +478,41 @@ fn a_hollows_edge_behind_the_line_refuses<T: Decide>() {
     }
 }
 
+/// **Two sheets are joined at a ray of their plane, whatever else that ray is
+/// drawn onto** ([`rest::stitched`]): the two undersides of [`stand`] at
+/// `+x`, after a face whose last edge is what `+x` makes when it is drawn onto
+/// that face's plane. The two undersides come back one sheet, and the face as
+/// it was. Red where a ray is read along a bound of a plane it does not lie
+/// in, which takes the face for one of the two and joins nothing.
+fn undersides_join_beside_a_face_in_the_rays_shadow<T: Decide>() {
+    for p in apexes::<T>() {
+        let (x, z) = (v::<T>(1.0, 0.0, 0.0), v(0.0, 0.0, 1.0));
+        let ([a, b], [slanted], [under]) = (keys(), added(), keys());
+        // `last` is `x` less its part along `(2, 1, −1)`, the normal of the
+        // plane it makes with `first`.
+        let (first, last) = (v::<T>(1.0, -1.5, 0.5), v(1.0, -1.0, 1.0));
+        let ends = [edge(a, 0.0), edge(b, 0.0)];
+        let across = plane(p, first.cross(last).normalize(), first.normalize());
+        let pieces = [
+            corner(p, across, (first, last), ends, slanted),
+            half(p, plane(p, -z, x), (-z, x), edge(a, 0.0), under),
+            half(p, plane(p, -z, x), (-z, -x), edge(b, 0.0), under),
+        ];
+        let sectors = pieces.into_iter().map(|piece| match piece {
+            TangentPiece::Sector(s) => s,
+            _ => panic!("a sector"),
+        });
+        let got = rest::stitched(
+            p,
+            sectors.collect(),
+            [Dir::row(x)].into_iter(),
+            Reading::plain(band()),
+        );
+        let wedges: Vec<_> = got.iter().map(|s| s.wedges().len()).collect();
+        assert_eq!(wedges, [1, 8], "the face, and two halves of four wedges");
+    }
+}
+
 macro_rules! at_both {
     ($($name:ident)*) => {
         mod at_f64 {
@@ -501,4 +536,5 @@ at_both! {
     the_ray_behind_the_line_changes_nothing
     a_wall_through_the_plate_on_one_side_refuses
     a_hollows_edge_behind_the_line_refuses
+    undersides_join_beside_a_face_in_the_rays_shadow
 }

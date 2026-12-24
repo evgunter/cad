@@ -90,8 +90,12 @@ ways and keeps the better:
 - the cyclic sum about the centroid, as before.
 
 At an enclosure the two are met, component by component
-(`Real::meet_readings`). At `f64` the meet is the fan alone, so where the
-fan's plane is refused the centroid form's plane is certified instead.
+(`Real::meet_readings`), the centroid form first: a symbolic meet keeps the
+first reading's expression, and no zero is proved off the fan's selects.
+(The fan was first until 2026-12-24, which left
+`chart_region::lane_rows::a_shallow_touch_reads_alike_over_a_box_and_at_its_members`
+red.) At `f64` the meet is the centroid form alone, so where its plane is
+refused the fan's is certified instead.
 A difference `p − p0` is exact only where the points are Sterbenz-close
 or dyadic. On the needle, both orders read the normal's `y` tight (about
 `1e-15` wide, not `1.3e-6`), as does its `u_ref`. Its base vertices sit
