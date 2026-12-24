@@ -9,10 +9,10 @@
 //! clear of it ([`Leg::clear_of`]: a straight leg answers of a line edge
 //! from the band's top, a round one of a circle edge by the distance
 //! between the two circles, and either of any edge by the region the edge
-//! can occupy), and any other pair is read by the co-surface arm: the edge against the leg's
-//! plane or the surface square to the face along it, or the leg against
-//! the edge's plane, as the arm's direction table fixes, and the root then
-//! on both section curves. A spline edge is crossed by the curve × face
+//! can occupy), and any other pair is read by the co-surface arm: the edge
+//! against the leg's plane or the surface square to the face along it, or
+//! the leg against the edge's plane, as the arm's direction table fixes,
+//! and the root then on both section curves. A spline edge is crossed by the curve × face
 //! table's ring composite, the table's own arm at the door's scalar.
 //!
 //! # Co-surface carriers
@@ -640,6 +640,37 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         Some(unread) => Err(unread.fault),
         None => Ok(landings),
     }
+}
+
+/// Asks each of `points`, which `contains` places alone, beside each other
+/// one of them, and that it answers as it does alone. How many of the pairs
+/// the joined path ([`Path::Joined`]) itself read.
+#[cfg(test)]
+pub(crate) fn joined_as_alone<D: Paths<f64>>(
+    what: &str,
+    (door, points): (&D, &[Point3<f64>]),
+    contains: impl Fn(Point3<f64>, &[Placed<f64>]) -> Result<Option<bool>, RegionRefusal>,
+    band: Band,
+) -> usize {
+    let place = |&at: &Point3<f64>| match contains(at, &[]) {
+        Ok(Some(side)) => Placed {
+            at,
+            side: Strict::of_inside(side),
+        },
+        other => panic!("{what}: {at:?} is placed alone, not {other:?}"),
+    };
+    let alone: Vec<_> = points.iter().map(place).collect();
+    let mut joined = 0;
+    for own in &alone {
+        for &placed in &alone {
+            let beside = contains(own.at, &[placed]);
+            let want = Ok(Some(own.side == Strict::In));
+            assert_eq!(beside, want, "{what}: {:?} beside {:?}", own.at, placed.at);
+            let foot = QueryFoot::read(door.charted().surface(), own.at, band);
+            joined += usize::from(read_path(door, foot, Path::Joined(placed), band).is_ok());
+        }
+    }
+    joined
 }
 
 /// `edge` with no cover to read, which every leg is crossed with.
@@ -1477,10 +1508,12 @@ pub(crate) trait Paths<T: Decide>: Legs<T> {
 }
 
 /// **The path walk** ([`ray_walk::walk`]): the paths to the points already
-/// `placed` ([`Path::Joined`]), then `p`'s own legs, a family at a
-/// time ([`Paths::families`]), each forward and back, then, at every target
+/// `placed` ([`Path::Joined`]), then `p`'s own legs, a family at a time
+/// ([`Paths::families`]), each forward and back, then, at every target
 /// ([`targets`]), the aimed paths turning at a corner on either family
-/// first, each with its legs run each way. Whether `p` is in the face.
+/// first, each with its legs run each way. Whether `p` is in the face: by
+/// its closest crossing's side, or by a placed point's, which rests on the
+/// reading that placed it.
 ///
 /// # Errors
 ///

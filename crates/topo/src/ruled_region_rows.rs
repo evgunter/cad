@@ -2743,7 +2743,6 @@ fn an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet() {
 /// the opening nappe takes the mirror's side).
 #[test]
 fn a_point_joined_to_a_placed_one_reads_its_own_side() {
-    use crate::region::{Path, Placed, read_path};
     let mut hole = splined_window((0.3, 1.1), (1.0, 1.5), false, true);
     hole.reverse();
     for e in &mut hole {
@@ -2769,24 +2768,12 @@ fn a_point_joined_to_a_placed_one_reads_its_own_side() {
             ("wall", cylinder(pierced.clone()), points(&past, wall)),
             ("cone", cone(hole.clone(), 1.5), points(&mirrored, on_cone)),
         ] {
-            let alone: Vec<_> = points.iter().map(|&p| region.contains(p, band)).collect();
-            let mut joined = 0;
-            for (&p, own) in points.iter().zip(&alone) {
-                for (&at, side) in points.iter().zip(&alone) {
-                    let Ok(Some(side)) = *side else {
-                        panic!("{band:?}, {what}: {at:?} is placed alone")
-                    };
-                    let placed = Placed {
-                        at,
-                        side: Strict::of_inside(side),
-                    };
-                    let beside = region.contains_beside(p, &[placed], band);
-                    assert_eq!(beside, *own, "{band:?}, {what}: {p:?} beside {at:?}");
-                    let path = Path::Joined(placed);
-                    let read = read_path(&region, foot(&region, p), path, band);
-                    joined += usize::from(read.is_ok());
-                }
-            }
+            let joined = crate::region::joined_as_alone(
+                &format!("{band:?}, {what}"),
+                (&region, &points),
+                |p, placed| region.contains_beside(p, placed, band),
+                band,
+            );
             assert!(
                 joined > points.len(),
                 "{band:?}, {what}: {joined} joined of {} points",

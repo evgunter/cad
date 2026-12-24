@@ -21,7 +21,9 @@
 //! 1. Walk a PATH from `p`: along its ruling either way, or round its
 //!    parallel either way; or, where none settles, a ruling then a
 //!    parallel (or the mirror) through a corner, aimed at a point of the
-//!    boundary. A cone's generator toward the apex ENDS there: past it the
+//!    boundary. Beside points already placed in the same region, a path to
+//!    one of them that every edge stands clear of comes first
+//!    ([`region::Path::Joined`]). A cone's generator toward the apex ENDS there: past it the
 //!    line runs on the other nappe, which a path reaches only through the
 //!    apex, and nothing about a face's side carries across that point.
 //! 2. A line edge beside a ruling leg is read first for standing on one
@@ -29,7 +31,9 @@
 //!    ([`region::Course::clear_of`]): two rulings of a cone cross at its
 //!    apex at a small angle, where no crossing's place is told, and an edge
 //!    that stands clear crosses nothing. So is a parallel beside a parallel
-//!    leg, by the distance between the two. Every other edge meets a leg where
+//!    leg, by the distance between the two, and any edge by the region it
+//!    can occupy, clear of the leg by more than twice the band
+//!    ([`region::Leg::clear_of`]). Every other edge meets a leg where
 //!    it crosses a surface through the leg square to the face
 //!    ([`region::meetings`]), so an edge that stands off the face is met
 //!    where its foot meets the leg. For a cylinder's parallel that is the

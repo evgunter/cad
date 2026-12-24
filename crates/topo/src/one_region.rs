@@ -383,8 +383,9 @@ pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
 }
 
 /// **The face's door at `q`, the cycles of `region` kept**
-/// ([`CycleSides::side`]): `Ok(Some(true))` on the face's side of them, `Ok(Some(false))` off it, `Ok(None)` unplaced. The one mapping
-/// of the door's answer both of tier 3's region readings take: this
+/// ([`CycleSides::side`]): `Ok(Some(true))` on the face's side of them,
+/// `Ok(Some(false))` off it, `Ok(None)` unplaced. The one mapping of the
+/// door's answer both of tier 3's region readings take: this
 /// module's cycles, and a chart singularity's side (`crate::validate`'s
 /// check 6). Unplaced, exempt (the module docs): on a kept cycle by the
 /// door's own boundary reading, no path settled, an edge whose carrier's

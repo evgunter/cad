@@ -1544,12 +1544,14 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
         }
     }
 
-    /// **Where `q` lies against the cycles kept.** `q` is a vertex of the body, which
-    /// tier 3's check 3 holds to the face's carrier (at a dual, [`crate::OverBase`]'s "A tier-3 premise
-    /// at a dual"), or a chart singularity of the face's own surface (a sphere's pole, a cone's apex),
-    /// which lies on it by construction, so this reads no carrier decision and never answers
-    /// `OffCarrier`. `Trim(Some(In))` on the face's side of the cycles, `Trim(Some(Out))` off it,
-    /// `Trim(None)` on one of them.
+    /// **Where `q` lies against the cycles kept.** `q` is a vertex of the
+    /// body, which tier 3's check 3 holds to the face's carrier (at a dual,
+    /// [`crate::OverBase`]'s "A tier-3 premise at a dual"), or a chart
+    /// singularity of the face's own surface (a sphere's pole, a cone's
+    /// apex), which lies on it by construction, so this reads no carrier
+    /// decision and never answers `OffCarrier`. `Trim(Some(In))` on the
+    /// face's side of the cycles, `Trim(Some(Out))` off it, `Trim(None)` on
+    /// one of them.
     ///
     /// # Errors
     ///

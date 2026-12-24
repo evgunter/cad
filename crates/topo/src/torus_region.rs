@@ -967,6 +967,47 @@ mod tests {
         Point3::new(rho * cu, rho * su, MINOR * sv)
     }
 
+    /// **A point joined to one already placed reads its own side**
+    /// ([`region::Path::Joined`]): on a patch of the torus and off it. A
+    /// path's meridian is a whole circle of the tube, so a band's rims are
+    /// in the way of every one.
+    #[test]
+    fn a_point_joined_to_a_placed_one_reads_its_own_side() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        let ((u0, u1), (v0, v1)) = ((0.3, 1.1), (0.4, 1.2));
+        let along = |v, forward, key| Edge {
+            t0: u0,
+            t1: u1,
+            turn: crate::region::fixture_turn(u0, u1),
+            ..parallel(v, forward, key)
+        };
+        let round = |u, forward| Edge {
+            forward,
+            ..meridian_arc(u, (v0, v1))
+        };
+        let region = region(
+            R,
+            MINOR,
+            vec![
+                along(v0, true, 1),
+                round(u1, true),
+                along(v1, false, 2),
+                round(u0, false),
+            ],
+        );
+        let points: Vec<_> = [-2.0, 0.3, 0.5, 1.1, 2.6]
+            .iter()
+            .flat_map(|&v| [-2.0, 0.32, 0.7, 1.4].map(|u| at(u, v)))
+            .collect();
+        let joined = region::joined_as_alone(
+            "patch",
+            (&region, &points),
+            |p, placed| region.contains_beside(p, placed, b),
+            b,
+        );
+        assert!(joined > points.len(), "{joined} joined");
+    }
+
     /// **A point off the torus reads as its foot**: ten times the band's
     /// escalation off along the tube's normal, every lattice point clear
     /// of the fillet band's rims reads the side its foot reads, and a

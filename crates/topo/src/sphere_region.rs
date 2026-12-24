@@ -826,6 +826,30 @@ mod tests {
         )
     }
 
+    /// **A point joined to one already placed reads its own side**
+    /// ([`region::Path::Joined`]): on the sphere less a small cap, in the
+    /// cap and out of it. Both of a path's circles are whole, so the cap has
+    /// to be small for one to clear it.
+    #[test]
+    fn a_point_joined_to_a_placed_one_reads_its_own_side() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let turn = (0.0, core::f64::consts::TAU);
+        let hole = circle_arc(x, 0.15, z, turn, false, 1);
+        let region = face(geom_brep::FaceSense::ALONG, vec![hole]);
+        let points: Vec<_> = [0.5, 1.1, 1.57, 2.2]
+            .iter()
+            .flat_map(|&polar| [-2.0, -0.1, 0.0, 0.2, 1.4].map(|az| at(polar, az)))
+            .collect();
+        let joined = region::joined_as_alone(
+            "less a cap",
+            (&region, &points),
+            |p, placed| region.contains_beside(p, placed, band),
+            band,
+        );
+        assert!(joined > points.len(), "{joined} joined");
+    }
+
     /// An arc of the unit sphere's circle at polar angle `theta` about
     /// `pole`, from `t0` to `t1` in the frame `u_ref`, `pole × u_ref`.
     fn circle_arc(
