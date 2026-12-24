@@ -661,6 +661,21 @@ pub trait Real:
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
 
+    /// Embeds **a margin's bound** for the decision that reads it, which
+    /// forms the margin in `T` and drops it
+    /// ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
+    /// number for the whole box. Its value is [`Real::from_f64`]'s; at a
+    /// dual it is a constant, and at [`crate::Sym`] a node of its own
+    /// carrying the number: a read over the box takes it at that number,
+    /// while the identity test keeps it an unknown, so nothing is proved
+    /// over it. It is no place ([`Real::from_place`]): the code did not
+    /// choose where to evaluate, and no other choice was open.
+    ///
+    /// Only a margin's decision holds a [`HeldBound`](crate::predicate::HeldBound),
+    /// so nothing else can call it. Declared, never defaulted, like
+    /// [`Real::from_computed`].
+    fn from_bound(b: crate::predicate::HeldBound) -> Self;
+
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
     /// projection a refusal payload takes of a scalar
@@ -3256,6 +3271,10 @@ impl Real for f64 {
 
     fn from_place(x: f64) -> Self {
         x
+    }
+
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        b.get()
     }
 
     fn told_reading(&self) -> crate::told::Reading {
