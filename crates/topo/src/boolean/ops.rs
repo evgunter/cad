@@ -5569,7 +5569,7 @@ fn face_pieces(
 }
 
 /// Input edge `e`'s pieces in `side`'s clone keys, in order along it,
-/// and the vertices minted between them ([`super::split_pieces`]): the
+/// and the vertices minted between them ([`crate::lineage::split_pieces`]): the
 /// arcs a re-entry's cut-ins split ([`Descendants::arcs`]), then the
 /// reduction's splits ([`super::Mints`]).
 fn edge_pieces(
@@ -5581,7 +5581,7 @@ fn edge_pieces(
     let arcs = desc.arcs[side.index()]
         .iter()
         .map(|&(vertex, new, split)| (split, vertex, new));
-    super::split_pieces(e, arcs.chain(mints.of(side)))
+    crate::lineage::split_pieces(e, arcs.chain(mints.of(side)))
 }
 
 /// Whether the op stated the removal of `c`, a clone cell: a face it

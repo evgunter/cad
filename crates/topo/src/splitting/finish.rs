@@ -692,7 +692,7 @@ impl<'a, T: Real> Sides<'a, T> {
         for root in roots(naming.edge_pieces.rows()) {
             let splits = naming.edge_pieces.rows().iter().zip(&naming.edge_cuts);
             let splits = splits.map(|(&(new, from), &cut)| (from, cut, new));
-            let (pieces, cuts) = crate::boolean::split_pieces(root, splits);
+            let (pieces, cuts) = crate::lineage::split_pieces(root, splits);
             // Each piece and the copies the cut made of it.
             let pieces: Vec<EdgeKey> = pieces
                 .into_iter()

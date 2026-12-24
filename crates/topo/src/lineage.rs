@@ -879,6 +879,32 @@ impl<'a, K: LineageKey> IntoIterator for &'a Substitutions<K> {
     }
 }
 
+/// **`edge`'s pieces after `splits`**, `(parent, vertex, child)` in the
+/// order made, in order along it, and every vertex a split minted on it.
+/// A split keeps the parent's leading span under the parent's key, so
+/// its child is the piece right after the parent. No reader relies on
+/// the order beyond an unsplit edge's one piece, so no test pins it.
+pub(crate) fn split_pieces(
+    edge: crate::entity::EdgeKey,
+    splits: impl IntoIterator<
+        Item = (
+            crate::entity::EdgeKey,
+            crate::entity::VertexKey,
+            crate::entity::EdgeKey,
+        ),
+    >,
+) -> (Vec<crate::entity::EdgeKey>, Vec<crate::entity::VertexKey>) {
+    let mut keys = vec![edge];
+    let mut minted = Vec::new();
+    for (parent, vertex, child) in splits {
+        if let Some(i) = keys.iter().position(|&k| k == parent) {
+            keys.insert(i + 1, child);
+            minted.push(vertex);
+        }
+    }
+    (keys, minted)
+}
+
 /// **A list of minted cells**: rows `(minted cell, cell it was minted
 /// from)` in the order they were minted. [`Self::push`] refuses a row
 /// whose two cells are one ([`RowDefect::SelfRow`]), or whose minted
