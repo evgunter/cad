@@ -32,8 +32,12 @@
 //! - **The edges of a run are not told apart.** They go on into each other
 //!   over the same two surfaces, so one growth goes through the vertices
 //!   between them, and there is no neighbouring region to leave out.
-//!   Where an open run ends nothing is left out either: the faces it ends in
-//!   touch its region, and it refuses.
+//!   Where an open run ends nothing is left out either: some edge of a
+//!   support goes on from its last vertex, and touches the strip there, so
+//!   it refuses. That refusal is what stands for the end. The region stops
+//!   near the plane square to the edge, and a band that runs into a leaning
+//!   face goes past it, so whoever lets an open run through has to read
+//!   what is past it first.
 //! - **Other bands of the request are read against each other**, region
 //!   against region, which reads their strips as well.
 //!
@@ -128,7 +132,7 @@ struct Run {
 }
 
 enum Of {
-    Piece(Piece),
+    Piece(Box<Piece>),
     Runs(Box<[Run; 2]>),
 }
 
@@ -137,7 +141,7 @@ impl Run {
     fn of(region: &Region, pieces: &[Piece]) -> Option<Self> {
         let (hull, of) = match pieces {
             [] => return None,
-            [one] => (corners(region.hold(one)), Of::Piece(*one)),
+            [one] => (corners(region.hold(one)), Of::Piece(Box::new(*one))),
             _ => {
                 let (a, b) = pieces.split_at(pieces.len() / 2);
                 let (a, b) = (Self::of(region, a)?, Self::of(region, b)?);
@@ -153,10 +157,10 @@ impl Run {
 }
 
 /// A run, or a piece cut from one.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Part<'a> {
     Run(&'a Run),
-    Cut(Piece),
+    Cut(Box<Piece>),
 }
 
 impl<'a> Part<'a> {
@@ -168,7 +172,7 @@ impl<'a> Part<'a> {
     }
 
     fn halves(&self, region: &Region) -> [Self; 2] {
-        let cut = |p: &Piece| region.halves(p).map(Part::Cut);
+        let cut = |p: &Piece| region.halves(p).map(|p| Part::Cut(Box::new(p)));
         match self {
             Self::Run(run) => match &run.of {
                 Of::Piece(piece) => cut(piece),
@@ -506,9 +510,9 @@ fn regions_gap<T: geom_brep::ScalarLanes + Bounds>(
         let small = fine(FACE_CELL_FINE, m.max(o), band);
         if least.read(gap, None, small, band) {
             if o > m {
-                queue.extend(q.halves(b).map(|q| (p, q)));
+                queue.extend(q.halves(b).map(|q| (p.clone(), q)));
             } else {
-                queue.extend(p.halves(a).map(|p| (p, q)));
+                queue.extend(p.halves(a).map(|p| (p, q.clone())));
             }
         }
     }

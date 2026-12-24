@@ -86,8 +86,8 @@ impl Asked {
     }
 }
 
-/// The ball of radius `r` grown from the closed chain `edges`, one pair of
-/// surfaces all round, on the material's side of a convex one.
+/// The ball of radius `r` grown from `edges`, a closed chain or one open
+/// edge, over one pair of surfaces, on the material's side of a convex one.
 fn asked(b: &Body<f64>, edges: Vec<EdgeKey>, convexity: Convexity, r: f64) -> Asked {
     grown_or(None, b, edges, convexity, r)
 }
@@ -137,6 +137,8 @@ fn grown_or(
         })
         .sum();
     let c = curve(edges[0]);
+    let (v, w) = b.edge_vertices(edges[0]).unwrap();
+    let open = edges.len() == 1 && v != w;
     let anew = || {
         grow(
             first.map(|f| b.face_surface(f).unwrap()),
@@ -144,7 +146,7 @@ fn grown_or(
             Stretch {
                 from: c.carrier().eval(c.params().0),
                 toward: c.carrier().deriv(c.params().0),
-                to: None,
+                to: open.then(|| c.carrier().eval(c.params().1)),
             },
             extent,
             (Grown::Ball, r),
@@ -475,7 +477,8 @@ fn within(body: &Body<f64>, asked: &[Asked]) -> Result<(), BlendError> {
 }
 
 /// **The pipe tee**, radii 10 and 6 and a ball of 1, all in millimetres:
-/// its seam is three open edges, cut by the walls' own seams.
+/// its seam is three open edges, cut by the walls' own seams. Together they
+/// are clear, and none of them is alone.
 #[test]
 fn the_pipe_tees_fillet_is_clear() {
     let run = rods(
@@ -490,8 +493,19 @@ fn the_pipe_tees_fillet_is_clear() {
     assert_eq!(loops.len(), 1);
     let seam = asked(tee, loops.pop().unwrap(), Convexity::Concave, 1.0 * MM);
     assert_eq!(seam.edges.len(), 3, "the walls' seams cut it");
-    let got = within(tee, &[seam]);
+    let got = within(tee, std::slice::from_ref(&seam));
     assert!(got.is_ok(), "{got:?}");
+
+    // One of the three alone ends where the others go on, and what goes on
+    // from an end touches its region there.
+    for &edge in &seam.edges {
+        let alone = asked(tee, vec![edge], Convexity::Concave, 1.0 * MM);
+        let got = within(tee, &[alone]);
+        assert!(
+            matches!(got, Err(BlendError::RingClearance { bounded: true, .. })),
+            "an open run: {got:?}"
+        );
+    }
 }
 
 /// **The hole of radius 3 across the shaft of radius 10**, each mouth

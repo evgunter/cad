@@ -62,8 +62,10 @@ fn halved(x: Interval) -> [Interval; 2] {
 }
 
 impl Region {
-    /// Pieces that cover the region. Past an open edge's end they may run
-    /// on a little, along the same two supports.
+    /// Pieces that cover the region. An open edge's goes from the section at
+    /// its start to the section at its end, each in the plane square to the
+    /// edge, and the pieces run on past both by part of a cell. A band that
+    /// ends in a face which leans out may go farther than they do.
     #[must_use]
     pub fn pieces(&self) -> Vec<Piece> {
         self.over(Interval::from_bounds(0.0, 1.0))
