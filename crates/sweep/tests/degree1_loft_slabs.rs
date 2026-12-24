@@ -19,7 +19,7 @@ use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::{brick, finished, stacked_at};
-use sweep::{Lofted, Section, SketchLine, SketchSegment, loft_body};
+use sweep::{LoftError, Lofted, Section, SketchLine, SketchSegment, loft_body};
 use topo::{Body, ContactRecords};
 
 fn tol() -> Tol {
@@ -728,6 +728,12 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
 /// a defect of the loft's construction
 /// (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`).
 /// Red the day the seams are smooth: pin that then.
+///
+/// The outer two seams come within some 3e-6 m of flat beside the middle
+/// section and return to their own side, which is no turn. At ε `1e-6` that
+/// is in the band, and tier 3 refuses each whole as a crossing beside a
+/// touch
+/// (`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`).
 #[test]
 fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
@@ -765,8 +771,24 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams()
         &sweep::LoftMatch::InOrder,
         2,
         tol(),
-    )
-    .expect("each seam ends where its crease turns");
+    );
+    if tol().eps() > 1e-7 {
+        let Err(LoftError::NotFinished { findings }) = built else {
+            panic!("the dip is in the band: {:?}", built.map(|b| b.joint_edges))
+        };
+        assert!(
+            findings.as_slice().iter().all(|f| matches!(
+                f,
+                topo::ValidationError::MixedDihedral {
+                    stations: geom_brep::MixedStations::Turn { sign: false, .. },
+                    ..
+                }
+            )),
+            "{findings:?}"
+        );
+        return;
+    }
+    let built = built.expect("each seam ends where its crease turns");
     let joints: Vec<_> = built.joint_edges[0][1].iter().flatten().flatten().collect();
     assert_eq!(joints.len(), 3, "the arc's three seams");
     let band = geom_core::Band::linear(tol()).unwrap();

@@ -49,17 +49,23 @@ fn turn(at: [f64; 3], about: [f64; 3], angle: f64) -> Affine3<f64> {
     )
 }
 
+/// How many edges of `built` end where their two faces turn from convex to
+/// concave.
+fn parted<B>(built: &sweep::Lofted<f64, B>) -> usize {
+    let seams = built.seam_edges.iter().flatten().flatten();
+    let joints = built.joint_edges.iter().flatten().flatten().flatten();
+    let rims = built.rim_edges.iter().flatten().flatten().flatten();
+    let runs = seams.chain(joints).chain(rims).flatten();
+    runs.filter(|run| run.is_parted()).count()
+}
+
 /// `out` builds, and an edge of it ends where its two faces turn from
 /// convex to concave exactly where `turns`.
 fn builds<B>(out: &Result<sweep::Lofted<f64, B>, LoftError>, turns: bool, what: &str) {
     let Ok(built) = out else {
         panic!("{what}: {:?}", out.as_ref().err())
     };
-    let seams = built.seam_edges.iter().flatten().flatten();
-    let joints = built.joint_edges.iter().flatten().flatten().flatten();
-    let rims = built.rim_edges.iter().flatten().flatten().flatten();
-    let parted = seams.chain(joints).chain(rims).flatten();
-    let parted = parted.filter(|run| run.is_parted()).count();
+    let parted = parted(built);
     assert_eq!(parted > 0, turns, "{what}: {parted} edges are parted");
 }
 
@@ -761,10 +767,13 @@ fn a_d_turned_about_its_carriers_tangent_off_the_arc_builds() {
 ///
 /// A wall's corner with a cap turns where its ruling crosses the cap's
 /// plane: the sine is the ruling's part along the cap's normal, over its
-/// part square to the rim. In the plane of the circle it keeps its sign,
-/// and at every tilt it falls below zero beside the axis (−0.025 at the
-/// least, tilt 1.0 and turn 0.1), so each tilted elbow's rims are parted
-/// where the wall and the cap lie flat.
+/// part square to the rim. Round the circle that part is
+/// `a·(cos θ − 1 − d) + b·sin θ`, with `a` and `b` how far the turn takes
+/// `x̂` and `ŷ` along the normal, so it changes sign exactly where
+/// `hypot(a, b) > |a|·(1 + d)`: never in the plane of the circle, and at
+/// the default ε at every tilt (−0.025 at the least, tilt 1.0 and turn
+/// 0.1). There a tilted elbow's rims are parted, where the wall and the cap
+/// lie flat.
 #[test]
 fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
     let tol = Tol::witness();
@@ -772,10 +781,9 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
         for angle in [0.1, 0.4, 1.2] {
             for d in [300.0, 1000.0, 3000.0].map(|m| m * tol.eps()) {
                 let axis = [0.0, tilt.cos(), tilt.sin()];
-                let ps = places(
-                    &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
-                    tol,
-                );
+                let turned = turn([1.0 + d, 0.0, 0.0], axis, angle);
+                let [a, b] = [Vec3::unit_x(), Vec3::unit_y()].map(|v| turned.transform_vec(v).z);
+                let ps = places(&[Affine3::identity(), turned], tol);
                 let out = loft_body::<f64>(
                     &vec![circle(1.0, 45f64.to_radians()); 2],
                     &ps,
@@ -785,7 +793,7 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
                 );
                 builds(
                     &out,
-                    tilt > 0.0,
+                    a.hypot(b) > a.abs() * (1.0 + d),
                     &format!("tilt {tilt}, turn {angle}, d {d}"),
                 );
             }
@@ -806,28 +814,20 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
 /// which the walk spends where the split halves the rulings: a cut read
 /// off how far the speeds differ in the cell, not off a collapse.
 ///
-/// Every one of the 36 elbows builds, and is asked. A tilted one's wall
-/// turns through its cap beside the axis, so the rim there is two edges,
-/// and the certificate has no arm for the departure where they end
+/// Every one of the 36 elbows builds, and is asked. Where a wall turns
+/// through a cap, their rim is two edges, and the certificate has no arm
+/// for the departure where they end
 /// (`work/embedwalk/the-injectivity-certificate-has-no-arm-for-a-turned-seams-pieces.md`):
-/// `Uncertified { a: 1v1, b: 6v1, arm: Departure }` across that rim or its
-/// end, and no other refusal, passes on a tilted pose. At tilt 1, turned
-/// 1.2, the next wall `3v1` turns through the cap too, and is refused for it.
+/// there `Uncertified { arm: Departure }`, of a cap against a wall, passes
+/// too, and no other refusal.
 #[test]
 fn a_circle_elbows_pinched_wall_is_embedded() {
     use topo::clearance::{
-        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-        embedded,
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
     };
-    // A key as the refusal prints it: `1v1`, or wrapped in its type.
-    fn is(key: impl core::fmt::Debug, name: &str) -> bool {
-        let key = format!("{key:?}");
-        key == name || key.ends_with(&format!("({name})"))
-    }
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).expect("the witness tolerance has a band");
     let mut wrong = Vec::new();
-    let mut asked = 0;
     for tilt in [0.0f64, 0.3, 0.6, 1.0] {
         for angle in [0.1, 0.4, 1.2] {
             for m in [300.0, 1000.0, 3000.0] {
@@ -845,7 +845,6 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     tol,
                 )
                 .expect("the elbow builds");
-                asked += 1;
                 let of = out.body.geometric();
                 let faces = of.body().faces().map(|(k, _)| k).collect();
                 let report = embedded(
@@ -861,15 +860,19 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     "[pinched elbow] tilt {tilt}, turn {angle}, d {m} ε: {:?} {:?}",
                     report.verdict, report.receipt
                 );
-                let cap_against_wall = tilt > 0.0
+                let plane = |face| {
+                    let surface = of.body().face_surface(face);
+                    matches!(surface, Ok(geom::Surface::Plane { .. }))
+                };
+                let cap_against_wall = parted(&out) > 0
                     && matches!(
                         report.verdict,
                         Embedding::Refused(EngineRefusal::Uncertified {
                             a,
                             b,
-                            shared: SharedCell::Edge(_) | SharedCell::Vertex(_),
                             arm: CertificateArm::Departure,
-                        }) if is(a, "1v1") && (is(b, "6v1") || is(b, "3v1"))
+                            ..
+                        }) if plane(a) != plane(b)
                     );
                 if !(matches!(report.verdict, Embedding::Embedded) || cap_against_wall) {
                     wrong.push(format!(
@@ -880,7 +883,6 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
             }
         }
     }
-    assert_eq!(asked, 36, "every elbow is asked");
     assert!(
         wrong.is_empty(),
         "the valid elbows are embedded: {wrong:#?}"

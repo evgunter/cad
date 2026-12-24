@@ -35,3 +35,11 @@ with `MixedStations::Class { transverse: 3, smooth: 4 }` four times. Any
 loft at v-degree 2 or more through a round section between two cornered
 ones does this. Pinned as refused by `sweep`'s
 `a_seam_that_turns_is_two_edges::a_crease_that_touches_flat_gets_no_vertex`.
+
+**A second body, at ε 1e-6 alone** (2026-12-24, the same lane). A square
+whose side is an arc of bulge `tan(π/8)`, `tan 50°` and `tan 30°` in three
+sections, at v-degree 2. Two seams of the arc's wall crease one way, come
+within some 3e-6 m of flat at 0.507 of their length and return. At the
+default ε the loft builds. At 1e-6 each is refused
+`MixedStations::Turn { sign: false }`, a crossing beside a touch
+(`sweep`'s `degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams`).

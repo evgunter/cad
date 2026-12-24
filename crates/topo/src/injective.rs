@@ -25617,10 +25617,12 @@ enum Held {
 /// no crease, or none, holds nothing. The one spelling for the carrier
 /// arm (separator 1) and the two pencils ([`pencil`], [`arc_pencil`]).
 ///
-/// Where the part lies along creases of both turns, it reads none. They
-/// are the pieces of one edge that ends where its two faces turn (DESIGN
-/// `[topology.conventions]`): one side of a chart runs along both, and
-/// which of them the part lies beside is not told.
+/// A part may lie along several edges at once: the pieces of one edge
+/// that ends where its two faces turn (DESIGN `[topology.conventions]`)
+/// are all on one side of a chart, and which of them the part lies beside
+/// is not told. So a side contradicts a crease only where every edge the
+/// part lies along is a crease of that turn, and reads none where they
+/// are not.
 fn held_to_turns(
     classes: &[(EdgeKey, Option<crate::EdgeClass>)],
     along: impl Fn(EdgeKey) -> bool,
@@ -25628,23 +25630,17 @@ fn held_to_turns(
     sep: &Piece<'_>,
     side: Sign,
 ) -> Result<(), Held> {
-    let creases = || {
-        classes.iter().filter_map(|&(edge, class)| match class {
-            Some(crate::EdgeClass::Crease(turn)) if along(edge) => Some((edge, turn)),
-            _ => None,
-        })
-    };
-    let mut turns = creases().map(|(_, turn)| turn);
-    if let Some(first) = turns.next()
-        && turns.any(|turn| turn != first)
-    {
-        return Err(Held::Unread);
-    }
-    for (edge, turn) in creases() {
+    let along = || classes.iter().filter(|&&(edge, _)| along(edge));
+    for &(edge, class) in along() {
+        let Some(crate::EdgeClass::Crease(turn)) = class else {
+            continue;
+        };
         match turn_read(psi, sep, side) {
             Some(read) if read == turn => {}
-            Some(_) => return Err(Held::Contradicted(edge)),
-            None => return Err(Held::Unread),
+            Some(_) if along().all(|&(_, other)| other == class) => {
+                return Err(Held::Contradicted(edge));
+            }
+            Some(_) | None => return Err(Held::Unread),
         }
     }
     Ok(())
