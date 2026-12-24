@@ -3371,10 +3371,7 @@ pub(in crate::boolean) mod tests {
             .render(geom_brep::recourse::Reading::Build);
             let boolean = crate::boolean::reduce::plane_refused::<f64>(
                 why,
-                |diag| BooleanError::Escalated {
-                    decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
-                    diag,
-                },
+                |margin| Asked::of_plane_pose(margin, DeclarationRead::Moot),
                 || panic!("{why:?}: a plane window with a margin reads as the frontier"),
             )
             .expect_err("the map refuses every window")
