@@ -1,0 +1,944 @@
+//! **A plane's corner cut into two pieces at a vertex the pair shares
+//! alone** ([`present_cut_corner`]): two plane faces that meet at vertex 1,
+//! the origin, and nowhere else near it, though a rim of each runs on
+//! through it or turns past a straight angle. Every certificate here is
+//! also held to [`Pair::common`], the points the two stored faces share,
+//! read in closed form off the planes' common line and the arcs and nothing
+//! of the question's: none where neither face is moved, and else none
+//! outside what [`Pair::held_to_the_grant`] states.
+
+use core::f64::consts::{FRAC_PI_2, PI, SQRT_2};
+
+use super::*;
+
+type V = [f64; 3];
+
+const X: V = [1.0, 0.0, 0.0];
+
+fn dot(a: V, b: V) -> f64 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+fn along(p: V, d: V, t: f64) -> V {
+    core::array::from_fn(|k| t.mul_add(d[k], p[k]))
+}
+
+/// An edge at the vertex: its heading in the face's chart, and its bend
+/// counter-clockwise there, per metre (a line at zero).
+type Arm = (f64, f64);
+
+/// The face of the plane of `u` and `w`, counter-clockwise from the arm
+/// `out`, which its loop leaves the vertex on, round to `into`, which it
+/// arrives on. Its vertex is listed at the origin; the face is moved by
+/// `shift`, and the arm `into` ends `apart` from there in the chart.
+#[derive(Clone, Copy, Debug)]
+struct Face {
+    u: V,
+    w: V,
+    out: Arm,
+    into: Arm,
+    shift: V,
+    apart: [f64; 2],
+}
+
+impl Face {
+    /// The face beside a rim running straight through the vertex along
+    /// `±t`, on the side `toward`: at the distance `s` along `t` the rim
+    /// has bent `ahead·s²/2` along `+x`, and `behind·s²/2` along `−t`.
+    fn beside(t: V, toward: f64, (ahead, behind): (f64, f64)) -> Self {
+        Self {
+            u: t,
+            w: X.map(|c| toward * c),
+            out: (0.0, toward * ahead),
+            into: (PI, -toward * behind),
+            shift: [0.0; 3],
+            apart: [0.0; 2],
+        }
+    }
+
+    fn moved(self, h: f64) -> Self {
+        Self {
+            shift: X.map(|c| h * c),
+            ..self
+        }
+    }
+
+    /// The heading `a` of the chart in space, and its left.
+    fn heading(&self, a: f64) -> (V, V) {
+        let (s, c) = a.sin_cos();
+        let mix = |x: f64, y: f64| core::array::from_fn(|k| x.mul_add(self.u[k], y * self.w[k]));
+        (mix(c, s), mix(-s, c))
+    }
+
+    /// Where the arms `out` and `into` end near the vertex.
+    fn ends(&self) -> [V; 2] {
+        let into = along(
+            along(self.shift, self.u, self.apart[0]),
+            self.w,
+            self.apart[1],
+        );
+        [self.shift, into]
+    }
+
+    /// The heading midway through the face's sector, and its left.
+    fn middle(&self) -> (V, V) {
+        self.heading(0.5 * (self.out.0 + self.into.0))
+    }
+
+    /// **Whether the face holds `p`**, a point of its plane nearer the
+    /// vertex than its arms reach: between an arm and the middle ray from
+    /// that arm's end, or between the two middle rays. A circle's point at
+    /// the distance `r` from a point of it is `asin(κr/2)` off the tangent
+    /// there.
+    fn holds(&self, p: V) -> bool {
+        let middle = 0.5 * (self.out.0 + self.into.0);
+        let turn = |a: f64| a.rem_euclid(2.0 * PI);
+        let [out, into] = self.ends().map(|c| along(p, c, -1.0));
+        let from = |q: V, (a, k): Arm, sense: f64| {
+            let (x, y) = (dot(q, self.u), dot(q, self.w));
+            let at = a + (0.5 * k * x.hypot(y)).asin();
+            turn(sense * (y.atan2(x) - at)) <= turn(sense * (middle - at))
+        };
+        let (ray, left) = self.middle();
+        from(out, self.out, 1.0)
+            || from(into, self.into, -1.0)
+            || (dot(out, ray) > 0.0
+                && dot(into, ray) > 0.0
+                && dot(out, left) >= 0.0
+                && dot(into, left) <= 0.0)
+    }
+
+    /// Where the line `q + t·d` of the face's plane crosses an arm's
+    /// circle, a middle ray's line, or the line square to it at its start.
+    fn crossings(&self, q: V, d: V) -> Vec<f64> {
+        let (ray, across) = self.middle();
+        let mut found = Vec::new();
+        for (c, (a, k)) in self.ends().into_iter().zip([self.out, self.into]) {
+            let (q, (_, left)) = (along(q, c, -1.0), self.heading(a));
+            found.extend([across, ray].map(|w| -dot(q, w) / dot(d, w)));
+            // `k|x|² = 2x·left` for `x` from the arm's end.
+            let b = k * dot(q, d) - dot(d, left);
+            let c = k.mul_add(dot(q, q), -2.0 * dot(q, left));
+            let s = -(b + b.mul_add(b, -k * c).max(0.0).sqrt().copysign(b));
+            found.extend([s / k, c / s]);
+        }
+        found
+    }
+
+    fn normal(&self) -> V {
+        let ([a, b, c], [d, e, f]) = (self.u, self.w);
+        [b * f - c * e, c * d - a * f, a * e - b * d]
+    }
+
+    /// A corner about `+x` whose arms end `half` either side of the vertex,
+    /// across it.
+    fn apart_by(self, half: f64) -> Self {
+        Self {
+            shift: [0.0, -half, 0.0],
+            apart: [0.0, 2.0 * half],
+            ..self
+        }
+    }
+
+    /// The face slid by `slide` in its chart and lifted by `lift` off its
+    /// plane.
+    fn posed(self, slide: [f64; 2], lift: f64) -> Self {
+        let slid = along(along(self.shift, self.u, slide[0]), self.w, slide[1]);
+        Self {
+            shift: along(slid, self.normal(), lift),
+            ..self
+        }
+    }
+
+    fn built(&self, keys: (u64, u64)) -> (Surface<Interval>, Boundary) {
+        let v3 = |[x, y, z]: V| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let point = |p: V| origin() + v3(p);
+        let [out, into] = self.ends();
+        let rim = |key: u64, end: V, (a, k): Arm, plus: bool| {
+            let (t, left) = self.heading(a);
+            let arc = if k == 0.0 {
+                chord_segment(point(end), point(along(end, t, 0.5)))
+            } else {
+                let toward = v3(left.map(|c| -c * k.signum()));
+                let circle = Curve3::circle(
+                    point(along(end, left, k.recip())),
+                    toward.cross(v3(t)),
+                    geom_core::Size::fixture(iv0(k.recip().abs())),
+                    toward,
+                );
+                (circle, (iv0(0.0), iv0(0.5 * k.abs())))
+            };
+            Rim {
+                stated: None,
+                key: edge(key),
+                arc: Some(run_edge(arc)),
+                ends: [vertex(1), vertex(key + 100)],
+                uses: vec![Use {
+                    plus,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            }
+        };
+        let edges = vec![
+            rim(keys.0, into, self.into, false),
+            rim(keys.1, out, self.out, true),
+        ];
+        let far = |r: &Rim| {
+            let (c, (_, t)) = r.over().unwrap();
+            c.eval(*t)
+        };
+        // A vertex of the face off both arms: its run from a rim that runs
+        // straight on is read off its vertices.
+        let vertices = BTreeMap::from([
+            (vertex(1), origin()),
+            (vertex(keys.0 + 100), far(&edges[0])),
+            (vertex(keys.1 + 100), far(&edges[1])),
+            (
+                vertex(keys.0 + 200),
+                point(along(self.shift, self.middle().0, 0.5)),
+            ),
+        ]);
+        (
+            Surface::Plane {
+                frame: geom::Frame::new(point(self.shift), v3(self.normal()), v3(self.u)),
+            },
+            Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges,
+                vertices,
+                ..Boundary::default()
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(1)]),
+        )
+    }
+}
+
+/// Two faces, and the half width of the cells about the vertex they share
+/// alone that they are asked in.
+struct Pair<'a> {
+    f: &'a Face,
+    g: &'a Face,
+    half: f64,
+}
+
+/// A run of the planes' common line that both faces hold.
+#[derive(Clone, Copy, Debug)]
+struct Run {
+    from: V,
+    to: V,
+}
+
+impl Pair<'_> {
+    /// `read` of the pair's cells.
+    fn asked<R>(&self, read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near) -> R) -> R {
+        let (f, g) = (self.f.built((10, 11)), self.g.built((20, 21)));
+        let local = both_rims_and_vertex_1();
+        let about = (-self.half, self.half);
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        read(
+            &cell_keyed(1, &f, &local, about, about),
+            &cell_keyed(2, &g, &local, about, about),
+            &near,
+        )
+    }
+
+    /// What the cells are told, first face first and second face first.
+    fn told(&self) -> [Outcome; 2] {
+        let none = FacePoses::default();
+        self.asked(|x, y, near| {
+            [(x, y), (y, x)].map(|(x, y)| departure(x, y, near, band(), true, (&none, &none)))
+        })
+    }
+
+    /// **The runs both faces hold**, within `half` of the vertex: the
+    /// planes' common line cut where it crosses an arm or a middle ray, each
+    /// stretch held as its middle is. A run a rounding long is none.
+    fn common(&self) -> Vec<Run> {
+        let (f, g) = (self.f, self.g);
+        let (n, m) = (f.normal(), g.normal());
+        let ([a, b, c], [d, e, h]) = (n, m);
+        let line = [b * h - c * e, c * d - a * h, a * e - b * d];
+        let sine2 = dot(line, line);
+        let line = line.map(|x| x / sine2.sqrt());
+        // The line's point nearest the vertex, by how far each plane stands
+        // off it.
+        let (p, q, cosine) = (dot(f.shift, n), dot(g.shift, m), dot(n, m));
+        let near = along(
+            n.map(|x| x * (p - q * cosine) / sine2),
+            m,
+            (q - p * cosine) / sine2,
+        );
+        let mut cuts = vec![-self.half, self.half];
+        for face in [f, g] {
+            cuts.extend(
+                face.crossings(near, line)
+                    .into_iter()
+                    .filter(|t| t.abs() < self.half),
+            );
+        }
+        cuts.sort_by(f64::total_cmp);
+        cuts.windows(2)
+            .filter(|w| {
+                let middle = along(near, line, 0.5 * (w[0] + w[1]));
+                w[1] - w[0] > 1e-15 && f.holds(middle) && g.holds(middle)
+            })
+            .map(|w| Run {
+                from: along(near, line, w[0]),
+                to: along(near, line, w[1]),
+            })
+            .collect()
+    }
+
+    /// **Holds every common point of a certified pair to what a separator
+    /// grants** (the module docs, "A corner at a listed vertex"): under each
+    /// separator that parts the two pieces the point is in, it is no deeper
+    /// than ε off it, and no farther than ε over the piece's lesser
+    /// departure sine from the corner of the piece on whose wrong side it
+    /// is. A point in no piece is in the triangle between a corner's two
+    /// ends and the corner moved ([`present_cut_corner`]), so no farther
+    /// from the vertex than a slide and a lift of ε each. How far the
+    /// farthest is from the vertex, over ε.
+    fn held_to_the_grant(&self) -> f64 {
+        let eps = Tol::witness().eps();
+        let common = self.common();
+        if common.is_empty() {
+            return 0.0;
+        }
+        let v3 = |p: V| Vec3::new(at(p[0]), at(p[1]), at(p[2]));
+        // Whether a piece's cone holds a point, to a rounding.
+        let inside = |q: &Presented<'_>, p: V| {
+            let (Surface::Plane { frame }, Map::Affine { o, a, b }) = (q.surface, q.map) else {
+                panic!("a plane's quadrant");
+            };
+            let off = origin() + v3(p) - frame.origin();
+            let d = [off.dot(frame.u_ref()) - o[0], off.dot(frame.v_ref()) - o[1]];
+            let cross = |x: [Interval; 2], y: [Interval; 2]| mid(x[0] * y[1] - x[1] * y[0]);
+            let slack = 1e-9 * dot(p, p).sqrt() + 1e-15;
+            cross(d, b) / cross(a, b) > -slack && cross(a, d) / cross(a, b) > -slack
+        };
+        self.asked(|x, y, near| {
+            let none = FacePoses::default();
+            let poses = Poses::of(&none);
+            let whole = [x, y].map(|p| present(p, &[], &near.vertices, band(), &poses));
+            let cut = [x, y].map(|p| present_cut_corner(p, vertex(1), band()));
+            let pieces = |k: usize| match (&cut[k], &whole[k]) {
+                (Ok(p), _) | (Err(_), Ok(p)) => p.pieces(),
+                (Err(_), Err(_)) => Vec::new(),
+            };
+            let (px, py) = (pieces(0), pieces(1));
+            let extent = extent_of(x, y, near);
+            // How far past the separator the piece's corner lets a point at
+            // the depth `past` on its wrong side be.
+            let reaches = |q: &Presented<'_>, read: Departs, past: f64, p: V| {
+                let Departs::At(_, sine) = read else {
+                    panic!("a corner on the separator: {self:?}");
+                };
+                let reach = mid((origin() + v3(p) - q.corner(Side::XLo, Side::YLo)).norm());
+                assert!(past <= 1.000_001 * eps, "{past:e} deep: {self:?}");
+                assert!(
+                    past < 0.0 || reach <= 1.000_001 * eps / sine.lo(),
+                    "{reach:e} from the corner, at the sine {sine:?}: {self:?}"
+                );
+            };
+            let mut farthest = 0.0_f64;
+            for p in common.iter().flat_map(|r| [r.from, r.to]) {
+                let mut read = 0;
+                // Under one face's own plane, which holds its every point.
+                for (sep, others) in [(x, &py), (y, &px)] {
+                    let psi = Psi::Carrier(implicit_of(sep, band()).unwrap());
+                    let signed = |q: &Presented<'_>| sign_on(&psi, None, q, None, band());
+                    if let Some(reads) = each_piece(others, signed) {
+                        for (q, got) in others.iter().zip(reads) {
+                            if inside(q, p) {
+                                read += 1;
+                                reaches(q, got, 0.0, p);
+                            }
+                        }
+                    }
+                }
+                for (qx, qy) in px
+                    .iter()
+                    .flat_map(|qx| py.iter().map(move |qy| (*qx, *qy)))
+                    .filter(|(qx, qy)| inside(qx, p) && inside(qy, p))
+                {
+                    let parting = planes_through(x, y, near, qx, qy)
+                        .into_iter()
+                        .filter(|sep| read_apart(qx, qy, sep.clone(), extent, band()));
+                    for (psi, on) in parting {
+                        read += 1;
+                        let at_p = psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm();
+                        for (q, other) in [(qx, qy), (qy, qx)] {
+                            let got = sign_on(&psi, Some(&on), q, Some(other), band()).unwrap();
+                            let past = mid(at_p) * -f64::from(got.side() == Sign::Positive)
+                                + mid(at_p) * f64::from(got.side() == Sign::Negative);
+                            reaches(q, got, past, p);
+                        }
+                    }
+                }
+                assert!(
+                    read > 0 || dot(p, p).sqrt() <= 1.000_001 * SQRT_2 * eps,
+                    "a common point no separator reads: {self:?}"
+                );
+                farthest = farthest.max(dot(p, p).sqrt() / eps);
+            }
+            farthest
+        })
+    }
+}
+
+impl core::fmt::Debug for Pair<'_> {
+    fn fmt(&self, to: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(to, "{:?} {:?} sharing {:?}", self.f, self.g, self.common())
+    }
+}
+
+/// Whether the pair is certified in cells `±half`, alike either way, a
+/// certificate held to [`Pair::held_to_the_grant`].
+fn certified_in(f: &Face, g: &Face, half: f64) -> bool {
+    let pair = Pair { f, g, half };
+    let [a, b] = pair
+        .told()
+        .map(|got| matches!(got, Outcome::Certified { .. }));
+    assert_eq!(a, b, "either face first");
+    if a {
+        pair.held_to_the_grant();
+    }
+    a
+}
+
+/// Whether the two faces share a run of points, in the cells
+/// [`certified`] asks.
+fn meet(f: &Face, g: &Face) -> bool {
+    !Pair { f, g, half: 0.01 }.common().is_empty()
+}
+
+/// [`certified_in`] a 2 cm cell, of two faces neither of them moved: a
+/// certificate leaves no common point at all.
+fn certified(f: &Face, g: &Face) -> bool {
+    let got = certified_in(f, g, 0.01);
+    assert!(
+        !(got && meet(f, g)),
+        "certified, and the faces meet: {f:?} {g:?}"
+    );
+    got
+}
+
+/// The four poses of ordinary bodies whose rims both run on through the
+/// vertex: `F` toward `+x`, `G` toward `−x`, on planes 7.77°, 36.87°, 90°
+/// and 26.57° apart, a rim of each pose bending across `x = 0`.
+fn poses() -> [(&'static str, Face, Face); 4] {
+    let r = |c: f64, s: f64| {
+        let l = c.hypot(s);
+        [0.0, c / l, s / l]
+    };
+    let pose = |f: V, a: (f64, f64), g: V, b: (f64, f64)| {
+        (Face::beside(f, 1.0, a), Face::beside(g, -1.0, b))
+    };
+    let (f1, g1) = pose(r(5.0, 2.0), (0.862, 0.138), r(4.0, 1.0), (0.059, 0.941));
+    let (f2, g2) = pose(r(2.0, 1.0), (0.2, 0.8), r(1.0, 2.0), (0.2, 0.2));
+    let (f3, g3) = pose(r(1.0, 0.0), (0.0, -1.0), r(0.0, 1.0), (-1.0, -1.0));
+    let (f4, g4) = pose(r(1.0, 0.0), (0.0, -1.0), r(2.0, 1.0), (-0.2, -0.2));
+    [
+        ("a trace between two edges", f1, g1),
+        ("a steep foot off a node", f2, g2),
+        ("a rod's foot on a plate", f3, g3),
+        ("a square mouth and a foot", f4, g4),
+    ]
+}
+
+/// **Two faces whose rims both run on through a vertex they share alone
+/// are parted there**, whichever way a rim bends across the plane that
+/// holds both tangents. Red if a corner not under a straight angle is
+/// read whole: that plane is then the only one, and a rim crosses it.
+#[test]
+fn rims_running_on_through_a_vertex_shared_alone_are_parted() {
+    for (what, f, g) in poses() {
+        assert!(certified(&f, &g), "{what}");
+    }
+}
+
+/// **A cell too wide to cut a corner in splits**: over half a metre, the
+/// first pose's rims bend out of their quadrants, though each face is read
+/// there as a run through the vertex, which no smaller cell parts from
+/// another run. Red if such a pair is refused at once.
+#[test]
+fn a_cell_too_wide_to_cut_a_corner_splits() {
+    let [(_, f, g), ..] = poses();
+    for got in (Pair {
+        f: &f,
+        g: &g,
+        half: 0.25,
+    })
+    .told()
+    {
+        assert!(matches!(got, Outcome::Split { .. }), "{got:?}");
+    }
+}
+
+/// **The same faces on one side of the vertex cross, and are not
+/// parted**: `G` turned onto `F`'s side of the common line, or `F` onto
+/// `G`'s, so the two share the line from the vertex on. The control the
+/// poses above are certified beside: the line is on both faces' cuts, in
+/// both pieces of each.
+#[test]
+fn rims_running_on_through_a_vertex_on_one_side_of_it_are_not_parted() {
+    for (what, f, g) in poses() {
+        let turned = |f: &Face| Face {
+            w: f.w.map(|c| -c),
+            ..*f
+        };
+        assert!(meet(&f, &turned(&g)), "{what}: a crossing");
+        assert!(!certified(&f, &turned(&g)), "{what}: G on F's side");
+        assert!(!certified(&turned(&f), &g), "{what}: F on G's side");
+    }
+}
+
+/// **A corner's slide along its face off the vertex is held within ε.** `G`
+/// moved by `h` along the planes' common line onto `F`, the vertex still
+/// listed: the move is a slide, and the two overlap along the line by `h`.
+/// At `0.5ε` that is the shared vertex's own error, and the pair is parted;
+/// from `1.2ε` on it is not. Red if the corner is read by its part across
+/// the separator alone, which for the 7.77° pose is a fifteenth of `h`.
+#[test]
+fn a_corner_moved_past_eps_off_its_vertex_is_not_parted() {
+    let eps = Tol::witness().eps();
+    for (what, f, g) in poses() {
+        assert!(certified_in(&f, &g.moved(0.5 * eps), 0.01), "{what}: 0.5ε");
+        for h in [1.2 * eps, 2.0 * eps, 1e-3] {
+            assert!(!certified_in(&f, &g.moved(h), 0.01), "{what}: {h:e}");
+            assert!(!certified_in(&f.moved(-h), &g, 0.01), "{what}: F by {h:e}");
+        }
+    }
+}
+
+/// **What is granted: the slide and the offset off the face, each within
+/// ε**, as tier 3 decides them. On the 90° pose, `G` slid `0.9ε` and lifted
+/// `0.6ε` off its plane stands `1.08ε` from the vertex and is parted, its
+/// part across each separator within ε too; slid `1.2ε` and not lifted, it
+/// is not. The most the two leave is about `1.41ε`.
+#[test]
+fn a_corner_slid_and_lifted_each_within_eps_is_parted() {
+    let eps = Tol::witness().eps();
+    let [_, _, (_, f, g), _] = poses();
+    let at = |slide: f64, lift: f64| {
+        let n = g.normal();
+        let shift = core::array::from_fn(|k| eps * slide.mul_add(X[k], lift * n[k]));
+        certified_in(&f, &Face { shift, ..g }, 0.01)
+    };
+    assert!(at(0.9, 0.6) && at(0.9, -0.6), "1.08ε from the vertex");
+    assert!(!at(1.2, 0.0), "a slide of 1.2ε");
+}
+
+/// **Tier 3 passes no body with an edge's end that far off its vertex**, so
+/// the question is never asked of one: a cube with a corner stored `h`
+/// along its edge on `x`, off the point that edge ends at. Valid at `0.6ε`;
+/// at `1.2ε` refused, naming that edge, which the slide leaves on its own
+/// line. Red if an end is read by its distance off the edge's line.
+#[test]
+fn an_edges_end_past_eps_off_its_vertex_is_no_valid_body() {
+    let tol = Tol::witness();
+    let unit = (0.0, 1.0);
+    let cube = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+    let at = |v: VertexKey| {
+        let (_, p) = cube.vertex_points().find(|&(w, _)| w == v).unwrap();
+        [p.x, p.y, p.z]
+    };
+    let on_x = |&e: &EdgeKey| {
+        let (a, b) = crate::query::edge_ends(&cube, e);
+        [a, b].iter().all(|&v| at(v)[1..] == [0.0, 0.0])
+    };
+    let edge = cube.edges().map(|(e, _)| e).find(on_x).unwrap();
+    let corner = cube.vertices.keys().find(|&v| at(v) == [0.0; 3]).unwrap();
+    let moved = |h: f64| {
+        let mut body = cube.clone();
+        let key = body.vertices[corner].point;
+        body.points[key].x += h;
+        crate::geometric(&body, tol).map(|_| ())
+    };
+    let eps = tol.eps();
+    assert!(moved(0.6 * eps).is_ok(), "0.6ε");
+    let found = moved(1.2 * eps).expect_err("1.2ε");
+    assert!(
+        found
+            .iter()
+            .any(|f| format!("{f:?}").contains(&format!("{edge:?}"))),
+        "the edge along the slide: {edge:?} in {found:?}"
+    );
+}
+
+/// **A reflex corner of two arcs is parted from a face leaving into the
+/// sector it leaves open, and from none that runs into it.** The corner
+/// is the floor less the 80° sector about `−x`; the partner a wall
+/// standing on a chord of that sector. Red if the corner is read by one
+/// quadrant, or its two pieces leave out part of it.
+#[test]
+fn a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector() {
+    let (y, z) = ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    let open = 40.0_f64.to_radians();
+    for bend in [-0.8, 0.0, 0.8] {
+        let floor = Face {
+            u: X,
+            w: y,
+            out: (PI + open, bend),
+            into: (3.0 * PI - open, 0.5),
+            shift: [0.0; 3],
+            apart: [0.0; 2],
+        };
+        let wall = |heading: f64| {
+            let (s, c) = heading.to_radians().sin_cos();
+            // Upright on the heading, its lower rim 10° under the floor.
+            Face {
+                u: [c, s, 0.0],
+                w: z,
+                out: (-10.0_f64.to_radians(), 0.3),
+                into: (FRAC_PI_2, -0.3),
+                shift: [0.0; 3],
+                apart: [0.0; 2],
+            }
+        };
+        for heading in [150.0, 180.0, 205.0] {
+            assert!(certified(&floor, &wall(heading)), "{bend}: {heading}°");
+        }
+        for heading in [0.0, 60.0, 135.0, 225.0, 300.0] {
+            assert!(meet(&floor, &wall(heading)), "{bend}: {heading}° crosses");
+            assert!(!certified(&floor, &wall(heading)), "{bend}: {heading}°");
+        }
+    }
+}
+
+/// **The planes' angle closes on a sign, not on a length**: the 90° pose
+/// turned until its planes are `angle` apart is parted while its signs
+/// are decided past the band, and is not at `1e-9` rad, nor in one plane.
+#[test]
+fn rims_through_a_vertex_on_planes_closing_together_stop_parting() {
+    let at = |angle: f64| {
+        let (s, c) = angle.sin_cos();
+        let f = Face::beside([0.0, 1.0, 0.0], 1.0, (0.2, 0.8));
+        let g = Face::beside([0.0, c, s], -1.0, (0.2, 0.2));
+        certified_in(&f, &g, 0.01)
+    };
+    assert!(at(1e-3), "a milliradian");
+    assert!(!at(1e-9), "a nanoradian");
+    assert!(!at(0.0), "one plane");
+}
+
+/// Draws from `lo..hi`, off a fixed seed.
+struct Drawn(u64);
+
+impl Drawn {
+    fn of(&mut self, lo: f64, hi: f64) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let t = (self.0 >> 11) as f64 / (1_u64 << 53) as f64;
+        (hi - lo).mul_add(t, lo)
+    }
+
+    /// A face on the plane of `u` and `w`, its two headings 0.2 to 6.1 rad
+    /// apart.
+    fn face(&mut self, (u, w): (V, V)) -> Face {
+        let start = self.of(0.0, 2.0 * PI);
+        Face {
+            u,
+            w,
+            out: (start, self.of(-1.0, 1.0)),
+            into: (start + self.of(0.2, 6.1), self.of(-1.0, 1.0)),
+            shift: [0.0; 3],
+            apart: [0.0; 2],
+        }
+    }
+
+    /// Two unit directions square to a drawn one.
+    fn plane(&mut self) -> (V, V) {
+        let (a, b) = (self.of(-PI, PI), self.of(-1.4, 1.4));
+        let ((sa, ca), (sb, cb)) = (a.sin_cos(), b.sin_cos());
+        ([-sa, ca, 0.0], [-ca * sb, -sa * sb, cb])
+    }
+
+    /// A slide no longer than `most`.
+    fn slide(&mut self, most: f64) -> [f64; 2] {
+        let (s, c) = self.of(-PI, PI).sin_cos();
+        let r = self.of(0.0, most);
+        [r * c, r * s]
+    }
+}
+
+/// **No certificate over drawn faces holds a common point**: each face's
+/// plane, headings and bends drawn at random, neither moved, the pair asked
+/// at a vertex shared alone. The count keeps the row from passing on
+/// nothing.
+#[test]
+fn no_drawn_pair_certified_at_a_vertex_alone_meets_off_it() {
+    let mut draw = Drawn(3_u64.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+    let mut wide = 0;
+    let (mut apart, mut parted) = (0, 0);
+    for _ in 0..60 {
+        let mut face = || {
+            let plane = draw.plane();
+            draw.face(plane)
+        };
+        let (f, g) = (face(), face());
+        let clear = !meet(&f, &g);
+        let got = certified(&f, &g);
+        apart += usize::from(clear);
+        parted += usize::from(got);
+        wide += usize::from(got && f.into.0 - f.out.0 > PI);
+    }
+    assert!(
+        parted * 10 >= apart * 7 && wide >= 5,
+        "{parted} parted of {apart} apart, {wide} past a straight angle"
+    );
+}
+
+/// **Two moved faces meet only inside what their separators grant**: drawn
+/// pairs, each face slid and lifted by up to 1.3ε and one arm's end up to
+/// 0.5ε from the other's, half of the pairs on planes 0.1 mrad to 0.1 rad
+/// apart. The counts keep it from passing on pairs that meet nowhere, or on
+/// none that meets far off.
+#[test]
+fn drawn_faces_moved_within_eps_meet_only_inside_the_grant() {
+    let eps = Tol::witness().eps();
+    let mut draw = Drawn(0x2545_f491_4f6c_dd1d);
+    let (mut sharing, mut far) = (0, 0);
+    for k in 0..150 {
+        let (u, w) = draw.plane();
+        let other = if k % 2 == 0 {
+            draw.plane()
+        } else {
+            let (s, c) = 10.0_f64.powf(draw.of(-4.0, -1.0)).sin_cos();
+            let n = Face::beside(u, 1.0, (0.0, 0.0));
+            let n = Face { w, ..n }.normal();
+            (u, core::array::from_fn(|i| c.mul_add(w[i], s * n[i])))
+        };
+        let mut face = |plane| {
+            let (slide, lift) = (draw.slide(1.3 * eps), draw.of(-1.3, 1.3) * eps);
+            let face = draw.face(plane).posed(slide, lift);
+            let apart = draw.slide(1.2 * eps);
+            // A corner under a straight angle is one quadrant about one
+            // arm's end, and main's.
+            let cut = face.into.0 - face.out.0 > PI;
+            Face {
+                apart: if cut { apart } else { [0.0; 2] },
+                ..face
+            }
+        };
+        let (f, g) = (face((u, w)), face(other));
+        let pair = Pair {
+            f: &f,
+            g: &g,
+            half: 0.01,
+        };
+        if pair
+            .told()
+            .iter()
+            .all(|got| matches!(got, Outcome::Certified { .. }))
+        {
+            let from = pair.held_to_the_grant();
+            sharing += usize::from(from > 0.0);
+            far += usize::from(from > 5.0);
+        }
+    }
+    assert!(sharing >= 5 && far >= 1, "{sharing} meet, {far} past 5ε");
+}
+
+/// **What a lift within ε grants on two planes a small angle apart**: the
+/// faces' common line moved off the vertex by the lift over the angle's
+/// sine. `G`, on a plane `0.1·√ε` rad off `F`'s, is lifted `0.9ε` and meets
+/// it `9·√ε` m from the vertex, where `F`'s rim, bending at 5/m onto `G`'s
+/// side, has crossed `G`'s: the two share a run of the line 202ε long and
+/// are certified. It is no deeper than `0.9ε` off the separator, and no
+/// farther than ε over the piece's lesser sine from its corner. Red if that
+/// bound is not what a certificate holds.
+#[test]
+fn a_lift_within_eps_may_leave_a_common_run_far_along_a_shallow_angle() {
+    let eps = Tol::witness().eps();
+    let (s, c) = (0.1 * eps.sqrt()).sin_cos();
+    let f = Face::beside([0.0, 1.0, 0.0], 1.0, (-5.0, -5.0));
+    let g = Face::beside([0.0, c, s], -1.0, (0.0, 0.0)).posed([0.0; 2], 0.9 * eps);
+    let pair = Pair {
+        f: &f,
+        g: &g,
+        half: 0.01,
+    };
+    let runs = pair.common();
+    let [run] = runs[..] else {
+        panic!("one run: {runs:?}");
+    };
+    let long = dot(along(run.to, run.from, -1.0), X).abs();
+    let away = 0.9 * eps / s;
+    assert!(
+        (long / (2.5 * away * away) - 1.0).abs() < 0.01,
+        "{long:e} long"
+    );
+    assert!(certified_in(&f, &g, 0.01));
+    let from = pair.held_to_the_grant();
+    assert!(
+        (from * eps / away - 1.0).abs() < 0.01,
+        "{from} ε from the vertex"
+    );
+}
+
+/// **The strip between two arms' ends is in the pieces**, across its whole
+/// width: a reflex corner about `+x` whose arms end 0.4ε either side of the
+/// vertex, and a face on a plane 0.3 rad off its own whose straight rim
+/// slants 0.3 rad across the strip, slid 0.8ε onto it. Its common line runs
+/// along the strip at five places across it, for 1.6ε or more. Red if either
+/// piece keeps its own edge's end for its corner, or a corner moves part of
+/// the way: the run's far end is then in neither piece, past the triangle at
+/// the vertex, and no separator reads it.
+#[test]
+fn the_strip_between_two_arms_ends_is_held_by_the_pieces() {
+    let eps = Tol::witness().eps();
+    let f = about_x(4.0, 0.5).0.apart_by(0.4 * eps);
+    let (s, c) = 0.3_f64.sin_cos();
+    let g = Face {
+        u: [c, s * c, s * s],
+        w: [-s, c * c, c * s],
+        ..Face::beside(X, 1.0, (0.2, 0.2))
+    };
+    for y in [-0.35, -0.2, 0.0, 0.2, 0.35] {
+        let onto = g.normal()[1] * y * eps;
+        let g = g.posed([0.0, -0.8 * eps], onto);
+        let pair = Pair {
+            f: &f,
+            g: &g,
+            half: 0.01,
+        };
+        let far = |r: &Run| dot(r.to, r.to).max(dot(r.from, r.from)).sqrt();
+        assert!(
+            pair.common().iter().any(|r| far(r) > 1.5 * eps),
+            "{y}: {pair:?}"
+        );
+        assert!(certified_in(&f, &g, 0.01), "{y}ε across");
+    }
+}
+
+/// **A corner is read alike whichever of its arms is stored first**, a line
+/// and an arc whose ends stand up to 0.75ε either side of the vertex, or two
+/// arcs. Red if the corner moved is the first stored, an arc's: it then
+/// starts past ε from its quadrant's corner, and is not read.
+#[test]
+fn a_corner_is_cut_alike_whichever_arm_is_stored_first() {
+    let eps = Tol::witness().eps();
+    for (ks, half) in [((0.0, 0.5), 0.75), ((0.5, 0.0), 0.75), ((0.5, 0.5), 0.4)] {
+        let (f, g) = about_x(3.6, 0.5);
+        let f = Face {
+            out: (f.out.0, ks.0),
+            into: (f.into.0, ks.1),
+            ..f
+        }
+        .apart_by(half * eps);
+        assert!(certified_in(&f, &g, 0.01), "{ks:?}");
+    }
+}
+
+/// A corner of the plane `z = 0` about `+x`, `turn` wide between two arcs
+/// bending at `k` per metre, and a face of a straight rim through the
+/// vertex on its other side.
+fn about_x(turn: f64, k: f64) -> (Face, Face) {
+    let f = Face {
+        u: X,
+        w: [0.0, 1.0, 0.0],
+        out: (-0.5 * turn, k),
+        into: (0.5 * turn, k),
+        shift: [0.0; 3],
+        apart: [0.0; 2],
+    };
+    (f, Face::beside([0.0, 0.8, 0.6], -1.0, (0.2, 0.2)))
+}
+
+/// **What refuses a corner in every cell refuses the pair at once**, and is
+/// not split for: rims so wide that their ends' enclosures are past ε, and
+/// corners so near a full turn that no quadrant holds one rim without the
+/// other, or that no ray is decided into them. A corner a smaller cell does
+/// cut still splits, 0.2 rad short of a full turn. Red if [`cut_apart`] asks
+/// for a smaller cell wherever this one is not cut, or for none.
+#[test]
+fn a_corner_no_smaller_cell_cuts_is_refused_at_once() {
+    let eps = Tol::witness().eps();
+    let told = |turn: f64, k: f64, half: f64| {
+        let (f, g) = about_x(turn, k);
+        Pair { f: &f, g: &g, half }.told()
+    };
+    for (what, turn, k) in [
+        ("rims 1e14·ε m in radius", 1.5 * PI, 1e-14 / eps),
+        ("1e-4 rad short of a turn", 2.0 * PI - 1e-4, 0.5),
+        ("1e-5 rad short of a turn", 2.0 * PI - 1e-5, 0.5),
+        ("1e-7 rad short of a turn", 2.0 * PI - 1e-7, 0.5),
+        ("open by 10ε rad", 10.0 * eps, 0.5),
+    ] {
+        for got in told(turn, k, 0.01) {
+            assert!(matches!(got, Outcome::Refuse(_)), "{what}: {got:?}");
+        }
+    }
+    for got in told(2.0 * PI - 0.2, 0.5, 0.25) {
+        assert!(matches!(got, Outcome::Split { .. }), "{got:?}");
+    }
+}
+
+/// **What [`present_cut_corner`] does not cut it names**: a corner under a
+/// straight angle, two lines, two arcs leaving along one ray, an edge of
+/// the two off the cell. An edge near the corner that does not end at it is
+/// no decline: this cell's quadrants refuse it, and a smaller cell cuts the
+/// corner. Red if a decline is dropped, or the edge is counted as a wall.
+#[test]
+fn a_corner_not_cut_is_named() {
+    let cut = |f: Face, half: f64, edges: Vec<usize>, crossed: bool| {
+        let mut f = f.built((10, 11));
+        if crossed {
+            let p = |y: f64| origin() + Vec3::new(iv0(4e-3), iv0(y), iv0(0.0));
+            f.1.edges.push(Rim {
+                key: edge(30),
+                arc: Some(run_edge(chord_segment(p(-1e-3), p(1e-3)))),
+                ends: [vertex(300), vertex(301)],
+                ..Rim::bare()
+            });
+        }
+        let local = Local {
+            edges,
+            vertices: vec![vertex(1)],
+        };
+        let about = (-half, half);
+        present_cut_corner(&cell_keyed(1, &f, &local, about, about), vertex(1), band()).err()
+    };
+    let corner = |turn: f64, k: f64| about_x(turn, k).0;
+    let horn = Face {
+        out: (0.0, -1.0),
+        into: (0.0, 1.0),
+        ..corner(PI, 0.5)
+    };
+    assert_eq!(cut(corner(4.0, 0.5), 0.01, vec![0, 1], false), None);
+    for (face, edges, why) in [
+        (corner(2.0, 0.5), vec![0, 1], Uncut::Convex),
+        (corner(4.0, 0.0), vec![0, 1], Uncut::Lines),
+        (horn, vec![0, 1], Uncut::OneRay),
+        (corner(4.0, 0.5), vec![0], Uncut::Walls),
+    ] {
+        assert_eq!(cut(face, 0.01, edges, false), Some(why));
+    }
+    let crossed = |half, edges| cut(corner(4.0, 0.5), half, edges, true);
+    assert!(matches!(
+        crossed(0.01, vec![0, 1, 2]),
+        Some(Uncut::Reach(_))
+    ));
+    assert_eq!(crossed(1e-3, vec![0, 1]), None);
+    let wall = (
+        cylinder_through_origin(),
+        wall_through_vertex_1(Axis::V, [10, 11]),
+    );
+    let local = both_rims_and_vertex_1();
+    let about = (-0.01, 0.01);
+    let wall = cell_keyed(1, &wall, &local, (QUARTER - 0.01, QUARTER + 0.01), about);
+    assert_eq!(
+        present_cut_corner(&wall, vertex(1), band()).err(),
+        Some(Uncut::Chart)
+    );
+}

@@ -20,13 +20,14 @@
 
 use std::borrow::Cow;
 
+use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Bounds, CertifiedBounds, Ends, Indeterminate, Interval, Margin, Vec3};
 
-use super::enclose::{JetOrder, NurbsBoxes, Seat, UvWindow};
+use super::enclose::{Box3, JetOrder, NurbsBoxes, Seat, UvWindow};
 use super::exhaust::UvRect;
 use super::residual::{ImplicitForm, Turns};
 
@@ -442,7 +443,7 @@ impl Isolated {
 /// zero proved alone in a cut box (`K` strictly inside it) is `x`'s only
 /// one, and a cut that empties proves `x` holds none. Over the box it
 /// contracts to, `φ` in metres is decided against the band
-/// (`spline_critical_value`), and where it is decided zero the Hessian's
+/// (`NurbsSectionRead::CriticalValue`), and where it is decided zero the Hessian's
 /// determinant decides a touch (positive) or a node (negative).
 pub(crate) fn isolate(jets: &Jets<'_>, phi: &ImplicitForm, x: UvRect, band: Band) -> Isolated {
     isolate_split(jets, phi, x, 1, band)
@@ -508,12 +509,15 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
     if !at.value.is_certified() {
         return undecided;
     }
-    let margin =
-        match decide_magnitude_reported("spline_critical_value", Margin::of(at.ceiling), band) {
-            Ok((Magnitude::Zero, margin)) => margin,
-            Ok((Magnitude::Positive, _)) => return Isolated::Past,
-            Err(why) => return Isolated::InBand(at_mid, why),
-        };
+    let margin = match decide_magnitude_reported(
+        NurbsSectionRead::CriticalValue,
+        Margin::of(at.ceiling),
+        band,
+    ) {
+        Ok((Magnitude::Zero, margin)) => margin,
+        Ok((Magnitude::Positive, _)) => return Isolated::Past,
+        Err(why) => return Isolated::InBand(at_mid, why.erased()),
+    };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
     let kind = if certified_lo(det) > 0.0 {
         Kind::Touch
@@ -544,6 +548,17 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 /// whether the parts earn their reads is
 /// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
+
+/// **Whether every point of `node` stands within ε of every point of
+/// `end`** in space, in metres (C2's node end): a node read in a box is
+/// read at the box's farthest. A distance that does not certify is not
+/// within ε. The ℝ³ chain's reading (`super::certify`'s `cube_ends`).
+pub(crate) fn stands_within(node: Box3, end: Box3, band: Band) -> bool {
+    let squares =
+        [node.x - end.x, node.y - end.y, node.z - end.z].map(|c| Certification::powi(c, 2));
+    let far = Certification::sqrt(squares[0] + squares[1] + squares[2]);
+    far.ends().is_some_and(|far| far.hi() <= band.zero())
+}
 
 /// **The node box at a chain's end** (C2's node end), as its half-widths
 /// along `u` and `v` about `end`, the chain's end on the wall's chart:
