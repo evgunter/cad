@@ -1567,7 +1567,12 @@ fn passings<T: topo::AtRestPolicy + Decide>(
     site: crate::VarId,
     name: &StableName,
 ) -> Vec<(RecipeNodeId, bool)> {
-    let held = |read| run.eval.table(read).is_some_and(|t| t.denotes(name).is_some());
+    let held = |read| {
+        let spelled = run.doc.spelled_below(read, name);
+        run.eval
+            .table(read)
+            .is_some_and(|t| t.denotes(&spelled).is_some())
+    };
     let reads = run.doc.passing_reads(site).into_iter();
     reads.map(|(read, op)| (op, held(read))).collect()
 }
@@ -1990,15 +1995,17 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     // A name cited by its line is present while any row lies on it, and
     // so is the line a name resolved here is, when it is one: an edge
     // spelled with no piece qualifier that neither run holds as a row.
-    let is_line = name.kind == EntityKind::Edge
+    let whole_line = name.kind == EntityKind::Edge
         && *crate::names::edge_line(&crate::names::NameRef::new(name.clone())) == *name
         && !prior.carried(site, name);
-    let lines = cited_lines(name, is_line);
+    let lines = cited_lines(name, whole_line);
+    let is_line = |inner: &StableName| lines.iter().any(|l| core::ptr::eq(*l, inner));
+    let left = left_below(new, minter, name, &is_line);
     let cascade = first_vanished(name, |inner| {
-        lookup(new.eval, inner).is_none()
-            && !(lines.iter().any(|l| core::ptr::eq(*l, inner))
-                && !line_rows(new.eval, inner).is_empty())
-            && !retired_into_a_live_merge(new.eval, inner)
+        left.iter().any(|l| core::ptr::eq(*l, inner))
+            || lookup(new.eval, inner).is_none()
+                && !(is_line(inner) && !line_rows(new.eval, inner).is_empty())
+                && !retired_into_a_live_merge(new.eval, inner)
     });
     // A sited reference's path runs on to the read's node, through the
     // operations that passed the name on: it left one of their tables (a
@@ -2080,6 +2087,46 @@ fn first_vanished<'a>(
         }
     });
     cascade
+}
+
+/// **The names that `name` cites and its minter's body has not**: where
+/// `minter` continues a body, one of that body's names, which other
+/// operations can have passed on to it, stands in its maker's table
+/// though an operation in between took it. `is_line` says which are cited
+/// by their line. By address, as [`cited_lines`]' are.
+fn left_below<'n, T: topo::AtRestPolicy + Decide>(
+    new: RunCtx<'_, T>,
+    minter: RecipeNodeId,
+    name: &'n StableName,
+    is_line: &impl Fn(&StableName) -> bool,
+) -> Vec<&'n StableName> {
+    let edge = new
+        .doc
+        .node(minter)
+        .and_then(|node| crate::names::verbatim_edge(new.doc, node));
+    let Some(crate::names::VerbatimEdge::Continued { body: Some(body) }) = edge else {
+        return Vec::new();
+    };
+    let body = new.doc.through_sources(body).read;
+    let Some(table) = new.eval.table(body) else {
+        return Vec::new();
+    };
+    let mut cited = Vec::new();
+    embedded(name, Partners::Cascade, &mut cited);
+    cited
+        .into_iter()
+        .filter(|&(inner, visited)| {
+            let spelled = new.doc.spelled_below(body, inner);
+            visited
+                && new.doc.brings_up(body, spelled.node)
+                && table.denotes(&spelled).is_none()
+                && !(is_line(inner) && !table.on_line(&spelled).is_empty())
+                && !table
+                    .iter()
+                    .any(|(row, _)| crate::names::merged::row_covers(row, &spelled))
+        })
+        .map(|(inner, _)| inner)
+        .collect()
 }
 
 /// Whether a live merged row of `name`'s minting node covers it
@@ -3430,7 +3477,13 @@ mod tests {
 
     /// A pair boolean's reading of `prior` against `now`.
     fn pair(prior: Vec<StableName>, now: Vec<StableName>) -> GroupCutters {
-        group_cutters(&table(prior), &table(now), (base().node, &base()), false, false)
+        group_cutters(
+            &table(prior),
+            &table(now),
+            (base().node, &base()),
+            false,
+            false,
+        )
     }
 
     fn read(gone: Vec<StableName>, new: Vec<StableName>) -> GroupCutters {

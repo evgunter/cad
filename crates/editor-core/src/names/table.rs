@@ -182,6 +182,7 @@ pub struct NameTable {
     forward: BTreeMap<NameRef, Row>,
     reverse: BTreeMap<EntityRef, NameRef>,
     left: BTreeMap<NameRef, Left>,
+    bare: Option<super::placed::Bare>,
     sealed: Sealed,
     said: Said,
     lines: Lines,
@@ -204,6 +205,7 @@ impl core::fmt::Debug for NameTable {
             forward,
             reverse,
             left,
+            bare,
             sealed: _,
             said: _,
             lines: _,
@@ -212,6 +214,7 @@ impl core::fmt::Debug for NameTable {
             .field("forward", forward)
             .field("reverse", reverse)
             .field("left", left)
+            .field("bare", bare)
             .finish_non_exhaustive()
     }
 }
@@ -237,6 +240,24 @@ impl Left {
         };
         Self { stretches, one }
     }
+}
+
+/// One shortened edge as [`NameTable::shortened`] reads it twice.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Debug)]
+pub struct Shortened<'t> {
+    /// Its name.
+    pub name: &'t StableName,
+    /// The one edge it is left as, by the operations' records.
+    pub by_record: Option<EntityRef>,
+    /// The one row on its line.
+    pub by_line: Option<EntityRef>,
+    /// How many rows lie on its line.
+    pub on_line: usize,
+    /// How many edges hold a stretch of it.
+    pub stretches: usize,
+    /// Whether one of those holds more than the stretch.
+    pub in_a_longer: bool,
 }
 
 /// What an operation made of one edge of the body it continues: one
@@ -265,7 +286,9 @@ impl Stretch {
 }
 
 /// **What an operation made of each edge of the body it continues**, by
-/// that edge. One it removed has no entry.
+/// that edge. One with no entry it removed, or left whole under its own
+/// name: the record grows with what the operation changed, and not with
+/// the body.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct EdgeDescent(BTreeMap<EdgeKey, Vec<Stretch>>);
 
@@ -881,12 +904,46 @@ impl NameTable {
         if let Some(left) = self.left.get(name) {
             return left.one.as_ref();
         }
-        match self.on_line(name) {
-            [one] if self.sets_listing(name).is_empty() => self
+        self.by_line(name)
+    }
+
+    /// The one row that lies on `line`, where no edge set lists it.
+    fn by_line(&self, line: &StableName) -> Option<&Entry> {
+        match self.on_line(line) {
+            [one] if self.sets_listing(line).is_empty() => self
                 .entry_of(one)
                 .filter(|entry| matches!(entry, Entry::Unique(_))),
             _ => None,
         }
+    }
+
+    /// Each shortened edge that this table holds a record of, by the
+    /// record and by its line, for the check that the two agree.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn shortened(&self) -> impl Iterator<Item = Shortened<'_>> {
+        let edge = |entry: Option<&Entry>| match entry {
+            Some(Entry::Unique(e)) => Some(*e),
+            Some(Entry::Tied(_)) | None => None,
+        };
+        self.left.iter().map(move |(name, left)| Shortened {
+            name,
+            by_record: edge(left.one.as_ref()),
+            by_line: edge(self.by_line(name)),
+            on_line: self.on_line(name).len(),
+            stretches: left.stretches.len(),
+            in_a_longer: left.stretches.values().any(|more| *more),
+        })
+    }
+
+    /// Whose names it holds bare, where they are a placed part's.
+    pub(crate) fn bare(&self) -> Option<&super::placed::Bare> {
+        self.bare.as_ref()
+    }
+
+    /// This table, its names those that `bare` says.
+    pub(crate) fn holding(mut self, bare: Option<super::placed::Bare>) -> Self {
+        self.bare = bare;
+        self
     }
 
     /// **What is left of each edge of `operand`** in this table, of the
@@ -916,9 +973,19 @@ impl NameTable {
         for (name, was) in &operand.left {
             let mut stretches = BTreeMap::new();
             for (e, more) in &was.stretches {
-                let to = e.key.edge().and_then(|e| descent.0.get(&e));
-                for to in to.into_iter().flatten() {
-                    *stretches.entry(at(to.edge())).or_default() |= *more || to.holds_more();
+                match e.key.edge().and_then(|e| descent.0.get(&e)) {
+                    Some(on) => {
+                        for to in on {
+                            let holds = stretches.entry(at(to.edge())).or_default();
+                            *holds |= *more || to.holds_more();
+                        }
+                    }
+                    None => {
+                        let own = operand.name_of(e).and_then(|own| self.lookup(own));
+                        if let Some(Entry::Unique(kept)) = own {
+                            *stretches.entry(*kept).or_default() |= *more;
+                        }
+                    }
                 }
             }
             if !stretches.is_empty() && !self.forward.contains_key(name) {
@@ -1037,7 +1104,7 @@ impl NameTable {
         out.carry_left(self, NameRef::clone, |e| {
             onto(e.body).map(|body| EntityRef { body, key: e.key })
         });
-        Ok(out)
+        Ok(out.holding(self.bare.clone()))
     }
 }
 

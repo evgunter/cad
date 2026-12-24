@@ -970,19 +970,22 @@ fn leaf_role_nodes_name_the_feature_and_each_join() {
             .table_at(at)
             .unwrap_or_else(|| panic!("{op:?} evaluates: {:?}", corpus::failures(&ev)));
         let by = Speaker::of(&r.doc);
-        let through = |read| {
+        let through = |read, made: RecipeNodeId| {
             table
                 .iter()
                 .map(|(name, _)| name)
-                .find(|name| {
-                    matches!(name.path.as_slice(), [RoleSeg::From { read: r, .. }] if *r == read)
+                .find(|name| match name.path.as_slice() {
+                    [RoleSeg::From { read: r, .. }] => *r == read,
+                    // A subtract passes on the names of its `from`.
+                    [_] => name.kind == EntityKind::Face && name.node == made,
+                    _ => false,
                 })
                 .unwrap_or_else(|| panic!("{op:?}: a face comes through {read:?}"))
                 .clone()
         };
         let (a, b) = (
-            through(fixture::out(&r.doc, block)),
-            through(fixture::out(&r.doc, pin)),
+            through(fixture::out(&r.doc, block), block),
+            through(fixture::out(&r.doc, pin), pin),
         );
         let nodes = |name: &StableName| editor_core::leaf_role(name).nodes(by.at(at));
         let feature = |name: &StableName| editor_core::role_leaf(name).node;

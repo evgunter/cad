@@ -896,7 +896,7 @@ where
         } => {
             // The copy before placement is what its mates' `on` poses
             // read: the part's product where the part put it.
-            let unplaced = wire_instantiate_part(id, doc_ref, interface, None, env, tol)?;
+            let unplaced = wire_instantiate_part(doc, id, doc_ref, interface, None, env, tol)?;
             let reach = payload_reach(
                 &unplaced.payload,
                 id,
@@ -917,7 +917,7 @@ where
                 tol,
             )?
             .motion;
-            let out = wire_instantiate_part(id, doc_ref, interface, placed, env, tol)?;
+            let out = wire_instantiate_part(doc, id, doc_ref, interface, placed, env, tol)?;
             Ok(out.moved(placed))
         }
     }
@@ -1370,6 +1370,7 @@ struct FoldOut<T: geom_core::Real> {
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
 fn wire_instantiate_part<T>(
+    doc: &crate::doc::Doc<ProfileProgram>,
     id: RecipeNodeId,
     doc_ref: &crate::ident::DocRef,
     interface: &crate::node::InterfaceRecord,
@@ -1422,9 +1423,17 @@ where
     // findings, each routed through this instance
     // ([`crate::checks::at_rest::PartRow::through`]). The part's census
     // decided the meetings inside its product: no door here holds them.
+    let bare = names::Bare {
+        part: names::PlacedPart {
+            instance: id,
+            copy: own_read(doc, id),
+        },
+        since: Vec::new(),
+    };
     copy_of(
         id,
         (&part.body, &part.names),
+        Some(bare),
         &part.carry_through(id),
         map.as_ref(),
         &crate::coincide::CitedInput::Part(*doc_ref),
@@ -1434,19 +1443,21 @@ where
 
 /// **A placement's copy of one body** (D10 `[placement.placement]`):
 /// `source` shared under `map`, named as the source names it
-/// ([`names::name_copy`]), carrying `carry` as a copy carries it
+/// ([`names::name_copy`]), `bare` whose names those are where they are a
+/// placed part's, carrying `carry` as a copy carries it
 /// ([`super::Carry::copied`]), its source `cites`. A copy is never
 /// rebuilt.
 fn copy_of<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     (source, table): (&super::Framed<T>, &NameTable),
+    bare: Option<names::Bare>,
     carry: &super::Carry<T>,
     map: Option<&RigidMotion<T>>,
     cites: &crate::coincide::CitedInput,
     tol: Tol,
 ) -> OpResult<T> {
     let copy = place(source, map, id, tol)?;
-    let table = names::name_copy(id, table, &[copy.body()]).map_err(NodeErrorKind::Naming)?;
+    let table = names::name_copy(id, table, bare, &[copy.body()]).map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(ValuePayload::Body(copy), table)
         .carrying(carry.copied(super::carry::Stands::placed(map), cites)?))
 }
@@ -3003,7 +3014,8 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             }
             other => verb_refused(other),
         })?;
-    let table = names::name_blend(id, target, &target_table, &out.body, &out.record)
+    let table = names::continued_table(&target_table)
+        .and_then(|kept| names::name_blend(id, target, &kept, &out.body, &out.record))
         .map_err(NodeErrorKind::Naming)?;
     let inputs = crate::coincide::RowInputs {
         a: (target_read, &target_table),
@@ -3079,7 +3091,8 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .run_shell(&body, tol, allowance, door)
         .map_err(verb_refused)?;
     let body = out.body;
-    let table = names::name_shell(id, target, &target_table, &body, &out.record)
+    let table = names::continued_table(&target_table)
+        .and_then(|kept| names::name_shell(id, target, &kept, &body, &out.record))
         .map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame(
@@ -3180,7 +3193,8 @@ fn wire_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             },
             other => verb_refused(other),
         })?;
-    let table = names::name_copy(id, &table, &[&out.body]).map_err(NodeErrorKind::Naming)?;
+    let table = names::name_copy(id, &table, table.bare().cloned(), &[&out.body])
+        .map_err(NodeErrorKind::Naming)?;
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame(
             Arc::new(out.body),
@@ -4700,11 +4714,15 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let value = value_as(results, placement, super::family::BODY)?;
     let mut pieces = value.carry.pieces.as_ref();
     let mut reached: Option<&super::Piece<T>> = None;
+    // Whose names the piece's table holds bare: a piece inside a placed
+    // part is named as its part names it, as the copy is.
+    let mut bare = value.output(0).and_then(|names| names.table().bare());
     for (at, &step) in path.iter().enumerate() {
         let piece = pieces
             .and_then(|held| held.piece(step))
             .ok_or(NodeErrorKind::NoSuchPiece { pick: var, at })?;
         pieces = piece.carry.pieces.as_ref();
+        bare = piece.table.bare().or(bare);
         reached = Some(piece);
     }
     let Some(piece) = reached else {
@@ -4741,7 +4759,8 @@ fn pick_of<T: topo::AtRestPolicy + Decide>(
     let Some(body) = body else {
         return Ok((placement, ordinal, OpOut::empty_in(value, carry)));
     };
-    let table = names::finish(table, body.body(), 0).map_err(NodeErrorKind::Naming)?;
+    let table = names::finish(table.holding(bare.cloned()), body.body(), 0)
+        .map_err(NodeErrorKind::Naming)?;
     Ok((
         placement,
         ordinal,
@@ -4998,6 +5017,7 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 carry: tool.carry,
                 seat: tool.read,
                 wraps: Vec::new(),
+                bare: None,
                 through: None,
             };
             // The tool taken in its own frame, once: read as it stands
@@ -5079,8 +5099,9 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .collect::<Result<Vec<_>, NodeErrorKind>>()?;
         return distribute::assembled(id, distribute::Assembling::Cut, outs, tol);
     }
-    // Its names as the seat spells them, which the cut passes on.
+    // Its names as the seat spells them, and as the cut passes them on.
     let table = from.spelled()?;
+    let kept = names::continued_table(&table).map_err(NodeErrorKind::Naming)?;
     let body_a = match body_a {
         Some(body) => body,
         None => from.taken(tol)?,
@@ -5147,7 +5168,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     &names::OperandCtx {
                         node: from.node,
                         seat: names::Seat::Continued,
-                        table: &table,
+                        table: &kept,
                         body: body_a,
                     },
                     &names::OperandCtx {
@@ -5302,11 +5323,10 @@ fn in_member_space(
             ),
         })
         .collect::<Vec<_>>();
-    let entity =
-        |(by, name): (crate::VarId, names::StableName)| NamedCell::Entity {
-            input: read_keyed(by),
-            name,
-        };
+    let entity = |(by, name): (crate::VarId, names::StableName)| NamedCell::Entity {
+        input: read_keyed(by),
+        name,
+    };
     let single = |cells: &[(crate::VarId, names::StableName)]| match cells {
         [one] => Some(one.clone()),
         _ => None,
@@ -5652,9 +5672,7 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             } else {
                 let rows = match op {
                     BooleanOp::Subtract => unit.reseated(&out.coincidences),
-                    BooleanOp::Union | BooleanOp::Intersect => {
-                        unit.respelled(&out.coincidences)?
-                    }
+                    BooleanOp::Union | BooleanOp::Intersect => unit.respelled(&out.coincidences)?,
                 };
                 out.with_coincidences(rows)
             };
@@ -6263,8 +6281,12 @@ fn lone_member<T: topo::AtRestPolicy + Decide>(
     continued: bool,
     one: &Member<T>,
 ) -> OpResult<T> {
-    let keyed = (!continued).then_some(one.read);
-    let table = names::name_lone_member(id, keyed, &one.table).map_err(NodeErrorKind::Naming)?;
+    let table = if continued {
+        names::continued_table(&one.table).and_then(|kept| names::name_lone_member(id, None, &kept))
+    } else {
+        names::name_lone_member(id, Some(one.read), &one.table)
+    }
+    .map_err(NodeErrorKind::Naming)?;
     let table = names::finish(table, one.framed.body(), 0).map_err(NodeErrorKind::Naming)?;
     Ok(
         OpOut::plain(ValuePayload::Body(one.framed.clone()), Arc::new(table)).carrying(
@@ -6474,7 +6496,8 @@ fn wire_place<T: Decide + topo::AtRestPolicy>(
         .map_err(|dup| NodeErrorKind::Naming(names::NamingError::from(dup)))?;
     // A placement moves its source and re-mints no key, so the census
     // its source's door kept keys this copy too.
-    copy_of(id, (body, &table), &value.carry, map, &cites, tol)
+    let bare = table.bare().cloned();
+    copy_of(id, (body, &table), bare, &value.carry, map, &cites, tol)
 }
 
 /// **The assemble** (`⊔`, D10 `[operations.operators]`): each member
@@ -6592,7 +6615,8 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         });
         named.push((read, table, bridges));
     }
-    let table = names::name_assemble(id, true, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
+    let table =
+        names::name_assemble(id, true, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
     let arrivals = Arrivals::of(&fused, &citing);
     // The graft of its members is its scalar's leaf
     // (`topo::AtRestPolicy::leaf_assembled`), as they are: finished at

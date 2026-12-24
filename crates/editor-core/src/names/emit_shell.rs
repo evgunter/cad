@@ -212,7 +212,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     minted.extend(joined);
 
     // ---- What each edge of the target came to. ----
-    let mut edges = super::join_names::kept_edges(body, &rec.edge_joins, &minted, |m| {
+    let mut edges = super::join_names::kept_edges(&rec.edge_joins, &minted, |m| {
         target.name_ref_of(&ent(0, EntityKey::Edge(m)))
     });
     for rim in &rec.rims {

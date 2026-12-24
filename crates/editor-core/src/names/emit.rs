@@ -1346,7 +1346,11 @@ fn member_rows(
             of: name.clone(),
         }],
     };
-    t.carry_left(member, |n| super::role::NameRef::new(wrap(n)), |e| Some(place(e)));
+    t.carry_left(
+        member,
+        |n| super::role::NameRef::new(wrap(n)),
+        |e| Some(place(e)),
+    );
     for (name, entry) in member.iter_refs() {
         let wrapped = wrap(name);
         match entry {
@@ -1366,10 +1370,11 @@ fn member_rows(
 /// body rows included, pass through whole.
 ///
 /// Keys hold verbatim, because a copy is its source's body under its
-/// frame.
+/// frame. `bare` is whose names they are, where they are a placed part's.
 pub(crate) fn name_copy<T: geom_core::Real>(
     node: RecipeNodeId,
     source: &NameTable,
+    bare: Option<super::Bare>,
     placed: &[&Body<T>],
 ) -> Result<Arc<NameTable>, NamingError> {
     source.seal_order();
@@ -1391,6 +1396,7 @@ pub(crate) fn name_copy<T: geom_core::Real>(
         }
     }
     t.carry_left(source, super::role::NameRef::clone, |e| Some(*e));
+    t = t.holding(bare);
     for (ix, body) in placed.iter().enumerate() {
         let ix = narrow(ix, Numbered::OutputBody)?;
         t = finish(t, body, ix)?;

@@ -137,16 +137,19 @@ fn both_blends_evaluate_in_one_document() {
         );
     }
     // The two branches are different geometry under different node ids,
-    // so their tables share no name: this is what "the discrimination
-    // is the minting id" means, executed.
+    // so no name that either blend minted is in the other's table: this
+    // is what "the discrimination is the minting id" means, executed.
+    // What both keep of the one body, both hold under its names.
     let names = |id: RecipeNodeId| -> std::collections::BTreeSet<String> {
         ev.table_at(id)
             .unwrap()
             .iter()
+            .filter(|(n, _)| n.node == id)
             .map(|(n, _)| format!("{n:?}"))
             .collect()
     };
     let (a, b) = (names(filleted), names(chamfered));
+    assert!(!a.is_empty() && !b.is_empty(), "each mints names");
     assert!(
         a.intersection(&b).next().is_none(),
         "the fillet's and chamfer's tables collide"

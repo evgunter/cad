@@ -1212,6 +1212,27 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
         }
     }
 
+    /// **`name` without the mark of the placed part it is of**, where the
+    /// body it is read in holds that part's names bare once the operations
+    /// `gone` are ([`Doc::placed_part`]). `None` where it stays as it is.
+    pub(crate) fn unmarked_without(
+        &self,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+        name: &StableName,
+    ) -> Option<StableName> {
+        let (part, marked) = self.placed(gone)?;
+        (!marked).then(|| part.unmarked(name)).flatten()
+    }
+
+    /// The placed part whose names are read here, and whether marked
+    /// ([`Doc::placed_part`]).
+    pub(crate) fn placed(
+        &self,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+    ) -> Option<(crate::names::PlacedPart, bool)> {
+        self.doc.placed_part(self.doc.output(self.site?, 0)?, gone)
+    }
+
     /// The document's mint log.
     pub(crate) fn mint(&self) -> &crate::mint::Mint {
         &self.doc.mint
@@ -1598,13 +1619,17 @@ impl<P> Doc<P> {
             instance: None,
         };
         let mut at = Some(site);
+        let mut continued = false;
         while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
             let Some(node) = self.node(id) else { break };
             passed.own.push(id);
             let edge = verbatim_edge(self, node);
-            if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
+            // Past an operation that continues the body, a part's names hold
+            // its instance's mark, and are this document's.
+            if matches!(edge, Some(VerbatimEdge::Copied { source: None })) && !continued {
                 passed.instance = Some(id);
             }
+            continued |= matches!(edge, Some(VerbatimEdge::Continued { .. }));
             at = edge
                 .and_then(|edge| edge.carried_read())
                 .and_then(|read| self.read_operation(read));
@@ -1629,6 +1654,69 @@ impl<P> Doc<P> {
                 .and_then(|edge| edge.carried_read());
         }
         out
+    }
+
+    /// **The placed part whose names a body holds**, at the end of
+    /// [`Self::passing_reads`]' way down from `site`, and whether an
+    /// operation on the way continued the body, so that they hold the
+    /// instance's mark ([`crate::names::PlacedPart`]). `gone` are
+    /// operations read as if they were not there.
+    pub(crate) fn placed_part(
+        &self,
+        site: VarId,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+    ) -> Option<(crate::names::PlacedPart, bool)> {
+        use crate::names::{PlacedPart, VerbatimEdge, verbatim_edge};
+        let way = self.passing_reads(site);
+        let &(_, instance) = way.last()?;
+        // Not the last read, which can be a pick of the copy.
+        let copy = self.output(instance, 0)?;
+        matches!(self.node(instance), Some(Node::InstantiatePart { .. })).then(|| {
+            let marked = way.iter().any(|&(_, op)| {
+                !gone(op)
+                    && matches!(
+                        self.node(op).and_then(|node| verbatim_edge(self, node)),
+                        Some(VerbatimEdge::Continued { .. })
+                    )
+            });
+            (PlacedPart { instance, copy }, marked)
+        })
+    }
+
+    /// **Whether `minter`'s names can come up to `site`** on the way
+    /// [`Self::passing_reads`] takes, as a recipe can say it: not past a
+    /// split that is read straight, since which half holds an entity is the
+    /// geometry's answer. Under an operation that continues the half, the
+    /// way is that operation's own.
+    pub(crate) fn brings_up(&self, site: VarId, minter: RecipeNodeId) -> bool {
+        use crate::names::{VerbatimEdge, verbatim_edge};
+        let mut continued = false;
+        for (_, op) in self.passing_reads(site) {
+            if op == minter {
+                return true;
+            }
+            match self.node(op).and_then(|node| verbatim_edge(self, node)) {
+                Some(VerbatimEdge::Continued { .. }) => continued = true,
+                Some(VerbatimEdge::Intact { .. }) if !continued => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// **`name`, read above the body `below`, as that body's own table
+    /// spells it**: without the mark of a placed part whose names `below`
+    /// holds bare.
+    pub(crate) fn spelled_below<'n>(
+        &self,
+        below: VarId,
+        name: &'n crate::names::StableName,
+    ) -> std::borrow::Cow<'n, crate::names::StableName> {
+        use std::borrow::Cow;
+        self.placed_part(below, &|_| false)
+            .filter(|&(_, marked)| !marked)
+            .and_then(|(part, _)| part.unmarked(name))
+            .map_or(Cow::Borrowed(name), Cow::Owned)
     }
 
     /// **Whether this document holds an instance**: where a payload name

@@ -47,7 +47,9 @@ use crate::node::RecipeNodeId;
 /// **The successor in `table` of each name it carries on from any of
 /// `reads` under another name**, keyed by that name. `op` is the
 /// operation whose table it is, and `passing` those that passed one of
-/// the reads' names on to it, `op` first, empty where none did.
+/// the reads' names on to it, `op` first, empty where none did. `placed`
+/// is the placed part whose names the read holds bare, where it does: what
+/// `op` carries of it holds the part's mark ([`super::PlacedPart`]).
 ///
 /// A carry counts when a row's whole path is `[From { read, of }]`,
 /// written by `op` with `read` among `reads`, or `[Merged(set)]` with
@@ -62,14 +64,18 @@ use crate::node::RecipeNodeId;
 /// kept its name.
 pub fn successors(
     table: &NameTable,
-    (op, passing): (RecipeNodeId, &[RecipeNodeId]),
+    (op, passing, placed): (RecipeNodeId, &[RecipeNodeId], Option<&super::PlacedPart>),
     reads: &[VarId],
 ) -> BTreeMap<StableName, StableName> {
     let carried_in = |name: &'_ StableName| match name.path.as_slice() {
         [RoleSeg::From { read, of }] if name.node == op && reads.contains(read) => {
             Some(of.name().clone())
         }
-        _ => (!passing.is_empty() && !passing.contains(&name.node)).then(|| name.clone()),
+        _ => (!passing.is_empty() && !passing.contains(&name.node)).then(|| {
+            placed
+                .and_then(|part| part.unmarked(name))
+                .unwrap_or_else(|| name.clone())
+        }),
     };
     let mut found: BTreeMap<StableName, Vec<(&StableName, bool)>> = BTreeMap::new();
     for (row, entry) in table.iter() {
@@ -277,7 +283,7 @@ mod a_successor_is_one_whole_unique_row {
         table
             .insert_tied(from(READ, own(3)), vec![ent(10), ent(11)])
             .expect("a tie");
-        let found = successors(&table, (OP, &[]), &[READ]);
+        let found = successors(&table, (OP, &[], None), &[READ]);
         assert_eq!(
             found,
             BTreeMap::from([(own(0), whole.clone()), (own(1), set.clone())]),
@@ -302,12 +308,12 @@ mod a_successor_is_one_whole_unique_row {
         );
         table.insert(set.clone(), ent(0)).expect("one row");
         assert_eq!(
-            successors(&table, (OP, &[]), &[READ, OTHER]),
+            successors(&table, (OP, &[], None), &[READ, OTHER]),
             BTreeMap::from([(own(1), set.clone()), (own(2), set.clone())]),
             "both members, through the one set"
         );
         assert_eq!(
-            successors(&table, (OP, &[]), &[OTHER]),
+            successors(&table, (OP, &[], None), &[OTHER]),
             BTreeMap::from([(own(2), set)]),
             "asked about one read, its member alone"
         );
@@ -327,11 +333,11 @@ mod a_successor_is_one_whole_unique_row {
         rows.insert(first.clone(), ent(0)).expect("distinct rows");
         rows.insert(second, ent(1)).expect("distinct rows");
         assert!(
-            successors(&rows, (OP, &[]), &[READ, OTHER]).is_empty(),
+            successors(&rows, (OP, &[], None), &[READ, OTHER]).is_empty(),
             "two rows carry the name: none"
         );
         assert_eq!(
-            successors(&rows, (OP, &[]), &[READ]),
+            successors(&rows, (OP, &[], None), &[READ]),
             BTreeMap::from([(own(3), first)]),
             "one read asked about: its row"
         );
@@ -346,11 +352,11 @@ mod a_successor_is_one_whole_unique_row {
         );
         set.insert(both.clone(), ent(0)).expect("one row");
         assert!(
-            successors(&set, (OP, &[]), &[READ, OTHER]).is_empty(),
+            successors(&set, (OP, &[], None), &[READ, OTHER]).is_empty(),
             "two members of one set carry the name: none"
         );
         assert_eq!(
-            successors(&set, (OP, &[]), &[OTHER]),
+            successors(&set, (OP, &[], None), &[OTHER]),
             BTreeMap::from([(own(4), both)]),
             "one read asked about: the set"
         );
@@ -368,7 +374,7 @@ mod a_successor_is_one_whole_unique_row {
         table.insert(own_cut.clone(), ent(0)).expect("a row");
         table.insert(earlier, ent(1)).expect("another row");
         assert_eq!(
-            successors(&table, (OP, &[OP, RecipeNodeId::new(0, 3)]), &[READ]),
+            successors(&table, (OP, &[OP, RecipeNodeId::new(0, 3)], None), &[READ]),
             BTreeMap::from([(own(0), own_cut)]),
         );
     }
@@ -397,7 +403,7 @@ mod a_successor_is_one_whole_unique_row {
         }
         let passing = [OP, earlier];
         assert_eq!(
-            successors(&table, (OP, &passing), &[READ]),
+            successors(&table, (OP, &passing, None), &[READ]),
             BTreeMap::from([
                 (own(1), sets[0].clone()),
                 (own(2), sets[1].clone()),
@@ -405,7 +411,7 @@ mod a_successor_is_one_whole_unique_row {
             ]),
         );
         assert!(
-            successors(&table, (OP, &[]), &[READ]).is_empty(),
+            successors(&table, (OP, &[], None), &[READ]).is_empty(),
             "nothing is passed on by an operation that gathers"
         );
     }

@@ -366,15 +366,18 @@ fn rebinds_of(
         // The operations between the result and a body whose names it
         // passed on.
         let passing = doc.passing_reads(taken.now);
-        let passing: Vec<RecipeNodeId> = passing
+        let from = passing.iter().position(|(read, _)| {
+            let held = |of: &VarId| doc.through_sources(*of).read == *read;
+            reads.iter().any(held)
+        });
+        let placed = from
+            .and_then(|from| doc.placed_part(passing[from].0, &|_| false))
+            .and_then(|(part, marked)| (!marked).then_some(part));
+        let passing: Vec<RecipeNodeId> = passing[..from.unwrap_or(0)]
             .iter()
-            .position(|(read, _)| {
-                let held = |of: &VarId| doc.through_sources(*of).read == *read;
-                reads.iter().any(held)
-            })
-            .map(|to| passing[..to].iter().map(|&(_, op)| op).collect())
-            .unwrap_or_default();
-        crate::names::successors(table, (op, &passing), &reads)
+            .map(|&(_, op)| op)
+            .collect();
+        crate::names::successors(table, (op, &passing, placed.as_ref()), &reads)
     };
     // Where each chain body's names moved, whether or not its table
     // could be asked: a name read downstream has somewhere to move by

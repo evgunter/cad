@@ -19,9 +19,7 @@
 //!   said with its node, outermost first: a subtract's tool as "…, cut
 //!   in at Subtract 1669", a union's or an intersect's member as "…,
 //!   joined at Union d1aa from Place 3218", "…, intersected at
-//!   Intersect 77c1 from Extrude e548". A carry through a subtract's
-//!   `from` or a blend's or shell's target is the body's own
-//!   continuation and is silent. By tag, or where the document does not
+//!   Intersect 77c1 from Extrude e548". By tag, or where the document does not
 //!   hold the node, whether it joins is the document's to say, so the
 //!   carry says only the read it came through: "…, through read
 //!   478a00dd4941 at node a02b7dac9af0". Two names of one table first differ at a
@@ -871,13 +869,13 @@ pub(crate) fn carried(name: &StableName) -> Vec<(RecipeNodeId, crate::VarId)> {
 }
 
 /// The words a join says after the name it carried: what the carrying
-/// node made of the read, and nothing where the entity is the body's
-/// own continuation (a target's survivor, a subtract's `from`).
+/// node made of the read. An entity of a body that an operation continues
+/// is not carried in, and its name says no such node (N1). A placed part's
+/// mark joins nothing: the name inside it is said as the copy's.
 fn join_words(Join { at, read }: Join, by: Speaker<'_>) -> Sentence {
     match by.carry(at) {
-        Some(Carry::Continued) => Sentence::new(),
-        Some(Carry::Subtract { from }) if from == read => Sentence::new(),
-        Some(Carry::Subtract { .. }) => sentence!(", cut in at ", by.node_as_kind(at, "Subtract")),
+        Some(Carry::Copy) => Sentence::new(),
+        Some(Carry::Subtract) => sentence!(", cut in at ", by.node_as_kind(at, "Subtract")),
         Some(Carry::Union) => sentence!(
             ", joined at ",
             by.node_as_kind(at, "Union"),

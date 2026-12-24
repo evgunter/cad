@@ -56,6 +56,8 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
     /// How a piece's names nest in the seat's table: each holder's
     /// keying node and the piece's read there, outermost first.
     pub wraps: Vec<(RecipeNodeId, crate::VarId)>,
+    /// Whose names the seat's table holds bare ([`NameTable::bare`]).
+    pub bare: Option<names::Bare>,
     /// The instance a part's piece entered through
     /// ([`crate::eval::Piece::through`]); `None` for a read of this
     /// document.
@@ -76,6 +78,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             node,
             read,
             body: super::read_body(results, node)?,
+            bare: super::read_table(value).bare().cloned(),
             table: super::read_table(value),
             carry: value.carry.kept(doc, tol),
             seat: read,
@@ -114,6 +117,9 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
         for &(by, read) in self.wraps.iter().rev() {
             view = Arc::new(names::member_view(by, read, &view).map_err(NodeErrorKind::Naming)?);
         }
+        if !self.wraps.is_empty() && self.bare.is_some() {
+            view = Arc::new((*view).clone().holding(self.bare.clone()));
+        }
         Ok(view)
     }
 
@@ -138,6 +144,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                 carry: carry.clone(),
                 seat: self.seat,
                 wraps: wraps.clone(),
+                bare: self.bare.clone(),
                 through: piece.through,
             };
             // A piece at a place that is ∅ is ∅ under `−` and `∩` alike,
@@ -331,9 +338,9 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             .first()
             .map_or_else(names::empty, super::super::OutputNames::shared_table);
         let table = match how {
-            Assembling::Cut => Arc::new(
-                names::cut_piece_view(id, read, &table).map_err(NodeErrorKind::Naming)?,
-            ),
+            Assembling::Cut => {
+                Arc::new(names::cut_piece_view(id, read, &table).map_err(NodeErrorKind::Naming)?)
+            }
             Assembling::Intersected => table,
         };
         parts += out.carry.parts;
@@ -354,7 +361,8 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         [one] => *one,
         _ => topo::BooleanResultKind::Assembly,
     };
-    let table = names::name_assemble(id, how == Assembling::Intersected, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
+    let table = names::name_assemble(id, how == Assembling::Intersected, &named, fused.body())
+        .map_err(NodeErrorKind::Naming)?;
     let arrivals = super::Arrivals::of(&fused, &arrived);
     let fused = T::finish_assembled(fused, tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;

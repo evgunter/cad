@@ -39,6 +39,7 @@ pub(crate) mod merged;
 mod nest;
 #[cfg(test)]
 mod nest_reference;
+mod placed;
 mod plane_pieces;
 pub(crate) mod role;
 mod seam_pair;
@@ -67,8 +68,8 @@ pub(crate) use emit_sweep::{name_extrude, name_loft, name_path_sweep, name_revol
 pub(crate) use emit_topo::{OperandCtx, Seat, name_boolean, name_split};
 pub(crate) use emit_union::{
     Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_name,
-    collapse_table, cut_piece_view, member_cells, member_view, name_lone_member, name_union, pass_on_kept,
-    repeated_member_view, try_member_cells,
+    collapse_table, cut_piece_view, member_cells, member_view, name_lone_member, name_union,
+    pass_on_kept, repeated_member_view, try_member_cells,
 };
 pub use geompred::{
     Cmp, CurveKind, CurveKindSet, GeomPred, Lean, LeanSet, LeanUnread, SelectRefusal,
@@ -83,6 +84,8 @@ pub use interrogate::{
 pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
 pub(crate) use nest::{read_door, write_door};
+pub use placed::PlacedPart;
+pub(crate) use placed::{Bare, continued_table};
 pub use role::Level;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use role::read_edge;
@@ -103,11 +106,11 @@ pub use select::{
 };
 pub use successor::successors;
 pub(crate) use successor::{Carries, recarried, recarried_by};
+pub(crate) use table::EdgeDescent;
 pub use table::{
     DuplicateName, EntityKey, EntityNamed, EntityRef, Entry, KindMismatch, NameTable,
     SeatingRefusal, ShortTie,
 };
-pub(crate) use table::EdgeDescent;
 /// The kernel's contact vocabulary, re-exported so a refusal the recipe
 /// layer renders quotes the kernel's own words.
 pub use topo::{CONTACT_RECOURSE, ContactPair, ContactReach, ContactRefusal};

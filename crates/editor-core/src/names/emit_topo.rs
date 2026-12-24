@@ -329,6 +329,11 @@ pub(crate) fn name_split<T: Decide>(
     let [above, below] = halves;
     Ok([above, below].map(|mut h| {
         h.t.keep_left_of_kept(target_table);
+        let bare = target_table.bare().cloned().map(|mut bare| {
+            bare.since.push(node);
+            bare
+        });
+        h.t = h.t.holding(bare);
         Emitted::new(h.t, h.rec, EdgeDescent::default())
     }))
 }
@@ -2627,7 +2632,12 @@ fn name_boolean_edges<T: Decide>(
         } else {
             Lone::Whole
         };
-        if let OpSide::A(k) = root {
+        // An edge left whole has no entry where the names pass on: the
+        // result holds it under its name. A fold's step keeps one, since
+        // the step after it reads the edge by key.
+        if let OpSide::A(k) = root
+            && (lone == Lone::Piece || edges.len() > 1 || a.seat != Seat::Continued)
+        {
             for &e in &edges {
                 let to = match lone {
                     Lone::Whole => Stretch::Whole(e),

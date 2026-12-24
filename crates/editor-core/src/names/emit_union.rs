@@ -127,8 +127,8 @@ use crate::names::emit_topo::{
 use crate::names::groups::{GroupRecord, Parent as GroupParent, Rederived};
 use crate::names::nest::{Descent, Kept, Stopped, descend};
 use crate::names::role::{
-    Carry, EntityKind, FOLD_KEPT, NameRef, Qualifier, RoleSeg, RunLine, SegRewrite, Sense, StableName,
-    edge_line, is_fold_side, never_in_a_boolean_table,
+    Carry, EntityKind, FOLD_KEPT, NameRef, Qualifier, RoleSeg, RunLine, SegRewrite, Sense,
+    StableName, edge_line, is_fold_side, never_in_a_boolean_table,
 };
 use crate::names::seam_pair;
 use crate::names::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable};
@@ -321,30 +321,33 @@ pub(crate) fn pass_on_kept<T: geom_core::Decide>(
     node: RecipeNodeId,
     body: &topo::Body<T>,
     (table, groups): (&NameTable, Rederived),
-    (kept, edges): (&NameTable, &EdgeDescent),
+    (kept, edges): (&Arc<NameTable>, &EdgeDescent),
 ) -> Result<(Arc<NameTable>, Rederived), NamingError> {
+    let bare = kept.bare().cloned();
+    let passed = |name: &StableName| passed_on(node, bare.as_ref(), name);
     let mut out = NameTable::new();
     for (name, entry) in table.iter() {
-        put_entry(&mut out, passed_on(node, name), entry)?;
+        put_entry(&mut out, passed(name), entry)?;
     }
-    out.keep_left(kept, edges);
+    out.keep_left(&*super::placed::continued_table(kept)?, edges);
     let out = super::emit::finish(out, body, 0)?;
     let groups = Rederived {
-        groups: groups.groups.rebased(|base| passed_on(node, base)),
-        by_fold: groups
-            .by_fold
-            .iter()
-            .map(|base| passed_on(node, base))
-            .collect(),
+        groups: groups.groups.rebased(passed),
+        by_fold: groups.by_fold.iter().map(passed).collect(),
+        kept: bare.clone(),
     };
     Ok((Arc::new(out), groups))
 }
 
 /// One name of a cut's fold with every name carried in from the body it
 /// continues passed on ([`pass_on_kept`]). A name that holds none is
-/// itself.
-pub(crate) fn passed_on(node: RecipeNodeId, name: &StableName) -> StableName {
-    let mut rewrite = PassOn { node };
+/// itself. `kept` is whose names that body holds bare.
+pub(crate) fn passed_on(
+    node: RecipeNodeId,
+    kept: Option<&super::placed::Bare>,
+    name: &StableName,
+) -> StableName {
+    let mut rewrite = PassOn { node, kept };
     match name.clone().rewrite_path(&mut rewrite) {
         Ok(walked) => rewrite.unseated(walked),
         Err(never) => match never {},
@@ -352,18 +355,22 @@ pub(crate) fn passed_on(node: RecipeNodeId, name: &StableName) -> StableName {
 }
 
 /// [`passed_on`]'s walk: into every name the cut minted, and no deeper.
-struct PassOn {
+struct PassOn<'a> {
     node: RecipeNodeId,
+    kept: Option<&'a super::placed::Bare>,
 }
 
-impl PassOn {
+impl PassOn<'_> {
     /// `name`, its own names already passed on, off the kept seat.
     fn unseated(&self, name: StableName) -> StableName {
         match name.path.split_first() {
             Some((RoleSeg::From { read, of }, tail))
                 if name.node == self.node && *read == FOLD_KEPT =>
             {
-                let mut passed = of.name().clone();
+                let mut passed = match self.kept {
+                    Some(bare) => bare.passed(of).name().clone(),
+                    None => of.name().clone(),
+                };
                 passed.path.extend(tail.iter().cloned());
                 canonical::form(passed)
             }
@@ -372,7 +379,7 @@ impl PassOn {
     }
 }
 
-impl SegRewrite for PassOn {
+impl SegRewrite for PassOn<'_> {
     type Error = core::convert::Infallible;
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
@@ -450,6 +457,7 @@ pub(crate) fn name_union<T: geom_core::Decide>(
     let mut groups = Rederived {
         groups: by_parents.groups,
         by_fold: BTreeSet::new(),
+        kept: None,
     };
     let mut t = cite_member_edges(
         t,

@@ -99,9 +99,41 @@ tells apart only what that variable holds.
   per index.
 - **What only passes an entity on adds no segment.** That is a
   placement's copy, a mirror's image, a drafted body, an instance, a
-  source, a split's uncut entity. Copies are told apart by the variable
-  each is in, and where an operation gathers them, by
-  `From { read, of }`, keyed by the variable it read.
+  source, a split's uncut entity, and what an operation that continues a
+  body keeps of it: a cut of its `from`, a fillet, a chamfer and a shell
+  of theirs. How a body came here is the recipe's to state
+  (`[one-way]`), and an operation that keeps an entity did not make it.
+  - What an operation makes or merges is named at it. A piece that it
+    cuts is its parent's name with the piece's qualifier (N2).
+  - **It re-points nothing and rebinds nothing** (REFERENCES DM6, N5). A
+    selection is a read and a name, and an edit upstream changes neither.
+    A name passed on denotes the same entity, or what is left of it in
+    one piece: a face trimmed, or an edge shortened (N4). Where it is
+    divided, merged into something larger, or gone, the name does not
+    resolve, and says so.
+  - **It never asks whether operations commute.** Each states what it did
+    to its own inputs, in the recipe's order.
+  - Paint stays on the body that it was put on, and on that body's
+    copies. A paint key states its read, so paint stops at an operation
+    that continues the body, although the name goes on.
+  - A member of a family that such an operation reads is passed on as the
+    family names it, `Member { at, of }`.
+  - A placed part's names are in the part's own ids, which this document
+    can have minted too. The first operation that continues the copy marks
+    each with the instance, `From { read, of }` at the instance over its
+    copy (`names::PlacedPart`), and never with itself. So an operation put
+    in just after the part, or taken out, renames nothing above it. The
+    copy itself, and what only passes it on, hold the names bare (ASSEMBLY
+    A3), and a selection moves between the two spellings with the edit
+    that moves it: a delete, an inline, a split, a takeover.
+- **An operation that gathers bodies says which one an entity is of**, by
+  `From { read, of }`, keyed by the variable it read: a union, an
+  intersect, a `⊔`, and a cut for its tools. So copies of one body are told
+  apart by the variable each is in. A cut has both seats, and the seat
+  decides, never the read: `xs[1] − xs[0]` reads one variable in both.
+- **A cut of a `⊔` keeps its pieces apart.** It passes on the names that
+  the `⊔` gives them, and keys what it mints by the piece's read, since one
+  wall of one tool can stand on several pieces.
 
 **N1, the profile pieces: authored things are named by minted ids.**
 What the author made is named by the id it was minted with. A position
@@ -364,8 +396,36 @@ half holding it, keeps that number. So an edit that moves the
 discriminator to another candidate moves the names with their roles. The
 number is not part of the name, and reaches no digest.
 
+**The table also keeps what is left of an edge that was shortened.** An
+operation that continues a body knows what it made of each edge
+(`EdgeDescent`), and its table keeps, for each edge whose name is no row
+any more, the edges that are stretches of it (`NameTable::denotes`). An
+edge's name denotes the one that is left. It denotes none where several
+are, or where one of them runs on past the edge.
+
+- It holds for an edge that is itself a piece, by every operation after
+  the one that made the piece. An operation put in before that one gives
+  the piece other ends, and so another name.
+- The record is descent and never a match: the pieces that are left on an
+  edge's line cannot say which of them a piece that is gone became.
+- **The edge's line cannot stand in for the record.** It is empty where a
+  blend named what is left anew (`BandCut`). And it shows one row of an
+  edge that is in two stretches, where a longer edge holds the other or a
+  blend named it. Wherever both answer they agree, which
+  `tests/names_pass_through_what_continues.rs` holds.
+- The record holds only what an operation changed. An edge that it leaves
+  whole has no entry, and is found by its name.
+- A copy, a mirror, a draft, a split and a family carry it with the rows.
+  Past an operation that gathers bodies there is none. There an edge's
+  name that holds no piece qualifier is read by its line, as the one row
+  that lies on it, where no edge set lists it.
+- *Not yet:* a name that cites an edge cites the piece, so the band of a
+  fillet is renamed when its edge is shortened upstream
+  (`work/refs/a-blends-band-is-renamed-when-its-edge-is-shortened-upstream.md`).
+
 **The row is a shared handle** (`NameRef`). A downstream name embeds its
-operand's row instead of copying the descent below it. A finished table
+operand's row instead of copying the descent below it, and one that
+passes on is the operand's row. A finished table
 is also stamped with its own order, a cache that lets two names compare
 without walking them. It reproduces the structural order, so no output
 depends on it; `NameTable::seal_order` asserts that where it stamps, and
@@ -382,7 +442,7 @@ either can fail. In order:
 | `ReadGone` | the document has no such read | re-site or remove the reference; `Rebind` never moves a read |
 | `NodeGone` | the minting node is gone | `Rebind` |
 | `Ambiguous` | the name is a tie | `Rebind`, or a discriminator |
-| `Vanished` | the table has no such row | `Rebind` |
+| `Vanished` | the name denotes nothing in the table: it is no row, and no one edge is what is left of it (N4) | `Rebind` |
 
 A read that is no body output, such as a scalar, is no question, and the
 door refuses it.
@@ -397,13 +457,15 @@ A check is never a cause.
 before what only fed it:
 
 1. evidence on the reference's own path, which is the nodes the name
-   mentions and the node defining the read it is sited at:
+   mentions, the node defining the read it is sited at, and the
+   operations between them that passed the name on:
    `PredicateFlip`, `StructuralParam`, `RecipeEdit`, `IndexCount`;
 2. `Cascade`: a name inside this one vanished first;
 3. `BorderDelta`: a face piece's walls changed, against the nearest
    current piece of its parent, declining where two are equally near;
-4. `Upstream`: evidence at an ancestor of the minting node, in the last
-   good document or this one;
+4. `Upstream`: evidence at an ancestor of the operation that decided the
+   name, in the last good document or this one. That is the one it went
+   at, where operations passed it on, and otherwise the minting node;
 5. `Parted`: two runs part where a query handed on different candidates.
    This proves where they stopped being comparable, not why;
 6. `GroupResized { was, now, cutters }`: the group a fragment's parent
@@ -423,8 +485,8 @@ why. The details are `resolve::group_resized`'s and
 **A cited line** is not a row, since no table publishes an edge with its
 qualifiers removed. It is read as every row of the table lying on it,
 and is present while any does. A union reads one as its least member row
-on it. The offers for a vanished edge piece are the surviving pieces of
-its line.
+on it. The offers for an edge, or a piece of one, that denotes nothing are the
+pieces of its line.
 
 **Offers, tombstones and repair.** A failure carries offers (a
 fragment's undivided parent, a merge's constituents) and the last good

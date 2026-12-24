@@ -323,7 +323,7 @@ pub(crate) fn name_blend<T: geom_core::Real>(
     minted.extend(joined);
 
     // ---- What each edge of the target came to. ----
-    let mut edges = super::join_names::kept_edges(body, &rec.edge_joins, &minted, |m| {
+    let mut edges = super::join_names::kept_edges(&rec.edge_joins, &minted, |m| {
         target.name_ref_of(&ent(0, EntityKey::Edge(m)))
     });
     for (e, m) in &rec.meridian_remnants {
@@ -665,12 +665,16 @@ mod tie_tests {
         // The mint id is the discrimination (D3): the same records
         // under a different node must produce DIFFERENT names, or the
         // shared role vocabulary would be an aliasing bug rather than a
-        // deliberate reuse.
-        let fillet_names: BTreeSet<_> = clean.iter().map(|(n, _)| n.clone()).collect();
-        let chamfer_names: BTreeSet<_> = cclean.iter().map(|(n, _)| n.clone()).collect();
+        // deliberate reuse. What both pass on is the cube's.
+        let made = |out: &NameTable| -> BTreeSet<_> {
+            let names = out.iter().map(|(n, _)| n.clone());
+            names.filter(|n| table.lookup(n).is_none()).collect()
+        };
+        let (fillet_names, chamfer_names) = (made(&clean), made(&cclean));
+        assert!(!fillet_names.is_empty() && !chamfer_names.is_empty());
         assert!(
             fillet_names.is_disjoint(&chamfer_names),
-            "two blends under different nodes must share no name"
+            "two blends under different nodes must share no name of what they made"
         );
     }
 }

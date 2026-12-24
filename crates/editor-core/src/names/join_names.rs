@@ -105,22 +105,16 @@ pub(crate) fn name_joins<T: geom_core::Real>(
 }
 
 /// **What the edges of the operand came to at a door that keeps its
-/// survivors' keys** (a blend, a shell): each edge of `body` that no row
-/// of `minted` names is the operand's own, whole or shortened. A joined
-/// edge holds those its cover lies along: one alone where it keeps the
-/// name that `operand` gives that edge, and otherwise a stretch of each.
-pub(crate) fn kept_edges<'n, T: geom_core::Real>(
-    body: &Body<T>,
+/// survivors' keys** (a blend, a shell), where it is not the edge under
+/// its own name. A joined edge holds those its cover lies along: one alone
+/// where it keeps the name that `operand` gives that edge, and otherwise a
+/// stretch of each.
+pub(crate) fn kept_edges<'n>(
     joins: &[EdgeJoin],
     minted: &BTreeMap<EntityKey, (NameRef, Lineage)>,
     operand: impl Fn(EdgeKey) -> Option<&'n NameRef>,
 ) -> EdgeDescent {
     let mut out = EdgeDescent::default();
-    for (e, _) in body.edges() {
-        if !minted.contains_key(&EntityKey::Edge(e)) {
-            out.push(e, Stretch::Whole(e));
-        }
-    }
     for (kept, cover) in topo::join_covers(joins) {
         let name = minted.get(&EntityKey::Edge(kept)).map(|(name, _)| name);
         for m in cover {

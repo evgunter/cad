@@ -3497,6 +3497,26 @@ pub fn resolve_with_prior_at_mint<
         .expect("the mint's read holds a body")
 }
 
+/// `editor_core::resolve::resolve_with_prior` in the one output of `at`:
+/// where a selection of a name that `at` passed on, or divided, is read.
+///
+/// # Panics
+///
+/// Where `at` has no one body.
+pub fn resolve_with_prior_in<
+    T: topo::AtRestPolicy + geom_core::Decide,
+    U: topo::AtRestPolicy + geom_core::Decide,
+>(
+    new: editor_core::RunCtx<'_, T>,
+    prior: editor_core::RunCtx<'_, U>,
+    at: RecipeNodeId,
+    name: &StableName,
+) -> editor_core::Resolution {
+    let read = new.eval.at_var(at).or_else(|| new.doc.read_of_node(at));
+    editor_core::resolve::resolve_with_prior(new, prior, read.expect("one output"), name)
+        .expect("the node's output holds a body")
+}
+
 /// **The body read an appearance entry on `name` is read in**, for a
 /// row that paints a name where it was minted (NAMES N1: an entry is
 /// keyed by its body read and its name): the read an entry the store
