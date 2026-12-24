@@ -360,10 +360,6 @@ pub(crate) fn every_offered_assertion_quiets(what: &str, doc: &ProfileDoc) -> us
     offered.len()
 }
 
-/// Corpus documents whose checks do not run at `f64`, each a union the
-/// kernel refuses there: no finding of theirs is read.
-const CHECKS_DO_NOT_RUN: [&str; 1] = ["cone_on_sphere"];
-
 /// Corpus documents the law is known to bite on: each offers an
 /// assertion, so a run that read none of them asserted nothing.
 const OFFERS: [&str; 6] = [
@@ -383,21 +379,6 @@ fn the_law_over_the_corpus(part: usize) {
         .into_iter()
         .chain(corpus::stage6_beside_the_registry());
     for (_, doc) in documents.enumerate().filter(|(i, _)| i % PARTS == part) {
-        if CHECKS_DO_NOT_RUN.contains(&doc.name) {
-            let refused = editor_core::run_checks(
-                &doc.doc,
-                &run(&doc.doc),
-                &ChecksConfig::default(),
-                &editor_core::Stop::default(),
-                Tol::witness(),
-            );
-            assert!(
-                refused.is_err(),
-                "{}: its checks run now, so the law reads it: drop it from CHECKS_DO_NOT_RUN",
-                doc.name
-            );
-            continue;
-        }
         let quieted = every_offered_assertion_quiets(doc.name, &doc.doc);
         assert!(
             quieted > 0 || !OFFERS.contains(&doc.name),
@@ -441,8 +422,8 @@ fn every_offered_assertion_across_the_corpus_quiets_its_row_part_3() {
     the_law_over_the_corpus(3);
 }
 
-/// Every document of [`OFFERS`] and [`CHECKS_DO_NOT_RUN`] is in the
-/// corpus, so neither roster holds a name the law never meets.
+/// Every document of [`OFFERS`] is in the corpus, so the roster holds no
+/// name the law never meets.
 #[test]
 fn the_laws_rosters_name_corpus_documents() {
     let names: Vec<&str> = corpus::documents()
@@ -450,7 +431,7 @@ fn the_laws_rosters_name_corpus_documents() {
         .chain(corpus::stage6_beside_the_registry())
         .map(|doc| doc.name)
         .collect();
-    for name in OFFERS.iter().chain(&CHECKS_DO_NOT_RUN) {
+    for name in &OFFERS {
         assert!(names.contains(name), "{name} is a corpus document");
     }
 }

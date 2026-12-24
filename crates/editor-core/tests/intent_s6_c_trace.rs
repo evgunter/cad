@@ -674,11 +674,8 @@ fn drawn_on(
 }
 
 /// **The cone builds tangent to the sphere along its base rim**, and
-/// its union with the sphere refuses where the value-typed cone's does
-/// (stage 6 A): the boolean has no closed-form arm for the pair
-/// (`work/germ/`, cone × sphere), or, where the cone's roots read the
-/// rim's touch in the band's gap, escalates there, at the rim and the
-/// face (`CurvedPierceEscalated`).
+/// its union with the sphere builds along that rim, at the value-typed
+/// cone's volume (stage 6 A's `cone_on_sphere`).
 #[test]
 fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
     let (doc, sphere) = sphere();
@@ -742,18 +739,29 @@ fn a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim() {
         },
     );
     let ev = eval(&doc);
+    let Ok(built) = ev.usable(union) else {
+        panic!(
+            "the cone × sphere union builds as the hand-typed one does: {:?}",
+            ev.node_error(union).map(|e| e.kind.to_string())
+        );
+    };
+    let what = "a traced cone on its sphere";
+    let body = topo::test_support::finished(
+        what,
+        built
+            .payload
+            .output_body(0)
+            .expect("one body")
+            .body()
+            .clone(),
+        Tol::witness(),
+    );
+    assert_eq!(body.faces().count(), 2, "the sphere's wall and the cone's");
+    let got = topo::test_support::pinned_volume(what, &body, Tol::witness()).volume;
+    let want = crate::corpus::cone_on_sphere::union_volume();
     assert!(
-        matches!(
-            ev.node_error(union).map(|e| &e.kind),
-            Some(NodeErrorKind::Boolean { error: e, .. })
-                if matches!(
-                    e.kind(),
-                    topo::BooleanErrorKind::CurvedPierceUnsupported
-                        | topo::BooleanErrorKind::CurvedPierceEscalated
-                )
-        ),
-        "the cone × sphere union refuses as the hand-typed one does: {:?}",
-        ev.node_error(union).map(|e| e.kind.to_string())
+        (got - want).abs() <= 1e-9 * want,
+        "the union's volume {got} against {want}"
     );
 }
 

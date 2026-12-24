@@ -648,15 +648,14 @@ const NAMED: [(&str, [usize; 2]); 5] = [
 ];
 
 /// Whether this law leaves out the corpus document `name`:
-/// `cone_on_sphere`'s checks do not run at `f64`, and the door's replay of
-/// the two dice, `die` and the composed one's tour, costs minutes each, of
-/// which `die` is offered five variable edits.
+/// the door's replay of the two dice, `die` and the composed one's tour,
+/// costs minutes each, of which `die` is offered five variable edits.
 ///
 /// The tour is told by its ending. CI's per-PR slow set runs every row of
 /// a name that an added line spells, and two sweeps' rows of the tour's
 /// name need some 12 GB each.
 fn left_out(name: &str) -> bool {
-    ["cone_on_sphere", "die"].contains(&name) || name.ends_with("_tour")
+    name == "die" || name.ends_with("_tour")
 }
 
 /// How many tests the corpus is dealt over.

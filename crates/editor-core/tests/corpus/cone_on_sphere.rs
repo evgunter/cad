@@ -10,9 +10,11 @@
 //! tangent to the sphere along its base rim: but only because those
 //! four numbers were typed so. The cone's base disc is a chord of the
 //! sphere and lies inside it. The cone, placed where it stands in the
-//! sphere's space, is unioned with the sphere.
+//! sphere's space, is unioned with the sphere, along the circle the two
+//! walls touch on.
 //!
-//! Every number is dyadic. No mass pin: both volumes are `π`-valued.
+//! Every number is dyadic. No mass pin: both volumes are `π`-valued
+//! ([`union_volume`] is the union's).
 
 use editor_core::{DocEdit, Formula, Node, ProgramArcData, ProgramStep, ProgramTarget, SlotId};
 
@@ -26,6 +28,18 @@ pub const SPHERE_R: f64 = 1.25;
 pub const APEX: f64 = -1.5625;
 /// The tangent rim: its radius and height, meters.
 pub const RIM: (f64, f64) = (0.75, -1.0);
+
+/// **The union's volume**: the ball, and the cone, less the ball's cap
+/// below the chord the cone's base lies in, which the cone holds:
+/// `4π/3·R³ + π/3·ρ²·h − π·c²(3R − c)/3`, with `R = 5/4`, `ρ = 3/4`,
+/// `h = 9/16` and `c = 1/4`.
+pub fn union_volume() -> f64 {
+    use std::f64::consts::PI;
+    let (rho, base) = RIM;
+    let (h, c) = (base - APEX, SPHERE_R + base);
+    4.0 * PI / 3.0 * SPHERE_R.powi(3) + PI / 3.0 * rho * rho * h
+        - PI * c * c * (3.0 * SPHERE_R - c) / 3.0
+}
 
 /// The cone-on-sphere corpus document.
 pub fn document() -> CorpusDoc {
