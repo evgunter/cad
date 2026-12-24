@@ -11420,6 +11420,7 @@ mod tests {
     use crate::contain::ContainRead;
     use crate::line_runs::{STATION_OFF_CARRIER, UNCERTIFIED_BOUNDARY, station_place};
     use geom_core::COINCIDENCE_RECOURSE;
+    use geom_core::ladder::{Aborts, Refusal};
 
     /// Two cylinder-wall sheets on two bodies: a unit wall about the
     /// origin over angles `wall`, z in [0, 1], and a bore of radius 1 − `d`
@@ -11492,6 +11493,33 @@ mod tests {
                 diag,
             })) if predicate.is_none_or(|p| diag.predicate == Some(p))
         )
+    }
+
+    /// **An edge that outlives a merge is the kernel's limit, and any other
+    /// refusal of the act its defect**, in what each stands as and in how
+    /// each ends. Red where both take the defect's words.
+    #[test]
+    fn an_edge_that_outlives_a_merge_is_a_limit_and_no_defect() {
+        let edge = EdgeKey::default();
+        let error = geom_brep::CertifyError::Unimplemented;
+        let faces = [FaceKey::default(); 2];
+        let limit = EulerOpError::OutlivesMerge {
+            edge,
+            faces,
+            error: error.clone(),
+        };
+        let defect = EulerOpError::DescriptionUncertified {
+            edge: crate::euler::EdgeSubject::Keyed(edge),
+            error,
+        };
+        for (error, stands, ends) in [
+            (limit, Ok(Refusal::Limit), geom_core::NOT_YET_ENDING),
+            (defect, Err(Aborts), KERNEL_DEFECT_ENDING),
+        ] {
+            let said = BooleanError::from(MergeCoplanarError::OneRecordUncertified { error });
+            assert_eq!(said.refusal(), stands, "{said}");
+            assert!(said.to_string().ends_with(ends), "{said}");
+        }
     }
 
     /// **The glue door levers a tangency's second order at how far both

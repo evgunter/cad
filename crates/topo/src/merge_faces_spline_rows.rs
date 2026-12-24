@@ -915,13 +915,6 @@ fn an_edge_that_outlives_the_merge_rests_or_refuses_by_name() {
                 matches!(error, geom_brep::CertifyError::StatedImageMissed { .. }),
                 "{at}: {error:?}"
             );
-            // A limit of the kernel's, and worded as one.
-            let refused = crate::BooleanError::from(refused);
-            assert_eq!(refused.refusal(), Ok(geom_core::ladder::Refusal::Limit));
-            assert!(
-                refused.to_string().ends_with(geom_core::NOT_YET_ENDING),
-                "{refused}"
-            );
             assert!(cut.contains(&edge), "{at}: {edge:?} is one of {cut:?}");
             assert_eq!(BTreeSet::from(sides), BTreeSet::from(faces), "{at}");
             assert_eq!(state(&body), was, "{at}: the operand is untouched");
