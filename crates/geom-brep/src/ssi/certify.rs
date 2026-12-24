@@ -4676,8 +4676,10 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     }
     // PROBE: the whole question written out, compared whole. A chart
     // operand is its surface, its speeds and whether it is on a grid.
+    // The value is held beside its derivation's record, which a hit replays.
+    type Held = std::rc::Rc<(SsiCertificate, geom_core::k_stats::Replayable)>;
     std::thread_local! {
-        static MEMO: core::cell::RefCell<std::collections::HashMap<String, SsiCertificate>> =
+        static MEMO: core::cell::RefCell<std::collections::HashMap<String, Held>> =
             core::cell::RefCell::new(std::collections::HashMap::new());
     }
     let chart = |n: &super::ChartedNurbs<'_, T>| {
@@ -4712,12 +4714,22 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
         core::any::type_name::<T>()
     );
     crate::probe_count("certify_branch, whole question", crate::probe_hash(&key));
-    if let Some(hit) = MEMO.with(|m| m.borrow().get(&key).copied()) {
-        return Ok(hit);
+    let held = MEMO.with(|m| m.borrow().get(&key).cloned());
+    let got = geom_core::k_stats::replay_or_derive(
+        held.as_ref().map(|h| (Ok(h.0), &h.1)),
+        || certify_branch_of(carrier, params, lane, extent, band, limbs, at),
+        |a: &Result<_, SsiError>, b| format!("{a:?}") == format!("{b:?}"),
+    );
+    match got {
+        geom_core::k_stats::Got::Held(value) => value,
+        geom_core::k_stats::Got::Derived(value, record) => {
+            if let Ok(cert) = &value {
+                let held = std::rc::Rc::new((*cert, record));
+                MEMO.with(|m| m.borrow_mut().insert(key, held));
+            }
+            value
+        }
     }
-    let got = certify_branch_of(carrier, params, lane, extent, band, limbs, at)?;
-    MEMO.with(|m| m.borrow_mut().insert(key, got));
-    Ok(got)
 }
 
 fn certify_branch_of<T: Decide + Bounds + CertifiedEnclosure>(
