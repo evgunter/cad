@@ -1970,7 +1970,8 @@ pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{
-    CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, LineWedgeRead, PointTouchRead,
+    CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, LineWedgeRead, OneCarrierRead,
+    PointTouchRead,
 };
 pub use chart_region::ChartRegionRead;
 pub use chord_join::ChordJoinRead;
@@ -2007,7 +2008,6 @@ pub use geom_core::Reflection;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
 pub use link::LinkRead;
-pub use loop_winding::LoopWindingRead;
 pub use mirror::mirror_body;
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;

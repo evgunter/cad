@@ -326,7 +326,7 @@ A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says n
 3. **The other readers on a plane:** the section's one reading, `fate`, `contact`. The copies of the sum go. Then check 6's refusal.
 4. **Charts:** the cylinder's and the cone's, then the spline face's.
 5. **`chart_region`'s orientation goes.** It leans on check 6 having held the face's sense against its loops, so it follows 3 and 4, once every door of the census is shown to have run tier 3 on that body.
-6. **`props`' signs and `face_extent`**, once the gate asks the embedding question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), or check 9 reads a contact off a plane. Until then nothing else refuses a sliver there, nor a hole whose band has no width.
+6. **`props`' signs and `face_extent`**, once the gate asks the embedding question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), or check 9 reads a contact off a plane. Until then nothing else refuses a sliver there, nor a hole whose band has no width. The refusal that `props` gives a wall with a thin ring in it (`FaceRead::RingWinding`: "a solid's volume could not be computed …: a face's contribution is undecided") names no face, place or size, so whoever reads it cannot tell what to move. Whatever replaces the mean width there has to say which loop and how near.
 
 **Found on the way, each with a row of its own:**
 
@@ -344,6 +344,24 @@ An equilateral triangle of side 3.4ε refuses: its centre is 0.98ε from its edg
 
 What is refused beyond the rule is a loop whose point the search misses (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
 
+## The reader on a cylinder's wall, measured (2026-12-24)
+
+Of unit 4, the cylinder is done: `chord_join::chart_island_region` hands an island on a cylinder's wall to the reader of a loop's turn, on the wall unrolled in metres (`crates/topo/src/loop_winding/wall.rs`), and `chart_island_winding` and its mean width are gone. The spline face's `chart_side` still stands.
+
+**Which bodies ask it.** Not a bar standing *through* a pipe. A plane's germ inside a cylinder's face rides the carried section, and that island is read by its path (`a-thin-prism-through-a-pipe-refuses-its-ring-by-the-path-readers-end-readings`). An island asks this reader where the bar's end is *on* the wall, its germs along the end's own conic edges: a foot, or a plug, met with its pipe again.
+
+**A body 5ε wide cannot be had.** An end edge under 10ε refuses at construction, and a neck under 10ε at rest. The nearest are prisms on a thin triangle, of 11 to 24ε across the base and 40ε to 1e-2 long, whose mean width is 6 to 12ε.
+
+Counted once (2026-12-24, before the closing was laid on its plane), with an instrument that is not in the tree, over feet and plugs of 57 cross-sections (a square, a tilted square, a triangle, strips of 15, 30 and 100ε, and those wedges), each met with its pipe both ways round, at ε 1e-6, 1e-9 and 1e-12. Of 176 readings the mean width read 96 and refused 80. The reader reads all 176, none the other way. Each body was followed to its verdict at rest and by volume, and the 80 are:
+
+- 26 answers that now stand, with every tier passed and the volume right: `pipe ∩ plug` for the six or seven wedges at each ε that the mean width refused, and for one of them, at 1e-9 and 1e-12, both unions and the difference as well;
+- 54 unions and differences that are refused later: the wall that they keep has the thin ring in it, and `props` cannot compute its volume (`FaceRead::RingWinding`, a mean width; unit 6). It is a typed refusal, and no kernel defect;
+- no answer that stood before has changed.
+
+Most of the thinner wedges get no foot or plug at all: the bar that would make one stands through the pipe, and is refused by the path reader first.
+
+Timed on the same day: one reading takes 171 µs where the mean width took 95 (medians in an unoptimized build, 32 islands that both read), and 194 against 90 on the islands that the mean width refused. An island that the reader itself refuses takes some 44 ms there, for the search.
+
 ## Unit 3, first half: the section and the contact cap ask the reader (2026-12-24)
 
 **Built**, PR 10664. `certify_section_area` and the contact
@@ -352,7 +370,7 @@ section's turn, so it asks topology alone what a section bounds, and its
 later stages ask the reader, as they did. The cap asks the reader through
 `Construct::planar_loop_winding`. Unit 3's other half is
 the section below. **What stands** after both is units 4 to 6, which
-neither touches.
+neither touches. Of unit 4 the cylinder is done too, in the section above.
 
 A section that is a strip `w` wide, at `f64`, alike at ε 1e-6, 1e-9 and
 1.37e-12 but where said. The corner is a brick's between two roofs (three

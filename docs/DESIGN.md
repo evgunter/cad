@@ -859,14 +859,15 @@ tiers".
   exists just where no such movement reverses the turn. Where neither
   reads, the reading refuses and says why: two edges that such a movement
   could bring together, no point found clear of the edges, or a loop that
-  crosses itself. It does not ask how thin the loop is: the finished
-  body's pairs are asked that ([topology.census]). *Not yet:* the search
-  misses such a point in some thin loops, which are then refused
+  crosses itself. A loop on a cylinder's wall is read the same way on the
+  wall unrolled, laid out so much narrower round the axis that no such
+  movement carries a point farther there than it goes in space. The reading
+  does not ask how thin the loop is: the finished body's pairs are asked
+  that ([topology.census]). *Not yet:* the search misses such a point in
+  some thin loops, which are then refused
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
-  the search on a spline face is not proved to miss none
-  (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`),
-  and on a cylinder's chart the turn is read off the loop's mean width
-  (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
+  and on a spline face it misses one in some loops of over a thousand edges
+  (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.

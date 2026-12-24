@@ -143,7 +143,7 @@ impl Rect {
     }
 
     /// The overlap with `other`, where it has area.
-    fn overlap(self, other: Self) -> Option<Self> {
+    pub(crate) fn overlap(self, other: Self) -> Option<Self> {
         self.meet(other).filter(|s| s.u.0 < s.u.1 && s.v.0 < s.v.1)
     }
 
@@ -1361,6 +1361,28 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// The origin as the `f64` place a query is moved by.
     fn origin_value(&self) -> [f64; 2] {
         self.origin.map(S::value_channel)
+    }
+
+    /// **The window of the chart the trim lies in**, in the chart's own
+    /// coordinates: the box of its pieces, or the whole domain along a
+    /// closed channel where the box leaves it, since the trim's copies a
+    /// period apart may then lie anywhere on it. A place to look for its
+    /// points, and no bound: it is moved off the origin as rounded.
+    pub(crate) fn window(&self) -> Rect {
+        let [ou, ov] = self.origin_value();
+        let along = |k: usize, reach: (f64, f64), domain: (f64, f64)| {
+            let leaves = reach.0 < domain.0 || reach.1 > domain.1;
+            if self.periods[k].is_some() && leaves {
+                domain
+            } else {
+                reach
+            }
+        };
+        Rect {
+            u: along(0, self.reach.u, self.domain.u),
+            v: along(1, self.reach.v, self.domain.v),
+        }
+        .shifted(ou, ov)
     }
 
     /// The periods as the `f64` a query's copies are read apart by.
