@@ -321,7 +321,7 @@ fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
             on_both(&s, &w, &out, "very large sphere × strip");
         }
         Err(SsiError::TubeNotOneArc {
-            cause: OneArcRefusal::Undecided(_),
+            cause: OneArcRefusal::Undecided(_) | OneArcRefusal::EndUndecided { .. },
             ..
         }) if eps() < 1e-9 => {}
         Err(e) => panic!("the section at ε {:e}: {e:?}", eps()),

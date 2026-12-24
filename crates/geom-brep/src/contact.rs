@@ -3562,11 +3562,17 @@ mod tests {
     /// faces cross with. Two unit cylinders at right angles, along their
     /// ellipse from `5e-9` short of a node: the sine at that end is in band.
     /// Swapping the faces turns the crossing's sign and nothing else, and
-    /// either way the cause offers a tolerance. Red where the cause quotes the first
+    /// either way the cause offers a tolerance, wherever the one it would
+    /// offer is not below the least ε. Red where the cause quotes the first
     /// attempt whatever it ended on: with the crossing negative that is the
     /// positive sign's rejection, about -1.7e-4, which offers none.
     #[test]
     fn the_cause_quotes_the_reading_left_open_at_either_sign() {
+        // At the least ε only the offer stands down.
+        let offers = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "the_cause_quotes_the_reading_left_open_at_either_sign",
+        );
         let x = cylinder::<f64>([0.0; 3], [1.0, 0.0, 0.0], 1.0);
         let z = cylinder::<f64>([0.0; 3], [0.0, 0.0, 1.0], 1.0);
         let carrier = Curve3::<f64>::ellipse(
@@ -3584,10 +3590,11 @@ mod tests {
             let cause = got.expect_err("the end's sine is in band");
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]));
             assert_eq!(cause.margin.rejected_sign(), None, "{cause:?}");
-            assert!(
+            assert_eq!(
                 cause
                     .ending("shorten the edge")
                     .contains("tighten the tolerance"),
+                offers,
                 "{cause:?}"
             );
         }
