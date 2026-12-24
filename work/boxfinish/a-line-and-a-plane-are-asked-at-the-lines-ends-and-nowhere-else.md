@@ -90,3 +90,6 @@ reach no stage of limb 2.
   a refusal.
 - **The lever** is gone with `line_plane_end`: a frame's axis is unit by
   construction, so the height is the distance to rounding.
+- **Left: the pose's `plane_line`**, which asks which class the pair is in and
+  not whether the line lies. It still rounds at the size of the coordinates
+  (`work/germ/plane-line-reads-its-offset-at-a-point-formed-far-along-the-line.md`).
