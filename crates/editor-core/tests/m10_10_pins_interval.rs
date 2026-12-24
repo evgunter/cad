@@ -227,14 +227,14 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     let off = split_at_the_nominal(SymRules::without_the_algebra(), tol);
     let on = split_at_the_nominal(SymRules::shipped(), tol);
     let row = |t: &BTreeMap<geom_core::Predicate, [u64; 2]>, p: geom_core::Predicate| {
-        t.get(p)
+        t.get(&p)
             .copied()
             .unwrap_or_else(|| panic!("no {p} decisions"))
     };
     // The `_1`/`_2` slots are the surface pair's key order, not the
     // plate's against the cylinder's, so the pair is read as one sum.
     let pair = |t: &BTreeMap<geom_core::Predicate, [u64; 2]>, slots: [CertifyRead; 2]| {
-        let [a, b] = slots.map(|slot| row(t, slot.key()));
+        let [a, b] = slots.map(|slot| row(t, slot.erased()));
         core::array::from_fn::<u64, 2, _>(|i| a[i] + b[i])
     };
     // The split with the algebra off.
