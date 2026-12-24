@@ -27,7 +27,7 @@ fn fixture(name: &str) -> String {
 
 fn certifies_exactly(name: &str, r: f64, b: f64) {
     let Ok(StepImport::Solid { body, .. }) =
-        import_step(&fixture(name), &ImportOptions::default(), Tol::witness())
+        import_step(fixture(name), &ImportOptions::default(), Tol::witness())
     else {
         panic!("{name} must import as a solid");
     };
@@ -67,7 +67,7 @@ fn probe_near_polar_half_cap_twins_certify() {
     if (geom_core::Tol::witness().eps() - 1e-6).abs() < 1e-18 {
         for f in ["nearpolar_split.step", "nearpolar_nosplit.step"] {
             let err =
-                step_import::import_step(&fixture(f), &ImportOptions::default(), Tol::witness())
+                step_import::import_step(fixture(f), &ImportOptions::default(), Tol::witness())
                     .err()
                     .unwrap_or_else(|| {
                         panic!("{f}: expected the interpretation refusal at ambient 1e-6")

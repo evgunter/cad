@@ -39,7 +39,10 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 - `KiCad/kicad-packages3D` @ `b8b3cfdfad88`, `Resistor_THT.3dshapes/R_Axial_Power_L25.0mm_W6.4mm_P27.94mm.step` (kicad StepUp; CC-BY-SA-4.0 + KiCad exception; sha256 `b58209439b11`)
 
 A fourth is `low_cost_robot/gripper_trigger.step` (committed in the wild
-corpus), at its edge `#393`, a cylinder and a torus. A fifth, read at
+corpus), at its edge `#393`, a cylinder and a torus: that one is built since
+`geom_brep::shared_section_circle`, and the file refuses further on
+(`an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`).
+A fifth, read at
 ε_in 1e-7 (its own 1e-8 refuses earlier, on a gap in the file), is
 `open-dynamic-robot-initiative/open_robot_actuator_hardware` @
 `66af1522b4fb`,

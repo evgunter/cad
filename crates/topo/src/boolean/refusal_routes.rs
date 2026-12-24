@@ -3813,6 +3813,9 @@ pub(in crate::boolean) mod tests {
         let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
         raises::<super::super::ZipRead>(BooleanDecision::SelfCheck(SelfCheck::SeamSense));
         raises::<super::super::insert::InsertRead>(sectors);
+        raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
+            SphereQuestion::CutIn,
+        ));
     }
 
     /// The storing door's decisions (`geom_brep::certify`'s admit side and

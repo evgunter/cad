@@ -63,9 +63,10 @@
 //! Nothing here moves the end onto the knot: that would charge
 //! rounding, or decide a nearness, and neither is this type's to do.
 
+use geom_core::lift::{HeldBrackets, HoldsBrackets};
 use geom_core::period::Period;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
-use geom_core::{Point3, Real, Vec3};
+use geom_core::{Interval, Point3, Real, Vec3};
 use std::sync::{Arc, OnceLock};
 
 use super::fit::FitError;
@@ -184,12 +185,31 @@ pub struct PeriodicNurbs3<T: Real> {
     /// Whether the carrier's parameter is the data's negated: the same
     /// loop run back.
     flipped: bool,
-    /// [`Self::held_scale`], filled on first read outside a symbolic
-    /// session: a function of the fields above, which nothing mutates.
+    /// Shared by the loop's clones, and empty in every other loop.
+    memo: Arc<Memo<T>>,
+}
+
+/// **What a loop remembers of itself**, each a function of the fields
+/// above, which nothing mutates, and filled on its first read outside a
+/// symbolic session ([`crate::memo::session_memo`]). Its speed and
+/// acceleration bounds are its base opening's.
+struct Memo<T: Real> {
+    /// [`PeriodicNurbs3::held_scale`].
     scale: OnceLock<f64>,
-    /// [`Self::held_projection`], filled on first read, on the same terms
-    /// as `scale`.
+    /// [`PeriodicNurbs3::held_projection`].
     projection: OnceLock<Arc<PeriodicNurbs3<T::Value>>>,
+    /// [`HoldsBrackets::held_brackets`].
+    brackets: OnceLock<HeldBrackets<PeriodicNurbs3<Interval>>>,
+}
+
+impl<T: Real> Default for Memo<T> {
+    fn default() -> Self {
+        Self {
+            scale: OnceLock::new(),
+            projection: OnceLock::new(),
+            brackets: OnceLock::new(),
+        }
+    }
 }
 
 impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
@@ -201,8 +221,7 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
             base: _,
             two_turns: _,
             flipped,
-            scale: _,
-            projection: _,
+            memo: _,
         } = self;
         f.debug_struct("PeriodicNurbs3")
             .field("knots", knots)
@@ -312,8 +331,7 @@ impl PeriodicNurbs3<f64> {
             control,
             period,
             flipped: false,
-            scale: OnceLock::new(),
-            projection: OnceLock::new(),
+            memo: Arc::default(),
         })
     }
 
@@ -430,11 +448,21 @@ fn cyclic_solve(lower: &[f64], diag: &[f64], upper: &[f64], rhs: &[f64]) -> Vec<
     y.iter().zip(&z).map(|(y, z)| y - fact * z).collect()
 }
 
+/// On [`NurbsCurve3`]'s terms.
+impl<T: Real> HoldsBrackets<T> for PeriodicNurbs3<T> {
+    fn held_brackets(&self) -> HeldBrackets<PeriodicNurbs3<Interval>>
+    where
+        T: geom_core::CertifiedEnclosure,
+    {
+        crate::memo::session_memo(&self.memo.brackets, || HeldBrackets::of(self))
+    }
+}
+
 impl<T: Real> PeriodicNurbs3<T> {
     /// The loop without its tangent, held with it
     /// ([`NurbsCurve3::held_projection`]).
     pub(crate) fn held_projection(&self) -> Arc<PeriodicNurbs3<T::Value>> {
-        crate::memo::session_memo(&self.projection, || {
+        crate::memo::session_memo(&self.memo.projection, || {
             Arc::new(geom_core::scalar_map::MapScalar::projected(self))
         })
     }
@@ -460,8 +488,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.clone(),
             two_turns: self.two_turns.clone(),
             flipped: !self.flipped,
-            scale: OnceLock::new(),
-            projection: OnceLock::new(),
+            memo: Arc::default(),
         }
     }
 
@@ -486,8 +513,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.walk_by(walk),
             two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
-            scale: OnceLock::new(),
-            projection: OnceLock::new(),
+            memo: Arc::default(),
         }
     }
 
@@ -504,8 +530,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.map_points(&f),
             two_turns: self.two_turns.map_points(&f),
             flipped: self.flipped,
-            scale: OnceLock::new(),
-            projection: OnceLock::new(),
+            memo: Arc::default(),
         }
     }
 
@@ -853,7 +878,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// The loop's rounding scale, held with it
     /// ([`NurbsCurve3::held_scale`]).
     pub(crate) fn held_scale(&self, read: impl FnOnce() -> f64) -> f64 {
-        crate::memo::session_memo(&self.scale, read)
+        crate::memo::session_memo(&self.memo.scale, read)
     }
 
     /// The first derivative at `t`.
@@ -1348,5 +1373,69 @@ mod tests {
             }
         }
         assert_eq!(read, 4 * 9 * 3);
+    }
+
+    /// Each cell of a loop's memo by name, and whether it is filled.
+    fn filled<T: Real>(c: &PeriodicNurbs3<T>) -> [(&'static str, bool); 3] {
+        let Memo {
+            scale,
+            projection,
+            brackets,
+        } = &*c.memo;
+        [
+            ("scale", scale.get().is_some()),
+            ("projection", projection.get().is_some()),
+            ("brackets", brackets.get().is_some()),
+        ]
+    }
+
+    /// **A loop's memo is its clones' and no other loop's**: a clone taken
+    /// before the first read shares every cell, and a loop built from it
+    /// (run back, or its points mapped) starts with none, so its brackets
+    /// are its own. Red where `reversed` or a map carries a cell over, and
+    /// under a memo held by value.
+    #[test]
+    fn a_loop_made_of_another_holds_nothing_of_its_memo() {
+        use geom_core::Bounds as _;
+        use geom_core::scalar_map::Included as _;
+        let c = PeriodicNurbs3::interpolate(&loop_points(9)).unwrap();
+        let early = c.clone();
+        let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
+        for (cell, filled) in filled(&early) {
+            assert!(filled, "a clone does not share {cell}");
+        }
+        let moved = c.map_points(|p| Point3::new(p.x + 1.0, p.y, p.z));
+        for (made, of) in [("run back", c.reversed()), ("moved", moved)] {
+            for (cell, filled) in filled(&of) {
+                assert!(!filled, "a loop {made} holds the first one's {cell}");
+            }
+            let (read, own) = (of.held_brackets(), of.included());
+            assert!(
+                read.read().same_values(&own, |a, b| a.ends() == b.ends()),
+                "a loop {made} reads its own brackets"
+            );
+        }
+    }
+
+    /// **A read inside a symbolic session leaves every cell of a loop's
+    /// memo empty**, and one outside fills it.
+    #[test]
+    fn a_session_never_fills_a_loops_memo() {
+        use geom_core::{Sym, SymBudget};
+        let plain = PeriodicNurbs3::interpolate(&loop_points(9)).unwrap();
+        let c = plain.fixture_at(Sym::<f64>::from_f64);
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let read_all = || (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
+        let _ = geom_core::sym::with_session(budget, read_all);
+        for (cell, filled) in filled(&c) {
+            assert!(!filled, "a session's read filled {cell}");
+        }
+        let _ = read_all();
+        for (cell, filled) in filled(&c) {
+            assert!(filled, "a read outside a session left {cell} empty");
+        }
     }
 }

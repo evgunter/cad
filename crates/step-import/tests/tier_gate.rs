@@ -356,9 +356,9 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 45] = [
     // At ambient 1e-6 the march of `#351`'s section cannot tell whether it
     // has left the ball that ends at the edge itself (the row the custom
     // shaft names below).
-    (GRIPPER_TRIGGER, 1e-9, "file", Refused(UNBUILT_TANGENCY)),
+    (GRIPPER_TRIGGER, 1e-9, "file", Refused(ENDS_AT_ONE_POINT)),
     (GRIPPER_TRIGGER, 1e-6, "file", Refused(MARCH_EXIT_IN_BAND)),
-    (GRIPPER_TRIGGER, 1e-12, "file", Refused(UNBUILT_TANGENCY)),
+    (GRIPPER_TRIGGER, 1e-12, "file", Refused(ENDS_AT_ONE_POINT)),
     // -- the custom shaft's 0.1 mm hole --------------------------------
     // At ambient 1e-6 the hole is a hundred bands across, and its loop
     // runs within the band along the boundary of the ball its section is
@@ -381,7 +381,10 @@ const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_cust
 /// An edge whose surfaces' section escalates at the band it is read at.
 const SECTION_IN_BAND: &str = "(step_import::Reading::EdgeSection) lies in the band";
 const GRIPPER_TRIGGER: &str = "tests/fixtures/wild/low_cost_robot/gripper_trigger.step";
-const UNBUILT_TANGENCY: &str = "a tangency of its cylinder and its torus with no closed-form locus";
+/// The gripper's edge `#422`, between two planes 5e-8 m apart
+/// (`an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`).
+const ENDS_AT_ONE_POINT: &str =
+    "entity #422: a LINE edge whose end projects at or before its start";
 const MARCH_EXIT_IN_BAND: &str = "has gone past the edge's own end is undecided";
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
@@ -1001,7 +1004,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",
-        Refused("expected a doubled backslash"),
+        Refused("(ADVANCED_FACE) is outside the imported subset"),
     ),
     (
         "tests/fixtures/wild/stepcode/sg1-c5-214.stp",

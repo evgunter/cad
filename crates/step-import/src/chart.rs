@@ -150,9 +150,9 @@ impl OuternessRefusal {
                  it, where a hole turns the other way: the file contradicts itself"
             }
             Self::RoundTheTorus => {
-                "a torus face none of whose bounds is an outer one by the way they turn: a \
-                 wall outside them all goes round the torus both ways, and the import adds \
-                 it no seams \
+                "a torus face none of whose bounds is an outer one by the way they turn: \
+                 either the file states it inside out, or it is the wall outside them all, \
+                 which goes round the torus both ways and to which the import adds no seams \
                  (`work/importgate/step-import-refuses-curved-faces-whose-bounds-leave-no-seam.md`). \
                  Recourse: state the wall with its seam edges, in one bound that holds the \
                  rest"
@@ -940,10 +940,12 @@ mod review_outerness {
     fn a_ring_in_band_is_offered_only_what_reads_it_apart() {
         use crate::interpret::FileBand;
         let file = FileBand::new(1e-9, Tol::witness()).unwrap();
-        let rings = [
+        let mut rings = [
             ring_on_cyl(0.0, 2.0, 0.0, 1.0, 8),
             ring_on_cyl(3.0 * file.band().zero(), 1.0, 0.3, 0.6, 8),
         ];
+        // A hole reverses, from the same first point.
+        rings[1][1..].reverse();
         let got = infer_outer(&cyl(), &rings, file);
         let Err(refusal @ OuternessRefusal::UndecidableAtEps(gap)) = got else {
             panic!("a ring three band-zeros off reads in band: {got:?}");
@@ -994,11 +996,10 @@ mod review_outerness {
         let zero = file.band().zero();
         let outer = ring_on_cyl(0.0, 2.0, 0.0, 1.0, 8);
         for (u0, want) in [(0.0, "touch"), (1e-12, "touch"), (3.0 * zero, "band")] {
-            let got = infer_outer(
-                &cyl(),
-                &[outer.clone(), ring_on_cyl(u0, 1.0, 0.3, 0.6, 8)],
-                file,
-            );
+            // A hole reverses, from the same first point.
+            let mut hole = ring_on_cyl(u0, 1.0, 0.3, 0.6, 8);
+            hole[1..].reverse();
+            let got = infer_outer(&cyl(), &[outer.clone(), hole], file);
             let read = match got {
                 Err(OuternessRefusal::RingsTouch(gap)) if gap <= zero => "touch",
                 Err(OuternessRefusal::UndecidableAtEps(gap)) if gap > zero && gap < 10.0 * zero => {

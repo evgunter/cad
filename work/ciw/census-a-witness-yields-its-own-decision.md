@@ -189,7 +189,8 @@ private.
 **The order, in small PRs.** Each touches a few files, compiles by
 itself, moves no margin, and is one row here. A PR of steps 2 and 3 lists
 each site it converts with its reading and its question before and after.
-Under way: step 1, and `zip.rs` and `insert.rs` of step 2.
+Under way: step 1, and `zip.rs`, `insert.rs` and
+`ops/interior_cuts.rs` of step 2.
 
 1. *Readers first.* `BooleanError` gets an accessor for its question and
    its reading, and the matches on `Escalated { decision, diag }` outside

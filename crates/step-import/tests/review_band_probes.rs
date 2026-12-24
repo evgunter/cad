@@ -94,7 +94,7 @@ fn r1_seams_at_rest_on_both_fixtures() {
     ];
     for (name, n, surfs) in rows {
         let Ok(StepImport::Solid { body, .. }) =
-            import_step(&wild(name), &ImportOptions::default(), Tol::witness())
+            import_step(wild(name), &ImportOptions::default(), Tol::witness())
         else {
             panic!("{name}: imports first-class");
         };
@@ -202,7 +202,7 @@ fn r1_torus_region_selection_is_real() {
 #[test]
 fn r1_inside_out_torus_band_never_imports_green() {
     let e = import_step(
-        &band("band_c180.stp"),
+        band("band_c180.stp"),
         &ImportOptions::default(),
         Tol::witness(),
     )
@@ -231,7 +231,7 @@ fn r1_inside_out_torus_band_never_imports_green() {
 #[test]
 fn r1_inverted_cylinder_band_refuses_pre_body() {
     for name in ["band_d180.stp", "band_d_invcyl.stp"] {
-        let e = import_step(&band(name), &ImportOptions::default(), Tol::witness()).unwrap_err();
+        let e = import_step(band(name), &ImportOptions::default(), Tol::witness()).unwrap_err();
         let msg = e.render();
         assert!(
             msg.contains("ORIENTATION-INVERTED periodic band face"),
@@ -251,14 +251,14 @@ fn r1_shared_rim_split_order_does_not_starve_the_second_band() {
     let pi = std::f64::consts::PI;
     let v_want = (40.0 * pi * pi + 32.0 * pi / 3.0) * 1e-9;
     let Ok(StepImport::Solid { body, .. }) = import_step(
-        &band("band_a.stp"),
+        band("band_a.stp"),
         &ImportOptions::default(),
         Tol::witness(),
     ) else {
         panic!(
             "band_a (vertex azimuth 90, torus minted first): {:?}",
             import_step(
-                &band("band_a.stp"),
+                band("band_a.stp"),
                 &ImportOptions::default(),
                 Tol::witness()
             )
@@ -296,14 +296,14 @@ fn r1_washer90_imports_the_true_region() {
     let pi = std::f64::consts::PI;
     let v_true = (400.0 * pi + 40.0 * pi * pi + 32.0 * pi / 3.0) * 1e-9;
     let Ok(StepImport::Solid { body, .. }) = import_step(
-        &band("washer90.stp"),
+        band("washer90.stp"),
         &ImportOptions::default(),
         Tol::witness(),
     ) else {
         panic!(
             "washer90: {:?}",
             import_step(
-                &band("washer90.stp"),
+                band("washer90.stp"),
                 &ImportOptions::default(),
                 Tol::witness()
             )
@@ -345,7 +345,7 @@ fn r1_washer90_imports_the_true_region() {
 #[test]
 fn r1_off_uref_band_adopts_every_generator_as_a_wrap_edge() {
     let Ok(StepImport::Solid { body, .. }) = import_step(
-        &band("ftc11_uref_off.stp"),
+        band("ftc11_uref_off.stp"),
         &ImportOptions::default(),
         Tol::witness(),
     ) else {
