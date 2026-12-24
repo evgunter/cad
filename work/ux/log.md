@@ -4734,6 +4734,9 @@ for a person's report; a dual review, and my own read of the last shape).
   it a coincidence. What an operation makes is not evidence about the document.
 - Five pins held such rows as right, one of them on purpose. **A pin that counts
   warnings says what each of them is**, or it holds the false ones too.
+- 2026-12-24, from EMBEDGATE: PR 10305's row `two_halves_of_one_split_land_again_deciding_nothing`
+  costs 1.3 s alone and reddens the closure job on other branches; filed as
+  `a-split-landed-again-row-is-over-the-fast-sets-bar`.
 **2026-12-24 05:48Z. A revolve's axis is a line of its profile** (PR 10323, U7 of selfref's
 chain; one full review, and my own read of the fixes and of the merge with
 PR 10160).
