@@ -1,6 +1,6 @@
 U9 of the re-posing census (`a-spans-projection-is-read-from-its-own-start-and-charges-nothing`), under Ev's ruling on PR 8299 that nothing at `f64` carries a rounding bound.
 
-It is built on PR 9580's admission floor: `ADMISSION_FLOOR` is `32·u·D` here, and every fit below is read against it. The least admitted ε is 1.37e-12. Decisions are named here by main's enum variants (`CensusRead`, `AtRestRead`).
+It stands on PR 9580's admission floor, now on main: `ADMISSION_FLOOR` is `32·u·D` here, and every fit below is read against it. The least admitted ε is 1.37e-12. Decisions are named here by main's enum variants (`CensusRead`, `AtRestRead`).
 
 ## What changes
 
@@ -106,8 +106,9 @@ Measured before the floor came in, against the main of the day, with each named 
 
 ## On the floor and main
 
-This branch holds PR 9580's floor merged with main (`oneround/admission-floor-main` at `cf271f6077`).
+PR 9580's floor is on main (`224ed798a4`), and this branch is merged with main past it. What the merges had to settle:
 
+- **The line router's screens.** Main reworked `curve_pair/pose.rs`'s router into `screened`, `screen_pad`, `beside` and `held_off`, which read the charge off `OnOneLine::noise`. That field goes here, so the four take the router's local `noise` beside the overlap: the pad is `noise + 2e`, the gap `apart − noise`, and the overlap's length `extent − noise`, which is what `overlap().lower_end()` computed. The values are main's.
 - **Census pierce.** Main reworked the edge–face pierce placement this PR removes the charge from. It now holds its enclosure as a `Rounded` (`PierceSpan::{ends, width}`), reads the clearance of a span a rounding long over a box (`span_clear_as` on `Stretch`/`Along`), and re-shaped `projected_overlap` to take `a`'s held length. All of these build on the charge, so they go here: the uncharged placement and `pierce_inside`'s one containment read stand. `span_clear_as`'s row `a_rounding_long_spans_clearance_over_a_box_is_decided` and its roster entry go with it. Main's two box fuzz rows stay (`pierce_fuzz::over_boxes`). The crossing row is unchanged. The overlap row now reads a `span_along` (a start, a given direction and a held length) where it read a `Stretch`, with its truth measured from the span's start. Both pass at `Interval` and `Sym<Interval>`.
 - **The span's two families keep their place.** Main's `Span::along` held the length so that it is never read back out of the two ends. Here `Span::arc` is that held length (the carrier family), and `Span::far` is `t(p1)` read from the ends, as this PR's rule says. `Span::extent` takes main's form, read on the line through the origin, over `(0, arc)`.
 - **The overlap's clip.** Main split the midpoint into `ee_overlap_span`, `span_ends` and `span_mid`. They keep that shape, and the clip takes `a`'s span in the projection coordinate, `[0, t(p1)]`, with `on_one_line`'s slack argument gone.
@@ -115,6 +116,14 @@ This branch holds PR 9580's floor merged with main (`oneround/admission-floor-ma
 - **Decision names are enum variants on main.** The variants of the rows this PR removes go from `CensusRead`, with their subjects in `boolean/mod.rs` and their mentions in two tests' lists.
 
 ## Verified locally
+
+**On the merges with main.** Main moved while this landed, so the checks sit on several heads:
+
+- `cb222e915e`: this PR's own rows and the files the merges conflicted in, slow ones included and all of `curve_pair` with them (1,149): 1,148 pass at 1e-9, 1,147 at 1e-6 and 1,148 at the least ε. The two reds are main's: `offer_rows::every_withdrawn_tolerance_stays_withdrawn` at every ε (`work/green/main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency.md`), and the box-crossing fuzz at 1e-6 (below).
+- `f43d6262b8`, a later merge: the workspace compiles, clippy with `-D warnings` passes on the libraries of the four crates edited, and at 1e-9 all of `curve_pair` and `one_line`, and the census's pierce, edge-pair, carrier-record and gap rows pass (519 of 519). The head merged after it brings only main's newest commits, with no conflict, and compiles.
+- The gates pass but for two, `breakpoints-by-hand` and `knots-f64-interim`, both red on `crates/topo/src/clearance/part_distance.rs`, which this PR does not touch (`work/green/main-red-the-breakpoints-gate-finds-part-distances-knots-collected-by-hand.md`). The whole set was run on `6296c8e3a4`. `system-libm-calls` was red there too, on main's `region.rs`, and passes on `f43d6262b8`.
+
+**Before it, on the merge with the floor's branch.** The full sets ran here and not again on main's merge.
 
 On `c129499557`, over `topo`, `geom-core`, `profile`, `geom-brep` and `sweep`. The least ε is 1.37e-12. The slow runs take the slow and fast rows of the test files that read what changed here (968 rows).
 
