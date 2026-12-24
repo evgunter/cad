@@ -53,7 +53,7 @@ dev-externals = { path = "../dev-externals" }
 # fixture plane held as numbers is minted at a lane scalar through.
 # `sym-revalue-testing` for `recorded_directions`' two-lanes row, which
 # records every decision a `Sym` lane takes at two valuations.
-geom-core = { path = "../geom-core", features = ["test-support", "sym-revalue-testing", "identity-pass-testing", "sym-profile-testing"] }
+geom-core = { path = "../geom-core", features = ["test-support", "sym-revalue-testing", "read-pins-testing", "identity-pass-testing", "sym-profile-testing"] }
 # Self dev-dependency: turns `test-support` on for THIS crate's own
 # integration tests without exposing it to production dependents. Same
 # shape and same argument as sweep's, written out there: a

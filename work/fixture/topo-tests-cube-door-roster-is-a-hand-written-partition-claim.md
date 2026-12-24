@@ -2,8 +2,9 @@
 id: topo-tests-cube-door-roster-is-a-hand-written-partition-claim
 kind: issue
 title: cube_doors_agree.rs's door roster is hand-written; a new builder in common joins it silently as nothing
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -54,3 +55,7 @@ site. The candidates, none obviously right:
 **This row is the finding, not the verdict.** If the answer is that no
 mechanism beats the doc comment, that is a legitimate close — written
 down, so the next reader does not re-open it.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The row calls accepting the hand-written roster a legitimate close. `cube_doors_agree.rs` now says at the roster that nothing ties it, and every box door delegates to `prism_ops`, so a new door agrees by construction.

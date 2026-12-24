@@ -285,11 +285,14 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::AddRevolve {
             profile: node,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(1.0),
         },
         SessionOp::AddTube {
@@ -2186,9 +2189,8 @@ fn the_open_drags_own_field_dragged_again_lands_its_number() {
 /// chrome.** The probe's three fields are drawn off the shown document
 /// rather than the landed evaluation, so the strand that reaches the
 /// value gesture's copy of this defect does not carry over, and no
-/// other route to a second probe under an open one has been traced
-/// (`work/view/free-move-in-flight-refusal-has-no-reachable-producer.md`
-/// owns that question). The rule is owed anyway: `SessionOp` is the
+/// other route to a second probe under an open one has been traced.
+/// The rule is owed anyway: `SessionOp` is the
 /// crate's API and every driver of it — this suite included — emits
 /// these ops directly.
 #[test]

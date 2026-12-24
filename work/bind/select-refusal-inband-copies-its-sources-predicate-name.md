@@ -2,8 +2,9 @@
 id: select-refusal-inband-copies-its-sources-predicate-name
 kind: issue
 title: SelectRefusal::InBand carries a predicate name beside its source, which already records it
-status: open
+status: closed
 opened: 2026-11-06
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -40,3 +41,7 @@ Drop the field and read `source.predicate`; the Python attribute
 becomes `str | None` or renders a `None` as
 `geom_core::UNNAMED_PREDICATE`. `decision::ending` already takes an
 `Option<&str>`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`SelectRefusal::InBand` (`crates/editor-core/src/names/geompred.rs`) carries `read: SelectionRead`, a closed enum, beside `source`, and no predicate string. Python's `predicate` is `read.key()`.

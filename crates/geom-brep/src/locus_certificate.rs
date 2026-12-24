@@ -45,9 +45,8 @@
 //! may stop at a limit the whole's did not, by the routine that first
 //! proved it, once however often it is read. A release build (the
 //! viewer's, debug assertions and all) carries no pin, so a read costs
-//! the comparison and the replay of its record there. The pin's derivation runs detached from
-//! the decision record (`k_stats::detached`, `sym::aside`), so a run
-//! with it and one without record the same decisions.
+//! the comparison and the replay of its record there. The replay and the
+//! pin are [`k_stats::replay_or_derive`]'s.
 //!
 //! **A read records what the proof it rests on recorded.** A certificate
 //! keeps those decisions and a read replays them ([`k_stats::relog`]), so
@@ -134,34 +133,6 @@ struct Search {
 struct SearchRegion {
     slab: Box3,
     extent: f64,
-}
-
-impl SearchRegion {
-    /// The march's three limbs, run on `read` over this region.
-    fn limbs<T: Certifies + CertifiedBounds>(
-        &self,
-        read: &Curve3<T>,
-        span: (T, T),
-        [a, b]: &[Surface<T>; 2],
-        band: Band,
-    ) -> Result<SsiCertificate, SsiError> {
-        let lane = Lane::Spatial {
-            pair: (a, b),
-            slab: self.slab,
-        };
-        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — the
-        //   extent the march's tube was levered by, a stated length
-        let extent = T::from_f64(self.extent);
-        certify_branch(
-            read,
-            span,
-            lane,
-            extent,
-            band,
-            Limbs::All,
-            &mut Refused::default(),
-        )
-    }
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -393,8 +364,8 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
             Some(Search {
                 region: Some(region),
                 ..
-            }) => region
-                .limbs(read, *span, pair, *band)
+            }) => self
+                .limbs_over(region, read)
                 .err()
                 .map(|e| format!("{e:?}")),
             // Its pair holds a spline wall, and an edge between two
@@ -403,6 +374,30 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
                 Some("a chart search's, which no analytic pair's edge reads".to_owned())
             }
         }
+    }
+
+    /// The march's three limbs, run on `read`, the certificate's curve as
+    /// its proof reads it, over `region`.
+    fn limbs_over(
+        &self,
+        region: &SearchRegion,
+        read: &Curve3<T>,
+    ) -> Result<SsiCertificate, SsiError> {
+        let Proof {
+            span,
+            pair: [a, b],
+            band,
+            ..
+        } = &*self.0;
+        let lane = Lane::Spatial {
+            pair: (a, b),
+            slab: region.slab,
+        };
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — the
+        //   extent the march's tube was levered by, a stated length
+        let extent = T::from_f64(region.extent);
+        let mut refused = Refused::default();
+        certify_branch(read, *span, lane, extent, *band, Limbs::All, &mut refused)
     }
 
     /// **An edge's locus certificate**: the first of `held` that covers
@@ -610,38 +605,6 @@ pub mod counts {
     }
 }
 
-/// **The pin of a read**: the proof the read rests on, run `again`
-/// detached from the decision record, finds nothing amiss and records
-/// what is `stated`.
-#[cfg(any(test, feature = "read-pins-testing"))]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: a re-derivation checked against the stored certificate; its decisions are discarded with its Sym logs"
-)]
-fn assert_proved_again(stated: &k_stats::Recorded, again: impl FnOnce() -> Option<String>) {
-    let ((amiss, recording), decisions) = geom_core::sym::aside(|| k_stats::detached(again));
-    decisions.discard();
-    let again_record = recording.recorded();
-    assert!(
-        *again_record == *stated,
-        "a certificate read by its support records other decisions than one derived again: \
-         {} verdicts and {} escalations held, {} and {} derived; first verdicts apart: {:?}",
-        stated.verdicts.len(),
-        stated.escalations.len(),
-        again_record.verdicts.len(),
-        again_record.escalations.len(),
-        stated
-            .verdicts
-            .iter()
-            .zip(&again_record.verdicts)
-            .find(|(a, b)| a != b)
-    );
-    assert!(
-        amiss.is_none(),
-        "a certificate read by its support differs from the one derived again: {amiss:?}"
-    );
-}
-
 /// A certificate a reader's comparison found: it, the decisions its
 /// proof recorded, and, for one many readers share, whether the pin has
 /// proved it.
@@ -684,8 +647,8 @@ impl<'a, T: Real> Held<'a, LocusCertificate<T>> {
 /// `held` is what a reader's comparison found, in the order it is read.
 /// The first whose record can be replayed in this scope
 /// ([`Replayable::here`]) is returned, and that record is replayed in the
-/// derivation's place ([`k_stats::relog`]), so the frame holds exactly
-/// what the proof it rests on left. Where there is none, `derive` runs,
+/// derivation's place ([`k_stats::replay_or_derive`]), so the frame holds
+/// exactly what the proof it rests on left. Where there is none, `derive` runs,
 /// and records its decisions where the caller's go.
 ///
 /// In a test build a certificate that is read is derived `again`,
@@ -701,10 +664,7 @@ impl<'a, T: Real> Held<'a, LocusCertificate<T>> {
 /// In a test build, where the certificate derived again refuses, does
 /// not agree with the held one, or records other decisions: a door read
 /// a certificate its support does not give.
-#[cfg_attr(
-    not(any(test, feature = "read-pins-testing")),
-    allow(unused_variables, clippy::needless_pass_by_value)
-)]
+#[cfg_attr(not(any(test, feature = "read-pins-testing")), allow(unused_variables))]
 pub(crate) fn read_or_derive<'a, R: 'a, E>(
     kind: Certified,
     held: impl IntoIterator<Item = Held<'a, R>>,
@@ -722,16 +682,26 @@ pub(crate) fn read_or_derive<'a, R: 'a, E>(
         return derive();
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
-    {
-        let prove = || assert_proved_again(&here, || again(&held.certificate));
-        match held.proved_again {
-            Some(once) => {
-                once.get_or_init(prove);
-            }
-            None => prove(),
-        }
+    if held.proved_again.is_some_and(|once| once.get().is_some()) {
+        k_stats::relog(&here);
+        return Ok(held.certificate);
     }
-    k_stats::relog(&here);
+    // What is held of the proof is that nothing is amiss with it.
+    k_stats::replay_or_derive(
+        Some((None, held.recorded)),
+        || again(&held.certificate),
+        |_, amiss| {
+            assert!(
+                amiss.is_none(),
+                "a certificate read by its support differs from the one derived again: {amiss:?}"
+            );
+            true
+        },
+    );
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    if let Some(once) = held.proved_again {
+        once.get_or_init(|| ());
+    }
     Ok(held.certificate)
 }
 
@@ -1148,17 +1118,12 @@ mod tests {
                 assert_eq!(region.extent, domain.extent);
                 assert_eq!(format!("{:?}", region.slab), format!("{:?}", domain.slab()));
             }
-            let proof = &*branch.locus().0;
+            let search = branch.locus().0.search.unwrap();
             let read = Curve3::Nurbs(branch.locus().net());
-            let again = proof.search.unwrap().region.unwrap().limbs(
-                &read,
-                proof.span,
-                &proof.pair,
-                proof.band,
-            );
+            let again = branch.locus().limbs_over(&search.region.unwrap(), &read);
             assert_eq!(
                 format!("{:?}", again.unwrap()),
-                format!("{:?}", proof.search.unwrap().limbs),
+                format!("{:?}", search.limbs),
                 "the proof run again over the held region"
             );
         }
