@@ -41,6 +41,44 @@ fn villarceau(o: Point3<f64>, big: f64, small: f64) -> Curve3<f64> {
     )
 }
 
+/// **A closed form and a line's two ends answer *within* by a pass, and the
+/// enclosure by its bound** ([`BandReading::Within`]'s `off`). A circle, a line
+/// and a cubic stand 0.6 of the band over a plane they are parallel to. The
+/// first two are read by a closed form and by the line's ends, and would be
+/// hidden from a sum by a number that is less; the cubic has neither, and its
+/// bound is no less than where it stands. Red if a closed form hands on a
+/// number, or if the enclosure's is dropped.
+#[test]
+fn a_closed_form_hands_on_no_distance() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let (o, z, x) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let plane = Surface::Plane { frame: fr(o, z, x) };
+    let over = o + z * (0.6 * eps);
+    let off = |c: &Curve3<f64>| match read(c, (0.0, 1.0), &plane, Limb2Locus::Face, band) {
+        Ok(BandReading::Within { off, .. }) => off,
+        got => panic!("within: {got:?}"),
+    };
+    let circle = Curve3::circle(over, z, geom_core::Size::fixture(1.0), x);
+    let line = Curve3::line(over, geom_core::UnitVec3::checked(x));
+    for (c, name) in [(&circle, "a circle"), (&line, "a line")] {
+        assert_eq!(off(c), crate::OffBy::Pass, "{name}");
+    }
+    let net = geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap(),
+        [(0.0, 0.0), (0.3, 0.4), (0.7, 0.4), (1.0, 0.0)]
+            .map(|(a, b)| over + Vec3::new(a, b, 0.0))
+            .to_vec(),
+        vec![1.0; 4],
+    )
+    .unwrap();
+    let crate::OffBy::Bound(b) = off(&Curve3::Nurbs(std::sync::Arc::new(net))) else {
+        panic!("the enclosure bounds a cubic")
+    };
+    assert!((0.6 * eps..=eps).contains(&b.metres()), "{b:?}");
+}
+
 /// **What *within* bounds is a distance** ([`super::distance_within`]). A
 /// circle about the axis of a cylinder, a sphere's centre, or a torus's
 /// axis through its tube, `d` inside a surface of radius `r = 12ε`, two

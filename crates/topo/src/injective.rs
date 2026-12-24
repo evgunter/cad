@@ -42261,8 +42261,7 @@ mod presentation_rows {
     /// mid-point is its farthest across, at 0.45. A cell that ends well short
     /// of that is read; one that ends at it, where the curve grazes the far
     /// column and is decided past it nowhere, is not, and a smaller one may
-    /// be. Red if the curve's far end alone is asked, or if a graze is taken
-    /// for a crossing.
+    /// be. Red if the curve's far end alone is asked.
     #[test]
     fn one_side_of_a_lens_is_read_up_to_where_it_crosses_the_columns() {
         let lens = [(1.0, 0.0), (1.0, 0.6), (0.0, 0.6), (0.0, 0.0)];
