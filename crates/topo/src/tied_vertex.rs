@@ -826,7 +826,7 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
 /// leaves undecided, or whose sides coincide, is no fact, and a reading of
 /// the question that must be held to one refuses for want of it. The sides
 /// at the point are the census's to refuse
-/// ([`crate::census::sweep_self_touch_points`]), as without this.
+/// (`census::sweep_self_touch_points`), as without this.
 ///
 /// **A lune is not kept**: two open edges whose far ends are one vertex, or
 /// two of one class, are owed their width and not the sagitta at the arm
