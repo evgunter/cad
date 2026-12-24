@@ -348,7 +348,9 @@ fn loops_that_cross_read_no_side() {
 
 /// **What bounds nothing reads no side**: out and back, collinear, a curve
 /// and its reverse, a strip a thousandth of ε wide, and a triangle that the
-/// rounding of its rational corners is wider than.
+/// rounding of its rational corners is wider than, whichever way it runs. A
+/// box carries that rounding at any ε. At `f64` nothing does, so there the
+/// row asks only where the run admits the triangle's extent.
 #[test]
 fn a_chain_that_bounds_nothing_reads_no_side() {
     let sheet = plane(-6.0, 6.0);
@@ -367,18 +369,33 @@ fn a_chain_that_bounds_nothing_reads_no_side() {
     // Consecutive Fibonacci numbers: an area of 1/15106 over sides of 10⁷.
     let (f45, f44, f43) = (1_134_903_170.0_f64, 701_408_733.0_f64, 433_494_437.0_f64);
     let (o, p, q) = ([0.0, 0.0, 1.0], [f45, f44, 83.0], [f44, f43, 91.0]);
-    let sheet = plane(0.0, 2e7);
-    let chain = vec![
+    let extent = 2e7;
+    let sheet = plane(0.0, extent);
+    let on = On::open(&sheet);
+    let run = Tol::witness().get();
+    let admitted = extent <= geom_core::tolerance::stored_extent_bound(run.eps, run.k);
+    let there = vec![
         Piece::segment(o, p),
         Piece::segment(p, q),
         Piece::segment(q, o),
     ];
-    let read = On::open(&sheet).read([0.0; 2], &[(chain, vec![])], witness(), |x| x);
-    // Its coordinates are coarser than ε, so the pieces may run out.
-    assert!(
-        matches!(read, Err(SideUnread::Thin(_) | SideUnread::RanOut(_))),
-        "{read:?}"
-    );
+    for chain in [
+        there.clone(),
+        back(&there),
+        transposed(&there),
+        back(&transposed(&there)),
+    ] {
+        let loops = [(chain, vec![])];
+        let boxed = on.read([0.0; 2], &loops, witness(), Interval::from_f64);
+        let point = admitted.then(|| on.read([0.0; 2], &loops, witness(), |x| x));
+        for read in [Some(boxed), point].into_iter().flatten() {
+            // Its pieces may run out, their coordinates coarser than ε.
+            assert!(
+                matches!(read, Err(SideUnread::Thin(_) | SideUnread::RanOut(_))),
+                "{read:?}"
+            );
+        }
+    }
 }
 
 /// **A weight not shown positive reads no side**, inside a piece or at an

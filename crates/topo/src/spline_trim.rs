@@ -144,12 +144,11 @@ impl Rect {
 
     /// The overlap with `other`, where it has area.
     fn overlap(self, other: Self) -> Option<Self> {
-        self.shared(other)
-            .filter(|s| s.u.0 < s.u.1 && s.v.0 < s.v.1)
+        self.meet(other).filter(|s| s.u.0 < s.u.1 && s.v.0 < s.v.1)
     }
 
-    /// What it shares with `other`, a stretch of a side or a corner too.
-    fn shared(self, other: Self) -> Option<Self> {
+    /// What it shares with `other`, a stretch of a side or a corner included.
+    fn meet(self, other: Self) -> Option<Self> {
         let u = (self.u.0.max(other.u.0), self.u.1.min(other.u.1));
         let v = (self.v.0.max(other.v.0), self.v.1.min(other.v.1));
         (u.0 <= u.1 && v.0 <= v.1).then_some(Self { u, v })
