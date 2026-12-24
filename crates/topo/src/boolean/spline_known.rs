@@ -158,7 +158,7 @@ fn images<T: Decide + AtRestPolicy>(
 /// reads mid-operation or off an unfinished body, and its corners are
 /// left out, not derived: a corner handed in only widens what the pair's
 /// reading may read, so leaving one out can refuse a section through it
-/// (the boundary pass's `ssi_pair_boundary`, as
+/// (the boundary pass's `geom_brep::PairTangency::Boundary`, as
 /// `sweep`'s `a_sheath_grafted_on_its_blade` shows with every corner left
 /// out) and can accept nothing. The rows above are read from derived
 /// images and do not need the lift.

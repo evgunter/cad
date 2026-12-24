@@ -579,7 +579,9 @@ pyo3::create_exception!(
      Decided before any geometry runs: the seed does not bracket the \
      field's current value (`seed_not_a_bracket`, the offsets asked for \
      as `lo` and `hi`); the document declares no such continuous \
-     parameter (`not_a_continuous_param`, `param`); it has no such node \
+     parameter (`not_a_continuous_param`, `param`) or defines it by a \
+     formula, so it has no interval of its own (`param_is_defined`, \
+     `param`); it has no such node \
      (`unknown_node`, `node`) or the node carries no such slot \
      (`unknown_slot`, `node` and `slot`); the slot holds a count, \
      which has no interval (`count_slot`); or \
