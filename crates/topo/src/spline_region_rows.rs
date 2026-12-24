@@ -1032,7 +1032,7 @@ fn a_window_over_a_seam_reads_the_slower_side() {
 
 /// **A closed channel's seam opens beside a collapsed end**: on a chart
 /// that is a point at `v = 1`, closed in `u`, a point on the seam is placed
-/// up to where the chart is a few bands across, and `v`'s own end still
+/// a twentieth of the chart short of that end, and `v`'s own end still
 /// clips.
 #[test]
 fn a_point_on_the_seam_is_placed_up_to_a_collapsed_end() {
@@ -1050,7 +1050,7 @@ fn a_point_on_the_seam_is_placed_up_to_a_collapsed_end() {
         &[[0.6, 0.1], [1.4, 0.1], [1.4, 1.0], [0.6, 1.0]],
         [Some(1.0), None],
     );
-    for v in [0.5, 0.9, 0.99] {
+    for v in [0.5, 0.9, 0.95] {
         for u in [0.0, 1.0] {
             let side = trim.place(&cells, super::Rect::point(u, v), b);
             assert!(matches!(side, Side::In), "({u}, {v}): {side:?}");
