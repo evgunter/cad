@@ -226,20 +226,81 @@ fn read_capped<T: Decide>(
     caps: Caps,
 ) -> Reading {
     let on_chart = chart.value_view();
+    // PROTOTYPE: a point clear of the flat section, once unscrewed, is
+    // clear of the wall.
+    if screw_floor(&on_chart, q.map(Real::without_tangent)).is_some_and(|d| d > band.escalate()) {
+        return Reading::OffCarrier;
+    }
     let Some(cells) = bezier_cells(&on_chart) else {
         return Reading::Unsettled(None);
     };
     let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {
         return Reading::Unsettled(None);
     };
+    // A screw's point stands beside the rows at its own height alone.
+    let near: Vec<Patch<T::Value>> = match (on_chart.screw(), q.z.point_value()) {
+        (Some(k), Some(z)) => {
+            let v = k.param(on_chart.knots_v_f64_interim().domain(), z);
+            cells
+                .iter()
+                .filter(|c| c.rect.v.0 - 1e-6 <= v && v <= c.rect.v.1 + 1e-6)
+                .cloned()
+                .collect()
+        }
+        _ => cells.clone(),
+    };
     carrier_walk(
         &on_chart,
-        &cells,
+        &near,
         q.map(Real::without_tangent),
         band,
         caps,
         |rect| trim.place(&cells, rect, band),
     )
+}
+
+/// PROTOTYPE. **A lower bound on `q`'s distance from a screw's wall**, or
+/// `None` off a screw: the height it stands past the wall's ends, or its
+/// distance in the plane from the flat section once turned back by its
+/// own height, over the most a metre of space moves that image
+/// (`sqrt(1 + (w r)^2)`). The section is read as a chain of chords, less
+/// their sagitta's bound.
+fn screw_floor<T: Decide<Value = T>>(chart: &NurbsSurface<T>, q: Point3<T>) -> Option<f64> {
+    const CHORDS: u32 = 8;
+    let k = chart.screw()?;
+    let (x, y, z) = (q.x.point_value()?, q.y.point_value()?, q.z.point_value()?);
+    let past = (k.z.0 - z).max(z - k.z.1).max(0.0);
+    let (x, y) = (x - k.axis.0, y - k.axis.1);
+    let r = x.hypot(y);
+    let (s, c) = (k.rate * (z - k.z.0)).sin_cos();
+    let at = (c * x + s * y, c * y - s * x);
+    let (d0, _) = chart.knots_v_f64_interim().domain();
+    let ku = chart.knots_u_f64_interim();
+    let mut best = f64::INFINITY;
+    let mut from: Option<(f64, f64)> = None;
+    let (mut turn, mut last) = (0.0_f64, None::<(f64, f64)>);
+    for w in ku.knots().windows(2).filter(|w| w[0] < w[1]) {
+        for i in 0..=CHORDS {
+            let u = w[0] + (w[1] - w[0]) * f64::from(i) / f64::from(CHORDS);
+            let p = chart.eval_at(u, d0);
+            let p = (p.x.point_value()? - k.axis.0, p.y.point_value()? - k.axis.1);
+            if let Some(a) = from {
+                let e = (p.0 - a.0, p.1 - a.1);
+                let l2 = e.0 * e.0 + e.1 * e.1;
+                if l2 > 0.0 {
+                    let t = (((at.0 - a.0) * e.0 + (at.1 - a.1) * e.1) / l2).clamp(0.0, 1.0);
+                    best = best.min((at.0 - a.0 - t * e.0).hypot(at.1 - a.1 - t * e.1));
+                    // Twice the turn between chords bounds the sagitta.
+                    if let Some(b) = last {
+                        turn = turn.max(((b.0 * e.1 - b.1 * e.0) / l2.sqrt()).abs());
+                    }
+                    last = Some(e);
+                }
+            }
+            from = Some(p);
+        }
+    }
+    Some(past.max((best - turn - k.err).max(0.0) / (1.0 + (k.rate * r).powi(2)).sqrt()))
 }
 
 /// **The carrier walk of [`read_capped`]** over the chart's `cells`,

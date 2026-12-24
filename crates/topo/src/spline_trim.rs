@@ -702,6 +702,8 @@ pub(crate) struct Trim<S> {
     /// admitted fit gives (DL5.2, DL5.3). Set from the chains alone
     /// ([`Chain`]).
     allowance: Option<geom_brep::FitAllowance>,
+    /// PROTOTYPE: a screw's arms, one `v` span's, over any window.
+    arms: Option<(InfSpeed<S>, InfSpeed<S>)>,
 }
 
 /// **A loop's chain in a trim's chart** ([`TrimChart::chain`]): its
@@ -2094,7 +2096,16 @@ impl<S: Decide<Value = S>> Trim<S> {
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();
-        let outer = sheet.trim(chains.next()?, piece_visits)?;
+        let mut outer = sheet.trim(chains.next()?, piece_visits)?;
+        outer.arms = chart.value_view().screw_span().and_then(|one| {
+            let floor = |x: S| {
+                x.structure_ends()
+                    .map(geom_core::Ends::pair)
+                    .map_or(f64::NAN, |(lo, _)| lo)
+            };
+            let one = Surface::Nurbs(std::sync::Arc::new(one));
+            crate::chart_region::spline_chart_arms(&one, SPLINE_TRIM_ARM, floor, band).ok()
+        });
         outer.with_rings(cells, chains.collect(), band)
     }
 
@@ -2119,6 +2130,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             periods,
             piece_visits,
             allowance: None,
+            arms: None,
         })
     }
 
@@ -2335,7 +2347,10 @@ impl<S: Decide<Value = S>> Trim<S> {
             };
             let [ou, ov] = self.origin_value();
             let arms = pending.read(
-                || window_arms(cells, window.shifted(ou, ov), band),
+                || match self.arms {
+                    Some(arms) => Ok(arms),
+                    None => window_arms(cells, window.shifted(ou, ov), band),
+                },
                 |arms| arms.as_ref().err().copied().flatten(),
             );
             let Ok(arms) = arms else { continue };

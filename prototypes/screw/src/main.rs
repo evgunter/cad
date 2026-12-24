@@ -63,10 +63,7 @@ fn plate(half: (f64, f64), z0: f64, thick: f64, tol: Tol) -> AtRestBody<f64> {
 
 /// A round bar about the `z` axis from `z0`, of two half cylinders.
 fn bar(r: f64, z0: f64, h: f64, tol: Tol) -> AtRestBody<f64> {
-    let at = |x| Point2::new(x, 0.0);
-    let half = |p| profile::Center { c: at(0.0), winding: profile::ArcSweep::Ccw, p };
-    let lp = Open.at(at(r)).arc_to(half(at(-r)), tol).unwrap()
-        .arc_to(profile::Center { c: at(0.0), winding: profile::ArcSweep::Ccw, p: Start }, tol).unwrap();
+    let lp = profile::circle_split(Point2::new(0.0, 0.0), r, 2, 0.1, tol).unwrap();
     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, z0)));
     let p = ConstructedProfile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     sweep::extrude(&p, sweep::Extrusion::Distance { depth: h, side: sweep::ExtrudeSide::Along }, tol).unwrap().body
