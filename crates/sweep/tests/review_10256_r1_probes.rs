@@ -86,7 +86,7 @@ fn report(label: &str, body: &Fin, t: f64, open: Option<(usize, bool, f64)>, wan
         Ok(Err(e)) => println!("{label}: refused: {e} [{secs:.1}s]"),
         Ok(Ok((ok, (v, pad)))) => match want {
             Some(w) => println!("{label}: {} valid={ok} diff={:.2e} pad={pad:.1e} rel={:.1e} [{secs:.1}s]",
-                if (v - w).abs() <= 1e-15 + pad { "RIGHT" } else { "*** WRONG" }, v - w, (v - w) / w),
+                if (v - w).abs() <= 1e-12 * w.abs() + pad { "RIGHT" } else { "*** WRONG" }, v - w, (v - w) / w),
             None => println!("{label}: built valid={ok} v={v:e} NO ORACLE [{secs:.1}s]"),
         },
     }
@@ -331,7 +331,7 @@ fn pocket(b: Bx, p: Bx, which: &[&str], r: f64) -> Result<Fin, String> {
     let block = finished("block", brick::<f64>(b[0], b[1], b[2], tol), tol);
     let tool = finished("tool", brick::<f64>(p[0], p[1], (p[2].0, b[2].1 + 0.01), tol), tol);
     let cut = topo::subtract(&block, &tool, tol).map_err(|e| format!("subtract {e:?}"))?;
-    let body: Fin = finished("pocketed", { let b: &Body<f64> = cut.body().expect("a body"); b.clone() }, tol);
+    let body: Fin = finished("pocketed", Body::clone(&cut.body().expect("a body").body), tol);
     let pts: std::collections::BTreeMap<_, _> = body.vertex_points().collect();
     let edges: Vec<EdgeKey> = body.edges().map(|(k, _)| k).filter(|&e| { let (a, c) = body.edge_vertices(e).unwrap();
         which.iter().any(|n| on_edge(p, n, pts[&a]) && on_edge(p, n, pts[&c])) }).collect();
@@ -352,4 +352,41 @@ fn p2_pockets() {
         let want = guarded(|| pocket(inset(b, t, None), out, which, 0.004 + t)).ok().and_then(Result::ok).map(|c| vol(&body).0 - vol(&c).0);
         report(&label, &body, t, None, want, 0);
     } }
+}
+
+/// Flats that the inset uses up (`t > w - r`): nothing may build there.
+#[test]
+fn p5_narrow() {
+    let sets: &[&[(&[&str], f64)]] = &[
+        &[(&["x--"], 0.004)], &[(&["z--"], 0.004)], &[(&["x--", "y--"], 0.004)],
+        &[(&["z--", "x--"], 0.004)], &[(&["z--", "x--", "y--"], 0.004)],
+        &[(&["z--", "z++"], 0.004)],
+    ];
+    for s in sets { for d in [0.0045, 0.005, 0.0055, 0.0065] { for t in [0.0004, 0.0009, 0.0011, 0.0016, 0.0022] {
+        if 2.0 * t >= d { continue }
+        println!("flat left {:+.4}", d - 0.004 - t);
+        block_case([(0.0, 0.06), (0.0, d), (0.0, 0.03)], s, t, None, 0);
+    } } }
+}
+
+/// The creased bar, `extra` rounding a second, tangent corner so that no one axis carries it.
+#[test]
+fn p4_creases() {
+    for extra in [false, true] { for crease in [5.0_f64, 30.0, 60.0, 70.0, 78.0, 78.46, 78.47, 79.0, 80.0, 85.0] { for t in [0.05, 0.2, 0.6] {
+        let shape = |t: f64| -> Option<Vec<(f64, f64, f64)>> {
+            let turn0 = (90.0 - crease).to_radians();
+            let (l, r, x1) = (3.0, 1.0 - t, 3.0 + turn0.sin() - t);
+            let u = x1 - l;
+            if u <= 0.0 { return None }
+            let turn = (u / r).asin();
+            let mut v = vec![(l, t, (turn / 4.0).tan()), (x1, t + r - r * turn.cos(), 0.0), (x1, 3.0 - t, 0.0)];
+            if extra { let q = (PI / 8.0).tan(); v.extend([(1.0, 3.0 - t, q), (t, 2.0, 0.0), (t, t, 0.0)]); } else { v.extend([(t, 3.0 - t, 0.0), (t, t, 0.0)]); }
+            Some(v)
+        };
+        let outer = shape(0.0).unwrap();
+        match shape(t) {
+            Some(inner) => prism_case(&format!("crease {crease} extra={extra}"), 2.0, t, false, outer, inner),
+            None => { print!("MUST REFUSE "); prism_case(&format!("crease {crease} extra={extra}"), 2.0, t, false, outer.clone(), outer) }
+        }
+    } } }
 }

@@ -1,0 +1,87 @@
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 54b4f4c8f..c1da16f62 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -1921,3 +1921,9 @@ mod pending_face_rows;
+ mod revolved_notch_bodies;
+ #[cfg(test)]
+ mod share_nothing_rows;
++
++/// Review only: the mutant named by `REVIEW_MUTANT`.
++pub(crate) fn mutant(name: &str) -> bool {
++    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("REVIEW_MUTANT").unwrap_or_default()) == name
++}
+diff --git a/crates/topo/src/offset_axial.rs b/crates/topo/src/offset_axial.rs
+index d014e21e3..2cd1fe37a 100644
+--- a/crates/topo/src/offset_axial.rs
++++ b/crates/topo/src/offset_axial.rs
+@@ -2067,7 +2067,7 @@ fn solve_corner<T: Decide>(
+             // two azimuths are never metered at a touch: they part as
+             // the root of its distance from tangency, whose rounding
+             // stands far past the band.
+-            if touches {
++            if (touches || crate::mutant("M6")) && !crate::mutant("M4") {
+                 let p = frame.place(rho, h, e_old);
+                 match decide(
+                     "offset_axial_azimuth_residual",
+@@ -2075,6 +2075,7 @@ fn solve_corner<T: Decide>(
+                     band,
+                 ) {
+                     Ok(Sign::Zero) => return Ok(p),
++                    Ok(_) if crate::mutant("M5") => return Ok(p),
+                     Ok(_) => {}
+                     Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                 }
+diff --git a/crates/topo/src/offset_derive.rs b/crates/topo/src/offset_derive.rs
+index 81c899dca..4f52cd061 100644
+--- a/crates/topo/src/offset_derive.rs
++++ b/crates/topo/src/offset_derive.rs
+@@ -839,6 +839,7 @@ fn nearest<T: geom::StoresFoot>(
+         c.param_near(mid, T::zero()).map(|t| match *span {
+             None => c.foot(mid, t, band).gap(),
+             // A line's or a circle's foot runs on past the span.
++            Some(_) if crate::mutant("M1") => c.foot(mid, t, band).gap(),
+             Some(span) => c
+                 .distance_within(mid, span)
+                 .unwrap_or_else(|| c.foot_within(mid, span, t, band).gap()),
+@@ -1348,7 +1349,7 @@ pub(crate) fn line_crossing<T: Decide>(
+     span: (T, T),
+     band: Band,
+ ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
+-    if let Some(conic) = carrier.conic() {
++    if let Some(conic) = carrier.conic().filter(|_| !crate::mutant("M7")) {
+         let (at, _) = crate::ring_path::conic_plane(conic);
+         let plane = Surface::Plane {
+             frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+diff --git a/crates/topo/src/replace_face.rs b/crates/topo/src/replace_face.rs
+index 0b7618ee6..c22d7ee7f 100644
+--- a/crates/topo/src/replace_face.rs
++++ b/crates/topo/src/replace_face.rs
+@@ -5211,7 +5211,7 @@ fn solve_corners<T: Decide>(
+             // charts share one normal at the corner, as a floor does with
+             // two rounds that meet on it. No surface cuts an edge there,
+             // but the edges cross each other, and the corner is where.
+-            if points.is_empty() {
++            if points.is_empty() && !crate::mutant("M2") {
+                 let lines = incident.iter().filter_map(|inc| match &inc.carrier {
+                     Curve3::Line(line) => Some((inc, *line)),
+                     _ => None,
+@@ -5232,7 +5232,7 @@ fn solve_corners<T: Decide>(
+                                 continue;
+                             };
+                             let at = inc.carrier.eval(t);
+-                            points.extend([(at, 0.0), (line.foot(at), 0.0)]);
++                            if crate::mutant("M2b") { points.push((at, 0.0)); } else { points.extend([(at, 0.0), (line.foot(at), 0.0)]); }
+                             for s in inc.sides.into_iter().chain(beside.sides) {
+                                 if !covered.contains(&s) {
+                                     covered.push(s);
+@@ -5537,7 +5537,7 @@ fn read_ends<T: Decide>(
+         } => *mc = restated(*mc)?,
+         EdgeDescriptionSpec::Scaffold(mc) => *mc = restated(*mc)?,
+         EdgeDescriptionSpec::TangentIntersection { witness, .. } => {
+-            *witness = plan.spec.carrier.mid_point(t0, t1);
++            if !crate::mutant("M3") { *witness = plan.spec.carrier.mid_point(t0, t1); }
+         }
+         EdgeDescriptionSpec::OnPair { declared: None, .. }
+         | EdgeDescriptionSpec::Chart { declared: None, .. } => {}
