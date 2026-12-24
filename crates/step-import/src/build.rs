@@ -1178,6 +1178,7 @@ fn one_surface(
     let deferred = match surface {
         Surface::Plane { .. } => Deferred::Segment,
         Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
         | Surface::Torus { .. } => Deferred::Generator,
@@ -1299,7 +1300,7 @@ fn deferred_carrier(
 }
 
 /// **A periodic surface's own generators through `p`**: the ruling of a
-/// cylinder or a cone, the meridian and the parallel of a sphere, and a
+/// cylinder of either kind or a cone, the meridian and the parallel of a sphere, and a
 /// torus's tube circle and parallel, each the surface's iso through the
 /// azimuth (and, on a sphere or a torus, the station or tube angle) of
 /// `p`. None where `p` stands on the axis, where no azimuth is read, or on
@@ -1406,8 +1407,17 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 .flatten()
                 .collect()
         }
+        // The ruling at `p`'s own eccentric anomaly: the point of the wall
+        // on its ray from the axis.
+        Surface::EllipticCylinder { frame, section } => {
+            let (x, y) = (across.dot(frame.u_ref()), across.dot(frame.v_ref()));
+            let scaled = (x / section.semi_u()).hypot(y / section.semi_v());
+            geom_core::UnitVec3::stated(axis)
+                .map(|axis| Curve3::line(frame.origin() + across / scaled, axis))
+                .into_iter()
+                .collect()
+        }
         Surface::Plane { .. }
-        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)

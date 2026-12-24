@@ -432,6 +432,32 @@ impl FileBand {
         })
     }
 
+    /// **The cylinder a conic sweeps**, stated by the file at `id`: minted
+    /// by the kernel's one door for a cylinder over a conic
+    /// ([`geom::Surface::swept_from_conic`]) on the file's band, which
+    /// decides whether it is stored circular or elliptic and its semi-axes'
+    /// signs.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::LengthUnread`] where the vector runs in the conic's
+    /// plane, as far as the band tells: the swept strip has no width there.
+    pub(crate) fn swept_wall(
+        self,
+        id: u64,
+        conic: &dyn geom::Conic<f64>,
+        along: geom_core::UnitVec3<f64>,
+    ) -> Result<geom::Surface<f64>, crate::StepImportError> {
+        const WHAT: &str = "the narrow half-width of an extruded conic's wall, which must be \
+                            positive: the extrusion runs along the conic's own plane";
+        geom::Surface::swept_from_conic(conic, along, geom_core::SizeRole::Computed, self.band)
+            .map_err(|_| {
+                let (a, b) = conic.semi_axes();
+                let lean = conic.frame().axis().dot(along.get()).abs();
+                self.refused(id, self.length_unread(WHAT, a.min(b) * lean))
+            })
+    }
+
     /// **A torus's radii**, the file's numbers at `id` in metres, minted as the
     /// ring its surface holds ([`geom::RingTorus`]) on the file's band:
     /// the one decision of the tube's sign and of the ring half `R − r`,

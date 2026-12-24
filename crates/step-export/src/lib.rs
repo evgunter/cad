@@ -63,6 +63,7 @@
 //! |---|---|---|
 //! | `Plane` | `PLANE` | yes, identity |
 //! | `Cylinder` | `CYLINDRICAL_SURFACE` | yes, identity |
+//! | `EllipticCylinder` | `SURFACE_OF_LINEAR_EXTRUSION` of its section `ELLIPSE` along its unit axis | yes, identity |
 //! | `Cone` | `CONICAL_SURFACE` (apex placement, `radius = 0`) | yes as a LOCUS; `v` differs by the fixed factor cos α (STEP's `v` is axial, the kernel's is slant arc length) — invisible without pcurves |
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
 //! | `Torus` | `TOROIDAL_SURFACE` | yes, identity |

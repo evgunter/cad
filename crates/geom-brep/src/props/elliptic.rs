@@ -323,6 +323,10 @@ fn shape<T: Decide>(
     let (mut bulge, mut swept) = (T::zero(), T::zero());
     for s in sections {
         let Height { rise, cos, sin } = s.height;
+        // In the section's own axes: the near form reads no direction of
+        // the anchor's, which an anchor on the axis does not have.
+        let [from, to] = s.ends;
+        swept = swept - (rise * s.turn + cos * (to.1 - from.1) - sin * (to.0 - from.0));
         let [(c0, s0), (c1, s1)] = s
             .ends
             .map(|(c, s)| (c * dir.0 + s * dir.1, s * dir.0 - c * dir.1));
@@ -345,7 +349,6 @@ fn shape<T: Decide>(
         let (h0, h1) = (versine(c0, s0), versine(c1, s1));
         let odd = (h1 - h0) * (h1 + h0) / two;
         bulge = bulge - ((rise + p) * one - p * squared + q * odd);
-        swept = swept - (rise * s.turn + p * (s1 - s0) - q * (c1 - c0));
     }
     let area = wall.section.semi_u() * wall.section.semi_v();
     let far = area * bulge - offset.dot(va) * off_wall;

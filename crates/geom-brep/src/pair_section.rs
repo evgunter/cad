@@ -79,8 +79,8 @@
 //! [`plane_torus`]), two cylinders ([`cylinders`]),
 //! which have no bounded side and are read over the operation's region,
 //! and the closed-form conic pairs ([`conic_pairs`]): plane × sphere and
-//! sphere × sphere, read over a sphere's ball, and plane × cylinder, read
-//! over the region; and, through the march door, a plane,
+//! sphere × sphere, read over a sphere's ball, and a plane against a
+//! cylinder of either kind, read over the region; and, through the march door, a plane,
 //! cylinder, cone, sphere or torus against a NURBS or approximating surface
 //! ([`spline_implicit`],
 //! [`SplineImplicitPose`], whose whole reading the section certificate
@@ -135,7 +135,7 @@ pub mod winds;
 pub use closed_door::{ClosedDoor, ClosedSection, DoorReach};
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
-pub use conic_pairs::{PlaneCylinderPose, PlaneSpherePose, SphereSpherePose};
+pub use conic_pairs::{PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, SphereSpherePose};
 pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
 pub use gap::Gap;
 pub use plane_cone::PlaneConePose;
@@ -1359,6 +1359,8 @@ pub enum PairPose<T: Real> {
     SphereSphere(SphereSpherePose<T>),
     /// Plane × cylinder.
     PlaneCylinder(PlaneCylinderPose<T>),
+    /// Plane × elliptic cylinder.
+    PlaneElliptic(PlaneEllipticPose<T>),
     /// Plane × cone.
     PlaneCone(PlaneConePose<T>),
 }
@@ -1382,6 +1384,7 @@ impl<T: Real> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
+            | Self::PlaneElliptic(_)
             | Self::PlaneCone(_) => None,
         }
     }
@@ -1424,6 +1427,7 @@ impl<T: Decide> PairPose<T> {
             Self::PlaneSphere(p) => p.operands(),
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
+            Self::PlaneElliptic(p) => p.operands(),
             Self::PlaneCone(p) => p.operands(),
         }
     }
@@ -1459,6 +1463,7 @@ impl<T: Decide> PairPose<T> {
             Self::PlaneSphere(p) => p.ball(),
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
+            Self::PlaneElliptic(p) => p.region(),
             Self::PlaneCone(p) => p.region(),
         }
     }
@@ -1483,6 +1488,7 @@ impl<T: Decide> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
+            | Self::PlaneElliptic(_)
             | Self::PlaneCone(_) => false,
         }
     }
@@ -1702,6 +1708,13 @@ pub fn pair_section<T: Decide>(
                 None => wrong("a plane and a cylinder"),
             }
         }
+        Arm::PlaneElliptic => {
+            let region = region_of("plane×elliptic cylinder")?;
+            match PlaneEllipticPose::decide(a, b, region, band) {
+                Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_elliptic(pose?, band))),
+                None => wrong("a plane and an elliptic cylinder"),
+            }
+        }
         Arm::SplineImplicit => {
             spline_implicit::classified(a, b, lane, band).map(SectionRead::Built)
         }
@@ -1749,6 +1762,7 @@ enum Arm {
     PlaneSphere,
     SphereSphere,
     PlaneCylinder,
+    PlaneElliptic,
     SplineImplicit,
     SplinePair,
     /// Two planes, the value's door elsewhere ([`ClosedDoor::PlanePlane`]).
@@ -1786,15 +1800,16 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         | (Plane | Cylinder | Cone | Sphere | Torus | Nurbs | Approx, Spindle) => {
             Arm::Unlaned("spindle×any")
         }
+        (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => Arm::PlaneElliptic,
         (
             EllipticCylinder,
-            Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle
-            | Nurbs | Approx,
+            Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs
+            | Approx,
         )
         | (
-            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
+            Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
             EllipticCylinder,
-        ) => Arm::Unlaned("elliptic cylinder×any"),
+        ) => Arm::Unlaned("elliptic cylinder×curved"),
         (
             Spheroid,
             Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
@@ -1848,6 +1863,7 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::PlaneSphere
         | Arm::SphereSphere
         | Arm::PlaneCylinder
+        | Arm::PlaneElliptic
         | Arm::PlaneCone
         | Arm::ConeRuled
         | Arm::ConeSphere => true,
@@ -1866,9 +1882,13 @@ pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
         // Kept by hand beside the dispatch it mirrors: the arms that ask
         // `region_of` in `pair_section` (cylinder×cylinder, a cone against
-        // a cylinder or a cone, plane×cylinder, plane×cone). An arm that
+        // a cylinder or a cone, plane×cylinder of either kind, plane×cone). An arm that
         // starts or stops reading the region changes its row here.
-        Arm::CylinderCylinder | Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneCone => true,
+        Arm::CylinderCylinder
+        | Arm::ConeRuled
+        | Arm::PlaneCylinder
+        | Arm::PlaneElliptic
+        | Arm::PlaneCone => true,
         Arm::CylinderSphere
         | Arm::SphereTorus
         | Arm::CylinderTorus
@@ -3185,6 +3205,7 @@ fn march_over_the_ball(
         PairPose::PlaneSphere(_)
         | PairPose::SphereSphere(_)
         | PairPose::PlaneCylinder(_)
+        | PairPose::PlaneElliptic(_)
         | PairPose::PlaneCone(_) => {
             return Err(CarryError::Desync(
                 "a conic pair's march asked past its closed forms",

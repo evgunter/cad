@@ -23,8 +23,8 @@ use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, S
 
 use crate::extent::Reach;
 use crate::intersect::{
-    PlaneCylinder, SectionError, SectionPlane, SectionPoseRead, closed_form_shown, ruled_gap,
-    ruled_parallel, section_size,
+    DecidingRow, PlaneCylinder, SectionError, SectionPlane, SectionPoseRead, closed_form_shown,
+    ruled_gap, ruled_parallel, section_size,
 };
 
 /// **A wall's data at one scalar**: the axis point, the section's two unit
@@ -167,6 +167,17 @@ pub fn plane_elliptic_section<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<PlaneEllipticSection<T>, SectionError> {
+    plane_elliptic_classified(plane, wall, reach, band).map(|(section, _)| section)
+}
+
+/// [`plane_elliptic_section`], with the row that decided it tangent and
+/// the margin it read Zero on, where the plane touches the wall.
+pub(crate) fn plane_elliptic_classified<T: Decide>(
+    plane: &impl SectionPlane<T>,
+    wall: &Surface<T>,
+    reach: &Reach<T>,
+    band: Band,
+) -> Result<(PlaneEllipticSection<T>, Option<DecidingRow>), SectionError> {
     let wrong = || SectionError::WrongLane {
         expected: "plane×elliptic cylinder",
     };
@@ -209,19 +220,24 @@ pub fn plane_elliptic_section<T: Decide>(
                     .max(T::zero())
                     .sqrt();
                 let side = |s: T| at(cos0 * level - sin0 * s, sin0 * level + cos0 * s);
-                PlaneEllipticSection::ParallelLines {
+                let lines = PlaneEllipticSection::ParallelLines {
                     l1: ruling(side(-off), parallel.margin),
                     l2: ruling(side(off), parallel.margin),
-                }
+                };
+                (lines, None)
             }
             (Sign::Zero, margin) => {
                 let toward = level.unit_sign();
-                PlaneEllipticSection::TangentLine(ruling(
+                let line = ruling(
                     at(cos0 * toward, sin0 * toward),
                     parallel.margin.jointly(margin),
-                ))
+                );
+                (
+                    PlaneEllipticSection::TangentLine(line),
+                    Some((SectionPoseRead::PlaneCylinderGap.erased(), margin)),
+                )
             }
-            (Sign::Negative, _) => PlaneEllipticSection::Empty,
+            (Sign::Negative, _) => (PlaneEllipticSection::Empty, None),
         });
     }
     let c = axis.get().dot(n);
@@ -243,7 +259,7 @@ pub fn plane_elliptic_section<T: Decide>(
     let round = closed_form_shown(SectionPoseRead::PlaneEllipticRound, Margin::of(x - y), band)
         .map_err(|e| SectionError::Escalated(e.erased()))?;
     let seat = section_frame(centre, n, first);
-    Ok(match round {
+    let section = match round {
         Some(margin) => PlaneEllipticSection::Circle(geom_core::scalar_map::resting_on(
             &Curve3::Circle(geom::Circle::new(
                 seat,
@@ -256,7 +272,8 @@ pub fn plane_elliptic_section<T: Decide>(
             section_size(x, "elliptic section's first semi-axis")?,
             section_size(y, "elliptic section's second semi-axis")?,
         ))),
-    })
+    };
+    Ok((section, None))
 }
 
 /// The frame about `n` at `centre` with its reference along `along`.

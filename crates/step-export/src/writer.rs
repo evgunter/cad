@@ -876,9 +876,32 @@ impl<'a> Writer<'a> {
                     kind: surface.kind().name(),
                 });
             }
+            // `surface_of_linear_extrusion`: S(u, v) = C(u) + v·V, here the
+            // section ellipse at the frame's origin and the unit axis —
+            // the kernel's formula field for field, its normal `C′ × V`
+            // the chart's own, away from the axis.
+            Surface::EllipticCylinder { section, .. } => {
+                let stated = frame()?;
+                let placement = self.axis2_placement(
+                    &stated,
+                    [
+                        "elliptic cylinder origin",
+                        "elliptic cylinder axis",
+                        "elliptic cylinder u_ref",
+                    ],
+                )?;
+                let a = fmt_real(section.semi_u(), "elliptic cylinder semi-axis along u_ref")?;
+                let b = fmt_real(section.semi_v(), "elliptic cylinder semi-axis across u_ref")?;
+                let swept = self.emit(&format!("ELLIPSE('', #{placement}, {a}, {b})"));
+                let along = self.direction(stated.axis(), "elliptic cylinder axis")?;
+                let vector = self.emit(&format!("VECTOR('', #{along}, 1.0)"));
+                self.emit(&format!(
+                    "SURFACE_OF_LINEAR_EXTRUSION('', #{swept}, #{vector})"
+                ))
+            }
             // AP214 has no spheroid; its twin is a `SURFACE_OF_REVOLUTION`
             // of an ellipse arc, whose printer is not written yet.
-            Surface::EllipticCylinder { .. } | Surface::Spheroid { .. } => {
+            Surface::Spheroid { .. } => {
                 return Err(StepExportError::UnsupportedSurface {
                     face: face_key,
                     kind: surface.kind().name(),

@@ -273,8 +273,8 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
 /// **A divider's span on its face**: the face's section by the plane
 /// through `at` holding the divider `dir` and the face's normal `n`
 /// there, through the section doors (`geom_brep::intersect`'s plane ×
-/// sphere, cylinder and cone), from `at` along `dir` as far as the
-/// divider reaches (`reach`). `None` where the face is no sphere,
+/// sphere, cylinder of either kind and cone), from `at` along `dir` as far
+/// as the divider reaches (`reach`). `None` where the face is no sphere,
 /// cylinder or cone, its section is no carrier those doors mint (an
 /// open conic, a tangency) or they refuse: such a divider has no
 /// departure, and its side is the charged reading's ([`bound_code`]).
@@ -289,6 +289,23 @@ fn section_span<T: Decide>(
     };
     let normal = geom_core::UnitVec3::squared(dir.cross(n));
     let plane = PlaneSite::new(at, normal);
+    // The one of a section's two rulings that runs through `at`.
+    let through = |[l1, l2]: [geom::Curve3<T>; 2]| {
+        let through = |l: &geom::Curve3<T>| {
+            l.param_near(at, T::zero()).is_some_and(|t| {
+                let off = (l.eval(t) - at).norm();
+                matches!(
+                    decide(SectorPairRead::DividerSection, Margin::of(off), band),
+                    Ok(Sign::Zero)
+                )
+            })
+        };
+        match (through(&l1), through(&l2)) {
+            (true, false) => Some(l1),
+            (false, true) => Some(l2),
+            _ => None,
+        }
+    };
     let carrier = match surface.kind() {
         geom::SurfaceKind::Sphere => {
             match geom_brep::intersect::plane_sphere_section(&plane, surface, band).ok()? {
@@ -301,23 +318,16 @@ fn section_span<T: Decide>(
                 .ok()?
             {
                 PlaneCylinderSection::Rim(c) | PlaneCylinderSection::TiltedEllipse(c) => c,
-                PlaneCylinderSection::ParallelLines { l1, l2 } => {
-                    let through = |l: &geom::Curve3<T>| {
-                        l.param_near(at, T::zero()).is_some_and(|t| {
-                            let off = (l.eval(t) - at).norm();
-                            matches!(
-                                decide(SectorPairRead::DividerSection, Margin::of(off), band),
-                                Ok(Sign::Zero)
-                            )
-                        })
-                    };
-                    match (through(&l1), through(&l2)) {
-                        (true, false) => l1,
-                        (false, true) => l2,
-                        _ => return None,
-                    }
-                }
+                PlaneCylinderSection::ParallelLines { l1, l2 } => through([l1, l2])?,
                 _ => return None,
+            }
+        }
+        geom::SurfaceKind::EllipticCylinder => {
+            use geom_brep::PlaneEllipticSection as Cut;
+            match geom_brep::plane_elliptic_section(&plane, surface, window, band).ok()? {
+                Cut::Ellipse(c) | Cut::Circle(c) => c,
+                Cut::ParallelLines { l1, l2 } => through([l1, l2])?,
+                Cut::TangentLine(_) | Cut::Empty => return None,
             }
         }
         geom::SurfaceKind::Cone => {

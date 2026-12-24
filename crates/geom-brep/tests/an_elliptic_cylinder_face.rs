@@ -255,6 +255,26 @@ fn a_patch_measures_at_an_enclosure_and_at_a_symbol() {
     }
 }
 
+/// **A half wall reads at an enclosure**, its anchor on the axis, where the
+/// anchor has no direction to read.
+#[test]
+fn a_wall_anchored_on_its_axis_measures_at_an_enclosure() {
+    for (a, b) in SECTIONS {
+        let at = Interval::from_f64;
+        let wall = Wall { a: at(a), b: at(b) };
+        let (cuts, span) = ((level(-0.5), TILTED), (0.0, PI));
+        let got = wall
+            .measure(&[wall.patch(cuts, span)])
+            .expect("a half wall");
+        let (flux, area) = oracle((a, b), cuts, span);
+        for (got, want) in [(got.flux, flux), (got.area, area)] {
+            let ends = got.ends().expect("a real reading");
+            assert!(ends.lo() - 1e-10 <= want && want <= ends.hi() + 1e-10);
+            assert!(ends.hi() - ends.lo() < 1e-10, "{got:?}");
+        }
+    }
+}
+
 /// The derivative in a semi-axis is the quadrature's difference quotient.
 #[test]
 fn a_patch_measures_at_a_dual() {

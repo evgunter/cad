@@ -372,6 +372,10 @@ pub(crate) struct Resolver<'a> {
 #[derive(Clone, Debug)]
 struct Interpreted {
     surface: Surface<f64>,
+    /// Whether the file's normal of the surface is the kernel chart's
+    /// reversed ([`Resolver::swept_against`]), composed into each citing
+    /// face's sense.
+    opposed: bool,
     /// How far each net side healing made one point moved
     /// ([`recognize::heal_collapsed_sides`]), before recognition.
     healed: Vec<f64>,
@@ -723,7 +727,8 @@ impl<'a> Resolver<'a> {
     /// An `ADVANCED_FACE`'s surface reference → the kernel surface, its
     /// placement built ([`Self::placement`]) and its lengths read as
     /// positive ([`Self::root_length`]). Covers
-    /// the five elementary kinds plus the writer's two NURBS arms
+    /// the five elementary kinds, a conic's `SURFACE_OF_LINEAR_EXTRUSION`,
+    /// and the writer's two NURBS arms
     /// (M7-3): the non-rational simple `B_SPLINE_SURFACE_WITH_KNOTS`
     /// and the `RATIONAL_B_SPLINE_SURFACE` complex instance — the
     /// curve twin ([`Self::curve`]/[`Self::rational_bspline`]) one
@@ -861,6 +866,27 @@ impl<'a> Resolver<'a> {
                         (major_radius, minor_radius),
                     )?,
                 })
+            }
+            // `surface_of_linear_extrusion`: S(u, v) = C(u) + v·V. A conic
+            // sweeps the cylinder over its shadow square to the vector,
+            // circular or elliptic by the kernel's one door for the form,
+            // at any lean; the vector's length is a parameter's and no
+            // parameter crosses the wire. Any other swept curve refuses,
+            // named with the surface.
+            "SURFACE_OF_LINEAR_EXTRUSION" => {
+                let expected = "SURFACE_OF_LINEAR_EXTRUSION(name, #swept_curve, #vector)";
+                let [_, swept, vector] = args.as_slice() else {
+                    return Err(StepImportError::MalformedRecord { id, expected });
+                };
+                let swept = self.curve(id, as_ref(id, swept, expected)?)?;
+                let along = self.vector_direction(id, as_ref(id, vector, expected)?)?;
+                match swept.conic() {
+                    Some(conic) => self.budget().swept_wall(id, conic, along),
+                    None => Err(StepImportError::UnsupportedEntity {
+                        id,
+                        keyword: format!("{kw} of a {}", swept.kind().name()),
+                    }),
+                }
             }
             "QUASI_UNIFORM_SURFACE" => {
                 let expected = "QUASI_UNIFORM_SURFACE(name, u_degree, v_degree, \
@@ -1050,6 +1076,54 @@ impl<'a> Resolver<'a> {
         as_ref(id, curve_3d, expected)
     }
 
+    /// **A `VECTOR`'s direction, unit**: a line's, or an extruded
+    /// surface's.
+    fn vector_direction(
+        &self,
+        from: u64,
+        vec_id: u64,
+    ) -> Result<geom_core::UnitVec3<f64>, StepImportError> {
+        let vargs = self.simple(from, vec_id, "VECTOR")?;
+        let vexpected = "VECTOR(name, #direction, magnitude > 0) — the line's \
+                         direction must be a direction";
+        let [_, dir_ref, magnitude] = vargs else {
+            return Err(StepImportError::MalformedRecord {
+                id: vec_id,
+                expected: vexpected,
+            });
+        };
+        // **Any positive magnitude (M7-4 Leg C).** The file's
+        // line parameter is not arc length — ST-Developer
+        // writes `10.`, an inch translator `25.4` — and the
+        // kernel's is. Both facts survive together because the
+        // magnitude has nowhere to go: no trim parameters
+        // cross the wire, so the parameter interval is
+        // re-derived from the two vertices against the carrier
+        // ([`geometry::endpoint_params`]), and re-deriving it
+        // against the UNIT direction is exactly the rescaling.
+        // What the magnitude must not do is silently survive
+        // into a non-unit `dir`, which would make the kernel's
+        // t neither arc length nor the file's parameter — so
+        // the direction is normalized here, and the wild's
+        // non-unit `DIRECTION` ratios (an inch file's
+        // `(0.0393700787402, 0., 0.)`) come out right by the
+        // same division.
+        let magnitude = as_real(vec_id, magnitude, vexpected)?;
+        if !(magnitude.is_finite() && magnitude > 0.0) {
+            return Err(StepImportError::MalformedRecord {
+                id: vec_id,
+                expected: "VECTOR(name, #direction, magnitude) with a finite, \
+                           strictly positive magnitude (a zero or non-finite \
+                           one describes no line)",
+            });
+        }
+        let ratios = self.direction(vec_id, as_ref(vec_id, dir_ref, vexpected)?)?;
+        unit_line_direction(ratios).ok_or(StepImportError::MalformedRecord {
+            id: vec_id,
+            expected: vexpected,
+        })
+    }
+
     /// An `EDGE_CURVE`'s (or curve set's) curve reference → the kernel
     /// carrier, exact. Covers the writer's four printers — `LINE`,
     /// `CIRCLE`, `ELLIPSE`, `B_SPLINE_CURVE_WITH_KNOTS` (simple
@@ -1075,46 +1149,7 @@ impl<'a> Resolver<'a> {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
                 let origin = self.point(id, as_ref(id, point, expected)?)?;
-                let vec_id = as_ref(id, vector, expected)?;
-                let vargs = self.simple(id, vec_id, "VECTOR")?;
-                let vexpected = "VECTOR(name, #direction, magnitude > 0) — the line's \
-                                 direction must be a direction";
-                let [_, dir_ref, magnitude] = vargs else {
-                    return Err(StepImportError::MalformedRecord {
-                        id: vec_id,
-                        expected: vexpected,
-                    });
-                };
-                // **Any positive magnitude (M7-4 Leg C).** The file's
-                // line parameter is not arc length — ST-Developer
-                // writes `10.`, an inch translator `25.4` — and the
-                // kernel's is. Both facts survive together because the
-                // magnitude has nowhere to go: no trim parameters
-                // cross the wire, so the parameter interval is
-                // re-derived from the two vertices against the carrier
-                // ([`geometry::endpoint_params`]), and re-deriving it
-                // against the UNIT direction is exactly the rescaling.
-                // What the magnitude must not do is silently survive
-                // into a non-unit `dir`, which would make the kernel's
-                // t neither arc length nor the file's parameter — so
-                // the direction is normalized here, and the wild's
-                // non-unit `DIRECTION` ratios (an inch file's
-                // `(0.0393700787402, 0., 0.)`) come out right by the
-                // same division.
-                let magnitude = as_real(vec_id, magnitude, vexpected)?;
-                if !(magnitude.is_finite() && magnitude > 0.0) {
-                    return Err(StepImportError::MalformedRecord {
-                        id: vec_id,
-                        expected: "VECTOR(name, #direction, magnitude) with a finite, \
-                                   strictly positive magnitude (a zero or non-finite \
-                                   one describes no line)",
-                    });
-                }
-                let ratios = self.direction(vec_id, as_ref(vec_id, dir_ref, vexpected)?)?;
-                let dir = unit_line_direction(ratios).ok_or(StepImportError::MalformedRecord {
-                    id: vec_id,
-                    expected: vexpected,
-                })?;
+                let dir = self.vector_direction(id, as_ref(id, vector, expected)?)?;
                 Ok(Curve3::Line(geom::Line { origin, dir }))
             }
             "CIRCLE" => {
@@ -1413,6 +1448,31 @@ impl<'a> Resolver<'a> {
         self.point(id, as_ref(id, point, expected)?)
     }
 
+    /// **Whether an extruded conic's file normal points at its axis**. ISO
+    /// 10303-42's `surface_of_linear_extrusion` has the normal `C′ × V`,
+    /// away from the axis exactly where the conic winds the vector's own
+    /// way round; the kernel's cylinder of either kind has it away from the
+    /// axis always. `false` for every other surface, whose chart is the
+    /// file's.
+    fn swept_against(&self, from: u64, id: u64) -> Result<bool, StepImportError> {
+        let instance = self.instance(from, id)?;
+        let [(kw, args)] = instance.records.as_slice() else {
+            return Ok(false);
+        };
+        let ("SURFACE_OF_LINEAR_EXTRUSION", [_, Value::Ref(swept), Value::Ref(vector)]) =
+            (kw.as_str(), args.as_slice())
+        else {
+            return Ok(false);
+        };
+        let swept = self.curve(id, *swept)?;
+        let along = self.vector_direction(id, *vector)?;
+        // The surface was read, so the vector is decided out of the
+        // conic's plane and this sign is clear of zero.
+        Ok(swept
+            .conic()
+            .is_some_and(|conic| conic.frame().axis().dot(along.get()) < 0.0))
+    }
+
     /// Surface entity `surface_id` as interpretation reads it, cited by
     /// face `face`: read and tested for promotion the first time a face
     /// cites it, the same reading answered to every later one.
@@ -1434,6 +1494,7 @@ impl<'a> Resolver<'a> {
             surface = Surface::Nurbs(std::sync::Arc::new(made_one));
         }
         let mut read = Interpreted {
+            opposed: self.swept_against(face, surface_id)?,
             surface,
             healed: healed.clone(),
             promoted: None,
@@ -1449,6 +1510,7 @@ impl<'a> Resolver<'a> {
                     let flipped = recognize::chart_flipped(patch.as_ref(), &promoted);
                     read = Interpreted {
                         surface: promoted,
+                        opposed: false,
                         healed,
                         promoted: Some((kind, residual, flipped)),
                         ill_conditioned: None,
@@ -1496,6 +1558,7 @@ impl<'a> Resolver<'a> {
         let surface_id = as_ref(id, surface_ref, expected)?;
         let Interpreted {
             surface,
+            opposed,
             healed,
             promoted,
             ill_conditioned,
@@ -1529,7 +1592,7 @@ impl<'a> Resolver<'a> {
         // so every face citing it wears one record, and what reading it
         // did (a net side made one point, a promotion) is reported once,
         // against the first face citing it.
-        if let Some((_, _, true)) = promoted {
+        if opposed || matches!(promoted, Some((_, _, true))) {
             sense = !sense;
         }
         if self.promotions_reported.borrow_mut().insert(surface_id) {

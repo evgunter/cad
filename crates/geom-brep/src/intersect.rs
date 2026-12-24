@@ -574,20 +574,25 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             implemented: false,
             note: "a spindle sheet operand has no section lane yet",
         },
-        // ---- An elliptic cylinder: no section lane yet. ----
+        // ---- An elliptic cylinder: its plane section is closed-form; no
+        // other section lane yet. ----
+        (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => PairRoute {
+            rung: Rung::Conic,
+            implemented: true,
+            note: "an ellipse, a circle or rulings (plane_elliptic_section)",
+        },
         (
             EllipticCylinder,
-            Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle
-            | Nurbs | Approx,
+            Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs
+            | Approx,
         )
         | (
-            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
+            Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
             EllipticCylinder,
         ) => PairRoute {
             rung: Rung::General,
             implemented: false,
-            note: "an elliptic cylinder operand has no section lane yet: its cut by a plane \
-                   is closed-form (plane_elliptic_section), and no section value reads it",
+            note: "an elliptic cylinder has a section lane against a plane alone",
         },
         // ---- A spheroid: no section lane yet. ----
         (
