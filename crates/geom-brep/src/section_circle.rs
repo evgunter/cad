@@ -38,8 +38,39 @@ geom_core::decisions! {
         /// A ball's centre is outside a torus's spine, where the spine's
         /// tangents reach.
         OutsideSpine,
-        /// The two walls' own section circles are one.
+        /// The bend's section circle, where the other wall's axis or a
+        /// tangent through its centre touches the spine, is on that wall.
         Circles,
+    }
+}
+
+/// **A circle two walls cross along, or may** ([`crossing_section_circles`]).
+/// A reader that holds an edge asks whether it lies on the circle first, so
+/// that a pair in the band refuses no edge that runs elsewhere.
+#[derive(Clone, Debug)]
+pub struct CrossingCircle<T: Real> {
+    /// The circle, an arc of which an edge of the pair may be.
+    pub circle: Curve3<T>,
+    /// The reading in the band that leaves it undecided whether both walls
+    /// hold the circle; `None` where they do.
+    pub undecided: Option<Indeterminate>,
+}
+
+impl<T: Decide> CrossingCircle<T> {
+    /// `circle`, which stands `miss` off the other wall at most; `None`
+    /// where that is clear.
+    fn read(circle: Curve3<T>, miss: T, band: Band) -> Option<Self> {
+        let undecided = match decide(SectionCircleRead::Circles, Margin::of(miss), band) {
+            Ok(Sign::Zero) => None,
+            Ok(Sign::Positive | Sign::Negative) => return None,
+            Err(e) => Some(e.erased()),
+        };
+        Some(Self { circle, undecided })
+    }
+
+    /// The circle, or the reading that leaves it undecided.
+    fn decided(self) -> Result<Curve3<T>, Indeterminate> {
+        self.undecided.map_or(Ok(self.circle), Err)
     }
 }
 
@@ -130,7 +161,9 @@ pub fn shared_section_circle<T: Decide>(
         (None, None) => return Ok(None),
     };
     if let Surface::Cylinder { frame, radius } = *other {
-        return on_the_axis(&bend, &frame, |_| radius.get(), band);
+        return on_the_axis(&bend, &frame, |_| radius.get(), band)
+            .map(CrossingCircle::decided)
+            .transpose();
     }
     let Some(next) = Bend::of(other) else {
         return Ok(None);
@@ -166,6 +199,8 @@ pub fn shared_section_circle<T: Decide>(
         .flat_map(|p| ends.map(|q| (p, p.distance(q) + (bend.tube.get() - next.tube.get()).abs())))
         .collect();
     one_circle(&bend, along, lean, sites, band)
+        .map(CrossingCircle::decided)
+        .transpose()
 }
 
 /// **The section circles a ring torus and a cone or a sphere cross
@@ -174,41 +209,46 @@ pub fn shared_section_circle<T: Decide>(
 /// touches the torus's spine at the circle's centre is the cone's axis, or
 /// runs through the ball's centre, and the cone or the ball is as wide as
 /// the tube there. A cone shares at most one circle, on either nappe; a
-/// ball at most two, one to each side of its centre. Each is read and built
-/// as [`shared_section_circle`]'s, with the other wall's width at the touch
-/// for the second tube's.
+/// ball at most two, one to each side of its centre. A cone's is read and
+/// built as a cylinder's in [`shared_section_circle`], with the cone's width
+/// at the touch for the cylinder's; a ball's by the ball's width there and
+/// how far its centre stands out of the spine's plane.
+///
+/// **A circle that is in the band is given with that reading**, and one that
+/// does not exist or is clearly on no more than the bend is not given.
 ///
 /// The walls cross along a circle at one angle all the way round, since the
 /// tube's normal lies in the circle's plane and the other wall's leans out
 /// of it by that angle. So no other part of the pair's section meets the
 /// circle, but **there may be other parts**: each is one component and
 /// never the section. A ball of the tube's own radius centred on the spine
-/// is tangent to the tube and shares none here.
-///
-/// # Errors
-///
-/// A reading in the band.
+/// is tangent to the tube and shares none here. Nor does a ball centred `s`
+/// from its circle's centre along the tangent, where that is so short that
+/// the centre stands no further outside the spine than ε (`s` under about
+/// `√(2·ring·ε)`): moving such a centre by ε slides its circles along the
+/// spine by about `ring·ε/s`, many times ε, so the pair does not say where
+/// they are.
 pub fn crossing_section_circles<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     band: Band,
-) -> Result<Vec<Curve3<T>>, Indeterminate> {
+) -> Vec<CrossingCircle<T>> {
     let (bend, other) = match (Bend::of(a), Bend::of(b)) {
         (Some(bend), None) => (bend, b),
         (None, Some(bend)) => (bend, a),
-        _ => return Ok(Vec::new()),
+        _ => return Vec::new(),
     };
     let circle = match *other {
         Surface::Cone { frame, half_angle } => {
             let (sin, cos) = half_angle.get().sin_cos();
-            on_the_axis(&bend, &frame, |station| station.abs() * sin / cos, band)?
+            on_the_axis(&bend, &frame, |station| station.abs() * sin / cos, band)
         }
         Surface::Sphere { frame, radius } => {
             return balls(&bend, frame.origin(), radius.get(), band);
         }
         _ => None,
     };
-    Ok(circle.into_iter().collect())
+    circle.into_iter().collect()
 }
 
 /// The circles a bend shares with a ball: at each of the two points of its
@@ -218,44 +258,47 @@ fn balls<T: Decide>(
     center: Point3<T>,
     radius: T,
     band: Band,
-) -> Result<Vec<Curve3<T>>, Indeterminate> {
+) -> Vec<CrossingCircle<T>> {
     let apart = center - bend.center;
     // How far the centre stands out of the spine's plane, and where it
     // stands in it.
     let out = apart.dot(bend.axis);
     let (toward, reach) = (apart - bend.axis * out).direction_and_length();
-    // A length along the tangent and a width across it, each none where
-    // the tangent or the ball falls short.
+    // A tangent passes a point outside the spine alone, so elsewhere there
+    // is no circle for the ball to be read against.
+    let outside = match decide(
+        SectionCircleRead::OutsideSpine,
+        Margin::of(reach - bend.ring),
+        band,
+    ) {
+        Ok(Sign::Positive) => None,
+        Ok(Sign::Zero | Sign::Negative) => return Vec::new(),
+        Err(e) => Some(e.erased()),
+    };
+    // The length along the tangent, zero where the band leaves the centre
+    // short of the spine, and the ball's width across it there, zero where
+    // the ball does not reach it.
     let root = |square: T| square.select_le_zero(T::zero(), square).sqrt();
     let station = root((reach - bend.ring) * (reach + bend.ring));
     let width = root((radius - station) * (radius + station));
     let off = out.abs() + (width - bend.tube.get()).abs();
-    match decide(SectionCircleRead::Circles, Margin::of(off), band).map_err(|e| e.erased())? {
-        Sign::Zero => {}
-        Sign::Positive | Sign::Negative => return Ok(Vec::new()),
-    }
-    // A tangent passes a point clearly outside the spine alone.
-    match decide(
-        SectionCircleRead::OutsideSpine,
-        Margin::of(reach - bend.ring),
-        band,
-    )
-    .map_err(|e| e.erased())?
-    {
-        Sign::Positive => {}
-        Sign::Zero | Sign::Negative => return Ok(Vec::new()),
-    }
     let across = bend.axis.cross(toward);
     let (cos, sin) = (bend.ring / reach, station / reach);
-    Ok([sin, -sin]
-        .map(|sin| {
+    [sin, -sin]
+        .into_iter()
+        .filter_map(|sin| {
             let radial = toward * cos + across * sin;
-            bend.circle(
+            let circle = bend.circle(
                 bend.center + radial * bend.ring,
                 UnitVec3::squared(bend.axis.cross(radial)),
-            )
+            );
+            let read = CrossingCircle::read(circle, off, band)?;
+            Some(CrossingCircle {
+                undecided: outside.or(read.undecided),
+                ..read
+            })
         })
-        .to_vec())
+        .collect()
 }
 
 /// The circle a bend shares with a surface about `frame`'s axis, `width`
@@ -266,7 +309,7 @@ fn on_the_axis<T: Decide>(
     frame: &geom::Frame<T>,
     width: impl Fn(T) -> T,
     band: Band,
-) -> Result<Option<Curve3<T>>, Indeterminate> {
+) -> Option<CrossingCircle<T>> {
     // An axis out of square to the bend's leans the two circles apart, up
     // to the bend's whole ring where the two axes are one.
     let along = frame.axis_unit();
@@ -285,14 +328,14 @@ fn on_the_axis<T: Decide>(
 
 /// The bend's own section circle at the nearest of `sites`, each a point
 /// of its spine with how far the other wall's circle there stands off it,
-/// where that and `lean` together read zero.
+/// where that and `lean` together do not read clear.
 fn one_circle<T: Decide>(
     bend: &Bend<T>,
     along: UnitVec3<T>,
     lean: T,
     sites: Vec<(Point3<T>, T)>,
     band: Band,
-) -> Result<Option<Curve3<T>>, Indeterminate> {
+) -> Option<CrossingCircle<T>> {
     let origin = Point3::origin();
     let (center, miss) = sites
         .into_iter()
@@ -302,12 +345,7 @@ fn one_circle<T: Decide>(
             (pick(d, p, q), d.select_le_zero(near, far))
         })
         .unwrap_or_else(|| unreachable!("a spine has two ends along a direction"));
-    let miss = miss + lean;
-    match decide(SectionCircleRead::Circles, Margin::of(miss), band).map_err(|e| e.erased())? {
-        Sign::Zero => {}
-        Sign::Positive | Sign::Negative => return Ok(None),
-    }
-    Ok(Some(bend.circle(origin + center, along)))
+    CrossingCircle::read(bend.circle(origin + center, along), miss + lean, band)
 }
 
 #[cfg(test)]
@@ -439,8 +477,8 @@ mod tests {
                 let cone = taper(at, Vec3::unit_z(), half_angle, 0.25);
                 let bend = bend(at, 1.0, toward);
                 for (a, b) in [(&cone, &bend), (&bend, &cone)] {
-                    let circles = crossing_section_circles(a, b, band());
-                    let Ok([circle]) = circles.as_deref() else {
+                    let circles = decided(a, b);
+                    let [circle] = &circles[..] else {
                         panic!("{name}: {circles:?}");
                     };
                     for i in 0..8 {
@@ -456,6 +494,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The circles that both walls are read to hold, none undecided.
+    fn decided(a: &Surface<f64>, b: &Surface<f64>) -> Vec<Curve3<f64>> {
+        crossing_section_circles(a, b, band())
+            .into_iter()
+            .map(|circle| circle.decided().expect("read"))
+            .collect()
     }
 
     /// A cone off the section circle in any way is not read as holding it:
@@ -496,11 +542,14 @@ mod tests {
                 ("across the tube", 1e4, taper(at, Vec3::unit_x(), 0.2, 0.25)),
             ])
         {
-            let circle = crossing_section_circles(&cone, &bend, band());
+            let circles = crossing_section_circles(&cone, &bend, band());
             if k == 3.0 {
-                assert!(circle.is_err(), "{name}, three ε: {circle:?}");
+                assert!(
+                    matches!(&circles[..], [circle] if circle.undecided.is_some()),
+                    "{name}, three ε: {circles:?}"
+                );
             } else {
-                assert!(circle.is_ok_and(|c| c.is_empty()), "{name}, clear");
+                assert!(circles.is_empty(), "{name}, clear: {circles:?}");
             }
         }
     }
@@ -521,7 +570,7 @@ mod tests {
         for s in [0.01, 0.1, 3.0, -0.1] {
             let ball = ball(at + z * s, 0.25_f64.hypot(s));
             for (a, b) in [(&ball, &bend), (&bend, &ball)] {
-                let circles = crossing_section_circles(a, b, band()).expect("read");
+                let circles = decided(a, b);
                 assert_eq!(circles.len(), 2, "{s}");
                 for circle in &circles {
                     for i in 0..8 {
@@ -552,18 +601,26 @@ mod tests {
         ] {
             let circles =
                 crossing_section_circles(&bend, &ball(at + z * 0.1 + out * by, radius), band());
-            assert!(circles.is_ok_and(|c| c.is_empty()), "{name}");
+            assert!(circles.is_empty(), "{name}: {circles:?}");
         }
         let undecided =
             crossing_section_circles(&bend, &ball(at + z * 0.1 + out * (3.0 * e), right), band());
-        assert!(undecided.is_err(), "three ε out: {undecided:?}");
-        let resting = crossing_section_circles(&bend, &ball(at, 0.25), band());
-        assert!(resting.is_ok_and(|c| c.is_empty()), "the tube's own ball");
+        assert!(
+            undecided.len() == 2 && undecided.iter().all(|circle| circle.undecided.is_some()),
+            "three ε out: {undecided:?}"
+        );
+        // Centred so near its circles' own that ε slides them far.
+        for s in [0.0, (0.5 * e).sqrt()] {
+            let circles =
+                crossing_section_circles(&bend, &ball(at + z * s, 0.25_f64.hypot(s)), band());
+            assert!(circles.is_empty(), "{s:e} from its circles: {circles:?}");
+        }
     }
 
     /// **A pose in the band where the circles are clearly apart is no
-    /// question**: an axis three ε out of square beside the tube, a wide
-    /// ball centred three ε outside the spine.
+    /// question**: an axis three ε out of square beside the tube, a ball
+    /// three ε wider than the tube on either side of the spine, or wide of
+    /// it and centred three ε outside.
     #[test]
     fn a_pair_clear_of_the_circle_is_not_undecided() {
         let e = band().zero();
@@ -574,13 +631,20 @@ mod tests {
             shared_section_circle(&rod, &bend, band()),
             Ok(None)
         ));
-        let wide = Surface::Sphere {
-            frame: frame(v(-3.0 * e, 0.0, 0.0), Vec3::unit_z()),
-            radius: Radius::fixture(0.4, Tol::witness()),
+        let ball = |x: f64, radius: f64| Surface::Sphere {
+            frame: frame(v(x, 0.0, 0.0), Vec3::unit_z()),
+            radius: Radius::fixture(radius, Tol::witness()),
         };
-        for other in [taper(v(0.1, 0.0, 0.0), leaned, 0.2, 0.25), wide] {
+        // The spine passes the origin, and its centre is at x = 1.
+        for (name, other) in [
+            ("a leaned taper", taper(v(0.1, 0.0, 0.0), leaned, 0.2, 0.25)),
+            ("a wide ball just outside", ball(-3.0 * e, 0.4)),
+            ("a ball inside", ball(0.3, 0.25 + 3.0 * e)),
+            ("a ball at the ring's centre", ball(1.0, 0.25 - 3.0 * e)),
+            ("a ball outside", ball(-0.3, 0.25 + 3.0 * e)),
+        ] {
             let circles = crossing_section_circles(&other, &bend, band());
-            assert!(circles.is_ok_and(|c| c.is_empty()));
+            assert!(circles.is_empty(), "{name}: {circles:?}");
         }
     }
 
