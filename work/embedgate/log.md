@@ -2507,3 +2507,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:38Z **PR 10759 pushed at 687b6c28f0**, ready, the same six files; merging on its hosted `test (app)`.
 
 2026-12-24 18:40Z **Main did not compile from 18:30Z to 18:34Z** (`topo`, `splitting/wall_runs.rs`: CIW's margin PRs crossed; mended at 9d5bc579cf). PR 10603's hosted run fell on 475dc3d39d and failed for that alone; it has main f5e0377ae8 now, head affc533d32.
+
+2026-12-24 18:40Z **The cones' closed form for section ellipses, asked again on main with PR 8634:** without it all 14 bodies refuse; with it 3 embed and 11 refuse. It still waits for PR 10264. On 27 slow ellipse rows nothing moves, and two cone rows split half as often. PR 10751 (tracker) is on the mended main, merging on its lint.
