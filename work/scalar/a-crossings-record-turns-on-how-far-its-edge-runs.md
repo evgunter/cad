@@ -42,7 +42,20 @@ part with nothing undecided, and at 20 % 14 do. The review's own 1,080 poses
 gave 47 and 3. Main before PR 10148 left an escalation on 1,023 of those.
 
 That a leaf then escalates or refuses as `Parted` is read off the driver's
-rule. No document was driven to it.
+rule.
+
+**A document that escalates** (PR 9980's fix pass, 2026-12-24): the tilted
+cut with a pocket, driven with the read door shut
+(`crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs`).
+Over the leaf `[-0.1875, -0.18125]` of the lift, the pocket's subtract left
+nothing undecided at `46999ec169`, before PR 9799, and on main `01079f8540`
+it leaves five questions: `bool_touch_edge_clear` twice,
+`curve_pair_pose_parallel`, `curve_pair_pose_gap` and `curve_pair_span_on`.
+Its parents are split where they parted, the 64 leaves are spent
+elsewhere, and the drive reads 18 certified, 31 parted and 15 for the budget
+where it read 18, 33 and 13. The certified leaves are the same count. That
+the part's length is the cause is read off the names of the questions and
+the two commits, and was not isolated between them.
 
 ## What was tried
 

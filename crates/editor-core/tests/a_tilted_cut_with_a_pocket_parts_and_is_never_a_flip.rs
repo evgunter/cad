@@ -149,12 +149,18 @@ fn body_read(offset: f64) -> ([usize; 3], f64) {
 }
 
 /// The drive's leaves, by what they are called. With the read door
-/// shut, 18 leaves certify, 33 part and 13 are refused for the budget,
+/// shut, 18 leaves certify, 31 part and 15 are refused for the budget,
 /// at every ε row: since check 7 decides a subtract's volume over a box,
 /// 3 leaves the budget took read on into the glue query and part there
 /// (they go back when
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`
-/// closes). With it open (the shipped drive) the door decides margins
+/// closes). Two that parted are the budget's since the part of an edge
+/// read about a crossing is chosen by bisection: the leaf
+/// `[-0.1875, -0.18125]` left nothing undecided and now leaves two
+/// touches and a pose there, so its parents are split instead of parting
+/// whole
+/// (`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).
+/// With it open (the shipped drive) the door decides margins
 /// the interval reading left undecided and the glue query's boxes stand
 /// on the points' ends over the box, so leaves certify through both
 /// subtracts: 20 at the default ε, in 47 leaves, with 25 parted, and 10
@@ -242,7 +248,7 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
                     parted,
                     count(|r| matches!(r, RefusalReason::Budget { .. })),
                 ),
-                (18, 33, 13),
+                (18, 31, 15),
                 "door shut: certified, parted and budget leaves: {}",
                 verdict.serialize()
             );
