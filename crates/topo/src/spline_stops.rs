@@ -106,7 +106,7 @@ pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
     let axis = |domain: (Interval, Interval), period: Option<geom_brep::Period<T>>| {
         let (a, b) = (domain.0.certified_bracket()?, domain.1.certified_bracket()?);
         Some(Axis {
-            domain: (a.1, b.0),
+            domain: (a.hi(), b.lo()),
             period: period.map(|p| Interval::from_certified(p.length())),
         })
     };
@@ -141,7 +141,7 @@ pub(crate) fn vertex_errors<T: Decide + CertifiedBounds>(
 /// The hull of three values' certified brackets.
 fn hull<T: CertifiedEnclosure>(xs: [T; 3]) -> Option<(f64, f64)> {
     xs.into_iter()
-        .map(CertifiedEnclosure::certified_bracket)
+        .map(|x| x.certified_bracket().map(|ends| (ends.lo(), ends.hi())))
         .reduce(|a, b| {
             let ((a0, a1), (b0, b1)) = (a?, b?);
             Some((a0.min(b0), a1.max(b1)))
@@ -172,7 +172,7 @@ impl Axis {
         let parts: Parts = match self.period {
             None => clip((lo, hi)).into_iter().collect(),
             Some(period) => {
-                let p = period.certified_bracket()?.0;
+                let p = period.certified_bracket()?.lo();
                 if !(p > 0.0 && hi - lo < p) {
                     return None;
                 }
@@ -180,7 +180,8 @@ impl Axis {
                     .filter_map(|n| {
                         let by = period * Interval::from_bounds(n, n);
                         let moved = Interval::from_bounds(lo, hi) + by;
-                        clip(moved.certified_bracket()?)
+                        let moved = moved.certified_bracket()?;
+                        clip((moved.lo(), moved.hi()))
                     })
                     .collect()
             }

@@ -2,8 +2,10 @@
 id: an-edge-leaving-a-spindle-or-spline-face-over-its-interior-has-no-surface-stratum
 kind: issue
 title: An edge that leaves a spindle sheet's or a spline's face over its interior has no surface stratum, so its head stops at the vertex's reach
-status: dispatched
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+pr: 9999
 priority: P1
 cost: H
 branch: embed/head-on-any-carrier

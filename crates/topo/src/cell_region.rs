@@ -64,8 +64,9 @@
 //! at `T = Interval`.
 
 use geom::Surface;
+use geom_brep::RunEdge;
 use geom_core::interval::Interval;
-use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Bounds, CertifiedBounds, Decide, Margin, Point3, Sign, Vec3};
 
 use crate::Body;
 use crate::clearance::{longest_between, piece_farthest_from_carrier, piece_off_plane};
@@ -75,23 +76,57 @@ use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::validate::decide;
 
-/// The rows a feature is decided clear of a patch's ball on: metres
-/// from the ball's centre to the feature, less the ball's radius, one
-/// row per reading so their populations stay apart. Only a definite
-/// `Positive` clears. A stop whose error is certified
-/// ([`StopError::Certified`]) is decided on no row: its distance's
-/// certified low end is compared with that error ([`stop_clear`]).
-///
-/// A vertex's point.
-const CELL_REGION_VERTEX: &str = "cell_region_vertex_gap";
+geom_core::decisions! {
+    /// What a cell's distance floor is read against, one row per kind of
+    /// thing it keeps off.
+    pub enum CellRegionRead {
+        /// The cell stands off a vertex.
+        ///
+        /// The rows a feature is decided clear of a patch's ball
+        /// on: metres from the ball's centre to the feature, less
+        /// the ball's radius, one row per reading so their
+        /// populations stay apart. Only a definite `Positive`
+        /// clears. A stop whose error is certified
+        /// ([`StopError::Certified`]) is decided on no row: its
+        /// distance's certified low end is compared with that error
+        /// ([`stop_clear`]).
+        ///
+        /// A vertex's point.
+        VertexGap,
+        /// The cell stands off a straight edge.
+        SegmentGap,
+        /// The cell stands off a conic edge.
+        ConicGap,
+        /// The cell stands off a pieced edge's ball.
+        BallGap,
+        /// The cell stands off the chart's singular point.
+        SingularGap,
+        /// A piece near the carrier stands off the stop.
+        ///
+        /// A stop read against a set of the carrier about a piece
+        /// ([`clears_every_stop`]): metres from the piece to the stop, from
+        /// below, less the set's reach. The distance is the stop's own, or
+        /// first one the caller holds of the whole trim
+        /// ([`Reach::apart`]): a margin recorded here for that one is no
+        /// single stop's, and is the lesser.
+        NearGap,
+        /// A piece stands off a cone's apex plane.
+        ///
+        /// The plane through the apex square to the axis, read against
+        /// a piece ([`cuts_in_one_piece`]): metres from the piece to
+        /// the plane, from below, less the set's reach.
+        ApexPlaneGap,
+    }
+}
+
 /// The edge rows, by the carrier the floor was read on: a line edge's
 /// segment; a circular or elliptic edge's cover, and an elliptic one's
 /// pieces past it; a spiric or spline edge's cover, and its pieces past
 /// it. A walk's piece decisions count on its carrier's row.
 const ARC_ROWS: FloorRows = FloorRows {
-    segment: "cell_region_segment_gap",
-    conic: "cell_region_conic_gap",
-    ball: "cell_region_ball_gap",
+    segment: CellRegionRead::SegmentGap,
+    conic: CellRegionRead::ConicGap,
+    ball: CellRegionRead::BallGap,
 };
 
 /// **The rows an arc's distance floor is decided on**, one per carrier
@@ -99,14 +134,12 @@ const ARC_ROWS: FloorRows = FloorRows {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FloorRows {
     /// A line edge's.
-    pub(crate) segment: &'static str,
+    pub(crate) segment: CellRegionRead,
     /// A circular or elliptic edge's.
-    pub(crate) conic: &'static str,
+    pub(crate) conic: CellRegionRead,
     /// A spiric or spline edge's.
-    pub(crate) ball: &'static str,
+    pub(crate) ball: CellRegionRead,
 }
-/// A carrier's singular set: a cone's apex; a torus's axis.
-const CELL_REGION_SINGULAR: &str = "cell_region_singular_gap";
 
 /// What [`cell_region`] says about one cell of a face's carrier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,7 +215,7 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let (mu, mv) = centre(u, v);
     let station = surface.eval_at(mu, mv);
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));
-    let clear_as = |row: &'static str, distance: Interval| ball.clear_as(row, distance, band);
+    let clear_as = |row: CellRegionRead, distance: Interval| ball.clear_as(row, distance, band);
     if !(clear_of_singular(surface, station, &clear_as) && clear_of_boundary(boundary, ball, band))
     {
         return CellRegion::Undecided;
@@ -451,23 +484,23 @@ impl Ball {
         }
     }
 
-    fn clear_as(self, row: &'static str, distance: Interval, band: Band) -> bool {
+    fn clear_as<N: geom_core::decision::Names>(
+        self,
+        row: N,
+        distance: Interval,
+        band: Band,
+    ) -> bool {
         clear_at_band(row, distance, self.reach, band)
     }
 
     /// Is the point decided clear of the ball?
     pub(crate) fn clear_of_point(self, p: Point3<Interval>, band: Band) -> bool {
-        self.clear_as(CELL_REGION_VERTEX, (p - self.centre).norm(), band)
+        self.clear_as(CellRegionRead::VertexGap, (p - self.centre).norm(), band)
     }
 
-    /// Is the arc of `carrier` over `params` decided clear of the ball?
-    pub(crate) fn clear_of_arc_as(
-        self,
-        carrier: &geom::Curve3<Interval>,
-        params: (Interval, Interval),
-        band: Band,
-    ) -> bool {
-        held_arc_floor(carrier, params, self.centre)
+    /// Is the edge decided clear of the ball?
+    pub(crate) fn clear_of_edge(self, edge: &RunEdge<Interval>, band: Band) -> bool {
+        held_arc_floor(edge, self.centre)
             .is_some_and(|floor| floor.clears_as(ARC_ROWS, |row, d| self.clear_as(row, d, band)))
     }
 }
@@ -485,7 +518,7 @@ impl Ball {
 fn clear_of_singular(
     surface: &Surface<Interval>,
     station: Point3<Interval>,
-    clear_as: &dyn Fn(&'static str, Interval) -> bool,
+    clear_as: &dyn Fn(CellRegionRead, Interval) -> bool,
 ) -> bool {
     // The singular points from their one home but a sphere's poles: a
     // cone's apex, a sheet's apexes, a spline net's collapsed sides.
@@ -498,7 +531,7 @@ fn clear_of_singular(
                     | geom_brep::chart_singularity::Singularity::South
             )
         })
-        .all(|(_, x)| clear_as(CELL_REGION_SINGULAR, (station - x).norm()));
+        .all(|(_, x)| clear_as(CellRegionRead::SingularGap, (station - x).norm()));
     // A torus's or spindle sheet's axis, where its azimuth's lever
     // collapses: no singular point of a ring torus, which never comes
     // near it, and a sheet's apexes lie on it.
@@ -508,23 +541,20 @@ fn clear_of_singular(
                 origin: frame.origin(),
                 dir: frame.axis_unit(),
             };
-            clear_as(CELL_REGION_SINGULAR, axis_line.distance(station))
+            clear_as(CellRegionRead::SingularGap, axis_line.distance(station))
         }
         _ => true,
     };
     points_clear && axis_clear
 }
 
-/// An edge's carrier and its parameter span, lifted ([`lift_arc`]).
-type LiftedArc = (geom::Curve3<Interval>, (Interval, Interval));
-
 /// The brackets of an edge's carrier, its spline spans' pieces kept as they
 /// are read ([`geom::Curve3::with_span_memo`]), and of its parameter span.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
-fn lift_arc<T: Decide + CertifiedBounds>(curve: &geom_brep::EdgeCurve<T>) -> LiftedArc {
+fn lift_arc<T: Decide + CertifiedBounds>(curve: &geom_brep::EdgeCurve<T>) -> RunEdge<Interval> {
     let (t0, t1) = curve.params();
-    (
+    RunEdge::new(
         geom_core::scalar_map::Reads::read_brackets(curve.carrier()).with_span_memo(),
         (Interval::from_certified(t0), Interval::from_certified(t1)),
     )
@@ -539,7 +569,7 @@ pub(crate) enum BoundaryStop {
     Vertex(Point3<Interval>, StopError),
     /// A non-seam edge's carrier and parameter span, and the trim's
     /// certified error along it ([`StopError`]).
-    Arc(Box<LiftedArc>, StopError),
+    Arc(RunEdge<Interval>, StopError),
     /// A face that does not resolve: never clear.
     Unreadable,
 }
@@ -573,14 +603,14 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     let mut at_vertex: std::collections::BTreeMap<crate::VertexKey, StopError> = charted
         .map(|s| crate::spline_stops::vertex_errors(body, face, s, band))
         .unwrap_or_default();
-    let mut edges: Vec<Option<(Option<Box<LiftedArc>>, StopError)>> = Vec::new();
+    let mut edges: Vec<Option<(Option<RunEdge<Interval>>, StopError)>> = Vec::new();
     for member in f.boundary() {
         let BoundaryMember::Edge { edge: e, he, .. } = member else {
             edges.push(None);
             continue;
         };
         // Null scaffolding has no carrier: its locus is its vertex.
-        let arc = e.certified().map(|curve| Box::new(lift_arc(curve)));
+        let arc = e.certified().map(lift_arc);
         let along = if let Some(surface) = charted {
             match e.certified() {
                 Some(curve) if !twice(e.record()) => {
@@ -679,8 +709,8 @@ impl StopError {
 /// The greatest magnitude `x` encloses, where it is certified and
 /// bounded: a certified bracket holds no NaN, and may be unbounded.
 fn magnitude(x: Interval) -> Option<f64> {
-    geom_core::CertifiedEnclosure::certified_bracket(x)
-        .map(|(lo, hi)| hi.max(-lo))
+    x.ends()
+        .map(geom_core::Ends::mag)
         .filter(|hi| hi.is_finite())
 }
 
@@ -738,7 +768,7 @@ impl EdgeErrors {
     // Interval::from_certified
     fn of<T: Decide + CertifiedBounds>(
         curve: &geom_brep::EdgeCurve<T>,
-        arc: &LiftedArc,
+        arc: &RunEdge<Interval>,
         surface: &geom::Surface<T>,
         ends: [Option<Point3<Interval>>; 2],
         band: Band,
@@ -764,8 +794,8 @@ impl EdgeErrors {
         let pin = if own {
             certified_error(certificate)
         } else {
-            let (carrier, (t0, t1)) = arc;
-            [*t0, *t1]
+            let (carrier, (t0, t1)) = (arc.carrier(), arc.span());
+            [t0, t1]
                 .into_iter()
                 .zip(ends)
                 .map(|(t, end)| magnitude((carrier.eval(t) - end?).norm()))
@@ -794,12 +824,12 @@ impl EdgeErrors {
         reason = "reader door, dropped: the reading only picks the margin a stop is decided at, and one that is not `within` leaves it the band, so no answer rests on a reading in band; logged, it would tell an edge whose certificate was read from the same edge moved or never certified, whose answers are the same"
     )]
     fn reads_within(
-        (carrier, params): &LiftedArc,
+        arc: &RunEdge<Interval>,
         surface: &geom::Surface<Interval>,
         band: Band,
     ) -> bool {
         let (read, _) = geom_core::k_stats::detached(|| {
-            geom_brep::edge_operand(carrier, *params, surface, band)
+            geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
         });
         matches!(read, Ok(geom_brep::BandReading::Within { .. }))
     }
@@ -808,7 +838,12 @@ impl EdgeErrors {
 /// **Whether `distance` less `reach` is decided past the band** on
 /// `row`: a feature that far from a centre, a ball of that reach about
 /// it.
-fn clear_at_band(row: &'static str, distance: Interval, reach: Interval, band: Band) -> bool {
+fn clear_at_band<N: geom_core::decision::Names>(
+    row: N,
+    distance: Interval,
+    reach: Interval,
+    band: Band,
+) -> bool {
     matches!(
         decide(row, Margin::of(distance - reach), band),
         Ok(Sign::Positive)
@@ -823,8 +858,8 @@ fn clear_at_band(row: &'static str, distance: Interval, reach: Interval, band: B
 /// row, a certified bound compared with a certified bound; at the band
 /// on `row` where none is carried, as every other feature is
 /// ([`clear_at_band`]).
-fn stop_clear(
-    row: &'static str,
+fn stop_clear<N: geom_core::decision::Names>(
+    row: N,
     floor: Interval,
     reach: Interval,
     error: StopError,
@@ -834,7 +869,7 @@ fn stop_clear(
         StopError::Band => clear_at_band(row, floor, reach, band),
         StopError::Certified(miss) => {
             geom_core::CertifiedEnclosure::certified_bracket(floor - reach)
-                .is_some_and(|(lo, _)| lo > miss)
+                .is_some_and(|clear| clear.lo() > miss)
         }
     }
 }
@@ -845,34 +880,20 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
     let station = ball.centre;
     stops.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p, error) => stop_clear(
-            CELL_REGION_VERTEX,
+            CellRegionRead::VertexGap,
             (*p - station).norm(),
             ball.reach,
             *error,
             band,
         ),
-        BoundaryStop::Arc(arc, error) => {
-            held_arc_floor(&arc.0, arc.1, station).is_some_and(|floor| {
-                floor.clears_as(ARC_ROWS, |row, d| {
-                    stop_clear(row, d, ball.reach, *error, band)
-                })
+        BoundaryStop::Arc(arc, error) => held_arc_floor(arc, station).is_some_and(|floor| {
+            floor.clears_as(ARC_ROWS, |row, d| {
+                stop_clear(row, d, ball.reach, *error, band)
             })
-        }
+        }),
         BoundaryStop::Unreadable => false,
     })
 }
-
-/// A stop read against a set of the carrier about a piece
-/// ([`clears_every_stop`]): metres from the piece to the stop, from
-/// below, less the set's reach. The distance is the stop's own, or first one
-/// the caller holds of the whole trim ([`Reach::apart`]): a margin recorded
-/// here for that one is no single stop's, and is the lesser.
-const CELL_REGION_NEAR: &str = "cell_region_near_gap";
-
-/// A cone's apex plane, through the apex square to the axis, read against
-/// a piece ([`cuts_in_one_piece`]): metres from the piece to the plane,
-/// from below, less the set's reach.
-const CELL_REGION_APEX_PLANE: &str = "cell_region_apex_plane_gap";
 
 /// **The cuts a stop's near run may spend** ([`clears_every_stop`]): each
 /// stop's distance to the piece is refined until its low end clears the
@@ -890,12 +911,17 @@ const NEAR_CUTS: u32 = 64;
 #[derive(Clone, Debug)]
 pub(crate) enum NearPiece {
     /// A carrier over a span.
-    Span(Box<LiftedArc>),
+    Span(RunEdge<Interval>),
     /// A point.
     Point(Point3<Interval>),
 }
 
 impl NearPiece {
+    /// The piece of `carrier` over `span`.
+    pub(crate) fn over(carrier: geom::Curve3<Interval>, span: (Interval, Interval)) -> Self {
+        Self::Span(RunEdge::new(carrier, span))
+    }
+
     /// **The segment between two points**; the hull of the
     /// two where its length is not decided within a factor of two (two
     /// points about as near each other as their enclosures are wide).
@@ -917,13 +943,11 @@ impl NearPiece {
     pub(crate) fn chord(ends: [Point3<Interval>; 2]) -> Self {
         use geom_core::spline::SpanLocate as _;
         let (dir, length) = geom_core::UnitVec3::chord(ends[1] - ends[0]);
-        let decided = length
-            .structure_bracket()
-            .is_some_and(|(lo, hi)| lo > 0.5 * hi);
+        let decided = length.ends().is_some_and(|x| x.lo() > 0.5 * x.hi());
         if decided {
             let line = geom::Curve3::line(ends[0], dir);
             let span = (Interval::from_bounds(0.0, 0.0), length);
-            Self::Span(Box::new((line, span)))
+            Self::over(line, span)
         } else {
             Self::Point(Point3::new(
                 ends[0].x.enclosure_hull(ends[1].x),
@@ -936,8 +960,10 @@ impl NearPiece {
     /// The length of a [`Self::chord`], from below; zero of a point.
     fn length_floor(&self) -> f64 {
         match self {
-            Self::Span(arc) => geom_core::CertifiedEnclosure::certified_bracket(arc.1.1 - arc.1.0)
-                .map_or(0.0, |(lo, _)| lo),
+            Self::Span(edge) => {
+                let (t0, t1) = edge.span();
+                (t1 - t0).ends().map_or(0.0, geom_core::Ends::lo)
+            }
             Self::Point(_) => 0.0,
         }
     }
@@ -945,7 +971,7 @@ impl NearPiece {
     /// The piece as a near run reads from it.
     fn run_from(&self) -> geom_brep::RunFrom<'_, Interval> {
         match self {
-            Self::Span(arc) => geom_brep::RunFrom::Span(&arc.0, arc.1),
+            Self::Span(edge) => geom_brep::RunFrom::Edge(edge),
             Self::Point(p) => geom_brep::RunFrom::Point(*p),
         }
     }
@@ -953,7 +979,10 @@ impl NearPiece {
     /// A point of the piece, enclosed: its middle, or the point.
     fn middle(&self) -> Point3<Interval> {
         match self {
-            Self::Span(arc) => arc.0.mid_point(arc.1.0, arc.1.1),
+            Self::Span(arc) => {
+                let (t0, t1) = arc.span();
+                arc.carrier().mid_point(t0, t1)
+            }
             Self::Point(p) => *p,
         }
     }
@@ -1012,7 +1041,7 @@ pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
     use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
     let r = match reach(surface)? {
         MedialDistance::Unbounded => f64::INFINITY,
-        MedialDistance::Bounded(r) => geom_core::CertifiedEnclosure::certified_bracket(r)?.0,
+        MedialDistance::Bounded(r) => geom_core::CertifiedEnclosure::certified_bracket(r)?.lo(),
     };
     (r > 0.0).then_some(0.25 * r)
 }
@@ -1055,7 +1084,7 @@ pub(crate) fn cuts_in_one_piece(
     surface
         .frame()
         .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
-        .is_some_and(|height| clear_at_band(CELL_REGION_APEX_PLANE, height, radius, band))
+        .is_some_and(|height| clear_at_band(CellRegionRead::ApexPlaneGap, height, radius, band))
 }
 
 /// **Whether the set of a face's carrier about a piece lies on one side of
@@ -1114,7 +1143,8 @@ pub(crate) fn clears_every_stop(
     let reach = Interval::from_bounds(within, within);
     let apart = Interval::from_bounds(apart, apart);
     let clear = |target: RunPart<'_, Interval>, error: StopError| {
-        if stop_clear(CELL_REGION_NEAR, apart, reach, error, band) {
+        // The caller's own distance first: a stop it clears is not run to.
+        if stop_clear(CellRegionRead::NearGap, apart, reach, error, band) {
             return true;
         }
         if !runs {
@@ -1124,15 +1154,15 @@ pub(crate) fn clears_every_stop(
             return false;
         };
         loop {
-            if stop_clear(CELL_REGION_NEAR, run.low(), reach, error, band) {
+            if stop_clear(CellRegionRead::NearGap, run.low(), reach, error, band) {
                 return true;
             }
             // A point of the stop found within the set's reach of the piece
             // is in the set, and no cut parts them.
             let met = run
                 .high()
-                .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h))
-                .is_some_and(|(_, h)| h <= within);
+                .and_then(|(h, _)| h.ends())
+                .is_some_and(|h| h.hi() <= within);
             if met || run.cuts() >= NEAR_CUTS || !run.step() {
                 return false;
             }
@@ -1144,15 +1174,14 @@ pub(crate) fn clears_every_stop(
     let held = runs
         && boundary.iter().any(|stop| {
             matches!(stop, BoundaryStop::Vertex(p, _)
-            if geom_core::CertifiedEnclosure::certified_bracket((*p - middle).norm())
-                .is_some_and(|(_, far)| far <= within))
+            if (*p - middle).norm().ends().is_some_and(|far| far.hi() <= within))
         });
     if held {
         return false;
     }
     boundary.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
-        BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
+        BoundaryStop::Arc(edge, error) => clear(RunPart::Edge(edge), *error),
         BoundaryStop::Unreadable => false,
     })
 }
@@ -1217,11 +1246,8 @@ impl FacePath {
 /// that every place in it is one the chart is read at; `None` off a
 /// spline.
 pub(crate) fn spline_domain(surface: &Surface<Interval>) -> Option<[(f64, f64); 2]> {
-    use geom_core::spline::SpanLocate as _;
     let net = surface.spline_chart()?;
-    let inner = |(start, end): (Interval, Interval)| {
-        Some((start.structure_bracket()?.1, end.structure_bracket()?.0))
-    };
+    let inner = |(start, end): (Interval, Interval)| Some((start.ends()?.hi(), end.ends()?.lo()));
     Some([
         inner(net.knot_values_u().domain())?,
         inner(net.knot_values_v().domain())?,
@@ -1373,7 +1399,8 @@ fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod margin_rows {
     use geom::Surface;
-    use geom_core::{Band, CertifiedBounds, Interval, Point3, Tol, Vec3};
+    use geom_brep::RunEdge;
+    use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Tol, Vec3};
 
     use super::{
         Ball, BoundaryStop, CellRegion, Near, Reach, StopError, cell_region, clear_of_boundary,
@@ -1413,12 +1440,12 @@ pub(crate) mod margin_rows {
             &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))],
         )
         .and_then(|run| run.high())
-        .and_then(|(h, _)| geom_core::CertifiedEnclosure::certified_bracket(h)) else {
+        .and_then(|(h, _)| h.ends()) else {
             return CellRegion::Undecided;
         };
         let holding = Near {
             piece: near.piece.clone(),
-            reach: Reach::of(near.reach.within.max(off.1)),
+            reach: Reach::of(near.reach.within.max(off.hi())),
         };
         if !near_is_free((surface, boundary), &holding, band) {
             return CellRegion::Undecided;
@@ -1560,7 +1587,10 @@ pub(crate) mod margin_rows {
                 face,
                 (stored, &surface, &boundary),
                 &Near {
-                    piece: NearPiece::Span(Box::new(exact_segment(a, z))),
+                    piece: {
+                        let (line, span) = exact_segment(a, z);
+                        NearPiece::over(line, span)
+                    },
                     reach: Reach::of(within),
                 },
                 uv(mid),
@@ -1659,9 +1689,55 @@ pub(crate) mod margin_rows {
         }
     }
 
+    /// **A stop's edge is started at the first set that is run to it, and
+    /// not before, and the set's piece with it** ([`RunEdge`]): on the
+    /// cube's top face, whose four edges are its stops, a set the caller's
+    /// own distance clears of every stop starts neither them nor its piece,
+    /// and one it does not clear starts all five, each kept where the
+    /// caller holds it. Red where a boundary's lift starts its edges, where
+    /// the caller's distance is read after the run is made, or where a run
+    /// is handed an edge of its own and not the one that is held.
+    #[test]
+    fn a_stops_edge_is_started_at_the_first_set_run_to_it() {
+        use super::NearPiece;
+        let body = cube(true);
+        let boundary = lift_boundary(&body, top(&body), band());
+        let started = || {
+            boundary
+                .iter()
+                .filter(
+                    |stop| matches!(stop, super::BoundaryStop::Arc(edge, _) if edge.is_started()),
+                )
+                .count()
+        };
+        let piece = segment([0.4, 0.5, 1.0], [0.6, 0.5, 1.0]);
+        let NearPiece::Span(of_the_piece) = &piece else {
+            unreachable!("a segment is a span")
+        };
+        let clears = |apart, runs| {
+            let reach = super::Reach {
+                within: 1e-9,
+                apart,
+                runs,
+            };
+            super::clears_every_stop(&piece, &boundary, reach, band())
+        };
+        assert!(clears(0.4, true), "every stop is 0.4 off");
+        assert!(!clears(0.0, false), "nothing known, and no run asked");
+        assert_eq!(started(), 0, "no run was made");
+        assert!(!of_the_piece.is_started(), "nor one from the piece");
+        assert!(
+            clears(0.0, true),
+            "the runs find what the caller did not say"
+        );
+        assert_eq!(started(), 4, "each edge was run to");
+        assert!(of_the_piece.is_started(), "each run was from the piece");
+    }
+
     /// A segment of exact ends, as a piece.
     fn segment(a: [f64; 3], z: [f64; 3]) -> super::NearPiece {
-        super::NearPiece::Span(Box::new(exact_segment(a, z)))
+        let (line, span) = exact_segment(a, z);
+        super::NearPiece::over(line, span)
     }
 
     /// **A set whose piece comes within the stops' error of the trim
@@ -1888,7 +1964,7 @@ pub(crate) mod margin_rows {
                     Vec3::new(toward[0], toward[1], toward[2]),
                 ));
             let at = |x: f64| Interval::from_bounds(x, x);
-            super::NearPiece::Span(Box::new((circle, (at(span.0), at(span.1)))))
+            super::NearPiece::over(circle, (at(span.0), at(span.1)))
         };
         let t = 0.6f64.acos();
         let standing = || arc([0.5, 0.0, 0.7], 0.5, [0.0, 0.0, 1.0], (-t, t));
@@ -2138,7 +2214,7 @@ pub(crate) mod margin_rows {
         let arc = super::lift_arc(curve);
         let zero = Interval::from_bounds(0.0, 0.0);
         let off = Vec3::new(zero, Interval::from_bounds(0.0, off), zero);
-        let ends = [arc.1.0, arc.1.1].map(|t| Some(arc.0.eval(t) + off));
+        let ends = [arc.span().0, arc.span().1].map(|t| Some(arc.carrier().eval(t) + off));
         super::EdgeErrors::of(curve, &arc, face, ends, band())
     }
 
@@ -2422,7 +2498,7 @@ pub(crate) mod margin_rows {
         let m = StopError::Certified(eps);
         assert!(
             !stop_clear(
-                super::CELL_REGION_VERTEX,
+                crate::cell_region::CellRegionRead::VertexGap,
                 floor(0.6 * eps, 0.9 * eps),
                 ball.reach(),
                 m,
@@ -2432,7 +2508,7 @@ pub(crate) mod margin_rows {
         );
         assert!(
             !stop_clear(
-                super::CELL_REGION_VERTEX,
+                crate::cell_region::CellRegionRead::VertexGap,
                 floor(0.9 * eps, 3.0 * eps),
                 ball.reach(),
                 m,
@@ -2442,7 +2518,7 @@ pub(crate) mod margin_rows {
         );
         assert!(
             stop_clear(
-                super::CELL_REGION_VERTEX,
+                crate::cell_region::CellRegionRead::VertexGap,
                 floor(1.5 * eps, 1.6 * eps),
                 ball.reach(),
                 m,
@@ -2453,7 +2529,7 @@ pub(crate) mod margin_rows {
         let k = band().escalate();
         assert!(
             !stop_clear(
-                super::CELL_REGION_VERTEX,
+                crate::cell_region::CellRegionRead::VertexGap,
                 floor(1.5 * eps, 1.6 * eps),
                 ball.reach(),
                 StopError::Band,
@@ -2463,7 +2539,7 @@ pub(crate) mod margin_rows {
         );
         assert!(
             stop_clear(
-                super::CELL_REGION_VERTEX,
+                crate::cell_region::CellRegionRead::VertexGap,
                 floor(2.0 * k, 2.1 * k),
                 ball.reach(),
                 StopError::Band,
@@ -2953,8 +3029,13 @@ pub(crate) mod margin_rows {
         ] {
             let curve = body.edge(edge).and_then(|e| e.certified()).unwrap();
             let surface = body.face(face).unwrap().surface().unwrap();
-            let arc = super::lift_arc(curve);
-            let ends = [arc.1.0, arc.1.1].map(|t| Some(arc.0.eval(t)));
+            let (t0, t1) = curve.params();
+            let at = |t: f64| Interval::from_bounds(t, t);
+            let arc = RunEdge::new(
+                geom_core::scalar_map::Reads::read_brackets(curve.carrier()),
+                (at(t0), at(t1)),
+            );
+            let ends = [t0, t1].map(|t| Some(arc.carrier().eval(at(t))));
             for (ends, held) in [
                 (ends, true),
                 ([None, ends[1]], false),

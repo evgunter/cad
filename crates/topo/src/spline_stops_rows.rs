@@ -7,6 +7,7 @@ use std::sync::Arc;
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
 use geom_core::spline::{KnotVector, Knots};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Decide, Interval, Point2, Point3, Real, Tol, Vec3};
 
 use super::Axis;
@@ -126,11 +127,7 @@ fn net<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolic
     end: T,
 ) -> Pcurve<T> {
     let p = points.len() - 1;
-    let knots = [
-        vec![0.0; p + 1],
-        vec![end.structure_bracket().unwrap().1; p + 1],
-    ]
-    .concat();
+    let knots = [vec![0.0; p + 1], vec![end.hi(); p + 1]].concat();
     Pcurve::General(Arc::new(
         NurbsCurve2::new(
             Knots::from(KnotVector::clamped(knots, p).unwrap()).fixture_at(T::from_f64),
@@ -204,7 +201,7 @@ fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPoli
     // whose edge's end has width yet (its row in the tracker:
     // `the-spline-trim-reads-no-pieces-off-a-straight-diagonal-image-at-interval`).
     let line = EdgeCurveSpec {
-        param_end: T::from_f64(line.param_end.structure_bracket().unwrap().1),
+        param_end: T::from_f64(line.param_end.hi()),
         ..line
     };
     let image = net(&[a, b], line.param_end);
@@ -335,13 +332,13 @@ fn an_edges_error_is_over_its_whole_span() {
             .filter_map(|stop| match stop {
                 BoundaryStop::Arc(arc, e) => {
                     let mid = arc
-                        .0
-                        .eval((arc.1.0 + arc.1.1) * geom_core::Interval::from_f64(0.5));
+                        .carrier()
+                        .eval((arc.span().0 + arc.span().1) * geom_core::Interval::from_f64(0.5));
                     Some((mid.y, e))
                 }
                 _ => None,
             })
-            .map(|(y, e)| (geom_core::Bounds::hi(y), e))
+            .map(|(y, e)| (y.hi(), e))
             .collect();
         let of = |at: f64| {
             let mut found = read.iter().filter(|(y, _)| (y - at).abs() < 1e-9);
@@ -892,7 +889,7 @@ fn the_trims_cuts_round_under_the_least_band() {
         let weights = (0..n * m).map(|k| 1.0 + 0.3 * wave(k, 1)).collect();
         let net = NurbsSurface::new(clamped(n, 3), clamped(m, 3), control, weights).unwrap();
         let (u, v) = net.read_brackets().stretch_sup();
-        let speed = [u, v].map(|s| geom_core::Bounds::hi(s.get()));
+        let speed = [u, v].map(|s| s.get().hi());
         let image = NurbsCurve2::new(
             clamped(n, 3),
             (0..n)

@@ -2,8 +2,10 @@
 id: a-cones-parallel-and-a-spheres-small-circle-read-an-edge-off-its-surface-without-its-stand
 kind: issue
 title: A cone's parallel leg and a sphere's small-circle leg read an edge across a plane that is not square to the surface, with no term for how far the edge stands off it
-status: dispatched
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 10170
 priority: P0
 cost: M
 branch: embed/leg-by-the-cones-parallel

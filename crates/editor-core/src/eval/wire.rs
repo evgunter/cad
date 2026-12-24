@@ -28,8 +28,8 @@ use geom_core::{
     Vec3,
 };
 use sweep::{Revolution, RevolveAxis};
+use topo::ClearanceLaneOf;
 use topo::splitting::SplitPart;
-use topo::{ClearanceLaneOf, POSE_UNIT_NORM};
 
 use super::anchor::{self, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
@@ -565,7 +565,12 @@ where
             let ends: Vec<geom_core::Interval> = payload
                 .values
                 .iter()
-                .map(|v| geom_core::Interval::from_bounds(v.lo(), v.hi()))
+                .map(|&v| {
+                    geom_core::Interval::from_bounds(
+                        geom_core::interval::certified_lo(v),
+                        geom_core::interval::certified_hi(v),
+                    )
+                })
                 .collect();
             wire_clearance(
                 doc,
@@ -1724,11 +1729,11 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
 ///
 /// **Two names, one body** (Ev's ruling on the direction-family home):
 /// the layer that OWNS a value names its length decision. A pose's
-/// directions are decided under [`POSE_UNIT_NORM`] inside
+/// directions are decided under `topo::PoseQueryRead::UnitNorm` inside
 /// [`UnitVec3::new`], because `PoseValue` has no unnormalized
 /// spelling. The mate solve derives its offsets through this function,
 /// so a circular pattern's axis is decided under this name on
-/// the solve road and under [`POSE_UNIT_NORM`] on the evaluation road:
+/// the solve road and under `topo::PoseQueryRead::UnitNorm` on the evaluation road:
 /// same arithmetic, two names by road (`crate::mate::solve`,
 /// `docs/K-REPORT.md`).
 pub(crate) fn unit<T: Decide>(
@@ -1769,7 +1774,7 @@ fn refusal(
 }
 
 /// A pose's direction length that could not be called,
-/// decided under [`POSE_UNIT_NORM`]: the arm D10's pose ground keeps,
+/// decided under `topo::PoseQueryRead::UnitNorm`: the arm D10's pose ground keeps,
 /// [`NodeErrorKind::PoseDirectionEscalated`].
 fn pose_direction_escalated(source: geom_core::Indeterminate) -> NodeErrorKind {
     NodeErrorKind::PoseDirectionEscalated { source }
@@ -1871,7 +1876,7 @@ pub struct DirectionRefusal {
 }
 
 impl DirectionRefusal {
-    /// The node error this refusal spells, under [`POSE_UNIT_NORM`],
+    /// The node error this refusal spells, under `topo::PoseQueryRead::UnitNorm`,
     /// because on this road the kernel type owns the value. **The one
     /// spelling** from a refusal to a [`NodeErrorKind`]. `pub` because
     /// the refusal is: a consumer holding one asks for the raise here
@@ -1889,7 +1894,8 @@ fn pose_unit<T: Decide>(
     role: &'static str,
     band: Band,
 ) -> Result<UnitVec3<T>, DirectionRefusal> {
-    UnitVec3::new(v, POSE_UNIT_NORM, band).map_err(|error| DirectionRefusal { role, error })
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band)
+        .map_err(|error| DirectionRefusal { role, error })
 }
 
 /// **A frame's authored pair, made orthonormal** — the one spelling of
@@ -1907,14 +1913,19 @@ pub(crate) fn frame_axes<T: Decide>(
     v_raw: Vec3<T>,
     band: Band,
 ) -> Result<RigidMotion<T>, DirectionRefusal> {
-    RigidMotion::gram_schmidt(origin, u_raw, v_raw, POSE_UNIT_NORM, band).map_err(|e| {
-        DirectionRefusal {
-            role: match e.axis {
-                OrthoAxis::U => FRAME_X_ROLE,
-                OrthoAxis::V => FRAME_Y_ROLE,
-            },
-            error: e.error,
-        }
+    RigidMotion::gram_schmidt(
+        origin,
+        u_raw,
+        v_raw,
+        topo::PoseQueryRead::UnitNorm.key(),
+        band,
+    )
+    .map_err(|e| DirectionRefusal {
+        role: match e.axis {
+            OrthoAxis::U => FRAME_X_ROLE,
+            OrthoAxis::V => FRAME_Y_ROLE,
+        },
+        error: e.error,
     })
 }
 
@@ -3672,7 +3683,7 @@ where
         let reach = geom_core::Interval::from_bounds(lo, hi);
         // The reading is the cue; its sign is not an answer.
         let _ = geom_core::k_stats::decide(
-            topo::clearance::CLEARANCE_MARGIN,
+            topo::ClearanceRead::Margin,
             geom_core::Margin::of(reach - upper),
             b,
         );

@@ -102,6 +102,7 @@ fn a_moved_charts_side_reads_how_far_it_moved() {
 /// net, where the ends are not asked.
 #[test]
 fn a_span_that_does_not_certify_gives_no_error() {
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{CertifiedEnclosure as _, Interval, scalar_map::Included as _};
     let (chart, side) = (square([Vec3::zero(); 4]).included(), side().included());
     let net = NurbsCurve2::new(
@@ -123,7 +124,7 @@ fn a_span_that_does_not_certify_gives_no_error() {
     assert!(row.trim_error(&side, &chart, band()).is_some());
     let end = geom_core::Real::sqrt(Interval::from_bounds(-1.0, 1.0));
     assert_eq!(end.certified_bracket(), None);
-    assert_eq!(geom_core::Bounds::hi(end), 1.0);
+    assert_eq!(end.hi(), 1.0);
     row.param_end = end;
     assert_eq!(row.trim_error(&side, &chart, band()), None);
 }
