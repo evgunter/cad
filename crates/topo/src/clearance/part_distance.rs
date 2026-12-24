@@ -239,15 +239,12 @@ struct Piece<'a> {
 }
 
 impl<'a> Piece<'a> {
-    /// `stretch` beside `surface`, with its floor, read by its `cover`, or
-    /// by what else holds it ([`Stretch::extent`]) where it has none.
-    fn of(
-        stretch: Stretch<'a>,
-        floor: f64,
-        cover: Option<Cover<Interval>>,
-        surface: &geom::Surface<Interval>,
-    ) -> Self {
+    /// `stretch` beside `surface`, with its floor. Beside a spline it is
+    /// read by its cover ([`cover_of`]), or by what else holds it
+    /// ([`Stretch::extent`]) where it has none.
+    fn of(stretch: Stretch<'a>, floor: f64, surface: &geom::Surface<Interval>) -> Self {
         let hull = surface.spline_chart().map(|_| {
+            let cover = stretch.over.and_then(|(carrier, t)| cover_of(carrier, t));
             std::rc::Rc::new(PieceHull {
                 hull: cover.map_or_else(
                     || stretch.extent().hull(),
@@ -1131,30 +1128,29 @@ fn keep_least(h: Interval, high: &mut Option<Interval>) {
     }
 }
 
-/// The cover of `carrier`'s stretch over `t`, where it has one.
-fn cover_of(carrier: &geom::Curve3<Interval>, (t0, t1): (f64, f64)) -> Option<Cover<Interval>> {
-    carrier
-        .cover_over(geom::cover::ParamWindow::new(
-            // from_f64: concrete — a parameter place the reading chose, an exact f64
-            Interval::from_f64(t0),
-            // from_f64: concrete — a parameter place the reading chose, an exact f64
-            Interval::from_f64(t1),
-        ))
-        .ok()
-}
-
-/// **The distance of a stretch to the whole of `surface`, from below, by
-/// the stretch's `cover`**: its range about a level's sites
-/// ([`off_level`]), and its support along a plane's normal from its middle
-/// `on`'s distance ([`off_flat`]). Zero where it has no cover.
+/// **The distance of `carrier`'s stretch over `t` to the whole of
+/// `surface`, from below, by the stretch's cover**: its range about a
+/// level's sites ([`off_level`]), and its support along a plane's normal
+/// from its middle `on`'s distance ([`off_flat`]). Zero where it has no
+/// cover.
 fn off_cover_along(
     surface: &geom::Surface<Interval>,
-    cover: Option<&Cover<Interval>>,
+    carrier: &geom::Curve3<Interval>,
+    t: (f64, f64),
     on: &Point3<Interval>,
 ) -> f64 {
-    cover.map_or(0.0, |piece| {
-        off_level(surface, piece).max(off_flat(surface, piece, on))
+    cover_of(carrier, t).map_or(0.0, |piece| {
+        off_level(surface, &piece).max(off_flat(surface, &piece, on))
     })
+}
+
+/// The cover of `carrier`'s stretch over `t`; `None` where it refuses.
+fn cover_of(carrier: &geom::Curve3<Interval>, (t0, t1): (f64, f64)) -> Option<Cover<Interval>> {
+    // from_f64: concrete — parameter places the reading chose, exact f64s
+    let [t0, t1] = [t0, t1].map(Interval::from_f64);
+    carrier
+        .cover_over(geom::cover::ParamWindow::new(t0, t1))
+        .ok()
 }
 
 /// **The piece of `carrier` over `t`, enclosed, with its floor**: its
@@ -1188,12 +1184,11 @@ fn piece_of<'a>(
             ends: core::cell::OnceCell::new(),
         }
     });
-    let cover = cover_of(carrier, (t0, t1));
     let floor = carrier_floor(surface, &stretch.enc)
-        .max(off_cover_along(surface, cover.as_ref(), &stretch.mid))
+        .max(off_cover_along(surface, carrier, (t0, t1), &stretch.mid))
         .max(off_round_along(surface, &stretch))
         .max(off_carrier_along(surface, &stretch));
-    Piece::of(stretch, floor, cover, surface)
+    Piece::of(stretch, floor, surface)
 }
 
 /// **The cells the wholeness ask reads, at most**: the budget of its
@@ -1273,12 +1268,7 @@ pub(super) fn read_to_face<'a>(
         }
         PartAt::Point(p) => (
             RunFrom::Point(*p),
-            Piece::of(
-                Stretch::point(*p),
-                carrier_floor(w.surface, p),
-                None,
-                w.surface,
-            ),
+            Piece::of(Stretch::point(*p), carrier_floor(w.surface, p), w.surface),
         ),
     };
     // The whole part past the band from the face's whole carrier (its
@@ -4020,8 +4010,8 @@ pub(super) mod rows {
 
     use super::super::Cell;
     use super::{
-        Stretch, along_the_normal, carrier_floor, cover_of, lo_signed, off_carrier_along,
-        off_cover_along, off_round_along, piece_of,
+        Stretch, along_the_normal, carrier_floor, lo_signed, off_carrier_along, off_cover_along,
+        off_round_along, piece_of,
     };
     use crate::test_support_fixtures::exact_segment;
 
@@ -4251,10 +4241,7 @@ pub(super) mod rows {
         let stretch = Stretch::of(carrier, t).unwrap();
         [
             ("box", carrier_floor(surface, &stretch.enc)),
-            (
-                "cover",
-                off_cover_along(surface, cover_of(carrier, t).as_ref(), &stretch.mid),
-            ),
+            ("cover", off_cover_along(surface, carrier, t, &stretch.mid)),
             ("forms", off_carrier_along(surface, &stretch)),
             ("along", off_round_along(surface, &stretch)),
         ]
