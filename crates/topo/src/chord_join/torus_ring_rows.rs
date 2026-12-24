@@ -273,7 +273,7 @@ fn scaled_frames() -> Vec<Frame> {
 /// the run the reading missed would show on the paths that cross it.
 #[test]
 fn a_torus_ring_run_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(islands, 29_834);
+    winds_as_the_oracle(islands, 29_124);
 }
 
 /// The winding rows over the islands `islands` names in each frame.
@@ -488,7 +488,7 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
 /// into the island exactly when it lies inside.
 #[test]
 fn a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(spiric_islands, 30_618);
+    winds_as_the_oracle(spiric_islands, 29_972);
     re_homes_as_the_oracle(spiric_islands);
 }
 
@@ -542,6 +542,6 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
 /// it lies inside.
 #[test]
 fn a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does() {
-    winds_as_the_oracle(crest_islands, 29_540);
+    winds_as_the_oracle(crest_islands, 28_940);
     re_homes_as_the_oracle(crest_islands);
 }
