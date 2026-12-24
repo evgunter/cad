@@ -354,3 +354,9 @@ Nothing dispatched.
   reports early, once its wall's description and certificate are settled,
   so that the boolean and document units can stack on it. The square-wire
   spring's row came over from CARVEREST.
+- 2026-12-24 — **The font reader's fix pass is in** (PR 10295 at
+  `1941048cc2`), and one of its two reviewers re-reads it. The rule for lost
+  letters held on 42 programming fonts and 434 fonts in all; two real fonts
+  refuse, and rightly. I took the lane's reading that a letter which the
+  font's own rules delete is served, since the host cannot tell a deletion
+  from a joined glyph.
