@@ -181,3 +181,10 @@ measured regression, the ruling it forced, and the shell grain).
   - **The grouping may be a fork** (names, and which operation refuses). It waits for what the carry leaves.
   - **`a-parts-verdicts-are-worked-out-again-for-every-copy-in-an-assembly`** has two halves. The connectedness half is `connectedness-counts-outer-shells-where-it-could-count-solids`, taken from COINCIDE today. The census half goes with the carry.
   - Dispatched: `perf/one-table-of-facts` (the memory row; letter **M**; tier **single review, FULL**: a fact filed at the wrong key is a wrong verdict), `perf/count-solids` (the connectedness row; letter **M**; tier **single review, FULL**: it retires a refusal, so whether anything still needs it is worth trying to break), and a read-only lane that specifies the carry.
+- 2026-12-24 — **The carry's spec is in** (`analysis/perf/carry-spec`, `spec.md`; written from reading, nothing run), and it moves the plan:
+  - The unit of a carry is one check at one edge and not an unchanged face: both caps of a plate change at every cut.
+  - The carry, with the two scans removed, is worth at most about 1.9 times on the 99-hole cut. It does not meet the P0 row's "100 cuts in proportion to 10", since every operation still does work on the whole body.
+  - So **the scaling question is weighed as a design fork now**, and not after the carry (draw and mapping on `analysis/design-fork/perf-chain`).
+  - The spec's U1 and U2 (kinds before balls, a plan before a clone; the farthest-station read) are `perf/cut-quadratics`. Letter **M**; tier **single review, FULL**: a skipped station or an unread ball could change a verdict.
+  - Its U6 is `perf/census-once-per-part`. Letter **M**; tier **single review, FULL**: it skips a search that nothing else makes today.
+  - Its U3 to U5, the carry itself, wait for tier 3's cost by check, which `perf/cut-quadratics` is to post, and for RESTFRONT's PR 10099, which rewrites check 4's readings.

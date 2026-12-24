@@ -2,13 +2,14 @@
 id: a-chain-of-cuts-re-checks-the-whole-body-at-every-cut
 kind: issue
 title: cutting holes one after another costs far more than the holes: every cut re-checks the whole body
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: X
 points: 20
 design: true
 refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs, a-unions-fold-of-a-family-grows-faster-than-its-members, naming-a-boolean-chain-is-theta-names-per-step]
+branch: perf/cut-quadratics
 ---
 
 Measured on main `312541cf0e` through the Python door, release build, ε 1e-9. Four
