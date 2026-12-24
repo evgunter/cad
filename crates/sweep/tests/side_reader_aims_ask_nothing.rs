@@ -90,8 +90,16 @@ fn a_rod_and_a_drilled_plate_read_their_side_by_turns_alone() {
         .body
         .clone();
     for (what, body, walks) in [
-        ("rod", rod(0.0, 1.0), walks as fn(&str) -> bool),
-        ("drilled plate", drilled, walks as fn(&str) -> bool),
+        (
+            "rod",
+            rod(0.0, 1.0),
+            walks as fn(geom_core::Predicate) -> bool,
+        ),
+        (
+            "drilled plate",
+            drilled,
+            walks as fn(geom_core::Predicate) -> bool,
+        ),
         ("lens", lens, on_chart),
     ] {
         assert!(

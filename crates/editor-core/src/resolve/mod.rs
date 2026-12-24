@@ -713,7 +713,10 @@ impl crate::spoken::Say for UpstreamCause {
                 to,
             } => say!(
                 f,
-                format_args!("{} flipped from {from} to {to} at ", FlipSubject(predicate)),
+                format_args!(
+                    "{} flipped from {from} to {to} at ",
+                    FlipSubject(*predicate)
+                ),
                 by.node(*at)
             ),
             Self::StructuralParam { node, param } => say!(
@@ -778,7 +781,7 @@ impl crate::spoken::Say for Diagnosis {
             } => write!(
                 f,
                 "{} flipped from {from} to {to} on the name's derivation path",
-                FlipSubject(predicate)
+                FlipSubject(*predicate)
             ),
             Self::BorderDelta { node, gone, new } => say!(
                 f,
