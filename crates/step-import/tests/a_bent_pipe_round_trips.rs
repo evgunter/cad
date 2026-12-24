@@ -627,11 +627,18 @@ fn into_a_straight() -> [Leg; 2] {
 /// joined, on the circle built for them.
 #[test]
 fn walls_whose_section_circles_agree_within_eps_are_joined() {
-    for (name, legs, unit) in [
-        ("two bends, along", two_bends(), ALONG),
-        ("a straight, wider", into_a_straight(), WIDE),
+    // Leaned by what moves the tube's rim by one unit, which the far end of
+    // the straight stands off by more.
+    let rim = Off {
+        lean: 1.0 / R,
+        ..LEAN
+    };
+    for (name, legs, unit, part) in [
+        ("two bends, along", two_bends(), ALONG, 0.9),
+        ("a straight, wider", into_a_straight(), WIDE, 0.9),
+        ("a straight, leaned", into_a_straight(), rim, 0.4),
     ] {
-        let body = moved(&legs, unit, 0.9 * tol().eps())
+        let body = moved(&legs, unit, part * tol().eps())
             .unwrap_or_else(|e| panic!("{name}: {}", e.render()));
         assert_eq!(made_of(&body).get("edge structural"), Some(&2), "{name}");
     }

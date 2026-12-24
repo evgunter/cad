@@ -51,8 +51,10 @@ struct Section<T: Real> {
     center: Point3<T>,
     along: Vec3<T>,
     radius: T,
-    /// The curvature there of the spine it is square to, zero for a line.
-    curvature: T,
+    /// The length at which the wall reads a turn off its own section: a
+    /// bend's ring, about whose axis its sections turn, and none for a wall
+    /// about the section's own axis, on which a turn moves the rim alone.
+    arm: T,
 }
 
 impl<T: Real> Section<T> {
@@ -70,16 +72,10 @@ impl<T: Real> Section<T> {
         pick(self.along.dot(other.along), -self.along, self.along)
     }
 
-    /// The direction the circle that stands for both is square to: the one
-    /// of the straighter spine. A turn off it reads against the wall's own
-    /// section at the length of the wall's ring, so the wider ring's is the
-    /// one to keep.
-    fn straighter(&self, other: &Self) -> Vec3<T> {
-        pick(
-            self.curvature - other.curvature,
-            self.along,
-            other.run_with(self),
-        )
+    /// The direction the circle that stands for both is square to: that of
+    /// the wall that reads a turn off it at the longer arm.
+    fn kept(&self, other: &Self) -> Vec3<T> {
+        pick(other.arm - self.arm, self.along, other.run_with(self))
     }
 
     /// The section of `wall` that this one, a bend's, is held against: the
@@ -93,7 +89,7 @@ impl<T: Real> Section<T> {
                 center: line.at(station),
                 along: frame.axis(),
                 radius: width(station),
-                curvature: T::zero(),
+                arm: T::zero(),
             }
         };
         match wall {
@@ -190,7 +186,7 @@ impl<T: Real> Bend<T> {
             center: self.center + toward * self.ring,
             along: self.axis.cross(toward),
             radius: self.tube.get(),
-            curvature: T::one() / self.ring,
+            arm: self.ring,
         }
     }
 
@@ -227,11 +223,7 @@ impl<T: Real> Bend<T> {
             .into_iter()
             .filter_map(|own| {
                 let other = own.beside(wall)?;
-                Some((
-                    own.center - origin,
-                    own.straighter(&other),
-                    own.miss(&other),
-                ))
+                Some((own.center - origin, own.kept(&other), own.miss(&other)))
             })
             .reduce(|(p, along, near), (q, across, far)| {
                 let d = near - far;
