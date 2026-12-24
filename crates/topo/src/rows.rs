@@ -17,7 +17,7 @@
 //! caller passes as text, check 7's or point containment's: a plain site,
 //! not a bundle.
 
-use crate::census::CensusRead;
+use crate::census::{CensusRead, LineWedgeRead};
 use crate::chart_region::ChartRegionRead;
 use crate::contain::ContainRead;
 use crate::containment::LoopRead;
@@ -537,6 +537,12 @@ geom_core::decisions! {
         RiderWallCoplanar,
         /// A rider is on the curved face.
         RiderOnCurved,
+        /// A spiric edge's plane stands off its torus's axis.
+        RiderSpiricOffAxis,
+        /// A spiric edge is one of two ovals: the margin's far row.
+        RiderSpiricTwoOvals,
+        /// That margin's floor row.
+        RiderSpiricTwoOvalsFloor,
         /// The direction leaves the first bound inward.
         PassAfterLeaving,
         /// The direction is short of the second bound.
@@ -622,14 +628,14 @@ pub(crate) const OVERLAP_CORNER: WedgeNames<CensusRead> = WedgeNames {
 /// never records: `strictly_inside` hands only exact departures, so no
 /// sign is read at two bounds; it names the row only because every
 /// `WedgeNames` carries one.
-pub(crate) const LINE_WEDGE: WedgeNames<CensusRead> = WedgeNames {
-    after_leaving: CensusRead::WedgeAfterLeaving,
-    before_arriving: CensusRead::WedgeBeforeArriving,
-    turn: CensusRead::WedgeTurn,
-    straight: CensusRead::WedgeStraight,
-    straddle: CensusRead::WedgeStraddle,
-    bend: CensusRead::WedgeBend,
-    bend_straddle: CensusRead::WedgeBendStraddle,
+pub(crate) const LINE_WEDGE: WedgeNames<LineWedgeRead> = WedgeNames {
+    after_leaving: LineWedgeRead::AfterLeaving,
+    before_arriving: LineWedgeRead::BeforeArriving,
+    turn: LineWedgeRead::Turn,
+    straight: LineWedgeRead::Straight,
+    straddle: LineWedgeRead::Straddle,
+    bend: LineWedgeRead::Bend,
+    bend_straddle: LineWedgeRead::BendStraddle,
 };
 
 /// The parting's pass of a face's loops an edge ending at a vertex they
