@@ -4448,7 +4448,8 @@ pub(super) mod rows {
             RegionAsk::Free(near) => RegionAnswer::Free(
                 (super::piece_farthest_from_carrier(of.surface, &near.piece)
                     .is_some_and(|off| off <= near.reach.within)
-                    && near.reach.within < FREE,
+                    && near.reach.within < FREE)
+                .then_some(crate::cell_region::ClearedBy::Held),
             ),
             RegionAsk::Side(_) if !places.get() => RegionAnswer::Cell(CellRegion::Undecided),
             RegionAsk::Side((u, v)) => {
