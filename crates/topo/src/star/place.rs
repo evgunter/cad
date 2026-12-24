@@ -137,7 +137,7 @@ impl Around {
         let mut angles = Vec::new();
         for x in &self.edges {
             let (a, b, _) = wave(&x.dir);
-            if (a * a + b * b).sqrt() * x.reach.min(reach) > band.zero() {
+            if (a.powi(2) + b.powi(2)).sqrt() * x.reach.min(reach) > band.zero() {
                 // atan2: turn — the phase of a wave in the turning ray's angle
                 angles.push(Real::atan2(b, a));
             }
@@ -145,7 +145,7 @@ impl Around {
         for n in &self.planes {
             let (a, b, c) = wave(&n.dir);
             // atan2: turn — the phase of a wave in the turning ray's angle
-            let (r, peak) = ((a * a + b * b).sqrt(), Real::atan2(b, a));
+            let (r, peak) = ((a.powi(2) + b.powi(2)).sqrt(), Real::atan2(b, a));
             if r * n.reach.min(reach) > band.zero() && c.abs() < r {
                 let off = Real::acos(-c / r);
                 angles.extend([peak - off, peak + off]);
@@ -205,7 +205,7 @@ pub(super) fn dividers<T: Decide>(
     };
     let along = |n: &Beside| {
         let (a, b, _) = wave(&n.dir);
-        (a * a + b * b).sqrt() * n.reach.min(reach) <= band.zero()
+        (a.powi(2) + b.powi(2)).sqrt() * n.reach.min(reach) <= band.zero()
     };
     for angle in &placed {
         if around.least(value(ray(*angle))?, reach, along) < band.escalate() {
