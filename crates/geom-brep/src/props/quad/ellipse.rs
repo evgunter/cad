@@ -74,8 +74,9 @@ const ELLIPSES: [f64; 15] = [
 const SIGMA: usize = 5;
 
 /// The share of a piece's mean `|f|` that its flux's remainder is cut to
-/// at round 0.
-const FLUX_SHARE: f64 = 1.0 / 4096.0;
+/// at round 0: a few times the readings of a looser one, and the grid rules' sixth
+/// round or so for a quarter turn.
+const FLUX_SHARE: f64 = 1.0 / 1_048_576.0;
 
 /// The pieces a cell may be read on at round 0 before the rule declines
 /// it: past these the grid rules cost less.
