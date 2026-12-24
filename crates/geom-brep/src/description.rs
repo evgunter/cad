@@ -61,6 +61,16 @@ pub use crate::keys::SurfacePair;
 use crate::mapped::MappedCurve;
 use crate::pcurve_cache::Pcurve;
 
+geom_core::decisions! {
+    /// Whether a row's image is a plain chart line, channel by channel.
+    pub enum RowChannel {
+        /// The channel has no harmonic part.
+        Harmonic,
+        /// The channel does not move over the span.
+        Slope,
+    }
+}
+
 /// U2's ONE conventional description form: a chart surface and the
 /// edge's image in that chart (module docs).
 ///
@@ -303,7 +313,7 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for SharedRow<T> {
 /// That the image MOVES is not read here: an iso line whose rate is zero
 /// holds its line like any other, and this admits it. It is the image's
 /// certificate that decides the moving channel moves over the span
-/// (`pcurve_iso_axis_u`/`_v`, check 4), and refuses one that does not as
+/// (`IsoImageRead::AxisU`/`_v`, check 4), and refuses one that does not as
 /// a degenerate iso line, so every stored row this reads has moved.
 ///
 /// It is [`Pcurve::held_line`] with an arc rim held to rows: an arc rim
@@ -366,9 +376,12 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
         Slides,
         Neither,
     }
-    let zero = |name, x: T| -> Result<bool, geom_core::Indeterminate> {
+    let zero = |name: RowChannel, x: T| -> Result<bool, geom_core::Indeterminate> {
         let margin = geom_core::Margin::of(x);
-        Ok(crate::dihedral::decide_reported(name, margin, band)?.sign == geom_core::Sign::Zero)
+        Ok(crate::dihedral::decide_reported(name, margin, band)
+            .map_err(geom_core::decision::Escalation::erased)?
+            .sign
+            == geom_core::Sign::Zero)
     };
     let read = |c: &Channel<T>| -> Result<Reads, geom_core::Indeterminate> {
         Ok(match *c {
@@ -378,9 +391,9 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
             // A conic's coordinate moves with its harmonic: no row.
             Channel::Along(_) => Reads::Neither,
             Channel::Free { a, b, l, .. } => {
-                if !(zero("row_channel_harmonic", a)? && zero("row_channel_harmonic", b)?) {
+                if !(zero(RowChannel::Harmonic, a)? && zero(RowChannel::Harmonic, b)?) {
                     Reads::Neither
-                } else if zero("row_channel_slope", l * (t1 - t0))? {
+                } else if zero(RowChannel::Slope, l * (t1 - t0))? {
                     Reads::Held
                 } else {
                     Reads::Slides
