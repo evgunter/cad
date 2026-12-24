@@ -4316,6 +4316,8 @@ mod tests {
     use geom_core::canonical_form::CanonicalSurface;
     use geom_core::{Interval, Point3, Tol};
 
+    // Marked here too: the gates read a file as test code by its own `mod`.
+    #[cfg(test)]
     mod two_copies_rows;
 
     fn band() -> Band {
