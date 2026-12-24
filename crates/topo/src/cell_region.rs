@@ -798,8 +798,8 @@ impl EdgeErrors {
         // Whether the edge's certificate took this reading: it covers this
         // edge, its carrier as stored (a periodic spline's whole loop), on
         // this face, value for value, at this band. One proved beside a
-        // spline wall reads a cone as its double cone, and not the nappe
-        // `reads_within` does, so it did not.
+        // spline wall read a cone as its double cone, where `reads_within`
+        // reads the nappe of the edge's middle, so it did not.
         let own = certificate.locus().is_some_and(|locus| {
             let [s1, s2] = locus.pair();
             locus.pair().iter().all(|s| s.spline_chart().is_none())
