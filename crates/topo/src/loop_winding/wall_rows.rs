@@ -568,14 +568,21 @@ fn no_movement_within_eps_turns_over_an_island_that_is_read() {
         let Some(island) = thin_island(&mut rng, e) else {
             continue;
         };
-        let stood = island.sampled(24);
+        // The bends can carry an edge past the corner across from it, and
+        // the island is then clockwise: its points are followed the other
+        // way round, so that a movement is always held to one sense.
+        let mut stood = island.sampled(24);
+        let ccw = area(&stood) > 0.0;
+        if !ccw {
+            stood.reverse();
+        }
         let Ok(turn) = island.read(e) else {
             refused += 1;
             continue;
         };
         assert_eq!(
-            turn,
-            NonzeroSign::Positive,
+            turn == NonzeroSign::Positive,
+            ccw,
             "{island:?}: {}",
             fuzz::replay()
         );
