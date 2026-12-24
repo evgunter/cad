@@ -174,3 +174,10 @@ Its session's machine also hosts the reviews of PRs 10442 and 10443.
 PR 10456 (the growth) is out of its lane and with its concurrent pair, on
 the orchestrator's machine. The carve reaches the finish on both witnesses
 and has not been seen to pass it.
+
+PR 10442 (the band fit): both reviews in, both NOT-MERGEABLE-AS-IS, the
+derivation sound but for one step. The certificate accepts a fit that
+turns back at a triple knot (both reviews), the chamfer's spine solve
+leaves out a derivative and refuses sound chamfers (both), and the door
+gives up after a poor first round (one). All taken, with nine smaller
+ones; the rename of the names that say Offset waits for the stack to land.
