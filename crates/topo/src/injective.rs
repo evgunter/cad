@@ -23154,6 +23154,14 @@ fn departure(
         if let Some(certified) = grown_to_arc(x, y, node.0, band, faces) {
             return certified;
         }
+        // A pair stuck together ([`stuck_together`]) that shares no edge.
+        if matches!(got, Outcome::Refuse(_)) && parted_in_a_smaller(x, y, near, node, band, faces) {
+            return Outcome::Split {
+                arm: CertificateArm::Departure,
+                shared: SharedCell::Vertex(node.0),
+                refine: None,
+            };
+        }
     }
     if !matches!(got, Outcome::Split { .. }) {
         return got;
@@ -23261,6 +23269,84 @@ fn grown_to_arc(
             certified @ Outcome::Certified { .. } => Some(certified),
             _ => None,
         }
+    })
+}
+
+/// **Whether cells the band's width about the vertex `v` are parted where
+/// this pair is refused as stuck together** ([`stuck_together`]).
+///
+/// That refusal says no split reaches a certificate, and it is argued from
+/// the first-order separators. The order-two reading off a curved carrier
+/// ([`tangent_at`]) is none of them: it encloses the bend over the whole
+/// cell, so a wide cell may leave undecided what a narrow one decides. Here
+/// the narrow cell is asked before the pair is refused.
+///
+/// **It certifies nothing.** Its one use is to split a pair that would be
+/// refused, and each half is then read by the certificate as any pair is. A
+/// wrong yes costs the walk down to its depth floor, and the pair is refused
+/// there. A wrong no refuses the pair, as it was before.
+///
+/// **What it does not change.** Every separator levers its sine at the
+/// pair's own extent ([`extent_of`]), which no cell's size enters. So a sine
+/// that reads zero there reads zero in the narrow cell too, and the pair is
+/// refused at once.
+///
+/// It is asked once of each pair the walk would otherwise refuse, and
+/// [`first_order`] does not ask it again. Each cell reaches the band's width
+/// from `v` along each axis of its chart: a choice of a narrow cell, and no
+/// claim about it.
+fn parted_in_a_smaller(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    (v, _): (VertexKey, Point3<Interval>),
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> bool {
+    let about = |p: &Piece<'_>| {
+        let e = band.escalate();
+        Some(chart_point_at(p, v, band)?.map(|c| (c - e, c + e)))
+    };
+    let (Some(rx), Some(ry)) = (about(x), about(y)) else {
+        return false;
+    };
+    let (bx, by) = (
+        chart_ball(x.surface, rx[0], rx[1]),
+        chart_ball(y.surface, ry[0], ry[1]),
+    );
+    let (lx, ly) = (
+        Local::of(x.boundary, bx, band),
+        Local::of(y.boundary, by, band),
+    );
+    matches!(
+        first_order(
+            &x.grown((rx[0], rx[1]), &lx, bx),
+            &y.grown((ry[0], ry[1]), &ly, by),
+            near,
+            band,
+            true,
+            faces,
+        ),
+        Outcome::Certified { .. }
+    )
+}
+
+/// **The face's vertex `v` in its chart**, on the copy nearest the cell: the
+/// end there of an edge the face runs once.
+fn chart_point_at(p: &Piece<'_>, v: VertexKey, band: Band) -> Option<[f64; 2]> {
+    let to = [p.u, p.v].map(|(l, h)| at(geom::mid_param(l, h)));
+    p.boundary.edges.iter().find_map(|r| {
+        let [u] = r.uses.as_slice() else {
+            return None;
+        };
+        let c = if is_curved(p.surface, r) {
+            let (_, t, _) = end_param(r, v)?;
+            chart_curve(p.surface, r, u, band)?.at(t)
+        } else {
+            let (_, [near, _]) = straight(p.surface, r, v)?;
+            [near.x, near.y]
+        };
+        Some(shifted(c, turns_to(periodic_axes(p.surface), c, to)).map(mid))
     })
 }
 
@@ -25331,8 +25417,9 @@ pub(crate) fn pencil_plane_read(
 /// left ([`Stuck`]). A curve read on past a vertex the pair shares alone may be
 /// signed by the other's surface at order two ([`tangent_at`]): off a plane its
 /// bend is decided over every cell that reads it, short of a quarter turn, and
-/// off a curved surface a smaller cell may decide what this one does not
-/// (`work/embedgate/two-curved-faces-read-on-through-a-vertex-refuse-before-a-smaller-cell-is-asked.md`).
+/// off a curved surface a smaller cell may decide what this one does not. So at
+/// a vertex the pair shares alone [`departure`] asks a narrow cell before it
+/// takes this refusal ([`parted_in_a_smaller`]).
 /// A locus that is too large refuses a pair a split
 /// would decide; one too small costs the walk. A pair stuck together is
 /// still asked of the lens's pencil ([`first_order`]), whose own argument
@@ -64614,6 +64701,8 @@ mod presentation_rows {
 
     #[cfg(test)]
     mod corner_on_its_edge_rows;
+    #[cfg(test)]
+    mod stuck_at_a_vertex_rows;
 }
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by

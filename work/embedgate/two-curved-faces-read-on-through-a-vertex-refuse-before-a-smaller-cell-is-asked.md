@@ -3,6 +3,7 @@ id: two-curved-faces-read-on-through-a-vertex-refuse-before-a-smaller-cell-is-as
 kind: issue
 title: Two faces read on through a vertex they share alone refuse at once, where off a curved surface a smaller cell might sign the bend
 status: open
+branch: embedgate/stuck-asks-a-smaller-cell
 opened: 2026-12-23
 priority: P3
 ---
@@ -19,3 +20,15 @@ It is tried before the refusal, on the cell in hand. Off a plane that is enough:
 ## Fix
 
 Pose it: two cylinder walls that share a vertex alone, each run through it by its rim. If it refuses, split it where tier 3's ties hold one face tangent to the other's surface on one side (`held_to_ties` answers that before any cell is read), and refuse at once elsewhere.
+
+## Bodies (2026-12-23)
+
+Two crossed unit rods, the second cut off flat at the node: `A ∖ B` of `sweep`'s `bisector_nodes` tee. The flat cap is a disc whose rim touches the first rod's wall at the node along the wall's ruling, and bends away inside it. The wall's own corner there turns 270°, so no cell presents it. The bend has one sign only within an eighth of a turn of the node, and the walk's first cell there is wider.
+
+## Fixed (`embedgate/stuck-asks-a-smaller-cell`)
+
+`injective::departure` asks a cell the band's width about the vertex before it takes the refusal (`parted_in_a_smaller`). Where that cell certifies, the pair splits; elsewhere it is refused at once, as before. The narrow cell certifies nothing itself: every certificate is still read on the walk's own cells.
+
+It is asked of any pair stuck together at a vertex it shares alone, and not only where tier 3's facts hold the tangency, as this row proposed. The narrow cell reads those facts itself (`held_to_ties`), so asking first for them would read them twice.
+
+Rows: `presentation_rows/stuck_at_a_vertex_rows.rs`.
