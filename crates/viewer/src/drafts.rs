@@ -3898,6 +3898,55 @@ mod tests {
         }
     }
 
+    /// Review probe (PR 10553): the ellipse template over outlines of many
+    /// sizes and units: does what it places draw and validate alone?
+    #[test]
+    #[allow(clippy::print_stdout)]
+    fn d5w_an_ellipse_template_at_every_size() {
+        for (name, unit) in [
+            ("mm", pncad::quantity::MM.def()),
+            ("m", pncad::quantity::M.def()),
+            ("in", pncad::quantity::IN.def()),
+        ] {
+            for size in [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 0.0137, 0.1, 1.0, 1e3] {
+                let room = |drawn| super::TemplateRoom {
+                    drawn,
+                    like: Some(0.0025),
+                    unit,
+                };
+                let drawn = [rev_rect(0.0, 0.0, 1.6 * size, size)];
+                let said = match super::template_steps(ShapeKind::Ellipse, room(&drawn)) {
+                    None => "no room".to_owned(),
+                    Some((steps, _)) => {
+                        let got = sketch::preview(
+                            sketch::profile_plane(),
+                            &[steps.clone()],
+                            Tol::witness(),
+                            0.01 * size,
+                        )
+                        .map(|p| {
+                            p.invalid
+                                .map(|e| format!("{e:?}").chars().take(160).collect::<String>())
+                        })
+                        .map_err(|e| format!("{e:?}").chars().take(160).collect::<String>());
+                        let Step::Ellipse { a, b, .. } = steps[0] else {
+                            panic!()
+                        };
+                        format!("{a:e} x {b:e}: {got:?}")
+                    }
+                };
+                let circle =
+                    super::template_steps(ShapeKind::Circle, room(&drawn)).map(|(s, _)| {
+                        match s[0] {
+                            Step::Circle { radius, .. } => radius,
+                            _ => f64::NAN,
+                        }
+                    });
+                println!("{name} outline {size:e}: {said}; circle {circle:?}");
+            }
+        }
+    }
+
     /// **An ellipse added starts as one that validates**, drawn whole,
     /// and beside a drawn loop it stands inside the outline, clear of
     /// the hole.
