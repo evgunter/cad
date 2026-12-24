@@ -263,7 +263,7 @@ fn rebased(arc: &Arc, mo: Vec3<Interval>) -> (Interval, Interval) {
 }
 
 #[cfg(test)]
-#[allow(clippy::panic)]
+#[allow(clippy::panic, clippy::expect_used)]
 mod rows {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Point3, Real as _, Size, Vec3};
