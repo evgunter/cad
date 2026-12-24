@@ -108,3 +108,13 @@ on top of it (`canal/band-contact`). Difficulty H on a second look, since
 every reader of the contact class goes through it. Review tier **dual**,
 for its broad effect. The fit serves planes, cylinders and spheres first;
 cones and tori are to be a row.
+
+**From LOFTMATCH, 2026-12-24**
+(`open-rim-end-corner-of-a-partial-revolve-does-not-classify`): an open rim
+whose arm `BlendArm::is_coaxial` names is now cut off in an end face that
+holds its axis, fillet and chamfer. The reading is the band's alone
+(`battery::revolved_section`, `reach::ArcWindow`), so the arms of
+`a-blend-whose-closed-form-is-coaxial-and-unbuilt-refuses` get open rims with
+no more than `is_coaxial`, once their supports have a strip meter
+(`surgery::StripLevel`). An end off the axis is a new tag,
+`UnbuiltEnd::ObliqueEndFace`: a fitted band's end section may serve it.

@@ -66,7 +66,8 @@
 //! substitution is an improvement on the sketch, not a workaround for
 //! it). Asking `fillet_edges` for that same torus on the sharp band's
 //! full revolve rolls it, and the rolled bulb has the authored one's
-//! volume (findings entry 3); on a partial revolve it is wall 2.
+//! volume; so does a partial revolve's, by its share of the turn
+//! (findings entry 3).
 //!
 //! # The findings (each one a wall probe below, except where noted)
 //!
@@ -81,8 +82,8 @@
 //!    `docs/KERNEL-VERBS.md` being paid for by hand, once per wall.
 //!    NOT a probe: there is no verb to call, so there is no refusal
 //!    to pin.
-//! 2. **A closed rim now meters an honest lever arm** (the full
-//!    revolve's roll and wall 2 — the pair is the evidence). A full revolve's latitude
+//! 2. **A closed rim now meters an honest lever arm** (the two
+//!    revolves' rolls — the pair is the evidence). A full revolve's latitude
 //!    rims are CLOSED circles: start vertex == end vertex, so an
 //!    endpoint chord collapses to ~0 there. The battery's lever arm
 //!    is the maximum pairwise chord over the samples
@@ -95,7 +96,7 @@
 //!    a 30° corner, #554. Both forms are still probed back to back
 //!    because agreement between them is exactly what #554 restored.)
 //! 3. **`fillet_edges` rolls the blend the meridian draws** (not a
-//!    wall; wall 2 is its open-rim twin). The cone×cylinder arm is
+//!    wall; its open-rim twin was wall 2, retired). The cone×cylinder arm is
 //!    coaxial, and the ball rolls outside both neck walls' cylinders
 //!    and outside the flare's cone — the turn's centre lies away from
 //!    the axis — so no support bends toward it and the curvature
@@ -105,9 +106,9 @@
 //!    band crosses the outer wall and the reach meter refuses it
 //!    (`FaceClearance`). The meridian arc stays the authoring: it is
 //!    exact and free, and the roll is the check that the two agree. On
-//!    the partial revolve the open rim's ends meet the cut faces, where
-//!    an open chain's curved link has no built end (`UnsupportedChain`
-//!    on the rim arc, wall 2).
+//!    the partial revolve the open rim's bands are cut off in the cut
+//!    faces, which hold the rim's axis, and the rolled body has the
+//!    authored bulb's volume by its share of the turn.
 //! 4. **Neither join can finish** (walls 3, 4). Both are joined,
 //!    described and pass the result gate, and both stop at the
 //!    interior-loop guard, on one pair: the inner wall's neck→flare
@@ -398,7 +399,7 @@ pub fn band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
 
 /// The same band with the two blends taken OUT: a hard corner where
 /// the neck meets the flare. Built only to ask `fillet_edges` for the
-/// blend the band authors for free — findings entry 3 and wall 2.
+/// blend the band authors for free (findings entry 3).
 fn sharp_band<S: Scalar>(m: &Meridian, tol: Tol) -> ConstructedLoop<S> {
     // Where the flare's two offsets cross the neck's two walls.
     let corner = |g: (f64, f64), x: f64| {
@@ -453,8 +454,8 @@ fn meridian_plane<S: Scalar>() -> SketchPlane<S> {
 }
 
 /// Revolves a meridian band about the bottle's axis. `Full` is the
-/// bulb; the partial form exists only so wall 2 can ask the same
-/// question of an OPEN rim (findings entry 2).
+/// bulb; the partial form exists only to ask the same questions of an
+/// OPEN rim (findings entries 2 and 3).
 pub fn bulb<S: Scalar>(loop_: ConstructedLoop<S>, revolution: Revolution<S>, tol: Tol) -> Body<S> {
     let plane = meridian_plane::<S>();
     revolve(
@@ -875,6 +876,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     }]
 }
 
+/// The angle the sharp band's partial revolve turns through, radians.
+const PART: f64 = 5.0;
+
 /// The bottle's frontier, run live (the lily's rule): every shape
 /// this model wanted and the kernel would not state, attempted for
 /// real and pinned by its own typed refusal. Wall 6's retirement is
@@ -891,7 +895,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 
     // ONE question asked of two bodies, and the pair is the finding:
     // the same corner, on a full and a partial revolve of the SAME
-    // band (the full revolve rolls; the partial is wall 2).
+    // band, whose corners roll on both.
     let sharp_full = finished(
         "sharp_full",
         bulb::<S>(sharp_band::<S>(&m, tol), Revolution::Full, tol),
@@ -901,7 +905,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         "sharp_part",
         bulb::<S>(
             sharp_band::<S>(&m, tol),
-            Revolution::Partial(S::from_f64(5.0)),
+            Revolution::Partial(S::from_f64(PART)),
             tol,
         ),
         tol,
@@ -974,20 +978,30 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         "r = 2.0 refuses on clearance, got {:?}",
         far.map(|_| ()).map_err(|e| e.error)
     );
-    // Wall 2: the SAME corner on a partial revolve. Its rim is open, so
-    // the chain ends where the rim meets the revolve's cut faces, and an
-    // open chain's curved link has no built end there.
-    let (inner, _) = corners_by_wall(&sharp_part, &part_edges);
-    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
-    //   program wrote or computed at f64, entered at the scene's scalar
-    crate::walls::wall(
-        "bottle",
-        2,
-        "fillet the neck→flare corner on a partial revolve (open rim) at the radius the \
-         band authors for that wall",
-        fillet_edges(&sharp_part, &[inner], S::from_f64(m.rf + WALL / 2.0), tol),
-        |e| matches!(e.error, BlendError::UnsupportedChain { edge, .. } if edge == inner),
-        "roll the partial revolve's corners as the full revolve's are rolled",
+    // Wall 2 — RETIRED: the SAME corners on a partial revolve, whose
+    // open rims' bands are cut off in the revolve's two cut faces. Every
+    // half-plane through the axis cuts the one meridian from the rolled
+    // body, so it holds the authored bulb's volume by its share of the
+    // turn; and each corner's rim becomes a band face, two trims and two
+    // sections, on two new vertices at each end's place of one.
+    let rolled = roll_the_meridian_blends(&sharp_part, &part_edges, &m, tol);
+    pncad::topo::validate_geometric(&rolled, tol)
+        .unwrap_or_else(|e| panic!("the rolled partial revolve is tier-3 valid: {e:?}"));
+    let (got, share) = (volume(&rolled, tol), want * PART / (2.0 * PI));
+    assert!(
+        (got - share).abs() <= 1e-9 * share,
+        "the partial revolve rolled at RF ± WALL/2 is the authored bulb's {PART} rad: volume \
+         {got} vs {share}"
+    );
+    let (before, after) = (euler_counts(&sharp_part), euler_counts(&rolled));
+    assert_eq!(
+        (after.v, after.e, after.f),
+        (before.v + 4, before.e + 6, before.f + 2),
+        "two rims rolled: a band, two trims and two sections each"
+    );
+    println!(
+        "   wall 2 — RETIRED: the partial revolve's open corners roll too: volume {got:.9} m^3, \
+         the authored bulb's share {share:.9}"
     );
 
     // Wall 3: the bottle is ONE surface. Its two bodies meet on

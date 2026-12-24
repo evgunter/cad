@@ -1605,19 +1605,21 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 /// The recourse for a CHAIN whose shape is outside the front door of the
 /// in-place composition surgery. What remains outside is an open chain with
 /// a link that is neither plane–plane, ruled, nor a band of revolution
-/// between two tangent junctions — among them a link at a corner whose
-/// edges round both ways that is not between two planes — and rims that are
-/// not whole circular rings between two coaxial surfaces of revolution.
+/// whose every end is a tangent junction or a plane face through its axis —
+/// among them a link at a corner whose edges round both ways that is not
+/// between two planes — and rims that are not circular between two coaxial
+/// surfaces of revolution.
 ///
-/// It names both terminations the surgery carves: a plane–plane link
-/// ends at a trivalent vertex between planes, and a RULED link (a cylinder
+/// It names each termination the surgery carves: a plane–plane link
+/// ends at a trivalent vertex between planes, a RULED link (a cylinder
 /// with a plane or another cylinder, along the ruling they share) ends at
-/// plane caps. The sentence rides refusals of both verbs and must not speak
+/// plane caps, and an arc of a latitude rim at flat faces that hold its
+/// axis. The sentence rides refusals of both verbs and must not speak
 /// as either (`blend6_verb_vocab`), and their closed-rim extents differ,
 /// hence "where the verb's arms cover it". Neither clause conditions on the
 /// material side, which every band folds in.
 ///
-/// "Whole" is load-bearing: where ONE face carries every arc of the rim,
+/// "Whole" is load-bearing on a closed rim: where ONE face carries every arc of the rim,
 /// the rim must be that face's whole outer cycle. A ring of that face does
 /// not disqualify it, provided the band's trim contains the ring, which the
 /// surgery meters under `BlendDecision::RingClearance`
@@ -1626,7 +1628,8 @@ pub const FILLET3_SEAM_VERTEX_RECOURSE: &str = "request the rim whole, every arc
 pub const FILLET3_ASSEMBLY_RECOURSE: &str = "blend chains of plane\u{2013}plane links, or of such \
      links joined by bands of revolution where they meet tangentially, ending at trivalent \
      vertices between planes, or single cylinder-ruling links at TRANSVERSE CAPS. Also a whole \
-     latitude rim carves where the verb's arms cover it, its rings clear of the band's setback";
+     latitude rim, or an arc of one ending at flat faces that hold its axis, carves where the \
+     verb's arms cover it, its rings clear of the band's setback";
 /// The recourse for a stored geometry the surgery's closed forms do not
 /// cover. Everything the surgery decides is exact and stored, never
 /// sampled, so a carrier outside the covered shapes refuses rather than

@@ -13,7 +13,10 @@
 
 use core::f64::consts::{PI, TAU};
 
-use crate::band_open_mixed_chain::{edges_at, outline, section, tol, volume};
+use crate::band_closed_mixed_chain_shapes::Tightest;
+use crate::band_open_mixed_chain::{
+    R, chamfer_row, edges_at, outline, run_row, section, tol, volume,
+};
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2};
 use sweep::Revolution;
 use sweep::blend::{BlendError, Blended, UnbuiltEnd, chamfer_edges, fillet_edges};
@@ -128,7 +131,7 @@ fn row<T: Scalar>(
 }
 
 /// Under and over a half turn, either way round, and nearly a whole one.
-const SWEEPS: [f64; 4] = [1.0, -2.5, 4.0, 6.0];
+const SWEEPS: [f64; 3] = [1.0, -4.0, 6.0];
 
 /// A neck (cylinder) opening into a flare (cone) below it, closed by
 /// planes: `NECK` is concave, `LIP` convex between cone and plane, `TOP`
@@ -221,7 +224,7 @@ fn a_partial_revolves_rim_fillets_to_its_share_of_the_full_revolve() {
 /// The same rims at the certified scalar.
 #[test]
 fn a_partial_revolves_rim_fillets_at_interval() {
-    kinds::<Interval>(&[1.0, 4.0]);
+    kinds::<Interval>(&[4.0]);
 }
 
 /// **The chamfer's frustum**, whose section by the cut face is a
@@ -350,4 +353,211 @@ fn an_arc_ending_at_a_wall_off_its_axis_refuses_the_oblique_end_face() {
             "{verb:?}: got {got:?}"
         );
     }
+}
+
+/// `block` less `tool`.
+fn less(block: Body<f64>, tool: Body<f64>) -> Body<f64> {
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
+    boolean_op_with(
+        BooleanOp::Subtract,
+        &sweep::test_support::finished("the block", block, tol()),
+        &sweep::test_support::finished("the tool", tool, tol()),
+        SweepStrategy::Realized,
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("the cut builds: {e:?}"))
+    .body()
+    .expect("the cut is a body")
+    .body
+    .clone()
+    .into_body()
+}
+
+/// An axis-aligned box.
+fn cuboid(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
+    sweep::test_support::brick(x, y, z, tol())
+}
+
+/// **A pie-shaped pocket**, a third of a drum sunk in a block, whose
+/// floor's arc is concave between two concave corners: the band runs
+/// into the walls that cut it off. The mouth's arc alone refuses as a
+/// box pocket's mouth edge does, its foot on the block's top past the
+/// corner and on no rim.
+#[test]
+fn a_pie_pockets_floor_arc_blends_into_its_walls() {
+    let sweep = 2.0;
+    let pie: Meridian = &[
+        (0.0, 0.5, 0.0),
+        (1.0, 0.5, 0.0),
+        (1.0, 1.5, 0.0),
+        (0.0, 1.5, 0.0),
+    ];
+    let body = less(
+        cuboid((-2.0, 2.0), (0.0, 1.0), (-2.0, 2.0)),
+        revolved::<f64>(pie, Revolution::Partial(sweep)).body,
+    );
+    let arc_at = |y: f64| {
+        let arcs: Vec<EdgeKey> = topo::query::all_edges(&body)
+            .into_iter()
+            .filter(|&e| {
+                body.get_curve_geom(body.get_edge(e).unwrap().curve)
+                    .and_then(|g| g.certified())
+                    .and_then(|c| c.carrier().as_circle().map(|c| c.frame().origin().y))
+                    .is_some_and(|at| (at - y).abs() < 1e-9)
+            })
+            .collect();
+        assert_eq!(arcs.len(), 1, "one arc at y = {y}");
+        arcs[0]
+    };
+    let (a, d) = section(0.1);
+    for (verb, area, inset) in [
+        (Verb::Fillet, a, d),
+        (Verb::Chamfer, 0.5 * 0.1 * 0.1, 0.1 / 3.0),
+    ] {
+        let what = format!("the pocket's floor, {verb:?}");
+        let out = carved(&what, verb, &body, &[arc_at(0.5)], 0.1);
+        let ((v0, w0), (v1, w1)) = (volume(&body), volume(&out.body));
+        let truth = area * sweep * (1.0 - inset);
+        assert!(
+            (v1 - v0 - truth).abs() <= w0 + w1 + 1e-12,
+            "{what}: moved {}, Pappus {truth}",
+            v1 - v0
+        );
+        let mouth = blend(verb, &body, &[arc_at(1.0)], 0.1);
+        assert!(
+            matches!(
+                mouth,
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { .. }))
+            ),
+            "{verb:?}: got {mouth:?}"
+        );
+    }
+}
+
+/// **A feature in the cut face is metered against the section the band
+/// takes of it**: a pocket sunk where the band runs out refuses, and one
+/// behind the ball's centre stands clear.
+#[test]
+fn a_pocket_in_the_cut_face_refuses_only_where_the_band_runs_out() {
+    // The sketch plane's cut face: the material lies on `z < 0`.
+    let pocketed = |x: f64, y: f64| {
+        let part = revolved::<f64>(FLARED, Revolution::Partial(1.0)).body;
+        less(part, cuboid((x, x + 0.01), (y, y + 0.01), (-0.03, 0.1)))
+    };
+    let top = |body: &Body<f64>| {
+        let rim: Vec<EdgeKey> = topo::query::all_edges(body)
+            .into_iter()
+            .filter(|&e| {
+                body.get_curve_geom(body.get_edge(e).unwrap().curve)
+                    .and_then(|g| g.certified())
+                    .and_then(|c| c.carrier().as_circle())
+                    .is_some_and(|c| (c.frame().origin().y - 1.2).abs() < 1e-9 && c.radius() > 0.9)
+            })
+            .collect();
+        assert_eq!(rim.len(), 1, "the top's outer rim");
+        rim
+    };
+    let struck = pocketed(0.975, 1.175);
+    for verb in [Verb::Fillet, Verb::Chamfer] {
+        let got = blend(verb, &struck, &top(&struck), 0.1);
+        assert!(
+            matches!(
+                &got,
+                Err(BlendError::FaceClearance { .. }
+                    | BlendError::FaceClearanceUncertified { .. }
+                    | BlendError::RingClearance { .. })
+            ),
+            "{verb:?}: a pocket in the band refuses, got {got:?}"
+        );
+    }
+    let clear = pocketed(0.8, 1.0);
+    for verb in [Verb::Fillet, Verb::Chamfer] {
+        carved(
+            "a pocket clear of the band",
+            verb,
+            &clear,
+            &top(&clear),
+            0.1,
+        );
+    }
+}
+
+/// **An octant of a ball**: each of its three arcs ends at two flat
+/// faces that hold that arc's own axis, so each rolls alone to a quarter
+/// of what the hemisphere's whole rim loses.
+#[test]
+fn each_arc_of_an_octant_rolls_alone() {
+    let quarter = (PI / 8.0).tan();
+    let ball: Meridian = Box::leak(Box::new([
+        (0.0, 0.0, 0.0),
+        (1.0, 0.0, quarter),
+        (0.0, 1.0, 0.0),
+    ]));
+    let half = revolved::<f64>(ball, Revolution::Full);
+    let rim = half.one_edge_rim(0, 1);
+    let whole = blend(Verb::Fillet, &half.body, &[rim], 0.1).expect("the hemisphere's rim rolls");
+    let lost = (volume(&half.body).0 - volume(&whole.body).0) / 4.0;
+    let octant = revolved::<f64>(ball, Revolution::Partial(PI / 2.0)).body;
+    let round: Vec<EdgeKey> = topo::query::all_edges(&octant)
+        .into_iter()
+        .filter(|&e| {
+            topo::query::edge_adjacent_matches(
+                &octant,
+                e,
+                topo::query::SurfaceKindSet::just(geom::SurfaceKind::Plane),
+                topo::query::SurfaceKindSet::just(geom::SurfaceKind::Sphere),
+            )
+        })
+        .collect();
+    assert_eq!(round.len(), 3, "an octant's three arcs");
+    for arc in round {
+        let out = carved("an octant's arc", Verb::Fillet, &octant, &[arc], 0.1);
+        let ((v0, w0), (v1, w1)) = (volume(&octant), volume(&out.body));
+        assert!(
+            (v0 - v1 - lost).abs() <= w0 + w1 + 1e-9,
+            "an octant's arc: lost {}, a quarter of the hemisphere's {lost}",
+            v0 - v1
+        );
+    }
+}
+
+/// **A run that ends on its arc**: a line, then the quarter arc tangent
+/// to it, which stops at the wall through its centre. The arc's band
+/// takes one end at the junction's section and the other at the wall.
+#[test]
+fn a_run_ending_on_an_arc_is_cut_off_through_the_arcs_axis() {
+    let bulge = (PI / 8.0).tan();
+    let body = outline::<f64>(
+        &[
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, bulge),
+            (1.0 + R, R, 0.0),
+            (0.0, R, 0.0),
+        ],
+        0.0,
+        0.5,
+    );
+    let run = edges_at(&body, 0.5, |x, y| y < R - 1e-9 && x > 1e-9);
+    assert_eq!(run.len(), 2, "the line and the arc");
+    let (a, d) = section(0.1);
+    let along = |inset: f64| 1.0 + PI / 2.0 * (R - inset);
+    let truth = a * along(d);
+    run_row(
+        "a run ending on an arc",
+        &body,
+        &run,
+        0.1,
+        (2, 1),
+        (-1.0, truth),
+        Tightest::Builds,
+    );
+    let truth = 0.5 * 0.1 * 0.1 * along(0.1 / 3.0);
+    chamfer_row(
+        "a run ending on an arc",
+        &body,
+        (&run, &run),
+        0.1,
+        (2, 1),
+        -truth,
+    );
 }

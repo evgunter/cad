@@ -797,8 +797,9 @@ fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
 ///
 /// The refusal: an OPEN chain whose supports are not plane–plane (the
 /// edge between a wedge wall and the sphere zone of a PARTIAL revolve),
-/// which has no built termination — the sentence's own open-chain
-/// clause, so it is true at the site that carries it.
+/// which has no built termination at a corner whose three edges are all
+/// requested — the sentence's own open-chain clause, so it is true at the
+/// site that carries it.
 ///
 /// The sentence names requests that carve, and each is built here:
 /// one-link open plane–plane chains ending at fully requested
@@ -815,56 +816,54 @@ fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
 /// plane–plane corner, which no fixture here builds.
 #[test]
 fn the_assembly_recourse_names_four_doors_that_all_carve() {
-    // A PARTIAL revolve of the dome profile: its wedge walls are planes
-    // and its zone wall is a sphere, so the edge between them is an OPEN
-    // chain whose supports are not plane–plane — the termination clause
-    // of the sentence ("open chains are single plane–plane links").
-    let wedge = sweep::test_support::revolved_about_y(
+    // A PARTIAL revolve of the dome profile: its equator is an arc
+    // between a plane and a sphere that ends at the wedge's two cut
+    // walls, which hold its axis.
+    let wedge = keyed::revolved_about_y(
         sweep::test_support::dome_profile(1.0),
         sweep::Revolution::Partial(core::f64::consts::FRAC_PI_2),
         tol(),
     );
-    // The plane–SPHERE edge specifically: the wedge's bore is a
-    // cylinder, and its edge against a wedge wall is a RULED crease
-    // ending in the two transverse caps — a chain the open door now
-    // carves — so "any plane–curved edge" no longer names a refusal.
-    let open_curved = query::all_edges(&wedge)
-        .into_iter()
-        .find(|&e| {
-            query::edge_adjacent_matches(
-                &wedge,
-                e,
-                query::SurfaceKindSet::just(geom::SurfaceKind::Plane),
-                query::SurfaceKindSet::just(geom::SurfaceKind::Sphere),
-            )
-        })
-        .expect("a wedge has an edge between a flat wall and the sphere zone");
-    let err = refusal(
+    let arc = wedge.rim_seed(0, EQUATOR);
+    let wedge = wedge.body;
+    builds(
         &wedge,
-        &[open_curved],
+        &[arc],
         0.05,
-        "an open plane–sphere chain",
-        false,
+        "an arc of a latitude rim ending at flat faces that hold its axis",
     );
+    // All three edges at one of its ends, requested together.
+    let (end, _) = wedge.edge_vertices(arc).unwrap();
+    let corner: Vec<_> = query::all_edges(&wedge)
+        .into_iter()
+        .filter(|&e| {
+            let (a, b) = wedge.edge_vertices(e).unwrap();
+            a == end || b == end
+        })
+        .collect();
+    assert_eq!(corner.len(), 3, "the arc's end is trivalent");
+    let err = refusal(&wedge, &corner, 0.05, "a corner on a latitude arc", false);
     // The refusal is pinned by its exact detail, not by a substring that
     // several other `UnsupportedChain` arms also satisfy.
     assert!(
         matches!(&err, BlendError::UnsupportedChain { detail, .. }
             if *detail == "an open chain link is not plane–plane, ruled, or a band of revolution \
-                 between two junctions"),
+                 whose every end is a junction or a cut-off"),
         "an open chain whose link is neither plane–plane, nor ruled, nor a band of revolution \
-         between two junctions has no built termination: {err:?}"
+         ending at junctions and cut-offs has no built termination: {err:?}"
     );
     carries(&err, FILLET3_ASSEMBLY_RECOURSE, "unsupported chain");
     // The clause's conditions, each true of every open chain the surgery
     // carves and each a reader needs: a link neither plane–plane nor a
-    // band of revolution between tangent junctions, or an end that is
-    // not a trivalent vertex between planes, still refuses. Pinned one
+    // band of revolution ending at tangent junctions and flat faces
+    // through its axis, or an end that is not a trivalent vertex between
+    // planes, still refuses. Pinned one
     // by one, so dropping any is red.
     for condition in [
         "chains of plane\u{2013}plane links",
         "joined by bands of revolution where they meet tangentially",
         "ending at trivalent vertices between planes",
+        "an arc of one ending at flat faces that hold its axis",
     ] {
         assert!(
             FILLET3_ASSEMBLY_RECOURSE.contains(condition),

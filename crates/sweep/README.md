@@ -396,6 +396,12 @@ decides which face that is. At a vertex of three edges between planes:
   band.
 - **A ruled band**, about a straight spine between curved supports, is
   cut off the same way by the one plane face at its end.
+- **A band about a circular rim**, a torus or a frustum, is cut off
+  where the end face holds the rim's axis, as a revolve's cut face does:
+  the section there is the ball's circle, or the frustum's generator.
+  Any other plane cuts it in a curve with no stored carrier, and refuses
+  `ObliqueEndFace`. Such a band meets no neighbour in a mitre or a patch
+  (`work/band/a-round-rim-ends-at-no-mitre-and-no-patch.md`).
 
 **A chain runs on where its links are tangent** (predicate 4), and at a
 definite turn between plane–plane links it is two chain ends. Tangency
@@ -409,9 +415,6 @@ no condition on the request. A definite turn at a curved link refuses
   must share it, or it refuses `UnsupportedChain`.
 - **Links on one support pair, across a cut** between two faces of one
   surface, are one band face.
-- **On an open chain, a torus or frustum link is carved only between two
-  junctions.** At an end it refuses
-  (`work/band/an-end-torus-link-cut-off-in-its-meridian-plane-is-unbuilt.md`).
 - **Every strip is metered within its own link's window**, so an edge
   that only passes the window does not refuse.
 
@@ -423,6 +426,7 @@ site:
 |---|---|
 | `RunOut` | the edge runs on smoothly into one that was not requested, which it names |
 | `CurvedEndFace` | the end face is not a plane. A fillet's section there has in general no stored carrier |
+| `ObliqueEndFace` | the end face of a band about a circular rim does not hold the rim's axis |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |
 | `Valence`, `DependentNormals`, `Seam`, `Indeterminate` | the vertex is not a trihedron that can be read |

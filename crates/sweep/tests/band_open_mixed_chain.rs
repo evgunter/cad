@@ -480,38 +480,6 @@ fn a_notchs_rounded_floor_run_chamfers_whole_adding_pappuss_volume() {
     }
 }
 
-/// **A torus or frustum link at an open chain's end refuses at the open
-/// door**: a half-disc's arc, closed by two lines meeting below its
-/// centre, requested alone ends at two sharp corners, cut off in walls
-/// that do not hold its axis; even a wall that does, whose section of the
-/// torus is a circle, has no built cut-off
-/// (`work/band/an-end-torus-link-cut-off-in-its-meridian-plane-is-unbuilt.md`).
-/// The chamfer's frustum there refuses the same, at predicate 6, which
-/// asks the door before it reads a corner at either sharp end.
-#[test]
-fn a_torus_link_at_an_open_chains_end_refuses_at_the_open_door() {
-    let body = outline::<f64>(
-        &[(1.0, 0.0, 1.0), (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0)],
-        0.0,
-        0.5,
-    );
-    let arc = edges_at(&body, 0.5, |x, y| x.abs() < 0.1 && y > -0.1);
-    assert_eq!(arc.len(), 1, "the D's arc");
-    let fillet = fillet_edges(&at_rest(&body, tol()), &arc, 0.1, tol()).map_err(|r| r.error);
-    let chamfer = chamfer_edges(&at_rest(&body, tol()), &arc, 0.1, tol()).map_err(|r| r.error);
-    for (what, got) in [("a torus", fillet), ("a frustum", chamfer)] {
-        assert!(
-            matches!(
-                &got,
-                Err(BlendError::UnsupportedChain { edge, detail })
-                    if *edge == arc[0]
-                        && detail.contains("a band of revolution between two junctions")
-            ),
-            "{what} at an open chain's end has no built end, got {got:?}"
-        );
-    }
-}
-
 /// **A smooth outline filleted in part stays refused**, at the end
 /// where the request stops while its edge runs on smoothly into one it
 /// does not name, whatever the arm of the link that stops there
