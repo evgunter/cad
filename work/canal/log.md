@@ -309,3 +309,14 @@ union asks the *edge* whether it runs on a band, where C7 is about the
 *description*, so a foot stored otherwise is passed by in silence. Back to
 the author: one question, asked of the description, at every door that
 changes a support.
+
+17:45Z. **PR 10641 (the fillet's measure): APPROVE-WITH-FIXES**, its one full
+review. The remainder was derived again from nothing, and no enclosure
+misses, over 600 random nets and real fillets. One MAJOR, of cost: cells that
+the rule declines go to the grid one at a time, each with the whole net's
+set-up, which is quadratic in the spans. Also, most of the other kinds of
+rational face are slower than before, up to 4.8 times, so the budget of
+readings is to come from the weights. Back to the author; I read the delta.
+
+PR 10456 (growth) is frozen again at 597ac3d37de, with both confirmations out.
+PR 10488 (reach) merges it.
