@@ -207,7 +207,10 @@ class TestTheLatticeWalks(unittest.TestCase):
         pole, x = (0 * m, 1 * m), (1.0, 0.0)
         self.assertEqual(variant((0.0, 0.0), 2.0, pole), "zero_direction")
         self.assertEqual(variant(x, 0.0, pole), "nonpositive_stretch_factor")
-        self.assertEqual(variant(x, 1.0, (0 * m, 2 * m)), "stretch_near_circle")
+        # A factor of 1 draws a circle's arc.
+        Open.at((2 * m, 0 * m)).ellipse_to(
+            Stretched(ORIGIN, x, 1.0, ArcSweep.Ccw, (0 * m, 2 * m))
+        )
         self.assertEqual(variant(x, 2.0, (0 * m, 2 * m)), "stretch_end_off_ellipse")
         self.assertEqual(variant(x, 2.0, Start), "degenerate_ellipse_chord")
 
@@ -449,7 +452,6 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         self.refuses(flat, lambda: ellipse(ORIGIN, x, 0 * m, 1 * m))
         self.refuses(flat, lambda: ellipse(ORIGIN, x, 1 * m, -1 * m))
         self.refuses("zero_direction", lambda: ellipse(ORIGIN, (0, 0), 2 * m, 1 * m))
-        self.refuses("stretch_near_circle", lambda: ellipse(ORIGIN, x, 1 * m, 1 * m))
         self.refuses("zero_direction", lambda: Open.toward(0.0, 0.0))
         # A director past the ~1e154 overflow band is NOT a zero
         # direction and does not get that word: the norm overflows to

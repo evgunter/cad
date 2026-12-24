@@ -836,7 +836,7 @@ mod kernel {
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
             NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
-            EllipseBelowSceneResolution, EllipseNearCircle, EllipsePairUnbuilt,
+            EllipseBelowSceneResolution, EllipsePairUnbuilt,
             EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
@@ -864,7 +864,7 @@ mod kernel {
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter,
-            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
+            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse,
             DegenerateEllipseChord, ArcMissesAuthoredPoint,
             ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
             Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, ScheduleDisagrees, Deferred,
@@ -4695,13 +4695,6 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "EllipseNearCircle",
-            E::EllipseNearCircle {
-                at: a,
-                margin: geom_core::MarginDiag::value(3.0e-10),
-            },
-        ),
-        (
             "EllipsePairUnbuilt",
             E::EllipsePairUnbuilt {
                 first: a,
@@ -5087,12 +5080,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 tip_radius: l(0.5),
                 end_radius: l(0.6),
                 off: l(0.15),
-            },
-        ),
-        (
-            "StretchNearCircle",
-            P::StretchNearCircle {
-                difference: l(1e-12),
             },
         ),
         (

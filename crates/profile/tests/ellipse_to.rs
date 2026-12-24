@@ -304,7 +304,7 @@ fn each_datum_refuses_in_its_own_words() {
         edit(&mut spec);
         refused(spec)
     };
-    let rows: [(&str, PathError<f64>, PathErrorKind, &[&str]); 10] = [
+    let rows: [(&str, PathError<f64>, PathErrorKind, &[&str]); 9] = [
         (
             "zero factor",
             with(|s| s.factor = 0.0),
@@ -322,12 +322,6 @@ fn each_datum_refuses_in_its_own_words() {
             with(|s| s.along = Vec2::new(0.0, 0.0)),
             PathErrorKind::ZeroDirection,
             &["(0, 0)"],
-        ),
-        (
-            "a circle",
-            refused(oval(O, (2.0, 2.0), ArcSweep::Ccw, p(0.0, 2.0))),
-            PathErrorKind::StretchNearCircle,
-            &["`arc_to`"],
         ),
         (
             "off the ellipse",
@@ -513,21 +507,6 @@ fn the_end_is_read_in_metres_at_either_axis() {
         );
         assert!(draw(0.1 * eps).is_ok(), "along ({dx}, {dy})");
     }
-}
-
-/// **A factor just past the band of a circle draws, inside it refuses to
-/// `arc_to`, and the refusal reads the semi-axes apart in metres.**
-#[test]
-fn a_stretch_near_one_is_read_by_its_semi_axes() {
-    let eps = tol().eps();
-    let draw = |apart: f64| {
-        let end = p(0.0, 1.0);
-        Open.at(p(1.0 + apart, 0.0))
-            .ellipse_to(oval(O, (1.0 + apart, 1.0), ArcSweep::Ccw, end), tol())
-    };
-    assert!(draw(100.0 * eps).is_ok());
-    let near = draw(0.01 * eps).err().map(|e| e.kind());
-    assert_eq!(near, Some(PathErrorKind::StretchNearCircle));
 }
 
 /// **One leg draws no whole ellipse**, by the lattice and by the walk of
@@ -1612,24 +1591,6 @@ fn a_whole_ellipse_in_two_halves_lifts_as_the_two() {
         )),
         other => panic!("the halves lift, got {other:?}"),
     }
-}
-
-/// **A stretch too near 1 sends its reader to `arc_to`, which draws the
-/// leg**: the same centre, winding and ends, with the stretch left out.
-#[test]
-fn the_near_circle_recourse_draws() {
-    let near = oval(O, (2.0, 2.0), ArcSweep::Ccw, p(0.0, 2.0));
-    let got = Open
-        .at(p(2.0, 0.0))
-        .ellipse_to(near, tol())
-        .expect_err("a circle");
-    assert_eq!(got.kind(), PathErrorKind::StretchNearCircle);
-    assert!(got.to_string().contains("`arc_to`"), "{got}");
-    let Stretched {
-        c, winding, p: end, ..
-    } = near;
-    let arc = Center { c, winding, p: end };
-    assert!(Open.at(p(2.0, 0.0)).arc_to(arc, tol()).is_ok());
 }
 
 /// **A loop far from the origin lifts, drawn either way round**: what

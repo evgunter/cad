@@ -500,19 +500,6 @@ const DRIVEN: &[Driven] = &[
         },
     },
     Driven {
-        id: "a stretch near a circle",
-        gate: Gate::PathStretchRound,
-        lever: "write `arc_to` for a circular arc",
-        offers: true,
-        run: |e| {
-            stretched_arc(
-                Vec2::new(1.0, 0.0),
-                (1.0 + 3.0 * e, 1.0),
-                Point2::new(0.0, 1.0),
-            )
-        },
-    },
-    Driven {
         id: "a stretch that leaves an ellipse thin",
         gate: Gate::PathStretchSemiAxis,
         lever: "give a factor nearer 1",
@@ -579,7 +566,8 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::ContactAtSharedVertex, NO_FIXTURE),
     (Gate::EllipseCarrierResolution, NO_FIXTURE),
     (Gate::EllipseLanding, NO_FIXTURE),
-    (Gate::EllipseSemiAxesApart, NO_FIXTURE),
+    (Gate::EllipseRound, NO_FIXTURE),
+    (Gate::EllipseRoundCorner, NO_FIXTURE),
     (Gate::EllipseSemiAxis, NO_FIXTURE),
     (Gate::EllipseEndsOnCarrier, NO_FIXTURE),
     (Gate::EllipseSweepLength, NO_FIXTURE),
