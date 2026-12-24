@@ -3472,7 +3472,7 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
     ) -> Result<geom_brep::props::MaterialSign, PropsError> {
         let (side, entered) = read(self.body);
         if let Some(entered) = entered {
-            self.faces.insert(face, entered);
+            let _ = (face, entered);
         }
         side
     }
