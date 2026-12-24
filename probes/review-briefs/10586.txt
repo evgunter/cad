@@ -1,0 +1,22 @@
+Review evgunter/cad PR 10586 (a Rust B-rep CAD kernel), frozen head 9e69e8278fa05827aac04a77baf83a58caa13fc0 (`git fetch origin refs/pull/10586/head`), base `main`: `git diff bdaa1d4acf088c6825c7966d6e2985461625f97c...9e69e8278fa05827aac04a77baf83a58caa13fc0`. Check out that exact commit. Don't read the commit log.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10586 --jq .body`); then in `crates/topo/src/injective.rs` `beside_a_line` and its two callers, `vertex_corner_in` with its whole doc, `after_quadrant`, `reading_in`, `plane_line`, `chart_curve`, `ChartCurve` (`enclosed_on`, `wall`, its boxes and rates); and in `crates/geom-brep` `SpiricImage::Wall`.
+
+Background. A torus face's corner at a vertex it shares alone with another face is read as a quadrant of the chart between a straight edge (a parallel or a meridian) and a curve. The PR admits one more curve: a wall's image, the spiric cut by a plane along the torus's axis. The code change is one condition; the argument is what is under review.
+
+Falsify:
+1. **The quadrant holds the face's part of the cell** for a spiric, by an oracle of your own: random tori, offsets d, corners at any angle, both senses, both sides, cells from tiny to nearly a whole turn. Any sampled face point outside the presented rectangle is a finding. Push the poses: d near R - r, d near 0, the vertex on or beside either equator, thin and fat tori, a parallel and a meridian as the line, a turn of the curve inside the cell.
+2. **Every step rests on the enclosures alone.** Go through `vertex_corner_in` step by step: does any step, or anything it calls, use that a section's row is harmonic, runs one way, or has a rate of a fixed sign? The body says none does.
+3. **The rate.** `r*d*sin t/(rho*f)` enclosed by `rate_box`: is the enclosure right over a wide span and at the equators, and does it fail (not return something finite) at d = R - r and beyond? Is the image's error off the true edge accounted for as it is for a section's row?
+4. **The other caller of `beside_a_line`** is said to read planes only. Is it so, for every path into it?
+5. **Turns.** Copies of the curve by whole turns on both axes: a face that wraps, a corner beside the seam.
+6. **Must refuse**: build faces that truly cross just past such a corner, or fold back over it, at depths from one epsilon up. Any `Certified` is a finding. Try partners other than a plane.
+7. **The rows** go red without what they guard. The body says the mutant "rate read at the vertex alone" reds none of the five new rows: does a row for the spiric belong here? The row that was taken out of `a_toruss_corner_no_quadrant_holds_is_refused_in_every_cell`: is what it held still held?
+8. **Cost** of the new rows (0.25 s is the bar for a test in a file the diff edits; the hosted run says).
+9. Docs, comments and body say what is true and no more.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10586-*`. Put all scratch tests in one build and switch mutants at run time. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,300 words, headed "Review report, PR 10586". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
