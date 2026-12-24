@@ -17,7 +17,7 @@
 //! dispatched only after it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::{every_state, prefix, way_in};
 use profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ReplayError, ReplayErrorKind, SpecForms, Step, Target,
@@ -39,6 +39,13 @@ fn sample_step(verb: Verb) -> Option<Step<f64>> {
         Verb::Line => Step::Line(2.0),
         Verb::LineTo => Step::LineTo(Target::Point(p)),
         Verb::ContinueTo => Step::ContinueTo(Target::Point(p)),
+        Verb::EllipseTo => Step::EllipseTo {
+            c: p,
+            along: Vec2::new(1.0, 0.0),
+            factor: 2.0,
+            winding: ArcSweep::Ccw,
+            target: Target::Point(Point2::new(9.0, 5.0)),
+        },
         Verb::TangentArcTo => Step::TangentArcTo(Target::Point(p)),
         Verb::ArcOnto => Step::ArcOnto(Target::Point(p)),
         Verb::Fillet => Step::Fillet { radius: 1.0 },

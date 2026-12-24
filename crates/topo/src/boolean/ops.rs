@@ -2528,6 +2528,22 @@ pub(crate) struct FaceRow<T: Real> {
     bbox: bvh::Aabb,
 }
 
+impl<T: Real> FaceRow<T> {
+    /// Its surface.
+    pub(super) fn surface(&self) -> &geom::Surface<T> {
+        &self.surface
+    }
+
+    /// Where the face, `body`'s, ends along its surface's own coordinates.
+    pub(super) fn ends(&self, body: &Body<T>, band: Band) -> Option<geom_brep::FaceEnds<T>>
+    where
+        T: Decide + geom_brep::ScalarLanes,
+    {
+        // cover-reader: refuses — the faces-first stage's ends of the partner's face: a looser range sets less of the wall aside and declines, to the pair's own reading
+        crate::cover::face_ends(body, self.face, &self.cover, band)
+    }
+}
+
 /// Every face of `body` as a [`FaceRow`], in face-arena order.
 ///
 /// # Errors
@@ -2604,6 +2620,9 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     use super::section_table::Uncarried;
     if has_lone_vertex(a, fa.face) || has_lone_vertex(b, fb.face) {
         return Ok(Err(SectionRefusal::LoneVertex));
+    }
+    if super::faces_first::clears((a, fa), (b, fb), band) {
+        return Ok(Ok(vec![super::section_cert::Cleared::Faces]));
     }
     let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
     // Plane × cone is held for the join (its germs ride the carried

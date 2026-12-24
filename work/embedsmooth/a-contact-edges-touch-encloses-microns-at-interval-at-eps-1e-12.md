@@ -41,3 +41,17 @@ stand as shared rows when it is turned about a generic axis, so four of
 its fillets across a cut now reach this row's touch (hi 5.3e-8 to
 5.6e-8): `band_mixed_chain_across_a_cut::TOUCH_UNREAD`. The slot's run
 at 0.1, off the grid, joins `SEAM_UNREAD` there.
+
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`), at the least admitted
+ε, 1.37e-12:**
+- `TOUCH_UNREAD` is gone from `band_mixed_chain_across_a_cut`: the turned
+  stadium's four fillets stop before their touch, at a junction's section
+  that is not read as a row of both bands. Its distance off the band's
+  cylinder encloses `[0, 1.588e-12]` (`ChartIncidence::Cylinder`), so it is
+  read again from 1.6e-12 up. The row holds them to that stop, as it does
+  the other turned witnesses.
+- `SEAM_UNREAD` keeps three of its six: the stadium's rim at 0.1 and 0.25
+  and the slot's run at 0.25, each off the grid. The stadium's rim as built
+  at both radii, and the slot's run at 0.1, build and hold the row's
+  counts, tier 3 and volume.
+- The barrel's touch still reads microns, at this ε's own band.
