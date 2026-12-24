@@ -120,8 +120,20 @@ geom_core::decisions! {
         TangentLineRun,
         /// A face's axis is along the contact's.
         TangentRunAxis,
+    }
+}
+geom_core::decisions! {
+    /// Whether two faces that touch hold any of the line they touch along.
+    pub enum TouchLocusRead {
         /// Two faces' extents overlap along a tangent line.
-        TangentLineOverlap,
+        LineOverlap,
+    }
+}
+impl refusal_routes::CoincidenceQuestion for TouchLocusRead {
+    fn coincidence(self) -> Coincide {
+        match self {
+            Self::LineOverlap => Coincide::TangentLocus,
+        }
     }
 }
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its
@@ -416,6 +428,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     }
     if predicate == VertexGlueRead::NodeCapsParallel.erased() {
         return Some(Coincide::Sectors.subject());
+    }
+    if predicate == VertexGlueRead::HeldOnCurved.erased() {
+        return Some(Coincide::VertexOnFace.subject());
+    }
+    if predicate == TouchLocusRead::LineOverlap.erased() {
+        return Some(Coincide::TangentLocus.subject());
     }
     if predicate == geom_brep::CarrierEqRead::CylAxisParallel.erased() {
         return Some(refusal_routes::CYLINDER_AXES_PARALLEL);
@@ -9846,7 +9864,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     match tangent_extents_meet((t0, t1), band) {
         Ok(true) => {}
         Ok(false) => return Ok(RestTangent::Apart),
-        Err(diag) => return Err(ContactRefusal::Escalated { diag }),
+        Err(why) => return Err(ContactRefusal::Escalated { diag: why.erased() }),
     }
     Ok(RestTangent::Locus {
         reach: touch_reach_of(&faces, (&line.carrier, line.overlap), band).map_err(unmet)?,
@@ -11228,14 +11246,12 @@ fn witness_span<T: geom_brep::ScalarLanes>(
 pub(crate) fn tangent_extents_meet<T: Decide>(
     overlap: (T, T),
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, Escalation<TouchLocusRead>> {
     Ok(crate::validate::decide(
-        BooleanSiteRead::TangentLineOverlap,
+        TouchLocusRead::LineOverlap,
         Margin::of(overlap.1 - overlap.0),
         band,
-    )
-    .map_err(Escalation::erased)?
-        == Sign::Positive)
+    )? == Sign::Positive)
 }
 
 /// Whether a verified tangent line runs through both faces' interiors
@@ -11257,7 +11273,9 @@ fn locus_through_both_faces<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let refused = |diag| BooleanError::coincidence(Coincide::TangentLocus, read, diag);
-    if !tangent_extents_meet(overlap, band).map_err(refused)? {
+    if !tangent_extents_meet(overlap, band)
+        .map_err(|why| BooleanError::with_read(why, Some(read)))?
+    {
         return Ok(false);
     }
     line_through_both_faces(

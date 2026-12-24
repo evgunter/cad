@@ -1906,6 +1906,7 @@ pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // identity, like `readback`'s.
 pub use attach::AttachRead;
 pub use boolean::BooleanSiteRead;
+pub use boolean::TouchLocusRead;
 pub use boolean::{
     ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, ConeNappeRead,
     CrossingsApartRead, DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead,
