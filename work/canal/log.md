@@ -372,3 +372,8 @@ how near a stop is decided. Then main, the gate, and the merge.
 
 PR 10442 (band-fit) has its last look by both reviewers at 56fb816cd0a.
 PR 10507 of BAND (rims in one call) is on main; coaxial and the carve take it.
+
+20:30Z. PR 10442: with the old stop put back, the random sweep and the row of
+shallow crossings are red, and the row of a hole beside its shaft's axis is
+green (hosted probe 51656000082). So its "Breaks if" says something false, and
+is corrected once the last look is in.
