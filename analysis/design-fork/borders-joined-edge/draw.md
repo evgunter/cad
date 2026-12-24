@@ -12,3 +12,5 @@ First reports: A.md (Fable 5.2, 176,697 tokens), B.md and C.md (Opus 5.6, 263,13
 - **Round 2**: each shown the other two round-1 answers.
   Tokens as the harness reported them after it: A 218,532; B 342,797; C 152,734 (lower than after round 1: its context had been compacted). Nobody moved. A and C hold regions everywhere; B holds the mixture, and says that two probes would settle it for B. All three say that regions everywhere changes no ratified clause and that the mixture would.
 - **Probe**: C builds regions everywhere on plane carriers only, against the pinned shapes, the counterexample and B's two poses. What counts as a pass was fixed before the build.
+  It fails: one right table in every order on shapes 1 to 4, and in shape 5 (tops 0.3ε apart, a wall at 1° or 0.3°) a divider dropped in silence in 30 or 50 of 120 orders. Report, patch and scripts in `probe-r/`; its full logs are not kept. C then dropped R, for borders by the fold's cells and links by region. C's tokens after it: 324,850.
+- **Probe of that combination**, with and without the late join: C, on the same shapes and by the same rule.
