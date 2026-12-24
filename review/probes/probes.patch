@@ -1,0 +1,406 @@
+diff --git a/crates/editor-core/src/mate/reach.rs b/crates/editor-core/src/mate/reach.rs
+index ec7ca58a8..4680505ae 100644
+--- a/crates/editor-core/src/mate/reach.rs
++++ b/crates/editor-core/src/mate/reach.rs
+@@ -398,4 +398,25 @@ mod tests {
+             );
+         }
+     }
++    #[test]
++    fn ovoid_probe_reach_bounds() {
++        use geom::cover::{Cover, CoverSpan, ParamWindow};
++        use geom_core::{Affine3, ArcSweep, Ellipse2, UnitVec2, Vec3};
++        let (mut worst, mut slack) = (f64::INFINITY, 0f64);
++        for (u, v) in [(3.0, 1.0), (1.0, 3.0), (1.0, 0.01), (0.01, 1.0)] { for ang in [0.0, 0.3, 2.0] { for from in [0.0, 0.7, 2.0, 4.0] { for sweep in [0.1, 1.5, -1.5, 3.0, -4.0, 6.0, core::f64::consts::TAU] {
++            let e = Ellipse2 { centre: Point2::new(1.0, -2.0), principal: UnitVec2::of_angle(ang), semi_u: u, semi_v: v, sweep };
++            let st = UnitVec2::of_angle(from); let a = e.on_phase(st); let turn = if sweep > 0.0 { ArcSweep::Ccw } else { ArcSweep::Cw };
++            let d = e.principal.get();
++            let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(Point3::new(1.0, -2.0, 0.0), geom_core::UnitVec3::exact_z(), Vec3::new(d.x, d.y, 0.0)));
++            let whole = Cover::arc(&frame, (u, v), CoverSpan::Whole).unwrap();
++            let (c, span) = geom_brep::placed_ellipse(a, e, turn, st, Affine3::identity()).unwrap();
++            let cover = c.cover_over(ParamWindow::new(0.0, span)).unwrap().meet(whole);
++            for o in [Point3::new(1.0, -2.0, 0.0), Point3::new(0.0, 0.0, 0.0), Point3::new(9.0, 4.0, 0.0), Point3::new(1.0, 1.0, 5.0)] {
++                let far = (0..=2000).map(|k| { let p = e.point_from(a, k as f64 / 2000.0); (Point3::new(p.x, p.y, 0.0) - o).norm() }).fold(0.0, f64::max);
++                let r = super::far_from(&cover, o);
++                worst = worst.min(r - far); slack = slack.max(r - far);
++            } } } } }
++        println!("M reach - far: least {worst:e} greatest {slack}");
++        assert!(worst > -1e-12);
++    }
+ }
+diff --git a/crates/geom-brep/tests/all.rs b/crates/geom-brep/tests/all.rs
+index 145dfcaf3..52b9c5702 100644
+--- a/crates/geom-brep/tests/all.rs
++++ b/crates/geom-brep/tests/all.rs
+@@ -431,3 +431,5 @@ mod torus_gap;
+ mod torus_gap_near_tangent;
+ #[path = "torus_meridian_radial.rs"]
+ mod torus_meridian_radial;
++#[path = "ovoid_probe.rs"]
++mod ovoid_probe;
+diff --git a/crates/geom-brep/tests/ovoid_probe.rs b/crates/geom-brep/tests/ovoid_probe.rs
+new file mode 100644
+index 000000000..430d95072
+--- /dev/null
++++ b/crates/geom-brep/tests/ovoid_probe.rs
+@@ -0,0 +1,34 @@
++//! Review probes for PR 10355 at 71c621122c: the lift, at f64 and Interval.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic, clippy::expect_used)]
++use core::f64::consts::TAU;
++use geom_brep::{SketchSegment, placed_ellipse, MappedSource};
++use geom_core::{Affine3, ArcSweep, Ellipse2, Interval, Point2, Point3, Real, UnitVec2, Vec3};
++use geom_core::test_support::RawEnds as _;
++#[test]
++fn the_lift_agrees() {
++    let place = Affine3::rotation_about_axis(Point3::new(3.0, -0.2, 0.9), Vec3::new(1.0, 2.0, -0.5), 1.1);
++    let (mut worst_p, mut worst_t, mut worst_end) = (0f64, 0f64, 0f64);
++    for (u, v) in [(3.0, 0.4), (0.4, 3.0), (1.0, 1e-3), (1e-3, 1.0)] { for sweep in [0.01, 1.2, -2.9, 5.0, TAU, -TAU] { for from in [0.0, 0.8, 2.0, 4.5] {
++        let e = Ellipse2 { centre: Point2::new(0.5, -2.0), principal: UnitVec2::of_angle(0.3), semi_u: u, semi_v: v, sweep };
++        let st = UnitVec2::of_angle(from); let a = e.on_phase(st); let turn = if sweep > 0.0 { ArcSweep::Ccw } else { ArcSweep::Cw };
++        let (c, span) = placed_ellipse(a, e, turn, st, place).expect("place");
++        let src = MappedSource::PlacedSegment { segment: SketchSegment::Ellipse { a, b: e.landing(a), ellipse: e }, place };
++        for i in 0..=16 { let s = i as f64 / 16.0;
++            worst_p = worst_p.max((c.eval(s * span) - src.eval(s)).norm());
++            let h = e.heading(e.phase_from(st, s), turn).get(); let t2 = place.transform_vec(Vec3::new(h.x, h.y, 0.0));
++            let g = 1e-6; let d = c.eval(s * span + g) - c.eval(s * span - g); worst_t = worst_t.max((d / d.norm() - t2).norm()); }
++        let e2 = e.landing(a); worst_end = worst_end.max((c.eval(span) - place.transform_point(Point3::new(e2.x, e2.y, 0.0))).norm());
++    } } }
++    println!("K points {worst_p:e} tangents {worst_t:e} ends {worst_end:e}");
++}
++#[test]
++fn the_lift_in_interval() {
++    let i = Interval::from_f64;
++    let place = Affine3::<Interval>::rotation_about_axis(Point3::new(i(3.0), i(-0.2), i(0.9)), Vec3::new(i(1.0), i(2.0), i(-0.5)), i(1.1));
++    for (u, v) in [(3.0, 0.4), (0.4, 3.0)] { for sweep in [1.2, -2.9] {
++        let e = Ellipse2 { centre: Point2::new(i(0.5), i(-2.0)), principal: UnitVec2::<f64>::of_angle(0.3).lifted(), semi_u: i(u), semi_v: i(v), sweep: i(sweep) };
++        let st = UnitVec2::<f64>::of_angle(0.8).lifted(); let a = e.on_phase(st); let turn = if sweep > 0.0 { ArcSweep::Ccw } else { ArcSweep::Cw };
++        match placed_ellipse(a, e, turn, st, place) { Err(x) => println!("K Interval refused {x:?}"), Ok((c, span)) => { let src = MappedSource::PlacedSegment { segment: SketchSegment::Ellipse { a, b: e.landing(a), ellipse: e }, place };
++            for k in 0..=4 { let s = i(k as f64 / 4.0); let (p, q) = (c.eval(s * span), src.eval(s)); let ok = p.x.lo() <= q.x.hi() && q.x.lo() <= p.x.hi() && p.y.lo() <= q.y.hi() && q.y.lo() <= p.y.hi() && p.z.lo() <= q.z.hi() && q.z.lo() <= p.z.hi(); assert!(ok, "disjoint"); if k == 4 { println!("K Interval meets; width {:e}", p.x.hi() - p.x.lo()); } } } }
++    } }
++}
+diff --git a/crates/profile/src/seg.rs b/crates/profile/src/seg.rs
+index a6966d277..77718bb52 100644
+--- a/crates/profile/src/seg.rs
++++ b/crates/profile/src/seg.rs
+@@ -4935,6 +4935,38 @@ mod ellipse_seg_tests {
+         assert_eq!(read.0.sign, Sign::Positive);
+     }
+ 
++    #[test]
++    fn ovoid_probe_joints() {
++        let band = band();
++        let b = 1e-2;
++        let mk = |other: usize, phi: f64, flat: bool| -> (Seg<f64>, Seg<f64>) {
++            let from = if flat { core::f64::consts::FRAC_PI_2 } else { 0.0 };
++            let leg = arc((1.0, b), from, 1.3);
++            let h = leg.heading_at(leg.a);
++            let (s, c) = phi.sin_cos();
++            let h = Vec2::new(h.x * c + h.y * s, h.y * c - h.x * s);
++            let p = leg.a;
++            let prev = match other {
++                0 => build_seg(p - h * 2.0, p, Segment::Line, Consistency::Decide, band),
++                1 => { let ctr = p + Vec2::new(-h.y, h.x) * 2.0; let a0 = ctr + { let w = p - ctr; Vec2::new(w.x * 0.5f64.cos() + w.y * 0.5f64.sin(), w.y * 0.5f64.cos() - w.x * 0.5f64.sin()) };
++                    build_seg(a0, p, Segment::Arc(Arc2 { centre: ctr, radius: 2.0, sweep: 0.5 }), Consistency::Decide, band) }
++                _ => { // an ellipse of semi 2 x 1 arriving at its anomaly 0 end heading h
++                    let pr = UnitVec2::normalized(Vec2::new(h.y, -h.x)); let e = Ellipse2 { centre: p - pr.get() * 2.0, principal: pr, semi_u: 2.0, semi_v: 1.0, sweep: 0.8 };
++                    build_seg(e.on_phase(UnitVec2::of_angle(-0.8)), p, Segment::Ellipse(e), Consistency::Decide, band) }
++            };
++            (prev.unwrap_or_else(|e| panic!("{other} {phi} {flat}: {}", e.gate().key())), leg)
++        };
++        for flat in [false, true] { for other in 0..3 { let lever = if flat { 1.0f64 } else { b }; let mut row = String::new();
++            for m in [0.0, 0.5, 5.0, 30.0] { let phi = m * band.zero() / lever; let (p, n) = mk(other, phi, flat);
++                let r = joint_tangency(&p, &n, Gate::PathJunctionTurn, band);
++                row += &match r { Ok(j) => format!(" {m}eps:{:?}", j.class), Err(e) => format!(" {m}eps:band({:?})", e.source().predicate.map(|_| "turn")) }; }
++            println!("J flat {flat} other {other}:{row}"); } }
++        let (one, two) = (arc((1.0, b), 0.3, 1.0), arc((1.0, b), 1.3, 1.0));
++        println!("J two arcs of one ellipse: {:?}", joint_tangency(&one, &two, Gate::PathJunctionTurn, band).map(|j| format!("{:?}", j.class)).ok());
++        // the sharp end: a turn read as none, and what it moves
++        let phi = 0.9 * band.zero() / b; println!("J sharp end turn {phi:e} moves the leg's far point by {:.1} eps", phi * (Point2::new(0.0, b) - Point2::new(1.0, 0.0)).norm() / band.zero());
++    }
++
+     /// An ellipse arc leaves and lands along its carrier's tangent, in
+     /// its own sense.
+     #[test]
+diff --git a/crates/profile/tests/all.rs b/crates/profile/tests/all.rs
+index 89893a334..e0788bfd0 100644
+--- a/crates/profile/tests/all.rs
++++ b/crates/profile/tests/all.rs
+@@ -265,3 +265,5 @@ mod a_one_circle_loop_is_read_as_its_disc_only_when_simple;
+ mod a_recorded_radial_points_at_its_own_vertex;
+ #[path = "circle_disc_containment_review.rs"]
+ mod circle_disc_containment_review;
++mod ovoid_probe;
++mod ovoid_diff_probe;
+diff --git a/crates/profile/tests/ovoid_diff_probe.rs b/crates/profile/tests/ovoid_diff_probe.rs
+new file mode 100644
+index 000000000..8c7336f2e
+--- /dev/null
++++ b/crates/profile/tests/ovoid_diff_probe.rs
+@@ -0,0 +1,33 @@
++//! Differential probe: the same line/arc corpus on the merge base and on the head must print one digest.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic)]
++use geom_core::{Arc2, Dual, Interval, Point2, Real, Tol};
++use profile::{Profile, RawLoop, Segment, SketchPlane};
++#[test]
++fn corpus_digest() {
++    use std::hash::{Hash, Hasher};
++    let mut seed = 0x1234567u64;
++    let mut r = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 11) as f64 / (1u64 << 53) as f64 };
++    let mut h = [std::collections::hash_map::DefaultHasher::new(), std::collections::hash_map::DefaultHasher::new(), std::collections::hash_map::DefaultHasher::new()];
++    let (mut ok, mut kinds) = (0, std::collections::BTreeMap::<String, usize>::new());
++    for case in 0..12000 {
++        let n = 1 + (r() * 5.0) as usize; let c = if r() < 0.2 { 1e5 } else { 0.0 };
++        let vs: Vec<Point2<f64>> = (0..n).map(|k| { let t = core::f64::consts::TAU * (k as f64 + 0.5 * r()) / n as f64; Point2::new(c + 2.0 * t.cos(), 2.0 * t.sin()) }).collect();
++        let segs: Vec<_> = (0..n).map(|k| { let (a, b) = (vs[k], vs[(k + 1) % n]);
++            if n == 1 { return (a, Segment::Arc(Arc2 { centre: Point2::new(a.x - 1.0, a.y), radius: 1.0, sweep: core::f64::consts::TAU * if r() < 0.5 { 1.0 } else { -1.0 } })); }
++            if r() < 0.4 { return (a, Segment::Line); }
++            let q = (r() - 0.5) * 2.0 * 10f64.powf(-9.0 * r() * r()); // bulge
++            let d = b - a; let mid = Point2::new(a.x + d.x * 0.5, a.y + d.y * 0.5); let off = (1.0 - q * q) / (4.0 * q);
++            let centre = Point2::new(mid.x - d.y * off, mid.y + d.x * off); let mut radius = d.norm() * (1.0 + q * q) / (4.0 * q.abs());
++            if r() < 0.05 { radius *= 1.0 + 1e-6 } 
++            (a, Segment::Arc(Arc2 { centre, radius, sweep: 4.0 * q.atan() })) }).collect();
++        let lp: profile::ProfileLoop<f64> = RawLoop::new(segs);
++        let a = Profile::new(SketchPlane::<f64>::xy(), vec![lp.clone()]).validate(Tol::witness());
++        if a.is_ok() { ok += 1 } else { let d = format!("{:?}", a.as_ref().err().unwrap()); *kinds.entry(d.split([' ', '(', '{']).next().unwrap().to_string()).or_default() += 1; }
++        format!("{a:?}").hash(&mut h[0]);
++        if case % 4 == 0 {
++            format!("{:?}", Profile::new(SketchPlane::<Interval>::xy(), vec![lp.fixture_at(Interval::from_f64)]).validate(Tol::witness())).hash(&mut h[1]);
++            format!("{:?}", Profile::new(SketchPlane::<Dual<f64>>::xy(), vec![lp.fixture_at(|x| Dual::new(x, 1.0))]).validate(Tol::witness())).hash(&mut h[2]);
++        }
++    }
++    println!("N digest {:016x} {:016x} {:016x} ok {ok} {kinds:?}", h[0].finish(), h[1].finish(), h[2].finish());
++}
+diff --git a/crates/profile/tests/ovoid_probe.rs b/crates/profile/tests/ovoid_probe.rs
+new file mode 100644
+index 000000000..935d840e5
+--- /dev/null
++++ b/crates/profile/tests/ovoid_probe.rs
+@@ -0,0 +1,198 @@
++//! Review probes for PR 10355 at 71c621122c. `cargo test -p profile --features test-support --test all ovoid_probe -- --nocapture`
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic)]
++use core::f64::consts::{FRAC_PI_2, PI, TAU};
++use geom_core::{Real, Arc2, Ellipse2, Interval, Point2, Tol, UnitVec2};
++use geom_core::test_support::RawEnds as _;
++use profile::{Profile, ProfileError, ProfileLoop, RawLoop, Segment, SketchPlane};
++
++fn el(c: (f64, f64), ang: f64, u: f64, v: f64, sweep: f64) -> Ellipse2<f64> {
++    let principal = if ang == 0.0 { UnitVec2::exact_x() } else { UnitVec2::of_angle(ang) };
++    Ellipse2 { centre: Point2::new(c.0, c.1), principal, semi_u: u, semi_v: v, sweep }
++}
++fn run(lps: Vec<ProfileLoop<f64>>) -> String {
++    match Profile::new(SketchPlane::xy(), lps).validate(Tol::witness()) {
++        Ok(v) => format!("VALID {:?}", v.loops()[0].segments().iter().map(|s| format!("{:?}", s.kind).split([' ', '{', '(']).next().unwrap().to_string()).collect::<Vec<_>>()),
++        Err(e) => { let d = format!("{e:?}"); format!("{} | {}", d.split(['{']).next().unwrap().trim(), d.split("check: ").nth(1).unwrap_or("").chars().take(12).collect::<String>()) }
++    }
++}
++fn at(e: Ellipse2<f64>, t: f64) -> Point2<f64> { e.on_phase(UnitVec2::of_angle(t)) }
++
++/// A: a wildly inconsistent ellipse arc with a tiny sweep.
++#[test]
++fn a_tiny_sweep_hides_a_far_landing() {
++    for sweep in [1e-5, 3e-5, 1e-4, 1e-3] {
++        for (label, a) in [("start on", Point2::new(1.0, 0.0)), ("start off by 1", Point2::new(2.0, 0.0))] {
++            let b = Point2::new(0.0, 5.0);
++            let c = Point2::new(-5.0, 0.0);
++            let e = el((0., 0.), 0., 1.0, 0.5, sweep);
++            let arc = Arc2 { centre: Point2::new(0., 0.), radius: 1.0, sweep };
++            let mk = |s| vec![RawLoop::new([(a, s), (b, Segment::Line), (c, Segment::Line)])];
++            println!("A sweep {sweep:e} {label}: ellipse {} || arc {}", run(mk(Segment::Ellipse(e))), run(mk(Segment::Arc(arc))));
++        }
++    }
++}
++
++/// B: the start reads on the carrier within eps, and the landing is far off it.
++#[test]
++fn b_start_slack_is_stretched_by_the_aspect_at_the_far_end() {
++    let eps = Tol::witness().eps();
++    for aspect in [10.0, 1e2, 1e3, 1e4] {
++        let v = 1.0 / aspect;
++        let e = el((0., 0.), 0., 1.0, v, -FRAC_PI_2);
++        let a = Point2::new(0.0, v + 0.9 * eps);
++        let b = e.landing(a);
++        let lp = RawLoop::new([(a, Segment::Ellipse(e)), (b, Segment::Line), (Point2::new(0., -3.), Segment::Line)]);
++        // reversed table: starts at the far vertex
++        let back = RawLoop::new([(b, Segment::Ellipse(e.reversed())), (a, Segment::Line), (Point2::new(0., -3.), Segment::Line)]);
++        println!("B aspect {aspect:e}: b off carrier {:e} = {:.0} eps; forward {} ; reversed {}", e.off_carrier(b), e.off_carrier(b) / eps, run(vec![lp]), run(vec![back]));
++    }
++}
++
++/// C: consistent arcs over ranges.
++#[test]
++fn c_consistent_arcs_never_say_inconsistent() {
++    let mut seed = 0x9E3779B97F4A7C15u64;
++    let mut r = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 11) as f64 / (1u64 << 53) as f64 };
++    let mut tab: std::collections::BTreeMap<(i32, i32, bool, String), usize> = Default::default();
++    for _ in 0..60_000 {
++        let (la, lc) = ((r() * 7.0) as i32, (r() * 6.0) as i32);
++        let whole = r() < 0.3;
++        let (asp, cen) = (10f64.powi(la) * 1.5, if lc == 0 { 0.0 } else { 10f64.powi(lc - 1) });
++        let (mut u, mut v) = (1.0, 1.0 / asp);
++        if r() < 0.5 { std::mem::swap(&mut u, &mut v) }
++        let th = r() * TAU;
++        let sgn = if r() < 0.5 { 1.0 } else { -1.0 };
++        let sweep = if whole { TAU } else { 0.3 + r() * 5.6 } * sgn;
++        let e = el((cen * th.cos(), cen * th.sin()), r() * TAU, u, v, sweep);
++        let f = r() * TAU;
++        let lp = if whole { RawLoop::new([(at(e, f), Segment::Ellipse(e))]) } else { RawLoop::new([(at(e, f), Segment::Ellipse(e)), (at(e, f + sweep), Segment::Line)]) };
++        *tab.entry((la, lc, whole, run(vec![lp]))).or_default() += 1;
++    }
++    for ((a, c, w, s), n) in tab { if !(s.starts_with("VALID") || s.starts_with("EllipsePairUnbuilt")) { println!("C aspect 1.5e{a} centre {} whole {w}: {n} x {s}", if c == 0 { "0".into() } else { format!("1e{}", c - 1) }); } }
++}
++
++/// D: the bad table.
++#[test]
++fn d_bad_table() {
++    let e = el((0.25, -0.5), 0.3, 2.0, 1.0, 1.5);
++    let ch = |e: Ellipse2<f64>, a, b| run(vec![RawLoop::new([(a, Segment::Ellipse(e)), (b, Segment::Line)])]);
++    let (a, b) = (at(e, 0.2), at(e, 1.7));
++    let s = |sweep| Ellipse2 { sweep, ..e };
++    let nan = f64::NAN; let inf = f64::INFINITY;
++    for (n, x) in [("good", s(1.5)), ("wrong sense", s(-1.5)), ("complement", s(1.5 - TAU)), ("turn more", s(1.5 + TAU)), ("turn less", s(1.5 - 2. * TAU)),
++        ("full", s(TAU)), ("full+", s(TAU + 1e-3)), ("full+tiny", s(TAU + 1e-12)), ("zero", s(0.0)), ("1e-9", s(1e-9)), ("1e-12", s(1e-12)), ("nan", s(nan)), ("inf", s(inf)),
++        ("u nan", Ellipse2 { semi_u: nan, ..e }), ("v nan", Ellipse2 { semi_v: nan, ..e }), ("u inf", Ellipse2 { semi_u: inf, ..e }), ("v inf", Ellipse2 { semi_v: inf, ..e }), ("both inf", Ellipse2 { semi_u: inf, semi_v: inf, ..e }),
++        ("u neg", Ellipse2 { semi_u: -2.0, ..e }), ("v 0", Ellipse2 { semi_v: 0.0, ..e }), ("c nan", Ellipse2 { centre: Point2::new(nan, 0.), ..e }), ("c inf", Ellipse2 { centre: Point2::new(inf, 0.), ..e }),
++        ("axes swapped", Ellipse2 { semi_u: 1.0, semi_v: 2.0, ..e }), ("principal nan", Ellipse2 { principal: UnitVec2::of_angle(nan), ..e })] {
++        println!("D chord {n}: {} || whole: {}", ch(x, a, b), run(vec![RawLoop::new([(a, Segment::Ellipse(x))])]));
++    }
++    for g in [1e-13, 1e-12, 1e-10, 1e-9, 5e-9, 1e-8, 1e-7] {
++        println!("D full turn short by {g:e}: {}", run(vec![RawLoop::new([(a, Segment::Ellipse(s(TAU - g)))])]));
++    }
++}
++
++/// F: another pair of the loop really crosses, or another segment is really bad.
++#[test]
++fn f_unbuilt_said_of_a_bad_profile() {
++    let e = el((0., 0.), 0., 2.0, 1.0, PI);
++    let lp = RawLoop::new([(at(e, 0.), Segment::Ellipse(e)), (at(e, PI), Segment::Line), (Point2::new(3., -3.), Segment::Line), (Point2::new(-3., -3.), Segment::Line)]);
++    println!("F bow-tie beside an ellipse: {}", run(vec![lp]));
++}
++#[test]
++fn g_interval_tiny_sweep() {
++    let e = el((0., 0.), 0., 1.0, 0.5, 1e-5);
++    let lp: ProfileLoop<f64> = RawLoop::new([(Point2::new(1., 0.), Segment::Ellipse(e)), (Point2::new(0., 5.), Segment::Line), (Point2::new(-5., 0.), Segment::Line)]);
++    let got = Profile::new(SketchPlane::<Interval>::xy(), vec![lp.fixture_at(Interval::from_f64)]).validate(Tol::witness());
++    println!("G Interval: valid {}", got.is_ok());
++    let vp = Profile::new(SketchPlane::<f64>::xy(), vec![lp]).validate(Tol::witness());
++    println!("G f64: {:?}", vp.as_ref().map(|v| v.loops()[0].vertices().to_vec()));
++    let _: Result<_, ProfileError> = vp;
++    let _ = Interval::from_f64(1.0).lo();
++}
++/// The arc's own version of A, before and after this change: a flat arc on a far centre.
++#[test]
++fn a2_the_arcs_own_hole() {
++    let eps = Tol::witness().eps();
++    for (r, k) in [(1e6, 30.0), (1e3, 30.0), (10.0, 30.0)] {
++        let sweep = k * eps / r;
++        for miss in [1e-3, 1.0] {
++            let arc = Arc2 { centre: Point2::new(0., 0.), radius: r, sweep };
++            let el = el((0., 0.), 0., r, r / 2.0, sweep * 2.0);
++            let mk = |s| vec![RawLoop::new([(Point2::new(r, 0.), s), (Point2::new(r, miss), Segment::Line), (Point2::new(r - 5., 0.), Segment::Line)])];
++            println!("A2 r {r:e} miss {miss}: arc {} || ellipse {}", run(mk(Segment::Arc(arc))), run(mk(Segment::Ellipse(el))));
++        }
++    }
++}
++/// Off-carrier read against the true distance (brute force), flat ellipses.
++#[test]
++fn e_off_carrier_against_the_distance() {
++    let dist = |e: Ellipse2<f64>, p: Point2<f64>, near: f64| { let mut best = (f64::INFINITY, near); let mut w = 0.7; let mut c = near; for _ in 0..60 { for i in -20..=20 { let t = c + w * i as f64 / 20.0; let d = (at(e, t) - p).norm(); if d < best.0 { best = (d, t) } } c = best.1; w *= 0.5; } best.0 };
++    for v in [1e-2, 1e-4, 1e-6, 2e-8] {
++        let e = el((0., 0.), 0., 1.0, v, TAU);
++        let (mut lo, mut hi) = ((f64::INFINITY, 0., 0.), (0f64, 0., 0.));
++        for i in 0..200 { let t = FRAC_PI_2 * (i as f64 / 200.0).powi(4); for d in [1e-6, 1e-7, 1e-8, 1e-9] { for k in 0..16 { let dir = UnitVec2::of_angle(TAU * k as f64 / 16.0).get(); let p = at(e, t) + dir * d; let tr = dist(e, p, t); if tr < d * 1e-3 { continue } let q = e.off_carrier(p).abs() / tr; if q < lo.0 { lo = (q, t, d) } if q > hi.0 { hi = (q, t, d) } } } }
++        println!("E b {v:e}: read/true least {lo:?} greatest {hi:?}");
++        let tip = Point2::new(1.0 - 2e-8, 0.0);
++        println!("E   tip inside by 2e-8: read {:e}, true {:e}: {}", e.off_carrier(tip), dist(e, tip, 0.0), run(vec![RawLoop::new([(tip, Segment::Ellipse(e))])]));
++        let side = Point2::new(1.0, 1.9e-9);
++        println!("E   beside the tip by 1.9e-9: read {:e}, true {:e}: {}", e.off_carrier(side), dist(e, side, 0.0), run(vec![RawLoop::new([(side, Segment::Ellipse(e))])]));
++    }
++}
++/// The lever: least over ellipses/ends of the farthest leg point within a quarter over the lever.
++#[test]
++fn l_lever() {
++    let mut worst = (f64::INFINITY, 0., 0., 0.); let mut over = (0f64, 0., 0.);
++    for i in 0..60 { let b = 10f64.powf(-6.0 * i as f64 / 59.0); for j in 0..200 { let f = TAU * j as f64 / 200.0; for sw in [0.01, 0.1, 0.5, 1.0, FRAC_PI_2, 3.0, 6.0, 6.28] {
++        let e = el((0., 0.), 0., 1.0, b, sw); let p = at(e, f); let ch = (at(e, f + sw) - p).norm(); let d = e.conjugate(UnitVec2::of_angle(f)).norm(); let lever = d.min(ch);
++        let m = (0..=200).map(|k| (at(e, f + sw * k as f64 / 200.0) - p).norm()).fold(0.0, f64::max);
++        if m / lever < worst.0 { worst = (m / lever, b, f, sw) } if m / lever > over.0 && b >= 1e-3 && sw <= FRAC_PI_2 { over = (m / lever, b, f) } } } }
++    println!("L reach/lever least {worst:?}; greatest within a quarter at b>=1e-3 {over:?}");
++}
++/// Past the sharp tip, a hair to its side: the first-order read is far under the distance.
++#[test]
++fn b2_past_the_tip() {
++    let eps = Tol::witness().eps();
++    for b in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
++        let d = (0.6 * eps * eps / (2.0 * b * b)).max(3.0 * eps);
++        let y = b * (2.0 * d).sqrt();
++        let e = el((0., 0.), 0., 1.0, b, TAU);
++        let p = Point2::new(1.0 + d, y);
++        println!("B2 b {b:e}: vertex {:.1} eps past the tip reads {:.3} eps: {}", d / eps, e.off_carrier(p) / eps, run(vec![RawLoop::new([(p, Segment::Ellipse(e))])]));
++    }
++}
++#[test]
++fn i_interval_and_sym_table() {
++    use geom_core::Sym; use geom_core::sym::{SymBudget, SymRules, with_session_rules};
++    type Row = (&'static str, (f64, f64), Ellipse2<f64>, Vec<(f64, f64)>);
++    // principal along x, so the direction is exact at every scalar
++    fn go<T: geom_core::Decide>(row: &Row, f: impl Fn(f64) -> T + Copy) -> String {
++        let e = row.2; let p = |q: (f64, f64)| Point2::new(f(q.0), f(q.1));
++        let s = Segment::Ellipse(Ellipse2 { centre: Point2::new(f(e.centre.x), f(e.centre.y)), principal: UnitVec2::exact_x(), semi_u: f(e.semi_u), semi_v: f(e.semi_v), sweep: f(e.sweep) });
++        let mut v = vec![(p(row.1), s)]; v.extend(row.3.iter().map(|&q| (p(q), Segment::Line)));
++        let lp: ProfileLoop<T> = RawLoop::new(v);
++        match Profile::new(SketchPlane::<T>::xy(), vec![lp]).validate(Tol::witness()) { Ok(_) => "VALID".into(), Err(e) => format!("{e:?}").replace("SegmentRef { loop_index: 0, segment_index: 0 }", "@0").chars().take(80).collect() }
++    }
++    let q = |sweep| el((0., 0.), 0., 2.0, 1.0, sweep); let a = (2.0, 0.0); let b = vec![(0.0, 1.0)];
++    let rows: Vec<Row> = vec![("good quarter", a, q(FRAC_PI_2), b.clone()), ("good whole", a, q(TAU), vec![]), ("good whole cw", a, q(-TAU), vec![]), ("start off", (2.0 + 1e-6, 0.), q(TAU), vec![]), ("wrong sense", a, q(-FRAC_PI_2), b.clone()), ("turn more", a, q(FRAC_PI_2 + TAU), b.clone()), ("full chord", a, q(TAU), b.clone()), ("zero", a, q(0.), b.clone()),
++        ("neg axis", a, Ellipse2 { semi_v: -1., ..q(TAU) }, vec![]), ("nan sweep", a, q(f64::NAN), vec![]), ("inf axis", a, Ellipse2 { semi_u: f64::INFINITY, ..q(TAU) }, vec![]), ("tiny sweep, end 5 m away", (2., 0.), q(1e-5), vec![(0., 5.), (-5., 0.)])];
++    for r in &rows {
++        let sym = with_session_rules(SymBudget { max_terms: 4096, max_degree: 128 }, SymRules::shipped(), || go::<Sym<Interval>>(r, |x| Sym::from_f64(x))).0;
++        println!("I {}: f64 {} || Interval {} || Sym {sym}", r.0, go::<f64>(r, |x| x), go::<Interval>(r, Interval::from_f64));
++    }
++}
++/// The straddle gate is reachable, and nothing in the suite reaches it.
++#[test]
++fn s_straddle() {
++    for g in [1e-7, 1e-4] { let e = el((0., 0.), 0., 1.0, 1e-3, TAU - g);
++        let lp: ProfileLoop<f64> = RawLoop::new([(at(e, 0.3), Segment::Ellipse(e)), (at(e, 0.3 - g), Segment::Line)]);
++        println!("S gap {g:e}: {}", match Profile::new(SketchPlane::<f64>::xy(), vec![lp]).validate(Tol::witness()) { Ok(_) => "VALID".into(), Err(e) => format!("{e:?}").chars().take(130).collect::<String>() }); }
++}
++/// What a person reads.
++#[test]
++fn t_texts() {
++    let e = el((0., 0.), 0., 1.0, 1e-3, FRAC_PI_2); let off = 1e3; let far = Ellipse2 { centre: Point2::new(5e4, 5e4), semi_v: 1e-4, principal: UnitVec2::of_angle(0.7), ..e }; let _ = off;
++    let lp = RawLoop::new([(at(far, 0.4), Segment::Ellipse(far)), (at(far, 0.4 + FRAC_PI_2), Segment::Line)]);
++    println!("T consistent, far: {}", Profile::new(SketchPlane::xy(), vec![lp]).validate(Tol::witness()).unwrap_err());
++    let b = el((0., 0.), 0., 2.0, 1.0, PI);
++    println!("T bow-tie: {}", Profile::new(SketchPlane::xy(), vec![RawLoop::new([(at(b, 0.), Segment::Ellipse(b)), (at(b, PI), Segment::Line), (Point2::new(3., -3.), Segment::Line), (Point2::new(-3., -3.), Segment::Line)])]).validate(Tol::witness()).unwrap_err());
++}
+diff --git a/crates/sweep/tests/all.rs b/crates/sweep/tests/all.rs
+index ac945b018..ebeb13f44 100644
+--- a/crates/sweep/tests/all.rs
++++ b/crates/sweep/tests/all.rs
+@@ -1746,3 +1746,4 @@ mod the_walk_cuts_where_its_cells_read;
+ mod two_curved_rims_tangent_at_a_vertex_alone;
+ #[path = "walls_of_one_solid_that_cross.rs"]
+ mod walls_of_one_solid_that_cross;
++mod ovoid_probe;
+diff --git a/crates/sweep/tests/ovoid_probe.rs b/crates/sweep/tests/ovoid_probe.rs
+new file mode 100644
+index 000000000..53981dfe6
+--- /dev/null
++++ b/crates/sweep/tests/ovoid_probe.rs
+@@ -0,0 +1,15 @@
++//! Review probes for PR 10355 at 71c621122c.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic, clippy::expect_used)]
++use geom_core::{Ellipse2, Point2, Tol, UnitVec2};
++use profile::{Profile, RawLoop, Segment, SketchPlane};
++use sweep::{ExtrudeSide, Extrusion};
++#[test]
++fn an_inconsistent_ellipse_arc_extrudes_to_a_body() {
++    let e = Ellipse2 { centre: Point2::new(100.0, 0.0), principal: UnitVec2::exact_x(), semi_u: 1.0, semi_v: 0.5, sweep: 1e-5 };
++    let lp = RawLoop::new([(Point2::new(1., 0.), Segment::Ellipse(e)), (Point2::new(0., 5.), Segment::Line), (Point2::new(-5., 0.), Segment::Line)]);
++    let vp = Profile::new(SketchPlane::xy(), vec![lp]).validate(Tol::witness());
++    println!("H validate: {:?}", vp.as_ref().map(|_| "VALID"));
++    let vp = vp.unwrap();
++    let got = sweep::extrude(&vp, Extrusion::Distance { depth: 1.0, side: ExtrudeSide::Along }, Tol::witness());
++    println!("H extrude: {}", match got { Ok(s) => { let _ = s; "BUILT".to_string() } Err(e) => format!("{e:?}") });
++}
