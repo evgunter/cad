@@ -41654,7 +41654,7 @@ mod presentation_rows {
         // A side tier 3 kept of each edge off the other face, a plane.
         for outward in [true, false] {
             let beside = [0, 1].map(|i: usize| {
-                let sides = [disc, hole][i].face().1.edges.iter().flat_map(|r| {
+                let sides = [disc, hole][i].face().1.edges.into_iter().flat_map(|r| {
                     let of = |end| KeptAlong {
                         edge: r.key,
                         end,
