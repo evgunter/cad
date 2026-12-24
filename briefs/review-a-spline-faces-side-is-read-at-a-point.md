@@ -18,4 +18,6 @@ Common brief: `briefs/reviewer-common.md`. Verification follows `docs/prompts/ci
 10. **The cost**: its growth with the edges, the worst face, and the common one, beside main's.
 11. **The rows can fail**: the promise row (points moved in space by just under ε), the thin shapes, and each mutant that the PR names.
 
+**Two late edits were not measured again** by the author, after the count of faces and the mutants: a segment that closes a joint carries no charge for `f64` rounding any more, and `Patch::restricted` cuts a cell to a box of no width at its far end. The first changed one row: at ε 1.4e-12 `f64` read a triangle 1e7 m long the wrong way, where `Interval` refuses it. The author holds that no admitted run meets that extent (`stored_extent_bound`), so the row asks `f64` within the admitted extent alone. Is that so at every door by which such a face comes, and is `[simple.conditioned]` read rightly?
+
 The rest is yours: the style lane, and whatever the diff shows you that this list does not.
