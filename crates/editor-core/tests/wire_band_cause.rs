@@ -44,7 +44,7 @@ use geom_core::{Band, BandError, BandField, Tol};
 const PROBE_ROW: &str = "WIRE_BAND_CAUSE_ROW";
 
 /// **The collapse arm's rendered threshold**: the smallest positive
-/// `f64`, at which a K near 1 collapses the band.
+/// `f64`. No admitted K collapses a band; the arm is only rendered.
 const COLLAPSE_EPS: f64 = 5e-324;
 
 /// **The overflow row's ε**: large enough that K·ε overflows at the
@@ -81,8 +81,7 @@ fn child_band_row() {
     );
 
     // The two causes must be distinguishable BEFORE a refusal can
-    // distinguish them. The collapse arm is reached through
-    // `Band::linear_at` and `Band::angular_at` (geom-core's
+    // distinguish them. No run reaches the collapse arm (geom-core's
     // `band_tolerance.rs`); here it is only rendered.
     let other = BandError::Empty {
         zero: COLLAPSE_EPS,

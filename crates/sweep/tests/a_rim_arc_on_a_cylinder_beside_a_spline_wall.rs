@@ -123,7 +123,7 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
         for (order, _, got) in runs {
             let in_band = crate::common::escalation::in_band_on(
                 &got,
-                topo::BoundSideRead::SectorSideCurved.key(),
+                topo::BoundSideRead::SectorSideCurved.erased(),
             );
             assert_eq!(
                 in_band.as_deref(),

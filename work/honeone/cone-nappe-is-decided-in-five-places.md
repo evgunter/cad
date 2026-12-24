@@ -62,12 +62,12 @@ Re-swept for the string shape `"…nappe…"` passed to `decide`/`classify`
 outside tests. The plane × cone split added two and its fix pass took
 one back out (`props_cone_face_nappe`, folded into `props_cone_nappe`
 when the cone face's flux and area got one home,
-`geom_brep::props::cone_face_closed_form`):
+`geom_brep::props::cone_face_contribution`):
 
 - `geom-brep/src/pcurve_cache.rs` — `pcurve_cone_chart_nappe` (three
   sites, per point);
 - `geom-brep/src/props/curved.rs` — `props_cone_nappe` (per edge
-  endpoint, in `cone_face_closed_form`);
+  endpoint, in `cone_face_contribution`);
 - `topo/src/solid_contain.rs` — `bool_cone_trim_nappe`,
   `bool_ray_cone_nappe` (and `bool_cone_trim_side`);
 - `topo/src/chord_join.rs` — `split_cone_chord_nappe` (per point, the

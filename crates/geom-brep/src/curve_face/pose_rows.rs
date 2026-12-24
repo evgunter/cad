@@ -915,3 +915,97 @@ fn a_near_tangent_line_trimmed_beside_its_touch_meets_the_wall_at_that_end() {
         "from the start to the touch, got {run:?}"
     );
 }
+
+/// The clamped cubic on uneven knots through a control net at the heights
+/// `z`, winding in `x` and `y`, with the weights `w`.
+fn winding(z: [f64; 5], w: [f64; 5]) -> Curve3<f64> {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0, 1.0];
+    let at = [[0.0, 0.0], [0.5, 1.0], [1.0, -0.4], [1.5, 0.8], [2.0, 0.1]];
+    let control = at.iter().zip(z).map(|(&[x, y], z)| Point3::new(x, y, z));
+    Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(
+            geom_core::spline::Knots::from(
+                geom_core::spline::KnotVector::clamped(knots, 3).unwrap(),
+            ),
+            control.collect(),
+            w.to_vec(),
+        )
+        .unwrap(),
+    ))
+}
+
+/// **A spline whose net is in a plane lies in it**: a net within the
+/// band's zero, rational or not, is [`Pose::Lies`] with no meeting. One
+/// control point off the plane that lifts the curve into the band's gap, or
+/// past it, on either side, is not, though every other stands in the plane;
+/// and no analytic surface but a plane is read so.
+#[test]
+fn a_spline_lies_in_a_plane_where_its_net_does() {
+    let (zero, k) = (band().zero(), band().escalate());
+    let flat = [1.0; 5];
+    let lies = |c: &Curve3<f64>, s: &geom::Surface<f64>| {
+        matches!(
+            pose(&Span::new(c, (0.0, 1.0)), s, band()),
+            Ok(Pose::Lies(_))
+        )
+    };
+    for w in [flat, [1.0, 0.6, 2.0, 0.8, 1.0]] {
+        let near = winding([0.5 * zero, -0.5 * zero, 0.0, 0.9 * zero, 0.0], w);
+        assert!(
+            lies(&near, &plane(0.0)),
+            "a net within the zero, weights {w:?}"
+        );
+        let got = cross(&Span::new(&near, (0.0, 1.0)), &plane(0.0), band());
+        assert!(
+            matches!(&got, Ok(Crossings { pose: Pose::Lies(_), meetings }) if meetings.is_empty()),
+            "it meets the plane nowhere apart from lying in it: {got:?}"
+        );
+        for off in [gap(), 2.0 * k, 1e-3].into_iter().flat_map(|d| [d, -d]) {
+            for i in 0..5 {
+                let mut z = [0.0; 5];
+                z[i] = off;
+                let c = winding(z, w);
+                assert!(!lies(&c, &plane(0.0)), "control point {i} at {off:e}");
+            }
+        }
+    }
+    let on_axis = winding([0.0; 5], flat);
+    for s in [wall(1.0), sphere(1.0), cone(), torus()] {
+        assert!(!lies(&on_axis, &s), "{:?}", s.kind());
+    }
+}
+
+/// **A spline lies in a plane its net stands off, where the curve is within
+/// the zero**: weighed at `1e-6`, a control point `1e-3` up lifts the net
+/// past the band and the curve by less than `1e-9`, which the net's pieces
+/// show. Weighed at one, it lifts the curve too, and the span is not in
+/// the plane.
+#[test]
+fn a_spline_in_a_plane_is_read_past_a_light_control_point() {
+    for (w, within) in [(1e-6, true), (1.0, false)] {
+        let c = winding([0.0, 0.0, 1e-3, 0.0, 0.0], [1.0, 1.0, w, 1.0, 1.0]);
+        let farthest = (0..=1000)
+            .map(|k| c.eval(f64::from(k) / 1000.0).z.abs())
+            .fold(0.0, f64::max);
+        assert_eq!(farthest < band().zero(), within, "{farthest:e} off");
+        let posed = pose(&Span::new(&c, (0.0, 1.0)), &plane(0.0), band());
+        assert_eq!(matches!(posed, Ok(Pose::Lies(_))), within, "{posed:?}");
+    }
+}
+
+/// **A spline lies in a plane over the span it is read on**: one whose last
+/// control point alone leaves the plane is in it up to its interior knot,
+/// and not past it.
+#[test]
+fn a_spline_lies_in_a_plane_over_its_own_span() {
+    let c = winding([0.0, 0.0, 0.0, 0.0, 0.5], [1.0; 5]);
+    let lies = |t0: f64, t1: f64| {
+        matches!(
+            pose(&Span::new(&c, (t0, t1)), &plane(0.0), band()),
+            Ok(Pose::Lies(_))
+        )
+    };
+    assert!(lies(0.0, 0.4), "up to the knot");
+    assert!(!lies(0.0, 1.0), "the whole of it");
+    assert!(!lies(0.4, 1.0), "past the knot");
+}

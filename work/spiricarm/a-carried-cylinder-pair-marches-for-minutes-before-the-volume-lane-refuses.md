@@ -1,11 +1,11 @@
 ---
 id: a-carried-cylinder-pair-marches-for-minutes-before-the-volume-lane-refuses
 kind: issue
-title: A skew or unequal-radius cylinder boolean takes 5–12 s per operation in release, now that it builds through the volume lane
+title: A skew or unequal-radius cylinder boolean took 2.0 to 2.8 s per operation in release when last measured; say whether that closes it
 status: open
 opened: 2026-11-02
-priority: P1
-cost: M
+priority: P2
+cost: E
 refs: [a-projected-boundary-on-an-analytic-chart-has-no-volume-lane, the-chord-joins-island-winding-crosses-every-span-of-a-chord, check-4s-projected-door-reads-every-span-of-a-chord-in-eight-parts]
 ---
 
@@ -111,3 +111,7 @@ identical. The row stays parked on ONEHOME's island winding.
 ## Unparked (2026-11-21)
 
 Its blocker (chord-join winding) closed by 7298: the operation is 2.0–2.8 s on main 6abbae4ae5; whether the minutes-long march remains is spiricarm's to re-measure.
+
+(2026-12-24) Re-banded P1 to P2 and re-priced M to E: the minutes, and then
+the 5 to 12 s, that this row was ranked for are gone, and what is left is
+one re-measurement and a decision on whether 2 to 3 s is worth a unit.

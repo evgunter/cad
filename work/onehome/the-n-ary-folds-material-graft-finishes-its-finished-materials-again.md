@@ -2,8 +2,9 @@
 id: the-n-ary-folds-material-graft-finishes-its-finished-materials-again
 kind: issue
 title: The n-ary fold's material graft finishes again the finished materials it grafts beside the carved tool
-status: open
+status: closed
 opened: 2026-11-24
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -28,3 +29,7 @@ needs a finish that derives the carved solids and carries the grafted
 ones: tier 3 is local to one solid, so it is the same argument, but no
 door does a partial carry today. The cost is unmeasured; no verdict is
 wrong, so P3. (gather-carries lane)
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-later-finish-could-carry-facts-whose-data-is-bit-identical-to-a-finished-inputs`
+
+Both wait on one door: a finish over a body whose solids are part finished input and part new.

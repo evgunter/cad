@@ -42,7 +42,8 @@
 //! carried.** A plain build carries some certificates from the
 //! certification that first made them (a move carries every certificate
 //! as data and drops the locus, which the copy derives; a remap keeps a
-//! locus over its pair as it was ordered), so a
+//! locus over its pair as it was ordered; an edge cut from another keeps
+//! the proof of the whole curve), so a
 //! copy is compared with a plain build in two parts: every stored number
 //! but a certificate-kind field (an edge's certificate and locus, a row's
 //! certificate and support) bit for bit against the plain body, and the

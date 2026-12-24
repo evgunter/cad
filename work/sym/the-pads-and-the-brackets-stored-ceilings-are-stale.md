@@ -2,8 +2,9 @@
 id: the-pads-and-the-brackets-stored-ceilings-are-stale
 kind: issue
 title: m10_9's stored ceilings for the pad and the filleted bracket are stale: the drive's whole-box ceilings are lower, and no gating row reads them
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -47,3 +48,7 @@ gating row ask the drive, not a replay, at each `certifies_at`.
 **The test that says it is closed.** A gating row drives each study at
 its `certifies_at` in one leaf and certifies it, and at its
 `refuses_at` and does not.
+
+## Closed (2026-12-24, tracker clean-up): merged into `plate-ceiling-is-now-the-scaffold-pushforward`
+
+One change would do both; what this row asks for is carried under its own heading in `plate-ceiling-is-now-the-scaffold-pushforward`.

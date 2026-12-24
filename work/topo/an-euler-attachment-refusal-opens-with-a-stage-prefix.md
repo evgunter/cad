@@ -1,10 +1,10 @@
 ---
 id: an-euler-attachment-refusal-opens-with-a-stage-prefix
 kind: issue
-title: an Euler op's certification refusal renders with the stage prefix 'geometry attachment gate:' in the feature tree
+title: Certification refusals through an Euler op are not held to the word budget: two rows ran one and two words over, so the roster is unchained
 status: open
 opened: 2026-11-10
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -48,3 +48,5 @@ description does not certify: …", or "edge {key}'s …"). Chaining
 `…/Routed/spline meter turns back` (77 words), over 75 by one and two.
 What is left is a shorter opener or a shorter ending for those two;
 the roster stays unchained until then.
+
+**2026-12-24, tracker clean-up:** P3 to P4. The stage prefix is gone; what is left is prose length. `certify_refusal_routes()` is still outside `node_refusals`. Re-count first, since the lever's text has changed.

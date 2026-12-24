@@ -2,8 +2,9 @@
 id: test-fixtures-hand-spell-the-knot-rescale-with-computed-ends
 kind: issue
 title: Six test fixtures hand-spell the knot rescale with computed ends instead of the on_domain door
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -56,3 +57,13 @@ files plus their tests), so filed here rather than converted.
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
 
 - 2026-11-22 — **Re-banded P3 → P4 by CIW triage.** Fixture spelling (an ulp-off end on six test builders). The row itself says no row's outcome is known to depend on it. Not about latency.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The four curve fixtures it names no longer rescale by hand. `pcurve_general.rs` calls
+`on_domain`, and the other three (`m6_3_chart_completion.rs`, the two
+`review_ssiflat` probes) build no knot vector now. The
+two that remain are the ones that the row itself sets apart:
+`review_m5_pr7b_ssi.rs` scales by two, which is exact, and
+`m8_4_intersection_iso.rs` rescales a surface's knots, for which there is no
+door and on which no outcome is known to depend.

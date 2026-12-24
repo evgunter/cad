@@ -2,8 +2,9 @@
 id: both-unclassified-crossings-are-unreachable-and-so-is-the-repair-on-one
 kind: issue
 title: Both unclassified crossings are unreachable today, so the word no test can construct and the AttributeError repair beside it cannot go red
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -75,3 +76,7 @@ Territory: `crates/pncad-py/*` is LIB's fence and CENSUS's `keep_out`
 announces its pncad-py rows there.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The contact-class crossing, and the repair on it, are gone: `UnmirroredSelect` (`crates/pncad-py/src/errors.rs`) has one arm. That arm is behind a wildcard which `#[non_exhaustive]` forces, and an unreachable forced arm needs no test.

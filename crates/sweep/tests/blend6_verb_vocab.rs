@@ -357,7 +357,7 @@ fn a_chamfer_escalation_speaks_as_the_chamfer() {
         BlendError::Escalated { ref source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::FaceClearance.key())
+                Some(sweep::blend::BlendDecision::FaceClearance.erased())
             );
         }
         ref other => panic!("expected the clearance escalation, got {other:?}"),

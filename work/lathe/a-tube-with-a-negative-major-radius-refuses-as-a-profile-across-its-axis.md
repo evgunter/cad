@@ -2,8 +2,9 @@
 id: a-tube-with-a-negative-major-radius-refuses-as-a-profile-across-its-axis
 kind: issue
 title: A tube whose major radius is negative refuses as a profile crossing the revolve axis, not as the size it is
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -53,3 +54,6 @@ reading was not run, only read from the code. The answer to this row
 should decide both radii at the door, on the shell and blend pattern
 (mint, then decide on the band).
 
+## Closed (2026-12-24, tracker clean-up): merged into `a-tubes-refusals-speak-of-a-profile-and-a-rust-identifier`
+
+One change would do both; what this row asks for is carried under its own heading in `a-tubes-refusals-speak-of-a-profile-and-a-rust-identifier`.

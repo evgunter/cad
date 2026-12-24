@@ -5,7 +5,7 @@ title: An overlay leg the display seam refused is counted and nothing says so
 status: open
 opened: 2026-09-22
 priority: P3
-cost: D
+cost: M
 ---
 
 

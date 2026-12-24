@@ -22,14 +22,20 @@ survives a small change of the planes and rays.
   face's plane.
 - A ray on another sector's plane, but outside that sector, is safe,
   since that sheet does not reach it.
-- A ray on another sector's plane, but outside that sector, is safe,
-  since that sheet does not reach it.
 - Every other zero is a *tie*, and goes to the second order. Two whole
   tangent planes on one plane refuse.
 
 What is left is a cone whose sectors meet pairwise in a shared ray,
 cross along a line inside one or both, lie side by side on one plane, or
 meet only at `p`. All of these survive the change.
+
+**A line on a ruling** is read three ways (`rest::on_carrier`), all in the
+band: the ray on the wall's tangent plane, the ray against the axis in that
+plane, and the edge's vertex along the ray on the wall. The first two hold
+the ray, over the face's reach. The vertex holds the edge itself, over its
+own length: a vertex near `p` says almost nothing, and one off the wall says
+that the line is no ruling. An edge that holds `p` inside it runs both ways,
+each ray to its own vertex.
 
 **One material.** Each region between the sheets has a winding number.
 The link bounds one material exactly where the numbers take two values,
@@ -72,6 +78,10 @@ bounds the third order.
 face is a *horn*, the segment between the two edges' points, where `(κ₁
 − κ₀)·(m × u) > 0`, `m` being the face's outward normal. Otherwise it is
 the whole turn less a horn.
+
+**A face held inside two edges** at the point (a pinch) ends, left of one,
+at the first edge back that it meets (`ends_at_other`). Where the two edges
+are tangent it is the horn between them, read as a cusp corner's is.
 
 **A ring of horns** is a polygon in the cut. The other sectors by
 themselves have to bound one material. The other sectors by themselves

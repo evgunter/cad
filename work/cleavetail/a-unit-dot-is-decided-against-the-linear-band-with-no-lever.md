@@ -45,3 +45,5 @@ every scale, not ε over the geometry's reach. The door for it is
 
 `Margin::of\(.*\.dot\(` over `crates/topo/src`, read by hand for unit
 operands; blind spot: a dot bound to a name first and passed later.
+
+The first site is gone (2026-12-24): `apply_cut_ins` has no seam recut. The other two stand (`RimWedgeRead::RimAxisSense`, `ShellRead::WallsAntiparallelCosine`), and `rim_wedge.rs` ~1008 decides the traversal's cosine the same way (`RimTraversal`, `LineTraversal`).

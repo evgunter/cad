@@ -5,6 +5,7 @@ title: A planar wall standing on a fillet band's tangent line refuses CurvedPier
 status: open
 opened: 2026-10-02
 priority: P3
+cost: M
 ---
 
 ## What

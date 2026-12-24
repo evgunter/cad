@@ -2,8 +2,9 @@
 id: plane-nurbs-not-transverse-says-coincident-on-a-zero-arm
 kind: issue
 title: geom-brep: PlaneNurbsRefusal::NotTransverse says the tangent planes coincide on a Zero verdict, and prints no margin
-status: open
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -32,3 +33,7 @@ The first bullet is fixed by PR 5437: `PlaneNurbsRefusal::NotTransverse`'s `Disp
 ## Noted 2026-10-20 (ENCL, `encl/check-word-one-noun`)
 
 Both `TubeStraddles` payloads now open with the tube decision's one noun, `TUBE_CROSSING_BOUND` (`crates/geom-brep/src/certify.rs`): "the uniqueness tube's lower bound on the crossing angle is not clear of the zero band over … boxes of the chain …; the bound reads … m". `AnalyticRung3Refusal::TubeStraddles` says "the crossing angle's enclosure straddles zero" where it said "it straddles zero". Both open items above stay open: that straddle claim on every reading, and the `{:e}` numbers.
+
+## Closed (2026-12-24, tracker clean-up): merged into `plane-nurbs-limb-one-divergence-reports-a-sample-it-did-not-visit`
+
+The two false claims are fixed: `NotTransverse` renders certification's sentence (PR 5437), and both `TubeStraddles` payloads now say the bound lies inside the zero band. Only the exponent-form numbers are left, in the `Display` the survivor edits.

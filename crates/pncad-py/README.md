@@ -95,7 +95,8 @@ The guide says more of each of these:
 - **`evaluate` never raises because a node failed.** Ask
   `ev.succeeded(node)`. Reading a node that failed raises
   `EvaluationError`, and `through` names the earlier node that caused
-  it.
+  it. A node that ran out of allowed work says so on `capped`, and
+  `evaluate(doc, work_factor=...)` allows more.
 - **A refusal is an exception with attributes**, so you never parse its
   message. Each is a `PncadError`. Most name the refusal in one word on
   one attribute, usually `variant`, `reason` or `kind`. `Body.validate`

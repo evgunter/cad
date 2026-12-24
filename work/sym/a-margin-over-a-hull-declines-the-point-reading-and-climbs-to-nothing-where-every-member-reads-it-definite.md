@@ -92,3 +92,18 @@ drive with the box arm off does.
 
 Not this row: why the ray's foot is that wide at the caller
 (`work/inside/a-rays-foot-on-a-curved-edge-reads-millimetres-wide-over-a-box-of-hundredths.md`).
+
+## Merged from `a-margin-through-a-hull-declines-the-point-reading-and-climbs` (2026-12-24, tracker clean-up)
+
+**An answer to the question.** A `Hull` is `Poly::indet(indet_hull(..))` in the normal form (`sym.rs`, `combine`): an unconstrained unknown. A zero form is zero whatever value the unknown takes, so it may be read at any one point of its own enclosure. No kind of hull has to be told from another. The node table stores no value, so the hull's enclosure has to be recorded when it is minted (`Sym::enclosure_hull`).
+
+**An earlier reading** (2026-11-24, box arm off, after refute-first), every climb through a hull:
+
+| predicate | asks | refuted | climbed | ladder time |
+|---|---|---|---|---|
+| `curve_carrier_gap` | 4,816 | 1,608 | 3,208 | 43.9 s |
+| `curve_carrier_clear` | 12,536 | 9,488 | 3,048 | 3.0 s |
+| `azimuth_near_cut_side` | 5,452 | 4,812 | 640 | 1.5 s |
+| `period_near_mark` | 5,448 | 2,240 | 3,208 | 0.3 s |
+
+No hull-declined ask was ever proven `Zero`.

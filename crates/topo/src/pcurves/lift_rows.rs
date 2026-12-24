@@ -82,7 +82,7 @@ fn lift<T: Decide>(
 /// cut made. The predecessor's exit is the twin of `(0.3, 0.4)`,
 /// `(0.3 + π, π − 0.4)`, moved `δ = ±3.5ε` in metres along the
 /// azimuth: inside the 4ε joint bound, and past `K·ε` at `K = 3` and
-/// `K = 2`. Read as a whole number of periods, the image's own
+/// `K = 2.1`. Read as a whole number of periods, the image's own
 /// azimuth then decides a branch half a period off and never
 /// reaches the twin; read as half periods, the twin has a quarter
 /// period of room. A twin is never the identity.
@@ -92,7 +92,7 @@ fn twin_at_every_k<T: Decide>(lane: &str) {
     // The twin either side: half a period over (`m = 1`, no period)
     // or half a period back (`m = −1`: the twin, one period back).
     let sides = [(core::f64::consts::PI, 0), (-core::f64::consts::PI, -1)];
-    for k in [10.0, 3.0, 2.0] {
+    for k in [10.0, 3.0, 2.1] {
         for delta in [-3.5 * EPS, 3.5 * EPS] {
             for (side, ku) in sides {
                 let du = delta / v.cos();

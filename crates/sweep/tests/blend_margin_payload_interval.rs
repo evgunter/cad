@@ -49,7 +49,7 @@ mod certified {
             BlendError::RingClearance { margin, .. } => {
                 assert_eq!(
                     margin.predicate,
-                    sweep::blend::BlendDecision::RingClearance.key()
+                    sweep::blend::BlendDecision::RingClearance.erased()
                 );
                 assert_eq!(margin.sign, Sign::Negative);
                 assert_eq!(
@@ -128,7 +128,7 @@ mod certified {
             BlendError::SpineIrregular { margin, radius } => {
                 assert_eq!(
                     margin.predicate,
-                    sweep::blend::BlendDecision::SpineRegularity.key()
+                    sweep::blend::BlendDecision::SpineRegularity.erased()
                 );
                 assert_eq!(margin.sign, Sign::Negative);
                 assert!(

@@ -4,8 +4,8 @@ kind: issue
 title: mesh/planar.rs's assume-don't-certify posture rests on a check-6 refusal that does not exist for arc-bounded planar faces
 status: open
 opened: 2026-09-21
-priority: P2
-cost: D
+priority: P4
+cost: C
 ---
 
 
@@ -135,3 +135,9 @@ posture question stands on that narrower population.
 ## Moved to TESSLIE (the mesh answers Ok, or panics, where it should refuse or mesh right) (2026-10-28)
 
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
+
+## What is left (2026-12-24, tracker clean-up)
+
+The posture is settled: `mesh::tessellate` takes `&AtRestBody` (PR 9054), so the mesher does rest on the gate. Check 6 now reads arc- and ellipse-bounded planar loops; it still examines no loop on a spiric or NURBS carrier, which is `work/restfront/check-6-planar-arm-skips-ellipse-and-nurbs-loops.md` (P2). Left here is one sentence of `crates/mesh/src/planar.rs`'s module docs ("What checks the rule, and what does not"), which says tier 3 refuses every such body: name the exception, or drop it once that row closes.
+
+P2 to P4 and cost D to C: the defect is held by the other row, and this is the prose.

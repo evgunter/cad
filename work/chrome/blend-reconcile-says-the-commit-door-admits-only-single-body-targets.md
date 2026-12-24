@@ -1,10 +1,10 @@
 ---
 id: blend-reconcile-says-the-commit-door-admits-only-single-body-targets
 kind: issue
-title: BlendTool::reconcile's survival step does not flag a name surviving only on another member of a pattern target, and the commit door admits one
+title: BlendTool::reconcile's doc describes a gap on a pattern target that the family's names appear to close
 status: open
 opened: 2026-11-22
-priority: P2
+priority: P4
 cost: E
 ---
 
@@ -35,3 +35,9 @@ commit with a name that survived only on another member (then the gap
 is real and wants the pick-index narrowing the doc describes, or a
 member read at the blend's target), or whether something else stops it
 (then the doc names that instead of the body gate).
+
+## Re-banded P2 to P4 (2026-12-24, tracker clean-up)
+
+Read, not run: the gap looks closed by what the commit door does now. A family's table names each member's edges apart, and `picked_selection` (`crates/viewer/src/session.rs`) finds the one member each held name lies in (`pncad::select::member_entity`), reads the blend there, and refuses names lying in two members. `reconcile` drops a name the table no longer holds. So a name that survived only on another member would have to be that member's own name, which is not the one picked.
+
+**Left:** confirm it with a row (edges held on one member of a pattern, the count lowered so that the member goes, the commit asked) and correct `reconcile`'s doc in `crates/viewer/src/blend.rs`, which still describes the gap and points here.

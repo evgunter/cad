@@ -16,7 +16,7 @@ the same rounding-times-lever shape, with the cone's apex as the lever.
 ## What
 
 `geom_brep::props::curved::cone_loops` sums each loop's vector area
-`loop_vector_area(edges, apex)`, and `cone_face_closed_form` takes the
+`loop_vector_area(edges, apex)`, and `cone_face_contribution` takes the
 flux as `apex·A⃗`. On a wall far from its apex every term is the apex's
 distance squared and they cancel to the wall's area, so the rounding of
 the differences `p − apex` (at the apex's magnitude) reaches `A⃗` times

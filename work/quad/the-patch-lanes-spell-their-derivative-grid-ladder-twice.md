@@ -5,6 +5,7 @@ title: patch.rs and trimmed.rs each spell the chart's derivative-grid ladder by 
 status: open
 opened: 2026-10-27
 priority: P4
+cost: E
 ---
 
 

@@ -15,12 +15,10 @@ Path(ProfileProgram { loops: [Chain([At([#0, #1]), Angle(#2), Line(#3)])], ids: 
 Extrude { profile: @0, distance: #0 }
   #0 Distance
   @0 Operand(Profile)
-Revolve { profile: @0, axis_through: [#0, #1], axis_heading: #2, angle: #3 }
-  #0 Origin(X)
-  #1 Origin(Y)
-  #2 AxisHeading
-  #3 RevolveAngle
+Revolve { profile: @0, axis: @1, angle: #0 }
+  #0 RevolveAngle
   @0 Operand(Profile)
+  @1 Operand(AxisLine)
 Tube { major_radius: #0, window: Full, minor_radius: #1 }
   #0 TubeMajorRadius
   #1 TubeMinorRadius

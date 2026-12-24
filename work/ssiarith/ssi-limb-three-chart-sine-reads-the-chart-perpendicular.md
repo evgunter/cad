@@ -5,6 +5,7 @@ title: ssi: limb 3's chart sine is read along the chart-perpendicular direction,
 status: open
 opened: 2026-10-06
 priority: P3
+cost: M
 ---
 
 

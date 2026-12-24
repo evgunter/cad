@@ -64,3 +64,5 @@ the production caller `centred_at` has besides `pcurve_cache::anchored`);
 step-import's `Conic::of`, `arc_on_circle`, `printed_on` and
 `circle_column_match`, whose conics are minted at their centres from
 the file's placements.
+
+**2026-12-24 (tracker clean-up):** the `ConicArc::distance_floor` bullet goes with `work/boxes/ring-paths-conic-arc-floor-is-a-second-spelling-of-the-covers-near.md`, which replaces that reading with the cover's. The other three are this row's.

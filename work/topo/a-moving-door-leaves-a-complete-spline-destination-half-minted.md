@@ -2,11 +2,11 @@
 id: a-moving-door-leaves-a-complete-spline-destination-half-minted
 kind: issue
 title: The moving doors keep the drop on a complete spline destination, which leaves it half-minted where mev refuses typed
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: M
-design: true
 ---
 
 Found by `loop-reparenting-doors-drop-rows-they-could-now-re-mint-under-decide`
@@ -51,3 +51,7 @@ taking `Option<FittedLane<T>>` under `Decide` — is a fourth: the doors
 that hold the fitted lane could derive the rows.
 
 - 2026-11-02 — moved from RESTATE to TOPO by `git mv` when RESTATE merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RESTATE had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-moving-door-carries-minted-rows-onto-an-unminted-face-and-half-mints-it`
+
+Both ask what `kef`, `kfmrh` and `ring_move` owe a destination face whose rows the move leaves half-minted, and one ruling answers both.

@@ -2628,7 +2628,7 @@ pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolic
     merged.merge_all_solids().expect("the solids merge");
     let no_ray = |shell| {
         matches!(
-            side_at_infinity(&merged, &SolidFaces::of_shell(&merged, shell), band, || {
+            side_at_infinity(&SolidFaces::of_shell(&merged, shell), band, || {
                 Err::<crate::stands::Strict, _>(crate::side_reader::VolumeUnasked)
             }),
             Ok(Err(SideUnread::Fallback { .. }))
@@ -2967,6 +2967,50 @@ fn bezier_arc_image(mx: f64, h: f64) -> geom_brep::Pcurve<f64> {
 /// A planar sheet in `z = 0` bounded by [`bezier_arc`] and the chord
 /// back, built fresh-keyed: the sheet, and its arc edge.
 pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
+    let chord_back = |plane| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart(plane),
+        carrier: Curve3::line(
+            Point3::new(2.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::new(-1.0, 0.0, 0.0)),
+        ),
+        param_start: 0.0,
+        param_end: 2.0,
+    };
+    arc_sheet((mx, h), |e| (e.he_minus, e.he_plus), chord_back, tol)
+}
+
+/// A planar sheet in `z = 0` bounded by [`bezier_arc`] at `h` and at `−h`,
+/// both edges running from `(0, 0, 0)` to `(2, 0, 0)`: no edge but a spline
+/// ends at either vertex, and each vertex is the same end of both.
+pub fn bezier_lens_sheet(mx: f64, h: f64, tol: Tol) -> Body<f64> {
+    let below = |plane| bezier_arc_spec(plane, (mx, -h));
+    arc_sheet((mx, h), |e| (e.he_plus, e.he_minus), below, tol).0
+}
+
+/// [`bezier_arc`] as an edge of the plane `z = 0`, its image stated.
+fn bezier_arc_spec(plane: crate::geometry::SurfaceKey, (mx, h): (f64, f64)) -> EdgeCurveSpec<f64> {
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Chart {
+            surface: plane,
+            image: Some(Box::new(bezier_arc_image(mx, h))),
+            wrap: false,
+            declared: None,
+        },
+        carrier: bezier_arc(mx, h),
+        param_start: 0.0,
+        param_end: 1.0,
+    }
+}
+
+/// The sheet in `z = 0` of [`bezier_arc`]`(mx, h)` and the edge `close`,
+/// run from the first of the halves `ends` picks to the second, and the
+/// arc's edge.
+fn arc_sheet(
+    (mx, h): (f64, f64),
+    ends: impl FnOnce(&MevCreated) -> (HalfEdgeKey, HalfEdgeKey),
+    close: impl FnOnce(crate::geometry::SurfaceKey) -> EdgeCurveSpec<f64>,
+    tol: Tol,
+) -> (Body<f64>, EdgeKey) {
     let mut body = fresh_keyed_body::<f64>();
     let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0));
     let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
@@ -2987,31 +3031,14 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
                 r#loop: seed.r#loop,
             },
             p1,
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::Chart {
-                    surface: plane,
-                    image: Some(Box::new(bezier_arc_image(mx, h))),
-                    wrap: false,
-                    declared: None,
-                },
-                carrier: bezier_arc(mx, h),
-                param_start: 0.0,
-                param_end: 1.0,
-            },
+            bezier_arc_spec(plane, (mx, h)),
             tol,
         )
         .unwrap();
+    let (he1, he2) = ends(&e);
     body.mef(
-        MefSite::Chords {
-            he1: e.he_minus,
-            he2: e.he_plus,
-        },
-        EdgeCurveSpec {
-            description: EdgeDescriptionSpec::chart(plane),
-            carrier: Curve3::line(p1, geom::stated_direction(Vec3::new(-1.0, 0.0, 0.0))),
-            param_start: 0.0,
-            param_end: 2.0,
-        },
+        MefSite::Chords { he1, he2 },
+        close(plane),
         FaceSurface::Shared {
             key: plane,
             sense: geom_brep::FaceSense::ALONG,
@@ -3021,6 +3048,53 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
     .unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     (body, e.edge)
+}
+
+/// Redraws `edge`, a chord from the origin to `(2, 0, 0)` on a face in
+/// `z = 0`, along [`bezier_arc`], that face re-charted from the origin
+/// along `x` (its sense kept).
+///
+/// # Panics
+///
+/// Where the arc does not certify on it.
+// pcurve-posture: Neither — `set_face_surface` and `set_edge_curve`, each on that entry's terms
+// tier1: survives — a test-support fixture builder: writes through the two entries above, which
+// declare the tier-1 postcondition themselves
+pub fn draw_on_bezier_arc(body: &mut Body<f64>, edge: EdgeKey, mx: f64, h: f64, tol: Tol) {
+    let he = body.get_edge(edge).unwrap().he_plus;
+    let face = body.face_of_half_edge(he).unwrap();
+    let at = body.get_face(face).unwrap();
+    let (sense, normal) = (at.sense, body.get_surface(at.surface).unwrap().clone());
+    let Surface::Plane { frame } = normal else {
+        unreachable!("a planar face")
+    };
+    let chart = body
+        .set_face_surface(
+            face,
+            FaceSurface::New {
+                surface: Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), frame.axis(), Vec3::unit_x()),
+                },
+                sense,
+            },
+        )
+        .unwrap();
+    body.set_edge_curve(
+        edge,
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Chart {
+                surface: chart,
+                image: Some(Box::new(bezier_arc_image(mx, h))),
+                wrap: false,
+                declared: None,
+            },
+            carrier: bezier_arc(mx, h),
+            param_start: 0.0,
+            param_end: 1.0,
+        },
+        tol,
+    )
+    .unwrap();
 }
 
 /// A planar cap in the plane `x = offset`, bounded by one spiric arc

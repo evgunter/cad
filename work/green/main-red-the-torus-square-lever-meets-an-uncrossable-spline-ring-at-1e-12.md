@@ -7,6 +7,7 @@ opened: 2026-12-17
 priority: P2
 cost: C
 refs: [the-torus-square-lever-row-reads-one-tilt-one-order]
+rides_with: a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12
 ---
 
 
@@ -35,3 +36,5 @@ lever's ∪ and ∩ at `h = 0.2`, so the pin goes red when either changes.
 Not looked into. The tilted face's section is the spiric quartic,
 marched (`Spline` carrier). The ring the edge `15v1` sits on is
 uncrossable to the homing ray at 1e-12.
+
+**2026-12-24 (tracker clean-up):** `work/secttorus/a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12.md` holds the same refusal on the same pose, noted there on 2026-12-17. The fix is that row's, and this one is what the pin cites.

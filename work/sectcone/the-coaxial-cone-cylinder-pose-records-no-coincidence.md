@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-06
 priority: P2
 refs: [the-section-value-decides-coaxial-cone-cylinder]
+cost: E
 ---
 
 

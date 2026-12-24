@@ -2,12 +2,13 @@
 id: a-loft-drive-at-interval-refuses-every-leaf-since-the-one-polynomial-weight-test
 kind: issue
 title: e6: a point-polygon loft and a rotated-frame loft no longer certify under the interval drive; they refuse all 256 leaves on budget and take 960 s instead of 8, since PR 5635
-status: open
+status: closed
 opened: 2026-10-24
 priority: P2
 cost: M
 refs: [5635]
 design: true
+closed: 2026-12-24
 ---
 
 ## Found (INTENT nightly triage, 2026-10-24)
@@ -65,3 +66,11 @@ would spend 16 minutes per row per ε to re-read a budget refusal. So
 nothing goes red when the fix lands, and closing this row owes removing
 the two `ignore`s. Run them with the reproduce
 command above plus `--run-ignored all`.
+
+## Closed
+
+Both rows certify in one leaf again, at ε 1e-6, 1e-9 and 1e-12, in under
+0.1 s each (run on PR 10275's branch at `4b7075ecea`). Their assertions are as
+they were. PR 10275 takes the two `ignore`s off, and takes the two out of the
+slow set. Which merge cured them was not bisected, and the design question
+above was not ruled here: nothing in these rows needs it now.

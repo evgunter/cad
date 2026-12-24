@@ -118,8 +118,8 @@
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
-//! - `bool_ruled_region_arc_*` and `bool_ruled_region_edge{,_length}`:
-//!   the boundary readings' rows.
+//! - `RuledRegionRead::ArcSpan`, `ArcStraddle`, `Edge`, `EdgeLength` and
+//!   the `Spline*` rows but `SplineNappe`: the boundary readings' rows.
 //!
 //! # Which bound makes each verdict sound
 //!

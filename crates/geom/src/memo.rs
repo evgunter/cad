@@ -2,8 +2,9 @@
 //! functions of fields nothing mutates after construction, so neither can
 //! go stale:
 //!
-//! - a reading of the whole spline taken once per value, a meter or its
-//!   projection ([`session_memo`]);
+//! - a reading of the whole spline taken once per value: a meter, its
+//!   rounding scale, or its image at another scalar, which is its
+//!   projection or its brackets ([`session_memo`]);
 //! - an opt-in table of readings keyed by a parameter range's exact bits
 //!   ([`Table`], [`kept`]): a net's restrictions, and a curve's cover over
 //!   a window. Switched on only for a chart or an edge that lives as long

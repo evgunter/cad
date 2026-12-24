@@ -2,8 +2,9 @@
 id: line-quadric-root-code-and-the-cone-form-have-several-homes
 kind: issue
 title: Line × quadric root code has two homes, the cone's quadric form three spellings, and ConicHarmonics carries two cone-only knobs
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P4
 cost: M
 refs: [4135]
@@ -36,3 +37,7 @@ second review (r2 S-1, S-2, S-6).
 One home for the line × quadric roots, one sign convention for the
 cone's form, and the cone's normalizer and floor carried where only
 the cone reads them. A reshuffle with no design implication.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The line roots (wall, sphere, torus, cone) and `line_cone_quadratic` all live in `crates/geom-brep/src/curve_face/line_quadric.rs`. `ConicHarmonics`, with its two cone-only fields, and `conic_cone_harmonics` are gone. `line_cone_quadratic` still returns the negated form, inside that one module and stated in its doc.

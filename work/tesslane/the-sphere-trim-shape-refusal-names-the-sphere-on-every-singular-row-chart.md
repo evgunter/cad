@@ -28,3 +28,7 @@ every analytic arm now meshes, and `trimmed::repeat_columns` keeps
 ## `ChordBudget` is gone (TESSLANE, 2026-12-05, branch `tesslane/near-pole-circle`)
 
 `SphereTrimCause::ChordBudget` no longer exists: the chord schedule is graded along the edge (`mesh`'s `chords::Schedule`, `schedule.rs`), so a circle near a pole asks a few hundred chords where the uniform schedule asked 10⁴ to 10⁶, and the sphere arm's per-edge budget (`trimmed::MAX_SPHERE_EDGE_CHORDS`) retired with it. The causes this row would rename are `PastPole | ThroughPole | BothNappes | DevelopedMerge | SingularUndecided`. Its readers outside `mesh` were the Python binding's note (`SphereTrimCause::name`, `"chord_budget"`), which no stub or test names, and this row.
+
+## Merged from `a-spline-collapsed-sides-undecided-vertex-refuses-under-a-variant-named-for-a-sphere` (2026-12-24)
+
+A fourth case the name does not cover: a vertex on a spline chart's collapsed side that the band cannot place (`CollapsedSides::holds`, `crates/mesh/src/trimmed.rs`) refuses `SphereTrimShape { cause: SingularUndecided }`. Neither the variant's doc nor the cause's names a collapsed side. The new name should say what it covers: a trimmed face's shape about a chart's singular set (poles, apexes, collapsed sides). The cause words (`"singular_undecided"`) need not move; the binding tag `"sphere_trim_shape"` moves with the variant.

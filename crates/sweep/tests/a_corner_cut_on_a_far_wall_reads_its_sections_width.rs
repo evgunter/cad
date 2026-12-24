@@ -73,7 +73,7 @@ fn a_corner_cut_in_the_gap_escalates_at_the_sections_own_width() {
         };
         assert_eq!(
             diag.predicate,
-            Some(topo::SplitJoinRead::SectionArea.key()),
+            Some(topo::SplitJoinRead::SectionArea.erased()),
             "normal {normal:?}: {diag:?}"
         );
         let read = diag

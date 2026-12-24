@@ -88,3 +88,9 @@ Either of:
   at the end, and no other in the part of a box about it on the chart.
 
 Whether the union then builds is not known.
+
+**2026-12-24, the witness is a test fixture (PR 10224).** The Klein scene's
+loop is swept exactly now, so no demo join stops here. The fitted loop's
+union with the bulb still does, and `union_stop` in
+`demos/tour/tests/rim_tangent_loft.rs` (which was `klein::wall3_pinned`)
+holds it.

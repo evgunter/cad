@@ -2,8 +2,9 @@
 id: a-trimmed-sphere-face-holding-a-pole-inside-it-refuses
 kind: issue
 title: a trimmed sphere face that holds a chart pole inside it, or visits a vertex at two chart locations off a pole, refuses at the sphere arm
-status: open
+status: closed
 opened: 2026-10-28
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -59,3 +60,7 @@ retired with it. The seam traversed twice and the image past a pole
 mid-edge stand as they were.
 
 - 2026-12-05 — **the "pole INSIDE" bullet is not reach.** `docs/DESIGN.md` `[topology]` makes a chart singularity a vertex of every face whose closure holds it, so a face holding a pole inside it is not valid at rest: the rim-only sphere caps the rectangle measurement ran through the tiers refuse tier 3 `ChartSingularityNotAVertex` (`tesslane/rectangle-measure` @ `148358f8512`, `measure/rectangle-lanes/data/at-rest-probes.txt`). That refusal stands for an invalid body. The other two bullets are as they were.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Tier 3 refuses a sphere face with a pole inside it or inside one of its edges (`ChartSingularityNotAVertex`), and `tessellate` takes only finished bodies (PR 9054), so the first and third cases cannot arrive. The second, a vertex at two chart locations, meshes now: `SphereTrimCause::SeamTwice` is gone.

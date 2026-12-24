@@ -114,7 +114,8 @@ fn a_chart_worn_both_ways_is_finished_and_shell_refuses_it() {
         "control: no chart shared"
     );
     let apart = topo::finish(topo::Built::of(apart), tol).expect("control: the Z-step is finished");
-    topo::shell(&apart, 0.1, tol).expect("control: the Z-step on two planes shells");
+    topo::shell(&apart, 0.1, tol, geom_core::WorkAllowance::ONE)
+        .expect("control: the Z-step on two planes shells");
 
     let shared = imported(&share_the_y0_plane(&text));
     let charts = crate::common::shared_surfaces(&shared);
@@ -126,7 +127,7 @@ fn a_chart_worn_both_ways_is_finished_and_shell_refuses_it() {
     let wearers = [charts[0][0].0, charts[0][1].0];
     let shared = topo::finish(topo::Built::of(shared), tol)
         .unwrap_or_else(|e| panic!("the shared-chart Z-step is a finished body: {e:?}"));
-    match topo::shell(&shared, 0.1, tol) {
+    match topo::shell(&shared, 0.1, tol, geom_core::WorkAllowance::ONE) {
         Err(ShellError::ChartSenseMixed { face, other }) => assert!(
             wearers.contains(&face) && wearers.contains(&other) && face != other,
             "the refusal names the two wearers {wearers:?}, got {face:?}, {other:?}"
@@ -202,5 +203,6 @@ fn a_face_restated_on_an_antiparallel_record_still_faces_its_own_way() {
         "the two y = 0 faces stay on two records"
     );
     let body = topo::finish(topo::Built::of(body), tol).expect("the restated Z-step is finished");
-    topo::shell(&body, 0.1, tol).expect("the restated Z-step shells");
+    topo::shell(&body, 0.1, tol, geom_core::WorkAllowance::ONE)
+        .expect("the restated Z-step shells");
 }

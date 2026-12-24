@@ -11,14 +11,13 @@ cost: M
 The fused sweep's claim is that a band (`ClearanceBound::Within`)
 splits as often as its costlier bound alone, not as the sum of the two.
 `editor-core`'s
-`m10_5_clearance_interval::a_band_whose_upper_bound_answers_at_the_root_splits_as_its_lower_alone`
-pinned that with both of the tube's bounds undecided until DESIGN
-`[verdicts.bound]` (PR 10161): its upper bound is now proved at the root
-with no split, so the row pins only that an answered bound adds nothing.
+`m10_5_clearance_interval::a_band_costs_the_larger_of_its_bounds_not_their_sum`
+pins that with both bounds undecided: its lower bound varies over the
+box, which is what lets one gap leave both open (at fixed bounds the
+lower is undecided only in the band past the closest approach, the upper
+only in the band short of it). No row pins it where both are answered.
 
-One gap cannot leave both bounds of a band undecided (the lower is
-undecided only in the band past the closest approach, the upper only in
-the band short of it). A fixture where each bound costs splits and is
+A fixture where each bound costs splits and is
 answered (say a pair whose closest approach the root's reading does not
 see exactly, so the lower bound under it holds after some splits, and
 whose farthest reach in scope needs splits to prove the upper bound)

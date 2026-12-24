@@ -414,8 +414,8 @@ third reader the census does not list, `topo::splitting::classify`
 **Rows on other slates that ask for a charge**, each re-framed by the
 unit named and edited by it: `charttail`'s
 `the-spline-chart-arms-read-an-uncharged-f64-cut` (U2); `cpair`'s
-`the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged`,
-`germ`'s
+`the-curve-pair-line-line-crossing-is-read-from-the-carriers-origins-uncharged`
+(closed as not wanted: `[simple.conditioned]` charges nothing at `f64`), `germ`'s
 `the-line-cone-depth-charge-leaves-the-lead-and-cos2-rounding-uncharged`
 and `inside`'s
 `a-rays-root-rounding-reaches-its-order-but-not-its-trim-test-or-the-blocking-arms`
@@ -469,7 +469,8 @@ charged `rounding/sin spread` (owed a half-angle form from products of
 length differences; its vanishing sine is the tangent pose). And the
 ellipse against a torus (`ellipse_torus::torus_walk_metered`) does not
 read the jet at all: it reads the quartic's values off the harmonics
-with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`).
+with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`,
+since fixed for the torus by PR 9167 and for the rest by PR 9591).
 
 ## After the first unit landed (2026-12-11, 20:58Z)
 

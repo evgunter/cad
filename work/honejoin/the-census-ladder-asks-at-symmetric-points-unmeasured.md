@@ -27,3 +27,5 @@ of its own, or a probe that brackets it. Then the same census, over the
 30 corpus documents, says whether any tie.
 
 Moved from SIDETIES to HONEJOIN on 2026-11-20, by `git mv`, when SIDETIES merged into HONEJOIN: SIDETIES held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+- 2026-12-24 — the measuring half is easier now: `SIDE_READER_FAMILY` is gone, and `revalue_corpus::reader_ties_at_the_nominal` counts every check a build makes, so it needs no family tag. It counts exact ties by predicate over the corpus documents; whether any is the ladder's has not been read. (Tracker clean-up)

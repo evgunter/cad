@@ -1,6 +1,7 @@
 //! **Sections read at the least admitted band, stated far out.** Each row
 //! states a pose 900 m or more from the origin and reads it at the least
-//! admitted band (`2e-13`, K 10), whose headroom is the admission floor.
+//! admitted band (the least ε, [`test_utils::least_eps`], at K 10), whose
+//! headroom is the admission floor.
 //! The cylinder rows and the cone × sphere row store their data across the
 //! box (the cylinders' axis origins some 2,500 m apart, the sphere's centre
 //! 2,000 m from the cone's apex), where an `f64` chain from a
@@ -25,8 +26,16 @@ use geom::Surface;
 use geom_brep::{ComponentShape, ExtentBall, KtStance, PairPose, SectionRead};
 use geom_core::{Band, Point3, Tol, Vec3};
 
-/// The least admitted band: `ε = 2e-13`, `K = 10`.
+/// The least admitted band: the least ε at `K = 10`.
 fn least() -> Band {
+    let eps = test_utils::least_eps();
+    Band::new(eps, 10.0 * eps).unwrap()
+}
+
+/// A band below the least admitted one, `ε = 2e-13`, `K = 10`: no run
+/// admits it, and a row reads it directly where it needs a reading's
+/// rounding to pass the band's headroom.
+fn below_least() -> Band {
     Band::new(2e-13, 2e-12).unwrap()
 }
 
@@ -134,7 +143,9 @@ fn square_cylinders_across_the_box_read_no_wrong_side() {
 }
 
 /// **Crossing cylinders at the escalation edge of their nest level refuse,
-/// near the origin and 900 m out.** The thinner wall (radius `rho`) along
+/// near the origin and 900 m out**, at a band below the least admitted
+/// one ([`below_least`]): at an admitted band the discriminant's rounding
+/// fits the headroom, and 900 m out the pose reads its crossing. The thinner wall (radius `rho`) along
 /// `x`, the partner (radius `r`) along a direction 45° off it, their axes
 /// `r − rho − Kε` apart: the nest level's margin stands on the band's
 /// escalation edge, within the discriminant's own rounding of it. The
@@ -144,7 +155,7 @@ fn square_cylinders_across_the_box_read_no_wrong_side() {
 /// reads a definite crossing at both.
 #[test]
 fn crossing_cylinders_at_the_nest_levels_escalation_edge_refuse() {
-    let band = least();
+    let band = below_least();
     for (off, rho, r) in [(0.0, 0.5, 0.75), (900.0, 0.3, 1.0)] {
         let base = Point3::new(-off, -off, -off);
         let a = core::f64::consts::FRAC_PI_4;

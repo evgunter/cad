@@ -2,10 +2,11 @@
 id: clearance-violated-verdict-names-its-pair-by-bare-keys
 kind: issue
 title: ClearanceReport's VIOLATED line and serialize's faces= print a cross-body witness pair as two bare FaceKeys
-status: open
+status: closed
 priority: P3
 cost: E
 opened: 2026-10-29
+closed: 2026-12-24
 ---
 
 
@@ -49,3 +50,7 @@ its key and its side, not by the body or seat it is of; the pncad door
 the pair, from which a consumer reads the seats.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `engine-refusals-give-no-recourse-and-name-raw-node-ids`
+
+Carried under `## Merged from clearance-violated-verdict-names-its-pair-by-bare-keys` in `work/clear/engine-refusals-give-no-recourse-and-name-raw-node-ids.md`.

@@ -2,8 +2,9 @@
 id: witness-bifurcation-arm-has-no-inner-word
 kind: issue
 title: the witness-bifurcation arm projects no inner word, and cannot until the M6 solver constructs one
-status: open
+status: closed
 opened: 2026-09-08
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -57,3 +58,7 @@ arm, and the façade carrying `BifurcationKind` out of `NOT_CARRIED`
 the day it does.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged; priced E (was legacy D) in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): merged into `S40`
+
+The finding is carried in `S40` under "Merged from"; one lane would do both.

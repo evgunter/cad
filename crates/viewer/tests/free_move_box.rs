@@ -63,3 +63,28 @@ fn a_free_circle_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
     let committed = session.perform(SessionOp::CommitFreeMove { node: circle });
     assert!(committed.refusal.is_none(), "{:?}", committed.refusal);
 }
+
+/// **A free-move refused by a finding says the finding whole**, its ending
+/// with it: the refusal is read at a door, and hands it the reading.
+#[test]
+fn a_free_moves_refusal_ends_as_its_finding_does() {
+    use pncad::geom_brep::recourse::Reading;
+    let findings = || {
+        pncad::topo::NotFinished::for_tests(vec![pncad::topo::ValidationError::NegativeVolume {
+            solid: pncad::topo::SolidKey::default(),
+        }])
+    };
+    let own = findings().render(Reading::AtRest);
+    assert!(own.contains(". There is no way through"), "{own}");
+    for fault in [
+        DisplayFault::PastSessionBox {
+            findings: findings(),
+        },
+        DisplayFault::UnmovablePicture {
+            findings: findings(),
+        },
+    ] {
+        let said = Refusal::Display(fault).render(Reading::Build);
+        assert!(said.ends_with(&own), "{said}");
+    }
+}

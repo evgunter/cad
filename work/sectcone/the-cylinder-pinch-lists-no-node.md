@@ -2,9 +2,11 @@
 id: the-cylinder-pinch-lists-no-node
 kind: issue
 title: The cylinder pair's inner pinch lists two lobes and no node, where C5 lists a Zero tangency with carriers as a node
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P3
+cost: M
 ---
 
 
@@ -18,3 +20,7 @@ So there are three spellings of one shape:
 - the cone pair's crossing tangency (PR 7357): a node, with its arcs in one set.
 
 Whether the cylinder pinch should follow C5 is the owner's call. The lobes have no carrier, and the march to a node is not built. The value's two other readers of this shape now differ from it.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-cylinder-pinchs-node-is-not-listed`
+
+The same missing node, on the `CcNode::Pinch` arm. That row says what listing it needs and who reads its absence.

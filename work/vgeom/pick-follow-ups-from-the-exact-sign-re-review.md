@@ -11,7 +11,8 @@ cost: E
 
 
 Left by the re-review of `vgeom/pick-band` (PR 7928, merged at
-`d4610613e0`), which found no MAJOR. Four small items:
+`d4610613e0`), which found no MAJOR. Three small items (the fourth, the
+`nn > 0` guard, is in `a-slivers-normal-rounds-past-the-admission-floor`):
 
 1. **The filter's out-of-range loss is undocumented.**
    `crates/geom-core/src/exact.rs:568-570` (`line_side`) puts the loss
@@ -31,13 +32,6 @@ Left by the re-review of `vgeom/pick-band` (PR 7928, merged at
    face's plane has all three sides zero, so it misses that face. Dump
    one of these rays and say which class it really is. The stakes are
    low, because these rays refuse rather than answer wrong.
-4. **One f64 decision remains in membership.** The `nn > 0` degeneracy
-   guard (`crates/editor-core/src/resolve/pick.rs` ~2455) could leave a
-   hole about u·D wide on a near-sliver whose f64 cross product rounds
-   to exactly zero. This belongs with
-   `a-slivers-normal-rounds-past-the-admission-floor`; fold it in there
-   if that row takes it.
-
 Also non-gating: geom-core's `a_lines_side_of_a_segment_is_the_exact_sign`
 checks the filter against `triple_product`, the same expansion
 `line_side` escalates to, so it cannot catch an expansion bug. The

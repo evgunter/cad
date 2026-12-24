@@ -2,8 +2,9 @@
 id: main-red-the-drum-unions-ask-now-answers-embedded
 kind: issue
 title: Main is red in its slow set: the near-right-angle drum union's ask answers Embedded where its row wants the departure refusal
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -32,3 +33,10 @@ simple body, as the file's other rows build it, the row should ask for
 (`injective::unsigned_by_row`) then needs another witness. If the walk now
 certifies a pair that it does not hold, it is a wrong verdict and P0. Nothing
 here says which.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The row was re-pinned at `Embedded` as
+`a_near_right_angle_drum_pair::the_unions_solid_is_embedded_where_a_seam_pierces_its_wall`,
+whose doc says how the wall's part at the pierce is now read (one run through the vertex).
+The early refusal it used to witness has a hand-built row instead (commit `314ea6134`).

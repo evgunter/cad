@@ -2,8 +2,9 @@
 id: metres-per-pixel-at-hand-rolls-a-norm-the-file-already-calls
 kind: issue
 title: View::metres_per_pixel_at spells a 3-D length by hand four lines from a .norm() call
-status: open
+status: closed
 opened: 2026-09-21
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -58,3 +59,8 @@ move the two arms this file's closed rows
 **Confidence**: sure about the duplication; unsure only whether
 `Vec3::norm`'s degenerate behaviour matches, which is the one thing a
 taker must measure rather than read.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`crates/viewer/src/datums.rs`, `View` and `metres_per_pixel_at` are
+deleted.

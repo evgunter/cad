@@ -5,7 +5,8 @@ title: crates/viewer/GUI-DESIGN.md holds agent-written README paragraphs that re
 status: open
 opened: 2026-09-24
 priority: P2
-cost: D
+cost: M
+design: true
 ---
 
 Found by VNEWS's census,

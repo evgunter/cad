@@ -2,8 +2,9 @@
 id: cavity-module-doc-restates-a-census-that-is-now-wrong
 kind: issue
 title: sweep/tests/common/cavity.rs restates the brick/prism census in its own module doc, and both equalities it asserts are false today
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -69,3 +70,7 @@ and `crates/sweep/tests/common/oracles.rs:60` cites
 `work/fixture/chamfered-cube-and-steiner-oracles-outside-sweep.md`. The
 census sentence (`cavity.rs:41-44`) is unchanged and still false, so
 the row stays open for it.
+
+## Closed (2026-12-24, tracker clean-up): merged into `sweep-boolean-suite-brick-and-prism-copies`
+
+`sweep-boolean-suite-brick-and-prism-copies` carries this row's sites and its fix.

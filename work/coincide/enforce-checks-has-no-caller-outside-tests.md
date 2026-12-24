@@ -2,8 +2,9 @@
 id: enforce-checks-has-no-caller-outside-tests
 kind: issue
 title: enforce_checks, the registry's one refusing path, has no caller outside tests
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -25,3 +26,7 @@ Found by FORK-S5C's designer A (branch `design/intent-s5-s5c-A`,
 decides whether the at-rest census refuses anywhere; whichever way it
 goes, the docs that say the registry refuses should say who calls it, or
 a caller (the tour, CI, export) should exist.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The tour calls it: `narration` in `demos/tour/src/checks.rs`, and `demos/tour/tests/gallery.rs` runs it with severities at `Error`. `docs/guide/assembly.md` tells a user to call it.

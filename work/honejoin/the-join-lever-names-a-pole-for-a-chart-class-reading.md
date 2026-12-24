@@ -1,9 +1,10 @@
 ---
 id: the-join-lever-names-a-pole-for-a-chart-class-reading
 kind: issue
-title: topo edge_join: JOIN_LEVER names a pole, apex or tangency for a chart-class reading, the join's at-rest and door renders hand-spell the undecided joint, and an underived chart image is classed undecided
+title: JoinRefusal ends a chart-class reading in JOIN_LEVER and hand-spells the undecided joint, and an underived chart image is still a JoinReading
 status: open
 opened: 2026-10-11
+cost: M
 priority: P3
 ---
 
@@ -92,3 +93,5 @@ calls were not followed further.
   tests and `validate.rs`'s `JoinUndecidedAtRest` fixtures.
 
 - 2026-11-03 — (PCERT, `pcert/certify-arms-end`, PR 6448) The `Image` arm's "ending it through `PcurveCertifyError::ending`" is done: every `PcurveCertifyError` arm now has an ending, and the join's image arm renders it through `read_at` at every door, the build's defect fallback removed. The test cited above was renamed from `…_ends_without_a_recourse_today` and re-baselined to the lane choice's "not yet". Moving `Image` out of `JoinReading` is still open.
+
+- 2026-12-24 — what is left: the boolean's own render (`JoinUndecided::write`) ends the chart-class arm in `ISO_FAMILY_CLAUSE`, so only `JoinRefusal::write` still ends `ChartClass(Undecided)` in `JOIN_LEVER` and spells the joint by hand; and `Image` is still an arm of `JoinReading`. (Tracker clean-up)

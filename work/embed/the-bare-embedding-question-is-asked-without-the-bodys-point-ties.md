@@ -41,3 +41,13 @@ same body builds there. (PR 9903's probing review.)
 Main asks the question of no finished body, so nothing it builds is refused.
 It matters because lanes ask `clearance::embedded` on main directly to
 diagnose a body, and here it gives a false answer rather than a refusal.
+
+## Merged from `exits-behind-the-lens-once-its-pencil-reads-it` (2026-12-24)
+
+Two more tests hold the shape: a shell that touches itself at a node, where
+two coincident vertices stand and the two faces asked share neither.
+`bisector_nodes::a_rod_against_a_bore_builds_every_operation` (10 asks) and
+`slanted_bores_build_every_operation_one_difference_pinched_to_itself` (6),
+at `f64`. The question reads `Crosses(Coincidence)` at the node itself, or
+did run to its depth floor there; both are the true touch, read by a door
+that ignores the records.

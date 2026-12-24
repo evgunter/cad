@@ -2,8 +2,9 @@
 id: a-boolean-result-reused-without-its-records-passes-at-rest-on-its-shared-keys
 kind: issue
 title: A boolean result reused as an operand drops its records, and under the shared point key a dropped vertex-vertex record no longer refuses at rest
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-24
 priority: P2
 cost: M
 design: true
@@ -120,3 +121,7 @@ its records. `AtRestBody` holds them, and `topo::union` / `subtract` /
 the plain door carries none. `boolean_op_with` still takes
 `BooleanInputs` beside the operands; a caller that hands it fewer
 records than the operand holds drops them there.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`embed/records` settled the question (above): a finished body holds its records. The one gap that section left is gone too: `BooleanInputs` is private to `topo::boolean` and `boolean_op_with` takes only finished operands, so no caller can hand it fewer records than an operand holds.

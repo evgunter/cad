@@ -34,9 +34,8 @@
 use geom::NurbsCurve3;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::{Knots, restrict_segment};
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Bounds as _, CertifiedBounds, Ends, Interval};
-
-use crate::descent::Work;
 
 /// **One nonempty span of a rational curve as its Bernstein rows**: its
 /// `N` homogeneous channels, each its coordinate times the weight, and
@@ -178,8 +177,20 @@ pub(crate) fn hull_over<const N: usize>(
         .reduce(|a, b| core::array::from_fn(|k| Interval::hull(a[k], b[k])))
 }
 
+/// A count of `halvings` of the carrier's parts, none spent. No call hands
+/// limb 3 an allowance.
+fn counter(halvings: usize) -> Counter {
+    Counter::new(Allowed::fixed(Cap::new(
+        &Counted {
+            name: "onward_work",
+            unit: "halvings",
+        },
+        halvings,
+    )))
+}
+
 /// The two halves of `part`, where `work` has room for one more halving.
-fn halved(part: (f64, f64), work: &mut Work) -> Option<[(f64, f64); 2]> {
+fn halved(part: (f64, f64), work: &mut Counter) -> Option<[(f64, f64); 2]> {
     let mid = geom::mid_param(part.0, part.1);
     if !(part.0 < mid && mid < part.1 && work.admits(1)) {
         return None;
@@ -313,7 +324,7 @@ impl Run<'_> {
     /// read off its net progress: a structure choice, since the bounds
     /// hold for either. So a stretch's own directions do where they read,
     /// and only one that turns too far for them is halved.
-    fn against(&self, work: &mut Work) -> bool {
+    fn against(&self, work: &mut Counter) -> bool {
         let mut forward = 0.0;
         for (k, stretch) in self.stretches.iter().enumerate() {
             let Some(crossing) = &stretch.crossing else {
@@ -467,7 +478,7 @@ fn less(a: &[Interval; 3], b: &[Interval; 3]) -> [Interval; 3] {
 /// along the whole run ([`Behind`]): an advance closes a drop that is open,
 /// down to nothing, and earns no credit for a later one.
 pub(crate) fn backs_up(run: Run<'_>, enough: f64, halvings: usize) -> Fall {
-    let mut work = Work::new(halvings);
+    let mut work = counter(halvings);
     let against = run.against(&mut work);
     let mut walk = Walk {
         run,
@@ -597,7 +608,7 @@ pub(crate) fn passes_start(
     let Some(from) = span.at(span.span.0.max(first.params.0)) else {
         return Closing::Unread;
     };
-    let mut work = Work::new(halvings);
+    let mut work = counter(halvings);
     // Asked only where the carrier comes back beside its start.
     let mut against = None;
     // The farthest a whole box's carrier has stood from the start, and
@@ -712,13 +723,13 @@ struct Walk<'a> {
     run: Run<'a>,
     against: bool,
     enough: f64,
-    work: Work,
+    work: Counter,
 }
 
 impl Walk<'_> {
     /// Sets the budget aside for one of `halvings`, and returns it.
-    fn lend(&mut self, halvings: usize) -> Work {
-        core::mem::replace(&mut self.work, Work::new(halvings))
+    fn lend(&mut self, halvings: usize) -> Counter {
+        core::mem::replace(&mut self.work, counter(halvings))
     }
 
     /// `behind` after `part` of the span `s` in stretch `k`, read along

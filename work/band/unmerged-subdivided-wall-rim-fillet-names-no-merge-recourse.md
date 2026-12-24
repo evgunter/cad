@@ -2,8 +2,9 @@
 id: unmerged-subdivided-wall-rim-fillet-names-no-merge-recourse
 kind: issue
 title: blend: a rim split across two same-key wall faces refuses as junction carry-through and does not name the merge that makes it build
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -48,3 +49,7 @@ a witness that reaches the blend door this way, or a proof that none
 does, after which the row closes.
 
 - 2026-11-02 — moved from BANDRULE to BAND by `git mv` when BANDRULE merged into BAND, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and BANDRULE had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The blend doors take a `topo::FinishedBody` (`crates/sweep/src/blend/build.rs`), and tier 3 check 12 refuses a body at rest that holds a mergeable face pair (`crates/topo/src/validate.rs`), so no request reaches the door with a rim split across two unmerged walls of one key. A curved record cut into two faces is carved as one band (`Passage::Crossing`, `crates/sweep/src/blend/junction.rs`).

@@ -47,3 +47,6 @@ reform/tracker-paths-in-crate-doc-comments-rot-on-a-program-re-cut.md
 `crates/test-utils/src/roster.rs` and
 `crates/topo/tests/recourse_roster.rs` (which CIW's decided-names work
 deletes). Fix each by citing the bare id.
+
+- 2026-12-24: re-counted. Of the distinct `work/<program>/<id>` paths that
+  `crates`, `demos`, `tools`, `scripts` and `.github` cite, 171 of 1,386 resolve to nothing.

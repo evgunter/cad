@@ -2,8 +2,9 @@
 id: frame-linear-generic-door-has-no-consumers
 kind: issue
 title: A CLASS - public generic doors with zero production call sites, kept alive by their own tests: Frame::linear<T> is DELETED; the two profile map_scalar rungs (PR 2409) are the half still open
-status: open
+status: closed
 opened: 2026-09-11
+closed: 2026-12-24
 refs: [8809, 2487]
 pr: 2487
 priority: P4
@@ -517,3 +518,7 @@ left is profile ground: `ProfileLoop::map_scalar` and
 `profile::Step::map_scalar` are `pub` with only test (and sweep
 test-support) consumers. Delete them, or keep them as a stated
 convention; either is PROFILE's call.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`Frame::linear` is deleted, and the hand-written `map_scalar` rungs that were left in `crates/profile` are gone: `crates/profile/src/lib.rs` derives `geom_core::MapScalar` and walks through it, and no `pub fn map_scalar` is left in the crate.

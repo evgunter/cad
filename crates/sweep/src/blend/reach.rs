@@ -2902,17 +2902,34 @@ fn edge_in_core<T: Decide>(
 /// of every one; a tie on the margin's upper end names the least entity
 /// ([`entity_order`]), so the refusal is the same in every read order.
 ///
+/// A request asked only whether it builds ([`Ask::Whether`]) is not
+/// metered past its first bound: that settles it as every bound does.
+///
 /// An inside reading the carve consumes is a cycle on a straight band's
 /// cap or support strip ([`TakenRing`]), a face of the prism over such rings
 /// ([`prism_inside`]) or a face inside a straight band's exact core:
 /// only when every inside reading is one does the request build
 /// ([`Consumed`]); otherwise it refuses `WhollyInside`.
 pub(crate) struct Unclear<T> {
+    ask: Ask,
     bound: Option<(T, BlendError)>,
     inside: Option<(T, BlendError)>,
     rings: Vec<TakenRing<T>>,
     faces: Vec<(FaceKey, EdgeKey)>,
     unconsumed: bool,
+}
+
+/// **What a request is asked**: the refusal it owes, or only whether it
+/// builds. The two agree on whether it does, over every request; they
+/// differ in what a refusal costs, since naming the worst reading takes
+/// every one, each up to [`CELL_BUDGET`] cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ask {
+    /// The refusal, naming the worst of what it read: a blend door's.
+    Refusal,
+    /// Whether it builds: a try's (`build::answered`), whose refusal
+    /// may name any reading that is not clear.
+    Whether,
 }
 
 /// **A cycle a straight band takes, read wholly inside the face it lies
@@ -3017,12 +3034,25 @@ impl<T: Bounds> Unclear<T> {
     /// Nothing read yet.
     pub(crate) const fn new() -> Self {
         Self {
+            ask: Ask::Refusal,
             bound: None,
             inside: None,
             rings: Vec::new(),
             faces: Vec::new(),
             unconsumed: false,
         }
+    }
+
+    /// These readings, for a request asked `ask`.
+    pub(crate) fn asked(mut self, ask: Ask) -> Self {
+        self.ask = ask;
+        self
+    }
+
+    /// Whether what is read already is all that is asked: a bound
+    /// refuses whatever else is read.
+    fn settled(&self) -> bool {
+        self.ask == Ask::Whether && self.bound.is_some()
     }
 
     /// A reading certified neither clear, nor inside, nor crossing, its
@@ -3273,6 +3303,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     let decision = BlendDecision::FaceClearance;
     let classify_bound = |bound: T| classify(BlendSite::Chain, decision, Margin::of(bound), band);
     for reach in &reaches {
+        if unclear.settled() {
+            break;
+        }
         let rlo = reach.lo.to_array().map(certified_lo);
         let rhi = reach.hi.to_array().map(certified_hi);
         // A box clipped to the reach's: what of it lies in the reach lies
@@ -3286,6 +3319,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             (lo, hi)
         };
         for (face, fbox) in boxes.meeting(STRIP_FACES, rlo, rhi) {
+            if unclear.settled() {
+                break;
+            }
             if reach.skip.binary_search(&face).is_ok()
                 || reach.sides.contains(&surface_key(body, face)?)
             {
@@ -3365,6 +3401,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
                     continue;
                 };
+                // question-mark: not-a-search — every face must read clear, and the loop ends
+                // early only on a request already refused.
                 if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
                     return Err(BlendError::FaceClearance {
                         at: EntityId::Face(face),
@@ -3410,7 +3448,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 // exact triangle certifies it for its cap.
                 let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
                 let depth_in = |core: &[Bound<T>], c: &Curve3<T>, span| {
-                    let speed = geom::carrier_speed::speed_range(c).1.get();
+                    let speed = geom::carrier_speed::speed_sup(c).get();
                     curve_in_core(speed, &|t| c.eval(t), span, core, band)
                 };
                 let in_core = |c: &Curve3<T>, span| depth_in(&reach.core, c, span);
@@ -3530,6 +3568,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             .iter()
             .filter(|r| apart(r) && !(removes && convexity_of(r.chain) == Convexity::Concave))
         {
+            if unclear.settled() {
+                break;
+            }
             let olo = other.lo.to_array().map(certified_lo);
             let ohi = other.hi.to_array().map(certified_hi);
             if (0..3).any(|k| ohi[k] < rlo[k] || rhi[k] < olo[k]) {

@@ -518,13 +518,26 @@ fn a_pinch_is_refused_at_tier_3_on_one_record_or_two() {
     let pinched = text.replacen(first, &flip(first), 1);
     let pinched_on_two = on_a_copy(&pinched, &flip(first), "#999999");
     match imported("one record", &pinched) {
-        Err(StepImportError::TierInvalid { errors, .. }) => assert!(
-            !errors.is_empty()
-                && errors
-                    .iter()
-                    .all(|e| matches!(e, ValidationError::LaminaWedge { .. })),
-            "one record: the pinch is a lamina: {errors:?}"
-        ),
+        Err(e @ StepImportError::TierInvalid { .. }) => {
+            let said = e.render();
+            let StepImportError::TierInvalid { errors, .. } = e else {
+                unreachable!("matched above")
+            };
+            assert!(
+                !errors.is_empty()
+                    && errors
+                        .iter()
+                        .all(|e| matches!(e, ValidationError::LaminaWedge { .. })),
+                "one record: the pinch is a lamina: {errors:?}"
+            );
+            assert!(
+                said.contains(concat!(
+                    "report the inside-out face ",
+                    geom_core::to_the_files_writer!()
+                )) && !said.contains("kernel defect"),
+                "the face is reported to the file's writer: {said}"
+            );
+        }
         other => panic!(
             "one record: want the tier-3 lamina refusal, got {:?}",
             other.map(|_| ())

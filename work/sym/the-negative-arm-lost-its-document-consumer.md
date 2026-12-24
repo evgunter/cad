@@ -4,7 +4,7 @@ kind: issue
 title: Rule F's negative arm has no document consumer since the axis-order basis stopped minting copysign(1, n.z)
 status: open
 opened: 2026-10-01
-priority: P2
+priority: P4
 cost: M
 design: true
 refs: [the-negative-arms-denominator-clause-widens-with-decide-3s-definite-quadratic, 2468, SYM-12]
@@ -83,3 +83,5 @@ rows. A document that needs it again would show up as a
 SYM: the rule and its dial are `geom_core::sym`'s.
 
 - 2026-11-02 — moved from RULES to SYM by `git mv` when RULES merged into SYM, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RULES had fallen far under it).
+
+**2026-12-24 (tracker clean-up):** P4, from P2: whether a rule with no document consumer earns its place is a clean-up question; the rule is sound and pinned by unit rows.

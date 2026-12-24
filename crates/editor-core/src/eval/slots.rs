@@ -32,7 +32,8 @@ pub(crate) enum SlotVal<T> {
     Count(i64),
 }
 
-/// All of a node's evaluated slots, in `Node::slots()` order.
+/// All of a node's evaluated slots, in `Doc::slots` order: the numbers
+/// of the line a revolve turns about among them.
 pub(crate) type SlotValues<T> = Vec<(SlotId, SlotVal<T>)>;
 
 /// Evaluates every slot; the first failure returns with its slot.
@@ -48,13 +49,14 @@ pub(crate) type SlotValues<T> = Vec<(SlotId, SlotVal<T>)>;
 /// `eval_node` reads them with the measured values bound
 /// (`super::measure::observe`), beside a value claim's payload.
 pub(crate) fn eval_slots<T: Decide, P: crate::program::ProfilePayload>(
+    doc: &crate::doc::Doc<P>,
     node: &Node<P>,
     env: &VarEnv<T>,
 ) -> Result<SlotValues<T>, (SlotId, EvalError)> {
     if matches!(node, Node::Profile(_) | Node::Path(_) | Node::Assertion(_)) {
         return Ok(Vec::new());
     }
-    eval_rows(node.rows(), env)
+    eval_rows(doc.slot_rows(node), env)
 }
 
 /// **The one loop that evaluates slot rows**, in the order given: a

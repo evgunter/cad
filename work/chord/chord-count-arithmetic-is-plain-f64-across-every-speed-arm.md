@@ -4,7 +4,7 @@ kind: issue
 title: Every chord-count arm multiplies a certified sup by a span in plain f64 and ceils it, with next_up on the sup as the only outward pad
 status: open
 opened: 2026-09-19
-priority: P1
+priority: P3
 cost: H
 ---
 
@@ -72,3 +72,5 @@ count one short and shows a certificate exceeded would say whether the
 
 TRIM-2 PR-2's v6 dual (PR #2863, adjudication comment 5743420032):
 R2 NOTE-1 for the arithmetic, R2 style 3 for the idiom count.
+
+**2026-12-24 (tracker clean-up): re-banded P1 to P3.** Nothing is known wrong, and the sizing targets δ/2, so this is latent unsoundness by the README's bands. Still so on main: `ceil_count` (`crates/mesh/src/sizing.rs`) divides and rounds in plain `f64`.

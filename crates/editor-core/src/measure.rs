@@ -1037,9 +1037,12 @@ impl<T> AssertionVerdict<T> {
 // reporting margin is floating point.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum UnevaluatedReason {
-    /// The margin between measured and bound landed in the sliver
-    /// band: the run's tolerance cannot separate them, and guessing a
-    /// side would manufacture the certainty the band exists to deny.
+    /// The measured value is past its bound by a length in the sliver
+    /// band, or its enclosure reaches there: the run's tolerance cannot
+    /// separate the two, and guessing a side would manufacture the
+    /// certainty the band exists to deny. Short of a `≥` or `≤` bound it
+    /// is never this ([`decide_assertion`]); `=` is bounded on both
+    /// sides, so either side of it is past it.
     ///
     /// **It keeps the escalation**, so the refusal ends through
     /// [`ASSERT_BOUND_DECISION`] with the value its own margin gives
@@ -1100,14 +1103,18 @@ impl<T> AssertionVerdict<T> {
     }
 }
 
-/// **The signed comparison an assertion makes**, decided through the
-/// one `k_stats` funnel under [`AssertionRead::Bound`]
-/// name.
+/// **The comparison an assertion makes**, decided through the one
+/// `k_stats` funnel under [`AssertionRead::Bound`], in the
+/// MEASURE's own dimension.
 ///
-/// The comparand is `measured − bound` for `AtLeast` and `Equal` and
-/// its negation for `AtMost`, in the MEASURE's own dimension. `Equal`
-/// holds on a Zero margin and is violated by either definite sign; the
-/// sliver band is `Unevaluated`, as for the other two.
+/// `AtLeast` and `AtMost` are claims on a bound (DESIGN
+/// `[verdicts.bound]`), read one-sided
+/// ([`geom_core::k_stats::decide_bound_flagged`]) on how far the value
+/// stands on the allowed side: short of the bound they hold, however
+/// near. `Equal` is both at once: it holds on a Zero margin
+/// `measured − bound` and is violated by either definite sign. What is
+/// left, a value in the sliver band past its bound or an enclosure that
+/// reaches there, is `Unevaluated`.
 ///
 /// # Dimension (audit F16, `docs/predicate-dimension-audit.md`)
 ///
@@ -1128,32 +1135,27 @@ pub(crate) fn decide_assertion<T: Decide>(
     relation: AssertionRelation,
     band: geom_core::Band,
 ) -> AssertionVerdict<T> {
-    let comparand = match relation {
-        AssertionRelation::AtLeast | AssertionRelation::Equal => measured - bound,
-        AssertionRelation::AtMost => bound - measured,
+    use geom_core::k_stats::{Kept, decide_bound_flagged, decide_flagged};
+    let claim = |within: T| {
+        decide_bound_flagged(AssertionRead::Bound, within, band, "F16")
+            .map(|kept| kept == Kept::Holds)
     };
-    let sign =
-        match geom_core::k_stats::decide_flagged(AssertionRead::Bound, comparand, band, "F16") {
-            Ok(sign) => sign,
-            Err(cause) => {
-                return AssertionVerdict::Unevaluated {
-                    reason: UnevaluatedReason::Indeterminate {
-                        cause: cause.erased(),
-                    },
-                };
-            }
-        };
-    // At the bound exactly, a non-strict relation holds.
-    use AssertionRelation::{AtLeast, AtMost, Equal};
-    use geom_core::Sign::{Negative, Positive, Zero};
-    let holds = match (relation, sign) {
-        (AtLeast | AtMost, Positive | Zero) | (Equal, Zero) => true,
-        (AtLeast | AtMost, Negative) | (Equal, Positive | Negative) => false,
+    let holds = match relation {
+        AssertionRelation::AtLeast => claim(measured - bound),
+        AssertionRelation::AtMost => claim(bound - measured),
+        AssertionRelation::Equal => {
+            decide_flagged(AssertionRead::Bound, measured - bound, band, "F16")
+                .map(|sign| sign == geom_core::Sign::Zero)
+        }
     };
-    if holds {
-        AssertionVerdict::Holds { measured, bound }
-    } else {
-        AssertionVerdict::Violated { measured, bound }
+    match holds {
+        Ok(true) => AssertionVerdict::Holds { measured, bound },
+        Ok(false) => AssertionVerdict::Violated { measured, bound },
+        Err(cause) => AssertionVerdict::Unevaluated {
+            reason: UnevaluatedReason::Indeterminate {
+                cause: cause.erased(),
+            },
+        },
     }
 }
 
@@ -1166,13 +1168,12 @@ geom_core::decisions! {
 }
 
 /// **The assertion's own decision**, as the one ending table reads it
-/// (D4 ¶1 (i)): the comparand is `measured − bound` and BOTH definite
-/// signs are verdicts — at the bound exactly a non-strict relation holds
-/// — so the only refused arm is the undecided one, and the lever is the
-/// bound the document names. A smaller tolerance decides an in-band
-/// margin, so the offer is valued from that margin; a straddling
-/// enclosure and an unreadable margin get the lever alone, which is the
-/// defect this spelling closes.
+/// (D4 ¶1 (i)): BOTH definite answers are verdicts, so the only refused
+/// arm is the undecided one, and the lever is the bound the document
+/// names. An undecided value lies past its bound ([`decide_assertion`]),
+/// so a smaller tolerance decides it, as broken, and the offer is valued
+/// from its margin; an enclosure that also reaches short of the sliver
+/// band and an unreadable margin get the lever alone.
 pub const ASSERT_BOUND_DECISION: SizedDecision = SizedDecision {
     lever: "move the bound",
     size: "difference",

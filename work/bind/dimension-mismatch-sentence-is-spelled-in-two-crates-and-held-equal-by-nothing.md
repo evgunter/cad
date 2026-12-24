@@ -2,8 +2,9 @@
 id: dimension-mismatch-sentence-is-spelled-in-two-crates-and-held-equal-by-nothing
 kind: issue
 title: the dimension-mismatch sentence is spelled word for word in two crates while the prose beside it argues the two types are unrelated
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -65,3 +66,7 @@ same observation `hand-listed-partialeq-siblings-…` records); this
 program's `keep_out` announces its pncad-py rows to LIB.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The two types are unrelated (`QuantityOpMismatch` at the Python quantity boundary, the document layer's `DimensionError`), and each writes its own short sentence. Nothing needs them to agree.

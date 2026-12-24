@@ -2,8 +2,9 @@
 id: a-refusal-names-faces-by-slot-keys-at-one-door-and-withholds-them-at-another
 kind: issue
 title: An engine refusal names its faces by raw slot keys to the editor's user where the shell op withholds them as keys the user never saw
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -40,3 +41,7 @@ where it has none, the key only in the payload. Not changed in PR
 Checks window lists an undecided clearance with its reason, so "face
 FaceKey(4v1) of body 0 of …" is now read there as well as in Properties
 (GUI-DESIGN G4). The sentence is still the kernel's.
+
+## Closed (2026-12-24, tracker clean-up): merged into `engine-refusals-give-no-recourse-and-name-raw-node-ids`
+
+Carried under `## Merged from a-refusal-names-faces-by-slot-keys-at-one-door-and-withholds-them-at-another` in `work/clear/engine-refusals-give-no-recourse-and-name-raw-node-ids.md`.

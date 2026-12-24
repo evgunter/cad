@@ -4,6 +4,7 @@ kind: issue
 title: The export-only spiric spline's sagitta certificate is second-order, so §5's node cap cannot state the kernel's eps
 status: open
 priority: P1
+cost: H
 opened: 2026-09-18
 ---
 

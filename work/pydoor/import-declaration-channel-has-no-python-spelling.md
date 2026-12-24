@@ -2,8 +2,9 @@
 id: import-declaration-channel-has-no-python-spelling
 kind: issue
 title: The STEP import declaration channel has no Python spelling: import_step withholds declared_contacts because ImportContact has no value class
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 refs: [1495]
 priority: P3
 cost: M
@@ -51,3 +52,7 @@ change: `ImportContact` is already public, prelude-curated and
 constructible from three `f64`.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged; priced M (was legacy D) in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`ImportOptions` (`crates/step-import/src/lib.rs`) has one field, `eps_in`, which `import_step` takes. `declared_contacts` and `ImportContact` are gone from the tree.

@@ -2,8 +2,9 @@
 id: the-python-suite-skipped-a-diff-that-changed-pncads-reexports
 kind: issue
 title: ci: the python suite was skipped on a PR whose diff changed pncad::document's re-exports, which the binding census reads, and main went red
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -19,3 +20,7 @@ The failure first surfaced on #7362. #7377 fixes the census row. This row covers
 A guard that cannot go red is P3 (`work/README.md`, Priority). (OFFER orchestrator)
 
 **A third instance (VERDICT, 2026-12-09).** PR 8814 (`verdict/blend-payloads`) added `ClassifiedMargin`, `Sign`, `PairMiss` and `KnifeRefusal` to the pncad prelude. It merged without its gate running the python suite, which left main red on `test_every_curated_name_is_bound_or_listed`. The red surfaced on the next PR to touch pncad-py, 8815, which listed the four names and merged the same day. That makes three main reds from this gap (#7362, 8464/OpenPath, 8814). A row whose guard keeps letting the same red through each week may be priced too low at P3.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-pncad-surface-change-skips-the-python-census`
+
+The same work: one lane would do both in one change. Its text is carried there.

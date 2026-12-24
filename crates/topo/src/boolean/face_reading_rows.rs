@@ -2378,7 +2378,8 @@ fn an_end_the_search_stops_at_is_not_the_crossings() {
 /// **A lone vertex of the face is a member of its boundary**: a line
 /// crossing the face at a sine of `10⁻³` passes half a zero band over the
 /// vertex, some five hundred from its root, and the crossing reads the
-/// vertex.
+/// vertex. The span's ends stand `5·10⁻⁵` off the face, decided off at
+/// every `ε` the rows run at, so neither is owed a meeting.
 ///
 /// Mutant: the prune dropping every lone vertex, red.
 #[test]
@@ -2397,7 +2398,7 @@ fn a_crossing_over_a_lone_vertex_reads_the_vertex() {
         at + normal * (0.5 * band().zero()),
         geom::stated_direction(d),
     );
-    let got = one_side((&y, face), &line, (-0.01, 0.01), |_| ());
+    let got = one_side((&y, face), &line, (-0.05, 0.05), |_| ());
     assert_eq!(got, "vertex");
 }
 

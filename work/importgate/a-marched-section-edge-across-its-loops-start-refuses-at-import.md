@@ -5,6 +5,7 @@ title: step-import: TAIL_TURBINE's cylinder × sphere section edges refuse once 
 status: open
 opened: 2026-11-19
 priority: P2
+cost: M
 ---
 
 

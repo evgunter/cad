@@ -227,12 +227,10 @@ impl<T: SpanLocate<Value = T>> Curve3<T> {
     }
 
     /// The sup of the speed over every parameter between the places `a`
-    /// and `b` ([`crate::carrier_speed::speed_between`]).
+    /// and `b` ([`crate::carrier_speed::speed_sup_between`]).
     #[must_use]
     pub fn speed_hi_between_at(&self, a: f64, b: f64) -> T {
-        crate::carrier_speed::speed_between(self, at_place(a), at_place(b))
-            .1
-            .get()
+        crate::carrier_speed::speed_sup_between(self, at_place(a), at_place(b)).get()
     }
 }
 

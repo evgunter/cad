@@ -2,8 +2,9 @@
 id: a-lower-bounds-violated-over-a-box-is-existential-but-priced-as-the-leaf
 kind: issue
 title: A lower bound's Violated over a box is existential, but the dials fold prices the whole leaf's mass as violated
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -35,3 +36,7 @@ bisect a box-dependent lower bound as it now bisects an upper one
 universal. The second matches the upper bound's ruling on PR 6292.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-lower-bounds-box-dependent-refusal-gives-the-drive-no-cue`
+
+Carried under `## Merged from a-lower-bounds-violated-over-a-box-is-existential-but-priced-as-the-leaf` in `work/clear/a-lower-bounds-box-dependent-refusal-gives-the-drive-no-cue.md`.

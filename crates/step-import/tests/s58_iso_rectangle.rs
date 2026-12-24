@@ -57,7 +57,7 @@ fn tee_volume() -> f64 {
 /// `name` imports as a solid, passes tier 3 and measures `exact`, pad 0.
 fn imports_and_measures(name: &str, exact: f64) {
     let Ok(StepImport::Solid { body, .. }) =
-        import_step(&fixture(name), &ImportOptions::default(), Tol::witness())
+        import_step(fixture(name), &ImportOptions::default(), Tol::witness())
     else {
         panic!("{name} must import as a solid");
     };
@@ -118,7 +118,7 @@ fn tee_the_one_sided_variant_imports_and_measures_exactly() {
 #[test]
 fn merge_coplanar_faces_no_longer_turns_an_exact_body_into_a_wrong_one() {
     let imported = import_step(
-        &fixture("xsplit.step"),
+        fixture("xsplit.step"),
         &ImportOptions::default(),
         Tol::witness(),
     )

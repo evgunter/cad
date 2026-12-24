@@ -47,3 +47,11 @@ Readers that pay for it:
 An integral chart's cells read across its creases, as a rational
 chart's are, so that a crease outside the reach does not refuse the
 arm. A crease within the reach still refuses, as `CreaseWithinReach`.
+
+## Merged from `a-seam-on-a-creased-spline-chart-reads-no-arm` (2026-12-24, tracker clean-up)
+
+The seam's reader escalates as `LeverArm(Seam)`, `"dihedral_arm"`, invalid. The unit row `dihedral::seam_rows::a_crease_within_the_reach_reads_no_arm` shows the rational case.
+
+**A likely shape.** The integral arm differences the whole net first, so it cannot read each crease's sides as the rational arm does. Split the net at its creases into C¹ pieces and read each.
+
+**It may never be needed.** `work/tesslane/the-crease-arms-retire-once-no-carrier-carries-a-c0-knot.md` closes the seam's half as unreachable once tier 3 refuses a carrier with an interior C⁰ knot (PR 8861, in review). The pierce's half goes the same way, since its witness is a chart with such a knot. Read that row before building this one.

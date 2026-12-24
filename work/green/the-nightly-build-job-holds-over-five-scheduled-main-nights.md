@@ -2,8 +2,9 @@
 id: the-nightly-build-job-holds-over-five-scheduled-main-nights
 kind: issue
 title: The nightly's full-suite build job has to stay green on five scheduled main nights after PR 7365 before its shutdown cause counts as gone
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -54,3 +55,7 @@ nightly 50394791717 the cgroup peaked at 12290 MB, the runner kept at least
 note stands in for reopening the shutdown row, since PR 9593 is the new
 lever: "Done when" counts its five nights from the first scheduled night
 after PR 9593 merges.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Its condition is met. PR 9593 merged on 2026-12-19, and `full suite, build once` succeeded on each of the next five scheduled nights, 12-19 to 12-23 (runs 50448586029, 50585610945, 50735113468, 50980679397, 51255719130; jobs API).

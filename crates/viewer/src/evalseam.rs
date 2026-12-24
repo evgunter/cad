@@ -65,12 +65,12 @@
 //! returns its completed
 //! prefix typed as `EvalOutcome::Canceled`. That prefix answers a
 //! document nobody asked to see half of, so it never becomes anyone's
-//! picture: the memo is primed only from a completed run
-//! ([`run_once`]), and the session refuses to land a result that is not
-//! [`EvalDone::completed`] (`DocSession::land`). A cancel therefore
-//! leaves the last good evaluation on screen and the session still
-//! owing an answer — which `DocSession::running` distinguishes from
-//! "an answer is coming", so the chrome can say which.
+//! picture, only the next run's memo ([`run_once`]): the session
+//! refuses to land a result that is not [`EvalDone::completed`]
+//! (`DocSession::land`). A cancel therefore leaves the last good
+//! evaluation on screen and the session still owing an answer, which
+//! `DocSession::running` distinguishes from "an answer is coming", so
+//! the chrome can say which.
 //!
 //! # Staleness is decided here, by generation
 //!
@@ -236,10 +236,10 @@ pub trait EvalService {
     fn busy(&self) -> bool;
 }
 
-/// The previous completed run: the memo's priming source.
+/// The previous run: the memo's priming source.
 #[derive(Debug)]
 struct PriorRun {
-    /// The completed evaluation.
+    /// Its evaluation.
     evaluation: Arc<Evaluation<f64>>,
 }
 
@@ -252,29 +252,28 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
     }
 }
 
-/// Run the evaluation, priming the memo from `prior` and updating it
-/// when the run completes.
+/// Run the evaluation, priming the memo from `prior` and leaving this
+/// run there for the next.
 ///
 /// The seam's one call into `evaluate`, shared by both implementations
 /// so the memo discipline the SEAM owns has a single home. It primes
-/// **from the previous COMPLETED run only**, whatever resolver that run
-/// crossed the document seam with: an instantiate node's content key is
-/// its pin, a version cannot change, so a reused part is the content
-/// the document pins under any resolver (IDENTITY DI2).
+/// **from the previous run, completed or not**: an edit cancels the run
+/// before it, and what that run had finished is the next one's to reuse,
+/// beside what the last completed run left (the kernel's rule, on
+/// `evaluate`). An operation cannot be stopped part-way, so a slow
+/// boolean an edit cancels is finished, and is not run again. It primes
+/// whatever resolver that run crossed the document seam with: an
+/// instantiate node's content key is its pin, a version cannot change,
+/// so a reused part is the content the document pins under any resolver
+/// (IDENTITY DI2).
 ///
 /// The other rule is **prime only from a run of the SAME DOCUMENT**,
 /// and its home is the KERNEL, not here (DI3): `evaluate` drops a
 /// prior whose document id is not the one being evaluated, before it
 /// builds the schedule, and reports the drop as
-/// `Evaluation::prior_refused`. This function does not re-check it —
-/// there would be no point, the kernel's check is the authority — but
-/// it does READ the report, because a `PriorRun` that got refused is
-/// one the seam should not keep offering: the session's document was
-/// replaced under it (a file opened into the same session), so the
-/// held run is about a document nobody is looking at any more and
-/// every later run would pay the same refusal. Dropping it makes the
-/// NEXT run's `prime` honestly `None` instead of a value the kernel
-/// throws away.
+/// `Evaluation::prior_refused`. This function does not re-check it:
+/// the kernel's check is the authority, and the run that refused its
+/// prior replaces it here.
 fn run_once(
     request: &EvalRequest,
     prior: &mut Option<PriorRun>,
@@ -293,20 +292,9 @@ fn run_once(
         &options(&request.resolver),
         request.tol,
     ));
-    // The kernel refused what we primed with: the held run is of
-    // another document (the seam's options are one set, so it is never
-    // refused for those), so drop it rather than offer it again. Read
-    // before the store below, which overwrites it on a completed run
-    // anyway — the drop is what a CANCELED run needs, since that path
-    // leaves `prior` untouched.
-    if evaluation.prior_refused.is_some() {
-        *prior = None;
-    }
-    if evaluation.outcome == EvalOutcome::Completed {
-        *prior = Some(PriorRun {
-            evaluation: Arc::clone(&evaluation),
-        });
-    }
+    *prior = Some(PriorRun {
+        evaluation: Arc::clone(&evaluation),
+    });
     evaluation
 }
 
@@ -1401,7 +1389,7 @@ mod threaded {
         /// Spawn the worker and return the handle on it.
         ///
         /// `answer` is the seam's own work, run on the worker thread
-        /// over `state` — the previous completed run an evaluation
+        /// over `state` — the previous run, completed or not, an evaluation
         /// worker primes its memo from, the [`PickMemo`] an index
         /// worker keeps between builds, `()` for a seam with nothing to
         /// carry. **That state lives on the worker thread for the

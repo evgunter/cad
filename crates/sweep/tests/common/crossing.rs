@@ -32,11 +32,13 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::CarrierTouchRead>,
     of::<topo::FaceReadingRead>,
     of::<topo::FactoredCrossingRead>,
+    of::<topo::CrossingsApartRead>,
     of::<topo::FanRead>,
     of::<topo::FateRead>,
     of::<topo::InsertRead>,
     of::<topo::GermJoinRead>,
     of::<topo::NodeRead>,
+    of::<topo::NodeUnraisedRead>,
     of::<topo::BooleanOpsRead>,
     of::<topo::InteriorCutRead>,
     of::<topo::OverlapRead>,
@@ -45,6 +47,7 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::SlitRead>,
     of::<topo::StretchReadingRead>,
     of::<topo::VertexGlueRead>,
+    of::<topo::VertexGlueUnraisedRead>,
     of::<topo::ZipRead>,
 ];
 
