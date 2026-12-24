@@ -2011,3 +2011,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 09:50Z **PR 10498 merged into the gate; tip 2d1d2417a8acd2f2b350d4d7b3f5848068b6a3eb.** Hosted `test (kernel)` on its head read from the log: 29, 7 and 12 reds at default, 1e-6 and 1e-12, every name in `reds.tsv`; none in geom-brep. **Merge 5** (PR 10524) has PR 10151 in, head a75fc50b46; its test build is running. PR 10451 may now go on.
 
 2026-12-24 09:51Z **PR 10384 (a seam through a self-touch) read and accepted at 0f924b9b721**; marked ready. Merges into main when its hosted kernel tests are green and its 137 slow self-touch rows have run at 1e-12 (default: 135 pass, two are main's).
+
+2026-12-24 09:52Z **PR 10294 gets no hosted run:** GitHub calls it in conflict with main, though `git merge-tree` is clean here. Its lane merges main in (that commit alone) and pushes once more. A PR's `merge ref` check is to be read right after it is marked ready.
