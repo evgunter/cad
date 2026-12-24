@@ -6056,6 +6056,17 @@ where
 pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(Evaluation<T>);
 
 impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
+    /// **This run, which as a memo holds what `before` does beside its
+    /// own**, though it completed: the next run may ask for nodes this one
+    /// was not asked for and an earlier one was. No reader sees them
+    /// ([`Unreached`]).
+    pub(crate) fn remembering(mut self, before: Option<&Self>) -> Self {
+        if let Some(before) = before {
+            self.0.unreached = before.0.unreached_by(&self.0.nodes, &self.0.parts);
+        }
+        self
+    }
+
     /// [`Evaluation::stand`].
     ///
     /// # Errors

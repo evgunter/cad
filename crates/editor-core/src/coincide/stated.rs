@@ -62,6 +62,28 @@ pub(crate) struct Stated {
     parent: Vec<(usize, bool)>,
 }
 
+/// **What is asked of the mates**: a document's own statements
+/// ([`Stated`]), or the whole document's, each question recorded
+/// ([`super::whole::Asking`]).
+pub(crate) trait Mates {
+    /// **Whether `a` and `b` are one pose read twice**, and their sense
+    /// (`Some(true)` where opposite): one key, or two in one class, or
+    /// two reads through one role of two frames (or planes, or axes) in
+    /// one class with no flip between them. `None` where the mates
+    /// state no such thing.
+    fn sense(&self, a: &Key, b: &Key) -> Option<bool>;
+
+    /// **Every key in `key`'s class**, with its sense against `key`:
+    /// `key` alone where no mate reaches it.
+    fn class(&self, key: &Key) -> Vec<(Construction, bool)>;
+
+    /// **The pose `key`'s class reaches**: a pose variable read plainly
+    /// where it stands (a revolve's `axis` output, say) in it, else one
+    /// read in a copy. `None` where no mate reaches the key, or its
+    /// class holds no pose: the key is read off its cell alone.
+    fn reached(&self, key: &Key) -> Option<crate::VarId>;
+}
+
 impl Stated {
     /// **What `doc`'s mates state**: every mate of a bundle the doors
     /// admit ([`crate::mate::solve::admits`]) equates each copy of its
@@ -112,77 +134,6 @@ impl Stated {
             }
         }
         stated
-    }
-
-    /// **Whether `a` and `b` are one pose read twice**, and their sense
-    /// (`Some(true)` where opposite): one key, or two in one class, or
-    /// two reads through one role of two frames (or planes, or axes) in
-    /// one class with no flip between them. `None` where the mates
-    /// state no such thing.
-    pub(crate) fn sense(&self, a: &Key, b: &Key) -> Option<bool> {
-        if a == b {
-            return Some(false);
-        }
-        if let (Some((ra, pa)), Some((rb, pb))) = (self.find(a), self.find(b))
-            && ra == rb
-        {
-            return Some(pa != pb);
-        }
-        // A role read of two poses one class equates, unflipped.
-        let base = |k: &Key| match &k.at.origin {
-            Origin::Pose(read, Some(role)) => Some((
-                *role,
-                Key {
-                    kind: role.of(),
-                    at: Construction {
-                        origin: Origin::Pose(*read, None),
-                        maps: k.at.maps.clone(),
-                    },
-                },
-            )),
-            _ => None,
-        };
-        match (base(a), base(b)) {
-            (Some((ra, ba)), Some((rb, bb))) if ra == rb && a.kind == b.kind => {
-                (self.sense(&ba, &bb) == Some(false)).then_some(false)
-            }
-            _ => None,
-        }
-    }
-
-    /// **Every key in `key`'s class**, with its sense against `key`:
-    /// `key` alone where no mate reaches it.
-    pub(crate) fn class<'s>(&'s self, key: &'s Key) -> Vec<(&'s Construction, bool)> {
-        let Some((root, parity)) = self.find(key) else {
-            return vec![(&key.at, false)];
-        };
-        (0..self.keys.len())
-            .filter_map(|i| {
-                let (r, p) = self.root(i);
-                (r == root).then(|| (&self.keys[i].at, p != parity))
-            })
-            .collect()
-    }
-
-    /// **The pose `key`'s class reaches**: a pose variable read plainly
-    /// where it stands (a revolve's `axis` output, say) in it, else one
-    /// read in a copy. `None` where no mate reaches the key, or its
-    /// class holds no pose: the key is read off its cell alone.
-    pub(crate) fn reached(&self, key: &Key) -> Option<crate::VarId> {
-        self.find(key)?;
-        let poses: Vec<(crate::VarId, bool)> = self
-            .class(key)
-            .into_iter()
-            .filter_map(|(at, _)| match at.origin {
-                Origin::Pose(read, None) => Some((read, at.maps.is_empty())),
-                _ => None,
-            })
-            .collect();
-        poses
-            .iter()
-            .find(|(_, here)| *here)
-            .or(poses.first())
-            .map(|(read, _)| *read)
     }
 
     /// The index of `key`, where a mate reaches it.
@@ -237,6 +188,68 @@ impl Stated {
                 self.keys[ia], self.keys[ib]
             );
         }
+    }
+}
+
+impl Mates for Stated {
+    fn sense(&self, a: &Key, b: &Key) -> Option<bool> {
+        if a == b {
+            return Some(false);
+        }
+        if let (Some((ra, pa)), Some((rb, pb))) = (self.find(a), self.find(b))
+            && ra == rb
+        {
+            return Some(pa != pb);
+        }
+        // A role read of two poses one class equates, unflipped.
+        let base = |k: &Key| match &k.at.origin {
+            Origin::Pose(read, Some(role)) => Some((
+                *role,
+                Key {
+                    kind: role.of(),
+                    at: Construction {
+                        origin: Origin::Pose(*read, None),
+                        maps: k.at.maps.clone(),
+                    },
+                },
+            )),
+            _ => None,
+        };
+        match (base(a), base(b)) {
+            (Some((ra, ba)), Some((rb, bb))) if ra == rb && a.kind == b.kind => {
+                (self.sense(&ba, &bb) == Some(false)).then_some(false)
+            }
+            _ => None,
+        }
+    }
+
+    fn class(&self, key: &Key) -> Vec<(Construction, bool)> {
+        let Some((root, parity)) = self.find(key) else {
+            return vec![(key.at.clone(), false)];
+        };
+        (0..self.keys.len())
+            .filter_map(|i| {
+                let (r, p) = self.root(i);
+                (r == root).then(|| (self.keys[i].at.clone(), p != parity))
+            })
+            .collect()
+    }
+
+    fn reached(&self, key: &Key) -> Option<crate::VarId> {
+        self.find(key)?;
+        let poses: Vec<(crate::VarId, bool)> = self
+            .class(key)
+            .into_iter()
+            .filter_map(|(at, _)| match at.origin {
+                Origin::Pose(read, None) => Some((read, at.maps.is_empty())),
+                _ => None,
+            })
+            .collect();
+        poses
+            .iter()
+            .find(|(_, here)| *here)
+            .or(poses.first())
+            .map(|(read, _)| *read)
     }
 }
 
@@ -472,7 +485,7 @@ fn side<P: crate::program::ProfilePayload>(
 /// the frame is read any other way, or a spin turns its `z`.
 pub(crate) fn frame_z<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
-    stated: &Stated,
+    stated: &dyn Mates,
     frame: crate::VarId,
     tol: geom_core::Tol,
 ) -> Option<Key> {

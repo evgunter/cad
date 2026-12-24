@@ -1,0 +1,228 @@
+//! **A cut of a document** ([`Cut`]): the document the door proves a row
+//! on, holding what the row reads as it was written and nothing else.
+//!
+//! The door hands a proof its cut and never the document, so a read
+//! outside the cut finds nothing there, whoever makes it: no list of what
+//! a proof read has to be kept beside the proof, and none can fall
+//! behind it. The cut is then what a kept answer is compared by
+//! ([`super::kept`]), and two proofs handed equal cuts are one proof.
+//!
+//! What goes in is decided here once ([`cut`]). A cut that leaves out
+//! something a proof needs answers otherwise than the whole document
+//! would, the same way every time. It cannot answer for a document that
+//! has changed since.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use crate::ident::DocRef;
+use crate::node::{Node, RecipeNodeId};
+use crate::part::{PartResolver, ResolveFailure};
+use crate::{ProfileDoc, VarId};
+
+/// **What a cut is made for**: the operations and the variables a row is
+/// read off.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Seeds {
+    pub(super) nodes: BTreeSet<RecipeNodeId>,
+    pub(super) vars: BTreeSet<VarId>,
+}
+
+/// **A document cut to what some seeds read** (the module docs).
+#[derive(Debug)]
+pub(super) struct Cut {
+    /// The cut, as a document of its own.
+    doc: ProfileDoc,
+}
+
+impl Cut {
+    /// `doc` cut to what `seeds` read.
+    pub(super) fn of(doc: &ProfileDoc, seeds: &Seeds) -> Self {
+        Self {
+            doc: cut(doc, seeds),
+        }
+    }
+
+    /// The cut, to read.
+    pub(super) fn doc(&self) -> &ProfileDoc {
+        &self.doc
+    }
+
+    /// How many nodes and variables it holds.
+    pub(super) fn size(&self) -> usize {
+        self.doc.nodes.len() + self.doc.vars.len()
+    }
+
+    /// Whether the two are written alike, every number by its bits
+    /// ([`crate::Doc::bit_eq`]).
+    pub(super) fn same(&self, other: &Self) -> bool {
+        self.doc.bit_eq(&other.doc)
+    }
+}
+
+/// **`doc` with the nodes and variables `seeds` read, and what those read
+/// in turn**: a variable with what its definition reads and the operation
+/// it is an output of, a node with every variable it reads and every one
+/// it defines.
+///
+/// Left out are the variables' names, the labels, the metadata, the
+/// appearance, the product and the mint's history, which no proof reads:
+/// a proof is in ids. A binder keeps the yields the cut holds, since
+/// another yield beside them is another result.
+fn cut(doc: &ProfileDoc, seeds: &Seeds) -> ProfileDoc {
+    // Every field by name, so one added to a document compiles only once
+    // it is said here whether a proof reads it.
+    let crate::Doc {
+        id,
+        mint: _,
+        nodes: all_nodes,
+        vars: all_vars,
+        var_names: _,
+        epsilon,
+        witnesses,
+        metadata: _,
+        appearance: _,
+        labels: _,
+        product: _,
+        // Derived from the fields above, and empty in the cut.
+        kept: _,
+    } = doc;
+    let mut nodes: BTreeMap<RecipeNodeId, Node<crate::ProfileProgram>> = BTreeMap::new();
+    let mut vars: BTreeMap<VarId, crate::Var> = BTreeMap::new();
+    let mut to_nodes: Vec<RecipeNodeId> = seeds.nodes.iter().copied().collect();
+    to_nodes.push(RecipeNodeId::WORLD);
+    let mut to_vars: Vec<VarId> = seeds.vars.iter().copied().collect();
+    loop {
+        if let Some(at) = to_vars.pop() {
+            if vars.contains_key(&at) {
+                continue;
+            }
+            let Some(var) = all_vars.get(&at) else {
+                continue;
+            };
+            vars.insert(at, var.clone());
+            to_vars.extend(doc.definition_reads(at));
+            to_nodes.extend(var.def().output().map(|(node, _)| node));
+        } else if let Some(at) = to_nodes.pop() {
+            if nodes.contains_key(&at) {
+                continue;
+            }
+            let Some(node) = all_nodes.get(&at) else {
+                continue;
+            };
+            nodes.insert(at, node.clone());
+            to_vars.extend(node.own_exprs());
+            to_vars.extend(node.operand_rows().into_iter().map(|(_, read)| read));
+            to_vars.extend(doc.outputs(at));
+        } else {
+            break;
+        }
+    }
+    let held: BTreeSet<VarId> = vars.keys().copied().collect();
+    for var in vars.values_mut() {
+        var.keep_yields(|yielded| held.contains(&yielded));
+    }
+    let witnesses = witnesses
+        .iter()
+        .filter(|(node, _)| nodes.contains_key(node))
+        .map(|(&node, witness)| (node, witness.clone()))
+        .collect();
+    crate::Doc {
+        id: *id,
+        mint: crate::mint::Mint::empty(),
+        nodes: nodes.into(),
+        vars: vars.into(),
+        var_names: BTreeMap::new().into(),
+        epsilon: *epsilon,
+        witnesses,
+        metadata: BTreeMap::new(),
+        appearance: BTreeMap::new(),
+        labels: BTreeMap::new(),
+        product: None,
+        kept: crate::kept::Kept::default(),
+    }
+}
+
+/// What a resolver answered for one reference.
+#[derive(Debug)]
+pub(super) struct Resolved(Result<ProfileDoc, ResolveFailure>);
+
+impl Resolved {
+    /// What `resolver` answers for `part`.
+    pub(super) fn by(resolver: &dyn PartResolver, part: &DocRef, tol: geom_core::Tol) -> Self {
+        Self(resolver.resolve(part, tol))
+    }
+}
+
+impl PartialEq for Resolved {
+    /// The document as it is written, every number by its bits; a refusal
+    /// by which rule failed and what the resolver said.
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Ok(a), Ok(b)) => a.bit_eq(b),
+            (Err(a), Err(b)) => {
+                a.fault == b.fault && a.message.to_string() == b.message.to_string()
+            }
+            _ => false,
+        }
+    }
+}
+
+/// **The parts of a cut**: what the resolver answered for each reference
+/// the cut instances, at any depth. The replay is handed these and not
+/// the resolver, so it reads no other: a part is compared as the document
+/// that was read, and not as the pin that names it.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Parts(BTreeMap<DocRef, Arc<Resolved>>);
+
+impl PartialEq for Parts {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len()
+            && self
+                .0
+                .iter()
+                .zip(&other.0)
+                .all(|((a, x), (b, y))| a == b && (Arc::ptr_eq(x, y) || x == y))
+    }
+}
+
+impl Parts {
+    /// The parts of `cut`, each as `resolve` answers it.
+    pub(super) fn of(cut: &Cut, mut resolve: impl FnMut(&DocRef) -> Arc<Resolved>) -> Self {
+        let mut parts = BTreeMap::new();
+        let mut next = instanced(&cut.doc);
+        while let Some(part) = next.pop() {
+            if parts.contains_key(&part) {
+                continue;
+            }
+            let resolved = resolve(&part);
+            if let Ok(doc) = &resolved.0 {
+                next.extend(instanced(doc));
+            }
+            parts.insert(part, resolved);
+        }
+        Self(parts)
+    }
+}
+
+/// The parts `doc` instances itself.
+fn instanced(doc: &ProfileDoc) -> Vec<DocRef> {
+    doc.nodes
+        .values()
+        .filter_map(|node| match node {
+            Node::InstantiatePart { doc_ref, .. } => Some(*doc_ref),
+            _ => None,
+        })
+        .collect()
+}
+
+impl PartResolver for Parts {
+    fn resolve(&self, part: &DocRef, _: geom_core::Tol) -> Result<ProfileDoc, ResolveFailure> {
+        match self.0.get(part) {
+            Some(resolved) => resolved.0.clone(),
+            None => Err(ResolveFailure::unresolved(
+                "the coincidence door was asked for a part its cut does not instance",
+            )),
+        }
+    }
+}
