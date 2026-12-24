@@ -24,12 +24,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use geom_core::test_support::RawEnds as _;
 
 use geom::Surface;
 use geom_core::Interval;
-use sweep::blend::battery::Convexity;
 use sweep::blend::build::{Blended, fillet_edges};
-use sweep::blend::{BlendError, FILLET3_MIXED_CORNER_RECOURSE, UnbuiltEnd};
+use sweep::blend::{BlendError, Convexity, FILLET3_MIXED_CORNER_RECOURSE, UnbuiltEnd};
 use sweep::chamfer::chamfer_edges;
 use sweep::test_support::{assert_naming_totality, at_rest, corners, prism_at};
 use topo::solid_contain::{SolidContainment, point_in_solid};

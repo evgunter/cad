@@ -63,13 +63,14 @@ Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. More than two refuse `
 
 **Sides.** Not read at the gate today. The census's own reading exists: `edge_in_own_face` judges the edge's wedge against the face's two sheets at a cell's middle. It runs in pass 4 (`ef_overlap_lane`), the discovery direction, which the gate does not run. The confirm only computes the cells. This unit wires it in at the gate: for each edge–face tie, at each overlap cell's middle, as `tied_point_sides` wires `sweep_self_touch_points`. A crossing or unread verdict refuses with the census's own typed finding. The slit's ends are tied points, read through 8737's and 8729's sides.
 
-**Classes.** A slit piece of `e` that is also a span piece (8750) or a cut piece in another class refuses `EdgeFaceOnTiedEdge`. Only one tie reading per piece; the census shows whether any body needs more.
+**Classes.** A slit piece of `e` that is also a span piece (8750) or a cut piece in another class refuses `EdgeFaceOnTiedEdge`. Only one tie reading per piece. A slit and a span on different pieces of one edge are both read (`a-slit-on-an-edge-another-tie-reads-as-pieces-refuses`, 2026-12-23), and no body measured has a piece in both.
 
 **Refused, typed:**
 - `EdgeFaceOffPlanes` (a curve, a curved `f`, or a curved face of `e`);
 - `EdgeFaceEndUnrecorded`;
 - `EdgeFaceAcrossRim`;
 - `EdgeFaceOnTiedEdge`;
+- `EdgeFaceUnrecordedPair` (an edge tied to `e` over a piece of the slit, with no record of its own on `f`);
 - `EdgeFace` for more than two ends.
 
 **Pins.**

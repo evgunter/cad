@@ -788,20 +788,20 @@ impl ClearanceRefusal {
     /// ([`Self::EmptyBand`]). The one check both routes ask — the
     /// assertion's evaluation and the dials door.
     pub fn of_bound(bound: ClearanceBound) -> Option<Self> {
-        use geom_core::Bounds;
+        use geom_core::interval::{certified_hi, certified_lo};
         let (lower, upper) = (bound.lower(), bound.upper());
         if let Some(c) = [lower, upper]
             .into_iter()
             .flatten()
-            .flat_map(|e| [e.lo(), e.hi()])
+            .flat_map(|e| [certified_lo(e), certified_hi(e)])
             .find(|c| !c.is_finite() || *c < 0.0)
         {
             return Some(Self::NotADistance { c });
         }
         match (lower, upper) {
-            (Some(lo), Some(hi)) if lo.lo() > hi.hi() => Some(Self::EmptyBand {
-                lo: lo.lo(),
-                hi: hi.hi(),
+            (Some(lo), Some(hi)) if certified_lo(lo) > certified_hi(hi) => Some(Self::EmptyBand {
+                lo: certified_lo(lo),
+                hi: certified_hi(hi),
             }),
             _ => None,
         }
@@ -1210,7 +1210,7 @@ pub(crate) enum RebuildHold {
 pub(crate) struct RebuildRead {
     pub(crate) param: ParamWitness,
     pub(crate) sides: [(RecipeNodeId, u32); 2],
-    pub(crate) keys: [crate::ContentKey; 2],
+    pub(crate) keys: [crate::eval::ContentKey; 2],
 }
 
 impl ClearanceReport {
@@ -2401,7 +2401,10 @@ pub(crate) fn closest_pair(
         Ask::Within { .. } => {
             let (reach, a, b) = pairs()
                 .map(|(a, b)| (over.separation(a, b), a, b))
-                .min_by(|p, q| geom_core::Bounds::hi(p.0).total_cmp(&geom_core::Bounds::hi(q.0)))
+                .min_by(|p, q| {
+                    geom_core::interval::certified_hi(p.0)
+                        .total_cmp(&geom_core::interval::certified_hi(q.0))
+                })
                 .unwrap_or_else(|| unreachable!("the lattice held a pair above"));
             match ask.confirms(reach, band) {
                 Ok(()) => station(a, b),
@@ -2409,7 +2412,9 @@ pub(crate) fn closest_pair(
                     // Within the bound at some realization the
                     // enclosure covers: the box decides it in part
                     // only, and a narrower box can.
-                    if geom_core::Bounds::lo(reach) <= geom_core::Bounds::hi(ask.bound()) {
+                    if geom_core::interval::certified_lo(reach)
+                        <= geom_core::interval::certified_hi(ask.bound())
+                    {
                         over.box_dependent(reach);
                     }
                     return Err(format!(

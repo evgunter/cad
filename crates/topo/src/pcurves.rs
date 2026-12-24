@@ -376,10 +376,11 @@ pub use tier3::*;
 
 #[path = "pcurves_rings.rs"]
 mod rings;
+pub use crate::chain_parity::{ChainSideStop, ChainSideUnread};
 pub use rings::{FaceLift, PlacedRing, RingPlacementError, SplineTrimGap};
 pub(crate) use rings::{
-    HALVINGS, PIECE_DEPTH, PIECE_VISITS, RingMiss, SHIFTS, Shift, Side, WINDOW_SHARE, face_lift,
-    face_lift_as, place_ring,
+    HALVINGS, PIECE_VISITS, RingMiss, SHIFTS, Shift, WINDOW_SHARE, face_lift, face_lift_as,
+    place_ring, placed, recorded, unread,
 };
 
 #[cfg(test)]
@@ -408,6 +409,24 @@ mod derive_without_a_door;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod general_lane_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod fitted_arm_rows;
+
+/// **A fit, for a reader's row**: the lane's admitted row of the
+/// `general_lane_rows` lamina's diagonal (`u = v` on the bilinear identity
+/// chart), at `f64`, a `Pcurve::Fitted` over its edge's span.
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+pub(crate) fn fitted_row_for_tests() -> geom_brep::PcurveCache<f64> {
+    let (body, [_, diagonal]) = general_lane_rows::lamina::<f64>(0.0);
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
+    match derived_pcurve_of(&body, diagonal, band) {
+        Ok(geom_brep::ChartImage::Certified(row)) => row,
+        other => panic!("the diagonal derives admitted: {other:?}"),
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

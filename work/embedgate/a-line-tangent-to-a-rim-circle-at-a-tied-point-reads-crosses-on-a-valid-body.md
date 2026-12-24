@@ -44,7 +44,7 @@ point, and tier 3′'s link where the bridge's floor holds both edges:
 
 ## Spec
 
-The second-order reading this waited for exists: the question reads a face tangent to another's surface at a vertex they share alone at order two (`injective::tangent_at`, PR 10025), and holds it to a fact of tier 3's (`held_to_ties`). At a meeting inside both edges there is no vertex of the body, so tier 3 kept no fact. The tie has to bring it.
+The second-order reading this waited for exists: the question reads a face tangent to another's surface at a vertex they share alone at order two (`injective::tangent_at`, PR 10025), and holds it to a fact of tier 3's (`held_to_facts`). At a meeting inside both edges there is no vertex of the body, so tier 3 kept no fact. The tie has to bring it.
 
 **What the record states.** A confirmed edge–edge record of a decided point meeting: the two edges meet at one point inside both. It says nothing of how they part. Unchanged.
 
@@ -55,7 +55,7 @@ The second-order reading this waited for exists: the question reads a face tange
 **What must refuse**
 - a parting in band, or read apart by the two bounds; two edges that curve alike there: `EdgeMeetingTangent`, as today;
 - a meeting whose tangency is undecided (`crosses_at_first_order` `None`) and whose parting is undecided;
-- a tie whose parting lies within one face's own surface, for that face's pair: `held_to_ties` already reads the part along `∇ψ` alone;
+- a tie whose parting lies within one face's own surface, for that face's pair: `held_to_facts` already reads the part along `∇ψ` alone;
 - two faces that do cross at the tangent point: tier 3′'s sides, and the question's bend and depth over the cell.
 
 **First witness.** `record_ties::tangent_wedge` on the unit drum: tier 3′ ties the decided tangent, and the question reads `Embedded`. Granted unread, the same body reads a false `Crosses`. Its must-refuse neighbours: the wedge's edge bent to hug the rim within the band, and the wedge sunk so that it cuts the drum.

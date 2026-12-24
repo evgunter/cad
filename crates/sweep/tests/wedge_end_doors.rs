@@ -1586,7 +1586,7 @@ fn images(built: &topo::AtRestBody<f64>) -> [(&'static str, topo::AtRestBody<f64
 ///
 /// At each vertex the carried and fresh ties are as many, and each carried
 /// one has a fresh one on the same two edges in the same order, agreeing on
-/// the sides, the ray with its sign, `across`, the parting, `parting_dir`
+/// the sides, the ends, the ray with its sign, `across`, the parting, `parting_dir`
 /// (what the second-order arm reads), `kappa_rel`, the arm and the horn.
 /// Red if a move leaves a tie's directions where they were, a mirror leaves
 /// one direction un-negated (`parting_dir` included), or a mirror leaves its

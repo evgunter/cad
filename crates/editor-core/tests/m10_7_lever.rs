@@ -43,8 +43,8 @@ use editor_core::AuthoredNode;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, LoopProgram,
-    MeasurePrimitive, NamePat, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, SegPat,
-    SegTag, Selector, SitedRef, ValuePayload, apply, evaluate, select,
+    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SegPat, SegTag,
+    Selector, SitedRef, ValuePayload, apply, evaluate, select,
 };
 use fixture::len;
 use geom_core::Tol;
@@ -103,19 +103,25 @@ fn cap(ev: &Evaluation<f64>, site: RecipeNodeId, body: RecipeNodeId, end: CapEnd
 /// about the measure and not about the predicate.
 fn measures(half: f64, theta: f64) -> Result<f64, String> {
     let (ev, measure) = measured(half, theta);
-    match ev.result(measure) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(measure) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, .. } => Ok(*value),
             other => Err(format!("not a measure: {}", other.kind_name())),
         },
         _ => Err(ev
             .node_error(measure)
-            .map_or_else(|| "not evaluated".to_owned(), |e| e.kind.to_string())),
+            .map_or_else(|| "not evaluated".to_owned(), |e| format!("{:?}", e.kind))),
     }
 }
 
 /// [`measures`]' document, evaluated, and its measure node.
 fn measured(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId) {
+    let (ev, measure, _) = measured_between(half, theta);
+    (ev, measure)
+}
+
+/// [`measured`], and the two faces its node reads.
+fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [SitedRef; 2]) {
     let mut doc = ProfileDoc::empty(DocumentId::derive("m10-7-lever"), Tol::witness());
     let square = LoopProgram::polygon([(-half, -half), (half, -half), (half, half), (-half, half)])
         .expect("finite corners");
@@ -208,10 +214,11 @@ fn measured(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId) {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let refs = vec![
+    let faces = [
         cap(&ev, plates[0], plates[0], CapEnd::End),
         cap(&ev, upper, plates[1], CapEnd::Start),
     ];
+    let refs = faces.to_vec();
     let expr = MeasurePrimitive::Distance { a: 0, b: 1 };
     let (doc, measure) = crate::fixture::measure_node(&doc, expr, refs);
 
@@ -222,7 +229,37 @@ fn measured(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId) {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    (ev, measure)
+    (ev, measure, faces)
+}
+
+/// **Two picked faces answer as a measure of them would**
+/// ([`editor_core::entity_measure`]): the number, to its last bit, of
+/// the pair at rest, and the refusal of the pair at 45°.
+#[test]
+fn two_faces_asked_alone_answer_as_their_measure_does() {
+    for theta in [0.0, std::f64::consts::FRAC_PI_4] {
+        let (ev, measure, faces) = measured_between(10.0e-3, theta);
+        let [a, b] = faces.each_ref().map(|face| (face.at.into(), &face.name));
+        let asked = editor_core::entity_measure(
+            &ev,
+            editor_core::PairMeasure::Distance,
+            [a, b],
+            Tol::witness(),
+        )
+        .expect("both faces are named");
+        match (asked, ev.node_error(measure)) {
+            (Ok(asked), None) => {
+                assert_eq!(theta, 0.0, "45 degrees reads no distance: {asked}");
+                let read = measures(10.0e-3, theta).expect("a number");
+                assert_eq!(asked.to_bits(), read.to_bits(), "{asked} against {read}");
+            }
+            (Err(asked), Some(node)) => {
+                assert_ne!(theta, 0.0, "the pair at rest is parallel: {asked:?}");
+                assert_eq!(format!("{asked:?}"), format!("{:?}", node.kind));
+            }
+            (asked, node) => panic!("{theta}: {asked:?} against the node's {node:?}"),
+        }
+    }
 }
 
 /// **The amendment's own example, and the row the old arm failed.**

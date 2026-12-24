@@ -2,10 +2,11 @@
 id: curved-face-placement-reads-no-spindle-face
 kind: issue
 title: curved_face_placement answers no verdict on a spindle face, so the session box has no point on one and a spindle body past the box is refused as a limit
-status: open
+status: closed
 opened: 2026-11-21
 priority: P2
 cost: M
+closed: 2026-12-23
 ---
 
 Found by the r1 review of PR 7225 (MINOR 2) and r2's NOTE 8, filed by that PR's lane.
@@ -17,3 +18,21 @@ Found by the r1 review of PR 7225 (MINOR 2) and r2's NOTE 8, filed by that PR's 
 **The shape of a fix.** A spindle face's placement (its carrier read as the torus's, and its trim read in its chart as a ring torus's is); with it, `face_extreme_points` takes a spindle's extremes as it takes a torus's (the same critical points). The cover's tube is a separate row (`work/boxes/a-spindle-faces-cover-is-its-whole-tube.md`).
 
 **Why P2.** With no point placed on a spindle face, a body past the box by a spindle face alone is refused as a limit rather than as past it. Every one of the 36 past-the-box limits in PR 7225's differential has a spindle face. That is the right body refused for the wrong reason, and its recourse (move the geometry) is the same.
+
+## Closed (2026-12-23)
+
+Both halves hold on main now. `contain::curved_interior_placement` reads a
+spindle face through `torus_face_containment`, and the session box's
+inside read takes a spindle's crest and apexes
+(`cover::face_extreme_points`, by BOXES'
+`a-face-reaches-a-box-wall-by-its-support`), so a spindle body past the box
+is refused as `Outside` by its true overshoot
+(`sweep session_box_reach::a_lemon_is_in_the_box_where_its_points_are`,
+whose turned lemon has no edge at its farthest point).
+
+Each kind the evidence names was measured with its farthest point inside the
+spindle face, a millimetre past the box (`Outside`, by that millimetre) and a
+millimetre short (admitted): a football's wall between two cones, a disc's
+bulged rim, a lens's outer arc and a frustum's dome, all in
+`a_spindle_faces_crest_decides_the_box_to_a_millimetre`. The apple was
+measured by the review of PR 10001.

@@ -33,6 +33,7 @@ use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
     Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
+    SpanLocate as _,
 };
 
 use crate::AnalyticRung3Refusal;
@@ -341,7 +342,7 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
             at.dot(chart.axes[1]),
             at.dot(chart.axes[2]),
         );
-        let mid = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        let mid = |x: Interval| x.middle().unwrap_or(f64::NAN);
         let pose = chart
             .form
             .pose([&[mid(q.x)], &[mid(q.y)], &[mid(q.z)]], &[1.0], mid);
@@ -479,6 +480,40 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
 ) -> Result<BandReading, BandRefusal> {
     read(carrier, params, operand, Reader::EdgeOperand.locus(), band)
+}
+
+/// **What *within* bounds, as a distance**: how far, in metres and from
+/// above, a point of the carrier may lie from `surface` where a reading of
+/// the two ([`read`], and limb 2 of the edge certificate, which is that
+/// reading) decided every residual within `zero`.
+///
+/// The enclosure stage decides distances. The closed forms decide the
+/// surface's residual ([`crate::implicit`]'s table), which is less than
+/// the distance on the inner side of a surface of revolution's circle:
+/// - **plane, cone**: the residual is the distance;
+/// - **sphere, cylinder**: `|q² − r²|/2r = |q − r|·(q + r)/2r`, `q` the
+///   distance from the centre or the axis: under `|q − r|` where `q < r`,
+///   over it outside;
+/// - **torus**: the same in the distance from the core circle, at the tube
+///   radius. (A meridian's deviation is a distance.)
+/// - **spindle**: no closed form reads it, so the enclosure alone.
+///
+/// The answer does not say which stage gave it, so the wider is returned:
+/// the metres a residual within `zero` allows
+/// ([`crate::pcurve_cache::projected::Meters::of_residual`]),
+/// `zero·r/(r − zero)` on a circle. A radius above the band (`K·zero`)
+/// keeps it under `zero·K/(K − 1)`.
+///
+/// `None` for a surface the reader does not take, or a bound that does not
+/// certify.
+#[must_use]
+pub fn distance_within(surface: &Surface<Interval>, zero: f64) -> Option<f64> {
+    use crate::pcurve_cache::projected::{Locus, Meters};
+    Meters::of(surface, Locus::Carrier, |x| x)?
+        .of_residual(Interval::from_bounds(zero, zero))
+        .certified_bracket()
+        .map(geom_core::Ends::hi)
+        .filter(|hi| hi.is_finite())
 }
 
 impl Reader {

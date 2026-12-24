@@ -105,7 +105,11 @@ fn corpus() -> Vec<(&'static str, Body<f64>)> {
     ]
 }
 
-fn through(memo: &mut PatchMemo, body: &Body<f64>, delta: f64) -> Tessellation {
+fn through(
+    memo: &mut PatchMemo,
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    delta: f64,
+) -> Tessellation {
     tessellate_with(
         &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
         delta,
@@ -538,12 +542,16 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
         // whole period, so it is a translation rather than a branch shift.
         let shifted = match cache.pcurve().clone() {
             image @ (Pcurve::Harmonic { .. } | Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) => {
-                image.translate(nudge, 0.0)
+                image
+                    .translate(nudge, 0.0)
+                    .expect("a closed form takes the map")
             }
             Pcurve::Fitted(_) | Pcurve::General(_) => panic!("an analytic chart carries no fit"),
             // The nudge is a translation of the chart, which the
             // projected image's deck map absorbs.
-            projected @ Pcurve::Projected(_) => projected.translate(nudge, 0.0),
+            projected @ Pcurve::Projected(_) => projected
+                .translate(nudge, 0.0)
+                .expect("a closed form takes the map"),
             // The fixture's charts are a cylinder's and a plane's, so
             // no spiric image is stored on them; the azimuth shift is
             // still the one field, were one to arrive.

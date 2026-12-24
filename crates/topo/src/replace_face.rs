@@ -255,6 +255,17 @@ pub enum MovedEdgeCause {
     OffItsReading,
 }
 
+/// How far past a carrier's end a corner lies
+/// ([`ReplaceFaceError::ReanchorPastCarrierEnd`]), by what read it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum EndGap<T> {
+    /// The walking re-anchor's distance from the moved point to the end,
+    /// at the body's scalar.
+    Measured(T),
+    /// The spline lane's, an `f64` bound at every scalar.
+    Bound(f64),
+}
+
 /// Typed refusal of the face-replacement door. Scalar payloads echo the
 /// classified quantity's ingredients — data, not a decision (the offset
 /// door's echo convention, one layer up).
@@ -353,7 +364,7 @@ pub enum ReplaceFaceError<T: Real> {
     /// offset.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
-    PlaceholderSurface {
+    PendingSurface {
         /// The pending face.
         face: FaceKey,
     },
@@ -616,7 +627,7 @@ pub enum ReplaceFaceError<T: Real> {
     MixedEdge {
         /// The moved edge.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree.
         stations: geom_brep::MixedStations,
     },
     /// **A moved vertex ran past the end of a spline carrier.** Newton's
@@ -638,7 +649,7 @@ pub enum ReplaceFaceError<T: Real> {
         edge: EdgeKey,
         /// The distance from the moved point to the carrier's end, in
         /// meters.
-        gap: T,
+        gap: EndGap<T>,
     },
     /// **The offset collapses an untouched edge.** An edge beside the
     /// moved face ends at a moved vertex, and the re-anchored end
@@ -1038,7 +1049,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::SharedSurfaceKey { .. }
             | Self::EmptyGroup
             | Self::GroupChartsDiffer { .. }
-            | Self::PlaceholderSurface { .. }
+            | Self::PendingSurface { .. }
             | Self::ApexWindow { .. }
             | Self::NappeStraddles { .. }
             | Self::ApexWindowUnknown { .. }
@@ -1129,7 +1140,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 "the faces named to offset together lie on different surfaces, and one offset \
                  moves one surface. Recourse: name only faces that share a surface"
             ),
-            Self::PlaceholderSurface { .. } => write!(
+            Self::PendingSurface { .. } => write!(
                 f,
                 "the face has no surface described yet, so there is nothing to offset. \
                  {KERNEL_OR_FILE_DEFECT_ENDING}"
@@ -1271,14 +1282,20 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::MixedEdge { stations, .. } => {
                 write!(
                     f,
-                    "along an edge the offset moves, {stations}. {MOVE_RECOURSE}"
+                    "along an edge the offset moves, {stations}. {}",
+                    stations.ending(MOVE_RECOURSE, geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
                 )
             }
             Self::ReanchorPastCarrierEnd { gap, .. } => write!(
                 f,
                 "a corner of the face moves {gap} past the end of the curve of an edge \
                  beside it, and the offset does not lengthen that curve. {NOT_YET_ENDING}",
-                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length)
+                gap = match gap {
+                    EndGap::Measured(gap) =>
+                        geom_core::prose::computed(gap, geom_core::Dimension::Length).to_string(),
+                    EndGap::Bound(gap) =>
+                        geom_core::prose::computed(gap, geom_core::Dimension::Length).to_string(),
+                }
             ),
             Self::ReanchorCollapse { offset, .. } => write!(
                 f,
@@ -1444,7 +1461,7 @@ type Transported<T> = Option<(Curve3<T>, Option<Vec3<T>>)>;
 /// ([`geom_core::Size::new`]), whose one refusal past a positive verdict
 /// is a sum past what the representation carries ([`Unmoved::Beyond`]).
 ///
-/// The surface's floor (`offset_radius_floor`) decides the moved
+/// The surface's floor (`geom::RadiusMint::Offset`) decides the moved
 /// surface's radius. A circle's is the stored circle's own radius
 /// moved, a different sum, so it is decided as the sum it is.
 pub(crate) fn moved_radius<T: Decide>(size: T, band: Band) -> Result<geom_core::Size<T>, Unmoved> {
@@ -2340,7 +2357,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         }
         let old_surface = view
             .surface()
-            .map_err(|_| ReplaceFaceError::PlaceholderSurface { face })?
+            .map_err(|_| ReplaceFaceError::PendingSurface { face })?
             .clone();
         // **The cone's mirror nappe is a consumer obligation, and this is
         // where this door discharges it.** `geom_brep::ConeOffset`'s
@@ -3299,7 +3316,6 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 | geom_brep::SectionError::NoRegion { .. }
                 | geom_brep::SectionError::DegenerateOperand { .. }
                 | geom_brep::SectionError::ConeAtTheBand { .. }
-                | geom_brep::SectionError::BeyondOperandExtent { .. }
                 | geom_brep::SectionError::CoincidentSurfaces
                 | geom_brep::SectionError::RoutesToGeneralRung { .. }
                 | geom_brep::SectionError::Carrier(_)
@@ -3538,7 +3554,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     })
 }
 
-/// The surface a face beside a moved edge wears: [`ReplaceFaceError::PlaceholderSurface`]
+/// The surface a face beside a moved edge wears: [`ReplaceFaceError::PendingSurface`]
 /// naming that face where it is still pending, which has no locus to
 /// hold or section.
 fn held_surface<T: Real>(
@@ -3558,7 +3574,7 @@ fn held_surface<T: Real>(
             } else {
                 b
             };
-            Err(ReplaceFaceError::PlaceholderSurface { face })
+            Err(ReplaceFaceError::PendingSurface { face })
         }
     }
 }
@@ -3833,7 +3849,6 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         | geom_brep::SectionError::NoRegion { .. }
         | geom_brep::SectionError::DegenerateOperand { .. }
         | geom_brep::SectionError::ConeAtTheBand { .. }
-        | geom_brep::SectionError::BeyondOperandExtent { .. }
         | geom_brep::SectionError::CoincidentSurfaces
         | geom_brep::SectionError::RoutesToGeneralRung { .. }
         | geom_brep::SectionError::Carrier(_)
@@ -3983,7 +3998,7 @@ fn shift_chart_v<T: Real>(pcurve: &geom_brep::Pcurve<T>, shift: T) -> Option<geo
     use geom_brep::Pcurve;
     Some(match *pcurve {
         Pcurve::Harmonic { .. } | Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            pcurve.translate(T::zero(), shift)
+            return pcurve.translate(T::zero(), shift);
         }
         // Both spiric images are affine in the chart's SECOND channel
         // — the cap's `v` coordinate is its constant term's, the
@@ -4432,7 +4447,10 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                         return Err(if (end - far).abs() < (end - own).abs() {
                             ReplaceFaceError::ReanchorCollapse { edge, offset: d }
                         } else {
-                            ReplaceFaceError::ReanchorPastCarrierEnd { edge, gap }
+                            ReplaceFaceError::ReanchorPastCarrierEnd {
+                                edge,
+                                gap: EndGap::Measured(gap),
+                            }
                         });
                     }
                     t_new
@@ -4853,9 +4871,7 @@ fn carrier_foot<T: Decide>(
             t,
             along,
             clamped: None,
-            place: t
-                .structure_bracket()
-                .map_or(f64::NAN, geom_core::bracket_mid),
+            place: t.middle().unwrap_or(f64::NAN),
         },
         geom_brep::SplineFootAt::End(HeldEnd::Lo) => CarrierFoot {
             t: held_lo,
@@ -4905,8 +4921,8 @@ struct CarrierFoot<T> {
 /// root's end the carrier's own end knot
 /// ([`crate::offset_derive::SplineRoot`]); whether either is the corner
 /// is decided at it, by the corner's pairwise agreement within ε. The
-/// lane measures a short root's gap as an `f64` bound, so the gap enters
-/// as a computed value.
+/// lane measures a short root's gap as an `f64` bound, which is decided
+/// and reported as one.
 #[allow(clippy::type_complexity)]
 fn corner_of_root<T: Decide>(
     root: Result<
@@ -4943,11 +4959,8 @@ fn corner_of_root<T: Decide>(
             near: true,
             ..
         }) => Err(ReplaceFaceError::ReanchorPastCarrierEnd {
-            // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — corner_of_root:
-            //   the lane's measured gap, a bound, carried as T in ReanchorPastCarrierEnd
             edge,
-            // The field is the walking re-anchor's measured gap too, in `T`.
-            gap: T::from_computed(near_gap),
+            gap: EndGap::Bound(near_gap),
         }),
         Ok(SplineRoot::Short { near: false, .. }) => {
             Err(ReplaceFaceError::ReanchorCollapse { edge, offset: d })
@@ -6681,7 +6694,7 @@ mod pose_reach_rows {
         let refusal = |cyl: &Surface<f64>| match geom_brep::cone_cylinder_section(
             &cone,
             cyl,
-            geom_brep::ExtentBall::point(Point3::origin()).lever_from(Point3::new(1.0, 0.0, 1.1)),
+            geom_brep::ExtentBall::point(Point3::new(1.0, 0.0, 1.1)),
             band(),
         ) {
             Err(geom_brep::SectionError::RoutesToGeneralRung {
@@ -7274,7 +7287,7 @@ mod spline_corner {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{ReplaceFaceError, corner_of_root, gap_within_eps_along};
+    use super::{EndGap, ReplaceFaceError, corner_of_root, gap_within_eps_along};
     use crate::entity::{EdgeKey, VertexKey};
     use crate::offset_derive::{CornerVerdict, SectionLane, SectionLaneOf};
 
@@ -7364,7 +7377,7 @@ mod spline_corner {
         for derived in [true, false] {
             let got = root(&across(gap), derived);
             assert!(
-                matches!(got, Err(ReplaceFaceError::ReanchorPastCarrierEnd { gap: g, .. }) if g == gap),
+                matches!(got, Err(ReplaceFaceError::ReanchorPastCarrierEnd { gap: EndGap::Bound(g), .. }) if g == gap),
                 "derived {derived}: a gap of {gap:e} refuses, got {got:?}"
             );
         }
@@ -7390,7 +7403,8 @@ mod spline_corner {
     fn a_corner_root_inside_the_carrier_is_admitted_through_the_crossing_door() {
         use crate::offset_derive::{SplineRoot, plane_spline_root};
         use geom_brep::curve_face::Candidates;
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let (tol, band) = (Tol::witness(), band());
         let spline = std::sync::Arc::new(segment());
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
@@ -8341,7 +8355,8 @@ mod corner_rows {
 mod moved_radius_rows {
     use geom::{Curve3, Surface};
     use geom_brep::Nappe;
-    use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Decide, Interval, Point3, Real, Tol, Vec3};
 
     use super::{Unmoved, transport_curve};
 
@@ -8607,7 +8622,8 @@ mod iso_row_span_rows {
     use geom::Surface;
     use geom_brep::Pcurve;
     use geom_core::spline::KnotVector;
-    use geom_core::{Bounds as _, Decide, Interval, Point3, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Decide, Interval, Point3, Real};
 
     /// The bilinear patch over `[lo, hi] × [0, 1]`.
     fn patch<T: Decide>(lo: f64, hi: f64) -> Surface<T> {
@@ -8679,7 +8695,7 @@ mod iso_row_span_rows {
                 // domain's ends as points (at `f64` they may round onto
                 // them, on this span they do).
                 let bottom = row::<$t>(0.0, (lo, hi));
-                let stored = bottom.pcurve.clone();
+                let stored = bottom.image.stored_form().clone();
                 let (t0, t1) = span::<$t>();
                 let own = [stored.eval(t0).x, stored.eval(t1).x].map(|x| (x.lo(), x.hi()));
                 if $map_has_width {
@@ -8712,9 +8728,11 @@ mod iso_row_span_rows {
                         v: 0,
                         twin: false,
                     };
-                    let image = deck.apply(&r.pcurve, &surface, periods).unwrap();
+                    let image = deck
+                        .apply(r.image.stored_form(), &surface, periods)
+                        .unwrap();
                     let mut out = r.moved_for_tests(deck);
-                    out.pcurve = image;
+                    out.image = geom_brep::LiftedImage::from(image);
                     out
                 };
                 let lifted = Lift::stated_for_tests(

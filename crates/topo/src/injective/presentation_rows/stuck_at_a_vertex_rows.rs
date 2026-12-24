@@ -180,7 +180,7 @@ fn first(omega: f64, sides: [Option<bool>; 2], d: f64, wall_first: bool) -> Outc
         } else {
             (y, x, (f.1, f.0))
         };
-        first_order(x, y, near, band(), true, f)
+        first_order(x, y, near, band(), true, f, None)
     })
 }
 
@@ -220,39 +220,47 @@ fn a_pair_a_narrow_cell_parts_is_split_and_not_refused() {
     }
 }
 
-/// **A pair no narrow cell parts is refused at once, as before**
+/// The pair refused at once at `V`, over a narrow cell and a wide one.
+fn refused_at_once(what: &str, omega: f64, sides: [Option<bool>; 2]) {
+    for (d, wall_first) in [(0.1, true), (WIDE, false)] {
+        let got = read(omega, sides, d, wall_first);
+        assert!(
+            matches!(
+                got,
+                Outcome::Refuse(EngineRefusal::Uncertified {
+                    shared: SharedCell::Vertex(v),
+                    ..
+                }) if v == vertex(1)
+            ),
+            "{what}, {d}: {got:?}"
+        );
+    }
+}
+
+/// **A pair whose sine reads zero is refused at once, as before**
 /// ([`parted_in_a_smaller`]): the disc in the wall's tangent plane, or off it
-/// by a tenth of the band, where its sine reads zero whatever the cell; and
-/// the disc square to the wall where tier 3 keeps no side of its rim, or keeps
-/// it outside the cylinder, on the other side from the one read. The refusal
-/// names the vertex. Red if a pair stuck together is split without being
-/// asked.
+/// by a tenth of the band. The sine is levered at the pair's own extent, so
+/// the narrow cell reads the same zero. Red if a pair stuck together is split
+/// without being asked.
 #[test]
-fn a_pair_no_narrow_cell_parts_is_refused_at_once() {
+fn a_pair_whose_sine_reads_zero_is_refused_at_once() {
+    refused_at_once("in the tangent plane", 0.0, INSIDE);
     let grazing = 0.1 * band().escalate();
-    for (what, omega, sides) in [
-        ("in the tangent plane", 0.0, INSIDE),
-        ("a tenth of the band off it", grazing, INSIDE),
-        ("with no side kept", FRAC_PI_2, [None; 2]),
-        ("kept on the other side", FRAC_PI_2, [Some(true); 2]),
-        (
-            "one edge kept on the other side",
-            FRAC_PI_2,
-            [Some(false), Some(true)],
-        ),
+    refused_at_once("a tenth of the band off it", grazing, INSIDE);
+}
+
+/// **A pair tier 3 keeps no side for, or the other side, is refused at once,
+/// as before** ([`parted_in_a_smaller`]): the disc square to the wall, no side
+/// kept of its rim, or the rim kept outside the cylinder, along both its edges
+/// or one. The narrow cell is held to the same facts. Red if a pair stuck
+/// together is split without being asked.
+#[test]
+fn a_pair_tier_3_does_not_side_with_is_refused_at_once() {
+    for (what, sides) in [
+        ("no side kept", [None; 2]),
+        ("the other side", [Some(true); 2]),
+        ("the other side along one edge", [Some(false), Some(true)]),
     ] {
-        for (d, wall_first) in [(0.1, true), (WIDE, false)] {
-            let got = read(omega, sides, d, wall_first);
-            assert!(
-                matches!(
-                    got,
-                    Outcome::Refuse(EngineRefusal::Uncertified {
-                        shared: SharedCell::Vertex(v),
-                        ..
-                    }) if v == vertex(1)
-                ),
-                "{what}, {d}: {got:?}"
-            );
-        }
+        refused_at_once(what, FRAC_PI_2, sides);
     }
 }

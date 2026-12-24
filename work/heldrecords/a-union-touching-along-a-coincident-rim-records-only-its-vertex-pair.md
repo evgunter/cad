@@ -4,7 +4,7 @@ kind: issue
 title: A boss over a concentric hole of its own radius unites as two solids touching along the rim, and the union's records name only the vertex pair
 status: open
 opened: 2026-10-25
-priority: P2
+priority: P0
 cost: M
 ---
 
@@ -82,3 +82,13 @@ UnrecordedContact { EdgeEdgeOverlap } } }` on the hole's arc against
 the boss's two rim edges. Before this, tier 3 refused it `CurveAlike`
 (red on main since PR 8097). This row's edge–edge record is what lets
 it build.
+
+## 2026-12-23 — P0, by the band rule (REACHHOLD)
+
+REACHHOLD's P0 `boolean-door-runs-the-census-over-its-result` is parked
+on this row: that body is right, and the census at the door would refuse
+it `UnrecordedContact`. Read again on main `87e0a5610` over all results
+the suites build: 1 in the `ci` set
+(`a_cylinder_and_an_annulus_pinched_along_one_circle`) and 32 in the part
+of the slow set that ran, `a_boss_over_a_hole_by_pose` among them
+(branch `reachhold/measure-cross-solid`).

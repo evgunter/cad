@@ -2,12 +2,13 @@
 id: a-gathered-cones-tie-is-charged-per-pair-and-a-reach-re-read-at-another-apex-widens
 kind: unit
 title: A gathered cone's tie: the compared apices' distance as a per-pair slack, and a reach re-read at another apex widened by placed_at
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
 blocked_on: []
 branch: oneround/gathered-tie
+closed: 2026-12-22
 ---
 
 

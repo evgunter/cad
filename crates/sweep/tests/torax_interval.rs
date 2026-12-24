@@ -44,8 +44,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
+use geom_core::test_support::RawEnds as _;
 use geom_core::tolerance::DEFAULT_EPS;
-use geom_core::{Bounds, ErrorTextReading, Interval, Real, Tol};
+use geom_core::{ErrorTextReading, Interval, Real, Tol};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::{Revolution, RevolveAxis, revolve};
 use test_utils::vacuity::stood_down;
@@ -383,11 +384,7 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
     match topo::shell(&finished("the operand", body.clone(), tol), iv(0.05), tol) {
         Ok(hollow) => {
             let props = topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(&hollow.body),
-                    tol,
-                ),
+                &hollow.body,
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )
@@ -418,7 +415,7 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
         // names a half-edge of a body the refusal does not carry, so
         // which edge escalated is not read here: a loosened pin, any
         // `pcurve_envelope` escalation stands down, not a derived rim's
-        // alone (`work/walks/not-valids-pcurve-finding-names-no-edge-so-the-klein-elbow-stand-down-reads-any-rim.md`).
+        // alone (`work/shell/not-valids-pcurve-finding-names-no-edge-so-the-klein-elbow-stand-down-reads-any-rim.md`).
         Err(ShellError::Face { ref error, .. })
             if tol.eps() < DEFAULT_EPS
                 && matches!(**error, topo::ReplaceFaceError::Escalated { .. }) =>

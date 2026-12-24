@@ -23,7 +23,7 @@
 #    sites are a debt list (`scripts/gates/README.md`, "What a census
 #    compares the tree against"): the same counter runs on the merge
 #    base's tree (GATE_BASE, lib.sh's `gate_base_census_start`) and
-#    `census_ratchet.py` reds a file whose count rose above the base's.
+#    `census_ratchet.py` reds a file whose count rose.
 #    A fall edits nothing; a file git moved keeps its base count, and a
 #    file split from another names it (`// census-origin: OLD_PATH`).
 #    Every site carries a `// Unsourced lever: …` line on its call or
@@ -136,7 +136,7 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates demos benches
-    base_note="none above the base $GATE_BASE's"
+    base_note="none above $GATE_BASE_READ"
   fi
   local failed=0
   if grep -q '^UNREASONED ' <<<"$report"; then
@@ -146,7 +146,7 @@ gate() {
   fi
   if [ -s "$raised" ]; then
     cat "$raised"
-    gate_error "a file holds more unsourced levers than at the merge base (above): the unsourced doors are to be deleted, so build the lever from a source (a geom_brep::Reach or ExtentBall read, a curvature arm or the session box). A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`), and its count is summed with the origin's"
+    gate_error "a file holds more unsourced levers than before this change (above): the unsourced doors are to be deleted, so build the lever from a source (a geom_brep::Reach or ExtentBall read, a curvature arm or the session box). A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`), and its count is summed with the origin's"
     failed=1
   fi
   [ "$failed" -eq 0 ] || exit 1
@@ -243,11 +243,13 @@ gate_selftest() {
   export GATE_BASE=HEAD
   gate_selftest_passes "the fixture against itself as the base" commit_base
   gate_selftest_passes "a reasoned site at its base count" plant_base
-  gate_selftest_case --also "RAISED unsourced crates/clean/src/lib.rs: 1 -> 2" "more unsourced levers than at the merge base" plant_raised
-  gate_selftest_case --also "RAISED unsourced crates/clean/src/other/mod.rs: 0 -> 1" "more unsourced levers than at the merge base" plant_swapped_file
+  gate_selftest_case --also "RAISED unsourced crates/clean/src/lib.rs: 1 -> 2" "more unsourced levers than before this change" plant_raised
+  gate_selftest_case --also "RAISED unsourced crates/clean/src/other/mod.rs: 0 -> 1" "more unsourced levers than before this change" plant_swapped_file
   gate_selftest_passes "a site gone, with nothing else edited" plant_fallen
   gate_selftest_passes "a file git moved, its base count under the new path" plant_moved
   gate_selftest_case "with no reason" plant_unreasoned_in_base
+  gate_selftest_main_merge plant_reasoned "more unsourced levers than before this change" \
+    "RAISED unsourced crates/clean/src/lib.rs: 1 -> 3" "RAISED unsourced crates/clean/src/lib.rs: 3 -> 4"
   gate_selftest_case "is not a commit" plant_repo_without_base
   unset GATE_BASE
   printf '%s selftest OK: passes a clean fixture, a reasoned site with no base, the fixture against itself, a reasoned site at its base count, a site gone with no other edit and a file git moved; fires on a count above the base, a site swapped into another file, an unreasoned site with or without a base, the extent door outside its home or a second time in a pinned item; refuses a base that is not a commit; diagnoses a counter that cannot run\n' "$(gate_name)"

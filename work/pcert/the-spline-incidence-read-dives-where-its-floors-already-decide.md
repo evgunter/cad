@@ -13,7 +13,8 @@ Filed by `pcert/spline-chart-incidence` (PR 6498, review fix Y5). The spline
 chart's incidence test (`geom-brep/src/pcurve_cache/spline_incidence.rs`,
 `Net::read`) is a best-first walk of a chart's Bézier cells: a floor (a lower
 bound) clears a cell, and the chart's point at a cell's centre (an upper
-bound) shows the sample on. Three costs remain.
+bound) shows the sample on. Four costs remain: the three below, and a needle's at
+`Interval` (last section).
 
 ## What
 
@@ -46,7 +47,8 @@ bound) shows the sample on. Three costs remain.
 Order the walk by an upper bound that falls with the sample's distance, such as
 the chart's point at the cell's centre, which the walk already evaluates on a
 visit, rather than the box's gap. Or stop the dive once the kept cells' floors
-and points bracket the sample within the band. Re-measure all three rows.
+and points bracket the sample within the band. Re-measure all three rows. Neither helps a
+needle's slab at `Interval`, whose own fix is in its section.
 
 ## Re-measured after `pcert/spline-certificate-door`
 
@@ -66,3 +68,28 @@ only where the foot misses; not re-measured on the sheet itself. The second
 bullet (a definite miss on a high-degree, wide-weight patch walking to the
 visit cap at `f64`) is untouched: the foot reads only an upper bound. Open
 for it.
+
+## A needle's slab is lost to its normal's enclosure at `Interval`
+
+From `pcert/folded-chart-incidence`, which gave the floor a second slab,
+across a cell's longer diagonal, so a cell of a sheared chart (a needle) is
+floored as thin as it is. At `f64` the walk reads a sample on a tilted
+parallelogram on at every shear tried, down to a sine of 1e-5 between its
+sides. At `Interval`, ε 1e-12, it does down to 3e-3; at 1e-3 one sample of
+three stops at the visit cap, unsettled, and at 1e-4 all three do. (Before
+the slab, both scalars stopped there at 1e-2 already.) The normal is a cross
+product of the cell's diagonals, and for a small sheared cell its enclosure
+is wider than the needle, so the slab's floor reaches zero.
+
+The limit is the walk's alone. The door's foot reads all three samples on, at
+both scalars, at every sine from 1e-1 down to 1e-7, so the door meets it only
+where the foot misses (a fold). It never ends in a false `Off`. On the fuzz
+row's charts, 200 seeds at `Interval` read on with at most 1295 visits.
+
+**Fix.** Any direction gives a slab that holds the cell, so the normal can be
+thin: taken on its brackets' middles, the folded case of the seed costs 157
+visits at `Interval` rather than 800, what it costs at `f64`. The review of
+PR 9966 found it still stops at the cap for one sample of three at a sine of
+1e-7. That is a computed `f64` entering the scalar, which DL5.2
+(`crates/geom-core/README.md`) does not yet allow without a marker owed to a
+row, so it was not taken.

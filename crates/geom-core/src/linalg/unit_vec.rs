@@ -228,10 +228,16 @@ impl core::fmt::Display for UnitVec3Error {
 
 impl std::error::Error for UnitVec3Error {}
 
-/// The K funnel name of [`UnitVec3::levered`]'s arm decision: the arm
-/// is a length, decided positive under the caller's band before it
-/// levers anything.
-pub const UNIT_DIRECTION_ARM: &str = "unit_direction_arm";
+crate::decisions! {
+    /// **What the normalizing doors decide of their own**, beside the
+    /// direction the caller names.
+    pub enum UnitDirection {
+        /// [`UnitVec3::levered`]'s arm decision: the arm is a length,
+        /// decided positive under the caller's band before it levers
+        /// anything.
+        Arm,
+    }
+}
 
 /// **Why [`UnitVec3::levered`] minted no witness**: its arm, or the
 /// vector.
@@ -240,7 +246,7 @@ pub enum LeveredUnitError {
     /// The arm is not a length the band decides positive: `None` when
     /// it is no finite number or decides zero or negative, `Some` with
     /// the diagnostic when its sign is in the band
-    /// ([`UNIT_DIRECTION_ARM`]). A fact about the caller's arm, never
+    /// ([`UnitDirection::Arm`]). A fact about the caller's arm, never
     /// about the vector.
     Arm(Option<Indeterminate>),
     /// The vector's own refusal, as [`UnitVec3::new`]'s.
@@ -308,7 +314,7 @@ impl std::error::Error for LeveredUnitError {}
 /// what its telemetry has to be readable by: a datum's normal is
 /// decided under the datum boundary's name (`topo`'s
 /// `POSE_UNIT_NORM`), a transform axis or a pattern direction under
-/// the evaluation layer's (`editor-core`'s `EVAL_DIRECTION_NORM`).
+/// the evaluation layer's (`editor-core`'s `EvalRead::DirectionNorm`).
 /// One name for both would erase which layer decided; one body for
 /// both is what keeps the arithmetic and the refusals from drifting.
 ///
@@ -594,7 +600,7 @@ impl<T: Decide> UnitVec3<T> {
     ///
     /// **What the arm must be**: a finite length the band decides
     /// positive (refused otherwise, [`LeveredUnitError::Arm`], decided
-    /// under [`UNIT_DIRECTION_ARM`]), naming a reach over which the
+    /// under [`UnitDirection::Arm`]), naming a reach over which the
     /// direction is consumed, measured from the pivot its carrier's
     /// position is read at. The finiteness and underflow gates on the
     /// vector, their order and its refusals are
@@ -622,10 +628,10 @@ impl<T: Decide> UnitVec3<T> {
         if !is_finite_length(arm.length()) {
             return Err(LeveredUnitError::Arm(None));
         }
-        match decide(UNIT_DIRECTION_ARM, Margin::of(arm.length()), band) {
+        match decide(UnitDirection::Arm, Margin::of(arm.length()), band) {
             Ok(Sign::Positive) => {}
             Ok(_) => return Err(LeveredUnitError::Arm(None)),
-            Err(source) => return Err(LeveredUnitError::Arm(Some(source))),
+            Err(source) => return Err(LeveredUnitError::Arm(Some(source.erased()))),
         }
         decide_direction_by(v, site, band, |v| Margin::levered(v.norm(), arm))
             .map(Self)
@@ -1332,7 +1338,7 @@ mod tests {
 mod interval_tests {
     use super::{Band, Decide, Real, Sign, UnitVec3, UnitVec3Error, Vec3};
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     /// **A held direction is never poisoned where squaring would not
     /// poison it** ([`UnitVec3::held`]): over 2,000 drawn directions,
@@ -1564,7 +1570,7 @@ mod interval_tests {
         // point scalar's exact zero.
         let n = Vec3::new(tiny, zero, zero).norm();
         assert!(
-            crate::real::Bounds::hi(n) > 0.0,
+            crate::test_support::RawEnds::hi(n) > 0.0,
             "the enclosure retains the length the f64 lane loses"
         );
         // The zero vector is still the zero vector here too.
@@ -1626,7 +1632,8 @@ mod stated_rows {
     use super::{Mat3, UnitVec3, Vec3};
     use crate::dual::Dual64;
     use crate::interval::Interval;
-    use crate::real::{Bounds, Real};
+    use crate::real::Real;
+    use crate::test_support::RawEnds as _;
     use geom_core::scalar_map::Included as _;
 
     fn bits(v: Vec3<f64>) -> [u64; 3] {

@@ -1,6 +1,6 @@
 //! **A spline wall and an implicit partner: the pair classified.** The
 //! partner is a surface with an implicit residual in metres, a plane, a
-//! cylinder, a sphere or a torus, and the wall a NURBS surface (an
+//! cylinder, a cone, a sphere or a torus, and the wall a NURBS surface (an
 //! approximating surface read as its fit). The section is the zero set of
 //! `φ = f∘S` over the wall's knot rectangle (C3's residual × chart trace
 //! shape), and the pair decides its tangency and coincidence once, in its
@@ -26,8 +26,12 @@
 //! 3. **the regularity sweep** ([`sweep`]): where `∇φ` is bounded off
 //!    zero, past the band's exclusions, no component closes in the
 //!    wall's chart outside the critical points it decides Zero. That
-//!    verdict is the section: no component where the pass found no end
-//!    and no point was decided, [`Components::Reaching`] on the sides the
+//!    verdict and the pass's ends are the section: no component where the
+//!    pass found no end, no point was decided and the wall's four sides
+//!    are decided past the band ([`sides`]: the sweep answers for the
+//!    rectangle's inside, and a side within the band, which the pass
+//!    reports nothing of where the section does not meet it, escalates),
+//!    [`Components::Reaching`] on the sides the
 //!    pass found ends on, and the touches as point components where they
 //!    are all the section has; the interior-loop guard's loop-free stage
 //!    is it. Where a node, or a touch beside components with ends, meets
@@ -38,14 +42,15 @@
 //!    ([`SectionError::Escalated`]). Where
 //!    the sweep declines otherwise, the pose is read whole on the same pass, on the
 //!    1×2 trace ([`crate::ImplicitSection`]), a plane's pass carried on
-//!    the pose.
+//!    the pose; a whole reading with no component is held to the sides
+//!    too, and to the cell the sweep declined at.
 //!
 //! The order is the proof's: the sweep's loop-free verdict says nothing
 //! of a wall within the band of the partner everywhere, which the hull
 //! decides, nor of a component touching a side without crossing it,
 //! which the pass refuses as a graze.
 //!
-//! Read whole, the section of a plane, cylinder, sphere or ring torus and
+//! Read whole, the section of a plane, cylinder, cone, sphere or ring torus and
 //! a NURBS wall (an approximating surface read as its fit) is
 //! [`crate::ImplicitSection::all`] over the wall's whole knot rectangle:
 //! every branch with its three-limb certificate, every boundary region,
@@ -119,8 +124,9 @@
 //! ([`super::SsiLane::marched`], at `f64` alone).
 
 use geom::{NurbsSurface, Surface};
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
-use geom_core::{Band, Bounds, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
+use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
 use super::{
     ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
@@ -129,7 +135,7 @@ use super::{
 use crate::ExtentBall;
 use crate::intersect::SectionError;
 use crate::ssi::boundary::BoundaryPass;
-use crate::ssi::enclose::{Box3, NurbsBoxes, UvWindow};
+use crate::ssi::enclose::{Box3, NurbsBoxes, Seat, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
@@ -144,6 +150,9 @@ mod curved;
 mod node_rows;
 #[cfg(test)]
 mod rest_rows;
+#[cfg(test)]
+mod side_rows;
+mod sides;
 mod sweep;
 
 /// **A spline wall and an implicit partner**, in the order the section
@@ -162,20 +171,12 @@ pub struct SplineImplicitPose<T: Real> {
 }
 
 impl<T: Real> SplineImplicitPose<T> {
-    /// The pose of `a` and `b`, one a plane, a cylinder, a sphere or a
-    /// torus and the other a NURBS or an approximating surface; `None`
+    /// The pose of `a` and `b`, one a plane, a cylinder, a cone, a sphere
+    /// or a torus and the other a NURBS or an approximating surface; `None`
     /// for any other pair.
     #[must_use]
     pub fn of(a: &Surface<T>, b: &Surface<T>) -> Option<Self> {
-        let implicit = |s: &Surface<T>| {
-            matches!(
-                s,
-                Surface::Plane { .. }
-                    | Surface::Cylinder { .. }
-                    | Surface::Sphere { .. }
-                    | Surface::Torus { .. }
-            )
-        };
+        let implicit = |s: &Surface<T>| ImplicitForm::kind(s.kind()).is_some();
         let (partner, wall, partner_first) = if implicit(a) {
             (a, b, true)
         } else if implicit(b) {
@@ -253,7 +254,10 @@ impl<T: Real> SplineImplicitPose<T> {
     /// [`SectionError::WrongLane`] for any other pair.
     fn served(a: &Surface<T>, b: &Surface<T>) -> Result<Self, SectionError> {
         Self::of(a, b).ok_or(SectionError::WrongLane {
-            expected: "a plane, cylinder, sphere or torus and a NURBS or approximating surface",
+            expected: concat!(
+                crate::ssi::implicit_partners!(),
+                " and a NURBS or approximating surface"
+            ),
         })
     }
 
@@ -509,7 +513,7 @@ impl Pivot {
     /// every distance to the plane moves by at most this, so the
     /// reading's band is padded by it.
     fn shift(&self) -> f64 {
-        self.lift.abs().hi()
+        certified_hi(self.lift.abs())
     }
 
     /// The reading's band: `band` padded by the shift.
@@ -552,7 +556,7 @@ impl Bracketed<'_> {
     /// steps along.
     fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>) {
         (
-            crate::implicit_residual(self.surface, p).abs() + self.form.lift().abs().hi(),
+            crate::implicit_residual(self.surface, p).abs() + certified_hi(self.form.lift().abs()),
             crate::implicit_gradient(self.surface, p),
         )
     }
@@ -737,8 +741,9 @@ pub(super) fn classified<T: Decide>(
 /// partner, stages 1 to 3 ([`curved`]); for a plane past its door, stage
 /// 2, the boundary pass ([`crate::ImplicitSection`]'s, run once), whose
 /// grazes and side tangencies refuse by name, then stage 3, the
-/// regularity sweep ([`sweep`]). Its loop-free verdict is the section:
-/// no component where the pass found no end, else
+/// regularity sweep ([`sweep`]). Its loop-free verdict and the pass's ends
+/// are the section: no component where the pass found no end and the
+/// wall's sides are past the band ([`sides::past_the_band`]), else
 /// [`Components::Reaching`] on the sides the pass's crossings and
 /// regions lie on, the pass carried on the pose. A critical point in
 /// band escalates; where the sweep declines otherwise, the plane's
@@ -747,8 +752,12 @@ pub(super) fn classified<T: Decide>(
 /// # Errors
 ///
 /// The pass's refusal and the whole reading's, mapped (module docs);
-/// [`SectionError::Escalated`] at a critical point in band; and
-/// [`curved::section`]'s.
+/// [`SectionError::Escalated`] at a critical point in band, and, where the
+/// section would have no component, at a point of a side or a cell the
+/// sweep declined at within the band ([`never_empty_in_band`]); the
+/// sides' reading's refusal there, its cell budget spent
+/// ([`crate::ssi::SsiError::CellBudget`]) or a stretch that does not
+/// certify, mapped; and [`curved::section`]'s.
 pub(super) fn section(
     mut pose: SplineImplicitPose<f64>,
     band: Band,
@@ -784,17 +793,12 @@ pub(super) fn section(
         }
         sweep::Sweep::Declined(declined) => {
             let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
-            let section = listed(
-                pose,
-                Bracketed {
-                    surface: &pivot.plane,
-                    form: &form,
-                },
-                out,
-                None,
-                band,
-            )?;
-            return never_empty_in_band(section, declined);
+            never_empty_in_band(&out, declined, (pose.net(), &form), read_band)?;
+            let partner = Bracketed {
+                surface: &pivot.plane,
+                form: &form,
+            };
+            return listed(pose, partner, out, None, band);
         }
         sweep::Sweep::Enclosing { decided } => {
             let (out, listing) = read_listing(reading, &decided)?;
@@ -813,6 +817,9 @@ pub(super) fn section(
             form: &form,
         };
         return listed(pose, partner, out, Some(&listing.of(&decided)), band);
+    }
+    if decided.is_empty() && !reach.any() {
+        sides::past_the_band(reading.boxes(), &form, read_band)?;
     }
     let witnesses = witnesses(reading.boxes(), &decided);
     drop(reading);
@@ -888,29 +895,32 @@ pub(super) fn read_crossing(
         .map_err(crossing_refused)
 }
 
-/// **A floor cell within the band never lets the certified empty
-/// stand** (`crates/geom-brep/README.md`: anything in band escalates):
-/// the whole reading's `section`, where the sweep declined at a floor
-/// cell whose `φ` in metres reads within the band (decided Zero, or in
-/// band), escalates in its place when it lists no component and decides
-/// no tangency. Any other answer stands.
+/// **A point of the wall within the band never lets the certified empty
+/// stand** (`crates/geom-brep/README.md`: anything in band escalates), on
+/// the path where the sweep `declined` and the wall was read `whole`
+/// against `form`. A whole reading with no branch and no region is the
+/// empty, which stands only where the sweep's floor cell does not read
+/// within the band and the wall's sides are past it
+/// ([`sides::past_the_band`]). With either, nothing is asked.
 ///
 /// # Errors
 ///
-/// [`SectionError::Escalated`] with the floor cell's escalation.
+/// [`SectionError::Escalated`] with the floor cell's escalation, where its
+/// `φ` in metres reads within the band (decided Zero, or in band); and
+/// [`sides::past_the_band`]'s.
 fn never_empty_in_band(
-    section: PairSection<f64>,
+    whole: &Whole,
     declined: sweep::Declined,
-) -> Result<PairSection<f64>, SectionError> {
-    match declined {
-        sweep::Declined::Floor(_, Some(why))
-            if section.tangency().is_none()
-                && matches!(section.components(), Components::Counted(c) if c.is_empty()) =>
-        {
-            Err(SectionError::Escalated(why))
-        }
-        _ => Ok(section),
+    (net, form): (&geom::NurbsSurface<f64>, &ImplicitForm),
+    band: Band,
+) -> Result<(), SectionError> {
+    if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
+        return Ok(());
     }
+    if let sweep::Declined::Floor(_, Some(why)) = declined {
+        return Err(SectionError::Escalated(why));
+    }
+    sides::past_the_band(&NurbsBoxes::new(net), form, band)
 }
 
 /// **What a crossing section's whole reading refuses as**
@@ -1382,9 +1392,19 @@ fn ray_at(
         predicate: NODE_RAY,
     };
     let last = before_node(b, end)?;
+    // A sector is the points on one side of each of two lines, the
+    // sum's and the difference's of two neighbouring rays, which are
+    // square: the box is taken in the frame of the two, where each is a
+    // coordinate, so the reading turns with the pair.
+    let [r, s, ..] = node.rays();
+    let seat = Seat::along(node.point, r + s, r - s);
     let image = UvWindow::new(last.u.0, last.u.1, last.v.0, last.v.1)
-        .map(|r| NurbsBoxes::new(net).rect_box(r))
+        .map(|r| NurbsBoxes::written_in(net, seat).rect_box(r))
         .ok_or_else(pinched)?;
+    let along = |d: Vec3<f64>| {
+        let [x, y, z] = seat.turn(&[d.x, d.y, d.z].map(Interval::from_certified));
+        image.x * x + image.y * y + image.z * z
+    };
     // The end tangent, leaving the node.
     let (t, sense) = if end == 0 {
         (b.params.0, 1.0)
@@ -1392,7 +1412,7 @@ fn ray_at(
         (b.params.1, -1.0)
     };
     let tangent = b.carrier.ders1(t).1 * sense;
-    named_ray(image, tangent, node, extent, band)
+    named_ray(along, tangent, node, extent, band)
 }
 
 /// The window of an arc's certified chart tube, laid as the certificate
@@ -1448,15 +1468,16 @@ fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
 }
 
 /// **The ray an arc end names at its node** (C5), by index in
-/// [`SectionNode::RAYS`], from `image`, a box holding the last box of the
-/// arc's tube before the node's, and `tangent`, the carrier's end tangent
+/// [`SectionNode::RAYS`], from `along`, an enclosure of `(p − node)·d` for a
+/// direction `d` over the last box of the arc's tube before the node's
+/// ([`along_box`] of a world box), and `tangent`, the carrier's end tangent
 /// leaving the node ([`ray_at`]'s rule, on any lane's tube).
 ///
 /// # Errors
 ///
 /// As [`ray_at`], but for an unread tube.
 pub(super) fn named_ray(
-    image: Box3,
+    along: impl Fn(Vec3<f64>) -> Interval,
     tangent: Vec3<f64>,
     node: &SectionNode<f64>,
     extent: geom_core::Lever<Interval>,
@@ -1466,22 +1487,12 @@ pub(super) fn named_ray(
         predicate: NODE_RAY,
     };
     let rays = node.rays();
-    let off = |c: Interval, p: f64| c - Interval::from_certified(p);
-    let q = [
-        off(image.x, node.point.x),
-        off(image.y, node.point.y),
-        off(image.z, node.point.z),
-    ];
-    let lead = |i: usize, j: usize| {
-        let d = rays[i] - rays[j];
-        let along = |c: Interval, x: f64| c * Interval::from_certified(x);
-        along(q[0], d.x) + along(q[1], d.y) + along(q[2], d.z)
-    };
+    let lead = |i: usize, j: usize| along(rays[i] - rays[j]);
     let sector = (0..4)
         .find(|&i| {
             (0..4)
                 .filter(|&j| j != i)
-                .all(|j| lead(i, j).is_certified() && lead(i, j).lo() > 0.0)
+                .all(|j| certified_lo(lead(i, j)) > 0.0)
         })
         .ok_or_else(pinched)?;
     let dots = rays.map(|r| tangent.dot(r) / tangent.norm());
@@ -1509,6 +1520,18 @@ pub(super) fn named_ray(
             geom_core::SizedPass::NonZero,
         ))),
     }
+}
+
+/// [`named_ray`]'s reading over the world box `image`, about `node`.
+pub(super) fn along_box(image: Box3, node: Point3<f64>) -> impl Fn(Vec3<f64>) -> Interval {
+    let off = |c: Interval, p: f64| c - Interval::from_certified(p);
+    let q = [
+        off(image.x, node.x),
+        off(image.y, node.y),
+        off(image.z, node.z),
+    ];
+    let along = |c: Interval, x: f64| c * Interval::from_certified(x);
+    move |d| along(q[0], d.x) + along(q[1], d.y) + along(q[2], d.z)
 }
 
 #[cfg(test)]

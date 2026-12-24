@@ -62,7 +62,7 @@ use geom::Curve3;
 use geom_core::interval::Interval;
 use geom_core::scalar_map::Included;
 use geom_core::spline::{KnotVector, SpanLocate};
-use geom_core::{Bounds, CertifiedBounds, Point3, Real, Vec3};
+use geom_core::{Bounds, CertifiedBounds, Ends, Point3, Real, Vec3};
 
 /// The Taylor degree of each span's polynomial in the net limb 2's
 /// rounds read; the remainder is the next coefficient.
@@ -415,11 +415,8 @@ fn basis_key(alpha: &Alpha, a: f64, b: f64, n: usize) -> [u64; 10] {
     // (a NaN's bits, never a bracket end) where the datum does not
     // certify.
     let ends = |x: Interval| {
-        use geom_core::CertifiedEnclosure as _;
-        x.certified_bracket()
-            .map_or([u64::MAX, u64::MAX], |(lo, hi)| {
-                [lo.to_bits(), hi.to_bits()]
-            })
+        let (lo, hi) = crate::certify::certified_ends(x);
+        [lo.to_bits(), hi.to_bits()]
     };
     match alpha {
         Alpha::Node => [2, 0, 0, 0, 0, 0, 0, a.to_bits(), b.to_bits(), n as u64],
@@ -530,13 +527,7 @@ fn widest_control(coords: &[Vec<Interval>]) -> f64 {
     coords
         .iter()
         .flatten()
-        .map(|c| {
-            if c.is_certified() {
-                Bounds::hi(*c) - Bounds::lo(*c)
-            } else {
-                f64::NAN
-            }
-        })
+        .map(|c| c.ends().map_or(f64::NAN, Ends::width))
         .fold(0.0, widest)
 }
 
@@ -609,19 +600,17 @@ impl CarrierNet {
     /// box whose diagonal is [`Self::extent`]; `None` where a control
     /// does not certify.
     pub(crate) fn control_box(&self) -> Option<[(f64, f64); 3]> {
-        if !self.coords.iter().flatten().all(|c| c.is_certified()) {
-            return None;
-        }
         let reach = |row: &Vec<Interval>| {
             row.iter()
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
-                    (lo.min(Bounds::lo(*c)), hi.max(Bounds::hi(*c)))
+                .try_fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
+                    let c = c.ends()?;
+                    Some((lo.min(c.lo()), hi.max(c.hi())))
                 })
         };
         Some([
-            reach(&self.coords[0]),
-            reach(&self.coords[1]),
-            reach(&self.coords[2]),
+            reach(&self.coords[0])?,
+            reach(&self.coords[1])?,
+            reach(&self.coords[2])?,
         ])
     }
 
@@ -889,17 +878,22 @@ pub(crate) fn carrier_span<T: CertifiedBounds>(
 /// bracket and the highest, so `[lo, hi]` covers the interval at every
 /// scalar, in either order of its ends. The one spelling of that rule:
 /// [`carrier_span`]'s closed-form span, the fitted row's coverage gate
-/// and the analytic rung-3 tube's piece all read it here.
+/// and the analytic rung-3 tube's piece all read it here. NaN ends
+/// where either end does not certify: the span is then not known.
 // sole-bounds: payload — an edge interval's outer bracket ends, returned as the f64 pair every span
 // and coverage gate of the certificate reads; nothing branches on them here
 pub(crate) fn outer_ends<T: Bounds>((t0, t1): (T, T)) -> (f64, f64) {
-    (t0.lo().min(t1.lo()), t0.hi().max(t1.hi()))
+    t0.ends()
+        .zip(t1.ends())
+        .map_or((f64::NAN, f64::NAN), |(a, b)| {
+            (a.lo().min(b.lo()), a.hi().max(b.hi()))
+        })
 }
 
 /// Whether every control of a span is a certified finite enclosure.
 fn span_certifies(row: &[Interval]) -> bool {
     row.iter()
-        .all(|c| c.is_certified() && Bounds::lo(*c).is_finite() && Bounds::hi(*c).is_finite())
+        .all(|c| c.ends().is_some_and(|c| c.mag().is_finite()))
 }
 
 /// The net of a closed-form `carrier` over `breaks` (strictly
@@ -992,6 +986,7 @@ fn enclosing_net<T: CertifiedBounds>(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use geom_core::scalar_map::Included as _;
+    use geom_core::test_support::RawEnds as _;
     /// **The basis memo keys on certification** (the dual review's
     /// MINOR on its key). A spiric whose major radius does not certify
     /// (`Trv`, a domain violation upstream) with the same bracket ends as
@@ -1163,7 +1158,7 @@ mod tests {
     use geom::Curve3;
     use geom_core::exact::Expansion;
     use geom_core::interval::Interval;
-    use geom_core::{Bounds, Point3, Real, Vec3};
+    use geom_core::{Point3, Real, Vec3};
 
     /// The net encloses the carrier at a dense sample of every span,
     /// for each closed-form kind: the Bernstein sum at `s` is enclosed
@@ -1609,7 +1604,8 @@ mod stored_curve_rows {
 
     use crate::exact_dyadic::{Dy, of, sin_cos};
     use geom_core::exact::cross;
-    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real, Vec3};
     use test_utils::fuzz;
 
     fn d3(v: Vec3<f64>) -> [Dy; 3] {

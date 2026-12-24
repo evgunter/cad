@@ -19,7 +19,8 @@ use geom::{Curve3, Surface};
 use geom_brep::{Pcurve, PcurveCertifyError, chart_pcurve};
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Tol, Vec3};
 
 /// The right circular cone of half-angle `alpha` about `+z` with its
 /// apex at the origin.
@@ -448,14 +449,14 @@ fn a_plane_chart_box_covers_every_span_of_its_net() {
         Interval::from_f64,
         |x: Interval| {
             if x.is_certified() {
-                geom_core::Bounds::lo(x)
+                geom_core::test_support::RawEnds::lo(x)
             } else {
                 f64::NAN
             }
         },
         |x: Interval| {
             if x.is_certified() {
-                geom_core::Bounds::hi(x)
+                geom_core::test_support::RawEnds::hi(x)
             } else {
                 f64::NAN
             }
@@ -1488,10 +1489,9 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
 /// **The certification reads a carrier as its mint read it** (N2): a
 /// stored row's check 4 re-derives the image on the chart's
 /// orthonormalised twin, and takes the stored chart's incidence read
-/// there rather than reading the carrier again on the twin. Read on the
-/// twin, an `Interval` chart reads wider than the stored one, so a row
-/// its mint imaged on the face would be read in band at its own
-/// certification.
+/// there rather than reading the carrier again on the twin, where a
+/// second read could round across the band's edge: a row its mint imaged
+/// on the face would be read in band at its own certification.
 ///
 /// The family is the far-anchor row's above: a rim `2ᵏ` m up a cylinder
 /// on a tilted axis, and a circle `2ᵏ` m along a tilted plane, `k` to

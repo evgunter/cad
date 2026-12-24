@@ -258,10 +258,10 @@ fn a_corner_in_band_escalates_naming_it() {
                 source,
             },
         ) => {
-            assert_eq!(source.predicate, Some("loft_corner_pinned"));
+            assert_eq!(source.predicate, Some(sweep::LoftRead::CornerPinned.key()));
             let msg = e.render(geom_brep::recourse::Reading::Build);
             assert!(
-                msg.contains("whether loft sections 0 and 1 hold corner 0 of loop 0 at one point"),
+                msg.contains("whether loft sections 1 and 2 hold corner 0 of loop 0 at one point"),
                 "{msg}"
             );
         }
@@ -312,7 +312,7 @@ fn sections_that_meet_beyond_their_pinned_corners_refuse_naming_the_segments() {
                 let msg = e.render(geom_brep::recourse::Reading::Build);
                 assert!(
                     msg.contains(&format!(
-                        "loft section 0's {} meets section 1's {}, so the body's boundary",
+                        "loft section 1's {} meets section 2's {}, so the body's boundary",
                         want[0], want[1]
                     )),
                     "{what}: {msg}"
@@ -659,7 +659,7 @@ fn a_step_in_band_escalates_on_the_base_normal() {
     );
     match loft_body::<f64>(&vec![square(); 2], &ps, 1, tol) {
         Err(LoftError::StackingEscalated { slab: 0, source }) => {
-            assert_eq!(source.predicate, Some("loft_stacking"));
+            assert_eq!(source.predicate, Some(sweep::LoftRead::Stacking.key()));
         }
         other => panic!("expected StackingEscalated on slab 0, got {other:?}"),
     }

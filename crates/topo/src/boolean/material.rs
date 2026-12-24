@@ -207,9 +207,8 @@ pub(super) struct Through {
     vertices: BTreeMap<VertexKey, VertexKey>,
     /// A face the union minted → the tool's face it is a piece of.
     pieces: BTreeMap<FaceKey, FaceKey>,
-    /// An edge the union minted → the edge it was split from, in the
-    /// material's keys or, where that is one of the tool's, the tool's.
-    hops: BTreeMap<EdgeKey, EdgeKey>,
+    /// An edge the union minted → the edge it was split from.
+    hops: BTreeMap<EdgeKey, Hop>,
     /// Each face of the material → the tool's faces whose area it holds.
     held: BTreeMap<FaceKey, BTreeSet<FaceKey>>,
     /// The material's edges along which the union fused two of the
@@ -237,6 +236,19 @@ pub(super) struct Through {
     /// touched: the only shells, solids, loops and half-edges of the
     /// material that are each one of the tool's.
     own: OwnCells,
+}
+
+/// The edge a minted edge of the material was split from, by the arena its
+/// key is in: the material and the tool share key values, so a tool's key
+/// is never looked up in a map the material's keys index.
+#[derive(Clone, Copy)]
+enum Hop {
+    /// Another edge of the material that is none of the tool's.
+    Material(EdgeKey),
+    /// The tool's edge the parent stood for, and whether the parent was
+    /// exactly that one edge. The parent itself may be gone from the
+    /// material.
+    Tool { edge: EdgeKey, alone: bool },
 }
 
 /// The shells, solids, loops and half-edges of a body's solids, by key.
@@ -459,7 +471,14 @@ impl Through {
                 continue;
             }
             if let Some(parent) = fused.split_parent(e) {
-                hops.insert(e, edges.get(&parent).copied().unwrap_or(parent));
+                let hop = match edges.get(&parent) {
+                    Some(&edge) => Hop::Tool {
+                        edge,
+                        alone: !many_edges.contains(&parent),
+                    },
+                    None => Hop::Material(parent),
+                };
+                hops.insert(e, hop);
             }
         }
         // Each seam the union split off an edge lies along it; each
@@ -640,10 +659,13 @@ impl Through {
                 .into_iter()
                 .filter_map(|(u, t)| Some((keys.vertex(u)?, t))),
         );
-        self.hops.extend(
-            hops.into_iter()
-                .filter_map(|(u, up)| Some((keys.edge(u)?, keys.edge(up).unwrap_or(up)))),
-        );
+        self.hops.extend(hops.into_iter().filter_map(|(u, hop)| {
+            let hop = match hop {
+                Hop::Material(up) => Hop::Material(keys.edge(up)?),
+                Hop::Tool { .. } => hop,
+            };
+            Some((keys.edge(u)?, hop))
+        }));
         self.many_edges
             .extend(many_edges.into_iter().filter_map(|e| keys.edge(e)));
         self.many_vertices
@@ -787,13 +809,22 @@ impl Through {
                 Images::of(Cell::Face(at), alone)
             }
             Cell::Edge(e) => {
-                let at = crate::split_lineage_root(e, |k| self.hops.get(&k).copied(), |_| false)
-                    .unwrap_or_else(|cycle| {
-                        unreachable!(
-                            "{cycle}: the read-back's hops are the material's SplitEdge \
-                             records, which never cycle (`Provenance::SplitEdge`)"
-                        )
-                    });
+                let up = |k| match self.hops.get(&k) {
+                    Some(&Hop::Material(up)) => Some(up),
+                    Some(Hop::Tool { .. }) | None => None,
+                };
+                let at = crate::split_lineage_root(e, up, |_| false).unwrap_or_else(|cycle| {
+                    unreachable!(
+                        "{cycle}: the read-back's hops are the material's SplitEdge \
+                         records, which never cycle (`Provenance::SplitEdge`)"
+                    )
+                });
+                if let Some(&Hop::Tool { edge, alone }) = self.hops.get(&at) {
+                    return Some(Images::of(
+                        Cell::Edge(edge),
+                        alone && !self.many_edges.contains(&e),
+                    ));
+                }
                 if let Some(&[x, y]) = self.seam_faces.get(&at) {
                     return Some(Images {
                         row: (Cell::Face(x), Some(Cell::Face(y)), Vec::new()),
@@ -942,7 +973,10 @@ impl Through {
         n.carved_lineage[1] = self
             .hops
             .iter()
-            .map(|(&e, &up)| (e, self.edge(up)))
+            .map(|(&e, &hop)| match hop {
+                Hop::Material(up) => (e, self.edge(up)),
+                Hop::Tool { edge, .. } => (e, edge),
+            })
             .chain(
                 carved
                     .into_iter()
@@ -1128,14 +1162,14 @@ mod tests {
     use geom_core::{Point3, Tol};
     use slotmap::Key;
 
-    use super::Through;
+    use super::{Hop, OperandRecords, Through};
     use crate::body::Body;
     use crate::boolean::site::ReadBack;
     use crate::boolean::{BooleanError, Operand, SweepStrategy};
     use crate::entity::{EdgeKey, FaceKey, VertexKey};
     use crate::readback::{face_pose, vertex_point};
     use crate::test_support::meeting::{Pose, posed_boxes};
-    use crate::{AtRestBody, ContactRecords};
+    use crate::{AtRestBody, Cell, ContactRecords};
 
     fn tol() -> Tol {
         Tol::witness()
@@ -1166,6 +1200,32 @@ mod tests {
         .expect("the tool reads as its material")
         .expect("its solids rest on each other");
         (tool, fused, through)
+    }
+
+    /// **A hop onto a tool's edge ends the walk there**, whatever hop the
+    /// material's edge of the same key value holds. `e` was split off a
+    /// piece of the tool's `t`, and the material's own edge at `t`'s key
+    /// was split off another: read on through that one, `e` names `other`.
+    #[test]
+    fn a_hop_onto_a_tool_edge_reads_no_material_edge_of_the_same_key() {
+        let body = posed_boxes("a tool", &[[(0.0, 1.0); 3]], &Pose::rest(), tol());
+        let [e, piece, t, other] = body.edges().map(|(e, _)| e).take(4).collect::<Vec<_>>()[..]
+        else {
+            panic!("a box has twelve edges")
+        };
+        let (mut through, _) = Through::standing(&body, &OperandRecords::default());
+        for minted in [e, piece, t] {
+            through.edges.remove(&minted);
+        }
+        let onto = |edge| Hop::Tool { edge, alone: true };
+        through.hops.extend([
+            (e, Hop::Material(piece)),
+            (piece, onto(t)),
+            (t, onto(other)),
+        ]);
+        assert_eq!(through.one(Cell::Edge(e)), Some(Cell::Edge(t)));
+        assert_eq!(through.one(Cell::Edge(piece)), Some(Cell::Edge(t)));
+        assert_eq!(through.one(Cell::Edge(t)), Some(Cell::Edge(other)));
     }
 
     fn near(p: Point3<f64>, q: [f64; 3]) -> bool {

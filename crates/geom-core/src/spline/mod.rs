@@ -64,6 +64,9 @@ pub mod pieces;
 pub mod plan_inputs;
 pub mod projective;
 pub mod range;
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod restrictions;
 pub mod weight_scale;
 pub mod weights;
 
@@ -71,8 +74,8 @@ pub use algebra::{CurvePlan, KnotAlgebraError, RemovalStep, RingRefinement};
 pub use blossom::{BlossomError, SpanRow, diagonal_in_span, restrict_segment};
 pub use built::{Built, Fact};
 pub use compose::{
-    BernsteinSpans, CanonicalSurface, ComposeError, CompositeForm, CurveCertData, ImplicitSurface,
-    TorusPose,
+    BernsteinSpans, CanonicalSurface, ComposeError, ComposedCurve, ComposedSpans, CompositeForm,
+    CurveCertData, ImplicitSurface, TorusPose,
 };
 pub use derivative::{
     AreaSlopes, AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellMeasureQuotients,

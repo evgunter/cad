@@ -5,6 +5,32 @@ use crate::{
     Told,
 };
 
+/// **A value's two ends as a row reads them**, whether or not the value
+/// certifies, `NaN` at poison. For assertions alone: production reads
+/// [`Bounds::ends`](crate::Bounds::ends), which answers the refusal.
+pub trait RawEnds: crate::SpanLocate {
+    /// The lower end.
+    fn lo(self) -> f64 {
+        raw_ends(self).0
+    }
+
+    /// The upper end.
+    fn hi(self) -> f64 {
+        raw_ends(self).1
+    }
+}
+
+impl<T: crate::SpanLocate> RawEnds for T {}
+
+fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "place: a row states what it reads, a clamped value's ends among them"
+    )]
+    let ends = x.unasked_ends();
+    ends.unwrap_or((f64::NAN, f64::NAN))
+}
+
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
 /// comparison passes. The rows that pin a refusal's bound against a
@@ -20,8 +46,8 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// **Whether the witness band is the one the carrier-frame cost rows
 /// pin**, ε ≤ 1e-12 (PR 7131, Ev approved 2026-11-20): there each cost
 /// row pins the refusal it gives, and at ε 1e-9 and 1e-6, where the
-/// suites run it too, it builds. The one home of the rows' causes, each
-/// named by the row that pins it:
+/// suites run it too, it builds. The causes such a refusal can have,
+/// where its row names one:
 ///
 /// - **polar**: a stored frame read as its polar enclosure (decision 1).
 ///   A frame stored at `f64` a rounding off rigid reads at `Interval`
@@ -30,7 +56,9 @@ pub fn upper(margin: MarginDiag) -> f64 {
 ///   the stored entries as points) removes it.
 /// - **bracket**: a frame built at `Interval` from bracket inputs, a
 ///   rigid-motion claim (fork 274). Squaring the brackets carries the
-///   squaring's width, which main's raw, unsquared frame did not.
+///   squaring's width, which main's raw, unsquared frame did not. The
+///   width is the build's alone: check 4 reads the stored enclosure and
+///   does not square it again (`geom_brep`'s `orthonormal_chart`).
 ///   Mutant **F1X** (that squaring, at an `Exact` kind off the
 ///   stated-point path, stores the stated vectors raw) removes it.
 /// - **f64 squaring**: a frame squared at `f64` from stated directions,
@@ -40,8 +68,7 @@ pub fn upper(margin: MarginDiag) -> f64 {
 /// - **both, jointly**: polar and bracket, each alone under the band, so
 ///   A alone and F1X alone each remove it.
 ///
-/// The mutants are a patch in PR 7131's body; each row names its cause
-/// and the mutants that turn its pin red.
+/// The mutants are a patch in PR 7131's body.
 #[must_use]
 pub fn at_the_frame_cost_band(tol: Tol) -> bool {
     tol.eps() <= 1e-12
@@ -215,7 +242,7 @@ pub fn bernstein_restriction_as_retired(
 /// than trusting ordinary ends.
 #[must_use]
 pub fn refused_point(x: f64) -> crate::Interval {
-    use crate::{Bounds as _, Real as _};
+    use crate::Real as _;
     let p = crate::Interval::from_bounds(-1.0, 1.0).sqrt() * crate::Interval::from_bounds(0.0, 0.0)
         + crate::Interval::from_bounds(x, x);
     assert!(
@@ -609,7 +636,6 @@ pub fn unit_gram_sign(x: f64, y: f64) -> f64 {
 /// not, each read exactly ([`unit_gram_sign`]).
 #[must_use]
 pub fn box_holds_a_unit(x: crate::Interval, y: crate::Interval) -> bool {
-    use crate::Bounds;
     let near = |i: crate::Interval| {
         if i.lo() <= 0.0 && 0.0 <= i.hi() {
             0.0

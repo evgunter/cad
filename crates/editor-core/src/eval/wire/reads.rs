@@ -785,10 +785,9 @@ mod tests {
         let at = |n: u64| RecipeNodeId::new(1, n);
         let values: Vec<RecipeNodeId> = (0..64).map(at).collect();
         let (failed, poisoned, replaced) = (at(64), at(65), values[7]);
-        let mut nodes: BTreeMap<RecipeNodeId, NodeResult<f64>> = values
-            .iter()
-            .map(|&id| (id, NodeResult::Ok(value())))
-            .collect();
+        let held: BTreeMap<RecipeNodeId, NodeValue<f64>> =
+            values.iter().map(|&id| (id, value())).collect();
+        let mut nodes: BTreeMap<RecipeNodeId, NodeResult<f64>> = BTreeMap::new();
         nodes.insert(
             failed,
             NodeResult::Failed(NodeError {
@@ -802,13 +801,14 @@ mod tests {
             }),
         );
         nodes.insert(poisoned, NodeResult::Poisoned { through: failed });
-        let order = nodes.keys().copied().collect();
-        let ev = Evaluation::hand_built(
+        let order = held.keys().chain(nodes.keys()).copied().collect();
+        let mut ev = Evaluation::hand_built(
             crate::DocumentId::derive("a projected read"),
             order,
-            nodes,
+            held,
             Tol::witness(),
         );
+        ev.nodes.append(&mut nodes);
         let whole = View::of_evaluation(&ev);
         let read = whole
             .with_replaced(vec![Replacement {

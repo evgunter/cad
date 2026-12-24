@@ -49,8 +49,8 @@ use core::f64::consts::PI;
 
 use corpus::{body_of, eval, failures, hollow_tube_elbow, tube_ring};
 use editor_core::{
-    Dimension, DocEdit, Node, NodeErrorKind, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId,
-    SlotId, TubeWindow, apply, load, save,
+    Dimension, DocEdit, Node, NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId,
+    TubeWindow, apply, load, save,
 };
 use fixture::{ang, len};
 use geom_core::Tol;
@@ -535,8 +535,8 @@ fn the_window_variant_feeds_the_content_key() {
 fn tube_refusal(node: AuthoredNode) -> Option<String> {
     let (doc, tube) = spine_doc(node);
     let ev = eval::<f64>(&doc);
-    match ev.nodes.get(&tube) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, tube) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Tube(t) => Some(t.to_string()),
             other => panic!("a tube node must refuse NodeErrorKind::Tube, got {other:?}"),
         },

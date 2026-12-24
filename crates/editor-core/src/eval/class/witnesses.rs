@@ -155,7 +155,7 @@ fn name() -> StableName {
 fn resolve_error() -> Box<crate::ResolveError> {
     Box::new(crate::ResolveError::NodeGone {
         name: name(),
-        edit: crate::RecipeEditRef::NodeDeleted {
+        edit: crate::resolve::RecipeEditRef::NodeDeleted {
             node: RecipeNodeId::new(0, 3),
         },
     })
@@ -269,7 +269,10 @@ fn witness(class: C, tol: Tol) -> K {
         C::Motion => K::Motion(geom_core::RigidMotionError::NonFinite(
             geom_core::MotionPart::Angle,
         )),
-        C::Skin => K::Skin(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
+        C::Skin => K::Skin {
+            error: Box::new(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
+            sections: Vec::new(),
+        },
         C::Loft => K::Loft(sweep::LoftError::Band(band_error())),
         C::PathSweep => K::PathSweep(crate::PathSweepRefusal::Cusp { leg: 1 }),
         C::MissingInput => K::MissingInput { input: n(3) },
@@ -406,15 +409,15 @@ fn witness(class: C, tol: Tol) -> K {
             refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
-        C::WitnessBifurcation => K::WitnessBifurcation(crate::WitnessBifurcation {
-            kind: crate::BifurcationKind::FoldProximity,
-            margin: crate::BranchMarginEvidence {
+        C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
+            kind: crate::witness::BifurcationKind::FoldProximity,
+            margin: crate::witness::BranchMarginEvidence {
                 margin: 3.0e-10,
                 band_zero: 1.0e-9,
                 band_escalate: 1.0e-8,
             },
-            implicated: vec![crate::Implicated::Constraint(2)],
-            witness_age: crate::WitnessAge {
+            implicated: vec![crate::witness::Implicated::Constraint(2)],
+            witness_age: crate::witness::WitnessAge {
                 solved_under: Vec::new(),
                 at_solve: Vec::new(),
             },
@@ -537,8 +540,7 @@ fn witness(class: C, tol: Tol) -> K {
             b: "torus",
         }),
         C::PayloadExpr => K::PayloadExpr {
-            what: "placement",
-            index: 2,
+            what: "the assertion's value",
             source: EvalError::NonFiniteResult,
         },
         C::AssertionDimension => K::AssertionDimension {

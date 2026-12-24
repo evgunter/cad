@@ -190,7 +190,7 @@ use crate::real::Real;
 
 use super::knot_values::Knots;
 use super::knots::Span;
-use super::pieces::{binomial, span_row};
+use super::pieces::{binomial_row, span_row};
 
 /// The degree ceiling of the quotient bound (module docs): the highest
 /// common degree whose binomials are all exact `f64`s.
@@ -684,30 +684,41 @@ fn halvings<X>(whole: X, count: usize, halve: impl Fn(&X) -> Option<(X, X)>) -> 
     Some(out)
 }
 
-/// The Bernstein product of the grids `a` and `b` under the bilinear
-/// `mul` (module docs: the degree ceiling): coefficient `(k, l)` is
-/// `Σ C(ma,i)C(mb,k−i)·C(na,j)C(nb,l−j)·mul(a_ij, b_{k−i,l−j})` over
-/// `C(ma+mb, k)·C(na+nb, l)`, folded in ascending `(i, j)` then
-/// ascending `b` index (D9). `None` above [`QUOTIENT_MAX_DEGREE`].
-///
 /// **The Bernstein product of two rows at any scalar**, of degrees `p`
-/// and `q` (from their lengths), as a row of degree `p + q`: [`product`]
-/// on two one-column grids, so a curve's row takes the same association
-/// as the tensor grids (exact integer numerators, one division per
-/// coefficient). `None` for an empty row, or where `p + q` passes
+/// and `q` (from their lengths), as a row of degree `p + q`: the fold the
+/// grids' products take (`product_coefficients`), each row one column, so
+/// a curve's row takes the same association as the tensor grids (exact
+/// integer numerators, one division per coefficient). `None` for an empty row, or where `p + q` passes
 /// [`QUOTIENT_MAX_DEGREE`], past which a binomial is no exact `f64` and
 /// no weight would be a constant at an enclosure scalar. The curve ×
 /// face table's ring composite reads it
 /// (`super::canonical_rows`, `geom_brep::curve_face::composite`).
 #[must_use]
 pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
-    let column = |r: &[T]| Grid::column(r.iter().map(|&v| Vector([v])).collect());
-    let grid = product(&column(x)?, &column(y)?, |a: [T; 1], b: [T; 1]| {
-        [a[0] * b[0]]
-    })?;
-    Some(grid.c.iter().map(|v| v.0[0]).collect())
+    let c = product_coefficients((x, 1), (y, 1), |a, b| Vector([a * b]))?;
+    Some(c.into_iter().map(|v| v.0[0]).collect())
 }
 
+/// The Bernstein product of the grids `a` and `b` under the bilinear
+/// `mul` ([`product_coefficients`]).
+fn product<T: Real, const A: usize, const B: usize, const C: usize>(
+    a: &Grid<T, A>,
+    b: &Grid<T, B>,
+    mul: impl Fn([T; A], [T; B]) -> [T; C],
+) -> Option<Grid<T, C>> {
+    let c = product_coefficients((&a.c, a.nv), (&b.c, b.nv), |x, y| Vector(mul(x.0, y.0)))?;
+    Grid::new(a.nv + b.nv - 1, c)
+}
+
+/// The coefficients of the Bernstein product of two row-major grids
+/// under the bilinear `mul` (module docs: the degree ceiling), each
+/// grid its coefficients and its `v` count: coefficient `(k, l)` is
+/// `Σ C(ma,i)C(mb,k−i)·C(na,j)C(nb,l−j)·mul(a_ij, b_{k−i,l−j})` over
+/// `C(ma+mb, k)·C(na+nb, l)`, folded in ascending `(i, j)` then
+/// ascending `b` index (D9). `None` for an empty grid, or above
+/// [`QUOTIENT_MAX_DEGREE`]. The coefficients are borrowed as their
+/// caller holds them, so a row of scalars is not copied into a grid.
+///
 /// **`compose`'s `bern_mul_row` states the same product with the other
 /// association**: a memoized outward quotient weight per term, on
 /// univariate certification rows. Each association is the tighter one
@@ -721,39 +732,36 @@ pub fn row_product<T: Real>(x: &[T], y: &[T]) -> Option<Vec<T>> {
 /// (`tests::both_bernstein_products_enclose_the_exact_rational_product`);
 /// the measurement is in
 /// `work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
-fn product<T: Real, const A: usize, const B: usize, const C: usize>(
-    a: &Grid<T, A>,
-    b: &Grid<T, B>,
-    mul: impl Fn([T; A], [T; B]) -> [T; C],
-) -> Option<Grid<T, C>> {
+fn product_coefficients<T: Real, X: Copy, Y: Copy, const C: usize>(
+    (a, a_nv): (&[X], usize),
+    (b, b_nv): (&[Y], usize),
+    mul: impl Fn(X, Y) -> Vector<T, C>,
+) -> Option<Vec<Vector<T, C>>> {
+    let (ma, na) = ((a.len() / a_nv).checked_sub(1)?, a_nv - 1);
+    let (mb, nb) = ((b.len() / b_nv).checked_sub(1)?, b_nv - 1);
     #[cfg(test)]
     tests::PRODUCTS.with(|n| n.set(n.get() + 1));
-    let ((ma, na), (mb, nb)) = (a.degree(), b.degree());
-    let (mu, mv) = (ma + mb, na + nb);
-    if mu > QUOTIENT_MAX_DEGREE || mv > QUOTIENT_MAX_DEGREE {
-        return None;
-    }
-    let row = |m: usize| (0..=m).map(|i| binomial(m, i)).collect::<Vec<_>>();
-    let (ca, cb, da, db) = (row(ma), row(mb), row(na), row(nb));
-    let mut acc: Vec<Option<Vector<T, C>>> = vec![None; (mu + 1) * (mv + 1)];
-    for (i, (x_row, ci)) in a.c.chunks_exact(na + 1).zip(&ca).enumerate() {
-        for (j, (x, dj)) in x_row.iter().zip(&da).enumerate() {
-            for (k, (y_row, ck)) in b.c.chunks_exact(nb + 1).zip(&cb).enumerate() {
-                let slots = acc.get_mut((i + k) * (mv + 1) + j..)?;
-                for ((y, dl), slot) in y_row.iter().zip(&db).zip(slots) {
-                    let term = Vector(mul(x.0, y.0)).times(ci * ck).times(dj * dl);
+    // A row past the exact binomials is `None`: the degree ceiling. No
+    // factor's degree passes its product's, so those rows are all held.
+    let (cu, cv) = (binomial_row(ma + mb)?, binomial_row(na + nb)?);
+    let (ca, cb) = (binomial_row(ma)?, binomial_row(mb)?);
+    let (da, db) = (binomial_row(na)?, binomial_row(nb)?);
+    let mut acc: Vec<Option<Vector<T, C>>> = vec![None; cu.len() * cv.len()];
+    for (i, (x_row, ci)) in a.chunks_exact(a_nv).zip(ca).enumerate() {
+        for (j, (&x, dj)) in x_row.iter().zip(da).enumerate() {
+            for (k, (y_row, ck)) in b.chunks_exact(b_nv).zip(cb).enumerate() {
+                let slots = acc.get_mut((i + k) * cv.len() + j..)?;
+                for ((&y, dl), slot) in y_row.iter().zip(db).zip(slots) {
+                    let term = mul(x, y).times(ci * ck).times(dj * dl);
                     *slot = Some(slot.map_or(term, |s| s + term));
                 }
             }
         }
     }
-    let (cu, cv) = (row(mu), row(mv));
-    let c = acc
-        .into_iter()
+    acc.into_iter()
         .zip(cu.iter().flat_map(|u| cv.iter().map(move |v| (u, v))))
         .map(|(s, (u, v))| Some(s?.over(*u).over(*v)))
-        .collect::<Option<Vec<_>>>()?;
-    Grid::new(mv + 1, c)
+        .collect()
 }
 
 fn scale_by<T: Real, const D: usize>(v: Vector<T, D>, w: Vector<T, 1>) -> Vector<T, D> {
@@ -2408,10 +2416,10 @@ fn piece_on<const D: usize>(
 #[allow(clippy::cast_precision_loss, clippy::expect_used)]
 mod tests {
     use super::span_derivative_scale;
-    use crate::Bounds;
     use crate::dual::Dual;
     use crate::interval::Interval;
     use crate::real::Real;
+    use crate::test_support::RawEnds as _;
     use interval_transcendentals::Decoration;
 
     /// Knot values at every edge the quotient has: equal (a zero
@@ -3196,25 +3204,43 @@ mod tests {
         g.c.iter().flat_map(|v| v.0.map(bits)).collect()
     }
 
-    /// [`super::product`]'s fold before its binomials were tabled: the
-    /// association it keeps.
-    fn product_reference<const A: usize, const B: usize, const C: usize>(
-        a: &super::Grid<Interval, A>,
-        b: &super::Grid<Interval, B>,
-        mul: impl Fn([Interval; A], [Interval; B]) -> [Interval; C],
-    ) -> Option<super::Grid<Interval, C>> {
-        use super::{Vector, binomial};
+    /// [`super::product`]'s fold written out a term at a time: the
+    /// association it keeps, its steps by an exact integer written out
+    /// (one is no operation) rather than read from [`super::Vector`]. Its
+    /// binomials are the product's own, so a wrong one shows in
+    /// `pieces`' row over the table and not here.
+    fn product_reference<T: Real, const A: usize, const B: usize, const C: usize>(
+        a: &super::Grid<T, A>,
+        b: &super::Grid<T, B>,
+        mul: impl Fn([T; A], [T; B]) -> [T; C],
+    ) -> Option<super::Grid<T, C>> {
+        use super::super::pieces::binomial;
+        use super::Vector;
         let ((ma, na), (mb, nb)) = (a.degree(), b.degree());
         let (mu, mv) = (ma + mb, na + nb);
-        let mut acc: Vec<Option<Vector<Interval, C>>> = vec![None; (mu + 1) * (mv + 1)];
+        let times = |v: Vector<T, C>, k: f64| {
+            if k == 1.0 {
+                v
+            } else {
+                Vector(v.0.map(|x| x * T::from_f64(k)))
+            }
+        };
+        let over = |v: Vector<T, C>, k: f64| {
+            if k == 1.0 {
+                v
+            } else {
+                Vector(v.0.map(|x| x / T::from_f64(k)))
+            }
+        };
+        let mut acc: Vec<Option<Vector<T, C>>> = vec![None; (mu + 1) * (mv + 1)];
         for i in 0..=ma {
             for j in 0..=na {
                 let x = a.get(i, j)?.0;
                 for k in 0..=mb {
                     for l in 0..=nb {
-                        let term = Vector(mul(x, b.get(k, l)?.0))
-                            .times(binomial(ma, i) * binomial(mb, k))
-                            .times(binomial(na, j) * binomial(nb, l));
+                        let term = Vector(mul(x, b.get(k, l)?.0));
+                        let term = times(term, binomial(ma, i) * binomial(mb, k));
+                        let term = times(term, binomial(na, j) * binomial(nb, l));
                         let slot = acc.get_mut((i + k) * (mv + 1) + j + l)?;
                         *slot = Some(slot.map_or(term, |s| s + term));
                     }
@@ -3225,10 +3251,8 @@ mod tests {
             .into_iter()
             .enumerate()
             .map(|(n, s)| {
-                Some(
-                    s?.over(binomial(mu, n / (mv + 1)))
-                        .over(binomial(mv, n % (mv + 1))),
-                )
+                let s = over(s?, binomial(mu, n / (mv + 1)));
+                Some(over(s, binomial(mv, n % (mv + 1))))
             })
             .collect::<Option<Vec<_>>>()?;
         super::Grid::new(mv + 1, c)
@@ -3254,6 +3278,82 @@ mod tests {
                 "case {case}: {da:?} × {db:?} — {}",
                 test_utils::fuzz::replay()
             );
+        }
+    }
+
+    /// **A curve row's product folds as the reference at every scalar**
+    /// ([`super::row_product`]), bit for bit, and at the symbolic scalar
+    /// node for node: a coefficient's id hashes every operation it was
+    /// made by, so a `·1`, a `/1` or a zero added in or dropped is
+    /// another id. Every pair of small degrees, and pairs on the ceiling;
+    /// the values carry signed zeros, a subnormal, infinities and a NaN.
+    #[test]
+    fn a_rows_product_folds_as_the_reference_at_every_scalar() {
+        use crate::sym::{ParamSymbol, Sym};
+        /// A value's bits, every NaN one key: its payload is not the fold's.
+        fn key(x: f64) -> Option<u64> {
+            (!x.is_nan()).then_some(x.to_bits())
+        }
+        fn agree<T: Real, K: PartialEq + core::fmt::Debug>(
+            (x, y): (&[f64], &[f64]),
+            lift: impl Fn(usize, f64) -> T,
+            key: impl Fn(T) -> K,
+            scalar: &str,
+        ) {
+            let raise = |r: &[f64], first: usize| -> Vec<T> {
+                let entry = |(i, &v)| lift(first + i, v);
+                r.iter().enumerate().map(entry).collect()
+            };
+            let (a, b) = (raise(x, 0), raise(y, x.len()));
+            let column = |r: &[T]| {
+                super::Grid::column(r.iter().map(|&v| super::Vector([v])).collect())
+                    .expect("a nonempty row")
+            };
+            let times = |a: [T; 1], b: [T; 1]| [a[0] * b[0]];
+            let want = product_reference(&column(&a), &column(&b), times).expect("in the ceiling");
+            let want: Vec<K> = want.c.iter().map(|v| key(v.0[0])).collect();
+            let got = super::row_product(&a, &b).expect("in the ceiling");
+            let got: Vec<K> = got.into_iter().map(&key).collect();
+            assert_eq!(got, want, "{scalar}: {x:?} × {y:?}");
+        }
+        const FINITE: [f64; 7] = [1.5, -0.0, 0.1, -2.25, 1e-310, 3.1e7, -0.7];
+        const WILD: [f64; 5] = [0.3, f64::INFINITY, -0.0, f64::NAN, f64::MAX];
+        let row = |from: &[f64], start: usize, degree: usize| -> Vec<f64> {
+            from.iter()
+                .copied()
+                .cycle()
+                .skip(start)
+                .take(degree + 1)
+                .collect()
+        };
+        let small = (0..=5).flat_map(|p| (0..=5).map(move |q| (p, q)));
+        for (p, q) in small.chain([(28, 28), (2, 54), (56, 0)]) {
+            for (x, y) in [
+                (row(&FINITE, p, p), row(&FINITE, q + 3, q)),
+                (row(&FINITE, q, p), row(&WILD, p, q)),
+                (row(&[-0.0], 0, p), row(&[1.0], 0, q)),
+            ] {
+                let rows = (x.as_slice(), y.as_slice());
+                agree(rows, |_, v| v, key, "f64");
+                agree(
+                    rows,
+                    |i, v| Interval::from_bounds(v, v + 1e-9 * i as f64),
+                    |v| (key(v.lo()), key(v.hi()), v.is_certified()),
+                    "Interval",
+                );
+                agree(
+                    rows,
+                    |i, v| Dual::new(v, i as f64 - 2.5),
+                    |v| (key(v.value), key(v.deriv)),
+                    "Dual",
+                );
+                agree(
+                    rows,
+                    |i, v| Sym::param(ParamSymbol::new(i as u64), v),
+                    |v| (key(v.value()), v.node()),
+                    "Sym",
+                );
+            }
         }
     }
 
@@ -3564,6 +3664,7 @@ mod tests {
         let over = vec![1.0; super::QUOTIENT_MAX_DEGREE / 2 + 2];
         assert_eq!(super::row_product(&over, &half), None);
         assert_eq!(super::row_product::<f64>(&[], &[1.0]), None);
+        assert_eq!(super::row_product::<f64>(&[1.0], &[]), None);
     }
 
     /// **Two Bernstein products, one statement.** On integer rows, the
@@ -3576,7 +3677,7 @@ mod tests {
     fn both_bernstein_products_enclose_the_exact_rational_product() {
         use super::super::compose::exact_q::Q;
         let q = |x: i128| Q::from_f64(x as f64);
-        let choose = |n: usize, k: usize| Q::from_f64(super::binomial(n, k));
+        let choose = |n: usize, k: usize| Q::from_f64(super::super::pieces::binomial(n, k));
         let iv = |x: i128| Interval::from_f64(x as f64);
         let grid = |r: &[i128]| {
             super::Grid::new(1, r.iter().map(|&x| super::Vector([iv(x)])).collect())

@@ -1738,7 +1738,7 @@ impl Remerge {
             groups: earlier,
             joins: Vec::new(),
             skipped: merged.skipped,
-            placeholders: merged.placeholders,
+            pending: merged.pending,
         })
     }
 }
@@ -2271,7 +2271,7 @@ fn walk_refusal(e: &crate::pcurves::PcurveMintError) -> WalkRefusal {
     use crate::pcurves::PcurveMintError as M;
     match e {
         M::Stale { .. }
-        | M::PlaceholderChart { .. }
+        | M::PendingChart { .. }
         | M::NoCarrier { .. }
         | M::LoopDiscontinuity { .. }
         | M::LoopNotClosed { .. }
@@ -2281,6 +2281,7 @@ fn walk_refusal(e: &crate::pcurves::PcurveMintError) -> WalkRefusal {
         | M::NetStretchUndecided { .. }
         | M::SingularTurn { .. }
         | M::JointWithoutRoom { .. }
+        | M::FitGap { .. }
         | M::Band(_) => WalkRefusal::Unread,
         M::Unminted { .. } => WalkRefusal::NotRaised,
         M::Certify { error, .. } => walk_certify_refusal(error),
@@ -2843,7 +2844,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         evented,
         |s| path.names(s),
         stop,
-        &crate::separating::OperandAxes::new(boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
     )
 }
 
@@ -3990,6 +3991,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 crate::pcurves::SeamUnread::Crease(_) => {
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
                 }
+                crate::pcurves::SeamUnread::SmoothAtAFit => {
+                    DescribeRefusal::failed(edge, EdgeDescribeFailure::SmoothAtAFit)
+                }
             }
         })? {
             geom_brep::DihedralClass::Transverse => {
@@ -4133,7 +4137,7 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     crate::pcurves::seam_reading(faces, witness, geom_brep::ReachBounds::exact(reach), band)
         .map_err(|refusal| match refusal {
             crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
-            crate::pcurves::SeamUnread::Crease(_) => {
+            crate::pcurves::SeamUnread::Crease(_) | crate::pcurves::SeamUnread::SmoothAtAFit => {
                 unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
             }
         })
@@ -6988,7 +6992,7 @@ fn minted_meeting<T: geom::StoresFoot>(
 }
 
 /// A vertex's point.
-fn vertex_point<T: Real>(body: &Body<T>, v: VertexKey) -> Option<Point3<T>> {
+pub(super) fn vertex_point<T: Real>(body: &Body<T>, v: VertexKey) -> Option<Point3<T>> {
     body.get_vertex(v)
         .and_then(|d| body.get_point(d.point))
         .copied()
@@ -7702,7 +7706,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
     let pad = boxes::sweep_pad(band);
-    let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+    let axes = crate::separating::OperandAxes::new();
     let mut section_charts = ChartCache::default();
     let rows = [face_rows(a, band)?, face_rows(b, band)?];
     let mut cut_ins: Vec<SphereCutIn<T>> = Vec::new();
@@ -7985,10 +7989,16 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             }
                         }
                     }
-                    // `Approx` joins the no-wired-arm refusal, not the
-                    // section pass: the pair-scoped operand gate refuses
-                    // it by kind before this scan runs.
-                    geom::Surface::Approx(_) => {
+                    // The section pass's: never an escape face, so the one
+                    // question is disjointness. [`section_pass_takes`] names
+                    // every kind, so a new one is placed there or does not
+                    // compile.
+                    other if section_pass_takes(other) => {}
+                    // Neither the scan nor the section pass has a section
+                    // for the rest: an approximated face (the pair-scoped
+                    // operand gate refuses it by kind before this scan
+                    // runs) and a spindle.
+                    _ => {
                         // REACH FIRST, kind second. This arm asks
                         // whether the ball can escape past THIS face;
                         // a face whose box cannot meet the ball's
@@ -8011,17 +8021,6 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             face: yf,
                             kind: y_row.surface.kind(),
                         });
-                    }
-                    // Every other kind's pairs with a sphere are the
-                    // section pass's ([`section_pass_takes`]): never an
-                    // escape face, so the one question is disjointness.
-                    other => {
-                        if !section_pass_takes(other) {
-                            return Err(BooleanError::ClassificationInvariant {
-                                what: "extent scan: a surface kind neither the scan nor the \
-                                       section pass takes",
-                            });
-                        }
                     }
                 }
             }
@@ -8153,14 +8152,14 @@ fn sphere_pair_cut<T: Decide>(
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
 fn ball_may_reach<T: geom_brep::ScalarLanes>(
-    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
+    // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
     pad: f64,
     band: Band,
 ) -> bool {
-    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
+    // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     face_box.overlaps(ball_box)
         && !crate::separating::apart(
             (y, crate::separating::Item::Face(yf)),
@@ -8348,6 +8347,11 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             geom_brep::curve_pair::on_surface::Charted::record(sphere, face.expect_described());
         let axis = axis.normalize();
         let read = |name, m: T| decide(name, Margin::of(m), band);
+        // A loop's tube along a direction from the centre.
+        let tube_along = |tube: &[_], along: Vec3<T>| {
+            interior_cuts::tube_along(tube, (cut.center, along))
+                .ok_or_else(|| corrupt("cut-in: a marched loop at a scalar with no march"))
+        };
         // The meridian plane through the circle's centre direction, or
         // through a point of it where the circle is a rim of the chart
         // ([`interior_cuts::circle_meridian`]); the one the crossings path
@@ -8457,10 +8461,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             CutSection::Loop { tube, .. } => {
-                match interior_cuts::read_loop_tube(
-                    &interior_cuts::tube_corners(tube),
-                    cut.center,
-                    (h, k),
+                match interior_cuts::read_loop_tube::<T>(
+                    &tube_along(tube, h)?,
+                    &tube_along(tube, k)?,
                     band,
                 )
                 .map_err(esc)?
@@ -8571,10 +8574,10 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             )
         };
         // What a boundary hit is placed against: the circle's two
-        // crossings, low first, or every corner of the loop's tube.
+        // crossings, low first, or the heights of the loop's tube.
         enum Against<T: Real> {
             Circle([(T, T); 2]),
-            Tube(Vec<Point3<T>>),
+            Tube(Vec<(f64, f64)>),
         }
         let bounds = match crossings {
             Some(crossings) => {
@@ -8588,12 +8591,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 let CutSection::Loop { tube, .. } = &cut.section else {
                     return Err(corrupt("cut-in: a circle with no crossings"));
                 };
-                Against::Tube(
-                    interior_cuts::tube_corners(tube)
-                        .into_iter()
-                        .flatten()
-                        .collect(),
-                )
+                Against::Tube(tube_along(tube, axis)?)
             }
         };
         // A boundary hit's place against the section: `Negative` below
@@ -8607,21 +8605,20 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     (_, Sign::Positive) => Sign::Positive,
                     _ => Sign::Zero,
                 }),
-                Against::Tube(corners) => {
+                Against::Tube(heights) => {
                     // A hit at a pole (read so where it is made,
                     // `bool_sphere_cut_pole`) is an end of the
                     // half-meridian. The tube lies decidedly in the open
                     // half-plane `h` (`interior_cuts::read_loop_tube`'s
                     // half, read above), so the loop meets the meridian
                     // off the axis, between the poles: a pole is past every
-                    // crossing, by its own height. The tube's corners are
+                    // crossing, by its own height. The tube's heights are
                     // not read for it, since a piece's box near the pole
                     // can reach past the sphere's own height.
                     if pole {
                         sign_as("bool_sphere_cut_hit_pole", Margin::of(s.1))
                     } else {
-                        interior_cuts::height_against_tube(corners, (cut.center, axis), s.1, band)
-                            .map_err(esc)
+                        interior_cuts::height_against_tube(heights, s.1, band).map_err(esc)
                     }
                 }
             }
@@ -11894,7 +11891,7 @@ mod tests {
         ] {
             let other = brick::<f64>(x, y, z, tol);
             // Each brick its own cell: the axes are read off this pair.
-            let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+            let axes = crate::separating::OperandAxes::new();
             for (yf, _) in other.faces() {
                 let face_box = boxes::face_box(&other, yf, pad, band);
                 assert!(face_box.overlaps(&ball_box), "{what}: the boxes overlap");
@@ -11951,6 +11948,78 @@ mod tests {
             ),
             "a lone-vertex loop past the gate is a kernel bug"
         );
+    }
+
+    /// **A seam whose two readings disagree aborts the Boolean as a
+    /// kernel defect, through the seam's own reading.** A sphere and a
+    /// cylinder of one radius about one axis, read along a meridian
+    /// circle that lies on the sphere and leaves the cylinder past its
+    /// equator: the stations read a corner where the contact reader reads
+    /// a touch over the carrier ([`geom_brep::MixedStations::Contrary`]).
+    /// The must-carry reading the describe pass takes refuses it, and the
+    /// Boolean's wording of that refusal ([`super::of_describe`]) is a
+    /// kernel fault that ends with no recourse. Red where a decided
+    /// disagreement reads as a seam the kernel cannot span, or offers the
+    /// mixed seam's move of the operands.
+    #[test]
+    fn a_seam_off_its_carrier_aborts_as_two_readings_that_disagree() {
+        let frame = || {
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let sphere = geom::Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let cylinder = geom::Surface::Cylinder {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let meridian = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let extent = (2.0 * in_band()).sqrt();
+        let got = super::seam_must_carry(
+            &sphere,
+            &cylinder,
+            &meridian,
+            core::f64::consts::FRAC_PI_2,
+            0.0,
+            extent,
+            band(),
+        );
+        let Err(super::SeamRefusal::Mixed(Some(stations))) = got else {
+            panic!("the seam's two readings disagree, got {got:?}");
+        };
+        assert_eq!(
+            stations,
+            geom_brep::MixedStations::Contrary { crossing: false },
+            "the stations' corner against the reader's touch"
+        );
+        let error = super::of_describe(crate::merge_faces::DescribeRefusal::Mixed {
+            edge: crate::entity::EdgeKey::default(),
+            stations: Some(stations),
+        });
+        assert!(
+            matches!(error, BooleanError::MixedSeam { .. }),
+            "a mixed seam, not one the kernel cannot span: {error:?}"
+        );
+        assert_eq!(error.refusal(), Err(geom_core::ladder::Aborts));
+        let message = error.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            message.contains("the two readings disagree")
+                && message.ends_with(geom_core::KERNEL_DEFECT_ENDING),
+            "{message}"
+        );
+        for word in ["undecided", "could not be read", "Recourse", "move"] {
+            assert!(!message.contains(word), "{word}: {message}");
+        }
     }
 }
 

@@ -1,11 +1,12 @@
 ---
 id: an-offset-wall-against-a-crossing-cylinder-refuses-as-a-vertex-disagreement
 kind: issue
-title: An offset wall against a crossing cylinder now refuses as a vertex disagreement, not as an unroutable neighbour pose
-status: open
+title: a pipe tee cannot be shelled: an offset wall against a crossing cylinder has no section its edge can follow
+status: dispatched
 opened: 2026-10-31
-priority: P3
-cost: M
+priority: P0
+cost: H
+branch: shell/marched-moved-edge
 ---
 
 
@@ -41,3 +42,22 @@ or it builds the re-derivation over the section value's carried
 component.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## The pipe tee, and P0 (2026-12-23)
+
+A pipe tee is the everyday part this stops: a rod of radius 10 mm united
+with one of radius 6 mm at right angles, then shelled. On main
+`312541cf0e`, from Python, it refuses after 2.6 s:
+
+> the offset cylindrical face meets a cylindrical neighbour along a curve
+> the kernel cannot state: … a section the general rung marches, which
+> this lane carries only in closed form. There is no way through yet
+
+(`crates/topo/src/offset_derive.rs`, near line 118, through
+`ReplaceFaceError::EdgeSection`.) So the first half of "What a fix has to
+decide" is settled for this pose: the refusal now names the unbuilt
+section. Whether the equal-radius witness above reads the same today was
+not re-run. What is left is the second half, building the re-derivation:
+the moved edge follows the marched section of the two offset walls.
+Re-titled, re-priced H for that build, and banded P0 on request in chat.
+Boring the tee out by hand works (6.2 s, valid).

@@ -14,8 +14,8 @@
 #
 #  - The sites that read a region OUTSIDE the cover modules are counted
 #    per (kind, file), and a count only falls: the same counter runs on
-#    the merge base's tree (`GATE_BASE`, lib.sh's `gate_base_tree`) and
-#    `census_ratchet.py` reds any (kind, file) above its base count. No
+#    the base's tree (`GATE_BASE`, lib.sh's `gate_base_tree`) and
+#    `census_ratchet.py` reds any (kind, file) that rose. No
 #    table holds them, so the change that clears a site does nothing else.
 #      `arm`   a kind of `Surface`/`Curve3` matched in a pattern whose arm
 #              names a region (a box, a ball, a reach, an extent, a
@@ -131,13 +131,13 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates
-    base_note="none above the base $GATE_BASE's"
+    base_note="none above $GATE_BASE_READ"
   fi
   grep '^LINES ' <<<"$report" || true
   local failed=0
   if [ -s "$raised" ]; then
     cat "$raised"
-    gate_error "a region is read outside its cover more often than at the merge base (above; LINES_FOR=FILE lists a file's counted sites). A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`), and its count is summed with the origin's. Otherwise — $RULE"
+    gate_error "a region is read outside its cover more often than before this change (above; LINES_FOR=FILE lists a file's counted sites). A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`), and its count is summed with the origin's. Otherwise — $RULE"
     failed=1
   fi
   if grep -q '^UNMARKED ' <<<"$verdicts"; then
@@ -310,6 +310,21 @@ plant_moved_raised() {
   plant_moved "$1"
   printf 'pub fn v(c: &Curve3) -> f64 { c.cover().unwrap().ball().1 }\n' >> "$1/crates/moved/src/new.rs"
 }
+# The branch moved a file and main added a site to it where it stood; the tree
+# left standing is the two merged. The move is read against each commit alone:
+# there is none since the branch, and one since main and the fork.
+plant_main_raised_moved() {
+  local -a git=(git -C "$1" -c user.name=gate -c user.email=gate@localhost)
+  plant_moved "$1"
+  "${git[@]}" update-ref refs/gate-fork HEAD
+  "${git[@]}" commit -qam "the branch moves it"
+  "${git[@]}" update-ref refs/gate-base HEAD
+  "${git[@]}" checkout -q --detach refs/gate-fork
+  printf 'pub fn v(c: &Curve3) -> f64 { c.cover().unwrap().ball().1 }\n' >> "$1/crates/moved/src/old.rs"
+  "${git[@]}" commit -qam "main adds a site"
+  "${git[@]}" update-ref refs/gate-main HEAD
+  git -C "$1" mv crates/moved/src/old.rs crates/moved/src/new.rs
+}
 # A file split in two: each half names its origin and the halves are held
 # to its base count; a half that names none is a rise.
 split_base() {
@@ -338,7 +353,7 @@ gate_selftest() {
     plant_ball_sphere plant_ball_sphere_reversed plant_ball_offset plant_ball_offset_abs \
     plant_ball_padded_sphere plant_ball_grouped_torus plant_ball_torus_first plant_ball_two_tori \
     plant_whole; do
-    gate_selftest_case "more often than at the merge base" "$c"
+    gate_selftest_case "more often than before this change" "$c"
   done
   gate_selftest_case "carries no marker" plant_reader_point_free
   gate_selftest_passes "a marked reader" plant_reader_marked
@@ -355,14 +370,18 @@ gate_selftest() {
   gate_selftest_case "the counter failed" plant_no_kinds
   gate_selftest_passes "sites at their base counts" plant_at_base
   gate_selftest_passes "a site gone, with nothing else edited" plant_fallen
-  gate_selftest_case --also "RAISED whole crates/clean/src/lib.rs: 0 -> 1" "more often than at the merge base" plant_swapped_kind
+  gate_selftest_case --also "RAISED whole crates/clean/src/lib.rs: 0 -> 1" "more often than before this change" plant_swapped_kind
   gate_selftest_passes "a file git moved, its base count under the new path" plant_moved
-  gate_selftest_case --also "RAISED whole crates/moved/src/new.rs: 1 -> 2" "more often than at the merge base" plant_moved_raised
+  gate_selftest_case --also "RAISED whole crates/moved/src/new.rs: 1 -> 2" "more often than before this change" plant_moved_raised
   gate_selftest_passes "a split file whose halves name it" plant_split_named
-  gate_selftest_case "more often than at the merge base" plant_split_unnamed
+  gate_selftest_case "more often than before this change" plant_split_unnamed
   gate_selftest_case "is not a commit" plant_repo_without_base
+  gate_selftest_main_merge plant_whole "more often than before this change" \
+    "RAISED whole crates/clean/src/lib.rs: 1 -> 3" "RAISED whole crates/clean/src/lib.rs: 3 -> 4"
+  GATE_BASE=refs/gate-base GATE_MERGED_MAIN=refs/gate-main GATE_FORK=refs/gate-fork \
+    gate_selftest_passes "a site main added to a file the branch moved" plant_main_raised_moved
   GATE_BASE='' gate_selftest_passes "a new site with no base to compare (GATE_BASE unset)" plant_whole
-  gate_selftest_test_module_homes "more often than at the merge base" plant_home_breach
+  gate_selftest_test_module_homes "more often than before this change" plant_home_breach
   unset GATE_BASE
   printf '%s selftest OK: passes a clean fixture (the cover homes'"'"' own kind matches, balls and door reads; a kind arm that builds no region or builds a std Box; a chart metric, a difference of squares and the difference bound, the radii'"'"'s perturbations; a constructed kind; a span'"'"'s cover; a use of a door, a namesake declared outside the homes, a home'"'"'s method name and a pad), sites at their base counts, a site gone with no other edit, a marked reader (above it, on its line, one marker over a wrapped statement'"'"'s two, a door swapped under its marker, like-named fns of two impls each marked), a moved file, a split file whose halves name their origin, and a new site with no base given; fires against the base on a kind arm building a box, an inline speed floor, a nested pattern in a pivot fn, a let-else, an if-let, a matches!, an alias, an imported variant, Self:: in the enum'"'"'s impl and a distance, on a literal torus ball by name, by receiver, wrapped over lines, after an offset or its abs, grouped beside a distance or first, and two tori summed, and a sphere ball either way round and padded, on a whole carrier'"'"'s cover, one kind swapped for another in a file, a moved file whose count rose and a split half naming no origin; fires on an unmarked point-free reader, an unmarked twin, a marker over the statement before its reader, a marker with no reader, an unknown direction and a marker with no argument; refuses a base that is not a commit and a tree whose kinds it cannot read; reads only production code; diagnoses a counter that cannot run\n' "$(gate_name)"
 }

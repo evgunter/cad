@@ -525,7 +525,7 @@ impl TessellateError {
                  inventory — {note}",
             ),
             Self::DomainUnread { cause, .. } => {
-                use topo::pcurves::RingPlacementError as R;
+                use topo::pcurves::{ChainSideStop, ChainSideUnread, RingPlacementError as R};
                 let why = match **cause {
                     R::Gap(_) => {
                         "a loop of it has no lift in the face's chart: an edge of it \
@@ -566,13 +566,32 @@ impl TessellateError {
                          placement tries, or a ring of it lies more periods away than a \
                          32-bit count holds"
                     }
-                    R::Undecided { .. } => {
-                        "where a ring of it lies against its outer loop is undecided: a \
-                         point of the ring is within the tolerance band of the outer \
-                         loop along the chart, or the reading of the outer loop ran past \
-                         its work bounds (a boundary image whose box does not tighten), \
-                         or no window round the point has lever arms"
-                    }
+                    R::Undecided { cause, .. } => match cause {
+                        ChainSideUnread::InBand(_) => {
+                            "where a ring of it lies against its outer loop is undecided: \
+                             a point of the ring is within the tolerance band of the outer \
+                             loop along the chart"
+                        }
+                        ChainSideUnread::Stopped(ChainSideStop::Within) => {
+                            "where a ring of it lies against its outer loop is undecided: \
+                             the outer loop reaches a point of the ring, or no reading \
+                             parts them"
+                        }
+                        ChainSideUnread::Stopped(ChainSideStop::Work) => {
+                            "where a ring of it lies against its outer loop is undecided: \
+                             the reading of the outer loop ran past its work bounds (a \
+                             boundary image whose box does not tighten)"
+                        }
+                        ChainSideUnread::Stopped(ChainSideStop::NoWindow) => {
+                            "where a ring of it lies against its outer loop is undecided: \
+                             no window round a point of the ring has lever arms (it lies \
+                             too near a pole or an apex of the chart)"
+                        }
+                        ChainSideUnread::Stopped(ChainSideStop::NoBracket) => {
+                            "where a ring of it lies against its outer loop is undecided: \
+                             a value the reading takes has no finite bracket"
+                        }
+                    },
                     R::SplineTrimUnread { .. } => {
                         "it is a spline face with a ring, and its trim is not read in \
                          its chart"

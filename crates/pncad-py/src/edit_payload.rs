@@ -347,6 +347,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             bound,
         } => EditPayload {
             node: Some(node.id()),
+            slot: Some(slot_id_tag(&pncad::document::SlotId::Bound)),
             expected: Some(dim(*measured)),
             found: Some(dim(*bound)),
             ..none
@@ -716,6 +717,10 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         // (the `ProductError` arm's precedent, same refusal one door
         // over).
         EditError::EvaluationOfAnotherDocument { .. } => none,
+        EditError::CountOutdated { assertion } => EditPayload {
+            node: Some(assertion.id()),
+            ..none
+        },
         EditError::DeclareNamesMissingNode { name }
         | EditError::RebindTargetMissingNode { name }
         | EditError::RebindUnknownName { name }

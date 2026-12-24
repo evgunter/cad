@@ -15,6 +15,7 @@
 //! runtime read in `crates/*/src`.
 
 use geom::Surface;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Real, Vec3};
 
 use super::{angle_rate, harmonic_sup, harmonic_sup_scalar, norm_gap};
@@ -24,8 +25,13 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 56] = [
+pub(super) const SITES: [&str; 63] = [
     "class-circle",
+    "beside-placed-as-stated",
+    "fit-held-as-stated",
+    "seam-fit-unpadded",
+    "seam-fit-symmetric-pad",
+    "seam-two-fits-as-one",
     "zero-winding",
     "torus-parallel",
     "torus-parallel-constant",
@@ -50,6 +56,8 @@ pub(super) const SITES: [&str; 56] = [
     "ruling-unplaced",
     "meridian-standoff-unread",
     "spline-floor-net",
+    "spline-one-slab",
+    "spline-heights-from-origin",
     "spline-on-cut-short",
     "spline-shown-unread",
     "spline-refine-neighbour-run",
@@ -450,7 +458,6 @@ pub(super) fn by_turn_sampled(
     parts: super::Parts,
     (a, b): (geom_core::Interval, geom_core::Interval),
 ) -> Option<f64> {
-    use geom_core::Bounds;
     (on("by-turn-sampled") && parts == super::Parts::ByTurn).then(|| a.abs().hi().max(b.abs().hi()))
 }
 
@@ -496,9 +503,61 @@ pub(crate) fn exact_tube_unrefused() -> bool {
     on("exact-tube-unrefused")
 }
 
+/// The fitted lane's door stores the fit it admitted as a stated net
+/// (`PcurveCache::admit_fit`), its `General` arm in place of
+/// `Fitted` (its rows are `fitted_arm_rows`).
+pub(crate) fn fit_held_as_stated() -> bool {
+    on("fit-held-as-stated")
+}
+
+/// The seam's dihedral reads a point a fit placed at the caller's band,
+/// unpadded (`dihedral::classify_seam`; its rows are `fitted_arm_rows`).
+pub(crate) fn seam_fit_unpadded() -> bool {
+    on("seam-fit-unpadded")
+}
+
+/// The seam reads a fit's point at the symmetric pad (`Band::padded`),
+/// smooth and transverse alike, where it decides transverse past the
+/// escalation plus the allowance and refuses smooth
+/// (`dihedral::classify_seam`; its rows are `seam_rows`' fit rows).
+pub(crate) fn seam_fit_symmetric_pad() -> bool {
+    on("seam-fit-symmetric-pad")
+}
+
+/// A seam between two fits' faces charges one of them
+/// (`dihedral::classify_seam`; its row is `seam_rows`'
+/// `a_seam_between_two_fits_carries_both_allowances`).
+pub(crate) fn seam_two_fits_as_one() -> bool {
+    on("seam-two-fits-as-one")
+}
+
+/// A fit moved to another sheet is placed there as a stated net, its
+/// net moved, where it is read beside its deck element
+/// (`LiftedImage::shifted`; its row is `fitted_arm_rows`'
+/// `a_fit_moved_a_period_is_read_beside_its_stored_row`; review R1 and
+/// R2's mutant (a)).
+pub(crate) fn beside_placed_as_stated() -> bool {
+    on("beside-placed-as-stated")
+}
+
 /// A spline end's sector is read on the domain edge nearest its foot
 /// alone (`curve_face::spline_face`'s `Pair::sector`; its row is
 /// `sector_rows::an_end_at_a_corner_of_the_chart_is_cleared_on_its_rim_edge`).
 pub(crate) fn sector_nearest_edge_only() -> bool {
     on("sector-nearest-edge-only")
+}
+
+/// A spline chart cell's floor reads the slab about the cell's own plane
+/// alone, not the one across its longer diagonal (its row is
+/// `spline_incidence::rows::a_sample_on_a_sheared_chart_reads_on_it`).
+pub(super) fn spline_one_slab() -> bool {
+    on("spline-one-slab")
+}
+
+/// A spline chart cell's slab heights are taken from the net's origin, not
+/// from the sample (its row is
+/// `spline_incidence::rows::a_sample_on_a_sheared_chart_reads_on_it`, at
+/// `Interval`).
+pub(super) fn spline_heights_from_origin() -> bool {
+    on("spline-heights-from-origin")
 }

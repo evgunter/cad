@@ -48,6 +48,7 @@
 
 use super::hull::CoeffWindow;
 use super::knots::Span;
+use super::locate::LevelRatios;
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use crate::readable::Readable;
@@ -215,7 +216,7 @@ pub(crate) fn bernstein_restriction_as_retired(
         admit(a, 0, (0.0, 1.0))?,
         admit(b, p.saturating_sub(1), (0.0, 1.0))?,
     );
-    Ok(pyramid(row, (a, b), |_, _, u| u))
+    Ok(pyramid(row, |_, _| a, |_, _| b))
 }
 
 /// The Bernstein row on `[a, b]` of the Bézier segment whose row on
@@ -284,7 +285,8 @@ pub fn restrict_segment(
     };
     let below = Interval::point(s0);
     let width = Interval::point(s1) - below;
-    pyramid(row, ((a - below) / width, (b - below) / width), |_, _, u| u)
+    let (at_a, at_b) = ((a - below) / width, (b - below) / width);
+    pyramid(row, |_, _| at_a, |_, _| at_b)
 }
 
 /// A split's weights `(t, 1 − t)` for the thin convex step
@@ -455,26 +457,22 @@ pub fn diagonal_in_span(
         return None;
     }
     let (lo, hi) = (knots[s], knots[s + 1]);
-    if !(t.is_certified() && Bounds::lo(t) >= lo && Bounds::hi(t) <= hi) {
+    if !t.ends().is_some_and(|t| t.lo() >= lo && t.hi() <= hi) {
         return None;
     }
     let ratio = slice_ratio(knots, p, s);
     let mut d = window.to_vec();
     for r in 1..=p {
-        level(&mut d, r, t, &ratio);
+        level(&mut d, r, &|j, r| ratio(j, r, t));
     }
     Some(d[p])
 }
 
-/// One level `r` of the recurrence at `u`, in place: entries `p … r`.
-fn level(
-    d: &mut [Interval],
-    r: usize,
-    u: Interval,
-    ratio: &impl Fn(usize, usize, Interval) -> Interval,
-) {
+/// One level `r` of the recurrence, in place: entries `p … r`, entry `j`
+/// combined at `ratio(j, r)`.
+fn level(d: &mut [Interval], r: usize, ratio: &impl Fn(usize, usize) -> Interval) {
     for j in (r..d.len()).rev() {
-        d[j] = Interval::between(d[j - 1], d[j], ratio(j, r, u));
+        d[j] = Interval::between(d[j - 1], d[j], ratio(j, r));
     }
 }
 
@@ -492,7 +490,8 @@ fn span_blossom(
     }
     let (closure, ratio) = span_ratio(span);
     for (index, &u) in args.iter().enumerate() {
-        level(&mut d, index + 1, admit(u, index, closure)?, &ratio);
+        let u = admit(u, index, closure)?;
+        level(&mut d, index + 1, &|j, r| ratio(j, r, u));
     }
     Ok(d[p])
 }
@@ -500,15 +499,37 @@ fn span_blossom(
 fn span_restrict(
     span: Span<'_>,
     row: &[Interval],
-    (a, b): (Interval, Interval),
+    ends: (Interval, Interval),
 ) -> Result<Vec<Interval>, BlossomError> {
+    let [row] = span_restrict_rows(span, [row], ends)?;
+    Ok(row)
+}
+
+/// [`span_restrict`] of `N` rows of one span at one pair of ends, on one
+/// table of ratios an end ([`LevelRatios`]): each row is the one
+/// [`span_restrict`] of it alone gives, bit for bit.
+fn span_restrict_rows<const N: usize>(
+    span: Span<'_>,
+    rows: [&[Interval]; N],
+    (a, b): (Interval, Interval),
+) -> Result<[Vec<Interval>; N], BlossomError> {
     let p = span.degree();
     let (closure, ratio) = span_ratio(span);
     let (a, b) = (admit(a, 0, closure)?, admit(b, p - 1, closure)?);
-    if whole_bezier_span(span, (a, b)) && row.iter().all(|c| c.is_certified()) {
-        return Ok(row.to_vec());
+    let whole = whole_bezier_span(span, (a, b));
+    let kept = |row: &[Interval]| whole && row.iter().all(|c| c.is_certified());
+    if rows.iter().all(|row| kept(row)) {
+        return Ok(rows.map(<[Interval]>::to_vec));
     }
-    Ok(pyramid(row, (a, b), ratio))
+    let ratios = |u: Interval| LevelRatios::of(p, |j, r| ratio(j, r, u));
+    let (at_a, at_b) = (ratios(a), ratios(b));
+    Ok(rows.map(|row| {
+        if kept(row) {
+            row.to_vec()
+        } else {
+            pyramid(row, |j, r| at_a.at(j, r), |j, r| at_b.at(j, r))
+        }
+    }))
 }
 
 /// Whether `(a, b)` restricts a Bézier segment to its own whole span:
@@ -532,7 +553,7 @@ fn span_restrict(
 fn whole_bezier_span(span: Span<'_>, (a, b): (Interval, Interval)) -> bool {
     use crate::real::Bounds as _;
     let (p, s, t) = span_knots(span);
-    let point_at = |x: Interval, k: f64| x.is_certified() && x.lo() == k && x.hi() == k;
+    let point_at = |x: Interval, k: f64| x.ends().and_then(crate::Ends::point) == Some(k);
     // Indexing justified as `span_ratio`'s: `p ≤ s` and `s + p < t.len()`.
     point_at(a, t[s])
         && point_at(b, t[s + 1])
@@ -541,13 +562,15 @@ fn whole_bezier_span(span: Span<'_>, (a, b): (Interval, Interval)) -> bool {
 }
 
 /// The restriction to `[a, b]` of the row: the pyramid of `a` levels,
-/// each coefficient `k` its level `p − k` carried `k` levels on at `b`.
+/// each coefficient `k` its level `p − k` carried `k` levels on at `b`,
+/// `at_a(j, r)` and `at_b(j, r)` the ratio of entry `j` at level `r` at
+/// each end.
 fn pyramid(
     row: &[Interval],
-    ends: (Interval, Interval),
-    ratio: impl Fn(usize, usize, Interval) -> Interval,
+    at_a: impl Fn(usize, usize) -> Interval,
+    at_b: impl Fn(usize, usize) -> Interval,
 ) -> Vec<Interval> {
-    pyramid_after(row, 0, ends, &ratio)
+    pyramid_after(row, 0, &at_a, &at_b)
 }
 
 /// [`pyramid`] on a row whose first `done` levels are already taken:
@@ -555,23 +578,25 @@ fn pyramid(
 fn pyramid_after(
     row: &[Interval],
     done: usize,
-    (a, b): (Interval, Interval),
-    ratio: &impl Fn(usize, usize, Interval) -> Interval,
+    at_a: &impl Fn(usize, usize) -> Interval,
+    at_b: &impl Fn(usize, usize) -> Interval,
 ) -> Vec<Interval> {
     let p = row.len() - 1;
     let n = p - done;
-    let mut at_a = Vec::with_capacity(n + 1);
-    at_a.push(row.to_vec());
+    // The `a` levels, `p + 1` entries each.
+    let mut levels = Vec::with_capacity((n + 1) * (p + 1));
+    levels.extend_from_slice(row);
     for r in 1..=n {
-        let mut d = at_a[r - 1].clone();
-        level(&mut d, done + r, a, ratio);
-        at_a.push(d);
+        levels.extend_from_within((r - 1) * (p + 1)..);
+        level(&mut levels[r * (p + 1)..], done + r, at_a);
     }
+    let mut d = Vec::with_capacity(p + 1);
     (0..=n)
         .map(|k| {
-            let mut d = at_a[n - k].clone();
+            d.clear();
+            d.extend_from_slice(&levels[(n - k) * (p + 1)..][..=p]);
             for r in n - k + 1..=n {
-                level(&mut d, done + r, b, ratio);
+                level(&mut d, done + r, at_b);
             }
             d[p]
         })
@@ -591,8 +616,8 @@ fn span_restrict_derivative(
     let (a, b) = (admit(a, 0, closure)?, admit(b, p - 1, closure)?);
     let at = |x: f64| {
         let mut d = row.to_vec();
-        level(&mut d, 1, Interval::point(x), &ratio);
-        pyramid_after(&d, 1, (a, b), &ratio)
+        level(&mut d, 1, &|j, r| ratio(j, r, Interval::point(x)));
+        pyramid_after(&d, 1, &|j, r| ratio(j, r, a), &|j, r| ratio(j, r, b))
     };
     let (lo, hi) = closure;
     #[allow(clippy::cast_precision_loss)]
@@ -604,25 +629,33 @@ fn span_restrict_derivative(
         .collect())
 }
 
-/// [`super::SpanLocate::restrict_window`] at the certification scalar:
-/// [`SpanRow::restrict`] on the window, or `p + 1` refusals for a window
-/// of the wrong length or an end outside the span.
-pub(crate) fn restrict_window(
-    window: &[Interval],
-    span: Span<'_>,
-    (a, b): (f64, f64),
-) -> Vec<Interval> {
-    span.with_window(window)
-        .and_then(|w| w.restrict((Interval::point(a), Interval::point(b))).ok())
-        .unwrap_or_else(|| vec![Interval::refused(); span.degree() + 1])
+impl Span<'_> {
+    /// The Bernstein rows on `[a, b]` of the pieces that `N` channels'
+    /// windows on this span define ([`SpanRow::restrict`] of each), the
+    /// levels' ratios formed once for all of them. A window that is not
+    /// `p + 1` long, or an end outside the span, answers `p + 1`
+    /// refusals.
+    pub(crate) fn bernstein_rows<const N: usize>(
+        self,
+        windows: [&[Interval]; N],
+        (a, b): (f64, f64),
+    ) -> [Vec<Interval>; N] {
+        #[cfg(any(test, feature = "test-support"))]
+        super::restrictions::of(N);
+        let n = self.degree() + 1;
+        let refused = vec![Interval::refused(); n];
+        let rows = windows.map(|w| if w.len() == n { w } else { refused.as_slice() });
+        span_restrict_rows(self, rows, (Interval::point(a), Interval::point(b)))
+            .unwrap_or_else(|_| core::array::from_fn(|_| refused.clone()))
+    }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::real::Bounds;
     use crate::spline::{KnotVector, SpanLocate};
+    use crate::test_support::RawEnds as _;
 
     fn bits(v: &[Interval]) -> Vec<(u64, u64)> {
         v.iter()
@@ -670,7 +703,7 @@ mod tests {
             admit(ends.0, 0, closure).unwrap(),
             admit(ends.1, p - 1, closure).unwrap(),
         );
-        let pyramid_row = pyramid(&holed, (a, b), ratio);
+        let pyramid_row = pyramid(&holed, |j, r| ratio(j, r, a), |j, r| ratio(j, r, b));
         assert_eq!(
             bits(&got),
             bits(&pyramid_row),
@@ -700,10 +733,11 @@ mod tests {
         let refused_end = crate::test_support::refused_point(2.0);
         let at_refused = span.restrict((refused_end, ends.1)).unwrap();
         let (closure, ratio) = span_ratio(span.span());
+        let a = admit(refused_end, 0, closure).unwrap();
         let pyramid_at = pyramid(
             &certified,
-            (admit(refused_end, 0, closure).unwrap(), ends.1),
-            ratio,
+            |j, r| ratio(j, r, a),
+            |j, r| ratio(j, r, ends.1),
         );
         assert_eq!(
             bits(&at_refused),
@@ -793,6 +827,120 @@ mod tests {
                 "p={p}: bare row vs its Bézier pair"
             );
         }
+    }
+
+    /// **Channels restricted together are each restricted alone**, bit for
+    /// bit and to the decoration, at `f64` and at `Interval`: the shared
+    /// ratios and the shared levels at `a` are the recurrence's own. Each
+    /// coefficient is compared with the recurrence written out for it, its
+    /// ratios formed at every step, over degrees 1 to 5, interior and
+    /// whole pieces, with a refused coefficient in one channel. Red under a
+    /// ratio read at another level or entry, or at the other end.
+    #[test]
+    fn channels_restricted_together_are_each_restricted_alone() {
+        let alone = |row: &[f64], held: &[f64], first: usize, (a, b): (f64, f64)| -> Vec<f64> {
+            let p = row.len() - 1;
+            (0..=p)
+                .map(|k| {
+                    let mut d = row.to_vec();
+                    for r in 1..=p {
+                        let u = if r <= p - k { a } else { b };
+                        for i in (r..=p).rev() {
+                            let (lo, hi) = (held[first + i], held[first + i + p + 1 - r]);
+                            let alpha = (u - lo) / (hi - lo);
+                            d[i] = d[i - 1] * (1.0 - alpha) + d[i] * alpha;
+                        }
+                    }
+                    d[p]
+                })
+                .collect()
+        };
+        let mut n = 0.0f64;
+        let mut draw = || {
+            n += 1.7;
+            n.sin()
+        };
+        for p in 1..=5usize {
+            let mut knots = vec![0.0; p + 1];
+            knots.extend([0.3, 0.45, 1.1]);
+            knots.extend(vec![1.7; p + 1]);
+            let kv = KnotVector::clamped(knots, p).unwrap();
+            let span = kv.span_at(0.5).unwrap();
+            let rows: [Vec<f64>; 3] = core::array::from_fn(|_| (0..=p).map(|_| draw()).collect());
+            for ends in [(0.45, 1.1), (0.45, 0.8), (0.61, 0.9), (0.7, 1.1)] {
+                let held = kv.knots();
+                let together = <f64 as SpanLocate>::restrict_windows(
+                    rows.each_ref().map(Vec::as_slice),
+                    span,
+                    held,
+                    ends,
+                    ends,
+                );
+                for (row, got) in rows.iter().zip(&together) {
+                    let want = alone(row, held, span.first_control(), ends);
+                    let bits = |x: &[f64]| x.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                    assert_eq!(bits(got), bits(&want), "p={p} on {ends:?} at f64");
+                }
+                let mut lifted = rows
+                    .each_ref()
+                    .map(|r| r.iter().map(|&c| Interval::point(c)).collect::<Vec<_>>());
+                lifted[1][p / 2] = Interval::refused();
+                let (a, b) = (Interval::point(ends.0), Interval::point(ends.1));
+                let together = span.bernstein_rows(lifted.each_ref().map(Vec::as_slice), ends);
+                for (row, got) in lifted.iter().zip(&together) {
+                    // A whole Bézier span's row is its own restriction.
+                    let own = p == 1 && ends == (0.45, 1.1) && row.iter().all(|c| c.is_certified());
+                    let want: Vec<Interval> = if own {
+                        row.clone()
+                    } else {
+                        (0..=p)
+                            .map(|k| {
+                                let args: Vec<_> =
+                                    (0..p).map(|i| if i < p - k { a } else { b }).collect();
+                                span.with_window(row).unwrap().blossom(&args).unwrap()
+                            })
+                            .collect()
+                    };
+                    assert_eq!(bits(got), bits(&want), "p={p} on {ends:?} at Interval");
+                    assert!(
+                        got.iter().zip(&want).all(|(g, w)| g.same_enclosure(*w)
+                            || !(g.is_certified() || w.is_certified())),
+                        "p={p} on {ends:?}: the decorations"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A window of the wrong length refuses its own channel and no
+    /// other**, at the recurrence's door and at the certification scalar's:
+    /// a short, a long and an empty window beside a whole one, which is
+    /// restricted as it is alone. Red under one wrong window refusing them
+    /// all.
+    #[test]
+    fn a_window_of_the_wrong_length_refuses_its_own_channel_alone() {
+        fn at<T: SpanLocate>(lift: fn(f64) -> T) {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+            let held: Vec<T> = kv.knots().iter().copied().map(lift).collect();
+            let row = [0.3, -0.2, 0.9, 0.4].map(lift);
+            let (span, ends) = (kv.span_at(0.1).unwrap(), (0.1, 0.4));
+            let held_ends = (lift(ends.0), lift(ends.1));
+            let cut = |w: [&[T]; 4]| T::restrict_windows(w, span, &held, ends, held_ends);
+            let read = |x: &Vec<T>| x.iter().map(|c| c.structure_ends()).collect::<Vec<_>>();
+            let whole = &row[..3];
+            let alone = cut([whole; 4]);
+            assert!(
+                read(&alone[0]).iter().all(Option::is_some),
+                "a whole window"
+            );
+            let beside = cut([&row[..2], whole, &row, &[]]);
+            assert_eq!(read(&beside[1]), read(&alone[0]), "beside wrong ones");
+            for wrong in [0, 2, 3] {
+                assert_eq!(read(&beside[wrong]), [None; 3], "window {wrong}");
+            }
+        }
+        at::<f64>(|x| x);
+        at::<Interval>(Interval::point);
     }
 
     /// **Every scalar refuses an end outside the span.** The piece's

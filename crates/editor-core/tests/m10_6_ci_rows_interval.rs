@@ -57,8 +57,8 @@ use editor_core::drive::{DriveConfig, VerdictVector, certifying_vector, drive};
 use editor_core::report::{MassBasis, MassBudget};
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, ClearanceBounds, Dimension, Distribution,
-    DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeResult,
-    ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
+    DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc,
+    ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
 };
 use geom_core::Tol;
 
@@ -496,7 +496,7 @@ fn every_registered_assertion_holds_over_the_certified_leaves_within_budget() {
                     Tol::witness(),
                 );
                 for node in assertions_of(&entry.doc) {
-                    let Some(NodeResult::Ok(v)) = ev.result(node) else {
+                    let Ok(v) = ev.usable(node) else {
                         panic!("{}: assertion node {} did not evaluate", entry.name, node.0);
                     };
                     let ValuePayload::Assertion(verdict) = &v.payload else {
@@ -843,7 +843,7 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// (`dropped=1` held, `plain_distance` unmoved), with the decided
 /// least-turn mint (fork 270): a pair that is one direction exactly
 /// turns by the identity with no pole verdict (its chord is 2), and the
-/// neck's placement charts an identity, so its `mate_chart_pole` row
+/// neck's placement charts an identity, so its `MateRead::ChartPole` row
 /// leaves the vector. Deciding the pole at the identity again puts back
 /// the keys main holds.
 ///
@@ -861,8 +861,8 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// All four keys moved, and not the filter (`dropped=1` held on both),
 /// when validation stopped reading an adjacent line pair's shared vertex
 /// (`profile::seg`'s `line_line`): each document's profile node no
-/// longer decides that vertex's two `chord_side` sides, two `line_span`
-/// spans and two `contact_at_shared_vertex` coincidences, so those rows
+/// longer decides that vertex's two `profile::Gate::ChordSide` sides, two `profile::Gate::LineSpan`
+/// spans and two `profile::Gate::ContactAtSharedVertex` coincidences, so those rows
 /// left the vector at every corner of its straight loops. Merged over
 /// main's re-pin of the same two lines, the neck's keys are this
 /// change's on main's tree and `plain_distance` reads this change's keys.
@@ -880,6 +880,12 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// as an opposed plane mate where it wrote a flip on its side, so the
 /// placement's mint preimage moved, and with it the ids the full
 /// vector's rows name. No verdict row moved.
+///
+/// The keys move, and not the filter, as each crate's decided names
+/// become its closed enums' keys (PR 9460's step 2): the key hashes the
+/// name each row was decided under, and no verdict moves with it. PR
+/// 9538 renamed geom-core's rows, so the neck's keys moved, its
+/// placement being checked rigid; `plain_distance` decides none of them.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
@@ -898,7 +904,7 @@ fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
             Tol::witness(),
         );
         let full = VerdictVector::of(&ev);
-        let certifying = certifying_vector(d, &ev);
+        let certifying = certifying_vector(d, &ev).expect("the evaluation is of the document");
         assert_ne!(
             full.key().0,
             certifying.key().0,

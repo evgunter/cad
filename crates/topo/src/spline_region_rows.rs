@@ -5,6 +5,7 @@
 
 use super::{Caps, Reading, Side, Trim, bezier_cells, read, read_capped};
 use crate::body::Body;
+use crate::chain_parity::{ChainSideStop, ChainSideUnread};
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -286,7 +287,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(super::SPLINE_TRIM_CLEAR)),
+            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -294,6 +295,91 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     assert!(matches!(deep, Side::In), "past the band inside: {deep:?}");
     let past = trim.place(&cells, super::Rect::point(0.75 + 1e-3, 0.5), b);
     assert!(matches!(past, Side::Out), "past the band outside: {past:?}");
+}
+
+/// **A trim a fit bounds is read clear of the boundary the fit stands
+/// for** (DL5.2): a chart point just past the band inside reads `In` where
+/// the trim's pieces are the boundary itself, and near where a fit's are,
+/// since the boundary the fit stands for may lie its envelope further,
+/// which its check decided within the band's zero threshold. Built with
+/// `SPLINE_TRIM_MUTANT=spline-trim-fit-unpadded`, the fitted read is `In`
+/// and the fit's ring is placed.
+#[test]
+fn a_trim_a_fit_bounds_reads_clear_of_its_allowance() {
+    let c = 0.6;
+    let chart = twisted(c);
+    let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
+    let b = band();
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    // Past the band's escalation less the read's own charges, within it
+    // once padded by its zero.
+    let u = 0.75 - (b.escalate() + 1.8 * b.zero());
+    let exact = trim.place(&cells, super::Rect::point(u, 0.5), b);
+    assert!(matches!(exact, Side::In), "past the band inside: {exact:?}");
+    // The ring door reads the cover charged by a fit on the ring as on
+    // the trim: a ring starting there is placed where the trim and the
+    // ring are stated, and undecided where the ring is a fit's.
+    let stated_ring = trim.ring_shift(&cells, (super::Rect::point(u, 0.5), None), b);
+    assert!(
+        stated_ring.is_ok(),
+        "a stated ring is placed: {stated_ring:?}"
+    );
+    let fit = Some(geom_brep::FitAllowance::of(b));
+    let fitted_ring = trim.ring_shift(&cells, (super::Rect::point(u, 0.5), fit), b);
+    assert!(
+        matches!(fitted_ring, Err(crate::pcurves::RingMiss::Undecided(_))),
+        "a fit's ring is within its allowance of the boundary: {fitted_ring:?}"
+    );
+    // A start held to a box carries the allowance at every member: the
+    // box whose far end is that point reads as the point does.
+    let wide = super::Rect {
+        u: (u - 0.01, u),
+        v: (0.49, 0.51),
+    };
+    let stated_box = trim.ring_shift(&cells, (wide, None), b);
+    assert!(stated_box.is_ok(), "a stated box is placed: {stated_box:?}");
+    let fitted_box = trim.ring_shift(&cells, (wide, fit), b);
+    assert!(
+        matches!(fitted_box, Err(crate::pcurves::RingMiss::Undecided(_))),
+        "a member of the box is within the allowance: {fitted_box:?}"
+    );
+    let fitted = trim
+        .fitted_for_tests(b)
+        .place(&cells, super::Rect::point(u, 0.5), b);
+    assert!(
+        matches!(fitted, Side::Near(_)),
+        "within the allowance of a fit's boundary: {fitted:?}"
+    );
+}
+
+/// **A fit's ring in a fit's trim is charged both** (DL5.2): the ring's
+/// start and the boundary it is read against are two images', and each
+/// may lie its own allowance away. A ring starting past the band by one
+/// allowance and not by two is placed where one of the two is a fit's,
+/// either one, and undecided where both are. Built with
+/// `SPLINE_TRIM_MUTANT=spline-trim-ring-fits-as-one`, all three are placed.
+#[test]
+fn a_fits_ring_in_a_fits_trim_carries_both_allowances() {
+    let chart = twisted(0.6);
+    let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
+    let b = band();
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    // One allowance further in than the point a stated trim places and a
+    // fit's does not (`a_trim_a_fit_bounds_reads_clear_of_its_allowance`).
+    let start = super::Rect::point(0.75 - (b.escalate() + 2.8 * b.zero()), 0.5);
+    let fit = Some(geom_brep::FitAllowance::of(b));
+    let ring = trim.ring_shift(&cells, (start, fit), b);
+    assert!(ring.is_ok(), "past the ring's allowance: {ring:?}");
+    let trim = trim.fitted_for_tests(b);
+    let stated = trim.ring_shift(&cells, (start, None), b);
+    assert!(stated.is_ok(), "past the trim's allowance: {stated:?}");
+    let both = trim.ring_shift(&cells, (start, fit), b);
+    assert!(
+        matches!(both, Err(crate::pcurves::RingMiss::Undecided(_))),
+        "within the two allowances: {both:?}"
+    );
 }
 
 /// **Across a crease**: a roof chart, its two planar halves meeting at a
@@ -481,7 +567,15 @@ fn r1_a_hole_lifted_a_period_from_its_outer_loop_is_still_a_hole() {
     )
     .unwrap();
     let trim = outer
-        .with_rings(&cells, vec![square((0.1, 0.3), (0.4, 0.6), false)], b)
+        .with_rings(
+            &cells,
+            vec![crate::spline_trim::Chain::stated(square(
+                (0.1, 0.3),
+                (0.4, 0.6),
+                false,
+            ))],
+            b,
+        )
         .expect("the hole's place in the outer loop's cover is decided");
     // Sanity: in the face but not in the hole.
     let face_point = trim.place(&cells, super::Rect::point(0.9, 0.5), b);
@@ -568,7 +662,7 @@ fn review_r2_parity_through_a_vertex_and_along_a_side() {
 
 /// A square tube closed in `u` (period 1), its seam mid-side on `x = 1`,
 /// straight in `z` along `v`.
-fn square_tube() -> NurbsSurface<f64> {
+pub(crate) fn square_tube() -> NurbsSurface<f64> {
     let ring = [
         (1.0, 0.0),
         (1.0, 1.0),
@@ -684,7 +778,7 @@ fn the_ring_door_moves_a_spline_faces_rings_into_its_outer_loops_region() {
             .iter()
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), row| {
                 let (a, b) = row.entry_exit();
-                let (p, q) = (row.pcurve.eval(a), row.pcurve.eval(b));
+                let (p, q) = (row.image.eval(a), row.image.eval(b));
                 (lo.min(p.x).min(q.x), hi.max(p.x).max(q.x))
             })
     };
@@ -755,7 +849,13 @@ fn a_reading_past_its_work_caps_stands_unsettled() {
     };
     let trim = Trim::of(&body, face, &chart, &cells, one_piece.pieces, b).unwrap();
     let capped = trim.place(&cells, at, b);
-    assert!(matches!(capped, Side::Near(None)), "one piece: {capped:?}");
+    assert!(
+        matches!(
+            capped,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work))
+        ),
+        "one piece: {capped:?}"
+    );
 }
 
 /// **A way out of the window within the band keeps a query near.** On a
@@ -789,9 +889,299 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(Some(ref d)) if d.predicate == Some(super::SPLINE_TRIM_CLEAR)),
+        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
         "the way out of the window is in the band: {near:?}"
     );
+}
+
+/// **A ring is placed by its whole first node, not by that node's
+/// middle** ([`Trim::ring_shift`]). Against the square `[0.2, 0.8]²`: a
+/// node a rounding wide inside it stays, and one outside has no place; one
+/// `0.3` wide, its middle inside and its low end out, is undecided. Red
+/// where the box is read at its middle, and where a node's own width is
+/// taken for the window it is read in, which leaves the first undecided.
+#[test]
+fn a_spline_ring_is_placed_by_its_first_nodes_whole_box() {
+    use crate::pcurves::RingMiss;
+    use geom_core::{Interval, Real};
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let p = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(super::Piece::vertex);
+    let square = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let trim =
+        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+    let placed = |(lo, hi): (f64, f64)| {
+        let node = [
+            Interval::from_bounds(lo, hi),
+            Interval::from_bounds(0.5, 0.5),
+            Interval::one(),
+        ];
+        let start = super::Piece::segment(node, super::Piece::vertex([0.5, 0.5]));
+        trim.ring_shift(&cells, (start.start_box().unwrap(), None), b)
+            .map(|shift| shift.deck.u)
+    };
+    assert_eq!(placed((0.3, 0.3 + 1e-15)), Ok(0), "inside");
+    assert_eq!(
+        placed((0.1, 0.1 + 1e-15)),
+        Err(RingMiss::NoShift),
+        "outside"
+    );
+    assert!(
+        matches!(placed((0.15, 0.45)), Err(RingMiss::Undecided(_))),
+        "across the edge: {:?}",
+        placed((0.15, 0.45))
+    );
+}
+
+/// **A query of a trim leaves its side on the record, once**: a point in
+/// the square, one out of it, and one in the band of its edge, which
+/// leaves the question's one escalation.
+#[test]
+fn a_trims_query_leaves_its_side_once_on_the_record() {
+    use geom_core::Sign;
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let p = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(super::Piece::vertex);
+    let square = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let trim =
+        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+    let read = |u: f64, v: f64| {
+        let bracket = geom_core::scope::Bracket::open();
+        let side = trim.place(&cells, super::Rect::point(u, v), b);
+        let log = bracket.finish();
+        let held: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+        (side, held, raised)
+    };
+    let name = super::SPLINE_TRIM_SIDE;
+    let (side, held, raised) = read(0.45, 0.37);
+    assert!(matches!(side, Side::In), "{side:?}");
+    assert_eq!((held, raised), (vec![(name, Sign::Negative)], vec![]));
+    let (side, held, raised) = read(0.1, 0.37);
+    assert!(matches!(side, Side::Out), "{side:?}");
+    assert_eq!((held, raised), (vec![(name, Sign::Positive)], vec![]));
+    // The chart runs two metres for each unit of `u`: half the band.
+    let (side, held, raised) = read(0.2 + 0.25 * b.escalate(), 0.37);
+    assert!(
+        matches!(side, Side::Near(ChainSideUnread::InBand(_))),
+        "{side:?}"
+    );
+    assert_eq!((held, raised), (vec![], vec![Some(name)]));
+}
+
+/// **A trim's step in band leaves the record where something decided past
+/// it**: a window's arm, at a narrower window's, on a chart that narrows to
+/// a point at `v = 1`; and a copy of the query, half a band above one shelf
+/// of an outline longer than a period, at the copy a period on, which is
+/// inside.
+#[test]
+fn a_trims_step_in_band_is_decided_past() {
+    let b = band();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let trim = |corners: &[[f64; 2]], period: Option<f64>| {
+        let p: Vec<_> = corners.iter().copied().map(super::Piece::vertex).collect();
+        let n = p.len();
+        let chain = (0..n)
+            .map(|k| super::Piece::segment(p[k], p[(k + 1) % n]))
+            .collect();
+        Trim::from_pieces(chain, unit, [0.0; 2], [period, None], Caps::READ.pieces).unwrap()
+    };
+    let read = |trim: &Trim<f64>, cells: &[super::Patch<f64>], (u, v): (f64, f64)| {
+        let bracket = geom_core::scope::Bracket::open();
+        let side = trim.place(cells, super::Rect::point(u, v), b);
+        let log = bracket.finish();
+        assert!(matches!(side, Side::In), "{side:?}");
+        assert_eq!((log.verdicts.len(), log.escalations.len()), (1, 0));
+    };
+
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.5, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(0.5, 1.0, 0.0),
+    ];
+    let point = NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap();
+    let cells = bezier_cells(&point).unwrap();
+    // The first window is a sixteenth of the domain round the query.
+    let room = 1.0 / 16.0;
+    let v = 1.0 - room - 0.5 * b.escalate();
+    let window = super::Rect {
+        u: (0.5 - room, 0.5 + room),
+        v: (v - room, v + room),
+    };
+    assert!(
+        matches!(
+            crate::spline_trim::window_arms(&cells, window, b),
+            Err(Some(_))
+        ),
+        "the first window's arm is in band"
+    );
+    let square = trim(&[[0.1, 0.1], [0.9, 0.1], [0.9, 0.98], [0.1, 0.98]], None);
+    read(&square, &cells, (0.5, v));
+
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let shelves = trim(
+        &[
+            [0.1, 0.1],
+            [1.4, 0.1],
+            [1.4, 0.8],
+            [0.7, 0.8],
+            [0.7, 0.4],
+            [0.1, 0.4],
+        ],
+        Some(1.0),
+    );
+    // One metre per unit of `v`.
+    read(&shelves, &cells, (0.2, 0.4 + 0.5 * b.escalate()));
+}
+
+/// **A query off the chart is undecided on the arm in band its wider
+/// window met**, and not on having no window: the first window round it
+/// reaches the chart, where the `u` arm is half a band long, and the next
+/// does not.
+#[test]
+fn a_query_off_the_chart_keeps_the_arm_its_wider_window_met() {
+    let b = band();
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    // A trapezoid as wide at `v = 1` as half the band.
+    let half = 0.25 * b.escalate();
+    let control = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.5 - half, 1.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(0.5 + half, 1.0, 0.0),
+    ];
+    let chart = NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap();
+    let cells = bezier_cells(&chart).unwrap();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let p = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]].map(super::Piece::vertex);
+    let square = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let trim = Trim::from_pieces(square, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
+    let read = |v: f64| {
+        let bracket = geom_core::scope::Bracket::open();
+        let side = trim.place(&cells, super::Rect::point(0.5, v), b);
+        (side, bracket.finish().escalations.len())
+    };
+    // Windows a sixteenth and a thirty-second of the domain round it.
+    let (side, raised) = read(1.0 + 3.0 / 64.0);
+    assert!(
+        matches!(side, Side::Near(ChainSideUnread::InBand(_))),
+        "{side:?}"
+    );
+    assert_eq!(raised, 1);
+    let (side, raised) = read(1.5);
+    assert!(
+        matches!(
+            side,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoWindow))
+        ),
+        "no window reaches the chart: {side:?}"
+    );
+    assert_eq!(raised, 0);
+}
+
+/// **A trim whose ring is undecided says so on the record**
+/// ([`Trim::with_rings`]): a ring starting on the outer loop's edge, one
+/// starting in band of it, and one starting off the chart, where the
+/// reading meets no margin, each leave one escalation.
+#[test]
+fn a_trims_undecided_ring_is_on_the_record() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let square = |lo: f64, hi: f64| {
+        let p = [[lo, 0.4], [hi, 0.4], [hi, 0.6], [lo, 0.6]].map(super::Piece::vertex);
+        (0..4)
+            .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+            .collect::<Vec<_>>()
+    };
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let raised = |start: f64| {
+        let outer = super::Piece::vertex;
+        let p = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(outer);
+        let outer = (0..4)
+            .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+            .collect();
+        let trim =
+            Trim::from_pieces(outer, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+        let bracket = geom_core::scope::Bracket::open();
+        let placed = trim
+            .with_rings(
+                &cells,
+                vec![crate::spline_trim::Chain::stated(square(start, 0.5))],
+                b,
+            )
+            .is_some();
+        (placed, bracket.finish().escalations.len())
+    };
+    assert_eq!(raised(0.3), (true, 0), "inside");
+    assert_eq!(raised(0.2), (false, 1), "on the edge");
+    // Off the chart no window is read, so no margin is met: the ring's own
+    // unread clearance is what the record holds.
+    assert_eq!(raised(5.0), (false, 1), "off the chart");
+    assert_eq!(
+        raised(0.2 + 0.25 * b.escalate()),
+        (false, 1),
+        "in band of it"
+    );
+}
+
+/// **A spline chain's shared node is placed once through the halving**,
+/// as an analytic chain's is (`pcurves_rings`' row): two rational arcs
+/// whose nodes have width, closed on each other.
+#[test]
+fn a_spline_chains_shared_node_is_placed_once_through_the_halving() {
+    use crate::chain_parity::ChainPiece;
+    use geom_core::Interval;
+    let node = |u: f64, v: f64, w: f64| {
+        [u * w, v * w, w].map(|x| Interval::from_bounds(x - 1e-3, x + 1e-3))
+    };
+    let (a, b) = (node(0.2, 0.5, 1.0), node(0.8, 0.5, 1.3));
+    let arc = |from, over, to| super::Piece {
+        net: vec![from, over, to],
+    };
+    let mut chain = vec![
+        arc(a, node(0.5, 0.9, 0.7), b),
+        arc(b, node(0.5, 0.1, 0.7), a),
+    ];
+    for halving in 0..5 {
+        for i in 0..chain.len() {
+            let ends = |k: usize| ChainPiece::<f64>::ends(&chain[k % chain.len()]);
+            let (end, start) = (ends(i).1, ends(i + 1).0);
+            assert_eq!(
+                end.map(f64::to_bits),
+                start.map(f64::to_bits),
+                "{halving} halvings, piece {i}: {end:?} against {start:?}"
+            );
+        }
+        chain = chain
+            .iter()
+            .flat_map(|p| <[_; 2]>::from(p.halves()))
+            .collect();
+    }
 }
 
 /// **A piece no wider than a query it meets stops the parity**
@@ -838,7 +1228,10 @@ fn a_piece_exactly_the_querys_size_that_meets_it_keeps_it_near() {
     );
     let at = trim.place(&cells, query, b);
     assert!(
-        matches!(at, Side::Near(None)),
+        matches!(
+            at,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within))
+        ),
         "a piece of exactly the query's size that meets it stops the reading: {at:?}"
     );
 }
@@ -934,7 +1327,7 @@ fn a_spline_trim_reads_past_a_placeholder_and_no_other_rowless_half() {
         Lift::read_past_placeholders(body, outer(body, face))
             .unwrap()
             .into_iter()
-            .map(|r| (r.half_edge, r.lift, r.pcurve.eval(r.params().0)))
+            .map(|r| (r.half_edge, r.lift, r.image.eval(r.params().0)))
             .collect()
     };
     let (skipped, bare) = (lifted(&nulled, face), lifted(&plain, plain_face));
@@ -1220,7 +1613,7 @@ fn a_placeholder_at_each_joint_across_a_closed_charts_seam_reads_as_the_bare_fac
             crate::pcurves::Lift::read_past_placeholders(b, lk)
                 .unwrap()
                 .into_iter()
-                .map(|r| (r.half_edge, r.lift, r.pcurve.eval(r.params().0)))
+                .map(|r| (r.half_edge, r.lift, r.image.eval(r.params().0)))
                 .collect()
         };
         for &lk in &loops {
@@ -1756,7 +2149,7 @@ fn a_halving_is_the_kernels_cut_at_the_half_bit_for_bit() {
             .iter()
             .map(|h| {
                 h.map(|c| {
-                    c.structure_bracket()
+                    c.unasked_ends()
                         .map(|(lo, hi)| (lo.to_bits(), hi.to_bits()))
                 })
             })
@@ -1969,4 +2362,93 @@ fn a_spline_faces_stations_read_on_its_own_chart() {
     let region = |uv| crate::cell_region::station_region(&body, face, uv, band());
     assert_eq!(region((0.5, 0.5)), Some(FaceContainment::In));
     assert_eq!(region((0.02, 0.5)), Some(FaceContainment::Out));
+}
+
+/// **A rectangle across a trim's edge, as a ray's crossing is placed by
+/// one, is stopped on no margin**, and stays so where a far shelf of the
+/// trim is in band of its level and cleared along `u`.
+#[test]
+fn a_rectangle_across_the_trim_keeps_its_cause_through_the_door() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    // A rectangle of some size against the band, whichever band is run.
+    let r = 100.0 * b.escalate();
+    let read = |shelf: f64| {
+        let l = [
+            [0.1, 0.1],
+            [0.9, 0.1],
+            [0.9, shelf],
+            [0.6, shelf],
+            [0.6, 0.9],
+            [0.1, 0.9],
+        ]
+        .map(super::Piece::vertex);
+        let l = (0..6)
+            .map(|k| super::Piece::segment(l[k], l[(k + 1) % 6]))
+            .collect();
+        let unit = super::Rect {
+            u: (0.0, 1.0),
+            v: (0.0, 1.0),
+        };
+        let trim = Trim::from_pieces(l, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
+        let at = super::Rect {
+            u: (0.1 - r, 0.1 + r),
+            v: (0.37 - r, 0.37 + r),
+        };
+        trim.place(&cells, at, b)
+    };
+    let within = |s: &Side| {
+        matches!(
+            s,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within))
+        )
+    };
+    assert!(within(&read(0.5)), "no shelf near its level");
+    // The chart is one metre per unit of `v`.
+    assert!(
+        within(&read(0.37 + r + 0.5 * b.escalate())),
+        "a shelf in band of its level"
+    );
+}
+
+/// **A ring whose first node has no box is on the record as unread**
+/// ([`Trim::with_rings`]): a coordinate with no value. So is one with more
+/// shifts to try than the rule does.
+#[test]
+fn a_trims_ring_with_no_box_is_on_the_record() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let p = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(super::Piece::vertex);
+    let square: Vec<_> = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let chart = |period: Option<f64>| {
+        let chain = Vec::clone(&square);
+        Trim::from_pieces(chain, unit, [0.0; 2], [period, None], Caps::READ.pieces).unwrap()
+    };
+    let blind = [f64::NAN, 1.0, 1.0];
+    let no_box = super::Piece::segment(blind, blind);
+    assert!(no_box.start_box().is_none(), "the node has no box");
+    let middle = super::Piece::vertex([0.5, 0.5]);
+    // The outline is twelve of the periods long.
+    let point = super::Piece::segment(middle, middle);
+    for (what, trim, ring) in [
+        ("no box", chart(None), no_box),
+        ("too many shifts", chart(Some(0.05)), point),
+    ] {
+        let bracket = geom_core::scope::Bracket::open();
+        let placed = trim.with_rings(
+            &cells,
+            vec![crate::spline_trim::Chain::stated(vec![ring])],
+            b,
+        );
+        let log = bracket.finish();
+        let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+        assert!(placed.is_none(), "{what}");
+        assert_eq!(raised, [Some("ring_place_unread")], "{what}");
+    }
 }

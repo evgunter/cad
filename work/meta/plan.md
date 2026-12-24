@@ -10,9 +10,7 @@ duals (its units are infra and prose).
 
 The instruments the tracker is made of: `scripts/work.py` and its
 `lint`, `status` and `territory` commands, `scripts/ci-pin.py`,
-`work/README.md`'s contract, the rules and rosters of
-`docs/MODEL-AB-LOG.md` (the band allocation entry, the protocol
-sections, the stopping rule), and `docs/doc-ledger/`'s convention. It
+`work/README.md`'s contract, and `docs/doc-ledger/`'s convention. It
 also custodies the two cross-program registers no fence owns. A
 tracker-vocabulary ruling made anywhere lands its build here.
 
@@ -60,7 +58,8 @@ charged 2.5), and one deferred row.
 | — | `a-row-in-review-whose-pr-has-merged-is-lintable` | — | a `review` row whose PR merged is invisible to lint |
 | P4 | `the-2026-09-11-cuts-class-estimates-are-untested-and-both-tested-ones-were-wrong` | E | 38 rows carry a class sentence the tree does not back |
 
-**The A/B ledger's rules** (`docs/MODEL-AB-LOG.md`):
+**The A/B ledger's rules.** `docs/MODEL-AB-LOG.md` has left the tree, so
+re-check whether these rows still have a subject before taking one:
 
 | pri | item | cost | what |
 |---|---|---|---|

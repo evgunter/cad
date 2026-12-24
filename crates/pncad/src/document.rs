@@ -108,6 +108,9 @@ pub use editor_core::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use editor_core::{OperandRead, ReadIndex};
+// What each placement copies (`Doc::copy_index`), for a reader that names
+// a placement by it.
+pub use editor_core::{Copied, CopyIndex, CopyOf};
 // The delete door's companion query: which nodes a delete of one node
 // must take with it, in an order the door accepts. A GUI both states
 // the cost of the button and builds the sequence behind it from this.
@@ -140,12 +143,12 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftSection, MintId,
-    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotId, SlotKind, Spell,
-    StationMove, TubeWindow, VectorSlot,
+    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotDimension, SlotId,
+    SlotKind, Spell, StationMove, TubeWindow, VectorSlot,
 };
 pub use editor_core::{
-    Index, IndexFault, IndexSeat, MemberAt, MemberCountFault, MemberEnv, Reached, SourceFault,
-    YieldsFault,
+    Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,
+    SourceFault, YieldsFault,
 };
 
 // How a sentence names a node: a sentence of words and mentions, the
@@ -171,13 +174,14 @@ pub use editor_core::{Label, LabelFault};
 // of `Node::Assertion` for the same reason. `ObservedRefusal` is what
 // `Evaluation::reading` refuses a measured value with. `AssertionVerdict` and `UnevaluatedReason` are the READING
 // half — the payload an evaluated assertion carries — and E10's whole
-// point is that a verdict is consumed by reports. `ASSERT_BOUND` is
-// the funnel site name, carried like `SEL_PLANE_DISTANCE` so a
-// K-census consumer can name the row rather than spell the string.
+// point is that a verdict is consumed by reports. `AssertionRead`
+// is what it decides, carried like `SelectionRead` so a K-census
+// consumer can name the row rather than spell its key.
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
-// bounds; `BoundEnd` addresses a clearance's bound slot
-// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// bounds; a value claim's bound is the slot `SlotId::Bound`, and
+// `BoundEnd` addresses a clearance's (`SlotId::ClearanceBound`),
+// `BoundShape` is how a claim bounds
 // (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
 // when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a
@@ -187,7 +191,7 @@ pub use editor_core::{Label, LabelFault};
 // mate needs all three: the constructor is the door, and its refusal
 // is what a caller who read a name out of a file has to handle.
 pub use editor_core::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    AssertionRead, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
     ClearanceBounds, FaceName, MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb,
     Measured, NotAFaceName, ObservedRefusal, PairMeasure, ReshapedEnd, SitedFace, SitedRef,
     UnevaluatedReason, measure,
@@ -307,15 +311,15 @@ pub use editor_core::{Distribution, DistributionFault, DistributionField};
 pub use editor_core::DocParamField;
 
 // Evaluation: the service, its options, its results, and the payloads
-// a result can carry. `NodeResult`/`NodeValue`/`EvalOutcome` complete
-// the result vocabulary: `Evaluation::result` and
+// a result can carry. `Stand`/`NodeValue`/`EvalOutcome` complete
+// the result vocabulary: `Evaluation::stand`, `Evaluation::stands` and
 // `Evaluation::node_error` answer in these types, so failed and
 // poisoned nodes are typed data, not a collapsed `None`. The
 // detect/declare protocol leans on the same door: the boolean's
 // undeclared-coincidence
 // REFUSAL is the detect/declare protocol's trigger, and
 // `NodeError`/`NodeErrorKind` were unreachable without the result
-// enum that carries them. `FamilyResult` is `NodeResult::Members`' payload,
+// enum that carries them. `FamilyResult` is `Stand::Family`'s payload,
 // a family of members, which is no one value; `FamilyBodies` is the family
 // of bodies a port of it yields (`FamilyResult::bodies`), one
 // `FamilyPlace` per member.
@@ -371,9 +375,9 @@ pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
     Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion,
-    Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding,
-    NodeValue, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, StoodBy, Stop,
-    Stopped, ValuePayload, WrittenUnits, evaluate, failure_notation,
+    Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue,
+    PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
+    ValuePayload, WrittenUnits, evaluate, failure_notation,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
@@ -549,14 +553,18 @@ pub use editor_core::{
 pub use editor_core::{
     AtRestEvidence, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows,
     CarriedFindings, CarriedInterference, CopyRef, FaceSite, InterferenceFinding, Overlap,
-    PinnedDoc, Route, RouteHop, Unlocalized,
+    PinnedDoc, Route, RouteHop, Unlocalized, faces_apart,
 };
 // What a finding's assertion recourse determines, as data: the
 // `Quieting` an unproven coincidence carries (a `Gap` or `Distance`
-// over two `QuietingRef`s, `= 0`, with the edits that author it), and
-// the `OpposedPair` of faces an interference's quieting `Gap` is
-// written over.
-pub use editor_core::{CarriedAssertion, OpposedPair, Quieting, QuietingRef};
+// over two `QuietingRef`s, `= 0`) or a count of pieces does (`solids`
+// of one, `= n`), with the edits that author it; the `Recount` that
+// writes a new number in a count that fails (`PiecesAnswer` says which
+// of the two a count of pieces carries); and the `OpposedPair` of faces
+// an interference's quieting `Gap` is written over.
+pub use editor_core::{
+    CarriedAssertion, OpposedPair, PiecesAnswer, Quieting, QuietingRef, Recount,
+};
 
 // Split, inline and flatten: the first-class
 // recorded refactorings. `split` cuts a closed node set out into a new
@@ -595,9 +603,9 @@ pub use editor_core::{PinMultiplicity, PinSites, UpdateError, mixed_pins, update
 // or evaluation); `enforce_checks` is the one refusing path, and the
 // CALLER chooses where to gate on it. Deliberately NOT in the prelude
 // (prelude membership is corpus-measured).
-// `subject_body` resolves a placement-output finding's (placement, output_ix) attribution
-// back to the flagged body and the declarations its producer minted
-// for it, in the same evaluation.
+// `subject_body` resolves the body a finding names (the variable that
+// holds it, and the member) back to the flagged body and the
+// declarations its producer minted for it, in the same evaluation.
 // `run_checks_on` is the registry over a `Subject` the caller gathered
 // — the door `run_checks` wraps, for a caller that already holds the
 // document's product.
@@ -626,8 +634,8 @@ pub use editor_core::pose;
 /// carry — by the payload rule this list states at `NodeRefusal`.
 ///
 /// [`CheckEvidence::Escalated`] and [`CheckEvidence::Unsupported`] are
-/// two different findings about the SAME thing: the component count
-/// for this subject is unknowable, because a shell's orientation read
+/// two different findings about the SAME thing: this subject's pieces
+/// cannot be counted, because a shell's orientation read
 /// escalated or because a face of it is outside the flux inventory.
 /// Which shell, and which of the five ways the door refused, is
 /// `source` — and a consumer that could match the arm and not name its

@@ -471,6 +471,8 @@ mod replace_face_band_probes;
 mod a_boxed_rod_on_a_plane_touches_at_sym;
 #[path = "a_corner_flat_at_its_short_bounds.rs"]
 mod a_corner_flat_at_its_short_bounds;
+#[path = "a_face_across_its_walls_seam_at_rest.rs"]
+mod a_face_across_its_walls_seam_at_rest;
 #[path = "a_gather_carries_its_finished_members_verdicts.rs"]
 mod a_gather_carries_its_finished_members_verdicts;
 #[path = "a_leafs_take_relogs_what_its_finish_records.rs"]
@@ -483,10 +485,14 @@ mod a_reflex_corner_pierced_through_a_plate;
 mod a_ring_crossed_along_its_line_places_its_germs_apart;
 #[path = "a_ring_crossed_at_its_vertices_is_divided_or_refused.rs"]
 mod a_ring_crossed_at_its_vertices_is_divided_or_refused;
+#[path = "a_scheduled_ray_set_aside_leaves_nothing_on_the_record.rs"]
+mod a_scheduled_ray_set_aside_leaves_nothing_on_the_record;
 #[path = "a_seamless_pipe_cut_by_an_oblique_plane_measures.rs"]
 mod a_seamless_pipe_cut_by_an_oblique_plane_measures;
 #[path = "a_seamless_spline_tube_reads_its_sense.rs"]
 mod a_seamless_spline_tube_reads_its_sense;
+#[path = "a_turned_side_leaves_another_record.rs"]
+mod a_turned_side_leaves_another_record;
 #[path = "a_vertex_read_again_classes_every_edge.rs"]
 mod a_vertex_read_again_classes_every_edge;
 #[path = "a_vertex_read_by_two_sector_passes.rs"]

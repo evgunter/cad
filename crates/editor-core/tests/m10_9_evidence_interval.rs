@@ -213,12 +213,12 @@ fn m10_9_leaf_cost_with_and_without_the_door() {
 
 /// **The fillet's obstacle, rendered — BOTH forms.** R2's pad authors
 /// its four corners as `ProgramStep::Fillet(corner_r)`, so the tangency
-/// `carrier_line_circle` decides is one the constructor declares; §2 of
+/// `profile::Gate::CarrierLineCircle` decides is one the constructor declares; §2 of
 /// the spec asks that, if the node-identity condition of §1 fails
 /// there, the exact obstacle be filed WITH BOTH RENDERED FORMS. This
 /// prints them.
 ///
-/// The first is the consumer's: the residual `carrier_line_circle`
+/// The first is the consumer's: the residual `profile::Gate::CarrierLineCircle`
 /// could not decide, read off the pad's own shape report
 /// (`profile::seg::line_circle_joint`, `seg.rs:326-343`). The second is
 /// the registrant's: what `fillet_arc_carrier` (`path.rs:2356`) holds
@@ -242,7 +242,7 @@ fn m10_9_the_fillet_tangency_residual_rendered() {
             let mut seen = 0;
             for s in shapes
                 .iter()
-                .filter(|s| s.predicate == "carrier_line_circle")
+                .filter(|s| s.predicate == profile::Gate::CarrierLineCircle.key())
             {
                 seen += 1;
                 if seen <= 2 {
@@ -253,7 +253,7 @@ fn m10_9_the_fillet_tangency_residual_rendered() {
                     );
                 }
             }
-            println!("   ({seen} carrier_line_circle decisions)");
+            println!("   ({seen} profile::Gate::CarrierLineCircle decisions)");
         }
     }
     the_two_fillet_forms();

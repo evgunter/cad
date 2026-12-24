@@ -96,8 +96,9 @@ use crate::predicate::{
 };
 use crate::real::Real;
 use crate::scope::{
-    Verdict, attempt_depth, count_decision, current_role, detached, hand_on_in_attempt,
-    record_escalation, record_verdict, unlogged, unlogged_escalations, with_attempts,
+    Detached, Verdict, attempt_depth, count_decision, current_role, detached, hand_on_in_attempt,
+    record_escalation, record_verdict, splice, splice_superseded, unlogged, unlogged_escalations,
+    with_attempts,
 };
 // Only `Probe`'s impls name this.
 #[cfg(feature = "probe")]
@@ -162,7 +163,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // the unnamed default and never charged to whichever predicate
     // happened to classify last. M10-8's shape report was charging each
     // replay's first decisions to the previous replay's last predicate
-    // until this was scoped (`assert_bound` read 9 decisions for 1).
+    // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let prev = CURRENT.with(|c| c.replace(name));
     let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
     CURRENT.with(|c| c.set(prev));
@@ -765,7 +766,7 @@ impl<R> Unanswered<R> {
 /// one ended undecided on the first: a claim of [`AttemptEnd::Unread`]
 /// or [`AttemptEnd::Unsettled`] does not hide the reading. A reading
 /// whose escalation a definite reading superseded inside the attempt
-/// ([`splice_superseded`](crate::scope::splice_superseded), a ladder answering past a kept rung) is not
+/// ([`splice_superseded`], a ladder answering past a kept rung) is not
 /// in the frame, and the answer does not rest on it.
 ///
 /// **What is recorded**: the answer, once; of the answering attempt, its
@@ -774,7 +775,8 @@ impl<R> Unanswered<R> {
 /// **The recorded answer is all the reader hands its caller.** The
 /// answer is a [`Sign`]: the door records it as one verdict under
 /// `name`, in the caller's role, and returns that sign and nothing
-/// else. Where no attempt answers, the reports are for a refusal's
+/// else. A reader whose answer is more than a sign, or that hands back a
+/// value beside it, reads through [`read_in_turn_with`]. Where no attempt answers, the reports are for a refusal's
 /// payload ([`Unanswered`]).
 ///
 /// **Unanswered**: every attempt was read, serially on this thread,
@@ -878,15 +880,128 @@ impl<R> Earlier<'_, R> {
 /// # Errors
 ///
 /// The fault an attempt stopped the door with.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, home: the reader door's own attempts, each run under a frame of its own"
-)]
 pub fn read_in_turn_after<I, R, F>(
     name: impl Names,
     attempts: impl IntoIterator<Item = I>,
     mut attempt: impl FnMut(I, Earlier<'_, R>) -> Result<Result<Sign, Ended<R>>, F>,
 ) -> Result<Result<Sign, Unanswered<R>>, F> {
+    let read = read_in_turn_with(name, attempts, |item, earlier| {
+        Ok(attempt(item, earlier)?.map(Answered::<Sign, ()>::bare))
+    })?;
+    Ok(read.map(|answered| answered.answer))
+}
+
+/// **What an answer of the reader door says on the record**: the verdict
+/// under the question's name, and the verdicts beside it that tell which
+/// answer it is where a sign alone does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Says {
+    /// The question's verdict.
+    pub sign: Sign,
+    /// The verdicts after it, each under a name of its own.
+    pub beside: [Option<(&'static str, Sign)>; 2],
+}
+
+/// **An answer the reader door can record whole**
+/// ([`read_in_turn_with`]): a choice what the build does next rests on.
+///
+/// The implementor owes three things the door cannot check:
+/// - [`Self::says`] tells any two values apart. A distinction it leaves
+///   out is a choice off the record, on which two runs can part unseen.
+/// - Two answers that are a change of the thing read differ by the sign
+///   under one name, so the change reads as a turn. Names that come and
+///   go between two answers read as a parting.
+/// - The type holds nothing that is no choice: a value goes beside it
+///   ([`Value`]).
+pub trait Answer: Copy + Eq {
+    /// What the record says of this answer.
+    fn says(self) -> Says;
+
+    /// Whether this answer carries a value beside it. It is a function of
+    /// the answer, so a value's absence says nothing the record does not.
+    fn carries(self) -> bool {
+        false
+    }
+}
+
+impl Answer for Sign {
+    fn says(self) -> Says {
+        Says {
+            sign: self,
+            beside: [None, None],
+        }
+    }
+}
+
+/// **A value, and not a choice**: what a reader may hand back beside its
+/// answer off the record, as any computed value is. A decision its caller
+/// takes on it is classified and recorded where it is taken.
+///
+/// It is implemented for the scalars, a margin's diagnostic and tuples of
+/// them, and for no `bool`, enum or `Option`, so an unrecorded choice does
+/// not fit it. What it cannot see is a choice spelled as a number, or
+/// which of several values was handed on: a reader whose attempts can
+/// hand on different values says which in its [`Answer`].
+pub trait Value {}
+impl<T: Real> Value for T {}
+impl Value for MarginDiag {}
+impl Value for () {}
+impl<A: Value, B: Value> Value for (A, B) {}
+impl<A: Value, B: Value, C: Value> Value for (A, B, C) {}
+
+/// **An attempt's answer, and the value it carries**
+/// ([`read_in_turn_with`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Answered<A, V> {
+    /// The answer, recorded whole.
+    pub answer: A,
+    /// The value beside it, off the record: there exactly where the answer
+    /// [carries](Answer::carries) one.
+    pub value: Option<V>,
+}
+
+impl<A, V> Answered<A, V> {
+    /// An answer that carries no value.
+    pub const fn bare(answer: A) -> Self {
+        Self {
+            answer,
+            value: None,
+        }
+    }
+
+    /// An answer and the value it carries.
+    pub const fn with(answer: A, value: V) -> Self {
+        Self {
+            answer,
+            value: Some(value),
+        }
+    }
+}
+
+/// **[`read_in_turn_after`] for an answer that is more than a sign**: the
+/// one door's body. The answer states its own verdicts ([`Answer::says`])
+/// and the record holds exactly those, once, in the caller's role: the
+/// question's under `name`, then the ones beside it. The value an attempt
+/// computed comes back beside the answer, off the record ([`Value`]).
+/// Everything else is [`read_in_turn`]'s.
+///
+/// # Errors
+///
+/// The fault an attempt stopped the door with.
+///
+/// # Panics
+///
+/// Where an answer's value is there and the answer carries none, or the
+/// reverse: a value's presence would be a choice off the record.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the reader door's own attempts, each run under a frame of its own"
+)]
+pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
+    name: impl Names,
+    attempts: impl IntoIterator<Item = I>,
+    mut attempt: impl FnMut(I, Earlier<'_, R>) -> Result<Result<Answered<A, V>, Ended<R>>, F>,
+) -> Result<Result<Answered<A, V>, Unanswered<R>>, F> {
     let name = name.predicate().name();
     let mut ended: Vec<(AttemptEnd, R)> = Vec::new();
     // Whether every ending so far is terminal: an undecided one on its
@@ -919,21 +1034,30 @@ pub fn read_in_turn_after<I, R, F>(
         let undecided = escalations.first().map(|e| e.source);
         let (ending, report) = match read {
             Err(Ended { ending, report }) => (ending, report),
-            Ok(sign) => {
+            Ok(read) => {
+                assert!(
+                    read.answer.carries() == read.value.is_some(),
+                    "{name}: an answer's value is there exactly where the answer carries one"
+                );
                 // An answer over a reading the funnel did not decide rests
                 // on it: its escalations stand on the frame beside the
                 // answer, so no leaf certifies on it.
                 for escalation in &escalations {
                     record_escalation(escalation.source);
                 }
-                record_verdict(Verdict {
-                    predicate: name,
-                    sign,
-                    role: current_role(),
-                });
+                let Says { sign, beside } = read.answer.says();
+                for (predicate, sign) in
+                    core::iter::once((name, sign)).chain(beside.into_iter().flatten())
+                {
+                    record_verdict(Verdict {
+                        predicate,
+                        sign,
+                        role: current_role(),
+                    });
+                }
                 #[cfg(feature = "test-support")]
                 door_watch::note(name, ended.len());
-                return Ok(Ok(sign));
+                return Ok(Ok(read));
             }
         };
         terminal &= match (ending, undecided) {
@@ -966,6 +1090,49 @@ pub fn read_in_turn_after<I, R, F>(
         },
         None => Unanswered::Unrecorded { attempts: ended },
     }))
+}
+
+/// **[`read_in_turn_with`] for a question one attempt answers**: the
+/// attempt runs `readings` whole, whatever it reads in what order, and the
+/// record holds the answer and none of them. Where it does not answer, the
+/// reader's own refusal comes back, with whether an escalation was
+/// recorded for it (`ending`'s, or the first the attempt caught).
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn ask<A: Answer, V: Value, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> AttemptEnd,
+) -> Result<Answered<A, V>, Refused<E>> {
+    let read = read_in_turn_with(name, [readings], |readings, _| {
+        Ok::<_, core::convert::Infallible>(readings().map_err(|report| Ended {
+            ending: ending(&report),
+            report,
+        }))
+    });
+    let unanswered = match read {
+        Ok(Ok(answered)) => return Ok(answered),
+        Ok(Err(unanswered)) => unanswered,
+        Err(never) => match never {},
+    };
+    let escalated = matches!(unanswered, Unanswered::Escalated { .. });
+    let Some((_, refusal)) = unanswered.into_attempts().pop() else {
+        unreachable!("the question's one attempt ended")
+    };
+    Err(Refused { refusal, escalated })
+}
+
+/// Why a question of [`ask`] was not answered.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Refused<E> {
+    /// The reader's refusal.
+    pub refusal: E,
+    /// Whether the record holds an escalation for it. One that ended on no
+    /// margin leaves none, and the caller says so on the record or argues
+    /// why it need not.
+    pub escalated: bool,
 }
 
 /// The one classification funnel of the kernel: notes `name` for the
@@ -1473,11 +1640,39 @@ pub fn decide_across<T: Decide, N: Names>(
 ///
 /// As [`decide_across`].
 pub fn decide_across_reported<T: Decide, N: Names>(
-    [far, floor]: [N; 2],
+    names: [N; 2],
     datum: T,
     swing: T,
     band: Band,
 ) -> Result<(Sign, MarginDiag), N::Escalation> {
+    across(names, datum, swing, band).map(|(served, far)| (served.sign, far))
+}
+
+/// [`decide_across`] with the margin its sign was decided on: the far
+/// row's for a Zero, the floor's for a definite sign, which carries that
+/// sign (the far row's is a magnitude). For a reader that agrees two such
+/// readings and hands a pair that differs to [`straddle`].
+///
+/// # Errors
+///
+/// As [`decide_across`].
+pub fn decide_across_served<T: Decide, N: Names>(
+    names: [N; 2],
+    datum: T,
+    swing: T,
+    band: Band,
+) -> Result<Decided, N::Escalation> {
+    across(names, datum, swing, band).map(|(served, _)| served)
+}
+
+/// [`decide_across`]'s one body: the sign with the margin it was decided
+/// on, and the far row's margin.
+fn across<T: Decide, N: Names>(
+    [far, floor]: [N; 2],
+    datum: T,
+    swing: T,
+    band: Band,
+) -> Result<(Decided, MarginDiag), N::Escalation> {
     let swing = swing.abs();
     let far_key = far.predicate().name();
     let Decided { sign, margin } =
@@ -1486,13 +1681,15 @@ pub fn decide_across_reported<T: Decide, N: Names>(
         })
         .map_err(|e| far.escalation(e, Mint(())))?;
     match sign {
-        Sign::Zero => Ok((Sign::Zero, margin)),
+        Sign::Zero => Ok((Decided { sign, margin }, margin)),
         Sign::Positive => {
             let near = (datum - swing).max(T::zero()) + (datum + swing).min(T::zero());
-            Ok(match decide_nonzero(floor, Margin::of(near), band)? {
-                NonzeroSign::Positive => (Sign::Positive, margin),
-                NonzeroSign::Negative => (Sign::Negative, margin),
-            })
+            let (side, near) = decide_nonzero_reported(floor, Margin::of(near), band)?;
+            let sign = match side {
+                NonzeroSign::Positive => Sign::Positive,
+                NonzeroSign::Negative => Sign::Negative,
+            };
+            Ok((Decided { sign, margin: near }, margin))
         }
         Sign::Negative => unreachable!(
             "`{far_key}` decided a far row Negative (margin {margin:e}, band ({:e}, {:e})): a \
@@ -1553,6 +1750,45 @@ pub fn gate_measured<T: Real>(name: impl Names, value: T, band: Band) -> Result<
         }));
     }
     Ok(value)
+}
+
+/// **[`splice_superseded`], saying why** the outcome does not rest on what
+/// `recording` left undecided: the form a step of a question asked through
+/// the reader door uses, where the verdicts go with the attempt and an
+/// escalation dropped is all that is left to get wrong.
+pub fn supersede(recording: Detached, why: &'static str) {
+    let _ = why;
+    splice_superseded(recording);
+}
+
+/// **A step whose undecided readings stay unless `settled` says its
+/// outcome does not rest on them**, and then `why` ([`supersede`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a step's run, its escalations kept unless its caller says why not"
+)]
+pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce(&R) -> bool) -> R {
+    let (out, recording) = detached(work);
+    if settled(&out) {
+        supersede(recording, why);
+    } else {
+        splice(recording);
+    }
+    out
+}
+
+/// **Whether `margin` is proved positive** ([`prove`]), as a step of a
+/// question that holds an answer either way: "not proved" is no refusal,
+/// and `why` says what answers then ([`step`]).
+pub fn proved<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    why: &'static str,
+) -> bool {
+    matches!(
+        step(why, || prove(name, margin), |_| true),
+        Ok(Sign::Positive)
+    )
 }
 
 /// How a recorded classification came out.
@@ -2008,14 +2244,6 @@ impl Bounds for Probe {
     fn ends(self) -> Option<crate::Ends> {
         Bounds::ends(self.0)
     }
-
-    fn lo(self) -> f64 {
-        self.0
-    }
-
-    fn hi(self) -> f64 {
-        self.0
-    }
 }
 
 /// `Probe` certifies exactly as `f64` does, and for the same reason: it
@@ -2038,7 +2266,7 @@ impl crate::real::CertifiedEnclosure for Probe {
         None
     }
 
-    fn certified_bracket(self) -> Option<(f64, f64)> {
+    fn certified_bracket(self) -> Option<crate::Ends> {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }
 
@@ -2052,6 +2280,7 @@ impl crate::real::CertifiedEnclosure for Probe {
 
     fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         value: C,
+        _: crate::real::door::AdmitDoor,
     ) -> crate::real::Admission<C> {
         crate::real::Admission::of(value)
     }

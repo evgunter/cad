@@ -2,10 +2,11 @@
 id: covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only
 kind: issue
 title: The covered endpoint arms read a torus line or an arc at its ends only, though either can touch twice
-status: open
+status: dispatched
 opened: 2026-10-02
-priority: P3
+priority: P1
 cost: M
+branch: reachhold/covered-touch-inside
 ---
 
 Found by the dual review of PR 3846 (r1 NOTE 3); analysis on that PR's
@@ -91,3 +92,8 @@ On main both orders build ∪, record `T2` and not `T1`, and tier 3′
 reports `CensusUnsupported`: the rim arc read at its ends only. PR
 5389's deferral settles through the same ends-only reading, so it
 shares the gap rather than adding to it.
+
+- 2026-12-23 — P1, from P3: an inner touch can go unrecorded
+  with no refusal, and `crates/topo/README.md` C4 states the gap beside its rule.
+- 2026-12-23 — dispatched (REACHHOLD orchestrator). Tier single, FULL, since
+  the defect is a touch left unrecorded with no refusal. Difficulty M.

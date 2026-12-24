@@ -3579,6 +3579,14 @@ impl Indeterminate {
         }
     }
 
+    /// The decision this escalation was decided under, as the family `D`
+    /// declares it: `None` where another family decided it, or where it
+    /// names none ([`crate::decision::Predicate::decided`]).
+    #[must_use]
+    pub fn decided<D: crate::decision::Decision>(&self) -> Option<D> {
+        self.predicate.and_then(D::of_key)
+    }
+
     /// The margin-payload view (name + margin data + band, no recourse
     /// tail) — see [`IndeterminatePayload`].
     pub fn payload(&self) -> IndeterminatePayload<'_> {
@@ -4060,7 +4068,7 @@ mod tests {
     /// combination has the bits the `f64` expression has.
     #[test]
     fn a_band_width_is_a_point_a_literal_and_no_tangent() {
-        use crate::{Bounds, Dual64, Interval, Real, Sym, lit};
+        use crate::{Dual64, Interval, Real, Sym, lit};
         let band = Band::linear(Tol::witness()).unwrap();
         let pad = band.escalate_width() + band.zero_width().times(lit!(2.0));
         let want = band.escalate() + 2.0 * band.zero();
@@ -4076,7 +4084,13 @@ mod tests {
             Tol::witness().eps()
         );
         let i = pad.at::<Interval>();
-        assert_eq!((Bounds::lo(i), Bounds::hi(i)), (want, want));
+        assert_eq!(
+            (
+                crate::test_support::RawEnds::lo(i),
+                crate::test_support::RawEnds::hi(i)
+            ),
+            (want, want)
+        );
         let d = pad.at::<Dual64>();
         assert_eq!((d.value, d.deriv), (want, 0.0));
         let s = pad.at::<Sym<f64>>();

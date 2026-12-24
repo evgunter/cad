@@ -15,12 +15,12 @@ Away-channel tag `(CHROME orchestrator)`.
 
 ## Review posture
 
-**No A/B duals, no row in `docs/MODEL-AB-LOG.md`** (Ev, in-chat,
-2026-09-04, reaffirmed 2026-09-15). The band 1600-1699 stays claimed
-and empty. The default is a **style review** against
-`docs/prompts/reviewer-style-lane.md`; a correctness arm is added only
-where a unit's failure mode is a *confident wrong answer* rather than a
-refusal, and the dispatch says which it chose and why.
+**No A/B duals** (Ev, in-chat, 2026-09-04, reaffirmed 2026-09-15). The
+band 1600-1699 stays claimed and empty. The default is a **style
+review** against `docs/prompts/reviewer-style-lane.md`; a correctness
+arm is added only where a unit's failure mode is a *confident wrong
+answer* rather than a refusal, and the dispatch says which it chose and
+why.
 
 The 2026-09-04 slate is the evidence for this posture, not an
 assumption: **on every unit that got a review, the review found
@@ -116,11 +116,11 @@ None open: the two rows filed here landed in PR 2856 on 2026-09-19.
 ## Unit order
 
 **Wave 1 LANDED 2026-09-21** — three units, five rows, PRs 3018, 3021
-and 3022. No A/B duals and no row in `docs/MODEL-AB-LOG.md` (Ev, in
-chat: *"no AB protocol"*); the band 1600-1699 stays claimed and empty.
-Each unit's spec was deleted at its merge per `docs/DOC-LEDGER.md`, so
-nothing here points at one; `work/chrome/log.md` carries what each
-did and the item files are the record that survives.
+and 3022. No A/B duals (Ev, in chat: *"no AB protocol"*); the band
+1600-1699 stays claimed and empty. Each unit's spec was deleted at its
+merge per `docs/DOC-LEDGER.md`, so nothing here points at one;
+`work/chrome/log.md` carries what each did and the item files are the
+record that survives.
 
 **What the wave is evidence for, stated once because it is the reason
 this program reviews the way it does.** Every one of the three units
@@ -163,12 +163,12 @@ answers rather than details:
   orchestrator's; both of these were the lane's, and the lane had the
   measurement.
 
-**Wave 2 LANDED 2026-09-22** — three units, four rows (PRs 3055, 3058, 3059), no A/B duals
-and no row in `docs/MODEL-AB-LOG.md` (Ev, in chat: *"no AB protocol"*);
-the band 1600-1699 stays claimed and empty. Dispatched against the item
-files directly rather than against `docs/<ID>-SPEC.md`: these rows carry
-their own `## What a taker owes`, and a spec restating a complete row is
-a second place for its premises to rot.
+**Wave 2 LANDED 2026-09-22** — three units, four rows (PRs 3055, 3058,
+3059), no A/B duals (Ev, in chat: *"no AB protocol"*); the band
+1600-1699 stays claimed and empty. Dispatched against the item files
+directly rather than against `docs/<ID>-SPEC.md`: these rows carry their
+own `## What a taker owes`, and a spec restating a complete row is a
+second place for its premises to rot.
 
 - **`chrome/wrap-in-region`** — `error-and-check-text-overflows-its-region`,
   the slate's only P0 and Ev's own request. The LAYOUT half only; the
@@ -194,10 +194,10 @@ are attributed to the branch. The map therefore named files as live that
 were not, and missed at least one that was.
 
 Measured, after PR 3055's reviewer caught it: **#2929 does not touch
-`crates/viewer/tests/tree_badges.rs` at all** — its diff is 40 files and
+`crates/viewer/tests/node_badges.rs` at all** — its diff is 40 files and
 that is not among them; its branch merely carries pre-`main` content
 there. **#2934 (`msolve/9-from-face`) touches both that file AND
-`crates/viewer/src/tree.rs`**, and `tree.rs` is what I told the lane was
+`crates/viewer/src/nodes.rs`**, and `tree.rs` is what I told the lane was
 clear ground and is where its whole change lives.
 
 **The authoritative source is the PR's own file list**, which GitHub
@@ -477,9 +477,8 @@ the unit lands on — not a register.
 ### Review posture
 
 **Inherited from VIEW unchanged (Ev, in-chat, 2026-09-04, reaffirmed
-2026-09-04 evening; `docs/MODEL-AB-LOG.md`'s roster line).** No A/B
-duals, no row in `docs/MODEL-AB-LOG.md`; the band stays claimed and
-empty. The default is a style review against
+2026-09-04 evening).** No A/B duals; the band stays claimed and empty.
+The default is a style review against
 `docs/prompts/reviewer-style-lane.md`. The correctness arm's trigger
 applies here in its gate shape: a gate that silently never fires is
 indistinguishable from a gate that passes, so any unit adding one takes

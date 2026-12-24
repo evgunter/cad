@@ -49,7 +49,7 @@ have:
 
 (1) and (2) are the sweep's and the lineage's ground, a design of
 their own: whether the sweep's row is the census's edge-face curve
-touch (`work/censusread/an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane.md`,
+touch (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`,
 which a curved edge-face record waits on) or a coincidence row only.
 
 ## Done when

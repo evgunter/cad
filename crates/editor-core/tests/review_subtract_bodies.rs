@@ -25,7 +25,7 @@ fn volume(ev: &Evaluation<f64>, id: RecipeNodeId) -> f64 {
     let b = match ev.value(id).map(|v| &v.payload) {
         Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) => body.body().clone(),
         Some(ValuePayload::Body(body)) => body.body().clone(),
-        _ => panic!("{id:?} is not one body: {:?}", ev.result(id)),
+        _ => panic!("{id:?} is not one body: {:?}", ev.stand(id)),
     };
     let measured = topo::test_support::finished("the measured body", b, Tol::witness());
     topo::test_support::pinned_volume("the measured body", &measured, Tol::witness()).volume
@@ -36,7 +36,7 @@ fn names(ev: &Evaluation<f64>, id: RecipeNodeId) -> Vec<String> {
     let own = format!("{id:?}");
     let mut spelled: Vec<String> = ev
         .table_at(id)
-        .unwrap_or_else(|| panic!("{id:?} has no table: {:?}", ev.result(id)))
+        .unwrap_or_else(|| panic!("{id:?} has no table: {:?}", ev.stand(id)))
         .iter()
         .map(|(n, _)| format!("{:?} {:?}", n.kind, n.path).replace(&own, "SELF"))
         .collect();

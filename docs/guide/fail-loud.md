@@ -1,42 +1,26 @@
-# The fail-loud tour
+# Refusals, and how to read one
 
-Most CAD kernels are built to produce *something*. When the input is
-ambiguous they snap, heal, or fall back to a tolerance, and you find
-out later — from a part that does not fit, or a mesh with a hole in
-it, or a volume that is quietly 0.4% wrong.
+Many CAD kernels are built to produce *something*. Where the input is
+ambiguous they snap or heal, and you find out later, from a part that
+does not fit. This kernel stops instead, and returns a typed value that
+names the assumption it would have had to make.
 
-This kernel refuses instead. When it would have to assume something
-you did not say, it stops and returns a typed value naming the
-assumption it declined to make. That is the single most important
-thing to understand about using it, so this page is a tour of the
-refusals themselves: what they look like at each layer, and how to
-read one.
+- **A refusal is data.** It is an enum in Rust, and an exception with
+  attributes in Python. You match on it and read its payload, and never
+  parse its message.
+- **It names the thing at fault**: the loop, the step, the node, the
+  pair of entities, the margin and the band.
+- **It is the same at every layer.** The façade adds no `unwrap` and no
+  default, and Python carries the same payloads.
 
-Three properties hold everywhere:
+This page goes through the layers in order. Every block is executed.
 
-- **Refusals are typed data, never strings.** Every error is an enum
-  (Rust) or an exception with attributes (Python). You match on it,
-  you read its payload, you branch. Nothing here asks you to parse a
-  message.
-- **A refusal names the specific thing.** Not "invalid geometry" — the
-  loop, the step, the node, the pair of entities, the margin, the
-  band.
-- **Nothing is softened at a boundary.** The façade adds no `unwrap`
-  and no default; the Python bindings translate the same typed
-  payloads rather than flattening them to `ValueError`.
+## 1. Authoring
 
-Every block below is executed.
+The path algebra refuses as you write, before there is a profile.
 
-## 1. Authoring: the refusal that happens before geometry exists
-
-The PATHS algebra refuses at the moment you *say* the thing, which is
-the cheapest possible place — before a profile exists, let alone a
-body.
-
-The first class is the **junction check**. Every corner is classified
-where it is authored, and a corner that turns out to be *accidentally*
-tangent — the classic source of invisible bad geometry — is refused
-rather than emitted:
+**A corner that is tangent by accident** is refused, since it is the
+usual source of bad geometry that nobody sees:
 
 ```
 use pncad::prelude::*;
@@ -57,17 +41,14 @@ let Err(refusal @ PathError::JunctionTurnWithinTolerance { .. }) = refused else 
 assert!(refusal.to_string().contains("sin φ = 0 (cos φ = 1) over the shorter leg's arm of 1 m"));
 ```
 
-The refusal tells the **turn** and the **lever** it was read over:
-the sine of the angle between the two directions, and the shorter
-leg's length. The kernel decides their product, so a zero turn on a
-long leg and a real angle on a leg shorter than the tolerance refuse
-alike, and the two factors are what tell you which you have. Zero
-here, because the two directions are exactly equal. The payload holds
-them as quantities to be told, not numbers to branch on.
+The refusal tells the **turn**, the sine of the angle between the two
+directions, and the **lever**, the shorter leg's length. The kernel
+decides their product. So a zero turn on a long leg refuses, and so does
+a real angle on a leg that is too short, and the two numbers say which
+you have.
 
-The second class is structural: a fillet needs a corner, meaning two
-rays that actually meet. Turn north, then arrive north, and there is
-no corner to round:
+**A fillet needs a corner**, two rays that meet. Turn north and then
+arrive north, and there is none:
 
 ```
 use pncad::prelude::*;
@@ -103,29 +84,19 @@ assert!(refusal.to_string().contains("sin φ = 0 (cos φ = 1)"));
 assert!(refused.to_string().starts_with("step 3's fillet, not resolved at step 5: "));
 ```
 
-A fillet is resolved by the step that fixes its arrival, so its
-refusal comes back from that call, filed against the fillet's own step
-(`PathError::Deferred`): `step()` is the step whose radius you edit,
-`refusal()` is what the fit refused, and the sentence names the step
-that raised it.
+A fillet is fitted by the step that fixes its arrival, so the refusal
+comes back from that call, filed against the fillet's own step
+(`PathError::Deferred`). `step()` is the step whose radius you would
+edit, and `refusal()` is what the fit refused. The payload carries the
+radius, so a caller can try another.
 
-The reason tells the turn's sine and the length it was levered by,
-because the refusal is a product: a turn of zero at tolerance is either
-no angle at all, as here, or a real angle stated over a lever too short
-to resolve it. The kernel does not guess which; the numbers say.
+A tangency that the construction claims and the numbers contradict
+refuses as `TangencyContradicted`.
 
-Note what did *not* happen: no arc of radius 0.25 was placed
-somewhere plausible, and no zero-length segment was emitted. The
-payload carries the radius back, so a caller fitting a blend can
-retry with a different one and report exactly what it tried.
+## 2. The profile as a whole
 
-A tangency you *declared* but did not build is the mirror case,
-`TangencyContradicted`. Declarations are verified, never trusted.
-
-## 2. Profile validation: the loop as a whole
-
-Junction checks are local. Some defects are global, and they are
-caught by `Profile::validate` — the door `validated` runs for you:
+Those checks see one corner. `Profile::validate`, which `validated` runs
+for you, sees the whole loop:
 
 ```
 use pncad::prelude::*;
@@ -146,18 +117,12 @@ assert!(matches!(refused, Err(ProfileError::NonSimple { .. })));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Read the two steps: the chain **authors** — the algebra's junction
-checks are local, and all four corners are sharp — and then
-`validated` refuses it typed. A local check cannot see a global
-self-intersection; that is what the profile-level validator is for.
-The contract is pinned in the kernel's own suite
-(`crates/profile/tests/rejections.rs`), where it moved from the demo
-tour: a broken-on-purpose scene is not a use case (Ev's ruling on
-#413).
+All four corners are sharp, so each step was accepted. That the loop
+crosses itself is a fact about the whole of it.
 
-## 3. Contact: what the kernel decides, and what it refuses
+## 3. Contact
 
-Two boxes stacked so they share a face plane:
+Two boxes stacked so that they share a plane:
 
 ```
 use pncad::prelude::*;
@@ -188,34 +153,25 @@ assert!(matches!(refused, Err(BooleanError::Escalated { .. })));
 # Ok::<(), E>(())
 ```
 
-The kernel compares the two planes by their **margin**: the
-displacement between them over the faces it consumes, against the
-tolerance. A margin inside the zero band decides them one plane, and
-the boolean glues them — whether or not you said they touch. A margin
-past the band decides them two, and the boxes stand apart. A margin in
-between, the **ambiguity band**, decides neither: two planes too far
-apart to call one and too near to call two are a sliver, and the
-kernel refuses rather than guess. The refusal names the margin and the
-band it fell in, and its recourse is to move the geometry clearly to
-one side or the other.
+The kernel compares the two planes by their **margin**, how far apart
+they are over the faces concerned, against the tolerance.
 
-What the kernel glued is not forgotten. Every coincidence an operation
-decides from values is **recorded** on its result, and the document's
-`unproven-coincidence` check reports each one the document's own
-construction does not prove — two boxes whose sizes happen to agree,
-rather than one size read twice. The solid is the same under every
-setting of that check (D10): the check reports, it never changes what
-was built.
+- **Closer than the tolerance**, they are one plane, and the boolean
+  glues them.
+- **Clearly further apart**, they are two, and the boxes stand apart.
+- **In the narrow band between**, they are too far apart to call one and
+  too near to call two. The kernel refuses, and names the margin and the
+  band. The way out is to move the geometry clearly to one side.
 
-Nothing bridges a margin in the ambiguity band: a boolean that meets
-one refuses, and its recourse is the geometry, or the tolerance where
-the margin gives one.
+What was glued is recorded on the result. The `unproven-coincidence`
+check reports each one that your construction does not prove, as two
+boxes whose sizes only happen to agree. It reports, and never changes
+what was built.
 
-## 4. The edit door: refusals before anything is evaluated
+## 4. Editing a document
 
-Document edits are checked when applied. An operand reads a value of
-the kind its slot admits, so an extrude of a body — where the slot
-reads a profile — is refused, and the document is left untouched:
+An edit is checked when it is applied. It applies whole or not at all.
+Here an extrude is given a body where it reads a profile:
 
 ```
 use pncad::prelude::*;
@@ -249,15 +205,11 @@ assert_eq!(doc.len(), 2, "the refused edit changed nothing");
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-An edit is a value that either applies or does not. There is no
-half-applied state to clean up.
+## 5. Evaluating
 
-## 5. Evaluation: total, and therefore inspectable
-
-Evaluation is the one layer that does **not** refuse by raising,
-and the reason is structural: a document is a DAG, and one broken
-node should not hide the state of every other node. So `evaluate` is
-*total* — it always returns, and each node carries its own outcome.
+**`evaluate` always returns**, because one broken node should not hide
+the others. Each node carries its own outcome, and reading a failed one
+is what raises.
 
 ```python
 from pncad import Coord, Doc, EvaluationError, Formula, MateValue, Node, Placed, evaluate, mm
@@ -301,11 +253,9 @@ except EvaluationError as err:
     assert err.node == fused
 ```
 
-Flush, the same two slabs glue, and the union's value says what was
-decided to glue them: one coincidence row per pair of faces its
-margins decided one surface, and one per pair of corners decided one
-point, each naming its two cells by the names their own operands gave
-them.
+Flush, the same two slabs glue, and the union lists what it decided was
+one: the pairs of faces and the pairs of corners, each named as its own
+operand names it.
 
 ```python
 from pncad import Coord, Doc, Formula, MateValue, Node, Placed, evaluate, mm, Settle, m
@@ -350,8 +300,8 @@ assert relations == ["on_carrier"] * 4 + ["same_opposite"] + ["same_oriented"] *
 assert all(row.rung is None for row in ev.coincidences(glued))
 ```
 
-A node downstream of a failure is not itself broken — it is
-**poisoned**, and it says so, naming the node that actually failed:
+A node downstream of a failure is **poisoned**, and `through` names the
+node that really failed, however far upstream:
 
 ```python
 from pncad import Coord, Doc, EvaluationError, Formula, MateValue, Node, Placed, evaluate, mm
@@ -392,17 +342,9 @@ except EvaluationError as err:
     assert err.through == broken, "the poisoned node names the one that broke"
 ```
 
-That `through` field is the difference between "something upstream
-failed" and a debugging session. In a 500-node document it points
-straight at the culprit.
-
-A failed node says **which door refused and what that door's refusal
-was**, in two words rather than one. `kind` is the op — `revolve`,
-`tube`, `extrude` — and `inner_kind` is the kernel refusal's own arm
-beneath it. They are two different enums' discriminants, which is why
-they are two attributes: the first is fixed by the node's kind before
-any payload is read, and the second exists only once the first has
-said which refusal it holds.
+A failed node says what refused in two words. `kind` is the operation,
+and `inner_kind` is which of that operation's refusals it was. The
+second is usually the one that tells you the repair.
 
 ```python
 import math
@@ -436,16 +378,13 @@ assert revolved(1.0, 0 * rad) == ("revolve", "degenerate_angle")
 assert revolved(-0.5, 2 * math.pi * rad) == ("revolve", "vertex_crosses_axis")
 ```
 
-`inner_kind` is `None` where the refusal has no arms of its own. The
-edit door carries the same pair, spelled
-`variant` and `inner_variant`.
+`inner_kind` is `None` where the refusal has no kinds of its own. An
+`EditError` carries the same pair as `variant` and `inner_variant`.
 
-## 6. Validation: a vector, not the first complaint
+## 6. Validating
 
-The tier ladder returns `Result<(), Vec<ValidationError>>`. The vector
-is deliberate: a body with a real problem usually has several
-symptoms, and reporting only the first one costs you a round trip per
-symptom.
+A validation gate returns every failure it finds, since a body with one
+real problem usually shows several symptoms:
 
 ```
 use pncad::prelude::*;
@@ -468,17 +407,12 @@ match validate_geometric(&body, tol) {
 # Ok::<(), E>(())
 ```
 
-In Python the same ladder raises `ValidationError` carrying `door`
-(which gate refused) and `failure_count`. For a worked refusal, see
-the `plate_param` corpus row where a hole radius grows until the two
-holes overlap: it refuses at *validate*, a different door from the
-replay refusal the same document produces at radius zero. Two failure
-modes, two doors, kept distinguishable.
+In Python the gate raises `ValidationError`, with `door`, which gate it
+was, and `failure_count`.
 
-## 7. The boundary layers: quantities, literals, export
+## 7. Quantities and export
 
-The Python boundary refuses before a bad value ever reaches the
-kernel. Dimensions are checked by construction:
+Python checks dimensions before a value reaches the kernel:
 
 ```python
 from pncad import Formula, LiteralError, Node, PncadError, QuantityOpMismatch, deg, mm
@@ -508,35 +442,18 @@ except (LiteralError, TypeError) as err:
 assert issubclass(QuantityOpMismatch, PncadError)
 ```
 
-Export refuses in the same style. `ExportError` names the node and,
-when the value was the wrong shape, the kind it actually found — so
-"you asked me to export a profile" is a matchable fact rather than a
-message. The export door takes a finished body: every value already
-holds one (each operation finishes its own result; at the box scalars a
-sweep's result is finished where it is read), so a body the
-at-rest gate refuses never reaches the writer — the operation that made
-it refused instead. On the Rust side `step_export::step_string` takes a
-`topo::AtRestBody`, which only the scalar's finish constructs.
-Past the gate, STEP export has two refusals you should *expect*
-rather than fix — `UnsupportedSurface`, `UnsupportedCurve` — meaning
-the AP214 writer has no representation for a surface or a curve the
-modeller can legitimately build. A third, `ShellUnclassified`, is not
-a frontier: it is the shell-role door failing to measure a cavity's
-volume at the reporting target, and it carries that door's refusal
-whole. The right posture to copy: enumerate the refusals you accept,
-and let every other one be loud.
+**Export** takes a finished body, and every operation finishes its own
+result, so a body that the gate would refuse never gets that far. Two
+refusals of the STEP writer are to be expected and not repaired:
+`UnsupportedSurface` and `UnsupportedCurve` say that the writer cannot
+state something that the kernel can build. In your own code, list the
+refusals that you accept, and let every other one be loud.
 
-## 8. The mesh door: budgets and files
+## 8. Meshing, and its files
 
-Tessellation refuses on the SAME principle, one layer further out. δ
-is refused rather than clamped — a zero, negative or non-finite
-budget is not a request the kernel can round into a sensible one —
-and the STL writers refuse a name or header they cannot write AT THE
-CALL rather than emitting a file that no reader can parse. They refuse
-a mesh the same way: one whose solids do not each bound a region on the
-coordinates the file holds (a body thinner than δ, meshed with its
-faces crossing) raises `StlError` naming δ and where it failed, rather
-than writing a file whose inside a reader cannot tell.
+A budget that is zero, negative or not finite refuses. So does an STL
+name that would produce a file nobody can read, and a mesh whose solids
+do not each bound a region (`docs/guide/meshing.md`):
 
 ```python
 from pncad import Doc, Formula, Node, PncadError, StlError, TessellateError, evaluate, m, mm
@@ -577,30 +494,15 @@ assert issubclass(TessellateError, PncadError)
 assert issubclass(StlError, PncadError)
 ```
 
-One honest wrinkle, since this page is about reading refusals:
-`TessellateError`'s human message is a `Debug` rendering rather than
-the door's own prose, because `mesh::TessellateError` implements no
-`Display`. The `variant` tag is unaffected and is what a caller
-branches on — which is the general rule this page teaches, holding up
-in the one place the prose is weakest.
+## Reading a refusal
 
-## Reading a refusal, in general
-
-1. **Match the variant.** It names the class of thing that went
-   wrong.
-2. **Then match the inner one.** Where a refusal wraps another —
-   an evaluation failure wrapping an op's refusal, an edit wrapping a
-   direction door's — the second word says which arm of the wrapped
-   refusal fired, and that is usually the one with the repair in it.
-3. **Read the payload.** It names the specific entity, node, loop,
-   step, or pair.
-4. **If there is a margin and a band, the answer is not "loosen the
-   tolerance".** An `Escalated` refusal means the decision was
-   genuinely in-band — a sliver — and the model is ill-conditioned at
-   this ε. The recourse is to fix the geometry or state the intent,
-   not to widen the band until the kernel stops noticing.
-5. **If it is a sliver between two faces, decide what you meant.** If
-   they should touch, move them flush — or declare the contact, which
-   bridges the band. If they should not, move them clearly apart:
-   you just found a bug in your model that a tolerant kernel would
-   have shipped.
+1. **Match the variant.** It says which kind of thing went wrong.
+2. **Then the inner one**, where a refusal wraps another. It is usually
+   the one with the repair in it.
+3. **Read the payload.** It names the entity, the node or the step.
+4. **Where there is a margin and a band, look at the geometry first.**
+   The decision was too close to call at this ε. Move the geometry, or
+   build the two from one construction. Widening the band only hides it.
+5. **Where it is a sliver between two faces, decide what you meant.** If
+   they should touch, move them flush. If not, move them clearly apart:
+   you have found a mistake in the model.

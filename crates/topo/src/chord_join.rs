@@ -621,8 +621,8 @@ pub enum JoinError {
     TangentChordRefuted {
         /// The curved face the ruling divides.
         face: FaceKey,
-        /// The two neighbouring stations that disagree, where the ruling
-        /// reads smooth at one ([`geom_brep::MustCarryRefusal::Mixed`]);
+        /// The readings that disagree, where the ruling reads smooth at
+        /// one station or the contact reader disagrees with them ([`geom_brep::MustCarryRefusal::Mixed`]);
         /// `None` where every station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
@@ -1159,8 +1159,11 @@ impl JoinError {
                 ..
             } => write!(
                 f,
-                "along a cut's tangent ruling of a curved face, {stations}. Recourse: \
-                 {JOIN_RECOURSE}"
+                "along a cut's tangent ruling of a curved face, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {JOIN_RECOURSE}"),
+                    geom_core::KERNEL_DEFECT_ENDING,
+                )
             ),
             Self::TangentChordRefuted { mixed: None, .. } => write!(
                 f,
@@ -1227,13 +1230,14 @@ fn section_reach<T: geom_brep::ScalarLanes>(
     let uncovered = |_| uncovered(face);
     Ok(match wall {
         geom::Surface::Cylinder { frame, .. } => {
-            let axis = frame.axis();
+            let axis = frame.axis_unit();
             // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-            let (below, above) =
-                crate::cover::face_axial_range(body, face, p, axis, band).map_err(uncovered)?;
+            let (below, above) = crate::cover::face_axial_range(body, face, p, axis.get(), band)
+                .map_err(uncovered)?;
             SectionReach::Cylinder(WallReach {
                 // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
                 at: p,
+                axis,
                 below,
                 above,
                 across: crate::cover::face_reach_from(body, face, p, band).map_err(uncovered)?,
@@ -1804,6 +1808,8 @@ pub(crate) enum SectionReach<T: Real> {
 pub(crate) struct WallReach<T: geom_core::Real> {
     /// The point the measures are taken from.
     pub(crate) at: Point3<T>,
+    /// The wall's axis, which `below` and `above` are measured along.
+    pub(crate) axis: geom_core::UnitVec3<T>,
     /// How far the face reaches from `at` against the axis.
     pub(crate) below: T,
     /// How far the face reaches from `at` along the axis.
@@ -2037,7 +2043,11 @@ fn plane_wall_case<T: Decide>(
             };
         }
     };
-    let face_reach = geom_brep::Reach::of_face(reach.at, (reach.below, reach.above), reach.across);
+    let face_reach = geom_brep::Reach::of_face(
+        reach.at,
+        (reach.axis, (reach.below, reach.above)),
+        reach.across,
+    );
     let sec = geom_brep::plane_cylinder_section(plane_s, wall, &face_reach, band).map_err(table)?;
     match sec {
         geom_brep::PlaneCylinderSection::TiltedEllipse(c) => conic(c, false),
@@ -4127,13 +4137,16 @@ struct RunImage<'a, T: geom_core::Real> {
 impl<'a, T: Decide> RunImage<'a, T> {
     fn of(row: &'a crate::pcurves::LiftedRow<T>) -> Self {
         let t = row.entry_exit();
-        let (from, to) = (row.pcurve.eval(t.0), row.pcurve.eval(t.1));
+        let (from, to) = (row.image.eval(t.0), row.image.eval(t.1));
         Self {
             entry: from.x,
             exit: to.x,
             v: (from.y, to.y),
             t,
-            harmonic: matches!(row.pcurve, Pcurve::Harmonic { .. }).then_some(&row.pcurve),
+            harmonic: row
+                .image
+                .placed()
+                .filter(|p| matches!(p, Pcurve::Harmonic { .. })),
         }
     }
 }
@@ -4162,6 +4175,14 @@ fn run_lift_refusal<T: Decide>(
                    the two images name no common branch",
         },
         LiftRefusal::Joint(PinMiss::Singular(miss)) => JoinError::SingularTurn { face, miss },
+        // A run's images are closed forms on an analytic chart, which
+        // holds no fit; were one met, its gap is the lane's frontier, said
+        // as the section's.
+        LiftRefusal::Joint(PinMiss::FitGap) => JoinError::SectionInvariant {
+            face,
+            what: "a run edge's chart entry misses the previous edge's exit by no more than a \
+                   fit on the joint was certified within: the gap is the drawn fit's",
+        },
         LiftRefusal::NotClosed => {
             unreachable!("an open run checks no closure")
         }
@@ -7134,7 +7155,11 @@ mod tests {
         let (below, above) =
             crate::cover::face_axial_range(&body, face, base, Vec3::unit_z(), band).unwrap();
         let across = crate::cover::face_reach_from(&body, face, base, band).unwrap();
-        let reach = geom_brep::Reach::of_face(base, (below, above), across);
+        let reach = geom_brep::Reach::of_face(
+            base,
+            (geom_core::UnitVec3::exact_z(), (below, above)),
+            across,
+        );
         assert!(
             matches!(
                 geom_brep::plane_cylinder_section(&plane, &wall, &reach, band),
@@ -7621,6 +7646,7 @@ mod section_case_pair_tests {
     fn reach() -> SectionReach<f64> {
         let reach = WallReach {
             at: Point3::origin(),
+            axis: geom_core::UnitVec3::exact_z(),
             below: 4.0,
             above: 4.0,
             across: geom_core::test_support::fixture_lever(4.0),
@@ -8714,7 +8740,7 @@ mod apex_section_standing_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a band")),
-            predicate: Some("ellipse_frame"),
+            predicate: Some(geom::EllipseFrame::Basis.key()),
             terminal_sliver: false,
         };
         let table = |source| {

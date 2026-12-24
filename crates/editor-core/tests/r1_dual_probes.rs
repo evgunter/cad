@@ -72,11 +72,12 @@ use test_utils::fuzz;
 use corpus::{Recorder, documents, eval, failures};
 use editor_core::eval::{ContentBits, KeyHasher};
 use editor_core::{
-    AssertionVerdict, ContentKey, DocEdit, LoopProgram, Node, ProfileDoc, ProfileProgram, SlotId,
-    ValuePayload, product_recorded,
+    AssertionVerdict, DocEdit, LoopProgram, Node, ProfileDoc, ProfileProgram, SlotId, ValuePayload,
+    eval::ContentKey, product_recorded,
 };
-use editor_core::{BooleanValue, Evaluation, NodeResult, SplitSide};
+use editor_core::{BooleanValue, Evaluation, NodeStanding, SplitSide, Stand};
 use fixture::len;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Dual64, Tol};
 use topo::Body;
 
@@ -168,19 +169,21 @@ where
     for &id in &ev.order {
         d.u64(u64::from(id.0.ordinal()));
         d.u64(id.0.digest());
-        match ev.result(id) {
-            None => d.u64(0),
-            Some(NodeResult::Failed(e)) => {
+        match ev.stand(id) {
+            Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => d.u64(0),
+            Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
+            Err(NodeStanding::Failed { .. }) => {
+                let e = crate::fixture::own_failure(ev, id).expect("its own error");
                 d.u64(1);
                 d.s(&format!("{e:?}"));
             }
-            Some(NodeResult::Poisoned { through }) => {
+            Err(NodeStanding::Poisoned { through, .. }) => {
                 d.u64(2);
                 d.s(&format!("{through:?}"));
             }
             // A family of bodies digests as its `Instances` value did:
             // the bodies its read gathers, each at its place.
-            Some(NodeResult::Members(family)) if family.of_bodies() => {
+            Ok(Stand::Family(family)) if family.of_bodies() => {
                 d.u64(3);
                 d.u64(18);
                 let bodies = family
@@ -200,11 +203,11 @@ where
             // A family of anything else digests as its `Family` value
             // did, its members its own nodes' values, digested where
             // each is read.
-            Some(NodeResult::Members(_)) => {
+            Ok(Stand::Family(_)) => {
                 d.u64(3);
                 d.u64(19);
             }
-            Some(NodeResult::Ok(v)) => {
+            Ok(Stand::Value(v)) => {
                 d.u64(3);
                 match &v.payload {
                     ValuePayload::Profile(p) => {
@@ -565,7 +568,7 @@ fn r1_e2e_consumer_drive_at_dual64() {
         let mut points = 0usize;
         let mut tangents_nonzero = 0usize;
         for &id in &ev_d.order {
-            if let Some(editor_core::NodeResult::Ok(v)) = ev_d.result(id)
+            if let Ok(v) = ev_d.usable(id)
                 && let ValuePayload::Body(b)
                 | ValuePayload::Boolean(editor_core::BooleanValue::Body { body: b, .. }) =
                     &v.payload
@@ -650,14 +653,14 @@ fn r1_e2e_consumer_drive_at_dual64() {
         .rev()
         .find(|&&id| {
             matches!(
-                ev_d.result(id),
-                Some(editor_core::NodeResult::Ok(v))
+                ev_d.usable(id),
+                Ok(v)
                     if matches!(v.payload, ValuePayload::Split { .. })
             )
         })
         .copied();
     if let Some(id) = body_node
-        && let Some(editor_core::NodeResult::Ok(v)) = ev_d.result(id)
+        && let Ok(v) = ev_d.usable(id)
         && let ValuePayload::Split { above, .. } = &v.payload
         && let editor_core::SplitSide::Body(b) = above
     {

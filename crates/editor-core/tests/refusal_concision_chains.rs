@@ -65,12 +65,12 @@ const OVER_BUDGET: &[(&str, usize)] = &[
 /// here is English the person reads, not a pipeline stage.
 pub(crate) const ALLOWED_LABELS: &[(&str, &str)] = &[
     // A check finding's labels as its own `Display` says them, with no
-    // document at hand (`check at-rest: placement 000000000004 output
-    // 0: …`): the check the person ran, named as the menu names it, and
-    // the placement it ran on, by its tag.
+    // document at hand (`check connectedness: body 000000000004: …`):
+    // the check the person ran, named as the menu names it, and the body
+    // it found, by its variable's tag.
     ("Check/", "check at-rest"),
     ("Check/", "check connectedness"),
-    ("Check/", "placement 000000000004 output 0"),
+    ("Check/", "body 000000000004"),
     // The mate solve names the constraint it refused (`constraint #9 of
     // node 7: …`).
     ("Mate/", "constraint #9 of node 000000000007"),
@@ -157,14 +157,12 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "AssertionDimension",
     "DegenerateDirection",
     "EmptyOperand",
-    "MeasureNotParallel",
     "MeasureRefUnreadable/Readback",
     // `NodeStanding`'s failed and poisoned repairs, which a mate
     // cluster's refusal makes false:
     // work/doctail/kernel-standing-names-a-cluster-refused-node-as-its-own-failure.md
     "MeasureRefUnreadable/NodeFailed",
     "MeasureRefUnreadable/NodePoisoned",
-    "MeasureUnsupported",
     "MissingInput",
     "ParamBox/AxisUnbound/Unrepresentable",
     "ParamBox/UnknownParam",
@@ -181,7 +179,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "Profile/NestingTooDeep",
     "Profile/NonSimple",
     "Profile/RayCastingExhausted",
-    "Profile/SliverLoop",
     "Profile/TangencyContradicted",
     // Its sample is `Profile/NonSimple`'s refusal, which is filed above.
     "RepeatedProfile",
@@ -651,7 +648,8 @@ fn every_node_refusal_renders_within_the_budget() {
 }
 
 use editor_core::{
-    BifurcationKind, Diagnosis, EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError,
+    EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError, resolve::Diagnosis,
+    witness::BifurcationKind,
 };
 
 test_utils::f6_variants! {
@@ -783,7 +781,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, SectionShapeMismatch, Section, Profile, DomainNotUnit,
+            TooFewSections, SectionShapeMismatch, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
@@ -954,7 +952,7 @@ mod kernel {
         /// `ReplaceFaceError`'s arms, for the `Shell/Face/` rows.
         pub(super) const REPLACE_FACE_ERROR: ReplaceFaceError = [
             Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
-            EmptyGroup, GroupChartsDiffer, PlaceholderSurface, ApexWindow,
+            EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
@@ -1150,10 +1148,10 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             welded(levels)
         }
         NodeErrorKind::Blend { error, .. } => one("BlendError", error),
-        NodeErrorKind::Skin(e) => {
+        NodeErrorKind::Skin { error: e, .. } => {
             use sweep::{ProfileRefusal as S, SkinError as E};
-            let mut levels = vec![level("SkinError", e)];
-            match e {
+            let mut levels = vec![level("SkinError", &**e)];
+            match &**e {
                 E::Section { source, .. } | E::Profile(source) => {
                     levels.push(level("ProfileRefusal", source));
                     match source {
@@ -1163,6 +1161,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 }
                 E::TooFewSections { .. }
                 | E::SectionShapeMismatch { .. }
+                | E::PlacementCount { .. }
+                | E::NotCompatible { .. }
                 | E::DomainNotUnit { .. }
                 | E::NoParameterStep { .. }
                 | E::BadDegree { .. }
@@ -1980,7 +1980,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "Escalated",
             NodeErrorKind::Escalated {
-                source: named("revolve_full_vs_partial"),
+                source: named(editor_core::eval::EvalRead::RevolveFullTurn.key()),
             },
         ),
         row(
@@ -1992,7 +1992,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PlacementAxisEscalated",
             NodeErrorKind::PlacementAxisEscalated {
-                source: named("eval_direction_norm"),
+                source: named(editor_core::eval::EvalRead::DirectionNorm.key()),
             },
         ),
         row(
@@ -2392,14 +2392,14 @@ fn tube() -> Vec<(String, NodeErrorKind)> {
             "Escalated",
             E::Escalated {
                 decision: sweep::TubeDecision::WindowSpan,
-                source: named("tube_window_span"),
+                source: named(sweep::TubeDecision::WindowSpan.key()),
             },
         ),
         (
             "Escalated(hollow)",
             E::Escalated {
                 decision: sweep::TubeDecision::WallGap,
-                source: hollow("tube_wall_gap"),
+                source: hollow(sweep::TubeDecision::WallGap.key()),
             },
         ),
         ("Revolve", E::Revolve(sweep::RevolveError::DegenerateAxis)),
@@ -2742,7 +2742,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                         geom_core::OrthonormalizeError {
                             axis: geom_core::OrthoAxis::V,
                             error: geom_core::UnitVec3Error::Escalated(payloads::named(
-                                "ellipse_frame",
+                                geom::EllipseFrame::Basis.key(),
                             )),
                         },
                     )),
@@ -2909,8 +2909,8 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             )))),
         ),
         (
-            "Desync(MergePlaceholders)",
-            F::Desync(D::MergePlaceholders {
+            "Desync(MergePending)",
+            F::Desync(D::MergePending {
                 side: topo::PlaneSide::Above,
             }),
         ),
@@ -3264,29 +3264,29 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
         (
             "NotRigid/scale",
             E::NotRigid {
-                check: "transform_rigid_col0_unit",
+                check: geom_core::RigidCheck::Col0Unit,
             },
         ),
         (
             "NotRigid/shear",
             E::NotRigid {
-                check: "transform_rigid_col01_orth",
+                check: geom_core::RigidCheck::Col01Orth,
             },
         ),
         (
             "NotRigid/mirror",
             E::NotRigid {
-                check: "transform_rigid_det_plus_one",
+                check: geom_core::RigidCheck::DetPlusOne,
             },
         ),
         (
             "Undecided",
             E::Undecided {
-                check: "transform_rigid_col01_orth",
+                check: geom_core::RigidCheck::Col01Orth,
                 source: Indeterminate {
                     margin: MarginDiag::value(5.0e-9),
                     band,
-                    predicate: Some("transform_rigid_col01_orth"),
+                    predicate: Some(geom_core::RigidCheck::Col01Orth.key()),
                     terminal_sliver: false,
                 },
             },
@@ -3741,17 +3741,95 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
     rows
 }
 
+/// A loft's skin refusal over three profiles.
+fn skinned(error: sweep::SkinError) -> NodeErrorKind {
+    NodeErrorKind::Skin {
+        error: Box::new(error),
+        sections: (1..=3).map(|n| RecipeNodeId::new(0, tagged(n))).collect(),
+    }
+}
+
 fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
-    use sweep::SkinError as E;
+    use sweep::LoopForm as F;
+    use sweep::{SectionMismatch::Vertices, SkinError as E};
+    let outline = |vertices, form, number| sweep::LoopOutline {
+        // The two loops of a pair, by their numbers.
+        section: if number == Some(1) { 0 } else { 2 },
+        vertices,
+        form,
+        number,
+    };
+    let mismatched = |mismatch| E::SectionShapeMismatch {
+        section: 2,
+        mismatch,
+    };
     vec![
         ("TooFewSections", E::TooFewSections { have: 1, need: 2 }),
         (
             "SectionShapeMismatch",
-            E::SectionShapeMismatch {
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Path, Some(1)),
+                this: outline(9, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(kernel)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Unsaid, Some(1)),
+                this: outline(9, F::Unsaid, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(circle)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(2, F::Circle, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(circle first)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(2, F::Circle, Some(1)),
+                this: outline(4, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(split)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Path, Some(1)),
+                this: outline(7, F::SplitCircle, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(rectangle)",
+            mismatched(Vertices {
+                loop_index: 1,
+                first: outline(4, F::Rectangle, Some(1)),
+                this: outline(8, F::Path, Some(2)),
+            }),
+        ),
+        (
+            "SectionShapeMismatch(loops)",
+            mismatched(sweep::SectionMismatch::Loops { first: 2, this: 1 }),
+        ),
+        (
+            "PlacementCount",
+            E::PlacementCount {
+                sections: 3,
+                placements: 1,
+            },
+        ),
+        (
+            "NotCompatible",
+            E::NotCompatible {
                 section: 2,
                 expected: 4,
                 found: 5,
-                what: "segments",
             },
         ),
         (
@@ -3876,7 +3954,7 @@ fn skin() -> Vec<(String, NodeErrorKind)> {
         .into_iter()
         .map(|(n, e)| (n.to_owned(), e))
         .chain(section_arms())
-        .map(|(n, e)| row(&format!("Skin/{n}"), NodeErrorKind::Skin(e)))
+        .map(|(n, e)| row(&format!("Skin/{n}"), skinned(e)))
         .collect()
 }
 
@@ -4049,7 +4127,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "RadiusHeadroom",
             E::RadiusHeadroom {
                 face,
-                margin: decided("fillet3_radius_headroom", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::RadiusHeadroom.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 radius: 0.5,
             },
         ),
@@ -4057,7 +4139,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "FaceClearanceUncertified",
             E::FaceClearanceUncertified {
                 face,
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::FaceClearance.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 gap: MarginDiag::value(0.2),
                 fit: None,
                 cross_chain: false,
@@ -4067,7 +4153,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "FaceClearanceUncertified(cross-chain)",
             E::FaceClearanceUncertified {
                 face,
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::FaceClearance.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 gap: MarginDiag::value(0.2),
                 fit: None,
                 cross_chain: true,
@@ -4078,7 +4168,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::FaceClearance {
                 at: topo::EntityId::Face(face),
                 chain: sweep::blend::Convexity::Concave,
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::FaceClearance.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 bounded: false,
             },
         ),
@@ -4087,7 +4181,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::FaceClearance {
                 at: topo::EntityId::Edge(edge),
                 chain: sweep::blend::Convexity::Convex,
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::FaceClearance.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 bounded: true,
             },
         ),
@@ -4102,7 +4200,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "KnifeEdge(no room)",
             E::KnifeEdge {
                 meet: sweep::blend::Meet::Edge(edge),
-                margin: decided("fillet3_knife_room", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::KnifeRoom.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 refusal: KnifeRefusal::NoRoom { radius: 1.2 },
             },
         ),
@@ -4110,14 +4212,22 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "BallDoesNotFit",
             E::BallDoesNotFit {
                 meet: sweep::blend::Meet::Edge(edge),
-                margin: decided("fillet3_ball_room", -0.2, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::BallRoom.key(),
+                    -0.2,
+                    Sign::Negative,
+                ),
                 radius: 0.6,
             },
         ),
         (
             "SpineIrregular",
             E::SpineIrregular {
-                margin: decided("fillet3_spine_regularity", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::SpineRegularity.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 radius: 0.5,
             },
         ),
@@ -4125,7 +4235,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "ChainNotG1",
             E::ChainNotG1 {
                 vertex,
-                margin: decided("fillet3_chain_g1", 1e-3, Sign::Positive),
+                margin: decided(
+                    sweep::blend::BlendDecision::ChainG1.key(),
+                    1e-3,
+                    Sign::Positive,
+                ),
                 arm: MarginDiag::value(0.5),
             },
         ),
@@ -4152,7 +4266,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "UnbuiltEnd(DependentNormals, decided)",
             E::UnbuiltEnd(UnbuiltEnd::DependentNormals {
                 vertex,
-                margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
+                margin: Some(decided(
+                    sweep::blend::BlendDecision::CornerIndependence.key(),
+                    1e-12,
+                    Sign::Zero,
+                )),
             }),
         ),
         (
@@ -4175,7 +4293,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "UnbuiltEnd(FeetCross)",
             E::UnbuiltEnd(UnbuiltEnd::FeetCross {
                 edge,
-                margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::CutOffFeet.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
             }),
         ),
         (
@@ -4202,7 +4324,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::ObliqueMixedCorner {
                 vertex,
                 odd: edge,
-                margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
+                margin: decided(
+                    sweep::blend::BlendDecision::CapTransverse.key(),
+                    1e-3,
+                    Sign::Positive,
+                ),
             },
         ),
         (
@@ -4219,7 +4345,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 meet: sweep::blend::Meet::Edge(edge),
                 supports: "a curved support pair off one axis",
                 miss: PairMiss::NotCoaxial(decided(
-                    "fillet3_support_coaxiality",
+                    sweep::blend::BlendDecision::SupportCoaxiality.key(),
                     1e-3,
                     Sign::Positive,
                 )),
@@ -4239,7 +4365,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 meet: sweep::blend::Meet::Edge(edge),
                 supports: "non-(plane–plane / cylinder–plane)",
                 miss: PairMiss::NotCoaxial(decided(
-                    "fillet3_support_coaxiality",
+                    sweep::blend::BlendDecision::SupportCoaxiality.key(),
                     1e-3,
                     Sign::Positive,
                 )),
@@ -4253,7 +4379,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::RadiusHeadroom,
-                source: escalated("fillet3_radius_headroom"),
+                source: escalated(sweep::blend::BlendDecision::RadiusHeadroom.key()),
             },
         ),
         (
@@ -4264,7 +4390,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::FaceClearance,
-                source: escalated("fillet3_face_clearance"),
+                source: escalated(sweep::blend::BlendDecision::FaceClearance.key()),
             },
         ),
         (
@@ -4272,7 +4398,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Joint { vertex },
                 decision: BlendDecision::ChainG1,
-                source: escalated("fillet3_chain_g1"),
+                source: escalated(sweep::blend::BlendDecision::ChainG1.key()),
             },
         ),
         (
@@ -4313,7 +4439,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Joint { vertex },
                 decision: BlendDecision::CornerIndependence,
-                source: escalated("fillet3_corner_independence"),
+                source: escalated(sweep::blend::BlendDecision::CornerIndependence.key()),
             },
         ),
         (
@@ -4321,7 +4447,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Chain,
                 decision: BlendDecision::RingClearance,
-                source: escalated("fillet3_ring_clearance"),
+                source: escalated(sweep::blend::BlendDecision::RingClearance.key()),
             },
         ),
         (
@@ -4354,7 +4480,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "Size(band)",
             E::Size {
                 refusal: sweep::blend::BlendSizeRefusal::Band(decided(
-                    "fillet3_size",
+                    sweep::blend::BlendDecision::Size.key(),
                     1e-12,
                     Sign::Zero,
                 )),
@@ -4432,7 +4558,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::RingClearance {
                 face,
                 chain: sweep::blend::Convexity::Convex,
-                margin: decided("fillet3_ring_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::RingClearance.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
                 bounded: false,
             },
         ),
@@ -4441,7 +4571,11 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::WhollyInside {
                 at: topo::EntityId::Face(face),
                 chain: sweep::blend::Convexity::Convex,
-                margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
+                margin: decided(
+                    sweep::blend::BlendDecision::FaceClearance.key(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
             },
         ),
         (
@@ -4582,7 +4716,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::Segment(a),
                 gate: profile::Gate::VertexSeparation,
-                source: named("vertex_separation"),
+                source: named(profile::Gate::VertexSeparation.key()),
             },
         ),
         (
@@ -4590,7 +4724,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::SegmentPair(a, b),
                 gate: profile::Gate::CollinearOverlap,
-                source: named("collinear_overlap"),
+                source: named(profile::Gate::CollinearOverlap.key()),
             },
         ),
         ("Structure", E::Structure(structure_refusal())),
@@ -4623,7 +4757,7 @@ fn structure_refusal_indeterminate() -> profile::StructureRefusal {
         },
         kind: StructureRefusalKind::Indeterminate {
             gate: profile::Gate::LoopOrientation,
-            source: payloads::named("loop_orientation"),
+            source: payloads::named(profile::Gate::LoopOrientation.key()),
         },
     }
 }
@@ -4735,7 +4869,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 turn: a(1e-9),
                 radius: gl(0.1),
                 arc_length: l(1e-10),
-                predicate: "fillet_arc_storage",
+                gate: profile::Gate::VertexSeparation,
                 margin: l(1e-12),
             },
         ),
@@ -4746,7 +4880,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 radius: gl(1e-9),
                 scale: l(10.0),
                 resolution: l(1e-8),
-                predicate: "fillet_scene_resolution",
+                gate: profile::Gate::PathJunctionTurn,
                 margin: l(1e-12),
             },
         ),
@@ -4859,7 +4993,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             P::Escalated {
                 site: profile::EscalatedAt::Door,
                 gate: profile::Gate::RaySide,
-                source: named("ray_side"),
+                source: named(profile::Gate::RaySide.key()),
             },
         ),
         (
@@ -5101,7 +5235,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     radius: gl(1e-9),
                     scale: l(10.0),
                     resolution: l(1e-8),
-                    predicate: "fillet_scene_resolution",
+                    gate: profile::Gate::PathJunctionTurn,
                     margin: l(1e-12),
                 }),
             },
@@ -5126,12 +5260,12 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         .map(|(n, p)| (n.to_owned(), p))
         .chain(routed.into_iter().map(|(site, gate)| {
             (
-                format!("Escalated({site:?}, {})", gate.predicate()),
+                format!("Escalated({site:?}, {})", gate.key()),
                 P::Escalated {
                     site,
                     gate,
                     source: geom_core::Indeterminate {
-                        predicate: Some(gate.predicate()),
+                        predicate: Some(gate.key()),
                         ..diag()
                     },
                 },
@@ -5312,8 +5446,9 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
 /// analysis seeds, naming, the name ladder.
 fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
     use editor_core::{
-        Diagnosis, Dimension, EntityKind, EvalError, NamingError, ParamBoxError, RecipeEditRef,
-        ResolveError, RimShare, SeedError, SlotId, StableName, TieWitness, VarName,
+        Dimension, EntityKind, EvalError, NamingError, ParamBoxError, ResolveError, RimShare,
+        SeedError, SlotId, StableName, VarName, resolve::Diagnosis, resolve::RecipeEditRef,
+        resolve::TieWitness,
     };
     use geom_core::Sign;
     use payloads::*;
@@ -5670,7 +5805,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated",
             NamingError::Escalated {
-                source: named("name_frag_on_member_edge"),
+                source: named(editor_core::names::NameRead::OnMemberEdge.key()),
             },
         ),
     ];
@@ -5695,15 +5830,15 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 ResolveError::Vanished {
                     name: name(),
                     diagnosis: Diagnosis::WitnessBifurcation(Box::new(
-                        editor_core::WitnessBifurcation {
-                            kind: editor_core::BifurcationKind::AmbiguousBasin,
-                            margin: editor_core::BranchMarginEvidence {
+                        editor_core::witness::WitnessBifurcation {
+                            kind: editor_core::witness::BifurcationKind::AmbiguousBasin,
+                            margin: editor_core::witness::BranchMarginEvidence {
                                 margin: 3.0e-10,
                                 band_zero: 1.0e-9,
                                 band_escalate: 1.0e-8,
                             },
-                            implicated: vec![editor_core::Implicated::Constraint(2)],
-                            witness_age: editor_core::WitnessAge {
+                            implicated: vec![editor_core::witness::Implicated::Constraint(2)],
+                            witness_age: editor_core::witness::WitnessAge {
                                 solved_under: Vec::new(),
                                 at_solve: Vec::new(),
                             },
@@ -5738,7 +5873,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     node: at,
                     was: 2,
                     now: 1,
-                    cutters: editor_core::GroupCutters::NotSeamBounded,
+                    cutters: editor_core::resolve::GroupCutters::NotSeamBounded,
                 }),
             ),
             (
@@ -5777,7 +5912,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 "Vanished(Upstream)",
                 vanished(Diagnosis::Upstream {
                     node: RecipeNodeId::new(0, tagged(9)),
-                    cause: editor_core::UpstreamCause::PredicateFlip {
+                    cause: editor_core::resolve::UpstreamCause::PredicateFlip {
                         predicate: "side_of_plane",
                         at,
                         from: Sign::Negative,
@@ -5831,8 +5966,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::MeasureNonFinite { source }
         }),
         ("PayloadExpr", |source| NodeErrorKind::PayloadExpr {
-            what: "placement",
-            index: 2,
+            what: "the assertion's value",
             source,
         }),
         ("IndexCount", |source| NodeErrorKind::IndexCount {
@@ -5890,8 +6024,9 @@ fn doc_ref() -> editor_core::DocRef {
 /// The contact, frame, witness, part and measure arms.
 fn document_arms() -> Vec<(String, NodeErrorKind)> {
     use editor_core::{
-        BifurcationKind, BranchMarginEvidence, EntityKind, FaceName, Implicated, InterrogateError,
-        PartFault, WitnessAge, WitnessBifurcation,
+        EntityKind, FaceName, InterrogateError, PartFault, witness::BifurcationKind,
+        witness::BranchMarginEvidence, witness::Implicated, witness::WitnessAge,
+        witness::WitnessBifurcation,
     };
     use payloads::*;
     use topo::ReadbackError;
@@ -6106,8 +6241,7 @@ fn part_products() -> Vec<(String, NodeErrorKind)> {
     use crate::fixture::resolver::{PartStore, with_resolver};
     use crate::fixture::{insert, len, on_frame, square};
     use editor_core::{
-        CancelToken, DocumentId, Node, NodeResult, PartFault, ProductErrorKind, ProfileDoc,
-        evaluate,
+        CancelToken, DocumentId, Node, PartFault, ProductErrorKind, ProfileDoc, evaluate,
     };
     use geom_core::Tol;
     let tol = Tol::witness();
@@ -6155,8 +6289,9 @@ fn part_products() -> Vec<(String, NodeErrorKind)> {
                 ProfileDoc::empty(DocumentId::derive(name), tol),
                 crate::fixture::mated_instance(part),
             );
-            match evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol).result(instance) {
-                Some(NodeResult::Failed(error)) => match &error.kind {
+            let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
+            match crate::fixture::own_failure(&ev, instance) {
+                Some(error) => match &error.kind {
                     NodeErrorKind::Part {
                         doc_ref,
                         fault: fault @ PartFault::PartProduct { refusal, .. },
@@ -6169,7 +6304,7 @@ fn part_products() -> Vec<(String, NodeErrorKind)> {
                     ),
                     other => panic!("{name}: the instance refuses as a {class:?} part: {other:?}"),
                 },
-                other => panic!("{name}: the instance refuses: {other:?}"),
+                None => panic!("{name}: the instance refuses: {:?}", ev.stand(instance)),
             }
         })
         .collect()
@@ -6315,7 +6450,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
             face,
             error: Box::new(ReplaceFaceError::ReanchorPastCarrierEnd {
                 edge: topo::EdgeKey::default(),
-                gap: 0.25,
+                gap: topo::EndGap::Measured(0.25),
             }),
         },
     ));
@@ -6540,7 +6675,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
             ("SharedSurfaceKey", R::SharedSurfaceKey { face, other }),
             ("EmptyGroup", R::EmptyGroup),
             ("GroupChartsDiffer", R::GroupChartsDiffer { face, other }),
-            ("PlaceholderSurface", R::PlaceholderSurface { face }),
+            ("PendingSurface", R::PendingSurface { face }),
             (
                 "ApexWindow",
                 R::ApexWindow {
@@ -6667,7 +6802,10 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
             ),
             (
                 "ReanchorPastCarrierEnd",
-                R::ReanchorPastCarrierEnd { edge, gap: 0.25 },
+                R::ReanchorPastCarrierEnd {
+                    edge,
+                    gap: topo::EndGap::Measured(0.25),
+                },
             ),
             (
                 "ReanchorCollapse",
@@ -6791,28 +6929,252 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
     rows
 }
 
-/// **Every checks-window finding fits the window it is listed in.** The
-/// checks window draws each finding's `Display` verbatim beside its
-/// placement's button, so each `CheckEvidence` arm is rendered as the window
-/// draws it, on a representative payload, and held to the budget. The
-/// separation arm forwards a Boolean refusal's own sentence; it is
-/// rendered over every containment refusal the separation read can
-/// raise.
+use editor_core::coincide::Recourse;
+use editor_core::{AtRestEvidence, CheckEvidence, PiecesAnswer};
+
+test_utils::f6_variants! {
+    /// `CheckEvidence`'s arms, for the `Check/` rows.
+    const CHECK_EVIDENCE: CheckEvidence = [
+        Connectedness, Escalated, Unsupported, NotAtRest, UnprovenCoincidence, Interference,
+        CarriedInterference, CarriedCoincidence, AtRest, Unused,
+    ];
+}
+
+test_utils::f6_variants! {
+    /// `AtRestEvidence`'s arms, for the `Check/AtRest(…)` rows.
+    const AT_REST_EVIDENCE: AtRestEvidence = [
+        NoLane, Malformed, InsideArrival, NotGathered, Carried,
+    ];
+}
+
+test_utils::f6_variants! {
+    /// `PiecesAnswer`'s arms, for the `Check/Connectedness(…)` rows.
+    const PIECES_ANSWER: PiecesAnswer = [Assert, Change, Failing, Each, None];
+}
+
+test_utils::f6_variants! {
+    /// `coincide::Recourse`'s arms, for the `Check/UnprovenCoincidence(…)`
+    /// rows.
+    const COINCIDENCE_RECOURSE: Recourse = [
+        Mate, OneConstruction, OneVariable, Assert, Budget, ReadTheAxis, MemberBudget,
+    ];
+}
+
+/// **Every arm of a finding's evidence has a row in [`check_findings`]**,
+/// and so does every arm of the evidence it forwards and of the recourse
+/// it words: a new one stops the roster compiling, and then reds here
+/// until a row renders it.
 #[test]
-fn every_check_finding_renders_within_the_budget() {
-    let rows: Vec<(String, String)> = check_findings()
-        .into_iter()
-        .map(|(name, finding)| (format!("Check/{name}"), finding.to_string()))
-        .collect();
-    let problems = over_budget(&rows);
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
-    // A grazing ray is an ill-conditioned margin wherever it arrives
-    // from — the solid's own boundary or one of its loops — so each
-    // path states the recourse, once.
-    for (name, text) in &rows {
-        if name.contains("RayExhausted") {
-            assert_eq!(text.matches("Recourse:").count(), 1, "{name}: {text}");
+fn every_check_evidence_arm_has_a_row() {
+    use test_utils::f6::variant_identifier;
+    let rows = check_findings();
+    let (mut evidence, mut at_rest, mut recourses, mut answers) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (_, finding) in &rows {
+        evidence.push(variant_identifier(&finding.evidence));
+        match &finding.evidence {
+            CheckEvidence::AtRest { evidence } => at_rest.push(variant_identifier(evidence)),
+            CheckEvidence::UnprovenCoincidence { recourse, .. } => {
+                recourses.push(variant_identifier(recourse));
+            }
+            CheckEvidence::Connectedness { answer, .. } => answers.push(variant_identifier(answer)),
+            CheckEvidence::Escalated { .. }
+            | CheckEvidence::Unsupported { .. }
+            | CheckEvidence::NotAtRest { .. }
+            | CheckEvidence::Interference { .. }
+            | CheckEvidence::CarriedInterference { .. }
+            | CheckEvidence::CarriedCoincidence { .. }
+            | CheckEvidence::Unused { .. } => {}
         }
+    }
+    let reports: Vec<String> = [
+        ("CheckEvidence", CHECK_EVIDENCE.identifiers(), evidence),
+        ("AtRestEvidence", AT_REST_EVIDENCE.identifiers(), at_rest),
+        ("PiecesAnswer", PIECES_ANSWER.identifiers(), answers),
+        (
+            "coincide::Recourse",
+            COINCIDENCE_RECOURSE.identifiers(),
+            recourses,
+        ),
+    ]
+    .iter()
+    .filter_map(|(of, census, seen)| {
+        let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
+        test_utils::census::set_difference(
+            census,
+            &seen,
+            &format!("{of}'s arms and the check rows disagree"),
+            "rendered by a row and not an arm of the census",
+            "an arm with no row: give it one in `check_findings`",
+        )
+    })
+    .collect();
+    assert!(reports.is_empty(), "{}", reports.join("\n"));
+}
+
+/// The clauses a check finding opens with, each naming what it is about:
+/// its check, its subject, and the part a carried one is of.
+const OPENINGS: &[&str] = &[
+    "check at-rest",
+    "check connectedness",
+    "check unproven-coincidence",
+    "check unused",
+    "body THE-TAG",
+    "member 1 of body THE-TAG",
+    "node THE-TAG",
+    "at node THE-TAG",
+    "instance THE-TAG",
+    "read THE-TAG",
+    "document THE-PART",
+    // The product gather's own subject, in the refusal a finding forwards.
+    "product",
+];
+
+/// `text` with each id read as a word: a part's document, which a finding
+/// names by the id a person opens it by, and which the key check cannot
+/// tell from an arena key; and the tag of a node no document says.
+fn unnumbered(text: &str) -> String {
+    text.split(' ')
+        .map(|word| {
+            let id = word.trim_end_matches(':');
+            match id.len() {
+                32 | 12 if !id.bytes().all(|b| b.is_ascii_hexdigit()) => word.to_owned(),
+                32 => word.replace(id, "THE-PART"),
+                12 => word.replace(id, "THE-TAG"),
+                _ => word.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// **Every check finding's headline fits the window it is listed in**
+/// (`check_headlines_over_the_corpus::overlong`, which measures real
+/// documents' too) and has a refusal's shape: one recourse, no stage
+/// prefix, no key. It holds none of what it stands
+/// on: no margin, no census's reading, no replay's or budget's mechanics.
+/// The whole, which the window folds away and a log prints, keeps the
+/// shape and has no budget.
+#[test]
+fn every_check_finding_has_a_headline_within_its_budget() {
+    use editor_core::Speaker;
+    use test_utils::refusal::{BUDGET, problems};
+    let mut found = Vec::new();
+    for (name, finding) in check_findings() {
+        let headline = finding.headline(Speaker::TAG).to_string();
+        let whole = finding.to_string();
+        let words = headline.split_whitespace().count();
+        eprintln!("MEASURE {words} Check/{name}: {headline}");
+        eprintln!("WHOLE {} {name}: {whole}", whole.split_whitespace().count());
+        found.extend(crate::check_headlines_over_the_corpus::overlong(
+            &name,
+            &finding,
+            Speaker::TAG,
+        ));
+        found.extend(problems(&name, &unnumbered(&headline), OPENINGS, false));
+        for provenance in [
+            "margin",
+            "census",
+            "symbol",
+            "the door",
+            "decided from values",
+        ] {
+            if headline.contains(provenance) {
+                found.push(format!("{name}'s headline says {provenance:?}: {headline}"));
+            }
+        }
+        let over = format!(" words, over {BUDGET}: ");
+        found.extend(
+            problems(&name, &unnumbered(&whole), OPENINGS, false)
+                .into_iter()
+                .filter(|problem| !problem.contains(&over)),
+        );
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// **Two cells a reader is shown alike are said as two in the headline**:
+/// a face and itself in another copy, whose names are one, as two copies'
+/// of one body, and two bodies' caps that only an id parts, as one body's
+/// and another's.
+///
+/// *Breaks if* the headline says one face lines up with itself.
+#[test]
+fn two_things_shown_alike_are_said_as_two() {
+    let own = one_coincidence(Recourse::Assert, 7, 7);
+    let headline = own.headline(editor_core::Speaker::TAG).to_string();
+    assert!(
+        headline.starts_with(
+            "the end cap of one copy of node 000000000007 lines up with the end cap of another copy \
+             of node 000000000007 "
+        ),
+        "{headline}"
+    );
+    let two = one_coincidence(Recourse::Assert, 7, 9)
+        .headline(editor_core::Speaker::TAG)
+        .to_string();
+    assert!(
+        two.starts_with(
+            "the end cap of one node 000000000007 lines up with the end cap of another node \
+             000000000009 "
+        ),
+        "two nodes shown alike are said as two: {two}"
+    );
+}
+
+/// An unproven coincidence between the end caps of the nodes `a` and `b`,
+/// read off two bodies.
+fn one_coincidence(recourse: Recourse, a: u64, b: u64) -> editor_core::CheckFinding {
+    use editor_core::coincide::{
+        Construction, Map, NamedCell, NamedCoincidence, Origin, Residual, RowOrigin, Unreplayed,
+    };
+    let cap = |node| editor_core::StableName {
+        kind: editor_core::EntityKind::Face,
+        node: RecipeNodeId::new(0, tagged(node)),
+        path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+    };
+    let read = |n| editor_core::VarId::new(0, tagged(n));
+    let built = |node, maps| {
+        Ok(Construction {
+            origin: Origin::Minted(cap(node)),
+            maps,
+        })
+    };
+    editor_core::CheckFinding {
+        check: editor_core::CheckId::UnprovenCoincidence,
+        subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(4))),
+        evidence: CheckEvidence::UnprovenCoincidence {
+            row: Box::new(NamedCoincidence {
+                cells: vec![
+                    NamedCell::Entity {
+                        input: read(7),
+                        name: cap(a),
+                    },
+                    NamedCell::Entity {
+                        input: read(8),
+                        name: cap(b),
+                    },
+                ],
+                relation: topo::Relation::SameOriented,
+                site: topo::DecisionSite::PlaneLadder,
+                margin: geom_core::MarginDiag::value(0.0),
+                discharge: topo::Discharge::Numeric,
+                origin: RowOrigin::Node,
+            }),
+            residual: Box::new(Residual {
+                constructions: vec![
+                    built(a, Vec::new()),
+                    built(b, vec![Map::Mirror(RecipeNodeId::new(0, tagged(5)))]),
+                ],
+                replay: Unreplayed::Numeric,
+                axes: None,
+                untried: Vec::new(),
+            }),
+            recourse,
+            restated: Vec::new(),
+            quieting: None,
+        },
+        quiet: None,
     }
 }
 
@@ -6839,15 +7201,15 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
         CheckFinding {
             check: CheckId::Connectedness,
             subject: editor_core::FindingSubject::Output {
-                placement: RecipeNodeId::new(0, tagged(4)),
-                output_ix: 0,
+                read: editor_core::VarId(RecipeNodeId::new(0, tagged(4)).0),
+                member: Vec::new(),
             },
             evidence,
             quiet: None,
         }
         .to_string()
     };
-    let head = "check connectedness: placement 000000000004 output 0: ";
+    let head = "check connectedness: body 000000000004: ";
     if (tol.eps() - 1e-9).abs() < 1e-15 {
         use geom_core::Dual64;
         use topo::AtRestPolicy as _;
@@ -6919,7 +7281,15 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     assert!(!unowned.contains("thicken"), "{unowned}");
     for (name, finding) in &check_findings() {
         let text = finding.to_string();
-        assert!(!text.contains("lower"), "{name}: {text}");
+        // A member budget's recourse lowers a count, no tolerance.
+        let lowers_a_count = matches!(
+            finding.evidence,
+            CheckEvidence::UnprovenCoincidence {
+                recourse: Recourse::MemberBudget,
+                ..
+            }
+        );
+        assert_eq!(text.contains("lower"), lowers_a_count, "{name}: {text}");
     }
 }
 
@@ -6947,13 +7317,199 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     let finding = |check, evidence| CheckFinding {
         check,
         subject: editor_core::FindingSubject::Output {
-            placement: RecipeNodeId::new(0, tagged(4)),
-            output_ix: 0,
+            read: editor_core::VarId(RecipeNodeId::new(0, tagged(4)).0),
+            member: Vec::new(),
         },
         evidence,
         quiet: None,
     };
+    let read = |n| editor_core::VarId::new(0, tagged(n));
+    let bounded = || {
+        interference(editor_core::Overlap::Bounded {
+            faces: vec![editor_core::FaceSite {
+                copy: copy(7),
+                face: editor_core::StableName {
+                    kind: editor_core::EntityKind::Face,
+                    node: RecipeNodeId::new(0, tagged(9)),
+                    path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+                },
+            }],
+        })
+    };
+    let part = std::sync::Arc::new(editor_core::ProfileDoc::empty_derived(
+        "a-part",
+        geom_core::Tol::witness(),
+    ));
+    let route = || editor_core::Route {
+        through: RecipeNodeId::new(0, tagged(6)),
+        of: part.id(),
+        via: Vec::new(),
+    };
+    let pin = editor_core::ContentPin::of_bytes(b"a part");
+    let at_rest = |evidence| finding(CheckId::AtRest, E::AtRest { evidence });
+    let inside_out = || topo::ValidationError::NegativeVolume {
+        solid: topo::SolidKey::default(),
+    };
+    let undecided = || topo::ValidationError::CensusEscalated { cause: diag() };
+    use editor_core::coincide::Recourse as R;
+    // Each kind of pose in its longest words: a face onto a face, and an
+    // axis onto a pose another copy reads.
+    let mated = |kind| {
+        use editor_core::coincide::{MateEdit, MatePose};
+        let face = |body, node| MatePose::Face {
+            body: read(body),
+            face: Box::new(editor_core::StableName {
+                kind: editor_core::EntityKind::Face,
+                node: RecipeNodeId::new(0, tagged(node)),
+                path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+            }),
+        };
+        let plane = kind == editor_core::VarKind::Plane;
+        R::Mate(Box::new(MateEdit {
+            placement: RecipeNodeId::new(0, tagged(5)),
+            copy: read(8),
+            kind,
+            on: face(6, 8),
+            to: if plane {
+                face(7, 7)
+            } else {
+                MatePose::Read(read(3))
+            },
+            sense: editor_core::MateSense::Same,
+            reader: (!plane).then(|| read(7)),
+            drops: Vec::new(),
+        }))
+    };
     vec![
+        (
+            "NotAtRest",
+            finding(
+                CheckId::Connectedness,
+                E::NotAtRest {
+                    errors: vec![inside_out(), inside_out()],
+                },
+            ),
+        ),
+        (
+            "UnprovenCoincidence(OneConstruction)",
+            one_coincidence(R::OneConstruction, 7, 7),
+        ),
+        (
+            "UnprovenCoincidence(Mate, plane)",
+            one_coincidence(mated(editor_core::VarKind::Plane), 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(Mate, axis)",
+            one_coincidence(mated(editor_core::VarKind::Axis), 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(OneVariable)",
+            one_coincidence(
+                R::OneVariable {
+                    from: read(2),
+                    to: read(3),
+                    to_named: false,
+                },
+                7,
+                8,
+            ),
+        ),
+        (
+            "UnprovenCoincidence(Assert)",
+            one_coincidence(R::Assert, 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(Budget)",
+            one_coincidence(R::Budget, 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(ReadTheAxis)",
+            one_coincidence(R::ReadTheAxis, 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(MemberBudget)",
+            one_coincidence(R::MemberBudget, 7, 8),
+        ),
+        (
+            "CarriedCoincidence",
+            finding(
+                CheckId::UnprovenCoincidence,
+                E::CarriedCoincidence {
+                    finding: Box::new(editor_core::CarriedCoincidence {
+                        route: route(),
+                        pin,
+                        finding: one_coincidence(R::OneConstruction, 7, 8),
+                        doc: editor_core::PinnedDoc::forged(std::sync::Arc::clone(&part)),
+                    }),
+                },
+            ),
+        ),
+        (
+            "CarriedInterference",
+            finding(
+                CheckId::AtRest,
+                E::CarriedInterference {
+                    finding: Box::new(editor_core::CarriedInterference {
+                        route: route(),
+                        pin,
+                        finding: bounded(),
+                        doc: editor_core::PinnedDoc::forged(std::sync::Arc::clone(&part)),
+                    }),
+                },
+            ),
+        ),
+        (
+            "AtRest(NoLane)",
+            at_rest(AtRestEvidence::NoLane(undecided())),
+        ),
+        (
+            "AtRest(Malformed)",
+            at_rest(AtRestEvidence::Malformed(inside_out())),
+        ),
+        (
+            "AtRest(InsideArrival)",
+            at_rest(AtRestEvidence::InsideArrival(undecided())),
+        ),
+        (
+            "AtRest(NotGathered)",
+            at_rest(AtRestEvidence::NotGathered(
+                editor_core::ProductError::ProductInvalid {
+                    findings: topo::NotFinished::for_tests(vec![inside_out()]),
+                }
+                .into(),
+            )),
+        ),
+        (
+            "AtRest(Carried)",
+            at_rest(AtRestEvidence::Carried(Box::new(
+                editor_core::CarriedAtRestFinding {
+                    route: route(),
+                    pin,
+                    finding: AtRestEvidence::NoLane(undecided()),
+                    held: part_held(),
+                },
+            ))),
+        ),
+        (
+            "Unused",
+            finding(
+                CheckId::Unused,
+                E::Unused {
+                    named: vec![read(2)],
+                },
+            ),
+        ),
+        (
+            "Connectedness(Failing)",
+            finding(
+                CheckId::Connectedness,
+                E::Connectedness {
+                    actual: 2,
+                    expected: 1,
+                    answer: editor_core::PiecesAnswer::Failing(RecipeNodeId::new(0, tagged(5))),
+                },
+            ),
+        ),
         (
             "Connectedness",
             finding(
@@ -6961,6 +7517,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 E::Connectedness {
                     actual: 2,
                     expected: 1,
+                    answer: editor_core::PiecesAnswer::None,
                 },
             ),
         ),
@@ -7028,24 +7585,11 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
             ),
         ),
         (
-            "StaleExpectation",
-            finding(CheckId::Connectedness, E::StaleExpectation { expected: 2 }),
-        ),
-        (
             "Interference(bounded)",
             finding(
                 CheckId::AtRest,
                 E::Interference {
-                    finding: Box::new(interference(editor_core::Overlap::Bounded {
-                        faces: vec![editor_core::FaceSite {
-                            copy: copy(7),
-                            face: editor_core::StableName {
-                                kind: editor_core::EntityKind::Face,
-                                node: RecipeNodeId::new(0, tagged(9)),
-                                path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
-                            },
-                        }],
-                    })),
+                    finding: Box::new(bounded()),
                 },
             ),
         ),
@@ -7062,8 +7606,37 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
         ),
     ]
     .into_iter()
+    .chain(real_counts())
     .map(|(n, f)| (n.to_owned(), f))
     .collect::<Vec<_>>()
+}
+
+/// The counts of pieces whose answer only the check mints, as real
+/// documents report them: a count nothing states, one a plain number
+/// fails, and one that fails at one member of the family it is over.
+fn real_counts() -> [(&'static str, editor_core::CheckFinding); 3] {
+    use crate::review_9816::{a_failing_count, found, one_of_three_in_two};
+    use editor_core::{AssertionRelation, Formula, Operand};
+    let first = |w: &crate::review_9816::W| {
+        found(&w.doc)
+            .into_iter()
+            .next()
+            .expect("the document has a count of pieces to report")
+    };
+    let (failing, ..) = a_failing_count("headline-count", |_| Formula::count(2));
+    let (unsaid, _) = one_of_three_in_two();
+    let (mut family, cut) = one_of_three_in_two();
+    let every = crate::fixture::member_here(&family.doc, cut.into());
+    family.assert_related(
+        Operand::source(every),
+        AssertionRelation::Equal,
+        Formula::count(1),
+    );
+    [
+        ("Connectedness(Assert)", first(&unsaid)),
+        ("Connectedness(Change)", first(&failing)),
+        ("Connectedness(Each)", first(&family)),
+    ]
 }
 
 /// **Every detail a blend refusal is raised with fits its chain.** The

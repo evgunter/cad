@@ -460,17 +460,17 @@ pub enum RigidMotionError {
     /// [`RigidMotion::check_rigid`] decided a rigidity margin NON-zero:
     /// the map scales an axis, shears, or mirrors at tolerance.
     NotRigid {
-        /// The named predicate that refused ([`not_rigid_reading`]
+        /// The rigidity margin that refused ([`not_rigid_reading`]
         /// puts it in words).
-        check: &'static str,
+        check: RigidCheck,
     },
     /// [`RigidMotion::check_rigid`] could not decide a rigidity margin:
     /// its enclosure straddles the band, or it is poison. A
     /// maybe-rigid map is not admitted, and the refusal says it is
     /// undecided rather than that the map is not rigid.
     Undecided {
-        /// The named predicate that could not be decided.
-        check: &'static str,
+        /// The rigidity margin that could not be decided.
+        check: RigidCheck,
         /// The decision's own diagnostic, unaltered.
         source: Indeterminate,
     },
@@ -484,8 +484,7 @@ pub enum RigidMotionError {
 /// picks the one whose divisor stays at least one. Poison reads
 /// non-negative.
 fn reads_negative<T: Decide>(x: T) -> bool {
-    x.structure_bracket()
-        .is_some_and(|(lo, hi)| crate::param::mid_param(lo, hi) < 0.0)
+    x.middle().is_some_and(|mid| mid < 0.0)
 }
 
 /// The recourse every rigidity refusal of a raw map ends with. A
@@ -506,7 +505,7 @@ impl core::fmt::Display for RigidMotionError {
             Self::NotRigid { check } => write!(
                 f,
                 "the map is not rigid within its rounding: {}. Recourse: {RIGID_RECOURSE}",
-                not_rigid_reading(check)
+                not_rigid_reading(*check)
             ),
             // Only the suites' door decides a margin at a band, so only it
             // can leave one undecided; the `f64` door decides nothing.
@@ -514,7 +513,7 @@ impl core::fmt::Display for RigidMotionError {
                 .undecided(
                     format_args!(
                         "whether the map is rigid (perhaps {})",
-                        not_rigid_reading(check)
+                        not_rigid_reading(*check)
                     ),
                     source.lever_ending(RIGID_RECOURSE),
                 )
@@ -532,28 +531,36 @@ impl std::error::Error for RigidMotionError {}
 /// check is reached only by columns within their rounding of
 /// orthonormal.
 #[must_use]
-pub fn not_rigid_reading(check: &str) -> &'static str {
+pub fn not_rigid_reading(check: RigidCheck) -> &'static str {
     match check {
-        "transform_rigid_col01_orth"
-        | "transform_rigid_col12_orth"
-        | "transform_rigid_col02_orth" => "it shears",
-        "transform_rigid_det_plus_one" => "it mirrors",
-        _ => "it scales an axis",
+        RigidCheck::Col01Orth | RigidCheck::Col12Orth | RigidCheck::Col02Orth => "it shears",
+        RigidCheck::DetPlusOne => "it mirrors",
+        RigidCheck::Col0Unit | RigidCheck::Col1Unit | RigidCheck::Col2Unit => "it scales an axis",
     }
 }
 
-/// The seven rigidity margins' K rows, in [`RigidMotion::check_rigid`]'s
-/// order. They reach the funnel through a loop variable, so each is a
-/// `const` geom-core's roster declares a carrier, which is where the
-/// census reads it. A row added here is a roster change
-/// (`docs/K-REPORT.md`, "The inventory method, restated").
-const COL0_UNIT: &str = "transform_rigid_col0_unit";
-const COL1_UNIT: &str = "transform_rigid_col1_unit";
-const COL2_UNIT: &str = "transform_rigid_col2_unit";
-const COL01_ORTH: &str = "transform_rigid_col01_orth";
-const COL12_ORTH: &str = "transform_rigid_col12_orth";
-const COL02_ORTH: &str = "transform_rigid_col02_orth";
-const DET_PLUS_ONE: &str = "transform_rigid_det_plus_one";
+crate::decisions! {
+    /// **The seven rigidity margins**, in [`RigidMotion::check_rigid`]'s
+    /// order: what a rigidity refusal names ([`RigidMotionError`]'s
+    /// `check`), and the row each margin is decided under where a suite's
+    /// door decides one at a band.
+    pub enum RigidCheck {
+        /// The first column's squared length less one.
+        Col0Unit,
+        /// The second column's squared length less one.
+        Col1Unit,
+        /// The third column's squared length less one.
+        Col2Unit,
+        /// The first two columns' dot product.
+        Col01Orth,
+        /// The last two columns' dot product.
+        Col12Orth,
+        /// The first and third columns' dot product.
+        Col02Orth,
+        /// The determinant less one.
+        DetPlusOne,
+    }
+}
 
 /// The linear part's finiteness, asked of each entry as the mints ask
 /// it ([`Real::is_bounded`]).
@@ -571,19 +578,23 @@ fn finite_linear<T: Real>(map: &Affine3<T>) -> Result<(), RigidMotionError> {
 /// worst margin of an honest rotation is 0.47 of it at `f64` (2000
 /// Rodrigues rotations), 0.56 for the same rotations entered at `Interval`
 /// as points, and 0.81 for products of three: each within, with room.
-fn charged_margins<T: Real>(map: &Affine3<T>) -> [(&'static str, crate::Rounded<T>); 7] {
+fn charged_margins<T: Real>(map: &Affine3<T>) -> [(RigidCheck, crate::Rounded<T>); 7] {
     let l = &map.linear;
     let one = T::one();
     let (n0, n1, n2) = (l.c0.dot(l.c0), l.c1.dot(l.c1), l.c2.dot(l.c2));
     let mean = (n0 + n1 + n2) / T::from_f64(3.0);
     [
-        (COL0_UNIT, n0 - one, n0 + one),
-        (COL1_UNIT, n1 - one, n1 + one),
-        (COL2_UNIT, n2 - one, n2 + one),
-        (COL01_ORTH, l.c0.dot(l.c1), n0 + n1),
-        (COL12_ORTH, l.c1.dot(l.c2), n1 + n2),
-        (COL02_ORTH, l.c0.dot(l.c2), n0 + n2),
-        (DET_PLUS_ONE, l.determinant() - one, mean.powi(3) + one),
+        (RigidCheck::Col0Unit, n0 - one, n0 + one),
+        (RigidCheck::Col1Unit, n1 - one, n1 + one),
+        (RigidCheck::Col2Unit, n2 - one, n2 + one),
+        (RigidCheck::Col01Orth, l.c0.dot(l.c1), n0 + n1),
+        (RigidCheck::Col12Orth, l.c1.dot(l.c2), n1 + n2),
+        (RigidCheck::Col02Orth, l.c0.dot(l.c2), n0 + n2),
+        (
+            RigidCheck::DetPlusOne,
+            l.determinant() - one,
+            mean.powi(3) + one,
+        ),
     ]
     .map(|(check, defect, terms)| {
         (
@@ -598,10 +609,14 @@ fn charged_margins<T: Real>(map: &Affine3<T>) -> [(&'static str, crate::Rounded<
 
 /// Whether `m`'s value is, for every value its scalar stands for, at
 /// most its charge: the enclosure's magnitude against the charge's
-/// least, read off the brackets ([`SpanLocate::structure_bracket`]), a
-/// comparison of numbers that decides no sign. Poison is not within.
+/// least, read off the brackets ([`SpanLocate::structure_ends`]), a
+/// comparison of numbers that decides no sign. A value that does not
+/// certify is not within.
 fn within_rounding<T: Decide>(m: crate::Rounded<T>) -> bool {
-    match (m.value.structure_bracket(), m.error.structure_bracket()) {
+    match (
+        m.value.structure_ends().map(crate::Ends::pair),
+        m.error.structure_ends().map(crate::Ends::pair),
+    ) {
         (Some((lo, hi)), Some((charge, _))) => {
             charge.is_finite() && lo.abs().max(hi.abs()) <= charge
         }
@@ -615,7 +630,8 @@ fn within_rounding<T: Decide>(m: crate::Rounded<T>) -> bool {
 /// as not finite rather than being compared.
 fn margin_finite<T: Decide>(m: crate::Rounded<T>) -> bool {
     [m.value, m.error].into_iter().all(|x| {
-        x.structure_bracket()
+        x.structure_ends()
+            .map(crate::Ends::pair)
             .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
     })
 }
@@ -2040,7 +2056,12 @@ impl<T: Decide> RigidMotion<T> {
                     Ok(Sign::Positive | Sign::Negative) => {
                         return Err(RigidMotionError::NotRigid { check });
                     }
-                    Err(source) => return Err(RigidMotionError::Undecided { check, source }),
+                    Err(source) => {
+                        return Err(RigidMotionError::Undecided {
+                            check,
+                            source: source.erased(),
+                        });
+                    }
                 }
             }
         }
@@ -2285,7 +2306,7 @@ impl<T: Decide> RigidMotion<T> {
     ///   `|h| = √(2(1 + a·b))`, levered over `arm`, decided positive
     ///   against `band` (`Kε`). It refuses where the turn's answer is
     ///   within the band of having none.
-    /// - **the conditioning** (`least_turn_conditioning`): the turn's
+    /// - **the conditioning** ([`LeastTurn::Conditioning`]): the turn's
     ///   lever on its own two directions, `2·arm/|h|` (how far a point at
     ///   `arm` moves per unit of rounding in `a` or `b`), at most the
     ///   run's rounding reach ([`Tol::rounding_reach`], the one
@@ -2403,21 +2424,19 @@ impl<T: Decide> RigidMotion<T> {
         //   an f64 reach in the room's T arithmetic
         let room = T::from_computed(reach_f) * chord - two * arm.length();
         let conditioning = crate::k_stats::decide(
-            LEAST_TURN_CONDITIONING,
+            LeastTurn::Conditioning,
             Margin::sign_of(room),
             Band::enclosure_sign(),
         );
         if let Ok(Sign::Negative) = conditioning {
             return Err(TurnError::IllConditioned {
-                lever: (two * arm.length() / chord)
-                    .structure_bracket()
-                    .map_or(f64::NAN, |(lo, hi)| crate::param::mid_param(lo, hi)),
+                lever: (two * arm.length() / chord).middle().unwrap_or(f64::NAN),
                 reach: reach_f,
             });
         }
         pole.map_err(TurnError::Undecided)?;
         if let Err(source) = conditioning {
-            return Err(TurnError::ConditioningUndecided(source));
+            return Err(TurnError::ConditioningUndecided(source.erased()));
         }
         // The spelling, chosen by the pair (W1: by what its width scales
         // with): a choice, not a claim, read off `c`'s midpoint by
@@ -2532,9 +2551,15 @@ fn least_turn_rodrigues<T: Real>(a: Vec3<T>, b: Vec3<T>) -> Mat3<T> {
     )
 }
 
-/// The decision name of [`RigidMotion::least_turn`]'s conditioning: its
-/// lever against the run's rounding reach.
-pub const LEAST_TURN_CONDITIONING: &str = "least_turn_conditioning";
+crate::decisions! {
+    /// **What [`RigidMotion::least_turn`] decides of its own**, beside the
+    /// pole verdict its caller names.
+    pub enum LeastTurn {
+        /// The conditioning: the turn's lever against the run's rounding
+        /// reach.
+        Conditioning,
+    }
+}
 
 /// **Why no minimal rotation carries one direction onto another**
 /// ([`RigidMotion::least_turn`]).
@@ -2628,7 +2653,7 @@ impl RigidMotion<f64> {
 mod tests {
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
     use geom_core::scalar_map::Included as _;
 
@@ -3745,7 +3770,7 @@ mod motion_rows {
     use super::tests::{SITE, band, bits12};
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
         UnitVec3::new(v, SITE, band()).unwrap()
@@ -3934,7 +3959,7 @@ mod motion_rows {
         assert!(matches!(
             RigidMotion::admitted_for_a_suite(&shear, band()),
             Err(RigidMotionError::NotRigid {
-                check: "transform_rigid_col1_unit"
+                check: RigidCheck::Col1Unit
             })
         ));
         let skew = Affine3::from_parts(
@@ -3944,7 +3969,7 @@ mod motion_rows {
         assert!(matches!(
             RigidMotion::admitted_for_a_suite(&skew, band()),
             Err(RigidMotionError::NotRigid {
-                check: "transform_rigid_col01_orth"
+                check: RigidCheck::Col01Orth
             })
         ));
         let scale = Affine3::from_parts(
@@ -3954,7 +3979,7 @@ mod motion_rows {
         assert!(matches!(
             RigidMotion::admitted_for_a_suite(&scale, band()),
             Err(RigidMotionError::NotRigid {
-                check: "transform_rigid_col0_unit"
+                check: RigidCheck::Col0Unit
             })
         ));
         let (zero, escalate) = (band().zero(), band().escalate());
@@ -3974,7 +3999,7 @@ mod motion_rows {
             matches!(
                 RigidMotion::admitted_for_a_suite(&straddle, band()),
                 Err(RigidMotionError::Undecided {
-                    check: "transform_rigid_col0_unit",
+                    check: RigidCheck::Col0Unit,
                     ..
                 })
             ),
@@ -4151,11 +4176,12 @@ mod motion_rows {
     /// none is reachable at f64.
     #[test]
     fn an_undecided_check_ends_in_the_lever_and_notes_a_poisoned_margin() {
-        let check = "transform_rigid_col0_unit";
+        let check = RigidCheck::Col0Unit;
         let render_as = |margin: f64| {
             let source =
                 crate::k_stats::decide(check, crate::predicate::Margin::of(margin), band())
-                    .unwrap_err();
+                    .unwrap_err()
+                    .erased();
             RigidMotionError::Undecided { check, source }.to_string()
         };
         let in_band = render_as(0.5 * (band().zero() + band().escalate()));
@@ -4368,7 +4394,7 @@ mod motion_rows {
                 matches!(
                     RigidMotion::check_rigid(&stretch(s)),
                     Err(RigidMotionError::NotRigid {
-                        check: "transform_rigid_col0_unit"
+                        check: RigidCheck::Col0Unit
                     })
                 ),
                 "a column {s} long is refused"
@@ -4432,7 +4458,7 @@ mod motion_rows {
             assert_eq!(
                 RigidMotion::check_rigid(&diag(x, 1.0, 1.0)).map(|_| ()),
                 Err(RigidMotionError::NotRigid {
-                    check: "transform_rigid_col0_unit"
+                    check: RigidCheck::Col0Unit
                 }),
                 "a {x:e} column is a defect, its square finite"
             );
@@ -4710,7 +4736,7 @@ mod crossing_and_turn_rows {
     /// ε row.
     #[test]
     fn near_opposed_the_turn_is_rigid_and_carries_a_onto_b_to_rounding() {
-        use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         // The crossover arm, where the two decisions refuse below one
         // chord, `√(Kε·reach/2)`: the deepest ladder, at every ε row.
         let arm = (band().escalate() * Tol::witness().rounding_reach() / 2.0).sqrt();
@@ -5434,7 +5460,7 @@ mod construction_mint_rows {
 mod least_turn_spelling_probe {
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn rodrigues<T: Decide>(a: Vec3<T>, b: Vec3<T>) -> Mat3<T> {
         let c = a.dot(b);
@@ -6173,7 +6199,7 @@ mod mint_rows {
     #[test]
     fn at_an_enclosure_the_seam_is_squared_as_the_difference() {
         use crate::interval::Interval;
-        use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         let mut rng = fuzz::start("rigid_motion::mint_rows::enclosure_part");
         let ends =
             |v: Vec3<Interval>| [v.x, v.y, v.z].map(|c| (c.lo().to_bits(), c.hi().to_bits()));

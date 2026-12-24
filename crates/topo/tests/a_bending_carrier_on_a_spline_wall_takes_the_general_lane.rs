@@ -23,6 +23,7 @@
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, LaneGap, Pcurve, PcurveCertifyError};
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Point3, Tol};
 use std::sync::Arc;
 use topo::construction::Construct;
@@ -238,8 +239,8 @@ fn a_bending_rim_certifies<T: AtRestPolicy + geom_core::CertifiedBounds>() {
         match got {
             Ok(row) => {
                 assert!(
-                    matches!(row.pcurve(), Pcurve::General(_)),
-                    "{rim:?}: the row is the general image, at {}: {:?}",
+                    matches!(row.pcurve(), Pcurve::Fitted(_)),
+                    "{rim:?}: the row is the general lane's fit, at {}: {:?}",
                     T::NAME,
                     row.pcurve()
                 );
@@ -335,8 +336,8 @@ fn a_stored_row_off_its_wall_keeps_its_term<T: AtRestPolicy + geom_core::Bounds>
             }
         };
         assert!(
-            matches!(row.pcurve(), Pcurve::General(_)),
-            "{rim:?}: a General row"
+            matches!(row.pcurve(), Pcurve::Fitted(_)),
+            "{rim:?}: a fitted row"
         );
         let (_, curve) = bottom_curve(&body, bottom);
         let wall = |push: f64| Surface::Nurbs(Arc::new(ring(push).fixture_at(T::from_f64)));
@@ -412,8 +413,10 @@ fn a_stated_wrong_general_row_keeps_its_term<T: AtRestPolicy + geom_core::Bounds
                 continue;
             }
         };
-        let Pcurve::General(image) = row.pcurve() else {
-            panic!("{rim:?}: a General row")
+        // The mint's row is the lane's fit; the row this reads states its
+        // net.
+        let (Pcurve::Fitted(_), Some(image)) = (row.pcurve(), row.pcurve().net()) else {
+            panic!("{rim:?}: a fitted row")
         };
         let (a, b) = image.domain();
         let samples: Vec<T> = (0..9)

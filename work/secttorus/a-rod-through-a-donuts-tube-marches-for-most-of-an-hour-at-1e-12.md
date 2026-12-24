@@ -48,3 +48,5 @@ make the row run at 1e-12, or keep the stand-down with the measured cost.
 SECT's `a-surface-pairs-march-is-repeated-per-operation-and-per-germ` and
 SECTARMS' `the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12`
 are neighbouring costs; neither names this pose.
+
+- 2026-12-22 (GREEN, lane D): eleven of fourteen stack samples of another curved row at ε 1e-12 stand in the same rebuild, on main at `48ce8e0285`. It is held as SCALAR's `work/scalar/every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled.md`; time this pose again once that is fixed.

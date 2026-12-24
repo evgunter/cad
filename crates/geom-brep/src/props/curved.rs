@@ -31,7 +31,7 @@ use geom::Surface;
 use geom_core::period::{Exact, Extent, NotForward, TurnRate, TurnRows};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, InfSpeed, Lever, LeveredUnitError, Margin, Point3, Real,
-    RigidMotion, Sign, UNIT_DIRECTION_ARM, UnitVec3, UnitVec3Error, Vec3,
+    RigidMotion, Sign, UnitDirection, UnitVec3, UnitVec3Error, Vec3,
 };
 
 use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
@@ -2313,12 +2313,10 @@ fn cylinder_boundary<T: Decide>(
                 let (center, n_c, u_c) =
                     (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
                 let r_c = conic_k.radius();
+                let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
                 let s = classify_as(
                     "props_circle_axis_class",
-                    Margin::levered(
-                        n_c.dot(axis.get()),
-                        crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    ),
+                    Margin::levered(n_c.dot(axis.get()), rim),
                     band,
                     PropsCheck::Inventory,
                 )?;
@@ -2354,10 +2352,7 @@ fn cylinder_boundary<T: Decide>(
                 // one whose centre is `o` off the axis by `o`.
                 require_zero(
                     "props_cylinder_circle_tilt",
-                    Margin::levered(
-                        T::one() - n_c.dot(axis.get()).abs(),
-                        crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    ),
+                    Margin::levered(T::one() - n_c.dot(axis.get()).abs(), rim),
                     band,
                     Premise::OnSurface,
                 )?;
@@ -2373,13 +2368,7 @@ fn cylinder_boundary<T: Decide>(
                     band,
                     Premise::OnSurface,
                 )?;
-                require_rim_incidence(
-                    w,
-                    n_c,
-                    crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    axis.get(),
-                    band,
-                )?;
+                require_rim_incidence(w, n_c, rim, axis.get(), band)?;
                 let v = (center - origin).dot(axis.get());
                 // The axial arc length itself — meters.
                 rims.push(Rim::decided(
@@ -5683,7 +5672,7 @@ fn require_circle_span<T: Decide>(
 fn require_span_within_period<T: Decide, R: TurnRate<T>>(
     (t0, t1): (T, T),
     forward_rate: InfSpeed<T>,
-    rate: impl FnOnce(Extent<T>) -> (R, TurnRows<R::Straddle>),
+    rate: impl FnOnce(Extent<T>) -> (R, TurnRows<R::Straddle<&'static str>>),
     forward: &'static str,
     band: Band,
     refuse: fn(&'static str) -> PropsError,
@@ -5903,12 +5892,10 @@ fn sphere_boundary<T: Decide>(
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis());
         let r_c = conic_k.radius();
+        let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
         let s = classify_as(
             "props_circle_axis_class",
-            Margin::levered(
-                n_c.dot(axis.get()),
-                crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-            ),
+            Margin::levered(n_c.dot(axis.get()), rim),
             band,
             PropsCheck::Inventory,
         )?;
@@ -5925,13 +5912,7 @@ fn sphere_boundary<T: Decide>(
                 // must also point ALONG the axis (w ∥ â) with the
                 // carrier axis parallel — together they place the
                 // circle on the sphere as the iso-v rim.
-                require_rim_incidence(
-                    w,
-                    n_c,
-                    crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    axis.get(),
-                    band,
-                )?;
+                require_rim_incidence(w, n_c, rim, axis.get(), band)?;
                 let sin_v = w.dot(axis.get()) / radius;
                 let cos_v = r_c / radius;
                 // Dimensionless latitude DIRECTION pair, both
@@ -6094,9 +6075,6 @@ struct TorusPiece<'a, T: Real> {
     edge: &'a LoopEdge<T>,
     step: TorusStep<T>,
     sign: T,
-    /// A meridian's direction up the tube (`v` rising along the
-    /// traversal); `None` on a rim.
-    rising: Option<bool>,
     /// The sheet's apex the loop passes at this piece's end, if it
     /// does ([`sheet_apex_jumps`]).
     apex_after: Option<ApexJump<T>>,
@@ -6305,14 +6283,14 @@ fn torus_chart<T: Decide>(
         // Every edge is certified rim or meridian first, so a face this
         // inventory has no arm for refuses as itself.
         let mut pieces: Vec<TorusPiece<T>> = Vec::with_capacity(edges.len());
-        // The loop's first rim: its direction and its level.
+        // The loop's first rim's level.
         let mut first_rim = None;
         let classified = torus_classify(center, axis.get(), major, minor, tube_arm, edges, band)?;
         for (edge, e) in classified.into_iter().zip(edges.iter()) {
             let step = match edge {
                 TorusEdge::Rim(rim) => {
                     let UnitLevel(sin_v, cos_v) = rim.level;
-                    first_rim.get_or_insert((rim.d_u_sign, rim.level));
+                    first_rim.get_or_insert(rim.level);
                     let sign = rim.d_u_sign.unit::<T>();
                     let step = TorusStep::Rim {
                         sin_v,
@@ -6320,7 +6298,7 @@ fn torus_chart<T: Decide>(
                         du: sign * rim.dt.get(),
                         rho: big + r * cos_v,
                     };
-                    (step, sign, None)
+                    (step, sign)
                 }
                 TorusEdge::Arc(arc) => {
                     let orient = torus_meridian_orient(
@@ -6340,16 +6318,13 @@ fn torus_chart<T: Decide>(
                     let step = TorusStep::Meridian {
                         dv: sign * (arc.edge.t1 - arc.edge.t0),
                     };
-                    // `dv/dt = −orient` along the stored span.
-                    let rising = (orient == NonzeroSign::Negative) == arc.edge.forward;
-                    (step, sign, Some(rising))
+                    (step, sign)
                 }
             };
             pieces.push(TorusPiece {
                 edge: e,
                 step: step.0,
                 sign: step.1,
-                rising: step.2,
                 apex_after: None,
                 apex_before: false,
             });
@@ -6366,7 +6341,6 @@ fn torus_chart<T: Decide>(
                     (major, minor),
                     &mut pieces,
                     first,
-                    side,
                     held,
                     band,
                 )?;
@@ -6490,29 +6464,44 @@ fn torus_lift_as<T: Decide>(at: T, angle: T, minor: T, band: Band) -> Result<(i3
 /// **A sheet loop whose chart image dropped a wrap tip** (DESIGN
 /// `[topology]`, tiers 2 and 3): a loop of rims alone, the meridian that
 /// reached an apex out and back gone with its tip. Its region is the cap
-/// between its rims and the apex on the face's side: `+v` (the upper
-/// apex) where the face lies left of a rim running with `u` under the
-/// chart normal, the lower apex otherwise. The loop closes there along
-/// the apex's level, against the rims' whole turn, climbing to it and
-/// back by the tube turn between the rims' level and the apex's. That
-/// apex must be a tip the image dropped (`held`): a reading whose apex
-/// holds none winds the chart as no boundary does. The climb starts
-/// from the loop's first rim, handed in with its direction.
-#[allow(clippy::too_many_arguments)]
+/// between its rims and the apex the face reaches: the copy the stored
+/// lift names at the dropped spur's tip ([`lifted_copy`]), which on a
+/// horn is the only reading of which side of the rim the cap is. The
+/// loop closes there along the apex's level, against the rims' whole
+/// turn, climbing to it and back by the tube turn between the rims'
+/// level and the apex's. That apex must be a tip the image dropped
+/// (`held`): a reading whose apex holds none winds the chart as no
+/// boundary does. The climb starts from the loop's first rim's level.
 fn sheet_tip_closure<T: Decide>(
     center: Point3<T>,
     axis: Vec3<T>,
     (major, minor): (T, T),
     pieces: &mut [TorusPiece<'_, T>],
-    (dir, UnitLevel(sin_v, cos_v)): (NonzeroSign, UnitLevel<T>),
-    side: ApexSide,
+    UnitLevel(sin_v, cos_v): UnitLevel<T>,
     held: &[Point3<T>],
     band: Band,
 ) -> Result<(), PropsError> {
     let Some(last) = pieces.len().checked_sub(1) else {
         return Ok(());
     };
-    let up = (dir == NonzeroSign::Positive) == (side == ApexSide::Left);
+    if held.is_empty() {
+        return Err(PropsError::LoopsWindChart);
+    }
+    if pieces.iter().any(|p| p.edge.lifted.is_none()) {
+        return Err(UNREAD_LIFT);
+    }
+    let mut copies = pieces
+        .iter()
+        .filter_map(|p| p.edge.lifted.and_then(|lifted| lifted.tip));
+    let Some(tip_v) = copies.next() else {
+        return Err(PropsError::LoopsWindChart);
+    };
+    let up = lifted_copy(tip_v, minor, band)?;
+    for other in copies {
+        if lifted_copy(other, minor, band)? != up {
+            return Err(PropsError::LoopsWindChart);
+        }
+    }
     let apex = geom::sheet_apex(major, minor);
     let tip = if up {
         center + axis * apex.height
@@ -6764,16 +6753,19 @@ fn torus_material_sign<T: Decide>(
 
 /// The material side a spindle sheet face's loops encode. Off its
 /// apexes both readings below are the torus's ([`torus_material_sign`])
-/// and agree. Where a loop passes an apex, the chart image's run along
-/// the apex's level is either way round the axis between the two
-/// meridians, so the loops are read with the face on each side
-/// ([`ApexSide`]), and the region is the reading that closes as a
-/// boundary:
+/// and agree, and so do they at a dropped wrap tip, whose apex the
+/// stored lift names on either side ([`sheet_tip_closure`]): a needle's
+/// cap encodes its side. Where a loop passes an apex between two
+/// meridians, the chart image's run along the apex's level is either
+/// way round the axis between them, so the loops are read with the face
+/// on each side ([`ApexSide`]), and the region is the reading that
+/// closes as a boundary:
 /// - one reading closes and the other's loops wind the chart as no
-///   boundary does ([`PropsError::LoopsWindChart`], the needle's band,
-///   whose rim fixes its region): that reading's side;
-/// - both close (a face between two meridians from apex to apex, which
-///   parts the closed sheet in two, as a lune parts a sphere): no side;
+///   boundary does ([`PropsError::LoopsWindChart`]): that reading's
+///   side;
+/// - both close on opposite sides (a face between two meridians from
+///   apex to apex, which parts the closed sheet in two, as a lune parts
+///   a sphere): no side;
 /// - any other refusal of either reading, an escalation in the band
 ///   among them, is the face's: what the other reading says is no
 ///   answer while this one is unread. No row reaches it: it needs a
@@ -6853,19 +6845,52 @@ fn apex_tube_angle<T: Real>(major: T, minor: T, up: bool) -> (T, T) {
     (if up { sin_v } else { -sin_v }, -major / minor)
 }
 
+/// **Which apex of a sheet of minor radius `minor` a loop reaches**,
+/// read off the stored lift's `v` there
+/// ([`crate::chart_singularity::sheet_apex_copy`], the reading the joint
+/// was decided by): `true` for the upper. A `v` that decides zero is no
+/// apex's, against a junction or a tip decided at one: the stored data
+/// contradicts itself.
+fn lifted_copy<T: Decide>(v: T, minor: T, band: Band) -> Result<bool, PropsError> {
+    match crate::chart_singularity::sheet_apex_copy(v, geom_core::SupSpeed::new(minor), band) {
+        Ok(Some(copy)) => Ok(copy == NonzeroSign::Positive),
+        Ok(None) => Err(PropsError::Defect {
+            what: "pcurve_sheet_apex_copy: a stored lift's end at a sheet's apex reads `v = 0`",
+        }),
+        Err(cause) => Err(PropsError::Escalated {
+            cause,
+            check: PropsCheck::Inventory,
+        }),
+    }
+}
+
+/// The refusal of a sheet loop that passes an apex and whose edges do
+/// not carry the stored lift there ([`super::LiftedEnd`]): a loop stated
+/// without a body that did not state it. The copy is the lift's, and
+/// read nowhere else.
+const UNREAD_LIFT: PropsError = PropsError::Defect {
+    what: "a spindle sheet loop passes an apex, and its edge there carries no stored lift \
+           (`LoopEdge::lifted`)",
+};
+
 /// **A loop's passes through a sheet's apexes** ([`ApexJump`]). A
 /// junction between two meridians at a point decided on the axis
 /// (`props_sheet_apex_junction`) is an apex: there the chart image
 /// leaves the arriving meridian's azimuth for the departing one's along
 /// the apex's level, `v = ±v*`, which a rim of no length stands for.
-/// Which way round is the face's side: with the face left of the loop,
-/// the image runs against `u` at the upper apex (arriving up the tube)
-/// and with it at the lower, and the other way with the face right of
-/// it. Its size is the turn between the two meridians' half-planes,
-/// read at each meridian's middle point, taken the way the side says
-/// and so in `(0, 2π)`; a turn in the band of zero, two meridians on one
-/// half-plane, refuses (`props_sheet_apex_turn`), the face pinched to
-/// nothing there.
+/// Which apex is the copy the stored lift names at the arriving
+/// meridian's end ([`lifted_copy`]): on a horn the two are one cusp, and
+/// the copy the face reaches is the lift's, decided once where the joint
+/// was. Which way round is the face's side: with the face left of the
+/// loop, the image runs against `u` at the upper apex and with it at the
+/// lower, and the other way with the face right of it. Its size is the
+/// turn between the two meridians' half-planes, read at each meridian's
+/// middle point, taken the way the side says
+/// and so in `(0, 2π)`, on the branch whose cut is the zero turn. The
+/// unsigned turn, in `[0, π]` with no cut, decides that zero: a turn in
+/// its band, two meridians on one half-plane, refuses
+/// (`props_sheet_apex_turn`), the face pinched to nothing there. Half a
+/// turn reads clear of both cuts, however its sine's sign rounds.
 fn sheet_apex_jumps<T: Decide>(
     center: Point3<T>,
     axis: UnitVec3<T>,
@@ -6885,9 +6910,10 @@ fn sheet_apex_jumps<T: Decide>(
     let n = pieces.len();
     for j in 0..n {
         let next = (j + 1) % n;
-        let (Some(rising), Some(_)) = (pieces[j].rising, pieces[next].rising) else {
+        let meridian = |p: &TorusPiece<'_, T>| matches!(p.step, TorusStep::Meridian { .. });
+        if !(meridian(&pieces[j]) && meridian(&pieces[next])) {
             continue;
-        };
+        }
         let (into, out) = (pieces[j].edge, pieces[next].edge);
         let at = radial(into.traversal_ends().1).norm();
         if classify_as(
@@ -6901,27 +6927,26 @@ fn sheet_apex_jumps<T: Decide>(
         }
         let (d_in, d_out) = (radial(meridian_middle(into)), radial(meridian_middle(out)));
         let lever = d_in.norm().min(d_out.norm());
-        let turn = turn_about(axis.get(), d_in, d_out);
-        let positive = match classify_as(
+        let (dot, cross) = turn_arms(axis.get(), d_in, d_out);
+        let apart = geom::Azimuth::of(cross.abs(), dot).about(geom::Quarter(1));
+        if classify_as(
             "props_sheet_apex_turn",
-            Margin::metered(turn, InfSpeed::new(lever)),
+            Margin::metered(apart, InfSpeed::new(lever)),
             band,
             PropsCheck::Inventory,
-        )? {
-            Sign::Positive => true,
-            Sign::Negative => false,
-            Sign::Zero => return Err(PropsError::DegenerateFace),
+        )? == Sign::Zero
+        {
+            return Err(PropsError::DegenerateFace);
+        }
+        let Some(lifted) = into.lifted else {
+            return Err(UNREAD_LIFT);
         };
-        // With `u` at the upper apex arriving up, against it at the
-        // lower; the other way for a face on the right.
-        let with_u = rising != (side == ApexSide::Left);
-        let du = match (with_u, positive) {
-            (true, true) | (false, false) => turn,
-            // `turn` is a turn about the axis, an angle by construction.
-            (true, false) => turn + Period::<T>::angle().length(),
-            (false, true) => turn - Period::<T>::angle().length(),
-        };
-        let (sin_v, cos_v) = apex_tube_angle(major, minor, rising);
+        let up = lifted_copy(lifted.exit, minor, band)?;
+        // With `u` at the upper apex, against it at the lower; the
+        // other way for a face on the right.
+        let with_u = up != (side == ApexSide::Left);
+        let du = geom::Azimuth::of(cross, dot).about(geom::Quarter(if with_u { 2 } else { -2 }));
+        let (sin_v, cos_v) = apex_tube_angle(major, minor, up);
         pieces[next].apex_before = true;
         pieces[j].apex_after = Some(ApexJump {
             du,
@@ -7018,12 +7043,10 @@ fn torus_classify<'a, T: Decide>(
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis_unit());
         let r_c = conic_k.radius();
+        let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
         let s = classify_as(
             "props_circle_axis_class",
-            Margin::levered(
-                n_c.get().dot(axis),
-                crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-            ),
+            Margin::levered(n_c.get().dot(axis), rim),
             band,
             PropsCheck::Inventory,
         )?;
@@ -7035,7 +7058,6 @@ fn torus_classify<'a, T: Decide>(
                 // A fit missed reads the circle as coaxial: decided coaxial,
                 // it is off the torus; decided not (a Villarceau circle), on
                 // it and no rim; undecided, the escalation is the answer.
-                let rim = || crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
                 // reader_door: refusal — any miss ends in a refusal; a decided one is read on only to name the better one
                 if let Err(miss) = require_zero(
                     "props_rim_fit",
@@ -7044,7 +7066,7 @@ fn torus_classify<'a, T: Decide>(
                     Premise::Inventory,
                 ) {
                     if matches!(miss, PropsError::NotIsoRectangle { .. }) {
-                        match require_rim_incidence(c_c - center, n_c.get(), rim(), axis, band) {
+                        match require_rim_incidence(c_c - center, n_c.get(), rim, axis, band) {
                             Ok(()) => {
                                 return Err(PropsError::OffSurface {
                                     what: "props_rim_fit",
@@ -7056,7 +7078,7 @@ fn torus_classify<'a, T: Decide>(
                     }
                     return Err(miss);
                 }
-                require_rim_incidence(c_c - center, n_c.get(), rim(), axis, band)?;
+                require_rim_incidence(c_c - center, n_c.get(), rim, axis, band)?;
                 // Dimensionless minor-angle direction pair.
                 let level = UnitLevel(sin_v, cos_v);
                 classified.push(TorusEdge::Rim(Rim::decided(
@@ -7317,7 +7339,7 @@ fn torus_meridian_orient<T: Decide>(
             check: PropsCheck::Inventory,
         },
         LeveredUnitError::Arm(None) => PropsError::Defect {
-            what: UNIT_DIRECTION_ARM,
+            what: UnitDirection::Arm.key(),
         },
     })?;
     let frame = RigidMotion::from_aim_and_reference(

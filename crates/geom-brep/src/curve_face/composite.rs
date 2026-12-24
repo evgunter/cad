@@ -67,8 +67,9 @@ pub enum CompositeRefusal {
     /// its inputs.
     FaceDegenerate(&'static str),
     /// The composite could not be formed: the face has no canonical form
-    /// (a spline face), a weight of the carrier is not shown positive, or
-    /// the carrier does not cut to its Bézier pieces.
+    /// (a spline face), a weight of the carrier is not shown positive, the
+    /// carrier does not cut to its Bézier pieces, or the composite's degree
+    /// passes the exact binomials'.
     Unread(&'static str),
     /// The walk's readings contradict each other: with both span ends read
     /// past the band, the crossings it located do not have the parity of
@@ -91,12 +92,15 @@ impl CompositeRefusal {
     /// - [`Self::Unsettled`] is the walk's limit or a reading it has no
     ///   arm for (a tangency, a crease, the floor, the budget):
     ///   [`MeetFault::Unsettled`](crate::curve_pair::MeetFault::Unsettled), with no margin;
-    /// - [`Self::FaceDegenerate`] and [`Self::Unread`] are inputs the arm
-    ///   cannot form a composite from (a frame or a meter that does not
-    ///   read, a weight not shown positive, a carrier that does not cut to
-    ///   Bézier pieces): [`MeetFault::Unsupported`](crate::curve_pair::MeetFault::Unsupported), a limit. Neither is a
-    ///   kernel fault: the table routes only analytic faces here, and a
-    ///   poisoned or degenerate input is the input's, not the reading's;
+    /// - [`Self::FaceDegenerate`] is the face's own datum (a frame or a
+    ///   meter that does not read):
+    ///   [`MeetFault::SurfaceUnread`](crate::curve_pair::MeetFault::SurfaceUnread), a limit, which a reader may
+    ///   blame on the operand whose face it is;
+    /// - [`Self::Unread`] is a composite the arm could not form (a weight
+    ///   not shown positive, a carrier that does not cut to Bézier pieces,
+    ///   a degree past the exact binomials'): [`MeetFault::Unsupported`](crate::curve_pair::MeetFault::Unsupported),
+    ///   a limit, and no word against the face, nor against a carrier,
+    ///   which a sound spline of high degree reaches;
     /// - [`Self::Contradiction`] is the walk contradicting itself:
     ///   [`MeetFault::Contradiction`](crate::curve_pair::MeetFault::Contradiction),
     ///   a kernel fault every reader fails loud on (a classification
@@ -107,7 +111,8 @@ impl CompositeRefusal {
         match self {
             Self::Escalated(diag) => MeetFault::Touch(diag),
             Self::Unsettled(why) => MeetFault::Unsettled(why),
-            Self::FaceDegenerate(pose) | Self::Unread(pose) => MeetFault::Unsupported { pose },
+            Self::FaceDegenerate(datum) => MeetFault::SurfaceUnread { datum },
+            Self::Unread(pose) => MeetFault::Unsupported { pose },
             Self::Contradiction(readings) => MeetFault::Contradiction { readings },
         }
     }
@@ -192,6 +197,8 @@ mod review_r2_rows;
 
 #[cfg(test)]
 mod end_window_rows;
+#[cfg(test)]
+mod flattening_end_rows;
 
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

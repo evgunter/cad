@@ -37,9 +37,11 @@
 //! - **Arc rim**: `|pd|` per axis times the chart parameter's rate
 //!   (`rate::iso_arc_g_rate`, the rate box's own), attained at a sub-arc
 //!   end.
-//! - **General** spline image: the hull of its differenced control net
-//!   ([`general_speeds`]), a convexity fact.
-//! - **Fitted**: no bound is wired; it refuses ([`NoSpeedBound::Fitted`]).
+//! - **General** and **fitted** spline images: the hull of the
+//!   differenced control net ([`general_speeds`]), a convexity fact. A
+//!   fit's is read off the net its door admitted: a fact about the stored
+//!   value, which decides nothing about the model; a reader that decides
+//!   (the mesher's chord pass) charges the row's envelope there.
 //! - **Spiric** ([`spiric_speeds`]), **focal section**
 //!   ([`focal_section_speeds`]) and **projected** ([`projected_speeds`])
 //!   images: closed forms derived where they are defined.
@@ -49,8 +51,9 @@
 
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::spline::{KnotVector, ParamRange, SplineCoeffs};
-use geom_core::{Bounds, Vec2, Vec3};
+use geom_core::{Vec2, Vec3};
 
 use super::projected::{
     FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
@@ -61,8 +64,6 @@ use super::{Channel, FocalImage, SpiricImage, harmonic_rates_of, iso_arc_spans};
 /// ([`Pcurve::speed_bound`](super::Pcurve::speed_bound)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoSpeedBound {
-    /// A fitted image: no certified speed bound is wired for it.
-    Fitted,
     /// A general image whose weights are not one constant: its
     /// derivative is a quotient, not the differenced net.
     RationalGeneral,
@@ -277,12 +278,12 @@ pub(super) fn spiric_speeds(
     let i = Interval::point;
     Ok(match *image {
         SpiricImage::Wall { sense, torus, .. } => (
-            (i((sense * torus.mu::<f64>()).abs()) * i(du)).hi(),
+            certified_hi(i((sense * torus.mu::<f64>()).abs()) * i(du)),
             sense.abs(),
         ),
         SpiricImage::Cap { pm, pa, .. } => (
-            (i(pm.x.abs()) * i(df) + i(pa.x.abs())).hi(),
-            (i(pm.y.abs()) * i(df) + i(pa.y.abs())).hi(),
+            certified_hi(i(pm.x.abs()) * i(df) + i(pa.x.abs())),
+            certified_hi(i(pm.y.abs()) * i(df) + i(pa.y.abs())),
         ),
     })
 }
@@ -314,7 +315,7 @@ pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64)
             hyp(i(va), i(vb)) + i(vl.abs())
         },
     );
-    Ok((finite(u.hi())?, finite(v.hi())?))
+    Ok((finite(certified_hi(u))?, finite(certified_hi(v))?))
 }
 
 /// The per-axis bounds of a **projected** image `P = ψ(C(t))` over
@@ -421,7 +422,10 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
             Lever::Core { major } => s.levers.tube(major),
         };
         if arm > 0.0 {
-            Ok(worst.max((Interval::point(s.speed) / Interval::point(arm)).hi()))
+            Ok(max_bound(
+                worst,
+                certified_hi(Interval::point(s.speed) / Interval::point(arm)),
+            ))
         } else {
             Err(NoSpeedBound::ThroughSingularSet)
         }
@@ -474,16 +478,19 @@ fn net_stretches(
     let breaks = image.breaks().knots();
     let mut stretches = Vec::new();
     for &((a, b), sup) in spans {
-        let (lo, hi) = (a.lo().max(t0), b.hi().min(t1));
+        let (lo, hi) = (
+            max_bound(certified_lo(a), t0),
+            min_bound(certified_hi(b), t1),
+        );
         // A span clear of the asked one is skipped. Ends that do not
-        // compare (a NaN) bound nothing, so they refuse; the domain check
-        // above and `max`/`min` leave none to reach here.
+        // compare (a NaN) bound nothing, so they refuse.
         match lo.partial_cmp(&hi) {
             Some(std::cmp::Ordering::Greater) => continue,
             Some(_) => {}
             None => return Err(NoSpeedBound::NetUnbounded),
         }
-        if !(sup.is_certified() && sup.hi().is_finite()) {
+        let sup = certified_hi(sup);
+        if !sup.is_finite() {
             return Err(NoSpeedBound::NetUnbounded);
         }
         let mut cuts = vec![lo];
@@ -492,7 +499,7 @@ fn net_stretches(
         cuts.push(hi);
         for part in cuts.windows(2) {
             let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
-            stretches.extend(part_stretches(inet, part, sup.hi(), read)?);
+            stretches.extend(part_stretches(inet, part, sup, read)?);
         }
     }
     assert!(
@@ -623,8 +630,7 @@ fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpee
         c.0.x.is_certified()
             && c.0.y.is_certified()
             && c.0.z.is_certified()
-            && c.1.is_certified()
-            && c.1.lo() > 0.0
+            && certified_lo(c.1) > 0.0
     };
     let (Some(first), Some(last)) = (controls.first(), controls.last()) else {
         return Err(NoSpeedBound::NetUnbounded);
@@ -637,12 +643,12 @@ fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpee
             .iter()
             .map(|c| f(&c.0))
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| {
-                (l.min(x.lo()), h.max(x.hi()))
+                (min_bound(l, certified_lo(x)), max_bound(h, certified_hi(x)))
             })
     };
     let (x, y, z) = (range(|p| p.x), range(|p| p.y), range(|p| p.z));
     let boxed = box_levers(x, y, z);
-    let mid = |v: Interval| geom::mid_param(v.lo(), v.hi());
+    let mid = geom_core::interval::middle_of::<Interval>;
     let centre = |p: &Vec3<Interval>| Vec3::new(mid(p.x), mid(p.y), mid(p.z));
     #[allow(clippy::cast_precision_loss)]
     let count = controls.len() as f64;
@@ -655,10 +661,10 @@ fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpee
         let len = hyp(hyp(i(d.x), i(d.y)), i(d.z));
         let least = controls
             .iter()
-            .map(|c| (i(d.x) * c.0.x + i(d.y) * c.0.y + i(d.z) * c.0.z).lo())
-            .fold(f64::INFINITY, f64::min);
-        if least > 0.0 && len.lo() > 0.0 {
-            (i(least) / len).lo()
+            .map(|c| certified_lo(i(d.x) * c.0.x + i(d.y) * c.0.y + i(d.z) * c.0.z))
+            .fold(f64::INFINITY, min_bound);
+        if least > 0.0 && certified_lo(len) > 0.0 {
+            certified_lo(i(least) / len)
         } else {
             0.0
         }
@@ -672,8 +678,8 @@ fn hull_levers(controls: &[(Vec3<Interval>, Interval)]) -> Result<Levers, NoSpee
     Ok(Levers {
         rho,
         rho_hi: boxed.rho_hi,
-        norm: hyp(i(rho), gap_z)
-            .lo()
+        // Each a lower bound, so one that is refused drops out.
+        norm: certified_lo(hyp(i(rho), gap_z))
             .max(support(mean))
             .max(support(ends)),
         z,
@@ -718,12 +724,14 @@ fn pole_azimuth_speed(image: &ProjectedImage<f64>) -> Result<f64, NoSpeedBound> 
 /// `sup|C′|` of a conic: the root of the largest eigenvalue of the Gram
 /// matrix of `(a, b)`.
 fn conic_speed(a: Vec3<f64>, b: Vec3<f64>) -> Result<f64, NoSpeedBound> {
-    finite(gram_max(dot(a, a), dot(b, b), dot(a, b)).sqrt().hi())
+    finite(certified_hi(
+        gram_max(dot(a, a), dot(b, b), dot(a, b)).sqrt(),
+    ))
 }
 
 /// `sup|C′|` of a line: `|dir|`.
 fn line_speed(dir: Vec3<f64>) -> Result<f64, NoSpeedBound> {
-    finite(dot(dir, dir).sqrt().hi())
+    finite(certified_hi(dot(dir, dir).sqrt()))
 }
 
 /// Bounds over a span on where a framed carrier stands in the chart
@@ -756,13 +764,15 @@ impl Levers {
     /// Rounded down, in interval arithmetic.
     fn tube(self, major: f64) -> f64 {
         let i = Interval::point;
-        let gap =
-            |lo: f64, hi: f64, x: f64| i((i(lo) - i(x)).lo().max((i(x) - i(hi)).lo()).max(0.0));
-        hyp(
+        let gap = |lo: f64, hi: f64, x: f64| {
+            i(certified_lo(i(lo) - i(x))
+                .max(certified_lo(i(x) - i(hi)))
+                .max(0.0))
+        };
+        certified_lo(hyp(
             gap(self.rho, self.rho_hi, major),
             gap(self.z.0, self.z.1, 0.0),
-        )
-        .lo()
+        ))
     }
 
     /// Whether a part with these levers is wide against `lever`, so that
@@ -794,12 +804,16 @@ impl Levers {
     /// 600 drawn meridian arcs, 1.58 at most. Measured, not proved tight.
     fn tube_far(self, major: f64) -> f64 {
         let i = Interval::point;
-        let far = |lo: f64, hi: f64, x: f64| i((i(x) - i(lo)).hi().max((i(hi) - i(x)).hi()));
-        hyp(
+        let far = |lo: f64, hi: f64, x: f64| {
+            i(max_bound(
+                certified_hi(i(x) - i(lo)),
+                certified_hi(i(hi) - i(x)),
+            ))
+        };
+        certified_hi(hyp(
             far(self.rho, self.rho_hi, major),
             far(self.z.0, self.z.1, 0.0),
-        )
-        .hi()
+        ))
     }
 }
 
@@ -827,11 +841,11 @@ fn conic_levers(c: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>, params: (f64, f64)) ->
     let (xy_sq_min, xy_sq_max) = quadratic(flat(c), flat(a), flat(b));
     let z = harmonic_enclosure(c.z, a.z, b.z, params);
     let z_sq = i(z.0.abs().max(z.1.abs())).sqr();
-    let rho_sq = (p_sq_min - z_sq).lo().max(xy_sq_min.lo());
+    let rho_sq = certified_lo(p_sq_min - z_sq).max(certified_lo(xy_sq_min));
     Levers {
         rho: root_down(rho_sq),
-        rho_hi: root_up(xy_sq_max.hi().min(p_sq_max.hi())),
-        norm: root_down(p_sq_min.lo()),
+        rho_hi: root_up(min_bound(certified_hi(xy_sq_max), certified_hi(p_sq_max))),
+        norm: root_down(certified_lo(p_sq_min)),
         z,
     }
 }
@@ -849,7 +863,7 @@ fn line_levers(point: Vec3<f64>, dir: Vec3<f64>, (t0, t1): (f64, f64)) -> Levers
         (q(p.x, d.x).sqr() + q(p.y, d.y).sqr() + q(p.z, d.z).sqr()).sqrt()
     };
     let least = |p: Vec3<f64>, d: Vec3<f64>| {
-        let ends = at(p, d, t0).lo().min(at(p, d, t1).lo());
+        let ends = min_bound(certified_lo(at(p, d, t0)), certified_lo(at(p, d, t1)));
         let dd = d.dot(d);
         let vertex = -p.dot(d) / dd;
         if dd > 0.0 && vertex > t0 && vertex < t1 {
@@ -858,7 +872,7 @@ fn line_levers(point: Vec3<f64>, dir: Vec3<f64>, (t0, t1): (f64, f64)) -> Levers
                 + cross(p.z, p.x, d.z, d.x).sqr()
                 + cross(p.x, p.y, d.x, d.y).sqr())
             .sqrt();
-            (pxd / dot(d, d).sqrt()).lo().min(ends)
+            min_bound(certified_lo(pxd / dot(d, d).sqrt()), ends)
         } else {
             ends
         }
@@ -867,11 +881,15 @@ fn line_levers(point: Vec3<f64>, dir: Vec3<f64>, (t0, t1): (f64, f64)) -> Levers
     let (z0, z1) = (z(t0), z(t1));
     Levers {
         rho: least(flat(point), flat(dir)).max(0.0),
-        rho_hi: at(flat(point), flat(dir), t0)
-            .hi()
-            .max(at(flat(point), flat(dir), t1).hi()),
+        rho_hi: max_bound(
+            certified_hi(at(flat(point), flat(dir), t0)),
+            certified_hi(at(flat(point), flat(dir), t1)),
+        ),
         norm: least(point, dir).max(0.0),
-        z: (z0.lo().min(z1.lo()), z0.hi().max(z1.hi())),
+        z: (
+            min_bound(certified_lo(z0), certified_lo(z1)),
+            max_bound(certified_hi(z0), certified_hi(z1)),
+        ),
     }
 }
 
@@ -882,11 +900,11 @@ fn box_levers(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Levers {
     let i = Interval::point;
     let gap = |(lo, hi): (f64, f64)| i(lo.max(-hi).max(0.0));
     let far = |(lo, hi): (f64, f64)| i(lo.abs().max(hi.abs()));
-    let rho = hyp(gap(x), gap(y)).lo();
+    let rho = certified_lo(hyp(gap(x), gap(y)));
     Levers {
         rho,
-        rho_hi: hyp(far(x), far(y)).hi(),
-        norm: hyp(i(rho), gap(z)).lo(),
+        rho_hi: certified_hi(hyp(far(x), far(y))),
+        norm: certified_lo(hyp(i(rho), gap(z))),
         z,
     }
 }
@@ -923,7 +941,7 @@ fn finite(x: f64) -> Result<f64, NoSpeedBound> {
 /// is not positive.
 fn root_down(x: f64) -> f64 {
     if x > 0.0 {
-        Interval::point(x).sqrt().lo()
+        certified_lo(Interval::point(x).sqrt())
     } else {
         0.0
     }
@@ -931,7 +949,7 @@ fn root_down(x: f64) -> f64 {
 
 /// `√x` rounded up, of an upper bound on a square.
 fn root_up(x: f64) -> f64 {
-    Interval::point(x.max(0.0)).sqrt().hi()
+    certified_hi(Interval::point(max_bound(x, 0.0)).sqrt())
 }
 
 /// The range of `c + a·cos t + b·sin t` over `[t0, t1]`: the ends, and
@@ -969,14 +987,15 @@ fn harmonic_enclosure(c: f64, a: f64, b: f64, (t0, t1): (f64, f64)) -> (f64, f64
         i(c) + i(a) * cos + i(b) * sin
     };
     let (e0, e1) = (at(t0), at(t1));
-    let (mut lo, mut hi) = (e0.lo().min(e1.lo()), e0.hi().max(e1.hi()));
+    let mut lo = min_bound(certified_lo(e0), certified_lo(e1));
+    let mut hi = max_bound(certified_hi(e0), certified_hi(e1));
     let m = hyp(i(a), i(b));
     let (max, min) = harmonic_extremes(a, b, (t0, t1));
     if max {
-        hi = (i(c) + m).hi();
+        hi = certified_hi(i(c) + m);
     }
     if min {
-        lo = (i(c) - m).lo();
+        lo = certified_lo(i(c) - m);
     }
     (lo, hi)
 }
@@ -1023,7 +1042,8 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
             ends,
             ..
         } => all(&[line.value, *g0, *gd, *t0, *angle]) && all(ends),
-        Pcurve::General(c) | Pcurve::Fitted(c) => net2(c),
+        Pcurve::General(c) => net2(c),
+        Pcurve::Fitted(held) => net2(super::held_net::<f64>(held)),
         Pcurve::Spiric {
             major,
             minor,

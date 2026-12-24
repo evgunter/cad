@@ -1,9 +1,10 @@
 //! **A conic arc's floors read a floor under every point of a box**:
 //! [`ConicArc::distance_floor`], which a segment's miss of a loop arc
 //! (`segment_misses`) reads, and the arc's cover's nearest distance
-//! (`crate::cover::arc_cover`), which the containment touch gate and the
-//! clearance cell door read through
-//! `containment::arc_distance_floor`. Each is taken as a
+//! (`crate::cover::arc_cover`), which the containment touch gate reads
+//! through `containment::arc_distance_floor`, and the clearance cell door,
+//! off a cover its lifted edge keeps, through
+//! `containment::held_arc_floor`. Each is taken as a
 //! lower bound on the distance from the arc of every point the reading's
 //! box holds, so a reading above one of them is a wrong answer, not a
 //! refusal.
@@ -14,7 +15,8 @@
 
 use super::*;
 use core::f64::consts::PI;
-use geom_core::{Bounds as _, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 use test_utils::fuzz::{replay, scaled, start};
 
 /// A point interval.
@@ -135,6 +137,42 @@ fn a_box_astride_a_circle_arcs_far_side_reads_a_floor_under_every_point() {
         "astride the far side: the floor {} must be under every point of the box, the least {least}",
         got.lo()
     );
+}
+
+/// **A circle arc's floor is tight however short the arc, or its gap**:
+/// arcs of forty zeros and forty short of a turn, and a box a hundredth of
+/// a zero wide about a point of the circle a dozen zeros of arc to either
+/// side of the start. The floor is under the point's distance, zero inside
+/// and the chord to the start past it, by no more than a tenth of a zero.
+/// Red where the box straddles whether its foot is in the arc.
+#[test]
+fn a_very_short_arcs_floor_is_read_to_a_tenth_of_a_zero() {
+    let zero = geom_core::Tol::witness().eps();
+    let (point, boxed_carrier) = conic(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        (2.0, 2.0),
+    );
+    let by = |zeros: f64| zeros * zero / 2.0;
+    for start in [0.3, 1.9, 4.4] {
+        for span in [
+            (start, start + by(40.0)),
+            (start, start + 2.0 * PI - by(40.0)),
+        ] {
+            for (along, inside) in [(12.0, true), (-12.0, false)] {
+                let q = point.eval(start + by(along));
+                let want = if inside {
+                    0.0
+                } else {
+                    (q - point.eval(start)).norm()
+                };
+                let got = floor(&boxed_carrier, span, boxed(q, 0.01 * zero)).lo();
+                assert!(
+                    got <= want && want - got < 0.1 * zero,
+                    "{along} zeros along from {start}: {got:e} for {want:e}"
+                );
+            }
+        }
+    }
 }
 
 /// **A box near a small circle's axis reads a floor under every point

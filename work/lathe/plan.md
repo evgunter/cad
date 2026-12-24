@@ -47,8 +47,8 @@ rides with any unit on `revolve/mod.rs` or `revolve/tube.rs`.
 
 ## Review posture
 
-Per unit at dispatch, under `docs/DUAL-REVIEW-PROTOCOL.md` as CARVE's
-is.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## CARVETAIL's slate, merged in 2026-11-02
 
@@ -88,8 +88,8 @@ recourse, the tube's word budget) can run together.
 
 ### Review posture
 
-OPEN, for this program's first dispatch, under
-`docs/DUAL-REVIEW-PROTOCOL.md` as CARVE's is.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## CARVE's two parked rows, moved in 2026-11-03
 

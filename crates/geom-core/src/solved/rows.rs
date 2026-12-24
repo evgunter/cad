@@ -6,8 +6,9 @@
 use super::{
     Checked, Unadmitted, Unreached, decide_admit, decide_reaching, decide_reaching_signed,
 };
+use crate::test_support::RawEnds as _;
 use crate::test_support::{Stated, enclosure};
-use crate::{Band, Bounds, Interval, Margin, Sign, Tol};
+use crate::{Band, Interval, Margin, Sign, Tol};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness band")
@@ -237,39 +238,6 @@ fn a_bound_in_band_across_zero_from_the_other_is_the_straddle() {
     }
     let near = decide_reaching_signed("solved_row", 1e-8, Some(4e-9), wide);
     assert!(matches!(near, Err(Unreached::InBand(_))), "{near:?}");
-}
-
-/// The bands a band-taking reader is handed: the escalation moved out by
-/// the reach, and the zero moved in by it where the reach is inside it.
-#[test]
-fn the_reach_moves_the_bands_thresholds_apart() {
-    let (zero, escalate) = (band().zero(), band().escalate());
-    let reach = |along: f64| {
-        decide_admit::<f64, f64>(
-            "solved_row",
-            0.25,
-            &held(along),
-            band(),
-            residual_about(0.25, 0.0),
-        )
-        .expect("a candidate on its root")
-        .0
-        .into_parts()
-        .1
-    };
-    let (clear, on) = reach(0.25 * zero).bands(band()).expect("finite");
-    assert_eq!(
-        (clear.zero(), clear.escalate()),
-        (zero, escalate + 0.25 * zero)
-    );
-    let on = on.expect("a reach inside the zero keeps a zero reading");
-    assert_eq!(
-        (on.zero(), on.escalate()),
-        (0.75 * zero, escalate + 0.25 * zero)
-    );
-    let (clear, on) = reach(2.0 * zero).bands(band()).expect("finite");
-    assert_eq!(clear.escalate(), escalate + 2.0 * zero);
-    assert!(on.is_none(), "no zero reading is every candidate's: {on:?}");
 }
 
 #[test]

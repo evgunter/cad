@@ -19,7 +19,7 @@ It is tried before the refusal, on the cell in hand. Off a plane that is enough:
 
 ## Fix
 
-Pose it: two cylinder walls that share a vertex alone, each run through it by its rim. If it refuses, split it where tier 3's ties hold one face tangent to the other's surface on one side (`held_to_ties` answers that before any cell is read), and refuse at once elsewhere.
+Pose it: two cylinder walls that share a vertex alone, each run through it by its rim. If it refuses, split it where tier 3's ties hold one face tangent to the other's surface on one side (`held_to_facts` answers that before any cell is read), and refuse at once elsewhere.
 
 ## Bodies (2026-12-23)
 
@@ -29,6 +29,6 @@ Two crossed unit rods, the second cut off flat at the node: `A ∖ B` of `sweep`
 
 `injective::departure` asks a cell the band's width about the vertex before it takes the refusal (`parted_in_a_smaller`). Where that cell certifies, the pair splits; elsewhere it is refused at once, as before. The narrow cell certifies nothing itself: every certificate is still read on the walk's own cells.
 
-It is asked of any pair stuck together at a vertex it shares alone, and not only where tier 3's facts hold the tangency, as this row proposed. The narrow cell reads those facts itself (`held_to_ties`), so asking first for them would read them twice.
+It is asked of any pair stuck together at a vertex it shares alone, and not only where tier 3's facts hold the tangency, as this row proposed. The narrow cell reads those facts itself (`held_to_facts`), so asking first for them would read them twice.
 
 Rows: `presentation_rows/stuck_at_a_vertex_rows.rs`.

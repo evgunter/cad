@@ -514,8 +514,8 @@ mod tests {
     /// widened box: a wider box still holds the rotation, so widening is
     /// a question of width, not of soundness, and not this check's.
     fn can_hold_a_rotation(f: &Frame<geom_core::Interval>) -> bool {
-        use geom_core::Bounds;
         use geom_core::exact::Expansion;
+        use geom_core::test_support::RawEnds as _;
         let ends = |x: geom_core::Interval| (x.lo(), x.hi());
         let value = |e: &Expansion| e.components().iter().sum::<f64>();
         // The exact least and greatest of `x·y` over the two brackets.
@@ -570,8 +570,9 @@ mod tests {
     /// for each mint path the enclosure passes [`can_hold_a_rotation`],
     /// read exactly with no pad. The paths: the polar read of an `f64`
     /// frame (a walk), a stated frame squared (`Frame::new`), a turn
-    /// by a boxed angle, a composition, an inverse, the turn helpers and a
-    /// reversal. Red where the polar read is replaced by the stated
+    /// by a boxed angle, a composition, an inverse, the turn helpers, a
+    /// reversal, the spins, and a mirror's image, negated on each axis,
+    /// alone and with a placement before or after it. Red where the polar read is replaced by the stated
     /// entries as points, which a frame rounded at `f64` is not.
     #[test]
     fn every_enclosure_mint_encloses_the_rotation_it_stands_for() {
@@ -605,5 +606,36 @@ mod tests {
         holds("quarter turned", &base.quarter_turned());
         holds("half turned", &base.half_turned());
         holds("reversed", &base.reversed());
+        let spun = base
+            .motion()
+            .spun_about(
+                UnitVec3::<Interval>::exact_y(),
+                geom_core::Angle::radians(box_(0.5, 0.52)),
+            )
+            .unwrap();
+        holds("spun about an axis", &Frame::of_motion(&spun));
+        let toward = base
+            .motion()
+            .spun_toward(geom_core::Vec2::new(box_(0.3, 0.31), box_(-0.7, -0.7)));
+        holds("spun toward a direction", &Frame::of_motion(&toward));
+        let read = f.included::<Interval>();
+        let mirror = geom_core::linalg::frame::mirror_across_plane(
+            Point3::new(0.2, 0.1, -0.3).map(Interval::from_f64),
+            lift(Vec3::new(3.0, -6.0, 2.0) / 7.0),
+            Tol::witness(),
+        )
+        .unwrap();
+        for negated in [
+            geom_core::Negated::U,
+            geom_core::Negated::V,
+            geom_core::Negated::W,
+        ] {
+            let image = read.reflected(&mirror, negated);
+            holds("mirrored", &image);
+            holds("mirrored then placed", &image.moved(&turn));
+            holds("mirrored twice", &image.reflected(&mirror, negated));
+            let placed = read.moved(&turn);
+            holds("placed then mirrored", &placed.reflected(&mirror, negated));
+        }
     }
 }

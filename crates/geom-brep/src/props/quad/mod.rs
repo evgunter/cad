@@ -90,12 +90,12 @@ pub use rotational::{
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
-    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, KERNEL_QUESTION_WORK,
-    LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
+    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldArea,
+    KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
     mean_boundary_displacement, narrower, work_spent_by, yield_rank,
 };
-pub(super) use run::{EDGE_INIT_PIECES, Run, face_extent};
-pub use trimmed::{TrimChord, TrimPiece, trimmed_patch_face_rounds};
+pub(super) use run::{AreaRounds, EDGE_INIT_PIECES, Run, face_extent};
+pub use trimmed::{TrimChord, TrimPiece, trim_past_seam, trimmed_patch_face_rounds};
 
 /// Test vocabulary for the lanes' callers in this crate.
 #[cfg(test)]
@@ -104,9 +104,10 @@ pub(super) mod test_target {
         FaceCutBounds, LaneEnd, LaneRun, LaneStop, PatchNet, RVec3, mean_boundary_displacement,
     };
     use crate::props::PropsError;
-    use geom_core::Bounds;
+
     use geom_core::interval::Interval;
     use geom_core::spline::KnotVector;
+    use geom_core::test_support::RawEnds as _;
 
     /// **A budget the lane rows read the shape of a budget at**: the
     /// cumulative work of the costliest face that converged under the

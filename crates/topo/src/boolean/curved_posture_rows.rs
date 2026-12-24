@@ -305,7 +305,7 @@ fn at_apex() -> BooleanError {
 fn a_straddle_with_no_interior_crossing_fails_loud() {
     let fails_loud = |verdict: SpanVerdict<f64>| {
         matches!(
-            straddle_event(verdict, frontier, at_apex),
+            straddle_event(verdict, |_| frontier(), at_apex),
             Err(BooleanError::ClassificationInvariant { what }) if what.starts_with("a span whose endpoints straddle")
         )
     };
@@ -314,12 +314,12 @@ fn a_straddle_with_no_interior_crossing_fails_loud() {
     assert!(fails_loud(SpanVerdict::LiesOn));
     for quiet in [SpanVerdict::<f64>::OffFace, SpanVerdict::Elsewhere] {
         assert!(matches!(
-            straddle_event(quiet, frontier, at_apex),
+            straddle_event(quiet, |_| frontier(), at_apex),
             Ok(CurvedEvent::None)
         ));
     }
     assert!(matches!(
-        straddle_event(SpanVerdict::<f64>::Unsettled, frontier, at_apex),
+        straddle_event(SpanVerdict::<f64>::Unsettled, |_| frontier(), at_apex),
         Err(BooleanError::ClassificationInvariant {
             what: "the row's frontier"
         })
@@ -473,7 +473,7 @@ fn covered_near_miss(gap: f64) -> (usize, Result<(), BooleanError>) {
         &super::SweepKnobs::default(),
         None,
         &mut deferred,
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         tol,
     );
     if let Err(e) = swept {

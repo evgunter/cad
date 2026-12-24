@@ -2,7 +2,7 @@
 //! pair's classification (C5), for `φ = f∘S`. Against a plane `φ` is
 //! the height of the wall's point over it, `φ = n·(S − o)`, and
 //! `∇φ = n·[S_u S_v]`, so `∇φ` bounded off zero is the wall's normal
-//! bounded off `±n`; against a cylinder, sphere or torus `φ` is its
+//! bounded off `±n`; against a cylinder, cone, sphere or torus `φ` is its
 //! canonical form along the wall ([`ImplicitForm`]), and `∇φ = ∇f(S)·[S_u S_v]`.
 //!
 //! The wall's knot rectangle is swept by the chart lane's one
@@ -19,7 +19,7 @@
 //!   boxes ([`NurbsBoxes::deriv_box_closed`], [`NurbsBoxes::speed_sup`])
 //!   and `∇f` over the cell's box (the plane's unit normal), its
 //!   numerator met with its readings about the cell's middle
-//!   ([`ChartPhi::partial_closed`]), levered by the feature extent, is decided off
+//!   ([`crate::ssi::enclose::ClosedWindow::partial`]), levered by the feature extent, is decided off
 //!   zero (`spline_sweep_regular`), as the march decides
 //!   transversality;
 //! - **claimed** where a decided critical point's region holds it;
@@ -147,9 +147,16 @@ pub(super) enum Declined {
     /// there, decided Zero or in band.
     Floor((f64, f64), Option<geom_core::Indeterminate>),
     /// A critical point proved alone, its value in band but not decided
-    /// zero, at the point: the band's escalation, which the pose answers
+    /// zero, or a node whose distance from a cone's apex is, at the point:
+    /// the band's escalation, which the pose answers
     /// (`crates/geom-brep/README.md`, anything in band escalates).
     InBand((f64, f64), geom_core::Indeterminate),
+    /// A node within the band of a cone's apex ([`AT_APEX`]): the wall
+    /// crosses itself where the cone has no tangent plane, so the node has
+    /// no side to be listed with and the pose refuses.
+    ///
+    /// [`AT_APEX`]: crate::ssi::residual::AT_APEX
+    Apex,
     /// The shared recursion's cell budget ran out.
     Budget,
     /// A cell that is not regular, excluded on one side, and joined to
@@ -206,7 +213,7 @@ pub(super) fn sweep(
     };
     // Whether the wall's slope off the partner along `u` or `v` over a
     // cell is decided off zero: `φ`'s partial over the closed cell
-    // ([`ChartPhi::partial_closed`]), over the upper bounds of `‖∇f‖` and
+    // ([`crate::ssi::enclose::ClosedWindow::partial`]), over the upper bounds of `‖∇f‖` and
     // `‖S_d‖` there.
     let chart = ChartPhi(phi);
     let regular = |cell: UvRect| {
@@ -218,52 +225,24 @@ pub(super) fn sweep(
                 if !(speed.is_finite() && speed > 0.0) {
                     return false;
                 }
-                let slope = ChartPhi::partial_closed(boxes, &at, along_u)
-                    / (length * Interval::from_certified(speed));
+                let slope = at.partial(along_u) / (length * Interval::from_certified(speed));
                 off_as("spline_sweep_regular", Margin::levered(slope, extent))
             })
         })
     };
     // `φ` over a cell, in metres: a floor on its distance, signed.
-    let value = |cell: UvRect| {
-        let b = cell
-            .window()
-            .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.rect_box(w));
-        let q = phi.framed(b);
-        let metres = phi.floor_metres(phi.value(q), q);
-        if metres.is_certified() {
-            Ok(metres)
-        } else {
-            Err(SsiError::UnsupportedCertificate {
-                what: "a partner's form over a cell of the wall does not certify",
-            })
-        }
-    };
+    let value = |cell: UvRect| certified_metres(chart.metres(boxes, cell.window()));
     // The side of the partner a cell is decided on (`true` above), or
     // `None` where it is not excluded.
     let side = |cell: UvRect, metres: Interval| {
-        match decide("spline_sweep_excluded", Margin::of(metres), band) {
+        match decide(EXCLUDED, Margin::of(metres), band) {
             Ok(Sign::Positive) => Some(true),
             Ok(Sign::Negative) => Some(false),
             _ => None,
         }
         .filter(|_| cell.window().is_some())
     };
-    // Why a cell's `φ` in metres is not excluded: the band's escalation,
-    // where it reads within the band, decided Zero or in band. A cell
-    // decided within zero of the partner is nearer than one in band.
-    let in_band =
-        |metres: Interval| match decide_reported("spline_sweep_excluded", Margin::of(metres), band)
-        {
-            Ok(d) if d.sign == Sign::Zero => Some(gate_rejection(
-                "spline_sweep_excluded",
-                d,
-                band,
-                SizedPass::NonZero,
-            )),
-            Ok(_) => None,
-            Err(why) => Some(why),
-        };
+    let in_band = |metres: Interval| in_band(metres, band);
     let cell_in_band = |cell: UvRect| value(cell).ok().and_then(in_band);
     let excluded = RefCell::new(Vec::new());
     // The points decided so far; why the sweep stopped, once it has.
@@ -291,6 +270,10 @@ pub(super) fn sweep(
             }
             Point::InBand(at, why) => {
                 stopped.set(Some(Declined::InBand(at, why)));
+                false
+            }
+            Point::Apex => {
+                stopped.set(Some(Declined::Apex));
                 false
             }
             Point::Decided(c) => {
@@ -465,6 +448,41 @@ pub(super) fn sweep(
             Sweep::Enclosing { decided }
         }
         declined => declined,
+    }
+}
+
+/// The name a piece of the wall is decided off the partner under: a cell,
+/// a piece of a crease line, a crossing of two, and a stretch of a side
+/// ([`super::sides`]).
+pub(super) const EXCLUDED: &str = "spline_sweep_excluded";
+
+/// **`φ` over a piece of the wall, in metres** ([`ChartPhi::metres`],
+/// [`ChartPhi::metres_of`]), where it certifies.
+///
+/// # Errors
+///
+/// [`SsiError::UnsupportedCertificate`] where it does not.
+pub(super) fn certified_metres(metres: Interval) -> Result<Interval, SsiError> {
+    if metres.is_certified() {
+        Ok(metres)
+    } else {
+        Err(SsiError::UnsupportedCertificate {
+            what: "a partner's form over a cell or a side's stretch of the wall does not certify",
+        })
+    }
+}
+
+/// **Why a piece's `φ` in metres is not excluded** ([`certified_metres`]):
+/// the band's escalation, where it reads within the band, decided Zero or
+/// in band; `None` where it is decided past it. A piece decided within
+/// zero of the partner is nearer than one in band.
+pub(super) fn in_band(metres: Interval, band: Band) -> Option<geom_core::Indeterminate> {
+    match decide_reported(EXCLUDED, Margin::of(metres), band) {
+        Ok(d) if d.sign == Sign::Zero => {
+            Some(gate_rejection(EXCLUDED, d, band, SizedPass::NonZero))
+        }
+        Ok(_) => None,
+        Err(why) => Some(why),
     }
 }
 

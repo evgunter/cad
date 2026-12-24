@@ -924,7 +924,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/occ-oss/b123d_nema17_bracket.step",
-        Refused("(SURFACE_CURVE) is outside the imported subset"),
+        Pass(1, 1, 42, 120, 80),
     ),
     (
         "tests/fixtures/wild/occ-oss/cq_red_cube_blue_cylinder.step",
@@ -965,6 +965,58 @@ const CORPUS: &[(&str, Disposition)] = &[
         // ambient sweep — the axis it MOVES on — is untouched.
         DM1,
         EpsSensitive,
+    ),
+    (
+        "tests/fixtures/wild/openbot/Name_Back.step",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    (
+        "tests/fixtures/wild/zoo/helix_defaults_negative_extrude_output.step",
+        Pass(1, 1, 3, 3, 2),
+    ),
+    (
+        "tests/fixtures/wild/partcad/Arm.step",
+        Pass(5, 5, 21, 33, 22),
+    ),
+    (
+        "tests/fixtures/wild/openbot/glue_connector_bottom.step",
+        Refused("a tangency of its plane and its cone with no closed-form locus"),
+    ),
+    (
+        "tests/fixtures/wild/openbot/glue_connector_top_A.step",
+        Refused("(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset"),
+    ),
+    (
+        "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
+        Refused("internal: a built carrier that does not reverse"),
+    ),
+    (
+        "tests/fixtures/wild/zoo/cube.step",
+        Refused("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),
+    ),
+    (
+        "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step",
+        Refused("a curved ADVANCED_FACE with more than one bound"),
+    ),
+    (
+        "tests/fixtures/wild/cad_to_dagmc/extrude_rectangle.stp",
+        Refused("an assembly placement no component's placement chain reaches"),
+    ),
+    (
+        "tests/fixtures/wild/foxtrot/abstract_pca.step",
+        Refused("is an unrecorded contact"),
+    ),
+    (
+        "tests/fixtures/wild/framework/13_5_hinge_l_assy.stp",
+        Refused("a circle's radius, which must be positive"),
+    ),
+    (
+        "tests/fixtures/wild/framework/ExpansionCard_SelfTapping.stp",
+        Refused("(step_import::Reading::OneRecord) lies in the band"),
+    ),
+    (
+        "tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
+        Refused("(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset"),
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",

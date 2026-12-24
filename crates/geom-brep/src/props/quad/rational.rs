@@ -335,7 +335,7 @@ pub(super) fn round_cost(
 /// area element itself ranges over ten orders across the square, so
 /// its hull per block and the flux's `f_dd` hulls are genuinely that
 /// wide. What keeps the area from straddling zero — and so from
-/// refusing a plain unit square as having no extent at all — is that
+/// leaving a plain unit square's extent undecided — is that
 /// the rule intersects the pad with the block's hull of `g`, whose
 /// lower end is a magnitude and cannot be negative. The face therefore
 /// certifies a positive extent and stops at the wall with a width. The
@@ -710,7 +710,8 @@ pub(super) fn rational_patch<T: Decide, R>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use geom_core::Bounds;
+
+    use geom_core::test_support::RawEnds as _;
 
     use super::super::cells::REFINED_PIECES_PER_SPAN;
     use super::super::net::knots_inside;

@@ -2612,10 +2612,9 @@ pub fn pieces<T: geom_core::Decide>(body: &Body<T>) -> Vec<Vec<crate::entity::Sh
 }
 
 /// **Whether `body`, its shells filed under one solid, holds a shell
-/// only its base reads**: no aimed ray reads it, and a dual's own walk of
-/// its volume (`props::own_role_walk_set`) decides no role. A row
-/// reading a dual's role at its base is a witness only where this holds
-/// (at ε 1e-6 a dual's own sums decide a needle [`needle_width`] across).
+/// whose role at a dual its base alone reads**: no aimed ray reads it, so
+/// its role is its volume's sign, which a dual reads at its base. A row
+/// reading a dual's role at its base is a witness only where this holds.
 ///
 /// # Panics
 ///
@@ -2625,37 +2624,20 @@ pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolic
     body: &Body<T>,
     tol: Tol,
 ) -> bool {
-    use crate::props::{Budget, FaceWalk, SignCertificate, own_role_walk_set};
     use crate::side_reader::{SideUnread, side_at_infinity};
-    use crate::solid_contain::{SolidContainment, SolidFaces};
+    use crate::solid_contain::SolidFaces;
     let band = Band::linear(tol).expect("the fixture's tolerance forms a band");
     let mut merged = body.clone();
     merged.merge_all_solids().expect("the solids merge");
-    let base_only = |shell| {
-        let no_ray = matches!(
+    let no_ray = |shell| {
+        matches!(
             side_at_infinity(&merged, &SolidFaces::of_shell(&merged, shell), band, || {
-                Err::<SolidContainment, _>(crate::side_reader::VolumeUnasked)
+                Err::<crate::stands::Strict, _>(crate::side_reader::VolumeUnasked)
             }),
             Ok(Err(SideUnread::Fallback { .. }))
-        );
-        let faces = merged.get_shell(shell).map_or(&[][..], |s| &s.faces[..]);
-        let own_decides = SignCertificate::at_round_zero(
-            &merged,
-            faces,
-            band,
-            tol,
-            None,
-            FaceWalk::Mapped,
-            Budget::KERNEL,
         )
-        .is_ok_and(|mut c| {
-            own_role_walk_set(&mut [&mut c], crate::validate::PLUS_V_SIGN)
-                .pop()
-                .is_some_and(|r| r.is_ok())
-        });
-        no_ray && !own_decides
     };
-    merged.shells().any(|(shell, _)| base_only(shell))
+    merged.shells().any(|(shell, _)| no_ray(shell))
 }
 
 /// **A needle's width at `tol`**: ten and a half ε, just past the band's
@@ -2889,7 +2871,8 @@ pub(crate) fn whole_period_gap_over_a_box<R>(
 /// that does not certify lifts to through
 /// `geom_core::Interval::from_certified`.
 pub fn trv(x: f64) -> geom_core::Interval {
-    use geom_core::{Bounds, Real};
+    use geom_core::Real;
+    use geom_core::test_support::RawEnds as _;
     let refused =
         geom_core::Interval::from_bounds(x, x) + geom_core::Interval::from_bounds(-1.0, 0.0).sqrt();
     assert!(
@@ -2969,7 +2952,8 @@ fn bezier_arc(mx: f64, h: f64) -> Curve3<f64> {
 /// same net, read in `(x, y)`.
 fn bezier_arc_image(mx: f64, h: f64) -> geom_brep::Pcurve<f64> {
     let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    geom_brep::Pcurve::Fitted(std::sync::Arc::new(
+    // A stated net: a fit is made only by the fitted lane's door.
+    geom_brep::Pcurve::General(std::sync::Arc::new(
         geom::NurbsCurve2::new(
             kv,
             vec![

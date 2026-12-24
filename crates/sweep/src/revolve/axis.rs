@@ -16,13 +16,9 @@ use geom_core::{
 };
 use profile::{SketchPlane, ValidatedProfile};
 
-use super::{ClearanceDecision, RevolveAxis, RevolveError, SweptSeg};
+use super::{ClearanceDecision, RevolveAxis, RevolveError, RevolveRead, SweptSeg};
 use crate::swept::{Placing, decide};
 use profile::SegmentKind;
-
-/// The K funnel name of the sketch axis's length: the revolve axis's
-/// direction decided in the sketch plane.
-pub(super) const REVOLVE_AXIS_DIRECTION: &str = "revolve_axis_direction";
 
 /// The classified axis in both coordinate systems: the sketch-plane
 /// line plus its placed 3-D frame. `azimuth` is the **shared
@@ -94,7 +90,7 @@ impl<T: Decide> AxisFrame<T> {
     ///
     /// The sketch axis's direction is decided once, as a direction
     /// witness in the plane (`(dir.x, dir.y, 0)` through
-    /// [`UnitVec3::new`] under `revolve_axis_direction`), and the
+    /// [`UnitVec3::new`] under `RevolveRead::AxisDirection`), and the
     /// placed axis is the sketch frame turning it
     /// ([`geom_core::RigidMotion::turn`]): a rigid motion carries a
     /// unit vector to a unit vector, so nothing is decided in space.
@@ -149,7 +145,7 @@ impl<T: Decide> AxisFrame<T> {
     /// [`Self::build`]'s).
     fn sketch_direction(axis: &RevolveAxis<T>, band: Band) -> Result<UnitVec3<T>, RevolveError> {
         let in_plane = Vec3::new(axis.dir.x, axis.dir.y, T::zero());
-        UnitVec3::new(in_plane, REVOLVE_AXIS_DIRECTION, band).map_err(|e| match e {
+        UnitVec3::new(in_plane, RevolveRead::AxisDirection, band).map_err(|e| match e {
             UnitVec3Error::NonFiniteLength => RevolveError::NonFiniteAxis,
             UnitVec3Error::UnderflowedLength => RevolveError::UnderflowedAxis,
             UnitVec3Error::Degenerate => RevolveError::DegenerateAxis,
@@ -386,7 +382,7 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
     /// The profile's maximum radial extent (meters), `max(hi, −lo)`:
     /// the named lever arm the angle predicates meter through (D4 ¶1).
     /// Never topology-determining — it only meters angle-sliver margins
-    /// (`revolve_angle`, `revolve_angle_headroom`), so it stays outside
+    /// (`RevolveRead::Angle`, `RevolveRead::AngleHeadroom`), so it stays outside
     /// the `decide` funnel; deterministic per D9 (a pure fold, no
     /// branching on values). The same on either side of the axis.
     pub(super) fn extent(self) -> T {
@@ -403,7 +399,11 @@ impl<T: Decide> RadialReach<T> {
     /// classification names the crossing.
     pub(super) fn lies_left(self, band: Band) -> bool {
         matches!(
-            decide("revolve_profile_side", Margin::of(self.hi + self.lo), band),
+            decide(
+                RevolveRead::ProfileSide,
+                Margin::of(self.hi + self.lo),
+                band
+            ),
             Ok(Sign::Negative)
         )
     }
@@ -564,7 +564,7 @@ pub(super) fn classify_loop<T: Decide>(
         let radius = match geom::Radius::of(
             r,
             geom_core::SizeRole::Computed,
-            geom::RadiusMint::RevolveVertex.site(),
+            geom::RadiusMint::RevolveVertex,
             band,
         ) {
             Ok(radius) => Ok(radius),
@@ -665,19 +665,11 @@ pub(super) fn classify_segment<T: Decide>(
     band: Band,
 ) -> Result<WallClass<T>, RevolveError> {
     let classify = |decision: ClearanceDecision, margin: Margin<T>| {
-        let name = decision.predicate();
-        decide(name, margin, band).map_err(|source| {
-            debug_assert_eq!(
-                source.predicate,
-                Some(name),
-                "the escalation names its decision"
-            );
-            RevolveError::SliverAxisClearance {
-                loop_index,
-                segment_index: s.canonical_segment,
-                decision,
-                source,
-            }
+        decide(decision, margin, band).map_err(|e| RevolveError::SliverAxisClearance {
+            loop_index,
+            segment_index: s.canonical_segment,
+            decision: e.decision(),
+            source: e.erased(),
         })
     };
     // A stored sign in the CANONICAL basis: the swept reversal negated
@@ -707,12 +699,15 @@ pub(super) fn classify_segment<T: Decide>(
                 let radius = va.radius.map_err(|decided| RevolveError::WallRadius {
                     loop_index,
                     segment_index: s.canonical_segment,
-                    refusal: geom::RadiusRefusal::Band(geom_core::k_stats::gate_rejection(
-                        geom::RadiusMint::RevolveVertex.site().row(),
-                        decided,
-                        band,
-                        geom_core::SizedPass::Positive,
-                    )),
+                    refusal: geom::RadiusRefusal::Band(
+                        geom_core::k_stats::gate_rejection(
+                            geom::RadiusMint::RevolveVertex,
+                            decided,
+                            band,
+                            geom_core::SizedPass::Positive,
+                        )
+                        .erased(),
+                    ),
                 })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Cylinder { radius },
@@ -885,7 +880,7 @@ pub(super) fn classify_segment<T: Decide>(
 /// the centre's foot, and the drawn circle (`R = rc`). Their apexes part
 /// by `√(2r·|rc − r|)` along the axis, far more than `|rc − r|`, so the
 /// band asks which reading holds every end on the axis at an apex
-/// (`axis_arc_apex_end`), not the reach:
+/// (`ClearanceDecision::ApexEnd`), not the reach:
 /// - the horn first: where it holds, the drawn apexes, if any, are
 ///   within the band of its cusp and of each other, and a sheet whose
 ///   two apexes the band cannot part is the horn (the needle, a circle a

@@ -16,6 +16,7 @@
 /// pane.
 pub(crate) const INDENT_STEP: f32 = 12.0;
 
+pub mod captions;
 pub mod create;
 pub mod graph;
 pub(crate) mod hold;
@@ -364,7 +365,7 @@ pub(crate) mod headless {
     /// and `TexturesDelta` panics on drop until one does — a detail
     /// of epaint that no caller should have to remember. Test rows
     /// elsewhere in the crate still spell the pair inline
-    /// (`work/vnews/a-gated-button-with-a-reason-is-spelled-five-ways`).
+    /// (`work/chrome/a-gated-button-with-a-reason-is-spelled-five-ways`).
     fn frame(
         ctx: &egui::Context,
         input: egui::RawInput,

@@ -66,6 +66,19 @@ pub(crate) fn pad_first_leg_by_angle(
     pad_built(scale, tol, true)
 }
 
+/// The scale at which a drive of [`pad_first_leg_by_angle`] read at 64
+/// terms splits and retries, `√(10⁵·ε)`: into two certified leaves, 15
+/// decisions retried, at each ε row. At a third of it the read door
+/// certifies the pad whole at its root box, and at three times it a
+/// three-leaf drive certifies nothing (measured at ε 1e-6, 1e-9 and
+/// 1e-12, the test profile). It goes as `√ε`, as a term of second order
+/// in the box does against a band of ε, so no multiple of ε serves every
+/// row. A change that lets the door certify the pad whole here turns the
+/// premises of the rows that drive it red, and the scale is re-cut.
+pub(crate) fn splitting_scale(tol: Tol) -> f64 {
+    (1.0e5 * tol.eps()).sqrt()
+}
+
 fn pad_built(
     scale: f64,
     tol: Tol,
@@ -219,7 +232,7 @@ fn pad_built(
 /// review found `report::record` charging a decision to
 /// `k_stats::current_predicate()`, a thread-local the last named
 /// `classify` set and nothing reset — so each replay's first decisions
-/// were charged to the previous replay's last predicate (`assert_bound`
+/// were charged to the previous replay's last predicate (`AssertionRead::Bound`
 /// read 1 decision on the first replay and 10 on the second, and the
 /// unit's §1 table was cut from that). The name is scoped now
 /// (`k_stats::classify` restores it on the way out), and two identical
@@ -236,7 +249,7 @@ fn r2_the_shape_report_attributes_each_decision_to_its_own_door() {
         let mut n = 0usize;
         let mut unnamed = 0usize;
         for s in &shapes {
-            if s.predicate == "assert_bound" {
+            if s.predicate == editor_core::AssertionRead::Bound.key() {
                 n += 1;
             }
             if s.predicate == geom_core::UNNAMED_PREDICATE {
@@ -244,7 +257,7 @@ fn r2_the_shape_report_attributes_each_decision_to_its_own_door() {
             }
         }
         println!(
-            "   replay {run} under `none`: assert_bound recorded {n} decision(s), {unnamed} outside any named door"
+            "   replay {run} under `none`: AssertionRead::Bound recorded {n} decision(s), {unnamed} outside any named door"
         );
         n
     };

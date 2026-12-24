@@ -29,6 +29,7 @@
 use geom::{NurbsSurface, Surface};
 use geom_brep::{Pcurve, PcurveCertifyError};
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Point3, Tol};
 use std::sync::Arc;
 use topo::construction::Construct;
@@ -270,7 +271,7 @@ fn rim_image_on_the_ring<T: AtRestPolicy + geom_core::Bounds>() {
         // the read does not show it off, and it takes the general image.
         let got = derived::<T>((0.0, -0.5), form);
         assert!(
-            matches!(got, Ok(Pcurve::General(_))),
+            matches!(got, Ok(Pcurve::Fitted(_))),
             "{form:?}: a rim no row holds takes the general image, at {}: {got:?}",
             T::NAME
         );

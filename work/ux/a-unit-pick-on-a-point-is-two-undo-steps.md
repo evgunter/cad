@@ -2,10 +2,11 @@
 id: a-unit-pick-on-a-point-is-two-undo-steps
 kind: issue
 title: a unit picked for a point's two coordinates is two undo steps, one SetSlotUnit per component
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P2
 cost: M
+branch: ux/combine-offers
 ---
 
 

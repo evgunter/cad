@@ -103,8 +103,9 @@ use pncad::prelude::{EntityKind, MM, StableName};
 use viewer::display::DisplayFault;
 use viewer::props::SlotValue;
 use viewer::session::{
-    CancelDoor, DocSession, FaceSelection, FreeMoveName, GestureName, Hovered, PartSelectSpec,
-    PatternRuleSpec, RangeTarget, Refusal, SaveAct, Selection, SessionOp, ValueGestureName,
+    CancelDoor, DocSession, FaceSelection, FreeMoveName, GestureName, Hovered, NamingEntry,
+    PartSelectSpec, PatternRuleSpec, RangeTarget, Refusal, SaveAct, Selection, SessionOp,
+    ValueGestureName,
 };
 
 /// The number of answers `expected` hands out, which is also the
@@ -114,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 81;
+const OP_COUNT: usize = 87;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -181,7 +182,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::SetSlotUnit {
             node,
-            slot: SlotId::Distance,
+            slots: vec![SlotId::Distance],
             unit: MM.def(),
         },
         SessionOp::SetSlotExpression {
@@ -204,6 +205,15 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::DeclareVar {
             name: param.clone(),
             value: FreeVar::continuous(Dimension::Length, 0.005),
+        },
+        SessionOp::DeclareInto {
+            name: param.clone(),
+            value: FreeVar::continuous(Dimension::Length, 0.005),
+            entry: NamingEntry::Slot {
+                node,
+                slot: SlotId::Distance,
+                text: "2 * thickness".to_owned(),
+            },
         },
         SessionOp::BeginGesture {
             node,
@@ -229,6 +239,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::Reevaluate,
         SessionOp::ReadFolder,
         SessionOp::Open(save_to.with_file_name("no-such-document.pncad")),
+        SessionOp::OpenHanded(viewer::docio::HandedDocument {
+            name: "handed.pncad".to_owned(),
+            doc: std::sync::Arc::new(Doc::empty_derived("handed", Tol::witness())),
+        }),
         SessionOp::Save(save_to.to_path_buf()),
         SessionOp::Overwrite(save_to.to_path_buf()),
         SessionOp::SaveAsNewDocument(save_to.with_file_name("forked.pncad")),
@@ -238,7 +252,9 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             save_to.with_file_name("forked-anyway.pncad"),
         ),
         SessionOp::SetBodyOn { node, on: false },
-        SessionOp::ShowBefore { node: Some(node) },
+        SessionOp::ShowBefore {
+            nodes: [node].into(),
+        },
         SessionOp::SetSpaceHidden {
             space: VarId::WORLD,
             hidden: true,
@@ -261,6 +277,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::AddProfile { loops: vec![] },
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         },
         SessionOp::AddExtrude {
             profile: node,
@@ -299,6 +316,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
+            relates: Vec::new(),
         },
         SessionOp::AddSplit {
             target: node.into(),
@@ -416,6 +434,18 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             target: viewer::session::PlaceTarget::space(VarId::WORLD),
             constraints: pncad::document::stand().bundle(),
         },
+        SessionOp::PlaceAndSetBundle {
+            body: node.into(),
+            into: VarId::WORLD,
+            copy: node,
+            placement: node,
+            base: viewer::session::PlacementBase {
+                target: pncad::document::Operand::Var(VarId::WORLD),
+                constraints: Vec::new(),
+            },
+            target: viewer::session::PlaceTarget::space(VarId::WORLD),
+            constraints: pncad::document::stand().bundle(),
+        },
         SessionOp::DrawOnFace {
             face: FaceSelection {
                 name: face(node),
@@ -430,6 +460,8 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             bodies: vec![node.into()],
         },
         SessionOp::AddToProduct { node, body: None },
+        SessionOp::ProductIntoWorld,
+        SessionOp::TakeFromProduct { node, body: None },
         SessionOp::RepointPlacements {
             source: pncad::document::VarId::WORLD,
             onto: node.into(),
@@ -454,6 +486,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         // blocks' rest, in a document of its own.
         SessionOp::AssertQuieting {
             quieting: minted_rest(),
+        },
+        // A failing count's new number, as the kernel minted it.
+        SessionOp::Recount {
+            recount: minted_recount(),
         },
         // A value claim, the op's two-node arm: the measure and the
         // assertion over its output.
@@ -501,6 +537,13 @@ fn minted_rest() -> pncad::document::Quieting {
         .clone()
 }
 
+/// **The change a failing count of pieces carries**, as the kernel minted
+/// it ([`crate::offers::miscounted`]); checked once per process.
+fn minted_recount() -> pncad::document::Recount {
+    static MINTED: std::sync::OnceLock<pncad::document::Recount> = std::sync::OnceLock::new();
+    MINTED.get_or_init(|| crate::offers::miscounted().2).clone()
+}
+
 /// The answers, restated by hand: `(index, permitted mid-drag)`.
 fn expected(op: &SessionOp) -> (usize, bool) {
     match op {
@@ -517,6 +560,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetSlotExpression { .. } => (6, false),
         SessionOp::SetVariable { .. } => (7, false),
         SessionOp::DeclareVar { .. } => (8, false),
+        // A declaration and an entry, each fenced alone.
+        SessionOp::DeclareInto { .. } => (86, false),
         // The two doors that OPEN a value gesture. Permitted by this
         // table and refused anyway, by `g1::Slot::begin` — rule 1,
         // held once for both gestures and off the very state this
@@ -548,6 +593,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // Reads the folder: neither the document nor a preview moves.
         SessionOp::ReadFolder => (65, true),
         SessionOp::Open(_) => (20, false),
+        // The same replacement, from a file with no path.
+        SessionOp::OpenHanded(_) => (81, false),
         // Save writes the COMMITTED history, which a preview is not
         // in. Whether a save under an open drag should be permitted at
         // all is an open question; this row records today's answer and
@@ -628,6 +675,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // bundle written, each fenced with every other document edit.
         SessionOp::Place { .. } => (61, false),
         SessionOp::SetBundle { .. } => (35, false),
+        // An insert and a bundle written: a document edit, fenced with
+        // every other one.
+        SessionOp::PlaceAndSetBundle { .. } => (82, false),
         // An insert door, fenced with every other one.
         SessionOp::AddMirror { .. } => (55, false),
         // An insert door, fenced with every other one.
@@ -645,6 +695,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetSpaceHidden { .. } => (59, true),
         // What the document makes, as `SetProduct` is.
         SessionOp::AddToProduct { .. } => (60, false),
+        SessionOp::ProductIntoWorld => (84, false),
+        SessionOp::TakeFromProduct { .. } => (85, false),
         // What the placements place: a document edit, fenced with every
         // other one.
         SessionOp::RepointPlacements { .. } => (29, false),
@@ -652,6 +704,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddAssertion { .. } => (45, false),
         // The same insert door, from a finding's value.
         SessionOp::AssertQuieting { .. } => (64, false),
+        // A failing assertion's number written: a document edit, fenced
+        // for `SetVariable`'s reason.
+        SessionOp::Recount { .. } => (83, false),
         // The same insert door, over one body's count.
         SessionOp::AssertSolids { .. } => (74, false),
     }
@@ -1136,6 +1191,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::RemoveConstraint { .. }
         | SessionOp::Place { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::IntoOwnSpace { .. }
         | SessionOp::SetSlot { .. }
         | SessionOp::SetSlotVariable { .. }
@@ -1144,9 +1200,11 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
         | SessionOp::SetVariable { .. }
+        | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
@@ -1162,6 +1220,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::ReadFolder
         | SessionOp::Open(_)
+        | SessionOp::OpenHanded(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
@@ -1205,6 +1264,8 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
+        | SessionOp::ProductIntoWorld
+        | SessionOp::TakeFromProduct { .. }
         | SessionOp::RepointPlacements { .. }
         | SessionOp::CreateLabelled { .. } => false,
     }

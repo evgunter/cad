@@ -42,7 +42,7 @@ The raw-id half is closed at both doors that draw the sentence today:
 refusal through it (`Said(refusal, by)`), `clearances_at_nominal`
 passes the document's (`Speaker::of(doc)`), and the viewer's clearance
 row reads its `f64` refusal through the same door with the landed
-document's speaker (`viewer::tree`'s `cleared`). A labelled side now
+document's speaker (`viewer::nodes`'s `cleared`). A labelled side now
 reads `body 0 of Extrude "left" (…)`, never `body 0 of node <tag>`
 (`pncad/tests/all.rs`'s
 `a_clearance_refusal_names_each_side_as_the_document_says_it`).

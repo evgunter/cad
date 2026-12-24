@@ -119,3 +119,280 @@ impl<P, C, W> Offer<P, C, W> {
         matches!(self, Self::Unsettled(_))
     }
 }
+
+/// **A draft a live editor let go of**, and why — said on the status
+/// line, so no path drops one silently: each editor's one leaving rule
+/// records it (`Drafts::let_go`, [`crate::tools::Tools`]'s own).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dropped {
+    /// What it held.
+    pub lost: Lost,
+    /// Why it went.
+    pub why: DropWhy,
+}
+
+/// **What leaving an editor loses**, whichever editor and whichever way
+/// it is left: said before, on the hover of each control that leaves it
+/// ([`Lost::goes`]), and after, on the line ([`Dropped`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lost {
+    /// Changes the document does not hold, pending in a live editor.
+    Changes {
+        /// The node they are of, as the document the draft was made over
+        /// spoke it.
+        said: String,
+        /// Which editor holds them.
+        editor: Editor,
+    },
+    /// Picks a tool holds that nothing was made of.
+    Picks {
+        /// The tool, by its name.
+        tool: String,
+        /// Each pick, or each set picked on one body.
+        picks: Vec<LostPick>,
+    },
+}
+
+/// One pick a tool lets go of, or one set of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LostPick {
+    /// How many were picked.
+    pub count: usize,
+    /// Its role and what it is, or how many on what.
+    pub said: String,
+}
+
+/// How many picks the words name; more are counted.
+const PICKS_NAMED: usize = 2;
+
+impl Lost {
+    /// **Before it goes**: the hover of a control that leaves the editor.
+    pub fn goes(&self) -> String {
+        format!("{self} will be discarded")
+    }
+
+    /// [`Self::goes`] of each of `lost`, a line each; `None` of none.
+    pub fn all_go(lost: &[Self]) -> Option<String> {
+        let said: Vec<String> = lost.iter().map(Self::goes).collect();
+        (!said.is_empty()).then(|| said.join("\n"))
+    }
+
+    /// Whether it is one thing, for the verb.
+    fn is_one(&self) -> bool {
+        match self {
+            Self::Changes { .. } => false,
+            Self::Picks { picks, .. } => picks.iter().map(|pick| pick.count).sum::<usize>() == 1,
+        }
+    }
+}
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Changes { said, editor } => {
+                write!(f, "{said}: the changes pending in the {editor}")
+            }
+            Self::Picks { tool, picks } if picks.len() > PICKS_NAMED => {
+                let count: usize = picks.iter().map(|pick| pick.count).sum();
+                write!(f, "{tool}: {count} picks")
+            }
+            Self::Picks { tool, picks } => {
+                let said: Vec<&str> = picks.iter().map(|pick| pick.said.as_str()).collect();
+                write!(f, "{tool}: {}", said.join(" and "))
+            }
+        }
+    }
+}
+
+/// **Why a door that acts on the profile `said` itself waits** while its
+/// editor holds changes: it would let go of them.
+pub(crate) fn waits_for_the_outline(said: &str) -> String {
+    format!(
+        "{said} has changes pending in the {}: finish them, or discard them, first",
+        Editor::Profile
+    )
+}
+
+/// **A creation that left the selection where it was**, since moving it
+/// would have dropped a draft: what was made is not what the pane shows,
+/// so the line says it was made and what stays open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stayed {
+    /// The node made, as the document speaks it.
+    pub made: String,
+    /// The node the draft edits.
+    pub said: String,
+    /// Which editor holds it.
+    pub editor: Editor,
+}
+
+impl Stayed {
+    /// **As the line carries it**. [`crate::frame::Retold::Never`]:
+    /// nothing else says the press did something.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for Stayed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} made; the changes pending in the {} stay open on {}",
+            self.made, self.editor, self.said
+        )
+    }
+}
+
+/// **The live editor a draft is held in**: both drop a draft alike, and
+/// the notice names which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Editor {
+    /// The profile editor.
+    Profile,
+    /// The placement editor (`crate::placement::PlacementEditor`).
+    Placement,
+}
+
+impl std::fmt::Display for Editor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Profile => "profile editor",
+            Self::Placement => "placement editor",
+        })
+    }
+}
+
+/// **Text typed in a field and not in the document**, gone with the field
+/// as an op took away or changed what the field was of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextGone {
+    /// What the field was of, as the document that held it spoke it.
+    pub said: String,
+    /// What was typed.
+    pub text: String,
+    /// Whether what it was of is in the document still.
+    pub stays: bool,
+}
+
+impl TextGone {
+    /// **As the line carries it**, [`crate::frame::Retold::Never`] as
+    /// [`Dropped::notice`] is.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for TextGone {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let why = if self.stays {
+            "the document changed under it"
+        } else {
+            "it is no longer in the document"
+        };
+        write!(
+            f,
+            "{}: “{}”, typed in a field, was discarded — {why}",
+            self.said, self.text
+        )
+    }
+}
+
+/// **Text that was to be entered once its variable was declared, whose
+/// field was not there to take it.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotEntered {
+    /// What was typed.
+    pub text: String,
+}
+
+impl NotEntered {
+    /// **As the line carries it**, as [`TextGone::notice`] is.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for NotEntered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "“{}” was not entered: the field it was typed in is not shown now — open it and type it again",
+            self.text
+        )
+    }
+}
+
+/// Why a pending draft was let go of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropWhy {
+    /// Undo took it back before stepping the history.
+    Undo,
+    /// The editor was closed by its own button.
+    Closed,
+    /// A tool was opened in the editor's place.
+    ToolOpened,
+    /// The editor was opened on another placement.
+    OtherPlacement,
+    /// The editor was opened afresh on the placement it was on.
+    Reopened,
+    /// The selection left the profile.
+    SelectionLeft,
+    /// The profile's program or the placement's bundle moved under it
+    /// — an undo or redo, an edit made elsewhere — or another document replaced this one.
+    DocumentMoved,
+    /// The node it was a draft of is no longer in the document.
+    NodeGone,
+    /// It was made over a change that did not land, or over a program
+    /// that moved before it could be made.
+    NotLanded,
+}
+
+impl Dropped {
+    /// **As the line carries it**: the changes it held are gone from
+    /// the editor, and the person is told which and why.
+    /// [`crate::frame::Retold::Never`]: the draft is gone, and nothing
+    /// will drop it again.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for Dropped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let picks = matches!(self.lost, Lost::Picks { .. });
+        let why = match self.why {
+            DropWhy::Closed if picks => "the tool was closed",
+            DropWhy::ToolOpened if picks => "another tool was opened",
+            DropWhy::DocumentMoved if picks => "another document took this one's place",
+            DropWhy::NodeGone if picks => "the node it was opened on is no longer in the document",
+            DropWhy::Undo => "undo took them back first; undo again to step the history",
+            DropWhy::Closed => "the editor was closed",
+            DropWhy::ToolOpened => "a tool was opened",
+            DropWhy::OtherPlacement => "the editor was opened on another placement",
+            DropWhy::Reopened => "the editor was opened again",
+            DropWhy::SelectionLeft => "the selection left the profile",
+            DropWhy::DocumentMoved => "the document changed under them",
+            DropWhy::NodeGone => "it is no longer in the document",
+            DropWhy::NotLanded => "the change they were made over did not land",
+        };
+        let were = if self.lost.is_one() { "was" } else { "were" };
+        write!(f, "{} {were} discarded — {why}", self.lost)
+    }
+}

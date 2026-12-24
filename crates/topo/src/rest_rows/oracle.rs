@@ -8,19 +8,20 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::{Band, Bounds as _, Interval, Point3, Real as _, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Real as _, Tol};
 
 use crate::clearance::{Read, RestLine, STALL_CUTS, Split, head_level, rest_census};
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
 use crate::{Body, FaceKey};
 
-type V = [f64; 3];
+pub(crate) type V = [f64; 3];
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn band() -> Band {
+pub(crate) fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
@@ -34,7 +35,7 @@ fn level() -> f64 {
 /// What rounding may add to a distance rebuilt at `f64` from points of
 /// the body: a head point past the level by more is a point the reading
 /// wrongly claimed.
-const ROUNDING: f64 = 1e-14;
+pub(crate) const ROUNDING: f64 = 1e-14;
 
 fn sub(a: V, b: V) -> V {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -117,7 +118,9 @@ fn samples(n: u32) -> Vec<f64> {
 /// and its readings by kind: `Clear`, `InBand`, `AtBand`, `Undecided`,
 /// or `NoRest`.
 ///
-/// - Every sampled point of every head is within the level, to rounding.
+/// - Every sampled point of every head is within the level, to
+///   `rounding`: `far` is the closed-form distance from a point to a face
+///   as trimmed.
 /// - A head that stopped reached at least `0.99` of its true leave, the
 ///   first place along the edge from its end past the level: so a head is
 ///   read out to the level `K·ε + ε` and not to the band alone.
@@ -126,7 +129,12 @@ fn samples(n: u32) -> Vec<f64> {
 ///   no rest, the heads cover the edge and every point of it is within
 ///   the level.
 /// - A rest read clear has every sampled point past the band.
-fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'static str, usize> {
+pub(crate) fn oracle(
+    name: &str,
+    lines: Vec<RestLine>,
+    far: &dyn Fn(FaceKey, V) -> f64,
+    rounding: f64,
+) -> BTreeMap<&'static str, usize> {
     let (k, level) = (band().escalate(), level());
     let mut kinds = BTreeMap::new();
     for l in lines {
@@ -141,7 +149,6 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
             ..
         } = l;
         let what = format!("{name}: {edge:?} against {:?}", faces.1);
-        let poly = polygon(body, faces.1);
         // from_f64: concrete — a parameter place, an exact f64
         let at = |t: f64| {
             carrier
@@ -150,7 +157,7 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
         };
         let d = |t: f64| {
             let p = at(t);
-            to_polygon([p.x, p.y, p.z], &poly)
+            far(faces.1, [p.x, p.y, p.z])
         };
         let over =
             |(a, b): (f64, f64), n: u32| samples(n).into_iter().map(move |f| a + (b - a) * f);
@@ -160,7 +167,7 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
             let from = cut[end];
             for t in over((from, head.reached), 400) {
                 assert!(
-                    d(t) <= level + ROUNDING,
+                    d(t) <= level + rounding,
                     "{what}: a head point at {t} is {:e} from the face, past the level {level:e}",
                     d(t)
                 );
@@ -191,7 +198,7 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
                 assert!(rest.is_none(), "{what}: no rest, yet one read");
                 for t in over(span, 2000) {
                     assert!(
-                        d(t) <= level + ROUNDING,
+                        d(t) <= level + rounding,
                         "{what}: no rest, yet the point at {t} is {:e} from the face",
                         d(t)
                     );
@@ -218,7 +225,7 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
                     }
                     Some(Read::InBand(_)) => "InBand",
                     Some(Read::AtBand(_)) => "AtBand",
-                    Some(Read::Undecided(_)) => "Undecided",
+                    Some(Read::Undecided(..)) => "Undecided",
                     None => panic!("{what}: a rest, not read"),
                 }
             }
@@ -226,6 +233,18 @@ fn oracle(name: &str, body: &Body<f64>, lines: Vec<RestLine>) -> BTreeMap<&'stat
         *kinds.entry(kind).or_default() += 1;
     }
     kinds
+}
+
+/// [`oracle`] on a body of plane polygons, each face read by its corners.
+fn planar_oracle(
+    name: &str,
+    body: &Body<f64>,
+    lines: Vec<RestLine>,
+) -> BTreeMap<&'static str, usize> {
+    let polygons: BTreeMap<FaceKey, Vec<V>> =
+        body.faces().map(|(f, _)| (f, polygon(body, f))).collect();
+    let far = |f: FaceKey, p: V| to_polygon(p, &polygons[&f]);
+    oracle(name, lines, &far, ROUNDING)
 }
 
 fn prism(profile: &[(f64, f64)]) -> Body<f64> {
@@ -293,7 +312,7 @@ fn the_cubes_rests_hold_against_the_closed_form_distance() {
         );
     }
     assert_eq!(
-        oracle("cube", &cube, lines),
+        planar_oracle("cube", &cube, lines),
         BTreeMap::from([("Clear", 8)]),
         "the cube's top against two walls"
     );
@@ -312,11 +331,10 @@ fn the_cubes_rests_hold_against_the_closed_form_distance() {
 ///   caps' long edges within the level of the long walls end to end,
 ///   eight edges with no rest; past the level, none.
 ///
-/// It also pins the stall's margin (`part_distance::STALL_CUTS`): every
-/// rest is read stopped at half of it, and none stops there (no kind
-/// above is `AtBand`). A reading that decides before half the stall's
-/// idle cuts come in a row decides as it would under the whole stall, so
-/// the rows above hold of the ask's own readings too.
+/// Every rest is read as the ask reads it, with its own stall
+/// (`part_distance::STALL_CUTS`), and none stops at the band (no kind
+/// above is `AtBand`). No reading here cuts a cell, so the row says
+/// nothing of the stall's margin.
 #[test]
 fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
     let pyramid = |s: f64| -> Body<f64> {
@@ -355,7 +373,98 @@ fn every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance() {
         ));
     }
     for (name, body, want) in &bodies {
-        let got = oracle(name, body, rest_census(body, band(), STALL_CUTS / 2));
+        let got = planar_oracle(name, body, rest_census(body, band(), STALL_CUTS));
         assert!(want.contains(&got), "{name}: {got:?}, not one of {want:?}");
     }
+}
+
+/// **Every sampled point of every head of `lines` stands within the level
+/// of a point found on the face it is read against**, on faces and edges
+/// of any kind; how many were sampled. The point is a point of an edge of
+/// the face, searched from three starts apart from the reading, or the
+/// point's foot on the face's surface where the point door
+/// ([`crate::cell_region::station_region`]) places it in the face. That
+/// door is one the reading asks too, about a piece's middle, so a station
+/// it wrongly places is not caught here.
+fn heads_hold(name: &str, body: &Body<f64>, lines: &[RestLine]) -> usize {
+    let arcs: BTreeMap<FaceKey, Vec<_>> = body
+        .faces()
+        .map(|(f, _)| {
+            let cycles = crate::test_support_meeting::cycles_of(body, f);
+            let arcs = cycles.into_iter().flatten().filter_map(|he| {
+                let edge = body.get_half_edge(he).unwrap().edge;
+                let curve = body.proven_edge(edge).certified()?;
+                Some((curve.carrier().clone(), curve.params()))
+            });
+            (f, arcs.collect())
+        })
+        .collect();
+    let near = |f: FaceKey, p: Point3<f64>| {
+        let within = |d: f64| d <= level() + ROUNDING;
+        let surface = body.face(f).unwrap().surface().unwrap();
+        let foot = surface.chart_point(p, band()).ok().filter(|c| !c.singular);
+        let in_face = foot.is_some_and(|c| {
+            within((surface.eval(c.uv.x, c.uv.y) - p).norm())
+                && crate::cell_region::station_region(body, f, (c.uv.x, c.uv.y), band())
+                    == Some(crate::FaceContainment::In)
+        });
+        in_face
+            || arcs[&f].iter().any(|(c, (t0, t1))| {
+                [0.0, 0.5, 1.0].iter().any(|x| {
+                    let start = t0 + (t1 - t0) * x;
+                    within(c.foot_within(p, (*t0, *t1), start, band()).gap())
+                })
+            })
+    };
+    let mut read = 0;
+    for l in lines {
+        for (end, head) in l.heads.iter().enumerate() {
+            let Some(head) = head else { continue };
+            let from = if end == 0 { l.span.0 } else { l.span.1 };
+            for x in samples(16) {
+                let t = from + (head.reached - from) * x;
+                // from_f64: concrete — a parameter place, an exact f64
+                let p = l.carrier.eval(Interval::from_f64(t));
+                let p = p.map(|x| 0.5 * (x.lo() + x.hi()));
+                assert!(
+                    near(l.faces.1, p),
+                    "{name}: {:?} against {:?}: the head point at {t} is within the level of no \
+                     point found: {head:?}",
+                    l.edge,
+                    l.faces.1
+                );
+                read += 1;
+            }
+        }
+    }
+    read
+}
+
+/// **No head of a curved body, or of a thin tongue, claims a point past
+/// the level** ([`heads_hold`]): the neck prism in band and clear, its
+/// wall a cylinder and its caps' edges arcs, and the control tongue; every
+/// one of their 180 heads sampled 115 times. Red where a head reads past its
+/// leave.
+#[test]
+fn no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level() {
+    let k = band().escalate();
+    let bodies = [
+        (
+            "the neck clear",
+            crate::rest_rows::neck::neck::<f64>(100.0 * k).body,
+        ),
+        (
+            "the neck in band",
+            crate::rest_rows::neck::neck::<f64>(0.5 * k).body,
+        ),
+        (
+            "the tongue",
+            crate::tongue_rows::at_f64::rows::the_tongue(5.0 * k, 1e-2, 0.2, 1.5).body,
+        ),
+    ];
+    let read: usize = bodies
+        .iter()
+        .map(|(name, body)| heads_hold(name, body, &rest_census(body, band(), STALL_CUTS)))
+        .sum();
+    assert_eq!(read, (48 + 48 + 84) * 115, "every head's points");
 }

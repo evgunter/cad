@@ -40,6 +40,7 @@ use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
 };
 
+use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
 use crate::curve_pair::Span;
@@ -94,9 +95,9 @@ pub struct Singular<T: Real> {
     pub at: T,
     /// The singular point itself (a cone's apex).
     pub point: Point3<T>,
-    /// The carrier parameters about `at` within which every root of the
-    /// residual near the point lies.
-    pub spread: (T, T),
+    /// How far from `at`, in the carrier's parameter, a root of the
+    /// residual near the point can lie.
+    pub spread: T,
 }
 
 /// **What the pose computed for the door's method** ([`Pose::Isolated`]):
@@ -358,7 +359,7 @@ pub fn pose<T: ScalarLanes>(
 /// the carrier over these parameters is everywhere decided on it, a point
 /// of it decided off it, or neither
 /// ([`super::carrier_distance::run_reading`]).
-pub(super) type OnRun<'a, T> = &'a dyn Fn((T, T)) -> super::carrier_distance::RunReading;
+pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::RunReading;
 
 // ------------------------------------------------------------- the cull
 
@@ -839,7 +840,8 @@ fn graze_window<T: Decide>(
 /// [`PoseRung::Kappa`] in band: the root's place against an end, or the
 /// overlap, in the gap or in the zero band, or the place turning on a run
 /// read in the gap; its meter ([`super::carrier_distance::END_RUN_BUDGET`])
-/// where it turns on a run not certified within its budget.
+/// where it turns on a run read uncertified with no diagnosis: its budget
+/// spent with no point read in the gap, or a point with no distance.
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
@@ -1213,26 +1215,17 @@ fn spiric_plane<T: ScalarLanes>(
             // Data a span spelled past the mint can carry, so a refusal,
             // not a fault: the regime's margin read as its rejection.
             let in_band = PoseRefusal::in_band(PoseRung::SpiricRegime);
-            let (name, read) = match regime {
-                geom::SpiricRegime::ThroughAxis => (
-                    "curve_face_pose_spiric_off_axis",
-                    geom_core::k_stats::decide_reported(
-                        "curve_face_pose_spiric_off_axis",
-                        Margin::of(offset.abs()),
-                        band,
-                    )
-                    .map_err(in_band)?,
-                ),
+            let (name, margin) = match regime {
+                geom::SpiricRegime::ThroughAxis => {
+                    (geom::SpiricSite::CurveFaceOffAxis, Margin::of(offset.abs()))
+                }
                 _ => (
-                    "curve_face_pose_spiric_two_ovals",
-                    geom_core::k_stats::decide_reported(
-                        "curve_face_pose_spiric_two_ovals",
-                        Margin::of((ring.major_radius() - ring.minor_radius()) - offset.abs()),
-                        band,
-                    )
-                    .map_err(in_band)?,
+                    geom::SpiricSite::CurveFaceTwoOvals,
+                    Margin::of((ring.major_radius() - ring.minor_radius()) - offset.abs()),
                 ),
             };
+            let read = geom_core::k_stats::decide_reported(name, margin, band)
+                .map_err(|e| in_band(e.erased()))?;
             return Err(PoseRefusal::InBand {
                 rung: PoseRung::SpiricRegime,
                 diag: geom_core::k_stats::gate_rejection(
@@ -1240,7 +1233,8 @@ fn spiric_plane<T: ScalarLanes>(
                     read,
                     band,
                     geom_core::SizedPass::Positive,
-                ),
+                )
+                .erased(),
             });
         }
     }
@@ -1527,7 +1521,11 @@ pub(super) fn line_wall_read<T: Decide>(
     let run = (t1 - t0).abs();
     let mid = geom::mid_param(t0, t1);
     let at_mid = wall.distance(line.origin + d.get() * mid) - radius;
-    // `|d⊥|` as `|d × â|`, which reads `d` once.
+    // `|d⊥|` as `|d × â|`, kept for the lines this rung is asked about:
+    // near parallel it holds more digits at `f64` than `|d − â(d·â)|`,
+    // and at a value the read door does not narrow
+    // (`Real::meet_readings`) it reads a turned parallel line's drift as
+    // zero at a fine band where that one does not.
     let speed = d.get().cross(wall.dir.get()).norm();
     let half_drift = speed * run / T::from_f64(2.0);
     match axis_drift(Margin::metered(run, geom_core::InfSpeed::new(speed)), band) {
@@ -1920,7 +1918,7 @@ fn line_cone<T: ScalarLanes>(
         ConeRead::Through { at, reach } => Pose::Through(Singular {
             at,
             point: cone.0.origin,
-            spread: (at - reach, at + reach),
+            spread: reach,
         }),
         ConeRead::ApexUndecided { at, reach, why } => {
             // A line along a generator has no quadratic: its spread is no
@@ -2440,7 +2438,7 @@ fn conic_apex<T: Decide>(
         Ok(Sign::Zero) => Ok(Some(Pose::Through(Singular {
             at: theta_a,
             point: cone.0,
-            spread: (theta_a - spread_phi, theta_a + spread_phi),
+            spread: spread_phi,
         }))),
         Err(diag) => Err(PoseRefusal::InBand {
             rung: PoseRung::ApexSpread,

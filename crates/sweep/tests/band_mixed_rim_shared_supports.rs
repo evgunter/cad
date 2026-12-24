@@ -13,6 +13,7 @@
 use core::f64::consts::PI;
 
 use geom::Surface;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, RigidMotion, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, fillet_edges};
@@ -21,8 +22,7 @@ use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, FinishedBody as _, validate_geometric};
 
 use crate::band_closed_mixed_chain_shapes::{
-    Outline, assert_touch_escalation, every_edge, holed_plate, prism, rect, rim_where,
-    tightest_interval, volume,
+    Outline, every_edge, holed_plate, prism, rect, rim_where, volume,
 };
 
 fn tol() -> Tol {
@@ -121,29 +121,16 @@ const Z: Point3<f64> = Point3::new(0.0, 0.0, 1.0);
 
 /// Fillets `edges` of `body` at `R` and checks the carve: tier 3, the
 /// rings on two planes of normal `±rings_on` one each, and the volume
-/// removed at `truth`. Returns the result's volume, or `None` where the
-/// tightest Interval row refuses with the section's touch escalation.
+/// removed at `truth`. Returns the result's volume.
 fn carve<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     body: &Body<T>,
     edges: &[EdgeKey],
     truth: f64,
     rings_on: Point3<f64>,
-) -> Option<f64> {
-    let out = match fillet_edges(&at_rest(body, tol()), edges, T::from_f64(R), tol()) {
-        Ok(out) => {
-            assert!(
-                !tightest_interval::<T>(),
-                "{what}: built where its touch escalates"
-            );
-            out
-        }
-        Err(e) if tightest_interval::<T>() => {
-            assert_touch_escalation(what, &e.error);
-            return None;
-        }
-        Err(e) => panic!("{what}: builds in one call, got {:?}", e.error),
-    };
+) -> f64 {
+    let out = fillet_edges(&at_rest(body, tol()), edges, T::from_f64(R), tol())
+        .unwrap_or_else(|e| panic!("{what}: builds in one call, got {:?}", e.error));
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     let hosts = ring_hosts(&out.body);
     assert_eq!(hosts.len(), 2, "{what}: two faces carry rings, {hosts:?}");
@@ -164,7 +151,7 @@ fn carve<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         "{what}: ΔV {} is the closed form {truth}",
         v0 - v1
     );
-    Some(v1)
+    v1
 }
 
 /// **A cross-drilled plate's top rim fillets in one call**: the bore's
@@ -173,15 +160,13 @@ fn carve<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
 /// drilling after.
 #[test]
 fn a_cross_drilled_plates_top_rim_fillets_with_the_bore_on_its_mates() {
-    fn row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
-        what: &str,
-    ) -> Option<f64> {
+    fn row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(what: &str) -> f64 {
         let body = cross_drilled::<T>(0.2);
         let rim = outer_rim(&body, 0.5);
         assert_eq!(rim.len(), 8, "{what}: the top rim");
         carve(what, &body, &rim, outline().pappus(R, true), Y)
     }
-    let one = row::<f64>("cross-drilled").expect("f64 builds");
+    let one = row::<f64>("cross-drilled");
     row::<Interval>("cross-drilled at Interval");
 
     let plate = prism::<f64>(&outline(), 0.0, 0.5);
@@ -283,12 +268,12 @@ fn a_rounded_plate_with_a_round_hole_fillets_every_edge_in_one_call() {
     fn row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         what: &str,
         truth: f64,
-    ) -> Option<f64> {
+    ) -> f64 {
         let (_, body) = holed_plate::<T>((0.0, 0.0), 0.2);
         carve(what, &body, &every_edge(&body), truth, Z)
     }
     let truth = 2.0 * outline().pappus(R, true) + 2.0 * circle_rim(0.2, true, R);
-    let one = row::<f64>("holed plate", truth).expect("f64 builds");
+    let one = row::<f64>("holed plate", truth);
     row::<Interval>("holed plate at Interval", truth);
 
     let (_, body) = holed_plate::<f64>((0.0, 0.0), 0.2);
@@ -437,7 +422,7 @@ fn holes_beside_a_corner_build_in_one_call_as_in_sequence() {
         let truth = 2.0 * outline().pappus(R, true) + 2.0 * circle_rim(hr, true, R);
         let what = format!("hole r {hr} at {at:?}");
         let (_, body) = holed_plate::<f64>(at, hr);
-        let one = carve(&what, &body, &every_edge(&body), truth, Z).expect("f64 builds");
+        let one = carve(&what, &body, &every_edge(&body), truth, Z);
         let (_, body_i) = holed_plate::<Interval>(at, hr);
         carve(
             &format!("{what} at Interval"),

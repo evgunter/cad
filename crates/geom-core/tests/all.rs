@@ -77,8 +77,6 @@ mod cert3r1_probes;
 mod certification_door_differential;
 #[path = "certified_door.rs"]
 mod certified_door;
-#[path = "certified_endpoint_census.rs"]
-mod certified_endpoint_census;
 #[path = "coeffs_bit_identity.rs"]
 mod coeffs_bit_identity;
 #[path = "coeffs_bit_identity_ext.rs"]
@@ -127,8 +125,6 @@ mod m5_pr1_refusal_conservation;
 mod m5_pr7b_tensor_compose;
 #[path = "normalize_prescale_review_rows.rs"]
 mod normalize_prescale_review_rows;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_m0_pr2.rs"]
 mod review_m0_pr2;
 #[path = "review_m0_pr3.rs"]

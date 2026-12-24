@@ -27,7 +27,7 @@ per run, so a pass on another PR's gate does not clear this row: replay
 the seed.
 
 Band P1: a varying-seed row reds other programs' PRs at random
-(`work/ciw/a-pr-gate-runs-varying-seed-fuzz-rows-that-fail-on-main.md`).
+(`work/vigil/a-pr-gate-runs-varying-seed-fuzz-rows-that-fail-on-main.md`).
 It is not P0, because no wrong answer is shown yet.
 
 What would close it: the seed replays green at 1e-6, or the failure is

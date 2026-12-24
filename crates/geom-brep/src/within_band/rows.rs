@@ -40,6 +40,56 @@ fn villarceau(o: Point3<f64>, big: f64, small: f64) -> Curve3<f64> {
     )
 }
 
+/// **What *within* bounds is a distance** ([`super::distance_within`]). A
+/// circle about the axis of a cylinder, a sphere's centre, or a torus's
+/// axis through its tube, `d` inside a surface of radius `r = 12ε`, two
+/// above the least the band mints. The residual there, `d(1 − d/2r)`, is
+/// under `ε` at `d = 1.04ε`, so the reader answers *within*, and the bound
+/// is at least `d`. On a plane and a cone the residual is the distance,
+/// and the bound is the band's zero. Red where the zero is taken for the
+/// distance.
+#[test]
+fn what_within_bounds_is_a_distance() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let (r, d) = (12.0 * eps, 1.04 * eps);
+    let o = Point3::origin();
+    let frame = fr(o, Vec3::unit_z(), Vec3::unit_x());
+    let radius = geom::Radius::fixture(r, Tol::witness());
+    let lift = |s: &Surface<f64>| geom_core::scalar_map::Reads::read_brackets(s);
+    for (what, surface, about) in [
+        ("cylinder", Surface::Cylinder { frame, radius }, 0.0),
+        ("sphere", Surface::Sphere { frame, radius }, 0.0),
+        ("torus", torus_at(o, 1.0, r), 1.0),
+    ] {
+        let circle = Curve3::circle(
+            o,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(about + r - d),
+            Vec3::unit_x(),
+        );
+        assert!(
+            matches!(
+                super::edge_operand(&circle, (0.0, TAU), &surface, band),
+                Ok(BandReading::Within { .. })
+            ),
+            "{what}: the premise, read within"
+        );
+        let bound = super::distance_within(&lift(&surface), eps).unwrap();
+        assert!(
+            (d..=eps * 12.0 / 11.0 * (1.0 + 1e-12)).contains(&bound),
+            "{what}: {bound} bounds {d}"
+        );
+    }
+    let half_angle = geom::HalfAngle::fixture(0.7);
+    for surface in [
+        Surface::Plane { frame },
+        Surface::Cone { frame, half_angle },
+    ] {
+        assert_eq!(super::distance_within(&lift(&surface), eps), Some(eps));
+    }
+}
+
 /// What a run decided, in order: each verdict's predicate and sign.
 fn trail<R>(work: impl FnOnce() -> R) -> (R, Vec<(&'static str, Sign)>) {
     let (out, rec) = geom_core::scope::detached(work);

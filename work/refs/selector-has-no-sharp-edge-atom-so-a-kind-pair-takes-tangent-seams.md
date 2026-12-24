@@ -4,7 +4,7 @@ kind: issue
 title: "select: no convexity atom (GS-Q2), so a kind-pair description cannot tell a crease from a tangent seam — the GS-Q2 Convex/Reflex demand row"
 status: open
 opened: 2026-10-02
-priority: P3
+priority: P1
 cost: M
 design: true
 ---
@@ -61,3 +61,6 @@ WIRE's priority-seam cut moved this row, keeping its id and body: WIRE keeps its
 Signed (WIRE orchestrator).
 
 Moved from WIRETAIL to REFS on 2026-11-20, by `git mv`, when WIRETAIL merged into REFS: WIRETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one REFS carries.
+
+- 2026-12-23 — P1, from P3: a design page marks this as *Not yet*, and
+  two demos already want it and work round it.

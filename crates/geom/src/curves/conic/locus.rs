@@ -301,11 +301,17 @@ impl<T: Real> Statement<T> {
     }
 
     /// **Whether the statement is a circle as a point set**: its two
-    /// stored semi-axes one value ([`Real::same_value`]), a circle's
-    /// radius twice included. Its locus is then its constant, its axis
+    /// stored semi-axes one value. Its locus is then its constant, its axis
     /// and its radius, whatever its kind, placement or seam.
+    ///
+    /// A circle's kind answers for it, at every scalar: it stores one
+    /// radius. An ellipse's two semi-axes are compared through
+    /// [`Real::same_value`], which a symbolic or recording scalar answers
+    /// `false` for any two values, one and itself included, so there an
+    /// ellipse of equal semi-axes is read as any ellipse is
+    /// (`work/conic/an-ellipse-of-equal-semi-axes-is-round-at-f64-and-not-at-the-symbolic-scalar.md`).
     fn round(&self) -> bool {
-        self.semi.0.get().same_value(self.semi.1.get())
+        self.circle || self.semi.0.get().same_value(self.semi.1.get())
     }
 
     /// **Two round statements' `‖L₁ − L₂·Q‖` from their loci alone**:
@@ -390,6 +396,7 @@ impl Locus {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use geom_core::scalar_map::Included as _;
     use geom_core::{Interval, Point3, Real, Size, Vec3};
@@ -399,6 +406,53 @@ mod tests {
 
     fn size(x: f64) -> Size<f64> {
         Size::fixture(x)
+    }
+
+    /// **Two half circles of one rim are one curve over a box on their
+    /// radius**: one centre, one axis and one radius, their seams half a
+    /// turn apart. The bound cancels to zero whatever the radius's box, and
+    /// is no wider than a rounding. Red where a circle is read as an
+    /// ellipse at a scalar whose [`Real::same_value`] answers `false`: that
+    /// reading divides, and is `3.3e-6` wide at `± 1e-4`.
+    #[test]
+    fn one_rims_two_halves_are_one_curve_over_a_box_on_its_radius() {
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Band, Decide, ParamSymbol, Sign, Sym, SymBudget, Tol};
+        type Boxed = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        for half in [1e-4, 1e-3, 0.1] {
+            let (lo, hi) = (0.5 - half, 0.5 + half);
+            geom_core::sym::with_session(budget, || {
+                let r = Boxed::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("one_rims_radius")),
+                    Interval::from_bounds(lo, hi),
+                    lo,
+                    hi,
+                );
+                let f = Boxed::from_f64;
+                let side = |x: f64| {
+                    let frame = Frame::new(
+                        Point3::new(f(0.2), f(-0.1), f(0.4)),
+                        Vec3::new(f(0.0), f(0.0), f(1.0)),
+                        Vec3::new(f(x), f(0.0), f(0.0)),
+                    );
+                    Circle::new(frame, Size::fixture(r))
+                };
+                let gap = side(1.0).pairing_gap(&side(-1.0));
+                let read = gap.sign_within(band);
+                assert_eq!(
+                    read.map(|d| d.sign),
+                    Ok(Sign::Zero),
+                    "± {half:e}: [{:e}, {:e}]",
+                    gap.lo(),
+                    gap.hi()
+                );
+            });
+        }
     }
 
     /// A tilted frame whose stored numbers are no rigid basis to the bit.

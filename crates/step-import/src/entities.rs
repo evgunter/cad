@@ -33,13 +33,14 @@ use crate::signed_zero;
 use crate::units::{self, Scale, UnitKind};
 use crate::{CurvePromotion, FaceCensus, NormalizationKind, StructureNormalization};
 
-/// A resolved model: the shape content plus the file's declared
-/// uncertainty (D7's ε_in default).
+/// A resolved model: the shape content plus the ε_in each part of it was
+/// read at (D7).
 #[derive(Debug)]
 pub(crate) struct Model {
-    /// The declared `UNCERTAINTY_MEASURE_WITH_UNIT` value, scaled into
-    /// kernel meters with every other length.
-    pub(crate) uncertainty_m: f64,
+    /// The ε_in each solid was read at, in kernel metres, by the solid's
+    /// index in `shape`: the caller's override, else what the part's own
+    /// representation context declares. One entry for a wireframe.
+    pub(crate) eps_in: Vec<f64>,
     /// What the data section carries.
     pub(crate) shape: Shape,
     /// The structure normalizations minted during resolution, as data.
@@ -329,11 +330,12 @@ pub(crate) struct Resolver<'a> {
     /// slot in the subset states an angle — a `CONICAL_SURFACE`'s
     /// `semi_angle` — and it passes through [`Resolver::as_angle`].
     angle_scale: Scale,
-    /// ε_in in kernel metres (the file's declared uncertainty, scaled
-    /// with every other length) and the band the file is read at: the
-    /// one interpretation budget, spent by every reading that decides
-    /// what the file means ([`interpret`]).
-    budget: interpret::FileBand,
+    /// ε_in in kernel metres (the declared uncertainty, scaled with every
+    /// other length) and the band the part being read is read at: the
+    /// interpretation budget, spent by every reading that decides what the
+    /// file means ([`interpret`]). Each part has its own
+    /// ([`Resolver::read_at`]).
+    budget: std::cell::Cell<interpret::FileBand>,
     /// The run's tolerance, which the snap catalogue reads an exact
     /// relation at ([`crate::snap`]).
     tol: geom_core::Tol,
@@ -381,6 +383,22 @@ struct Interpreted {
 }
 
 impl<'a> Resolver<'a> {
+    /// The band of the part being read.
+    fn budget(&self) -> interpret::FileBand {
+        self.budget.get()
+    }
+
+    /// **Reads what follows at `band`**, the band of the part it belongs
+    /// to. What an entity was read as is dropped where the band moves: a
+    /// surface or curve two parts share is read again, at each part's own.
+    fn read_at(&self, band: interpret::FileBand) {
+        if self.budget().eps_in().to_bits() != band.eps_in().to_bits() {
+            self.interpreted.borrow_mut().clear();
+            self.partial_promotions.borrow_mut().clear();
+        }
+        self.budget.set(band);
+    }
+
     /// The instance behind `id`, or a dangling-reference error naming
     /// the referencing instance `from`.
     fn instance(&self, from: u64, id: u64) -> Result<&'a Instance, StepImportError> {
@@ -534,7 +552,7 @@ impl<'a> Resolver<'a> {
         what: &'static str,
     ) -> Result<geom_core::Size<f64>, StepImportError> {
         let length = self.as_length(id, value, expected)?;
-        self.budget.positive_length(id, what, length)
+        self.budget().positive_length(id, what, length)
     }
 
     /// A cylinder's or a sphere's radius the file states, in metres: its
@@ -548,7 +566,7 @@ impl<'a> Resolver<'a> {
         what: &'static str,
     ) -> Result<geom::Radius<f64>, StepImportError> {
         let length = self.as_length(id, value, expected)?;
-        self.budget.radius(id, what, length)
+        self.budget().radius(id, what, length)
     }
 
     /// `CARTESIAN_POINT('', (x, y, z))` → kernel point, exact.
@@ -778,7 +796,7 @@ impl<'a> Resolver<'a> {
                 let radius = self.as_length(id, radius, expected)?;
                 let half_angle = self.as_angle(id, semi_angle, expected)?;
                 if !(radius.is_finite() && radius >= 0.0) {
-                    return Err(self.budget.refused(
+                    return Err(self.budget().refused(
                         id,
                         interpret::Refusal::InvalidRoot {
                             what: "a cone's base radius, which must be finite and not negative",
@@ -790,7 +808,7 @@ impl<'a> Resolver<'a> {
                 // Minted before the derivation below divides by its
                 // tangent.
                 let half_angle = geom::HalfAngle::given(half_angle).map_err(|refusal| {
-                    self.budget
+                    self.budget()
                         .refused(id, interpret::Refusal::HalfAngle { refusal })
                 })?;
                 let carrier_frame = self.placement(id, as_ref(id, placement, expected)?)?;
@@ -837,7 +855,7 @@ impl<'a> Resolver<'a> {
                 let minor_radius = self.as_length(id, minor, expected)?;
                 Ok(Surface::Torus {
                     frame: carrier_frame,
-                    ring: self.budget.ring(
+                    ring: self.budget().ring(
                         id,
                         [TORUS_MAJOR_RADIUS, TORUS_MINOR_RADIUS, TORUS_RING],
                         (major_radius, minor_radius),
@@ -1001,6 +1019,35 @@ impl<'a> Resolver<'a> {
                 expected: "a structurally valid B-spline surface (control net matching \
                            the knot vectors' counts, weights positive)",
             })
+    }
+
+    /// The 3-D curve an `EDGE_CURVE`'s curve reference states: the
+    /// `curve_3d` of a `SURFACE_CURVE` or one of its two subtypes (Open
+    /// CASCADE's default dialect), and any other reference itself.
+    ///
+    /// The record's associated geometry (the curve again, as a pcurve
+    /// on each surface) and its `master_representation` are not read.
+    /// The importer mints its own pcurves and certifies the 3-D curve on
+    /// the edge's two faces, so a file whose 3-D curve is off its
+    /// surfaces refuses there, whatever its pcurves say.
+    fn edge_curve_3d(&self, from: u64, id: u64) -> Result<u64, StepImportError> {
+        let instance = self.instance(from, id)?;
+        let [(kw, args)] = instance.records.as_slice() else {
+            return Ok(id);
+        };
+        if !matches!(
+            kw.as_str(),
+            "SURFACE_CURVE" | "SEAM_CURVE" | "INTERSECTION_CURVE"
+        ) {
+            return Ok(id);
+        }
+        let expected = "SURFACE_CURVE(name, #curve_3d, (associated_geometry), \
+                        master_representation), or its SEAM_CURVE or \
+                        INTERSECTION_CURVE subtype";
+        let [_, curve_3d, _, _] = args.as_slice() else {
+            return Err(StepImportError::MalformedRecord { id, expected });
+        };
+        as_ref(id, curve_3d, expected)
     }
 
     /// An `EDGE_CURVE`'s (or curve set's) curve reference → the kernel
@@ -1318,7 +1365,7 @@ impl<'a> Resolver<'a> {
     ) -> Result<Curve3<f64>, StepImportError> {
         NurbsCurve3::new(knots, control, weights)
             .map(
-                |payload| match recognize_curve::recognize(&payload, self.budget) {
+                |payload| match recognize_curve::recognize(&payload, self.budget()) {
                     recognize_curve::CurveRecognition::Promoted {
                         curve,
                         residual,
@@ -1380,8 +1427,8 @@ impl<'a> Resolver<'a> {
         let mut healed = Vec::new();
         if let Surface::Nurbs(ref patch) = surface
             && let Some((made_one, sides)) =
-                recognize::heal_collapsed_sides(patch.as_ref(), self.budget)
-                    .map_err(|refusal| self.budget.refused(face, refusal))?
+                recognize::heal_collapsed_sides(patch.as_ref(), self.budget())
+                    .map_err(|refusal| self.budget().refused(face, refusal))?
         {
             healed = sides.into_iter().map(|(_, moved_by)| moved_by).collect();
             surface = Surface::Nurbs(std::sync::Arc::new(made_one));
@@ -1393,7 +1440,7 @@ impl<'a> Resolver<'a> {
             ill_conditioned: None,
         };
         if let Surface::Nurbs(ref patch) = read.surface {
-            match recognize::recognize(patch.as_ref(), self.budget) {
+            match recognize::recognize(patch.as_ref(), self.budget()) {
                 recognize::Recognition::Promoted {
                     surface: promoted,
                     residual,
@@ -1555,7 +1602,7 @@ impl<'a> Resolver<'a> {
         // returns before the outerness walk; the mint's single loop
         // is outer by construction.
         if loops.len() > 1 && !matches!(surface, Surface::Plane { .. }) {
-            if is_periodic_band(&surface, &loops, edges, Some(self.budget.band())) {
+            if is_periodic_band(&surface, &loops, edges, Some(self.budget().band())) {
                 return Ok(vec![FaceSpec {
                     id,
                     record: surface_id,
@@ -1640,7 +1687,7 @@ impl<'a> Resolver<'a> {
             .iter()
             .map(|lp| self.ring_samples(lp, edges))
             .collect::<Result<_, _>>()?;
-        let inferred = chart::infer_outer(surface, &rings, self.budget);
+        let inferred = chart::infer_outer(surface, &rings, self.budget());
         // **Several stated outer bounds (M7-4).** A closed periodic
         // face — a cylinder's lateral band — genuinely has no outer
         // bound: its two boundary circles are not inside one another,
@@ -1689,7 +1736,7 @@ impl<'a> Resolver<'a> {
             // narrow the subset the kernel's own writer emits.
             (Some(s), Err(_)) => Ok(s),
             (None, Ok(i)) => Ok(i),
-            (None, Err(refusal)) => Err(refusal.refused(id, self.budget)),
+            (None, Err(refusal)) => Err(refusal.refused(id, self.budget())),
         }
     }
 
@@ -1785,7 +1832,7 @@ impl<'a> Resolver<'a> {
         // The file's one statement about this closed face's boundary
         // must lie on its surface, read at the file's band.
         let p = self.vertex(id, vertex_id)?;
-        self.budget.agree_at(
+        self.budget().agree_at(
             vertex_id,
             Reading::VertexLoopOnSphere,
             (p - center).norm() - radius.get(),
@@ -2047,7 +2094,7 @@ impl<'a> Resolver<'a> {
         };
         let p_start = resolve_point(start)?;
         let p_end = resolve_point(end)?;
-        let curve_id = as_ref(id, curve_ref, expected)?;
+        let curve_id = self.edge_curve_3d(id, as_ref(id, curve_ref, expected)?)?;
         let carrier = self.curve(id, curve_id)?;
         let (t0, t1) = geometry::endpoint_params(id, &carrier, p_start, p_end, start == end)?;
         // A carrier promoted from a spline that covers part of its
@@ -2055,7 +2102,7 @@ impl<'a> Resolver<'a> {
         // where it lies inside what the spline covers, in order.
         let covers = self.partial_promotions.borrow().get(&curve_id).copied();
         let (t0, t1) = match covers {
-            Some(covers) => geometry::trim_within(id, &carrier, (t0, t1), covers, self.budget)?,
+            Some(covers) => geometry::trim_within(id, &carrier, (t0, t1), covers, self.budget())?,
             None => (t0, t1),
         };
         Ok(EdgeSpec {
@@ -2199,14 +2246,14 @@ impl<'a> Resolver<'a> {
         // before anything is built.
         crate::one_record::one_record(
             &mut solid,
-            self.budget,
+            self.budget(),
             &mut self.normalizations.borrow_mut(),
         )?;
         // Each relation the file band reads Zero between two surfaces,
         // made exact by the snap catalogue.
         crate::snap::snap(
             &mut solid,
-            self.budget,
+            self.budget(),
             self.tol,
             &mut self.normalizations.borrow_mut(),
         )?;
@@ -2214,7 +2261,7 @@ impl<'a> Resolver<'a> {
         // kernel cannot represent as stated (Leg C).
         normalize::normalize_shell(
             &mut solid,
-            self.budget,
+            self.budget(),
             &mut || self.mint_id(),
             &mut self.normalizations.borrow_mut(),
         )?;
@@ -2630,7 +2677,6 @@ fn content_roots(r: &Resolver<'_>, file: &StepFile) -> Result<ContentRoots, Step
             }
         }
         if carries_content {
-            out.reps.insert(id);
             let cid = as_ref(id, context, expected)?;
             let context = r.instance(id, cid)?;
             if !context
@@ -2645,6 +2691,7 @@ fn content_roots(r: &Resolver<'_>, file: &StepFile) -> Result<ContentRoots, Step
                     found: complex_name(&context.records),
                 });
             }
+            out.reps.insert(id, cid);
             out.contexts.insert(cid);
         }
     }
@@ -2722,7 +2769,7 @@ impl Resolver<'_> {
         // builds, and the snap to the identity where it moves any point.
         let displacement = in_box_displacement(&motion.to_affine(), &Affine3::identity());
         let identity =
-            self.budget.read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
+            self.budget().read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
         let snap = (identity && displacement != 0.0).then_some(displacement);
         let moves = [da, db, snap];
         if moves.iter().any(Option::is_some) {
@@ -2815,8 +2862,9 @@ fn in_box_displacement(one: &Affine3<f64>, other: &Affine3<f64>) -> f64 {
 /// curve sets, and which contexts those representations name.
 #[derive(Debug, Default)]
 struct ContentRoots {
-    /// Representation instance ids that hold model content.
-    reps: std::collections::BTreeSet<u64>,
+    /// The representations that hold model content, each with the context
+    /// it names.
+    reps: std::collections::BTreeMap<u64, u64>,
     /// The contexts those representations name — the units that govern.
     contexts: std::collections::BTreeSet<u64>,
 }
@@ -2828,11 +2876,9 @@ pub(crate) struct UnitContext {
     pub(crate) length_scale: Scale,
     /// Radians per file angle unit.
     pub(crate) angle_scale: Scale,
-    /// The declared uncertainty in kernel meters, when the governing
-    /// contexts declare one. `None` is not yet an error: a file with
-    /// no geometry to import should say *that*, not complain about a
-    /// tolerance nothing would have spent.
-    pub(crate) uncertainty_m: Option<f64>,
+    /// The uncertainty each governing context declares, in kernel metres,
+    /// by context id; a context that declares none has no entry.
+    pub(crate) uncertainty_m: BTreeMap<u64, f64>,
 }
 
 /// Units and uncertainty **by resolution** (M7-1 review MAJOR-1): the
@@ -2860,6 +2906,7 @@ pub(crate) struct UnitContext {
 fn resolve_units_and_uncertainty(
     r: &Resolver<'_>,
     governing: &std::collections::BTreeSet<u64>,
+    overridden: bool,
 ) -> Result<UnitContext, StepImportError> {
     // The file's ONE length scale (M7-2 Leg A). Two contexts declaring
     // different length units would leave every coordinate's meaning
@@ -2899,7 +2946,7 @@ fn resolve_units_and_uncertainty(
         }
         Ok(())
     };
-    let mut uncertainty: Option<f64> = None;
+    let mut uncertainty: BTreeMap<u64, f64> = BTreeMap::new();
     for &id in governing {
         let instance = r.instance(id, id)?;
         let mut has_length_unit = false;
@@ -2940,7 +2987,7 @@ fn resolve_units_and_uncertainty(
                         // than zero; a declaration that is negative or
                         // not finite is no budget any band reads.
                         if !(value.is_finite() && value >= 0.0) {
-                            return Err(r.budget.refused(
+                            return Err(r.budget().refused(
                                 uid,
                                 interpret::Refusal::InvalidRoot {
                                     what: "the file's declared uncertainty (its coincidence \
@@ -2951,19 +2998,18 @@ fn resolve_units_and_uncertainty(
                                 },
                             ));
                         }
-                        match uncertainty {
-                            None => uncertainty = Some(value),
-                            Some(prev) if prev.to_bits() == value.to_bits() => {}
-                            Some(_) => {
-                                // Two distinct declared uncertainties
-                                // give ε_in no honest single default —
-                                // ambiguity is a typed refusal (D7).
-                                return Err(StepImportError::MalformedRecord {
-                                    id: uid,
-                                    expected: "a single distance_accuracy_value (multiple \
-                                               distinct declared uncertainties are ambiguous)",
-                                });
-                            }
+                        // Each context states its own part's ε_in. Two
+                        // distinct values inside ONE context give that part
+                        // no honest single default: ambiguity is a typed
+                        // refusal (D7), unless the caller states ε_in.
+                        let declared = *uncertainty.entry(id).or_insert(value);
+                        if !overridden && declared.to_bits() != value.to_bits() {
+                            return Err(StepImportError::MalformedRecord {
+                                id: uid,
+                                expected: "a single distance_accuracy_value (one \
+                                           representation context declaring several is \
+                                           ambiguous)",
+                            });
                         }
                     }
                 }
@@ -3078,6 +3124,7 @@ fn resolve_instances(
     r: &Resolver<'_>,
     file: &StepFile,
     roots: &ContentRoots,
+    bands: &PartBands<'_>,
     owners: &std::collections::BTreeMap<u64, Vec<usize>>,
     solids: usize,
 ) -> Result<Vec<SolidInstance>, StepImportError> {
@@ -3125,6 +3172,7 @@ fn resolve_instances(
                            representation to place)",
             });
         };
+        r.read_at(bands.of_placed(rep)?);
         let map = r.item_defined_transformation(id, tid)?;
         // BEFORE the identity test, not after: an identity-placed
         // component IS covered by the assembly, and recording that is
@@ -3209,7 +3257,7 @@ fn resolve_instances(
     // Every representation that carries model content must be placed by
     // the assembly; one it never names would ride along at its stated
     // coordinates while its neighbours move.
-    if let Some(&stray) = roots.reps.iter().find(|id| !placed_reps.contains(id)) {
+    if let Some(&stray) = roots.reps.keys().find(|id| !placed_reps.contains(id)) {
         return Err(StepImportError::Structure {
             id: stray,
             what: "a shape representation the assembly's placements do not cover, \
@@ -3248,7 +3296,7 @@ fn resolve_instances(
             // — deduplicated at resolution, so it materializes under
             // the FIRST namer) cannot also be placed here: this map
             // has nowhere to land.
-            if roots.reps.contains(&e.rep) {
+            if roots.reps.contains_key(&e.rep) {
                 return Err(StepImportError::Structure {
                     id: e.id,
                     what: "a placed representation whose solids another representation \
@@ -3380,6 +3428,10 @@ fn chains(
     Ok(out)
 }
 
+/// What [`resolve_shape`] reads: the content, which solids each
+/// representation owns, and the ε_in each was read at.
+type ResolvedShape = (Shape, BTreeMap<u64, Vec<usize>>, Vec<f64>);
+
 /// Shape content **by resolution** (M7-1 review MINOR-4): solids come
 /// from `ADVANCED_BREP_SHAPE_REPRESENTATION` items and the wireframe
 /// from `GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION` items —
@@ -3391,8 +3443,12 @@ fn chains(
 fn resolve_shape(
     r: &Resolver<'_>,
     file: &StepFile,
-) -> Result<(Shape, std::collections::BTreeMap<u64, Vec<usize>>), StepImportError> {
+    bands: &PartBands<'_>,
+) -> Result<ResolvedShape, StepImportError> {
     let mut solids = Vec::new();
+    // The ε_in each solid is read at: that of the representation that
+    // owns it.
+    let mut eps_in = Vec::new();
     // Which representation NAMED each solid, as `rep -> solid indices`.
     // The assembly layer places representations, so materialization
     // needs the association resolution already establishes; a solid
@@ -3435,6 +3491,8 @@ fn resolve_shape(
                         [(k, sargs)] if let Some(keyword) = SolidKeyword::of(k) => {
                             if referenced.insert(item_id) {
                                 owners.entry(id).or_default().push(solids.len());
+                                r.read_at(bands.of(id)?);
+                                eps_in.push(r.budget().eps_in());
                                 solids.push(r.solid(item_id, keyword, sargs)?);
                             }
                         }
@@ -3468,6 +3526,8 @@ fn resolve_shape(
                                 });
                             }
                             referenced.insert(item_id);
+                            r.read_at(bands.of(id)?);
+                            eps_in.push(r.budget().eps_in());
                             wireframe = Some((item_id, r.curve_set(item_id, sargs)?));
                         }
                         [(k, _)] if k == "AXIS2_PLACEMENT_3D" => {}
@@ -3498,8 +3558,8 @@ fn resolve_shape(
         }
     }
     match (solids.is_empty(), wireframe) {
-        (false, None) => Ok((Shape::Solids(solids), owners)),
-        (true, Some((_, curves))) => Ok((Shape::Wireframe(curves), owners)),
+        (false, None) => Ok((Shape::Solids(solids), owners, eps_in)),
+        (true, Some((_, curves))) => Ok((Shape::Wireframe(curves), owners, eps_in)),
         (true, None) => Err(StepImportError::NothingToImport),
         (false, Some((wid, _))) => Err(StepImportError::Structure {
             id: wid,
@@ -3516,7 +3576,7 @@ fn unit_pass_resolver(file: &StepFile, tol: geom_core::Tol) -> Resolver<'_> {
         file,
         length_scale: Scale::one(),
         angle_scale: Scale::one(),
-        budget: interpret::FileBand::unread(),
+        budget: std::cell::Cell::new(interpret::FileBand::unread()),
         tol,
         next_id: std::cell::Cell::new(0),
         normalizations: std::cell::RefCell::new(Vec::new()),
@@ -3527,14 +3587,78 @@ fn unit_pass_resolver(file: &StepFile, tol: geom_core::Tol) -> Resolver<'_> {
     }
 }
 
+/// **The band each part of the file is read at** (`[import]`): the
+/// caller's ε_in for every part where one is given, else what the part's
+/// own representation context declares. A context that declares none takes
+/// the one value the others declare, and refuses where they declare
+/// several.
+///
+/// No reading asks two parts one question at ε_in: each is built and gated
+/// alone, and the assembled body's contacts are decided at the run's ε. So
+/// nothing combines two parts' values.
+struct PartBands<'u> {
+    given: Option<f64>,
+    declared: &'u BTreeMap<u64, f64>,
+    /// Each content representation's context.
+    contexts: &'u BTreeMap<u64, u64>,
+    tol: geom_core::Tol,
+}
+
+impl PartBands<'_> {
+    /// The ε_in of `rep`'s content.
+    fn eps_in(&self, rep: u64) -> Result<f64, StepImportError> {
+        if let Some(given) = self.given {
+            return Ok(given);
+        }
+        let context = self.contexts.get(&rep).copied().unwrap_or(rep);
+        if let Some(&own) = self.declared.get(&context) {
+            return Ok(own);
+        }
+        let mut others = self.declared.values().copied();
+        // A file that declares none is read at the run's own band:
+        // `MissingUncertainty` is raised after the shape pass, which
+        // refuses first when there is nothing to import.
+        let Some(first) = others.next() else {
+            return Ok(0.0);
+        };
+        if others.all(|v| v.to_bits() == first.to_bits()) {
+            return Ok(first);
+        }
+        Err(StepImportError::MalformedRecord {
+            id: context,
+            expected: "a declared uncertainty (the file's other parts declare several, so \
+                       none of them is this one's)",
+        })
+    }
+
+    /// The band `rep`'s content is read at.
+    fn of(&self, rep: u64) -> Result<interpret::FileBand, StepImportError> {
+        interpret::FileBand::of_import(self.eps_in(rep)?, self.given.is_some(), self.tol)
+    }
+
+    /// The band the placement of `rep` is read at: the part's own, or, for
+    /// a representation that only holds others, the finest any part is read
+    /// at, since a placement read as none moves every part under it.
+    fn of_placed(&self, rep: u64) -> Result<interpret::FileBand, StepImportError> {
+        if self.contexts.contains_key(&rep) {
+            return self.of(rep);
+        }
+        let mut finest: Option<f64> = None;
+        for &part in self.contexts.keys() {
+            let eps = self.eps_in(part)?;
+            finest = Some(finest.map_or(eps, |f| f.min(eps)));
+        }
+        interpret::FileBand::of_import(finest.unwrap_or(0.0), self.given.is_some(), self.tol)
+    }
+}
+
 /// Resolves the parsed file into a [`Model`] (module docs).
 ///
 /// `eps_override` is [`crate::ImportOptions::eps_in`], plumbed to the
 /// resolver so the per-call override governs INTERPRETATION — D7's
 /// contract for ε_in (every reading of the file's statements is taken at
-/// its band, [`crate::interpret::FileBand`]). The model still carries the
-/// file's own declared uncertainty, which is what
-/// [`crate::StepImport::eps_in`] reports when no override was given.
+/// its band, [`crate::interpret::FileBand`]). Without one, each part is
+/// read at the uncertainty its own context declares ([`PartBands`]).
 pub(crate) fn resolve(
     file: &StepFile,
     eps_override: Option<f64>,
@@ -3559,18 +3683,19 @@ pub(crate) fn resolve(
     // geometry pass run — on a resolver carrying the file's length and
     // angle scales and its scaled ε_in.
     let roots = content_roots(&r, file)?;
-    let units = resolve_units_and_uncertainty(&r, &roots.contexts)?;
-    let eps_in = eps_override.unwrap_or(units.uncertainty_m.unwrap_or(0.0));
+    let units = resolve_units_and_uncertainty(&r, &roots.contexts, eps_override.is_some())?;
+    let bands = PartBands {
+        given: eps_override,
+        declared: &units.uncertainty_m,
+        contexts: &roots.reps,
+        tol,
+    };
     let r = Resolver {
         file,
         length_scale: units.length_scale,
         angle_scale: units.angle_scale,
-        // The override wins where given (doc above). A file with no
-        // declared uncertainty and no override is read at the run's own
-        // band here; the shape pass below refuses first when there is
-        // nothing to import, and `MissingUncertainty` is raised after
-        // it, when a body really was on the table.
-        budget: interpret::FileBand::of_import(eps_in, eps_override.is_some(), tol)?,
+        // Set to each part's own before the part is read.
+        budget: std::cell::Cell::new(interpret::FileBand::unread()),
         tol,
         // Past every stated id, so minted topology cannot collide.
         next_id: std::cell::Cell::new(
@@ -3587,19 +3712,22 @@ pub(crate) fn resolve(
         interpreted: std::cell::RefCell::new(BTreeMap::new()),
         promotions_reported: std::cell::RefCell::new(std::collections::BTreeSet::new()),
     };
-    let (shape, owners) = resolve_shape(&r, file)?;
+    let (shape, owners, eps_in) = resolve_shape(&r, file, &bands)?;
     // The instance list is resolved for a SOLID model only: a
     // wireframe has no body to place, and an assembly of wireframes is
     // not in the subset.
     let instances = match shape {
-        Shape::Solids(ref solids) => resolve_instances(&r, file, &roots, &owners, solids.len())?,
+        Shape::Solids(ref solids) => {
+            resolve_instances(&r, file, &roots, &bands, &owners, solids.len())?
+        }
         Shape::Wireframe(_) => Vec::new(),
     };
+    if units.uncertainty_m.is_empty() {
+        return Err(StepImportError::MissingUncertainty);
+    }
     Ok(Model {
         instances,
-        uncertainty_m: units
-            .uncertainty_m
-            .ok_or(StepImportError::MissingUncertainty)?,
+        eps_in,
         shape,
         normalizations: r.normalizations.into_inner(),
         curve_promotions: r.curve_promotions.into_inner().into_values().collect(),
@@ -3631,5 +3759,76 @@ mod r1_review_probes {
         assert_eq!(format!("{dm1:?}"), format!("{dm1_stated:?}"));
         // Degenerate: control_points == degree refuses.
         assert!(quasi_uniform_knots(1, 2, 2).is_err());
+    }
+}
+
+/// Which band each part is read at ([`PartBands`]), where a file fixture
+/// would need three parts.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod part_bands {
+    use super::{BTreeMap, PartBands, StepImportError, unit_pass_resolver};
+
+    /// Parts #1, #2 and #3 in contexts #11, #12 and #13, of which the first
+    /// two declare 1e-6 and 1e-8 m; #9 holds others.
+    fn eps(given: Option<f64>, rep: u64, placed: bool) -> Result<f64, StepImportError> {
+        let declared = BTreeMap::from([(11, 1e-6), (12, 1e-8)]);
+        let contexts = if rep == 3 {
+            BTreeMap::from([(1, 11), (2, 12), (3, 13)])
+        } else {
+            BTreeMap::from([(1, 11), (2, 12)])
+        };
+        let bands = PartBands {
+            given,
+            declared: &declared,
+            contexts: &contexts,
+            tol: geom_core::Tol::witness(),
+        };
+        let band = if placed {
+            bands.of_placed(rep)
+        } else {
+            bands.of(rep)
+        };
+        band.map(|b| b.eps_in())
+    }
+
+    #[test]
+    fn a_part_reads_its_own_and_a_holder_the_finest() {
+        assert_eq!(eps(None, 1, false).unwrap(), 1e-6);
+        assert_eq!(eps(None, 2, false).unwrap(), 1e-8);
+        assert_eq!(eps(None, 1, true).unwrap(), 1e-6);
+        assert_eq!(eps(None, 9, true).unwrap(), 1e-8);
+        assert_eq!(eps(Some(1e-7), 9, true).unwrap(), 1e-7);
+    }
+
+    #[test]
+    fn a_part_declaring_none_among_several_refuses_naming_its_context() {
+        assert!(matches!(
+            eps(None, 3, false),
+            Err(StepImportError::MalformedRecord { id: 13, .. })
+        ));
+        assert_eq!(eps(Some(1e-7), 3, false).unwrap(), 1e-7);
+    }
+
+    /// What an entity was read as at one part's band is not carried to a
+    /// part read at another.
+    #[test]
+    fn a_shared_entity_is_read_again_at_the_next_parts_band() {
+        let tol = geom_core::Tol::witness();
+        let file = crate::parse::parse_file(include_str!(
+            "../tests/fixtures/freecad/twobody_importexport.step"
+        ))
+        .unwrap();
+        let r = unit_pass_resolver(&file, tol);
+        let band = |e| crate::interpret::FileBand::new(e, tol).unwrap();
+        r.read_at(band(1e-6));
+        r.partial_promotions.borrow_mut().insert(1, (0.0, 1.0));
+        r.interpreted(208, 213).unwrap();
+        r.read_at(band(1e-6));
+        assert_eq!(r.interpreted.borrow().len(), 1);
+        assert_eq!(r.partial_promotions.borrow().len(), 1);
+        r.read_at(band(1e-8));
+        assert!(r.interpreted.borrow().is_empty());
+        assert!(r.partial_promotions.borrow().is_empty());
     }
 }

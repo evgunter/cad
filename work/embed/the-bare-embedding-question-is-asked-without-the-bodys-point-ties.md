@@ -1,0 +1,43 @@
+---
+id: the-bare-embedding-question-is-asked-without-the-bodys-point-ties
+kind: issue
+title: The bare embedding question is asked without the body's point ties, so it answers Crosses where a valid body touches itself at a vertex
+status: open
+opened: 2026-12-23
+priority: P2
+cost: M
+---
+
+
+## Finding
+
+Measured on main `a706d710cda`, `f64`, default ε, by EMBEDGATE's
+`embedgate/cylinder-node` lane.
+
+**The body**, in the helpers of `crates/sweep/tests/rim_star_nodes.rs`, seams
+off the nodes: `union(fin(square_mouth()), fin(across(&rod(-4.0, 4.0))))`, a
+brick less a unit rod about `z`, united with a unit rod about `y` through both
+nodes `(±1, 0, 0)`. Main builds it as one solid of 14 faces.
+
+**The call**: `topo::clearance::embedded` on that solid. It answers `Crosses`
+in under a second:
+
+    Coincidence { faces: (5v3, 8v9),
+      stations: [(5.883, 4.0), (8.9e-16, 1.0)], distance: 2.7e-15 }
+
+Face `5v3` is a cylinder wall and `8v9` a plane. The first station is the
+node, in the chart of a wall whose seam is turned 0.4 off it.
+
+**The body is valid.** On `embedgate/merge-main` the same union builds
+through the at-rest gate, and the question reads it `Embedded` in 3 s.
+
+**The cause**: the body touches itself at the node. Two vertices stand there on
+one point key (`15v5` and `37v1`, both on `13v3`) with no edge in common, a tie
+the body records and the bare question is not told of. So it reads the plane
+`z = 0` against the rod's wall at `(−1, 0, 0)`, `2e-16` apart, as an unshared
+meeting. The gate hands the question the body's point ties, which is why the
+same body builds there. (PR 9903's probing review.)
+
+Main asks the question of no finished body, so nothing it builds is refused.
+It matters because lanes ask `clearance::embedded` on main directly to
+diagnose a body, and here it gives a false answer rather than a refusal.

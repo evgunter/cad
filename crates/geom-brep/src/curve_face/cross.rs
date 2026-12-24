@@ -16,7 +16,7 @@
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-use super::carrier_distance::RunReading;
+use super::carrier_distance::{Run, RunReading};
 use super::pose::{Formed, Pose, PoseRefusal, Touch};
 use super::{Door, Undecided, route};
 use crate::curve_pair::{MeetFault, RootPlace, Span, SpanEnd};
@@ -137,7 +137,7 @@ pub(super) enum EveryCandidate {
 impl<T: Real> Along<T> {
     /// A bracket stated whole: the carrier's length `arc` over the
     /// parameters `over`, which hold every candidate.
-    fn whole(arc: T, over: (T, T)) -> Self {
+    pub(super) fn whole(arc: T, over: (T, T)) -> Self {
         Self {
             arc,
             over: super::ascending(over),
@@ -183,12 +183,11 @@ impl<T: Real> Held<T> {
     }
 
     /// How far along the carrier another candidate could stand from the
-    /// proposed one: the bracket's length, `None` for a span end proved the
-    /// root itself.
-    pub(crate) fn reach(&self) -> Option<T> {
+    /// proposed one: the bracket's length, or a span end's arc.
+    pub(crate) fn reach(&self) -> T {
         match self {
             Self::Composite(bracket) => bracket.reach(),
-            Self::Bisected(_) | Self::Advance(_) | Self::Located(_) => Some(self.along().arc),
+            Self::Bisected(_) | Self::Advance(_) | Self::Located(_) => self.along().arc,
         }
     }
 
@@ -259,16 +258,16 @@ impl<T: Decide> Along<T> {
 // sole-bounds: payload — `metres` reads a searched crossing's reach along its carrier, `arc + zero
 // · lever`, each term at its bracket's upper end, into the f64 a reader moves a band by
 // (`solved::Reach`) and stops; nothing branches on it here. A poisoned term is a NaN, which the
-// storing door refuses (`Unadmitted::Unbounded`) and of which `Reach::bands` makes no band
+// storing door refuses (`Unadmitted::Unbounded`)
 impl<T: geom_core::Bounds> Along<T> {
     /// **The reach in metres**, an upper bound read off the scalar's
     /// bracket for a reader that decides against a band moved by it
     /// (`geom_core::solved::Reach`): `arc` at its bracket's upper end,
     /// rounded up a step where it is not zero, so the `f64` bounds the arc
-    /// at every scalar. NaN where it is poison, which bounds nothing.
+    /// at every scalar. NaN where it does not certify, which bounds nothing.
     #[must_use]
     pub fn metres(self) -> f64 {
-        let arc = self.arc.hi();
+        let arc = self.arc.ends().map_or(f64::NAN, geom_core::Ends::hi);
         if arc > 0.0 { arc.next_up() } else { arc }
     }
 }
@@ -281,11 +280,15 @@ impl<T: geom_core::Bounds> Along<T> {
 /// root. A span end the ring composite reads as the meeting is the end
 /// itself, of length zero: the end rule names it the meeting, its point
 /// within the band's zero of the face across, so the door admits that one
-/// parameter and no other, and no other candidate stands along it.
+/// parameter and no other. The run and the arc the end stands for say
+/// where the crossing may lie, not what may be stored.
 impl<T: geom_core::CertifiedBounds> geom_core::solved::Encloses for Held<T> {
     fn over(&self) -> (f64, f64) {
         let (lo, hi) = self.along().over;
-        (lo.lo(), hi.hi())
+        (
+            lo.ends().map_or(f64::NAN, geom_core::Ends::lo),
+            hi.ends().map_or(f64::NAN, geom_core::Ends::hi),
+        )
     }
 
     fn length(&self) -> f64 {
@@ -607,7 +610,12 @@ impl<T: Decide> Proposal<T> {
 
     /// As [`Self::stated_within`], a span end that is its own meeting.
     pub(crate) fn stated_at(carrier: &geom::Curve3<T>, t: T) -> Self {
-        Self::stated_within(carrier, t, super::composite::Bracket::End(t, None))
+        let end = super::composite::Bracket::End {
+            at: t,
+            run: (t, t),
+            arc: T::zero(),
+        };
+        Self::stated_within(carrier, t, end)
     }
 
     /// This proposal with another candidate, its bracket kept: the
@@ -717,13 +725,26 @@ impl<T: Real> Place<T> {
 
     /// How far along the carrier another candidate could stand from this
     /// place, in metres at `T`: a searched root's bracket's arc
-    /// ([`Along`]), `None` for a root
-    /// in closed form or a span end proved the root itself.
+    /// ([`Along`]), or a span end's arc; `None` for a root in closed
+    /// form.
     #[must_use]
     pub(crate) fn reach(&self) -> Option<T> {
         match self {
             Self::Solved { .. } => None,
-            Self::Proposed(found) => found.held.reach(),
+            Self::Proposed(found) => Some(found.held.reach()),
+        }
+    }
+
+    /// The parameters from a span end into the span that a ring
+    /// composite's meeting at that end stands for, ascending, on the value
+    /// channel; `None` for any other place.
+    pub(super) fn end_run(&self) -> Option<(T::Value, T::Value)> {
+        match self {
+            Self::Proposed(Proposal {
+                held: Held::Composite(super::composite::Bracket::End { run: (lo, hi), .. }),
+                ..
+            }) => Some((lo.without_tangent(), hi.without_tangent())),
+            _ => None,
         }
     }
 
@@ -1403,13 +1424,16 @@ pub fn cross<T: crate::ScalarLanes>(
         (span.carrier(), surface),
         (geom::Curve3::Line(_), geom::Surface::Plane { .. })
     );
-    let on = |run| match if affine {
-        super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
-    } else {
-        super::carrier_distance::run_reading(surface, span.carrier(), run, band)
-    } {
-        RunReading::Uncertified(_) if !three_ways => RunReading::Off,
-        reading => reading,
+    let on = |run| {
+        let reading = if affine {
+            super::carrier_distance::line_run_from_a_root(surface, span.carrier(), run, band)
+        } else {
+            super::carrier_distance::run_reading(surface, span.carrier(), run, band)
+        };
+        match reading {
+            RunReading::Uncertified(_) if !three_ways => RunReading::Off,
+            reading => reading,
+        }
     };
     let fault = |readings| Walked::whole(params, MeetFault::Contradiction { readings });
     let desync = || Walked::whole(params, MeetFault::Desync);
@@ -1533,7 +1557,7 @@ fn line_patch_method<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     pose: Pose<T>,
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
     use super::line_patch::{PatchRefusal, read};
@@ -1953,7 +1977,7 @@ pub(super) fn place<T: Decide>(
     span: &Span<'_, T>,
     roots: &[T],
     reaches: &[Along<T>],
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     place_past(span, (roots, reaches), &[], on, band)
@@ -1984,7 +2008,7 @@ pub(super) fn place_past<T: Decide>(
     span: &Span<'_, T>,
     (roots, reaches): (&[T], &[Along<T>]),
     past: &[PastEnd<T>],
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Placed<T> {
     let carrier = span.carrier();
@@ -2221,7 +2245,7 @@ type EndWindow<T> = (SpanEnd, (T, T));
 pub(super) fn place_by_runs<T: Decide>(
     span: &Span<'_, T>,
     t: T,
-    on: &dyn Fn((T, T)) -> RunReading,
+    on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<RootPlace<T>, PlaceWhy<T>> {
     // The runs read neither on nor off, by the end each reaches: the
@@ -2277,8 +2301,8 @@ pub(super) fn place_by_runs<T: Decide>(
     let diag = uncertain.iter().find_map(|&(_, _, diag)| diag);
     let run = others
         .iter()
-        .map(|&(_, run, _)| super::ascending(run))
-        .fold(super::ascending(first_run), |(a0, a1), (b0, b1)| {
+        .map(|&(_, run, _)| run.ascending())
+        .fold(first_run.ascending(), |(a0, a1), (b0, b1)| {
             (a0.min(b0), a1.max(b1))
         });
     Err(PlaceWhy::Unjoined(diag, run))

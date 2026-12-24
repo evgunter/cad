@@ -6,7 +6,7 @@ status: parked
 opened: 2026-10-03
 priority: P0
 cost: H
-blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results]
+blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results, a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair]
 refs: [3987, 3870]
 ---
 
@@ -197,3 +197,38 @@ The void ray, tipped partner and touching vertex rows are in
 class by name (`SLIT_TOUCH`). That admission is to come out when the door
 runs the census. The slit-line row is
 `work/cleave/a-boolean-places-two-germs-along-a-slit-line.md`.
+
+## 2026-12-23: what the census refuses on today's main (REACHHOLD)
+
+Measured on `87e0a5610` at the default ε, each result read by the full
+census against its own records: 124 of 5149 results refuse over the
+topo, sweep and editor-core `ci` sets. The counts by kind, the tests and
+the slow set (all of topo's but one test, a part of sweep's) are in
+`analysis/reachhold/cross-solid/summary.md` on branch
+`reachhold/measure-cross-solid`, with the instrument
+(`crates/topo/src/boolean/door_census.rs`; run it with
+`--features door-tier3-meter`, since `-p topo --features
+topo/door-tier3-meter` silently leaves it off). At ε 1e-6 and
+1e-12 sweep's `ci` set refuses the same classes but for
+`two_rods_one_tilted_union` (8 more at 1e-6), 2 more `CensusUnsupported`
+at 1e-6 and 3 more `BoundaryCrossesItselfUndecided` at 1e-12.
+
+- **110: two solids touching, one or both curved** (`census-cross-solid-curved-pairs-undecidable-on-shell-results`).
+  A script's numeric reading, not a verdict: 106 touch, 4 are apart,
+  none overlaps.
+- **Right bodies whose touch no record states**, which the search between
+  solids would refuse: 11 along a line
+  (`a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`) and
+  1 along a circle
+  (`work/heldrecords/a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair.md`).
+  The 11 are recorded since `reachhold/line-in-a-curved-wall`; the circle
+  still blocks this row.
+- **5 `UnrecordedContact`** inside one solid, all in `face_face_touch`,
+  where the test hands the op no records on purpose. topo's slow set
+  holds 1126 more, planar: the ones opened were an operand's own
+  contacts never passed in, or a vertex on a face beside a recorded
+  edge–face pair. Not read one by one.
+- **9 others**, each the census declining to decide: 5
+  `CensusUnsupported` (`contact_edge_must_carry`, `curve_pair_pose_basin`),
+  3 `BoundaryCrossesItselfUndecided`, 1 `CensusEscalated`
+  (`bisector_nodes`). No wrong body was found in any class.

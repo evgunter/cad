@@ -17,3 +17,11 @@ A follow-on of `an-f64-dual-tangent-carries-left-and-right-slopes` (DESIGN `[sca
 ## Done when
 
 A length at exactly zero is its own operation, reading (−‖left‖, ‖right‖) once tangents carry two lanes. `reach_from_axis` reads instead of refusing, and `AtTheAxis` goes. A row moves a point across a pin's axis through `Gap` and asserts both sides.
+
+- 2026-12-23 (BOXFINISH, PR 9853's review; read from the code, not driven):
+  the refusal parts the lanes at a point that does not move, too.
+  `reach_from_axis` tells a still point by `plain_constant`, which at `f64`
+  is any value reading `0.0` and at `Sym` only the literal zero's node
+  (`crates/geom-core/src/sym.rs`). So a point computed onto the axis reads a
+  length of zero at `f64` and refuses `AtTheAxis` at `Sym`, at any width of
+  box, zero included. Reading instead of refusing closes it.

@@ -75,6 +75,11 @@ interval-transcendentals = { workspace = true }
 bvh = { path = "../bvh" }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+bvh = { path = "../bvh", features = ["test-support"] }
+geom-core = { path = "../geom-core", features = ["identity-pass-testing", "sym-profile-testing", "sym-revalue-testing"] }
+dev-externals = { path = "../dev-externals" }
 # Distinct solid and face keys for hand-built meshes
 # (`tests/a_solid_mesh_bounds_a_region.rs`).
 slotmap = { workspace = true }
@@ -104,7 +109,7 @@ sweep = { path = "../sweep", features = ["test-support"] }
 # so no shipped build of this crate reaches the facade. Same shape and
 # same reason as `step-export`'s and `step-import`'s edges onto the same
 # door.
-topo = { path = "../topo", features = ["test-support"] }
+topo = { path = "../topo", features = ["test-support", "sweep-testing"] }
 # `test-support` ON: the key rows' one fixture of every analytic kind is
 # `geom::test_support`'s. Dev-only, like the edges above.
 geom = { path = "../geom", features = ["test-support"] }

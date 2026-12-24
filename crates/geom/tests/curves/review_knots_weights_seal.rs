@@ -14,8 +14,9 @@ use geom::{NurbsCurve2, NurbsSurface, PeriodicNurbs3, Surface};
 use geom_core::scalar_map::{Included, MapScalar, Reads, numbers};
 use geom_core::solved::{NetLift, admit_net};
 use geom_core::spline::{KnotVector, Knots, Weights};
+use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::TestCertificate;
-use geom_core::{Bounds, Dual64, Interval, Point2, Point3, Real, SpanLocate, Sym};
+use geom_core::{Dual64, Interval, Point2, Point3, Real, SpanLocate, Sym};
 
 fn m(n: usize) -> NonZeroUsize {
     NonZeroUsize::new(n).unwrap()
@@ -304,7 +305,10 @@ fn a_net_entry_reads_knots_and_weights_as_it_enters_each_number() {
             |_| Ok(TestCertificate::bounding(0.0)),
         )
         .unwrap();
-        let ((k, w, entered), _) = admitted.into_parts();
+        // The entry holds what it admitted as `T::Admits` (DL5.3): read
+        // as admitted.
+        let (held, _) = admitted.into_parts();
+        let (k, w, entered) = T::admitted(&held).clone();
         assert_eq!(k.structure(), knots.structure(), "{what}: structure");
         assert!(k.is_point(), "{what}: the f64 knots carried");
         assert_eq!(

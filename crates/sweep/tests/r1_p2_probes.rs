@@ -284,9 +284,10 @@ fn r1_general_image_is_the_measured_column_among_many() {
     let chart = chart_of(&body, key);
     assert_eq!(chart.knots_u_f64_interim().domain(), (0.0, 5.0), "2k+1 = 5");
     let out = topo::pcurve_of(&body, he, band());
-    let Ok(Pcurve::General(ref image)) = out else {
-        panic!("an interior column's home is the General arm: {out:?}")
+    let Ok(ref fit @ Pcurve::Fitted(_)) = out else {
+        panic!("an interior column's home is the general lane's fit: {out:?}")
     };
+    let image = fit.net().unwrap();
     // Constant-u (within projection noise), strictly interior, and ON
     // a knot column.
     let u0 = image.control()[0].x;
@@ -323,7 +324,7 @@ fn r1_general_image_is_the_measured_column_among_many() {
 /// the correct derived image, translate it one knot column over (`u`
 /// −1) — still a genuine interior knot column of the same chart, still
 /// traversing the same `v` range — and offer it to the same
-/// `certify_general` door with the same operands. If this certifies,
+/// `admit_fit` door with the same operands. If this certifies,
 /// "certified" carries no information and every acceptance built on it
 /// is vacuous.
 #[test]
@@ -331,9 +332,10 @@ fn r1_certify_general_refuses_a_plausible_wrong_column() {
     let (body, he, key) = widened_fixture(false, 2);
     let chart = chart_of(&body, key);
     let out = topo::pcurve_of(&body, he, band());
-    let Ok(Pcurve::General(ref image)) = out else {
+    let Ok(ref fit @ Pcurve::Fitted(_)) = out else {
         panic!("the deriver speaks first: {out:?}")
     };
+    let image = fit.net().unwrap();
     let shifted = geom::NurbsCurve2::new(
         image.knots_f64_interim().clone(),
         image
@@ -379,12 +381,12 @@ fn r1_general_image_is_operand_order_blind() {
     let a = topo::pcurve_of(&a_body, a_he, band());
     let b = topo::pcurve_of(&b_body, b_he, band());
     match (&a, &b) {
-        (Ok(x @ Pcurve::General(_)), Ok(y @ Pcurve::General(_))) => assert_eq!(
+        (Ok(x @ Pcurve::Fitted(_)), Ok(y @ Pcurve::Fitted(_))) => assert_eq!(
             format!("{x:?}"),
             format!("{y:?}"),
             "the same locus, the same image, either operand order"
         ),
-        other => panic!("both orders derive the General image: {other:?}"),
+        other => panic!("both orders derive the general lane's fit: {other:?}"),
     }
 }
 
@@ -553,7 +555,8 @@ fn r1_wall_seam_arm_mints_and_certifies_the_interior_column() {
 /// lifted constant.
 #[test]
 fn r1_dual_scalar_wall_seam_arm_names_the_missing_lane() {
-    use geom_core::{Bounds, Dual, Dual64};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, Dual64};
     // The f64 loft's bowed wall, and its widened chart lifted constant.
     let (picked, widened) = {
         let body = prism(SCALE);
@@ -729,12 +732,13 @@ fn r1_a_partial_column_restatement_takes_general_and_certifies() {
     let chart = chart_of(&body, key);
     assert_eq!(chart.knots_v_f64_interim().domain(), (0.0, 2.0));
     let out = topo::pcurve_of(&body, he, band());
-    let Ok(Pcurve::General(ref image)) = out else {
+    let Ok(ref fit @ Pcurve::Fitted(_)) = out else {
         panic!(
             "a PARTIAL restatement of a boundary column has no exact class that can \
-             certify it, so it takes General: {out:?}"
+             certify it, so it takes the general lane's fit: {out:?}"
         )
     };
+    let image = fit.net().unwrap();
     let (carrier, t0, t1) = carrier_of(&body, he);
     // It is still a column: u constant, on a genuine u boundary.
     let (du0, du1) = chart.knots_u_f64_interim().domain();

@@ -48,3 +48,33 @@ offer has to answer:
 - `from` read by no slot, only through another variable's definition
   (`c = from + 0 mm`, `c` read by the slot): there is no slot reading
   `from` to edit, and the edit is to the definition.
+
+## Evidence (2026-12-23): a plate drawn by typed corners
+
+A plate drawn by four typed corners and mirrored across one of its side
+walls leaves the two walls square to that wall unproven, recoursing the
+general `OneConstruction`
+(`a-mirror-across-its-own-face-reports-unproven-coincidences`). No single
+variable is the edit. Measured in PR 9862's review: with one variable
+for a square wall's own two corners' coordinate, both square walls stay
+unproven; with all four of the rectangle's coordinates on shared
+variables (`x0`, `x1`, `y0`, `y1`, each read by two corners), every row
+proves. The mirror wall's two corners must share their coordinate too,
+because the mirror plane is read off that wall. So the edit to
+offer is several variables at once, or drawing the loop as a rectangle.
+It is an everyday case: any polygon drawn by points.
+
+## Evidence (2026-12-23): a named edit is checked first
+
+`coincide::edit` makes an edit on a copy of the document before a
+finding names it, and `Recourse::Mate` joins `Recourse::OneVariable`.
+Three statements above moved with it. `OneVariable` now names only a
+`from` one slot alone reads, so neither of the two shapes ("read by
+several slots", "read only through a definition") is offered an edit;
+each is still a wider edit nothing names. A row at rest is now read for
+the pair too. And the search has a home for further cases: a candidate
+is made through the edit door and the row is asked again.
+
+A variable that carries a tolerance is never the one to leave, since its
+declaration goes with it; where both carry one, no variable edit is
+named.

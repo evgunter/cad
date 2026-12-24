@@ -16,7 +16,7 @@
 //! pushforward, an identity between two independently built objects —
 //! door open and door SHUT alike
 //! (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`). The pad
-//! is bounded by `arc_span`, in the profile's validation.
+//! is bounded by `profile::Gate::ArcSpan`, in the profile's validation.
 //!
 //! **Which tier these rows pin.** M10-9's — the shipped set with the
 //! form-level algebra OFF (`SymRules::without_the_algebra`), which is
@@ -144,7 +144,7 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
         Study {
             name: "r2_filleted_bracket",
             certifies_at: 3.870e2,
-            // Bounded by `arc_span`, in the profile's validation.
+            // Bounded by `profile::Gate::ArcSpan`, in the profile's validation.
             refuses_at: Some(7.624e2),
             refused_by: None,
             // With the door shut, the bracket's replay reads the shipped
@@ -159,10 +159,10 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
         Study {
             name: "r2_rounded_pad",
             // Its straight legs' chord directors are their components
-            // (`profile`'s `path::chord_director`), so `line_span` no
+            // (`profile`'s `path::chord_director`), so `profile::Gate::LineSpan` no
             // longer bounds it.
             certifies_at: 3.151e3,
-            // Bounded by `arc_span`, in the profile's validation.
+            // Bounded by `profile::Gate::ArcSpan`, in the profile's validation.
             refuses_at: Some(3.152e3),
             refused_by: None,
             // With its legs' directors exact components, the tier proves
@@ -192,7 +192,7 @@ fn replay_counts(
 ) -> (Option<String>, geom_core::SymCounts) {
     use std::sync::Arc;
 
-    use editor_core::{CancelToken, EvalOptions, NodeResult, evaluate};
+    use editor_core::{CancelToken, EvalOptions, evaluate};
 
     let opts = EvalOptions {
         param_box: Some(Arc::new(box_.clone())),
@@ -205,11 +205,9 @@ fn replay_counts(
     geom_core::sym::with_session_rules(budget, rules, || {
         let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
             evaluate(doc, None, &CancelToken::new(), &opts, tol);
-        ev.order.iter().find_map(|id| match ev.result(*id) {
-            Some(NodeResult::Failed(e)) => {
-                Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
-            }
-            _ => None,
+        ev.order.iter().find_map(|id| {
+            crate::fixture::own_failure(&ev, *id)
+                .map(|e| format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
         })
     })
 }

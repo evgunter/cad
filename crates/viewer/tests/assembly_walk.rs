@@ -2,7 +2,7 @@
 //! program's acceptance sequence, end-to-end through the typed
 //! vocabulary on the gallery-shaped assembly:
 //!
-//! open → resolve → the tree shows the instances → hide one →
+//! open → resolve → the graph shows the instances → hide one →
 //! free-move an unconstrained one (visibly distinct, asserted as a
 //! value) → two face picks → ONE committed mate edit → the placement solved → the free-move
 //! superseded → save/reopen round-trips the document with every piece
@@ -43,10 +43,10 @@ use pncad::document::Frame;
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::face_frame;
 use viewer::display::AdmissionFault;
+use viewer::nodes::RowStatus;
 use viewer::placement::{MateSeat, PlacementEditor};
 use viewer::scene::SceneMesh;
 use viewer::session::SessionOp;
-use viewer::tree::RowStatus;
 
 #[test]
 fn the_exit_demo_walk() {
@@ -67,9 +67,9 @@ fn the_exit_demo_walk() {
         "resolution is against the opened document's directory"
     );
 
-    // ── 3. RESOLVE: the tree shows the three instances, each its own
+    // ── 3. RESOLVE: the graph shows the three instances, each its own
     // placement, every row ok.
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert_eq!(
         rows.len(),
         4,
@@ -81,7 +81,7 @@ fn the_exit_demo_walk() {
     assert_eq!(asm::instance_rows(&session).len(), 3);
 
     // ── 4. HIDE one instance (post_a). The scene and the pick index
-    // drop it; the tree and the document keep it. It STAYS hidden for
+    // drop it; the graph and the document keep it. It STAYS hidden for
     // the rest of the walk, so the reopen at the end demonstrates the
     // state dying with the session.
     let index = asm::index_of(&session);
@@ -109,8 +109,8 @@ fn the_exit_demo_walk() {
         "the pick index drops it too"
     );
     assert!(
-        session.tree_rows().iter().any(|row| row.id == bench.post_a),
-        "the tree keeps it"
+        session.node_rows().iter().any(|row| row.id == bench.post_a),
+        "the graph keeps it"
     );
     assert!(
         session.doc().node(bench.post_a).is_some(),
@@ -306,7 +306,7 @@ fn the_exit_demo_walk() {
         crate::common::asm::frame_of(&reopened, bench.post_b).is_none(),
         "the probe the mate superseded is not saved, so it does not reopen"
     );
-    let rows = reopened.tree_rows();
+    let rows = reopened.node_rows();
     assert_eq!(
         rows.len(),
         5,

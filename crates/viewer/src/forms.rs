@@ -35,7 +35,6 @@
 use pncad::document::Dimension;
 use pncad::profile::{ArcMode, TargetKind};
 use pncad::quantity::UnitDef;
-use pncad::topo::BooleanOp;
 
 use crate::props;
 use crate::vocab::vocabulary;
@@ -58,33 +57,22 @@ vocabulary! {
     pub(crate) const ALL;
 }
 
-/// The button a boolean operation is offered under — the KERNEL's enum
-/// and its own words, so what a user reads and what the node carries
-/// cannot drift into two vocabularies.
-///
-/// **A match, not a table**, and that is the whole of what holds this
-/// form to the kernel: [`BooleanOp`] is declared in `topo`, so no list
-/// written here can be projected from the declaration the way every
-/// [`crate::vocab::vocabulary`] list on this page is — but the
-/// declaration publishes `BooleanOp::ALL`, and the form draws one
-/// button per entry of it. A fourth operation therefore arrives in
-/// this form with no MEMBERSHIP edit here — it gets its button from
-/// the kernel's list, and its word from this match.
-///
-/// **The order is `ALL`'s**, which is the kernel's declaration order,
-/// and the type's own doc says that order carries no meaning. The form
-/// claims none for it either: it is the one order that cannot fall out
-/// of step with the vocabulary, which is worth more here than an
-/// arrangement a reader would have to maintain by hand.
-pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
-    match op {
-        BooleanOp::Union => "union",
-        BooleanOp::Intersect => "intersect",
-        BooleanOp::Subtract => "subtract",
+impl PatternLayoutChoice {
+    /// **What the rule does and what a person would use it for**, in one
+    /// sentence: its hover in the form's row.
+    pub(crate) fn meaning(self) -> &'static str {
+        match self {
+            Self::Linear => "Copies in a row, evenly spaced: for a line of holes or ribs.",
+            Self::Circular => {
+                "Copies turned about an axis, at even angles: for the bolt holes of a flange \
+                 or the teeth of a gear."
+            }
+        }
     }
 }
 
-pub(crate) use crate::tree::split_half_label;
+pub(crate) use crate::combine::boolean_op_label;
+pub(crate) use crate::nodes::split_half_label;
 
 vocabulary! {
     /// The profile editor's add-loop choices: the templates a loop
@@ -155,7 +143,7 @@ pub(crate) const MIN_CIRCLE_SPLIT: usize = 2;
 pub(crate) const MAX_CIRCLE_SPLIT: usize = 1024;
 
 /// **How ONE FIELD is written**: the unit it shows and authors in, and
-/// the tick it is scrubbed at ([`props::drag_tick`]), in that unit.
+/// what an arrow key moves it by ([`props::arrow_tick`]), in that unit.
 ///
 /// The two are one value because they are one decision. A tick is a
 /// number of whatever the field says, so a tick chosen without the unit
@@ -172,9 +160,12 @@ pub struct FieldWriting {
     /// answer, so a computed slot and a written literal agree. `None`
     /// is the field that names no notation at all (a count).
     pub unit: Option<UnitDef>,
-    /// One drag tick, IN [`Self::unit`] — 0.5 for a millimetre field,
-    /// 0.0005 for the same field written in metres.
+    /// One arrow key's tick, IN [`Self::unit`] — 0.5 for a millimetre
+    /// field, 0.0005 for the same field written in metres.
     pub tick: f64,
+    /// What the field holds: a drag from zero is scaled to it
+    /// ([`props::Scrub`]).
+    pub dimension: Dimension,
 }
 
 impl FieldWriting {
@@ -186,8 +177,16 @@ impl FieldWriting {
         let unit = props::rendering_unit(dimension, stored, notation);
         Self {
             unit,
-            tick: props::shown_in(unit, props::drag_tick(Some(dimension))),
+            tick: props::shown_in(unit, props::arrow_tick(Some(dimension))),
+            dimension,
         }
+    }
+
+    /// A length's field in millimetres.
+    #[cfg(test)]
+    pub(crate) fn millimetres() -> Self {
+        let mm = props::Notation::CANONICAL.with(pncad::quantity::MM.def());
+        Self::of(Dimension::Length, None, mm)
     }
 
     /// One canonical value as this field SHOWS it.

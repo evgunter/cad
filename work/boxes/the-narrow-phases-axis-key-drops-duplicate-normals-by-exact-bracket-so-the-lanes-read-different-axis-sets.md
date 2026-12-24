@@ -2,10 +2,12 @@
 id: the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets
 kind: issue
 title: The narrow phase's axis key drops a duplicate normal only where its brackets are bit-equal, so f64 and the box lane read different axis sets and log different bool_pair_gap runs; both scalar-free keys measured cost 3.5x the reads
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: boxes/axis-key
+closed: 2026-12-23
 ---
 
 
@@ -58,3 +60,39 @@ Behind this parting, `axis_projection`'s next difference is
 `work/cpair/the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently.md`
 (measured with this one probed away). When this row's repair removes
 the pin, the pin moves there.
+
+## Closed (2026-12-23)
+
+`topo`'s `separating::face_axes` now keeps one axis per direction, for
+every caller, and reads the same set at every scalar over a nominal box.
+Two normals are one direction where the sine between them, levered at
+the diameter of a ball about the faces given, reads Zero: reading one
+for the other moves a gap there by at most ε. The reading is off the log
+(ledger row F61). The key and its function pointer are gone.
+
+Both leads were dropped. A normal read at the scalar's own point still
+has to be compared, and an enclosure's middle and the `f64` value differ
+in the last places, so bit-equality of points parts the lanes as the
+brackets did. Joining coplanar faces' records leaves a box's opposite
+caps two axes, which are one direction on two planes.
+
+`axis_projection` reads 326 `bool_pair_gap` at both lanes (326 and 485
+before). The one difference left there is a re-chart's dropped rows, and the parity
+test's pin moved to
+`work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them.md`.
+
+**A limit, over a wide box.** A leaf keeps axes its witness merges
+wherever the symbolic tier does not prove the normals one direction, and
+such a leaf parts from its witness:
+
+- two normals that truly differ by less than ε, whether they turn with
+  the driven variable or stand still while it drives only a size (a
+  constant tilt of ε/100 reads 5 axes where `f64` reads 3);
+- any pair where nothing is proved: a plain wide `Interval`, or the
+  symbolic scalar past its budget. One turned cube taken twice reads 12
+  axes there, where the bracket key read 3.
+
+`separating::tests::a_wide_box_keeps_axes_its_witness_merges` pins it.
+None is known in the corpus;
+`work/attempts/a-parted-leaf-panics-once-its-known-causes-are-closed.md`
+names the class.

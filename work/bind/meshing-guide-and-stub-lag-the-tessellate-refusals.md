@@ -85,3 +85,6 @@ should be the one this row already proposes rather than a third
 hand-edit.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged; banded P4 and priced E in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+- 2026-12-23 — the guide's half is done: `docs/guide/meshing.md` names
+  the common variants and says that there are others. What is left is
+  the stub's docstring, which still omits several.

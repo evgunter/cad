@@ -23,12 +23,13 @@ use editor_core::eval::bound_pose;
 use editor_core::pose::{PoseConstruction, PoseDef, PoseReadFault, PoseRole, RoleRead};
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EditError, EvalOptions, Evaluation,
-    Formula, FreeVar, LoopProgram, Node, NodeErrorKind, NodeResult, Operand, OperandSlot,
-    PoseValue, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotKind, UnitSym, VarId,
-    VarKind, VarName, all_faces, evaluate, face_carrier_kind,
+    Formula, FreeVar, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PoseValue,
+    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotKind, UnitSym, VarId, VarKind, VarName,
+    all_faces, evaluate, face_carrier_kind,
 };
 use geom::SurfaceKind;
-use geom_core::{Bounds, Decide, Decided, Interval, Sign, Sym, Tol, UnitVec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decide, Decided, Interval, Sign, Sym, Tol, UnitVec3};
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
@@ -245,11 +246,7 @@ fn a_split_tool_refuses_an_axis_and_admits_a_frames_plane() {
         },
     );
     let ev = eval(&doc);
-    assert!(
-        matches!(ev.nodes.get(&split), Some(NodeResult::Ok(_))),
-        "{:?}",
-        ev.nodes.get(&split)
-    );
+    assert!(ev.usable(split).is_ok(), "{:?}", ev.stand(split));
 }
 
 /// **Row 3 — a construction refuses its degenerate case.** The frame
@@ -702,8 +699,8 @@ fn a_pose_trees_leaves_are_keyed_by_the_port_they_read() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let ok = |ev: &Evaluation<f64>| match ev.nodes.get(&split) {
-        Some(NodeResult::Ok(v)) => (v.content_key, format!("{:?}", v.payload)),
+    let ok = |ev: &Evaluation<f64>| match ev.usable(split) {
+        Ok(v) => (v.content_key, format!("{:?}", v.payload)),
         other => panic!("the split builds: {other:?}"),
     };
     let ((key_first, body_first), (key_second, body_second)) = (ok(&ev_first), ok(&fresh));

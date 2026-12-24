@@ -458,8 +458,8 @@ pub trait Real:
     /// certifies, and a type with no values ([`Unadmitted`]) where it
     /// does not. A proposal is admitted by its check, which a dual never
     /// runs, so a dual body has no such variant to hold, by type and
-    /// with nothing said at run time. Made only by the admitting door
-    /// ([`CertifiedEnclosure::admit`]): the wrapper's field is this
+    /// with nothing said at run time. Made only by the net entry
+    /// ([`crate::solved::admit_net`]): the wrapper's field is this
     /// crate's, so a bare `C` is not one.
     type Admits<C: Clone + Debug + Send + Sync + 'static>: Clone + Debug + Send + Sync + 'static;
 
@@ -843,6 +843,25 @@ pub trait Real:
     /// own regime (`turn_arms` and `line_quadric::Moved`, geom-brep).
     /// Decides nothing.
     ///
+    /// **Kept for a value the read door does not narrow**, whose own
+    /// interval is then what a decision reads, spelling and all. Those are:
+    ///
+    /// - a bare `Interval`, which has no expression;
+    /// - at `Sym`, a value the door is shut for: nothing its expression
+    ///   reaches has width in the leaf (a zero-width replay, and fixed
+    ///   geometry inside a wide leaf);
+    /// - at `Sym`, a moving value the door declines: its expression
+    ///   reaches an opaque node (a value found by iteration, a proposal a
+    ///   check admitted) or a free variable, or an operation with no
+    ///   enclosure over the box, or, its value being invalid, one not
+    ///   shown inside its domain. The door's second method, the normal
+    ///   form's enclosure, reads past one that cancels in the form, and
+    ///   declines on one left in it, on an invalid value, and on a form
+    ///   past the session's budget.
+    ///
+    /// The last is not rare on a boxed body: one opaque term in a lever
+    /// or a crossing puts every margin built on it there.
+    ///
     /// - A plain enclosure (`Interval`): their intersection, the tighter
     ///   enclosure, sound because whatever lies outside either is not the
     ///   real.
@@ -883,7 +902,10 @@ pub trait Real:
     /// it holds are ONE real, because the construction it just
     /// performed guarantees it — a swept arc's `‖q − c‖` and its
     /// radius, say. The scalar decides what, if anything, that is worth
-    /// to it.
+    /// to it. The guarantee is over the reals at EVERY value of the
+    /// construction's inputs, not over the box alone: a session keeps a
+    /// registration when its brackets change, though the witness that
+    /// accepted it read the box.
     ///
     /// **The default records nothing and claims nothing**
     /// ([`crate::sym::SymRegistration::Unwitnessed`]), which is what
@@ -1422,7 +1444,7 @@ pub const fn pow2(e: i32) -> f64 {
 ///   [`UnitVec3::new`](crate::UnitVec3::new), which `sweep` reaches
 ///   for the revolve's sketch axis (`revolve::axis::AxisFrame::build`)
 ///   and for a path sweep's station tangents and chords
-///   (`sweep_path_tangent`, `sweep_path_chord`);
+///   (`sweep::PathCarryRead::Tangent`, `sweep::PathCarryRead::Chord`);
 /// - `topo`'s `sector_shape`, which asks it of each bounding chord
 ///   separately because its arm is their `min` and [`Real::min`]
 ///   propagates `NaN` but not infinity, so a `min` hides an
@@ -1602,6 +1624,10 @@ pub fn is_zero_length<T: Real>(len: T, witness: T) -> bool {
 /// and passed as its construction spelled it; the doors that admit one
 /// decide it positive first.
 ///
+/// Kept over `norm − radius` for the identity test alone, which proves
+/// that zero form a theorem: every scalar's enclosure of the plain
+/// difference is as narrow or narrower.
+///
 /// - `f64`: the difference to two roundings of itself, exactly zero
 ///   where `norm` is `radius`; no rounding of the squares enters.
 /// - `Interval`: an enclosure of the difference, wider than the direct
@@ -1729,7 +1755,7 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 ///
 /// **It clears the first thing an entry owes** — that its reads stay
 /// on the prune/report side — vacuously and checkably: the file
-/// contains no [`Bounds`] read at all. No `lo`, no `hi`, no
+/// contains no [`Bounds`] read at all. No `ends`, no
 /// comparison; the bound is spelled once, as the supertraits of the
 /// `verbs::DoorScalar` alias (and its blanket impl), which each run
 /// door's `impl<T: DoorScalar>` header names, purely so the callee's
@@ -1792,8 +1818,8 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 ///
 /// # Semantics
 ///
-/// `[lo(), hi()]` brackets every real number the scalar stands for. For
-/// `f64` the bracket is the value itself (`lo` = `hi`); for the interval
+/// [`Bounds::ends`] brackets every real number the scalar stands for. For
+/// `f64` the bracket is the value itself, both ends; for the interval
 /// scalar it is the enclosure of the **true** value of the computation —
 /// not of any particular `f64` evaluation of it. A libm-computed `f64` can
 /// land *outside* a tight enclosure of a transcendental result (libm makes
@@ -1805,16 +1831,13 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// transcendental results (exact operations — `+`, `·`, `sqrt` — are
 /// correctly rounded at `f64` and may be asserted contained).
 ///
-/// Poison surfaces honestly rather than narrowing: a poisoned `f64` yields
-/// NaN from both accessors, and the interval scalar yields NaN from both
-/// accessors for **both** the ill-formed interval (NaI) and the empty one.
-/// Empty and NaI are deliberately indistinguishable through this trait:
-/// IEEE 1788's canonical empty pair (+∞, −∞) would let `hi() ≤ ε` PASS for
-/// a poisoned-to-empty residual, and failing certification outranks
-/// representational honesty. A NaN bracket fails every downstream
-/// `residual ≤ ε` certification loudly (`NaN ≤ ε` is false under every
-/// comparison direction — the D4 ¶2 fail-loud path): certification treats
-/// such a bracket as failed, never as data.
+/// Poison has no ends: a NaN `f64`, the ill-formed interval (NaI) and the
+/// empty one each answer `None`, and so does an enclosure whose
+/// computation left a domain. IEEE 1788's canonical empty pair (+∞, −∞)
+/// would let an upper end `≤ ε` PASS for a poisoned-to-empty residual, so
+/// it is never handed out. A reader that carries the refusal on as a
+/// number reads `NaN` ([`crate::interval::certified_hi`]), which fails
+/// every `residual ≤ ε` (the D4 ¶2 fail-loud path).
 ///
 /// # The two shapes that are not decisions (#990, ratified 2026-08-27)
 ///
@@ -1886,29 +1909,13 @@ pub trait Bounds: crate::spline::SpanLocate {
     /// wrappers. At a dual it says its value was defined; it does not
     /// make a dual certify ([`CertifiedEnclosure`]).
     fn ends(self) -> Option<crate::Ends>;
-
-    /// The infimum of the bracket the scalar carries — the value itself
-    /// where the bracket is a point, NaN where the value is poison.
-    fn lo(self) -> f64;
-
-    /// The supremum of the bracket the scalar carries — the value itself
-    /// where the bracket is a point, NaN where the value is poison.
-    fn hi(self) -> f64;
 }
 
-/// `f64` brackets itself exactly: `lo` = `hi` = the value. NaN stays NaN —
-/// poison surfaces through the bracket, never silently narrows away.
+/// `f64` brackets itself exactly: both ends are the value, and NaN has
+/// none.
 impl Bounds for f64 {
     fn ends(self) -> Option<crate::Ends> {
         crate::Ends::of(self, self)
-    }
-
-    fn lo(self) -> f64 {
-        self
-    }
-
-    fn hi(self) -> f64 {
-        self
     }
 }
 
@@ -1981,7 +1988,7 @@ pub mod bounds_allowlist {
     //! `edge_box`, a vertex point widened by the sweep pad) and
     //! `census::Candidates` drives the tree's queries, deciding nothing —
     //! the exact sweeps that follow decide. The read is necessary: the
-    //! tree's boxes are `f64` brackets read through `Bounds::lo`/`hi`
+    //! tree's boxes are `f64` brackets read through `Bounds::ends`
     //! (`bvh::Aabb::from_points`), and without them there is no tree to
     //! query; the census is decision code on the same scalar, so the
     //! bracket door stands beside `Decide`. The read decides nothing: a
@@ -2028,7 +2035,7 @@ pub mod bounds_allowlist {
     //! the pruning grant, in the disjointness direction the #571 rule
     //! allows: a box miss can only clear a pair, never make one meet. The
     //! read is necessary (the ring boxes are brackets read through
-    //! `Bounds::lo`/`hi`) and stands beside `Decide` because the arms
+    //! `Bounds::ends`) and stands beside `Decide` because the arms
     //! that follow decide on the same scalar. It reads no bound
     //! its callers do not already carry (`tier3_local_checks_marked`, under
     //! the at-rest validator's own entry).
@@ -2039,7 +2046,7 @@ pub mod bounds_allowlist {
     //! the C10 tree, deciding nothing. Sole `Bounds` fails (`face_box`'s
     //! cylinder rule decides the axis length through the funnel) and sole
     //! `Decide` fails (the boxes are `f64` brackets, read through
-    //! `Bounds::lo`/`hi`).
+    //! `Bounds::ends`).
     //!
     //! `Separation::of`, `Separation::certify` and `image` carry **no**
     //! [`CertifiedEnclosure`](super::CertifiedEnclosure), and their box NON-overlap answer is a GRANT
@@ -2106,7 +2113,7 @@ pub mod bounds_allowlist {
     //! **M5 PR 12 (orchestrator ruling 2026-08-03 applying the PR 11
     //! precedent; retroactive Ev review per the self-merge convention) — the
     //! edge-blend battery**, `sweep::blend::{battery, surgery, build}`: it
-    //! decides (its six `fillet3_*` funnel margins) and CONSUMES ENCLOSURES —
+    //! decides (its six `BlendDecision` funnel margins) and CONSUMES ENCLOSURES —
     //! a support's sup-normal-curvature hull through `curvature_lever_arm`, a
     //! blend's setback bound off the analytic arm — reporting each offending
     //! margin as an `f64` payload, which is a bracket read. Since
@@ -2237,7 +2244,7 @@ pub mod bounds_allowlist {
     //! feet and its miss are structure read in `f64` (the carrier's held
     //! knots, a foot's chart point and the miss at the scalar's
     //! midpoint), which [`Real`](super::Real) offers no read for but
-    //! `Bounds::lo`/`hi`. Those reads place feet and knots, and three of
+    //! `Bounds::ends`. Those reads place feet and knots, and three of
     //! them are compared with the band as raw `f64`: the miss against
     //! the image's share of its zero (whether a span takes a knot); at
     //! the path's entry, how far apart the wall's points within the
@@ -2513,14 +2520,14 @@ pub mod bounds_allowlist {
 pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// The bracket, or `None` if this value carries a domain violation.
     ///
-    /// `Some([lo, hi])` promises both things at once: the pair brackets
+    /// `Some` of the [`Ends`](crate::Ends) promises both things at once: they bracket
     /// every real the value stands for **and** the computation behind it
     /// was defined on the whole input box. `None` is the refusal, and it
     /// is a refusal rather than a NaN bracket on purpose — NaN would be
     /// indistinguishable from arithmetic poison and would travel silently
     /// through `f64` combinators (`f64::max` returns the non-NaN operand),
     /// whereas a `None` the caller must destructure cannot be ignored.
-    fn certified_bracket(self) -> Option<(f64, f64)>;
+    fn certified_bracket(self) -> Option<crate::Ends>;
 
     /// **This value's bracket, read as an `Interval`** (the lanes' bracket
     /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
@@ -2561,11 +2568,26 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
 
     /// `value`, admitted: the one constructor of what a proposal's
     /// variant holds ([`Real::Admits`]), on the trait a dual does not
-    /// implement, for the door that ran the proposal's check. It takes
-    /// no evidence that a check ran: that is its caller's to have done.
-    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> <Self as Real>::Admits<C>
+    /// implement. Only the net entry ([`crate::solved::admit_net`]) holds
+    /// the [`door::AdmitDoor`] it takes, so no other code makes one.
+    #[doc(hidden)]
+    fn admit<C: Clone + Debug + Send + Sync + 'static>(
+        value: C,
+        door: door::AdmitDoor,
+    ) -> <Self as Real>::Admits<C>
     where
         Self: Real;
+}
+
+/// The admitting door's key: a type no other crate can name or build,
+/// so [`CertifiedEnclosure::admit`] is callable only inside this crate.
+pub(crate) mod door {
+    /// Held by [`crate::solved::admit_net`] alone.
+    #[derive(Clone, Copy, Debug)]
+    pub struct AdmitDoor(pub(crate) ());
+
+    /// The net entry's key.
+    pub(crate) const NET_ENTRY: AdmitDoor = AdmitDoor(());
 }
 
 /// The seal of [`CertifiedEnclosure`], and through it of [`Certifies`]:
@@ -2587,10 +2609,9 @@ mod enclosure_seal {
 pub struct Uncertified;
 
 /// **An admitted proposal, as a certifying scalar holds it**
-/// ([`Real::Admits`]): the value, made only by the admitting door
-/// ([`CertifiedEnclosure::admit`]) and opened only by
-/// [`Real::admitted`]. A bare value is not one, at a scalar or at the
-/// symbolic tier over it:
+/// ([`Real::Admits`]): the value, made only by the net entry
+/// ([`crate::solved::admit_net`]) and opened only by [`Real::admitted`].
+/// A bare value is not one, at a scalar or at the symbolic tier over it:
 ///
 /// ```compile_fail,E0308
 /// use geom_core::Real;
@@ -2602,19 +2623,32 @@ pub struct Uncertified;
 /// let held: <Sym<f64> as Real>::Admits<Vec<u8>> = vec![1, 2];
 /// ```
 ///
-/// and its field is not another crate's to fill:
+/// its field is not another crate's to fill:
 ///
 /// ```compile_fail,E0423
 /// let held = geom_core::Admission(vec![1_u8, 2]);
 /// ```
 ///
+/// and the admitting door's key is not another crate's to hold:
+///
+/// ```compile_fail,E0603
+/// use geom_core::CertifiedEnclosure;
+/// let _ = <f64 as CertifiedEnclosure>::admit(vec![1_u8], geom_core::real::door::NET_ENTRY);
 /// ```
-/// use geom_core::{CertifiedEnclosure, Real, Sym};
-/// let held: <f64 as Real>::Admits<Vec<u8>> = <f64 as CertifiedEnclosure>::admit(vec![1, 2]);
-/// assert_eq!(<f64 as Real>::admitted(&held), &vec![1, 2]);
-/// let held: <Sym<f64> as Real>::Admits<Vec<u8>> =
-///     <Sym<f64> as CertifiedEnclosure>::admit(vec![3]);
-/// assert_eq!(<Sym<f64> as Real>::admitted(&held), &vec![3]);
+///
+/// ```
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// use geom_core::{Real, Sym};
+/// fn admitted<T: geom_core::Certifies>(n: Vec<u8>) -> T::Admits<Vec<u8>> {
+///     admit_net(&n, |n: &Vec<u8>, _: &NetLift<'_, T>| Ok::<_, ()>(n.clone()), |_| {
+///         Ok(TestCertificate::bounding(0.0))
+///     })
+///     .map(|a| a.into_parts().0)
+///     .unwrap()
+/// }
+/// assert_eq!(<f64 as Real>::admitted(&admitted::<f64>(vec![1, 2])), &vec![1, 2]);
+/// assert_eq!(<Sym<f64> as Real>::admitted(&admitted::<Sym<f64>>(vec![3])), &vec![3]);
 /// ```
 #[derive(Clone, Debug)]
 pub struct Admission<C>(C);
@@ -2637,39 +2671,66 @@ impl<C> Admission<C> {
 /// written for every scalar opens it by an arm nothing reaches
 /// ([`Real::admitted`]).
 ///
-/// A dual cannot make one, the admitting door being on the trait it
-/// does not implement:
+/// A dual cannot make one, the net entry being declared over the bound it
+/// does not meet:
 ///
 /// ```compile_fail,E0277
-/// use geom_core::{CertifiedEnclosure, Dual64};
-/// let _ = <Dual64 as CertifiedEnclosure>::admit(1_u32);
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// let _ = admit_net(&1_u32, |n: &u32, _: &NetLift<'_, geom_core::Dual64>| Ok::<_, ()>(*n), |_| {
+///     Ok(TestCertificate::bounding(0.0))
+/// });
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use geom_core::{CertifiedEnclosure, Dual64x4};
-/// let _ = <Dual64x4 as CertifiedEnclosure>::admit(1_u32);
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// let _ = admit_net(&1_u32, |n: &u32, _: &NetLift<'_, geom_core::Dual64x4>| Ok::<_, ()>(*n), |_| {
+///     Ok(TestCertificate::bounding(0.0))
+/// });
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use geom_core::{CertifiedEnclosure, Dual64, Sym};
-/// let _ = <Sym<Dual64> as CertifiedEnclosure>::admit(1_u32);
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// use geom_core::{Dual64, Sym};
+/// let _ = admit_net(&1_u32, |n: &u32, _: &NetLift<'_, Sym<Dual64>>| Ok::<_, ()>(*n), |_| {
+///     Ok(TestCertificate::bounding(0.0))
+/// });
 /// ```
 ///
 /// and a value admitted at a certifying scalar is not one a dual holds:
 ///
 /// ```compile_fail,E0308
-/// use geom_core::{CertifiedEnclosure, Dual64, Real};
-/// let admitted: <Dual64 as Real>::Admits<u32> = <f64 as CertifiedEnclosure>::admit(1_u32);
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// use geom_core::{Dual64, Real};
+/// let admitted: <Dual64 as Real>::Admits<u32> =
+///     admit_net(&1_u32, |n: &u32, _: &NetLift<'_, f64>| Ok::<_, ()>(*n), |_| {
+///         Ok(TestCertificate::bounding(0.0))
+///     })
+///     .unwrap()
+///     .into_parts()
+///     .0;
 /// ```
 ///
 /// ```
-/// use geom_core::{CertifiedEnclosure, Interval, Real, Sym};
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// use geom_core::{Interval, Real, Sym};
 /// fn reads<T: Real>(held: &T::Admits<u32>) -> u32 {
 ///     *T::admitted(held)
 /// }
-/// assert_eq!(reads::<f64>(&<f64 as CertifiedEnclosure>::admit(1)), 1);
-/// assert_eq!(reads::<Interval>(&<Interval as CertifiedEnclosure>::admit(2)), 2);
-/// assert_eq!(reads::<Sym<f64>>(&<Sym<f64> as CertifiedEnclosure>::admit(3)), 3);
+/// fn admitted<T: geom_core::Certifies>(n: u32) -> T::Admits<u32> {
+///     admit_net(&n, |n: &u32, _: &NetLift<'_, T>| Ok::<_, ()>(*n), |_| {
+///         Ok(TestCertificate::bounding(0.0))
+///     })
+///     .map(|a| a.into_parts().0)
+///     .unwrap()
+/// }
+/// assert_eq!(reads::<f64>(&admitted::<f64>(1)), 1);
+/// assert_eq!(reads::<Interval>(&admitted::<Interval>(2)), 2);
+/// assert_eq!(reads::<Sym<f64>>(&admitted::<Sym<f64>>(3)), 3);
 /// // The reader is a function at a dual too; there is no value to call it on.
 /// let _ = reads::<geom_core::Dual64>;
 /// let _ = reads::<Sym<geom_core::Dual64>>;
@@ -2790,8 +2851,8 @@ impl CertifiedEnclosure for f64 {
         None
     }
 
-    fn certified_bracket(self) -> Option<(f64, f64)> {
-        (!self.is_nan()).then_some((self, self))
+    fn certified_bracket(self) -> Option<crate::Ends> {
+        self.ends()
     }
 
     fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> C {
@@ -2802,7 +2863,10 @@ impl CertifiedEnclosure for f64 {
         held
     }
 
-    fn admit<C: Clone + Debug + Send + Sync + 'static>(value: C) -> crate::real::Admission<C> {
+    fn admit<C: Clone + Debug + Send + Sync + 'static>(
+        value: C,
+        _: door::AdmitDoor,
+    ) -> crate::real::Admission<C> {
         crate::real::Admission::of(value)
     }
 }
@@ -2898,14 +2962,30 @@ impl<T: Bounds + CertifiedEnclosure> CertifiedBounds for T {}
 pub trait Certifies: crate::predicate::Decide<Value = Self> + certifies_seal::Sealed {}
 
 mod certifies_seal {
-    pub trait Sealed {}
+    pub trait Sealed {
+        /// [`super::CertifiedEnclosure::admit`], reached from the bound
+        /// the net entry is declared over.
+        fn admit_entered<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
+            value: C,
+            door: super::door::AdmitDoor,
+        ) -> <Self as super::Real>::Admits<C>
+        where
+            Self: super::Real;
+    }
 }
 
 /// One roster, not two: a scalar certifies exactly when it decides and
 /// its computations answer a certified bracket ([`CertifiedEnclosure`],
 /// which is sealed). The bound still grants neither: code at
 /// `T: Certifies` can name no method of either trait's bracket doors.
-impl<T: CertifiedEnclosure> certifies_seal::Sealed for T {}
+impl<T: CertifiedEnclosure> certifies_seal::Sealed for T {
+    fn admit_entered<C: Clone + Debug + Send + Sync + 'static>(
+        value: C,
+        door: door::AdmitDoor,
+    ) -> <T as Real>::Admits<C> {
+        T::admit(value, door)
+    }
+}
 impl<T: crate::predicate::Decide<Value = T> + certifies_seal::Sealed> Certifies for T {}
 
 /// Exponentiation by squaring over any [`Real`], the shared implementation
@@ -3330,6 +3410,7 @@ impl Real for f64 {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::test_support::RawEnds as _;
     use proptest::prelude::*;
 
     /// **`pow2` is exact across `f64`'s range and saturates past it**:
@@ -3609,13 +3690,13 @@ mod tests {
     #[test]
     fn bounds_for_f64_is_the_identity_bracket() {
         for x in [0.0, -0.0, 1.5, -1e300, f64::INFINITY, f64::NEG_INFINITY] {
-            assert_eq!(Bounds::lo(x).to_bits(), x.to_bits());
-            assert_eq!(Bounds::hi(x).to_bits(), x.to_bits());
+            assert_eq!(crate::test_support::RawEnds::lo(x).to_bits(), x.to_bits());
+            assert_eq!(crate::test_support::RawEnds::hi(x).to_bits(), x.to_bits());
         }
         // Poison surfaces: a NaN value yields a NaN bracket, which every
         // downstream certification comparison fails loudly (D4 ¶2).
-        assert!(Bounds::lo(f64::NAN).is_nan());
-        assert!(Bounds::hi(f64::NAN).is_nan());
+        assert!(crate::test_support::RawEnds::lo(f64::NAN).is_nan());
+        assert!(crate::test_support::RawEnds::hi(f64::NAN).is_nan());
     }
 
     #[test]

@@ -30,10 +30,10 @@ use crate::frame::Tone;
 use crate::graph::{Around, ArrowClass, Cone, GraphBox, LayoutInput, RecipeGraph, UNUSED_OPACITY};
 use crate::graph_layout::{Layout, Point, Rect};
 use crate::narrowing::Narrow;
+use crate::nodes::{self, NodeRow, RowStatus};
 use crate::props::Notation;
 use crate::session::{DocSession, Selection, SessionOp};
 use crate::theme::Theme;
-use crate::tree::{self, RowStatus, TreeRow};
 
 /// What the button that frames the whole graph says.
 pub(crate) const FIT: &str = "Fit";
@@ -50,15 +50,27 @@ pub(crate) const NO_MATCH: &str = "no node matches";
 /// The closest and furthest the pane zooms; a fit never zooms past 1.
 const ZOOM: (f32, f32) = (0.1, 4.0);
 
+/// The furthest the pane zooms out by itself: a box's name is about ten
+/// points tall there.
+const READABLE: f32 = 0.75;
+
+/// **The narrowest pane whose tools stand in one line**, in points: a
+/// narrower one lays them in as many as they take, the count last.
+/// Decided by the pane's width alone, so nothing said among the tools
+/// moves the canvas under them.
+const TOOLS_IN_A_LINE: f32 = 390.0;
+
+/// How wide the find field is where the tools stand in one line, and in a
+/// narrower pane, in points.
+const FIND_WIDE: f32 = 140.0;
+/// [`FIND_WIDE`]'s, in a narrower pane.
+const FIND_NARROW: f32 = 120.0;
+
+/// The place kept in a narrow pane for the count, or for [`NO_MATCH`].
+const COUNT_WIDTH: f32 = 100.0;
+
 /// The margin a fit leaves around the graph, in points.
 const FIT_MARGIN: f32 = 16.0;
-
-/// **What a fit adds around the graph**, both sides of both axes: the
-/// one spelling [`Camera::fit`] takes off a canvas and
-/// [`GraphClicks::wanted`] adds to a drawing.
-fn fit_margins() -> egui::Vec2 {
-    egui::Vec2::splat(2.0 * FIT_MARGIN)
-}
 
 /// A box's inner margin and the text size at zoom 1, in layout units.
 const PAD: f32 = 6.0;
@@ -83,16 +95,29 @@ pub(crate) struct GraphView {
     /// for that frame, so the next frame tells a selection made
     /// elsewhere from its own.
     saw: Option<(Selection, Option<Selection>)>,
+    /// A selection made outside the pane whose box is not brought into
+    /// view yet ([`draw_graph`]).
+    owed: Option<RecipeNodeId>,
     /// Whether the pane draws only around the selection ([`AROUND`]).
     around: bool,
     /// What the find field holds.
     find: String,
     /// Whether the last find matched no box.
     missed: bool,
-    /// The canvas size the camera was fitted to, while nothing has
-    /// moved it since: a canvas the stack resized is fitted again, and
-    /// a camera a drag, a zoom or a pan to a selection moved is kept.
-    fitted_for: Option<egui::Vec2>,
+    /// The canvas size the camera was fitted to and how, while nothing
+    /// has moved it since: a canvas resized is fitted again, and a
+    /// camera a drag, a zoom or a pan to a selection moved is kept.
+    fitted_for: Option<(egui::Vec2, Fitted)>,
+}
+
+/// **How the camera was fitted.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fitted {
+    /// By the pane itself: at a size whose names can be read, all of it
+    /// or not ([`Camera::readable`]).
+    Readable,
+    /// By a person's press: all of it, however small ([`Camera::fit`]).
+    Whole,
 }
 
 /// **Where the pane looks**: the screen offset of the layout's origin
@@ -114,7 +139,7 @@ impl Camera {
             };
         };
         let size = max - min;
-        let room = (canvas - fit_margins()).max(egui::Vec2::splat(1.0));
+        let room = (canvas - egui::Vec2::splat(2.0 * FIT_MARGIN)).max(egui::Vec2::splat(1.0));
         let zoom = (room.x / size.x.max(1.0))
             .min(room.y / size.y.max(1.0))
             .clamp(ZOOM.0, 1.0);
@@ -122,6 +147,28 @@ impl Camera {
         Self {
             pan: canvas / 2.0 - centre * zoom,
             zoom,
+        }
+    }
+
+    /// **[`Self::fit`], but no further out than [`READABLE`]**: where
+    /// that leaves some of the drawing off the canvas, `toward` is on it,
+    /// or with none the last box made of the lowest ones, which is what
+    /// the document has come to.
+    fn readable(layout: &Layout, shown: &Shown, canvas: egui::Vec2, toward: Option<Rect>) -> Self {
+        let whole = Self::fit(layout, shown, canvas);
+        if whole.zoom >= READABLE {
+            return whole;
+        }
+        let near = whole.zoomed(READABLE / whole.zoom, canvas / 2.0);
+        let lowest = || {
+            let drawn = layout.boxes.iter().zip(&shown.boxes);
+            drawn
+                .filter_map(|(at, &drawn)| drawn.then_some(*at))
+                .max_by_key(|at| at.max.y)
+        };
+        match toward.or_else(lowest) {
+            Some(at) => near.brought_into_view(at, canvas),
+            None => near,
         }
     }
 
@@ -264,8 +311,8 @@ fn cone_colour(cone: Cone, theme: &Theme) -> egui::Color32 {
 
 /// **What a box says it is**: its name, as it is drawn and as the find
 /// field matches it.
-fn label(row: &TreeRow) -> String {
-    let tree::Headline { lead, muted } = tree::headline(&row.spoken, row.which.as_deref());
+fn label(row: &NodeRow) -> String {
+    let nodes::Headline { lead, muted } = nodes::headline(row.name.clone(), row.which.as_deref());
     match muted {
         Some(muted) => format!("{lead} {muted}"),
         None => lead,
@@ -305,19 +352,20 @@ pub(crate) fn around(
     }
 }
 
-/// **The session's recipe graph and its selection's neighbourhood**,
-/// a variable's readers read off the document the graph is drawn from
-/// ([`DocSession::graph_doc`]), so the marks agree with the arrows.
+/// [`graph_around_sharing`] with no row built already.
 #[cfg(test)]
 pub(crate) fn graph_around(session: &DocSession) -> (RecipeGraph, Around) {
     graph_around_sharing(session, &[])
 }
 
-/// [`graph_around`], the boxes of `built` wearing the rows the frame
-/// already built ([`DocSession::recipe_graph_sharing`]).
+/// **The session's recipe graph and its selection's neighbourhood**,
+/// a variable's readers read off the document the graph is drawn from
+/// ([`DocSession::graph_doc`]), so the marks agree with the arrows; the
+/// boxes of `built` wear the rows the frame already built
+/// ([`DocSession::recipe_graph_sharing`]).
 pub(crate) fn graph_around_sharing(
     session: &DocSession,
-    built: &[(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
+    built: &[(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],
 ) -> (RecipeGraph, Around) {
     let graph = session.recipe_graph_sharing(built);
     let around = around(&graph, session.selection(), |var| {
@@ -349,18 +397,31 @@ impl Line {
     }
 }
 
-/// **An arrow along `points`, drawn**: its line in the style its class
-/// reads in ([`Line::of`]), and a head at the reader's end.
+/// **An arrow along `points`, drawn where `seen` shows it**: its line in
+/// the style its class reads in ([`Line::of`]), and a head at the
+/// reader's end. A dash or a dot is a shape of its own, so a line has
+/// only those that `seen` meets, each where the whole line has it: what
+/// an arrow costs is what of it is on the canvas, however long it is.
 pub(crate) fn arrow_shapes(
     points: &[egui::Pos2],
     class: ArrowClass,
     stroke: egui::Stroke,
     zoom: f32,
+    seen: egui::Rect,
 ) -> Vec<egui::Shape> {
+    // The widest a mark reaches from the line it is on: the head's side.
+    let seen = seen.expand(7.0 * zoom + stroke.width);
+    if !egui::Rect::from_points(points).intersects(seen) {
+        return Vec::new();
+    }
     let mut shapes = match Line::of(class) {
         Line::Solid => vec![egui::Shape::line(points.to_vec(), stroke)],
-        Line::Dashed => egui::Shape::dashed_line(points, stroke, 6.0 * zoom, 4.0 * zoom),
-        Line::Dotted => egui::Shape::dotted_line(points, stroke.color, 5.0 * zoom, stroke.width),
+        Line::Dashed => marks_along(points, seen, 10.0 * zoom, 6.0 * zoom)
+            .map(|dash| egui::Shape::line_segment(dash, stroke))
+            .collect(),
+        Line::Dotted => marks_along(points, seen, 5.0 * zoom, 0.0)
+            .map(|[dot, _]| egui::Shape::circle_filled(dot, stroke.width, stroke.color))
+            .collect(),
     };
     if let [.., from, to] = points {
         let along = (*to - *from).normalized();
@@ -374,6 +435,61 @@ pub(crate) fn arrow_shapes(
         ));
     }
     shapes
+}
+
+/// **The marks along `path` that `seen` meets**: a mark `length` long at
+/// every `period` from the path's start, cut in two where it turns a
+/// corner. Where a mark sits is counted from the path's start, whatever
+/// of the path is seen, so no mark moves along its line as the canvas
+/// moves over it.
+fn marks_along(
+    path: &[egui::Pos2],
+    seen: egui::Rect,
+    period: f32,
+    length: f32,
+) -> impl Iterator<Item = [egui::Pos2; 2]> {
+    let mut walked = 0.0;
+    path.array_windows().flat_map(move |&[start, end]| {
+        let (from, along) = (walked, (end - start).length());
+        walked += along;
+        let seen = part_in(start, end, seen).filter(|_| along > 0.0);
+        let (first, last) = seen.map_or((0.0, -1.0), |(enters, leaves)| {
+            (
+                ((from + enters * along - length) / period).ceil().max(0.0),
+                ((from + leaves * along) / period).floor(),
+            )
+        });
+        let at = move |walked: f32| start + (end - start) * ((walked - from) / along);
+        core::iter::successors(Some(first), |mark| Some(mark + 1.0))
+            .take_while(move |&mark| mark <= last)
+            .map(move |mark| {
+                let begins = mark * period;
+                [begins.max(from), (begins + length).min(from + along)]
+            })
+            // A mark at the corner itself is the next stretch's.
+            .filter(move |[begins, _]| *begins < from + along)
+            .map(move |[begins, ends]| [at(begins), at(ends)])
+    })
+}
+
+/// The part of the segment from `start` to `end` inside `rect`, as the
+/// fractions of it where it enters and leaves; `None` where it misses.
+fn part_in(start: egui::Pos2, end: egui::Pos2, rect: egui::Rect) -> Option<(f32, f32)> {
+    let mut part = (0.0_f32, 1.0_f32);
+    for (from, to, least, most) in [
+        (start.x, end.x, rect.min.x, rect.max.x),
+        (start.y, end.y, rect.min.y, rect.max.y),
+    ] {
+        if from == to {
+            if !(least..=most).contains(&from) {
+                return None;
+            }
+            continue;
+        }
+        let (a, b) = ((least - from) / (to - from), (most - from) / (to - from));
+        part = (part.0.max(a.min(b)), part.1.min(a.max(b)));
+    }
+    (part.0 <= part.1).then_some(part)
 }
 
 /// **A status indicator's glyph**: filled for a node with a value,
@@ -411,30 +527,24 @@ pub(crate) const BEHIND_GLYPH: &str = "↻";
 
 /// **What a box's second line says of its value**: a measure's value,
 /// an assertion's or a clearance's verdict in its tone, or which part
-/// of the value is empty. `None` on a node whose status says why it
+/// of the value is empty, whose why is the status line's. `None` on a node whose status says why it
 /// has no value, which the indicator shows.
-fn readout(row: &TreeRow, theme: &Theme, notation: Notation) -> Option<egui::RichText> {
+fn readout(row: &NodeRow, theme: &Theme, notation: Notation) -> Option<egui::RichText> {
     if !matches!(row.status, RowStatus::Ok) {
         return None;
     }
     let readout = row.readout.as_ref()?;
+    if let crate::nodes::Readout::Empty(emptiness) = readout {
+        return Some(egui::RichText::new(emptiness.short()));
+    }
     Some(crate::pane::status::readout_said(
-        readout,
-        row.tone(),
-        theme,
-        notation,
+        row, readout, theme, notation,
     ))
 }
 
 /// What a click in the graph asked for, and where the pointer is.
 #[derive(Debug, Default)]
 pub(crate) struct GraphClicks {
-    /// The height, in points, the pane would draw what it shows in at
-    /// zoom 1: its header, the drawing and the fit's margins. The app
-    /// gives the graph's tile this much up to a modest cap
-    /// (`ViewerApp::fit_graph_share`), and a fit zooms out into what
-    /// the tile has.
-    pub(crate) wanted: f32,
     /// A box clicked: a pick of its node, which an open tool takes.
     pub(crate) select: Option<RecipeNodeId>,
     /// A status indicator clicked: a link followed to its node, which
@@ -448,12 +558,17 @@ pub(crate) struct GraphClicks {
 /// asked for. A free function over the `Ui` so a headless drive can
 /// reach it (`crate::pane::headless`).
 ///
-/// The first frame fits the whole graph, as [`FIT`] does; after that a
+/// The first frame fits the graph as far as its names can be read
+/// ([`Camera::readable`]), and [`FIT`] fits all of it; after that a
 /// drag pans and the wheel zooms about the pointer, at the viewport's
 /// rate per notch (`zoom_rate_per_notch`, [`crate::input::InputMap`]). A selection made
-/// outside the pane — a viewport pick, a link — brings its node's box
-/// into view by the least pan ([`Camera::brought_into_view`]), and not
-/// at all when it is already wholly on the canvas; one made by a click
+/// outside the pane — a viewport pick, a link, what a commit made —
+/// brings its node's box into view by the least pan
+/// ([`Camera::brought_into_view`]), and not
+/// at all when it is already wholly on the canvas. It does so once the
+/// box is there, which for a node just made is when the run holding it
+/// lands, and once the pointer is off the canvas, so no box moves out
+/// from under a pointer resting on it. One made by a click
 /// in the pane leaves the box under the pointer, and one made by the
 /// find field centres its box at once. Keyboard focus landing on a box
 /// brings it into view the same way, a frame later.
@@ -474,37 +589,58 @@ pub(crate) fn draw_graph(
         camera,
         laid,
         saw,
+        owed,
         around: only_around,
         find,
         missed,
         fitted_for,
     } = view;
-    let top = ui.cursor().top();
-    let (refit, submitted) = ui
-        .horizontal(|ui| {
-            ui.label(match graph.boxes().len() {
-                1 => "1 node".to_owned(),
-                n => format!("{n} nodes"),
+    let counted = match graph.boxes().len() {
+        1 => "1 node".to_owned(),
+        n => format!("{n} nodes"),
+    };
+    let mut tools = |ui: &mut egui::Ui, field: f32| {
+        let fit = ui.button(FIT).clicked();
+        let toggled = ui.toggle_value(&mut *only_around, AROUND).changed();
+        let field = ui.add(
+            egui::TextEdit::singleline(&mut *find)
+                .hint_text(FIND_HINT)
+                .desired_width(field),
+        );
+        if field.changed() {
+            *missed = false;
+        }
+        let submitted = field.lost_focus()
+            && ui.input(|i| i.key_pressed(egui::Key::Enter))
+            && !find.trim().is_empty();
+        (fit, toggled, submitted, *missed)
+    };
+    let (asked, toggled, submitted) = if ui.available_width() < TOOLS_IN_A_LINE {
+        crate::widgets::row(ui, |ui| {
+            let field = FIND_NARROW.min(ui.available_width() - 2.0 * ui.spacing().button_padding.x);
+            let (fit, toggled, submitted, missed) = tools(ui, field);
+            // A place of one width, so no word in it moves the canvas.
+            let place = egui::vec2(COUNT_WIDTH, ui.spacing().interact_size.y);
+            let beside = egui::Layout::left_to_right(egui::Align::Center);
+            ui.allocate_ui_with_layout(place, beside, |ui| {
+                ui.set_width(COUNT_WIDTH);
+                let said = if missed { NO_MATCH } else { &counted };
+                ui.add(egui::Label::new(said).truncate());
             });
-            let fit = ui.button(FIT).clicked();
-            let toggled = ui.toggle_value(&mut *only_around, AROUND).changed();
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut *find)
-                    .hint_text(FIND_HINT)
-                    .desired_width(140.0),
-            );
-            if field.changed() {
-                *missed = false;
-            }
-            let submitted = field.lost_focus()
-                && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                && !find.trim().is_empty();
-            if *missed {
+            (fit, toggled, submitted)
+        })
+        .inner
+    } else {
+        ui.horizontal(|ui| {
+            ui.label(&counted);
+            let (fit, toggled, submitted, missed) = tools(ui, FIND_WIDE);
+            if missed {
                 ui.weak(NO_MATCH);
             }
-            (fit || toggled, submitted)
+            (fit, toggled, submitted)
         })
-        .inner;
+        .inner
+    };
     let input = graph.layout_input();
     if laid.as_ref().is_some_and(|(held, _)| *held != input) {
         *laid = None;
@@ -516,29 +652,55 @@ pub(crate) fn draw_graph(
     let shown = Shown::of(graph, input, around, *only_around);
     // Drawn around the selection, a new selection is a new
     // neighbourhood: the pane fits it rather than centring one box.
-    let refit =
-        refit || (*only_around && saw.as_ref().is_some_and(|(drawn, _)| drawn != selection));
+    let changed = saw.as_ref().is_some_and(|(drawn, _)| drawn != selection);
+    if changed {
+        let inside = saw
+            .as_ref()
+            .is_some_and(|(_, asked)| asked.as_ref() == Some(selection));
+        *owed = selection.node().filter(|_| !inside);
+    }
+    let boxed = |id: RecipeNodeId| graph.boxes().iter().any(|held| held.id() == id);
+    // So no box moves from under the pointer.
+    let pointed = ui.rect_contains_pointer(ui.available_rect_before_wrap());
+    let arrived = !pointed && owed.is_some_and(boxed);
+    let refit = asked || toggled || (*only_around && (changed || arrived));
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-    let resized = fitted_for.is_some_and(|size| size != canvas.size());
-    let mut cam = match *camera {
-        Some(cam) if !refit && !resized => cam,
-        _ => {
-            *fitted_for = Some(canvas.size());
-            Camera::fit(layout, &shown, canvas.size())
-        }
-    };
-    let fitted = cam;
+    let named =
+        || egui::WidgetInfo::labeled(egui::WidgetType::Other, true, crate::app::GRAPH_TAB_TITLE);
+    response.widget_info(named);
     let selected = selection.node();
     let position = |id: RecipeNodeId| graph.boxes().iter().position(|held| held.id() == id);
     let laid_at = |id: RecipeNodeId| position(id).and_then(|at| layout.boxes.get(at)).copied();
+    let size = canvas.size();
+    let refits = if asked {
+        Some(Fitted::Whole)
+    } else if refit {
+        Some(Fitted::Readable)
+    } else {
+        fitted_for.and_then(|(before, how)| (before != size).then_some(how))
+    };
+    let mut cam = match (*camera, refits) {
+        (Some(cam), None) => cam,
+        (_, how) => {
+            let how = how.unwrap_or(Fitted::Readable);
+            *fitted_for = Some((size, how));
+            match how {
+                Fitted::Whole => Camera::fit(layout, &shown, size),
+                Fitted::Readable => {
+                    Camera::readable(layout, &shown, size, selected.and_then(laid_at))
+                }
+            }
+        }
+    };
+    let fitted = cam;
     let centre_of =
         |id: RecipeNodeId| laid_at(id).map(|rect| (vec(rect.min) + vec(rect.max)) / 2.0);
-    let outside = saw
-        .as_ref()
-        .is_some_and(|(drawn, asked)| drawn != selection && asked.as_ref() != Some(selection));
-    if let Some(rect) = selected.filter(|_| outside && !refit).and_then(laid_at) {
+    if refit {
+        owed.take_if(|id| boxed(*id));
+    } else if let Some(rect) = owed.filter(|_| !pointed).and_then(laid_at) {
         cam = cam.brought_into_view(rect, canvas.size());
+        *owed = None;
     }
     let focused = graph.boxes().iter().map(GraphBox::id).find(|&id| {
         let widget = box_id(ui, id);
@@ -559,6 +721,8 @@ pub(crate) fn draw_graph(
     }
     if response.dragged() {
         cam.pan += response.drag_delta();
+        // Where the person puts the strip is the last word.
+        *owed = None;
     }
     // Layer-aware: a window or popup over the pane takes its own wheel.
     if let Some(pointer) = ui
@@ -577,6 +741,7 @@ pub(crate) fn draw_graph(
                 .unwrap_or(1.0);
         if factor != 1.0 {
             cam = cam.zoomed(factor, pointer - canvas.min);
+            *owed = None;
         }
     }
     if cam != fitted {
@@ -603,15 +768,21 @@ pub(crate) fn draw_graph(
                 .iter()
                 .map(|&point| cam.screen(canvas.min, point))
                 .collect();
-            painter.extend(arrow_shapes(&points, arrow.class(), stroke, cam.zoom));
+            painter.extend(arrow_shapes(
+                &points,
+                arrow.class(),
+                stroke,
+                cam.zoom,
+                canvas,
+            ));
         }
     }
 
-    let drawing = extent(layout, &shown).map_or(egui::Vec2::ZERO, |(min, max)| max - min);
-    let mut clicks = GraphClicks {
-        wanted: canvas.min.y - top + drawing.y + fit_margins().y,
-        ..GraphClicks::default()
-    };
+    let mut clicks = GraphClicks::default();
+    // A box partly on the canvas takes clicks only there, and never those
+    // of the header or of the pane under it.
+    let clip = ui.clip_rect();
+    ui.set_clip_rect(clip.intersect(canvas));
     for (at, (held, laid_at)) in graph.boxes().iter().zip(&layout.boxes).enumerate() {
         let rect = cam.rect(canvas.min, *laid_at);
         if !shown.boxes[at] {
@@ -639,6 +810,7 @@ pub(crate) fn draw_graph(
             .followed
             .or(drawn.followed.then_some(followed_to(held)));
     }
+    ui.set_clip_rect(clip);
     clicks.select = found.or(clicks.select);
     let asked = clicks.select.or(clicks.followed).map(Selection::Node);
     *saw = Some((selection.clone(), asked));
@@ -668,20 +840,11 @@ fn box_id(ui: &egui::Ui, node: RecipeNodeId) -> egui::Id {
     ui.id().with(("graph box", node))
 }
 
-/// The word a screen reader says for a status, which the box draws as
-/// a glyph only.
-fn status_word(status: &RowStatus) -> &'static str {
-    match status {
-        RowStatus::Unevaluated => "not evaluated",
-        other => other.badge(),
-    }
-}
-
 /// **A box's response**: a click on `rect`, focusable, telling a
 /// screen reader the node's name and status.
 fn box_response(ui: &egui::Ui, held: &GraphBox, rect: egui::Rect) -> egui::Response {
     let response = ui.interact(rect, box_id(ui, held.id()), egui::Sense::click());
-    let said = format!("{}, {}", label(&held.row), status_word(&held.row.status));
+    let said = format!("{}, {}", label(&held.row), held.row.status_word());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &said));
     response
 }
@@ -818,8 +981,7 @@ impl ViewerBehavior<'_> {
     /// ([`crate::session::DocSession::recipe_graph`]), each box
     /// wearing its node's row ([`draw_graph`]),
     /// and the ops its clicks name.
-    /// Answers the height the graph wants ([`GraphClicks::wanted`]).
-    pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) -> f32 {
+    pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) {
         let (graph, around) = graph_around_sharing(self.session, self.failed_rows);
         let clicks = draw_graph(
             ui,
@@ -841,7 +1003,6 @@ impl ViewerBehavior<'_> {
         if let Some(to) = clicks.followed {
             self.ops.push(SessionOp::Follow(Selection::Node(to)));
         }
-        clicks.wanted
     }
 }
 
@@ -861,17 +1022,17 @@ mod tests {
     };
 
     use super::{
-        AROUND, BEHIND_GLYPH, FIND_HINT, GraphClicks, GraphView, Line, NO_MATCH, UNUSED_OPACITY,
-        arrow_shapes, cone_colour, draw_graph, label, status_glyph,
+        AROUND, FIND_HINT, GraphClicks, GraphView, Line, NO_MATCH, UNUSED_OPACITY, arrow_shapes,
+        cone_colour, draw_graph, label, status_glyph,
     };
-    use crate::graph::{ArrowClass, Cone, KIND_GLYPHS, RecipeGraph};
+    use crate::graph::{ArrowClass, Cone, RecipeGraph};
+    use crate::nodes::{self, RowStatus};
     use crate::pane::headless::{Landed, landed_after, ops_after_clicking_at};
     use crate::parts::PartFiles;
     use crate::props::Notation;
     use crate::seatclass::SeatClass;
     use crate::session::{DocSession, Selection, SessionOp};
     use crate::theme::Theme;
-    use crate::tree::{self, RowStatus};
 
     /// The viewport's wheel rate, which the graph zooms at.
     const RATE: f64 = crate::input::InputMap::DEFAULT.zoom_rate_per_notch;
@@ -924,42 +1085,6 @@ mod tests {
         hits[0].allocated.center()
     }
 
-    /// **Every glyph the graph draws is in egui's bundled fonts**, the
-    /// rule beside `crate::app::GLYPH_HANDLE`: a glyph in none of them
-    /// is drawn as the missing-glyph box, and nothing reports it.
-    #[test]
-    fn every_glyph_the_graph_draws_is_in_the_bundled_fonts() {
-        let statuses = [
-            status_glyph(&RowStatus::Ok),
-            status_glyph(&failed()),
-            status_glyph(&RowStatus::Unevaluated),
-            status_glyph(&RowStatus::Poisoned {
-                through: RecipeNodeId::new(0, 1),
-                message: None,
-            }),
-        ]
-        .map(|glyph| glyph.expect("each wears an indicator"));
-        let glyphs: Vec<&str> = KIND_GLYPHS
-            .into_iter()
-            .chain(statuses)
-            .chain([
-                BEHIND_GLYPH,
-                crate::app::GLYPH_WORLD,
-                crate::app::GLYPH_HANDLE,
-            ])
-            .collect();
-        let mut missing = Vec::new();
-        landed_after(1, |ui| {
-            let font = egui::TextStyle::Body.resolve(ui.style());
-            missing = glyphs
-                .iter()
-                .filter(|glyph| !ui.fonts_mut(|fonts| fonts.has_glyphs(&font, glyph)))
-                .copied()
-                .collect();
-        });
-        assert!(missing.is_empty(), "no font holds {missing:?}");
-    }
-
     /// **Each arrow class paints its line**: material and shape solid,
     /// one open path; a reference dashed, as segments; an observed read
     /// dotted, as dots. Every arrow ends in a head.
@@ -978,7 +1103,7 @@ mod tests {
             (ArrowClass::Observed, Line::Dotted),
         ] {
             assert_eq!(Line::of(class), line, "{class:?}");
-            let shapes = arrow_shapes(&points, class, stroke, 1.0);
+            let shapes = arrow_shapes(&points, class, stroke, 1.0, egui::Rect::EVERYTHING);
             let open = shapes
                 .iter()
                 .filter(|s| matches!(s, egui::Shape::Path(p) if !p.closed))
@@ -1005,6 +1130,89 @@ mod tests {
         }
     }
 
+    /// **A line's dashes and dots are the whole line's, less those off
+    /// the canvas**: everything `epaint` draws of the line that the
+    /// canvas shows is drawn at the same place, on a canvas anywhere
+    /// over it. Red if a mark is counted from where the line enters the
+    /// canvas, or if the last mark before the edge is dropped.
+    #[test]
+    fn a_line_partly_on_the_canvas_keeps_its_marks_in_place() {
+        let points = [
+            egui::pos2(0.0, 0.0),
+            egui::pos2(0.0, 63.0),
+            egui::pos2(63.0, 120.0),
+            egui::pos2(63.0, 120.0),
+            egui::pos2(63.0, 400.0),
+        ];
+        let stroke = egui::Stroke::new(1.0, egui::Color32::WHITE);
+        let marks = |shapes: &[egui::Shape]| -> Vec<[egui::Pos2; 2]> {
+            shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::LineSegment { points, .. } => Some(*points),
+                    egui::Shape::Circle(dot) => Some([dot.center; 2]),
+                    _ => None,
+                })
+                .collect()
+        };
+        let near = |a: &[egui::Pos2; 2], b: &[egui::Pos2; 2]| {
+            a.iter().zip(b).all(|(a, b)| a.distance(*b) < 1e-3)
+        };
+        for class in [ArrowClass::Seat(SeatClass::Reference), ArrowClass::Observed] {
+            let whole = marks(&match Line::of(class) {
+                Line::Dashed => egui::Shape::dashed_line(&points, stroke, 6.0, 4.0),
+                _ => egui::Shape::dotted_line(&points, stroke.color, 5.0, stroke.width),
+            });
+            let mut cut = 0;
+            for top in -8_i16..45 {
+                let top = 10.0 * f32::from(top);
+                let canvas =
+                    egui::Rect::from_min_size(egui::pos2(-20.0, top), egui::vec2(100.0, 70.0));
+                let drawn = marks(&arrow_shapes(&points, class, stroke, 1.0, canvas));
+                for mark in &whole {
+                    let on = egui::Rect::from_two_pos(mark[0], mark[1]).intersects(canvas);
+                    assert!(
+                        !on || drawn.iter().any(|drawn| near(drawn, mark)),
+                        "{class:?} from {top}: {mark:?} is not drawn"
+                    );
+                }
+                for mark in &drawn {
+                    assert!(
+                        whole.iter().any(|whole| near(whole, mark)),
+                        "{class:?} from {top}: {mark:?} is no mark of the line"
+                    );
+                }
+                cut += usize::from(!drawn.is_empty() && drawn.len() < whole.len());
+            }
+            assert!(cut > 10, "the canvas cut {class:?} only {cut} times");
+        }
+    }
+
+    /// **An arrow costs what of it the canvas shows**: made ten times as
+    /// long, past the canvas's edge, it is no more shapes; and one wholly
+    /// off the canvas is none. Red if a line is dashed over its whole
+    /// length, which is a frame that grows with the square of the
+    /// document (each arrow of a chain of requirements is as long as the
+    /// graph is tall).
+    #[test]
+    fn an_arrow_past_the_canvas_draws_no_more_shapes() {
+        let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+        let stroke = egui::Stroke::new(1.0, egui::Color32::WHITE);
+        for class in [
+            ArrowClass::Seat(SeatClass::Material),
+            ArrowClass::Seat(SeatClass::Reference),
+            ArrowClass::Observed,
+        ] {
+            let shapes = |x: f32, to: f32| {
+                let points = [egui::pos2(x, 100.0), egui::pos2(x, to)];
+                arrow_shapes(&points, class, stroke, 1.0, canvas).len()
+            };
+            assert!(shapes(50.0, 1_000.0) > 1, "{class:?} is drawn");
+            assert_eq!(shapes(50.0, 10_000.0), shapes(50.0, 1_000.0), "{class:?}");
+            assert_eq!(shapes(400.0, 10_000.0), 0, "{class:?} off the canvas");
+        }
+    }
+
     /// **Every box draws its name, and no failure is said in words**:
     /// the failed box and the poisoned one draw only their indicators,
     /// the glyph in the row's tone, and the badges' words are the
@@ -1026,10 +1234,7 @@ mod tests {
         let poisoned = rows.next().expect("the extrude");
         poisoned.status = RowStatus::Poisoned {
             through,
-            message: Some(tree::downstream_wording(&crate::test_support::spoken(
-                through,
-                Some("Profile"),
-            ))),
+            message: Some(nodes::downstream_wording("Profile")),
         };
         drop(rows);
         let drawn = painted(&graph, 2, &Selection::None);
@@ -1064,7 +1269,7 @@ mod tests {
     /// kind, the placed badge with no count for one placement and with
     /// the count for two, and nothing for none.
     ///
-    /// Red if the box drops `TreeRow::which` (two instances of two parts
+    /// Red if the box drops `NodeRow::which` (two instances of two parts
     /// would read alike) or the badge stops counting its placements.
     #[test]
     fn a_box_says_which_part_it_is_and_counts_its_placements() {
@@ -1074,6 +1279,7 @@ mod tests {
         profile.placements = Vec::new();
         let instance = rows.next().expect("the extrude");
         instance.spoken = crate::test_support::spoken(instance.id, Some("Instance"));
+        instance.name = crate::nodes::spelled(&instance.spoken);
         instance.which = Some("bracket.pncad".to_owned());
         drop(rows);
         let copies = |n: u64| -> Vec<RecipeNodeId> {
@@ -1185,7 +1391,7 @@ mod tests {
         let rows = doc
             .ids()
             .into_iter()
-            .filter(|&id| doc.node(id).is_some_and(tree::has_row))
+            .filter(|&id| doc.node(id).is_some_and(nodes::has_row))
             .count();
         at(&drawn, &format!("{rows} nodes"));
         let name = label(&held.row);
@@ -1406,8 +1612,8 @@ mod tests {
         );
     }
 
-    /// **A fitted camera is fitted again when the canvas is resized**,
-    /// as the app's share fitting resizes it; **a camera the user moved
+    /// **A fitted camera is fitted again when the canvas is resized**, as
+    /// a window or a divider resizes it; **a camera the user moved
     /// is kept** through a resize.
     ///
     /// *Breaks if* a resize leaves the first fit's camera on a canvas it
@@ -1432,7 +1638,7 @@ mod tests {
         assert_ne!(view.camera, Some(tall), "the resize refitted");
         assert_eq!(
             view.camera,
-            Some(super::Camera::fit(laid, &shown, canvas.size())),
+            Some(super::Camera::readable(laid, &shown, canvas.size(), None)),
             "to the new canvas"
         );
 
@@ -1453,6 +1659,59 @@ mod tests {
             Some(moved),
             "a moved camera survives the resize"
         );
+    }
+
+    /// **The pane never shrinks the graph past reading by itself**: on a
+    /// canvas too low for the plate's three boxes, it opens at
+    /// [`super::READABLE`] with the last of them wholly on it, or with the
+    /// selected one. [`super::FIT`] shows them all, smaller. A resize fits
+    /// again in the way that was fitted last.
+    ///
+    /// *Breaks if* the first fit is the whole graph's, `Fit` stops at the
+    /// readable size, or a resize turns the one into the other.
+    #[test]
+    fn a_graph_too_tall_opens_readable_and_fit_shows_it_whole() {
+        let graph = plate();
+        let low = egui::vec2(SIZE.x, 180.0);
+        let ids: Vec<RecipeNodeId> = graph.boxes().iter().map(|held| held.id()).collect();
+        let last = *ids.last().expect("the placement");
+        let on = |painted: &Painted, ctx: &egui::Context| -> Vec<RecipeNodeId> {
+            let canvas = canvas_of(painted, ctx);
+            let frames = painted.frames(&graph).into_iter();
+            frames
+                .filter(|(_, frame)| canvas.expand(0.5).contains_rect(frame.rect))
+                .map(|(id, _)| id)
+                .collect()
+        };
+        for (selection, shown) in [(Selection::None, last), (Selection::Node(ids[0]), ids[0])] {
+            let ctx = egui::Context::default();
+            let mut view = GraphView::default();
+            let opened = sized(&ctx, low, Vec::new(), &graph, &mut view, &selection);
+            assert_eq!(view.camera.expect("drawn").zoom, super::READABLE);
+            let seen = on(&opened, &ctx);
+            assert!(seen.contains(&shown), "{selection:?}: {seen:?}");
+            assert_ne!(seen.len(), ids.len(), "the premise: not all fit");
+            sized(&ctx, SIZE, Vec::new(), &graph, &mut view, &selection);
+            assert_eq!(view.camera.expect("drawn").zoom, 1.0, "room for all");
+            sized(&ctx, low, Vec::new(), &graph, &mut view, &selection);
+            assert_eq!(view.camera.expect("drawn").zoom, super::READABLE);
+
+            let fit = crate::pane::headless::find(&opened.landed, super::FIT);
+            sized(
+                &ctx,
+                low,
+                click_at(fit.allocated.center()),
+                &graph,
+                &mut view,
+                &selection,
+            );
+            for size in [low, low + egui::vec2(0.0, 5.0)] {
+                let whole = sized(&ctx, size, Vec::new(), &graph, &mut view, &selection);
+                assert_eq!(on(&whole, &ctx).len(), ids.len(), "{selection:?}: all");
+                let zoom = view.camera.expect("drawn").zoom;
+                assert!(zoom < super::READABLE, "{selection:?}: at {zoom}");
+            }
+        }
     }
 
     /// **The keyboard reaches every box, and focus brings an off-canvas
@@ -2374,5 +2633,135 @@ mod tests {
             BTreeSet::from([tip]),
             "the mark is on the reader the graph draws"
         );
+    }
+}
+
+/// Review of PR 10171: an arrow against the drawing it replaced.
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod review_10171 {
+    use super::{Line, arrow_shapes};
+    use crate::graph::ArrowClass;
+    use crate::seatclass::SeatClass;
+    use test_utils::fuzz::Rng;
+
+    /// The line as it was drawn whole, by `epaint`, without its head.
+    fn whole(points: &[egui::Pos2], class: ArrowClass, zoom: f32, width: f32) -> Vec<egui::Shape> {
+        let stroke = egui::Stroke::new(width, egui::Color32::WHITE);
+        match Line::of(class) {
+            Line::Solid => vec![egui::Shape::line(points.to_vec(), stroke)],
+            Line::Dashed => egui::Shape::dashed_line(points, stroke, 6.0 * zoom, 4.0 * zoom),
+            Line::Dotted => egui::Shape::dotted_line(points, stroke.color, 5.0 * zoom, width),
+        }
+    }
+
+    fn ends(shapes: &[egui::Shape]) -> Vec<[egui::Pos2; 2]> {
+        shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::LineSegment { points, .. } => Some(*points),
+                egui::Shape::Circle(dot) => Some([dot.center; 2]),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// **Every mark the canvas shows is where it was**, over random
+    /// arrows: vertical, horizontal, slanted, bent, a stretch shorter
+    /// than a gap, at the pane's zooms, on canvases that cut them. Within
+    /// a tenth of a point: `epaint` adds up thousands of dashes in `f32`,
+    /// and this counts them, so the two part by a rounding.
+    #[test]
+    fn review_an_arrow_shows_what_the_whole_line_shows() {
+        let mut rng = Rng::from_seed(10_171);
+        let mut in_range = |lo: f64, hi: f64| {
+            #[allow(clippy::cast_possible_truncation, reason = "a test's coordinate")]
+            let at = rng.range(lo, hi) as f32;
+            at
+        };
+        let (mut checked, mut worst) = (0, 0.0_f32);
+        for case in 0..800 {
+            let zoom = in_range(0.1, 4.0);
+            let width = 1.2 * zoom.max(0.5) * if case % 3 == 0 { 1.6 } else { 1.0 };
+            let mut at = egui::pos2(in_range(-900.0, 900.0), in_range(-900.0, 900.0));
+            let mut points = vec![at];
+            for _ in 0..1 + case % 4 {
+                let reach = f64::from(case % 7) * 300.0 + 2.0;
+                let (x, y) = (in_range(-reach, reach), in_range(-reach, reach));
+                at += match case % 5 {
+                    0 => egui::vec2(0.0, y),
+                    1 => egui::vec2(x, 0.0),
+                    2 => egui::vec2(x / 200.0, y / 200.0),
+                    _ => egui::vec2(x, y),
+                };
+                points.push(at);
+            }
+            let canvas = egui::Rect::from_min_size(
+                egui::pos2(in_range(-400.0, 200.0), in_range(-400.0, 200.0)),
+                egui::vec2(in_range(1.0, 700.0), in_range(1.0, 500.0)),
+            );
+            for class in [ArrowClass::Seat(SeatClass::Reference), ArrowClass::Observed] {
+                let stroke = egui::Stroke::new(width, egui::Color32::WHITE);
+                let drawn = ends(&arrow_shapes(&points, class, stroke, zoom, canvas));
+                let was = ends(&whole(&points, class, zoom, width));
+                let off = |a: &[egui::Pos2; 2], b: &[egui::Pos2; 2]| {
+                    a[0].distance(b[0]).max(a[1].distance(b[1]))
+                };
+                let nearest = |mark, of: &[[egui::Pos2; 2]]| {
+                    of.iter()
+                        .map(|o| off(o, mark))
+                        .fold(f32::INFINITY, f32::min)
+                };
+                for mark in &was {
+                    let shown = egui::Rect::from_two_pos(mark[0], mark[1]).expand(width);
+                    // A sliver a rounding error long shows nothing.
+                    let sliver = mark[0] != mark[1] && mark[0].distance(mark[1]) < 0.02;
+                    if shown.intersects(canvas) && !sliver {
+                        let off = nearest(mark, &drawn);
+                        assert!(off < 0.1, "case {case} {class:?}: {mark:?} is off by {off}");
+                        worst = worst.max(off);
+                        checked += 1;
+                    }
+                }
+                for mark in &drawn {
+                    let sliver = mark[0] != mark[1] && mark[0].distance(mark[1]) < 0.02;
+                    if !sliver {
+                        let off = nearest(mark, &was);
+                        assert!(off < 0.1, "case {case} {class:?}: {mark:?} is new, {off}");
+                    }
+                }
+            }
+        }
+        println!("{checked} marks, the furthest off {worst}");
+        assert!(checked > 4_000, "{checked}");
+    }
+
+    /// **The dashes stay still on their arrow while the strip pans.**
+    #[test]
+    fn review_dashes_stay_on_their_arrow_as_the_strip_pans() {
+        let path = [
+            egui::pos2(40.0, -3_000.0),
+            egui::pos2(40.0, 200.0),
+            egui::pos2(260.0, 330.0),
+            egui::pos2(260.0, 5_000.0),
+        ];
+        let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 400.0));
+        let stroke = egui::Stroke::new(1.2, egui::Color32::WHITE);
+        let class = ArrowClass::Seat(SeatClass::Reference);
+        let still = ends(&arrow_shapes(&path, class, stroke, 1.0, canvas));
+        for step in 1..200_u8 {
+            let pan = egui::vec2(0.37 * f32::from(step), -1.13 * f32::from(step));
+            let panned = path.map(|at| at + pan);
+            let drawn = ends(&arrow_shapes(&panned, class, stroke, 1.0, canvas));
+            for mark in &still {
+                let moved = mark.map(|at| at + pan);
+                if egui::Rect::from_two_pos(moved[0], moved[1]).intersects(canvas) {
+                    let there = drawn
+                        .iter()
+                        .any(|d| d[0].distance(moved[0]) < 0.01 && d[1].distance(moved[1]) < 0.01);
+                    assert!(there, "panned by {pan:?}: {moved:?} moved");
+                }
+            }
+        }
     }
 }

@@ -14,8 +14,8 @@
 use crate::shared::patch::{met, patch_net, to_target};
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use core::num::NonZeroUsize;
-use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
+use geom_core::test_support::RawEnds as _;
 
 use crate::shared::tol::{band, eps};
 use geom::Curve3;
@@ -212,7 +212,9 @@ fn probe_sphere_envelope_dominates_a_corrupted_meridian() {
     // slope is its windings and it has no `cos`/`sin` part, so the drift
     // a stored row can carry there is its phase alone.
     for c0 in [d, -d] {
-        let bad = image.translate(0.0, c0);
+        let bad = image
+            .translate(0.0, c0)
+            .expect("a closed form takes the map");
         // True sup of |S(P(t)) - C(t)| by dense sampling.
         let mut sup: f64 = 0.0;
         for i in 0..=2000 {

@@ -64,8 +64,26 @@ fn arc_wall<T: topo::AtRestPolicy + geom_core::spline::SpanLocate>(
     }
 }
 
+///
+/// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
+/// rows: the build reads two rim theorems' checks again, not one.
 #[test]
 fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
+    // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "a lofted arc wall reads its stated rim image's checks again",
+        &[
+            "the build reads exactly the one stated rim image's checks again",
+            "  left: 2\n right: 1",
+        ],
+        a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row,
+    );
+}
+
+/// The row [`a_lofted_arc_wall_is_a_function_of_the_sections_bulge`] runs, under its pin.
+fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
     let (b0, b1) = (0.2, 0.35);
     let symbol = ParamSymbol::new(0xb1e);
     let budget = SymBudget {
@@ -310,8 +328,8 @@ fn a_loft_over_a_wide_section_encloses_its_family_at_interval() {
         Tol::witness(),
     )
     .expect("the boxed square lofts at Interval");
-    use geom_core::Bounds;
     use geom_core::spline::SpanLocate;
+    use geom_core::test_support::RawEnds as _;
     let middle = enclosing.section_params[1];
     assert!(
         middle.point_value().is_none(),
@@ -662,8 +680,9 @@ fn what_a_carrier_cannot_hold_refuses_typed_at_interval() {
 /// lifted into the lane instead: the two refusals build.
 #[test]
 fn point_inputs_loft_in_t_at_interval() {
+    use geom_core::Interval;
     use geom_core::spline::SplineError;
-    use geom_core::{Bounds, Interval};
+    use geom_core::test_support::RawEnds as _;
     use sweep::{LoftError, SkinError};
     let lift = |s: &[ProfileLoop<f64>]| -> Vec<ProfileLoop<Interval>> {
         s.iter()
@@ -766,7 +785,8 @@ fn a_point_valued_loft_builds_at_sym_over_an_interval() {
 /// values move than the corner's own two.
 #[test]
 fn a_loft_at_a_dual_carries_the_tangent_through_the_solve() {
-    use geom_core::{Bounds, Dual, DualInterval, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, DualInterval, Interval};
     let at = |h: f64| {
         loft_body::<f64>(
             &[quad(1.2), quad(h), quad(1.25)],
@@ -881,7 +901,8 @@ fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
 /// skin: every derivative is then zero.
 #[test]
 fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
-    use geom_core::{Bounds, Dual, DualInterval, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, DualInterval, Interval};
     let at = |h: f64| {
         loft_body::<f64>(
             &[quad(1.2), quad(h)],
@@ -935,7 +956,8 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
     use core::num::NonZeroUsize;
     use geom::NurbsCurve3;
     use geom_core::spline::{Knots, SplineError};
-    use geom_core::{Bounds, Interval, Point3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3};
     use sweep::{SketchLine, SketchSegment, SkinError, make_compatible, segment_curve};
     let i = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(i(x), i(y));
@@ -1028,7 +1050,8 @@ fn make_compatible_at_interval_runs_the_knot_algebra_homogeneous() {
 /// shares are structure, the same points at every scalar.
 #[test]
 fn a_turning_sweep_at_interval_encloses_its_f64_sweep() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     use sweep::sweep_body;
     use sweep::test_support::{
         ELBOW_STATIONS, ELBOW_V_DEGREE, elbow_path, elbow_section, lift_sections,

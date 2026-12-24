@@ -2,10 +2,10 @@
 //! document as boxes and arrows, before anything is drawn of it.
 //!
 //! A box is one recipe node, wearing its node's row
-//! ([`crate::tree::row`]): its name, its status and the row a failure
-//! sends the eye to ([`crate::tree::cause_row`]), its readout and its
+//! ([`crate::nodes::row`]): its name, its status and the row a failure
+//! sends the eye to ([`crate::nodes::cause_row`]), its readout and its
 //! placed badge, and whether nothing uses it ([`Doc::unused`]). Every
-//! node with a row is a box ([`tree::has_row`]): every node but the
+//! node with a row is a box ([`nodes::has_row`]): every node but the
 //! world, a `new_space()` included, which has no result and so wears
 //! no status.
 //!
@@ -28,11 +28,13 @@
 //! box and its two cones, or for a selected variable the boxes reading
 //! it ([`Doc::var_readers`]) and their downstream cones.
 //!
-//! A space is read by name, so no arrow leaves a `new_space()`'s box.
-//! Its membership is marked instead ([`Cone::Space`]), from the recipe
-//! alone ([`Doc::spaces`]): a selected `new_space()` marks every box
-//! whose body is in it, and a selected box marks the `new_space()` it
-//! is in.
+//! A space is read by name, so no arrow leaves a `new_space()`'s box,
+//! nor the box of a construction for what is placed into its own space.
+//! Membership is marked instead ([`Cone::Space`]), from the recipe
+//! alone ([`Doc::spaces`]): the selected box of a space, a
+//! `new_space()` or the construction minting its own, marks every other
+//! box whose body is in it, and a selected box marks the box of the
+//! space it is in. The world is no box, so it marks nothing.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -42,18 +44,18 @@ use std::collections::{BTreeSet, HashMap};
 use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
 
 use crate::graph_layout::{self, Layout, Size, Spacing, Weight};
+use crate::nodes::{self, NodeRow};
 use crate::parts::PartFiles;
 use crate::relations::Seat;
 use crate::seatclass::{self, SeatClass};
-use crate::tree::{self, TreeRow};
 
 /// **One box**: a recipe node, as its row says it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GraphBox {
     /// The node's row: its name, status, readout and placements.
-    pub row: TreeRow,
+    pub row: NodeRow,
     /// **The box a failure of this node sends the eye to**
-    /// ([`tree::cause_row`]): the node itself when its own operation
+    /// ([`nodes::cause_row`]): the node itself when its own operation
     /// refused, the node it is downstream of when it is poisoned, and
     /// `None` when it has a value, never ran or there is no evaluation.
     pub cause: Option<RecipeNodeId>,
@@ -184,9 +186,10 @@ pub struct RecipeGraph {
     reads: Vec<Vec<Arrow>>,
     /// Each box's readers, by position, each once, in box order.
     readers: Vec<Vec<RecipeNodeId>>,
-    /// Each box in a `new_space()`, with that space's box.
+    /// Each box in another box's space, with that space's box: a
+    /// `new_space()`, or the construction whose own space it is.
     space_of: HashMap<RecipeNodeId, RecipeNodeId>,
-    /// Each `new_space()`'s box, with the boxes in it, in box order.
+    /// Each space's box, with the other boxes in it, in box order.
     members: HashMap<RecipeNodeId, Vec<RecipeNodeId>>,
 }
 
@@ -211,22 +214,22 @@ impl RecipeGraph {
         doc: &Doc<ProfileProgram>,
         evaluation: Option<&Evaluation<f64>>,
         files: &PartFiles,
-        built: &[(RecipeNodeId, tree::TreeRow)],
+        built: &[(RecipeNodeId, nodes::NodeRow)],
     ) -> Self {
         let index = doc.read_index();
         let unused: BTreeSet<RecipeNodeId> = doc.unused().operations.into_iter().collect();
         let mut boxes = Vec::new();
         let mut reads = Vec::new();
         for id in doc.ids() {
-            let Some(node) = doc.node(id).filter(|node| tree::has_row(node)) else {
+            let Some(node) = doc.node(id).filter(|node| nodes::has_row(node)) else {
                 continue;
             };
             boxes.push(GraphBox {
                 row: built
                     .iter()
                     .find_map(|(at, row)| (*at == id).then(|| row.clone()))
-                    .unwrap_or_else(|| tree::row(doc, &index, id, node, evaluation, files)),
-                cause: evaluation.and_then(|ev| tree::cause_row(id, ev)),
+                    .unwrap_or_else(|| nodes::row(doc, index, id, node, evaluation, files)),
+                cause: evaluation.and_then(|ev| nodes::cause_row(id, ev)),
                 unused: unused.contains(&id),
                 glyph: kind_glyph(node),
             });
@@ -253,7 +256,7 @@ impl RecipeGraph {
                 .get(&held.id())
                 .and_then(|&var| doc.defined_by(var))
                 .map(|(definer, _)| definer)
-                .filter(|&definer| doc.node(definer).is_some_and(is_new_space));
+                .filter(|definer| *definer != held.id() && at.contains_key(definer));
             if let Some(space) = space {
                 space_of.insert(held.id(), space);
                 members.entry(space).or_default().push(held.id());
@@ -302,15 +305,17 @@ impl RecipeGraph {
             .map_or(&[], |&position| self.readers[position].as_slice())
     }
 
-    /// **The `new_space()` the box of `id` is in**, its box; `None` for
-    /// a box in the world, in a construction's own space or in none.
+    /// **The box of the space the box of `id` is in**: a `new_space()`,
+    /// or the construction whose own space it is. `None` for a box in
+    /// the world or in no space, and for a construction in its own.
     #[must_use]
     pub fn space_of(&self, id: RecipeNodeId) -> Option<RecipeNodeId> {
         self.space_of.get(&id).copied()
     }
 
-    /// **The boxes in the `new_space()` whose box is `space`**, in box
-    /// order; empty for any other box.
+    /// **The other boxes in the space whose box is `space`**
+    /// ([`Self::space_of`]), in box order; empty for a box that defines
+    /// no space, or whose space holds nothing else.
     #[must_use]
     pub fn members_of(&self, space: RecipeNodeId) -> &[RecipeNodeId] {
         self.members.get(&space).map_or(&[], Vec::as_slice)
@@ -319,7 +324,7 @@ impl RecipeGraph {
     /// **Each box's row, to dress**: the session's rows for the same run
     /// carry what the session reads beside the evaluation
     /// (`DocSession::recipe_graph`).
-    pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut TreeRow> {
+    pub fn rows_mut(&mut self) -> impl Iterator<Item = &mut NodeRow> {
         self.boxes.iter_mut().map(|held| &mut held.row)
     }
 
@@ -379,9 +384,9 @@ impl RecipeGraph {
     }
 
     /// **What the graph marks around the box of `id`**: its two cones,
-    /// and its space's membership: the boxes in it, for a
-    /// `new_space()`, or the `new_space()` it is in. Nothing for a node
-    /// that is no box.
+    /// and its space's membership: the other boxes in the space it
+    /// defines, or the box of the space it is in. Nothing for a node that
+    /// is no box.
     #[must_use]
     pub fn around_node(&self, id: RecipeNodeId) -> Around {
         if self.node_box(id).is_none() {
@@ -437,8 +442,8 @@ pub enum Cone {
     Downstream,
     /// A box reading the selected variable.
     Reader,
-    /// A box in the selected `new_space()`, or the `new_space()` the
-    /// selected box is in: a membership, which no arrow draws.
+    /// A box in the space the selected box defines, or the box of the
+    /// space the selected box is in: a membership, which no arrow draws.
     Space,
 }
 
@@ -460,8 +465,8 @@ pub struct Around {
     pub downstream: BTreeSet<RecipeNodeId>,
     /// The boxes reading the selected variable.
     pub readers: BTreeSet<RecipeNodeId>,
-    /// The boxes in the selected `new_space()`, or the `new_space()`
-    /// the selected box is in.
+    /// The boxes in the space the selected box defines, or the box of
+    /// the space the selected box is in.
     pub space: BTreeSet<RecipeNodeId>,
 }
 

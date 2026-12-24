@@ -57,7 +57,7 @@ are reached by no document: on 2026-10-29 the per-row door census
 (`coincidence_door::census_the_door_per_row_over_the_corpus`) holds no
 row at either site, and INTENT stage 6 PR B (the door proving a
 coaxial row from one `Axis` read twice) has none to prove. The raising
-sites are not measured here (`memories/refusal-text-is-not-cause.md`):
+sites are not measured here:
 `CurvedBooleanUnsupported` is raised at a dozen sites in `boolean/`.
 
 **Done when** each union evaluates, or refuses at a site that says why,

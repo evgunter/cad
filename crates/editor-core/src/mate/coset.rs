@@ -31,13 +31,16 @@
 //! never checked: each side's equation holds by construction, so
 //! nothing is re-measured.
 
+use super::MateRead;
 use geom_core::Real;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide;
 use geom_core::linalg::{Point3, UnitVec3, UnitVec3Error};
 use geom_core::predicate::{Band, Indeterminate, Margin, Sign};
 
-use super::LeverRefusal;
 use super::solve::SolveScalar;
+use super::{LeverRefusal, TargetAxis};
+use crate::pose::PoseValue;
 
 /// A residual SE(3) subgroup — the closure set the table is closed
 /// over. Its directions are [`UnitVec3`] witnesses: the predicates
@@ -610,7 +613,7 @@ fn parallel<T: SolveScalar>(
     band: Band,
     lever: geom_core::Lever<f64>,
 ) -> Result<Option<UnitVec3<T>>, Indeterminate> {
-    match UnitVec3::new_scaled(u.get().cross(v.get()), lever, "mate_axes_parallel", band) {
+    match UnitVec3::new_scaled(u.get().cross(v.get()), lever, MateRead::AxesParallel, band) {
         Ok(line) => Ok(Some(line)),
         Err(UnitVec3Error::Degenerate | UnitVec3Error::UnderflowedLength) => Ok(None),
         Err(UnitVec3Error::Escalated(diag)) => Err(diag),
@@ -635,10 +638,12 @@ fn perpendicular<T: SolveScalar>(
     let cosine = u.get().dot(n.get());
     Ok(
         match decide(
-            "mate_axis_normal_perpendicular",
+            MateRead::AxisNormalPerpendicular,
             Margin::levered_at(cosine, lever),
             band,
-        )? {
+        )
+        .map_err(Escalation::erased)?
+        {
             Sign::Zero => None,
             Sign::Positive | Sign::Negative => Some(cosine),
         },
@@ -774,6 +779,32 @@ pub(crate) fn slides_along<T: SolveScalar>(
     })
 }
 
+/// **Whether `g` holds every translation across `n`**: within a plane it
+/// does where that plane's normal is `n`, which is read off the two
+/// normals and of no pair of directions chosen across one.
+///
+/// # Errors
+///
+/// [`Indeterminate`] when the verdict lands in the band.
+fn slides_across(
+    g: Subgroup<f64>,
+    n: UnitVec3<f64>,
+    band: Band,
+    arm: Arm,
+) -> Result<bool, Indeterminate> {
+    Ok(match g {
+        Subgroup::Se3 | Subgroup::Parallel { .. } | Subgroup::Translation => true,
+        Subgroup::Planar { normal } | Subgroup::PlaneTranslation { normal } => {
+            directions_parallel(n, normal, band, arm)?
+        }
+        Subgroup::Cylindrical { .. }
+        | Subgroup::Prismatic { .. }
+        | Subgroup::Revolute { .. }
+        | Subgroup::Spherical { .. }
+        | Subgroup::Trivial => false,
+    })
+}
+
 /// **What `g` leaves once a value fixes its turn about its rotations'
 /// direction**: `None` where the rest is no subgroup of the table (a
 /// ball's or a free body's turns, less one).
@@ -828,5 +859,159 @@ pub(crate) fn spun_in_place<T: SolveScalar>(
         dir: direction,
     }
     .offset(p);
-    Ok(decide("mate_axis_point_offset", Margin::norm3(off + off), band)? == Sign::Zero)
+    Ok(
+        decide(MateRead::AxisPointOffset, Margin::norm3(off + off), band)
+            .map_err(Escalation::erased)?
+            == Sign::Zero,
+    )
+}
+
+// ---- Whether a copy holds a mate, and a subgroup is in another ----
+
+/// **Whether every verdict is yes**: one plainly no answers whatever the
+/// others read, and else the first that could not be told is handed on.
+///
+/// # Errors
+///
+/// [`Indeterminate`] when no verdict is no and one lands in the band.
+pub(crate) fn every(
+    verdicts: impl IntoIterator<Item = Result<bool, Indeterminate>>,
+) -> Result<bool, Indeterminate> {
+    verdicts
+        .into_iter()
+        .reduce(|so_far, next| match (so_far, next) {
+            (Ok(false), _) | (_, Ok(false)) => Ok(false),
+            (Ok(true), next) => next,
+            (undecided, _) => undecided,
+        })
+        .unwrap_or(Ok(true))
+}
+
+/// **Whether a copy standing at `at` has its pose `on` at `to`**: the
+/// pose carried there and compared with `to` as its kind says, a turn
+/// decided over `arm`. Read off the poses and through no frame built on
+/// them ([`super::solve::mate_coset`]): each frame rounds, and over the
+/// session box a direction's last bits are a length the band sees.
+///
+/// Two poses of different kinds never are one; the public doors answer
+/// nothing for such a mate and never ask.
+///
+/// # Errors
+///
+/// [`Indeterminate`] when the verdict lands in the band.
+pub(crate) fn stands_on(
+    on: &PoseValue<f64>,
+    to: &PoseValue<f64>,
+    at: geom_core::RigidMotion<f64>,
+    band: Band,
+    arm: Arm,
+) -> Result<bool, Indeterminate> {
+    let along = |d: UnitVec3<f64>, e: UnitVec3<f64>| {
+        let turned = at.turn(d);
+        let one_line = directions_parallel(turned, e, band, arm)?;
+        Ok(one_line && turned.get().dot(e.get()) > 0.0)
+    };
+    let zero = |margin| {
+        Ok(decide(MateRead::PointHeld, margin, band).map_err(Escalation::erased)? == Sign::Zero)
+    };
+    let off = |p: Point3<f64>, q: Point3<f64>| at.transform_point(p) - q;
+    match (on, to) {
+        (PoseValue::Point { position: p }, PoseValue::Point { position: q }) => {
+            zero(Margin::norm3(off(*p, *q)))
+        }
+        (PoseValue::Direction { dir: d }, PoseValue::Direction { dir: e }) => along(*d, *e),
+        (PoseValue::Axis(l), PoseValue::Axis(m)) => {
+            let (v, e) = (off(l.foot(), m.foot()), m.dir().get());
+            every([
+                along(l.dir(), m.dir()),
+                zero(Margin::norm3(v - e * v.dot(e))),
+            ])
+        }
+        (
+            PoseValue::Plane {
+                normal: n,
+                offset: c,
+            },
+            PoseValue::Plane {
+                normal: m,
+                offset: d,
+            },
+        ) => {
+            let v = off(PoseValue::plane_foot(*n, *c), PoseValue::plane_foot(*m, *d));
+            every([along(*n, *m), zero(Margin::of(v.dot(m.get())))])
+        }
+        // Two axes kept keep the third.
+        (PoseValue::Frame(f), PoseValue::Frame(g)) => every([
+            along(f.u(), g.u()),
+            along(f.w(), g.w()),
+            zero(Margin::norm3(off(f.origin(), g.origin()))),
+        ]),
+        _ => Ok(false),
+    }
+}
+
+impl Subgroup<f64> {
+    /// **Whether every motion of `other` is in this subgroup**: each
+    /// turn generating it is ([`turn_line`]), and its slides are
+    /// ([`slides_along`], [`slides_across`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Indeterminate`] when none is out and a verdict lands in the band
+    /// ([`every`]).
+    pub(crate) fn includes(
+        &self,
+        other: &Self,
+        band: Band,
+        arm: Arm,
+    ) -> Result<bool, Indeterminate> {
+        let turned = |p, d| match turn_line(*self, d, band, arm)? {
+            None => Ok(false),
+            Some(None) => Ok(true),
+            Some(Some(q)) => spun_in_place(q, p, d, band),
+        };
+        let ball = |p| every(TargetAxis::ALL.map(|d| turned(p, d.unit())));
+        let along = |d| slides_along(*self, d, band, arm);
+        let across = |n| slides_across(*self, n, band, arm);
+        let anywhere = || every(TargetAxis::ALL.map(|d| along(d.unit())));
+        let o = Point3::origin();
+        match *other {
+            Self::Se3 => every([ball(o), anywhere()]),
+            Self::Planar { normal } => every([turned(o, normal), across(normal)]),
+            Self::Cylindrical { point, direction } => {
+                every([turned(point, direction), along(direction)])
+            }
+            Self::Prismatic { direction } => along(direction),
+            Self::Revolute { point, direction } => turned(point, direction),
+            Self::Spherical { point } => ball(point),
+            Self::Parallel { direction } => every([turned(o, direction), anywhere()]),
+            Self::Translation => anywhere(),
+            Self::PlaneTranslation { normal } => across(normal),
+            Self::Trivial => Ok(true),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    /// **A plain no wins wherever it stands among the verdicts**, and
+    /// with none, one undecided leaves the whole undecided.
+    #[test]
+    fn a_plain_no_answers_past_an_undecided_read() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let between = 0.5 * (band.zero() + band.escalate());
+        let undecided = decide(MateRead::PointHeld, Margin::of(between), band)
+            .map_err(Escalation::erased)
+            .expect_err("between the band's edges");
+        assert_eq!(every([Err(undecided), Ok(false)]).ok(), Some(false));
+        assert_eq!(every([Ok(false), Err(undecided)]).ok(), Some(false));
+        assert_eq!(every([Err(undecided), Ok(true)]).ok(), None);
+        assert_eq!(every([Ok(true), Err(undecided)]).ok(), None);
+        assert_eq!(every([Ok(true), Ok(false)]).ok(), Some(false));
+        assert_eq!(every([Ok(true), Ok(true)]).ok(), Some(true));
+    }
 }

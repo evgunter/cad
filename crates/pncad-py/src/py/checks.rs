@@ -28,22 +28,20 @@
 //!
 //! # The knobs are two types, and that is DS6's waiver rule
 //!
-//! `connectedness` and `at_rest` take a `Severity`
-//! (`Off`/`Warn`/`Error`); `unproven_coincidence` and `unused` take
+//! `at_rest` takes a `Severity` (`Off`/`Warn`/`Error`);
+//! `connectedness`, `unproven_coincidence` and `unused` take
 //! an `Advisory` (`Off`/`Warn`). DS6 lets
-//! a check offer `error` **iff** it ships a per-finding acknowledgment
-//! record with a staleness direction. Connectedness has one —
-//! `expected_components`, whose unconsumed entries come back as
-//! `stale_expectation` findings — and the at-rest check has the
-//! assertion that quiets an interference. The advisory residents ship
-//! nothing analogous, so their refusing position is UNREPRESENTABLE
+//! a check offer `error` only if it ships a per-finding acknowledgment
+//! record with a staleness direction. The at-rest
+//! check has one, the assertion that quiets an
+//! interference, which stops holding when it goes stale. The
+//! connectedness count reports and never refuses by design, and the
+//! other two cannot quiet every finding, so their refusing position is UNREPRESENTABLE
 //! rather than merely undocumented, in Python exactly as in Rust.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
@@ -218,50 +216,30 @@ pub(crate) struct ChecksConfig(pub(crate) d::ChecksConfig);
 #[pymethods]
 impl ChecksConfig {
     /// A knob not given is the kernel's `ChecksConfig::default()`'s.
-    ///
-    /// `expected_components` is a list of `(placement, output_ix,
-    /// expected)` triples — the connectedness resident's
-    /// acknowledgment record, keyed by the same `(placement, output_ix)`
-    /// pair a finding is attributed to. It is an ordered list rather
-    /// than a dict because a `NodeId` pair is not a Python key: the
-    /// entries are read in order and never looked up by one id (the
-    /// `SplitOutcome.node_map` spelling). A key stated twice is
-    /// REFUSED rather than resolved last-wins — two expectations of
-    /// one subject is a mistake, and silently keeping one of them
-    /// would report "checked and fine" about a number the caller did
-    /// not state.
     #[new]
-    #[pyo3(signature = (connectedness = None, expected_components = None, unproven_coincidence = None, at_rest = None, unused = None))]
+    #[pyo3(signature = (connectedness = None, unproven_coincidence = None, at_rest = None, unused = None))]
     fn new(
-        connectedness: Option<Severity>,
-        expected_components: Option<Vec<(NodeId, u32, u32)>>,
+        connectedness: Option<Advisory>,
         unproven_coincidence: Option<Advisory>,
         at_rest: Option<Severity>,
         unused: Option<Advisory>,
-    ) -> PyResult<Self> {
+    ) -> Self {
         let defaults = d::ChecksConfig::default();
-        let mut expected: BTreeMap<(d::RecipeNodeId, u32), u32> = BTreeMap::new();
-        for (NodeId(placement), output_ix, count) in expected_components.unwrap_or_default() {
-            if expected.insert((placement, output_ix), count).is_some() {
-                return Err(PyValueError::new_err(format!(
-                    "expected_components states subject (node {placement}, output {output_ix}) twice"
-                )));
-            }
-        }
-        Ok(Self(d::ChecksConfig {
-            connectedness: connectedness.map_or(defaults.connectedness, Severity::to_kernel),
-            expected_components: expected,
+        Self(d::ChecksConfig {
+            connectedness: connectedness.map_or(defaults.connectedness, Advisory::to_kernel),
             unproven_coincidence: unproven_coincidence
                 .map_or(defaults.unproven_coincidence, Advisory::to_kernel),
             at_rest: at_rest.map_or(defaults.at_rest, Severity::to_kernel),
             unused: unused.map_or(defaults.unused, Advisory::to_kernel),
-        }))
+        })
     }
 
-    /// The connectedness resident's knob.
+    /// The connectedness check's knob — an `Advisory`: the check
+    /// reports and never refuses. A count that must hold is said in the
+    /// document, `solids(x) = n`.
     #[getter]
-    fn connectedness(&self) -> Severity {
-        Severity::from_kernel(self.0.connectedness)
+    fn connectedness(&self) -> Advisory {
+        Advisory::from_kernel(self.0.connectedness)
     }
 
     /// The `unproven-coincidence` lint's knob — an `Advisory`: an
@@ -288,16 +266,6 @@ impl ChecksConfig {
         Advisory::from_kernel(self.0.unused)
     }
 
-    /// The stated expectations, ascending by subject.
-    #[getter]
-    fn expected_components(&self) -> Vec<(NodeId, u32, u32)> {
-        self.0
-            .expected_components
-            .iter()
-            .map(|((placement, output_ix), count)| (NodeId(*placement), *output_ix, *count))
-            .collect()
-    }
-
     /// The severity this configuration gives `check` — the widening
     /// `Advisory` goes through, so a caller reads one vocabulary.
     fn severity(&self, check: CheckId) -> Severity {
@@ -310,13 +278,8 @@ impl ChecksConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "ChecksConfig(connectedness={:?}, expected_components={}, \
-             unproven_coincidence={:?}, at_rest={:?}, unused={:?})",
-            self.0.connectedness,
-            self.0.expected_components.len(),
-            self.0.unproven_coincidence,
-            self.0.at_rest,
-            self.0.unused
+            "ChecksConfig(connectedness={:?}, unproven_coincidence={:?}, at_rest={:?}, unused={:?})",
+            self.0.connectedness, self.0.unproven_coincidence, self.0.at_rest, self.0.unused
         )
     }
 }
@@ -352,15 +315,15 @@ impl CheckEvidence {
         check_evidence_tag(&self.0)
     }
 
-    /// Components actually found, on `connectedness` alone.
+    /// The separate pieces the operation built, on `connectedness`
+    /// alone.
     #[getter]
     fn actual(&self) -> Option<u32> {
         self.payload().actual
     }
 
-    /// The expectation this subject was held to — on `connectedness`,
-    /// and on `stale_expectation`, where it is the entry nothing
-    /// consumed.
+    /// The pieces the operation's inputs state, always fewer than
+    /// `actual`, on `connectedness` alone.
     #[getter]
     fn expected(&self) -> Option<u32> {
         self.payload().expected
@@ -444,18 +407,59 @@ impl CheckEvidence {
         }
     }
 
-    /// The assertion that would quiet an unproven coincidence, on
-    /// `unproven_coincidence` alone, and `None` where no assertion says
-    /// the row: then the finding names the construction alone and
-    /// `enforce_checks` refuses it at no severity.
+    /// The assertion that would quiet the finding, on
+    /// `unproven_coincidence` and `connectedness`, for
+    /// `Doc.assert_quieting` to author. `None` on a `connectedness` whose
+    /// body a failing assertion counts already (`recount`,
+    /// `failing_count`), and where no assertion could say it: then the
+    /// finding names the edit alone and `enforce_checks` refuses it at no
+    /// severity.
     #[getter]
     fn quieting(&self) -> Option<Quieting> {
         match &self.0 {
-            d::CheckEvidence::UnprovenCoincidence { quieting, .. } => quieting
-                .clone()
-                .map(|claim| Quieting(claim, Arc::clone(&self.1))),
+            d::CheckEvidence::UnprovenCoincidence { quieting, .. } => quieting.as_ref(),
+            d::CheckEvidence::Connectedness {
+                answer: d::PiecesAnswer::Assert(claim),
+                ..
+            } => Some(claim),
             _ => None,
         }
+        .map(|claim| Quieting(claim.clone(), Arc::clone(&self.1)))
+    }
+
+    /// The new number of the assertion that counts this body and fails,
+    /// on `connectedness` alone, for `Doc.recount` to write: one body has
+    /// one count. `None` where no assertion of it fails, or where no one
+    /// number rights the one that does (`failing_count`).
+    #[getter]
+    fn recount(&self) -> Option<Recount> {
+        match &self.0 {
+            d::CheckEvidence::Connectedness {
+                answer: d::PiecesAnswer::Change(recount),
+                ..
+            } => Some(Recount(recount.clone(), Arc::clone(&self.1))),
+            _ => None,
+        }
+    }
+
+    /// The assertion that counts this body and fails, on `connectedness`
+    /// alone: the one `recount` changes, or the one to change by hand
+    /// where its number is computed or named, it is no equality, another
+    /// fails beside it, or it counts members that come out in different
+    /// numbers and need a count each. `None` where none fails.
+    #[getter]
+    fn failing_count(&self) -> Option<NodeId> {
+        match &self.0 {
+            d::CheckEvidence::Connectedness { answer, .. } => match answer {
+                d::PiecesAnswer::Change(recount) => Some(recount.assertion()),
+                d::PiecesAnswer::Failing(assertion) | d::PiecesAnswer::Each(assertion) => {
+                    Some(*assertion)
+                }
+                d::PiecesAnswer::Assert(_) | d::PiecesAnswer::None => None,
+            },
+            _ => None,
+        }
+        .map(NodeId)
     }
 
     /// What an unproven coincidence decided between its cells, on
@@ -499,7 +503,7 @@ impl CheckEvidence {
                 row,
                 &d::Proof::Unproven {
                     residual: (**residual).clone(),
-                    recourse: *recourse,
+                    recourse: recourse.clone(),
                 },
                 &self.1,
             )
@@ -523,7 +527,7 @@ impl CheckEvidence {
                         row,
                         &d::Proof::Unproven {
                             residual: residual.clone(),
-                            recourse: *recourse,
+                            recourse: recourse.clone(),
                         },
                         &self.1,
                     )
@@ -556,9 +560,9 @@ impl CheckEvidence {
     }
 }
 
-/// One finding of one check on one subject: a copy a placement defines,
-/// attributed as `(placement, output_ix)`; a node
-/// of the document (`node`) — the node that decided an unproven
+/// One finding of one check on one subject: a body an operation builds,
+/// attributed as `(body, member)`; a node
+/// of the document (`node` alone) — the node that decided an unproven
 /// coincidence, or an operation nothing uses; two copies (`copies`); the
 /// body a census at rest was taken over (`census`); or a named variable
 /// nothing uses (`var`). Whichever it is not answers `None`.
@@ -589,12 +593,13 @@ impl CheckFinding {
         check_id(self.finding.check)
     }
 
-    /// The placement whose value carries the subject body; `None` for any
-    /// other subject.
+    /// The variable that holds the body a `Connectedness` finding is
+    /// about: `node`'s output, one of a split's two. `None` for any other
+    /// subject.
     #[getter]
-    fn placement(&self) -> Option<NodeId> {
+    fn body(&self) -> Option<Var> {
         match self.finding.subject {
-            d::FindingSubject::Output { placement, .. } => Some(NodeId(placement)),
+            d::FindingSubject::Output { read, .. } => Some(Var::of(&self.doc, read)),
             d::FindingSubject::Node(_)
             | d::FindingSubject::Copies { .. }
             | d::FindingSubject::Census { .. }
@@ -602,27 +607,30 @@ impl CheckFinding {
         }
     }
 
-    /// Which output body of that placement's value — 0 for a single body;
-    /// `None` for any other subject.
+    /// Which member of the family `body` holds, by its index values;
+    /// empty where it holds one body. `None` for any other subject.
     #[getter]
-    fn output_ix(&self) -> Option<u32> {
-        match self.finding.subject {
-            d::FindingSubject::Output { output_ix, .. } => Some(output_ix),
+    fn member<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, pyo3::types::PyTuple>>> {
+        match &self.finding.subject {
+            d::FindingSubject::Output { member, .. } => {
+                pyo3::types::PyTuple::new(py, member).map(Some)
+            }
             d::FindingSubject::Node(_)
             | d::FindingSubject::Copies { .. }
             | d::FindingSubject::Census { .. }
-            | d::FindingSubject::Var(_) => None,
+            | d::FindingSubject::Var(_) => Ok(None),
         }
     }
 
-    /// The node the finding is about, placement or not; `None` for any
-    /// other subject.
+    /// The node the finding is about: the operation whose body is in
+    /// pieces, or the one that decided a coincidence. `None` for any other
+    /// subject.
     #[getter]
     fn node(&self) -> Option<NodeId> {
         match self.finding.subject {
             d::FindingSubject::Node(node) => Some(NodeId(node)),
-            d::FindingSubject::Output { .. }
-            | d::FindingSubject::Copies { .. }
+            d::FindingSubject::Output { read, .. } => self.doc.operation_of(read).map(NodeId),
+            d::FindingSubject::Copies { .. }
             | d::FindingSubject::Census { .. }
             | d::FindingSubject::Var(_) => None,
         }
@@ -690,6 +698,16 @@ impl CheckFinding {
         self.finding.quiet.map(NodeId)
     }
 
+    /// What a person acts on, in one line: what was found, of which cells
+    /// or bodies, and what to do. `str()` is the whole, with what it
+    /// stands on.
+    #[getter]
+    fn headline(&self) -> String {
+        self.finding
+            .headline(d::Speaker::of(&*self.doc))
+            .to_string()
+    }
+
     /// The finding as the library renders one: its subject, then the
     /// kernel's own story, each placement spoken from the document the
     /// checks ran over. The recourse is in that story; nothing is
@@ -708,12 +726,10 @@ impl CheckFinding {
 
     fn __repr__(&self) -> String {
         let subject = match self.finding.subject {
-            d::FindingSubject::Output {
-                placement,
-                output_ix,
-            } => {
-                format!("placement {}, output {output_ix}", placement.full())
-            }
+            d::FindingSubject::Output { read, ref member } => match member.as_slice() {
+                [] => format!("body {}", read.full()),
+                member => format!("body {} member {member:?}", read.full()),
+            },
             d::FindingSubject::Node(node) => format!("node {}", node.full()),
             d::FindingSubject::Census { read } => format!("census {read}"),
             d::FindingSubject::Var(var) => format!("var {var}"),
@@ -736,11 +752,12 @@ impl CheckFinding {
 /// One reference of a `Quieting`'s measure, as the measure reads it:
 /// the entity `name` names in the body `read` reads, read as that cell
 /// or as the pose `pose` read off it; or, with no `name`, the variable
-/// `read` itself (the plane a split cuts with).
+/// `read` itself (the plane a split cuts with, or a body counted).
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct QuietingRef {
     read: Var,
+    member: Vec<u32>,
     name: Option<String>,
     pose: Option<&'static str>,
 }
@@ -754,6 +771,7 @@ impl QuietingRef {
     ) -> PyResult<Self> {
         Ok(Self {
             read: var(r.read()),
+            member: r.member().to_vec(),
             name: r
                 .name()
                 .map(|name| super::doc::name_text(py, name))
@@ -772,6 +790,14 @@ impl QuietingRef {
         self.read
     }
 
+    /// Which one member of the family `read` holds a `solids` counts, by
+    /// its index values; empty for the body `read` holds whole, and for
+    /// any other reference.
+    #[getter]
+    fn member<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
+        pyo3::types::PyTuple::new(py, &self.member)
+    }
+
     /// The entity's name in that body's table, as opaque text; `None`
     /// for a variable read as it is.
     #[getter]
@@ -787,32 +813,35 @@ impl QuietingRef {
     }
 
     fn __eq__(&self, other: &Self) -> bool {
-        (self.read.0, &self.name, self.pose) == (other.read.0, &other.name, other.pose)
+        (self.read.0, &self.member, &self.name, self.pose)
+            == (other.read.0, &other.member, &other.name, other.pose)
     }
 
     fn __hash__(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::hash::DefaultHasher::new();
-        (self.read.0, &self.name, self.pose).hash(&mut h);
+        (self.read.0, &self.member, &self.name, self.pose).hash(&mut h);
         h.finish()
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "QuietingRef(read=Var({}), name={:?}, pose={:?})",
+            "QuietingRef(read=Var({}), member={:?}, name={:?}, pose={:?})",
             self.read.0.full(),
+            self.member,
             self.name,
             self.pose
         )
     }
 }
 
-/// The assertion that would quiet an unproven coincidence:
-/// `measure(references) = 0`, a `gap` or a `distance` over the row's
-/// two cells as that measure reads them, in the document the checks ran
-/// over. The kernel mints it only where the rule that decides which
-/// holding assertion quiets the row takes it, so the row is quiet once
-/// `Doc.assert_quieting` has authored it.
+/// The assertion that would quiet a finding, in the document the checks
+/// ran over: `measure(references) = 0`, a `gap` or a `distance` over an
+/// unproven coincidence's two cells as that measure reads them, or
+/// `solids(body) = bound` over a body in more pieces than the document
+/// states. The kernel mints it only where the rule that decides which
+/// holding assertion quiets the finding takes it, so the finding is quiet
+/// once `Doc.assert_quieting` has authored it.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Quieting(d::Quieting, Arc<d::ProfileDoc>);
@@ -826,20 +855,28 @@ impl Quieting {
 
 #[pymethods]
 impl Quieting {
-    /// The measure related to zero: `gap` or `distance`.
+    /// The measure related to `bound`: `gap`, `distance` or `solids`.
     #[getter]
     fn measure(&self) -> &'static str {
         self.0.measure().verb()
     }
 
-    /// The measure's two references, in its order: a `gap`'s outer then
-    /// inner.
+    /// What the measure equals: a `solids`' count, and 0 for a `gap` or a
+    /// `distance`.
     #[getter]
-    fn references(&self, py: Python<'_>) -> PyResult<(QuietingRef, QuietingRef)> {
+    fn bound(&self) -> u32 {
+        self.0.bound()
+    }
+
+    /// The measure's references, in its order: a `gap`'s outer then
+    /// inner, a `distance`'s two, or a `solids`' one body.
+    #[getter]
+    fn references<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         let var = |id| Var::of(&self.1, id);
-        let reference = |r| QuietingRef::of(py, &var, r);
-        let [a, b] = self.0.references();
-        Ok((reference(a)?, reference(b)?))
+        let references = (self.0.references().into_iter())
+            .map(|r| QuietingRef::of(py, &var, r))
+            .collect::<PyResult<Vec<_>>>()?;
+        pyo3::types::PyTuple::new(py, references)
     }
 
     /// The claim in words, each cell by its name as the document the
@@ -862,6 +899,61 @@ impl Quieting {
 
     fn __repr__(&self) -> String {
         format!("Quieting({})", self.0.said(d::Speaker::TAG))
+    }
+}
+
+/// The new number of an assertion that counts a body and fails:
+/// `solids(body) = was`, to say `now`. `Doc.recount` writes it, and the
+/// assertion holds and quiets the finding.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone)]
+pub(crate) struct Recount(d::Recount, Arc<d::ProfileDoc>);
+
+impl Recount {
+    /// The change, and the document the checks that minted it ran over.
+    pub(crate) fn minted(&self) -> (&d::Recount, &d::ProfileDoc) {
+        (&self.0, &self.1)
+    }
+}
+
+#[pymethods]
+impl Recount {
+    /// The assertion whose number it changes.
+    #[getter]
+    fn assertion(&self) -> NodeId {
+        NodeId(self.0.assertion())
+    }
+
+    /// The number the assertion says, which fails.
+    #[getter]
+    fn was(&self) -> i64 {
+        self.0.was()
+    }
+
+    /// The number of pieces found, which it is to say.
+    #[getter]
+    fn now(&self) -> u32 {
+        self.0.now()
+    }
+
+    /// The change in words: `solids(Subtract 1) = 2 to 3`.
+    fn __str__(&self) -> String {
+        self.0.said(d::Speaker::of(&*self.1)).to_string()
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.0 == other.0 && self.1.id() == other.1.id()
+    }
+
+    fn __hash__(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        (&self.0, self.1.id()).hash(&mut h);
+        h.finish()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Recount({})", self.0.said(d::Speaker::TAG))
     }
 }
 
@@ -957,7 +1049,7 @@ impl ChecksReport {
 #[pymethods]
 impl ChecksReport {
     /// The findings, in the registry's deterministic order: each
-    /// resident's own pass by placement order then output index,
+    /// resident's own pass in the order it reads its subjects,
     /// residents in registry order. NOT one global sort.
     #[getter]
     fn findings(&self) -> Vec<CheckFinding> {
@@ -1056,10 +1148,11 @@ fn checks_err_saying(py: Python<'_>, err: &d::ChecksError, message: String) -> P
 ///
 /// The residents:
 ///
-/// * `Connectedness` — a subject's component count, counted EXACTLY as
-///   its number of outer shells (an internal void is boundary, not a
-///   component, at every tolerance), compared with `!=` against
-///   `ChecksConfig.expected_components` (default 1). A shell the
+/// * `Connectedness` — the separate pieces of each `⊔`'s arrivals and
+///   of the product, counted EXACTLY (an internal void is boundary, not
+///   a piece, at every tolerance) against what the document states; the
+///   finding sits at the earliest operation that builds more, quiet
+///   under a holding `solids = n` over the body. A shell the
 ///   orientation read cannot decide surfaces as its own `escalated` /
 ///   `unsupported` finding, never as a silent skip.
 /// * `UnprovenCoincidence` — each coincidence a node decided from
@@ -1072,11 +1165,6 @@ fn checks_err_saying(py: Python<'_>, err: &d::ChecksError, message: String) -> P
 ///   assertion), each overlap a part carried up
 ///   (`carried_interference`), and each pair the census could not
 ///   look at (`at_rest`, loud and refusing at no severity).
-///
-/// Expectations are TWO-DIRECTIONAL: an `expected_components` entry no
-/// subject consumed — a vanished body, a dead placement, a mistyped key —
-/// comes back as its own `stale_expectation` finding. A stale
-/// acknowledgment must not read as "checked and fine".
 ///
 /// **One gather per evaluation.** The document's product is a pure
 /// function of the (document, evaluation) pair `evaluation` captured
@@ -1163,14 +1251,12 @@ pub(crate) fn enforce_checks(
 }
 
 /// The door from a finding's attribution back to its subject: the body
-/// at `(placement, output_ix)` in this evaluation.
+/// `body` holds in this evaluation, or the member `member` of the family
+/// it holds, by its index values.
 ///
-/// A finding names a subject and this resolves it, against the same
-/// enumeration `run_checks` walks — so a finding's attribution always
-/// resolves in the evaluation it was produced from. `None` where the
-/// placement has no value, denotes no body, or has no output at that index:
-/// exactly the attributions a `stale_expectation` finding names, which
-/// is what makes that arm's `None` an answer rather than a failure.
+/// `None` where `body` is no operation's output, its operation has no
+/// value, or it holds no body there: `member` is empty or absent for one
+/// body, and names one member of a family.
 ///
 /// The body arrives WITH the declarations its producer minted for it —
 /// `editor_core::checks::subject_body` hands back the pair
@@ -1188,17 +1274,22 @@ pub(crate) fn enforce_checks(
 /// no Python spelling, and a door that took one could hand a body
 /// another body's declarations).
 #[pyfunction]
+#[pyo3(signature = (evaluation, body, member=None))]
 pub(crate) fn subject_body(
     py: Python<'_>,
     evaluation: &Evaluation,
-    placement: &NodeId,
-    output_ix: u32,
+    body: &Var,
+    member: Option<Vec<u32>>,
 ) -> PyResult<Option<Body>> {
-    d::subject_body(&evaluation.inner, placement.0, output_ix)
+    let doc = evaluation.doc();
+    let Some(node) = doc.operation_of(body.0) else {
+        return Ok(None);
+    };
+    d::subject_body(doc, &evaluation.inner, body.0, &member.unwrap_or_default())
         .map(|(body, _)| {
             pncad::export::body_in_space(&body, Tol::witness())
                 .map(|body| Body::plain(Body::host(body)))
-                .map_err(|err| crate::py::value::compose_err(py, *placement, &err))
+                .map_err(|err| crate::py::value::compose_err(py, NodeId(node), &err))
         })
         .transpose()
 }
@@ -1214,6 +1305,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CheckFinding>()?;
     m.add_class::<Quieting>()?;
     m.add_class::<QuietingRef>()?;
+    m.add_class::<Recount>()?;
     m.add_class::<CarriedCoincidence>()?;
     m.add_class::<ChecksReport>()?;
     m.add_function(wrap_pyfunction!(run_checks, m)?)?;
