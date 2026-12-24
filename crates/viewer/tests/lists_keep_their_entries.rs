@@ -1036,6 +1036,45 @@ fn the_product_less_a_member_follows_the_count_and_a_delete_restores_it() {
     }
 }
 
+/// **A combine deleted hands no body back** (DM6: a union continues
+/// nothing), so its member stands outside the product as a whole body
+/// does, the others stay in it, and one undo brings the combine back. Red
+/// if the family is lost with the result, or the member is drawn nowhere.
+#[test]
+fn a_combine_of_a_member_deleted_leaves_the_others_in_the_product() {
+    let stage = stage();
+    let family = stage.family;
+    let mut session = making(&stage.doc, family.into());
+    let spec = BooleanSpec::Union(vec![member(family, 0), stage.b.into()]);
+    let press = combine(&session, spec);
+    let made = session_insert(&mut session, press);
+    session.pump();
+    let united = session.committed_doc().clone();
+    let deleted = session.perform(SessionOp::DeleteNode { node: made });
+    assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
+    session.pump();
+    assert_eq!(listed(session.committed_doc()), [less(family, 0)]);
+    assert!(near(product_volume(&session, "deleted"), 2.0 * volume(A)));
+    assert!(outside(&session).is_superset(&[family, stage.b].into()));
+    let short = session.committed_doc().clone();
+    assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    assert!(session.committed_doc().bit_eq(&united), "one undo");
+    // Taken out and added again, the family is whole: no feature reads one
+    // of its members now.
+    let mut session = common::inline_without_door(short, Tol::witness());
+    session.pump();
+    let (node, body) = (family, None);
+    for op in [
+        SessionOp::TakeFromProduct { node, body },
+        SessionOp::AddToProduct { node, body },
+    ] {
+        let done = session.perform(op);
+        assert!(done.refusal.is_none(), "{:?}", done.refusal);
+        session.pump();
+    }
+    assert_eq!(listed(session.committed_doc()), [whole(family)]);
+}
+
 /// **A face of another member picked through a copy of the list still
 /// resolves**, and one of the member combined no longer does. Red if the
 /// others' names move with the member taken out.
