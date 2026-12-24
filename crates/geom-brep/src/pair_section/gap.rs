@@ -769,6 +769,12 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
                 held.get_or_insert_with(|| self.refusal(&apart));
             }
             if !cells.admits(1) {
+                // A gap that is no number, as of a torus placed at none, is
+                // read no better in more cells: it keeps its margin.
+                let held = held.or_else(|| {
+                    let unread = self.refusal(&apart);
+                    unread.margin.is_invalid().then_some(unread)
+                });
                 return Step::Stop(Err(
                     held.map_or(GapRefusal::Spent(cells.ran_out()), GapRefusal::Undecided)
                 ));
