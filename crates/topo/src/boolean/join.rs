@@ -4526,13 +4526,13 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
             )?
         }
     };
-    match wound.map_err(|diag| Asked::of_ring_run(diag).raise())? {
+    match wound.map_err(|margin| Asked::of_ring_run(&margin).raise())? {
         Sign::Positive => Ok(RunTurn::Encloses { ccw: true }),
         Sign::Negative => Ok(RunTurn::Encloses { ccw: false }),
         Sign::Zero => {
             if let Some(corners) = corners
                 && corners_on_chord(body, &corners, run_ends(body, run)?, band)
-                    .map_err(|diag| Asked::of_ring_run(diag).raise())?
+                    .map_err(|undecided| Asked::held(Asked::of_run_corner(undecided)))?
             {
                 return Ok(RunTurn::FoldsBack);
             }
@@ -5072,15 +5072,14 @@ fn corners_on_chord<T: Decide>(
     corners: &[VertexKey],
     [start, end]: [VertexKey; 2],
     band: Band,
-) -> Result<bool, geom_core::Indeterminate> {
+) -> Result<bool, Escalation<GermJoinUnraisedRead>> {
     let at = |v| body.resolve_vertex_point(v, crate::live::Proven);
     let (chord, length) = geom::Line::chord(at(start), at(end));
     for &v in corners {
         let off = Margin::of(chord.distance_within(at(v), (T::zero(), length)));
         // question-mark: not-a-search — every corner is to stand on the chord, and no other answers
         // for one in band.
-        let read = decide(GermJoinUnraisedRead::RunCornerOnChord, off, band)
-            .map_err(Escalation::erased)?;
+        let read = decide(GermJoinUnraisedRead::RunCornerOnChord, off, band)?;
         if read != Sign::Zero {
             return Ok(false);
         }

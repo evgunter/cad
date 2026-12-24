@@ -188,20 +188,15 @@ with no section is read by the side reading charged for the face's bend.
 `SeamGermSide`'s site argues nothing, and the open row
 `work/standing/value-discards-read-a-refusal-as-nothing-found.md` lists it.
 
-**3. The reading is a lower home's and arrives as a bare
-`Indeterminate`.** These errors are retyped first, each to carry the
-escalation of the family that decided it.
-- geom-brep:
-  `ApartAxes::posed`, which takes its caller's name as text.
-- topo's root:
-  `BoundSideFault` (and `VertexRefusal::Side`, which
-  carries it) and `ReadFault`,
-  `link::Unread`,
-  `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
-  and `DescribeRefusal::OffFace`.
+**3. The reading is a lower home's.** No site of `boolean/` writes a
+question beside such a reading any more. Each takes the lower refusal to
+one of the maps of `refusal_routes::Asked`, which pairs the two (3b). The
+readings those refusals hold are erased, so what they rest on is listed
+there too.
 
-One site chooses by comparing the key today: `ops::collinear_escalated`
-(`census::is_span_precision`).
+One map reads a key: `Asked::of_collinear`, which tells a span past its
+charge from a line (`census::is_span_precision`). The census hands on the
+first of several readings its pass pushed.
 
 **3a. A door that answers one thing from readings of several families**
 (`RimUnread`, `census::WedgeRefusal`, `SectionError`) fixes
@@ -274,16 +269,28 @@ rests on the code that fills the variant:
   run, `face_reading.rs`'s boundary fault), so a margin only geom-brep
   builds does not fit. None of the three decides: each hands on the reading
   of a lower refusal, so there is no family's `Escalation` to take there.
-- `EndRootRefusal` (a junction's end) and `geom::CarrierRefusal` (a point
-  on a carrier).
+- `EndRootRefusal` (a junction's end), `geom::CarrierRefusal` (a point
+  on a carrier) and `curve_pair::on_surface::FamilyRefusal` (a cut's
+  seam).
+- topo's own: `ContainError::Escalated`, `NormalAtError::Escalated` and
+  `SectorFault::Rung`, whose decision or rung is typed beside the reading;
+  `NappeRefusal::Escalated`, `VertexRefusal::Side`, `link::Unread`,
+  `JoinError::{Escalated, SectionEndEscalated}`,
+  `DescribeRefusal::OffFace`, `ApexRulingFault::Escalated`, `GluedRun` and
+  `SideArm`, `bound_side::Hidden::Moved`, `RegionRefusal::Escalated` and
+  `PointInSolidError::Escalated`; and `CarrierEqError::Escalated`, with its
+  rung.
 - `SectionError`'s public `From` conversions, and so what it hands on: from
   `PoseRefusal`, `TorusPoseRefusal` and `ConeTorusRefusal`, whose own
   readings are erased.
 
-The Boolean asks its questions of the first two groups in one place,
-`refusal_routes::Asked`: a question paired with its reading, built only by
-the maps beside it, one per consumer and each total over what was refused.
-A site holds an `Asked` and says where the refusal stands.
+Nor does it claim that a site calls the right map. The Boolean asks all of
+its questions in `refusal_routes::Asked`: a question paired with its
+reading, built only by the maps beside it, one per consumer and each total
+over what was refused. A site holds an `Asked` and says where the refusal
+stands. Where two consumers ask different questions of one type (a
+`SiteMargin` is where the surfaces meet, how sections' ends pair, or which
+way a germ leaves a node), a site names its consumer's map.
 
 **4. Already typed, with a total map**: `NormalAtError`
 (`BooleanDecision::of_normal`), `LeverEscalation` (`of_lever`),

@@ -1961,7 +1961,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // The cone left the representative on, or in band of, a sheet
         // whose glued touch abstained: that touch does not decide the
         // bound, and no cell beside it did.
-        let abstained_on = |k: usize, diag: Option<geom_core::Indeterminate>| {
+        let abstained_on = |k: usize, cause: Option<&crate::link::Unread<T::Value>>| {
             let Sheet::Sector(oi) = from[k] else {
                 unreachable!("only a sheet of the other solid's sectors abstains")
             };
@@ -1971,8 +1971,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 Coincide::TangentSide,
                 &[],
             );
-            match diag {
-                Some(diag) => Asked::of_abstained(diag, read).raise(),
+            match cause.and_then(|cause| Asked::of_abstained(cause, band, read)) {
+                Some(asked) => asked.raise(),
                 None => BooleanError::ClassificationInvariant {
                     what: "a line cone read a representative on a sheet whose glued touch does \
                            not decide it, and no cell beside it decided it",
@@ -1982,11 +1982,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         let unread_of = |cause: crate::link::Unread<T::Value>| {
             use crate::link::Unread;
             if let Some(k) = cause.sector().filter(|k| abstained.contains(k)) {
-                return abstained_on(k, cause.escalation_as(band));
+                return abstained_on(k, Some(&cause));
             }
             let sheet = cause.sector().map(|k| from[k]);
-            let escalation = cause.escalation_as(band);
-            if let Some(why) = line_unread_of(&cause, escalation.is_some()) {
+            if let Some(why) = line_unread_of(&cause, cause.in_band()) {
                 return unread(why);
             }
             let flanks = match (&cause, sheet) {
@@ -1995,10 +1994,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 }
                 _ => None,
             };
-            let Some(diag) = escalation else {
-                unreachable!("`line_unread_of` takes every unescalated cause")
-            };
-            Asked::held(Asked::of_line_cone(&cause, diag, flanks))
+            // A zero the gate lets pass on a second reading names no margin:
+            // the crossing is unplaced, as `line_unread_of` has it.
+            Asked::of_line_cone(&cause, band, flanks)
+                .map_or_else(|| unread(super::LineUnread::Unplaced), Asked::raise)
         };
         let at = crate::link::Dir::of_bound(
             dir.map(geom_core::Real::without_tangent),

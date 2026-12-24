@@ -337,7 +337,7 @@ pub(super) fn boundary_refusal(
     on_carrier: bool,
 ) -> Result<(), BooleanError> {
     match refusal {
-        BoundaryRefusal::Escalated(diag) => Err(Asked::of_boundary_vertex(diag).raise()),
+        BoundaryRefusal::Escalated(_) => Err(Asked::held(Asked::of_boundary_vertex(&refusal))),
         BoundaryRefusal::Met(MeetKind::Fault { what }) => {
             Err(BooleanError::ClassificationInvariant { what })
         }
