@@ -2086,3 +2086,6 @@ Order: plane against cylinder at a node, traced; the two-curve corner; walls tan
 2026-12-24 10:57Z **Slow set, the rest of the workspace, on be8ea023f5:** 384 of 1,102 read, 374 pass, eight red, two at the cap. Five of the ten are new to the census (four in editor-core and the like, three of them a count that must be large and is now small); each is to be run on the merge base and on merge 5.
 
 2026-12-24 10:57Z **PR 10399's first review is in** (no crossing pair certified in 1,500 drawn); held for the second, then both are coded.
+
+2026-12-24 11:11Z **A rim through a vertex, read in two halves, is built** (`embedgate/a-rim-through-a-vertex-in-two-halves`, stacked on 10518): with 10468 the crescent's boss test passes at three ε. The other two boss tests stop at two later causes: **a vertex a record ties inside an edge keeps no tie** (raised to P1, the same lane, H, argument first), and one `A ∩ B` pinched along a ruling that spends the whole budget (being traced).
+Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both known.
