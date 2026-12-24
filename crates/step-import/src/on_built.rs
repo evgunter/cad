@@ -135,11 +135,7 @@ pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
     let (ka, kb) = (a.knots_f64_interim(), b.knots_f64_interim());
     ka.degree() == kb.degree()
         && ka.knots().len() == kb.knots().len()
-        && ka
-            .knots()
-            .iter()
-            .zip(kb.knots())
-            .all(|(x, y)| x == y)
+        && ka.knots().iter().zip(kb.knots()).all(|(x, y)| x == y)
         && a.control().len() == b.control().len()
         && a.control()
             .iter()

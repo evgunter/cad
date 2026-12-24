@@ -104,9 +104,5 @@ fn a_lens_lofts_with_its_tips_creased() {
     let lens = [(Point2::new(1.0, 0.0), 0.5), (Point2::new(-1.0, 0.0), 0.5)];
     let body = lofted(&lens, [1.0, 1.4, 1.0]);
     assert_eq!(marks(&body), (0, 6, Vec::new()));
-    assert_eq!(
-        shared_rows(&body),
-        2,
-        "each tip is one row of both walls"
-    );
+    assert_eq!(shared_rows(&body), 2, "each tip is one row of both walls");
 }

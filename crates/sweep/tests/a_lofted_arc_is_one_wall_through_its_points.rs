@@ -196,9 +196,7 @@ fn lagrange(vs: &[f64], k: usize, v: f64) -> (f64, f64) {
     let factor = |j: usize| (v - vs[j]) / (vs[k] - vs[j]);
     let value = others().map(factor).product();
     let slope = others()
-        .map(|i| {
-            others().filter(|&j| j != i).map(factor).product::<f64>() / (vs[k] - vs[i])
-        })
+        .map(|i| others().filter(|&j| j != i).map(factor).product::<f64>() / (vs[k] - vs[i]))
         .sum();
     (value, slope)
 }
@@ -209,9 +207,9 @@ fn defined(c: &Case, vs: &[f64], j: usize, u: f64, v: f64) -> [[f64; 3]; 3] {
     for (k, &z) in c.zs.iter().enumerate() {
         let ((x, y), (dx, dy)) = c.outlines[k][j].at(u);
         let (l, dl) = lagrange(vs, k, v);
-        for (row, (w, p)) in out
-            .iter_mut()
-            .zip([(l, [x, y, z]), (l, [dx, dy, 0.0]), (dl, [x, y, z])])
+        for (row, (w, p)) in
+            out.iter_mut()
+                .zip([(l, [x, y, z]), (l, [dx, dy, 0.0]), (dl, [x, y, z])])
         {
             for (o, p) in row.iter_mut().zip(p) {
                 *o += w * p;
@@ -391,7 +389,10 @@ fn each_slab_is_written_from_its_own_sections() {
         })
         .sum();
     let (got, pad) = volume(&l.body);
-    assert!((got - want).abs() <= pad + 1e-12 * want, "{got} ± {pad}, {want}");
+    assert!(
+        (got - want).abs() <= pad + 1e-12 * want,
+        "{got} ± {pad}, {want}"
+    );
 }
 
 /// What the definition's body has inside the notch `x ≥ x0`, `y` in `y`,
@@ -483,11 +484,7 @@ fn notched(c: &Case) {
 /// tracker row's three angles, at the limit of degree.
 #[test]
 fn a_loft_of_three_angles_is_cut_across_its_rim() {
-    notched(&with_arcs(
-        "60, 170, 110 degrees",
-        &[60.0, 170.0, 110.0],
-        7,
-    ));
+    notched(&with_arcs("60, 170, 110 degrees", &[60.0, 170.0, 110.0], 7));
 }
 
 /// A circle of one arc, whose one wall closes on itself.
@@ -499,5 +496,9 @@ fn a_loft_of_one_arc_circles_is_cut_across_its_rim() {
 /// A line's rim on a wall that is an arc in the other sections.
 #[test]
 fn a_loft_ending_on_a_line_beside_arcs_is_cut_across_its_rim() {
-    notched(&with_arcs("110, 170 degrees, a line", &[110.0, 170.0, 0.0], 6));
+    notched(&with_arcs(
+        "110, 170 degrees, a line",
+        &[110.0, 170.0, 0.0],
+        6,
+    ));
 }

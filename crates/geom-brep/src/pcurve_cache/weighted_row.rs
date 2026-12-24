@@ -25,9 +25,9 @@
 //! whatever `W` is.
 
 use geom::NurbsCurve3;
+use geom_core::spline::SpanLocate;
 use geom_core::spline::derivative::row_product;
 use geom_core::spline::pieces::span_row;
-use geom_core::spline::SpanLocate;
 use geom_core::{Point3, Real, Vec3};
 
 /// A rational curve over one span as Bernstein rows: the weighted
@@ -41,7 +41,11 @@ impl<T: Real> Form<T> {
     /// The form with these control vectors and weights.
     pub(super) fn of(control: &[Vec3<T>], weight: Vec<T>) -> Self {
         let along = |f: &dyn Fn(&Vec3<T>) -> T| {
-            control.iter().zip(&weight).map(|(p, &w)| f(p) * w).collect()
+            control
+                .iter()
+                .zip(&weight)
+                .map(|(p, &w)| f(p) * w)
+                .collect()
         };
         Self {
             coords: [along(&|p| p.x), along(&|p| p.y), along(&|p| p.z)],
@@ -83,7 +87,10 @@ impl<T: SpanLocate> RowSpans<T> {
         let origin = *row.control().first()?;
         let (p, knots) = (row.degree(), row.knot_values().values());
         let homogeneous = Form::of(
-            &row.control().iter().map(|q| *q - origin).collect::<Vec<_>>(),
+            &row.control()
+                .iter()
+                .map(|q| *q - origin)
+                .collect::<Vec<_>>(),
             row.weights().to_vec(),
         );
         let (mut ends, mut forms) = (Vec::new(), Vec::new());

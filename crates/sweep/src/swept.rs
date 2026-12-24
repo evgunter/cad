@@ -1861,12 +1861,7 @@ pub(crate) fn lay_lamina<T, S, K, R, E>(
     points: &[Vec<Point3<T>>],
     far: impl Fn(usize) -> Point3<T>,
     start_cap: FaceSurface<T>,
-    mut full_turn: impl FnMut(
-        &mut Body<T>,
-        usize,
-        topo::LoopKey,
-        FaceSurface<T>,
-    ) -> Result<(K, R), E>,
+    mut full_turn: impl FnMut(&mut Body<T>, usize, topo::LoopKey, FaceSurface<T>) -> Result<(K, R), E>,
     tol: Tol,
 ) -> Result<Lamina<R>, E>
 where

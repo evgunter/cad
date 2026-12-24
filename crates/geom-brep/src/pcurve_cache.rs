@@ -11743,8 +11743,7 @@ fn weighted_arc_row<T: Decide>(
         ));
     }
     let (cu0, cu1) = b.knot_values().domain();
-    let Some((reversed, slack_start)) =
-        side_of(from, cu0, cu1, stretch_u, T::zero(), band, esc)?
+    let Some((reversed, slack_start)) = side_of(from, cu0, cu1, stretch_u, T::zero(), band, esc)?
     else {
         return Err(bad(
             "an arc rim whose u-start is on neither domain end — the class is a \
@@ -11755,7 +11754,9 @@ fn weighted_arc_row<T: Decide>(
     let far = if reversed { cu0 } else { cu1 };
     let slack_affine = slack_start.max(stretch_u.to_meters((from + along - far).abs()));
     let Some(row) = RowSpans::of(b) else {
-        return Err(bad("an arc rim whose chart row's knots do not index its net"));
+        return Err(bad(
+            "an arc rim whose chart row's knots do not index its net",
+        ));
     };
     // Where along the arc each breakpoint of the row is, as the image runs
     // it: `m` times the fraction, so joint `k` is at `k`.
@@ -11835,39 +11836,6 @@ fn weighted_arc_row<T: Decide>(
         knot_dev
     };
     Ok((hull, slack_affine + stretch_u.to_meters(knot_dev)))
-}
-
-/// **The whole turn of an arc whose ends are a chart row's**, in `(0, τ]`,
-/// about the carrier's axis: the angle from the row's first point to its
-/// last, or from its last to its first where the image runs back. A row
-/// that ends where it starts is one full turn. It is read off the points,
-/// because a row above degree 2 states no turn in its weights
-/// ([`arc_rim_turn`] reads a quadratic's). `None` where the band does not
-/// call which.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-pub(crate) fn arc_row_turn<T: Decide>(
-    row: &NurbsCurve3<T>,
-    circle: &geom::Circle<T>,
-    forward: bool,
-    band: Band,
-) -> Option<T> {
-    let frame = circle.frame();
-    let arm = |p: Option<&Point3<T>>| p.map(|p| *p - frame.origin());
-    let (first, last) = (arm(row.control().first())?, arm(row.control().last())?);
-    let (a, b) = if forward { (first, last) } else { (last, first) };
-    let read = Azimuth::of(frame.axis().dot(a.cross(b)), a.dot(b)).principal(band);
-    match decide(
-        IsoImageRead::ArcBranch,
-        Margin::metered(read, InfSpeed::new(circle.radius())),
-        band,
-    ) {
-        Ok(Sign::Positive) => Some(read),
-        Ok(Sign::Zero | Sign::Negative) => Some(read + T::tau()),
-        Err(_) => None,
-    }
 }
 
 /// Which boundary a banded-constant chart channel sits on, if either,

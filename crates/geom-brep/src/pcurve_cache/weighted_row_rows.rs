@@ -28,7 +28,7 @@ struct Wide {
     /// The row's breakpoints, as fractions of the arc's own parameter.
     places: Vec<f64>,
     /// The same breakpoints as the row's knots hold them.
-    knots: Vec<f64>,
+    held: Vec<f64>,
     /// The positive linear factor of the weight, at each breakpoint.
     factor: Vec<f64>,
     /// Control point `i` moved outward by a distance.
@@ -40,7 +40,7 @@ impl Wide {
         Self {
             sweep,
             places: places.to_vec(),
-            knots: places.to_vec(),
+            held: places.to_vec(),
             factor: factor.to_vec(),
             moved: None,
         }
@@ -95,9 +95,9 @@ impl Wide {
             let r = p[0].hypot(p[1]);
             control[i] = [p[0] * (1.0 + by / r), p[1] * (1.0 + by / r)];
         }
-        let last = self.knots.len() - 1;
+        let last = self.held.len() - 1;
         let knots = self
-            .knots
+            .held
             .iter()
             .enumerate()
             .flat_map(|(i, &u)| vec![u; if i == 0 || i == last { 4 } else { 3 }])
@@ -119,7 +119,10 @@ impl Wide {
         let image = pick_arc_rim(&carrier, (from, to - from), &wall, band())
             .map_err(|e| format!("{e:?}"))?
             .ok_or("no image")?;
-        Ok((T::envelope(&row), missed(&image, &carrier, &wall, (from, to))))
+        Ok((
+            T::envelope(&row),
+            missed(&image, &carrier, &wall, (from, to)),
+        ))
     }
 
     fn whole<T: Scalar>(&self) -> Result<(f64, f64), String> {
@@ -283,7 +286,7 @@ fn a_row_off_its_arc_pays_its_miss() {
 fn a_knot_off_its_joint_is_paid_and_a_missing_one_refused() {
     let (_, pose) = poses().swap_remove(1);
     let mut off = pose.clone();
-    off.knots[2] += 0.2 * zero() / (R * pose.sweep);
+    off.held[2] += 0.2 * zero() / (R * pose.sweep);
     for (scalar, got) in [
         ("f64", off.whole::<f64>()),
         ("interval", off.whole::<Interval>()),
@@ -295,7 +298,7 @@ fn a_knot_off_its_joint_is_paid_and_a_missing_one_refused() {
         );
     }
     let mut far = pose;
-    far.knots[2] += 0.01;
+    far.held[2] += 0.01;
     assert!(far.whole::<f64>().is_err());
 }
 

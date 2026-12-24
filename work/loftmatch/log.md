@@ -73,3 +73,12 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   `loftmatch/turning-seam-build`, stacked on `loftmatch/point-rim`. Tier:
   dual, letter H, since tier 3 passes a crossed body once it is cut, so a
   wrong reading of flat is a bad body that nothing later refuses.
+- 2026-12-24 — (from LATHE's `lathe/loft-exact-wall`) **A lofted arc is one
+  wall, over the sections' points.** What moves under your branches:
+  `skin::body_walls` takes the sections' own curves and writes each wall over
+  one weight (`one_weight`); a one-segment loop is swept whole again
+  (`loft.rs`, `full_turn`), so its strut is a wrap edge; an arc's `SubArc` and
+  `SubArcJoint` names go from every such wall. A joint of an arc's writing is
+  still classed by the stacking door, and only a joint pinned there still cuts
+  a wall. That case wants a strut of the match:
+  `work/lathe/a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing.md`.

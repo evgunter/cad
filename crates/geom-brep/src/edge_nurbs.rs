@@ -1333,7 +1333,7 @@ pub fn arc_rim_candidates<T: SpanLocate>(
 ///   `w = cos(h/2)`); a row whose weight is not decided below 1 (a
 ///   polynomial row) states no turn and offers no image. A row above
 ///   degree 2 is over a weight that is not its arc's own, and its turn is
-///   the one between its ends (`arc_row_turn`);
+///   the one between its ends;
 /// - `at0` is the carrier's angle at the image's start corner (the
 ///   row's first control point, or its last for the image against `u`),
 ///   an [`Azimuth`](crate::pcurve_cache::Azimuth) read in the carrier's
@@ -1373,7 +1373,22 @@ pub fn arc_rim_measured<T: Decide>(
         let angle = if quadratic {
             crate::pcurve_cache::arc_rim_turn(&row, arc_rim_spans(chart), band)?
         } else {
-            crate::pcurve_cache::arc_row_turn(&row, circle, forward, band)?
+            // The turn between the row's ends, in `(0, τ]`: a row that ends
+            // on the point it starts on is one full turn.
+            let (first, last) = (*row.control().first()?, *row.control().last()?);
+            if crate::chart_singularity::one_stored_row(&[first, last]) {
+                T::tau()
+            } else {
+                let (first, last) = (first - center, last - center);
+                let (a, b) = if forward {
+                    (first, last)
+                } else {
+                    (last, first)
+                };
+                let between = crate::pcurve_cache::Azimuth::of(axis.dot(a.cross(b)), a.dot(b));
+                let read = between.principal(band);
+                read.select_le_zero(read + T::tau(), read)
+            }
         };
         let corner = if forward {
             row.control().first()

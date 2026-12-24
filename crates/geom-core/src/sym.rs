@@ -6007,10 +6007,7 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     /// The number and the node: two nodes that hold one value here may
     /// part under another assignment.
     fn same_in_every_channel(self, other: Self) -> bool {
-        self.node() == other.node()
-            && self
-                .own_number()
-                .same_in_every_channel(other.own_number())
+        self.node() == other.node() && self.own_number().same_in_every_channel(other.own_number())
     }
 
     fn structure_positive(self) -> bool {

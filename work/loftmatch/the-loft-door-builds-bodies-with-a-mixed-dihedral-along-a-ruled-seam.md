@@ -36,12 +36,10 @@ seam, and that sign genuinely changes:
   and `:732` `an_elbow_reads_alike_from_every_spelling`: the rim arc,
   +0.41 → −0.27 → +0.81, where the axis passes close to the circle.
 - `crates/sweep/tests/degree1_loft_slabs.rs`
-  `an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams`:
-  seams between sub-walls of one smooth arc. These are G1 at every
-  section row and crease up to about 4.7° between rows, a defect of the
-  loft's construction rather than of the input
-  (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`),
-  so this witness leaves the row once that is fixed.
+  `an_arc_whose_end_corners_turn_refuses_at_its_struts_alone`: the struts at
+  the ends of an arc of 90°, 200° and 120°, whose corners turn from convex to
+  concave and back. The seams that creased inside the arc have gone: a lofted
+  arc is one wall.
 - `crates/sweep/tests/self_intersection_proves_injectivity.rs:544`
   the carvetail loft, whose joint turns +170° in one section and −170°
   in the other. It is built to fold, and is asked on fixture facts.

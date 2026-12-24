@@ -1253,7 +1253,10 @@ impl<T: SpanLocate> Spans<T> {
 /// The Bernstein product, at degrees far below the ceiling its door has.
 fn times<T: Real>(x: &[T], y: &[T]) -> Vec<T> {
     geom_core::spline::derivative::row_product(x, y).unwrap_or_else(|| {
-        unreachable!("a strip's product of degree {} is read", x.len() + y.len() - 2)
+        unreachable!(
+            "a strip's product of degree {} is read",
+            x.len() + y.len() - 2
+        )
     })
 }
 
@@ -1344,59 +1347,52 @@ fn one_weight<T: SpanLocate>(
         .zip(degrees)
         .map(|(c, &d)| Spans::of(c, d))
         .collect();
-    let weights = |k: usize| sections[k].weights.as_ref();
-    // The sections whose weights are the strip's distinct ones, under
-    // `same`.
-    let distinct = |same: &dyn Fn(T, T) -> bool| -> Vec<usize> {
-        let mut found: Vec<usize> = Vec::new();
-        for k in 0..sections.len() {
-            let Some(w) = weights(k) else { continue };
-            let known = found.iter().any(|&d| {
-                weights(d).is_some_and(|x| {
-                    x.iter().flatten().zip(w.iter().flatten()).all(|(&a, &b)| same(a, b))
-                })
-            });
-            if !known {
-                found.push(k);
-            }
-        }
-        found
+    let one = |a: usize, b: usize, same: &dyn Fn(T, T) -> bool| match (
+        &sections[a].weights,
+        &sections[b].weights,
+    ) {
+        (Some(x), Some(y)) => x
+            .iter()
+            .flatten()
+            .zip(y.iter().flatten())
+            .all(|(&p, &q)| same(p, q)),
+        _ => false,
+    };
+    // Per section, the first whose weights are its own under `same`: `None`
+    // for a section of one constant weight.
+    let first_with = |same: &dyn Fn(T, T) -> bool| -> Vec<Option<usize>> {
+        (0..sections.len())
+            .map(|k| (0..=k).find(|&d| one(d, k, same)))
+            .collect()
+    };
+    let distinct = |firsts: &[Option<usize>]| -> Vec<usize> {
+        let own = firsts.iter().enumerate();
+        own.filter(|&(k, &d)| d == Some(k))
+            .map(|(k, _)| k)
+            .collect()
     };
     let spans = last;
-    // The degree the polynomial sections add over the common weight.
-    let still = (0..sections.len())
-        .filter(|&k| weights(k).is_none())
-        .map(|k| sections[k].coords[0][0].len() - 1)
+    // The degree the sections of one constant weight add over the common
+    // weight: their points' own.
+    let still = sections
+        .iter()
+        .filter(|s| s.weights.is_none())
+        .map(|s| s.coords[0][0].len() - 1)
         .max()
         .unwrap_or(0);
-    let count = distinct(&|a, b| a.same_structure(b)).len();
-    if count == 0 || (count == 1 && spans == 1 && still == 0 && {
-        distinct(&|a, b| a.same_in_every_channel(b)).len() == 1
-    }) {
+    let count = distinct(&first_with(&|a, b| a.same_structure(b))).len();
+    let firsts = first_with(&|a, b| a.same_in_every_channel(b));
+    let own = distinct(&firsts);
+    if own.is_empty() || (own.len() == 1 && spans == 1 && still == 0) {
         return Ok(Some(strip.to_vec()));
     }
     if p * count + usize::from(spans > 1) + still > limit {
         return Ok(None);
     }
-    let own = distinct(&|a, b| a.same_in_every_channel(b));
-    // Section `k`'s place among them.
-    let place = |k: usize| {
-        weights(k).and_then(|w| {
-            own.iter().position(|&d| {
-                weights(d).is_some_and(|x| {
-                    x.iter()
-                        .flatten()
-                        .zip(w.iter().flatten())
-                        .all(|(&a, &b)| a.same_in_every_channel(b))
-                })
-            })
-        })
-    };
     let product = |span: usize, but: Option<usize>| {
         own.iter()
-            .enumerate()
-            .filter(|(i, _)| Some(*i) != but)
-            .filter_map(|(_, &d)| weights(d))
+            .filter(|&&d| Some(d) != but)
+            .filter_map(|&d| sections[d].weights.as_ref())
             .fold(vec![T::one()], |acc, w| times(&acc, &w[span]))
     };
     let whole: Vec<Vec<T>> = (0..spans).map(|i| product(i, None)).collect();
@@ -1404,7 +1400,10 @@ fn one_weight<T: SpanLocate>(
     // What every section's row is multiplied by beside the weights: the
     // joints' factor, and a raise by a line's degree.
     let extra: Vec<Vec<T>> = if spans > 1 {
-        joint_factor(&whole, &lens).into_iter().map(Vec::from).collect()
+        joint_factor(&whole, &lens)
+            .into_iter()
+            .map(Vec::from)
+            .collect()
     } else {
         vec![vec![T::one()]]
     };
@@ -1425,12 +1424,13 @@ fn one_weight<T: SpanLocate>(
     // A joint's own coefficient is the mean of its neighbours that the
     // knot of one less multiplicity states, so it leaves the net.
     let kept = |i: usize| usize::from(i > 0)..=degree - usize::from(i + 1 < spans);
-    let weight_row: Vec<T> = (0..spans).flat_map(|i| common[i][kept(i)].to_vec()).collect();
+    let weight_row: Vec<T> = (0..spans)
+        .flat_map(|i| common[i][kept(i)].to_vec())
+        .collect();
     sections
         .iter()
-        .enumerate()
-        .map(|(k, section)| {
-            let at = place(k);
+        .zip(&firsts)
+        .map(|(section, &at)| {
             let mut control = Vec::with_capacity(weight_row.len());
             for i in 0..spans {
                 // The weights this section does not hold itself, and for an
@@ -3527,9 +3527,13 @@ mod one_weight_tests {
     fn wall<T: SpanLocate>(curves: &[NurbsCurve3<T>]) -> NurbsSurface<T> {
         let degrees: Vec<usize> = curves.iter().map(NurbsCurve3::degree).collect();
         let strip = make_compatible(curves).unwrap();
-        let held = one_weight(&strip, &degrees, EXACT_WALL_DEGREE).unwrap().unwrap();
+        let held = one_weight(&strip, &degrees, EXACT_WALL_DEGREE)
+            .unwrap()
+            .unwrap();
         let last = curves.len() - 1;
-        let params: Vec<T> = (0..=last).map(|i| T::integer(i) / T::integer(last)).collect();
+        let params: Vec<T> = (0..=last)
+            .map(|i| T::integer(i) / T::integer(last))
+            .collect();
         skin_with(&held, last, &params, None).unwrap()
     }
 
@@ -3602,8 +3606,7 @@ mod one_weight_tests {
                 let (u, v) = (f64::from(i) / 8.0, f64::from(j) / 4.0);
                 let got = dual.eval(Dual64::constant(u), Dual64::constant(v));
                 assert!(
-                    Point3::new(got.x.value, got.y.value, got.z.value)
-                        .distance(at(0.0).eval(u, v))
+                    Point3::new(got.x.value, got.y.value, got.z.value).distance(at(0.0).eval(u, v))
                         < 1e-14
                 );
                 let want = (up.eval(u, v) - down.eval(u, v)) * (0.5 / h);
@@ -3620,9 +3623,13 @@ mod one_weight_tests {
         let line = line_net(Point2::new(1.0, 0.0), Point2::new(0.0, 1.0), 1.0).unwrap();
         let degree = |curves: &[NurbsCurve3<f64>]| {
             let degrees: Vec<usize> = curves.iter().map(NurbsCurve3::degree).collect();
-            one_weight(&make_compatible(curves).unwrap(), &degrees, EXACT_WALL_DEGREE)
-                .unwrap()
-                .map(|c| c[0].degree())
+            one_weight(
+                &make_compatible(curves).unwrap(),
+                &degrees,
+                EXACT_WALL_DEGREE,
+            )
+            .unwrap()
+            .map(|c| c[0].degree())
         };
         let (a, b, wide) = (arc(1.0, 0.7, 0.0), arc(1.0, 0.9, 1.0), arc(1.0, 2.6, 2.0));
         assert_eq!(degree(&[line.clone(), line.clone()]), Some(1));
