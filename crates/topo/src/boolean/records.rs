@@ -1377,11 +1377,14 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     continue;
                 };
                 let c = crate::census::RecordConfirm::of(body, band, region);
-                reads.push((s, match c.meets(pair, &none) {
-                    Ok(true) => "yes",
-                    Ok(false) => "no",
-                    Err(_) => "ERR",
-                }));
+                reads.push((
+                    s,
+                    match c.meets(pair, &none) {
+                        Ok(true) => "yes",
+                        Ok(false) => "no",
+                        Err(_) => "ERR",
+                    },
+                ));
             }
         }
         if !reads.is_empty() {
@@ -1391,7 +1394,10 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
             println!(
                 "DIAG row{k} {} {reads:?} out={}",
                 kinds.join("+"),
-                match &out { Ok(_) => "ok".into(), Err(e) => format!("{e:?}") },
+                match &out {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("{e:?}"),
+                },
             );
         }
     }

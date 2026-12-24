@@ -196,7 +196,11 @@ pub(crate) fn judge(what: &str, b: &S, l: Line) {
         }
     }
 }
-pub(crate) fn say(what: &str, got: Result<BooleanResult<f64>, topo::BooleanError>, l: Line) -> Option<S> {
+pub(crate) fn say(
+    what: &str,
+    got: Result<BooleanResult<f64>, topo::BooleanError>,
+    l: Line,
+) -> Option<S> {
     match got {
         Ok(BooleanResult::Body(r)) => {
             judge(what, &r.body, l);

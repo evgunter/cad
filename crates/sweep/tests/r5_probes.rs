@@ -10,7 +10,12 @@ use sweep::test_support::{extruded, sketch_from_axes};
 use topo::BooleanResult;
 
 fn boss(y: f64, z: f64, r: f64, at: f64) -> S {
-    let p = sketch_from_axes(Point3::new(1.0, y, z), Vec3::unit_y(), Vec3::unit_z(), tol());
+    let p = sketch_from_axes(
+        Point3::new(1.0, y, z),
+        Vec3::unit_y(),
+        Vec3::unit_z(),
+        tol(),
+    );
     done(extruded(p, vec![circle((0.0, 0.0), r, at)], 1.0, tol()))
 }
 fn both(what: &str, got: Result<BooleanResult<f64>, topo::BooleanError>) -> Option<S> {
@@ -21,7 +26,10 @@ fn both(what: &str, got: Result<BooleanResult<f64>, topo::BooleanError>) -> Opti
             None
         }
         Err(e) => {
-            println!("== {what}: REFUSES {}", format!("{e:?}").chars().take(220).collect::<String>());
+            println!(
+                "== {what}: REFUSES {}",
+                format!("{e:?}").chars().take(220).collect::<String>()
+            );
             None
         }
     }
@@ -34,7 +42,9 @@ fn r5_two_caps() {
             let one = boss(0.0, 0.25, 0.15, at);
             let two = boss(0.0, 0.7, 0.2, at);
             let name = format!("two caps {w} {r}");
-            let Some(u) = both(&name, topo::union(&seamed(s), &one, tol())) else { continue };
+            let Some(u) = both(&name, topo::union(&seamed(s), &one, tol())) else {
+                continue;
+            };
             seams_on(&name, &u, &two, Z(), (0.5, 0.9));
         }
     }
@@ -43,8 +53,18 @@ fn r5_two_caps() {
 #[test]
 fn r5_annular() {
     for (w, s) in [("on", ON), ("off", OFF)] {
-        let p = sketch_from_axes(Point3::new(1.0, 0.0, 0.5), Vec3::unit_y(), Vec3::unit_z(), tol());
-        let b = done(extruded(p, vec![circle((0.0, 0.0), 0.35, 0.0), circle((0.0, 0.0), 0.15, 0.3)], 1.0, tol()));
+        let p = sketch_from_axes(
+            Point3::new(1.0, 0.0, 0.5),
+            Vec3::unit_y(),
+            Vec3::unit_z(),
+            tol(),
+        );
+        let b = done(extruded(
+            p,
+            vec![circle((0.0, 0.0), 0.35, 0.0), circle((0.0, 0.0), 0.15, 0.3)],
+            1.0,
+            tol(),
+        ));
         seams_on(&format!("annular {w}"), &seamed(s), &b, Z(), (0.65, 0.85));
     }
 }
@@ -56,13 +76,29 @@ fn r5_legs() {
         let l = |x0: f64, x1: f64| {
             let p = |y: f64, z: f64| (geom_core::Point2::new(y, z), profile::Segment::Line);
             profile::RawLoop::new([
-                p(-0.6, 0.1), p(x0, 0.1), p(x0, 0.6), p(x1, 0.6), p(x1, 0.1), p(0.6, 0.1), p(0.6, 0.9), p(-0.6, 0.9),
+                p(-0.6, 0.1),
+                p(x0, 0.1),
+                p(x0, 0.6),
+                p(x1, 0.6),
+                p(x1, 0.1),
+                p(0.6, 0.1),
+                p(0.6, 0.9),
+                p(-0.6, 0.9),
             ])
         };
         for (o, x0, x1) in [("leg on", 0.1, 0.3), ("slot on", -0.1, 0.2)] {
-            let at = sketch_from_axes(Point3::new(1.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_z(), tol());
+            let at = sketch_from_axes(
+                Point3::new(1.0, 0.0, 0.0),
+                Vec3::unit_y(),
+                Vec3::unit_z(),
+                tol(),
+            );
             let b = done(extruded(at, vec![l(x0, x1)], 0.8, tol()));
-            let range = if o == "leg on" { (0.1, 0.9) } else { (0.6, 0.9) };
+            let range = if o == "leg on" {
+                (0.1, 0.9)
+            } else {
+                (0.6, 0.9)
+            };
             seams_on(&format!("legs {o} {w}"), &seamed(s), &b, Z(), range);
         }
     }
@@ -78,14 +114,27 @@ fn r5_ellipse() {
             let p = sketch_from_axes(Point3::new(1.0, 0.0, 0.5) + a * -1.0, u, v, tol());
             let bar = done(extruded(p, vec![circle((0.0, 0.0), 0.25, at)], 2.0, tol()));
             let keep = done(extruded(
-                sketch_from_axes(Point3::new(1.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_z(), tol()),
+                sketch_from_axes(
+                    Point3::new(1.0, 0.0, 0.0),
+                    Vec3::unit_y(),
+                    Vec3::unit_z(),
+                    tol(),
+                ),
                 vec![rect(-3.0, -3.0, 3.0, 3.0)],
                 5.0,
                 tol(),
             ));
-            let Some(b) = both("bar", topo::intersect(&bar, &keep, tol())) else { continue };
+            let Some(b) = both("bar", topo::intersect(&bar, &keep, tol())) else {
+                continue;
+            };
             let k = 0.25 * (1.0f64 / (1.0 - a.z * a.z)).sqrt();
-            seams_on(&format!("ellipse {w} {at}"), &seamed(s), &b, Z(), (0.5 - k, 0.5 + k));
+            seams_on(
+                &format!("ellipse {w} {at}"),
+                &seamed(s),
+                &b,
+                Z(),
+                (0.5 - k, 0.5 + k),
+            );
         }
     }
 }
@@ -96,17 +145,41 @@ fn r5_points() {
     for (w, s) in [("on", ON), ("off", OFF)] {
         for (o, y, r) in [("tangent rim", 0.3, 0.3), ("tangent rim small", -0.1, 0.1)] {
             for at in [0.0, PI / 2.0, 1.0] {
-                seams_on(&format!("point {o} {w} {at:.1}"), &seamed(s), &boss(y, 0.5, r, at), Z(), (0.3, 0.7));
+                seams_on(
+                    &format!("point {o} {w} {at:.1}"),
+                    &seamed(s),
+                    &boss(y, 0.5, r, at),
+                    Z(),
+                    (0.3, 0.7),
+                );
             }
         }
         for at in [ON, PI] {
             // A rod along y touching the wall at one point.
-            let p = sketch_from_axes(Point3::new(1.3, -2.0, 0.5), Vec3::unit_z(), Vec3::unit_x(), tol());
-            let rod = done(extruded(p, vec![circle((0.0, 0.0), 0.3, at - PI / 2.0)], 4.0, tol()));
-            seams_on(&format!("crossed rods {w} {at:.1}"), &seamed(s), &rod, Z(), (0.3, 0.7));
+            let p = sketch_from_axes(
+                Point3::new(1.3, -2.0, 0.5),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+                tol(),
+            );
+            let rod = done(extruded(
+                p,
+                vec![circle((0.0, 0.0), 0.3, at - PI / 2.0)],
+                4.0,
+                tol(),
+            ));
+            seams_on(
+                &format!("crossed rods {w} {at:.1}"),
+                &seamed(s),
+                &rod,
+                Z(),
+                (0.3, 0.7),
+            );
             let name = format!("rod and boss {w} {at:.1}");
             let small = boss(0.0, 0.1, 0.08, 0.0);
-            let Some(u) = both(&name, topo::union(&seamed(s), &small, tol())) else { continue };
+            let Some(u) = both(&name, topo::union(&seamed(s), &small, tol())) else {
+                continue;
+            };
             seams_on(&name, &u, &rod, Z(), (0.3, 0.7));
         }
     }
@@ -120,11 +193,23 @@ fn r5_cone() {
         // u x v = n
         sketch_from_axes(o, m, m.cross(l.n) * -1.0, tol())
     };
-    for (w, turn) in [("off", 0.0), ("on -", -0.7), ("on +", 0.7), ("on pi", PI - 0.7)] {
+    for (w, turn) in [
+        ("off", 0.0),
+        ("on -", -0.7),
+        ("on +", 0.7),
+        ("on pi", PI - 0.7),
+    ] {
         let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), turn);
-        let c = done(topo::transform_rigid(&cone(), &geom_core::test_support::rigid(&spin, tol())).unwrap());
+        let c = done(
+            topo::transform_rigid(&cone(), &geom_core::test_support::rigid(&spin, tol())).unwrap(),
+        );
         for at in [0.0, PI / 2.0] {
-            let b = done(extruded(frame(l.o + l.d * 0.5), vec![circle((0.0, 0.0), 0.2, at)], 0.6, tol()));
+            let b = done(extruded(
+                frame(l.o + l.d * 0.5),
+                vec![circle((0.0, 0.0), 0.2, at)],
+                0.6,
+                tol(),
+            ));
             seams_on(&format!("cone boss {w} {at:.1}"), &c, &b, l, (0.3, 0.7));
         }
     }
@@ -138,9 +223,18 @@ fn r5_end_alone() {
         for at in [0.0, PI / 2.0] {
             let b = boss(0.0, 0.5, 0.3, at);
             for (o, p, q) in [("ab", &seamed(s), &b), ("ba", &b, &seamed(s))] {
-                let Some(u) = both("u", topo::union(p, q, tol())) else { continue };
+                let Some(u) = both("u", topo::union(p, q, tol())) else {
+                    continue;
+                };
                 for (z, up) in [(0.8, 1.0), (0.2, -1.0), (0.8, -1.0)] {
-                    for (kn, k) in [("m", d + m), ("m small", d + m * 0.3), ("mn", d + m * 0.7 + n * 0.3), ("n", d + n * 0.5), ("steep", d * 0.1 + m), ("level", d)] {
+                    for (kn, k) in [
+                        ("m", d + m),
+                        ("m small", d + m * 0.3),
+                        ("mn", d + m * 0.7 + n * 0.3),
+                        ("n", d + n * 0.5),
+                        ("steep", d * 0.1 + m),
+                        ("level", d),
+                    ] {
                         let name = format!("end {w} {at:.1} {o} z{z} {up} {kn}");
                         let t = half(l, z, k * up);
                         say(&format!("{name} meet"), topo::intersect(&u, &t, tol()), l);
@@ -174,12 +268,31 @@ fn r5_cost() {
             ));
             u = both("cost", topo::union(&u, &c, tol())).unwrap();
         }
-        for (w, k) in [("level", Vec3::unit_z()), ("tilt", Vec3::new(0.0, 0.3, 1.0)), ("beside", Vec3::unit_x())] {
-            let o = if w == "beside" { Point3::new(1.5, 0.0, 0.0) } else { Point3::new(0.0, 1.0, 0.5) };
-            let plane = topo::splitting::SplitPlane { origin: o, normal: UnitVec3::squared(k) };
+        for (w, k) in [
+            ("level", Vec3::unit_z()),
+            ("tilt", Vec3::new(0.0, 0.3, 1.0)),
+            ("beside", Vec3::unit_x()),
+        ] {
+            let o = if w == "beside" {
+                Point3::new(1.5, 0.0, 0.0)
+            } else {
+                Point3::new(0.0, 1.0, 0.5)
+            };
+            let plane = topo::splitting::SplitPlane {
+                origin: o,
+                normal: UnitVec3::squared(k),
+            };
             let start = std::time::Instant::now();
             let got = topo::split(&u, &plane, tol());
-            println!("COST n={n} rows={} {w}: {:?} {}", u.records().rows().len(), start.elapsed(), got.map_or_else(|e| format!("{e:?}").chars().take(200).collect::<String>(), |_| "ok".into()));
+            println!(
+                "COST n={n} rows={} {w}: {:?} {}",
+                u.records().rows().len(),
+                start.elapsed(),
+                got.map_or_else(
+                    |e| format!("{e:?}").chars().take(200).collect::<String>(),
+                    |_| "ok".into()
+                )
+            );
         }
     }
 }
