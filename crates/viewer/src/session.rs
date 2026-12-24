@@ -2403,6 +2403,33 @@ impl DocSession {
         })
     }
 
+    /// **The committed document's run, for a reader that names every node
+    /// it reads**: the document and its evaluation, once each of `nodes`
+    /// has its result. A node's result is in only after those of what it
+    /// reads, so a reader names what it reads itself and no further. One
+    /// the document does not hold is waited for by nobody: the evaluation
+    /// says so.
+    ///
+    /// # Errors
+    ///
+    /// What the reader waits for.
+    pub(crate) fn run_for(
+        &self,
+        nodes: impl IntoIterator<Item = RecipeNodeId>,
+    ) -> Result<(&Doc<ProfileProgram>, &Evaluation<f64>), Waits> {
+        let run = self.current().ok_or(Waits::Run)?.run;
+        let owed = |node| {
+            matches!(
+                run.evaluation.stand(node),
+                Err(pncad::document::NodeStanding::NotAsked { .. })
+            )
+        };
+        if nodes.into_iter().any(owed) {
+            return Err(Waits::Run);
+        }
+        Ok(run.pair())
+    }
+
     /// **The landed run**, for what draws it to hold while it is drawn.
     pub fn landed_run(&self) -> Option<&Arc<LandedRun>> {
         self.derived.landed.as_ref()
@@ -2557,8 +2584,9 @@ impl DocSession {
         let Some(pair) = tool.faces(doc) else {
             return combine::PairReads::Unasked;
         };
-        let Some(eval) = self.current().and(self.evaluation()) else {
-            return combine::PairReads::Waits(Waits::Run);
+        let eval = match self.run_for(nodes_of(doc, &pair)) {
+            Ok((_, eval)) => eval,
+            Err(waits) => return combine::PairReads::Waits(waits),
         };
         self.pair_read(eval, &pair)
             .map_or(combine::PairReads::Unasked, combine::PairReads::Read)
@@ -2585,7 +2613,7 @@ impl DocSession {
     /// run landed is of an earlier document.
     pub fn gap_note(&self, node: RecipeNodeId) -> Option<&'static str> {
         let doc = self.committed_doc();
-        let eval = self.current().and(self.evaluation())?;
+        let (_, eval) = self.run_for([node]).ok()?;
         let measure = match doc.node(node)? {
             Node::Measure { .. } => node,
             Node::Assertion(pncad::document::Claim::Value { value, .. }) => {
@@ -6373,11 +6401,10 @@ impl DocSession {
         let input = as_body(self.committed_doc(), input.clone());
         self.require_read(&input, NodeKindWanted::Body)
             .map_err(Arc::new)?;
-        let Some((doc, eval)) = self.landed_pair().filter(|_| self.current().is_some()) else {
-            return Err(Arc::new(Refusal::StepClear(StepClearFault::Waits(
-                Waits::Run,
-            ))));
-        };
+        let read = crate::world::read_output(self.committed_doc(), &input);
+        let (doc, eval) = self
+            .run_for(read.map(|(node, _)| node))
+            .map_err(|waits| Arc::new(Refusal::StepClear(StepClearFault::Waits(waits))))?;
         self.steps.get_or(self.moment(), &input, || {
             combine::step_clear_of(doc, eval, &input, self.tol)
                 .map_err(|fault| Arc::new(Refusal::StepClear(fault)))
@@ -9905,6 +9932,15 @@ pub(crate) fn read_faces(
     combine::face_pair(doc, [a?, b?])
 }
 
+/// The operations whose bodies the faces of `pair` are on, a family's
+/// member by the operation that places it.
+fn nodes_of(
+    doc: &Doc<ProfileProgram>,
+    pair: &combine::FacePair,
+) -> impl Iterator<Item = RecipeNodeId> {
+    (pair.iter()).filter_map(|(read, _)| doc.operation_of(*read))
+}
+
 /// Whether `var` is a family: read whole, it is every member.
 fn is_a_family(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
     (doc.var_reach(var).chain()).is_some_and(|chain| !chain.is_empty())
@@ -10496,6 +10532,30 @@ mod tests {
             .to_string();
         assert_eq!(said, got);
         assert_eq!(said, "node is not in the document");
+    }
+
+    /// **A reader waits for the nodes it names, and for no other**: over
+    /// a run that has the result of one block of two, a reader of that
+    /// block is handed the run and a reader of the other waits. Red if the
+    /// door answers for the run as a whole, or hands out one that the
+    /// reader's own node is missing from.
+    #[test]
+    fn a_reader_waits_for_the_nodes_it_names_alone() {
+        use crate::generation::Waits;
+        let tol = Tol::witness();
+        let (doc, [left, right], _) = crate::test_support::two_blocks_apart(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        assert!(session.run_for([left, right]).is_ok(), "the whole run");
+
+        let of_left = session
+            .read_run(session.committed_doc(), None, &[left])
+            .expect("nothing stops it");
+        let landed = session.derived.landed.as_mut().expect("landed");
+        Arc::make_mut(landed).evaluation = Arc::new(of_left);
+        assert!(session.run_for([left]).is_ok(), "its result is in");
+        assert_eq!(session.run_for([right]).err(), Some(Waits::Run));
+        assert_eq!(session.run_for([left, right]).err(), Some(Waits::Run));
     }
 
     /// **No witness is named in a run its pair was not certified for**:

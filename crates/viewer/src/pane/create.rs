@@ -3366,10 +3366,10 @@ impl ViewerBehavior<'_> {
     fn sweep_buttons(&mut self, ui: &mut egui::Ui) {
         let admitted = self.sweep_admission();
         let notation = *self.notation;
-        // Of the document as it stands, so none while its run is awaited.
+        // Of the document as it stands, so none while the profile's result
+        // is awaited.
         let extent = (admitted.as_ref().ok())
-            .filter(|_| !self.session.busy())
-            .and_then(|profile| self.session.evaluation()?.value(*profile))
+            .and_then(|&profile| self.session.run_for([profile]).ok()?.1.value(profile))
             .and_then(profile_extent);
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
