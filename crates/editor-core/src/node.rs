@@ -3262,7 +3262,17 @@ impl<P, S: Slot> Node<P, S> {
     /// The read at body seat `seat`, `None` where the node has no such
     /// body seat.
     pub fn body_read(&self, seat: crate::OperandSlot) -> Option<&crate::BodyRead<S>> {
-        find_row(self.body_reads(), seat)
+        use crate::operand::Seats;
+        match self {
+            Node::Union { members, .. }
+            | Node::Intersect { members, .. }
+            | Node::Assemble { members, .. } => members.row_in(Seats::MEMBERS, seat),
+            Node::Subtract { from, tool, .. } => match seat {
+                crate::OperandSlot::From => Some(from),
+                _ => tool.row_in(Seats::CUTS, seat),
+            },
+            _ => find_row(self.body_reads(), seat),
+        }
     }
 
     /// [`Self::body_read`], exclusive.

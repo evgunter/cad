@@ -110,6 +110,11 @@ it does not move when the selection changes.
   was open already included, and the field that a failure's button
   opens. The **View** tab can be put over it again, and stays there: a
   pick, an undo and a redo ask for nothing.
+- **A file dropped on the window is opened**, as **Open…** opens one:
+  asked about where work would be lost, and refused in the same words.
+  While it is held there, the picture says so, by name where the name
+  is known: a browser gives none before the drop. Of several dropped at
+  once none is opened, and the line under the toolbar says why.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made, and brings it into view in the graph once the pointer is off
   it. What an editor holds that the document does not is let go when the
@@ -398,7 +403,9 @@ does this is one value, `ViewerApp::page`.
   page only. It does not count as a save.
 - **Open…** reads the file that you choose, by the loader that a file on
   disk goes through. One that is damaged is refused, and the open
-  document stands.
+  document stands. So does a file dropped on the page. Of two given one
+  after the other the later opens, whichever is read first. A drop
+  before the app has started is refused, and the page stays.
 
 ### What serving it exposes
 
@@ -482,6 +489,7 @@ changes the rule above.
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
 | `app::page` | the file controls of a build that runs in a page |
@@ -668,6 +676,16 @@ Three things are not in it, since each is about something else:
   document is refused, because a drag dissolved under the pointer is
   half an act. So there is never one to clear;
 - the file and its folder.
+
+### A frame costs what the document holds
+
+The panes ask their questions again on every frame, so **a question of
+one node is one the document answers without walking itself**: it keeps
+the table (`editor-core`'s `src/kept.rs`), and no pane keeps one of its
+own to be cleared. `tests/frame_steps.rs` holds that a frame of a
+document already drawn builds none of those tables and binds no
+environment of the variables. It does not see a plain loop over the
+nodes or the variables for each row.
 
 ### Work outstanding
 
@@ -911,6 +929,27 @@ test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
 that do not fit fold into a menu, and below the floor it scrolls.
 
+**What a press acts on is whole at any width**: a button, a choice, a
+picker with its arrow, a link, a value's `…`. A row of them takes as
+many lines as it needs (`widgets::row`), at the width that its pane has
+(`widgets::column`), so a long row does not carry the ones under it out
+of view. One place says what does not fit beside the last thing and
+starts a line, by the width the thing would have on a line of any length
+(`widgets::place`). A sentence that has no room beside its controls has
+a line of its own (`widgets::led`), and so have a value's range state
+and its `same value as`, under the row whose `…` they stand beside where
+there is room: neither lies over a number, and the `…` moves for
+neither. A value may be cut, and says itself whole on hover; a sentence
+in a pane narrower than its floor may be scrolled to.
+`tests/narrow_window.rs` walks every menu, every tool that one opens,
+every node's form, and a value with its range read and with an offer,
+and asks this of what egui would press there.
+
+**The side panel** starts no narrower than a sentence's floor, up to half
+the window (`side_share`), and follows the window until the user drags the
+divider between it and the picture. A divider inside it is no part of
+that.
+
 ### A button that answers a fault clears it
 
 **It is drawn only where one press lands, clears that fault and raises no
@@ -1067,7 +1106,8 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   rectangle are whole, and a path starts as one row with no verb. Such a
   row is the editor's alone, and never in the document.
 - **A datum** is a frame whichever button made it, and is drawn and
-  picked at one size on the screen.
+  picked at one size on the screen. It is placed as a copy is, in the
+  placement editor, which its Properties opens too.
 - **A picked body says which body, and never what the operation will do
   with it.** A family is read whole wherever a seat takes every member,
   until someone picks one. A body picked twice is let through, since `A
@@ -1105,16 +1145,18 @@ edit.
 **It opens on what the slot reads now**, held as if each part had been
 picked there, so a person changes the picks and does not make them all
 again. The picture lights what is held, as the inserting tool does. In a
-set, a second click on an entity lets it go, and the set has the
-inserting tool's own controls, a blend's `Select all edges` among them
-(`Tools::edges`); where the slot reads one thing, another pick takes its
-place. While what is held is what the slot reads there is nothing to
-commit, and closing loses nothing. What the slot reads is asked of the
-document each time: an Undo that changes it under the open tool changes
-what is held too, unless the person has changed the picks, which then
-stay. It opens with nothing held where no pick writes
-what is read: a selection of every member of a family, or a pose that
-was moved off its face. **After the commit the changed node is
+set, there as in the tool that made it, a second click on an entity lets
+it go and selects the one body it is on in its place, a pattern's member
+or a split's half among them, so that it is lit no longer than it is
+hovered. A set has the inserting tool's own controls, a blend's `Select
+all edges` among them (`Tools::edges`); where the slot reads one thing,
+another pick takes its place. While what is held is what the slot reads
+there is nothing to commit, and closing loses nothing. What the slot
+reads is asked of the document each time: an Undo that changes it under
+the open tool changes what is held too, unless the person has changed
+the picks, which then stay. It opens with nothing held where no pick
+writes what is read: a selection of every member of a family, or a pose
+that was moved off its face. **After the commit the changed node is
 selected**, since that is what the person is at, and not the last thing
 picked for it.
 
@@ -1175,6 +1217,10 @@ evaluated, and moving the strip by hand first calls that pan off. One
 made here does not pan, and one made elsewhere waits while the pointer
 is on the pane, so no box moves from under it.
 
+An arrow is as long as the graph needs, and only the part of it on the
+canvas is drawn. Its dashes are counted from its start, so they keep
+their places on it as the canvas moves.
+
 A box's status is a glyph, whose shape says which and whose tone says
 how loud. Every box can be reached by keyboard and screen reader, with
 its status as a word.
@@ -1211,6 +1257,10 @@ last run, and never stored. Shows and hides are display state on top.
   in two spaces cannot either, since one of its drawings would stay
   behind. Nothing is moved out of the session's box.
 - **A body that the product does not reach is tinted.**
+
+**A held edge looks held, whatever lies along it.** An outline that is
+selected or hovered is marked under the marks of edges, and a held edge's
+rails have the body's own colour, in shade, between them.
 
 **What a relation reads is lit by role**: one mark for a plane, an axis
 or a direction, and one for a point. Each looks the same on both bodies,

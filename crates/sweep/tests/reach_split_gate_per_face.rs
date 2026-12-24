@@ -14,7 +14,7 @@ use profile::{ArcSweep, bulge_from_center, test_support::bulge_loop};
 use sweep::test_support::finished;
 use sweep::{Revolution, revolve};
 use topo::splitting::{SplitError, SplitPart, SplitPlane, SplitReduceError, SplitResult, split};
-use topo::{AtRestBody, Body, POSE_UNIT_NORM, validate, validate_closed, validate_geometric};
+use topo::{AtRestBody, Body, validate, validate_closed, validate_geometric};
 
 /// The chain revolved about the y axis, finished.
 fn revolved(chain: Vec<(Point2<f64>, f64)>) -> AtRestBody<f64> {
@@ -32,7 +32,7 @@ fn revolved(chain: Vec<(Point2<f64>, f64)>) -> AtRestBody<f64> {
 /// A cut normal minted the way a caller holding a direction mints one.
 fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
     let band = Band::linear(Tol::witness()).expect("the witness tolerance forms a band");
-    UnitVec3::new(v, POSE_UNIT_NORM, band).expect("a cut normal has a length")
+    UnitVec3::new(v, topo::PoseQueryRead::UnitNorm.key(), band).expect("a cut normal has a length")
 }
 
 /// The plane through `(0, qy, 0)` with normal `(sin φ, cos φ, 0)`.
@@ -176,7 +176,8 @@ fn a_plane_clear_of_a_sphere_or_torus_face_splits_the_body() {
 #[test]
 fn a_one_band_sphere_faces_cover_is_its_zone_not_the_ball() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let pad = 1e-9;
+    // The window's slack about each row, `π·ε` and `2ε` over the radius.
+    let pad = 1e-12 + 8.0 * Tol::witness().eps();
     for (name, body, (lo, hi)) in [
         ("sphere cap", capped_cylinder(), (1.0, 1.5)),
         ("truncated ball", truncated_ball(), (-1.0, 1.0)),
@@ -254,7 +255,8 @@ fn a_one_band_sphere_faces_cover_holds_the_face_at_either_sense_and_near_its_pol
             (b, 0.0),
         ])
     };
-    let pad = 1e-9;
+    // The window's slack about each row, `π·ε` and `2ε` over the radius.
+    let pad = 1e-12 + 8.0 * Tol::witness().eps();
     let golden = PI * (3.0 - 5f64.sqrt());
     let dirs: Vec<Vec3<f64>> = (0..64)
         .map(|i| {
