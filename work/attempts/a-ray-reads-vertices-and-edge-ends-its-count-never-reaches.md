@@ -2,11 +2,12 @@
 id: a-ray-reads-vertices-and-edge-ends-its-count-never-reaches
 kind: issue
 title: a ray reads vertices and edge ends its count never reaches
-status: parked
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
 blocked_on: [a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past]
+branch: attempts/on-demand
 ---
 
 
@@ -52,3 +53,5 @@ So this unit is the one that moves the tilted cut's leaf counts; its
 acceptance adds those two counts.
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+
+- 2026-12-24 — **Dispatched (ATTEMPTS), letter M, single and full**, stacked on `attempts/one-sided`: how clusters form decides which side a ray reads, so it takes more than reading.
