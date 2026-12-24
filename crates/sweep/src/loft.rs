@@ -304,16 +304,18 @@ pub enum OneWall {
     ContactUndecided,
     /// The certificate has no comparison of a wall's own copy of the
     /// junction with the edge ([`geom_brep::RowRefusal::Image`] of no
-    /// check): the two are in other knots or weights
+    /// check): they are in other knots, or in weights a rounding apart, which
+    /// is not bit for bit the one spline that it compares in
     /// (`work/embedsmooth/a-spline-edges-copy-in-other-knots-or-weights-is-refused-by-its-image-certificate.md`).
     /// The skin shares a junction's points (`skin::pin_strips`) and not its
-    /// weights, so a rational strip refined at another section's joint can
-    /// end on a weight that is not its neighbour's. A copy that a check
-    /// reads off the edge, or can't decide on it, is no such junction: the
-    /// loft refuses there. No loft known reaches this one: a section whose
-    /// weights a parameter moves is refused earlier, at the skin, and the
-    /// lofts built with a neighbour's joint in a strip end their columns in
-    /// weights that the certificate compares.
+    /// weights, so a strip refined at another section's joint can end on a
+    /// weight that is not its neighbour's.
+    ///
+    /// Where those weights differ by more, the copy runs along the junction
+    /// at another rate, and is off the edge at the edge's own parameter. The
+    /// certificate reads it so, as it reads a copy that leaves the junction
+    /// altogether, and the loft refuses at either. No loft known reaches
+    /// one or the other.
     RowNotHeld,
 }
 
@@ -2323,7 +2325,7 @@ mod junction_tests {
                         edge: topo::EdgeSubject::Minted,
                         error: CertifyError::Row {
                             surface: key,
-                            refusal: refusal.clone(),
+                            refusal,
                         },
                     }),
                     _ => Ok(()),
@@ -2331,8 +2333,8 @@ mod junction_tests {
             });
             (got, written)
         };
-        // A column straight up in other weights at its middle: one line, run
-        // at another rate. The certificate has no check for the pair.
+        // A column straight up, beside an edge whose weights are all 1, in
+        // the weight `w` at its middle.
         let column = |w: f64| {
             let at = |z: f64| geom_core::Point3::new(0.0, 0.0, z);
             (vec![at(0.0), at(0.5), at(1.0)], vec![1.0, w, 1.0])
@@ -2344,8 +2346,9 @@ mod junction_tests {
             let (points, weights) = column(1.0);
             geom::NurbsCurve3::new(knots(), points, weights).unwrap()
         };
-        let wall = {
-            let (points, weights) = column(2.0);
+        let edge = geom::Curve3::Nurbs(std::sync::Arc::new(edge));
+        let wall = |w: f64| {
+            let (points, weights) = column(w);
             let away = geom_core::Vec3::new(1.0, 0.0, 0.0);
             let across = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
             let far = points.iter().map(|&p| p + away);
@@ -2354,18 +2357,24 @@ mod junction_tests {
             geom::NurbsSurface::new(across.unwrap(), knots(), net, weights).unwrap()
         };
         let ends = (0.0, 1.0);
-        let refused = geom_brep::PcurveCache::certify(
-            geom_brep::Pcurve::iso_column(0.0, ends, ends),
-            0.0,
-            1.0,
-            &geom::Curve3::Nurbs(std::sync::Arc::new(edge)),
-            &geom::Surface::Nurbs(std::sync::Arc::new(wall)),
-            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
-        )
-        .unwrap_err();
-        let (held, written) = stated(RowRefusal::Image(refused.refused_check()));
+        let refused = |w: f64| {
+            let refused = geom_brep::PcurveCache::certify(
+                geom_brep::Pcurve::iso_column(0.0, ends, ends),
+                0.0,
+                1.0,
+                &edge,
+                &geom::Surface::Nurbs(std::sync::Arc::new(wall(w))),
+                geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+            );
+            RowRefusal::Image(refused.unwrap_err().refused_check())
+        };
+        // A rounding apart: no comparison.
+        let (held, written) = stated(refused(1.0 + f64::EPSILON));
         assert_eq!((held.unwrap(), written), (Some(OneWall::RowNotHeld), 2));
-        let (off, written) = stated(RowRefusal::Image(Some(PcurveCheck::MapResidual)));
+        // The same line at another rate: off the edge at its own parameter.
+        let off = refused(2.0);
+        assert_eq!(off, RowRefusal::Image(Some(PcurveCheck::MapResidual)));
+        let (off, written) = stated(off);
         assert!(off.is_err());
         assert_eq!(written, 1);
     }
