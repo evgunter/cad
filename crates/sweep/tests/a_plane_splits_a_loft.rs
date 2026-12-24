@@ -470,6 +470,54 @@ fn a_barrel_cut_beside_its_knot_is_two_halves() {
     }
 }
 
+/// **A cut a few ε from a knot builds where the wall is not widest**: a
+/// loft of five stations, half-widths 1, 1.4, 1, 1.4 and 1 at `z = 0` to
+/// 4, has knots at `z = 1.5` and 2.5, where its walls lean. Cut at the
+/// first and at ±3 and ±9 ε from it, its two halves are bodies whose
+/// volumes make up the whole's. Red where the sliver of a knot span the
+/// cut leaves on one half is a refusal.
+#[test]
+fn a_leaning_wall_cut_a_few_eps_from_its_knot_is_two_halves() {
+    let sections: Vec<Section> = [1.0, 1.4, 1.0, 1.4, 1.0]
+        .iter()
+        .map(|&r: &f64| {
+            let square: ProfileLoop<f64> = RawLoop::polygon(
+                [(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| Point2::new(x, y)),
+            );
+            vec![square]
+        })
+        .collect();
+    let body =
+        sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0, 4.0]), 2, tol())
+            .expect("the loft builds")
+            .body
+            .into_body();
+    let loft = finished("the loft", body, tol());
+    let volume = |body: &AtRestBody<f64>| {
+        topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+            .expect("a volume")
+            .enclosure
+    };
+    let whole = volume(&loft);
+    for k in [0.0, 3.0, -3.0, 9.0, -9.0] {
+        let got = split(&loft, past_the_knot(k * tol().eps()))
+            .unwrap_or_else(|e| panic!("{k} ε past the knot: {e:?}"));
+        let [above, below] = [&got.above, &got.below].map(|part| {
+            volume(&finished(
+                "a half",
+                part.body().expect("a half").clone(),
+                tol(),
+            ))
+        });
+        let pad = above.volume_pad + below.volume_pad + whole.volume_pad;
+        assert!(
+            (above.volume + below.volume - whole.volume).abs() <= pad + 1e-9
+                && pad <= 3.0 * widest_pad(),
+            "{k} ε past the knot: {above:?} and {below:?}, and the whole is {whole:?}"
+        );
+    }
+}
+
 /// **A cut 3 to 9 ε from where the barrel is widest refuses by name**: the
 /// divider the star draws square to each corner edge lies that near the
 /// plane

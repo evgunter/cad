@@ -1,13 +1,14 @@
 ---
 id: tier-3-keeps-no-run-for-the-embedding-question
 kind: unit
-title: tier 3 keeps no run for the embedding question: the kept runs and their doors are deleted
-status: dispatched
+title: the doors under a faces run lose the span they do not read, once check 4 reads its run
+status: parked
 opened: 2026-12-06
 priority: P1
 cost: M
 parent: no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question
-branch: embed/tier3-keeps-no-run
+branch: embed/tier3-store-goes
+blocked_on: [10099]
 ---
 
 
@@ -120,3 +121,35 @@ lands second drops them.
 
 **Order**: after PR 8634 and after `restfront/check4-meter`. The store can
 go before check 4's branch; the doors under it cannot.
+
+## The store is gone, and what is left (2026-12-24)
+
+Read against `restfront/check4-meter` (PR 10099) at `694c792e12`.
+
+**Went** (`embed/tier3-store-goes`): `Tier3Facts`' `edge_runs` and
+`vertex_runs`, their keepers, `edge_run` and `vertex_run`, and the two
+calls in `validate.rs`; `run_from_vertex` and `run_from_edge_by_covers` on
+`WedgeReach` and on `BoundaryStations`; the two meters
+`edge_runs_beside_their_reference` and `edge_runs_beside_their_stations`,
+with `KeptRun`. What the meters held of a run that stays is held still: the
+pieced reading against its covers in `geom_brep::extent`'s own rows, on a
+reference that lives in the tests (`locus_fuzz::run_by_covers`), and a
+seam's run from its whole carrier in the tour's
+`the_spout_unions_seams_run_from_their_whole_carriers`, off
+`WedgeReach::runs_from_edge`.
+
+**`oval_clearance` stays**, against the list above. Check 4's meter has come
+to read it since: `wedge_reach::oval_run` there, under
+`EdgeReach::spanned_run`, for a face bounded by a closed curve that is no
+circle.
+
+**Left, and waiting for that branch to land:**
+- `EdgeLocus::of` and `runs_from_edge` lose the span that they do not read.
+- `WedgeReach::run_from_edge` goes. Its callers are
+  `a_rigid_turn_keeps_a_slivers_volume` and the row
+  `a_bricks_faces_run_their_widths_from_their_edges`, and both can read
+  `runs_from_edge`.
+- `TiedVertex::arm`'s copy in the question's facts, as above.
+
+Until it lands, `runs_from_edge` and `oval_clearance` have no production
+caller on main, and are kept for it.
