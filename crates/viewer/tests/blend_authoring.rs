@@ -986,14 +986,15 @@ fn the_blend_tool_takes_its_place_among_the_modal_tools() {
     assert_eq!(tools.pick_kinds(), PickKinds::EdgesOnly);
     for kind in ToolKind::ALL {
         tools.open(kind);
-        if kind == ToolKind::Repick {
+        if matches!(kind, ToolKind::Repick | ToolKind::RevolveAxis) {
             // The re-pick tool opens aimed at a node's slot
-            // (`Tools::open_repick`); opened by kind it is nothing, and
+            // (`Tools::open_repick`), and the axis tool on a node
+            // (`Tools::open_axis`); opened by kind each is nothing, and
             // still closes whatever was open.
             assert_eq!(
                 tools.open_kind(),
                 None,
-                "a re-pick with no slot opens nothing"
+                "{kind:?} with no aim opens nothing"
             );
             continue;
         }

@@ -3676,6 +3676,7 @@ fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
 #[test]
 fn a_tool_closes_on_its_own_committed_edit() {
     let aimed = aimed_tools();
+    let a_line = viewer::axispick::ProfileLine::Axis(pncad::document::SketchAxis::X);
     let edits = [
         (
             ToolKind::Boolean,
@@ -3731,6 +3732,22 @@ fn a_tool_closes_on_its_own_committed_edit() {
                 ))),
             },
         ),
+        (
+            ToolKind::RevolveAxis,
+            SessionOp::AddRevolve {
+                profile: RecipeNodeId::new(0, tagged(1)),
+                axis: a_line.def(),
+                angle: ang(1.0),
+            },
+        ),
+        (
+            ToolKind::RevolveAxis,
+            SessionOp::Repick {
+                node: RecipeNodeId::new(0, tagged(1)),
+                slot: OperandSlot::AxisLine,
+                pick: viewer::session::Repicked::Line(a_line.def()),
+            },
+        ),
     ];
     // A labelled creation is its creation's commit.
     let labelled = edits
@@ -3763,18 +3780,6 @@ fn a_tool_closes_on_its_own_committed_edit() {
         SessionOp::AddExtrude {
             profile: RecipeNodeId::new(0, tagged(1)),
             distance: len(0.01),
-        },
-        SessionOp::AddRevolve {
-            profile: RecipeNodeId::new(0, tagged(1)),
-            axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::X,
-                [
-                    Formula::zero(Dimension::Length),
-                    Formula::zero(Dimension::Length),
-                ],
-                Formula::turn_over(4).expect("a quarter turn"),
-            ),
-            angle: ang(1.0),
         },
         SessionOp::Undo,
     ] {
