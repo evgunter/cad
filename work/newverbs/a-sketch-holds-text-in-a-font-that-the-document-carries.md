@@ -19,10 +19,11 @@ in Rust, in a document and from Python.
 
 - **A font comes in through a door** that cuts it down to the characters
   that its author asks for, and names the current reader. A font whose
-  own licence bits forbid embedding refuses, by name. The cut keeps the
-  font's `H` where the font does not state a capital's height, since the
-  reader then measures it there (10 of 417 fonts tried). A font with
-  neither gives no height, and has to refuse.
+  own licence bits forbid embedding refuses, by name.
+  Where the font does not state the height of its capitals, the cut keeps
+  its `H`, since the reader then measures that (10 of 417 fonts tried,
+  the DejaVu family among them). A font with neither gives no height, and
+  has to refuse.
 - **Overlapping outlines within one word** are one filled region by the
   font's rule (nonzero winding). Straight outlines alone are built here:
   a letter with a curve refuses until
