@@ -1820,7 +1820,6 @@ pub(crate) mod margin_rows {
                 let reach = super::Reach {
                     within: held * (1.0 - 1e-15),
                     apart,
-                    runs: true,
                 };
                 super::clears_every_stop(&piece, &stops, reach, band())
             };
