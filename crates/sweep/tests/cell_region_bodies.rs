@@ -369,6 +369,88 @@ fn window(body: &Body<Interval>, face: FaceKey, s: &Surface<f64>) -> ((f64, f64)
     }
 }
 
+/// The chart place of a point on the face's carrier.
+fn chart_place(s: &Surface<f64>, p: Point3<f64>) -> (f64, f64) {
+    let in_frame = |frame: &geom::Frame<f64>| {
+        let d = p - frame.origin();
+        (
+            d.dot(frame.u_ref()),
+            d.dot(frame.v_ref()),
+            d.dot(frame.axis()),
+        )
+    };
+    match s {
+        Surface::Plane { frame } => {
+            let (x, y, _) = in_frame(frame);
+            (x, y)
+        }
+        Surface::Cylinder { frame, .. } => {
+            let (x, y, z) = in_frame(frame);
+            (y.atan2(x), z)
+        }
+        Surface::Cone {
+            frame, half_angle, ..
+        } => {
+            let (x, y, z) = in_frame(frame);
+            let side = z.signum();
+            ((side * y).atan2(side * x), z / half_angle.sin_cos().1)
+        }
+        Surface::Sphere { frame, .. } => {
+            let (x, y, z) = in_frame(frame);
+            (y.atan2(x), z.atan2(x.hypot(y)))
+        }
+        Surface::Torus { frame, ring } => {
+            let (x, y, z) = in_frame(frame);
+            (y.atan2(x), z.atan2(x.hypot(y) - ring.major().get()))
+        }
+        _ => panic!("no chart place on a free-form carrier"),
+    }
+}
+
+/// **Cells beside the face's boundary, at every station of it**: across, a
+/// tenth to `1e-5`; as wide as tall, and sixteen times as wide or as tall;
+/// each to either side of the station along each chart axis, a tenth of its
+/// width clear of it, over it by as much, and centred on it. Returns the cells
+/// decided and, of those, the ones the oracle contradicts at a point of a 5×5
+/// lattice that reaches the cell's corners.
+fn beside(body: &Body<Interval>, face: FaceKey, oracle: &Oracle) -> (usize, usize) {
+    let s = surface_f64(&face_surface(body, face));
+    let (mut decided, mut wrong) = (0, 0);
+    for p in boundary_points(body, face) {
+        let at = chart_place(&s, p);
+        assert!(
+            (s.eval(at.0, at.1) - p).norm() < 1e-9,
+            "the station's place"
+        );
+        for w in [0.1, 1e-3, 1e-5] {
+            for (du, dv) in [(w, w), (16.0 * w, w), (w, 16.0 * w)] {
+                for k in [-0.6, -0.4, 0.0, 0.4, 0.6] {
+                    for (mu, mv) in [(at.0 + k * du, at.1), (at.0, at.1 + k * dv)] {
+                        let u = (mu - 0.5 * du, mu + 0.5 * du);
+                        let v = (mv - 0.5 * dv, mv + 0.5 * dv);
+                        let verdict = cell_region(body, face, u, v, band());
+                        let against = match verdict {
+                            CellRegion::Undecided => continue,
+                            CellRegion::Inside => Cls::Out,
+                            CellRegion::Outside => Cls::In,
+                        };
+                        decided += 1;
+                        let step = |(lo, hi): (f64, f64), i: usize| lo + (hi - lo) * i as f64 / 4.0;
+                        let hit = (0..25)
+                            .map(|i| oracle(s.eval(step(u, i % 5), step(v, i / 5))))
+                            .find(|&c| c == against);
+                        if let Some(c) = hit {
+                            wrong += 1;
+                            eprintln!("  !!! {verdict:?} with a point {c:?}: u {u:?} v {v:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (decided, wrong)
+}
+
 /// Asks the door about an `n×n` grid of cells covering the face's
 /// window, and checks every decided cell against the oracle on a 5×5
 /// interior lattice.
@@ -1504,4 +1586,51 @@ fn spline_section_faces_decide_cells_both_ways() {
         read.0 > 0 && read.1 > 0,
         "a spline section bounds a sphere face and a torus face: {read:?}"
     );
+}
+
+/// **No cell beside a face's boundary is decided against the face's own closed
+/// form** ([`beside`]): planes with holes and reflex corners, cylinders,
+/// cones, a sphere's zone and an octant to its pole, a torus band, whole turns
+/// and part ones. Red where a slab that clears a stop
+/// (`topo`'s `cell_region`) is read narrower than its cell, or a stop is
+/// cleared off either side with the other's reach.
+#[test]
+fn cells_beside_every_edge_agree_with_their_faces() {
+    let (mut decided, mut wrong) = (0, 0);
+    let mut told = |body: &Body<Interval>, face, oracle: &Oracle| {
+        let (d, w) = beside(body, face, oracle);
+        decided += d;
+        wrong += w;
+    };
+    for loops in [
+        l_profile(),
+        slab_with_holes(),
+        bumped_block(),
+        plate_with_round_hole(),
+    ] {
+        let along = Extrusion::Distance {
+            depth: iv(1.0),
+            side: ExtrudeSide::Along,
+        };
+        let t = extrude(&profile_of(&loops), along, Tol::witness()).unwrap();
+        for (face, oracle, _) in extrude_oracles(&t.body, &t, &loops, 1.0) {
+            told(&t.body, face, &oracle);
+        }
+    }
+    for loops in [spool(), frustum_section(), quarter_disc()] {
+        for theta in [None, Some(1.1), Some(5.0)] {
+            let axis = RevolveAxis {
+                origin: p2(0.0, 0.0),
+                dir: v2(0.0, 1.0),
+            };
+            let turn = theta.map_or(Revolution::Full, |t| Revolution::Partial(iv(t)));
+            let t = revolve(&profile_of(&loops), axis, turn, Tol::witness()).unwrap();
+            for (face, oracle, _) in revolve_oracles(&t.body, &t, &loops, theta) {
+                told(&t.body, face, &oracle);
+            }
+        }
+    }
+    eprintln!("{decided} cells decided");
+    assert_eq!(wrong, 0, "of {decided} decided cells");
+    assert!(decided > 1000, "{decided} cells decided");
 }

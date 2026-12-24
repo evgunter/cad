@@ -101,6 +101,12 @@ geom_core::decisions! {
         ConicGap,
         /// The ball stands off a pieced edge's.
         BallGap,
+        /// A vertex stands past a face of the slab that holds the cell
+        /// ([`Slab`]): metres past the slab's middle plane, less its half
+        /// width.
+        SlabVertexGap,
+        /// An edge does.
+        SlabEdgeGap,
         /// The cell stands off the chart's singular point.
         SingularGap,
         /// A piece near the carrier stands off the stop.
@@ -221,8 +227,19 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));
     let clear_as =
         |row: CellRegionRead, distance: Interval| clear_at_band(row, distance, ball.reach, band);
-    if !(clear_of_singular(surface, station, &clear_as) && clear_of_boundary(boundary, ball, band))
-    {
+    if !clear_of_singular(surface, station, &clear_as) {
+        return CellRegion::Undecided;
+    }
+    let slabs = std::cell::OnceCell::new();
+    let clear = boundary.iter().all(|stop| {
+        ball.clear_of_stop(stop, band)
+            || slabs
+                .get_or_init(|| Slab::pair(surface, (mu, mv), (u, v)))
+                .iter()
+                .flatten()
+                .any(|slab| slab.clear_of_stop(stop, band))
+    });
+    if !clear {
         return CellRegion::Undecided;
     }
     witness(body, face, (stored, boundary), (mu, mv), band)
@@ -894,10 +911,103 @@ fn stop_clear<N: geom_core::decision::Names>(
     }
 }
 
-/// Is every stop of a face's lifted boundary decided clear of the
-/// ball? The first stop that is not ends the walk.
-fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
-    stops.iter().all(|stop| ball.clear_of_stop(stop, band))
+/// **A slab that holds a cell's patch**: the points whose place along `dir`,
+/// from `centre`, is in `[-half, half]`.
+///
+/// The ball about a patch reaches past its sides, by about half its diagonal
+/// less half its width, so a stop beside a side it does not meet can lie in the
+/// ball at every depth. A slab across the chart's lines ends at the patch's own
+/// sides to first order. A stop wholly past one of its faces is as far from
+/// every point of the patch as it is past that face: the distance the ball
+/// bounds from below, bounded closer. So it clears a stop on the same terms
+/// ([`stop_clear`]), and nothing else of the reading changes.
+///
+/// **It holds the whole image, its bend included**: its half width is read off
+/// the partials enclosed over the whole rectangle, not at the centre. And a stop
+/// is past a face with its whole range along the slab's direction, both ends
+/// and what lies between, so an edge that bends back into the slab is not
+/// cleared.
+#[derive(Clone, Copy, Debug)]
+struct Slab {
+    centre: Point3<Interval>,
+    /// A direction of point coordinates, so one value over the patch and the
+    /// stops alike, and about a unit long.
+    dir: Vec3<Interval>,
+    length: Interval,
+    half: Interval,
+}
+
+impl Slab {
+    /// The slabs across the patch's two families of chart lines: each square,
+    /// at the centre station, to one partial and in the tangent plane. `None`
+    /// where the partials do not give a direction or the patch's extent along
+    /// it does not certify.
+    fn pair(
+        surface: &Surface<Interval>,
+        (mu, mv): (f64, f64),
+        (u, v): ((f64, f64), (f64, f64)),
+    ) -> [Option<Self>; 2] {
+        let at = surface.point_jet(mu, mv);
+        let (su, sv, _) = crate::injective::rect_jet(surface, u, v);
+        let off = |(lo, hi): (f64, f64), mid: f64| {
+            Interval::from_bounds(lo, hi) - Interval::from_bounds(mid, mid)
+        };
+        let (du, dv) = (off(u, mu), off(v, mv));
+        let across = |along: Vec3<Interval>, other: Vec3<Interval>| {
+            let square = along - other * (along.dot(other) / other.dot(other));
+            let unit = square / square.norm();
+            let point = |x: Interval| {
+                let ends = x.ends()?;
+                let m = geom::mid_param(ends.lo(), ends.hi());
+                m.is_finite().then(|| Interval::from_bounds(m, m))
+            };
+            let dir = Vec3::new(point(unit.x)?, point(unit.y)?, point(unit.z)?);
+            // The mean value theorem along the segment from the centre: the
+            // patch's image of a point is off the station by the two partials,
+            // somewhere in the rectangle, times the two offsets.
+            let half = magnitude(su.dot(dir) * du + sv.dot(dir) * dv)?;
+            Some(Self {
+                centre: at.point,
+                dir,
+                length: dir.norm(),
+                half: Interval::from_bounds(half, half),
+            })
+        };
+        [across(at.du, at.dv), across(at.dv, at.du)]
+    }
+
+    /// Is one stop decided wholly past one of the slab's faces, past its
+    /// error? [`Ball::clear_of_stop`] of a slab.
+    fn clear_of_stop(&self, stop: &BoundaryStop, band: Band) -> bool {
+        let from = self.dir.dot(self.centre - Point3::origin());
+        let (row, (lo, hi), error) = match stop {
+            BoundaryStop::Vertex(p, error) => {
+                let place = self.dir.dot(*p - Point3::origin());
+                (CellRegionRead::SlabVertexGap, (place, place), *error)
+            }
+            BoundaryStop::Arc(edge, error) => {
+                // cover-reader: refuses — the edge's range along the slab's direction is what must lie past a face of it: a looser cover reaches farther toward the patch and clears less, never a wrong clear
+                let Some(cover) = crate::cover::run_edge_cover(edge) else {
+                    return false;
+                };
+                (
+                    CellRegionRead::SlabEdgeGap,
+                    cover.range_along(self.dir),
+                    *error,
+                )
+            }
+            BoundaryStop::Unreadable => return false,
+        };
+        [lo - from, from - hi].into_iter().any(|past| {
+            stop_clear(
+                row,
+                past / self.length,
+                self.half / self.length,
+                error,
+                band,
+            )
+        })
+    }
 }
 
 /// **The cuts a stop's near run may spend** ([`clears_every_stop`]): each
@@ -1443,8 +1553,8 @@ pub(crate) mod margin_rows {
     use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Tol, Vec3};
 
     use super::{
-        Ball, BoundaryStop, CellRegion, Near, Reach, StopError, cell_region, clear_of_boundary,
-        lift_arc, lift_boundary, near_is_free, placement_band, stop_clear, witness,
+        Ball, BoundaryStop, CellRegion, Near, Reach, StopError, cell_region, lift_arc,
+        lift_boundary, near_is_free, placement_band, stop_clear, witness,
     };
     use crate::test_support_fixtures::{exact_segment, two_cubes_on_one_spline_edge};
     use crate::{Body, EdgeKey, FaceKey};
@@ -1522,7 +1632,7 @@ pub(crate) mod margin_rows {
             centre: Point3::new(at(x), at(y), at(0.5)),
             reach: at(reach),
         };
-        let ask = |b: Ball| clear_of_boundary(&stops, b, band());
+        let ask = |b: Ball| stops.iter().all(|stop| b.clear_of_stop(stop, band()));
         let (clear, met) = (ball((0.5, 0.5), 0.1), ball((1.0, 1.0), 1e-3));
         let (first, told) = restrictions::taken_by(|| [ask(clear), ask(met)]);
         assert_eq!(told, [true, false], "the balls' readings");
@@ -3308,5 +3418,201 @@ pub(crate) mod margin_rows {
                 "a sheet on the {what}'s trim"
             );
         }
+    }
+
+    /// The door on the cell of the top's chart over `x × y`, places on the
+    /// cube at rest carried by `turned`'s motion where `body` was.
+    fn over(body: &Body<f64>, face: FaceKey, x: (f64, f64), y: (f64, f64)) -> CellRegion {
+        let geom::Surface::Plane { frame } = *body.face(face).unwrap().surface().unwrap() else {
+            unreachable!()
+        };
+        let at = |x: f64, y: f64| {
+            let p = Point3::new(x, y, 1.0) - frame.origin();
+            (p.dot(frame.u_ref()), p.dot(frame.v_ref()))
+        };
+        let (a, b) = (at(x.0, y.0), at(x.1, y.1));
+        let span = |p: f64, q: f64| (p.min(q), p.max(q));
+        cell_region(body, face, span(a.0, b.0), span(a.1, b.1), band())
+    }
+
+    /// **A cell beside an edge it does not meet is read, though the ball that
+    /// holds it reaches the edge**: on the cube's top, cells `1e-3` across and
+    /// up to 0.8 long, beside an edge by a hundredth of their width, off it and
+    /// on the face; and on the drum's wall, a radian wide beside a rim. Red
+    /// where a stop is asked of the ball alone.
+    ///
+    /// **What meets the cell to a rounding is not decided**: the edge within
+    /// half of ε of the cell's side, on the side itself, or half of ε, a few
+    /// roundings or half the cell inside it; and a corner of the top inside
+    /// the cell, whose two edges each leave most of it on one side. Red where a
+    /// slab is read narrower than its cell, or a stop's error is not asked.
+    #[test]
+    fn a_cell_is_cleared_of_an_edge_by_the_side_it_does_not_reach() {
+        let eps = band().zero();
+        let body = cube(true);
+        let face = top(&body);
+        let w = 1e-3;
+        for long in [w, 0.1, 0.8] {
+            let y = (0.5 - 0.5 * long, 0.5 + 0.5 * long);
+            let beside = |gap: f64| {
+                [
+                    over(&body, face, (1.0 + gap, 1.0 + gap + w), y),
+                    over(&body, face, (1.0 - gap - w, 1.0 - gap), y),
+                    over(&body, face, y, (1.0 + gap, 1.0 + gap + w)),
+                    over(&body, face, y, (1.0 - gap - w, 1.0 - gap)),
+                ]
+            };
+            let (out, inside) = (CellRegion::Outside, CellRegion::Inside);
+            assert_eq!(beside(0.01 * w), [out, inside, out, inside], "{long} long");
+            for gap in [0.5 * eps, 0.0, -4e-16, -0.5 * eps, -0.5 * w] {
+                assert_eq!(
+                    beside(gap),
+                    [CellRegion::Undecided; 4],
+                    "{long} long, {gap:e} off"
+                );
+            }
+        }
+        // The top's corner at `(1, 1)`, a hundredth of the cell into it.
+        for (x, y) in [(0.99, 0.99), (0.01, 0.99), (0.99, 0.01), (0.01, 0.01)] {
+            let cell = |c: f64| (1.0 - c * w, 1.0 + (1.0 - c) * w);
+            assert_eq!(
+                over(&body, face, cell(x), cell(y)),
+                CellRegion::Undecided,
+                "the corner at {x}, {y} of the cell"
+            );
+        }
+        let drum: Body<f64> = crate::test_support_fixtures::seamless_drum(1.0, 1.0, tol());
+        let wall = wall(&drum);
+        for (v, want) in [
+            ((-1.01 * w, -0.01 * w), CellRegion::Outside),
+            ((0.01 * w, 1.01 * w), CellRegion::Inside),
+            ((-0.01 * w, 0.99 * w), CellRegion::Undecided),
+        ] {
+            let got = cell_region(&drum, wall, (1.5, 2.5), v, band());
+            assert_eq!(got, want, "the wall's cell over {v:?}");
+        }
+    }
+
+    /// **A slab holds the whole image of a strongly bent cell**: a torus's tube
+    /// of radius `0.05` over up to two radians round it, a cone from a
+    /// thousandth off its apex out to `0.5` over two radians, a ball and a drum
+    /// over as much. Every point of a 41×41 lattice of the cell, its sides
+    /// included, stands within the slab's half width, at a point carrier and one
+    /// whose numbers are a millionth wide. On each the partials at the centre
+    /// alone would leave some point out, by over a hundredth of that width. Red
+    /// where the partials are read at the centre.
+    #[test]
+    fn a_slab_holds_the_whole_of_a_strongly_bent_cell() {
+        let at = |x: f64| Interval::from_bounds(x, x);
+        for wide in [0.0, 1e-6] {
+            let about = |x: f64| Interval::from_bounds(x - wide, x + wide);
+            let frame = geom::Frame::new(
+                Point3::new(about(0.3), about(-0.2), about(0.1)),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            );
+            let cells: [(&str, Surface<Interval>, (f64, f64), (f64, f64)); 4] = [
+                (
+                    "a tube",
+                    Surface::Torus {
+                        frame,
+                        ring: geom::RingTorus::fixture(at(1.0), at(0.05), tol()),
+                    },
+                    (0.2, 0.9),
+                    (0.4, 2.4),
+                ),
+                (
+                    "a cone by its apex",
+                    Surface::Cone {
+                        frame,
+                        half_angle: geom::HalfAngle::fixture(at(0.6)),
+                    },
+                    (0.1, 2.1),
+                    (1e-3, 0.5),
+                ),
+                (
+                    "a ball",
+                    Surface::Sphere {
+                        frame,
+                        radius: geom::Radius::fixture(at(1.0), tol()),
+                    },
+                    (0.0, 1.5),
+                    (-0.2, 1.3),
+                ),
+                (
+                    "a drum",
+                    Surface::Cylinder {
+                        frame,
+                        radius: geom::Radius::fixture(at(1.0), tol()),
+                    },
+                    (0.0, 2.0),
+                    (0.0, 0.1),
+                ),
+            ];
+            for (what, surface, u, v) in cells {
+                let mut missed = false;
+                let mid = super::centre(u, v);
+                let jet = surface.point_jet(mid.0, mid.1);
+                for slab in super::Slab::pair(&surface, mid, (u, v)) {
+                    let slab = slab.expect("the partials give a direction");
+                    let half = slab.half.ends().unwrap().lo();
+                    let flat = super::magnitude(jet.du.dot(slab.dir)).unwrap() * 0.5 * (u.1 - u.0)
+                        + super::magnitude(jet.dv.dot(slab.dir)).unwrap() * 0.5 * (v.1 - v.0);
+                    for i in 0..=40_i32 {
+                        for j in 0..=40_i32 {
+                            let step =
+                                |(lo, hi): (f64, f64), k: i32| lo + (hi - lo) * f64::from(k) / 40.0;
+                            let p = surface.point_eval(step(u, i), step(v, j));
+                            let off = (p - slab.centre).dot(slab.dir);
+                            let least = off
+                                .ends()
+                                .map_or(f64::INFINITY, |x| x.lo().max(-x.hi()).max(0.0));
+                            assert!(least <= half, "{what}: {least} off, {half} held");
+                            missed |= least > 1.01 * flat;
+                        }
+                    }
+                }
+                assert!(missed, "{what}: its bend leaves a slab read at the centre");
+            }
+        }
+    }
+
+    /// **An edge that bends back into a slab is not cleared**: an arc whose two
+    /// ends stand a tenth past the slab and whose middle comes back through it.
+    /// The same arc moved clear of it whole is. Red where an edge is asked at
+    /// its ends.
+    #[test]
+    fn an_edge_that_bends_back_into_a_slab_is_not_cleared() {
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(at(0.0), at(0.0), at(0.0)),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+        };
+        let half = 0.01;
+        let slabs = super::Slab::pair(&plane, (0.0, 0.0), ((-half, half), (-half, half)));
+        let slab = slabs[0].expect("the slab across `u`");
+        // From `(0.11, ·)` round to `(0.11, ·)`, nearest at `x = near`.
+        let arc = |near: f64| {
+            let circle = geom::Curve3::circle(
+                Point3::new(at(near + 1.0), at(0.0), at(0.0)),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(at(1.0)),
+                Vec3::unit_x(),
+            );
+            let reach = (1.0_f64 - 0.1).acos();
+            let span = (
+                at(core::f64::consts::PI - reach),
+                at(core::f64::consts::PI + reach),
+            );
+            super::BoundaryStop::Arc(
+                geom_brep::RunEdge::new(circle, span),
+                StopError::Certified(1e-9),
+            )
+        };
+        assert!(!slab.clear_of_stop(&arc(0.0), band()), "bent back through");
+        assert!(slab.clear_of_stop(&arc(0.02), band()), "past it whole");
     }
 }
