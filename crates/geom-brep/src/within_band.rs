@@ -534,6 +534,18 @@ pub trait ScalarLanes:
         p: geom_core::Point3<Self::Value>,
         reach: Self::Value,
     ) -> Result<Self::Value, crate::ChartArmRefusal>;
+
+    /// **A spline chart's curvature arm bounded from below over an edge**
+    /// (`crate::curvature_arm::chart_arm_over`), on this scalar's value
+    /// channel, as [`Self::chart_arm`]: the arm a crease beside the chart
+    /// is read at, whichever scalar the edge is built at. `None` where the
+    /// read refuses.
+    fn chart_arm_over(
+        chart: &geom::NurbsSurface<Self::Value>,
+        carrier: &Curve3<Self::Value>,
+        span: (Self::Value, Self::Value),
+        reach: geom_core::Lever<Self::Value>,
+    ) -> Option<geom_core::Lever<Self::Value>>;
 }
 
 /// **Which reading of the within-band reader** ([`read`]) a
@@ -637,6 +649,15 @@ macro_rules! the_reader {
             ) -> Result<Self, crate::ChartArmRefusal> {
                 crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach).map($embed)
             }
+
+            fn chart_arm_over(
+                chart: &geom::NurbsSurface<Self>,
+                carrier: &Curve3<Self>,
+                span: (Self, Self),
+                reach: geom_core::Lever<Self>,
+            ) -> Option<geom_core::Lever<Self>> {
+                certified_arm_over(chart, carrier, span, reach)
+            }
         }
     )*};
 }
@@ -682,6 +703,27 @@ where
             //   the arm, an f64 bound, entered as Sym's opaque unknown for the sector charges
             .map(<Self as Real>::from_computed)
     }
+
+    fn chart_arm_over(
+        chart: &geom::NurbsSurface<Self>,
+        carrier: &Curve3<Self>,
+        span: (Self, Self),
+        reach: geom_core::Lever<Self>,
+    ) -> Option<geom_core::Lever<Self>> {
+        certified_arm_over(chart, carrier, span, reach)
+    }
+}
+
+/// [`ScalarLanes::chart_arm_over`] at a scalar that certifies, through
+/// the lane's own reader.
+fn certified_arm_over<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
+    chart: &geom::NurbsSurface<T>,
+    carrier: &Curve3<T>,
+    span: (T, T),
+    reach: geom_core::Lever<T>,
+) -> Option<geom_core::Lever<T>> {
+    let read = crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<T>::certified());
+    crate::curvature_arm::chart_arm_over(read, chart, carrier, span, reach)
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -709,6 +751,15 @@ macro_rules! the_base {
                 reach: $base,
             ) -> Result<$base, crate::ChartArmRefusal> {
                 <$base as ScalarLanes>::chart_arm(chart, p, reach)
+            }
+
+            fn chart_arm_over(
+                chart: &geom::NurbsSurface<$base>,
+                carrier: &Curve3<$base>,
+                span: ($base, $base),
+                reach: geom_core::Lever<$base>,
+            ) -> Option<geom_core::Lever<$base>> {
+                <$base as ScalarLanes>::chart_arm_over(chart, carrier, span, reach)
             }
         }
     )*};

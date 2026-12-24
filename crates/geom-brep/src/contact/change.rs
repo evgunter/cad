@@ -11,10 +11,14 @@
 //! A change lies between two pieces of the cover ([`super::explore`])
 //! that are decided crossings of opposite sign, and nothing decided a
 //! crossing between them. Its place is where the sine, a polynomial on
-//! the row's knot span, passes through zero there: bisected on the value
-//! channel, and then stepped once by Newton's rule at the scalar, whose
-//! derivative is the root's own (DL5.2). A dip that comes back to the
-//! sign it left is no change.
+//! the row's knot span, passes through zero there: bisected to a dyadic
+//! part of the span ([`ChangePlace`]), and then stepped once by Newton's
+//! rule at the scalar ([`place_at`]), whose derivative is the root's own.
+//! A dip that comes back to the sign it left is no change.
+//!
+//! Where the changes are, and how the faces stand there, is a selection
+//! (`geom-core` README, DL5.3): it is read on the value channel, so a dual
+//! has its base's, and only the place is formed at the build's scalar.
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
@@ -39,11 +43,19 @@ pub(crate) struct NormalThere<T: Real> {
     pub(crate) run: Option<T>,
 }
 
+/// **Where a change is on its cover**: the first cut it lies in, and the
+/// part `num / 2^HALVINGS` of that cut its sine changes sign at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ChangePlace {
+    cut: u32,
+    num: u64,
+}
+
 /// One place where a crease changes sign along an edge.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ChangeThere<T: Real> {
-    /// The carrier's parameter there.
-    pub(crate) t: T,
+    /// Where it is.
+    pub(crate) place: ChangePlace,
     /// The crossing's sign past the place, the way the carrier runs, in
     /// the faces' chart normals: before it, the other.
     pub(crate) past: NonzeroSign,
@@ -136,43 +148,53 @@ fn place<T: Decide>(
             let lo = if cut.origin == from.0 { from.1 } else { 0 };
             let hi = if cut.origin == to.0 { to.1 } else { whole };
             let directions = cut.directions.as_deref()?;
-            let x = root(&directions.sine, sign, (lo, hi))?;
+            let num = root(&directions.sine, sign, (lo, hi))?;
             let end = |x: T| cut.map.at(x).point_value();
             let runs_back = end(T::zero())? > end(T::one())?;
             let there = ChangeThere {
-                t: cut.map.at(x),
+                place: ChangePlace {
+                    cut: cut.origin,
+                    num,
+                },
                 past: if runs_back { sign } else { other },
-                faces: directions.at(x),
+                faces: directions.at(share(num)),
             };
             Some((there, runs_back))
         })
 }
 
-/// The point of `[lo, hi] / 2^DEPTH` where `sine` leaves `sign`; `None`
+/// `num / 2^HALVINGS`: whole numbers below `2^53`, so each is exact.
+fn share<T: Real>(num: u64) -> T {
+    T::integer(num) / T::integer(1_u64 << HALVINGS)
+}
+
+/// One step of Newton's rule from `x` toward `sine`'s zero.
+fn step<T: Real>(sine: &Bern<T>, x: T) -> T {
+    x - sine.at(x) / sine.derivative().at(x)
+}
+
+/// The part of `[lo, hi] / 2^DEPTH` where `sine` leaves `sign`; `None`
 /// where it keeps it there, or its slope does not say where it leaves.
-fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> Option<T> {
+fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> Option<u64> {
     let values = Bern(
         sine.0
             .iter()
             .map(|c| c.point_value())
             .collect::<Option<Vec<f64>>>()?,
     );
-    let shift = HALVINGS - u32::from(DEPTH);
-    // Whole numbers below `2^53`, so each is exact.
-    let share = |n: u64| T::integer(n) / T::integer(1_u64 << HALVINGS);
-    let value_share = |n: u64| f64::integer(n) / f64::integer(1_u64 << HALVINGS);
     let holds = |n: u64| {
-        let value = values.at(value_share(n));
+        let value = values.at(share(n));
         match sign {
             NonzeroSign::Positive => value > 0.0,
             NonzeroSign::Negative => value < 0.0,
         }
     };
+    let shift = HALVINGS - u32::from(DEPTH);
     let (mut lo, mut hi) = (lo << shift, hi << shift);
     if lo >= hi || holds(hi) {
         return None;
     }
-    let (start, end) = (value_share(lo), value_share(hi));
+    let bracket = share::<f64>(lo)..=share(hi);
     while hi - lo > 1 {
         let middle = lo + (hi - lo) / 2;
         if holds(middle) {
@@ -181,11 +203,30 @@ fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> O
             hi = middle;
         }
     }
-    let at = share(hi);
-    let x = at - sine.at(at) / sine.derivative().at(at);
-    x.point_value()
-        .is_none_or(|x| (start..=end).contains(&x))
-        .then_some(x)
+    bracket.contains(&step(&values, share(hi))).then_some(hi)
+}
+
+/// **The carrier's parameter at `place`**, of the edge whose changes
+/// [`changes_over`] read on the value channel, at the build's scalar.
+/// `None` where the cover has no such cut, which one that read the place
+/// has.
+///
+/// # Errors
+///
+/// The cover's own escalation.
+pub(crate) fn place_at<T: Decide>(
+    faces: [(&Surface<T>, Option<&crate::Pcurve<T>>); 2],
+    span: (T, T),
+    place: ChangePlace,
+    band: Band,
+) -> Option<Result<T, Indeterminate>> {
+    let cover = match spline_cover(faces, span, band)? {
+        Ok(cover) => cover,
+        Err(cause) => return Some(Err(cause)),
+    };
+    let cut = cover.iter().find(|cut| cut.origin == place.cut)?;
+    let sine = &cut.directions.as_deref()?.sine;
+    Some(Ok(cut.map.at(step(sine, share(place.num)))))
 }
 
 impl<T: Decide> Directions<T> {

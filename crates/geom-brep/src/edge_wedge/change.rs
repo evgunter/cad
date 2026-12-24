@@ -3,13 +3,16 @@
 //! that decides, before an edge is cut, whether it may be.
 
 use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Margin};
+use geom_core::scalar_map::MapScalar;
+use geom_core::{Band, Lever, Margin};
 
 use super::{WedgeEscalation, WedgeRung, WedgeWalk};
-use crate::contact::{ChangeThere, ContactArms, ContactRead, LazyArm};
+use crate::contact::{
+    ChangeThere, Contact, ContactArms, ContactRead, LazyArm, changes_over, contact_over, place_at,
+};
 use crate::dihedral::{decide_magnitude, smooth_pairing};
 use crate::enters::OutwardNormal;
-use crate::{Convexity, MaterialPairing};
+use crate::{Convexity, MaterialPairing, ScalarLanes};
 
 /// **How two faces stand where a crease of one sign meets a crease of
 /// the other along their edge.** The dihedral's sine is zero there in
@@ -40,7 +43,7 @@ pub struct Change<T> {
     pub to: Convexity,
 }
 
-impl<T: Decide> WedgeWalk<'_, T> {
+impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// **Every place where the walk's crease changes from convex to
     /// concave or back, in the carrier's order**, each with how the faces
     /// stand there; none where it keeps one sign, a crease that goes flat
@@ -48,10 +51,17 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// follows the sign along the edge: between two analytic faces, or
     /// where the edge is no row of its spline faces' charts.
     ///
-    /// A face has a normal where its chart leaves the edge by more than
-    /// the band ([`ContactRead::ChangeNormal`]), and two that both have
-    /// one lie flat or folded as their outward normals agree
-    /// ([`WedgeRung::Pairing`]).
+    /// The edge is first asked for the one class check 4 reads, by its
+    /// reader and at its arm ([`crate::contact`]; `reach` folded with each
+    /// spline chart's curvature arm): where it has one it has no change,
+    /// though its faces lean the other way somewhere by less than C7's
+    /// band. That arm is the least along the edge, so where a wall narrows
+    /// it leaves the edge undecided, and the changes are then looked for at
+    /// `reach` alone: the pieces are what check 4 is asked next. A face has a normal where its chart leaves the edge by more than the
+    /// band ([`ContactRead::ChangeNormal`]), and two that both have one lie
+    /// flat or folded as their outward normals agree
+    /// ([`WedgeRung::Pairing`]). All of it is read on the value channel,
+    /// and each place formed at `T`.
     ///
     /// # Errors
     ///
@@ -63,36 +73,60 @@ impl<T: Decide> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Option<Result<Vec<Change<T>>, WedgeEscalation>> {
-        // The reach alone, with no chart's curvature arm: a dual has no
-        // lane to read one, and the place must be one at every scalar.
-        let arm = reach.below();
-        let arms = ContactArms {
-            crossing: LazyArm::known(arm),
-            touching: reach,
-        };
         let image = |k: usize| {
             self.images[k]
                 .as_ref()
                 .and_then(super::SideImage::on_carrier)
         };
-        let read = crate::contact::changes_over(
-            [
-                (self.plus.surface, image(0)),
-                (self.minus.surface, image(1)),
-            ],
-            self.carrier,
-            self.span,
-            arms,
-            band,
-        )?;
-        let span = |cause| WedgeEscalation::at(WedgeRung::Span, cause);
-        Some(read.map_err(span).and_then(|changes| {
+        let faces = [
+            (self.plus.surface, image(0)),
+            (self.minus.surface, image(1)),
+        ];
+        let values = faces
+            .map(|(surface, image)| (surface.projected(), image.and_then(MapScalar::projected)));
+        let carrier = self.carrier.projected();
+        let span = (self.span.0.without_tangent(), self.span.1.without_tangent());
+        let read_at = values
+            .each_ref()
+            .map(|(surface, image)| (surface, image.as_ref()));
+        let extent = reach.below().projected();
+        let arms = |arm| ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(extent),
+        };
+        // The arm check 4 reads the edge at.
+        let folded = values
+            .iter()
+            .filter_map(|(surface, _)| surface.spline_chart())
+            .try_fold(extent, |arm, chart| {
+                T::chart_arm_over(chart, &carrier, span, extent).map(|own| arm.min(own))
+            });
+        let one_way = folded.is_some_and(|arm| {
+            matches!(
+                contact_over(read_at, &carrier, span, arms(arm), band),
+                Some(Ok(Contact::Crossing(_) | Contact::Touching))
+            )
+        });
+        if one_way {
+            return Some(Ok(Vec::new()));
+        }
+        let read = changes_over(read_at, &carrier, span, arms(extent), band)?;
+        let unread = |cause| WedgeEscalation::at(WedgeRung::Span, cause);
+        Some(read.map_err(unread).and_then(|changes| {
             changes
                 .iter()
                 .map(|change| {
+                    let kind = self.stand(change, extent, band)?;
+                    let t = place_at(faces, self.span, change.place, band)
+                        .unwrap_or_else(|| {
+                            unreachable!(
+                                "the cover at a scalar is its value channel's, cut for cut"
+                            )
+                        })
+                        .map_err(unread)?;
                     Ok(Change {
-                        t: change.t,
-                        kind: self.stand(change, arm, band)?,
+                        t,
+                        kind,
                         to: self.convexity_of(change.past),
                     })
                 })
@@ -103,16 +137,23 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// How the faces stand at `change`.
     fn stand(
         &self,
-        change: &ChangeThere<T>,
-        arm: geom_core::Lever<T>,
+        change: &ChangeThere<T::Value>,
+        arm: Lever<T::Value>,
         band: Band,
     ) -> Result<ChangeKind, WedgeEscalation> {
-        for run in change.faces.iter().filter_map(|face| face.run) {
-            let run = decide_magnitude(ContactRead::ChangeNormal, Margin::of(run), band)
-                .map_err(|e| WedgeEscalation::at(WedgeRung::Normal, e.erased()))?;
-            if run == Magnitude::Zero {
-                return Ok(ChangeKind::Pinch);
-            }
+        // Both are read before either is left undecided: one face without a
+        // normal settles it, whatever the other's reading.
+        let runs = change.faces.map(|face| {
+            face.run.map(|run| {
+                decide_magnitude(ContactRead::ChangeNormal, Margin::of(run), band)
+                    .map_err(|e| WedgeEscalation::at(WedgeRung::Normal, e.erased()))
+            })
+        });
+        if runs.contains(&Some(Ok(Magnitude::Zero))) {
+            return Ok(ChangeKind::Pinch);
+        }
+        if let Some(escalation) = runs.into_iter().flatten().find_map(Result::err) {
+            return Err(escalation);
         }
         let [plus, minus] = change.faces.map(|face| face.normal);
         let pairing = smooth_pairing(

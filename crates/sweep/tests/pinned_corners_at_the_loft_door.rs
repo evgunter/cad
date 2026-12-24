@@ -476,8 +476,8 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_ends_that_edge_there() {
         .collect();
     assert_eq!(
         ways,
-        [vec![], vec![Concave], vec![Convex]],
-        "the straight side, and each quarter as the loop is walked"
+        [vec![Concave], vec![Convex], vec![]],
+        "each quarter as the loop is walked, and the straight side"
     );
 }
 
@@ -757,15 +757,16 @@ fn a_d_turned_about_its_carriers_tangent_off_the_arc_builds() {
 /// the rims are apart by at least 16 ε (at the default ε, 1.6e-8 to
 /// 4e-6, the review's triple), past the band, and the caps are apart.
 /// The reader's in-band or unsettled readings near the touch decide
-/// nothing, so no clearance in this range refuses at the door. Tilted
-/// and turned far enough, the wall's rulings near the axis are short and
-/// turn the wall through the cap: along a cap's rim arc the wall leaves
-/// it convex, then concave (probed at tilt 0.3, turn 1.2, d 300 ε:
-/// `(n_cap × n_wall)·τ̂` from +0.41 through −0.27), and the rim is parted
-/// where the two lie flat, at every clearance there.
+/// nothing, so no clearance in this range refuses at the door.
+///
+/// A wall's corner with a cap turns where its ruling crosses the cap's
+/// plane: the sine is the ruling's part along the cap's normal, over its
+/// part square to the rim. In the plane of the circle it keeps its sign,
+/// and at every tilt it falls below zero beside the axis (−0.025 at the
+/// least, tilt 1.0 and turn 0.1), so each tilted elbow's rims are parted
+/// where the wall and the cap lie flat.
 #[test]
 fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
-    let mixed = [(0.3, 1.2), (0.6, 0.4), (0.6, 1.2), (1.0, 0.4), (1.0, 1.2)];
     let tol = Tol::witness();
     for tilt in [0.0f64, 0.3, 0.6, 1.0] {
         for angle in [0.1, 0.4, 1.2] {
@@ -784,7 +785,7 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
                 );
                 builds(
                     &out,
-                    mixed.contains(&(tilt, angle)),
+                    tilt > 0.0,
                     &format!("tilt {tilt}, turn {angle}, d {d}"),
                 );
             }
@@ -805,9 +806,7 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
 /// which the walk spends where the split halves the rulings: a cut read
 /// off how far the speeds differ in the cell, not off a collapse.
 ///
-/// The elbows asked are those the loft builds: one the loft refuses is
-/// not a body, and which refuse is the row above's. At least the 21 that
-/// build today are asked.
+/// Every one of the 36 elbows builds, and is asked.
 ///
 /// At ε `1e-12` a tilted elbow's cap against its wall refuses on the
 /// departure arm across their rim edge
@@ -838,15 +837,14 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
                     tol,
                 );
-                let Ok(out) = loft_body::<f64>(
+                let out = loft_body::<f64>(
                     &vec![circle(1.0, 45f64.to_radians()); 2],
                     &ps,
                     &sweep::LoftMatch::InOrder,
                     1,
                     tol,
-                ) else {
-                    continue;
-                };
+                )
+                .expect("the elbow builds");
                 asked += 1;
                 let of = out.body.geometric();
                 let faces = of.body().faces().map(|(k, _)| k).collect();
@@ -883,7 +881,7 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
             }
         }
     }
-    assert!(asked >= 21, "the 21 elbows that build are asked: {asked}");
+    assert_eq!(asked, 36, "every elbow is asked");
     assert!(
         wrong.is_empty(),
         "the valid elbows are embedded: {wrong:#?}"
@@ -893,18 +891,14 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
 /// **An elbow's verdict does not depend on its spelling.** The unit
 /// circle turned about an axis outside it, in its plane or tilted
 /// 0.3 rad out of it, authored from every 45° and in both senses: every
-/// spelling builds, and every one turns or none does. Tilted 0.3 and turned
-/// 1.2 about an axis within 0.02 of the circle, the wall turns through
-/// a cap along its rim (probed at 1.001: `(n_cap × n_wall)·τ̂` from +0.41
-/// through −0.26), and every spelling parts it. Turned
-/// 0.4 about the axis at 1.001 the crease turns too, to −0.048 between
-/// 0.02 and 0.1 rad from the point nearest the axis: the least band
-/// decides that turn and every spelling parts the rim, and at a wider band
-/// it stays undecided and none does, the edge unmarked.
+/// spelling builds, and every one turns or none does. Tilted, the corner's
+/// sine along a rim (as the row above reads it) falls below zero at three
+/// poses: −0.42 and −0.0027 turned 1.2 about the axis at 1.001 and 1.02,
+/// and −0.048 turned 0.4 about the axis at 1.001. Every spelling parts the
+/// rim there.
 #[test]
 fn an_elbow_reads_alike_from_every_spelling() {
     let tol = Tol::witness();
-    let fine = tol.eps() <= test_utils::least_eps();
     for tilt in [0.0f64, 0.3] {
         for off in [1.001, 1.02, 1.05, 1.2] {
             for angle in [0.1, 0.4, 1.2] {
@@ -925,8 +919,7 @@ fn an_elbow_reads_alike_from_every_spelling() {
                             loft_body::<f64>(&vec![c; 2], &ps, &sweep::LoftMatch::InOrder, 1, tol);
                         builds(
                             &out,
-                            tilt > 0.0
-                                && (off < 1.05 && angle > 1.0 || fine && off < 1.01 && angle > 0.3),
+                            tilt > 0.0 && (off < 1.05 && angle > 1.0 || off < 1.01 && angle > 0.3),
                             &format!(
                                 "tilt {tilt}, axis at {off}, turn {angle}, start {start}, \
                                  bulge {bulge}"

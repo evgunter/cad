@@ -177,6 +177,36 @@ fn a_seam_that_turns_flat_is_two_edges_and_one_that_does_not_is_one() {
     holds("turned", &body, volume_below(-30.0, 1.0));
 }
 
+/// **What is read as flat is a body that does not cross itself**, on both
+/// sides of where a turn leaves its strut's end (-36.75 degrees) and close
+/// beside a pinch: the census passes each. Tier 3 would pass a fold as well
+/// once it is cut
+/// (`work/loftmatch/tier-3-passes-a-fold-once-its-edge-is-cut-there.md`),
+/// so it is not asked.
+#[test]
+fn a_seam_parted_as_flat_is_on_no_crossed_body() {
+    let tol = Tol::witness();
+    let none = topo::ContactRecords::default();
+    for (phase, parted_seams) in [
+        (-45.0, 2),
+        (-36.8, 2),
+        (-36.7, 4),
+        (-15.0, 4),
+        (-0.01, 4),
+        (105.0, 4),
+        (135.0, 2),
+    ] {
+        let built = lofted(phase).unwrap_or_else(|e| panic!("{phase}: {e}"));
+        let seams = built.seam_edges[0].iter().flatten();
+        assert_eq!(parted(seams), parted_seams, "{phase}");
+        assert_eq!(
+            topo::validate_pseudomanifold(&built.body, &none, tol),
+            Ok(()),
+            "{phase}"
+        );
+    }
+}
+
 /// **A fold and a pinch refuse, naming the sides that run apart, and the
 /// match that they offer builds.** Neither shows a sample number, and
 /// neither blames the kernel.

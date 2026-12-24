@@ -72,7 +72,7 @@
 
 mod change;
 
-pub(crate) use change::{ChangeThere, changes_over};
+pub(crate) use change::{ChangeThere, changes_over, place_at};
 
 use std::borrow::Cow;
 use std::rc::Rc;

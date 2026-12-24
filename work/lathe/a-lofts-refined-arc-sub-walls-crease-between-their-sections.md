@@ -196,3 +196,13 @@ the number of sections whose arcs differ in angle.
 The model's 80° crease on 300°, 200°, 340°, against 8.41° measured, is
 spacing along the loft: the kernel spaces the sections by chord length, and
 the same skin at even spacing creases 81.8°.
+
+## The body builds now (2026-12-24)
+
+An edge of a loft ends where its walls turn from convex to concave
+(DESIGN `[topology.conventions]`), so the row's fixture is no longer
+refused as `MixedDihedral`: its seams are parted where their crease turns,
+and the loft hands back a legal body whose walls crease where the author
+drew one smooth arc. So the defect is silent, and "Effect" above no longer
+holds. The pin is `degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams`,
+red the day the seams are smooth.

@@ -23,10 +23,11 @@
 //!   is fitted through the rim, so it does not exist yet), it is
 //!   re-stated as an image in the cap's own chart once the plane does
 //!   ([`crate::swept::describe_face_rim_at_rest`] — D3's transience
-//!   fence). No cap–wall dihedral is classified here: unlike extrude,
-//!   loft does not upgrade these rims to `Intersection`, because the
-//!   plane × NURBS certificate refuses many of their at-rest rows
+//!   fence). Unlike extrude, loft does not upgrade these rims to
+//!   `Intersection`, because the plane × NURBS certificate refuses many of
+//!   their at-rest rows
 //!   (`work/ssiedge/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps.md`).
+//!   The cap–wall dihedral is read only for where it turns, below.
 //! - **Wall–wall seams** are the genuinely new class (item 6(iii)): a
 //!   row of BOTH walls' charts, stated as one (D2's structural
 //!   selector, [`geom_brep::SharedRow`]) wherever the two nets hold it
@@ -49,6 +50,11 @@
 //! - **Struts** are minted as scaffolding lines and UPGRADED to the
 //!   seam class once their walls' surface keys exist — the extrude
 //!   Phase-6 rim-upgrade idiom, one class over.
+//!
+//! Every edge is stated whole first. Then each that is not a row of both
+//! its walls, which has been read as one crease or one tangency already,
+//! is ended where its two faces turn from convex to concave
+//! ([`Assembled::parted`], `turning`).
 //!
 //! The final pass re-mints the whole body's pcurves
 //! ([`topo::mint_pcurves`]): every wall boundary stores the exact
