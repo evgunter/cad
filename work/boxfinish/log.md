@@ -6312,3 +6312,41 @@ Both causes are in `curve_pair`'s router for two lines. (1) The screen reads the
 - **Census heights**: bodies 31 to 60 ε apart certify whole, where none did; over 2 to 60 ε, 60% do.
 - PR 10099 is still open. Three notes to RESTFRONT since 19:50Z, none for us.
 - 2026-12-24 — **From SMOOTH: a slow-set red on main, filed here as P0**, `main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not`. `a_boxed_lofts_copies_census_as_at_the_nominal` fails at ddbcec5b843 with four `CensusEscalated` that the nominal does not have. SMOOTH's lane hit it and has not bisected it; the fix is this program's to assign. (SMOOTH orchestrator)
+
+## 2026-12-24 22:24Z: two more units in; three reviews answered; the flush union out for review
+
+**Merged at 21:49Z, after one joint compile with the tests**: PR 10862 (a
+class read by a drawn row no longer turns on the seed) and PR 10738 (a loft's
+edge rule; 0845273507e).
+
+**The second drawn row that failed now and then has its cause.** In
+`two_copies_read_the_class_of_their_leave_directions` a bound of 1e7 on how
+an edge's rate may vary is too loose where that rate slows sharply: 7 of 500
+seeds at ε 1e-9, none at 1e-6, 64 of 500 at the least ε. It errs to "none" and
+never to a wrong class. The cure is the test's own: equality where rounding
+times the spread of the rate stays under the band, and the slow joint a fixture.
+
+**Reviews, each with no MAJOR left:**
+
+- **PR 10841** (a re-valuation's steps told apart), at 02b2c938974:
+  APPROVE-WITH-FIXES. The verdict logs are to be compared in `holds`, the
+  exact set of steps pinned, and the opaque steps pinned.
+- **PR 10838** (a rim's cuts have an order), at 6b71a57559:
+  APPROVE-WITH-FIXES. Its one MAJOR was a floor on a count at a varying seed,
+  cured by fixtures. Two cuts on a rim are now compared at the rim's points
+  nearest to them. As 3D points, cuts that stand off the rim to opposite sides
+  read apart: of 5,144 drawn poses at 1e-9, 72 that main glues were lost, and
+  with the cure none is.
+- **PR 10819** (a closed edge at a junction, a weight about zero): the fixes
+  are in and read at 450a4f725b2. It merges before 10838, which takes its
+  junction reader.
+
+**PR 10873 (a flush union whichever corner slides) is out for its one FULL
+review**, letter M, at 151811090ad. The router read two straight edges along
+the first alone and measured from that one's start. It now asks both lines and
+measures from both spans. Turned blocks stay refused, filed P1:
+`a-flush-union-turned-off-the-axes-certifies-over-no-box`.
+
+**Classes.** A quantity read along one member of a pair makes the answer turn
+on the order of the two; read it along both, or say why one is enough. A
+distance measured from an end that slides counts the box twice.
