@@ -53,6 +53,7 @@ use crate::entity::FaceKey;
 use crate::pcurves::PIECE_VISITS;
 use crate::spline_trim::{ChartBands, Patch, Rect, Trim, bezier_cells};
 use crate::validate::{decide, decide_reported};
+use geom_brep::curve_pair::compare;
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
 use crate::spline_trim::{Piece, bezier_pieces};
@@ -353,7 +354,7 @@ const BALL_VISITS: usize = 1 << 10;
 
 /// **Whether a spline face holds no point within `r` of `c`, nor within
 /// the band past it**: every one of its chart's `cells`, quartered as far
-/// as it takes, is decided past that ball ([`Patch::floor`]) or lies
+/// as it takes, stands past both ([`Patch::floor`]) or lies
 /// wholly outside the face's `trim`.
 ///
 /// `true` is a proof and `false` is none. A cell neither shows is
@@ -367,6 +368,9 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
     (c, r): (Point3<T>, T),
     band: Band,
 ) -> bool {
+    // Past the band is past its escalation width: a comparison of two
+    // lengths, with no gap of its own to fall in.
+    let reach = r + band.escalate_width().at::<T>();
     let least = (r.value_channel() + band.escalate()) / 2.0;
     let mut open: Vec<Patch<T>> = cells.to_vec();
     let mut visits = 0;
@@ -375,11 +379,8 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
         if visits > BALL_VISITS {
             return false;
         }
-        let past = Margin::of(cell.floor(c).value() - r);
-        if matches!(
-            decide(SplineRegionRead::Ball, past, band),
-            Ok(Sign::Positive)
-        ) {
+        let past = compare(SplineRegionRead::Ball, cell.floor(c).value(), reach);
+        if past == Some(Sign::Positive) {
             continue;
         }
         if matches!(trim.place(cells, cell.rect, band), Side::Out) {

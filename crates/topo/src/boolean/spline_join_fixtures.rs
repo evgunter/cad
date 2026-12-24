@@ -4,6 +4,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use super::levers::JoinedOperands;
 use super::{
     BooleanError, BooleanOp, BooleanReduction, Glue, SweepStrategy,
     boolean_reduce_declared_strategy, glue, join,
@@ -11,33 +12,35 @@ use super::{
 use crate::{Body, EdgeKey};
 use geom_core::{Band, Tol};
 
-/// **The join of `op` with every edge its germs run along on both solids
-/// restated on a rational spline of the same points** ([`on_splines`]),
-/// its speeds at the two ends in the ratio `skew²`; `None` joins on the
-/// operands' own carriers.
-///
-/// # Errors
-///
-/// The reduction's refusal.
-pub fn boolean_join_on_splines(
-    op: BooleanOp,
-    a: &Body<f64>,
-    b: &Body<f64>,
-    skew: Option<f64>,
-    tol: Tol,
-) -> Result<SplineJoin, BooleanError> {
-    let (mut red, restated) = on_splines(op, a, b, skew, tol)?;
-    red.enter_join_surgery();
-    let joined = join::bool_connect(&mut red, a, b, Band::linear(tol)?, tol);
-    red.leave_join_surgery(joined.is_ok());
-    Ok(SplineJoin {
-        restated,
-        polygons: joined.map(|done| done.completed.len()),
-        clones: [red.a, red.b],
-    })
+impl JoinedOperands {
+    /// **The join of `op` with every edge its germs run along on both solids
+    /// restated on a rational spline of the same points** ([`on_splines`]),
+    /// its speeds at the two ends in the ratio `skew²`; `None` joins on the
+    /// operands' own carriers.
+    ///
+    /// # Errors
+    ///
+    /// The reduction's refusal.
+    pub fn on_splines(
+        op: BooleanOp,
+        a: &Body<f64>,
+        b: &Body<f64>,
+        skew: Option<f64>,
+        tol: Tol,
+    ) -> Result<SplineJoin, BooleanError> {
+        let (mut red, restated) = on_splines(op, a, b, skew, tol)?;
+        red.enter_join_surgery();
+        let joined = join::bool_connect(&mut red, a, b, Band::linear(tol)?, tol);
+        red.leave_join_surgery(joined.is_ok());
+        Ok(SplineJoin {
+            restated,
+            polygons: joined.map(|done| done.completed.len()),
+            clones: [red.a, red.b],
+        })
+    }
 }
 
-/// [`boolean_join_on_splines`]' product.
+/// [`JoinedOperands::on_splines`]' product.
 #[derive(Debug)]
 pub struct SplineJoin {
     /// The edges the join's germs run along on both solids, A's then B's.

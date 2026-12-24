@@ -2543,15 +2543,21 @@ fn one_run<T: geom::StoresFoot>(
     if sense == Sense::Opposite {
         across.reverse();
     }
-    for ((_, p), q) in a.ends().zip(across) {
-        match decide(MeetRead::Same, Margin::norm3(p - q), band)
-            .map_err(|diag| escalated(diag.erased()))?
-        {
-            Sign::Zero => {}
-            Sign::Positive | Sign::Negative => return Ok(false),
-        }
+    // One end apart is enough, whatever the other reads.
+    let ends = a.ends().zip(across);
+    // any-climb: pin — an_end_apart_answers_past_one_in_the_gap
+    let apart = climb(Answering::Any, ends, |((_, p), q)| {
+        let read = decide(MeetRead::Same, Margin::norm3(p - q), band);
+        Rung::of_reading(match read {
+            Ok(Sign::Zero) => Ok(None),
+            Ok(Sign::Positive | Sign::Negative) => Ok(Some(())),
+            Err(diag) => Err(diag.erased()),
+        })
+    });
+    match apart.into_reading() {
+        Ok(apart) => Ok(apart.is_none()),
+        Err(diag) => Err(escalated(diag)),
     }
-    Ok(true)
 }
 
 /// Whether the faces either side of `ea` and of `eb` pair crosswise

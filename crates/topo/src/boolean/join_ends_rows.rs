@@ -13,7 +13,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::super::spline_join_fixtures::{boolean_join_on_splines, on_splines};
+use super::super::levers::JoinedOperands;
+use super::super::spline_join_fixtures::on_splines;
 use super::super::{BooleanError, BooleanOp, BooleanReduction};
 use super::{
     Ahead, EdgeEnd, PartnerDistance, along_sign, edges_of_both, ends_facing, locus_end,
@@ -239,7 +240,7 @@ fn a_closed_spline_edge_is_a_one_site_loop() {
     let want = BooleanError::from(JoinError::SingleSiteSectionLoop { count: 1 });
     for skew in [1.0, 3.0] {
         let got =
-            boolean_join_on_splines(BooleanOp::Union, &drum, &upper, Some(skew), tol()).unwrap();
+            JoinedOperands::on_splines(BooleanOp::Union, &drum, &upper, Some(skew), tol()).unwrap();
         assert_eq!(got.restated, [1, 1], "the rims");
         let refused = got.polygons.expect_err("no joiner copies a closed spline");
         assert_eq!(format!("{refused:?}"), format!("{want:?}"), "at {skew}");

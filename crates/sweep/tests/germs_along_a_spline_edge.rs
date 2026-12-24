@@ -3,7 +3,7 @@
 //! other with their arcs in common, and the join's germs run along those
 //! arcs. The arcs are restated on rational splines of the same points
 //! between the reduction and the join
-//! (`topo::test_support::boolean_join_on_splines`), so that the join alone
+//! (`topo::test_support::JoinedOperands::on_splines`), so that the join alone
 //! reads them, and the prisms' level walls need no merging. And a whole
 //! union along an ellipse edge of both, which needs no restating.
 
@@ -53,7 +53,7 @@ fn the_join_along_spline_arcs_leaves_what_it_leaves_along_circles() {
     ] {
         for (order, a, b) in [("on top", &below, &above), ("below", &above, &below)] {
             let join = |skew| {
-                topo::test_support::boolean_join_on_splines(BooleanOp::Union, a, b, skew, tol)
+                topo::test_support::JoinedOperands::on_splines(BooleanOp::Union, a, b, skew, tol)
                     .unwrap()
             };
             let circles = join(None);

@@ -171,6 +171,35 @@ fn a_run_short_of_an_end_is_not_one_run() {
     }
 }
 
+/// **An end that is apart answers whatever the other end reads**: a span
+/// and one of the same spline that stops well short at one end, and in the
+/// band's gap at the other, in both orders and run back. Red where the end
+/// in the gap refuses before the other is read. With the other ends
+/// together the end in the gap refuses.
+#[test]
+fn an_end_apart_answers_past_one_in_the_gap() {
+    let (c, copy) = (cubic(ARC, WEIGHTS), cubic(ARC, WEIGHTS));
+    let gap = f64::midpoint(band().zero(), band().escalate());
+    let pace = |t: f64| c.ders1(t).1.norm();
+    let (start, stop) = (0.2 + gap / pace(0.2), 0.8 - gap / pace(0.8));
+    for t in [(start, 0.5), (0.5, stop)] {
+        assert!(!read((&c, (0.2, 0.8)), (&copy, t)).unwrap(), "{t:?}");
+    }
+    for t in [(start, 0.8), (0.2, stop)] {
+        let got = read((&c, (0.2, 0.8)), (&copy, t));
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::Escalated {
+                    decision: BooleanDecision::CurveMeeting,
+                    ..
+                })
+            ),
+            "{t:?}: {got:?}"
+        );
+    }
+}
+
 /// **An ellipse's arc is one run with itself, and not with the rest of
 /// its ellipse**, which has the same two ends.
 #[test]

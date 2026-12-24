@@ -112,8 +112,6 @@ pub fn boolean_join_refusal(
     crate::boolean::join_refusal(op, a, b, tol)
 }
 
-pub use crate::boolean::spline_join_fixtures::{SplineJoin, boolean_join_on_splines};
-
 /// The operand's maximal-faces gate (F7) alone, at `tol`'s band —
 /// for a body below tier 3, which no boolean door takes, so the
 /// gate's own reading of it stays measurable
