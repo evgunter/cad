@@ -5549,7 +5549,7 @@ fn resolve_spec<T: Decide>(
             };
             let [ia, ib] = row.images();
             Resolved::SharedRow {
-                walls: [wall(k1, s1, ia)?, wall(k2, s2, ib)?],
+                walls: Box::new([wall(k1, s1, ia)?, wall(k2, s2, ib)?]),
             }
         }
         EdgeDescriptionSpec::Intersection {
@@ -6928,6 +6928,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // read as a crease only, by the chart speeds' turn bound. No limb 3:
     // the row is the curve. ----
     if let Resolved::SharedRow { walls } = &resolved {
+        let walls = &**walls;
         // An analytic row is read clear of its chart's singular points
         // first: past one, its image certificate reads a chart whose
         // normal the contact reading's premise does not hold on.
@@ -7186,6 +7187,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     })
 }
 
+/// A wall of a shared row: its key, its surface and its row image.
+type RowWall<T> = (SurfaceKey, Surface<T>, Pcurve<T>);
+
 // The pair's two surfaces resolved, in key order: the checks run
 // in that order and each names its surface by key.
 enum Resolved<T: Real> {
@@ -7263,9 +7267,7 @@ enum Resolved<T: Real> {
     },
     /// `Intersection` under a shared row: each wall, its key and its
     /// row image, in key order.
-    SharedRow {
-        walls: [(SurfaceKey, Surface<T>, Pcurve<T>); 2],
-    },
+    SharedRow { walls: Box<[RowWall<T>; 2]> },
     /// `Intersection` of two spline charts, each described or
     /// fitted: the same lane's NURBS × NURBS limbs.
     PairNurbs {
