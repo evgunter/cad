@@ -24,7 +24,9 @@ meeting, which the corner arm already does at a pinch. A row: a cylinder
 wall whose loop passes through one of its own vertices. No body reaching
 it from a verb is known.
 
-**Part of this is SECTARMS'** (2026-12-24): a face on a spline surface whose
-loop crosses itself in the chart, which they build with their ring reader
-(`work/sectarms/`, PR 10291). What stays here is the arm for the other
-curved surfaces.
+**Evidence from SECTARMS' lane (2026-12-24).** A box with a pocket whose
+mouth crosses itself, on a plane top and on a flat spline top, built by hand
+through topo's Euler operators, passes `topo::finish` with a volume on both.
+STEP import refuses both, `UnrecordedContact`, from the census it runs after
+tier 3. A curved spline face has not been tried. The loop on a spline surface
+stays here with the rest, by agreement with them.
