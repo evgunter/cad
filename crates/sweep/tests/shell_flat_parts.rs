@@ -24,7 +24,7 @@ test_utils::gated_to![
     "crates/topo/src/replace_face.rs",
     "crates/topo/src/offset_together.rs",
     "crates/topo/src/loop_crossing.rs",
-    "crates/sweep/tests/flat_parts/mod.rs",
+    "crates/sweep/tests/flat_parts/",
 ];
 
 /// `walls` of `body` leaned by `degrees` about the level `z`, widening

@@ -313,11 +313,14 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
 /// refuses as at `f64`.
 #[test]
 fn the_box_with_a_cylindrical_void_refuses_at_the_moved_walls_read() {
-    let at_f64 = shell(box_with_void::<f64>(), 0.1);
+    let Err(ShellError::OffsetsCross { overlap, .. }) = shell(box_with_void::<f64>(), 0.1) else {
+        panic!("at f64: the walls cross")
+    };
+    // The void's end, a disc of radius 0.75 about x = 3.2, on x = 3.9.
+    let chord = 2.0 * (0.75_f64.powi(2) - 0.7_f64.powi(2)).sqrt();
     assert!(
-        matches!(at_f64, Err(ShellError::OffsetsCross { .. })),
-        "at f64: {:?}",
-        at_f64.err()
+        (overlap - chord).abs() < 1e-9,
+        "the overlap is the disc's chord {chord}, got {overlap}"
     );
     let at_interval = shell(box_with_void::<Interval>(), 0.1);
     assert!(

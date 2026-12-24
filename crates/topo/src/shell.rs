@@ -97,7 +97,8 @@
 //! `S` thickens EVERY boundary, outer inward and each void outward, with
 //! no void-specific sign anywhere in the construction.
 //!
-//! Cost is offset mint + certification + one structural insertion. The
+//! Cost is offset mint + certification + a reading of each moved face's
+//! edges against each other + one structural insertion. The
 //! boolean's machinery does not run, and that is pinned structurally
 //! rather than asserted in prose (`shell_runs_no_intersection_machinery`,
 //! which reads the verdict log for the crossing pipeline's own
@@ -5272,17 +5273,16 @@ fn footprints_may_overlap<T: Decide>(
 /// both faces are cut by `L`, the line the two planes share, and the
 /// two sets of `L` they cover are compared. Two planar regions in
 /// transversal planes meet only on `L`, and a face with a simple boundary
-/// covers just its cut of `L`. Every offset door has read the boundaries
-/// of the faces it moved as simple ([`crate::edges_apart`]), so the pair is
-/// clear exactly when those sets meet only where the two faces are joined: along a
-/// moved common edge, which lies on `L` and which both faces hold, or
-/// at a shared vertex. So the overlap of the two sets, less every
-/// moved common edge and every shared vertex (widened to twice the
-/// escalation width), is the margin: Positive refuses
-/// [`ShellError::OffsetsCross`], and so does Zero, a touch away from
-/// where the faces are joined. A pair parallel to the band is
-/// not read: facing, it is [`wall_clearance`]'s; facing the same way,
-/// its moved planes stay parallel and cannot cross.
+/// covers just its cut of `L`. Every offset door has read the boundaries of
+/// the faces it moved as simple ([`crate::edges_apart`]), so the pair is
+/// clear exactly when those sets meet only where the two faces are joined:
+/// along a moved common edge, which lies on `L` and which both faces hold,
+/// or at a shared vertex. So the overlap of the two sets, less every moved
+/// common edge and every shared vertex (widened to twice the escalation
+/// width), is the margin: Positive refuses [`ShellError::OffsetsCross`],
+/// and so does Zero, a touch away from where the faces are joined. A pair
+/// parallel to the band is not read: facing, it is [`wall_clearance`]'s;
+/// facing the same way, its moved planes stay parallel and cannot cross.
 ///
 /// Each set is the face's region cut by `L`, by crossing parity over
 /// its boundary. Every boundary vertex is put on one side of `L` by a

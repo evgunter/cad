@@ -31,6 +31,8 @@ test_utils::gated_to![
     "crates/topo/src/validate.rs",
     "crates/topo/src/offset_together.rs",
     "crates/topo/src/solid_contain.rs",
+    "crates/topo/src/edges_apart.rs",
+    "crates/sweep/tests/flat_parts/",
 ];
 
 /// `before` with `walls` drafted, solved from the planes alone.
