@@ -112,7 +112,13 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             let mut work = body.clone();
             let moves = moves_by(charts(&work), -d);
             let outcome = if door == "per-chart" {
-                topo::replace_faces_offset(&mut work, &faces, -d, tol)
+                topo::replace_faces_offset(
+                    &mut work,
+                    &faces,
+                    -d,
+                    tol,
+                    geom_core::WorkAllowance::ONE,
+                )
             } else {
                 topo::offset_charts_together(&mut work, &moves, band(), tol)
             };
@@ -201,7 +207,14 @@ fn the_per_chart_doors_reach_is_not_the_rim_tolerance() {
         for mag in [0.5 * threshold, 1e3 * threshold] {
             for signed in [-mag, mag] {
                 let mut work = body.clone();
-                topo::replace_faces_offset(&mut work, &faces, signed, tol).unwrap_or_else(|e| {
+                topo::replace_faces_offset(
+                    &mut work,
+                    &faces,
+                    signed,
+                    tol,
+                    geom_core::WorkAllowance::ONE,
+                )
+                .unwrap_or_else(|e| {
                     panic!(
                         "{what} d={signed:e}: the door builds the moved cone: {e_at}",
                         e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -234,7 +247,13 @@ fn the_apex_window_gate_fires_on_both_nappes_at_the_same_reach() {
         let faces = cone_faces(&body);
         for (d, expect_window) in [(-over, true), (-under, false), (over, false)] {
             let mut work = body.clone();
-            let got = topo::replace_faces_offset(&mut work, &faces, d, Tol::witness());
+            let got = topo::replace_faces_offset(
+                &mut work,
+                &faces,
+                d,
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
+            );
             match (&got, expect_window) {
                 (
                     Err(ReplaceFaceError::ApexWindow {
@@ -324,7 +343,13 @@ fn a_face_whose_corners_reach_its_apex_refuses_at_both_doors() {
             let mut work = body.clone();
             let moves = moves_by(charts(&work), -T);
             let got = if door == "per-chart" {
-                topo::replace_faces_offset(&mut work, &group, -T, Tol::witness())
+                topo::replace_faces_offset(
+                    &mut work,
+                    &group,
+                    -T,
+                    Tol::witness(),
+                    geom_core::WorkAllowance::ONE,
+                )
             } else {
                 topo::offset_charts_together(&mut work, &moves, band(), Tol::witness())
             };
@@ -375,7 +400,13 @@ fn a_chart_whose_faces_disagree_refuses_at_both_doors() {
     ] {
         for d in [-T, T] {
             let mut work = body.clone();
-            let got = topo::replace_faces_offset(&mut work, &faces, d, Tol::witness());
+            let got = topo::replace_faces_offset(
+                &mut work,
+                &faces,
+                d,
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
+            );
             let Err(ReplaceFaceError::NappeStraddles { face, what, .. }) = got else {
                 panic!("{order} d={d}: a chart on both nappes must refuse, got {got:?}");
             };
