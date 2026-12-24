@@ -749,6 +749,8 @@ mod band_planar_mitre;
 mod band_planar_oblique_fillet;
 #[path = "band_reads_three_ways.rs"]
 mod band_reads_three_ways;
+#[path = "band_rims_sharing_a_face.rs"]
+mod band_rims_sharing_a_face;
 #[path = "band_ruled_cap_ring.rs"]
 mod band_ruled_cap_ring;
 #[path = "band_ruled_d_hole.rs"]
@@ -1652,6 +1654,8 @@ mod session_box_reach;
 
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
+#[path = "an_opened_face_is_no_wall.rs"]
+mod an_opened_face_is_no_wall;
 #[path = "letterform_intersects_in_every_order.rs"]
 mod letterform_intersects_in_every_order;
 #[path = "pole_ball_shells.rs"]
