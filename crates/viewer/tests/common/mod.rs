@@ -1658,3 +1658,55 @@ pub fn saves_and_reloads_bit_for_bit(session: &mut DocSession, label: &str) {
         "the reloaded document is the written one, bit for bit"
     );
 }
+
+/// **The selected profile revolved through the chrome** about `line`:
+/// Revolve pressed, and the line clicked where the picture draws it, a
+/// piece at its middle and an axis at its end, past the outline a side
+/// along it would be picked on.
+#[cfg(feature = "app")]
+pub fn revolve_about(d: &mut viewer::app::drive::Driver, line: &viewer::axispick::ProfileLine) {
+    d.click("Revolve…", 0).expect("Revolve is offered");
+    d.settle().expect("settles");
+    let viewer::session::Selection::Node(profile) = *d.session().selection() else {
+        panic!("a profile is selected: {}", d.dump())
+    };
+    let lines = d.session().axis_lines(profile, None).expect("it evaluates");
+    let (doc, evaluation) = d.session().landed_pair().expect("landed");
+    let display = d.session().display_view();
+    let places = viewer::sketch::profile_lines(doc, evaluation, profile, &display, 1e-3);
+    let at = (lines.iter())
+        .position(|offered| offered.line == *line)
+        .unwrap_or_else(|| panic!("{line:?} is offered: {lines:?}"));
+    let [tail, .., head] = places[0][at][..] else {
+        panic!("{line:?} is drawn")
+    };
+    let along = match line {
+        viewer::axispick::ProfileLine::Along(_) => 0.5,
+        viewer::axispick::ProfileLine::Axis(_) => 0.98,
+    };
+    let at = d.at_point(tail + (head - tail) * along).expect("in view");
+    d.click_at(
+        at,
+        eframe::egui::PointerButton::Primary,
+        eframe::egui::Modifiers::NONE,
+        1,
+    )
+    .expect("clicked");
+    d.settle().expect("settles");
+}
+
+/// [`revolve_about`] the first straight side the selected profile can turn
+/// about.
+#[cfg(feature = "app")]
+pub fn revolve_about_a_side(d: &mut viewer::app::drive::Driver) {
+    let viewer::session::Selection::Node(profile) = *d.session().selection() else {
+        panic!("a profile is selected: {}", d.dump())
+    };
+    let lines = d.session().axis_lines(profile, None).expect("it evaluates");
+    let side = (lines.iter())
+        .find(|line| {
+            line.refused.is_none() && matches!(line.line, viewer::axispick::ProfileLine::Along(_))
+        })
+        .unwrap_or_else(|| panic!("a side to turn about: {lines:?}"));
+    revolve_about(d, &side.line);
+}

@@ -172,11 +172,10 @@ mod driven {
 
     /// **A failed feature takes away its own picture and no other's**
     /// — the replay of `work/chrome/a-failed-feature-hides-every-later-edit.md`.
-    /// A revolve that refuses (its axis point's x written 0, so the axis
-    /// is the profile's own y axis, across the semicircle) leaves its
-    /// copy undrawn; a second revolve of the same profile, its heading
-    /// written 0, so the axis runs along the semicircle's diameter, is
-    /// the sphere, and it is drawn and picked. Before, the first
+    /// A revolve that refuses (about the profile's x axis, spun a quarter
+    /// turn, so it is across the semicircle) leaves its copy undrawn; a
+    /// second revolve of the same profile, about its straight side, is the
+    /// sphere, and it is drawn and picked. Before, the first
     /// failure refused the whole index and the sphere never reached the
     /// picture.
     ///
@@ -236,10 +235,8 @@ mod driven {
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"
         );
-        for (slot, typed) in [
-            (SlotId::AxisLine(pncad::document::LineMove::SlideX), "0"),
-            (SlotId::AxisLine(pncad::document::LineMove::Spin), "90deg"),
-        ] {
+        let spun = SlotId::AxisLine(pncad::document::LineMove::Spin);
+        for written in [Some((spun, "90deg")), None] {
             // The strip has the last node made in view; all of it, then.
             driver.click("Fit", 0).expect("the graph's Fit");
             driver.settle().expect("settles");
@@ -259,8 +256,14 @@ mod driven {
                 other => panic!("a node is selected: {other:?}"),
             };
             selected(&driver);
-            driver.click("Revolve", 0).expect("the profile is revolved");
-            driver.settle().expect("settles");
+            let Some((slot, typed)) = written else {
+                common::revolve_about_a_side(&mut driver);
+                continue;
+            };
+            common::revolve_about(
+                &mut driver,
+                &viewer::axispick::ProfileLine::Axis(pncad::document::SketchAxis::X),
+            );
             let revolve = selected(&driver);
             let row = viewer::props::slot_rows(driver.session().doc(), revolve)
                 .into_iter()
@@ -355,9 +358,6 @@ mod driven {
             None,
             "the graph's FAILED row is the notice; the toolbar adds none"
         );
-        // The document's first body was the first revolve at its
-        // default axis, which the camera was fitted to before its axis
-        // was written across the profile.
         driver.click("Zoom to fit", 0).expect("the sphere framed");
         driver.settle().expect("settles");
         let centre = driver.in_viewport(0.5, 0.5).expect("the viewport");
@@ -631,8 +631,7 @@ mod inspector_surfaces {
         d.settle().expect("settles");
         d.click("Add rectangle loop", 0).expect("a loop");
         d.settle().expect("settles");
-        d.click("Revolve", 0).expect("Revolve");
-        d.settle().expect("settles");
+        common::revolve_about_a_side(d);
         match d.session().selection() {
             Selection::Node(node) => *node,
             other => panic!("the revolve is selected: {other:?}"),
@@ -986,8 +985,7 @@ mod inspector_holds {
     fn the_selections_delete_is_whole_in_a_narrow_pane() {
         let mut d = empty("rev-d-s5", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add rectangle loop");
-        d.click("Revolve", 0).expect("revolve");
-        d.settle().expect("settles");
+        common::revolve_about_a_side(&mut d);
         // The strip has the revolve in view; its profile is above it.
         d.click("Fit", 0).expect("the graph's Fit");
         d.settle().expect("settles");

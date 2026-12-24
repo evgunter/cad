@@ -558,7 +558,7 @@ mod standing {
     fn an_angle_field_gives_its_number() {
         for text in ["w", "2 * w", "w / 2"] {
             let mut driver = rectangle(&format!("offer-angle-{}", text.len()));
-            click(&mut driver, "Revolve");
+            common::revolve_about_a_side(&mut driver);
             let Some(shown) = driver
                 .screen()
                 .iter()

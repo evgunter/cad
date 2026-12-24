@@ -1322,6 +1322,25 @@ impl Driver {
         Ok(rect.lerp_inside(egui::vec2(fx, fy)))
     }
 
+    /// The window position a point of the world is drawn at.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::NoViewport`] when the viewport was not drawn, or the
+    /// point is not in the view.
+    pub fn at_point(&self, point: pncad::geom_core::Point3<f64>) -> Result<egui::Pos2, DriveError> {
+        let rect = self.last.viewport.ok_or(DriveError::NoViewport)?;
+        let viewport = crate::input::ViewportSize {
+            width_px: f64::from(rect.width()),
+            height_px: f64::from(rect.height()),
+        };
+        (viewport.aspect())
+            .and_then(|aspect| self.app.camera.project(point, aspect).ok().flatten())
+            .and_then(|ndc| viewport.cursor_of([ndc[0], ndc[1]]))
+            .map(|[x, y]| rect.min + egui::vec2(x as f32, y as f32))
+            .ok_or(DriveError::NoViewport)
+    }
+
     /// Move the pointer to `at`, in one frame.
     pub fn move_to(&mut self, at: egui::Pos2) {
         self.pointer = at;

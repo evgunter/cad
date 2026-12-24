@@ -2251,16 +2251,20 @@ pub fn negated_text(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId)
     let text = doc.unparse(&written);
     let scope = doc.var_scope();
     let parsed = |text: &str| pncad::document::parse_formula(text, &scope).ok();
-    // Taken off where what is left, negated, is what was there: `-a - b`
+    let rest = text.strip_prefix('-');
+    // A number's minus is its own: `-90 deg` is a value, no formula.
+    if written.literal_value().is_some() {
+        return Some(rest.map_or_else(|| format!("-{text}"), str::to_owned));
+    }
+    // Taken off where what is left, negated, is what was there: `-a + b`
     // opens with a minus that is not the whole of it.
-    if let Some(rest) = text.strip_prefix('-')
+    if let Some(rest) = rest
         && parsed(rest).and_then(|bare| Formula::neg(bare).ok()) == parsed(&text)
     {
         return Some(rest.to_owned());
     }
     // Bracketed only where the minus would bind to a part of it.
-    let bracketed = format!("-({text})");
-    let bare = format!("-{text}");
+    let [bare, bracketed] = [format!("-{text}"), format!("-({text})")];
     Some(if parsed(&bare) == parsed(&bracketed) {
         bare
     } else {
@@ -3058,5 +3062,63 @@ mod equation_shape {
             "a 1024-character expression asks `fits` {} times, not one per character",
             asked.get()
         );
+    }
+}
+
+#[cfg(test)]
+mod negated_text_tests {
+    #![allow(clippy::expect_used)]
+
+    use pncad::document::{Pose2Def, SketchAxis, SlotId};
+    use pncad::geom_core::Tol;
+
+    use super::negated_text;
+    use crate::session::{DocSession, SessionOp};
+    use crate::test_support::{ang, len, square_profile};
+
+    /// **An angle negated reads as a person would write it, and negated
+    /// again as it was**, whatever it was written as.
+    ///
+    /// *Red if* the minus binds to the first term of a sum, or a second
+    /// one is put before the first.
+    #[test]
+    fn an_angle_is_negated_and_back_whatever_it_is_written_as() {
+        let tol = Tol::witness();
+        let doc = pncad::document::Doc::empty_derived("negated", tol);
+        let (doc, profile) = square_profile(&doc, 0.02, tol);
+        let mut session = DocSession::inline(doc, tol);
+        let revolve = session
+            .perform(SessionOp::AddRevolve {
+                profile,
+                axis: Pose2Def::moved(SketchAxis::X, [len(0.0), len(0.05)], ang(0.0)),
+                angle: ang(1.0),
+            })
+            .made
+            .expect("a revolve");
+        let slot = SlotId::RevolveAngle;
+        let set = |session: &mut DocSession, text: &str| {
+            let outcome = session.perform(SessionOp::SetSlotExpression {
+                node: revolve,
+                slot,
+                text: text.to_owned(),
+            });
+            assert!(outcome.refusal.is_none(), "{text}: {:?}", outcome.refusal);
+        };
+        for (written, want) in [
+            ("90 deg", "-90 deg"),
+            ("turn", "-turn"),
+            ("turn + 5 deg", "-(turn + 5 deg)"),
+            ("-(turn) + 5 deg", "-(-turn + 5 deg)"),
+        ] {
+            set(&mut session, written);
+            let was = session.committed_doc().slot_expansion(revolve, slot);
+            let negated = negated_text(session.committed_doc(), revolve, slot).expect("a slot");
+            assert_eq!(negated, want, "{written}");
+            set(&mut session, &negated);
+            let back = negated_text(session.committed_doc(), revolve, slot).expect("a slot");
+            set(&mut session, &back);
+            let is = session.committed_doc().slot_expansion(revolve, slot);
+            assert_eq!(is, was, "{written} and back by {negated} and {back}");
+        }
     }
 }

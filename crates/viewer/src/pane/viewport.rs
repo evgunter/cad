@@ -170,6 +170,21 @@ fn push_points(lane: &mut marks::LegLane, points: &[pncad::geom_core::Point3<f64
     }
 }
 
+/// **A straight line, dashed**: a refused axis, which is no part of the
+/// outline it is drawn in the colour of.
+fn push_dashes(lane: &mut marks::LegLane, line: &[pncad::geom_core::Point3<f64>]) {
+    const DASHES: u32 = 24;
+    let &[from, to] = line else {
+        return;
+    };
+    // A dash and a gap as long, ending on a dash.
+    let step = (to - from) * (1.0 / f64::from(2 * DASHES - 1));
+    for dash in 0..DASHES {
+        let at = from + step * f64::from(2 * dash);
+        lane.leg(at, at + step);
+    }
+}
+
 /// **The world box around what the viewport hands the GPU as
 /// geometry** ([`crate::narrowing::drawn_box`]): the scene's drawn
 /// corners, and the loops of the committed profiles and the previews.
@@ -1717,15 +1732,17 @@ mod composed {
             self
         }
 
-        /// Add the lines an axis pick offers: those a click takes as an
-        /// offer, the axes it does not under them, and the one the pointer
-        /// is on lit, shown through whatever is in front of it since a
-        /// click there takes it all the same.
+        /// Add the lines an axis pick offers, over the lanes
+        /// ([`Self::with_lanes`]): those a click takes as an offer, the
+        /// axes it does not in the profile's own colour, as the pieces it
+        /// does not take are, and the one the pointer is on lit, shown
+        /// through whatever is in front of it since a click there takes it
+        /// all the same.
         pub(crate) fn with_axis(mut self, axis: Option<&super::AxisLines>) -> Self {
             if let Some(axis) = axis {
                 let first = marks::PairRole::First as usize;
                 self.edges.offered[first].extend(&axis.offered);
-                self.edges.construction.extend(&axis.refused);
+                self.edges.profiles.extend(&axis.refused);
                 self.edges.given[first].extend(&axis.lit);
                 self.edges.hovered.extend(&axis.lit);
             }
@@ -2674,9 +2691,8 @@ impl ViewerBehavior<'_> {
             on_screen
                 .map(|index| self.site.segments(index, &display))
                 .unwrap_or_default(),
-        )
-        .with_axis(axis.as_ref());
-        if let Some(said) = axis.and_then(|axis| axis.said) {
+        );
+        if let Some(said) = axis.as_ref().and_then(|axis| axis.said.as_ref()) {
             response.clone().on_hover_text_at_pointer(said);
         }
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
@@ -2736,7 +2752,8 @@ impl ViewerBehavior<'_> {
         construction.extend(self.revolve_axes_lane(&display));
         let marks = composed
             .with_lanes(framed.profiles, framed.preview, construction)
-            .with_stand_ins(framed.stand_ins, framed.lit);
+            .with_stand_ins(framed.stand_ins, framed.lit)
+            .with_axis(axis.as_ref());
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -3361,7 +3378,7 @@ impl ViewerBehavior<'_> {
                     (None, _) if hovered == Some(at) => push_points(&mut lit, polyline),
                     (None, _) => push_points(&mut offered, polyline),
                     // A piece is drawn as the profile's outline already.
-                    (Some(_), true) => push_points(&mut refused, polyline),
+                    (Some(_), true) => push_dashes(&mut refused, polyline),
                     (Some(_), false) => {}
                 }
             }

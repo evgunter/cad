@@ -10939,11 +10939,10 @@ mod properties_pane_tests {
         );
     }
 
-    /// **The revolve button revolves the selected profile**, about a
-    /// default axis clear of it, so a circle — which an axis on its
-    /// extent's edge would touch — revolves into a ring; its angle and
-    /// its axis point are slot rows written over variables, and the
-    /// body follows each.
+    /// **The revolve button revolves the selected profile** about the line
+    /// clicked after it: a circle about the profile's y axis, clear of it,
+    /// into a ring. Its angle and its axis's slides are slot rows written
+    /// over variables, and the body follows each.
     #[test]
     fn the_revolve_button_revolves_the_selected_profile_and_its_values_are_slot_rows() {
         use crate::pane::create::REVOLVE;
@@ -10967,6 +10966,13 @@ mod properties_pane_tests {
         let steps = driven.app.session.history().len();
         let at = sweep_button(&mut driven, REVOLVE);
         driven.click_at(at);
+        assert_eq!(
+            driven.app.session.doc().ids(),
+            before,
+            "a line is asked for"
+        );
+        let on_y = window_pos_of(&driven, [0.0, 0.003, 0.0]);
+        driven.click_at(on_y);
         let made = the_new_node(&driven, &before);
         let doc = driven.app.session.doc();
         assert!(
@@ -10981,8 +10987,7 @@ mod properties_pane_tests {
         );
         assert_eq!(driven.app.session.selection(), &Selection::Node(made));
         assert_eq!(driven.app.session.history().len(), steps + 1);
-        // The circle spans x ∈ [0.015, 0.025] m: the axis is a width
-        // left of it, rounded outward to a hundredth: the y axis, slid.
+        // The y axis where it stands, 15 mm clear of the circle.
         let read = |driven: &Driven, slot| {
             driven
                 .row(made, slot)
@@ -11014,7 +11019,7 @@ mod properties_pane_tests {
                     ..
                 })
             ),
-            "the profile's y axis, slid clear: {line:?}"
+            "the profile's y axis: {line:?}"
         );
         // Pappus: the disc's area swept along its centre's path.
         let ring =
@@ -11079,41 +11084,6 @@ mod properties_pane_tests {
             driven.app.session.doc().ids(),
             before,
             "one undo takes the insert"
-        );
-    }
-
-    /// **The revolve's default slide is written as a person would
-    /// type it** in the working unit: the circle of the row above, in
-    /// inches, gets its axis at a tenth of an inch, not at the
-    /// 0.19685… a width to its left converts to.
-    #[test]
-    fn the_revolve_default_axis_reads_as_a_round_number_in_inches() {
-        use crate::pane::create::REVOLVE;
-        let mut driven = Driven::with(vec![SessionOp::AddProfile {
-            loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
-            ],
-        }]);
-        driven.app.session.set_notation(crate::props::Notation {
-            length: pncad::prelude::IN,
-            ..crate::props::Notation::DEFAULT
-        });
-        let profile = *driven.app.session.doc().ids().last().expect("the circle");
-        driven.select(Selection::Node(profile));
-        driven.settle();
-        let before = driven.app.session.doc().ids();
-        let at = sweep_button(&mut driven, REVOLVE);
-        driven.click_at(at);
-        let made = the_new_node(&driven, &before);
-        let row = driven.row(made, SlotId::AxisLine(pncad::document::LineMove::SlideX));
-        assert_eq!(
-            crate::test_support::literal_field_text(&row, driven.app.session.notation()),
-            "0.1"
-        );
-        driven.settle();
-        assert!(
-            volume(&driven, made) > 0.0,
-            "and the profile, wholly right of it, revolves"
         );
     }
 
@@ -11275,9 +11245,8 @@ mod properties_pane_tests {
         }
     }
 
-    /// **A profile with no loops has no extent to place an axis by**,
-    /// so the revolve button is disabled and says why, and clicking it
-    /// inserts nothing.
+    /// **A profile with no loops has nothing to revolve**, so the revolve
+    /// button is disabled and says why, and clicking it opens nothing.
     #[test]
     fn the_revolve_button_waits_on_a_profile_with_no_extent() {
         use crate::pane::create::REVOLVE;
