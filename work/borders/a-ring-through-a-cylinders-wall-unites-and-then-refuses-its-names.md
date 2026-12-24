@@ -97,10 +97,10 @@ faces were each a tie of two, so that a pick on the handle was
 | Shape | Now |
 |---|---|
 | a wrap edge left between two pieces of one band on a cylinder or a torus, its run skipped for the period: the witness; a ring or a hollow ring against one block or two, its seam outside them; a ring cut open with a hole or a bead across its seam; two stacked collars of one radius with a block through one of them, as three members of one union | glued by the merge |
-| the same on a cone, whose runs the merge does not glue in part | stays, named as pieces of the member's edge |
+| the same on a cone, whose runs the merge does not glue in part | stays, named as pieces of the member's edge, in some member orders only (`a-union-of-two-cone-collars-and-a-post-depends-on-member-order`) |
 
-The first line was measured refusing on main and building on the branch,
-in every member order.
+The first line was measured refusing on main and building on the branch.
+Every pose tried there in all its member orders is named alike in them.
 
 No other shape was found. The pieces of one parent meet along an edge of
 the finished body only where a member had an edge, and a member edge
