@@ -3441,7 +3441,7 @@ fn tie_alone<'a>(x: &Piece<'a>, y: &Piece<'_>, near: &Near) -> Option<(VertexKey
 /// short enough cell may read:
 /// - a face leaning along the ray on one side of `ψ`. The arm asks that lean
 ///   to be zero at the band over the cell's reach ([`opening`]); here it is
-///   levered at the tie's arm. Two bosses leaning `1e-4` or more along
+///   levered at the tie's arm. Two bosses leaning `1e-4` to `0.05` along
 ///   their rims' tangent are refused without this check too, past the
 ///   walk's depth floor included; leaning `1e-6` they are certified, so
 ///   there the check loses an answer
