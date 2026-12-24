@@ -1,0 +1,848 @@
+diff --git a/crates/geom-brep/src/blend_fit.rs b/crates/geom-brep/src/blend_fit.rs
+index 298b8c9afed..9b3d3185172 100644
+--- a/crates/geom-brep/src/blend_fit.rs
++++ b/crates/geom-brep/src/blend_fit.rs
+@@ -34,6 +34,8 @@ use spine::{Band, Guide};
+ mod certificate;
+ #[cfg(test)]
+ mod rows;
++#[cfg(test)]
++mod probes;
+ mod spine;
+ mod support;
+ 
+diff --git a/crates/geom-brep/src/blend_fit/certificate.rs b/crates/geom-brep/src/blend_fit/certificate.rs
+index 9e24fc58353..14e94102c6b 100644
+--- a/crates/geom-brep/src/blend_fit/certificate.rs
++++ b/crates/geom-brep/src/blend_fit/certificate.rs
+@@ -137,6 +137,14 @@ use crate::offset_fit::{cross_spans, dot_spans};
+ 
+ type Channels = [PatchSpans; 3];
+ 
++pub(super) fn gone(name: &str) -> bool {
++    std::env::var("DROP").is_ok_and(|v| v == name)
++}
++fn keep(name: &str, x: Interval) -> Interval {
++    if gone(name) { Interval::zero() } else { x }
++}
++
++
+ /// What the derivation read of a fit.
+ pub(super) struct Report {
+     /// The cells along the band, by their parameters.
+@@ -210,7 +218,7 @@ fn contraction(
+         return None;
+     }
+     let q = turning(near) * near / sigma;
+-    let contracts = certified_hi(q) <= 0.5;
++    let contracts = gone("q") || certified_hi(q) <= 0.5;
+     if !contracts {
+         return None;
+     }
+@@ -315,7 +323,7 @@ impl Spine {
+         let turning = |i: usize, reach: Interval| self.levels[i].turning(su, reach + away);
+         let miss = [0, 1].map(|i| point(self.levels[i].miss(su)) + away);
+         let cos = self.cos(su);
+-        let turned = (turning(0, room) + turning(1, room)) * away;
++        let turned = keep("turned", (turning(0, room) + turning(1, room)) * away);
+         let sigma = (Interval::one() - point(cos.mag()) - turned).sqrt();
+         let eta = contraction(sigma, root_of_squares(miss[0], miss[1]), room, |reach| {
+             root_of_squares(turning(0, reach), turning(1, reach))
+@@ -536,7 +544,7 @@ impl BallSection {
+         let one = Interval::one();
+         let r = point(band.length);
+         let light = lo(&self.weight, su);
+-        let covers = light > 0.0 && self.between.iter().all(|b| lo(b, su) > 0.0);
++        let covers = light > 0.0 && (gone("cover") || self.between.iter().all(|b| lo(b, su) > 0.0));
+         if !covers {
+             return Err(BlendLimb::Cover);
+         }
+@@ -545,17 +553,17 @@ impl BallSection {
+         let x = mag(&self.off_circle, su) / light.sqr() + tilt.sqr();
+         let radial = x / (r + (r.sqr() - x).sqrt());
+         // The normal as held stands off the unit one by its slack.
+-        let a = [0, 1].map(|i| sup(&self.ends[i], su) + r * spine.levels[i].slack(su));
++        let a = [0, 1].map(|i| sup(&self.ends[i], su) + keep("slack", r * spine.levels[i].slack(su)));
+         let past = a.map(|a| a * (r / (r - a)).sqrt());
+         let wide = {
+             let cos = s.cos * point(band.signs[0] * band.signs[1]);
+             ((one + cos) / point(2.0)).sqrt()
+         };
+         let turn = point(max_bound(up(s.turns[0]), up(s.turns[1])));
+-        let moved = s.eta + point(2.0) * r * turn / wide;
++        let moved = s.eta + keep("turn", point(2.0) * r * turn / wide);
+         let feet = [0, 1].map(|i| up(a[i] + s.eta + r * s.turns[i]));
+         let error =
+-            up(root_of_squares(tilt, radial) + point(max_bound(up(past[0]), up(past[1]))) + moved);
++            up(root_of_squares(keep("tilt", tilt), radial) + point(max_bound(up(past[0]), up(past[1]))) + moved);
+         let error = max_bound(error, max_bound(feet[0], feet[1]));
+         if error.is_nan() {
+             return Err(BlendLimb::Cover);
+@@ -626,14 +634,14 @@ fn chamfer_cell(
+     // The two unit normals' cross product turns by the sum of their
+     // turns, and its direction by twice that over its length.
+     let sine = (one - point(s.cos.mag()).sqr()).sqrt();
+-    let swing = two * (s.turns[0] + s.turns[1]) / sine;
++    let swing = keep("swing", two * (s.turns[0] + s.turns[1]) / sine);
+     let mut rows = [Interval::zero(); 2];
+     for (i, foot) in feet.iter().enumerate() {
+         let off_length = mag(&foot.off_length, su);
+         let off_length = off_length / (d + (d.sqr() - off_length).sqrt());
+         let (short, long) = (d - off_length - s.eta, d + off_length + s.eta);
+         let out_of_plane = mag(&foot.off_plane, su) / square + long * swing;
+-        let miss = [point(foot.on.miss(su)), off_length + s.eta, out_of_plane];
++        let miss = [point(foot.on.miss(su)), off_length + keep("cham_eta", s.eta), out_of_plane];
+         let miss = root_of_squares(root_of_squares(miss[0], miss[1]), miss[2]);
+         // The three gradients' inner products, at the row and about `s`.
+         let held = one - foot.on.slack(su);
+@@ -660,7 +668,7 @@ fn chamfer_cell(
+         let toward = point(lo(&foot.toward, su)) / (n.sqr() * o);
+         let clear = toward - a - s.eta - two * long * (s.turns[0] + s.turns[1]);
+         let on_its_side = certified_lo(clear) > 0.0;
+-        if !on_its_side {
++        if !on_its_side && !gone("toward") {
+             return Err(BlendLimb::Cover);
+         }
+         rows[i] = a;
+@@ -689,9 +697,13 @@ fn goes_once(
+     // zero they all have one sign.
+     let one_way = etas.iter().enumerate().all(|(su, eta)| {
+         let hull = going.cell_hull(su, 0);
+-        let slip = up(*eta * sup(&turning, su));
++        let slip = up(*eta * keep("slip", sup(&turning, su)));
+         certified_lo(hull) > slip || certified_hi(hull) < -slip
+     });
++    let ahead = |su: usize| certified_lo(going.cell_hull(su, 0)) > 0.0;
++    if std::env::var("SIGN").is_ok() && !(1..etas.len()).all(|su| ahead(su) == ahead(0)) {
++        return false;
++    }
+     if !one_way {
+         return false;
+     }
+@@ -715,7 +727,7 @@ fn goes_once(
+         })
+     };
+     let n = etas.len();
+-    if !(straight(0) && (!closes || straight(n - 1))) {
++    if !gone("straight") && !(straight(0) && (!closes || straight(n - 1))) {
+         return false;
+     }
+     let away: Channels = core::array::from_fn(|c| centre[c].sub(&centre[c].constant(start[c])));
+diff --git a/crates/geom-brep/src/blend_fit/probes.rs b/crates/geom-brep/src/blend_fit/probes.rs
+new file mode 100644
+index 00000000000..4eab6d66642
+--- /dev/null
++++ b/crates/geom-brep/src/blend_fit/probes.rs
+@@ -0,0 +1,492 @@
++//! Reviewer probes.
++#![allow(clippy::all, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++use std::f64::consts::{PI, TAU};
++use std::time::Instant;
++
++use geom::{ApproxWindow, BlendDescription, BlendForm, BlendSupport, NormalSide, NurbsSurface, Surface};
++use geom_core::spline::KnotVector;
++use geom_core::{Point3, Tol, Vec3};
++
++use super::rows::{certifies, crossing, cylinder, nearest, restated, witnesses, Exact, X, Y, Z};
++use super::spine::Band;
++use super::{fit_to, SpineStretch, StretchEnd};
++use NormalSide::{Against, Along};
++
++fn say(s: String) {
++    println!("PROBE {s}");
++}
++
++/// A fit whose sections are at spine angle `t(u)`, cubic on each piece of
++/// `cuts`, with a triple knot between two pieces.
++fn pieced(exact: &Exact, d: &BlendDescription<f64>, pieces: &[(f64, f64, f64, f64)], n: usize) -> NurbsSurface<f64> {
++    let r = d.length;
++    let row = |t: f64| -> Vec<f64> {
++        let t = if t == TAU { 0.0 } else { t };
++        let [p, q] = exact.feet(t);
++        let mut v = p.to_array().to_vec();
++        v.extend(q.to_array());
++        if d.form == BlendForm::Ball {
++            let c = exact.spine(t);
++            let (a, b) = ((p - c) * (1.0 / r), (q - c) * (1.0 / r));
++            let cos = a.dot(b);
++            let w = ((1.0 + cos) / 2.0).sqrt();
++            let m = c + (a + b) * (r / (1.0 + cos));
++            v.extend([m.x * w, m.y * w, m.z * w, w]);
++        }
++        v
++    };
++    let (mut knots, mut net): (Vec<f64>, Vec<Vec<f64>>) = (vec![], vec![]);
++    for (k, &(u0, u1, t0, t1)) in pieces.iter().enumerate() {
++        let params: Vec<f64> = (0..=n).map(|i| i as f64 / n as f64).collect();
++        let rows: Vec<Vec<f64>> = (0..=n).map(|i| row(if i == n { t1 } else { t0 + (t1 - t0) * i as f64 / n as f64 })).collect();
++        let (kv, mut c) = geom::curves::fit::interpolate_columns(&params, 3, &rows).unwrap();
++        c[0] = rows[0].clone();
++        *c.last_mut().unwrap() = rows[n].clone();
++        let ks: Vec<f64> = kv.knots().iter().map(|x| if *x == 1.0 { u1 } else { u0 + (u1 - u0) * x }).collect();
++        if k == 0 {
++            knots.extend_from_slice(&ks[..ks.len() - 1]);
++            net.extend(c);
++        } else {
++            knots.extend_from_slice(&ks[4..ks.len() - 1]);
++            net.extend(c.into_iter().skip(1));
++        }
++    }
++    knots.push(*knots.last().unwrap());
++    let ku = KnotVector::clamped(knots, 3).unwrap();
++    let across = if d.form == BlendForm::Ball { 2 } else { 1 };
++    let kv = KnotVector::bezier(across, (0.0, 1.0)).unwrap();
++    let (mut control, mut weights) = (vec![], vec![]);
++    for r in &net {
++        control.push(Point3::new(r[0], r[1], r[2]));
++        weights.push(1.0);
++        if d.form == BlendForm::Ball {
++            let w = r[9];
++            control.push(Point3::new(r[6] / w, r[7] / w, r[8] / w));
++            weights.push(w);
++        }
++        control.push(Point3::new(r[3], r[4], r[5]));
++        weights.push(1.0);
++    }
++    NurbsSurface::new(ku, kv, control, weights).unwrap()
++}
++
++/// Folds at a triple knot, through the public certifying door.
++#[test]
++fn p1_folds() {
++    const EPS: f64 = 1e-6;
++    let tol = Tol::witness();
++    for (name, d, _) in witnesses() {
++        let exact = Exact::of(&d);
++        let pi = PI;
++        for (what, pieces) in [
++            ("once round, smooth halves (control)", vec![(0.0, 0.5, 0.0, pi), (0.5, 1.0, pi, TAU)]),
++            ("out half way and back, closed", vec![(0.0, 0.5, 0.0, pi), (0.5, 1.0, pi, 0.0)]),
++            ("open, 0->2->1 rad", vec![(0.0, 0.5, 0.0, 2.0), (0.5, 1.0, 2.0, 1.0)]),
++            ("open zigzag 0->2->1->3", vec![(0.0, 0.25, 0.0, 2.0), (0.25, 0.5, 2.0, 1.0), (0.5, 1.0, 1.0, 3.0)]),
++        ] {
++            let fit = pieced(&exact, &d, &pieces, 48);
++            let r = certifies(&d, &fit, EPS);
++            // The far point of the band, and how far the fit is from it.
++            let far = exact.at(1.5 * PI, 0.5);
++            let miss = nearest(far, 1.0, |u, v| fit.eval(u, v));
++            let public = crate::offset_fit::certify_offset_over(
++                &geom::SurfaceDescription::Blend(std::sync::Arc::new(d.clone())),
++                &fit, ApproxWindow::of(&fit), tol);
++            say(format!("fold | {name} | {what} | {} | public door at run eps {:.0e}: {} | band point at 3pi/2 is {miss:.2e} m from the fit",
++                match &r { Ok(c) => format!("CERTIFIES hull {:.2e}", c.hull_sup), Err(e) => format!("refuses {e:?}") },
++                tol.eps(), if public.is_ok() {"CERTIFIES"} else {"refuses"}));
++        }
++    }
++}
++
++fn planes(form: BlendForm, turn: f64, r: f64, len: f64, scale: f64) -> (BlendDescription<f64>, SpineStretch<f64>) {
++    // Two planes along z whose normals stand `turn` apart.
++    let n = [X, X * turn.cos() + Y * turn.sin()];
++    let u = [Y, Y * turn.cos() - X * turn.sin()];
++    let o = Point3::new(0.0, 0.0, 0.0);
++    let s = [0, 1].map(|i| BlendSupport { surface: Surface::Plane { frame: geom::Frame::new(o, n[i], u[i]) }, side: Along });
++    // centre c with c.n0 = c.n1 = r
++    let b = (n[0] + n[1]) * (r / (1.0 + turn.cos()));
++    let start = if form == BlendForm::Ball { o + b } else { o };
++    (BlendDescription { form, supports: s, length: r, witness: start },
++     SpineStretch { start, along: Z, end: StretchEnd::At(start + Z * (len * scale)) })
++}
++
++/// The bad fits that only the tilt, or only the cover, stops.
++#[test]
++fn p2_terms() {
++    const EPS: f64 = 1e-6;
++    // Cover: a shallow arc whose middle control point is past the far end.
++    for turn in [0.02, 0.04, 0.06] {
++        let r = 1e-3;
++        let (d, s) = planes(BlendForm::Ball, turn, r, 0.01, 1.0);
++        let fit = fit_to(&d, &s, EPS / 16.0).unwrap();
++        for m in [1.0, 1.5, 2.0, 3.0] {
++            let bad = restated(&fit, |s| {
++                let (a, b) = (s[0].0, s[2].0);
++                let w = s[1].1;
++                let mid = s[1].0 * (1.0 / w) + (b - a) * (m - 0.5);
++                vec![s[0], (mid * w, w), s[2]]
++            });
++            // Distance to the band: a cylinder's strip about the line, in the plane z = const.
++            let c = d.witness;
++            let mut worst = 0.0f64;
++            for k in 0..=200 {
++                let p = bad.eval(0.5, k as f64 / 200.0);
++                let q = Point3::new(p.x, p.y, 0.0) - c;
++                // m0 = -n0, m1 = -n1
++                let ang = (-q.y).atan2(-q.x);
++                let cl = ang.clamp(0.0, turn);
++                let on = Vec3::new(-cl.cos(), -cl.sin(), 0.0) * r;
++                worst = worst.max((q - on).norm());
++            }
++            say(format!("cover | DROP={:?} | arc {turn} rad, middle at {m} of the chord | off the band by {:.2e} | {}", std::env::var("DROP").ok(), worst,
++                match certifies(&d, &bad, EPS) { Ok(c) => format!("CERTIFIES hull {:.2e}", c.hull_sup), Err(e) => format!("refuses {e:?}") }));
++        }
++    }
++    // The tilt again, where the band curves hard beside a small post.
++    for (post, r, eps) in [(1e-5, 1e-3, 1e-9), (1e-4, 1e-1, 1e-7), (1e-5, 1e-1, 1e-7), (1e-4, 1e-1, 1e-8)] {
++        let floor = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Z, X) };
++        let at = |t: f64| Point3::new((post + r) * t.cos(), (post + r) * t.sin(), r);
++        let d = BlendDescription { form: BlendForm::Ball, length: r, witness: at(0.0),
++            supports: [BlendSupport { surface: floor, side: Along }, BlendSupport { surface: cylinder(Z, X, post), side: Along }] };
++        let fit = match fit_to(&d, &SpineStretch { start: at(0.0), along: Y, end: StretchEnd::Closes }, eps / 64.0) { Ok(f) => f, Err(e) => { say(format!("tilt2 | no fit {post} {r}: {e:?}")); continue } };
++        for share in [0.9, 1.0, 1.05, 1.085, 1.1] {
++            let by = share * (eps * r).sqrt();
++            let bad = restated(&fit, |s| {
++                let p = s[1].0 * (1.0 / s[1].1);
++                let t = Vec3::new(-p.y, p.x, 0.0).normalize();
++                vec![s[0], ((p + t * by) * s[1].1, s[1].1), s[2]]
++            });
++            let mut worst = 0.0f64;
++            for i in 0..20 { for k in 0..=400 {
++                let p = bad.eval((i as f64 + 0.31) / 20.0, k as f64 / 400.0);
++                let ring = p.x.hypot(p.y) - (post + r);
++                worst = worst.max((ring.hypot(p.z - r) - r).abs());
++            }}
++            let held = super::certificate::measure(&Band::of(&d).unwrap(), &bad).unwrap().certificate.hull_sup;
++            say(format!("tilt2 | DROP={:?} | post {post:.0e} r {r:.0e} eps {eps:.0e} middle pushed {by:.2e} | off the band by {:.3} eps, bound {:.3} eps | {}", std::env::var("DROP").ok(), worst / eps, held / eps,
++                if certifies(&d, &bad, eps).is_ok() { "CERTIFIES" } else { "refuses" }));
++        }
++    }
++    // Tilt: a thin post on a floor under a large ball, the arc's middle pushed along the spine.
++    for (post, r) in [(0.02e-3, 1e-3), (0.05e-3, 1e-3), (0.2e-3, 1e-3)] {
++        let floor = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Z, X) };
++        let at = |t: f64| Point3::new((post + r) * t.cos(), (post + r) * t.sin(), r);
++        let d = BlendDescription { form: BlendForm::Ball, length: r, witness: at(0.0),
++            supports: [BlendSupport { surface: floor, side: Along }, BlendSupport { surface: cylinder(Z, X, post), side: Along }] };
++        let fit = fit_to(&d, &SpineStretch { start: at(0.0), along: Y, end: StretchEnd::Closes }, EPS / 64.0).unwrap();
++        for by in [10e-6, 20e-6, 30e-6, 40e-6, 50e-6, 60e-6] {
++            let bad = restated(&fit, |s| {
++                let p = s[1].0 * (1.0 / s[1].1);
++                let t = Vec3::new(-p.y, p.x, 0.0).normalize();
++                vec![s[0], ((p + t * by) * s[1].1, s[1].1), s[2]]
++            });
++            let mut worst = 0.0f64;
++            for i in 0..20 { for k in 0..=40 {
++                let p = bad.eval((i as f64 + 0.31) / 20.0, k as f64 / 40.0);
++                let ring = p.x.hypot(p.y) - (post + r);
++                worst = worst.max((ring.hypot(p.z - r) - r).abs());
++            }}
++            say(format!("tilt | DROP={:?} | post {post:.0e} r {r:.0e} middle pushed {by:.0e} | off the band by {worst:.2e} | {}", std::env::var("DROP").ok(),
++                match certifies(&d, &bad, EPS) { Ok(c) => format!("CERTIFIES hull {:.2e}", c.hull_sup), Err(e) => format!("refuses {e:?}") }));
++        }
++    }
++}
++
++fn attempt(label: &str, d: &BlendDescription<f64>, s: &SpineStretch<f64>, eps: f64) -> Option<NurbsSurface<f64>> {
++    let t = Instant::now();
++    let r = fit_to(d, s, eps);
++    let took = t.elapsed().as_secs_f64();
++    match r {
++        Ok(f) => {
++            let t = Instant::now();
++            let c = certifies(d, &f, eps);
++            say(format!("{label} | eps {eps:.0e} | OK {} sections, fit {took:.2}s cert {:.2}s, {}", f.control().len() / f.knot_values_v().structure().control_count(), t.elapsed().as_secs_f64(),
++                match c { Ok(c) => format!("hull/eps {:.3}", c.hull_sup / eps), Err(e) => format!("RECERT FAILS {e:?}") }));
++            Some(f)
++        }
++        Err(e) => { say(format!("{label} | eps {eps:.0e} | {took:.2}s REFUSES {e:?} :: {e}")); None }
++    }
++}
++
++fn tilted_pair(form: BlendForm, big: f64, small: f64, angle: f64, sides: [NormalSide; 2], r: f64, swap: bool, off: f64) -> (BlendDescription<f64>, SpineStretch<f64>) {
++    // Big about z, small about an axis `angle` from z in the xz plane, shifted by off along y.
++    let sg = |s: NormalSide| if s == Along { 1.0 } else { -1.0 };
++    let axis = Vec3::new(angle.sin(), 0.0, angle.cos());
++    let up = Vec3::new(-angle.cos(), 0.0, angle.sin());
++    let lv = [0, 1].map(|k| if form == BlendForm::Ball { sg(sides[k]) * r } else { 0.0 });
++    // point: o + axis*s + up*(small+l1), with |xy| = big + l0, y = off
++    let (b, a) = (big + lv[0], small + lv[1]);
++    let x = (b * b - off * off).sqrt();
++    let s = (x - up.x * a) / axis.x;
++    let start = Point3::new(0.0, off, 0.0) + axis * s + up * a;
++    let c1 = Surface::Cylinder { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Z, X), radius: geom::Radius::fixture(big, Tol::witness()) };
++    let c2 = Surface::Cylinder { frame: geom::Frame::new(Point3::new(0.0, off, 0.0), axis, up), radius: geom::Radius::fixture(small, Tol::witness()) };
++    let mut supports = [BlendSupport { surface: c1, side: sides[0] }, BlendSupport { surface: c2, side: sides[1] }];
++    if swap { supports.reverse(); }
++    (BlendDescription { form, supports, length: r, witness: start }, SpineStretch { start, along: Y, end: StretchEnd::Closes })
++}
++
++/// Good fits, over a spread.
++#[test]
++fn p3_spread() {
++    let forms = [BlendForm::Ball, BlendForm::Chamfer];
++    for form in forms {
++        for k in [1e-3, 1e-1, 1.0, 1e2, 1e3] {
++            for eps in [1e-6, 1e-9] {
++                let (d, s) = crossing(form, (0.010 * k, 0.006 * k), [Along, Along], 0.001 * k);
++                attempt(&format!("size {form:?} big radius {:.0e} m", 0.01 * k), &d, &s, eps);
++            }
++        }
++        for sides in [[Along, Along], [Along, Against], [Against, Along], [Against, Against]] {
++            for swap in [false, true] {
++                let (d, s) = tilted_pair(form, 0.01, 0.006, PI / 2.0, sides, 0.0008, swap, 0.0);
++                attempt(&format!("sides {form:?} {sides:?} swap {swap}"), &d, &s, 1e-6);
++            }
++        }
++        for deg in [90.0f64, 60.0, 40.0, 25.0, 15.0, 8.0, 4.0, 2.0] {
++            let (d, s) = tilted_pair(form, 0.01, 0.006, deg.to_radians(), [Along, Along], 0.0008, false, 0.0);
++            attempt(&format!("angle {form:?} {deg} deg"), &d, &s, 1e-6);
++        }
++        for r in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
++            let (d, s) = crossing(form, (0.010, 0.006), [Along, Along], r);
++            attempt(&format!("thin {form:?} length {r:.0e}"), &d, &s, 1e-6);
++            attempt(&format!("thin {form:?} length {r:.0e}"), &d, &s, 1e-9);
++        }
++        for turn in [3.1, 2.5, 1.0, 0.1, 0.01, 1e-3, 1e-4] {
++            let (d, s) = planes(form, turn, 1e-3, 0.05, 1.0);
++            attempt(&format!("planes {form:?} normals {turn} rad apart"), &d, &s, 1e-6);
++        }
++    }
++}
++
++/// Near-equal radii, near the end of the loop, near neighbours.
++#[test]
++fn p4_loops() {
++    for form in [BlendForm::Ball, BlendForm::Chamfer] {
++        for small in [9e-3, 9.9e-3, 9.99e-3, 9.999e-3, 9.99999e-3] {
++            let (d, s) = crossing(form, (0.010, small), [Along, Along], 0.0005);
++            attempt(&format!("near-equal {form:?} small {small}"), &d, &s, 1e-6);
++        }
++        // A stretch that is nearly the whole loop.
++        let (d, s) = crossing(form, (0.010, 0.006), [Along, Along], 0.001);
++        let ex = Exact::of(&d);
++        for gap in [1.0, 0.3, 0.1, 0.03, 0.01, 1e-3, 1e-4, 1e-5] {
++            for eps in [1e-6, 1e-9] {
++                let s = SpineStretch { end: StretchEnd::At(ex.spine(TAU - gap)), ..s };
++                attempt(&format!("nearly whole {form:?} gap {gap} rad ({:.1e} m)", gap * 0.007), &d, &s, eps);
++            }
++        }
++        // Witness off the stretch: same branch, the other side of the loop.
++        let part = SpineStretch { end: StretchEnd::At(ex.spine(2.0)), ..s };
++        for t in [0.0, 1.0, 2.0, 2.05, 2.3, 4.0] {
++            let mut w = d.clone();
++            w.witness = ex.spine(t);
++            attempt(&format!("witness {form:?} at {t} rad of a 0..2 rad stretch"), &w, &part, 1e-6);
++        }
++        for eps in [1e-6] {
++            attempt(&format!("empty stretch {form:?}"), &d, &SpineStretch { end: StretchEnd::At(s.start), ..s }, eps);
++            attempt(&format!("end on the other loop {form:?}"), &d, &SpineStretch { end: StretchEnd::At(Point3::new(-s.start.x, 0.0, s.start.z)), ..s }, eps);
++        }
++    }
++}
++
++struct Rng(u64);
++impl Rng {
++    fn f(&mut self) -> f64 {
++        self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17;
++        (self.0 >> 11) as f64 / (1u64 << 53) as f64
++    }
++    fn s(&mut self) -> f64 { 2.0 * self.f() - 1.0 }
++    fn v(&mut self) -> Vec3<f64> { Vec3::new(self.s(), self.s(), self.s()).normalize() }
++}
++
++/// How close to ε mints come, and what a turn, a shift or a mirror does.
++#[test]
++fn p6_margin() {
++    let mut rng = Rng(0x9e3779b97f4a7c15);
++    for eps in [1e-6, 1e-9] {
++        let (mut ratios, mut refused, mut moves) = (vec![], 0, 0);
++        let mut worst_growth = 0.0f64;
++        for k in 0..if eps == 1e-6 { 80 } else { 16 } {
++            let form = if k % 2 == 0 { BlendForm::Ball } else { BlendForm::Chamfer };
++            let big = 0.005 + 0.02 * rng.f();
++            let small = big * (0.2 + 0.7 * rng.f());
++            let r = small * (0.03 + 0.2 * rng.f());
++            let sides = [if rng.f() < 0.5 { Along } else { Against }, if rng.f() < 0.5 { Along } else { Against }];
++            let (d, s) = tilted_pair(form, big, small, 0.9 + 0.67 * rng.f(), sides, r, rng.f() < 0.5, 0.0);
++            let fit = match fit_to(&d, &s, eps) { Ok(f) => f, Err(e) => { say(format!("margin mint refuses {form:?} {big} {small} {r} {sides:?}: {e:?}")); continue } };
++            let h = certifies(&d, &fit, eps).unwrap().hull_sup;
++            ratios.push(h / eps);
++            for m in 0..6 {
++                let axis = rng.v();
++                let ang = 6.0 * rng.s();
++                let shift = rng.v() * [0.0, 0.1, 1.0][m % 3];
++                let mirror = m >= 3;
++                let turn = |v: Vec3<f64>| {
++                    let (c, s) = (ang.cos(), ang.sin());
++                    let w = v * c + axis.cross(v) * s + axis * (axis.dot(v) * (1.0 - c));
++                    if mirror { Vec3::new(-w.x, w.y, w.z) } else { w }
++                };
++                let map = |p: Point3<f64>| Point3::new(0.0, 0.0, 0.0) + turn(p - Point3::new(0.0, 0.0, 0.0)) + shift;
++                let mut e = d.clone();
++                e.witness = map(d.witness);
++                for b in &mut e.supports {
++                    if let Surface::Cylinder { frame, .. } = &mut b.surface {
++                        *frame = geom::Frame::new(map(frame.origin()), turn(frame.axis()), turn(frame.u_ref()));
++                    }
++                }
++                let image = fit.map_points(map);
++                moves += 1;
++                match certifies(&e, &image, eps) {
++                    Ok(c) => worst_growth = worst_growth.max(c.hull_sup / h - 1.0),
++                    Err(er) => { refused += 1; say(format!("margin moved refuses: minted {:.6} eps, mirror {mirror}, shift {}: {er:?}", h / eps, shift.norm())); }
++                }
++            }
++        }
++        ratios.sort_by(f64::total_cmp);
++        let q = |p: f64| ratios[((ratios.len() - 1) as f64 * p) as usize];
++        say(format!("margin | eps {eps:.0e} | {} mints: hull/eps min {:.3} median {:.3} p90 {:.3} max {:.5} | {refused} of {moves} images refuse | worst relative growth {worst_growth:.2e}",
++            ratios.len(), q(0.0), q(0.5), q(0.9), q(1.0)));
++    }
++}
++
++/// Random damage near ε: whatever certifies is within ε by the oracle.
++#[test]
++fn p7_fuzz() {
++    const EPS: f64 = 1e-6;
++    let mut rng = Rng(77);
++    let (mut ok, mut bad, mut tightest) = (0, 0, 0.0f64);
++    for (name, d, s) in witnesses() {
++        let fit = fit_to(&d, &s, EPS / 16.0).unwrap();
++        let exact = Exact::of(&d);
++        let across = fit.knot_values_v().structure().control_count();
++        let rows = fit.control().len() / across;
++        let knots = fit.knot_values_u().values().to_vec();
++        for k in 0..60 {
++            let i = 2 + (rng.f() * (rows - 4) as f64) as usize;
++            let j = (rng.f() * across as f64) as usize;
++            let mut control = fit.control().to_vec();
++            let mut weights = fit.weights().to_vec();
++            let size = EPS * [0.2, 0.5, 1.0, 2.0, 4.0, 30.0][k % 6];
++            control[i * across + j] = control[i * across + j] + rng.v() * size;
++            if across == 3 && k % 4 == 0 { weights[i * 3 + 1] *= 1.0 + rng.s() * 0.02; }
++            let f = NurbsSurface::new(fit.knot_values_u().clone(), fit.knot_values_v().clone(), control, weights).unwrap();
++            let Ok(c) = certifies(&d, &f, EPS) else { bad += 1; continue };
++            ok += 1;
++            let (a, b) = (knots[i], knots[i + 4]);
++            let mut worst = 0.0f64;
++            for x in 1..6 { for v in [0.0, 0.25, 0.5, 0.75, 1.0] {
++                let u = a + (b - a) * x as f64 / 6.0;
++                worst = worst.max(nearest(f.eval(u, v), TAU, |t, v| exact.at(t, v)));
++            }}
++            if worst > c.hull_sup { say(format!("fuzz | {name} row {i} col {j} size {size:.1e} | UNSOUND {worst:.3e} > {:.3e}", c.hull_sup)); }
++            tightest = tightest.max(worst / c.hull_sup);
++        }
++        // Nets that hold no number, and extreme weights.
++        for (what, x) in [("NaN", f64::NAN), ("inf", f64::INFINITY), ("huge", 1e300)] {
++            for at in [0, 7, fit.control().len() - 1] {
++                let mut control = fit.control().to_vec();
++                control[at].y = x;
++                let r = NurbsSurface::new(fit.knot_values_u().clone(), fit.knot_values_v().clone(), control, fit.weights().to_vec());
++                say(format!("poison | {name} | {what} at {at} | {}", match r { Err(e) => format!("no spline: {e:?}"), Ok(f) => match certifies(&d, &f, EPS) { Ok(_) => "CERTIFIES".into(), Err(e) => format!("refuses {e:?}") } }));
++            }
++        }
++        if across == 3 {
++            for w in [1e-300, 1e-12, 1e-3, 0.5, 2.0, 1e3, 1e12] {
++                let f = restated(&fit, |s| vec![s[0], (s[1].0 * w, s[1].1 * w), s[2]]);
++                say(format!("weights | {name} | middle weights x{w:.0e} | {}", match certifies(&d, &f, EPS) { Ok(_) => "CERTIFIES".into(), Err(e) => format!("refuses {e:?}") }));
++            }
++            // Slip both feet together: the arc turned about the centre.
++            // Weights uneven, same arc: [1, w, 1] is held, so a sheared parameter needs unit ends.
++        }
++        for other in [d.length + 1.5 * EPS, d.length - 1.5 * EPS, d.length * 1.01] {
++            let mut e = d.clone();
++            e.length = other;
++            say(format!("radius | {name} | described {other:.7} fitted {:.7} | {}", d.length, match certifies(&e, &fit, EPS) { Ok(c) => format!("CERTIFIES {:.2e}", c.hull_sup), Err(e) => format!("refuses {e:?}") }));
++        }
++    }
++    say(format!("fuzz | {ok} certify, {bad} refuse; largest oracle distance over bound {tightest:.3}"));
++}
++
++/// How it grows.
++#[test]
++fn p9_cost() {
++    for (name, d, s) in witnesses() {
++        for eps in [1e-5, 1e-6, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12, 1e-13] {
++            attempt(&format!("cost {name}"), &d, &s, eps);
++        }
++    }
++}
++
++/// Where a chamfer's band stops being served.
++#[test]
++fn p5_chamfer_reach() {
++    for (sides, name) in [([Along, Along], "in the corner outside"), ([Against, Along], "hole through a shaft, in the material")] {
++        for deg in [90.0f64, 75.0, 60.0, 45.0, 35.0, 30.0, 25.0, 15.0] {
++            for share in [0.02, 0.05, 0.1, 0.2, 0.3, 0.5] {
++                let small = 0.003;
++                let (d, s) = tilted_pair(BlendForm::Chamfer, 0.01, small, deg.to_radians(), sides, small * share, false, 0.0);
++                attempt(&format!("reach {name} {deg} deg, setback {share} of the 3 mm hole's radius | FIX {:?}", std::env::var("FIX").ok()), &d, &s, 1e-6);
++            }
++        }
++    }
++}
++
++/// Whether the refused chamfers fold, and what smaller tolerances do.
++#[test]
++fn p8_chamfer_folds() {
++    use geom_core::Real as _;
++    for (sides, name) in [([Along, Along], "outside"), ([Against, Along], "hole")] {
++        for deg in [90.0f64, 75.0, 60.0, 45.0, 35.0, 25.0, 15.0] {
++            for share in [0.1, 0.2, 0.3, 0.4, 0.5] {
++                let small = 0.003;
++                let (d, s) = tilted_pair(BlendForm::Chamfer, 0.01, small, deg.to_radians(), sides, small * share, false, 0.0);
++                let label = format!("chamfer {name} {deg} deg setback {share} | FIX {:?}", std::env::var("FIX").ok());
++                if std::env::var("FIX").is_err() { say(format!("{label} | 1e-6 {}", if fit_to(&d, &s, 1e-6).is_ok() { "OK" } else { "REFUSES" })); } else if let Ok(f) = fit_to(&d, &s, 1e-6) {
++                    // How fast each iso-curve runs along the edge's tangent,
++                    // over how fast the edge itself does: a fold is a sign change.
++                    let mut least = f64::INFINITY;
++                    let chart = Surface::Nurbs(std::sync::Arc::new(f.clone()));
++                    let band = Band::of(&d).unwrap();
++                    for i in 0..400 {
++                        let u = i as f64 / 400.0;
++                        let sp = |u: f64| band.spine_of_feet([f.eval(u, 0.0), f.eval(u, 1.0)]).unwrap();
++                        let h = 1e-5;
++                        let u = u.clamp(h, 1.0 - h);
++                        let t = (sp(u + h) - sp(u - h)) * (0.5 / h);
++                        for v in [0.0, 0.5, 1.0] {
++                            least = least.min(chart.jet(u, v).du.dot(t) / t.dot(t));
++                        }
++                    }
++                    say(format!("{label} | 1e-6 OK, least speed along the edge over the edge's own {least:.3}"));
++                } else { say(format!("{label} | 1e-6 REFUSES")); }
++                for eps in [1e-9, 1e-12] {
++                    if deg != 90.0 && deg != 60.0 { continue }
++                    let r = fit_to(&d, &s, eps);
++                    say(format!("{label} | eps {eps:.0e} {}", match r { Ok(f) => format!("OK {}", f.control().len() / 2), Err(e) => format!("REFUSES {e:?}") }));
++                }
++            }
++        }
++    }
++}
++
++#[test]
++fn p6b_margin_fine() {
++    let mut rng = Rng(5);
++    let eps = 1e-12;
++    for (name, d, s) in witnesses() {
++        let fit = fit_to(&d, &s, eps).unwrap();
++        let h = certifies(&d, &fit, eps).unwrap().hull_sup;
++        for m in 0..4 {
++            let axis = rng.v(); let ang = 6.0 * rng.s(); let shift = rng.v() * [0.0, 0.01, 0.1, 1.0][m];
++            let turn = |v: Vec3<f64>| { let (c, s) = (ang.cos(), ang.sin()); v * c + axis.cross(v) * s + axis * (axis.dot(v) * (1.0 - c)) };
++            let map = |p: Point3<f64>| Point3::new(0.0, 0.0, 0.0) + turn(p - Point3::new(0.0, 0.0, 0.0)) + shift;
++            let mut e = d.clone();
++            e.witness = map(d.witness);
++            for b in &mut e.supports { if let Surface::Cylinder { frame, .. } = &mut b.surface { *frame = geom::Frame::new(map(frame.origin()), turn(frame.axis()), turn(frame.u_ref())); } }
++            say(format!("margin 1e-12 | {name} minted {:.4} eps, moved {} m | {}", h / eps, shift.norm(), match certifies(&e, &fit.map_points(map), eps) { Ok(c) => format!("OK, {:.4} eps", c.hull_sup / eps), Err(e) => format!("REFUSES {e:?}") }));
++        }
++    }
++}
+diff --git a/crates/geom-brep/src/blend_fit/rows.rs b/crates/geom-brep/src/blend_fit/rows.rs
+index a9590409c3c..652219bd10d 100644
+--- a/crates/geom-brep/src/blend_fit/rows.rs
++++ b/crates/geom-brep/src/blend_fit/rows.rs
+@@ -15,23 +15,23 @@ use super::certificate::{Report, measure};
+ use super::spine::{Band, Guide};
+ use super::{BlendFitError, BlendLimb, SpineStretch, StretchEnd, certify_blend, fit_to};
+ 
+-const X: Vec3<f64> = Vec3 {
++pub(super) const X: Vec3<f64> = Vec3 {
+     x: 1.0,
+     y: 0.0,
+     z: 0.0,
+ };
+-const Y: Vec3<f64> = Vec3 {
++pub(super) const Y: Vec3<f64> = Vec3 {
+     x: 0.0,
+     y: 1.0,
+     z: 0.0,
+ };
+-const Z: Vec3<f64> = Vec3 {
++pub(super) const Z: Vec3<f64> = Vec3 {
+     x: 0.0,
+     y: 0.0,
+     z: 1.0,
+ };
+ 
+-fn cylinder(axis: Vec3<f64>, u_ref: Vec3<f64>, radius: f64) -> Surface<f64> {
++pub(super) fn cylinder(axis: Vec3<f64>, u_ref: Vec3<f64>, radius: f64) -> Surface<f64> {
+     Surface::Cylinder {
+         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axis, u_ref),
+         radius: geom::Radius::fixture(radius, Tol::witness()),
+@@ -40,7 +40,7 @@ fn cylinder(axis: Vec3<f64>, u_ref: Vec3<f64>, radius: f64) -> Surface<f64> {
+ 
+ /// Two cylinders about `z` and `x`, blended all round where they cross
+ /// on the side `x > 0`.
+-fn crossing(
++pub(super) fn crossing(
+     form: BlendForm,
+     (big, small): (f64, f64),
+     sides: [NormalSide; 2],
+@@ -77,7 +77,7 @@ fn crossing(
+ 
+ /// The witnesses: a boss meeting a shaft, blended in the void, and a
+ /// cross-hole through a shaft, blended in the material.
+-fn witnesses() -> [(&'static str, BlendDescription<f64>, SpineStretch<f64>); 4] {
++pub(super) fn witnesses() -> [(&'static str, BlendDescription<f64>, SpineStretch<f64>); 4] {
+     use NormalSide::{Against, Along};
+     let boss = |form| crossing(form, (0.010, 0.006), [Along, Along], 0.001);
+     let hole = |form| crossing(form, (0.010, 0.003), [Against, Along], 0.0005);
+@@ -93,13 +93,13 @@ fn witnesses() -> [(&'static str, BlendDescription<f64>, SpineStretch<f64>); 4]
+ /// The described band of a [`crossing`], in closed form and by none of
+ /// the module's code: the spine at angle `t` about the small axis, and
+ /// the feet and the section there.
+-struct Exact {
++pub(super) struct Exact {
+     d: BlendDescription<f64>,
+     radii: [f64; 2],
+ }
+ 
+ impl Exact {
+-    fn of(d: &BlendDescription<f64>) -> Self {
++    pub(super) fn of(d: &BlendDescription<f64>) -> Self {
+         let radii = d.supports.each_ref().map(|s| match s.surface {
+             Surface::Cylinder { radius, .. } => radius.get(),
+             _ => panic!("a crossing is of two cylinders"),
+@@ -110,14 +110,14 @@ impl Exact {
+         }
+     }
+ 
+-    fn signs(&self) -> [f64; 2] {
++    pub(super) fn signs(&self) -> [f64; 2] {
+         self.d.supports.each_ref().map(|s| match s.side {
+             NormalSide::Along => 1.0,
+             NormalSide::Against => -1.0,
+         })
+     }
+ 
+-    fn spine(&self, t: f64) -> Point3<f64> {
++    pub(super) fn spine(&self, t: f64) -> Point3<f64> {
+         let signs = self.signs();
+         let level = |k: usize| match self.d.form {
+             BlendForm::Ball => self.radii[k] + signs[k] * self.d.length,
+@@ -135,13 +135,13 @@ impl Exact {
+     }
+ 
+     /// The two feet at `t`.
+-    fn feet(&self, t: f64) -> [Point3<f64>; 2] {
++    pub(super) fn feet(&self, t: f64) -> [Point3<f64>; 2] {
+         self.feet_leaning(t, [0.0, 0.0])
+     }
+ 
+     /// [`Self::feet`], a chamfer's each turned by its angle of `lean`
+     /// along the edge, still on its support and at the setback.
+-    fn feet_leaning(&self, t: f64, lean: [f64; 2]) -> [Point3<f64>; 2] {
++    pub(super) fn feet_leaning(&self, t: f64, lean: [f64; 2]) -> [Point3<f64>; 2] {
+         let (c, signs, r) = (self.spine(t), self.signs(), self.d.length);
+         let n = Self::normals(c);
+         match self.d.form {
+@@ -174,7 +174,7 @@ impl Exact {
+     }
+ 
+     /// The band's point at `t`, `v` of the way across.
+-    fn at(&self, t: f64, v: f64) -> Point3<f64> {
++    pub(super) fn at(&self, t: f64, v: f64) -> Point3<f64> {
+         let (c, [p, q]) = (self.spine(t), self.feet(t));
+         match self.d.form {
+             BlendForm::Chamfer => p + (q - p) * v,
+@@ -190,7 +190,7 @@ impl Exact {
+ /// How far `p` is from the points `at(u, v)`, `u` periodic with `turn`
+ /// and `v` in `[0, 1]`: the least over a grid, then over ever smaller
+ /// ones about the best.
+-fn nearest(p: Point3<f64>, turn: f64, at: impl Fn(f64, f64) -> Point3<f64>) -> f64 {
++pub(super) fn nearest(p: Point3<f64>, turn: f64, at: impl Fn(f64, f64) -> Point3<f64>) -> f64 {
+     let far = |u: f64, v: f64| (at(u.rem_euclid(turn), v) - p).norm();
+     let mut best = (f64::INFINITY, 0.0, 0.0);
+     for i in 0..256 {
+@@ -231,11 +231,11 @@ fn nearest(p: Point3<f64>, turn: f64, at: impl Fn(f64, f64) -> Point3<f64>) -> f
+     best.0
+ }
+ 
+-fn read(d: &BlendDescription<f64>, fit: &NurbsSurface<f64>) -> Report {
++pub(super) fn read(d: &BlendDescription<f64>, fit: &NurbsSurface<f64>) -> Report {
+     measure(&Band::of(d).unwrap(), fit).expect("the fit has a band's shape")
+ }
+ 
+-fn certifies(
++pub(super) fn certifies(
+     d: &BlendDescription<f64>,
+     fit: &NurbsSurface<f64>,
+     tolerance: f64,
+@@ -308,7 +308,7 @@ fn the_bound_covers_what_an_independent_oracle_finds() {
+ }
+ 
+ /// `fit` with its homogeneous control net restated, a section at a time.
+-fn restated(
++pub(super) fn restated(
+     fit: &NurbsSurface<f64>,
+     section: impl Fn(&[(Vec3<f64>, f64)]) -> Vec<(Vec3<f64>, f64)>,
+ ) -> NurbsSurface<f64> {
+@@ -451,7 +451,7 @@ fn a_fillet_wrong_only_between_its_edges_does_not_certify() {
+ 
+ /// The closed fit of a chamfer through the feet `at` gives at `n` angles
+ /// in even steps round.
+-fn closed_chamfer(n: u32, at: impl Fn(f64) -> [Point3<f64>; 2]) -> NurbsSurface<f64> {
++pub(super) fn closed_chamfer(n: u32, at: impl Fn(f64) -> [Point3<f64>; 2]) -> NurbsSurface<f64> {
+     let params: Vec<f64> = (0..=n).map(|k| f64::from(k) / f64::from(n)).collect();
+     let rows: Vec<Vec<f64>> = params[..params.len() - 1]
+         .iter()
+@@ -685,7 +685,7 @@ fn a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked() {
+ /// Two planes' band runs straight, where no support has a radius to size
+ /// the march by.
+ #[test]
+-fn two_planes_fit_over_an_open_stretch() {
++pub(super) fn two_planes_fit_over_an_open_stretch() {
+     use NormalSide::Along;
+     let plane = |n, u| Surface::Plane {
+         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), n, u),
+diff --git a/crates/geom-brep/src/blend_fit/spine.rs b/crates/geom-brep/src/blend_fit/spine.rs
+index 5725a904a24..c8fd46f4619 100644
+--- a/crates/geom-brep/src/blend_fit/spine.rs
++++ b/crates/geom-brep/src/blend_fit/spine.rs
+@@ -153,13 +153,29 @@ impl Band {
+             BlendForm::Ball => feet[0] + self.supports[0].normal(feet[0]) * self.levels[0],
+             BlendForm::Chamfer => middle,
+         };
+-        let on = self.onto_spine(near)?;
+-        newton(on, self.length, |x| {
++        let on = self.onto_spine(near);
++        if std::env::var("SAY").is_ok() && on.is_none() { println!("SAY first solve fails"); }
++        let on = on?;
++        if std::env::var("FIX").is_ok() {
++            // The same three equations, with the third's whole derivative.
++            return newton(on, self.length, |x| {
++                let [f, g] = self.residuals(x);
++                let normals = self.supports.map(|s| s.normal(x));
++                let third = |x: Point3<f64>| (middle - x).dot(self.tangent(x).normalize());
++                let h = 1e-6 * self.length;
++                let e = [Vec3::new(h, 0.0, 0.0), Vec3::new(0.0, h, 0.0), Vec3::new(0.0, 0.0, h)];
++                let g3 = e.map(|e| (third(x + e) - third(x - e)) / (2.0 * h));
++                cross_solve([normals[0], normals[1], Vec3::new(g3[0], g3[1], g3[2])], [-f, -g, -third(x)])
++            });
++        }
++        let r = newton(on, self.length, |x| {
+             let [f, g] = self.residuals(x);
+             let normals = self.supports.map(|s| s.normal(x));
+             let t = self.tangent(x);
+             cross_solve([normals[0], normals[1], t], [-f, -g, (middle - x).dot(t)])
+-        })
++        });
++        if std::env::var("SAY").is_ok() && r.is_none() { println!("SAY second solve fails, middle {:.3} lengths from the spine", (middle - on).norm() / self.length); }
++        r
+     }
+ 
+     /// The section at the spine point `x`.
+diff --git a/crates/geom/examples/rev_c_periodic.rs b/crates/geom/examples/rev_c_periodic.rs
+new file mode 100644
+index 00000000000..9de1e72329e
+--- /dev/null
++++ b/crates/geom/examples/rev_c_periodic.rs
+@@ -0,0 +1,19 @@
++use geom_core::Point3;
++fn main() {
++    let mut s = 99u64;
++    let mut f = || { s ^= s << 13; s ^= s >> 7; s ^= s << 17; (s >> 11) as f64 / (1u64 << 53) as f64 };
++    let mut h = 0xcbf29ce484222325u64;
++    let mut n = 0;
++    for k in 0..400 {
++        let m = 3 + k % 40;
++        let size = 10f64.powi((k % 7) as i32 - 5);
++        let p: Vec<_> = (0..m).map(|i| { let t = std::f64::consts::TAU * (i as f64 + 0.6 * f()) / m as f64;
++            Point3::new(size * t.cos() + 0.1 * size * f(), size * t.sin(), size * (0.3 * f() + 1.0)) }).collect();
++        match geom::curves::PeriodicNurbs3::interpolate(&p) {
++            Ok(c) => for i in 0..60 { let u = i as f64 / 60.0; let (a, b) = (c.eval(u), c.deriv(u));
++                for x in [a.x, a.y, a.z, b.x, b.y, b.z] { h = (h ^ x.to_bits()).wrapping_mul(0x100000001b3); n += 1; } },
++            Err(_) => h = h.wrapping_mul(31),
++        }
++    }
++    println!("{h:016x} over {n} numbers");
++}
