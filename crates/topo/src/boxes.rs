@@ -2073,7 +2073,7 @@ pub(crate) mod tests {
 
     /// The window of a torus face's outer-loop rectangle, folded with no
     /// reading of its side: `face_box` reaches the same fold
-    /// ([`face_window_steps`], [`periodic_chart_window`]) through
+    /// ([`face_window_steps`], [`window_over`]) through
     /// `bounded_chart_window`.
     fn read_window(
         body: &Body<f64>,
@@ -2081,7 +2081,7 @@ pub(crate) mod tests {
         major: f64,
         minor: f64,
     ) -> Option<(geom::cover::ParamWindow<f64>, geom::cover::ParamWindow<f64>)> {
-        periodic_chart_window(
+        window_over(
             &face_window_steps(body, face),
             ChartChannels::ring(major, minor),
             band_allowance(),
@@ -2127,7 +2127,7 @@ pub(crate) mod tests {
         );
         let steps = face_window_steps(&body, face);
         let ring = ChartChannels::ring(major, minor);
-        let (hu, hv) = periodic_chart_window(&steps, ring, RowAllowance::none())
+        let (hu, hv) = window_over(&steps, ring, RowAllowance::none())
             .and_then(|w| w.rectangle())
             .expect("the wall's hull");
         let (u, v) = read_window(&body, face, major, minor).expect("the wall windows");
@@ -2310,7 +2310,7 @@ pub(crate) mod tests {
             // them one at a time, on real caches.
             let steps = face_window_steps(&body, face);
             assert!(
-                periodic_chart_window(
+                window_over(
                     &[steps[0].clone()],
                     ChartChannels::ring(major, minor),
                     band_allowance()
@@ -2323,7 +2323,7 @@ pub(crate) mod tests {
                 torus_wall(center, axis, u_ref, major, minor, (0.3, 1.9), (-0.7, 0.8));
             let ok = face_window_steps(&wall, wall_face);
             assert!(
-                periodic_chart_window(
+                window_over(
                     &[ok[0].clone()],
                     ChartChannels::ring(major, minor),
                     band_allowance()
@@ -2332,7 +2332,7 @@ pub(crate) mod tests {
                 "that same wall windows as ONE loop"
             );
             assert!(
-                periodic_chart_window(
+                window_over(
                     &[ok[0].clone(), ok[0].clone()],
                     ChartChannels::ring(major, minor),
                     band_allowance()

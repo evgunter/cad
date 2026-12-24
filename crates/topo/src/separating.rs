@@ -239,7 +239,8 @@ impl<T: Decide> OperandAxes<T> {
 
 /// Whether `x`'s item and `y`'s item are certainly apart: their reaches,
 /// each widened by `pad`, separate along the axis between their anchors
-/// or along one of `axes` ([`face_axes`]).
+/// or along one of `axes` ([`face_axes`]). A face's cover holds in every
+/// frame, so it is read once for all the directions.
 ///
 /// # Panics
 ///
@@ -252,9 +253,13 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
     pad: f64,
     band: Band,
 ) -> bool {
+    let held = [const { std::cell::OnceCell::new() }; 2];
     apart_by(x, y, axes, pad, band, &|body, f, _| {
-        // cover-reader: refuses — the narrow phase reads each face's cover's support along a direction that turns with the pair: where it grants, a looser cover closes a gap that parts the pair
-        crate::cover::face_cover(body, f, band).ok()
+        let of_x = core::ptr::eq(body, x.0) && matches!(x.1, Item::Face(own) if own == f);
+        held[usize::from(!of_x)]
+            // cover-reader: refuses — the narrow phase reads each face's cover's support along a direction that turns with the pair: where it grants, a looser cover closes a gap that parts the pair
+            .get_or_init(|| crate::cover::face_cover(body, f, band).ok())
+            .clone()
     })
 }
 
