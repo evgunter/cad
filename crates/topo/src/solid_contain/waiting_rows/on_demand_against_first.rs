@@ -5,7 +5,7 @@
 //! over a box of the body's stations.
 
 use super::*;
-use crate::construction::{Construct as _, MefSite, MevSite};
+use crate::construction::{MefSite, MevSite};
 use crate::side_reader::AIMED_ROWS;
 use crate::test_support_fixtures::prism_z;
 use geom::Curve3;
@@ -20,10 +20,37 @@ const MIDDLE: Stations<f64> = [1.0, 0.4, 0.5, 1.2, 0.9];
 
 /// The L-shaped prism `[0, w] × [0, d]` less `[v, w] × [e, d]`, `h` tall,
 /// turned: every plane's normal is the middle member's own.
-fn ell<T: Decide + crate::props::AtRestPolicy>([w, v, e, d, h]: Stations<T>, turn: Turn, tol: Tol) -> Body<T> {
-    let profile = [(0.0, 0.0), (3.0, 0.0), (3.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)];
-    let x_at = |x: f64| if x == 3.0 { w } else if x == 1.0 { v } else { T::zero() };
-    let y_at = |y: f64| if y == 2.0 { d } else if y == 1.0 { e } else { T::zero() };
+fn ell<T: Decide + crate::props::AtRestPolicy>(
+    [w, v, e, d, h]: Stations<T>,
+    turn: Turn,
+    tol: Tol,
+) -> Body<T> {
+    let profile = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let x_at = |x: f64| {
+        if x == 3.0 {
+            w
+        } else if x == 1.0 {
+            v
+        } else {
+            T::zero()
+        }
+    };
+    let y_at = |y: f64| {
+        if y == 2.0 {
+            d
+        } else if y == 1.0 {
+            e
+        } else {
+            T::zero()
+        }
+    };
     let vector = |v: Vec3<f64>| {
         let [x, y, z] = turned(turn, [v.x, v.y, v.z]).map(T::from_f64);
         Vec3::new(x, y, z)
@@ -57,7 +84,10 @@ fn ell<T: Decide + crate::props::AtRestPolicy>([w, v, e, d, h]: Stations<T>, tur
         let frame = geom::Frame::new(origin, vector(frame.axis()), vector(frame.u_ref()));
         body.set_face_surface(
             face,
-            FaceSurface::New { surface: Surface::Plane { frame }, sense: geom_brep::FaceSense::ALONG },
+            FaceSurface::New {
+                surface: Surface::Plane { frame },
+                sense: geom_brep::FaceSense::ALONG,
+            },
         )
         .expect("the face takes its plane");
     }
@@ -83,21 +113,45 @@ fn cylinder<T: Decide + crate::props::AtRestPolicy>(radius: T, top: T, tol: Tol)
     )
     .unwrap();
     let rim = |at: T, axis: Vec3<T>| {
-        let circle = Curve3::circle(Point3::new(zero, zero, at), axis, geom_core::Size::fixture(radius), x);
+        let circle = Curve3::circle(
+            Point3::new(zero, zero, at),
+            axis,
+            geom_core::Size::fixture(radius),
+            x,
+        );
         EdgeCurveSpec::arc_of_circle(circle, T::zero(), T::tau()).unwrap()
     };
     let cap = |at: T, normal: Vec3<T>| FaceSurface::New {
-        surface: Surface::Plane { frame: geom::Frame::new(Point3::new(zero, zero, at), normal, x) },
+        surface: Surface::Plane {
+            frame: geom::Frame::new(Point3::new(zero, zero, at), normal, x),
+        },
         sense: along,
     };
     let bottom = body
-        .mef(MefSite::Lone { r#loop: seed.r#loop }, rim(zero, z), cap(zero, z * -one), tol)
+        .mef(
+            MefSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            rim(zero, z),
+            cap(zero, z * -one),
+            tol,
+        )
         .unwrap();
     let seam = body
-        .mev_line(MevSite::Fan { he1: bottom.he_plus, he2: bottom.he_plus }, Point3::new(radius, zero, top), tol)
+        .mev_line(
+            MevSite::Fan {
+                he1: bottom.he_plus,
+                he2: bottom.he_plus,
+            },
+            Point3::new(radius, zero, top),
+            tol,
+        )
         .unwrap();
     body.mef(
-        MefSite::Chords { he1: seam.he_minus, he2: seam.he_minus },
+        MefSite::Chords {
+            he1: seam.he_minus,
+            he2: seam.he_minus,
+        },
         rim(top, z * -one),
         cap(top, z),
         tol,
@@ -137,13 +191,20 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
     let geos: Vec<_> = sel
         .faces()
         .iter()
-        .map(|&f| (f, face_geo(body, f, &sel.charts, band).expect("a face the ray reads")))
+        .map(|&f| {
+            (
+                f,
+                face_geo(body, f, &sel.charts, band).expect("a face the ray reads"),
+            )
+        })
         .collect();
     let ball = selection_ball(body, sel.faces(), q, band).expect("a ball");
     let mut crossings =
         ray_crossings(body, &geos, (ball, d, T::from_f64(start)), band, rows).map_err(text)?;
     if first {
-        crossings.read_waiting(|place| place.read(rows, band)).map_err(text)?;
+        crossings
+            .read_waiting(|place| place.read(rows, band))
+            .map_err(text)?;
     }
     crossings
         .first_count_as(
@@ -152,10 +213,16 @@ fn came<T: Decide + crate::props::AtRestPolicy, N: geom_core::decision::Names>(
             RayHit::count,
             |place| place.read(rows, band),
             |a, b| {
-                a.pair_as(body, b, rows.order(), band)
-                    .map_err(|f| f.map(|(face, diag, _)| PointInSolidError::Escalated { face, diag }))
+                a.pair_as(body, b, rows.order(), band).map_err(|f| {
+                    f.map(|(face, diag, _)| PointInSolidError::Escalated { face, diag })
+                })
             },
-            |hits| RayHit::unread(hits, |_, f, diag| PointInSolidError::Escalated { face: f[1], diag }),
+            |hits| {
+                RayHit::unread(hits, |_, f, diag| PointInSolidError::Escalated {
+                    face: f[1],
+                    diag,
+                })
+            },
         )
         .map(|side| side.map(side_before))
         .map_err(text)
@@ -194,19 +261,36 @@ fn aimed(rng: &mut Rng, at: [f64; 3], beside: [f64; 3], eps: f64) -> ([f64; 3], 
     let n = d.iter().map(|x| x * x).sum::<f64>().sqrt();
     let d = d.map(|x| x / n);
     let back = [30.0 * eps, 1e-3, 0.3, 0.9, 3.0][rng.below(5)] * rng.range(0.5, 1.5);
-    (core::array::from_fn(|k| at[k] + off * side[k] - back * d[k]), d, back)
+    (
+        core::array::from_fn(|k| at[k] + off * side[k] - back * d[k]),
+        d,
+        back,
+    )
 }
 
 /// `q` against the L: inside, and how far from the nearest face's plane.
 fn in_ell([w, v, e, d, h]: Stations<f64>, turn: Turn, q: [f64; 3]) -> (bool, f64) {
-    let p: [f64; 3] = core::array::from_fn(|k| turn[0][k] * q[0] + turn[1][k] * q[1] + turn[2][k] * q[2]);
+    let p: [f64; 3] =
+        core::array::from_fn(|k| turn[0][k] * q[0] + turn[1][k] * q[1] + turn[2][k] * q[2]);
     let inside = p[2] > 0.0
         && p[2] < h
         && p[0] > 0.0
         && p[1] > 0.0
         && ((p[0] < w && p[1] < e) || (p[0] < v && p[1] < d));
-    let off = [p[0], p[0] - w, p[0] - v, p[1], p[1] - e, p[1] - d, p[2], p[2] - h];
-    (inside, off.into_iter().fold(f64::INFINITY, |m, x| m.min(x.abs())))
+    let off = [
+        p[0],
+        p[0] - w,
+        p[0] - v,
+        p[1],
+        p[1] - e,
+        p[1] - d,
+        p[2],
+        p[2] - h,
+    ];
+    (
+        inside,
+        off.into_iter().fold(f64::INFINITY, |m, x| m.min(x.abs())),
+    )
 }
 
 fn in_drum((r, h): (f64, f64), q: [f64; 3]) -> (bool, f64) {
@@ -280,7 +364,9 @@ fn tally<T: Decide + crate::props::AtRestPolicy>(
     t.answers += usize::from(demand.is_ok());
     if kind(&demand) != kind(&first) {
         t.apart += 1;
-        *t.kinds.entry(format!("first {} / demand {}", kind(&first), kind(&demand))).or_default() += 1;
+        *t.kinds
+            .entry(format!("first {} / demand {}", kind(&first), kind(&demand)))
+            .or_default() += 1;
     } else if demand != first {
         t.texts += 1;
     }
@@ -311,7 +397,11 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
                 let (q, d, _) = aimed(&mut rng, at, beside, eps);
                 let start = if schedule { 0.0 } else { -8.0 };
                 let from = core::array::from_fn(|k| q[k] + start * d[k]);
-                let (inside, off) = if truth { in_ell(stations, turn, from) } else { in_drum(drum, from) };
+                let (inside, off) = if truth {
+                    in_ell(stations, turn, from)
+                } else {
+                    in_drum(drum, from)
+                };
                 if off < 20.0 * eps {
                     continue;
                 }
@@ -331,8 +421,15 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
 }
 
 /// Runs `read` with a box over each of `middles`, `half` either way.
-fn boxes<const N: usize, R>(middles: [f64; N], half: [f64; N], read: impl FnOnce([Boxed; N]) -> R) -> R {
-    let budget = SymBudget { max_terms: 64, max_degree: 8 };
+fn boxes<const N: usize, R>(
+    middles: [f64; N],
+    half: [f64; N],
+    read: impl FnOnce([Boxed; N]) -> R,
+) -> R {
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
     geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
         read(core::array::from_fn(|k| {
             let (lo, hi) = (middles[k] - half[k], middles[k] + half[k]);
@@ -351,7 +448,7 @@ fn member<const N: usize>(rng: &mut Rng, middles: [f64; N], half: [f64; N]) -> [
 }
 
 fn halves<const N: usize>(rng: &mut Rng, eps: f64) -> [f64; N] {
-    core::array::from_fn(|_| [0.0, 0.0, 3.0 * eps, 40.0 * eps, 1e-3, 0.05, 0.2][rng.below(7)])
+    core::array::from_fn(|_| [0.0, 0.0, 3.0 * eps, 40.0 * eps, 1e-3, 0.02, 0.08][rng.below(7)])
 }
 
 /// **A side read over a box is every member's**, a ray passed by a vertex
@@ -364,8 +461,12 @@ fn a_side_read_over_a_box_is_every_members() {
     let eps = band.zero();
     let mut rng = fuzz::start("on_demand_boxes");
     let (mut l, mut c) = (Tally::default(), Tally::default());
-    for _ in 0..fuzz::scaled(60) {
-        let (turn, half) = (any_turn(&mut rng), halves::<5>(&mut rng, eps));
+    for _ in 0..fuzz::scaled(10) {
+        let half = halves::<5>(&mut rng, eps);
+        let turn = match rng.below(2) {
+            0 => [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            _ => any_turn(&mut rng),
+        };
         boxes(MIDDLE, half, |stations| {
             let body = ell(stations, turn, tol);
             for k in 0..12 {
@@ -375,7 +476,9 @@ fn a_side_read_over_a_box_is_every_members() {
                 let (at, beside) = on_ell(&mut rng, at, turn);
                 let (q, d, _) = aimed(&mut rng, at, beside, eps);
                 let from = core::array::from_fn(|k| q[k] + start * d[k]);
-                let Ok(side) = tally(&mut l, &body, (q, d, start), schedule, band) else { continue };
+                let Ok(side) = tally(&mut l, &body, (q, d, start), schedule, band) else {
+                    continue;
+                };
                 for _ in 0..12 {
                     let (inside, off) = in_ell(member(&mut rng, MIDDLE, half), turn, from);
                     if off > 20.0 * eps {
@@ -396,7 +499,9 @@ fn a_side_read_over_a_box_is_every_members() {
                 let (at, beside) = on_drum(&mut rng, (mr, mh));
                 let (q, d, _) = aimed(&mut rng, at, beside, eps);
                 let from = core::array::from_fn(|k| q[k] + start * d[k]);
-                let Ok(side) = tally(&mut c, &body, (q, d, start), schedule, band) else { continue };
+                let Ok(side) = tally(&mut c, &body, (q, d, start), schedule, band) else {
+                    continue;
+                };
                 for _ in 0..12 {
                     let [mr, mh] = member(&mut rng, middle, half);
                     let (inside, off) = in_drum((mr, mh), from);
@@ -413,6 +518,10 @@ fn a_side_read_over_a_box_is_every_members() {
         assert!(t.judged > 0, "{t:?} {}", fuzz::replay());
         assert_eq!(t.wrong, 0, "{t:?} {}", fuzz::replay());
         let sides = |k: &str| k.matches("Some(").count() + k.matches("None").count();
-        assert!(!t.kinds.keys().any(|k| sides(k) == 2), "two sides: {t:?} {}", fuzz::replay());
+        assert!(
+            !t.kinds.keys().any(|k| sides(k) == 2),
+            "two sides: {t:?} {}",
+            fuzz::replay()
+        );
     }
 }

@@ -2013,6 +2013,138 @@ mod tests {
         assert_eq!((wrong, hid), (0, 0), "wrong answers, hidden readings");
     }
 
+    /// Fuzz: a box of crossings and of places, each place its distance from
+    /// the ray a box too, against its members with every place read first.
+    /// An answer over the box is every member's answer, so no member passes
+    /// a mark before its turn; and a fault a split could not change (its
+    /// record empty or terminal) is no member's answer.
+    #[test]
+    fn a_count_on_demand_over_a_box_is_every_members_count_reading_first() {
+        use geom_core::Interval;
+        use geom_core::k_stats::{Bracket, Magnitude, decide_magnitude};
+        const NAME: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
+        type Hits<T> = (Vec<(T, i32)>, Vec<(T, T)>);
+        fn ray<T: Decide>(
+            (hits, places): &Hits<T>,
+            first: bool,
+        ) -> Result<Option<Sign>, RayFault<()>> {
+            let mark = |d: T| match decide_magnitude(NAME, Margin::of(d), band()) {
+                Ok(Magnitude::Positive) => None,
+                Ok(Magnitude::Zero) => Some((0, false)),
+                Err(_) => Some((0, true)),
+            };
+            let mut c = Crossings::new();
+            for &(at, count) in hits {
+                c.push_reaching(at, None, (count, false), false);
+            }
+            for &(at, d) in places {
+                match first {
+                    true => {
+                        if let Some(m) = mark(d) {
+                            c.push_reaching(at, None, m, true);
+                        }
+                    }
+                    false => c.push_waiting(at, d),
+                }
+            }
+            c.first_count_as(
+                NAME,
+                band(),
+                |h| h.0,
+                |&d| Ok(mark(d)),
+                |_, _| Ok(()),
+                |hits| match hits.iter().any(|h| h.1) {
+                    true => RayFault::InBand(()),
+                    false => RayFault::Graze,
+                },
+            )
+        }
+        let mut rng = test_utils::fuzz::start("count_on_demand_boxes");
+        let e = band().zero();
+        let (mut answered, mut settled) = (0, 0);
+        for _ in 0..test_utils::fuzz::scaled(20_000) {
+            let mut sign = [-1, 1][rng.below(2)];
+            let mut at = 1.0;
+            let mut hits = Vec::new();
+            for _ in 0..1 + rng.below(4) {
+                at += [3.0 * e, 20.0 * e, 60.0 * e, 1e-3][rng.below(4)] * rng.range(0.5, 1.5);
+                hits.push((
+                    at,
+                    [0.0, 2.0 * e, 30.0 * e][rng.below(3)] * rng.unit(),
+                    sign,
+                ));
+                sign = -sign;
+            }
+            let places: Vec<_> = (0..rng.below(4))
+                .map(|_| {
+                    let by = hits[rng.below(hits.len())].0 + rng.range(-40.0, 40.0) * e;
+                    let wide = [0.0, 5.0 * e, 1e-3][rng.below(3)] * rng.unit();
+                    let d = [0.0, 5.0 * e, 12.0 * e, 1e-3][rng.below(4)];
+                    (by, wide, d, [0.0, 0.0, 4.0 * e, 20.0 * e][rng.below(4)])
+                })
+                .collect();
+            let boxed: Hits<Interval> = (
+                hits.iter()
+                    .map(|&(x, w, s)| (Interval::from_bounds(x - w, x + w), s))
+                    .collect(),
+                places
+                    .iter()
+                    .map(|&(x, w, d, r)| {
+                        (
+                            Interval::from_bounds(x - w, x + w),
+                            Interval::from_bounds((d - r).max(0.0), d + r),
+                        )
+                    })
+                    .collect(),
+            );
+            let bracket = Bracket::open();
+            let over = ray(&boxed, false);
+            let kept = bracket.finish().escalations;
+            let shut = kept.iter().all(|k| k.source.terminal_sliver);
+            for _ in 0..8 {
+                // Members keep the crossings' order, which is the body's.
+                let mut last = f64::NEG_INFINITY;
+                let own_hits = hits
+                    .iter()
+                    .map(|&(x, w, s)| {
+                        last = last.max(x + w * rng.range(-1.0, 1.0));
+                        (last, s)
+                    })
+                    .collect();
+                let own_places = places
+                    .iter()
+                    .map(|&(x, w, d, r)| {
+                        (
+                            x + w * rng.range(-1.0, 1.0),
+                            (d + r * rng.range(-1.0, 1.0)).max(0.0),
+                        )
+                    })
+                    .collect();
+                let own = ray(&(own_hits, own_places), true);
+                match &over {
+                    Ok(Some(side)) => {
+                        answered += 1;
+                        assert!(
+                            matches!(&own, Ok(Some(s)) if s == side),
+                            "{over:?} over the box, {own:?} at a member: {hits:?} {places:?} {}",
+                            test_utils::fuzz::replay()
+                        );
+                    }
+                    Err(_) if shut => {
+                        settled += 1;
+                        assert!(
+                            !matches!(own, Ok(Some(_))),
+                            "{over:?} final, {own:?} at a member: {hits:?} {places:?} {kept:?} {}",
+                            test_utils::fuzz::replay()
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert!(answered > 1000 && settled > 1000, "{answered} {settled}");
+    }
+
     /// The walk's escalation: a sliver on one ray beside a ray set aside
     /// past a summed cluster is not terminal.
     #[test]
