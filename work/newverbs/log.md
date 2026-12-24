@@ -288,3 +288,13 @@ Nothing dispatched.
   the kernel's fix pass, which it follows. V1 of the verbs README gains one
   sentence that decides nothing: a draft's birth record is the lineage,
   since it makes nothing.
+- 2026-12-24 — **Correction to the scale measurement, part 1**, from its
+  lane: counting bytes slowed the spline stages. The part's evaluation and
+  the volume integral, which is the kind of work that the one-piece check
+  does, read 1.45 times too high, so about 5.5 s a copy and not 8.0 s. The
+  first evaluation of the assemble node read 1.15 times too high, about
+  0.21 s a copy, and evaluating again after one copy moved 1.63 times. The
+  viewer's stages and STEP moved by a tenth at most. The final report has
+  the times taken again. **New:** peak memory while an assembly is
+  evaluated and gathered grows as about n^1.9, for a plain bolt too:
+  0.7 GB at 1,000 and 5.9 GB at 3,000.
