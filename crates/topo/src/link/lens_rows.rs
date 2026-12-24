@@ -2088,16 +2088,15 @@ fn two_seams_round_a_whole_turn_leave_one() {
 /// **Random seams never change an answer** ([`slot`]): random mouths and
 /// ends, above the rod's wall and below it, up to two seams on the rod and
 /// one on the bore, each half the time on another edge's ray, and half the
-/// time a plane across. Where the same pose without a seam is decided, the
-/// seamed one answers the same, and where it is not read for a cause other
-/// than the band, nor is that. Red where a join loses a sheet, or bounds it
-/// by the wrong edge.
+/// time a plane across. A pose and the same pose without a seam answer
+/// alike, or one of them reads in band, which few do. Red where a join
+/// loses a sheet, or bounds it by the wrong edge.
 #[test]
 fn random_seams_never_change_an_answer() {
     let p = Point3::<f64>::origin();
     let mut rng = fuzz::start("link_seams");
     let mut unit = || rng.unit();
-    let (mut rests, mut crossings, mut met) = (0, 0, 0);
+    let (mut rests, mut crossings, mut met, mut in_band) = (0, 0, 0, 0);
     for i in 0..fuzz::scaled(100) {
         let mouth = 50.0 + 120.0 * unit();
         let end = mouth + 5.0 + (395.0 - mouth) * unit();
@@ -2145,11 +2144,16 @@ fn random_seams_never_change_an_answer() {
             read(p, link)
         };
         let (want, got) = (answer(plain), answer(at));
+        // A corner near half a turn, or a mouth near where the walls meet
+        // again, may read in band whole and not in parts, or in parts and
+        // not whole.
+        if [want, got].contains(&TouchVerdict::Unread(TouchUnread::InBand)) {
+            in_band += 1;
+            continue;
+        }
         match want {
             TouchVerdict::Rest(_) => rests += 1,
             TouchVerdict::Crossing => crossings += 1,
-            // The whole corner may read in band where its parts do not.
-            TouchVerdict::Unread(TouchUnread::InBand) => continue,
             TouchVerdict::Unread(_) => {
                 assert!(
                     matches!(got, TouchVerdict::Unread(_)),
@@ -2169,6 +2173,10 @@ fn random_seams_never_change_an_answer() {
     assert!(
         rests > 5 && crossings > 5 && met > 5,
         "{rests} rests, {crossings} crossings, {met} seams along the arc"
+    );
+    assert!(
+        20 * in_band < rests + crossings,
+        "{in_band} in band beside {rests} rests and {crossings} crossings"
     );
 }
 
