@@ -282,6 +282,13 @@ fn worked(
 ) -> BTreeMap<&'static str, String> {
     let at = sketch.joint(quantum);
     let along = Vec3::new(-sketch.turn.sin(), sketch.turn.cos(), 0.0);
+    // Each plane stands clear of square to the walls: a plane a hair off
+    // square to a face's straight side is its own undecided reading at the
+    // point it cuts there, whatever the body's joints.
+    let turned = |v: Vec3<f64>| {
+        let (sin, cos) = 0.2_f64.sin_cos();
+        Vec3::new(v.x * cos - v.y * sin, v.x * sin + v.y * cos, v.z)
+    };
     let room = 0.3 * sketch.l.min(sketch.r * sketch.s);
     let mut refused = BTreeMap::new();
     let mut ask = |name, got: Result<(), String>| {
@@ -296,12 +303,12 @@ fn worked(
             Point3::new(0.0, 0.0, 0.2),
             Vec3::new(0.0, 0.0, 1.0),
         ),
-        ("split beside", beside(room), along),
-        ("split 0.1 mm beside", beside(1e-4), along),
+        ("split beside", beside(room), turned(along)),
+        ("split 0.1 mm beside", beside(1e-4), turned(along)),
         (
             "split aslant",
             Point3::new(at.x, at.y, 0.2),
-            Vec3::new(along.x, along.y, 1.0),
+            turned(Vec3::new(along.x, along.y, 1.0)),
         ),
     ] {
         let cut = topo::split(body, &split_plane(origin, normal, tol), tol);
@@ -444,7 +451,7 @@ fn an_undecided_joint_refuses_the_reader_of_its_class_alone() {
         let refused = sweep::blend::fillet_edges(&body, &[joint], 1e-3, tol)
             .map(|_| ())
             .expect_err("a fillet needs the class")
-            .to_string();
+            .render(tol);
         assert!(
             refused.contains(sweep::blend::FILLET3_WEDGE_RECOURSE),
             "{refused}"
