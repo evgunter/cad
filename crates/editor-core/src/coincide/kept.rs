@@ -29,8 +29,9 @@ use crate::ident::DocRef;
 use crate::node::RecipeNodeId;
 use crate::{ProfileDoc, VarId};
 
-/// **How many nodes, variables and answers are kept**, before those used
-/// longest ago go. The last run's own are kept however many they are, so
+/// **How many nodes, variables and answers are kept**, those of the parts
+/// among them and each part counted once, before those used longest ago
+/// go. What an answer asked counts with it ([`KeptAnswer::size`]). The last run's own are kept however many they are, so
 /// what is held is the larger of this and what one document asks.
 const KEPT: usize = 100_000;
 
@@ -128,9 +129,21 @@ struct KeptCut {
     of: u64,
 }
 
-impl KeptCut {
+impl KeptAnswer {
+    /// Itself, each name it was handed and each question it asked.
     fn size(&self) -> usize {
-        self.cut.size() + self.answers.values().map(Vec::len).sum::<usize>()
+        1 + self.inputs.named.len() + self.asked.len()
+    }
+}
+
+impl KeptCut {
+    fn answers(&self) -> impl Iterator<Item = &KeptAnswer> {
+        self.answers.values().flatten().map(|answer| &**answer)
+    }
+
+    /// What it holds, but for the parts it shares with other cuts.
+    fn size(&self) -> usize {
+        self.cut.size() + self.answers().map(KeptAnswer::size).sum::<usize>()
     }
 }
 
@@ -169,6 +182,25 @@ impl Store {
             runs: 0,
             seen: Vec::new(),
         }
+    }
+
+    /// **What is held, by the last run that used it**, each part under the
+    /// last of the cuts that read it.
+    fn sizes(&self) -> Vec<(u64, usize)> {
+        let mut parts: BTreeMap<*const Resolved, (u64, usize)> = BTreeMap::new();
+        let mut sizes = Vec::new();
+        for held in self.cuts.values().flatten() {
+            sizes.push((held.used, held.size()));
+            let read = held.answers().filter_map(|a| a.inputs.parts.as_ref());
+            for (_, part) in read.flat_map(Parts::iter) {
+                let (used, _) = parts
+                    .entry(Arc::as_ptr(part))
+                    .or_insert_with(|| (0, part.size()));
+                *used = held.used.max(*used);
+            }
+        }
+        sizes.extend(parts.into_values());
+        sizes
     }
 }
 
@@ -254,8 +286,7 @@ impl KeptProofs {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn held(&self) -> usize {
-        let store = self.lock();
-        store.cuts.values().flatten().map(KeptCut::size).sum()
+        self.lock().sizes().into_iter().map(|(_, size)| size).sum()
     }
 }
 
@@ -382,22 +413,17 @@ impl Drop for Run {
     /// used.
     fn drop(&mut self) {
         let mut store = self.store.lock();
-        let mut cuts: Vec<(u64, usize)> = store
-            .cuts
-            .values()
-            .flatten()
-            .map(|held| (held.used, held.size()))
-            .collect();
+        let mut sizes = store.sizes();
         let of: BTreeSet<u64> = store.cuts.values().flatten().map(|held| held.of).collect();
         store.seen.retain(|seen| of.contains(&seen.at));
-        let mut held: usize = cuts.iter().map(|(_, size)| size).sum();
+        let mut held: usize = sizes.iter().map(|(_, size)| size).sum();
         if held <= store.most {
             return;
         }
         // Whole runs go, oldest first: what one run used goes together.
-        cuts.sort_unstable();
+        sizes.sort_unstable();
         let mut past = 0;
-        for (used, size) in cuts {
+        for (used, size) in sizes {
             if used >= self.at || (held <= store.most && used > past) {
                 break;
             }
@@ -630,7 +656,17 @@ mod tests {
 
     /// The answers to `n` rows from `from` on, kept in one run of
     /// `store`, on a cut seeded by `from`.
-    fn keep_rows(store: &KeptProofs, doc: &ProfileDoc, (from, n): (u32, u32)) {
+    fn keep_rows(
+        store: &KeptProofs,
+        doc: &ProfileDoc,
+        (from, n): (u32, u32),
+        parts: Option<&Parts>,
+    ) {
+        let inputs = Inputs {
+            named: Vec::new(),
+            parts: parts.cloned(),
+            ..inputs()
+        };
         let run = store.run(doc);
         let seeds = Seeds {
             vars: [var(from)].into(),
@@ -638,7 +674,8 @@ mod tests {
         };
         let cut = run.cut(&seeds);
         for at in from..from + n {
-            run.keep((&seeds, &cut), &row(at), (inputs(), Vec::new()), proven());
+            let asked = (inputs.clone(), Vec::new());
+            run.keep((&seeds, &cut), &row(at), asked, proven());
         }
     }
 
@@ -650,13 +687,40 @@ mod tests {
         let most = 1_000;
         let store = KeptProofs(Arc::new(Mutex::new(Store::holding(1_000))));
         for run in 0..3 {
-            keep_rows(&store, &doc, (1 + run * most, most / 5 * 2));
+            keep_rows(&store, &doc, (1 + run * most, most / 5 * 2), None);
         }
         let held = store.held();
         assert!((800..=1_000).contains(&held), "two runs: {held}");
-        keep_rows(&store, &doc, (1 + 3 * most, most + most / 5));
+        keep_rows(&store, &doc, (1 + 3 * most, most + most / 5), None);
         let held = store.held();
         assert!((1_200..1_210).contains(&held), "{held}");
+    }
+
+    /// **A part counts once, however many answers read it**, and goes with
+    /// the last of them.
+    #[test]
+    fn a_part_is_counted_once_and_goes_with_its_last_reader() {
+        let doc = document("kept-part-bound");
+        let store = KeptProofs(Arc::new(Mutex::new(Store::holding(1_000))));
+        let mut part = document("kept-part");
+        let of = DocRef {
+            id: part.id(),
+            pin: crate::content_pin(&part, Tol::witness()).unwrap(),
+        };
+        let def =
+            crate::var::WrittenDef::Free(crate::FreeVar::continuous(crate::Dimension::Length, 1.0));
+        part.vars = (1..=700)
+            .map(|at| (var(at), crate::Var::written(def.clone())))
+            .collect::<BTreeMap<_, _>>()
+            .into();
+        let parts = Parts::one(of, part);
+        keep_rows(&store, &doc, (1, 100), Some(&parts));
+        keep_rows(&store, &doc, (101, 100), Some(&parts));
+        let both = store.held();
+        assert!((900..1_000).contains(&both), "one part, read twice: {both}");
+        keep_rows(&store, &doc, (1_001, 300), None);
+        let last = store.held();
+        assert!((300..310).contains(&last), "{last}");
     }
 
     /// **A row keeps a few answers to one question** ([`VARIANTS`]), the

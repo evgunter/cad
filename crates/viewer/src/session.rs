@@ -5284,6 +5284,9 @@ impl DocSession {
         // document's search stepping.
         self.ranger.stop();
         self.derived = Derived::none();
+        // No undo goes back to the outgoing document. A worker that still
+        // proves it holds the old store, which goes with it.
+        self.kept_proofs = KeptProofs::default();
         self.display.clear();
         // A landing's report names the outgoing document's nodes, which
         // the incoming one cannot speak (`DisplayState::clear`).

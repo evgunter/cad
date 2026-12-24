@@ -788,8 +788,9 @@ it, and asks the door only where something is left.
   is said from the document of now.
 - An undo goes back to what was proved, so it asks nothing. What is kept
   is bounded by its size (`KEPT`, today 100 000 nodes, variables and
-  answers): past that, the landings used longest ago go, and the last
-  one's answers never do.
+  answers, those of the parts among them): past that, the landings used
+  longest ago go, and the last one's answers never do. All of it goes when
+  another document is opened.
 - A canceled proof is not kept. One that ran out of its budget is, for
   that budget.
 

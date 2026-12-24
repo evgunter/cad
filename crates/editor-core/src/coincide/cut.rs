@@ -244,6 +244,11 @@ impl Resolved {
 }
 
 impl Resolved {
+    /// How many nodes and variables the part holds.
+    pub(super) fn size(&self) -> usize {
+        self.doc().map_or(0, |doc| doc.nodes.len() + doc.vars.len())
+    }
+
     /// The part, where the resolver answered one.
     pub(super) fn doc(&self) -> Option<&ProfileDoc> {
         self.0.as_ref().ok()
@@ -283,6 +288,17 @@ impl PartialEq for Parts {
 }
 
 impl Parts {
+    /// The one part `doc`.
+    #[cfg(test)]
+    pub(super) fn one(part: DocRef, doc: ProfileDoc) -> Self {
+        Self(BTreeMap::from([(part, Arc::new(Resolved(Ok(doc))))]))
+    }
+
+    /// Each part, by its reference.
+    pub(super) fn iter(&self) -> impl Iterator<Item = (&DocRef, &Arc<Resolved>)> {
+        self.0.iter()
+    }
+
     /// The parts of `cut`, each as `resolve` answers it.
     pub(super) fn of(cut: &Cut, mut resolve: impl FnMut(&DocRef) -> Arc<Resolved>) -> Self {
         let mut parts = BTreeMap::new();

@@ -19,7 +19,7 @@ use viewer::evalseam::{DoorDone, DoorRequest, DoorService, InlineEvaluator};
 use viewer::frame::{Tone, checks_badge, pending_line};
 use viewer::session::{DocSession, SessionOp};
 
-use crate::corpus;
+use crate::{common, corpus};
 
 /// What the held seam saw, and the answers it hands back on `poll`.
 #[derive(Default)]
@@ -200,6 +200,35 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     });
     session.pump();
     assert_eq!(unproven(&session), UNPROVEN, "settled once");
+}
+
+/// **What the door proved is asked once, and goes with its document**: a
+/// landing that changes nothing it read sends it no job, and a document
+/// opened in its place starts with nothing kept, though it is written
+/// alike.
+#[test]
+fn an_opened_document_starts_with_no_answers_kept() {
+    let tol = Tol::witness();
+    let held = Held::default();
+    let mut session = DocSession::new(scene(), tol, Box::new(InlineEvaluator::new()))
+        .with_door(Box::new(held.clone()));
+    session.pump();
+    let asked = held.seen().requests.last().expect("a job").clone();
+    asked
+        .job
+        .run(&asked.doc, &pncad::document::Stop::default(), &asked.kept)
+        .expect("an uncanceled door");
+    let land = |session: &mut DocSession, op| {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        session.pump();
+        (held.seen().requests.len(), unproven(session))
+    };
+    assert_eq!(land(&mut session, SessionOp::Reevaluate), (1, UNPROVEN));
+
+    let path = common::tempdir("door-reopened").join("scene.cad");
+    std::fs::write(&path, session.document_text().expect("it saves")).expect("a file");
+    assert_eq!(land(&mut session, SessionOp::Open(path)), (2, 0));
 }
 
 /// **The threaded door seam answers the newest landing only.** Two jobs
