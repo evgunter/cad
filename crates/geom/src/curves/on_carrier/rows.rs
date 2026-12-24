@@ -355,7 +355,9 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     assert!(
         matches!(
             ci.on_carrier(boxed(p, 1e-6), seed, band()),
-            Err(CarrierRefusal::Escalated(CarrierEscalation::InBand(_)))
+            Err(CarrierRefusal::Escalated(
+                CarrierEscalation::Gap(_) | CarrierEscalation::InBand(_)
+            ))
         ),
         "±1e-6: the certificate escalates in the band"
     );

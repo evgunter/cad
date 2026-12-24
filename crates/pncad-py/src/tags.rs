@@ -311,6 +311,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
     match err {
         R::InBand { .. } => "in_band",
         R::TiedDisagrees { .. } => "tied_disagrees",
+        R::LeanUnread { .. } => "lean_unread",
         R::Unreadable { .. } => "unreadable",
         R::Frame { .. } => "frame_refused",
         R::NotAPlane { .. } => "not_a_plane",
@@ -2117,7 +2118,6 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::OpenFacesExhaustShell { .. } => "open_faces_exhaust_shell",
         ShellError::OpenFacesDisconnect { .. } => "open_faces_disconnect",
         ShellError::OpenFaceChartPartial { .. } => "open_face_chart_partial",
-        ShellError::Lift { .. } => "lift",
         ShellError::Insert { .. } => "insert",
         ShellError::OpenFaceRimNotExpressible { .. } => "open_face_rim_not_expressible",
         ShellError::Rim { .. } => "rim",

@@ -47,3 +47,9 @@
   - The pair raised one f64 regression, now fixed. A small rim far from the origin read its azimuth at the world origin's distance: 4.0e-8 placed, against main's 4.6e-13.
   - It also raised two unpinned mechanisms, `(q − p)·A⃗` and topo's routing. Both are pinned now.
   - Next: `nearpoint/cylinder-axis` (PR 10382) folds its cylinder door into the torus's `curved_face_about`.
+- 2026-12-24 — **PR 10382 merged** (`nearpoint/cylinder-axis`, `6104e7b6ef`). A cylinder face reads its stored axis origin, never a slid one, and topo slides no record before its closed form. The cylinder now reads through the torus's `curved_face_about`, so there is one door. The PR closed three rows:
+  - `a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12` (P1; the oblique-axis rods measure at the new least ε);
+  - `a-cylinder-face-is-re-anchored-before-its-parse-because-the-parse-reads-its-axis-point`;
+  - `an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance`.
+
+  It went through a concurrent pair, no MAJOR. One finding was an unsound corner of the narrowed `Interval::axis_foot` below 2^-100, fixed. Then a fix pass and a confirming read, CONFIRMED-WITH-NITS: 49,000 adversarial boxes against exact rationals, all three mutants red, and the 990 m margins reproduced. Its cost is 1.3–1.8× on whole bodies (row P3).

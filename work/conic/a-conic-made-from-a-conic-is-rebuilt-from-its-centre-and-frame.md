@@ -20,7 +20,7 @@ Cut from `one-stored-form-waits-on-the-readers-of-a-conics-centre` on 2026-11-23
 
 - topo `replace_face.rs`: `transport_curve`°, `homothety`°, `cone_v_range`
 - topo `offset_axial.rs`: `mint_carrier`, `param_on`°, `reauthor`°
-- topo `ring_path.rs`: `torus_circle_arc`, `distance_floor` (`ConicArc`, from an ellipse's derived frame)
+- topo `ring_path.rs`: `torus_circle_arc`
 - topo `rim_wedge.rs`: `rides`°, `face_boundary_circles`°, `curve_sense`°, `crossings`°; `boolean/ops.rs`: `sphere_pair_cut`°, `pair_seam`° (the `Rim` round trip)
 - topo `validate.rs`: `meet_segment`° (`MeetSegment::Arc`)
 - topo `injective.rs`: `conic`; `stands.rs`: `line_meetings`; `solid_contain.rs`: `sphere_chart_trim`°; `torus_region.rs`: `on_edge_plane`°; `surface_group.rs`: `wrap_rims_within`° (each restates `(origin, axis, u_ref)` into a record of its own)
@@ -36,7 +36,7 @@ Cut from `one-stored-form-waits-on-the-readers-of-a-conics-centre` on 2026-11-23
 - **A transported frame** (`transport_curve`, `mint_carrier`, `reauthor`, `torus_circle_arc`, the `Rim` round trip): the motion is applied to the stored placement, anchor included, never by reading `frame()` and calling a constructor on the pieces. The gap is the doors that hold the conic only as a `(centre, axis, u_ref, radius)` record of their own (`Rim`, `MeetSegment::Arc`, `ConicArc`): the record drops the placement, so either it carries the conic itself or the round trip says its result is another conic.
 - **A reversed axis** (`column_circle`, `Curve3::reversed`'s callers): for an ellipse it is `Ellipse::reversed()`, not `mapped(Frame::reversed)`, which is a half turn about the line through the stored point along the seam and so another ellipse when that point is the anchor. For a circle `placed(Frame::reversed)` is right only because a circle's stored point is its centre.
 - **A homothety** (`replace_face::homothety`) **and an offset** (`offset_axial.rs`) change the sizes; no existing door does that keeping the placement. Whether an offset of an ellipse is a conic at all is `mint_carrier`'s own question.
-- **Not known:** whether any of these doors is handed an arc-held ellipse today. `mint_carrier`, `torus_circle_arc`, `distance_floor`, `piece_along`, `end_face::of`, `Conic::of` and `cone_v_range` take a conic or an ellipse and are the ones to check first.
+- **Not known:** whether any of these doors is handed an arc-held ellipse today. `mint_carrier`, `torus_circle_arc`, `piece_along`, `end_face::of`, `Conic::of` and `cone_v_range` take a conic or an ellipse and are the ones to check first.
 
 ## Decided (Ev, PR 7523, 2026-11-23): a conic from a conic is a map
 

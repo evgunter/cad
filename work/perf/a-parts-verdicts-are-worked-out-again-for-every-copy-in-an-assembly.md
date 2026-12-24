@@ -2,12 +2,12 @@
 id: a-parts-verdicts-are-worked-out-again-for-every-copy-in-an-assembly
 kind: issue
 title: An assembly works out a part's own verdicts again for every copy of it, and again when one copy moves
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 cost: H
-design: true
-branch: perf/census-once-per-part
+pr: 10591
 ---
 
 Measured on `newverbs/thread-scale-probe` (`probes/thread-scale`, 2026-12-24;
@@ -32,3 +32,11 @@ finished operand's facts is EMBEDGATE's
 the nearest thing to copy. The connectedness half is gone: the check
 counts solids and decides nothing (PR 10517, 2026-12-24), so the first
 line of the table no longer holds. The census is left.
+
+**Done (PR 10591).** The gate of a `⊔` reads a part's own pairs once for
+all its copies (`crates/topo/src/census.rs`, `OwnPairs`). Moving one copy
+of 300 springs costs the assemble node 1.07 s, from 90.2 s. What still
+reads every copy is
+`some-arms-of-an-assemblys-census-still-read-every-copys-own-pairs`, and
+how the saving can be lost is
+`one-undecided-own-pair-puts-every-copy-of-a-part-back-in-place`.

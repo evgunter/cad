@@ -74,12 +74,14 @@
 //!
 //! # The certificate (the envelope alone certifies)
 //!
-//! With `Ŝ` the chart's orthonormal twin and `ξ̂` the carrier re-derived
-//! in its frame (so `C = Ŝ`'s origin `+ F̂·ξ̂` exactly),
+//! With `S` the chart read as the rotation its frame holds (the
+//! closed-form lemma's frame paragraph,
+//! `EnvelopeStatement::MapResidualClosedForm`) and `ξ̂` the carrier
+//! re-derived in its frame (so `C = S`'s origin `+ F·ξ̂` exactly),
 //!
 //! ```text
-//! |S(P) − C| ≤ |S(P) − Ŝ(P)| + |Ŝ(P) − N(ξ)| + |N(ξ) − N(ξ̂)| + |N(ξ̂) − ξ̂|
-//!                  frame           pole          fidelity        incidence
+//! |S(P) − C| ≤ |S(P) − N(ξ)| + |N(ξ) − N(ξ̂)| + |N(ξ̂) − ξ̂|
+//!                  pole          fidelity        incidence
 //! ```
 //!
 //! plus the deck map's distance from a deck transformation of the chart
@@ -4792,14 +4794,9 @@ pub(super) fn projected_envelope<T: Decide>(
             chart: surface.kind(),
         });
     }
-    let twin = super::orthonormal_chart(surface);
-    let Some((o, e)) = chart_frame(&twin) else {
+    let Some((o, e)) = chart_frame(surface) else {
         unreachable!("an analytic chart has a frame")
     };
-    terms.add(
-        EnvelopeTerm::Frame,
-        super::frame_defect(surface, boxed.v_reach()),
-    );
     let reach = |x: T| {
         require_positive_as(
             ProjectedRead::Reach,
@@ -4829,16 +4826,16 @@ pub(super) fn projected_envelope<T: Decide>(
             let d = net_fidelity(net, &twin_net);
             let lane = lane.ok_or(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME })?;
             let cuts = apex_cuts(image, &twin_net, band);
-            let hull = lane.projected_hull(image, &twin_net, &twin, parts, &cuts)?;
+            let hull = lane.projected_hull(image, &twin_net, surface, parts, &cuts)?;
             for &k in &met {
                 hull_sector::<T>(&hull.pieces[k], k, &image.chart, image.positivity(), band)?;
             }
             if !image.has_apex_end() {
                 let (incidence, rho_floor) =
-                    net_incidence(&hull, (t0, t1), image.chart.locus(), &twin, d, band)?;
+                    net_incidence(&hull, (t0, t1), image.chart.locus(), surface, d, band)?;
                 (incidence, d, rho_floor)
             } else {
-                let read = apex_reading(image, (net, &twin_net), &hull, (t0, t1), &twin, band)?;
+                let read = apex_reading(image, (net, &twin_net), &hull, (t0, t1), surface, band)?;
                 apex_ratio = Some((read.fidelity, read.pole));
                 (read.incidence(), d, read.rho_floor)
             }
@@ -4848,9 +4845,9 @@ pub(super) fn projected_envelope<T: Decide>(
                 unreachable!("a conic has a harmonic form")
             };
             let (Some(Lane::Conic), Some(conic), Some(meters)) = (
-                lane_of(carrier, &twin),
+                lane_of(carrier, surface),
                 carrier.conic(),
-                Meters::of(&twin, image.chart.locus(), |x| x),
+                Meters::of(surface, image.chart.locus(), |x| x),
             ) else {
                 return Err(refuse(
                     "a conic's projected image is written for a sphere, cylinder, cone or torus",
@@ -4873,14 +4870,14 @@ pub(super) fn projected_envelope<T: Decide>(
                 conic,
                 geom::Line {
                     origin: o,
-                    // `e[2]`, the twin's frame axis, as the witness it is.
-                    dir: twin
+                    // `e[2]`, the chart's frame axis, as the witness it is.
+                    dir: surface
                         .frame()
                         .map_or_else(|| UnitVec3::squared(e[2]), |f| f.axis_unit()),
                 },
             ));
             let rho_floor = (rho_twin - d).max(T::zero());
-            let Some(f) = crate::implicit::conic_form_sup(&twin, conic) else {
+            let Some(f) = crate::implicit::conic_form_sup(surface, conic) else {
                 return Err(refuse("the conic's chart has no form along it"));
             };
             // The sphere's conversion reads `|ξ|`, which the axis floor
@@ -4907,7 +4904,7 @@ pub(super) fn projected_envelope<T: Decide>(
                 dir: along,
             }),
         ) => {
-            let Some(Lane::Line(chart)) = lane_of(carrier, &twin) else {
+            let Some(Lane::Line(chart)) = lane_of(carrier, surface) else {
                 return Err(refuse(
                     "a line's projected image is written for a cylinder or a cone",
                 ));
@@ -4929,7 +4926,7 @@ pub(super) fn projected_envelope<T: Decide>(
                 // its box.
                 LineChart::Cone { sin, cos } => {
                     let Some(meters @ Meters::Cone { .. }) =
-                        Meters::of(&twin, image.chart.locus(), |x| x)
+                        Meters::of(surface, image.chart.locus(), |x| x)
                     else {
                         return Err(refuse(
                             "the image's inverse is written for another chart kind",
@@ -5029,7 +5026,7 @@ pub(super) fn projected_envelope<T: Decide>(
         Ok(Sign::Negative) if matches!(surface, Surface::Sphere { .. }) => true,
         Ok(_) => {
             return Err(refuse(
-                "a reflected image on a curved chart is no deck map of it (only the sphere's twin is)",
+                "a reflected image on a curved chart is no deck map of it (only the sphere's surface is)",
             ));
         }
         Err(cause) => {
@@ -5068,7 +5065,7 @@ pub(super) fn projected_envelope<T: Decide>(
         EnvelopeTerm::FidelityV,
         v_arm.to_meters(v_off + (image.v_sign - sign).abs() * v_reach),
     );
-    match (image.chart, &twin) {
+    match (image.chart, surface) {
         (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { half_angle, .. }) => {
             let (s, c) = half_angle.sin_cos();
             // The slant direction's radial and axial components moved.

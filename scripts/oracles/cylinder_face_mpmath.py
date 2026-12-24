@@ -6,14 +6,15 @@ Reads the JSON lines `a_cylinder_face_reads_no_datum_at_a_lever.rs`'s
 cylinder (`o` its axis origin, `k` its axis, `R` its radius), its rims (each
 circle's stored centre `c` and first axis `x`, its span `t0..t1` and
 traversal), the face's anchor (`lever` and `offset`, `a = lever + offset`
-read exactly), and the code's `f64` and interval readings.
+read exactly), the point `c` the flux is about (`about`), and the code's
+`f64` and interval readings.
 
 Every record is a wall between two rims at levels `v0 < v1`, the lower one
 traversed forward through `t0..t1` (a strip's rulings, a band's none). Its
-flux about the world origin, area and shape term about `a` are, from the
-STORED values at 60 digits,
+flux about `c`, area and shape term about `a` are, from the STORED values
+at 60 digits,
 
-    flux  = R h (R du + o.J),    area = R du h,
+    flux  = R h (R du + (o - c).J),    area = R du h,
     shape = R h (R du + (o - a).J),
 
 with `h = v1 - v0` read along the stored axis, `du = t1 - t0` and
@@ -21,9 +22,10 @@ with `h = v1 - v0` read along the stored axis, `du = t1 - t0` and
 axis squared to `k` and `y = k x x`: `x.n` integrates to `R + o.n` over the
 wall, `n` its outward normal.
 
-It prints, per record, the references in `repr` form (the rows' constants)
-and the readings' errors and interval widths against them, relative to the
-area, and exits non-zero if an interval misses its reference. Run:
+It prints, per record, the references in `repr` form (the rows' constants),
+the readings' errors and interval widths against them, relative to the
+area, and the rims' stored centres' greatest distance off the stored axis,
+and exits non-zero if an interval misses its reference. Run:
 
     cargo nextest run -p geom-brep --run-ignored only \\
         -E 'test(dump_for_the_mpmath_oracle)' --no-capture \\
@@ -81,10 +83,18 @@ def references(d):
     du = t1 - t0
     j = sub(scale(x, sin(t1) - sin(t0)), scale(y, cos(t1) - cos(t0)))
     a = [mpf(p) + mpf(q) for p, q in zip(d["lever"], d["offset"], strict=True)]
-    flux = r * h * (r * du + dot(o, j))
+    c = vec(d["about"])
+    flux = r * h * (r * du + dot(sub(o, c), j))
     area = r * du * h
     shape = r * h * (r * du + dot(sub(o, a), j))
     return flux, area, shape
+
+
+def off_axis(d):
+    """The rims' centres' greatest distance off the stored axis."""
+    o, k = vec(d["o"]), unit(vec(d["k"]))
+    miss = [cross(sub(vec(rim["c"]), o), k) for rim in d["rims"]]
+    return max(sqrt(dot(m, m)) for m in miss)
 
 
 def main():
@@ -112,7 +122,7 @@ def main():
                 f"area miss/A {float(area_err):.2e}; interval flux width/A "
                 f"{float((hi - lo) / area):.2e}, area width/A "
                 f"{float((ahi - alo) / area):.2e}, holds {held}; "
-                f"|a| {float(sqrt(dot(a, a))):.3e}"
+                f"|a| {float(sqrt(dot(a, a))):.3e}, off axis {float(off_axis(d)):.2e}"
             )
     if missed:
         sys.exit(f"intervals that miss their reference: {missed}")
