@@ -568,6 +568,8 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::EllipseLanding, NO_FIXTURE),
     (Gate::EllipseRound, NO_FIXTURE),
     (Gate::EllipseRoundCorner, NO_FIXTURE),
+    (Gate::EllipseRoundEnds, NO_FIXTURE),
+    (Gate::EllipseRoundPath, NO_FIXTURE),
     (Gate::EllipseSemiAxis, NO_FIXTURE),
     (Gate::EllipseEndsOnCarrier, NO_FIXTURE),
     (Gate::EllipseSweepLength, NO_FIXTURE),

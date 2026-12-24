@@ -142,10 +142,14 @@ gates! {
     EllipseEndsStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc's vertices lie on its carrier ellipse";
     /// How far a table ellipse arc's vertex, carried through its sweep, lands from the other.
     EllipseLanding => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep carries one vertex onto the other";
-    /// How far a circle's arc would stand from a nearly round ellipse arc, at its ends and its smooth joints (`round_leg::circle_for`). A choice of form: undecided, the ellipse arc is stored.
-    EllipseRound => Lever(ROUND_LEG_LEVER), "whether a circle's arc stands in for an ellipse arc";
+    /// Twice the difference of an ellipse arc's semi-axes: whether it is a circle's to within ε (`round_leg::circle_for`). A choice of form: undecided, the ellipse arc is stored.
+    EllipseRound => Lever(ROUND_LEG_LEVER), "whether an ellipse arc is a circle's";
     /// What a corner beside a nearly round ellipse arc keeps of its turn once a circle's arc stands in for it.
     EllipseRoundCorner => Lever(ROUND_LEG_LEVER), "whether a corner beside an ellipse arc stays one with a circle's arc in its place";
+    /// How far a nearly round ellipse arc's circle misses its ends, and its smooth joints over the levers their readers take.
+    EllipseRoundEnds => Lever(ROUND_LEG_LEVER), "whether a circle's arc stands in for an ellipse arc at its ends";
+    /// How far a sweep along a path strays from the path as drawn, with circles' arcs in the place of its nearly round ellipse arcs (`PlanarChain::legs_in_form`).
+    EllipseRoundPath => Lever(ROUND_LEG_LEVER), "whether a path is swept where it was drawn with circles' arcs in place of its ellipse arcs";
     /// A table ellipse arc's stored semi-axis, against zero.
     EllipseSemiAxis => Sized(COINCIDENCE_RECOURSE), "whether a table ellipse arc's semi-axis is positive";
     /// A table ellipse arc's sweep at its lesser semi-axis, against zero.

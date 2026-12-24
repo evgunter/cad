@@ -563,6 +563,14 @@ pub fn resting_on<T: crate::Decide, X: MapScalar<T, At<T> = X>>(
     x.walked(&crate::lift::Resting(zero))
 }
 
+/// **`x` as the data of a form that holds while `gap` stays zero**: every
+/// number it holds with its slope unknown where `gap` leaves zero
+/// ([`crate::Decide::slope_resting_on`]), and no value moved.
+#[must_use]
+pub fn slope_resting_on<T: crate::Decide, X: MapScalar<T, At<T> = X>>(x: &X, gap: T) -> X {
+    x.walked(&crate::lift::SlopeResting(gap))
+}
+
 /// **Every scalar `x` holds, in its map's order, each as its `Debug`**
 /// (an `f64`'s round-trips its bits but for a NaN's payload): a typed
 /// reading of a record's stored numbers, total as the map is, for a row

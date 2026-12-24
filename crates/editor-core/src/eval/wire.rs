@@ -6871,8 +6871,13 @@ fn wire_sweep<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 ) -> OpResult<T> {
     let section = section_value(profile_view, profile)?;
     let chain = path_value(path_view, path)?;
-    let (legs, places) = path_legs(&chain, heading(vals, SlotId::Heading), band(tol)?)
-        .map_err(NodeErrorKind::PathSweep)?;
+    let (legs, places) = path_legs(
+        &chain,
+        section_reach(&section.validated),
+        heading(vals, SlotId::Heading),
+        band(tol)?,
+    )
+    .map_err(NodeErrorKind::PathSweep)?;
     let built = sweep::path_sweep::<T>(&section.validated, &legs, tol)
         .map_err(|e| NodeErrorKind::PathSweep(path_refusal(e, &places)))?;
     // Eager N4 emission, before the body is handed to its frame.
@@ -6912,9 +6917,32 @@ fn path_refusal(e: sweep::PathSweepError, places: &[super::PathPlace]) -> super:
     }
 }
 
+/// How far a section reaches from the sketch's origin, where its path
+/// starts, or further: the farthest vertex, and past an arc's both ends
+/// the far side of its circle.
+fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>) -> T {
+    let from_origin = |p: Point2<T>| (p - Point2::origin()).norm();
+    let mut reach = T::zero();
+    for lp in section.loops() {
+        for (vertex, segment) in lp.vertices().iter().zip(lp.segments()) {
+            reach = reach.max(from_origin(*vertex));
+            reach = match segment.kind {
+                profile::SegmentKind::Line { .. } => reach,
+                profile::SegmentKind::Arc { arc, .. } => {
+                    reach.max(from_origin(arc.centre) + arc.radius)
+                }
+                profile::SegmentKind::Ellipse { ellipse, .. } => {
+                    reach.max(from_origin(ellipse.centre) + ellipse.semi_max())
+                }
+            };
+        }
+    }
+    reach
+}
+
 /// **A path's legs in its sweep's section coordinates** (DESIGN
 /// `[variables.kinds]`, a path sweep), each with its place on the
-/// author's path. The path's start frame stands on the profile: its
+/// author's path, for a section that reaches `reach` from it. The path's start frame stands on the profile: its
 /// start at the origin, its start tangent along +z, and its left, the
 /// side a counterclockwise turn bends toward, along `heading`. So the
 /// path's plane holds +z and `heading`, and its normal is `heading`
@@ -6932,6 +6960,7 @@ fn path_refusal(e: sweep::PathSweepError, places: &[super::PathPlace]) -> super:
 /// ([`profile::PlanarChain::legs_in_form`]), and any other refuses.
 fn path_legs<T: Decide>(
     chain: &profile::PlanarChain<T>,
+    reach: T,
     heading: Vec2<T>,
     band: Band,
 ) -> Result<(Vec<sweep::PathLeg<T>>, Vec<super::PathPlace>), super::PathSweepRefusal> {
@@ -6944,7 +6973,12 @@ fn path_legs<T: Decide>(
     let mut legs = Vec::new();
     let mut places = Vec::new();
     let joints = core::iter::once(None).chain(chain.joints().map(|j| Some(j.kind)));
-    for (drawn, (leg, joint)) in chain.legs_in_form(band).into_iter().zip(joints).enumerate() {
+    for (drawn, (leg, joint)) in chain
+        .legs_in_form(reach, band)
+        .into_iter()
+        .zip(joints)
+        .enumerate()
+    {
         match joint {
             None | Some(profile::JointKind::Tangent) => {}
             Some(profile::JointKind::Cusp) => {
@@ -6968,17 +7002,13 @@ fn path_legs<T: Decide>(
             profile::ConstructedSegment::Ellipse { .. } => {
                 return Err(super::PathSweepRefusal::EllipseLeg { leg: drawn });
             }
-            profile::ConstructedSegment::Arc { arc, .. } => {
-                // The start tangent is the chord's direction turned back
-                // by half the sweep; the centre's offset to its left is
-                // then the arc's signed radius.
-                let chord = leg.to - leg.from;
-                let (sin, cos) = (T::zero() - arc.sweep / T::from_f64(2.0)).sin_cos();
-                let start = Vec2::new(chord.x * cos - chord.y * sin, chord.x * sin + chord.y * cos);
-                let offset = (arc.centre - leg.from).dot(left(start)) / chord.norm();
+            profile::ConstructedSegment::Arc { .. } => {
+                let Some((offset, angle)) = leg.swung() else {
+                    unreachable!("an arc leg turns about its centre")
+                };
                 legs.push(sweep::PathLeg::Turn {
                     axis: axis(Point2::new(heading.x * offset, heading.y * offset)),
-                    angle: arc.sweep,
+                    angle,
                 });
             }
         }
