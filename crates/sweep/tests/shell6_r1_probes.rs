@@ -90,10 +90,10 @@ fn corners(body: &Body<f64>, face: FaceKey) -> Vec<Point3<f64>> {
     out
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "props",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
         Tol::witness(),
     )
     .volume

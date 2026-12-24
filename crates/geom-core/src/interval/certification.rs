@@ -470,7 +470,7 @@ impl Certification for Interval {
 #[cfg(test)]
 mod certification_door_tests {
     use super::{Certification, Interval};
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn ri(lo: f64, hi: f64) -> Interval {
         Interval::from_bounds(lo, hi)

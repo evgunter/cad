@@ -6,13 +6,13 @@
 //! (`MarginSample::reads_sign_only`, a decision at `Band::least()`) has
 //! no scale to keep, so only its verdicts are compared. The wall arm's two rungs are what this
 //! suite exists for — the axis-parallel rung,
-//! `curve_face_pose_axis_parallel` (`|d⊥|` levered by the
+//! `geom_brep::EdgeFacePose::AxisParallel` (`|d⊥|` levered by the
 //! selection's reach), and
-//! `curve_face_pose_disc` (the half-chord's depth) — and both are
+//! `geom_brep::EdgeFacePose::Disc` (the half-chord's depth) — and both are
 //! asserted to FIRE, so the pin cannot go vacuous. A planar-only body
 //! (`topo`'s `rim_dim_boolean_twins`) never reaches either, nor the
 //! germ plane normal a plane × cylinder join reads
-//! (`bool_germ_plane_normal`), which the same pipe boring a plate pins
+//! (`topo::GermJoinRead::PlaneNormal`), which the same pipe boring a plate pins
 //! beside them.
 //!
 //! **The nightly executes this suite; the PR gate only builds it**: it is
@@ -33,7 +33,10 @@ use sweep::{Extrusion, extrude};
 use topo::point_in_solid;
 
 /// The predicates whose firing makes this pin a claim about the wall.
-const WALL_RUNGS: [&str; 2] = ["curve_face_pose_axis_parallel", "curve_face_pose_disc"];
+const WALL_RUNGS: [&str; 2] = [
+    geom_brep::EdgeFacePose::AxisParallel.key(),
+    geom_brep::EdgeFacePose::Disc.key(),
+];
 
 /// A pipe of radius `scale` about `z`, `z ∈ [−2, 2]·scale`, and probes
 /// inside, outside and beyond its caps, all scaled with it: the
@@ -89,7 +92,7 @@ fn the_wall_arms_margins_scale_linearly_with_the_model() {
         "the ray-wall twins",
         &[
             "the twins must fire the same predicate set",
-            "side_at_infinity_met_edge_represents",
+            topo::SideAtInfinityRead::MetEdgeRepresents.key(),
         ],
         the_wall_arms_margins_scale_linearly_with_the_model_row,
     );
@@ -203,27 +206,27 @@ fn bore_margins(scale: f64, name: &str) -> Vec<f64> {
 
 /// **The bore's carrier-direction read is decided at the model's
 /// scale.** A plate face's normal where the join sections the wall
-/// (`bool_germ_plane_normal`) is unit at rest, a pure number, levered
+/// (`topo::GermJoinRead::PlaneNormal`) is unit at rest, a pure number, levered
 /// by the joined germ sites' reach from the plate face's origin, which
 /// here is the radius. So every margin is `scale`, and they sit `1e3`
 /// apart between the twins; the bare norm reads `1` at both.
 #[test]
 fn the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales() {
     // Pinned red at every row: the millimetre bore decides no
-    // `bool_germ_plane_normal` at all
+    // `topo::GermJoinRead::PlaneNormal` at all
     // (`work/honejoin/the-millimetre-bore-decides-no-germ-plane-normal.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::EVERY_ROW,
         "the bore's carrier directions",
-        &["the bore decides bool_germ_plane_normal at 1e-3"],
+        &["the bore decides topo::GermJoinRead::PlaneNormal at 1e-3"],
         the_bores_carrier_directions_row,
     );
 }
 
 /// The row [`the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales`] runs.
 fn the_bores_carrier_directions_row() {
-    for name in ["bool_germ_plane_normal"] {
+    for name in [topo::GermJoinRead::PlaneNormal.key()] {
         for scale in [1e-3, 1.0] {
             let margins = bore_margins(scale, name);
             assert!(!margins.is_empty(), "the bore decides {name} at {scale:e}");

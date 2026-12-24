@@ -354,7 +354,11 @@ fn a_brick_grazing_a_tube_in_band_escalates_at_the_glue_door() {
         let topo::BooleanError::Escalated { diag, .. } = &err else {
             panic!("op {k}: escalates: {err:?}");
         };
-        assert_eq!(diag.predicate, Some("pc_parallel_gap"), "op {k}: {err:?}");
+        assert_eq!(
+            diag.predicate,
+            Some(geom_brep::SectionPoseRead::PlaneCylinderGap.key()),
+            "op {k}: {err:?}"
+        );
         assert_eq!(
             topo::test_support::offer_key(&err).0,
             "Coincidence(TangentLocus)",

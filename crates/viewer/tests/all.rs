@@ -108,8 +108,12 @@ mod door_at_rest;
 mod drawn_on_face;
 #[path = "drive.rs"]
 mod drive;
+#[path = "dropped_files.rs"]
+mod dropped_files;
 #[path = "each_member.rs"]
 mod each_member;
+#[path = "easy_said.rs"]
+mod easy_said;
 #[path = "edge_pick.rs"]
 mod edge_pick;
 #[path = "edit_maintenance.rs"]
@@ -124,6 +128,8 @@ mod face_offset;
 mod focus_highlight;
 #[path = "frame_policy.rs"]
 mod frame_policy;
+#[path = "frame_steps.rs"]
+mod frame_steps;
 #[path = "free_move_box.rs"]
 mod free_move_box;
 #[path = "gesture_placements.rs"]
@@ -158,12 +164,16 @@ mod leaving_review;
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
 mod mate_kinds;
+#[path = "measure_faces.rs"]
+mod measure_faces;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
 #[path = "named_press.rs"]
 mod named_press;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "narrow_window.rs"]
+mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
 #[path = "placement_editor.rs"]
@@ -176,6 +186,12 @@ mod re_pick_holds_its_read;
 mod review_10098;
 #[path = "review_10098_reads.rs"]
 mod review_10098_reads;
+#[path = "review_10145.rs"]
+mod review_10145;
+#[path = "review_10194.rs"]
+mod review_10194;
+#[path = "review_10235.rs"]
+mod review_10235;
 #[path = "review_9783.rs"]
 mod review_9783;
 #[path = "review_9783_delta.rs"]
@@ -219,6 +235,10 @@ mod part_product;
 mod part_product_carried;
 #[path = "part_product_review.rs"]
 mod part_product_review;
+#[path = "part_version.rs"]
+mod part_version;
+#[path = "part_version_review.rs"]
+mod part_version_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "path_steps.rs"]
@@ -289,6 +309,8 @@ mod review_gui4_r2;
 mod review_m10_1_r1;
 #[path = "review_named_press.rs"]
 mod review_named_press;
+#[path = "review_narrow_window.rs"]
+mod review_narrow_window;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
 #[path = "review_subtract_tool_seat.rs"]
@@ -343,6 +365,8 @@ mod web_files_review;
 mod whole_rim_pick;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "review_10254.rs"]
+mod review_10254;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]

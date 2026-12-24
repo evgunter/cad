@@ -59,3 +59,17 @@ row schedules a re-spelling, so it waits for the door and is re-judged
 with it: whether the defect is still there with the door on, and
 whether what remains is the door's or the site's
 (`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
+
+## Re-judged with the read door on (2026-12-23): still there, and the site's
+
+Measured on PR 9973 by a scratch probe at `Sym<Interval>` with one
+parameter boxed: the value's own interval, the read door's enclosure
+(`door_bracket`, what a decision's sign is read on) and the members'
+range at `f64` (401 samples).
+The pinned frame, the radius `0.3 ± h`: the door reads the gap
+`±6.7e-6` at `h = 1e-3` (the value `±2.1e-3`) and `±0.19` at `h = 0.1`,
+against members of zero. The width falls with the square of the box
+instead of the box, so the reading enters the band about
+`h = 1e-5` (`±6.7e-10`) and not `2.5e-10`, and is still a measured zero there and undecided above it. No spelling of the gap
+changes that. The cure is where this row puts it, a frame that states
+its orthonormality.

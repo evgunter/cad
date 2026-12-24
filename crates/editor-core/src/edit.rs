@@ -1070,7 +1070,7 @@ impl Lowering {
             }
             let var = mint_anonymous(new, def)?;
             if let Some(name) = name {
-                new.var_names.insert(var, name.clone());
+                new.var_names_mut().insert(var, name.clone());
             }
             minted.fresh.push((var, dim));
         }
@@ -1201,7 +1201,7 @@ fn mint_anonymous<P>(new: &mut Doc<P>, def: WrittenDef) -> Result<VarId, EditErr
         &def,
     )?;
     let id = new.mint.declare_anonymous(&def);
-    new.vars.insert(id, Var::written(def));
+    new.vars_mut().insert(id, Var::written(def));
     Ok(id)
 }
 
@@ -2205,7 +2205,7 @@ pub fn selection_into<P>(
         },
     );
     let id = doc.mint.declare_anonymous(&def);
-    doc.vars.insert(id, Var::written(def));
+    doc.vars_mut().insert(id, Var::written(def));
     id
 }
 
@@ -2215,7 +2215,7 @@ pub fn selection_into<P>(
 pub fn source_into<P>(doc: &mut Doc<P>, body: crate::BodyRead<VarId>) -> VarId {
     let def = WrittenDef::Source(body);
     let id = doc.mint.declare_anonymous(&def);
-    doc.vars.insert(id, Var::written(def));
+    doc.vars_mut().insert(id, Var::written(def));
     id
 }
 
@@ -2228,7 +2228,7 @@ pub fn pick_into<P>(doc: &mut Doc<P>, placement: VarId, of: &[VarId]) -> VarId {
         of: of.to_vec(),
     });
     let id = doc.mint.declare_anonymous(&def);
-    doc.vars.insert(id, Var::written(def));
+    doc.vars_mut().insert(id, Var::written(def));
     id
 }
 
@@ -2261,7 +2261,7 @@ pub fn pose_into<P>(doc: &mut Doc<P>, def: crate::pose::PoseDef) -> VarId {
     };
     let def = WrittenDef::Pose(kind, def);
     let id = doc.mint.declare_anonymous(&def);
-    doc.vars.insert(id, Var::written(def));
+    doc.vars_mut().insert(id, Var::written(def));
     id
 }
 
@@ -2872,6 +2872,20 @@ pub enum EditError {
         /// What it reads, as written, boxed: an operand is the widest
         /// payload a refusal carries.
         read: Box<crate::Operand>,
+    },
+    /// A placement inserted over a source whose own body is gone: the
+    /// source is live, and what it reads down its definitions
+    /// ([`Doc::unresolved_read`]) is not, so the copy would have no kind.
+    /// A delete leaves such a source to its readers (VR7). A node whose
+    /// outputs' kinds are its own (a union) is accepted over one, and
+    /// evaluation refuses it.
+    SourceBodyGone {
+        /// The reading node.
+        node: SpokenNode,
+        /// The slot.
+        slot: SlotId,
+        /// The source it reads.
+        source: Box<SpokenVar>,
     },
     /// A read names a node by itself, and the node defines several
     /// outputs (a revolve's body and axis, a split's two halves): the
@@ -4304,6 +4318,14 @@ impl EditError {
                 slot: _,
                 read: _,
             } => *node = node.respoken(doc),
+            Self::SourceBodyGone {
+                node,
+                slot: _,
+                source,
+            } => {
+                *node = node.respoken(doc);
+                **source = source.respoken(doc);
+            }
             Self::AmbiguousOutput {
                 input,
                 slot: _,
@@ -4679,6 +4701,20 @@ impl EditError {
                     format_args!("read an output of {HELD_NODE}, by its node or its port"),
                 )
             }
+            Self::SourceBodyGone { node, slot, source } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    format_args!("'s {slot} reads "),
+                    by.var(source),
+                    ", a source whose body is no longer in this document"
+                )?;
+                tail.recourse(
+                    f,
+                    "define the source as a read of a body the document holds, or read such a \
+                     body there",
+                )
+            }
             Self::AmbiguousOutput { input, slot, ports } => {
                 say!(
                     f,
@@ -4738,7 +4774,7 @@ impl EditError {
             Self::StructuralSlotNeedsStructuralEdit { slot } => {
                 write!(
                     f,
-                    "slot {} is structural, so a continuous edit cannot set it",
+                    "slot {} holds a whole number, so a continuous edit cannot set it",
                     slot.label()
                 )?;
                 tail.recourse(f, format_args!("set it with a structural edit"))
@@ -4746,8 +4782,10 @@ impl EditError {
             Self::NotStructuralSlot { slot } => {
                 match slot {
                     // A bound may be a count, and still shapes nothing.
-                    SlotId::Bound => write!(f, "slot {} is not a structural count", slot.label()),
-                    _ => write!(f, "slot {} is continuous, not structural", slot.label()),
+                    SlotId::Bound => {
+                        f.write_str("a bound shapes nothing, so a structural edit cannot set it")
+                    }
+                    _ => write!(f, "slot {} is continuous, not a whole number", slot.label()),
                 }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
@@ -4812,7 +4850,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s slot {} reads ", slot.label()),
+                    format_args!("'s slot {} reads ", by.slot(node.id(), *slot)),
                     by.var(var),
                     ", a measured value — only an assertion reads a \
                      measured value; a construction reads what was written"
@@ -4830,7 +4868,7 @@ impl EditError {
                     f,
                     format_args!("no variable is named {name} (read by "),
                     by.mention(node),
-                    format_args!(", slot {})", slot.label())
+                    format_args!(", slot {})", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("{DECLARE_THE_NAME}{OR_A_DECLARED_PARAM}"))
             }
@@ -4847,7 +4885,10 @@ impl EditError {
                         by.var(var),
                         format_args!(" is declared {found} but "),
                         by.mention(node),
-                        format_args!(" (slot {}) reads it as {referenced}", slot.label())
+                        format_args!(
+                            " (slot {}) reads it as {referenced}",
+                            by.slot(node.id(), *slot)
+                        )
                     )?;
                     tail.recourse(f, format_args!("{}", ParamDimensionRecourse(referenced)))
                 }
@@ -4855,7 +4896,7 @@ impl EditError {
                     say!(
                         f,
                         by.mention(node),
-                        format_args!("'s {} reads ", slot.label()),
+                        format_args!("'s {} reads ", by.slot(node.id(), *slot)),
                         by.var(var),
                         format_args!(
                             ", which is {} {found}, where it takes {expected}",
@@ -4915,7 +4956,7 @@ impl EditError {
                     by.var(var),
                     " is not a variable of this document (read by ",
                     by.mention(node),
-                    format_args!(", slot {})", slot.label())
+                    format_args!(", slot {})", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("{READ_A_HELD_VAR}"))
             }
@@ -5419,7 +5460,7 @@ impl EditError {
                     f,
                     format_args!("the expression path [{}] in ", steps.join(", ")),
                     by.mention(node),
-                    format_args!("'s {} slot runs off the tree", slot.label())
+                    format_args!("'s {} slot runs off the tree", by.slot(node.id(), *slot))
                 )?;
                 tail.recourse(
                     f,
@@ -7585,7 +7626,7 @@ fn write_free<P>(
     let def = WrittenDef::Free(value);
     check_var_def(var, &def)?;
     let structural = def.kind() == VarKind::Count;
-    new.vars.insert(id, Var::written(def));
+    new.vars_mut().insert(id, Var::written(def));
     Ok(EditRecord {
         minted: None,
         minted_constraints: Vec::new(),
@@ -7723,7 +7764,7 @@ pub(crate) fn check_source_readers<P: crate::program::ProfilePayload>(
     id: VarId,
 ) -> Result<(), EditError> {
     let reaches = |read: VarId| new.source_steps(read).iter().any(|&(at, _)| at == id);
-    for (&node_id, node) in &new.nodes {
+    for (&node_id, node) in new.nodes.iter() {
         let mut reads = false;
         for (seat, var) in node.operand_rows() {
             let selects = seat_selections(new, var).into_iter().any(|selection| {
@@ -8096,7 +8137,7 @@ fn write_reads<P: crate::program::ProfilePayload>(
     rewritten: Node<P>,
 ) -> Result<EditRecord, EditError> {
     check_written_node(doc, new, id, &rewritten, Writes::Reads)?;
-    new.nodes.insert(id, rewritten);
+    new.nodes_mut().insert(id, rewritten);
     check_acyclic(new, Some(id))?;
     reported.extend(stranded_by_repoint(doc, new, id));
     Ok(EditRecord {
@@ -8149,7 +8190,7 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
     let stranded = taken_out_of_reach;
     let mut selections: Vec<VarId> = Vec::new();
     let mut rows = Vec::new();
-    for (&carrier, node) in &new.nodes {
+    for (&carrier, node) in new.nodes.iter() {
         let names = node.payload_names();
         if names.is_empty() {
             continue;
@@ -8180,7 +8221,7 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
             selections.push(var);
         }
     }
-    for (&reader, node) in &new.nodes {
+    for (&reader, node) in new.nodes.iter() {
         if reader != id && !crate::doc::strict_ancestors(new, reader).contains(&id) {
             continue;
         }
@@ -9121,7 +9162,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
     // VR7, on EVERY arm: an anonymous variable goes with its reader, so
     // the edit that detached it removes it. The mint log keeps its id.
     for var in new.unread_anonymous_vars() {
-        new.vars.remove(&var);
+        new.vars_mut().remove(&var);
         reported.push(Maintenance::AnonymousVarRemoved {
             var: doc.spoken_var(var),
             distribution: doc.free(var).and_then(FreeVar::distribution).copied(),
@@ -9153,7 +9194,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             }
             yields.retain(|y| new.vars.contains_key(y));
         }
-        new.vars
+        new.vars_mut()
             .insert(id, Var::written(crate::WrittenDef::Index(index)));
     }
     // D10 `[repetition]`, on EVERY arm: the yield rules' one home.
@@ -9251,7 +9292,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
     // On every arm, a profile's blocks (`Doc::block_fault`): a slot set
     // or a variable redefined can make a read outside a block's braces
     // reach its index, which the insert door alone would not see.
-    for (&id, node) in &new.nodes {
+    for (&id, node) in new.nodes.iter() {
         if let Node::Profile(program) = node
             && let Some(refusal) = new.block_fault(program)
         {
@@ -9404,17 +9445,30 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         node.set_loft_section_ids(mint.sections_of_insert(ids.len()));
     }
     // D10: the node defines one variable per port of its signature,
-    // minted after its steps. Its inputs are live (above), so every
-    // port's kind resolves.
+    // minted after its steps. Its inputs are live, but a source's body
+    // may be gone. Only a node that takes its kind from that body is
+    // refused here: elsewhere the read is evaluation's to refuse, since a
+    // delete can leave the same node standing.
     let Some(signature) = new.signature_of(&node) else {
-        unreachable!("a node whose inputs are live has a signature")
+        let gone = node
+            .operand_rows()
+            .into_iter()
+            .find(|&(_, read)| new.unresolved_read(read).is_some());
+        let Some((slot, source)) = gone else {
+            unreachable!("a node whose reads resolve has a signature")
+        };
+        return Err(EditError::SourceBodyGone {
+            node: entering,
+            slot: SlotId::Operand(slot),
+            source: Box::new(new.spoken_var(source)),
+        });
     };
     let ports = u8::try_from(signature.len())
         .unwrap_or_else(|_| unreachable!("a signature is a handful of ports"));
     let outputs = mint.outputs_of_insert(ports);
     new.mint = mint;
     for ((port, (_, kind)), &var) in (0u8..).zip(&signature).zip(&outputs) {
-        new.vars.insert(var, Var::output(*kind, id, port));
+        new.vars_mut().insert(var, Var::output(*kind, id, port));
     }
     // A placement's constraints are minted after its outputs, each
     // with its own id, in bundle order: the ids the authored bundle
@@ -9423,7 +9477,7 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
     let minted = bundle_of_mut(&mut node)
         .map(|bundle| mint_bundle(&mut new.mint, id, bundle, &[]))
         .unwrap_or_default();
-    new.nodes.insert(id, node);
+    new.nodes_mut().insert(id, node);
     let fresh = lowering.finish(new)?;
     // Each constraint's own admission speaks before the cycle check,
     // as `add_constraint`'s does.
@@ -9857,7 +9911,7 @@ fn add_constraints<P: Clone + crate::program::ProfilePayload>(
         Vec::new()
     };
     let ids = mint_bundle(&mut new.mint, placement, &mut constraints, &held);
-    let Some(bundle) = new.nodes.get_mut(&placement).and_then(bundle_of_mut) else {
+    let Some(bundle) = new.nodes_mut().get_mut(&placement).and_then(bundle_of_mut) else {
         unreachable!("the placement was checked above")
     };
     if replace {
@@ -10206,7 +10260,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 refusal: Box::new(refusal),
             })?;
             let reshaped = reshaped(doc, *node, payload, rewritten, &dropped)?;
-            new.nodes.insert(*node, probe);
+            new.nodes_mut().insert(*node, probe);
             new.mint = mint;
             let fresh = lowering.finish(new)?;
             *reported = stranded_steps(doc, new, &dropped, reshaped.as_ref());
@@ -10394,8 +10448,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             // written quantities after it (`mint_quantities` says why
             // the slot door's order is the other way round).
             let def = lower_decl(new, &Lowering::none(), &spoken, def)?;
-            new.vars.insert(id, Var::written(def.clone()));
-            new.var_names.insert(id, name.clone());
+            new.vars_mut().insert(id, Var::written(def.clone()));
+            new.var_names_mut().insert(id, name.clone());
             check_definition(new, id)?;
             EditRecord {
                 minted: None,
@@ -10447,7 +10501,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         }
                         _ => Vec::new(),
                     };
-                    new.vars.insert(id, Var::written(def));
+                    new.vars_mut().insert(id, Var::written(def));
                     if !carried.is_empty()
                         && let Some(binder) = new.binder_of(id)
                         && let Some(VarDef::Index(index)) = new.var(binder).map(Var::def)
@@ -10460,7 +10514,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                                 }
                             }
                         }
-                        new.vars
+                        new.vars_mut()
                             .insert(binder, Var::written(WrittenDef::Index(index)));
                     }
                     check_definition(new, id)?;
@@ -10553,10 +10607,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                             holder: doc.spoken_var(holder),
                         });
                     }
-                    new.var_names.insert(id, name.clone());
+                    new.var_names_mut().insert(id, name.clone());
                 }
                 None => {
-                    new.var_names.remove(&id);
+                    new.var_names_mut().remove(&id);
                     if new.unread_anonymous_vars().contains(&id) {
                         return Err(EditError::AnonymousVarUnread {
                             var: doc.spoken_var(id),
@@ -10587,8 +10641,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     var: doc.spoken_var(id),
                 });
             }
-            new.vars.remove(&id);
-            new.var_names.remove(&id);
+            new.vars_mut().remove(&id);
+            new.var_names_mut().remove(&id);
             // The readers stay, unresolved: each now refuses at
             // evaluation, which is structural; a variable nothing read
             // moves nothing evaluated.
@@ -10653,7 +10707,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 name_sites += new
                     .rewrite_selection_names(*body, &mut |name| (name == from).then(|| to.clone()));
             } else {
-                for node in new.nodes.values_mut() {
+                for node in new.nodes_mut().values_mut() {
                     name_sites += node.rebind_payload_names(from, to);
                 }
                 // Appearance keys are rebind sites (the attribute rides
@@ -11002,7 +11056,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 count: index.count.clone(),
                 seat: crate::IndexSeat::Binder { yields: written },
             };
-            new.vars
+            new.vars_mut()
                 .insert(first, Var::written(crate::WrittenDef::Index(index)));
             EditRecord {
                 minted: None,
@@ -11052,7 +11106,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             // Three refusals, each naming its own subject — an unknown
             // id and a live-but-wrong-kind node are different mistakes
             // and must not collapse into one message.
-            let Some(target) = new.nodes.get_mut(node) else {
+            let Some(target) = new.nodes_mut().get_mut(node) else {
                 return Err(EditError::UnknownNode {
                     id: SpokenNode::absent(*node),
                 });
@@ -11101,7 +11155,7 @@ fn remove_node<P: crate::program::ProfilePayload>(
     id: RecipeNodeId,
 ) -> Vec<Maintenance> {
     let outputs = new.outputs(id);
-    if new.nodes.remove(&id).is_none() {
+    if new.nodes_mut().remove(&id).is_none() {
         unreachable!("node {} is removed only while live", id)
     }
     let mut reported = stranded_reads(before, new, &outputs);
@@ -11109,8 +11163,8 @@ fn remove_node<P: crate::program::ProfilePayload>(
     new.witnesses.remove(&id);
     new.labels.remove(&id);
     for var in outputs {
-        new.vars.remove(&var);
-        new.var_names.remove(&var);
+        new.vars_mut().remove(&var);
+        new.var_names_mut().remove(&var);
     }
     reported
 }
@@ -11327,7 +11381,7 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
     let reader = Expr::var(var, dim);
     check_reads(new, &spoken, ExprSite::Slot(slot), &reader)?;
-    let Some(target) = new.nodes.get_mut(&id).and_then(|n| n.expr_mut(slot)) else {
+    let Some(target) = new.nodes_mut().get_mut(&id).and_then(|n| n.expr_mut(slot)) else {
         return Err(EditError::UnknownSlot { id: spoken, slot });
     };
     *target = var;
@@ -11354,7 +11408,7 @@ fn set_bound_shape<P: Clone + crate::program::ProfilePayload>(
         node: spoken.clone(),
         fault,
     };
-    let Some(held) = new.nodes.get_mut(&id) else {
+    let Some(held) = new.nodes_mut().get_mut(&id) else {
         return Err(EditError::UnknownNode {
             id: SpokenNode::absent(id),
         });
@@ -11426,7 +11480,7 @@ fn set_bound_shape<P: Clone + crate::program::ProfilePayload>(
         })
     });
     let Some(Node::Assertion(crate::measure::Claim::Clearance { bounds: held, .. })) =
-        new.nodes.get_mut(&id)
+        new.nodes_mut().get_mut(&id)
     else {
         unreachable!("the clearance read above is still the node's claim");
     };

@@ -44,8 +44,9 @@
 //! `n` and `m` are proposals, taken off the box's middle Jacobian. Any
 //! choice is sound: the bounds are read over the enclosure.
 
+use geom_core::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::{Bounds, Interval};
+use geom_core::interval::{certified_hi, certified_lo, middle_of};
 
 /// `J`'s column `k`.
 fn column(j: &[[Interval; 4]; 3], k: usize) -> [Interval; 3] {
@@ -54,7 +55,7 @@ fn column(j: &[[Interval; 4]; 3], k: usize) -> [Interval; 3] {
 
 /// The column's middle.
 fn middle(c: [Interval; 3]) -> [f64; 3] {
-    c.map(|x| geom::mid_param(x.lo(), x.hi()))
+    c.map(middle_of)
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -89,10 +90,11 @@ fn along(n: [f64; 3], c: [Interval; 3]) -> Interval {
 
 /// The greatest `|x|`; `NaN` where `x` is no enclosure.
 fn most(x: Interval) -> f64 {
-    if x.lo().is_nan() || x.hi().is_nan() {
+    let (lo, hi) = (certified_lo(x), certified_hi(x));
+    if lo.is_nan() || hi.is_nan() {
         f64::NAN
     } else {
-        x.lo().abs().max(x.hi().abs())
+        lo.abs().max(hi.abs())
     }
 }
 
@@ -127,12 +129,13 @@ fn proposal(cs: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// the domain. `None` where a column has no length or no bound.
 fn metres(mut j: [[Interval; 4]; 3], inward: &[(usize, bool)]) -> Option<[[Interval; 4]; 3]> {
     for k in 0..4 {
-        let length = column(&j, k)
-            .into_iter()
-            .map(|x| Interval::point(most(x)))
-            .fold(Interval::point(0.0), |sum, x| sum + x * x)
-            .sqrt()
-            .hi();
+        let length = certified_hi(
+            column(&j, k)
+                .into_iter()
+                .map(|x| Interval::point(most(x)))
+                .fold(Interval::point(0.0), |sum, x| sum + x * x)
+                .sqrt(),
+        );
         if !(length > 0.0 && length.is_finite()) {
             return None;
         }
@@ -164,7 +167,7 @@ pub(super) fn corner_reach(j: [[Interval; 4]; 3], low: [bool; 4], gap: f64) -> O
     let n = proposal(&mids)?;
     let q = cs
         .iter()
-        .map(|&c| along(n, c).lo())
+        .map(|&c| certified_lo(along(n, c)))
         .fold(f64::INFINITY, |a, b| if b.is_nan() { b } else { a.min(b) });
     reach(gap, 0.0, q)
 }
@@ -192,17 +195,18 @@ pub(super) fn row_reach(
         unit(plus(c, -dot(c, m), m))
     };
     let n = proposal(&[across(cs[0])?, across(cs[1])?])?;
-    let t_least = along(m, t).lo();
+    let t_least = certified_lo(along(m, t));
     if t_least.is_nan() || t_least <= 0.0 {
         return None;
     }
-    let slope = (Interval::point(most(along(n, t))) / Interval::point(t_least)).hi();
+    let slope = certified_hi(Interval::point(most(along(n, t))) / Interval::point(t_least));
     let q = cs
         .iter()
         .map(|&c| {
-            (Interval::point(along(n, c).lo())
-                - Interval::point(slope) * Interval::point(most(along(m, c))))
-            .lo()
+            certified_lo(
+                Interval::point(certified_lo(along(n, c)))
+                    - Interval::point(slope) * Interval::point(most(along(m, c))),
+            )
         })
         .fold(f64::INFINITY, |a, b| if b.is_nan() { b } else { a.min(b) });
     reach(gap, slope, q)
@@ -213,9 +217,10 @@ fn reach(gap: f64, slope: f64, q: f64) -> Option<f64> {
     if !(q > 0.0 && gap >= 0.0 && slope >= 0.0) {
         return None;
     }
-    let out =
-        Interval::point(gap) * (Interval::point(1.0) + Interval::point(slope)) / Interval::point(q);
-    out.hi().is_finite().then_some(out.hi())
+    let out = certified_hi(
+        Interval::point(gap) * (Interval::point(1.0) + Interval::point(slope)) / Interval::point(q),
+    );
+    out.is_finite().then_some(out)
 }
 
 #[cfg(test)]

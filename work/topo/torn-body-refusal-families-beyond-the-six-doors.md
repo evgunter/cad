@@ -229,3 +229,11 @@ now refuses at append (`lineage::Substitutions`, as
 ## Evidence (2026-11-23, ORBIT `orbit/one-sphere-escape-cut`, PR 7602)
 
 `ops.rs` `apply_recuts`, listed above, is deleted with the rotation re-chart. Its carve/graft lookups are gone, and that site needs no row.
+
+## Update (2026-12-23, `boxes/one-chart-window`)
+
+`sphere_chart_trim`, `sphere_window`, `face_azimuth_window` and its
+`_traces` door are deleted, with their `CorruptFace` and `Corrupt` raises.
+Of the walks this row names in `solid_contain.rs`, `wall_outline` is the
+one left. A sphere face's cover reads the boundary through its links and
+panics on a torn hop.

@@ -86,7 +86,9 @@ use geom::NurbsSurface;
 use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Margin, Point3, SupSpeed};
 
-use super::boundary::{BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, Crossing};
+use super::boundary::{
+    BoundaryChart, BoundaryPoint, BoundaryRead, ChartCorner, ChartEnd, ChartSide, Crossing,
+};
 use super::certify::SsiTube;
 use super::enclose::Box3;
 use super::ends::Ends;
@@ -699,7 +701,11 @@ impl<'a> PairLane<'a> {
     /// corner stands from it ([`super::apart`]), is zero in the band.
     fn on_the_shared(&self, reach: f64) -> bool {
         matches!(
-            crate::dihedral::decide_magnitude("ssi_pair_apart_reach", Margin::of(reach), self.band),
+            crate::dihedral::decide_magnitude(
+                BoundaryRead::ApartReach,
+                Margin::of(reach),
+                self.band
+            ),
             Ok(Magnitude::Zero)
         )
     }
@@ -1051,7 +1057,8 @@ pub(crate) fn branch_witness(
 mod tests {
     use geom::NurbsSurface;
     use geom_core::spline::KnotVector;
-    use geom_core::{Band, Bounds, Point3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Point3};
 
     use super::Section;
     use crate::ssi::enclose::Box3;

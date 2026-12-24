@@ -69,7 +69,7 @@ struct Cell {
 }
 
 /// **The pinned cell set.** Derivation (audit table + `wild.rs` + the
-/// tessellation record in the module docs): 23 wild fixtures − 10
+/// tessellation record in the module docs): 26 wild fixtures − 13
 /// cleared as test files only − 4 stepcode (license-EXCLUDED, D2) = 9
 /// render-OK, − the typed import refusals ([`WILD_REFUSALS`]).
 ///

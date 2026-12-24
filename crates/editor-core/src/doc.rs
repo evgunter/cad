@@ -824,12 +824,12 @@ pub struct Doc<P> {
     /// recipe's presentation order; the DAG's edges are the nodes'
     /// input refs, spec D3).
     #[serde(with = "crate::persist::strict::nodes")]
-    pub(crate) nodes: BTreeMap<RecipeNodeId, Node<P>>,
+    pub(crate) nodes: crate::kept::Table<RecipeNodeId, Node<P>>,
     /// **The variables** (VARIABLES-DESIGN VR1/VR3), by minted id, so in
     /// declaration order. Every key is logged in the mint as
     /// [`crate::mint::Minted::Var`].
     #[serde(with = "crate::persist::strict::vars")]
-    pub(crate) vars: BTreeMap<VarId, Var>,
+    pub(crate) vars: crate::kept::Table<VarId, Var>,
     /// **The variables' names** (VR2), beside the variables as
     /// `labels` is beside the nodes: in neither the id's mint nor any
     /// content key. Unique within the document; every key names a
@@ -838,7 +838,7 @@ pub struct Doc<P> {
         skip_serializing_if = "BTreeMap::is_empty",
         with = "crate::persist::strict::var_names"
     )]
-    pub(crate) var_names: BTreeMap<VarId, VarName>,
+    pub(crate) var_names: crate::kept::Table<VarId, VarName>,
     /// The recorded modeling tolerance ε (M4 PR 6 spec D4): new
     /// documents record the process's committed ambient ε; loading
     /// reconciles the recorded value against the process (one process
@@ -881,11 +881,11 @@ pub struct Doc<P> {
     /// else. Absent from the wire while empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) product: Option<VarId>,
-    /// What each placement copies, once asked ([`Doc::copy_index`]):
-    /// derived, never written, equal in every document and empty in a
-    /// clone.
+    /// The tables derived from the nodes and the variables, once asked
+    /// for ([`crate::kept`]): never written, equal in every document and
+    /// empty in a clone.
     #[serde(skip)]
-    pub(crate) kept_copies: crate::copies::KeptCopies,
+    pub(crate) kept: crate::kept::Kept,
 }
 
 /// **Which of the document's own fields hold a [`StableName`]** — one
@@ -1103,6 +1103,47 @@ impl ReadIndex {
     }
 }
 
+/// **Whose names a node passes on** ([`Doc::passed_on`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassedOn {
+    /// The nodes of this document on the way down, the node asked first:
+    /// each may spell a name read there.
+    own: Vec<RecipeNodeId>,
+    /// The instance the way ends at, whose part spells every other.
+    instance: Option<RecipeNodeId>,
+}
+
+impl PassedOn {
+    /// Whether these are where a name spelled at `minter` came from.
+    fn reaches(&self, minter: RecipeNodeId) -> bool {
+        self.instance.is_some() || self.own.contains(&minter)
+    }
+
+    /// The instance a name spelled at `minter` and read here came in
+    /// through, asked of nothing else: `None` where a node of this document
+    /// on the way may spell it.
+    pub fn entered(&self, minter: RecipeNodeId) -> Option<RecipeNodeId> {
+        self.instance.filter(|_| !self.own.contains(&minter))
+    }
+
+    /// **Whose ids a name spelled at `minter` and read here is in**;
+    /// `None` where these reach no such name, or where it can be either's:
+    /// an id this document minted before the instance can be the part's
+    /// too, and one it minted after cannot, since the mint chains over the
+    /// instance's own insert, which no part holds of itself.
+    #[must_use]
+    pub fn spelled(&self, minter: RecipeNodeId) -> Option<crate::names::Spelled> {
+        use crate::names::Spelled;
+        if !self.own.contains(&minter) {
+            return self.instance.map(Spelled::Part);
+        }
+        let either = self
+            .instance
+            .is_some_and(|instance| minter.0.ordinal() < instance.0.ordinal());
+        (!either).then_some(Spelled::Here)
+    }
+}
+
 impl<P> Doc<P> {
     /// The empty document under the given identity: no nodes, no
     /// params, recorded ε = the process's ambient tolerance (M4 PR 6
@@ -1116,16 +1157,16 @@ impl<P> Doc<P> {
         Self {
             id,
             mint: crate::mint::Mint::empty(),
-            nodes: BTreeMap::from([(RecipeNodeId::WORLD, Node::World)]),
-            vars: BTreeMap::from([(VarId::WORLD, Var::world())]),
-            var_names: BTreeMap::new(),
+            nodes: BTreeMap::from([(RecipeNodeId::WORLD, Node::World)]).into(),
+            vars: BTreeMap::from([(VarId::WORLD, Var::world())]).into(),
+            var_names: BTreeMap::new().into(),
             epsilon: tol.eps(),
             witnesses: BTreeMap::new(),
             metadata: BTreeMap::new(),
             appearance: AppearanceMap::new(),
             labels: BTreeMap::new(),
             product: None,
-            kept_copies: crate::copies::KeptCopies::default(),
+            kept: crate::kept::Kept::default(),
         }
     }
 
@@ -1301,6 +1342,68 @@ impl<P> Doc<P> {
         parted && !self.has_minted(name.node)
     }
 
+    /// **Whose ids a name spelled at `minter` is in, read at `site`**.
+    /// `site` is followed through the nodes that pass their input's names
+    /// on ([`Self::passed_on`]): it reaches `minter`, and the name is this
+    /// document's, or an instance first, and the name is that part's. A
+    /// site that mints names of its own cites those of what it reads, so
+    /// there each body it reads is followed.
+    ///
+    /// It asks where the name was read and never whether `minter` is held
+    /// here: a mint chain starts empty in every document, so a part and
+    /// this document whose first edits are alike mint the same ids.
+    /// `None` where nothing says: `site` reaches neither, what it reads
+    /// answers two ways, or the name can be either's
+    /// ([`PassedOn::spelled`]).
+    #[must_use]
+    pub fn spelled_at(
+        &self,
+        site: RecipeNodeId,
+        minter: RecipeNodeId,
+    ) -> Option<crate::names::Spelled>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let passed = self.passed_on(site);
+        if passed.reaches(minter) {
+            return passed.spelled(minter);
+        }
+        let mut read = self
+            .upstream(site)
+            .into_iter()
+            .map(|input| self.passed_on(input))
+            .filter(|passed| passed.reaches(minter))
+            .map(|passed| passed.spelled(minter));
+        let first = read.next()?;
+        read.all(|other| other == first).then_some(first)?
+    }
+
+    /// **The names `site` passes on unchanged**: down from it through each
+    /// placement's copy, split's intact entities and mirror's image
+    /// ([`verbatim_edge`](crate::names::verbatim_edge)), to the first node
+    /// that mints its own names or instances a part.
+    #[must_use]
+    pub fn passed_on(&self, site: RecipeNodeId) -> PassedOn {
+        use crate::names::{VerbatimEdge, verbatim_edge};
+        let mut passed = PassedOn {
+            own: Vec::new(),
+            instance: None,
+        };
+        let mut at = Some(site);
+        while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
+            let Some(node) = self.node(id) else { break };
+            passed.own.push(id);
+            let edge = verbatim_edge(node);
+            if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
+                passed.instance = Some(id);
+            }
+            at = edge
+                .and_then(|edge| edge.carried_read())
+                .and_then(|read| self.read_operation(read));
+        }
+        passed
+    }
+
     /// **Whether this document holds an instance**: where a payload name
     /// may be a part's ([`Self::part_spelled`]).
     pub fn holds_instance(&self) -> bool {
@@ -1330,7 +1433,22 @@ impl<P> Doc<P> {
     where
         P: crate::program::SlotPayload<VarId>,
     {
-        SpaceWalk::new(self).node(id)
+        self.kept_spaces().get(&id).copied()
+    }
+
+    /// Every node's space, kept ([`crate::kept`]).
+    fn kept_spaces(&self) -> &BTreeMap<RecipeNodeId, VarId>
+    where
+        P: crate::program::SlotPayload<VarId>,
+    {
+        self.kept.spaces.get_or_init(|| {
+            crate::kept::derived();
+            let mut walk = SpaceWalk::first(self);
+            self.nodes
+                .keys()
+                .filter_map(|&id| Some((id, walk.node(id)?)))
+                .collect()
+        })
     }
 
     /// **Every node's space** ([`Self::node_space`]), in one walk: what
@@ -1339,11 +1457,7 @@ impl<P> Doc<P> {
     where
         P: crate::program::SlotPayload<VarId>,
     {
-        let mut walk = SpaceWalk::new(self);
-        self.nodes
-            .keys()
-            .filter_map(|&id| Some((id, walk.node(id)?)))
-            .collect()
+        self.kept_spaces().clone()
     }
 
     /// **Whether two nodes' bodies are in different spaces** — the
@@ -1589,9 +1703,19 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
+        self.count_readers(|_| {})
+    }
+
+    /// [`Self::reader_counts`], each read site handed to `seen` as it is
+    /// counted.
+    fn count_readers(&self, mut seen: impl FnMut(&ReadSite)) -> BTreeMap<VarId, usize>
+    where
+        P: crate::program::ProfilePayload,
+    {
         let mut readers: BTreeMap<VarId, usize> = BTreeMap::new();
         for site in self.read_sites() {
             *readers.entry(site.read()).or_default() += 1;
+            seen(&site);
         }
         readers
     }
@@ -1712,7 +1836,7 @@ impl<P> Doc<P> {
         P: crate::program::ProfilePayload,
     {
         let mut verdict: BTreeMap<VarId, bool> = BTreeMap::new();
-        for (&id, node) in &self.nodes {
+        for (&id, node) in self.nodes.iter() {
             let copied = self.copied_read(id);
             for (seat, read) in node.operand_rows() {
                 let on_side = matches!(
@@ -1778,7 +1902,7 @@ impl<P> Doc<P> {
         // The world is exempt, named or not: one rule both passes read.
         let used = |var: &VarId| *var == VarId::WORLD || readers.contains_key(var);
         let mut defines: BTreeMap<RecipeNodeId, Vec<VarId>> = BTreeMap::new();
-        for (&var, held) in &self.vars {
+        for (&var, held) in self.vars.iter() {
             if let Some((node, _)) = held.def().output() {
                 defines.entry(node).or_default().push(var);
             }
@@ -1856,40 +1980,41 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        let counts = self.reader_counts();
-        let edges = self.definition_edges();
-        let unheld = |at: usize| {
-            let id = edges.ids[at];
-            !self.var_names.contains_key(&id)
+        // One census gives the counts and what each definition holds, so
+        // a definition that goes releases exactly the reads it counted.
+        let mut held: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
+        let mut readers = self.count_readers(|site| {
+            if let ReadSite::Definition { var, read } = *site {
+                held.entry(var).or_default().push(read);
+            }
+        });
+        let unheld = |id: &VarId| {
+            !self.var_names.contains_key(id)
                 && self
                     .vars
-                    .get(&id)
+                    .get(id)
                     .is_some_and(|var| var.def().output().is_none())
         };
-        // Each variable's readers still standing: a round removes its
-        // variables' definitions, and a variable whose count falls to
-        // none joins the next round.
-        let mut readers: Vec<usize> = edges
-            .ids
-            .iter()
-            .map(|id| counts.get(id).copied().unwrap_or(0))
-            .collect();
-        let mut round: Vec<usize> = (0..edges.ids.len())
-            .filter(|&at| readers[at] == 0 && unheld(at))
+        let ids = self.var_ids();
+        let position: BTreeMap<VarId, usize> =
+            ids.iter().enumerate().map(|(at, &id)| (id, at)).collect();
+        let mut round: Vec<VarId> = ids
+            .into_iter()
+            .filter(|id| !readers.contains_key(id) && unheld(id))
             .collect();
         let mut removed = Vec::new();
         while !round.is_empty() {
             let mut next = Vec::new();
-            for &at in &round {
-                for &read in &edges.reads[at] {
-                    readers[read] -= 1;
-                    if readers[read] == 0 && unheld(read) {
+            for &read in round.iter().filter_map(|id| held.get(id)).flatten() {
+                if let Some(count) = readers.get_mut(&read) {
+                    *count -= 1;
+                    if *count == 0 && unheld(&read) {
                         next.push(read);
                     }
                 }
             }
-            next.sort_unstable();
-            removed.extend(round.iter().map(|&at| edges.ids[at]));
+            next.sort_unstable_by_key(|id| position.get(id).copied());
+            removed.append(&mut round);
             round = next;
         }
         removed
@@ -2380,7 +2505,7 @@ impl<P> Doc<P> {
         map: &mut dyn FnMut(&StableName) -> Option<StableName>,
     ) -> usize {
         let mut hits = 0usize;
-        for var in self.vars.values_mut() {
+        for var in self.vars_mut().values_mut() {
             let kind = var.kind();
             let Some(select) = var.select_mut() else {
                 continue;
@@ -2828,7 +2953,7 @@ impl<P> Doc<P> {
     {
         let mut sets: BTreeMap<RecipeNodeId, BTreeSet<VarId>> = BTreeMap::new();
         let mut operations: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
-        for (&id, node) in &self.nodes {
+        for (&id, node) in self.nodes.iter() {
             let mut free = BTreeSet::new();
             let mut seen = BTreeSet::new();
             let mut stack: Vec<VarId> = node
@@ -2957,11 +3082,21 @@ impl<P> Doc<P> {
     /// **Who reads what, over the whole document, built once**: every
     /// node's [`Self::operand_reads`] inverted, and every placement under
     /// the node whose body it copies ([`Self::copied_node`]). One walk of
-    /// the nodes; a caller asking of many nodes asks the index.
-    pub fn read_index(&self) -> ReadIndex
+    /// the nodes, which the document keeps; a caller asking of many nodes
+    /// asks the index.
+    pub fn read_index(&self) -> &ReadIndex
     where
         P: crate::program::ProfilePayload,
     {
+        self.kept.reads.get_or_init(|| self.read_index_walked())
+    }
+
+    /// [`Self::read_index`]'s walk.
+    fn read_index_walked(&self) -> ReadIndex
+    where
+        P: crate::program::ProfilePayload,
+    {
+        crate::kept::derived();
         let mut index = ReadIndex::default();
         for &reader in self.nodes.keys() {
             for OperandRead { seat, reaches, .. } in self.operand_reads(reader) {
@@ -3030,13 +3165,19 @@ impl<P> Doc<P> {
     /// of a placement (a pick) is no copy of it. The takeover's
     /// narrower question is [`Self::plain_copies_of`].
     pub fn placements_of_var(&self, var: VarId) -> Vec<RecipeNodeId> {
-        self.copies()
-            .into_iter()
-            .filter(|&placement| {
-                self.copied_read(placement)
-                    .is_some_and(|read| self.copy_chain(read).contains(&var))
-            })
-            .collect()
+        let copied = self.kept.copied.get_or_init(|| {
+            crate::kept::derived();
+            let mut copied: BTreeMap<VarId, Vec<RecipeNodeId>> = BTreeMap::new();
+            for placement in self.copies() {
+                let read = self.copied_read(placement);
+                let chain = read.map(|read| self.copy_chain(read)).unwrap_or_default();
+                for var in chain {
+                    copied.entry(var).or_default().push(placement);
+                }
+            }
+            copied
+        });
+        copied.get(&var).cloned().unwrap_or_default()
     }
 
     /// **The placements whose source reaches the source `source` down
@@ -3145,10 +3286,10 @@ impl<P> Doc<P> {
     /// **The variable port `port` of `node` defines**
     /// ([`crate::VarDef::Output`]), if `node` is live and has that port.
     pub fn output(&self, node: RecipeNodeId, port: u8) -> Option<VarId> {
-        self.vars
+        self.ports_of(node)
             .iter()
-            .find(|(_, var)| var.def().output() == Some((node, port)))
-            .map(|(&id, _)| id)
+            .find(|&&(at, _)| at == port)
+            .map(|&(_, id)| id)
     }
 
     /// **The output reads each read feeds**: for every live operation,
@@ -3160,7 +3301,7 @@ impl<P> Doc<P> {
         P: crate::program::ProfilePayload,
     {
         let mut out: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
-        for (&id, node) in &self.nodes {
+        for (&id, node) in self.nodes.iter() {
             let outputs = self.outputs(id);
             for (_, var) in node.operand_rows() {
                 let read = self
@@ -3270,16 +3411,7 @@ impl<P> Doc<P> {
     /// edit already copies the document, so a door asking it per node
     /// it removes stays linear in the table.
     pub fn outputs(&self, node: RecipeNodeId) -> Vec<VarId> {
-        let mut ports: Vec<(u8, VarId)> = self
-            .vars
-            .iter()
-            .filter_map(|(&id, var)| match var.def().output() {
-                Some((of, port)) if of == node => Some((port, id)),
-                _ => None,
-            })
-            .collect();
-        ports.sort_unstable();
-        ports.into_iter().map(|(_, id)| id).collect()
+        self.ports_of(node).iter().map(|&(_, id)| id).collect()
     }
 
     /// **`node`'s signature resolved**: each port's name and kind, a
@@ -3766,6 +3898,8 @@ impl<P> Doc<P> {
     /// the evaluator is scalar-generic; units erase here, GQ5): the
     /// free variables, then the defined ones evaluated in
     /// [`Self::definition_order`] ([`Self::bind_definitions`]).
+    ///
+    /// One bound at `f64` for reading is [`Self::nominal_env`].
     pub fn var_env<T: Decide>(&self) -> VarEnv<T> {
         let bindings = self
             .free_vars()
@@ -3793,6 +3927,13 @@ impl<P> Doc<P> {
         env
     }
 
+    /// **The environment every nominal reading of the document is taken
+    /// in**: [`Self::var_env`] at `f64`, bound once and kept, so a reader
+    /// that evaluates many expressions binds each definition once.
+    pub fn nominal_env(&self) -> &VarEnv<f64> {
+        self.kept.env.get_or_init(|| self.var_env())
+    }
+
     /// **Bind every defined variable** in `env` from its definition,
     /// evaluated over `env` in [`Self::definition_order`] at `env`'s
     /// scalar — so a defined variable carries its inputs' enclosure,
@@ -3801,9 +3942,10 @@ impl<P> Doc<P> {
     /// refuses binds nothing and records its refusal, which each
     /// reader then refuses with ([`crate::EvalError::DefinitionRefused`]).
     pub fn bind_definitions<T: Decide>(&self, env: &mut VarEnv<T>) {
+        crate::kept::derived();
         // An output has no value outside its operation's evaluation: its
         // reader refuses saying so, in its own words.
-        for (&id, var) in &self.vars {
+        for (&id, var) in self.vars.iter() {
             if var.def().output().is_some() {
                 env.bindings.remove(&id);
                 env.refused
@@ -3830,6 +3972,7 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
+        crate::kept::derived();
         for &(index, value) in at {
             env.refused.remove(&index);
             env.bindings.insert(index, ParamValue::Count(value));
@@ -4254,7 +4397,7 @@ mod tests {
         // this document at all (`Node::payload_names`' arm says why),
         // so its absence below is asserted by the same equality.
         let crossed = name(11, EntityKind::Face);
-        doc.nodes.insert(
+        doc.nodes_mut().insert(
             RecipeNodeId::new(0, 2),
             Node::InstantiatePart {
                 doc_ref: DocRef {
@@ -4314,16 +4457,18 @@ mod tests {
         let (a, b) = (VarId::new(0, 1), VarId::new(0, 2));
         let read = |var| Expr::var(var, Dimension::Length);
         let one = read(VarId::new(0, 3));
-        doc.vars.insert(
+        doc.vars_mut().insert(
             a,
             Var::written(crate::WrittenDef::Defined(
                 Expr::add(read(b), one).expect("lengths add"),
             )),
         );
-        doc.vars
+        doc.vars_mut()
             .insert(b, Var::written(crate::WrittenDef::Defined(read(a))));
-        doc.var_names.insert(a, super::VarName::from_static("a"));
-        doc.var_names.insert(b, super::VarName::from_static("b"));
+        doc.var_names_mut()
+            .insert(a, super::VarName::from_static("a"));
+        doc.var_names_mut()
+            .insert(b, super::VarName::from_static("b"));
         (doc, a, b)
     }
 
@@ -4359,7 +4504,7 @@ mod tests {
         use crate::var::{Var, VarId};
         let mut doc = ProfileDoc::empty_derived("doc-saturate", Tol::witness());
         let w = VarId::new(0, 1);
-        doc.vars.insert(
+        doc.vars_mut().insert(
             w,
             Var::written(crate::WrittenDef::Free(super::FreeVar::continuous(
                 Dimension::Length,
@@ -4370,7 +4515,7 @@ mod tests {
         for k in 2..40 {
             let id = VarId::new(0, k);
             let read = Expr::var(prev, Dimension::Length);
-            doc.vars.insert(
+            doc.vars_mut().insert(
                 id,
                 Var::written(crate::WrittenDef::Defined(
                     Expr::add(read.clone(), read).expect("adds"),
@@ -4429,28 +4574,44 @@ fn space_definer(held: &Var) -> Option<RecipeNodeId> {
     }
 }
 
-/// **The space derivation's walk** ([`Doc::space_of`]): each node's
-/// space memoized, and each construction's own space read off one
-/// index of the `Space` outputs, so a walk over every node reads the
-/// variable table once.
+/// **The space derivation's walk** ([`Doc::space_of`]): a node's space
+/// is read off the document's kept table, or, in the one walk that
+/// builds it, derived and memoized.
 struct SpaceWalk<'d, P> {
     doc: &'d Doc<P>,
-    own: BTreeMap<RecipeNodeId, VarId>,
-    memo: BTreeMap<RecipeNodeId, Option<VarId>>,
+    nodes: Spaces<'d>,
+}
+
+/// Where a [`SpaceWalk`] reads a node's space.
+enum Spaces<'d> {
+    /// The document's own table ([`Doc::kept_spaces`]).
+    Kept(&'d BTreeMap<RecipeNodeId, VarId>),
+    /// The walk building it: what it has derived so far.
+    Memo(BTreeMap<RecipeNodeId, Option<VarId>>),
 }
 
 impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
     fn new(doc: &'d Doc<P>) -> Self {
-        let own = doc
-            .vars
-            .iter()
-            .filter_map(|(&var, held)| Some((space_definer(held)?, var)))
-            .collect();
         Self {
             doc,
-            own,
-            memo: BTreeMap::new(),
+            nodes: Spaces::Kept(doc.kept_spaces()),
         }
+    }
+
+    /// The walk that builds the kept table.
+    fn first(doc: &'d Doc<P>) -> Self {
+        Self {
+            doc,
+            nodes: Spaces::Memo(BTreeMap::new()),
+        }
+    }
+
+    /// The space the construction `id` defines, its own.
+    fn own(&self, id: RecipeNodeId) -> Option<VarId> {
+        let defined = self.doc.ports_of(id).iter().map(|&(_, var)| var);
+        defined
+            .filter(|var| self.doc.vars.get(var).and_then(space_definer).is_some())
+            .last()
     }
 
     fn var(&mut self, var: VarId) -> Option<VarId> {
@@ -4470,12 +4631,16 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
     }
 
     fn node(&mut self, id: RecipeNodeId) -> Option<VarId> {
-        if let Some(&held) = self.memo.get(&id) {
+        let memo = match &mut self.nodes {
+            Spaces::Kept(kept) => return kept.get(&id).copied(),
+            Spaces::Memo(memo) => memo,
+        };
+        if let Some(&held) = memo.get(&id) {
             return held;
         }
         // A read cycle, which no door admits, answers no space rather
         // than recursing.
-        self.memo.insert(id, None);
+        memo.insert(id, None);
         let space = match self.doc.nodes.get(&id)? {
             // A copy, or a datum's frame, is in its placement's target.
             node if let Some(&target) = node.placement_target() => Some(target),
@@ -4508,13 +4673,15 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             | Node::Sweep { profile, .. }
             | Node::Loft { first: profile, .. } => {
                 let profile = *profile;
-                self.var(profile).or_else(|| self.own.get(&id).copied())
+                self.var(profile).or_else(|| self.own(id))
             }
             // A construction is in the space it defines; nothing else
             // reads a body or defines a space.
-            _ => self.own.get(&id).copied(),
+            _ => self.own(id),
         };
-        self.memo.insert(id, space);
+        if let Spaces::Memo(memo) = &mut self.nodes {
+            memo.insert(id, space);
+        }
         space
     }
 

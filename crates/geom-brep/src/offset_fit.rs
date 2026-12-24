@@ -233,7 +233,7 @@ use geom::curves::fit::{FitError, interpolate_columns};
 use geom::surfaces::NurbsSurface;
 use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::max_bound;
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::algebra::equal_split_points;
 use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::spline::{Built, KnotVector, SplineError};
@@ -2204,9 +2204,9 @@ impl NetForm {
 
 /// The lower bound on `‖E‖` [`Composite::cell_bound`] runs on: the
 /// larger of [`Composite::e_floors`]' two, each a sound lower bound on
-/// the same norm.
+/// the same norm. NaN where either does not certify.
 fn e_low_witness(mig: Interval, proj: Interval) -> f64 {
-    max_bound(mig.lo(), proj.lo())
+    max_bound(certified_lo(mig), certified_lo(proj))
 }
 
 /// One cell's bound, term by term (module docs): `dist + tau + t3`
@@ -2506,8 +2506,8 @@ impl Composite {
             + Interval::point(mig(self.e[1].cell_hull(su, sv))).sqr()
             + Interval::point(mig(self.e[2].cell_hull(su, sv))).sqr())
         .sqrt();
-        let e_inf = if hull.is_finite() && boxed.is_certified() {
-            hull.max(boxed.lo())
+        let e_inf = if hull.is_finite() {
+            max_bound(hull, certified_lo(boxed))
         } else {
             f64::NAN
         };
@@ -2562,29 +2562,27 @@ impl Composite {
         // `hi.is_finite()` at the end. `f64::INFINITY` is the whole
         // function's answer for anything not proved.
         let w = self.w.cell_hull(su, sv);
-        let w_lo = w.lo();
-        if !w.is_certified() || !(w_lo > 0.0) || !w_lo.is_finite() {
+        let w_lo = certified_lo(w);
+        if !(w_lo > 0.0) || !w_lo.is_finite() {
             return None;
         }
         // `w̃ = w·w_fit`, the weight `Ẽ`, `X` and the sign witness are
         // homogeneous in. Its positivity is the rational licence's on
         // both factors, and it is proved here rather than assumed.
         let wt = self.wt.cell_hull(su, sv);
-        let wt_lo = wt.lo();
-        if !wt.is_certified() || !(wt_lo > 0.0) || !wt_lo.is_finite() {
+        let wt_lo = certified_lo(wt);
+        if !(wt_lo > 0.0) || !wt_lo.is_finite() {
             return None;
         }
         // The sign witness: `sign(E·n) = sign(D)` (the denominator
         // `w·‖M̃‖` is positive), and the normal-component bound below
         // needs `E·n` to carry `d`'s sign.
         let dh = self.dd.cell_hull(su, sv);
-        if !dh.is_certified()
-            || !(if d > 0.0 {
-                dh.lo() > 0.0
-            } else {
-                dh.hi() < 0.0
-            })
-        {
+        if !(if d > 0.0 {
+            certified_lo(dh) > 0.0
+        } else {
+            certified_hi(dh) < 0.0
+        }) {
             return None;
         }
         let abs_d = Interval::point(d.abs());
@@ -2605,23 +2603,18 @@ impl Composite {
         // that is larger. The three are lower bounds on the same
         // norm, so their max is one too — the same `max`, spelled the
         // same way.
-        if !dist_iv.is_certified() {
-            return None;
-        }
-        let e_floor = max_bound(e_hull_lo, d.abs() - dist_iv.hi());
+        let dist_hi = dist_iv.ends()?.hi();
+        let e_floor = max_bound(e_hull_lo, d.abs() - dist_hi);
         if !(e_floor > 0.0) {
             return None;
         }
         let t3 = tau_iv.sqr() / Interval::point(e_floor);
         let bound = dist_iv + tau_iv + t3;
-        if !bound.is_certified() {
-            return None;
-        }
-        let hi = bound.hi();
+        let hi = bound.ends()?.hi();
         hi.is_finite().then(|| CellTerms {
-            dist: dist_iv.hi(),
-            tau: tau_iv.hi(),
-            t3: t3.hi(),
+            dist: dist_hi,
+            tau: certified_hi(tau_iv),
+            t3: certified_hi(t3),
             e_lo: e_hull_lo,
             bound: hi,
         })
@@ -2632,9 +2625,10 @@ impl Composite {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{Composite, directional_mark, e_low_witness};
-    use geom_core::Bounds;
+
     use geom_core::interval::{max_bound, min_bound, norm_sup};
     use geom_core::spline::KnotVector;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Point3, Tol};
 
     /// One cell's certificate, split into the terms the module doc

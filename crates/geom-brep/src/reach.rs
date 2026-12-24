@@ -37,8 +37,18 @@
 //! at the bound from above for every sign, and in that this door takes
 //! only readings of that shape.
 
+use geom_core::decision::Names;
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass};
+use geom_core::{Band, Decide, Decided, Lever, Margin, Real, Sign, SizedPass};
+
+geom_core::decisions! {
+    /// What sets a reading's reach.
+    pub enum ReachRead {
+        /// A fold's arm is short of the points' reach, so the arm
+        /// sets the reach at both bounds.
+        FoldBinds,
+    }
+}
 
 /// **Reads a reach's bound from above** for [`ReachBounds::lazy`]: the
 /// farthest of what holds the faces, or `None` where nothing does.
@@ -79,10 +89,6 @@ impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
             .finish()
     }
 }
-
-/// K name: whether a fold's arm is short of the points' reach, so that
-/// the arm sets the reach at both bounds and no cover is read.
-pub const REACH_FOLD_BINDS: &str = "reach_fold_binds";
 
 impl<'r, T: Real> ReachBounds<'r, T> {
     /// A reach known exactly: a length that is not a wedge's reach (a
@@ -198,7 +204,7 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// The bound from above: the cover's reach, read on first ask, and
     /// the fold's arm, which bounds the reach whether or not a cover is
     /// read. Where the arm is short of the points' reach
-    /// ([`REACH_FOLD_BINDS`]) the arm is the reach and no cover is read.
+    /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
     #[must_use]
     #[expect(
@@ -219,11 +225,13 @@ impl<T: Decide> ReachBounds<'_, T> {
         // is not logged as a cause; its verdicts are.
         let (binds, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
-                REACH_FOLD_BINDS,
+                ReachRead::FoldBinds,
                 Margin::of(self.points.length() - cap.length()),
                 band,
             )
         });
+        // This verdict is the answer's only record: a splice that dropped
+        // it would let two runs answer differently unseen.
         geom_core::k_stats::splice_superseded(log);
         if matches!(
             binds,
@@ -352,13 +360,13 @@ impl Acts for ZeroAsPositive {
 /// **A decision levered at a reach**: its row, its straddle row, and
 /// which of its signs are one action ([`Acts`]).
 #[derive(Clone, Copy, Debug)]
-pub struct ReachRows<A: Acts> {
+pub struct ReachRows<N, A: Acts> {
     /// The decision's own row: its readings, and a Zero no bound from
     /// above stands behind.
-    pub name: &'static str,
+    pub name: N,
     /// The straddle row: a Zero at the bound from below against a sign at
     /// the bound from above it acts on otherwise.
-    pub straddle: &'static str,
+    pub straddle: N,
     /// Which signs are one action, and so what the door answers.
     pub acts: A,
 }
@@ -371,12 +379,12 @@ pub struct ReachRows<A: Acts> {
 ///
 /// The reading's escalation at either bound, the straddle, or the Zero
 /// no bound from above stands behind.
-pub fn decide_at_reach<T: Decide, A: Acts>(
-    rows: ReachRows<A>,
+pub fn decide_at_reach<N: Names, T: Decide, A: Acts>(
+    rows: ReachRows<N, A>,
     reading: Levered<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<A::Answer, Indeterminate> {
+) -> Result<A::Answer, N::Escalation> {
     let lower = geom_core::k_stats::decide_reported(rows.name, reading.at(reach.below()), band)?;
     if lower.sign != Sign::Zero {
         return Ok(A::answer(lower));
@@ -397,18 +405,18 @@ pub fn decide_at_reach<T: Decide, A: Acts>(
 ///
 /// The reading's escalation at the bound from above, the straddle, or the
 /// Zero no bound from above stands behind.
-pub fn decide_past_a_zero<T: Decide, A: Acts>(
-    rows: ReachRows<A>,
+pub fn decide_past_a_zero<N: Names, T: Decide, A: Acts>(
+    rows: ReachRows<N, A>,
     lower: Decided,
     reading: Levered<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<A::Answer, Indeterminate> {
+) -> Result<A::Answer, N::Escalation> {
     debug_assert_eq!(
         lower.sign,
         Sign::Zero,
         "{}: a Zero to decide further",
-        rows.name
+        rows.name.predicate()
     );
     if reach.is_exact() {
         return Ok(A::answer(lower));
@@ -521,8 +529,8 @@ mod reach_rows {
         let straddle = decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band())
             .unwrap_err();
         assert_eq!(
-            straddle.predicate,
-            Some(DIHEDRAL_WEDGE_ROWS.straddle),
+            straddle.decision(),
+            DIHEDRAL_WEDGE_ROWS.straddle,
             "refused on the straddle row"
         );
     }
@@ -556,8 +564,8 @@ mod reach_rows {
         )
         .unwrap_err();
         assert_eq!(
-            other.predicate,
-            Some(rows.straddle),
+            other.decision(),
+            rows.straddle,
             "a Zero over a Negative straddles"
         );
     }
@@ -575,8 +583,8 @@ mod reach_rows {
         let zero = decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band())
             .unwrap_err();
         assert_eq!(
-            zero.predicate,
-            Some(DIHEDRAL_WEDGE_ROWS.name),
+            zero.decision(),
+            DIHEDRAL_WEDGE_ROWS.name,
             "the Zero is refused on its own row"
         );
     }
@@ -661,7 +669,7 @@ mod reach_rows {
         );
         assert_eq!(
             read.unwrap_err().diag().predicate,
-            Some(crate::ENTERS_MATERIAL_ROWS.straddle),
+            Some(crate::ENTERS_MATERIAL_ROWS.straddle.erased()),
             "refused on the straddle row"
         );
     }

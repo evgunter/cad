@@ -109,7 +109,7 @@ fn transverse_cap_rims_validate_at_rest() {
 /// latitude circle of radius `r`, with `r² / 2 = (1 + K)·ε / 2` — the
 /// second-order sagitta squarely inside the band at every ε. The rule
 /// is one rule on both verbs, so this refuses `SliverJoin` under
-/// `tangent_second_order` exactly as the extrude strut does, and the
+/// `geom_brep::WedgeRead::SecondOrder` exactly as the extrude strut does, and the
 /// body tier 3 would have to refuse is never handed back.
 #[test]
 fn revolve_refuses_an_in_band_second_order_at_the_door() {
@@ -138,7 +138,7 @@ fn revolve_refuses_an_in_band_second_order_at_the_door() {
     match revolve(&profile, axis, Revolution::Full, tol) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some("tangent_second_order"),
+            Some(geom_brep::WedgeRead::SecondOrder.key()),
             "the refusal must name the must-carry rule's metered predicate",
         ),
         Err(other) => panic!("the in-band latitude join must refuse as a sliver JOIN: {other:?}"),

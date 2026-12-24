@@ -68,19 +68,17 @@ use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::seat::Seat;
 
-/// K name: the gap between one face's least depth and the other's
-/// greatest, less both faces' pads (metres).
-pub(crate) const DEPTH_GAP: &str = "census_backstop_depth_gap";
-
-/// K name: the offset from a depth's axis or centre to the other face's
-/// nearest boundary segment point (metres), before it is read as a unit
-/// direction ([`toward`]).
-pub(crate) const DEPTH_TOWARD: &str = "census_backstop_depth_toward";
-
-/// K name: an arc's chord normal (its conic's unit normal crossed with
-/// the chord), or the offset between two cover sites' axes or centres
-/// ([`Cover::about`], metres), before it is read as a unit direction ([`across`]).
-pub(crate) const DEPTH_ACROSS: &str = "census_backstop_depth_across";
+geom_core::decisions! {
+    /// Whether two faces' depths along one direction stand apart.
+    pub enum DepthGapRead {
+        /// The two depths stand apart.
+        Gap,
+        /// A depth's centre stands off the other face.
+        Toward,
+        /// A direction across an arc has a length.
+        Across,
+    }
+}
 
 /// A depth, and where it came from.
 #[derive(Clone, Copy, Debug)]
@@ -271,7 +269,7 @@ fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
 
 /// Whether a gap is definitely positive.
 fn clears<T: Decide>(gap: T, band: Band) -> bool {
-    crate::validate::definitely_positive(DEPTH_GAP, gap, band)
+    crate::validate::definitely_positive(DepthGapRead::Gap, gap, band)
 }
 
 /// An upper bound on the depth about `around` over the face read as
@@ -403,10 +401,8 @@ pub(super) fn proposed<T: Decide>(
 /// read as a unit direction.
 ///
 /// The same axis proposed twice (a cover's and each coaxial rim's)
-/// proposes two directions that agree only to rounding. They are kept,
-/// as [`crate::separating::face_axes`] keeps every normal at a
-/// scalar with no bracket to key them by: a second reading of a span
-/// that no verdict depends on.
+/// proposes two directions that agree only to rounding. Both are kept:
+/// a second reading of a span that no verdict depends on.
 pub(super) fn toward<T: Decide>(
     ra: &Read<T>,
     rb: &Read<T>,
@@ -429,7 +425,7 @@ pub(super) fn toward<T: Decide>(
                             nearer.select_le_zero(o.z, m.z),
                         )
                     })?;
-                geom_core::UnitVec3::new(nearest, DEPTH_TOWARD, band).ok()
+                geom_core::UnitVec3::new(nearest, DepthGapRead::Toward.key(), band).ok()
             })
         })
         .collect()
@@ -468,7 +464,7 @@ pub(super) fn across<T: Decide>(
     rb: &Read<T>,
     band: Band,
 ) -> Vec<geom_core::UnitVec3<T>> {
-    let unit = |v: Vec3<T>| geom_core::UnitVec3::new(v, DEPTH_ACROSS, band).ok();
+    let unit = |v: Vec3<T>| geom_core::UnitVec3::new(v, DepthGapRead::Across.key(), band).ok();
     let chords = [ra, rb].into_iter().flat_map(|read| {
         read.depths
             .iter()
@@ -626,7 +622,7 @@ mod tests {
     /// `toward` reads and logs**: the segment's projection off the axis
     /// only contains zero, so the quotient that places the nearest point
     /// is unbounded, and the offset holds every member's own depth and
-    /// decides Positive under `census_backstop_depth_toward`. Red where
+    /// decides Positive under `DepthGapRead::Toward`. Red where
     /// the unbounded quotient is clamped as if it were a number: the
     /// offset then carries a decoration no margin reads, and `toward`
     /// logs nothing at the box lane where `f64` logs Positive. The two
@@ -634,8 +630,9 @@ mod tests {
     /// whole run from the end `p`; the row below does.
     #[test]
     fn a_segment_along_the_axis_over_a_wide_box_logs_its_toward() {
+        use geom_core::Sign;
         use geom_core::interval::Interval;
-        use geom_core::{Bounds, Sign};
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_bounds;
         let d = 1e-3;
         let axis = Around::Line(geom::Line {
@@ -659,8 +656,9 @@ mod tests {
                 "the member ({a}, {b}, {c}, {e}) at depth {member} lies in {depth:?}"
             );
         }
-        let (unit, record) =
-            geom_core::k_stats::detached(|| geom_core::UnitVec3::new(offset, DEPTH_TOWARD, band()));
+        let (unit, record) = geom_core::k_stats::detached(|| {
+            geom_core::UnitVec3::new(offset, DepthGapRead::Toward.key(), band())
+        });
         assert!(unit.is_ok(), "the offset reads as a direction: {unit:?}");
         let logged: Vec<_> = record
             .recorded()
@@ -670,7 +668,7 @@ mod tests {
             .collect();
         assert_eq!(
             logged,
-            vec![(DEPTH_TOWARD, Sign::Positive)],
+            vec![(DepthGapRead::Toward.key(), Sign::Positive)],
             "toward is logged"
         );
     }
@@ -686,8 +684,8 @@ mod tests {
     /// depth then reads `p`'s box alone and misses that member.
     #[test]
     fn a_segment_whose_far_box_reaches_nearer_the_axis_is_read_over_its_run() {
-        use geom_core::Bounds;
         use geom_core::interval::Interval;
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_bounds;
         let d = 1e-3;
         let axis = Around::Line(geom::Line {

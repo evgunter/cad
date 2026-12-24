@@ -24,7 +24,7 @@
 //!   two domain ends: where a row held at one meets a column held at
 //!   another, [`crate::pcurves::Lift::joint_point`]) and one of `G` at a
 //!   corner of its own, their gap not
-//!   decided past the band (`spline_pair_shared_corner`). The reading of a corner holds whether or not the
+//!   decided past the band (`SplineKnownRead::SharedCorner`). The reading of a corner holds whether or not the
 //!   corner is a point of the section, so the pairing only chooses which
 //!   corners are read.
 //!
@@ -43,6 +43,16 @@ use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey};
 use crate::live::BoundaryMember;
 use crate::props::AtRestPolicy;
+
+geom_core::decisions! {
+    /// What two spline faces share.
+    pub enum SplineKnownRead {
+        /// Two corners are one point.
+        SharedCorner,
+        /// Two edges along one side are one row.
+        SharedRow,
+    }
+}
 
 /// **The rows and corners `F` of `a` and `G` of `b` share** (module
 /// docs), in the order `[F, G]`. `coincident` is the face pairs the
@@ -124,7 +134,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
             // the band is read too, since a corner's reading holds
             // whether or not the corner lies on the section.
             let apart = matches!(
-                decide_magnitude("spline_pair_shared_corner", Margin::norm3(pf - pg), band),
+                decide_magnitude(SplineKnownRead::SharedCorner, Margin::norm3(pf - pg), band),
                 Ok(Magnitude::Positive)
             );
             if !apart {
@@ -144,7 +154,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
 fn one_run<T: Decide>(p: [Point3<T>; 2], q: [Point3<T>; 2], band: Band) -> bool {
     let meet = |p: Point3<T>, q: Point3<T>| {
         matches!(
-            decide_magnitude("spline_pair_shared_row", Margin::norm3(p - q), band),
+            decide_magnitude(SplineKnownRead::SharedRow, Margin::norm3(p - q), band),
             Ok(Magnitude::Zero)
         )
     };
