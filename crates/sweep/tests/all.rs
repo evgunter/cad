@@ -146,6 +146,8 @@ mod a_finished_revolved_body_moved_rigidly_stays_finished;
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]
 mod a_flat_frustum_revolves;
+#[path = "a_flat_on_a_round_rimmed_disc_moves.rs"]
+mod a_flat_on_a_round_rimmed_disc_moves;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
