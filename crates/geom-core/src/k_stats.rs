@@ -2371,6 +2371,13 @@ pub enum Magnitude {
 /// cannot decide `Negative`: at `f64` its value is `≥ 0` or NaN, and at
 /// `Interval` its lower bound is `≥ 0`, never `≤ −escalate`.
 ///
+/// What the argument needs is less than that, and an enclosure may use
+/// it: deciding `Negative` takes the whole enclosure below
+/// `−escalate`, so an UPPER end that is `≥ 0` by construction is enough,
+/// however far below zero the lower one reaches. A type whose mint holds
+/// a positive value, and at `Interval` an enclosure of one, gives that (a
+/// cone's sine and cosine: `geom-brep`'s `aperture`).
+///
 /// A decided `Negative` is therefore a kernel bug observable in a
 /// branch (D9 row 4) and panics, naming the predicate, the band and the
 /// margin it saw. The verdict is recorded on the frame before the
