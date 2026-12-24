@@ -266,7 +266,8 @@ meets another edge. From the ball that defines a fillet:
   reason. A foot on a circle in the section stands no further from the
   edge than the circle's diameter, and the band between the feet stays
   between the supports. Where either fails the growth has stopped, and
-  that refuses `SetbackDoesNotFit`.
+  it does not resume at a larger setback (`arms::setback_room` proves
+  it): that refuses `SetbackDoesNotFit`.
 - **A site is an edge, or a recorded line contact.** A contact has a
   crescent of void on each side, each blended as a slit's. What it does
   not yet take refuses `ContactUnbuilt` (`blend/contact.rs`).

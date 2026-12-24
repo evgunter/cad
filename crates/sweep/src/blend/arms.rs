@@ -2312,12 +2312,26 @@ pub fn coaxial_chamfer_feet<T: Real>(
 ///   the wedge's side of it.
 ///
 /// **Positive at the asked setback, it was positive at every smaller
-/// one**, so the band is the one the edge grows into. A foot walks its
-/// trace one way, and the region it is measured against is convex or
-/// the outside of a tangent: once the growing generator meets a support
-/// it does not come clear of it again before a foot reaches its
-/// circle's far end (`coaxial_torus_blends` samples the claim over the
-/// trace pairs).
+/// one**, so the band is the one the edge grows into. In polar form about
+/// the rim point, let `θ ∈ [0, π]` be the angle between the traces'
+/// tangents on the band's side, and `ψ = asin(d/2R)` the angle a circle's
+/// foot has turned off its tangent (`0` on a line): toward the other
+/// trace where the ball is inside the circle (`σ = 1`), away from it
+/// where outside (`σ = −1`). Both feet stand `d` from the rim, so they
+/// subtend `Δ = θ − σ_a·ψ_a − σ_b·ψ_b`, and whichever sort each trace is,
+/// the clearances are both positive exactly where
+///
+/// - (0) `Δ > 0`, (a) `Δ + 2ψ_a < π` and (b) `Δ + 2ψ_b < π`.
+///
+/// (Outside a circle the height over the tangent is
+/// `2d·sin(Δ/2)·cos(Δ/2 + ψ)`; inside one, `d < 2R·sin(Δ + ψ)`.) None is
+/// regained once lost. A sum of the `ψ` grows with `d`, and
+/// `ψ_a − ψ_b` is monotone, its derivative
+/// `1/√(4R_a² − d²) − 1/√(4R_b² − d²)` having one sign: that settles
+/// every condition but (b) with the ball inside `a` and outside `b`,
+/// `θ − ψ_a + 3ψ_b < π`. There, where `R_a ≥ R_b`, the left side grows,
+/// its derivative positive for `d < 2R_b`; and where `R_a < R_b`,
+/// `ψ_b < ψ_a`, so (a), `θ + ψ_a + ψ_b < π`, implies it.
 #[must_use]
 pub fn setback_room<T: Real>(
     a: SupportTrace<T>,
