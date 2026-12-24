@@ -299,7 +299,7 @@ fn a_face_of_a_left_out_member_is_none_of_the_lists() {
 #[test]
 fn a_split_and_an_inline_carry_what_a_list_leaves_out() {
     use crate::fixture::resolver::{PartStore, with_resolver};
-    let (doc, block, row, _) = row_of(3);
+    let (doc, _, row, _) = row_of(3);
     let (doc, rest) = insert(doc, assemble(vec![less(row, &[1])]));
     let (doc, _) = fixture::place(doc, rest);
     let corners = |doc: &ProfileDoc, opts: &EvalOptions| {
@@ -311,7 +311,7 @@ fn a_split_and_an_inline_carry_what_a_list_leaves_out() {
     };
     let before = corners(&doc, &EvalOptions::default());
     assert_eq!(before.len(), 16, "two blocks");
-    let cut = BTreeSet::from([block, row, rest]);
+    let cut: BTreeSet<_> = doc.ids().into_iter().collect();
     let part = editor_core::DocumentId::derive("a-list-leaves-out-members-part");
     let split = fixture::split_world(&doc, &cut, part, Tol::witness(), None)
         .unwrap_or_else(|e| panic!("splits: {e}"));

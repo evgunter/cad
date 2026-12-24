@@ -4381,7 +4381,7 @@ MEMBERS_NOT_BOUND = {
     # own there.
     "Piece::bodies": INTERIOR,
     "Piece::carry": INTERIOR,
-    "Piece::family": INTERIOR,
+    "Piece::members": INTERIOR,
     "Piece::read": INTERIOR,
     "Piece::table": INTERIOR,
     "Piece::through": INTERIOR,
