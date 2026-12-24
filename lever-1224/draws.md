@@ -50,3 +50,5 @@ B, round 5: moved to the middle rule. By message, cumulative: {'claude-fable-5-2
 
 A, round 5: moved to the middle rule, with two conditions. All three agree. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 82, 'cache_creation_input_tokens': 885331, 'cache_read_input_tokens': 8617642, 'output_tokens': 68464} 2026-12-24T20:42:59.269Z 2026-12-24T21:41:32.253Z
 Harness figures at the last report: A 73,785 after a compaction (364,937 after round 4), B 298,459, C 222,982 after compactions (366,386 after round 1). The harness figure is a context size and not a sum; the by-message figures above are cumulative.
+
+`[ev]` PR 10863 opened, with the agreed recommendation as two questions.
