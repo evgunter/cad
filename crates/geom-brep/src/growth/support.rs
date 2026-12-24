@@ -302,9 +302,11 @@ impl Support {
     pub(super) fn bore(&self) -> Option<Interval> {
         let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
         match self.shape {
-            Shape::Sphere { radius, .. } | Shape::Cylinder { radius, .. } if inside => Some(radius),
-            Shape::Torus { minor, .. } if inside => Some(minor),
-            _ => None,
+            Shape::Sphere { radius, .. } | Shape::Cylinder { radius, .. } => {
+                inside.then_some(radius)
+            }
+            Shape::Torus { minor, .. } => inside.then_some(minor),
+            Shape::Plane { .. } | Shape::Cone { .. } => None,
         }
     }
 
@@ -323,7 +325,10 @@ impl Support {
                     .ends()
                     .is_some_and(|l| l.lo() > 0.0)
             }
-            _ => true,
+            Shape::Plane { .. }
+            | Shape::Sphere { .. }
+            | Shape::Cylinder { .. }
+            | Shape::Torus { .. } => true,
         }
     }
 
@@ -333,9 +338,9 @@ impl Support {
     pub(super) fn axis(&self) -> Option<(V3, V3)> {
         let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
         match self.shape {
-            Shape::Cone { apex, axis, .. } if inside => Some((apex, axis)),
-            Shape::Torus { center, axis, .. } if !inside => Some((center, axis)),
-            _ => None,
+            Shape::Cone { apex, axis, .. } => inside.then_some((apex, axis)),
+            Shape::Torus { center, axis, .. } => (!inside).then_some((center, axis)),
+            Shape::Plane { .. } | Shape::Sphere { .. } | Shape::Cylinder { .. } => None,
         }
     }
 }

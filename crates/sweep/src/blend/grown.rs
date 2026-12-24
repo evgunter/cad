@@ -3,7 +3,7 @@
 //! A blend that cannot exist refuses with what is true of it; one that can
 //! refuses as not built, as the arm table told it.
 
-use geom_brep::growth::{Grown, Growth, GrowthRefusal, StopKind, Stretch};
+use geom_brep::growth::{Grown, Growth, GrowthRefusal, Stretch};
 use geom_brep::{Convexity, FaceSense, ScalarLanes};
 use geom_core::interval::middle_of;
 use geom_core::{Band, Bounds, Decide, Interval, Margin, Point3, Sign, Size, Told};
@@ -16,8 +16,8 @@ use super::battery::{
 use super::build::fan_at;
 use super::chain::Meet;
 use super::{
-    BlendDecision, BlendError, BlendKind, BlendSite, ClassifiedMargin, GrowthEnd, UnbuiltEnd,
-    Ungrown, UngrownWhy, classify_reported,
+    BlendDecision, BlendError, BlendKind, BlendSite, ClassifiedMargin, UnbuiltEnd, Ungrown,
+    UngrownWhy, classify_reported, growth_decision,
 };
 
 /// One edge of a run, its two supports in the run's order.
@@ -326,19 +326,20 @@ fn judged<T: topo::AtRestPolicy + Bounds>(
         )),
         Err(GrowthRefusal::Stops(stopped)) => {
             let faces = nearest(stopped.at).faces;
-            let stop = match stopped.kind {
-                StopKind::Pinched => GrowthEnd::BallDoesNotFit,
-                StopKind::ContactsMeet => GrowthEnd::ContactsMeet,
-                StopKind::Headroom(i) => GrowthEnd::Headroom { face: faces[i] },
-                StopKind::FootRunsOut(i) => GrowthEnd::FootRunsOut { face: faces[i] },
-            };
+            let stop = stopped.kind.named(|i| faces[i]);
             let short = stopped.margin(Interval::from_bounds(asked, asked));
-            match read(stop.decision(), short, stopped.at) {
+            match read(growth_decision(stop), short, stopped.at) {
                 Ok(Some(margin)) => Err(refuse(
                     stopped.at,
                     UngrownWhy::Stops {
                         stop,
-                        by: length(middle_of(stopped.size)),
+                        by: if stopped.is_first() {
+                            Told::about(&stopped.limit, geom_core::Dimension::Length, 4)
+                        } else {
+                            Told::at_least(&stopped.limit, geom_core::Dimension::Length)
+                        },
+                        grown: Told::at_most(&stopped.grown, geom_core::Dimension::Length),
+                        first: stopped.is_first(),
                         margin,
                     },
                 )),
@@ -446,34 +447,4 @@ fn ends_on_the_pair<T: Decide>(
         }
     }
     Some(ends)
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod rows {
-    use super::*;
-
-    /// Two edges are one run only over the same stored surfaces, with the
-    /// material on the same side of each, and rounding the same way.
-    #[test]
-    fn a_run_goes_on_over_one_footing_alone() {
-        let block = crate::test_support::cube::<f64>(1.0, geom_core::Tol::witness());
-        let mut keys = block.faces().map(|(_, f)| f.surface);
-        let [a, b, c] = [(); 3].map(|()| keys.next().unwrap());
-        let along = FaceSense::ALONG;
-        let on = |supports, senses, convexity| Footing {
-            supports,
-            senses,
-            convexity,
-        };
-        let here = on([a, b], [along; 2], Convexity::Convex);
-        assert!(here == on([a, b], [along; 2], Convexity::Convex));
-        for other in [
-            on([a, c], [along; 2], Convexity::Convex),
-            on([a, b], [along, along.reversed()], Convexity::Convex),
-            on([a, b], [along; 2], Convexity::Concave),
-        ] {
-            assert!(here != other);
-        }
-    }
 }

@@ -92,6 +92,12 @@ fn refused(b: &AtRestBody<f64>, on: &[EdgeKey], size: f64, kind: BlendKind) -> B
     answer.expect_err("no band is built there").error
 }
 
+/// A told length as a sentence writes it.
+fn told(x: &geom_core::Told) -> String {
+    use geom_core::Tell as _;
+    x.told_in(geom_core::Notation::CANONICAL).to_string()
+}
+
 /// The refusal's reason, held to the request it is of, and to a sentence
 /// that says the size it read.
 fn ungrown(b: &AtRestBody<f64>, on: &[EdgeKey], size: f64, kind: BlendKind) -> Ungrown {
@@ -121,18 +127,27 @@ fn a_holes_rim_is_told_what_is_true_of_its_blend() {
         let rim = rim(&b, side);
         *count = rim.len();
         let caught = ungrown(&b, &rim, 0.004, BlendKind::Fillet);
-        let UngrownWhy::Stops { stop, margin, .. } = caught.why else {
+        let whole = caught.clone();
+        let UngrownWhy::Stops {
+            stop,
+            margin,
+            first,
+            by,
+            ..
+        } = caught.why
+        else {
             panic!("{caught:?}");
         };
+        assert!(first && told(&by).starts_with("0.0035 "), "{whole:?}");
         assert_eq!(stop, GrowthEnd::BallDoesNotFit);
         assert_eq!(margin.sign, Sign::Negative);
-        assert_eq!(margin.predicate, BlendDecision::BallRoom.key());
+        assert_eq!(margin.predicate, BlendDecision::BallRoom.erased());
         assert!((caught.at.y.abs() - 0.0065).abs() < 5e-5, "{:?}", caught.at);
         let folded = ungrown(&b, &rim, 0.0034, BlendKind::Fillet);
         let UngrownWhy::Folds { margin } = folded.why else {
             panic!("{folded:?}");
         };
-        assert_eq!(margin.predicate, BlendDecision::SpineRegularity.key());
+        assert_eq!(margin.predicate, BlendDecision::SpineRegularity.erased());
         assert!(matches!(
             refused(&b, &rim, 0.001, BlendKind::Fillet),
             BlendError::SpineUnsupported { .. }
@@ -154,14 +169,18 @@ fn a_flat_at_a_holes_rim_is_told_what_is_true_of_it() {
         ));
         let out = ungrown(&b, &rim, 0.025, BlendKind::Chamfer);
         let UngrownWhy::Stops {
-            stop: GrowthEnd::FootRunsOut { face },
+            stop: GrowthEnd::FootRunsOut { support: face },
+            by,
+            first: true,
             margin,
             ..
         } = out.why
         else {
             panic!("{out:?}");
         };
-        assert_eq!(margin.predicate, BlendDecision::SetbackRoom.key());
+        // The shaft is 20 across, and the two rims are each other's mirror.
+        assert!(told(&by).starts_with("0.02 "), "{by:?}");
+        assert_eq!(margin.predicate, BlendDecision::SetbackRoom.erased());
         assert!(matches!(
             b.face_surface(face).unwrap(),
             geom::Surface::Cylinder { radius, .. } if radius.get() == 0.010

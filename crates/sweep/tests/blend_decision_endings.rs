@@ -74,7 +74,7 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     ),
     (
         BlendDecision::SetbackFold,
-        sweep::blend::GROWTH_SETBACK_RECOURSE,
+        sweep::blend::GROWTH_FOLD_RECOURSE,
     ),
     (
         BlendDecision::RingClearance,

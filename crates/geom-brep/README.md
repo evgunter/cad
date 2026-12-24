@@ -719,22 +719,28 @@ supports whose distance has a closed form.
   last cell runs into its first. So the edge is carried to one path, once
   round. The smallest sizes start at the edge itself, where the centre is
   the edge's own point.
-- **A stop is proved, too.** Take the centres equally far from both
-  supports. A singular point of that surface refutes every larger size if
-  a path in the surface, at sizes below, joins it to a centre that the
-  growth reached. A ball of the size asked for may still rest on both
-  supports elsewhere, and that says nothing of this edge.
+- **A stop is proved, too**, by a singular point of the surface of centres
+  equally far from both supports, joined to one that the growth reached.
+  The argument is on the module's page. A ball of the size asked for may
+  still rest on both supports elsewhere, and that says nothing of this
+  edge.
+- **An open edge is read between its two ends**, each carried along the
+  growth. What lies past them decides nothing.
+- **A stop says what is proved** (`Stop`): a size that the edge grows to,
+  and one that it does not grow past. It is where the growth stops only
+  where the two agree (`Stop::is_first`).
 - **A flat's feet have no such branch to follow.** Square to the edge each
   support shows a curve, and the foot is where that curve leaves the circle
-  of the setback about the edge. It is lost where the curve reaches no
-  farther.
+  of the setback about the edge. The growth stops where the curve reaches
+  no farther, and where the two feet meet.
 - **What is neither proved nor refuted says so**, with the size it is
   proved to. *Not yet*: a stop along a whole circle at once
-  (`work/canal/a-ball-caught-along-a-whole-circle-is-undecided.md`).
+  (`work/canal/a-ball-caught-along-a-whole-circle-is-undecided.md`), and
+  two walls far from square to each other
+  (`work/canal/a-slanted-holes-growth-is-mostly-undecided.md`).
 
 The answer, `Growth`, can only be made by that proof. It carries the
-branch (`sections`) and the region swept (`swept`) for whoever builds or
-clears the band.
+branch (`sections`) for whoever builds the band.
 
 **What a blend does to the body's other features is boolean semantics.**
 A convex band's result is `S − R` and a concave one's is `S ∪ F`. The

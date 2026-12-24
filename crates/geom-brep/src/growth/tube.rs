@@ -8,6 +8,7 @@ use geom_core::{Bounds, Interval, Vec3, bracket_mid};
 
 use super::support::{Jet, Support};
 use super::{V3, Work, greatest, least, lift, middle, spread, within};
+use crate::krawczyk;
 
 /// How far, in cells' half-widths, a chain's next centre stands past the
 /// last cell's end: under one, so that the end falls inside the next.
@@ -24,6 +25,16 @@ const LAP: f64 = 1.0 / (1u64 << 46) as f64;
 const SETTLED: f64 = 1.0 / (1u64 << 50) as f64;
 /// A cell shorter than this share of the length asked for is not tried.
 const SHORTEST: f64 = 1.0 / (1u64 << 30) as f64;
+
+/// A cell's reach across its path is tried this much over what its image
+/// asks for.
+const ROOMIER: f64 = 1.5;
+/// A cell reaches across its path by at most this many of its half-lengths,
+/// beside what its radii take it.
+const WIDER: f64 = 1.001;
+/// A layer that is not carried is tried again with its longest cell this
+/// much shorter, so that its cells break elsewhere.
+const SHORTER: [f64; 3] = [1.0, 0.7, 0.45];
 
 /// The two supports of one edge.
 pub(super) type Pair = [Support; 2];
@@ -85,11 +96,6 @@ pub(super) fn inverse_of(a: Vec3<f64>, b: Vec3<f64>, c: Vec3<f64>) -> [V3; 3] {
     let (a, b, c) = (lift(a), lift(b), lift(c));
     let det = a.dot(b.cross(c));
     [b.cross(c) / det, c.cross(a) / det, a.cross(b) / det]
-}
-
-/// The inverse of a 2×2 matrix, `None` where it is singular.
-fn inverse2(m: [[f64; 2]; 2]) -> Option<[[f64; 2]; 2]> {
-    crate::krawczyk::inverse(m)
 }
 
 /// A centre at which the ball of radius `rho` rests on both supports,
@@ -165,8 +171,9 @@ impl Cell {
                 return (pair[0].holds_the_contact(x) && pair[1].holds_the_contact(x))
                     .then_some(cell);
             }
-            cell.reach = 1.5 * need + SETTLED * c.norm();
-            if !(cell.reach < h + q_half * v.norm() + 1e-3 * h) {
+            cell.reach = ROOMIER * need + SETTLED * c.norm();
+            let most = h * WIDER + q_half * v.norm();
+            if cell.reach.is_nan() || cell.reach >= most {
                 return None;
             }
         }
@@ -234,7 +241,7 @@ impl Cell {
         let (s0, q0, y0) = (point(s), point(q), y.map(point));
         let middle = self.at(s0, q0, y0);
         let slope = jets.map(|j| self.across.map(|n| j.m.dot(lift(n))));
-        let inverse = inverse2(slope.map(|row| row.map(middle_of)))?;
+        let inverse = krawczyk::inverse(krawczyk::midpoints(&slope))?;
         let rho = Interval::point(self.rho) + q0;
         let miss: [Interval; 2] = core::array::from_fn(|i| {
             let m = jets[i].m;
@@ -242,19 +249,8 @@ impl Cell {
                 + m.dot(lift(self.t)) * (s - s0)
                 + (m.dot(lift(self.v)) - Interval::one()) * (q - q0)
         });
-        let mut out = y0;
-        for (r, row) in inverse.iter().enumerate() {
-            for k in 0..2 {
-                out[r] = out[r] - Interval::point(row[k]) * miss[k];
-            }
-            for col in 0..2 {
-                let mut left = Interval::point(if r == col { 1.0 } else { 0.0 });
-                for k in 0..2 {
-                    left = left - Interval::point(row[k]) * slope[k][col];
-                }
-                out[r] = out[r] + left * (y[col] - y0[col]);
-            }
-        }
+        let room = [y[0] - y0[0], y[1] - y0[1]];
+        let out = krawczyk::step(&inverse, y0, miss, &slope, room);
         (out[0].is_certified() && out[1].is_certified()).then_some(out)
     }
 
@@ -296,9 +292,9 @@ impl Cell {
         both(self.q_half)
     }
 
-    /// Every station of the cell.
-    pub(super) fn stations(&self) -> Interval {
-        both(self.h)
+    /// The radii `rho`, which the cell covers, as offsets from its middle.
+    pub(super) fn offsets(&self, rho: Interval) -> Interval {
+        rho - Interval::point(self.rho)
     }
 
     /// The path at the cell's middle station, at the radius `rho`.
@@ -323,40 +319,47 @@ impl Cell {
         (within(s, self.h) && within(y1, self.reach) && within(y2, self.reach)).then_some(s)
     }
 
-    /// Whether the path, on its way from `start`, comes to `end` in this
-    /// cell at every radius, and not before it set out: the cell's path
-    /// holds `end`, and `start` either lies behind it there or is not on
-    /// the cell's path at all.
-    fn reaches(&self, start: &[Spot], end: &[Spot]) -> bool {
-        let mut first = f64::INFINITY;
-        for x in end {
-            match self.holds(x) {
-                Some(s) => first = first.min(least(s)),
-                None => return false,
-            }
-        }
-        start.iter().all(|x| {
-            !self.may_hold(x, self.stations()) || greatest(self.coordinates_of(x)[0]) < first
-        })
+    /// **Where the path, on its way from `start`, comes to `end` in this
+    /// cell**, at every radius: the stations of `end`, or `None` where it is
+    /// not shown to. The walk came into the cell at the stations `from`, or
+    /// set out in it where it is the `first`.
+    ///
+    /// It has come to `end` where `end` lies past where it came in; or past
+    /// `start`; or in a cell that `start` is not in, since the path back from
+    /// where the walk came in is the walk's own until it meets `start`. A
+    /// cell may hold an `end` that lies behind `start`, on an edge that is
+    /// nearly a whole loop.
+    fn reaches(
+        &self,
+        (first, from): (bool, Interval),
+        start: &[Spot],
+        end: &[Spot],
+    ) -> Option<Interval> {
+        let to = self.hold_all(end)?;
+        let came_in = !first && least(to) > greatest(from);
+        let behind = |x: &Spot| greatest(self.coordinates_of(x)[0]) < least(to);
+        (came_in || start.iter().all(|x| !self.may_hold(x) || behind(x))).then_some(to)
     }
 
-    /// Whether any of the points `x` may be the cell's own, at its
-    /// stations `among`.
-    fn may_hold(&self, x: &Spot, among: Interval) -> bool {
+    /// The stations of all of `x`, where the cell holds every one.
+    fn hold_all(&self, x: &[Spot]) -> Option<Interval> {
+        x.iter()
+            .map(|x| self.holds(x))
+            .reduce(|a, b| Some(Interval::hull(a?, b?)))?
+    }
+
+    /// Whether any of the points `x` may be the cell's own.
+    fn may_hold(&self, x: &Spot) -> bool {
         let [s, y1, y2] = self.coordinates_of(x);
-        let apart = |x: Interval, y: Interval| {
-            let d = x - y;
-            least(d) > 0.0 || greatest(d) < 0.0
-        };
-        let across = both(self.reach);
-        !(apart(s, among) || apart(y1, across) || apart(y2, across))
+        let apart = |x: Interval, r: f64| least(x) > r || greatest(x) < -r;
+        !(apart(s, self.h) || apart(y1, self.reach) || apart(y2, self.reach))
     }
 
-    /// Whether the path leaves this cell into `next`, at every radius of
-    /// the layer they share.
-    fn runs_into(&self, pair: &Pair, next: &Self) -> bool {
-        next.holds(&self.spot(pair, Interval::point(self.h), self.radii()))
-            .is_some()
+    /// Where the path of this cell, at its station `at`, stands in `next`,
+    /// at every radius of the layer they share; `None` where `next` is not
+    /// shown to hold it. The two cells then hold one path.
+    fn runs_into(&self, pair: &Pair, at: f64, next: &Self) -> Option<Interval> {
+        next.holds(&self.spot(pair, Interval::point(at), self.radii()))
     }
 
     /// **How fast the growth takes a centre along the cell**, over the
@@ -432,39 +435,82 @@ pub(super) struct Track {
     pub(super) end: Option<Spot>,
 }
 
+/// **The stations between which a cell holds the edge's own stretch**: from
+/// where the walk came into it to where it left for the next, or at an open
+/// edge's ends from its start and to its end.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Span {
+    from: Interval,
+    to: Interval,
+}
+
+impl Span {
+    /// Stations that cover the stretch, past an open edge's end by no more
+    /// than the width that end is enclosed to. `None` where the cell has none
+    /// of it.
+    pub(super) fn cover(&self) -> Option<(f64, f64)> {
+        let (a, b) = (least(self.from), greatest(self.to));
+        (a < b).then_some((a, b))
+    }
+
+    /// Stations certainly of the stretch at every radius of the layer.
+    pub(super) fn sure(&self) -> Option<(f64, f64)> {
+        let (a, b) = (greatest(self.from), least(self.to));
+        (a < b).then_some((a, b))
+    }
+}
+
 /// A chain of cells over one layer of radii, and the edge's ends at the
 /// layer's largest.
 #[derive(Clone, Debug)]
 pub(super) struct Layer {
     pub(super) cells: Vec<Cell>,
+    /// Each cell's share of the edge's stretch.
+    pub(super) spans: Vec<Span>,
+    /// The radii covered.
+    pub(super) radii: Interval,
     pub(super) top: Track,
-    /// An open edge's start and end, everywhere the layer takes them.
-    pub(super) ends: Option<[Vec<Spot>; 2]>,
-}
-
-impl Layer {
-    /// Whether the cell `i`, over its stations `s`, may hold a point of the
-    /// path of the edge's start, and of its end: never for a closed edge.
-    pub(super) fn beside_the_ends(&self, i: usize, s: Interval) -> [bool; 2] {
-        self.ends.as_ref().map_or([false; 2], |ends| {
-            ends.each_ref()
-                .map(|x| x.iter().any(|x| self.cells[i].may_hold(x, s)))
-        })
-    }
+    /// Boxes about every place where the growth takes an open edge's two
+    /// ends in this layer; empty for a closed edge.
+    pub(super) trail: Vec<V3>,
 }
 
 /// Chain the cells of one layer, the radii `from` to `to`, over the path
 /// that `track` stands on: from an open edge's start to its end, or once
 /// round a closed one's. The error is the centre at which it stopped.
 ///
-/// **What it proves.** Every cell holds one path at each radius, and each
-/// path runs from its cell into the next. So at each radius of the layer
-/// the cells hold one connected arc of the locus where the ball rests on
-/// both supports, and round a closed edge the last cell runs into the
-/// first, so that the arc is a whole closed component. `track.start` is on
-/// it at the least radius, so it is the component that the layer below
-/// ended on.
+/// **What it proves: the edge is carried to one path, once round.** Every
+/// cell holds one path at each radius, and each path runs from its cell into
+/// the next. So at each radius of the layer the cells hold one connected arc
+/// of the locus where the ball rests on both supports, and round a closed
+/// edge the last cell runs into the first, so that the arc is a whole closed
+/// component. `track.start` is on it at the least radius, so it is the
+/// component that the layer below ended on, and the first layer starts on
+/// the edge itself.
 pub(super) fn layer(
+    pair: &Pair,
+    track: &Track,
+    turn: f64,
+    radii: (f64, f64),
+    (longest, size): (f64, f64),
+    work: &mut Work,
+) -> Result<Layer, Vec3<f64>> {
+    let mut lost = middle(track.start.place());
+    for shorter in SHORTER {
+        match chain(pair, track, turn, radii, (shorter * longest, size), work) {
+            Ok(layer) => return Ok(layer),
+            Err(at) => lost = at,
+        }
+        // Only a layer of one radius is worth another breaking: a thick one
+        // is tried again thinner.
+        if radii.0 < radii.1 {
+            break;
+        }
+    }
+    Err(lost)
+}
+
+fn chain(
     pair: &Pair,
     track: &Track,
     turn: f64,
@@ -493,14 +539,15 @@ pub(super) fn layer(
             Some((vec![x.clone()], x.clone()))
         }
     };
-    let mut ends = match &track.end {
+    let ends = match &track.end {
         Some(end) => {
-            let (starts, start) = pass(&track.start).ok_or(origin)?;
-            let (ends, end) = pass(end).ok_or(goal)?;
-            Some((starts, ends, start, end))
+            let start = pass(&track.start).ok_or(origin)?;
+            Some((start, pass(end).ok_or(goal)?))
         }
         None => None,
     };
+    let trail = ends.iter().flat_map(|(s, e)| s.0.iter().chain(&e.0));
+    let trail: Vec<V3> = trail.map(Spot::place).collect();
     let too_thick = |c: Vec3<f64>, h: f64| {
         let v = middle(rate(&jets(pair, lift(c))));
         h < shortest || h < 0.25 * q_half * v.norm()
@@ -508,20 +555,17 @@ pub(super) fn layer(
 
     // The first cell, about the path's start.
     let mut h = longest;
-    let (opening, start) = loop {
+    let (opening, set_out) = loop {
         if !work.spend() {
             return Err(first);
         }
         if let Some(cell) = Cell::new(pair, first, turn, h, (rho, q_half)) {
-            let start = match &ends {
-                Some((starts, _, start, _)) => starts
-                    .iter()
-                    .all(|x| cell.holds(x).is_some())
-                    .then(|| start.clone()),
-                None => cell.holds(&track.start).map(|_| cell.top(pair, to)),
+            let held = match &ends {
+                Some(((starts, _), _)) => cell.hold_all(starts),
+                None => cell.holds(&track.start),
             };
-            if let Some(start) = start {
-                break (cell, start);
+            if let Some(from) = held {
+                break (cell, from);
             }
         }
         h *= 0.5;
@@ -529,7 +573,19 @@ pub(super) fn layer(
             return Err(first);
         }
     };
+    let top = Track {
+        start: match &ends {
+            Some(((_, start), _)) => start.clone(),
+            None => opening.top(pair, to),
+        },
+        end: ends.as_ref().map(|(_, (_, end))| end.clone()),
+    };
+    let radii = Interval::from_bounds(from, to);
     let mut cells = vec![opening];
+    // Where the walk came into each cell, and where it left each but the
+    // last.
+    let mut spans: Vec<Span> = Vec::new();
+    let mut came_in = set_out;
     loop {
         let Some(last) = cells.last() else {
             return Err(first);
@@ -537,34 +593,37 @@ pub(super) fn layer(
         let ahead = goal - last.c;
         let to_goal = ahead.dot(last.t);
         let beside = ahead.norm() < 2.0 * (to_goal.abs() + last.h);
-        match &mut ends {
-            Some((starts, ends, _, end)) => {
-                if last.reaches(starts, ends) {
-                    return Ok(Layer {
-                        cells,
-                        top: Track {
-                            start,
-                            end: Some(end.clone()),
-                        },
-                        ends: Some([core::mem::take(starts), core::mem::take(ends)]),
-                    });
-                }
-            }
+        let done = match &ends {
+            Some(((starts, _), (ends, _))) => last
+                .reaches((cells.len() == 1, came_in), starts, ends)
+                .map(|at| (at, None)),
             None => {
                 let first = &cells[0];
-                if cells.len() > 2
-                    && beside
-                    && to_goal > 0.0
-                    && to_goal < last.h + first.h
-                    && last.runs_into(pair, first)
-                {
-                    return Ok(Layer {
-                        cells,
-                        top: Track { start, end: None },
-                        ends: None,
-                    });
-                }
+                let near = beside && to_goal > 0.0 && to_goal < last.h + first.h;
+                let at = last.h.min(to_goal);
+                (cells.len() > 2 && near)
+                    .then(|| last.runs_into(pair, at, first))
+                    .flatten()
+                    .map(|back| (Interval::point(at), Some(back)))
             }
+        };
+        if let Some((at, back)) = done {
+            spans.push(Span {
+                from: came_in,
+                to: at,
+            });
+            // A closed edge's first cell is walked from where the last came
+            // back into it.
+            if let (Some(back), Some(first)) = (back, spans.first_mut()) {
+                first.from = back;
+            }
+            return Ok(Layer {
+                cells,
+                spans,
+                radii,
+                top,
+                trail,
+            });
         }
         // The next cell's centre never passes the goal: it lands on an
         // open edge's end, and closes in on a closed one's start.
@@ -577,24 +636,30 @@ pub(super) fn layer(
             f64::INFINITY
         };
         let mut h = (last.h * LONGER).min(longest);
-        let next = loop {
+        let (next, at, into) = loop {
             if !work.spend() {
                 return Err(last.c);
             }
             let step = (last.h + OVERLAP * h).min(bound);
             let guess = last.c + last.t * step;
+            let at = last.h.min(step);
             if let Some(c) = settled(pair, guess, rho)
                 && (c - guess).norm() < step
                 && let Some(cell) = Cell::new(pair, c, turn, h, (rho, q_half))
-                && last.runs_into(pair, &cell)
+                && let Some(into) = last.runs_into(pair, at, &cell)
             {
-                break cell;
+                break (cell, at, into);
             }
             h *= 0.5;
             if too_thick(guess, h) {
                 return Err(guess);
             }
         };
+        spans.push(Span {
+            from: came_in,
+            to: Interval::point(at),
+        });
+        came_in = into;
         cells.push(next);
     }
 }
@@ -686,11 +751,82 @@ fn middle_and_half(from: f64, to: f64) -> (f64, f64) {
 }
 
 impl Cell {
-    /// Whether `x`, a point at which the ball of some radius in `rho`
-    /// rests on both supports, is on the cell's path, short of both its
-    /// ends.
-    pub(super) fn carries(&self, x: V3, rho: Interval) -> bool {
-        let q = rho - Interval::point(self.rho);
-        Certification::mag(q) <= self.q_half && self.held(self.coordinates(x, q)).is_some()
+    /// The station on the cell's path of `x`, a point at which the ball of
+    /// some radius in `rho` rests on both supports; `None` where it is not
+    /// shown to be on it, short of both its ends.
+    pub(super) fn carries(&self, x: V3, rho: Interval) -> Option<Interval> {
+        let q = self.offsets(rho);
+        let covered = Certification::mag(q) <= self.q_half;
+        self.held(self.coordinates(x, q)).filter(|_| covered)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rows {
+    use super::*;
+    use crate::SurfaceSide::Outer;
+    use geom::Surface;
+    use geom_core::{Point3, Tol};
+
+    /// A branch of radius 6 through a pipe of 10, both about the origin, the
+    /// ball outside both: the pipe's two sides give the pair two paths.
+    fn tee() -> Pair {
+        let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+        let near = lift(v([8.0, 6.0, 0.0]));
+        let round = |axis, u, r| {
+            let s = Surface::Cylinder {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), v(axis), v(u)),
+                radius: geom::Radius::fixture(r, Tol::witness()),
+            };
+            Support::of::<f64>(&s, Outer, near).unwrap()
+        };
+        let (x, z) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        [round(z, x, 10.0), round(x, z, 6.0)]
+    }
+
+    fn cell(pair: &Pair, x: [f64; 3], turn: f64) -> Cell {
+        let x = settled(pair, Vec3::new(x[0], x[1], x[2]), 1.0).unwrap();
+        Cell::new(pair, x, turn, 0.4, (1.0, 0.1)).unwrap()
+    }
+
+    /// **A cell runs into the next along its own path and into no other**:
+    /// not into one on the pair's other path, nor one that the path has yet
+    /// to come to.
+    #[test]
+    fn a_cell_runs_into_one_that_holds_its_path_there() {
+        let pair = tee();
+        let here = cell(&pair, [8.5, 7.0, 0.0], 1.0);
+        let on = here.c + here.t * 0.7;
+        let next = cell(&pair, [on.x, on.y, on.z], 1.0);
+        let into = here.runs_into(&pair, here.h, &next).unwrap();
+        assert!(greatest(into) < 0.0 && least(into) > -next.h, "{into:?}");
+        let far = here.c + here.t * 2.0;
+        for other in [
+            cell(&pair, [-8.5, 7.0, 0.0], 1.0),
+            cell(&pair, [far.x, far.y, far.z], 1.0),
+        ] {
+            assert!(here.runs_into(&pair, here.h, &other).is_none());
+        }
+    }
+
+    /// **A layer starts on the path that it is handed**: with the start of
+    /// the pair's other path beside its own first centre it does not.
+    #[test]
+    fn a_layer_starts_on_its_own_track() {
+        let pair = tee();
+        let start = |x: [f64; 3]| cell(&pair, x, 1.0).top(&pair, 1.0);
+        let (mine, other) = (start([8.5, 7.0, 0.0]), start([-8.5, 7.0, 0.0]));
+        let grown = |start: Spot| {
+            let track = Track { start, end: None };
+            let work = &mut Work(10_000);
+            layer(&pair, &track, 1.0, (1.0, 1.05), (4.0, 1.0), work)
+        };
+        assert!(grown(mine.clone()).is_ok());
+        // The same proposal, the point it is held to on the other path.
+        let mut moved = other;
+        moved.c = mine.c;
+        moved.y = [Interval::point(0.5); 2];
+        assert!(grown(moved).is_err());
     }
 }

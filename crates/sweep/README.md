@@ -281,19 +281,31 @@ definition.
 - **The band is the one that the edge grows into.** As the length grows
   from nothing to the one asked for, the edge is carried to the ball's
   path, or to the pair of feet. Where that stops short of the length, as
-  where the supports' offsets become tangent, there is no blend of this
-  edge, even if a ball of that size rests on both supports somewhere else.
+  where the supports' offsets become tangent or the two feet meet, there is
+  no blend of this edge, even if a ball of that size rests on both supports
+  somewhere else, or a flat of that setback can be drawn between feet that
+  have passed each other.
 
 *Not yet*: a band with no closed form
 (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **An edge that no arm covers is judged before it refuses as not built**
 (`blend/grown.rs`, on `geom_brep::growth`). Where no blend of the size
-exists, it refuses `Ungrown`, which says what fails, at what size and
-where: the ball is caught between the faces, a face reaches no farther
-than the setback, the two contacts meet, or the band folds. Where one does
-exist it refuses `SpineUnsupported` or `ChamferArmUnsupported`, so those
-two say something of the kernel and nothing of the part.
+exists, it refuses `Ungrown`, which says what fails: the ball is caught
+between the faces or fills a face's bend, a face reaches no farther than
+the setback, the two contacts meet, or the band folds. Where one does
+exist it refuses `SpineUnsupported` or `ChamferArmUnsupported`.
+
+- **Those two say something of the kernel and nothing of the part.** They
+  are given, too, for an edge that is not judged: one with a support whose
+  distance has no closed form, or whose two supports are not shown to cross
+  along it.
+- **A size is told as the one where the growth stops only where it is**
+  (`UngrownWhy::Stops`, `first`). Otherwise the refusal says that no blend
+  grows past it and that the growth may stop sooner, and names no place.
+- **The supports are read whole, and not as far as the faces reach.** A
+  blend that grows on them may still run off a face's edge, which the
+  battery's own predicates read.
 
 - **It is judged with the requested edges that it runs on into**, since the
   ball rolls on through their vertices. Two edges are one run where they

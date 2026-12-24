@@ -3466,8 +3466,9 @@ NOT_BOUND = {
     "Sign": INTERIOR,
     "PairMiss": INTERIOR,
     "KnifeRefusal": INTERIOR,
-    # `BlendError::Ungrown`'s payload, which the blend's tag (`ungrown`)
-    # already names at the Python seam.
+    # `BlendError::Ungrown`'s payload, which the blend's tag already names at
+    # the Python seam: `ungrown` for a blend that does not exist, and
+    # `growth_undecided` for one the kernel could not tell of.
     "Ungrown": INTERIOR,
     "UngrownWhy": INTERIOR,
     "GrowthEnd": INTERIOR,

@@ -2,13 +2,26 @@
 //! support moves out from it along the support, in the plane square to the
 //! edge, as the setback grows from nothing.
 //!
-//! In that plane, with `m` the support's slope at the station and `b` the
-//! way into its face, the points at the setback `δ` are `e + δ·w(ψ)`,
+//! **A foot.** In that plane, with `m` the support's slope at the station and
+//! `b` the way into its face, the points at the setback `δ` are `e + δ·w(ψ)`,
 //! `w = b·cos ψ + m·sin ψ`. The foot is where the support's distance is
 //! zero, so where `h(ψ, δ) = φ(e + δ·w)/δ = sin ψ + (δ/2)·φ″(w, w)` is, the
 //! bend taken somewhere between the edge and the foot; at `δ = 0` it is
 //! `ψ = 0` alone. Where `h` rises with `ψ` at each of its zeros the foot
 //! goes on; it runs out where it does not.
+//!
+//! **The two feet** stand `δ·θ`'s chord apart, `θ` the angle between them at
+//! the edge: `θ = π − γ − ψ₁ − ψ₂`, `γ` the angle between the slopes. It
+//! starts at the wedge's own, and at `0` or `2π` the feet meet. So the
+//! signed chord `2δ·sin(θ/2)` is over zero for as long as they have not, and
+//! a flat grows only while it is, at every setback on the way.
+//!
+//! **Where it stops** is the least setback at which some station does. The
+//! station ranges are taken with the one that has come least far first, each
+//! carried to the nearest stop found and halved where it is not, so what is
+//! left says how near to that stop every station comes.
+
+use std::collections::BinaryHeap;
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
@@ -16,24 +29,52 @@ use geom_core::{Interval, bracket_mid};
 
 use super::read::{Stations, bends_along, larger, least_over};
 use super::support::{Support, length};
-use super::tube::{Cell, Track, jets};
+use super::tube::{Cell, Layer, Track, jets};
 use super::{
-    Grown, Growth, GrowthRefusal, Piece, Run, Section, Stop, StopKind, V3, Work, boxed, greatest,
+    AGREE, Ceiling, Growth, GrowthEnd, GrowthRefusal, Run, Section, V3, Work, boxed, greatest,
     least, middle, point_at, within,
 };
 
-/// How many steps each reading of the grown flat may take.
-const READING: u32 = 40_000;
-/// How many brackets the feet of one flat may take.
-const FEET: u32 = 120_000;
 /// How often a flat's decided margin is halved again.
 const NARROWING: u32 = 1_000;
-/// How often a station range, or a step of the setback, is halved.
+/// How often a station range is halved.
 const HALVINGS: u32 = 24;
 /// The farthest a foot is followed from its face's own direction at the
 /// edge, in radians: short of a right angle past it either way, and past
 /// any foot whose support bends away by less than a half turn.
 const WIDEST: f64 = 3.0;
+/// The first step of the setback, as a share of the goal, and how much
+/// longer one that passed is followed by.
+const FIRST_STEP: f64 = 0.25;
+const LONGER: f64 = 1.6;
+/// The least step tried, as a share of the goal: over a range of stations,
+/// which is cut shorter instead; there with a stop known, whose nearness is
+/// then read; and at one station.
+const LEAST_STEP: f64 = 3e-2;
+const LEAST_STEP_BELOW_A_STOP: f64 = 1.0 / 512.0;
+const LEAST_STEP_ALONE: f64 = 1e-4;
+/// The first bracket about a foot's angle reaches this far past what is
+/// known of it, in radians; it is made this much wider, this often.
+const BRACKET: f64 = 1e-3;
+const WIDER: f64 = 4.0;
+const WIDENINGS: u32 = 7;
+/// A search for where a foot runs out follows the least of `|h|` by at most
+/// this many steps, none longer than this, and takes the slope's own slope
+/// over this difference, in radians.
+const FOLLOWING: u32 = 40;
+const LONGEST_TURN: f64 = 0.2;
+const DIFFERENCE: f64 = 1e-5;
+/// It looks past the setback the foot is carried to by a gap that starts at
+/// the first of these shares of the goal, doubles, and stays under the
+/// second.
+const GAP: (f64, f64) = (1e-7, 0.1);
+/// The walls stand off the foot by four times how far it turns, within these
+/// bounds, in radians.
+const WALL: (f64, f64) = (0.02, 0.5);
+/// How often the span between the walls is halved.
+const SPAN_HALVINGS: u32 = 16;
+/// A narrowing that leaves more than this share of a width is the last.
+const NO_NARROWER: f64 = 0.7;
 
 /// **The plane square to the edge over a range of stations**: the edge's
 /// points, the supports' slopes there, and the way along the edge.
@@ -69,7 +110,7 @@ impl Square {
         let set_out = way(&from);
         for _ in 0..3 {
             let pace = cell.pace(now.along);
-            if !(least(pace) > 0.0) {
+            if least(pace) <= 0.0 {
                 break;
             }
             // Lengths along the edge from the middle station.
@@ -84,6 +125,16 @@ impl Square {
             now.along = held(now.along, set_out + bend * far);
         }
         now
+    }
+
+    /// **How far apart the two feet at the angles `psi` are, over the
+    /// setback, and signed**: `2·sin(θ/2)`, `θ` the angle between them at the
+    /// edge (the module's page), which is `2·cos((γ + ψ₁ + ψ₂)/2)`. The half
+    /// angle's own cosine and sine are half of `|m₁ + m₂|` and `|m₁ − m₂|`.
+    fn apart(&self, [one, other]: [Interval; 2]) -> Interval {
+        let [a, b] = self.m;
+        let (sin, cos) = sin_cos((one + other) * Interval::point(0.5));
+        length(a + b) * cos - length(a - b) * sin
     }
 }
 
@@ -104,11 +155,11 @@ struct Sheet {
     m: V3,
 }
 
-/// Why a foot was not carried to the size asked for.
+/// Why the feet were not carried as far as they were asked to be.
 enum Lost {
-    /// It is proved to run out, by this setback.
-    Out(Interval),
-    /// Not over this range of stations: carried to this setback alone.
+    /// At one station: they are proved to go no farther than this setback.
+    Stops(GrowthEnd, f64),
+    /// Not over these stations: they are carried to this setback.
     At(f64),
 }
 
@@ -154,81 +205,97 @@ fn sin_cos(psi: Interval) -> (Interval, Interval) {
     crate::implicit::cone_sin_cos(psi, |x| x)
 }
 
-/// **The foot's angle over the setbacks up to `size`**, for the stations
-/// of `sheet`: an enclosure at the final size. `alone` where that is one
-/// station: a foot that is not carried there is followed to where it runs
-/// out, and a range of them is left to be cut shorter.
-fn foot(
+/// **Both feet over the setbacks up to `goal`**, for the stations of
+/// `square`: enclosures of their angles at the size asked for, `None` where
+/// the goal is short of it. `least_step` is the shortest step taken.
+/// `alone` where the stations are one: a foot that is not carried there is
+/// followed to where it runs out.
+fn feet(
     run: &Run,
-    i: usize,
-    sheet: &Sheet,
+    square: &Square,
+    (goal, least_step): (f64, f64),
     alone: bool,
     work: &mut Work,
-) -> Result<Interval, Lost> {
-    let s = &run.pair[i];
-    let goal = greatest(run.size) + run.band.escalate();
-    let asked = run.size;
-    let (mut at, mut step) = (0.0_f64, goal * 0.25);
-    let mut psi = Interval::zero();
-    let mut answer = None;
-    while at < goal {
-        let until = if at < greatest(asked) {
-            greatest(asked)
-        } else {
+) -> Result<Option<[Interval; 2]>, Lost> {
+    let sheets = [0, 1].map(|i| Sheet::new(square, i));
+    let asked = (least(run.size), greatest(run.size));
+    let (mut at, mut step) = (0.0_f64, goal * FIRST_STEP);
+    let mut psi = [Interval::zero(); 2];
+    // A setback at which the feet are proved to have passed each other.
+    let mut crossed = None;
+    loop {
+        // One bracket holds the feet at every size asked for, so no step
+        // ends among them.
+        let to = if goal - at < 1.25 * step || at + step >= asked.0 {
             goal
-        };
-        let to = if until - at < 1.25 * step {
-            until
         } else {
             at + step
         };
         let d = Interval::from_bounds(at, to);
-        // A bracket at whose ends `h` has its two signs at every setback
-        // of the step, which holds the foot's angle at the step's start,
-        // and over which `h` rises: one foot at each setback, and the one
-        // the last step ended on.
-        let grown = {
-            let c = middle_of(psi);
-            let mut half = 2.0 * psi.width() + 1e-3;
-            let mut found = None;
-            for _ in 0..7 {
-                if !work.spend() || !(c.abs() + half < WIDEST) {
-                    break;
+        let grown = [0, 1].map(|i| bracket(&run.pair[i], &sheets[i], psi[i], d, work));
+        let mut lost = grown.iter().position(Option::is_none);
+        if let [Some(a), Some(b)] = grown {
+            let over = [a, b];
+            let end = Interval::point(to);
+            let there = [0, 1].map(|i| settle(&run.pair[i], &sheets[i], over[i], end));
+            if least(square.apart(over)) > 0.0 {
+                if to >= goal {
+                    let angles = |d| [0, 1].map(|i| settle(&run.pair[i], &sheets[i], over[i], d));
+                    return Ok((goal >= asked.1).then(|| angles(run.size)));
                 }
-                let over = Interval::from_bounds(c - half, c + half);
-                let low = sheet.miss(s, Interval::point(c - half), d).0;
-                let high = sheet.miss(s, Interval::point(c + half), d).0;
-                let rises = least(sheet.miss(s, over, d).1) > 0.0;
-                if greatest(low) < 0.0 && least(high) > 0.0 {
-                    found = (rises && within(psi - Interval::point(c), half)).then_some(over);
-                    break;
-                }
-                if !rises {
-                    break;
-                }
-                half *= 4.0;
+                (psi, at) = (there, to);
+                step *= LONGER;
+                continue;
             }
-            found
-        };
-        if let Some(over) = grown {
-            psi = settle(s, sheet, over, Interval::point(to));
-            at = to;
-            if at >= greatest(asked) && answer.is_none() {
-                answer = Some(settle(s, sheet, over, asked));
+            if greatest(square.apart(there)) < 0.0 {
+                crossed = Some(to);
             }
-            step *= 1.6;
-        } else {
-            step = 0.5 * (to - at);
-            if step < goal * if alone { 1e-4 } else { 3e-2 } || work.0 == 0 {
-                let out = alone.then(|| runs_out(run, s, sheet, (psi, at), work));
-                return Err(match out.flatten() {
-                    Some(size) => Lost::Out(size),
-                    None => Lost::At(at),
-                });
+            lost = None;
+        }
+        step = 0.5 * step.min(to - at);
+        if step < goal * least_step || work.0 == 0 {
+            if let Some(limit) = crossed.filter(|_| alone) {
+                return Err(Lost::Stops(GrowthEnd::ContactsMeet, limit));
             }
+            let out = lost.filter(|_| alone).and_then(|i| {
+                let limit = runs_out(&run.pair[i], &sheets[i], (psi[i], at), goal, work)?;
+                Some(Lost::Stops(GrowthEnd::FootRunsOut { support: i }, limit))
+            });
+            return Err(out.unwrap_or(Lost::At(at)));
         }
     }
-    answer.ok_or(Lost::At(at))
+}
+
+/// **A bracket of one foot's angle over the setbacks `d`**, from its angle
+/// `psi` at the least of them: `h` has its two signs at the bracket's ends
+/// at every setback, the bracket holds `psi`, and `h` rises over it. So it
+/// holds one foot at each setback, and the one that the last step ended on.
+fn bracket(
+    s: &Support,
+    sheet: &Sheet,
+    psi: Interval,
+    d: Interval,
+    work: &mut Work,
+) -> Option<Interval> {
+    let c = middle_of(psi);
+    let mut half = 2.0 * psi.width() + BRACKET;
+    for _ in 0..WIDENINGS {
+        if !work.spend() || c.is_nan() || c.abs() + half >= WIDEST {
+            return None;
+        }
+        let over = Interval::from_bounds(c - half, c + half);
+        let low = sheet.miss(s, Interval::point(c - half), d).0;
+        let high = sheet.miss(s, Interval::point(c + half), d).0;
+        let rises = least(sheet.miss(s, over, d).1) > 0.0;
+        if greatest(low) < 0.0 && least(high) > 0.0 {
+            return (rises && within(psi - Interval::point(c), half)).then_some(over);
+        }
+        if !rises {
+            return None;
+        }
+        half *= WIDER;
+    }
+    None
 }
 
 /// The foot's angle at the setback `d`, narrowed within a bracket that
@@ -243,7 +310,7 @@ fn settle(s: &Support, sheet: &Sheet, mut psi: Interval, d: Interval) -> Interva
         }
         let was = psi.width();
         psi = next;
-        if psi.width() > 0.7 * was {
+        if psi.width() > NO_NARROWER * was {
             break;
         }
     }
@@ -252,15 +319,15 @@ fn settle(s: &Support, sheet: &Sheet, mut psi: Interval, d: Interval) -> Interva
 
 /// **The foot runs out**, at one station: from its angle `psi` at the
 /// setback `at` it would go on, at every setback, between two walls that
-/// `h` is not zero on; and at the setback returned `h` is zero nowhere
-/// between them.
+/// `h` is not zero on; and at the setback returned, at most `limit`, `h` is
+/// zero nowhere between them.
 fn runs_out(
-    run: &Run,
     s: &Support,
     sheet: &Sheet,
     (psi, at): (Interval, f64),
+    limit: f64,
     work: &mut Work,
-) -> Option<Interval> {
+) -> Option<f64> {
     let start = middle_of(psi);
     let slope = |p: f64, d: f64| {
         let (h, r) = sheet.miss(s, Interval::point(p), Interval::point(d));
@@ -269,11 +336,11 @@ fn runs_out(
     // Follow the least of `|h|` in the angle: Newton on the slope, by
     // differences.
     let turning = |d: f64, mut p: f64| {
-        for _ in 0..40 {
-            let e = 1e-5;
+        for _ in 0..FOLLOWING {
+            let e = DIFFERENCE;
             let r = slope(p, d).1;
             let bend = (slope(p + e, d).1 - slope(p - e, d).1) / (2.0 * e);
-            let step = (r / bend).clamp(-0.2, 0.2);
+            let step = (r / bend).clamp(-LONGEST_TURN, LONGEST_TURN);
             if !step.is_finite() {
                 break;
             }
@@ -284,14 +351,13 @@ fn runs_out(
         }
         p
     };
-    let limit = least(run.size);
-    let mut gap = 1e-7 * limit;
+    let mut gap = GAP.0 * limit;
     let mut p = start;
-    while at + gap <= limit && gap < 0.1 * limit {
+    while at + gap <= limit && gap < GAP.1 * limit {
         let to = at + gap;
         gap *= 2.0;
         p = turning(to, p);
-        let reach = (4.0 * (start - p).abs()).clamp(0.02, 0.5);
+        let reach = (4.0 * (start - p).abs()).clamp(WALL.0, WALL.1);
         for wide in [reach, 2.0 * reach, 4.0 * reach] {
             let (a, b) = (p.min(start) - wide, p.max(start) + wide);
             if !(a > -WIDEST && b < WIDEST) || !within(psi - Interval::point(start), wide) {
@@ -325,7 +391,7 @@ fn runs_out(
                 if sign(h) == side {
                     continue;
                 }
-                if halved > 16 {
+                if halved > SPAN_HALVINGS {
                     clear = false;
                     break;
                 }
@@ -334,137 +400,187 @@ fn runs_out(
                 left.push((mid, y, halved + 1));
             }
             if clear {
-                return Some(Interval::from_bounds(at, to));
+                return Some(to);
             }
         }
     }
     None
 }
 
+/// A range of one cell's stations still to be carried, ordered so that the
+/// one that has come least far is taken first.
+struct Part {
+    /// A setback that every station of it is proved to reach.
+    reached: f64,
+    cell: usize,
+    s: (f64, f64),
+    halved: u32,
+}
+
+impl PartialEq for Part {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+impl Eq for Part {}
+impl PartialOrd for Part {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Part {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        other
+            .reached
+            .total_cmp(&self.reached)
+            .then_with(|| other.cell.cmp(&self.cell))
+            .then_with(|| other.s.0.total_cmp(&self.s.0))
+    }
+}
+
+/// Station ranges that both feet are carried over to the size asked for, in
+/// no order, with the feet's angles there.
+type Carried = Vec<Stations<[Interval; 2]>>;
+
 impl Run {
-    pub(super) fn flat(&self, track: Track, work: &mut Work) -> Result<Growth, GrowthRefusal> {
-        let undecided = |grown: f64, at: V3| GrowthRefusal::Undecided {
-            grown,
-            at: point_at(middle(at)),
-        };
-        if !(least(self.size) > 0.0 && greatest(self.size).is_finite()) {
-            return Err(undecided(0.0, track.start.place()));
+    pub(super) fn flat(&self, track: &Track, work: &mut Work) -> Result<Growth, GrowthRefusal> {
+        if !self.asks_a_size() {
+            return Err(Self::undecided(0.0, track.start.place()));
         }
         let chain = self
-            .chain_at(&track, 0.0, work)
-            .map_err(|at| undecided(0.0, at))?;
-        let work = &mut Work(FEET);
-        // Every station's feet, the range of stations halved until both
-        // are carried over all of it.
-        let mut left: Vec<(usize, (f64, f64), u32)> = chain
-            .cells
+            .layer(track, (0.0, 0.0), work)
+            .map_err(|at| Self::undecided(0.0, super::lift(at)))?;
+        let mut carried = self.carried(&chain, work)?;
+        carried.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.0.total_cmp(&b.1.0)));
+        let sections = carried
+            .iter()
+            .map(|(cell, s, angles)| {
+                let square = self.square(&chain.cells[*cell], *s);
+                let feet = [0, 1].map(|i| {
+                    boxed(square.e + Sheet::new(&square, i).toward(angles[i]) * self.size)
+                });
+                Section {
+                    center: boxed(square.e),
+                    contacts: feet,
+                }
+            })
+            .collect();
+        Ok(Growth {
+            chord: self.flat_chord(&chain, &carried, work),
+            fold: self.flat_fold(&chain, &carried, work),
+            sections,
+        })
+    }
+
+    /// The plane square to the edge over the stations `s` of `cell`.
+    fn square(&self, cell: &Cell, (a, b): (f64, f64)) -> Square {
+        let s = Interval::from_bounds(a, b);
+        let e = cell.over(&self.pair, s, Interval::zero());
+        Square::over(self, (cell, s), e)
+    }
+
+    /// Every station's feet carried to the size asked for, or where they
+    /// stop.
+    fn carried(&self, chain: &Layer, work: &mut Work) -> Result<Carried, GrowthRefusal> {
+        let mut left: BinaryHeap<Part> = chain
+            .spans
             .iter()
             .enumerate()
-            .rev()
-            .map(|(i, c)| (i, (-c.h, c.h), 0))
-            .collect();
-        // The ranges both feet are proved over, for the readings below.
-        let mut proved: Vec<Stations<[Interval; 2]>> = Vec::new();
-        let mut sections = Vec::new();
-        let mut swept = Vec::new();
-        let stops = |i: usize, size: Interval, at: V3| {
-            GrowthRefusal::Stops(Stop {
-                kind: StopKind::FootRunsOut(i),
-                size,
-                at: point_at(middle(at)),
+            .filter_map(|(cell, span)| {
+                Some(Part {
+                    reached: 0.0,
+                    cell,
+                    s: span.cover()?,
+                    halved: 0,
+                })
             })
-        };
-        while let Some((cell, (a, b), halved)) = left.pop() {
-            let on = |s: Interval| chain.cells[cell].over(&self.pair, s, Interval::zero());
-            let e = on(Interval::from_bounds(a, b));
-            let square = Square::over(self, (&chain.cells[cell], Interval::from_bounds(a, b)), e);
-            let feet = [0, 1].map(|i| {
-                let sheet = Sheet::new(&square, i);
-                foot(self, i, &sheet, a == b, work).map(|psi| (sheet, psi))
+            .collect();
+        let mut carried = Vec::new();
+        let mut ceiling: Option<Ceiling> = None;
+        while let Some(part) = left.pop() {
+            let cell = &chain.cells[part.cell];
+            let place = |s: (f64, f64)| point_at(middle(self.square(cell, s).e));
+            if let Some(known) = ceiling
+                && (part.reached >= known.limit * (1.0 - AGREE)
+                    || part.halved >= HALVINGS
+                    || work.0 == 0)
+            {
+                return Err(GrowthRefusal::Stops(known.stop(part.reached)));
+            }
+            let (goal, step) = ceiling.map_or((self.furthest(), LEAST_STEP), |known| {
+                (known.limit, LEAST_STEP_BELOW_A_STOP)
             });
-            match feet {
-                [Ok((sa, pa)), Ok((sb, pb))] => {
-                    let feet = [
-                        sa.e + sa.toward(pa) * self.size,
-                        sb.e + sb.toward(pb) * self.size,
-                    ];
-                    swept.push(Piece {
-                        bounds: boxed(super::padded(e, greatest(self.size))),
-                        sizes: Interval::hull(Interval::zero(), self.size),
-                        place: swept.len(),
-                        ends: chain.beside_the_ends(cell, Interval::from_bounds(a, b)),
-                    });
-                    proved.push((cell, (a, b), [pa, pb]));
-                    sections.push(Section {
-                        center: boxed(e),
-                        contacts: feet.map(boxed),
-                    });
+            let square = self.square(cell, part.s);
+            let reached = match feet(self, &square, (goal, step), false, work) {
+                Ok(Some(angles)) => {
+                    carried.push((part.cell, part.s, angles));
+                    continue;
                 }
-                feet => {
-                    // One station alone: a foot that runs out there runs
-                    // out.
-                    let mid = bracket_mid((a, b));
-                    let e = on(Interval::point(mid));
-                    let square = Square::over(self, (&chain.cells[cell], Interval::point(mid)), e);
-                    for (i, lost) in feet.iter().enumerate() {
-                        if lost.is_err()
-                            && let sheet = Sheet::new(&square, i)
-                            && let Err(Lost::Out(size)) = foot(self, i, &sheet, true, work)
-                        {
-                            return Err(stops(i, size, e));
-                        }
-                    }
-                    if halved >= HALVINGS || !(a < mid && mid < b) || work.0 == 0 {
-                        // A foot that runs out at any one station refutes
-                        // the flat, whatever is not settled at this one.
-                        let mut last = Work(READING);
-                        for cell in &chain.cells {
-                            let e = cell.over(&self.pair, Interval::zero(), Interval::zero());
-                            let square = Square::over(self, (cell, Interval::zero()), e);
-                            for i in [0, 1] {
-                                let sheet = Sheet::new(&square, i);
-                                if let Err(Lost::Out(size)) = foot(self, i, &sheet, true, &mut last)
-                                {
-                                    return Err(stops(i, size, e));
-                                }
-                            }
-                        }
-                        let grown = feet.iter().fold(greatest(self.size), |least, f| match f {
-                            Err(Lost::At(d)) => least.min(*d),
-                            Err(Lost::Out(d)) => least.min(super::least(*d)),
-                            Ok(_) => least,
-                        });
-                        return Err(undecided(grown, e));
-                    }
-                    left.push((cell, (mid, b), halved + 1));
-                    left.push((cell, (a, mid), halved + 1));
-                }
+                // Carried to a stop that another station has, so that it is
+                // no nearer here.
+                Ok(None) => continue,
+                Err(Lost::At(at) | Lost::Stops(_, at)) => at.max(part.reached),
+            };
+            // One station alone: a foot that runs out there runs out, and so
+            // with two that meet.
+            let mid = bracket_mid(part.s);
+            let goal = (goal, LEAST_STEP_ALONE);
+            let alone = feet(self, &self.square(cell, (mid, mid)), goal, true, work);
+            if let Err(Lost::Stops(kind, limit)) = alone
+                && ceiling.is_none_or(|known| limit < known.limit)
+            {
+                ceiling = Some(Ceiling {
+                    kind,
+                    limit,
+                    at: place((mid, mid)),
+                });
+            }
+            let (a, b) = part.s;
+            if ceiling.is_none() && (part.halved >= HALVINGS || work.0 == 0) || a >= mid || mid >= b
+            {
+                return Err(GrowthRefusal::Undecided {
+                    grown: reached.min(greatest(self.size)),
+                    at: place(part.s),
+                });
+            }
+            for s in [(a, mid), (mid, b)] {
+                left.push(Part {
+                    reached,
+                    cell: part.cell,
+                    s,
+                    halved: part.halved + 1,
+                });
             }
         }
-        // Both lengths are read in the plane square to the edge off the
-        // supports' own slopes, whose angle and bends are numbers there: no
-        // direction is subtracted from another over a range of stations. A
-        // foot's angle over some stations holds it at each of them, and is
-        // narrowed from there.
-        let narrowed = |square: &Square, known: &[Interval; 2]| {
-            [0, 1].map(|i| settle(&self.pair[i], &Sheet::new(square, i), known[i], self.size))
-        };
-        let own = || Work(READING);
-        let over = (&chain, proved.as_slice());
-        let chord = least_over(self, over, (&mut own(), NARROWING), |on, e, known| {
+        match ceiling {
+            // Every station is carried to the least stop found.
+            Some(known) => Err(GrowthRefusal::Stops(known.stop(known.limit))),
+            None => Ok(carried),
+        }
+    }
+
+    // Both lengths below are read in the plane square to the edge off the
+    // supports' own slopes, whose angle and bends are numbers there: no
+    // direction is subtracted from another over a range of stations. A
+    // foot's angle over some stations holds it at each of them, and is
+    // narrowed from there.
+
+    fn narrowed(&self, square: &Square, known: &[Interval; 2]) -> [Interval; 2] {
+        [0, 1].map(|i| settle(&self.pair[i], &Sheet::new(square, i), known[i], self.size))
+    }
+
+    fn flat_chord(&self, chain: &Layer, carried: &Carried, work: &mut Work) -> super::Reading {
+        least_over(self, (chain, carried), (work, NARROWING), |on, e, known| {
             let square = Square::over(self, on, e);
-            let known = narrowed(&square, known);
-            let [(sa, ca), (sb, cb)] = known.map(sin_cos);
-            let [a, b] = square.m;
-            let (sin, cos) = (length(a.cross(b)), a.dot(b));
-            let (s, c) = (sa * cb + ca * sb, ca * cb - sa * sb);
-            let two = Interval::point(2.0);
-            let chord = (two * (Interval::one() + cos * c - sin * s)).sqrt() * self.size;
-            (chord, known)
-        });
-        let fold = least_over(self, over, (&mut own(), NARROWING), |on, e, known| {
+            let known = self.narrowed(&square, known);
+            (square.apart(known) * self.size, known)
+        })
+    }
+
+    fn flat_fold(&self, chain: &Layer, carried: &Carried, work: &mut Work) -> super::Reading {
+        least_over(self, (chain, carried), (work, NARROWING), |on, e, known| {
             let square = Square::over(self, on, e);
-            let known = narrowed(&square, known);
+            let known = self.narrowed(&square, known);
             let mut jets = jets(&self.pair, e);
             for (jet, m) in jets.iter_mut().zip(square.m) {
                 jet.m = m;
@@ -479,14 +595,6 @@ impl Run {
                 (Interval::one() - self.size * larger(a, b)) * self.size,
                 known,
             )
-        });
-        Ok(Growth {
-            grown: Grown::Flat,
-            size: self.size,
-            chord,
-            fold,
-            sections,
-            swept,
         })
     }
 }

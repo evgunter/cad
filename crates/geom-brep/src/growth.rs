@@ -27,12 +27,39 @@
 //! [`GrowthRefusal::Undecided`], a limit of this reading and no fact about
 //! the edge.
 //!
-//! **Why a stop is reached** ([`stop`]). Let `G` be the locus where the
-//! two distances agree. Where the growth succeeds, the edge's part of `G`
-//! between the sizes `0` and `r` is open and closed in all of `G` there,
-//! and every point of it is regular. So a singular point of `G` that a
-//! path in `G`, inside those sizes, joins to a centre the growth reached
-//! refutes it.
+//! **What the proof says of an edge.** Take the locus `G` where the two
+//! distances agree, a surface where the supports' slopes differ, and on it
+//! the size `ρ`. Growing, a centre moves in `G` along [`tube`]'s rate, square
+//! to the path of its size, so the centres that set out from the edge fill a
+//! strip of `G`: at each size the edge's own path, and for an open edge
+//! bounded on either side by the line its end is carried along. Success to
+//! `r` says that every point of the strip up to `r` is regular ([`tube`]
+//! proves it). What decides of the blend is read on that strip and nowhere
+//! past an end's line, except by the width that the line is enclosed to.
+//!
+//! **Why a stop is one** ([`stop`]). Suppose the growth went on to a size
+//! `r`. The strip up to `r` is then closed in the part of `G` with sizes
+//! from nothing to `r`, and the only way out of it there is across an end's
+//! line: at the edge itself the size is nothing, and round a closed edge
+//! there is no line at all. So a path in `G`, of sizes between nothing and
+//! `r`, that sets out in the strip and meets neither end's line at any size
+//! it takes stays in it, and a singular point of `G` on it refutes `r`. A
+//! path may dip under the size it set out at, or rise over its singular
+//! point's: the ends' lines are cleared from the edge up to the path's
+//! largest size, and it is that size that is refuted.
+//!
+//! **What a stop states** ([`Stop`]). The growth is proved to one size, and
+//! refuted past another. Where the two agree to [`AGREE`] the stop is the
+//! first, and there it is. Otherwise all that is known is that no larger
+//! blend grows, and the growth may stop sooner: a support's own radius is
+//! such a ceiling on every ball inside it, and so is a singular point that
+//! lies past the first.
+//!
+//! **A flat** fills the same strip by its setback, station by station, with
+//! its two feet for the ball's two contacts. It stops where a support
+//! reaches no farther from the edge, and where the two feet meet: a larger
+//! setback carries them through each other, and its flat, though it can be
+//! drawn, is not one that the edge grows into ([`flat`]).
 
 mod ask;
 mod flat;
@@ -49,57 +76,118 @@ use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Vec3};
 use crate::SurfaceSide;
 pub use ask::{Grown, Stretch};
 use support::Support;
-use tube::{Pair, Track};
+use tube::{Layer, Pair, Track};
 
 type V3 = Vec3<Interval>;
 
-/// How many cells one growth may try. A plain edge takes a few hundred.
-const WORK: u32 = 60_000;
+/// How many cells a ball's growth may try, its readings among them. A plain
+/// edge takes a few hundred.
+const BALL_WORK: u32 = 60_000;
+/// How many brackets a flat's feet may take, its readings among them.
+const FLAT_WORK: u32 = 200_000;
 /// The first layer is this share of the size asked for.
 const FIRST_LAYER: f64 = 1.0 / 8.0;
 /// A layer that passed is followed by one this much thicker.
 const THICKER: f64 = 1.5;
 /// A layer thinner than this share of the size is not tried.
 const THINNEST: f64 = 1.0 / (1u64 << 18) as f64;
-/// Past a support's own radius the growth stops whatever else it does, so
-/// a nearer stop is looked for only until the layers are this share of the
-/// size.
-const NEAR_THE_BORE: f64 = 1.0 / 1024.0;
+/// With a size known to be refuted, a layer thinner than this share of it is
+/// not tried: the first stop is not to be had, and the refusal says so.
+const THIN_UNDER_A_CEILING: f64 = 1.0 / 1024.0;
+/// The size a growth is proved to and the one it is refuted past are one
+/// where they differ by no more than this share.
+pub(super) const AGREE: f64 = 1.0 / 256.0;
+/// The longest cell tried, as a share of the edge.
+const LONGEST: f64 = 1.0 / 8.0;
 
-/// Which end of the growth a [`Stop`] is.
+/// Which end of the growth a [`Stop`] is, `F` what names a support: its
+/// place in the caller's order, or a caller's own name for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StopKind {
+pub enum GrowthEnd<F = usize> {
     /// The ball is caught between the two supports, its contacts opposite
     /// each other: a larger one does not fit between them.
-    Pinched,
-    /// The two contacts run together, the supports resting on the ball at
-    /// one point.
+    BallDoesNotFit,
+    /// The two feet of a flat meet, and a larger setback carries them
+    /// through each other.
     ContactsMeet,
-    /// The ball's centre reaches a centre of curvature of this support
-    /// (its place in the caller's order), past which it does not rest on
-    /// it.
-    Headroom(usize),
-    /// The foot on this support is as far from the edge as the support
-    /// goes in the plane square to it.
-    FootRunsOut(usize),
+    /// The ball fills a support's own bend: its centre reaches a centre of
+    /// curvature of the support.
+    Headroom {
+        /// The support.
+        support: F,
+    },
+    /// The foot on a support is as far from the edge as the support goes in
+    /// the plane square to it.
+    FootRunsOut {
+        /// The support.
+        support: F,
+    },
+}
+
+impl<F> GrowthEnd<F> {
+    /// The same end, its support named by `name`.
+    pub fn named<G>(self, name: impl FnOnce(F) -> G) -> GrowthEnd<G> {
+        match self {
+            Self::BallDoesNotFit => GrowthEnd::BallDoesNotFit,
+            Self::ContactsMeet => GrowthEnd::ContactsMeet,
+            Self::Headroom { support } => GrowthEnd::Headroom {
+                support: name(support),
+            },
+            Self::FootRunsOut { support } => GrowthEnd::FootRunsOut {
+                support: name(support),
+            },
+        }
+    }
 }
 
 /// **The growth is proved not to go on past a size.**
 #[derive(Clone, Copy, Debug)]
 pub struct Stop {
-    /// Why.
-    pub kind: StopKind,
-    /// The largest size the growth can have reached, enclosed.
-    pub size: Interval,
-    /// The ball's centre there, or the station of the edge.
+    /// Why it does not go past [`Self::limit`].
+    pub kind: GrowthEnd,
+    /// The size the growth is proved to.
+    pub grown: f64,
+    /// No larger blend grows from the edge.
+    pub limit: f64,
+    /// The ball's centre, or the station of the edge, at the limit. Where
+    /// the limit is a support's own radius and not [`Self::is_first`], a
+    /// place where the proof stood.
     pub at: Point3<f64>,
 }
 
 impl Stop {
-    /// The stop's size less the size asked for, in metres.
+    /// **Whether this is where the growth stops**, and not only a size that
+    /// it does not go past: it is proved up to within [`AGREE`] of there.
+    #[must_use]
+    pub fn is_first(&self) -> bool {
+        self.limit - self.grown <= AGREE * self.limit
+    }
+
+    /// The limit less the size asked for, in metres.
     #[must_use]
     pub fn margin(&self, asked: Interval) -> Interval {
-        self.size - asked
+        Interval::point(self.limit) - asked
+    }
+}
+
+/// A size the growth is refuted past, before it is known how near to it the
+/// growth comes.
+#[derive(Clone, Copy, Debug)]
+struct Ceiling {
+    kind: GrowthEnd,
+    limit: f64,
+    at: Point3<f64>,
+}
+
+impl Ceiling {
+    /// The stop it is to a growth proved to `grown`.
+    fn stop(self, grown: f64) -> Stop {
+        Stop {
+            kind: self.kind,
+            grown,
+            limit: self.limit,
+            at: self.at,
+        }
     }
 }
 
@@ -110,7 +198,8 @@ pub enum GrowthRefusal {
     /// or a fit.
     NoDistance,
     /// The supports are not shown to cross at an angle clear of zero at
-    /// this end of the edge, or the edge's stated end is not on both.
+    /// this end of the edge, or to cross along the way it is said to run, or
+    /// the edge's stated end is not on both.
     EndNotCrossed(Point3<f64>),
     /// The growth stops.
     Stops(Stop),
@@ -143,50 +232,15 @@ pub struct Section {
     pub contacts: [Point3<Interval>; 2],
 }
 
-/// **A piece of the region a growth swept**: a run of stations over a range
-/// of sizes ([`Growth::swept`]).
-#[derive(Clone, Copy, Debug)]
-pub struct Piece {
-    /// A box about every section of the blend it covers.
-    pub bounds: Point3<Interval>,
-    /// The sizes it covers.
-    pub sizes: Interval,
-    /// Its place along the edge among the pieces of its own sizes, from
-    /// nought at the edge's start. A place in one range of sizes says
-    /// nothing of the same place in another, which is cut up afresh.
-    pub place: usize,
-    /// Whether it may hold the section at the edge's start, and at its
-    /// end, at any of its sizes. The blend's region at each end is within
-    /// the pieces so marked; both are `false` all round a closed edge. A
-    /// marked piece may run a little past the end it holds.
-    pub ends: [bool; 2],
-}
-
 /// **A blend that its edge grows into**, minted by [`grow`] alone.
 #[derive(Clone, Debug)]
 pub struct Growth {
-    grown: Grown,
-    size: Interval,
     chord: Reading,
     fold: Reading,
     sections: Vec<Section>,
-    swept: Vec<Piece>,
 }
 
 impl Growth {
-    /// What was grown.
-    #[must_use]
-    pub fn grown(&self) -> Grown {
-        self.grown
-    }
-
-    /// The size it was grown to. The growth is proved past it by the
-    /// band's escalation half-width.
-    #[must_use]
-    pub fn size(&self) -> Interval {
-        self.size
-    }
-
     /// The least distance between the two contacts.
     #[must_use]
     pub fn chord(&self) -> Reading {
@@ -202,28 +256,15 @@ impl Growth {
     }
 
     /// **The branch witness**: the blend at its final size in order along
-    /// the edge, every station in some section, each section's path running
-    /// into the next. A centre that rests on both supports is this blend's
-    /// where it is on the path through one of them, and any one of them
-    /// says which path that is. The first and the last may run a little past
-    /// an open edge's ends.
+    /// the edge, every station of the edge in some section, each section's
+    /// path running into the next. A centre that rests on both supports is
+    /// this blend's where it is on the path through one of them, and any one
+    /// of them says which path that is. An open edge's first section starts
+    /// at the edge's start and its last ends at its end, each to the width
+    /// that the end is enclosed to.
     #[must_use]
     pub fn sections(&self) -> &[Section] {
         &self.sections
-    }
-
-    /// **The region the growth swept**, in pieces: every point that lies in
-    /// the blend's section at any size from nothing to the final one, at any
-    /// station of the edge, is in a piece whose sizes hold that size, so
-    /// what the blend takes off or fills is in their union.
-    ///
-    /// Pieces of one range of sizes stand together, the smallest sizes
-    /// first, and among them in order along the edge from its start, as
-    /// [`Self::sections`] is ordered: the growth never carries one station
-    /// past another.
-    #[must_use]
-    pub fn swept(&self) -> &[Piece] {
-        &self.swept
     }
 }
 
@@ -307,11 +348,16 @@ pub fn grow<T: CertifiedBounds>(
     let of = |i: usize| Support::of(supports[i], sides[i], from).ok_or(GrowthRefusal::NoDistance);
     let pair: Pair = [of(0)?, of(1)?];
     let size = Interval::from_certified(size);
-    let mut work = Work(WORK);
 
     let at = tube::jets(&pair, from);
     let along = at[0].m.cross(at[1].m).dot(support::vector(edge.toward));
-    let turn = if middle_of(along) >= 0.0 { 1.0 } else { -1.0 };
+    let turn = if least(along) > 0.0 {
+        1.0
+    } else if greatest(along) < 0.0 {
+        -1.0
+    } else {
+        return Err(GrowthRefusal::EndNotCrossed(point_at(middle(from))));
+    };
     let foot = |x: Point3<T>| {
         let x = support::position(x);
         tube::on_the_edge(&pair, x, turn, (extent, band.escalate()))
@@ -329,8 +375,8 @@ pub fn grow<T: CertifiedBounds>(
         band,
     };
     match grown {
-        Grown::Ball => run.ball(track, &mut work),
-        Grown::Flat => run.flat(track, &mut work),
+        Grown::Ball => run.ball(track, &mut Work(BALL_WORK)),
+        Grown::Flat => run.flat(&track, &mut Work(FLAT_WORK)),
     }
 }
 
@@ -344,143 +390,184 @@ struct Run {
 }
 
 impl Run {
-    /// The longest cell tried.
-    fn longest(&self) -> f64 {
-        0.125 * self.extent
+    /// The largest size that is grown to where nothing stops it: past the
+    /// one asked for by the band's escalation half-width.
+    fn furthest(&self) -> f64 {
+        (greatest(self.size) + self.band.escalate()).next_up()
     }
 
-    /// The chain at one radius, `None` where it is not shown.
-    fn chain_at(&self, track: &Track, rho: f64, work: &mut Work) -> Result<tube::Layer, V3> {
-        let scale = greatest(self.size);
-        let longest = self.longest();
-        tube::layer(
-            &self.pair,
-            track,
-            self.turn,
-            (rho, rho),
-            (longest, scale.min(self.extent)),
-            work,
-        )
-        .map_err(lift)
+    /// Whether the size asked for is one.
+    fn asks_a_size(&self) -> bool {
+        least(self.size) > 0.0 && greatest(self.size).is_finite()
+    }
+
+    fn undecided(grown: f64, at: V3) -> GrowthRefusal {
+        GrowthRefusal::Undecided {
+            grown,
+            at: point_at(middle(at)),
+        }
+    }
+
+    /// The layer over the radii `from` to `to`, `track` at the first.
+    fn layer(&self, track: &Track, radii: (f64, f64), work: &mut Work) -> Result<Layer, Vec3<f64>> {
+        let cell = (LONGEST * self.extent, greatest(self.size).min(self.extent));
+        tube::layer(&self.pair, track, self.turn, radii, cell, work)
     }
 
     fn ball(&self, mut track: Track, work: &mut Work) -> Result<Growth, GrowthRefusal> {
-        let asked = greatest(self.size);
-        let undecided = |grown: f64, at: V3| GrowthRefusal::Undecided {
-            grown,
-            at: point_at(middle(at)),
-        };
-        if !(asked.is_finite() && asked > 0.0 && least(self.size) > 0.0) {
-            return Err(undecided(0.0, track.start.place()));
+        if !self.asks_a_size() {
+            return Err(Self::undecided(0.0, track.start.place()));
         }
-        let goal = (asked + self.band.escalate()).next_up();
-        let mut swept = Vec::new();
-        let mut thick = FIRST_LAYER * asked;
+        let (size, goal) = (greatest(self.size), self.furthest());
+        let mut thick = FIRST_LAYER * size;
         let mut reached = 0.0;
-        // The chain at the size asked for, taken as the layers pass it.
-        let mut last = None;
-        // The layer under the one being tried, which a stop is joined to.
-        let mut under: Option<tube::Layer> = None;
-        while reached < goal {
-            let until = if reached < asked { asked } else { goal };
-            let to = if until - reached < 1.25 * thick {
+        // The layer under the one being tried, and everywhere the ends have
+        // been taken: what a stop is joined to.
+        let mut under: Option<Layer> = None;
+        let mut trail: Vec<V3> = Vec::new();
+        // A size refuted already, and the critical point that refutes it
+        // where it is not a support's own radius.
+        let mut ceiling = self.bore(track.start.place());
+        let mut critical: Option<stop::Critical> = None;
+        loop {
+            // Half way to a ceiling, so that the growth comes to it.
+            let until = ceiling.map_or(goal, |c| 0.5 * (reached + c.limit));
+            // A layer that would end inside the last sliver takes it all.
+            let sliver = ceiling.is_none() && reached + thick >= least(self.size);
+            let to = if sliver || until - reached < 1.25 * thick {
                 until
             } else {
                 reached + thick
             };
-            let tried = tube::layer(
-                &self.pair,
-                &track,
-                self.turn,
-                (reached, to),
-                (self.longest(), asked.min(self.extent)),
-                work,
-            );
-            match tried {
+            match self.layer(&track, (reached, to), work) {
                 Ok(layer) => {
-                    for (place, cell) in layer.cells.iter().enumerate() {
-                        let x = cell.over(&self.pair, cell.stations(), cell.radii());
-                        swept.push(Piece {
-                            bounds: boxed(padded(x, to)),
-                            sizes: Interval::from_bounds(reached, to),
-                            place,
-                            ends: layer.beside_the_ends(place, cell.stations()),
-                        });
+                    if ceiling.is_none() && to >= goal {
+                        return self.grown_ball(&track, reached, &layer, work);
                     }
                     reached = to;
                     track = layer.top.clone();
                     thick *= THICKER;
-                    if reached >= asked && last.is_none() {
-                        // question-mark: not-a-search — the layer that reaches the size asked
-                        // for is the one read there, and no later one answers in its place.
-                        last = Some(
-                            self.chain_at(&track, asked, work)
-                                .map_err(|at| undecided(reached, at))?,
-                        );
+                    trail.extend(&layer.trail);
+                    let layer = under.insert(layer);
+                    let from = stop::Reached {
+                        layer,
+                        trail: &trail,
+                    };
+                    // Joined from nearer by, the path rises less over it.
+                    if let (Some(known), Some(critical)) = (&mut ceiling, &critical)
+                        && let Some(nearer) = stop::refuted(self, &from, critical, work)
+                        && nearer.limit < known.limit
+                    {
+                        *known = nearer;
                     }
-                    under = Some(layer);
                 }
                 Err(at) => {
-                    if let Some(under) = &under
-                        && let Some(stop) = stop::beside(self, under, at, work)
+                    if let Some(layer) = &under
+                        && let Some((found, nearer)) = stop::beside(
+                            self,
+                            &stop::Reached {
+                                layer,
+                                trail: &trail,
+                            },
+                            at,
+                            work,
+                        )
+                        && ceiling.is_none_or(|known| nearer.limit < known.limit)
                     {
-                        return Err(GrowthRefusal::Stops(stop));
+                        ceiling = Some(nearer);
+                        critical = Some(found);
                     }
-                    thick = 0.5 * (to - reached);
-                    if thick < NEAR_THE_BORE * asked
-                        && let Some(stop) = self.bore()
-                    {
-                        return Err(GrowthRefusal::Stops(stop(point_at(at))));
-                    }
-                    if thick < THINNEST * asked || work.0 == 0 {
-                        return Err(undecided(reached, lift(at)));
+                    thick = 0.5 * thick.min(to - reached);
+                    let floor = match ceiling {
+                        Some(known) => THIN_UNDER_A_CEILING * known.limit,
+                        None => THINNEST * size,
+                    };
+                    if thick < floor || work.0 == 0 {
+                        return Err(match ceiling {
+                            Some(known) => GrowthRefusal::Stops(known.stop(reached)),
+                            None => Self::undecided(reached, lift(at)),
+                        });
                     }
                 }
             }
+            if let Some(stop) = ceiling.map(|known| known.stop(reached))
+                && stop.is_first()
+            {
+                return Err(GrowthRefusal::Stops(stop));
+            }
         }
-        let Some(last) = last else {
-            return Err(undecided(reached, track.start.place()));
+    }
+
+    /// The blend itself, `past` the layer that carries it over the size asked
+    /// for from `track` at the radius `from`.
+    fn grown_ball(
+        &self,
+        track: &Track,
+        from: f64,
+        past: &Layer,
+        work: &mut Work,
+    ) -> Result<Growth, GrowthRefusal> {
+        let (low, high) = (least(self.size), greatest(self.size));
+        // An open edge's ends at the size asked for, or a point of a closed
+        // one's path there.
+        let mut up = |x: &tube::Spot| {
+            if from < low {
+                tube::carry(&self.pair, x.clone(), self.turn, (from, low), work).map(|(_, x)| x)
+            } else {
+                Some(x.clone())
+            }
         };
+        let there = match (&track.end, past.cells.first()) {
+            (Some(end), _) => up(&track.start).zip(up(end)).map(|(start, end)| Track {
+                start,
+                end: Some(end),
+            }),
+            (None, cell) => cell.map(|cell| Track {
+                start: cell.top(&self.pair, low),
+                end: None,
+            }),
+        };
+        let Some(there) = there else {
+            return Err(Self::undecided(from, track.start.place()));
+        };
+        let last = self
+            .layer(&there, (low, high), work)
+            .map_err(|at| Self::undecided(from, lift(at)))?;
         let (chord, fold) = read::ball(self, &last, work);
         let sections = last
             .cells
             .iter()
-            .map(|cell| {
-                let x = cell.over(&self.pair, cell.stations(), Interval::zero());
+            .zip(&last.spans)
+            .filter_map(|(cell, span)| {
+                let (a, b) = span.cover()?;
+                let stations = Interval::from_bounds(a, b);
+                let x = cell.over(&self.pair, stations, cell.offsets(last.radii));
                 let m = tube::jets(&self.pair, x);
-                Section {
+                Some(Section {
                     center: boxed(x),
                     contacts: m.map(|j| boxed(x - j.m * self.size)),
-                }
+                })
             })
             .collect();
         Ok(Growth {
-            grown: Grown::Ball,
-            size: self.size,
             chord,
             fold,
             sections,
-            swept,
         })
     }
 
-    /// The stop a support's own radius is, where the size asked for is
-    /// past it: no growth goes further, whatever the edge.
-    fn bore(&self) -> Option<impl FnOnce(Point3<f64>) -> Stop + use<>> {
-        let (support, size) = [0, 1]
+    /// The ceiling a support's own radius is to every ball inside it, where
+    /// the size asked for is past it. The growth is still followed as far as
+    /// it goes, since most stop sooner.
+    fn bore(&self, at: V3) -> Option<Ceiling> {
+        let (support, limit) = [0, 1]
             .into_iter()
-            .filter_map(|i| Some((i, self.pair[i].bore()?)))
-            .min_by(|a, b| greatest(a.1).total_cmp(&greatest(b.1)))?;
-        (greatest(size) < least(self.size)).then_some(move |at| Stop {
-            kind: StopKind::Headroom(support),
-            size,
-            at,
+            .filter_map(|i| Some((i, greatest(self.pair[i].bore()?))))
+            .min_by(|a, b| a.1.total_cmp(&b.1))?;
+        (limit < least(self.size)).then(|| Ceiling {
+            kind: GrowthEnd::Headroom { support },
+            limit,
+            at: point_at(middle(at)),
         })
     }
-}
-
-/// The box `x` grown by `r` every way.
-fn padded(x: V3, r: f64) -> V3 {
-    let r = Interval::from_bounds(-r, r);
-    Vec3::new(x.x + r, x.y + r, x.z + r)
 }

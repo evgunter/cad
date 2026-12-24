@@ -789,7 +789,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         ungrown_why_is_matchable(&UngrownWhy::Folds {
             margin: ClassifiedMargin {
-                predicate: BlendDecision::SpineRegularity.key(),
+                predicate: BlendDecision::SpineRegularity.erased(),
                 reading: MarginDiag::value(-1e-3),
                 band,
                 sign: Sign::Negative,

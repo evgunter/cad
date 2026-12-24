@@ -55,7 +55,8 @@ impl<K> Ord for Part<K> {
 /// ranges are halved, the lowest bound first, until the enclosure falls on
 /// one side of the band, and then up to `narrowing` times more to give its
 /// reader a margin as narrow as the size calls for. `ranges` cover the
-/// chain. `read` takes a range of stations, their centres, and what is known
+/// edge's own stretch of the chain ([`Layer::spans`]), and the least is over
+/// that and every size the chain covers. `read` takes a range of stations, their centres, and what is known
 /// over a range that holds them, and says what is known over them.
 pub(super) fn least_over<K: Clone>(
     run: &Run,
@@ -63,11 +64,11 @@ pub(super) fn least_over<K: Clone>(
     (work, mut narrowing): (&mut Work, u32),
     read: impl Fn((&Cell, Interval), V3, &K) -> (Interval, K),
 ) -> Reading {
-    let q = Interval::zero();
     let mut heap = BinaryHeap::new();
     let (mut most, mut place) = (f64::INFINITY, chain.top.start.place());
     let mut push = |heap: &mut BinaryHeap<Part<K>>, i: usize, s: (f64, f64), known: &K| {
         let cell = &chain.cells[i];
+        let q = cell.offsets(chain.radii);
         let mid = bracket_mid(s);
         let (one, whole) = (Interval::point(mid), Interval::from_bounds(s.0, s.1));
         let thin = cell.over(&run.pair, one, q);
@@ -147,9 +148,10 @@ pub(super) fn bends_along(jets: &[Jet; 2]) -> ([Interval; 2], Interval, Interval
 /// **How far the path at the centre bends toward the arc between the two
 /// contacts**, the most over the arc, per metre.
 ///
-/// The directions from the centre to the contacts are `−mᵢ`, so the path's bend has `hᵢ` along them ([`bends_along`]); between
-/// them it has its whole length where it points between them, and the
-/// larger of the two where it does not.
+/// The directions from the centre to the contacts are `−mᵢ`, so the path's
+/// bend has `hᵢ` along them ([`bends_along`]); between them it has its whole
+/// length where it points between them, and the larger of the two where it
+/// does not.
 pub(super) fn bend_toward_the_arc(jets: &[Jet; 2]) -> Interval {
     let ([ha, hb], d, sin) = bends_along(jets);
     let ends = larger(ha, hb);
@@ -170,10 +172,10 @@ pub(super) fn bend_toward_the_arc(jets: &[Jet; 2]) -> Interval {
 /// The ball's chord and its room before it folds.
 pub(super) fn ball(run: &Run, chain: &Layer, work: &mut Work) -> (Reading, Reading) {
     let whole: Vec<Stations<()>> = chain
-        .cells
+        .spans
         .iter()
         .enumerate()
-        .map(|(i, c)| (i, (-c.h, c.h), ()))
+        .filter_map(|(i, span)| Some((i, span.cover()?, ())))
         .collect();
     let chain = (chain, whole.as_slice());
     let chord = least_over(run, chain, (work, NARROWING), |_, x, ()| {

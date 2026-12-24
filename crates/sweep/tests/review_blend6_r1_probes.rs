@@ -92,7 +92,11 @@ fn seeds() -> Vec<BlendError> {
             size: 0.4,
             at: geom_core::Point3::new(0.0, 0.6, 0.0),
             why: sweep::blend::UngrownWhy::Folds {
-                margin: decided(BlendDecision::SpineRegularity.key(), -1e-3, Sign::Negative),
+                margin: decided(
+                    BlendDecision::SpineRegularity.erased(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
             },
         })),
         BlendError::SpineIrregular {
