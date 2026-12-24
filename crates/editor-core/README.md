@@ -165,7 +165,11 @@ path, and it changes nothing about the answer:
 
 **What a run says does not depend on what finished first**: no result, no
 record and no refusal. That is the principle, and the rest of this
-section is how it is met today (`src/eval/crew.rs`).
+section is how it is met today (`src/eval/crew.rs`). *Not yet:* a `⊔`'s
+census runs where a reader first asks for it, and one of its decisions is
+in that reader's verdict log alone, so which reader has it depends on what
+finished first
+(`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first.md`).
 
 - **A node starts once everything it reads has its result**, and waits
   for nothing else. A referenced part is built the same way, as a step of
