@@ -1162,7 +1162,7 @@ mod tests {
     #[test]
     fn nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap() {
         let tol = geom_core::Tol::witness();
-        let text = std::fs::read_to_string(concat!(
+        let text = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/wild/nist/nist_ftc_09_asme1_rd.stp"
         ))

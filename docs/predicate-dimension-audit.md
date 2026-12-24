@@ -524,8 +524,8 @@ which is what actually moves the number.
 | props/curved.rs (`cone_loop_winding`, an outer loop's) | props_cone_loop_off_apex | the radial distance from the axis of each edge end, bare | m | OK (an end not decided off the axis is on the apex: a generator's azimuth there is read off its other end, any other edge refuses) |
 | props/curved.rs (`cone_loop_winding`) | props_cone_arc_sense / props_cone_arc_turn | `n·axis` (a cosine), levered by the arc's smallest radial distance; and, on an ELLIPSE only, each third of its principal turn (rad) times its sense, levered by the smallest radial distance of its ends and third-points | m | OK (a rim's parameter is its azimuth, so it turns through its stored span with no turn decided — no margin read off an arc's length, which escalated rims a few `K·ε` long. An ellipse's thirds: a whole turn closed by one edge is no principal angle of zero, and the long-way arm is reachable, a third of a tilted section's parameter near the vertex the axis pierces closest to subtending more than half a turn) |
 | props/curved.rs (`require_cone_ring_contractible`) | props_cone_ring_contractible | — | m | RETIRED — a ring's winding is the periodic-chart closure's (`props_chart_loop_turns`); a ring that winds is a band's rim, which measures beside the other, and the face's windings are held to a boundary's, the apex winding back the balance of a face that holds it |
-| props/curved.rs (`cone_face_closed_form`) | props_cone_loop_winding | — | m | RETIRED — an outer loop off the apex winds as the periodic charts' do (`props_chart_loop_turns`, `props_chart_loop_whole`); one that winds twice is `LoopsWindChart` |
-| props/curved.rs (`cone_face_closed_form`) | props_cone_apex_loop_net / props_cone_apex_loop_sweep | the loop's net sweep, decided nonzero at its widest radius (`Extent::decide_signed`; none refuses `ConeLoop`), then against one turn through the turn rule (`Period::turn`'s row) at `Exact(widest radius)` — a loop through the apex sums its edges' turn, the sector it sweeps | m | OK (a whole turn ADMITS: the slit cap sweeps exactly a turn. Past a turn the loop covers part of the nappe twice; no whole-turn quantisation here, so the bound is the turn itself and not a half-turn margin) |
+| props/curved.rs (`cone_face_contribution`) | props_cone_loop_winding | — | m | RETIRED — an outer loop off the apex winds as the periodic charts' do (`props_chart_loop_turns`, `props_chart_loop_whole`); one that winds twice is `LoopsWindChart` |
+| props/curved.rs (`cone_face_contribution`) | props_cone_apex_loop_net / props_cone_apex_loop_sweep | the loop's net sweep, decided nonzero at its widest radius (`Extent::decide_signed`; none refuses `ConeLoop`), then against one turn through the turn rule (`Period::turn`'s row) at `Exact(widest radius)` — a loop through the apex sums its edges' turn, the sector it sweeps | m | OK (a whole turn ADMITS: the slit cap sweeps exactly a turn. Past a turn the loop covers part of the nappe twice; no whole-turn quantisation here, so the bound is the turn itself and not a half-turn margin) |
 | props/curved.rs (`require_cone_loop_vertices_distinct`) | props_cone_loop_vertex | `‖v_i − v_j‖` over a loop's non-adjacent traversal starts, bare | m | OK (Positive = distinct; a coincidence is a pinch or a restatement unless the sheet decide says the loop went round between them) |
 | props/curved.rs (`require_cone_loop_vertices_distinct`) | props_cone_loop_vertex_sheet | `\|Δθ\| − π` (rad), the azimuth the loop turns between two coincident vertices, levered by their radius | m | OK (a whole number of turns: a seam's two copies of one vertex are a turn apart, a pinch none) |
 | props/curved.rs (`require_cone_holes`) | props_cone_outer_side | `2·A / P` of the outer loop alone, the cone's area meter | m | OK (`over_lever`; the side holes are wound against, and the face's side must keep it — else `HolesExceedFace`) |
@@ -1926,14 +1926,13 @@ Flagged, NOT fixed here (dispositions):
   the caller's construction or decision already holds, and decides
   nothing a reading rests on: a build with debug assertions off does not
   run it, and one with them on (the workspace's release profile is one)
-  panics where it finds the premise false. A probe of every
-  trusting site over topo, sweep and editor-core at both ε read no point
-  off its carrier in about 51,000 calls
-  (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`); the
+  panics where it finds the premise false. The
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
-  Logged, it would add a sample per placement for no information, and
-  the K counts would turn on whether debug assertions are on.
+  Logged, the K counts would turn on whether debug assertions are on.
+  Deciding the premise in every build moves outcomes, and is
+  `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
+  question.
 
   **Carried as `k_stats::check_unlogged(.., "F38")`**, skipped where the
   residual is poison (a spline or approximated carrier, which has no
@@ -2803,6 +2802,27 @@ Flagged, NOT fixed here (dispositions):
   `k_stats::unlogged("F63", ..)`**. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
+
+- **F64** (added by the reading of two spline faces)
+  `geom_brep::OneNetRead::Support` — `geom-brep/src/one_net.rs`
+  `hull_clearance`: which control point of a patch bounds the direction a
+  point is parted from it along, and which few of them bear the next
+  direction (`nearest`), and whether a span is halved to read it closer
+  (`Piece::clearance`). A length, or a product of up to four, so no one
+  dimension fits it.
+  - What keeps it off the logged doors is that **every direction gives a
+    true lower bound** of the point's distance from the patch, read over
+    every control point whichever was named. So the choice moves only how
+    close the bound comes, and a poor one leaves a pair undecided. It never
+    parts one.
+  - The clearance itself is decided on the log
+    (`OneNetRead::OffPatch`).
+  - Logged, an undecided order of two control points would leave an
+    escalation where the clearance it led to was decided.
+
+  **Carried as `k_stats::choose(.., "F64")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
+  `one_net::rows::a_points_clearance_is_under_its_distance`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
