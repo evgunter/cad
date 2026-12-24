@@ -1,0 +1,613 @@
+diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
+index caae605fd..e4b5ec7ca 100644
+--- a/crates/step-import/src/build.rs
++++ b/crates/step-import/src/build.rs
+@@ -1083,6 +1083,7 @@ fn served_pair(
+     };
+     // A marched loop is periodic; its edge is an arc of the loop, read on
+     // a clamped spline of one turn.
++    if std::env::var_os("REVIEW_LOOP").is_some() { eprintln!("LOOP {id} component kind {} period {:?} spec t {:?}..{:?} closed {} reversed {}", match &component { Curve3::Periodic(_) => "periodic", Curve3::Nurbs(_) => "nurbs", _ => "other" }, component.period(), spec.t0, spec.t1, spec.start == spec.end, spec.reversed); }
+     let carrier = match running_with(id, component, spec, file)? {
+         Curve3::Periodic(p) => Curve3::Nurbs(std::sync::Arc::new(opened(&p, spec, file.band()))),
+         other => other,
+@@ -1103,7 +1104,8 @@ fn opened(
+     band: geom_core::Band,
+ ) -> geom::NurbsCurve3<f64> {
+     let turn = p.whole_loop();
+-    let foot = |t: f64| spline_param(turn, spec.carrier.eval(t), band);
++    let back = std::env::var_os("REVIEW_OPEN").is_some() && p.view_window().1 <= turn.domain().0 + 1e-9;
++    let foot = |t: f64| spline_param(turn, spec.carrier.eval(t), band).map(|s| if back { -s } else { s });
+     let (lo, hi) = turn.domain();
+     let period = hi - lo;
+     let cut = match (foot(spec.t0), foot(spec.t1)) {
+@@ -1111,6 +1113,9 @@ fn opened(
+         (Some(from), Some(to)) => from - 0.5 * (period - (to - from).rem_euclid(period)),
+         _ => return turn.clone(),
+     };
++    if std::env::var_os("REVIEW_LOOP").is_some() {
++        eprintln!("  OPENED domain {lo} {hi} from {:?} to {:?} cut {cut} view {:?}", foot(spec.t0), foot(spec.t1), p.clamped_view((cut, cut + period)).map(|n| (n.domain(), n.eval(n.domain().0), n.eval(n.domain().1))));
++    }
+     p.clamped_view((cut, cut + period))
+         .unwrap_or_else(|_| turn.clone())
+ }
+@@ -1489,7 +1494,12 @@ fn running_with(
+         ));
+     };
+     let along = built.deriv(at);
++    if std::env::var_os("REVIEW_NAN").is_some() && !(along.dot(tangent) / (along.norm() * tangent.norm())).is_finite() { eprintln!("NAN {id} spec {spec:?}\n  built {built:?} at {at}"); }
+     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
++    if std::env::var_os("REVIEW_LOOP").is_some() {
++        let r = built.clone().reversed();
++        eprintln!("  SENSE {id} mid at {at} cosine {cosine} | reversed: mid at {:?} cosine {:?} | first of reversed: {:?} of built {:?} built(-0) {:?}", param_at(&r, mid, file.band()), param_at(&r, mid, file.band()).map(|t| r.deriv(t).dot(tangent) / (r.deriv(t).norm() * tangent.norm())), r.eval(0.1), built.eval(0.1), built.eval(0.9));
++    }
+     match decide(Reading::BuiltSense, Margin::of(cosine), file.band()) {
+         Ok(Sign::Positive) => Ok(built),
+         Ok(Sign::Negative) => Ok(built.reversed()),
+@@ -1603,7 +1613,7 @@ fn held_gap(built: &Curve3<f64>, spec: &EdgeSpec) -> f64 {
+         .into_iter()
+         .map(|f| spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * f))
+         .map(|p| gap_to(built, p))
+-        .fold(0.0_f64, f64::max)
++        .fold(0.0_f64, |a, b| if std::env::var_os("REVIEW_NANFOLD").is_some() && (a.is_nan() || b.is_nan()) { f64::NAN } else { a.max(b) })
+ }
+ 
+ /// **D7 step 2's verification**: the printed carrier lies on the built one
+@@ -2849,6 +2859,7 @@ fn params(
+     })?;
+     let at = |p: Point3<f64>| spline_end_param(id, n, p, band);
+     let (t0, t1) = (at(p_start)?, at(p_end)?);
++    if std::env::var_os("REVIEW_LOOP").is_some() { eprintln!("  PARAMS {id} domain {lo} {hi} t0 {t0} t1 {t1} start {p_start:?} end {p_end:?} at0 {:?} at1 {:?}", n.eval(t0), n.eval(t1)); }
+     if t1 <= t0 {
+         return Err(unbuilt(
+             file,
+diff --git a/crates/step-import/src/normalize.rs b/crates/step-import/src/normalize.rs
+index 0d8a7fda8..11b716e98 100644
+--- a/crates/step-import/src/normalize.rs
++++ b/crates/step-import/src/normalize.rs
+@@ -398,7 +398,7 @@ fn mint_band(
+             crate::signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
+                 axis_point,
+                 radius.size(),
+-                s_axis,
++                if std::env::var_os("REVIEW_FIX").is_some() { -s_axis } else { s_axis },
+                 turned.u_ref_unit(),
+             ))
+         }
+diff --git a/crates/step-import/tests/a_ringed_curved_face_reads_back.rs b/crates/step-import/tests/a_ringed_curved_face_reads_back.rs
+index fc5fef8c3..0ae896636 100644
+--- a/crates/step-import/tests/a_ringed_curved_face_reads_back.rs
++++ b/crates/step-import/tests/a_ringed_curved_face_reads_back.rs
+@@ -468,3 +468,490 @@ fn two_united_crossing_rods_read_back() {
+     );
+     reads_back("two crossing rods", &native, &exported(&native));
+ }
++
++// ---- review probes ------------------------------------------------------
++
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 {
++        self.0 ^= self.0 << 13;
++        self.0 ^= self.0 >> 7;
++        self.0 ^= self.0 << 17;
++        (self.0 >> 11) as f64 / (1u64 << 53) as f64
++    }
++    fn dir(&mut self) -> Vec3<f64> {
++        loop {
++            let v = Vec3::new(self.u() * 2.0 - 1.0, self.u() * 2.0 - 1.0, self.u() * 2.0 - 1.0);
++            if v.norm() > 0.2 && v.norm() < 1.0 {
++                return v.normalize();
++            }
++        }
++    }
++}
++
++impl File {
++    fn flip_flag(&mut self, id: u64) {
++        let e = self.data[&id].clone();
++        let new = if let Some(h) = e.strip_suffix(".T.)") {
++            format!("{h}.F.)")
++        } else {
++            format!("{}.T.)", e.strip_suffix(".F.)").unwrap())
++        };
++        self.data.insert(id, new);
++    }
++    /// The same bound, its loop stated the other way and its flag `.F.`.
++    fn restate_reversed(&mut self, bound: u64) {
++        let lp = self.refs(bound)[0];
++        let mut uses = self.refs(lp);
++        uses.reverse();
++        let uses: Vec<String> = uses
++            .into_iter()
++            .map(|u| {
++                let copy = self.add(self.data[&u].clone());
++                self.flip_flag(copy);
++                format!("#{copy}")
++            })
++            .collect();
++        let new = self.add(format!("EDGE_LOOP('',({}))", uses.join(",")));
++        self.rewrite(bound, &format!("#{lp},"), &format!("#{new},"));
++        self.flip_flag(bound);
++    }
++    fn start_at(&mut self, bound: u64, k: usize) {
++        let lp = self.refs(bound)[0];
++        let mut uses = self.refs(lp);
++        let n = uses.len();
++        uses.rotate_left(k % n);
++        let uses: Vec<String> = uses.iter().map(|u| format!("#{u}")).collect();
++        self.data.insert(lp, format!("EDGE_LOOP('',({}))", uses.join(",")));
++    }
++    fn mark(&mut self, bound: u64, outer: bool) {
++        let e = self.data[&bound].replace("FACE_OUTER_BOUND", "FACE_BOUND");
++        self.data.insert(bound, if outer { e.replace("FACE_BOUND", "FACE_OUTER_BOUND") } else { e });
++    }
++    fn turned_axis(self, axis: Vec3<f64>, toward: Vec3<f64>) -> Self {
++        let (_, _, surface) = self.ringed();
++        self.turned_axis_of(surface, axis, toward)
++    }
++    fn turned_axis_of(mut self, surface: u64, axis: Vec3<f64>, toward: Vec3<f64>) -> Self {
++        let placement = self.refs(surface)[0];
++        let at = self.refs(placement);
++        let a = self.add(format!("DIRECTION('',({:?},{:?},{:?}))", axis.x, axis.y, axis.z));
++        let t = self.add(format!("DIRECTION('',({:?},{:?},{:?}))", toward.x, toward.y, toward.z));
++        let turned = self.add(format!("AXIS2_PLACEMENT_3D('',#{},#{a},#{t})", at[0]));
++        self.rewrite(surface, &format!("#{placement},"), &format!("#{turned},"));
++        self
++    }
++}
++
++#[derive(Default)]
++struct Tally(BTreeMap<String, usize>);
++impl Tally {
++    /// Tries `text`: right, refused, or a wrong body (printed).
++    fn ask(&mut self, what: &str, how: &str, native: &Body<f64>, want: f64, text: &str, legal: bool) {
++        let got = std::panic::catch_unwind(|| read(text).map(|b| (arena_census(&b), volume(&b))));
++        let k = match got {
++            Err(_) => { println!("PANIC {what} / {how}"); "PANIC".to_owned() }
++            Ok(Ok((c, v))) => {
++                if (v - want).abs() < 1e-9 * want {
++                    if legal { format!("right{}", if c == arena_census(native) { "" } else { " (census differs)" }) } else { "ACCEPTED A CONTRADICTION at the native volume".to_owned() }
++                } else {
++                    println!("WRONG BODY {what} / {how}: {v} not {want}, census {c:?} against {:?}", arena_census(native));
++                    "WRONG BODY".to_owned()
++                }
++            }
++            Ok(Err(e)) => {
++                let e: String = e.split_whitespace().collect::<Vec<_>>().join(" ");
++                let e: String = e.chars().filter(|c| !c.is_ascii_digit()).take(230).collect();
++                format!("refused: {e}")
++            }
++        };
++        *self.0.entry(format!("[{}] {k}", if legal { "legal" } else { "illegal" })).or_default() += 1;
++    }
++    fn say(&self, what: &str) {
++        println!("== {what}");
++        for (k, v) in &self.0 {
++            println!("  {v:4} {k}");
++        }
++    }
++}
++
++/// Every way of stating `file`'s ringed face: starts, senses, orders, flags.
++fn restate(t: &mut Tally, what: &str, native: &Body<f64>, want: f64, make: &dyn Fn() -> File) {
++    let bounds = make().ringed().1;
++    let n = bounds.len();
++    for flags in 0..(1usize << n) {
++        for reversed in [0usize, 1, (1 << n) - 1] {
++            let mut f = make();
++            for (i, &b) in bounds.iter().enumerate() {
++                f.mark(b, flags >> i & 1 == 1);
++                if reversed >> i & 1 == 1 { f.restate_reversed(b); }
++                f.start_at(b, flags + i);
++            }
++            let (face, _, _) = f.ringed();
++            let mut order = bounds.clone();
++            order.rotate_left(flags % n);
++            f.set_bounds(face, &order);
++            t.ask(what, &format!("flags {flags:b} reversed {reversed:b}"), native, want, &f.text(), true);
++        }
++    }
++    // Contradictions: any proper change of sense.
++    for turn in 1..(1usize << (n + 1)) {
++        let mut f = make();
++        let (face, _, _) = f.ringed();
++        for (i, &b) in bounds.iter().enumerate() {
++            f.mark(b, false);
++            if turn >> i & 1 == 1 { f.flip_flag(b); }
++        }
++        if turn >> n & 1 == 1 { f.flip_flag(face); }
++        t.ask(what, &format!("turned {turn:b}"), native, want, &f.text(), false);
++        f.mark(bounds[0], true);
++        t.ask(what, &format!("turned {turn:b}, first outer"), native, want, &f.text(), false);
++    }
++}
++
++fn frustum() -> AtRestBody<f64> {
++    turned_about_y(&[(0.0, 0.0), (1.5, 0.0), (0.8, 3.0), (0.0, 3.0)], Revolution::Full)
++}
++fn tip() -> AtRestBody<f64> {
++    turned_about_y(&[(0.0, 0.0), (1.5, 0.0), (0.0, 3.0)], Revolution::Full)
++}
++
++#[test]
++fn review_every_statement_cylinder() {
++    let native = cut(&pipe(), &sector((0.8, 1.2), (1.0, 1.5)));
++    let want = 3.0 * core::f64::consts::PI - 0.3 * 0.36 * 0.5;
++    let text = exported(&native);
++    for (what, bare) in [("cylinder seamed", false), ("cylinder seamless", true)] {
++        let mut t = Tally::default();
++        restate(&mut t, what, &native, want, &|| { let f = File::of(&text); if bare { f.seamless() } else { f } });
++        t.say(what);
++    }
++}
++#[test]
++fn review_every_statement_cone() {
++    for (name, wall) in [("frustum", frustum()), ("tip", tip())] {
++        let native = cut(&wall, &sector((0.7, 2.0), (1.0, 1.4)));
++        let (want, text) = (volume(&native), exported(&native));
++        for bare in [false, true] {
++            let what = format!("{name} {}", if bare { "seamless" } else { "seamed" });
++            let mut t = Tally::default();
++            restate(&mut t, &what, &native, want, &|| { let f = File::of(&text); if bare { f.seamless() } else { f } });
++            t.say(&what);
++        }
++    }
++}
++fn donut() -> AtRestBody<f64> {
++    at_rest(&ts::revolved_about_y(vec![(Point2::new(1.6, 0.0), 1.0), (Point2::new(2.4, 0.0), 1.0)], Revolution::Full, tol()))
++}
++#[test]
++fn review_every_statement_torus() {
++    let native = cut(&donut(), &sector((2.2, 2.6), (0.05, 0.2)));
++    let (want, text) = (volume(&native), exported(&native));
++    let mut t = Tally::default();
++    restate(&mut t, "torus", &native, want, &|| File::of(&text));
++    t.say("torus seamed");
++    // Two pockets and no seam at all: the bounds are the rings alone.
++    let two = cut(&at_rest(&native), &rotated(&sector((2.2, 2.6), (0.05, 0.2)), Vec3::new(0.0, 1.0, 0.0), 2.0));
++    let (want, text) = (volume(&two), exported(&two));
++    let mut t = Tally::default();
++    restate(&mut t, "torus, two rings and no seam", &two, want, &|| {
++        let mut f = File::of(&text);
++        let (face, b, _) = f.ringed();
++        f.set_bounds(face, &b[1..]);
++        f
++    });
++    t.say("torus, two rings and no seam");
++}
++/// A torus wall between two rims (a donut's outer half), a pocket in it.
++#[test]
++fn review_every_statement_torus_band() {
++    // Half a tube on a cylinder: an outer bulge.
++    let half = at_rest(&ts::revolved_about_y(
++        vec![(Point2::new(0.0, -0.4), 0.0), (Point2::new(2.0, -0.4), 1.0), (Point2::new(2.0, 0.4), 0.0), (Point2::new(0.0, 0.4), 0.0)],
++        Revolution::Full,
++        tol(),
++    ));
++    let native = cut(&half, &sector((2.2, 2.6), (0.05, 0.2)));
++    let (want, text) = (volume(&native), exported(&native));
++    let mut t = Tally::default();
++    restate(&mut t, "torus band", &native, want, &|| File::of(&text).seamless());
++    t.say("torus band seamless");
++    // The far interval's ring: the tube's inner side stated as the band.
++}
++fn bored() -> Body<f64> {
++    let ball = at_rest(&ts::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol()));
++    let bar = at_rest(&ts::brick((-2.0, 2.0), (0.1, 0.4), (0.1, 0.4), tol()));
++    cut(&ball, &bar)
++}
++/// A bored ball with no seam, its chart's poles anywhere: under a hole, in
++/// it, near its edge; every flagging and order.
++#[test]
++fn review_sphere_axes() {
++    let native = bored();
++    let (want, text) = (volume(&native), exported(&native));
++    let mut g = Rng(0x1234_5678_9abc_def1);
++    let mut axes: Vec<Vec3<f64>> = (0..60).map(|_| g.dir()).collect();
++    // Along the bore, at its corners and sides, and square to it.
++    let x = (1.0f64 - 0.25 * 0.25 * 2.0).sqrt();
++    axes.extend([
++        Vec3::new(x, 0.25, 0.25).normalize(),
++        Vec3::new((1.0f64 - 0.32).sqrt(), 0.4, 0.4).normalize(),
++        Vec3::new((1.0f64 - 0.16 - 0.0625).sqrt(), 0.4, 0.25).normalize(),
++        Vec3::new((1.0f64 - 0.16 - 0.0625).sqrt(), 0.4001, 0.25).normalize(),
++        Vec3::new((1.0f64 - 0.16 - 0.0625).sqrt(), 0.3999, 0.25).normalize(),
++        Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z(),
++    ]);
++    let mut t = Tally::default();
++    for (i, &axis) in axes.iter().enumerate() {
++        let toward = axis.orthonormal_basis().0;
++        for flags in 0..4usize {
++            let mut f = File::of(&text).seamless().turned_axis(axis, toward);
++            let (face, b, _) = f.ringed();
++            for (k, &b) in b.iter().enumerate() { f.mark(b, flags >> k & 1 == 1); }
++            if i % 2 == 1 { f.set_bounds(face, &[b[1], b[0]]); }
++            t.ask("bored ball", &format!("axis {axis:?} flags {flags:b}"), &native, want, &f.text(), true);
++        }
++    }
++    t.say("bored ball, no seam, any axis");
++    let mut t = Tally::default();
++    for axis in [axes[0], axes[1], axes[60]] {
++        let toward = axis.orthonormal_basis().0;
++        restate(&mut t, "bored ball restated", &native, want, &|| File::of(&text).seamless().turned_axis(axis, toward));
++    }
++    t.say("bored ball restated");
++}
++/// A cap of a ball with holes, and a zone of one, their seams dropped.
++#[test]
++fn review_sphere_cap_and_zone() {
++    let ball = at_rest(&ts::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol()));
++    let half = at_rest(&ts::brick((-2.0, 2.0), (-2.0, 2.0), (-2.0, -0.5), tol()));
++    let top = at_rest(&ts::brick((-2.0, 2.0), (-2.0, 2.0), (0.7, 2.0), tol()));
++    let bar = at_rest(&ts::brick((-2.0, 2.0), (0.1, 0.4), (0.1, 0.4), tol()));
++    let post = at_rest(&ts::brick((0.2, 0.5), (0.1, 0.4), (0.0, 2.0), tol()));
++    let cap = cut(&ball, &half);
++    let zone = cut(&at_rest(&cap), &top);
++    for (what, native) in [
++        ("cap bored", cut(&at_rest(&cap), &bar)),
++        ("cap with a pocket by its pole", cut(&at_rest(&cap), &post)),
++        ("zone bored", cut(&at_rest(&zone), &bar)),
++    ] {
++        let (want, text) = (volume(&native), exported(&native));
++        let mut t = Tally::default();
++        restate(&mut t, what, &native, want, &|| File::of(&text).seamless());
++        let mut g = Rng(77);
++        for _ in 0..24 {
++            let u = g.u() * 6.3;
++            let f = File::of(&text).seamless().seam_turned_to(Vec3::new(u.cos(), u.sin(), 0.0));
++            t.ask(what, &format!("u_ref {u}"), &native, want, &f.text(), true);
++        }
++        t.say(what);
++    }
++}
++/// The chart's seam anywhere, on seamless walls with a wide ring, or several.
++#[test]
++fn review_seam_anywhere() {
++    let y = Vec3::new(0.0, 1.0, 0.0);
++    let wide = |w: f64| {
++        let wedge = turned_about_y(&[(0.8, 1.0), (1.2, 1.0), (1.2, 1.5), (0.8, 1.5)], Revolution::Partial(w));
++        cut(&pipe(), &rotated(&wedge, y, 0.3))
++    };
++    let mut three = pipe();
++    for k in 0..3 { three = at_rest(&cut(&three, &rotated(&sector((0.8, 1.2), (1.0 + 0.1 * f64::from(k), 1.5)), y, 2.1 * f64::from(k)))); }
++    let three = three.clone();
++    for (what, native) in [("0.6 rad", wide(0.6)), ("4 rad", wide(4.0)), ("5.2 rad", wide(5.2)), ("three", (*three).clone())] {
++        let (want, text) = (volume(&native), exported(&native));
++        let mut t = Tally::default();
++        let mut g = Rng(99);
++        for _ in 0..24 {
++            let u = g.u() * 6.3;
++            let f = File::of(&text).seamless().seam_turned_to(Vec3::new(u.cos(), 0.0, u.sin()));
++            t.ask(what, &format!("u_ref {u}"), &native, want, &f.text(), true);
++        }
++        // Within the band of the ring's own side, either way.
++        for d in [0.0, 1e-9, -1e-9, 5e-9, -5e-9, 1e-7, -1e-7, 1e-3, -1e-3] {
++            let u: f64 = 0.3 + d;
++            let f = File::of(&text).seamless().seam_turned_to(Vec3::new(u.cos(), 0.0, -u.sin()));
++            t.ask(what, &format!("u_ref at the side {d}"), &native, want, &f.text(), true);
++        }
++        t.say(what);
++    }
++}
++
++/// Claim 8: how far each export moves over many trips.
++#[test]
++fn review_turbine_trips() {
++    let coords = |t: &str| -> Vec<f64> {
++        t.lines().filter(|l| l.contains("CARTESIAN_POINT")).flat_map(|l| {
++            let b = &l[l.rfind('(').unwrap() + 1..];
++            b[..b.find(')').unwrap()].split(',').map(|x| x.trim().parse::<f64>().unwrap()).collect::<Vec<_>>()
++        }).collect()
++    };
++    let mut text = crate::wild::wild("stepcode/TAIL_TURBINE.stp");
++    let mut last: Option<String> = None;
++    let mut first: Option<Vec<f64>> = None;
++    for trip in 0..9 {
++        let started = std::time::Instant::now();
++        let b = read(&text).unwrap();
++        let v = volume(&b);
++        let out = exported(&b);
++        if let Some(prev) = &last {
++            let (a, c) = (coords(prev), coords(&out));
++            let same = a.len() == c.len();
++            let d = a.iter().zip(&c).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
++            let n = a.iter().zip(&c).filter(|(x, y)| x != y).count();
++            let far = first.as_ref().unwrap().iter().zip(&c).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
++            println!("trip {trip}: identical {} same length {same} moved {n} of {} by at most {d:e} (file units), from the first {far:e}, volume {v:e}, {:?}", *prev == out, a.len(), started.elapsed());
++        } else { first = Some(coords(&out)); println!("trip 0: volume {v:e}"); }
++        text = out.clone();
++        last = Some(out);
++    }
++}
++/// Claim 7: what the coarse refusals say.
++#[test]
++fn review_messages() {
++    for rel in ["tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step", "tests/fixtures/cert1-r1/nearpolar_split.step"] {
++        let text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)).unwrap();
++        for e in [None, Some(1e-7), Some(1e-6), Some(1.0e-5), Some(1e-4)] {
++            let o = ImportOptions { eps_in: e, ..ImportOptions::default() };
++            println!("{rel} run eps {:e} eps_in {e:?}: {}", tol().eps(), match import_step(&text, &o, tol()) { Ok(_) => "imports".to_owned(), Err(e) => e.render() });
++        }
++    }
++}
++/// The three third-party files that import, against Open CASCADE's volumes.
++#[test]
++fn review_third_party() {
++    let dir = std::env::var("REVIEW_EXT").unwrap();
++    for (f, want) in [("link", 1559.370_195_438_2), ("pulley", 226.984_823_294_2), ("varistor", 223.269_289_267_1)] {
++        let text = std::fs::read_to_string(format!("{dir}/{f}.step")).unwrap();
++        for unflagged in [false, true] {
++            let text = if unflagged { text.replace("FACE_OUTER_BOUND", "FACE_BOUND") } else { text.replace("FACE_BOUND", "FACE_OUTER_BOUND") };
++            match import_step(&text, &ImportOptions::default(), tol()) {
++                Ok(StepImport::Solid { body, .. }) => { let v = topo::test_support::pinned_volume(f, &body, tol()).volume * 1e9; println!("{f} unflagged {unflagged}: {v} against {want}, off {:e}", v - want); }
++                Ok(o) => println!("{f}: {:?}", std::mem::discriminant(&o)),
++                Err(e) => println!("{f} unflagged {unflagged}: {}", e.render()),
++            }
++        }
++    }
++}
++
++/// A ball's zone with no ring, and with one: seamed and not.
++#[test]
++fn review_zone() {
++    let ball = at_rest(&ts::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol()));
++    let half = at_rest(&ts::brick((-2.0, 2.0), (-2.0, 2.0), (-2.0, -0.5), tol()));
++    let bar = at_rest(&ts::brick((-2.0, 2.0), (0.1, 0.4), (0.1, 0.4), tol()));
++    let stub = at_rest(&ts::brick((0.5, 2.0), (0.1, 0.4), (0.1, 0.4), tol()));
++    for h in [0.7, 0.45, 0.8] {
++        let top = at_rest(&ts::brick((-2.0, 2.0), (-2.0, 2.0), (h, 2.0), tol()));
++        let zone = at_rest(&cut(&at_rest(&cut(&ball, &half)), &top));
++        for (what, native) in [("bored", cut(&zone, &bar)), ("one pocket", cut(&zone, &stub))] {
++            let text = exported(&native);
++            println!("zone to {h}, {what}: native {}, seamed {:?}", volume(&native), read(&text).map(|b| volume(&b)));
++            let f = File::of(&text).seamless();
++            println!("  seamless {:?}", read(&f.text()).map(|b| volume(&b)));
++            if h == 0.7 { std::fs::write(format!("/tmp/review_zone_{}.step", what.replace(' ', "_")), f.text()).unwrap(); }
++        }
++        // No ring: the plain zone, its two rims stated apart.
++        let mut f = File::of(&exported(&zone));
++        let face = *f.data.keys().find(|&&id| f.is(id, "ADVANCED_FACE") && { let s = *f.refs(id).last().unwrap(); f.is(s, "SPHERICAL") }).unwrap();
++        let b = f.refs(face)[0];
++        let us = f.refs(f.refs(b)[0]);
++        println!("  plain zone seamed {:?}, uses {}", read(&f.text()).map(|b| volume(&b)), us.len());
++        let e: Vec<u64> = us.iter().map(|&u| f.refs(u)[0]).collect();
++        let (j, i) = (0..us.len()).flat_map(|i| (0..i).map(move |j| (j, i))).find(|&(j, i)| e[j] == e[i]).unwrap();
++        let mut left = Vec::new();
++        for piece in [us[j + 1..i].to_vec(), [&us[i + 1..], &us[..j]].concat()] {
++            let l: Vec<String> = piece.iter().map(|u| format!("#{u}")).collect();
++            let lp = f.add(format!("EDGE_LOOP('',({}))", l.join(",")));
++            left.push(f.add(format!("FACE_BOUND('',#{lp},.T.)")));
++        }
++        f.set_bounds(face, &left);
++        println!("  plain zone seamless {:?}", read(&f.text()).map(|b| volume(&b)));
++        if h == 0.7 { std::fs::write("/tmp/review_zone_plain.step", f.text()).unwrap(); }
++    }
++}
++/// The NaN: which axes, which entity.
++#[test]
++fn review_nan() {
++    let native = bored();
++    let text = exported(&native);
++    let mut g = Rng(0x1234_5678_9abc_def1);
++    let mut shown = 0;
++    for i in 0..60 {
++        let axis = g.dir();
++        for toward in [axis.orthonormal_basis().0, axis.orthonormal_basis().1] {
++        for flags in 1..3usize {
++            let mut f = File::of(&text).seamless().turned_axis(axis, toward);
++            let b = f.ringed().1;
++            for (k, &b) in b.iter().enumerate() { f.mark(b, flags >> k & 1 == 1); }
++            if let Err(e) = read(&f.text()) {
++                if e.contains("NaN") {
++                    shown += 1;
++                    if shown < 6 { println!("axis {i} {axis:?} flags {flags}: {}", &e[..e.len().min(500)]); }
++                    if shown == 1 { std::fs::write("/tmp/review_nan.step", f.text()).unwrap(); }
++                }
++            }
++        } }
++    }
++    println!("{shown} of 240");
++}
++/// Bodies for the base and head comparison: domes whose pole is inside one
++/// bound, crossing rods and cones, and near-full marched loops.
++#[test]
++fn review_generate() {
++    let dir = std::env::var("REVIEW_GEN").unwrap();
++    let mut g = Rng(0x9e37_79b9_7f4a_7c15);
++    let put = |name: String, f: String| std::fs::write(format!("{dir}/{name}.step"), f).unwrap();
++    let ball = at_rest(&ts::ball_poled_z(1.0, Vec3::new(0.0, 0.0, 0.0), tol()));
++    let half = at_rest(&ts::brick((-2.0, 2.0), (-2.0, 2.0), (-2.0, -0.2), tol()));
++    let square = at_rest(&ts::brick((-0.5, 0.5), (-0.4, 0.4), (-0.5, 0.45), tol()));
++    let _ = square;
++    let dome = cut(&ball, &half);
++    let text = exported(&dome);
++    let made = |what: &str, f: &dyn Fn() -> Body<f64>| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|_| println!("GEN {what}: the kernel refuses it")).ok();
++    for i in 0..30 {
++        let a = g.dir();
++        let axis = if a.z < 0.1 { Vec3::new(a.x, a.y, a.z.abs() + 0.2).normalize() } else { a };
++        let toward = axis.orthonormal_basis().0;
++        // The dome's one circle is its only bound: any seam edge left out.
++        let mut f = File::of(&text);
++        let face = *f.data.keys().find(|&&id| f.is(id, "ADVANCED_FACE") && { let s = *f.refs(id).last().unwrap(); f.is(s, "SPHERICAL") }).unwrap();
++        let b = f.refs(face)[0];
++        let us = f.refs(f.refs(b)[0]);
++        let e: Vec<u64> = us.iter().map(|&u| f.refs(u)[0]).collect();
++        let keep: Vec<String> = (0..us.len()).filter(|&i| e.iter().filter(|&&x| x == e[i]).count() == 1).map(|i| format!("#{}", us[i])).collect();
++        let lp = f.add(format!("EDGE_LOOP('',({}))", keep.join(",")));
++        let nb = f.add(format!("FACE_BOUND('',#{lp},.T.)"));
++        f.set_bounds(face, &[nb]);
++        let surface = *f.refs(face).last().unwrap();
++        put(format!("dome_{i:02}"), f.turned_axis_of(surface, axis, toward).text());
++    }
++    const S: f64 = 0.01;
++    let rod = |r: f64, h: f64| { let (r, h) = (r * S, h * S); turned_about_y(&[(0.0, -h), (r, -h), (r, h), (0.0, h)], Revolution::Full) };
++    let cone = |r0: f64, r1: f64, h: f64| { let (r0, r1, h) = (r0 * S, r1 * S, h * S); turned_about_y(&[(0.0, -h), (r0, -h), (r1, h), (0.0, h)], Revolution::Full) };
++    let (part, of): (usize, usize) = (std::env::var("PART").unwrap().parse().unwrap(), 4);
++    for i in 0..24 {
++        let (r, tilt, off, spin) = (0.3 + 0.6 * g.u(), 0.5 + 1.07 * g.u(), 0.5 * (g.u() - 0.5), g.u() * 6.28);
++        let kind = i % 4; if i / 4 % of != part { continue }
++        let big = if kind < 2 { rod(1.0, 3.0) } else { cone(1.2, 0.8, 3.0) };
++        let small = if kind % 2 == 0 { rod(r, 2.5) } else { cone(r, 0.6 * r, 2.5) };
++        let small = rotated(&small, Vec3::unit_x(), tilt);
++        let small = at_rest(&topo::transform_rigid(&small, &geom_core::test_support::rigid(&Affine3::translation(Vec3::new(off * S, 0.0, 0.0)), tol())).unwrap());
++        let small = rotated(&small, Vec3::unit_y(), spin);
++        let what = format!("ruled_{i:02}_k{kind}");
++        if let Some(b) = made(&what, &|| if i % 8 < 4 { joined(&big, &small) } else { cut(&big, &small) }) { put(what, exported(&b)); }
++    }
++    // Near-full loops: a rod through a pipe, a thin slot cut from the crossing at an azimuth of the rod.
++    for i in 0..12 {
++        let (r, half_w, at) = (0.5, [0.3, 0.1, 0.03, 0.01][i % 4], (i / 4) as f64 * 1.047 + 0.3);
++        if i % of != part { continue }
++        let small = rotated(&rod(r, 2.5), Vec3::unit_x(), 1.3);
++        let slot = at_rest(&ts::brick((0.3 * S, 0.7 * S), (-3.0 * S, 3.0 * S), (-half_w * S, half_w * S), tol()));
++        let slot = rotated(&rotated(&slot, Vec3::unit_y(), at), Vec3::unit_x(), 1.3);
++        for (how, join) in [("union", true), ("bore", false)] {
++            let what = format!("loop_{how}_{i:02}_w{half_w}");
++            let b = made(&what, &|| if join { let s = cut(&small, &slot); joined(&rod(1.0, 3.0), &at_rest(&s)) } else { let s = cut(&small, &slot); cut(&rod(1.0, 3.0), &at_rest(&s)) });
++            if let Some(b) = b { println!("GEN {what} native {}", volume(&b)); put(what, exported(&b)); }
++        }
++    }
++}
+diff --git a/crates/step-import/tests/all.rs b/crates/step-import/tests/all.rs
+index c82f6c080..277b862d7 100644
+--- a/crates/step-import/tests/all.rs
++++ b/crates/step-import/tests/all.rs
+@@ -222,3 +222,4 @@ mod wild;
+ mod wrap_tip_review_witnesses;
+ 
+ test_utils::every_suite_file_is_aggregated!();
++mod review_corpus;
+diff --git a/crates/step-import/tests/review_corpus.rs b/crates/step-import/tests/review_corpus.rs
+new file mode 100644
+index 000000000..775f43dda
+--- /dev/null
++++ b/crates/step-import/tests/review_corpus.rs
+@@ -0,0 +1,28 @@
++//! Review probe: every `.step`/`.stp` under `REVIEW_DIRS` (`:`-separated), its import's outcome.
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++use geom_core::Tol;
++use step_import::{ImportOptions, StepImport, import_step};
++fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
++    for e in std::fs::read_dir(d).unwrap() {
++        let p = e.unwrap().path();
++        if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| ["step", "stp"].contains(&x.to_ascii_lowercase().to_str().unwrap())) { out.push(p) }
++    }
++}
++#[test]
++fn review_corpus() {
++    let tol = Tol::witness();
++    let mut files = Vec::new();
++    for d in std::env::var("REVIEW_DIRS").unwrap().split(':') { walk(d.as_ref(), &mut files) }
++    files.sort();
++    let part: usize = std::env::var("PART").map_or(0, |s| s.parse().unwrap());
++    let of: usize = std::env::var("OF").map_or(1, |s| s.parse().unwrap());
++    for p in files.iter().skip(part).step_by(of) {
++        let Ok(text) = std::fs::read_to_string(p) else { println!("OUT {} | unreadable", p.display()); continue };
++        let r = std::panic::catch_unwind(|| match import_step(&text, &ImportOptions::default(), tol) {
++            Ok(StepImport::Solid { body, .. }) => format!("solid {:?} {}", crate::common::arena_census(&body), topo::test_support::pinned_volume("x", &body, tol).volume),
++            Ok(o) => format!("other {:?}", std::mem::discriminant(&o)),
++            Err(e) => format!("ERR {}", e.render()),
++        }).unwrap_or_else(|_| "PANIC".into());
++        println!("OUT {} | {r}", p.display());
++    }
++}

@@ -1,0 +1,426 @@
+diff --git a/crates/geom-brep/src/pair_section/review_hook.rs b/crates/geom-brep/src/pair_section/review_hook.rs
+new file mode 100644
+index 000000000..1fe96bb8c
+--- /dev/null
++++ b/crates/geom-brep/src/pair_section/review_hook.rs
+@@ -0,0 +1,346 @@
++//! Review probe: every ruling sweep run with the merge base's cut rule and
++//! with the head's, compared; a new answer checked against a dense count.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic)]
++use super::{Cell as C, Ruled, Sheet};
++use crate::{ExtentBall, pair_section};
++use geom::Surface;
++use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
++use std::cell::{Cell, RefCell};
++
++thread_local! {
++    pub(crate) static OLD: Cell<bool> = const { Cell::new(false) };
++    static LOG: RefCell<Vec<(Result<String, String>, Result<String, String>)>> = const { RefCell::new(Vec::new()) };
++    static CUTS: RefCell<Vec<Point3<f64>>> = const { RefCell::new(Vec::new()) };
++    static NEW: RefCell<Vec<Point3<f64>>> = const { RefCell::new(Vec::new()) };
++}
++
++pub(crate) fn compare<T: Real, R: Ruled<T>, S: core::fmt::Debug, E: core::fmt::Debug>(
++    ruled: &R,
++    mut run: impl FnMut(bool) -> Result<S, E>,
++) {
++    let s = |r: Result<S, E>| r.map(|s| format!("{s:?}")).map_err(|e| format!("{e:?}"));
++    let (old, new) = (s(run(true)), s(run(false)));
++    LOG.with_borrow_mut(|l| l.push((old, new)));
++    CUTS.with_borrow_mut(|c| {
++        for k in 0..64 {
++            for sheet in [Sheet::Plus, Sheet::Minus] {
++                let at = C::<T>::at(core::f64::consts::TAU / 64.0 * f64::from(k));
++                let m = ruled.meeting(&at, sheet).mid();
++                // Read back through the printed value, at f64 alone.
++                let d = |x: T| format!("{x:?}").parse::<f64>().unwrap_or(f64::NAN);
++                c.push(Point3::new(d(m.x), d(m.y), d(m.z)));
++            }
++        }
++    });
++}
++
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 {
++        self.0 ^= self.0 << 13;
++        self.0 ^= self.0 >> 7;
++        self.0 ^= self.0 << 17;
++        (self.0 >> 11) as f64 / (1u64 << 53) as f64
++    }
++    fn r(&mut self, a: f64, b: f64) -> f64 {
++        a + (b - a) * self.u()
++    }
++    fn of<X: Copy>(&mut self, xs: &[X]) -> X {
++        xs[(self.u() * xs.len() as f64) as usize]
++    }
++    fn dir(&mut self) -> Vec3<f64> {
++        loop {
++            let v = Vec3::new(self.r(-1.0, 1.0), self.r(-1.0, 1.0), self.r(-1.0, 1.0));
++            if v.norm() > 0.2 && v.norm() < 1.0 {
++                return v.normalize();
++            }
++        }
++    }
++}
++
++fn frame(o: Point3<f64>, axis: Vec3<f64>) -> geom::Frame<f64> {
++    let a = axis.normalize();
++    geom::Frame::new(o, a, a.orthonormal_basis().0)
++}
++fn cyl(o: Point3<f64>, axis: Vec3<f64>, r: f64) -> Surface<f64> {
++    Surface::Cylinder { frame: frame(o, axis), radius: geom::Radius::fixture(r, Tol::witness()) }
++}
++fn cone(o: Point3<f64>, axis: Vec3<f64>, h: f64) -> Surface<f64> {
++    Surface::Cone { frame: frame(o, axis), half_angle: geom::HalfAngle::fixture(h) }
++}
++fn sphere(o: Point3<f64>, r: f64) -> Surface<f64> {
++    Surface::Sphere { frame: frame(o, Vec3::unit_z()), radius: geom::Radius::fixture(r, Tol::witness()) }
++}
++
++/// Residual of `p` on `s`, in metres, from the surface's own definition.
++fn off(s: &Surface<f64>, p: Point3<f64>) -> f64 {
++    match s {
++        Surface::Cylinder { frame, radius } => {
++            let w = p - frame.origin();
++            let a = frame.axis();
++            (w - a * w.dot(a)).norm() - radius.get()
++        }
++        Surface::Sphere { frame, radius } => (p - frame.origin()).norm() - radius.get(),
++        Surface::Cone { frame, half_angle } => {
++            let w = p - frame.origin();
++            let a = frame.axis();
++            let h = w.dot(a);
++            let (s, c) = half_angle.get().sin_cos();
++            (w - a * h).norm() * c - h.abs() * s
++        }
++        _ => unreachable!(),
++    }
++}
++/// `f(p + t d) = A t² + B t + C` of the surface's quadric.
++fn quad(s: &Surface<f64>, p: Point3<f64>, d: Vec3<f64>) -> (f64, f64, f64) {
++    match s {
++        Surface::Cylinder { frame, radius } => {
++            let a = frame.axis();
++            let w = p - frame.origin();
++            let (wp, dp) = (w - a * w.dot(a), d - a * d.dot(a));
++            (dp.dot(dp), 2.0 * wp.dot(dp), wp.dot(wp) - radius.get().powi(2))
++        }
++        Surface::Sphere { frame, radius } => {
++            let w = p - frame.origin();
++            (d.dot(d), 2.0 * w.dot(d), w.dot(w) - radius.get().powi(2))
++        }
++        Surface::Cone { frame, half_angle } => {
++            let a = frame.axis();
++            let w = p - frame.origin();
++            let k = half_angle.get().cos().powi(2);
++            (d.dot(a).powi(2) - k * d.dot(d), 2.0 * (w.dot(a) * d.dot(a) - k * w.dot(d)), w.dot(a).powi(2) - k * w.dot(w))
++        }
++        _ => unreachable!(),
++    }
++}
++/// The arcs (open) and whole loops of `a ∩ b` inside the ball, counted by
++/// `a`'s rulings sampled `n` to the turn.
++fn dense(a: &Surface<f64>, b: &Surface<f64>, c: Point3<f64>, r: f64, n: usize) -> (usize, usize) {
++    let mut pts: Vec<[Option<Point3<f64>>; 2]> = Vec::with_capacity(n);
++    let mut near = Vec::with_capacity(n);
++    for i in 0..n {
++        let phi = core::f64::consts::TAU * (i as f64 + 0.37) / n as f64;
++        let (p, d) = match a {
++            Surface::Cylinder { frame, radius } => (frame.origin() + frame.radial(phi) * radius.get(), frame.axis()),
++            Surface::Cone { frame, half_angle } => {
++                let (s, k) = half_angle.get().sin_cos();
++                (frame.origin(), frame.axis() * k + frame.radial(phi) * s)
++            }
++            _ => unreachable!(),
++        };
++        let (qa, qb, qc) = quad(b, p, d);
++        let disc = qb * qb - 4.0 * qa * qc;
++        near.push(disc);
++        pts.push(if disc < 0.0 {
++            [None, None]
++        } else {
++            let q = disc.sqrt();
++            // Labelled by the sign of the root, which is smooth through A = 0
++            // for the finite one.
++            let one = |s: f64| {
++                let num = -qb + s * q;
++                let t = if num.abs() > qb.abs() * 0.5 || qa.abs() > 1e-9 && num.abs() > 1e-12 { num / (2.0 * qa) } else { 2.0 * qc / (-qb - s * q) };
++                Some(p + d * t).filter(|p| p.x.is_finite())
++            };
++            [one(1.0), one(-1.0)]
++        });
++    }
++    let id = |i: usize, s: usize| 2 * (i % n) + s;
++    let inside = |i: usize, s: usize| pts[i % n][s].is_some_and(|p| (p - c).norm() < r);
++    let mut parent: Vec<usize> = (0..2 * n).collect();
++    fn root(p: &mut Vec<usize>, mut x: usize) -> usize {
++        while p[x] != x {
++            p[x] = p[p[x]];
++            x = p[x];
++        }
++        x
++    }
++    let mut degree = vec![0usize; 2 * n];
++    let mut join = |x: usize, y: usize, parent: &mut Vec<usize>| {
++        degree[x] += 1;
++        degree[y] += 1;
++        let (a, b) = (root(parent, x), root(parent, y));
++        parent[a] = b;
++    };
++    for i in 0..n {
++        let j = (i + 1) % n;
++        match (near[i] >= 0.0, near[j] >= 0.0) {
++            (true, true) => {
++                for s in 0..2 {
++                    if inside(i, s) && inside(j, s) {
++                        join(id(i, s), id(j, s), &mut parent);
++                    }
++                }
++            }
++            (true, false) if inside(i, 0) && inside(i, 1) => join(id(i, 0), id(i, 1), &mut parent),
++            (false, true) if inside(j, 0) && inside(j, 1) => join(id(j, 0), id(j, 1), &mut parent),
++            _ => {}
++        }
++    }
++    let mut open = std::collections::BTreeMap::new();
++    for i in 0..n {
++        for s in 0..2 {
++            if inside(i, s) {
++                let r = root(&mut parent, id(i, s));
++                let e = open.entry(r).or_insert(false);
++                if degree[id(i, s)] < 2 {
++                    *e = true;
++                }
++            }
++        }
++    }
++    (open.values().filter(|o| **o).count(), open.values().filter(|o| !**o).count())
++}
++
++fn nums(s: &str) -> Vec<Point3<f64>> {
++    // Every printed `Point3 { x: .., y: .., z: .. }`.
++    let mut out = Vec::new();
++    for piece in s.split("Point3").skip(1) {
++        let mut v = Vec::new();
++        for key in ["x: ", "y: ", "z: "] {
++            if let Some(i) = piece.find(key) {
++                let rest = &piece[i + 3..];
++                let end = rest.find(|c: char| c == ',' || c == ' ' || c == '}').unwrap_or(rest.len());
++                v.push(rest[..end].parse::<f64>().unwrap_or(f64::NAN));
++            }
++        }
++        if v.len() == 3 {
++            out.push(Point3::new(v[0], v[1], v[2]));
++        }
++    }
++    out
++}
++
++fn poses(g: &mut Rng) -> (&'static str, Surface<f64>, Surface<f64>, f64) {
++    let scale = g.of(&[1e-3, 1e-2, 0.1, 1.0, 10.0]);
++    let o = Point3::origin() + if g.u() < 0.5 { Vec3::zero() } else { g.dir() * (scale * g.of(&[0.1, 1.0, 100.0])) };
++    let ax = if g.u() < 0.5 { Vec3::unit_z() } else { g.dir() };
++    let perp = ax.orthonormal_basis().0;
++    let third = ax.cross(perp);
++    let q0 = g.r(0.02, 1.5);
++    let ang = g.of(&[core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_4, 0.05, 1e-3, q0]);
++    let ax2 = ax * ang.cos() + third * ang.sin();
++    let ra = scale * g.r(0.3, 1.0);
++    let (q1, q2, q3) = (g.r(0.01, 1.0), g.r(1.0, 3.0), g.u());
++    let rb = g.of(&[ra, ra * 0.999, ra * (1.0 + 1e-6), ra * q1, ra * q2]);
++    let gap = g.of(&[0.0, (ra - rb).abs() * (1.0 - 1e-6), (ra - rb).abs() * 0.5, (ra + rb) * (1.0 - 1e-5), ra, (ra + rb) * q3, 1e-7 * ra]);
++    let slide = ax * (g.of(&[0.0, 1.0, -0.7]) * scale);
++    let half = g.of(&[core::f64::consts::FRAC_PI_4, 0.05, 1.3, 0.3, 0.7]);
++    match (g.u() * 6.0) as usize {
++        0 | 1 => ("cyl-cyl", cyl(o, ax, ra), cyl(o + perp * gap + slide, ax2, rb), scale),
++        2 => ("cyl-sphere", cyl(o, ax, ra), sphere(o + perp * gap + slide, rb), scale),
++        3 => ("cyl-cone", cyl(o, ax, ra), cone(o + perp * gap + slide, ax2, half), scale),
++        // The cone's apex on the cylinder: the divided sweep.
++        4 => ("cyl-cone apex", cyl(o, ax, ra), cone(o + perp * ra + slide, ax2, half), scale),
++        _ => {
++            let h2 = g.of(&[core::f64::consts::FRAC_PI_4, 0.1, 1.2, half]);
++            ("cone-cone", cone(o, ax, half), cone(o + perp * gap + slide, ax2, h2), scale)
++        }
++    }
++}
++
++fn drive(interval: bool) {
++    let n: u64 = std::env::var("RN").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
++    let seed: u64 = std::env::var("RS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++    let band = Band::linear(Tol::witness()).unwrap();
++    let mut g = Rng(0x9E37_79B9_7F4A_7C15 ^ seed.wrapping_mul(0x1234_5678_9ABC_DEF1));
++    std::panic::set_hook(Box::new(|_| {}));
++    let mut tally = std::collections::BTreeMap::<String, usize>::new();
++    let mut bump = |k: String| *tally.entry(k).or_default() += 1;
++    for _ in 0..n {
++        let (what, a, b, scale) = poses(&mut g);
++        CUTS.with_borrow_mut(Vec::clear);
++        let ball0 = ExtentBall::fixture(Point3::origin() + (match &a { Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. } => frame.origin(), _ => unreachable!() } - Point3::origin()), 30.0 * scale);
++        let ask = |ball: ExtentBall<f64>| {
++            LOG.with_borrow_mut(Vec::clear);
++            let r = std::panic::catch_unwind(|| {
++                if interval {
++                    let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Stated(Interval::from_computed));
++                    let ball = ExtentBall::fixture(ball.center().map(Interval::from_computed), Interval::from_computed(ball.radius()));
++                    let _ = pair_section(&lift(&a), &lift(&b), Some(ball), None::<geom_core::NoLane>, band);
++                } else {
++                    let _ = pair_section(&a, &b, Some(ball), None::<geom_core::NoLane>, band);
++                }
++            });
++            (r.is_err(), LOG.with_borrow(Clone::clone))
++        };
++        // The cuts are read at f64 whatever the scalar asked.
++        let _ = std::panic::catch_unwind(|| pair_section(&a, &b, Some(ball0), None::<geom_core::NoLane>, band));
++        let cuts: Vec<_> = CUTS.with_borrow(|c| c.iter().copied().filter(|p| p.x.is_finite() && (*p - ball0.center()).norm() < 30.0 * scale && off(&a, *p).abs() < 1e-9 * (1.0 + scale) && off(&b, *p).abs() < 1e-9 * (1.0 + scale)).collect());
++        CUTS.with_borrow_mut(Vec::clear);
++        if cuts.is_empty() {
++            bump(format!("{what}: no cut points"));
++            continue;
++        }
++        for _ in 0..8 {
++            let at = g.of(&cuts);
++            let center = match (g.u() * 4.0) as usize {
++                0 => g.of(&cuts),
++                1 => at + g.dir() * (scale * g.r(0.01, 2.0)),
++                2 => {
++                    // The boundary tangent to the section at the cut.
++                    let gr = |s: &Surface<f64>| {
++                        let h = 1e-6 * scale;
++                        Vec3::new(off(s, at + Vec3::unit_x() * h) - off(s, at - Vec3::unit_x() * h), off(s, at + Vec3::unit_y() * h) - off(s, at - Vec3::unit_y() * h), off(s, at + Vec3::unit_z() * h) - off(s, at - Vec3::unit_z() * h)).normalize()
++                    };
++                    let (na, nb) = (gr(&a), gr(&b));
++                    let m = na * g.r(-1.0, 1.0) + nb * g.r(-1.0, 1.0);
++                    if m.norm() < 0.05 || !m.norm().is_finite() { continue; }
++                    at + m.normalize() * (scale * g.r(0.05, 3.0))
++                }
++                _ => match &b { Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. } | Surface::Sphere { frame, .. } => frame.origin(), _ => unreachable!() },
++            };
++            let (z, e) = (band.zero(), band.escalate());
++            let d = g.of(&[0.0, 0.5 * z, z, -z, 3.0 * z, -3.0 * z, e, -e, e * (1.0 + 1e-7), -e * (1.0 + 1e-7), 2.0 * e, -2.0 * e, 30.0 * e, scale * 0.1]);
++            let radius = (at - center).norm() + d;
++            // An ulp or two either way of the threshold.
++            let radius = match (g.u() * 4.0) as usize { 0 => radius.next_up(), 1 => radius.next_down(), 2 => radius.next_up().next_up(), _ => radius };
++            if !(radius > 10.0 * e) { continue; }
++            let ball = ExtentBall::fixture(center, radius);
++            let (panicked, log) = ask(ball);
++            if panicked {
++                bump(format!("{what}: PANIC"));
++                println!("PANIC {what} a={a:?} b={b:?} ball={center:?} {radius:?}");
++            }
++            for (old, new) in log {
++                match (&old, &new) {
++                    (Ok(x), Ok(y)) if x == y => {
++                        bump(format!("{what}: same answer"));
++                        let out = nums(y).iter().map(|p| (*p - center).norm() - radius).fold(f64::NEG_INFINITY, f64::max);
++                        if out > 2.0 * e { bump(format!("{what}: same answer, a point beyond 2 escalate of the ball")); println!("OUTSAME {out:e}"); }
++                    }
++                    (Ok(x), y) => {
++                        bump(format!("{what}: ANSWER MOVED"));
++                        println!("MOVED {what} a={a:?} b={b:?} ball={center:?} {radius:?}\n  old {x}\n  new {y:?}");
++                    }
++                    (Err(_), Err(_)) => bump(format!("{what}: both refuse")),
++                    (Err(_), Ok(y)) => {
++                        bump(format!("{what}: NEW answer"));
++                        if interval || what == "cyl-cone apex" { continue; }
++                        let comps = y.matches("Swept {").count();
++                        let open = y.matches("Some([Cut(").count();
++                        let mut ok = false;
++                        let mut last = (0, 0);
++                        for m in [4096, 1 << 17] {
++                            last = dense(&a, &b, center, radius, m);
++                            if last == (open, comps - open) { ok = true; break; }
++                        }
++                        let far = nums(y).iter().map(|p| off(&a, *p).abs().max(off(&b, *p).abs())).fold(0.0, f64::max);
++                        let out = nums(y).iter().map(|p| (*p - center).norm() - radius).fold(f64::NEG_INFINITY, f64::max);
++                        if !ok || far > 2.0 * e || out > 2.0 * e {
++                            bump(format!("{what}: NEW answer, count or point disagrees"));
++                            println!("CHECK {what} dense={last:?} open={open} all={comps} far={far:e} out={out:e} d={d:e}\n a={a:?}\n b={b:?}\n ball={center:?} {radius:?}\n new {y}");
++                        }
++                    }
++                }
++            }
++        }
++    }
++    println!("eps {:e} interval {interval} seed {seed}", band.zero());
++    for (k, v) in tally { println!("  {k}: {v}"); }
++}
++
++#[test]
++fn review_diff_f64() { drive(false); }
++#[test]
++fn review_diff_interval() { drive(true); }
+diff --git a/crates/geom-brep/src/pair_section/ruling.rs b/crates/geom-brep/src/pair_section/ruling.rs
+index db2b2be41..3d0142a30 100644
+--- a/crates/geom-brep/src/pair_section/ruling.rs
++++ b/crates/geom-brep/src/pair_section/ruling.rs
+@@ -1675,6 +1675,13 @@ pub(crate) fn sweep<T: Decide, R: Ruled<T>>(
+     ball: ExtentBall<T>,
+     band: Band,
+ ) -> Result<Sweep<T>, SweepRefusal> {
++    #[cfg(test)]
++    review_hook::compare(ruled, |old| {
++        review_hook::OLD.set(old);
++        let r = Sweeper::new(ruled, ball, band, None).run();
++        review_hook::OLD.set(false);
++        r
++    });
+     Sweeper::new(ruled, ball, band, None).run()
+ }
+ 
+@@ -1693,6 +1700,13 @@ pub(crate) fn sweep_about<T: Decide, R: Ruled<T>>(
+     band: Band,
+     about: Option<geom::Frame<T>>,
+ ) -> Result<Sweep<T>, SweepRefusal> {
++    #[cfg(test)]
++    review_hook::compare(ruled, |old| {
++        review_hook::OLD.set(old);
++        let r = Sweeper::new(ruled, ball, band, about).run();
++        review_hook::OLD.set(false);
++        r
++    });
+     Sweeper::new(ruled, ball, band, about).run()
+ }
+ 
+@@ -1728,6 +1742,22 @@ pub(crate) fn sweep_divided<T: Decide>(
+     ball: ExtentBall<T>,
+     band: Band,
+     about: Option<geom::Frame<T>>,
++) -> Result<Divided<T>, SweepRefusal> {
++    #[cfg(test)]
++    review_hook::compare(&DividedCone(cone), |old| {
++        review_hook::OLD.set(old);
++        let r = sweep_divided_(cone, ball, band, about);
++        review_hook::OLD.set(false);
++        r
++    });
++    sweep_divided_(cone, ball, band, about)
++}
++
++fn sweep_divided_<T: Decide>(
++    cone: &RuledCone<T>,
++    ball: ExtentBall<T>,
++    band: Band,
++    about: Option<geom::Frame<T>>,
+ ) -> Result<Divided<T>, SweepRefusal> {
+     let side = DividedCone(cone);
+     let mut sweeper = Sweeper::new(&side, ball, band, about);
+@@ -2069,6 +2099,10 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
+     /// it undecided to the floor, whatever the band.
+     fn cut_at(&self, at: f64, width: f64) -> Option<f64> {
+         let decided = || off_a_zero(at, width).filter(|&phi| self.discriminant_reads(phi));
++        #[cfg(test)]
++        if review_hook::OLD.get() {
++            return decided().next();
++        }
+         decided()
+             .find(|&phi| self.sides_read(phi))
+             .or_else(|| decided().next())
+@@ -3898,3 +3932,7 @@ mod tests {
+         }
+     }
+ }
++
++#[cfg(test)]
++#[path = "review_hook.rs"]
++pub(crate) mod review_hook;
