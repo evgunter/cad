@@ -48,16 +48,19 @@
 //!
 //! The writer's printers are the two closed matches in `writer.rs`,
 //! one per kernel geometry enum. **Every arm is an exact native AP214
-//! entity, with exactly one exception the file itself declares** — the
+//! entity, with two exceptions that the file itself declares** — the
 //! whole point of writing this in-house was to export analytic
 //! geometry *as* analytic geometry rather than as a B-spline
 //! approximation, which is the carrier story truck-stepio could not
-//! serve. The exception is `Curve3::Spiric`: a bicircular quartic of
+//! serve. The first is `Curve3::Spiric`: a bicircular quartic of
 //! genus 1 has no rational parameterization, so AP214 has no entity
 //! for it at all, and the writer emits an APPROXIMATING cubic whose
 //! bound the header's `FILE_DESCRIPTION` states (the row below, and
-//! `writer.rs`'s `spiric_spline`). Read "exact" in the tables as the
-//! rule, and that one row as the declared exception:
+//! `writer.rs`'s `spiric_spline`). The second is a screw's wall, which
+//! AP214 has no entity for either: the writer emits its certified fit,
+//! and the same header states the bound that the certificate proves.
+//! Read "exact" in the tables as the rule, and those two rows as the
+//! declared exceptions:
 //!
 //! | kernel `Surface` | AP214 entity | exact? |
 //! |---|---|---|
@@ -67,14 +70,15 @@
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
 //! | `Torus` | `TOROIDAL_SURFACE` | yes, identity |
 //! | `Nurbs` (described) | `B_SPLINE_SURFACE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_SURFACE` complex instance when any weight ≠ 1 | yes, structure for structure |
-//! | `Approx` | — | refuses (see below) |
+//! | `Approx`, a screw's wall | `B_SPLINE_SURFACE_WITH_KNOTS`, its fit | **no — an approximation**: no AP214 entity sweeps by a screw, so the header states the certified bound of the fit; past the file's uncertainty it refuses typed |
+//! | `Approx`, an offset | — | refuses (see below) |
 //!
 //! | kernel `Curve3` | AP214 entity | exact? |
 //! |---|---|---|
 //! | `Line` | `LINE` (unit `VECTOR`) | yes, identity |
 //! | `Circle` | `CIRCLE` | yes, identity |
 //! | `Ellipse` | `ELLIPSE` | yes, identity, for one held at its centre; one held on its arc is written about its derived centre, so the file's curve stands off the kernel's by that centre's rounding at the semi-axes' scale (about `u·a`): `ELLIPSE` is placed at a centre and nowhere else, the format's limit |
-//! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only cubic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a cubic through the carrier's own `v` samples and the header states the bound it met; past the node cap it refuses typed |
+//! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only cubic interpolant) | **no — an approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a cubic through the carrier's own `v` samples and the header states the bound it met; past the node cap it refuses typed |
 //! | `Nurbs` | `B_SPLINE_CURVE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_CURVE` complex instance when any weight ≠ 1 | yes, structure for structure |
 //!
 //! "Identity" is meant literally: each kernel frame `(origin, axis,
@@ -95,12 +99,10 @@
 //! rungs is everywhere.
 //!
 //! **What still refuses**, typed and named, never silently degraded,
-//! through [`StepExportError::UnsupportedSurface`]: an approximating
-//! surface (`Surface::Approx`),
-//! which refuses rather than printing its fit as though it were the
-//! described geometry (AP214 cannot carry "this B-spline stands in
-//! for an offset, to within ε", so the certificate that makes the fit
-//! honest would be lost; `OFFSET_SURFACE` is its own conversation).
+//! through [`StepExportError::UnsupportedSurface`]: an offset
+//! (`Surface::Approx` on an offset's description), which refuses rather
+//! than printing its fit in the place of a surface that the format has an
+//! entity for (`OFFSET_SURFACE` is its own conversation).
 //! A DESCRIBED NURBS surface exports natively as
 //! `B_SPLINE_SURFACE_WITH_KNOTS` since M6-3 (the loft walls; the
 //! rational complex instance for weighted nets), and a NURBS carrier
@@ -260,11 +262,11 @@ pub enum StepExportError {
     /// A face's surface has no printer. Since M5 PR 13 every
     /// ELEMENTARY_SURFACE prints (plane, cylinder, cone, sphere,
     /// torus) and since M6-3 described NURBS surfaces print as
-    /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the live case is the
-    /// approximating surface, which refuses rather than print its fit
-    /// as though it were the described geometry (the file has no place
-    /// to carry the certificate that makes the fit honest). Typed
-    /// refusal, never a B-spline approximation of an analytic surface.
+    /// `B_SPLINE_SURFACE_WITH_KNOTS`, so the live cases are an offset,
+    /// which refuses rather than print its fit in the place of the
+    /// format's own entity, and a screw's wall whose fit is further from
+    /// it than the uncertainty that the file states. Typed refusal, never
+    /// a B-spline approximation of an analytic surface.
     UnsupportedSurface {
         /// The face whose surface is out of subset.
         face: FaceKey,
@@ -348,8 +350,9 @@ impl StepExportError {
                 "step export: face {face}'s surface ({kind}) has no printer in the \
                  analytic subset (every elementary surface prints, and a DESCRIBED \
                  NURBS surface prints as B_SPLINE_SURFACE_WITH_KNOTS; what refuses \
-                 is an approximating surface, which refuses rather than printing \
-                 its fit as though it were the described geometry)"
+                 is an offset, which the format has its own entity for, and a \
+                 screw's wall fitted no closer than the uncertainty that the file \
+                 states)"
             ),
             Self::UnsupportedCurve { edge, kind } => write!(
                 f,

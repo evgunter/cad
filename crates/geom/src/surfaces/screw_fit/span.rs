@@ -7,10 +7,10 @@
 //! angle, a curvature) is so bounded over a whole wall by one read of it,
 //! whatever the turns.
 
-use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::interval::certified_hi;
 use geom_core::scalar_map::Included;
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Interval, Point3, Real};
+use geom_core::{Bounds, Interval, Point3, Real};
 
 use super::{DEGREE, ScrewNet, blossom, cis, greville, int, max_size, mul, scale, up, up_mul};
 use crate::NurbsSurface;
@@ -96,30 +96,32 @@ impl ScrewNet {
         NurbsSurface::new(on(u), on(v), control, weights).ok()
     }
 
-    /// [`WallStretch`], read off [`Self::span`] once.
+    /// [`WallStretch`], read once off the section
+    /// ([`Self::partials`]): turning back a point of the wall moves no
+    /// length, so the partials at every height are bounded by one read.
     #[must_use]
     pub fn stretch(&self) -> Option<WallStretch> {
         *self.stretch.get_or_init(|| {
-            let one = self.span()?;
-            let (u, v) = one.stretch_sup();
-            let read = WallStretch {
-                sup: (certified_hi(u.get()), certified_hi(v.get())),
-                inf: (
-                    certified_lo(one.stretch_floor(true)),
-                    certified_lo(one.stretch_floor(false)),
-                ),
-                area_inf: certified_lo(one.area_floor()),
-            };
-            [
-                read.sup.0,
-                read.sup.1,
-                read.inf.0,
-                read.inf.1,
-                read.area_inf,
-            ]
-            .into_iter()
-            .all(f64::is_finite)
-            .then_some(read)
+            let mut read: Option<WallStretch> = None;
+            for (s_u, s_s) in self.partials() {
+                let s_v = s_s / Interval::from_f64(self.spans().1);
+                let ends = |x: Interval| x.ends().map(|e| (e.lo(), e.hi()));
+                let (u, v) = (ends(s_u.norm())?, ends(s_v.norm())?);
+                let area = ends(s_u.cross(s_v).norm())?.0;
+                read = Some(read.map_or(
+                    WallStretch {
+                        sup: (u.1, v.1),
+                        inf: (u.0, v.0),
+                        area_inf: area,
+                    },
+                    |r| WallStretch {
+                        sup: (r.sup.0.max(u.1), r.sup.1.max(v.1)),
+                        inf: (r.inf.0.min(u.0), r.inf.1.min(v.0)),
+                        area_inf: r.area_inf.min(area),
+                    },
+                ));
+            }
+            read.filter(|r| r.sup.0.is_finite() && r.sup.1.is_finite())
         })
     }
 }

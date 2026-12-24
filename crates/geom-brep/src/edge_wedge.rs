@@ -31,8 +31,8 @@ use crate::dihedral_side::WedgeChartRead;
 use core::ops::ControlFlow;
 
 use geom_core::NonzeroSign;
-use geom_core::k_stats::{Role, prove, recorded_as};
-use geom_core::{Band, Decide, Margin, Real, Sign, Vec3};
+use geom_core::k_stats::{Role, recorded_as};
+use geom_core::{Band, Decide, Margin, Real};
 
 use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
@@ -884,8 +884,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 cause,
             )))
         };
-        if !tangency && let Some(crossed) = self.screw_crossing() {
-            return Ok(Some(crossed));
+        if !tangency {
+            let on = [0, 1].map(|k: usize| self.images[k].as_ref().and_then(|i| i.on_carrier()));
+            let walls = [(self.plus.surface, on[0]), (self.minus.surface, on[1])];
+            if let Some(sign) = crate::screw_contact::crossing(walls) {
+                return Ok(Some(Crossed::everywhere(sign)));
+            }
         }
         let cell = core::cell::OnceCell::new();
         let read_arm = || self.crossing_arm(reach);
@@ -929,70 +933,6 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 Err(ContactRefusal::Contrary { crossing: tangency })
             }
         }
-    }
-
-    /// **The crossing of a screw's wall, read off its flat section**: along
-    /// a strut the two walls of one screw meet at the angle that their
-    /// sections make at the shared corner, and along a rim a wall meets the
-    /// plane square to the axis at the angle that the screw's climb sets,
-    /// at every point of the section ([`crate::ScrewNet::along_strut`],
-    /// [`crate::ScrewNet::along_row`]). The sign is proved over the whole
-    /// column or row of the net, so over the walk. `None` where the walk is
-    /// on no such edge, or the sign is not proved; a wall whose crease then
-    /// goes the general way is reported.
-    fn screw_crossing(&self) -> Option<Crossed> {
-        let walls = [self.plus.surface, self.minus.surface];
-        if walls.iter().all(|s| s.screw().is_none()) {
-            return None;
-        }
-        let read = || {
-            let line = |k: usize| match self.images[k].as_ref()?.on_carrier()? {
-                crate::Pcurve::IsoLine { line, rate, .. } => {
-                    let way = prove(ContactRead::ScrewWay, Margin::sign_of(*rate)).ok()?;
-                    Some((line.axis, line.value.point_value()?, way))
-                }
-                _ => None,
-            };
-            let net = |k: usize| walls[k].approx().and_then(|a| a.screw_net());
-            let (turned, way) = match [net(0), net(1)] {
-                [Some(plus), Some(minus)] => {
-                    let ((a, u, way), (b, w, _)) = (line(0)?, line(1)?);
-                    (a == crate::ChartAxis::U && b == crate::ChartAxis::U)
-                        .then(|| plus.along_strut(&minus, (u, w)))
-                        .flatten()
-                        .map(|x| (x, way))?
-                }
-                [Some(wall), None] | [None, Some(wall)] => {
-                    let k = usize::from(walls[0].screw().is_none());
-                    let (axis, _, way) = line(k)?;
-                    let geom::Surface::Plane { frame } = walls[1 - k] else {
-                        return None;
-                    };
-                    let bracket = |x: T| x.structure_ends().map(geom_core::Interval::from);
-                    let n = frame.axis();
-                    let n = Vec3::new(bracket(n.x)?, bracket(n.y)?, bracket(n.z)?);
-                    let turned = (axis == crate::ChartAxis::V)
-                        .then(|| wall.along_row(n))
-                        .flatten()?;
-                    (if k == 0 { turned } else { -turned }, way)
-                }
-                [None, None] => return None,
-            };
-            let sign = prove(ContactRead::ScrewCrossing, Margin::sign_of(turned)).ok()?;
-            let raw = match (sign, way) {
-                (Sign::Zero, _) | (_, Sign::Zero) => return None,
-                (a, b) if a == b => NonzeroSign::Positive,
-                _ => NonzeroSign::Negative,
-            };
-            Some(Crossed::everywhere(raw))
-        };
-        let out = read();
-        if out.is_none() {
-            for wall in walls {
-                geom::surfaces::screw::screw_took_general_route(wall, "the contact along an edge");
-            }
-        }
-        out
     }
 
     /// **The caller's arm a crossing is decided over**

@@ -1255,7 +1255,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     // takes the trimmed lane, whose chords are exact on an iso image (a
     // straight segment of the chart) and charge a net's row its envelope
     // ([`chord_envelope`]).
-    let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
+    let Some(patch) = rectangle_patch(body, (surface, payload), outer, hes, centre)? else {
         screw_took_general_route(surface, "the measure of a trimmed face");
         return trimmed_face(
             body,
@@ -1304,7 +1304,7 @@ fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     rounds: quad::CellRounds<'_>,
     centre: Option<Point3<Interval>>,
 ) -> Result<Option<quad::CellsRun>, PropsError> {
-    let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
+    let Some(patch) = rectangle_patch(body, (surface, payload), outer, hes, centre)? else {
         return Ok(None);
     };
     let mut out = if let Some(screw) = patch.screw(surface, centre) {
@@ -1387,7 +1387,7 @@ impl RectanglePatch {
 // only through QuadLane::certified and never formed at a dual
 fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
-    payload: &geom::NurbsSurface<T>,
+    (surface, payload): (&Surface<T>, &geom::NurbsSurface<T>),
     outer: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
     centre: Option<Point3<Interval>>,
@@ -1483,7 +1483,9 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         return Ok(None);
     };
     let envelopes: Vec<f64> = lift.iter().map(|row| envelopes[&row.half_edge]).collect();
-    let (sup_u, sup_v) = payload.stretch_sup();
+    let Ok((sup_u, sup_v)) = geom_brep::chart_stretch_sup(surface) else {
+        unreachable!("a spline chart's partials have a sup of their own")
+    };
     let mag = |x: T| Interval::from_certified(x).mag();
     boundary_defect += joint_defect(
         &lift,

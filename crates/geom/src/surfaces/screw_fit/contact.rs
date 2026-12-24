@@ -18,7 +18,7 @@
 use geom_core::interval::certified_hi;
 use geom_core::{Bounds, Interval, Real, Vec3};
 
-use super::measure::{at, derived};
+use super::measure::{FirstSpan, at, derived};
 use super::{C, DEGREE, ScrewNet, int, mul, piece_series, scale, size, sub};
 
 /// Into how many equal parts a span of the section is cut to read a row.
@@ -32,17 +32,44 @@ fn grown(x: V, by: f64) -> V {
 }
 
 impl ScrewNet {
-    /// `S_u` at a point of the section where the spline's derivative is `d`.
-    fn along_section(&self, d: C<Interval>) -> V {
+    /// **The wall's partials `(S_u, S_s)`**, each pair of enclosures over a
+    /// part of the section and every height; together they cover it.
+    pub(super) fn partials(&self) -> Vec<(V, V)> {
+        let p = DEGREE;
         let turn = self.turn();
+        let mut out = Vec::new();
+        for k in p..self.knots.len() - p - 1 {
+            let (a, b) = (self.knots[k], self.knots[k + 1]);
+            if a >= b {
+                continue;
+            }
+            let mid = a + (b - a) / 2.0;
+            let c = piece_series(&self.knots, k, &self.section[k - p..=k], mid);
+            let d = derived(&c);
+            let half = Interval::from_f64(b) - Interval::from_f64(mid);
+            let from = Interval::from_f64(a) - Interval::from_f64(mid);
+            let part = Interval::from_f64(1.0 / f64::from(PARTS));
+            for i in 0..PARTS {
+                let over = Interval::from_bounds(f64::from(i), f64::from(i + 1)) * part;
+                let x = from + (half - from) * over;
+                out.push((
+                    self.along_section(&turn, at(&d, x)),
+                    self.along_screw(&turn, at(&c, x)),
+                ));
+            }
+        }
+        out
+    }
+
+    /// `S_u` at a point of the section where the spline's derivative is `d`.
+    fn along_section(&self, turn: &FirstSpan, d: C<Interval>) -> V {
         let a = scale(d, turn.square_range.sqrt());
         let by = self.slack().0 + self.skew() * size(a);
         grown(Vec3::new(a.0, a.1, Interval::zero()), by)
     }
 
     /// `S_s` where the section is `q`.
-    fn along_screw(&self, q: C<Interval>) -> V {
-        let turn = self.turn();
+    fn along_screw(&self, turn: &FirstSpan, q: C<Interval>) -> V {
         let a = scale(
             mul(q, turn.turning_range),
             Interval::one() / turn.square_range.sqrt(),
@@ -92,9 +119,10 @@ impl ScrewNet {
             return None;
         }
         let ((q, d), (p, c)) = (self.at_end(u.0)?, other.at_end(u.1)?);
-        let (s, t) = (self.along_screw(q), other.along_screw(p));
-        let n = self.along_section(d).cross(s);
-        let m = other.along_section(c).cross(t);
+        let turn = self.turn();
+        let (s, t) = (self.along_screw(&turn, q), other.along_screw(&turn, p));
+        let n = self.along_section(&turn, d).cross(s);
+        let m = other.along_section(&turn, c).cross(t);
         Some(n.cross(m).dot(s))
     }
 
@@ -111,28 +139,12 @@ impl ScrewNet {
         let across = size((n.dot(frame.u_ref()), n.dot(frame.v_ref()))) + self.skew();
         let side = Interval::from_bounds(-across, across);
         let n = Vec3::new(side, side, axial);
-        let p = DEGREE;
         let mut out: Option<(f64, f64)> = None;
-        for k in p..self.knots.len() - p - 1 {
-            let (a, b) = (self.knots[k], self.knots[k + 1]);
-            if a >= b {
-                continue;
-            }
-            let mid = a + (b - a) / 2.0;
-            let c = piece_series(&self.knots, k, &self.section[k - p..=k], mid);
-            let d = derived(&c);
-            let half = Interval::from_f64(b) - Interval::from_f64(mid);
-            let from = Interval::from_f64(a) - Interval::from_f64(mid);
-            let part = Interval::from_f64(1.0 / f64::from(PARTS));
-            for i in 0..PARTS {
-                let over = Interval::from_bounds(f64::from(i), f64::from(i + 1)) * part;
-                let x = from + (half - from) * over;
-                let (s_u, s_s) = (self.along_section(at(&d, x)), self.along_screw(at(&c, x)));
-                let turned = s_u.cross(s_s).cross(n).dot(s_u).ends()?;
-                out = Some(out.map_or((turned.lo(), turned.hi()), |(lo, hi)| {
-                    (lo.min(turned.lo()), hi.max(turned.hi()))
-                }));
-            }
+        for (s_u, s_s) in self.partials() {
+            let turned = s_u.cross(s_s).cross(n).dot(s_u).ends()?;
+            out = Some(out.map_or((turned.lo(), turned.hi()), |(lo, hi)| {
+                (lo.min(turned.lo()), hi.max(turned.hi()))
+            }));
         }
         out.map(|(lo, hi)| Interval::from_bounds(lo, hi))
     }
