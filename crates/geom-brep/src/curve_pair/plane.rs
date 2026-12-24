@@ -93,6 +93,8 @@ use crate::{SketchLine, placed_ellipse};
 pub struct InOnePlane<'a, T: Real> {
     spans: [InPlane<T>; 2],
     holder: Holder<'a, T>,
+    /// An end of each that is one vertex ([`Self::sharing`]).
+    vertices: Vec<(SpanEnd, SpanEnd)>,
 }
 
 /// Whose spans the two are, and so whose points an answer is given in.
@@ -282,20 +284,6 @@ fn lifted<T: Real>(p: Point2<T>) -> Point3<T> {
     Point3::new(p.x, p.y, T::zero())
 }
 
-impl<T: StoresFoot> SketchSpan<T> {
-    /// **Whether the point `q` of the sketch is on the span**, to the band.
-    ///
-    /// # Errors
-    ///
-    /// The reading's refusal, as a meeting's ([`Span::contact`]).
-    pub fn holds(&self, q: Point2<T>, band: Band) -> Result<bool, MeetFault> {
-        let span = self.0.span(band)?;
-        let (t0, t1) = span.params();
-        let hit = span.contact(lifted(q), geom::mid_param(t0, t1), band)?;
-        Ok(hit.is_some())
-    }
-}
-
 impl<'a, T: Decide> InOnePlane<'a, T> {
     /// **Two edges of faces on one plane record**, each its face's record
     /// and its span, the ends named at their vertices ([`Span::joined`]).
@@ -327,6 +315,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 edges: [a.1, b.1],
                 normal: chart.0.axis(),
             },
+            vertices: Vec::new(),
         })
     }
 
@@ -338,6 +327,42 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         Self {
             spans: [a.0, b.0],
             holder: Holder::Sketch,
+            vertices: Vec::new(),
+        }
+    }
+
+    /// **The same pair, an end of the first and an end of the second being
+    /// one vertex**, for each pair of ends in `vertices`: a loop's two
+    /// neighbours share one, and the two segments of a two-vertex loop share
+    /// both. The spans meet there because it is one vertex (C5), so no
+    /// distance is read between the two ends or from either to the other
+    /// span. Read as two points, a vertex that is a box stands as far from
+    /// itself as the box is wide.
+    ///
+    /// That they are one vertex is the caller's to hold. In debug builds,
+    /// panics where the two points are proved past `band` of each other.
+    #[must_use]
+    pub fn sharing(self, vertices: &[(SpanEnd, SpanEnd)], band: Band) -> Self {
+        debug_assert!(
+            vertices.iter().all(|&(on_a, on_b)| {
+                let at = |span: &InPlane<T>, end| {
+                    let [start, stop] = span.ends;
+                    (!span.endless).then_some(match end {
+                        SpanEnd::Start => start,
+                        SpanEnd::Stop => stop,
+                    })
+                };
+                let ends = (at(&self.spans[0], on_a), at(&self.spans[1], on_b));
+                matches!(ends, (Some(p), Some(q)) if (p - q)
+                    .norm()
+                    .point_value()
+                    .is_none_or(|off| off <= band.escalate()))
+            }),
+            "two ends named one vertex that stand apart, or a span with no ends"
+        );
+        Self {
+            vertices: vertices.to_vec(),
+            ..self
         }
     }
 
@@ -368,8 +393,9 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             return Err(MeetFault::Desync.into());
         };
         let given = |m| self.given(m);
-        match super::closed(arm, (&a, &b), Coplanarity::Given, band) {
+        match super::closed(arm, (&a, &b), Coplanarity::Given, &self.vertices, band) {
             Ok(m) => Ok(Meetings {
+                joined: m.joined.iter().map(|&(k, m)| (k, given(m))).collect(),
                 points: m.points.into_iter().map(given).collect(),
                 ..m
             }),

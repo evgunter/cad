@@ -176,13 +176,11 @@ own closed forms, until
   reading was in the band, and `MeetingUnread` where it ran to no answer or
   could not say whether two segments cross or touch.
 - **A meeting is excused as the vertex two segments share by the names of
-  the ends that meet**, and only where the reader says no more of it than
-  that it is at an end. The closed forms' contacts carry no name, and there
+  the ends that meet**, and only where its stretch took in nothing else: a
+  second crossing or a far end beside the joint is the loop's fault. The
+  closed forms' contacts carry no name, and there
   a touch is excused by its distance from the vertex
   (`Gate::ContactAtSharedVertex`).
-- **The place opposite a segment, in a loop of two or three, is in no
-  pair's reading**, so the loop reads it: a third corner on a segment, or
-  the middle of one arc on the other, refuses.
 
 *Not yet:* whether a loop lies inside one with an ellipse arc is not read,
 so such a profile has one loop, and no sweep takes an ellipse arc. Each
@@ -241,9 +239,9 @@ the path door and validation share (`Gate::PathJunctionTurn`,
   refuses.
 - **The simplicity pass reads where a loop meets itself**, not how long
   two neighbours run together past their joint, which is the joint's own
-  (DESIGN `[topology.census]`). In a loop of two or three segments
-  every pair are neighbours, so that loop is also read across: a third
-  corner on the segment opposite it is a touch, and two arcs whose
+  (DESIGN `[topology.census]`). In a loop of two or three lines and
+  circular arcs every pair are neighbours, so that loop is also read
+  across: a third corner on the segment opposite it is a touch, and two arcs whose
   middles meet are an overlap.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the

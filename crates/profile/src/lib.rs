@@ -162,6 +162,12 @@ mod stride;
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
 mod seg_reach_fuzz;
+// `seg`'s pair and ray readers against the plane instance. The comparison is
+// a file that the integration suites share, so it names this crate as they do.
+#[cfg(test)]
+extern crate self as profile;
+#[cfg(test)]
+mod plane_differential;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]

@@ -592,8 +592,9 @@ fn lifted(q: Point2<f64>, by: f64) -> Point2<f64> {
 
 /// **A loop of three arcs doubled on itself, with no width, is not
 /// simple**: an ellipse arc, and back over it two arcs of circles, all
-/// within ε of it. Each pair shares a vertex, so only the third corner,
-/// read against the segment opposite, tells.
+/// within ε of it. Each pair shares a vertex, and the third corner is an end
+/// of one that lies on the other. An `Interval`'s own width may leave that
+/// undecided.
 #[test]
 fn a_loop_of_three_arcs_with_no_width_does_not_validate() {
     let eps = Tol::witness().eps();
@@ -610,14 +611,16 @@ fn a_loop_of_three_arcs_with_no_width_does_not_validate() {
             (corner, through(corner, on(0.5 * split), on(0.0))),
         ])];
         for (lane, got) in numeric_lanes(&loops) {
+            let touch = matches!(
+                got,
+                Err(ProfileError::NonSimple {
+                    kind: ContactKind::Touch,
+                    ..
+                })
+            );
+            let wide = matches!(got, Err(ProfileError::MeetingUndecided { .. }));
             assert!(
-                matches!(
-                    got,
-                    Err(ProfileError::NonSimple {
-                        kind: ContactKind::Touch,
-                        ..
-                    })
-                ),
+                touch || (lane == "Interval" && wide),
                 "corner at {split}, {lane}: {got:?}"
             );
         }
@@ -625,8 +628,8 @@ fn a_loop_of_three_arcs_with_no_width_does_not_validate() {
 }
 
 /// **Nor is an ellipse arc and an arc of a circle back over it**, within ε
-/// of it from one vertex to the other: the reader joins the whole of that
-/// stretch to the two vertices, and the arcs' middles tell.
+/// of it from one vertex to the other: the stretch at the one vertex took in
+/// the other. An `Interval`'s own width may leave that undecided.
 #[test]
 fn an_ellipse_arc_and_a_circles_with_no_width_overlap() {
     let eps = Tol::witness().eps();
@@ -647,9 +650,9 @@ fn an_ellipse_arc_and_a_circles_with_no_width_overlap() {
             ("circle first", [(on(0.0), circle), (on(1.0), second)]),
         ] {
             for (lane, got) in numeric_lanes(&[RawLoop::new(table)]) {
-                assert_eq!(
-                    said(&got),
-                    Some(Say::Overlap),
+                let wide = matches!(got, Err(ProfileError::MeetingUndecided { .. }));
+                assert!(
+                    said(&got) == Some(Say::Overlap) || (lane == "Interval" && wide),
                     "1 by {v}, {order}, {lane}: {got:?}"
                 );
             }
@@ -805,43 +808,64 @@ fn folded(round: bool, leg: Leg, hollow: f64) -> ProfileLoop<f64> {
 
 /// **A neighbour that folds back, crosses and runs clear is no vertex's
 /// touch**, however little the hollow between the two: on an ellipse's arc
-/// as on a circle's, whichever kind the leg is.
+/// as on a circle's, whichever kind the leg is. A deep one crosses. One in
+/// the band is a touch, or how it meets is not said.
 #[test]
 fn a_neighbour_that_folds_back_across_an_arc_does_not_validate() {
     let eps = Tol::witness().eps();
     for round in [false, true] {
         for leg in [Leg::Line, Leg::Circle, Leg::Ellipse] {
-            for hollow in [0.1, 0.5, 0.9, 3.0, 12.0, 50.0] {
+            for hollow in [0.1, 0.5, 0.9, 3.0, 12.0, 50.0, 200.0] {
                 for (lane, got) in numeric_lanes(&[folded(round, leg, hollow * eps)]) {
-                    assert_ne!(got, Ok(()), "{leg:?}, round {round}, {hollow}ε, {lane}");
+                    let what = format!("{leg:?}, round {round}, {hollow}ε, {lane}: {got:?}");
+                    let open = matches!(
+                        got,
+                        Err(ProfileError::MeetingUndecided { .. }
+                            | ProfileError::MeetingUnread { .. }
+                            | ProfileError::Escalated { .. })
+                    );
+                    match said(&got) {
+                        Some(Say::Crossing) => assert!(hollow > 1.0, "{what}"),
+                        Some(Say::Tangency) => assert!(hollow < 1.0, "{what}"),
+                        _ => assert!(open && (hollow < 200.0 || lane == "Interval"), "{what}"),
+                    }
                 }
             }
         }
     }
 }
 
-/// **Where the hollow is past the band and the reader names one meeting for
-/// the vertex and the crossing, how they meet was not read**: a meeting at a
-/// shared vertex is excused only where it is no more than that. A deeper
-/// hollow is read as the crossing it is.
+/// **Where a line comes back over a shallow hollow, the reader names one
+/// meeting for the vertex and the crossing, and how they meet was not
+/// read**: a meeting at a shared vertex is excused only where it took in
+/// nothing else. Parting the two reads the crossing, and so does a tighter
+/// tolerance, to which the same hollow is a deeper one. A looser one leaves
+/// it in the band. The refusal offers the first two.
 #[test]
 fn a_joint_the_reader_cannot_say_more_of_is_unread() {
     let eps = Tol::witness().eps();
+    let deep = |hollow: f64| numeric_lanes(&[folded(false, Leg::Line, hollow * eps)]);
     for hollow in [12.0, 20.0, 50.0] {
-        for (lane, got) in numeric_lanes(&[folded(false, Leg::Line, hollow * eps)]) {
+        for (lane, got) in deep(hollow) {
+            let what = format!("{hollow}ε, {lane}: {got:?}");
+            let Err(refused @ ProfileError::MeetingUnread { why, .. }) = &got else {
+                panic!("{what}");
+            };
+            assert_eq!(*why, PairUnread::Kind, "{what}");
+            let said = refused.to_string();
             assert!(
-                matches!(
-                    got,
-                    Err(ProfileError::MeetingUnread {
-                        why: PairUnread::Kind,
-                        ..
-                    })
-                ),
-                "{hollow}ε, {lane}: {got:?}"
+                said.contains("clearly part") && said.ends_with("tighten the tolerance"),
+                "{said}"
             );
         }
     }
-    for (lane, got) in numeric_lanes(&[folded(false, Leg::Line, 200.0 * eps)]) {
+    for (lane, got) in deep(200.0) {
         assert_eq!(said(&got), Some(Say::Crossing), "{lane}: {got:?}");
+    }
+    for (lane, got) in deep(2.0) {
+        assert!(
+            matches!(got, Err(ProfileError::MeetingUndecided { .. })),
+            "{lane}: {got:?}"
+        );
     }
 }

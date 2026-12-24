@@ -49,11 +49,13 @@
 //!    ends: within ε refuses, in band escalates, definite validates
 //!    however long the stretch before it. A pair with an ellipse arc is
 //!    read whole, and excused only the meeting at the two ends that are
-//!    its shared vertex ([`seg::pair_fault`]). Last, a loop of two or three segments is read
-//!    across, since there every pair is adjacent and the place opposite a
-//!    segment may be in no pair's reading: a third corner within ε of the
-//!    segment opposite it is a touch, and two arcs whose middles
-//!    meet are an overlap, an ellipse arc's among them. Whether a tangent cusp is a legal edge is the
+//!    its shared vertex, where that took in nothing else
+//!    ([`seg::pair_fault`]). Last, a loop of two or three lines and
+//!    circular arcs is read across, since there every pair is adjacent
+//!    and the place opposite a segment may be in no pair's reading: a
+//!    third corner within ε of the segment opposite it is a touch, and two
+//!    arcs whose middles
+//!    meet are an overlap. Whether a tangent cusp is a legal edge is the
 //!    sweep's second-order question, asked where it becomes one.
 //! 4. **Tangent joints** (D1's profile tangency) — every *joint*
 //!    (adjacent-segment junction at its shared vertex) is classified by
@@ -1055,7 +1057,7 @@ impl fmt::Display for ProfileError {
             ),
             Self::MeetingUnread { first, second, why } => write!(
                 f,
-                "whether {first} and {second} meet was not read, which says nothing about the \
+                "how {first} and {second} meet was not read, which says nothing about the \
                  profile: {}. {}",
                 why.sentence(),
                 why.recourse()
@@ -1916,7 +1918,7 @@ const RAY_STEP: f64 = geom_core::GOLDEN_ANGLE;
 /// to agree with, so each is a number the source fixes and enters as a
 /// point at every scalar. `every_ray_of_the_table_is_its_schedule_angles`
 /// holds the table to the angles.
-const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
+pub(crate) const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
     use geom_core::lit;
     [
         (lit!(0.8775825618903728), lit!(0.479425538604203)),
@@ -2610,7 +2612,7 @@ fn seg_refusal<T: Real>(
 /// The ends of segments `si < sj` of one `n`-segment loop that are a
 /// vertex they share: consecutive mod `n`, and both vertices for a
 /// two-vertex loop's pair.
-fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
+pub(crate) fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
     use seg::SharedEnds::{EndToStart, StartToEnd};
     match (sj == si + 1, si == 0 && sj == n - 1) {
         (true, true) => &[EndToStart, StartToEnd],
@@ -2687,15 +2689,21 @@ fn unread_pair((first, second): (SegmentRef, SegmentRef), refusal: PairRefusal) 
 /// neither pair need read, or the corner the two arcs of a two-vertex
 /// loop share. So the loop reads it: a third corner on the segment
 /// opposite is a touch, and where there is none, two arcs whose middles
-/// meet are an overlap ([`seg::arcs_lie_along`]). The corner is read by the
-/// closed forms on a line or a circular arc, and on an ellipse arc by the
-/// planar reader.
-fn judge_opposite<T: StoresFoot>(
+/// meet are an overlap ([`seg::arcs_lie_along`]).
+///
+/// **A loop that holds an ellipse arc needs none of it.** Each corner is an
+/// end of a segment whose pair with the one opposite holds that arc, and the
+/// planar reader reads every end of such a pair against the other segment,
+/// and says where a joint's stretch runs to an end ([`seg::pair_fault`]).
+fn judge_opposite<T: Decide>(
     segs: &[Seg<T>],
     loop_index: usize,
     band: Band,
 ) -> Result<(), ProfileError> {
-    let read = |si: usize, sj: usize, kind, met: Result<bool, PairRefusal>| {
+    let Some(closed) = segs.iter().map(seg::Closed::of).collect::<Option<Vec<_>>>() else {
+        return Ok(());
+    };
+    let read = |si: usize, sj: usize, kind, met: Result<bool, Escalation>| {
         let at = |segment_index| SegmentRef {
             loop_index,
             segment_index,
@@ -2708,23 +2716,22 @@ fn judge_opposite<T: StoresFoot>(
                 second,
                 kind,
             }),
-            Err(refusal) => Err(unread_pair((first, second), refusal)),
+            Err(source) => Err(ProfileError::escalated(
+                EscalationSite::SegmentPair(first, second),
+                source,
+            )),
         }
     };
-    match segs {
+    match closed[..] {
         [out, back] => read(
             0,
             1,
             ContactKind::Overlap,
-            seg::arcs_lie_along(out, back, band),
+            seg::arcs_lie_along(&out, &back, band),
         ),
         [_, _, _] => (0..3).try_for_each(|si| {
             let leaving = (si + 2) % 3;
-            let third = segs[leaving].a;
-            let corner = match seg::Closed::of(&segs[si]) {
-                Some(host) => seg::touches(host, third, band).map_err(PairRefusal::Escalated),
-                None => crate::meeting::holds(&segs[si], third, band),
-            };
+            let corner = seg::touches(closed[si], closed[leaving].a, band);
             read(si, leaving, ContactKind::Touch, corner)
         }),
         _ => Ok(()),

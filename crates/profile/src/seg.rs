@@ -2460,6 +2460,22 @@ fn closed_contacts<T: Decide>(
     }
 }
 
+/// [`closed_contacts`] of two segments; `None` where one is an ellipse arc.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn contacts_as_read<T: Decide>(
+    s1: &Seg<T>,
+    s2: &Seg<T>,
+    shared: &[SharedEnds],
+    band: Band,
+) -> Option<Result<PairOutcome<T>, Escalation>> {
+    Some(closed_contacts(
+        Closed::of(s1)?,
+        Closed::of(s2)?,
+        shared,
+        band,
+    ))
+}
+
 /// [`closed_contacts`] of two segments a row built of lines and circular
 /// arcs.
 #[cfg(test)]
@@ -3300,51 +3316,27 @@ fn arc_arc<T: Decide>(
 /// definitely apart from the other, so arcs within ε of each other
 /// throughout never read clear.
 ///
-/// **On two circles** this is [`touches`] with the span read before the
-/// circle. **Where one is an ellipse arc** the planar reader reads the
-/// middle, and the gap may have more than one greatest place: it can close
-/// between a corner and a middle that stands clear, which is a meeting of
-/// the pair's own ([`pair_fault`]) and is not read here.
-pub(crate) fn arcs_lie_along<T: geom::StoresFoot>(
+/// This is [`touches`] with the span read before the circle.
+pub(crate) fn arcs_lie_along<T: Decide>(
     first: &Seg<T>,
     second: &Seg<T>,
     band: Band,
-) -> Result<bool, PairRefusal> {
-    let (Some((turn, _)), Some((back, middle))) = (first.bowed(), second.bowed()) else {
+) -> Result<bool, Escalation> {
+    let (SegKind::Arc(host), SegKind::Arc(arc)) = (&first.kind, &second.kind) else {
         // They part by the arc's sagitta, which `Gate::SegmentStraightness`
-        // holds past the band.
+        // holds past the band. A loop with an ellipse arc does not ask.
         return Ok(false);
     };
-    if turn == back {
+    let ArcSpan::Chord { apex: middle, .. } = arc.span else {
+        return Ok(false);
+    };
+    if host.turn == arc.turn {
         return Ok(false);
     }
-    let (SegKind::Arc(host), SegKind::Arc(_)) = (&first.kind, &second.kind) else {
-        return crate::meeting::holds(first, middle, band);
-    };
     let held = joint(arc_span(host, radial_foot(host, middle), band), || {
         on_carrier(circle_side(host, middle, band))
-    });
-    Ok(held.map_err(PairRefusal::Escalated)?.is_some())
-}
-
-impl<T: Decide> Seg<T> {
-    /// Which way an arc with two ends turns, and its middle: the point half
-    /// its sweep along. `None` for a line and a full turn.
-    fn bowed(&self) -> Option<(ArcSweep, Point2<T>)> {
-        match &self.kind {
-            SegKind::Arc(ArcGeom {
-                turn,
-                span: ArcSpan::Chord { apex, .. },
-                ..
-            }) => Some((*turn, *apex)),
-            SegKind::Ellipse(g) if !g.full_turn => {
-                let e = &g.ellipse;
-                let middle = e.phase_from(e.phase_at(self.a), T::from_f64(0.5));
-                Some((g.turn, e.on_phase(middle)))
-            }
-            SegKind::Line | SegKind::Arc(_) | SegKind::Ellipse(_) => None,
-        }
-    }
+    })?;
+    Ok(held.is_some())
 }
 
 /// The two carriers as [`arc_arc`] and [`joint_tangency`] read them.
@@ -3717,10 +3709,78 @@ pub(crate) fn ray_crossings<T: Decide>(
 
 #[cfg(test)]
 #[allow(clippy::panic)]
-mod pair_contact_tests {
+pub(crate) mod pair_contact_tests {
     use super::*;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Tol};
+
+    /// Every row here, by its name.
+    pub(crate) fn every_row() -> Vec<(&'static str, fn())> {
+        macro_rules! named {
+            ($($row:ident),* $(,)?) => { vec![$((stringify!($row), $row as fn())),*] };
+        }
+        named![
+            two_arcs_lie_along_each_other_by_their_middles,
+            two_halves_of_a_disc_are_apart_over_a_box_of_radii,
+            a_gap_read_apart_is_a_real_gap_on_points_far_from_the_origin,
+            the_collinear_arm_reads_the_old_arms_projections_and_verdict,
+            a_pair_apart_only_along_the_second_axis_is_no_contact_both_ways,
+            the_collinear_arm_keeps_its_contract_on_the_real_overlap,
+            a_collinear_pair_a_hair_inside_the_band_edge_escalates,
+            a_pair_reads_a_touch_near_its_shared_end_only_within_the_band_of_it,
+            a_shared_end_touch_is_read_only_past_the_overlaps_charge,
+            a_straight_continuation_straddling_its_overlaps_charge_still_escalates,
+            every_pair_the_shared_end_touch_rescues_escalates_at_its_joint,
+            a_far_pair_reads_apart_only_past_its_charge,
+            an_end_reads_clear_only_past_the_span_readings_reach,
+            a_crossing_read_in_band_settles_on_the_ends_inside_its_stretch,
+            arcs_crossing_at_unequal_radii_never_read_no_contact,
+            a_pair_reads_no_contact_only_off_both_segments,
+            an_end_at_the_band_edge_touches_escalates_or_clears,
+            a_tangency_reads_at_the_midpoint_of_the_nearest_points,
+            an_end_inside_answers_past_an_end_in_band,
+        ]
+    }
+
+    // The readers these rows ask, each also compared with the plane
+    // instance on the pair it is given (`crate::plane_differential`).
+    fn pair_contacts<T: crate::plane_differential::Lane>(
+        s1: &Seg<T>,
+        s2: &Seg<T>,
+        shared: &[SharedEnds],
+        band: Band,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        crate::plane_differential::tap(s1, s2, shared, band);
+        super::pair_contacts(s1, s2, shared, band)
+    }
+    fn collinear_overlap<T: crate::plane_differential::Lane>(
+        s1: &Seg<T>,
+        s2: &Seg<T>,
+        shared: Option<Point2<T>>,
+        band: Band,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        crate::plane_differential::tap(s1, s2, &[], band);
+        super::collinear_overlap(s1, s2, shared, band)
+    }
+    fn line_arc<T: crate::plane_differential::Lane>(
+        s1: Closed<'_, T>,
+        s2: Closed<'_, T>,
+        g: &ArcGeom<T>,
+        band: Band,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        crate::plane_differential::tap(&s1, &s2, &[], band);
+        super::line_arc(s1, s2, g, band)
+    }
+    fn arc_arc<T: crate::plane_differential::Lane>(
+        s1: Closed<'_, T>,
+        g1: &ArcGeom<T>,
+        s2: Closed<'_, T>,
+        g2: &ArcGeom<T>,
+        band: Band,
+    ) -> Result<PairOutcome<T>, Escalation> {
+        crate::plane_differential::tap(&s1, &s2, &[], band);
+        super::arc_arc(s1, g1, s2, g2, band)
+    }
 
     /// What `line_arc` read: the contact count, or the predicate it
     /// escalated on.
@@ -3734,7 +3794,11 @@ mod pair_contact_tests {
         Point2::new(T::from_f64(x), T::from_f64(y))
     }
 
-    fn line<T: Decide>(a: (f64, f64), b: (f64, f64), band: Band) -> Seg<T> {
+    fn line<T: crate::plane_differential::Lane>(
+        a: (f64, f64),
+        b: (f64, f64),
+        band: Band,
+    ) -> Seg<T> {
         build_seg(pt(a), pt(b), Segment::Line, Consistency::Decide, band)
             .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.gate().erased()))
     }
@@ -3774,12 +3838,8 @@ mod pair_contact_tests {
             let two = arc::<f64>((0.0, 0.0), 1.0 + gap * eps, turn, -turn, band);
             let read = |a, b| {
                 let bracket = geom_core::k_stats::Bracket::open();
-                let read = arcs_lie_along(a, b, band).map_err(|e| match e {
-                    PairRefusal::Escalated(e) => {
-                        e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-                    }
-                    other => panic!("two circular arcs, refused by the planar reader: {other:?}"),
-                });
+                let read = arcs_lie_along(a, b, band)
+                    .map_err(|e| e.source().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
                 (read, bracket.finish().verdicts.len())
             };
             let first = read(&one, &two);
@@ -4396,7 +4456,7 @@ mod pair_contact_tests {
 
     /// The arc on the circle `centre`, `radius` from polar angle `start`
     /// through the signed `sweep`.
-    fn arc<T: Decide>(
+    fn arc<T: crate::plane_differential::Lane>(
         centre: (f64, f64),
         radius: f64,
         start: f64,
@@ -4419,7 +4479,7 @@ mod pair_contact_tests {
         .unwrap_or_else(|e| panic!("arc at {centre:?}, r = {radius}: {}", e.gate().erased()))
     }
 
-    fn read<T: Decide>(line: &Seg<T>, arc: &Seg<T>, band: Band) -> Read {
+    fn read<T: crate::plane_differential::Lane>(line: &Seg<T>, arc: &Seg<T>, band: Band) -> Read {
         let SegKind::Arc(g) = &arc.kind else {
             panic!("the arc row is a line")
         };
@@ -4430,7 +4490,7 @@ mod pair_contact_tests {
         }
     }
 
-    fn read_arcs<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Read {
+    fn read_arcs<T: crate::plane_differential::Lane>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Read {
         let (SegKind::Arc(g1), SegKind::Arc(g2)) = (&s1.kind, &s2.kind) else {
             panic!("an arc x arc row holds a line")
         };
@@ -4444,7 +4504,7 @@ mod pair_contact_tests {
     /// Every row at one scalar: (name, what the pair must read, what it
     /// read). Offsets are in the run's ε and K: `mid` is inside the
     /// band, `2·Kε` and `3·Kε` past it.
-    fn rows<T: Decide>() -> Vec<(&'static str, Read, Read)> {
+    fn rows<T: crate::plane_differential::Lane>() -> Vec<(&'static str, Read, Read)> {
         let t = Tol::witness().get();
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let (eps, k) = (t.eps, t.k);
@@ -4605,7 +4665,7 @@ mod pair_contact_tests {
     /// the circle of radius 2 around it (`circle_side`, negative), each
     /// holding the end's foot. Within ε the end touches; in band it
     /// escalates; past Kε the pair is apart.
-    fn band_edge_rows<T: Decide>() -> Vec<(String, Read, Read)> {
+    fn band_edge_rows<T: crate::plane_differential::Lane>() -> Vec<(String, Read, Read)> {
         let t = Tol::witness().get();
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let (eps, k) = (t.eps, t.k);
@@ -4664,7 +4724,7 @@ mod pair_contact_tests {
     /// the carrier the reach is Kε.
     #[test]
     fn an_end_reads_clear_only_past_the_span_readings_reach() {
-        fn reads<T: Decide>(band: Band) -> Vec<String> {
+        fn reads<T: crate::plane_differential::Lane>(band: Band) -> Vec<String> {
             let t = Tol::witness().get();
             let ke = t.k * t.eps;
             let at = |angle: f64, r: f64| (r * angle.cos(), r * angle.sin());
@@ -4715,7 +4775,7 @@ mod pair_contact_tests {
     /// line tangent to a circle reads its one candidate in band where
     /// the line ends 0.8Kε either side of the tangency, and its end,
     /// on the circle, touches the arc.
-    fn in_band_rows<T: Decide>() -> Vec<(&'static str, Read, Read)> {
+    fn in_band_rows<T: crate::plane_differential::Lane>() -> Vec<(&'static str, Read, Read)> {
         let t = Tol::witness().get();
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let kk = t.k * t.eps;
@@ -4861,7 +4921,7 @@ mod pair_contact_tests {
     /// What each [`UNEQUAL_RADII`] pair reads, both ways round: its
     /// contact count, the predicate it escalated on, or the predicate
     /// that refused to build an arc.
-    fn unequal_radii_reads<T: geom::StoresFoot>() -> Vec<(String, KindsRead)> {
+    fn unequal_radii_reads<T: crate::plane_differential::Lane>() -> Vec<(String, KindsRead)> {
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
         let build = |(c, r, start, sweep): ((f64, f64), f64, f64, f64)| {
             let at = |t: f64| (c.0 + r * t.cos(), c.1 + r * t.sin());
@@ -5002,7 +5062,7 @@ mod pair_contact_tests {
 
     /// What two arcs about their circles' facing angles read: the
     /// contacts' kinds and points, or the predicate they escalated on.
-    fn facing_contacts<T: geom::StoresFoot>(
+    fn facing_contacts<T: crate::plane_differential::Lane>(
         (c1, r1, t1): ((f64, f64), f64, f64),
         (c2, r2, t2): ((f64, f64), f64, f64),
         band: Band,
@@ -5176,24 +5236,27 @@ mod ellipse_seg_tests {
     }
 
     /// **A meeting is excused by the names of the ends that meet**: where
-    /// both are the vertex the pair shares, and not where the pair shares
-    /// none, or the other one, or where one end alone is there.
+    /// both are a vertex the pair shares, and not where the pair shares
+    /// none, or where the two meet at another end too, or where one end
+    /// alone is there.
     #[test]
     fn a_meeting_is_excused_only_at_the_named_ends() {
         let host = arc((2.0, 1.0), 0.0, 1.0);
         let out = host.b + (host.b - Point2::new(0.0, 0.0));
-        let leaving = line(host.b, out);
         let read = |leg: &Seg<f64>, shared: &[SharedEnds]| {
             pair_fault(&host, leg, shared, band()).unwrap_or_else(|e| panic!("{shared:?}: {e:?}"))
         };
         let (named, other) = (SharedEnds::EndToStart, SharedEnds::StartToEnd);
+        let leaving = line(host.b, out);
         assert_eq!(read(&leaving, &[named]), None);
-        assert_eq!(read(&leaving, &[named, other]), None);
         assert_eq!(read(&leaving, &[]), Some(PairFault::Touch));
-        assert_eq!(read(&leaving, &[other]), Some(PairFault::Touch));
+        let closing = line(host.b, host.a);
+        assert_eq!(read(&closing, &[named, other]), None);
+        assert_eq!(read(&closing, &[named]), Some(PairFault::Touch));
+        assert_eq!(read(&closing, &[other]), Some(PairFault::Touch));
         // The arc's end inside the leg, whose own start is off the arc.
         let past = line(host.b.mid(Point2::new(0.0, 0.0)), out);
-        assert_eq!(read(&past, &[named]), Some(PairFault::Touch));
+        assert_eq!(read(&past, &[]), Some(PairFault::Touch));
     }
 
     /// **The lever at an ellipse end is the leg's speed there**, whichever
