@@ -79,7 +79,11 @@ reached, since a larger cap would not help it.
 3. The sites where a spent bound starts another construction. Read in the
    code and not run; no input is known that shows one:
    - `carrier_image`'s second build, with breaks where the path lands on a
-     side: take the breaks whenever it lands on one;
+     side: the first build's bounds are part of the construction, with
+     constants of their own (`UNBROKEN_ROUNDS`, `UNBROKEN_KNOTS`), and their
+     docs say so. The two builds stay until limb 3 links a tube along a side
+     (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`),
+     since a break at every landing makes edges refuse that certify;
    - limb 2's `HullStop::Work`, which `ssi/refine.rs` answers with a refit
      and `ssi/ends.rs::branches` with the march: part of the construction,
      so its docs say so;
@@ -94,7 +98,17 @@ reached, since a larger cap would not help it.
    standing.
 6. The other sites, by census (about 150 constants, of which about a third
    can end in a refusal), and then a gate: no counted loop outside the
-   counter.
+   counter. Each bound gets its class there, the 418 of the list below
+   ("Units 2 and 3"), and the sites that "What the reading finds" names go
+   first. First among those, the ones where a larger cap can turn an answer
+   into a refusal: `validate.rs` check 6 with `spline_trim`'s `CHART_RUNGS`
+   and `AREA_PIECES`, whose exemption for a spent budget is disclosed on
+   `CurvedSenseInverted`, with `TILE_READS`, and the symbolic tier's caps.
+   A bound that is part of the construction says so in the one phrase that
+   the gate can look for: "**Part of the construction, and no cap**
+   (`docs/DESIGN.md` `[failure]`)".
+   When a question under a ladder first reaches a cap, look again
+   at what unit 1 left ("Left for unit 6", below).
 7. An evaluation reports the factor that its answers needed.
 8. **Weigh one shared cap** in place of a cap for each question. Ev on
    PR 10010: "a shared pool is fine and may be better; it's totally
@@ -114,3 +128,275 @@ reached, since a larger cap would not help it.
    - *When:* after unit 2, whose runs show how far the questions stay
      from their caps. Until then unit 1 hands the allowance down as one
      opaque value, so that a pool changes what is in it and no signature.
+
+## Unit 1 (built 2026-12-23)
+
+The class, the factor and the offset fit are in. The names later units
+build on: `geom_core::work` (`Cap`, `WorkAllowance`, `Counter`, `RanOut`)
+and `geom_core::descent` (`Descent`, `Capped`), and the standing
+`Refusal::Capped`. A question that takes the factor asks
+`WorkAllowance::of` for its cap; one that no call hands an allowance yet
+states `Allowed::fixed`, which is how the hull subdivision, the cover, the
+section refinement and the quadrature stand.
+
+Decided on the way, for the units after it:
+
+- **A cap met on an idle round is not a reached cap.** The stall rule lets
+  one idle round pass, so a cap there is neither finding: nothing shows
+  that refining still narrowed the bound. The fit refuses it as
+  `IdleAtWall`, the kernel's limit, with the cap as a payload. More work
+  can answer such a fit all the same: a ruled patch that twists by 0.2, a
+  megametre from the origin, is `IdleAtWall` at 1 and fits at 2
+  (`d = -0.05`, a tolerance of 1.07e-9).
+- **A fit with no finite bound yet can still be narrowing.** A round's
+  progress (`geom_core::descent::Reach`) is the share of the question with
+  no bound yet, and then the bound. So the fit has two refusals for a cap
+  met with cells still open: `OpenAtWall`, a reached cap, where the last
+  round closed some of the chart, and `BoundNotFinite`, the kernel's limit
+  with the cap as a payload, where it did not. The share is of the question
+  itself, by a measure that cutting it finer leaves unmoved: the chart's
+  area, not a count of cells, which one marking moves with nothing newly
+  bounded.
+- **What that costs:** where no cell has closed when the work runs out, the
+  loop cannot tell a fit that more work answers from one that none does,
+  so it claims no cap and a script that retries on `Capped` alone stops.
+  The quarter cylinder at a tolerance of 1e-3: `d = 1e-8` is a reached cap
+  at a factor of 1 and fits at 2; `d = 1e-9` is refused as the limit at 1
+  and 2 and fits at 4; `d = 1e-12` has every cell open up to a factor
+  of 32.
+- **A `Capped` comes out of a `Descent` and a token whose cap the factor
+  reaches**, and is never a literal. `Descent::ended` asks the stall
+  first. That the `Descent` is the loop's own is a rule for whoever writes the loop: a
+  `Descent` of one round made on the spot would claim one too. A loop with
+  no stall rule gets one first (unit 5).
+- **A refusal crosses no factor, and an answer crosses any.** A prior
+  serves no refusal, nor a part's row that holds one, a drive's store is of
+  the factor that it was filled at, and a build of record that refused anything, a cap reached or not,
+  is the record of runs at its own factor alone.
+- **A refusal that holds another answers for its cap.** Which refusals of a
+  node hold one is one list, `NodeErrorKind::holds`, which `capped`, the
+  chain of carried refusals and the viewer read.
+- **A fitted face is measured at rest, not fitted again**, so its check
+  takes no factor. That is the fit alone: the injectivity question and the
+  clearance walk are asked at rest too, each with a pair budget of its own
+  that a later unit takes up.
+- `bisect::Budget` stays (unit 6): its loops have no stall rule to speak
+  before it.
+
+Measured, for whoever sizes the caps:
+
+- A shell whose walls are fitted costs far more after the fits than in
+  them. The twisted loft of `sweep`'s rows, shelled at 0.05 m in a release
+  build: about 3 s for a wall's fit to reach its cap, and one to four
+  minutes for the shell where the fits certify, in the sections between
+  them.
+- A shell refused at the fit's cap and built at a larger factor: `sweep`'s
+  twisted loft turned by 0.6, shelled at 0.05 m at ε 1e-9, on main as merged
+  on 2026-12-24. At 1 it is a reached cap after 2 s, and at 2 it builds in
+  400 s of a release build, so no test runs it. Others whose walls fit at 2
+  stop at a section of the fitted walls instead, as some that fit at 1 do
+  (turned by 0.5, or by 0.3 at ε 1.3e-10):
+  `work/shell/a-shelled-loft-stops-at-a-section-of-its-fitted-walls.md`.
+
+Left for unit 6, none of it reached while the offset fit is the only
+question that is capped, since no ladder asks it:
+
+- **These file a reached cap with another class**, and each has to say which
+  is right once one can arrive. With an abort: `boolean/join.rs`,
+  `boolean/shell_witness.rs` and `solid_contain.rs`, in their match on
+  `Ranked`, and `link.rs` in the second of its two. With a limit:
+  `chord_join.rs`, and `link.rs` in the first. With an unsettled question:
+  `ray_walk.rs` (twice), `stands.rs` and `boolean/stretch_reading.rs`.
+- **`topo`'s `clearance.rs` has a cap of its own**, `NEAREST_STEPS`, added
+  after unit 1 was built and not on the counter.
+- **That list is from a search for `Ranked::Capped` and `Refusal::Capped`**,
+  so a `_` arm or a `matches!` that names neither is not on it.
+- **A ladder can keep a reached cap and answer at a later rung.** Its answer
+  is the same at any factor, but the evidence kept on the way is not, so a
+  log that prints it differs by factor.
+- **At the largest factor there is no larger one**, and the recourse still
+  asks for one (`Capped::lever`). A token with no factor would claim no cap
+  there, which makes `IdleAtWall`'s and `SeedOverCap`'s words untrue in
+  turn, for a factor of four thousand million.
+
+## Units 2 and 3: the list and the runs (2026-12-24)
+
+Both at main `101e25b51`. The switch and the recorders are on the branch
+`scalar/cap-switch-scratch`, which is never merged: unit 6 can reuse them.
+
+### What the runs show
+
+Every cap that the switch reaches (177 names) was scaled by `CAP_SCALE`,
+first all together and then one at a time to name the one that moved an
+answer. 21 doors (sections, curve pairs, images, fits, booleans, splits,
+shells, blends, lofts, tessellation, a document's nodes) each record a digest
+of what they were asked and of what they answered. A **hit** is a door that
+answers at both sizes with different bits.
+
+**Two unchanged runs agree**: 581,655 calls answered in both, no hit. Two
+rows were set aside, `valid_bodies_shell_at_both_certifying_scalars` and
+`the_certified_doors_form_at_the_symbolic_tier_and_answer_the_base_bits`:
+every number agrees, and the name of a `Sym` minted outside a session does
+not, as `sym/mint.rs` says it will not. It repeats on one thread.
+So it is no `[determinism]` finding.
+
+| Run | Answered at both | Hits | Rows with a hit | Answers lost | Answers gained |
+|---|---|---|---|---|---|
+| Fast rows, half | 108,100 | 120 | 18 | 2 | 0 |
+| Fast rows, twice | 108,329 | 26 | 6 | 0 | 4 |
+| Slow rows, half | 470,703 | 355 | 72 | 188 | 0 |
+| Slow rows, twice | 472,973 | 54 | 20 | **2** | 11 |
+
+A lost answer at half is what a cap is for. A lost answer at twice breaks the
+rule as much as a hit does.
+
+**At twice**, by the one cap that moves it, with what differs:
+
+| Cap | Calls | What differs | An input |
+|---|---|---|---|
+| `carrier_image::IMAGE_ROUNDS` | 12 | **another construction**: 24 rounds build the image with a break, 48 clear the first build with more spans and no break | `carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band`, `::an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_zero` |
+| `one_foot::SEARCH_STEPS` | 2, and 2 lost | a foot's parameter by 1e-15, and so two meetings that answer at 32 steps **refuse at 64** (`Straddle`) | `thin_far_rows::a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth` |
+| `ssi/node::KRAWCZYK_ROUNDS` | 1 | the node's point, and with it the carriers that end there, by up to 5e-12 | `node_rows::a_nearly_osculating_node_is_carried_to_and_certified_at_rest` |
+| `one_foot::REFINE_STEPS` | 43 | parameters and margins whose value is zero, by at most 1e-34; they reach the knots and vertices of built bodies | `curve_pair::meet_rows::coplanar_conic_rims_tangent_at_a_vertex_meet_once_there`, `rim_star_nodes::a_trace_between_two_edges_in_one_sector_answers_as_seams_off`, `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form` |
+| `projection_policy::PROJECT_MAX_ITERS` | 5 | coordinates whose value is zero, by at most 1e-20 | `verbs_offc_consumer::a_micro_edit_of_an_interior_control_point_is_refused_at_rest`, `m5_pr7_ssi::a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature` |
+| `carrier_image::CROSSING_HALVINGS` | 6, of which `IMAGE_ROUNDS` moves 2 as well | a break knot, by 1e-20 | the second row of `IMAGE_ROUNDS` |
+| `pair_section/spline_implicit::BRACKET_HALVINGS` | 7 | a pad alone, by 2e-29 | `node_rows::a_generic_node_is_listed` |
+| `compose/patch.rs`, `frank_wolfe`'s 64 | 5 | a certified sup alone: an enclosure, so allowed | `offset_fit::the_bumpy_patch_certifies_a_micron_offset_below_a_nanometre` |
+
+One more call moves at twice, a boolean at boxed `Sym` under `SEARCH_STEPS` or
+`BRACKET_TRIES`: its intervals are the same bits, and only its nodes' names
+differ.
+
+**At half** these move besides, and none of them moves at twice, so the size
+stated today is past the point where they stop changing on every input run:
+
+- `pair_section/ruling::SETTLE`, 77 fast calls and 19 slow ones: a cut end or a
+  touch's angle, mostly by 1e-15, and by 8e-5 at one end near infinity;
+- `CROSSING_HALVINGS`, 95 calls: a break misplaced by 1e-11, and then other
+  knots;
+- `ssi/boundary::STRIP_PIECES_LOG2`, 3 calls: another strip's reach, and one
+  answer lost;
+- `STEP_HALVINGS` and `BRACKET_TRIES`, one call each, and two answers lost.
+
+One row at half is moved by two caps together and by neither alone,
+`SEARCH_STEPS` and `REFINE_STEPS`, both construction (below):
+`curved_coincident_fates::a_slanted_rod_and_a_coaxial_rod_are_cut_alike_in_either_order`,
+2 calls of `curve_meet`.
+
+**Of the four sites that unit 3 names, the runs show the first alone.** The hull
+subdivision (`SSI_HULL_WORK`, spent in 8 of the rows compared) and the
+section's cells (`SSI_MAX_CELLS`, in 3) moved no answer. The cover's work is scaled
+and its spending is not measured.
+
+### What the runs do not see
+
+- **Left out:** the slow rows of `editor-core`, and the 370 slow rows that fail
+  on main, take more than 12 s, or outrun 30 s, since each says less about
+  a section or a fit than it costs. 1,128 slow rows reach no recorded door.
+  13 of the slow rows ran out of their minute at twice: what they had
+  recorded by then is compared.
+- **164 of the 370 outran their 30 s in the base run, and were compared
+  nowhere:** 92 of `sweep`'s, 38 of `topo`'s, 21 of `geom-brep`'s, 12 of
+  `mesh`'s and one of `geom-core`'s. They are named in
+  `capscale/timed-out.txt` on the scratch branch. One of them,
+  `rest_rows::a_leaning_rims_answer_does_not_turn`, is a row that the single
+  build of `carrier_image` broke ("What unit 3 did").
+- **An image was recorded at one door of four:** `pcurve_cache`'s mint. The
+  images of an edge certified at rest (`edge_nurbs.rs`), of a node's end
+  (`ssi/ends.rs`) and of a section's branch (`ssi.rs`) show only through what
+  a recorded door around them answers, and a row that certifies an edge
+  directly has none around it.
+- **The rows are the inputs.** A cap that no row spends is not tested by this.
+- `mesh` is thin: 71 calls of `tessellate`, since most of its rows ask an inner
+  function. `MAX_PIECE_ASKS` and `MAX_CORRECTION_ROUNDS` are untested by it.
+- Doors that measure (mass, a fitted bound, a node that measures) are recorded
+  and are not in the counts, since more work may narrow what they answer.
+- Not scaled: patience, ladders and schedules, exact degrees, `RETRY_FORMS`, budgets that a caller states, and floors that are lengths.
+
+### How close each cap came (for unit 8)
+
+The largest share that one question spent, over the fast rows and the slow
+rows, rows that hand a loop a small budget of their own included. 118 of the
+177 are measured. 82 were reached:
+
+`clearance::coincidence`; `compose/patch::frank_wolfe`; `editor-core/range::STALL_LEVELS`; `geom-brep/carrier_image::CROSSING_HALVINGS`; `geom-brep/carrier_image::IMAGE_KNOTS`; `geom-brep/carrier_image::IMAGE_ROUNDS`; `geom-brep/chart_singularity::WALK_BUDGET`; `geom-brep/contact::DEPTH`; `geom-brep/contact::READS`; `geom-brep/curve_face/composite/walk::BISECTIONS`; `geom-brep/curve_face/composite/walk::DOUBLINGS`; `geom-brep/curve_face/cross::EACH_SCALARS`; `geom-brep/curve_face/end_root::HALVINGS()`; `geom-brep/curve_face/line_patch::CELL_DEPTH`; `geom-brep/curve_face/line_patch::CELL_VISITS`; `geom-brep/curve_face/line_patch::ROW_DEPTH`; `geom-brep/curve_face::MAX_TURNS_READ`; `geom-brep/edge_wedge::SPAN_HALVINGS`; `geom-brep/offset_fit::OFFSET_FIT_SAMPLE_CAP`; `geom-brep/offset_fit::OFFSET_FIT_WORK`; `geom-brep/pair_section/gap::GAP_CELLS`; `geom-brep/pair_section/gap::GAP_FINEST`; `geom-brep/pair_section/ruling::BUDGET`; `geom-brep/pair_section/ruling::COVERAGE_DEPTH`; `geom-brep/pair_section/ruling::SETTLE`; `geom-brep/pair_section/spline_implicit/cells::FIRST_CUTS`; `geom-brep/pair_section/spline_implicit::BRACKET_HALVINGS`; `geom-brep/pcurve_cache/projected::MAX_REFINE`; `geom-brep/pcurve_cache/speed::HALVING_DEPTH`; `geom-brep/pcurve_cache/speed::PART_RESTRICTIONS`; `geom-brep/pcurve_cache/spline_incidence::CELL_VISITS()`; `geom-brep/pcurve_cache/spline_incidence::STEPS@575`; `geom-brep/pcurve_cache/trig::MAX_WINDING`; `geom-brep/pcurve_cache::DEPTH@5474`; `geom-brep/ssi/boundary::STRIP_PIECES_LOG2`; `geom-brep/ssi/certify::ESCAPE_ROUNDS`; `geom-brep/ssi/certify::SSI_HULL_WORK`; `geom-brep/ssi/certify::SSI_TUBE_RUNGS`; `geom-brep/ssi/ends::NODE_GRADE_LEVELS`; `geom-brep/ssi/exhaust::SSI_MAX_CELLS`; `geom-brep/ssi/four::ROW_DEPTH`; `geom-brep/ssi/march::SSI_NEWTON_ITERS`; `geom-brep/ssi/node::KRAWCZYK_ROUNDS`; `geom-brep/ssi/one_arc::EXIT_DEPTH`; `geom-brep/ssi/one_arc::EXIT_PIECES()`; `geom-brep/ssi/one_arc::NARROWINGS`; `geom-core/bisect::PIECE_BUDGET`; `geom-core/sym/signed::ENCLOSE_DEPTH`; `geom-core/sym/trig::MAX_HALVINGS`; `geom-core/sym::EARLY_AB_TERMS`; `geom/curves/conic/polynomial/norm::MOST_HALVINGS`; `geom/curves/one_foot::BRACKET_TRIES`; `geom/curves/one_foot::REFINE_STEPS`; `geom/curves/one_foot::SEARCH_STEPS`; `geom/curves/one_foot::STEP_HALVINGS`; `line_incidence::bisect`; `sweep/blend/build::HALVINGS`; `sweep/blend/reach::CELL_BUDGET`; `sweep/blend/reach::EDGE_PIECES`; `topo/boolean/insert::CHOICE_PAIRS`; `topo/boolean/trace::TAKEN_HALVINGS`; `topo/cell_region::NEAR_CUTS`; `topo/census::MINTING_PASSES`; `topo/chain_parity::PIECE_DEPTH`; `topo/chart_region::WITNESS_CELL_CAP`; `topo/chart_region::WITNESS_SEGMENT_CAP`; `topo/clearance/part_distance::FIRST_LOOK`; `topo/clearance/part_distance::FOOT_PIECES`; `topo/clearance/part_distance::FOOT_STEPS`; `topo/clearance/part_distance::LOOKS`; `topo/clearance::CUSP_DEPTH`; `topo/clearance::DEFAULT_MAX_CELL_DEPTH`; `topo/clearance::SEARCH_ROUNDS`; `topo/injective::DEPTH@26693`; `topo/injective::END_READINGS`; `topo/injective::LEAVES`; `topo/injective::NARROW`; `topo/pcurves_rings::HALVINGS`; `topo/pcurves_rings::SHIFTS`; `topo/spline_region::CELL_DEPTH`; `topo/spline_trim::AREA_PIECES`; `topo/spline_trim::TILE_READS`.
+
+The rest:
+
+`geom-brep/curve_face/carrier_distance::RUN_BUDGET` 62/64; `geom-brep/curve_face/line_patch::CLOSE_DEPTH` 116/128; `offset_derive::bisect` 54/64; `geom-brep/pcurve_cache/projected::LEVER_DEPTH` 20/24; `geom-brep/pcurve_cache/patch::MAX_PIECES` 207/256; `geom-brep/pcurve_cache::TOUCH_ROUNDS` 9/12; `topo/clearance/part_distance::LEAVE_STEPS` 55/80; `topo/clearance/part_distance::TRIM_STEPS` 55/80; `topo/injective::CHAIN_HALVINGS` 14/24; `geom-brep/pair_section/spline_implicit/sweep/critical::REGION_ROUNDS` 36/64; `geom-core/sym/manifest::ATOM_DEPTH` 2/4; `geom-brep/chart_singularity::SAMPLED_DEPTH` 25/60; `min_norm::minor` 3/8; `topo/cell_region::LEADS` 3/8; `sweep/blend/surgery::MISSED_LAYERS` 3/8; `geom-brep/chart_singularity::WALK_DEPTH` 18/50; `geom/surfaces/inversion::INVERT_MAX_CELLS` 20480/65536; `geom-brep/curve_face/spline_face::NARROWINGS` 20/64; `geom-brep/pcurve_cache::WORK@5466` 72/256; `geom-core/sym/turn::STEPS` 1152/4096; `geom-brep/chart_cover::WINDOW_COPIES` 1/4; `geom-brep/ssi/ends::NODE_SETTLES` 12/48; `geom-brep/ssi/certify::NODE_END_HALVINGS` 20/128; `geom-brep/intersect/conic_arc::MAX_HALVINGS` 2/16; `topo/boolean/carrier_touch::CLUSTER_BUDGET` 1/8; `min_norm::major` 6/64; `topo/shell::ARC_SPLIT_BUDGET` 64/1024; `geom-brep/ssi/pair::WITNESS_HALVINGS` 3/48; `geom-core/sym::ALIAS_DEPTH` 2/64; `geom-brep/chart_cover/laps::LAY_PIECES` 2/64; `geom-brep/curve_pair/pose/window::MAX_TURNS` 1/64; `geom-brep/ssi/section::SECTION_SETTLE_ITERS` 1/128; `geom-brep/ssi/four::COVER_CUTS` 1/256; `geom-brep/props/quad/rotational::MOST_SPAN_PIECES` 1/1024; `topo/injective::CHAIN_VISITS` 1/8192; `geom-brep/ssi/four::PAIR_BOUNDARY_PIECES()` 1/262144.
+
+### What unit 3 did
+
+**`carrier_image` keeps its two builds.** The first takes no break where the
+path lands on a side; its bounds are now `UNBROKEN_ROUNDS` and `UNBROKEN_KNOTS`,
+construction, at the values it shared. `IMAGE_ROUNDS` and `IMAGE_KNOTS` cap the
+second build alone, where spending them refuses. No image moves. The runs above
+name both builds' rounds `IMAGE_ROUNDS`; what moves there is the first build's.
+
+A single build was tried, with the break taken in the round that finds the
+miss. It made edges refuse that certify, and it is out: the readings are on
+`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`,
+whose end is when the second build can go.
+
+**Said to be construction**, each in its own docs: `SEARCH_STEPS`,
+`REFINE_STEPS`, `STEP_HALVINGS`, `BRACKET_TRIES`, `PROJECT_MAX_ITERS`,
+`UNBROKEN_ROUNDS`, `UNBROKEN_KNOTS`,
+`KRAWCZYK_ROUNDS`, `CROSSING_HALVINGS`, `SETTLE`, `STRIP_PIECES_LOG2`,
+`SSI_HULL_WORK`, `SSI_HULL_CUTS`, `COVER_PER_BOX`, `COVER_FLOOR`, and
+`REGULARITY_CELLS`, which is the regularity sweep's own constant, no longer
+`SSI_MAX_CELLS`. The two-operand touch rounds stopped on `SSI_HULL_WORK` too,
+where more work only narrows the enclosure they answer with: that is a cap, and
+has a constant of its own, `TOUCH_WORK`. `frank_wolfe`'s 64 and `BRACKET_HALVINGS` move an enclosure
+or a pad alone, and need nothing.
+
+### What the reading finds
+
+418 bounds, each with what happens when it is spent: 106 refuse, 91 are counts
+and no caps, 84 return what they had reached, 72 leave a question undecided
+for the caller, 35 cannot be spent, 16 go on to another route, and 14 are the
+size of a format or of a cache. **The rule is broken in many more places than
+the four.** Beside the caps that move an answer above, these can move what is
+built, stored or decided. Each is read in the code, and no input is known:
+
+- **Another construction:** `carrier_image::FOLLOW_HALVINGS` (a middle knot in
+  place of the break); mesh `MAX_CORRECTION_ROUNDS` (the whole mesh is read
+  again finer); `ssi/one_arc::EXIT_DEPTH` and `EXIT_PIECES`, and `ROW_DEPTH` and
+  `COVER_CUTS` in `ssi/four.rs` (another tube or cover);
+  `SSI_NEWTON_ITERS` (`None` ends a branch, skips a seed, leaves a gap whole);
+  `ssi/ends::NODE_GRADES`; `SSI_TUBE_RUNGS`.
+- **What had been reached is built on:** mesh `MAX_PIECE_ASKS` (a coarser
+  division of an edge); `pcurve_cache/speed.rs` `HALVING_DEPTH` and
+  `PART_RESTRICTIONS` (a looser speed, so another count of chords);
+  `offset_derive.rs` `NEWTON_STEPS` and its bisection.
+- **Another representative:** `PIECE_VISITS`, `PIECE_DEPTH`, `HALVINGS` and
+  `COPIES` through `spline_region::carrier_walk` (another stored foot);
+  `BRACKET_TRIES` in `pair_section::polished`; the symbolic question's
+  `BUDGET` through `proves_zero` (`profile/src/seg.rs` `axis_of` and
+  `sweep/src/extrude.rs` spell the direction otherwise, at `Sym` alone).
+- **A larger cap can turn an answer into a refusal:** `spline_trim`'s
+  `CHART_RUNGS` and `AREA_PIECES` (`validate.rs` check 6 reads `if let Ok(side)`,
+  so a spent ladder exempts the face) and `TILE_READS`; the caps of the
+  symbolic tier (`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).
+- **Another report:** `ruling`'s `BUDGET` through `winds_about`, `contact.rs`
+  `DEPTH` and `READS` (`closes`), `ssi/pair::WITNESS_HALVINGS`, the clearance
+  walk's depth and pairs, `END_READINGS`, `curve_pair/pose/window::MAX_TURNS`,
+  `carrier_distance::RUN_BUDGET`, `inversion::INVERT_FLOOR`,
+  `trace_plane_nurbs_within`, and `editor-core`'s drive caps through stackup's
+  worst case.
+- **Six more that the list classes as a route or as what was reached:**
+  `boolean/trace.rs::TAKEN_HALVINGS` (a value used to build);
+  `Tiling::of`'s `take(COPIES + 3)` (tiles dropped with no word); the 32 of the
+  clearance `coincidence` loop (its last iterate is reported);
+  `curve_face/end_root.rs::HALVINGS` (goes on to the next pivot); the pose
+  window's `PIECE_BUDGET` (the route of `MAX_TURNS`); and
+  `sweep/blend/build.rs::HALVINGS` (a reported size).
+
+### The list
+
+The 418 bounds, each with its site, value, unit and what happens when it is
+spent, are in `capscale/the-list.md` on the branch
+`scalar/cap-switch-scratch` (at `39a4a2d2f`), beside the scripts that run and
+compare. It was read at main `101e25b51` and is not kept up with the code: main has
+since added `NEAREST_STEPS` (`topo/src/clearance.rs`) and `PAIR_VISITS` and
+`WINDOW_VISITS` (`topo/src/spline_trim/loops.rs`), which nobody has classed.
+Its head says what the search does not see.

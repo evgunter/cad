@@ -106,7 +106,7 @@ fn show(s: &DocSession, what: &str) {
         s.product_fault()
             .map(|f| format!("{f:?}").chars().take(200).collect::<String>())
     );
-    for e in viewer::lists::product(doc) {
+    for e in viewer::lists::of_the_product(doc) {
         let r = viewer::lists::shows(doc, RecipeNodeId::WORLD, &e.reads);
         println!(
             "   entry {:?}",
@@ -1582,6 +1582,48 @@ fn n6_shapes() {
                     s.perform(SessionOp::Undo);
                     s.pump();
                     go(&mut s, spec, &format!("product [{what}, c]: {w}"));
+                }
+            }
+        }
+    }
+}
+
+/// One list on both sides of a cut: itself, through a union, and as two
+/// members of one pattern of it, the tool's `b` standing on the other's `c`.
+#[test]
+fn n7_the_list_on_both_sides() {
+    let (doc, [_, b, c, d]) = four_in_world();
+    let (doc, l) = list(&doc, vec![one(b), one(c)]);
+    let mut s = session(&doc);
+    let p = session_insert(&mut s, row(l.into(), TargetAxis::Y, 2, 0.1));
+    let of = |doc: &D, from: BodyRead<Formula>, tool: BodyRead<Formula>| {
+        common::inserted(doc, Node::Subtract { from, tool: Bodies::Spelled(vec![Spell::One(tool)]) }, t())
+    };
+    let plain = |n: RecipeNodeId| BodyRead::plain(Operand::Node(n));
+    let (d1, x1) = of(&doc, plain(l), plain(l));
+    let (d2, m) = list(&doc, vec![one(l), one(d)]);
+    let (d2, x2) = of(&d2, plain(m), plain(l));
+    let (d3, x3) = of(s.committed_doc(), member(p, 0), member(p, 1));
+    for (what, doc, x) in [("l - l", d1, x1), ("[l,d] - l", d2, x2), ("P[0] - P[1], P of l", d3, x3)] {
+        let (doc, top) = list(&doc, vec![one(x), one(d)]);
+        let mut s = session(&slot(&doc, top));
+        for (w, spec) in [("d ∪ b", u(&[d, b])), ("b ∪ d", u(&[b, d])), ("d - b", cut(d, &[b]))] {
+            let r = s.perform(SessionOp::AddBoolean { spec: spec.clone(), relates: Vec::new() });
+            match r.refusal {
+                Some(r) => println!("== product [{what}, d]: {w}: NO {r}"),
+                None => {
+                    s.perform(SessionOp::Undo);
+                    s.pump();
+                    go(&mut s, spec, &format!("product [{what}, d]: {w}"));
+                    println!("   where x alone is {}", {
+                        let op = combine(&s, u(&[d, b])).expect("offered");
+                        s.perform(op);
+                        s.pump();
+                        let alone = session(&slot(s.committed_doc(), x));
+                        s.perform(SessionOp::Undo);
+                        s.pump();
+                        format!("{} -> {}", vol(&session(&slot(s.committed_doc(), x))), vol(&alone))
+                    });
                 }
             }
         }

@@ -51,6 +51,8 @@ Each module's header has its own rules and what it does not do yet.
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
+| Where an edge meets the line or circle that two surfaces are tangent along | `tangent_line.rs` |
+| The extent that two faces' touch is read over | `faces_meet.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
@@ -61,13 +63,14 @@ Each module's header has its own rules and what it does not do yet.
 | Booleans | `boolean/`: `mod.rs` and `reduce.rs` (find the events), `vtxfac.rs`, `sectors.rs`, `recl.rs`, `tables.rs` (classify), `insert.rs`, `join.rs`, `finish.rs`, `zip.rs`, `slit.rs` (build), `glue.rs`, `records.rs`, `nary.rs`, `material.rs`, `combine.rs`, `voids.rs`, `ops.rs`; and `meeting.rs` (which pairs the join takes, and what to advise for the others) |
 | Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
-| Shell and offset surgery | `shell.rs`, `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
+| Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
 | Queries, read-back, mass properties | `query.rs` (`crates/verbs/README.md` S1), `readback.rs`, `props.rs`, `ray_walk.rs` |
 
 **A door whose argument is about the material takes a finished body. An
 offset door, whose argument is about a chart alone, takes a `Body` in
 construction.** `shell` is of the first kind, since "inward" has no
-meaning until validation has shown which side is solid. The offset doors
+meaning until validation has shown which side is solid, and so is
+`draft_faces`, whose angle is of a wall's outward normal. The offset doors
 under it move a surface along its stored normal, which no face's sense
 decides. `shell` runs them on a clone. Their result is finished only by
 `AtRestBody::validate`, which refuses one that the move turned inside
@@ -186,7 +189,9 @@ of touch it is follows from the two cells.
   (CURVED-DESIGN C7). The curve is the edge's own where an edge lies in
   a face, and otherwise comes from the two surfaces, by the closed form
   that the operation used. A record of the touch at each end bounds it,
-  unless it closes. An end with none is `UnrecordedContact`.
+  unless it closes. An end with none is `UnrecordedContact`. *Not yet*:
+  the gate does not ask it of two faces that touch along a line
+  (`work/censusread/a-two-carrier-curve-touch-has-no-bounded-locus.md`).
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
@@ -202,6 +207,12 @@ of touch it is follows from the two cells.
   by bisection. It is certified to be strictly inside both. Where a face
   is one of the two, `κ_rel` must also be clearly positive. Whether the
   *solids* cross there is read from the faces round it.
+  - **An edge that ends a line touch** has its point on that line. Where
+    a face–face record says that a face the edge bounds touches the other
+    face, and the two surfaces are tangent along a line, the point is
+    where the edge meets the line. Against the surface it would be a
+    double root, which lies in the band. With no such record beside it,
+    it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
   straight lines in the chart, as on a plane, or on a cylinder cut
@@ -602,7 +613,8 @@ promises. Here is how each is checked.
   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
   and a loop against itself
   (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
-  *Not yet*, off the plane: two cycles that meet so
+  *Not yet*, off the plane: two cycles that meet so, on a spline chart only
+  on a face the region arm exempts (`one_region.rs` lists them)
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
@@ -712,7 +724,9 @@ how a touch is kept.
   both are on, and nothing is compared. Where the pair does not fix the
   curve, the two carriers are compared. A boolean records the decision
   where it rested on reading a carrier, unless both edges are pieces of
-  one input edge. A pole, an apex or a crossing is never joinable.
+  one input edge. A pole, an apex or a crossing is never joinable, and
+  neither is a vertex where the way the two faces meet changes
+  (DESIGN [topology.conventions]).
 - **A closed edge keeps one vertex, its *conventional vertex***,
   wherever it falls. That place is the kernel's choice, so it has no
   identity of its own: it is named for its edge, and a reference or a
@@ -757,10 +771,18 @@ still do:
   decided. A head has no greatest length, and how low it runs is not
   asked: the pair's proof shows that the edge does not meet the face
   there, and the rest shows that it gets clear. An edge that is all head
-  refuses. If the census reads it as lying in the other face, it is a
-  contact, and needs a record. *Not yet*: the rest is not asked, so an edge
-  that leaves and comes back within the band is not refused for it
-  (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`).
+  refuses. A head has to end with room for its rest to be shown clear, so
+  today an edge whose farthest point stands between 10 ε, the band's top,
+  and about 10.97 ε is all head. It ends at the first place that leaves
+  that room, so an edge that rises to just under 11 ε and dips again before
+  it leaves for good refuses too, at its rest. If the census reads an edge
+  that is all head as lying in the other face, it is a contact, and needs a
+  record. *Not yet at the box scalars* (`Interval`,
+  `Sym` over it): the rest is not asked there
+  (`work/embed/the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier.md`).
+  *Not yet*: the question is handed no records, so an edge that is all head
+  refuses whatever the census reads
+  (`work/embed/an-edge-lying-along-a-face-it-meets-refuses-though-the-census-reads-it-in-the-face.md`).
 - **Neither face is wholly within the band of the other.** One point
   clear of it shows that.
 
@@ -794,6 +816,17 @@ question that runs out of them refuses as it does at the share, by the
 same name. A caller that sets a larger share is answered at its own. What this gives up: a corner beside an edge shorter than
 about that width refuses on a large face, as does one that needs more
 splits.
+
+**A cell beside what is shared is read as one that holds it.** The proof
+starts from what the two faces share, so a cell that does not reach it can
+only be told apart by distance. Close beside a small angle that distance is
+within the band, however small the cell. So both cells are grown until they
+hold an edge the faces share, or where they share none, a vertex, and read
+again: a proof about the larger pieces is one about the cells in them.
+Whatever growing takes in is read too. *Not yet*: a straight edge on a curved
+face is not grown to, nor is a vertex of one, nor one of two faces that share
+an edge elsewhere
+(`work/embedgate/a-cell-beside-a-shared-vertex-is-grown-to-it-between-two-planes-that-share-no-edge-alone.md`).
 
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.

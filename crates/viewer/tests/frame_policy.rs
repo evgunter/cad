@@ -67,7 +67,7 @@ fn empty_landed(
     pncad::document::Evaluation<f64>,
 ) {
     let doc = Doc::empty_derived(name, Tol::witness());
-    let evaluation = pncad::document::evaluate(
+    let evaluation = editor_core::test_support::evaluate(
         &doc,
         None,
         &pncad::document::CancelToken::new(),
@@ -376,12 +376,12 @@ fn cause_ordinal(cause: &AdmissionFault) -> usize {
 }
 
 /// A space no document holds, by its tagged id: `the space <id>`.
-fn spoken_space(tag: u64) -> pncad::document::SpokenSpace {
-    pncad::document::ProfileDoc::empty(
+fn spoken_space(tag: u64) -> viewer::spaces::Stands {
+    let doc = pncad::document::ProfileDoc::empty(
         pncad::document::DocumentId::derive("frame-policy-spaces"),
         pncad::geom_core::Tol::witness(),
-    )
-    .spoken_space(pncad::document::VarId::new(0, tagged(tag)))
+    );
+    viewer::spaces::Stands::at(&doc, pncad::document::VarId::new(0, tagged(tag)))
 }
 
 /// One of each admission fault.
@@ -878,6 +878,7 @@ fn a_badge_and_a_line_message_answer_the_subject_question_separately() {
                 }),
                 None,
                 NO_REQUIREMENT,
+                true,
             )),
             frame::Subject::Document,
             "so do the advisory checks",
@@ -1543,7 +1544,7 @@ fn findings_never_make_the_checks_badge_loud() {
             "checks: 1 note, more pending",
         ),
     ] {
-        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT);
+        let badge = frame::checks_badge(report.as_ref(), None, NO_REQUIREMENT, true);
         assert_eq!(badge.label(), words, "{what}");
         assert_eq!(badge.tone(), frame::Tone::Advisory, "{what}: never loud");
         assert_eq!(
@@ -1554,7 +1555,12 @@ fn findings_never_make_the_checks_badge_loud() {
     }
     // The registry run and refused is a refusal, said in its own words
     // on hover — not "not run", and not loud either.
-    let refused = frame::checks_badge(None, Some("the tolerance forms no band"), NO_REQUIREMENT);
+    let refused = frame::checks_badge(
+        None,
+        Some("the tolerance forms no band"),
+        NO_REQUIREMENT,
+        true,
+    );
     assert_eq!(refused.label(), "checks: refused");
     assert_eq!(refused.tone(), frame::Tone::Advisory);
     assert!(
@@ -1569,6 +1575,7 @@ fn findings_never_make_the_checks_badge_loud() {
             Some(&report(Vec::new(), Vec::new(), Vec::new())),
             Some("stale"),
             NO_REQUIREMENT,
+            true
         )
         .label(),
         "checks: clear",
@@ -1662,7 +1669,7 @@ fn the_checks_badge_counts_requirements_first_and_by_name() {
             undecided,
             pending,
         };
-        let badge = frame::checks_badge(report, refused, count);
+        let badge = frame::checks_badge(report, refused, count, true);
         assert_eq!(badge.label(), words);
         let tone = if broken > 0 {
             frame::Tone::Actionable
@@ -1938,7 +1945,7 @@ fn the_checks_badge_is_a_control_and_the_rest_are_labels() {
         skipped: Vec::new(),
         pending: Vec::new(),
     };
-    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT);
+    let badge = frame::checks_badge(Some(&report), None, NO_REQUIREMENT, true);
     assert_eq!(badge.affordance(), frame::Affordance::Opens);
     assert_eq!(badge.label(), "checks: 1 caution");
     assert!(
@@ -2843,6 +2850,10 @@ impl IndexService for CountingIndexer {
         self.inner.submit(request);
     }
 
+    fn builds(&self, run: viewer::generation::Generation) -> bool {
+        self.inner.builds(run)
+    }
+
     fn poll(&mut self) -> Option<IndexDone> {
         self.inner.poll()
     }
@@ -3283,6 +3294,80 @@ fn an_answer_for_a_superseded_generation_is_discarded_not_installed() {
         cache.indexing(),
         "and the build actually asked for is still owed"
     );
+}
+
+/// **An index overtaken by a later run is handed out once, to be drawn**: it answers no pick, and one
+/// from before a document was replaced is handed out nowhere.
+#[test]
+fn an_overtaken_index_is_handed_out_once_and_answers_no_pick() {
+    let tol = Tol::witness();
+    let (mut session, extrude) = plate_session(tol);
+    let delta = Some(common::plate_delta());
+    let mut cache = PickCache::inline();
+    let mut overtaken = |cache: &mut PickCache, thickness: f64| {
+        let first = session.landed_generation().expect("a generation");
+        cache.sync(session.index_inputs(), delta);
+        assert_eq!(cache.pump(), vec![IndexLanding::Built]);
+        session.perform(SessionOp::SetSlot {
+            node: extrude,
+            slot: SlotId::Distance,
+            value: SlotValue::Continuous(PLATE_EXTENT[2] * thickness),
+        });
+        session.pump();
+        assert_eq!(
+            cache.sync(session.index_inputs(), delta),
+            CacheStep::Submitted
+        );
+        assert!(cache.index().is_none(), "no pick reads it");
+        first
+    };
+
+    let first = overtaken(&mut cache, 1.5);
+    let handed = cache.take_arrived().expect("nothing is drawn yet");
+    assert_eq!(handed.generation(), first);
+    assert!(cache.take_arrived().is_none(), "once");
+
+    overtaken(&mut cache, 1.7);
+    cache.sync(None, delta);
+    assert!(
+        cache.take_arrived().is_none(),
+        "the document it is of is gone"
+    );
+}
+
+/// **The cache says that an index of a run may still come only while one
+/// may** (second look at PR 10425): what waits for one holds the run, and
+/// with it its evaluation. A δ moved away and back while its build runs is
+/// one answer to two requests.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn review_no_index_is_expected_once_the_seam_is_at_rest() {
+    let tol = Tol::witness();
+    let (session, _extrude) = plate_session(tol);
+    let run = session.landed_generation().expect("a generation");
+    let (one, other) = (
+        common::plate_delta(),
+        common::plate_delta().scaled(2.0).expect("a positive delta"),
+    );
+    // Whether the worker is still at the first build when the third request
+    // comes is a race, so it is run until it was.
+    for _ in 0..50 {
+        let seam = viewer::evalseam::ThreadIndexer::spawn().expect("the worker starts");
+        let mut cache = PickCache::new(Box::new(seam));
+        for delta in [one, other, one] {
+            cache.sync(session.index_inputs(), Some(delta));
+        }
+        let begun = std::time::Instant::now();
+        while cache.index().is_none() || cache.indexing() {
+            cache.pump();
+            assert!(begun.elapsed().as_secs() < 60, "the index comes");
+            std::thread::yield_now();
+        }
+        // Whatever else the seam still has is in by now, or is not coming.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        cache.pump();
+        assert!(!cache.builds(run), "nothing is being built");
+    }
 }
 
 /// The same refusal on the sharper half of the key: the document is
@@ -4206,7 +4291,7 @@ fn every_tool_event_says_whether_anything_will_say_it_again() {
                     }),
                 ),
                 resolution: Box::new(Resolution::Indeterminate(ResolveIndeterminate {
-                    standing: NodeStanding::NotEvaluated {
+                    standing: NodeStanding::NotInDocument {
                         node: RecipeNodeId::new(0, tagged(3)),
                     },
                 })),

@@ -20,9 +20,7 @@ fn standing<T: topo::AtRestPolicy + Decide>(ev: &Evaluation<T>, id: RecipeNodeId
             format!("refused {:?}", e.kind)
         }
         Err(NodeStanding::Poisoned { .. }) => "poisoned".to_owned(),
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
-            "absent".to_owned()
-        }
+        Err(NodeStanding::NotInDocument { .. }) => "absent".to_owned(),
         Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
     }
 }
@@ -55,7 +53,8 @@ fn a_dual_builds_refusals_are_its_plain_builds_finding_for_finding() {
     let mut refused = 0usize;
     let mut parted_at = Vec::new();
     for (name, doc) in documents() {
-        let plain = editor_core::evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
+        let plain =
+            editor_core::test_support::evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
         let dual = editor_core::test_support::evaluate_unbound::<Dual64>(
             &doc,
             &CancelToken::new(),
@@ -86,24 +85,26 @@ fn a_dual_builds_refusals_are_its_plain_builds_finding_for_finding() {
 /// stands where `Interval` stands at every node, refusals whole. Red if a
 /// dual over a box scalar refuses, or builds, where its base does not.
 ///
-/// **Pinned red at ε 1e-12**: `path_sweeps`' turn refuses at both
-/// scalars, `Interval` at leg 2's edge description and the dual, whose
-/// same reading passes, at its finish
+/// **Pinned red at the least ε**: `path_sweeps`' turn refuses at both
+/// scalars on one reading, edge `21v1`'s envelope on surface `10v1`,
+/// `Interval` as it describes the edge and the dual at its finish
 /// (`work/boxfinish/a-dual-over-interval-passes-a-described-edge-its-base-refuses-in-band-at-1e-12.md`).
 #[test]
 fn a_dual_over_interval_stands_where_interval_stands() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "a dual over Interval stands where Interval stands",
         &[
             "parts from Interval at 1 nodes",
             "path_sweeps",
-            "base refused PathSweep(Build { place: Some(Leg { leg: 2 })",
-            "Escalated { check: MappedSource",
-            "Enclosure { lo: 0.0, hi: 1.0140788532468717e-12",
-            "dual refused PathSweep(Build { place: None, source: NotFinished",
-            "predicate: Some(\"geom_brep::EnvelopeRead::Envelope\")",
+            "base refused PathSweep(Build { place: None, source: Op { source: \
+             DescriptionUncertified { edge: Keyed(EdgeKey(21v1)), error: Row { surface: \
+             SurfaceKey(10v1), refusal: ImageEscalated { check: Envelope",
+            "dual refused PathSweep(Build { place: None, source: NotFinished { findings: \
+             NotFinished { findings: [EdgeCertification { edge: EdgeKey(21v1), error: Row { \
+             surface: SurfaceKey(10v1), refusal: ImageEscalated { check: Envelope",
+            "Enclosure { lo: 0.0, hi: 1.43686",
         ],
         a_dual_over_interval_stands_where_interval_stands_row,
     );
@@ -116,7 +117,13 @@ fn a_dual_over_interval_stands_where_interval_stands_row() {
     let mut refused = 0usize;
     let mut parted_at = Vec::new();
     for (name, doc) in documents() {
-        let plain = editor_core::evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts, tol);
+        let plain = editor_core::test_support::evaluate::<Interval>(
+            &doc,
+            None,
+            &CancelToken::new(),
+            &opts,
+            tol,
+        );
         let dual = editor_core::test_support::evaluate_unbound::<DualInterval>(
             &doc,
             &CancelToken::new(),
@@ -161,7 +168,7 @@ fn an_unbound_dual_run_is_the_bound_run_where_the_record_completes() {
     for (name, doc) in documents() {
         let mut record = None;
         let record_finishes = counted(&mut || {
-            record = Some(editor_core::evaluate::<f64>(
+            record = Some(editor_core::test_support::evaluate::<f64>(
                 &doc,
                 None,
                 &CancelToken::new(),
@@ -230,7 +237,13 @@ fn a_traced_profiles_dual_build_runs_its_nominal_build_inside_itself() {
         trace::boss_steps(),
     );
     let before = topo::finishes_on_this_thread();
-    let plain = editor_core::evaluate::<f64>(&scene.doc, None, &CancelToken::new(), &opts, tol);
+    let plain = editor_core::test_support::evaluate::<f64>(
+        &scene.doc,
+        None,
+        &CancelToken::new(),
+        &opts,
+        tol,
+    );
     let plain_finishes = topo::finishes_on_this_thread() - before;
     let before = topo::finishes_on_this_thread();
     let dual = editor_core::test_support::evaluate_unbound::<Dual64>(

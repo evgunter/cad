@@ -2,10 +2,12 @@
 id: the-viewers-product-readers-know-only-a-direct-read-or-a-union
 kind: issue
 title: the viewer's product readers (product_reads, is_seen, Takeover::of_var) read the slot by hand and know only a direct read or a ⊔, not a pick or a source
-status: open
+status: closed
 opened: 2026-11-17
 priority: P3
 cost: M
+closed: 2026-12-24
+pr: 10530
 ---
 
 
@@ -30,7 +32,7 @@ Claimed by DOORS on 2026-12-24 (`git mv` from CHROME) for the unit `doors/lists-
 
 ## Closed by the unit
 
-The home is `lists::product` with `lists::shows` (`crates/viewer/src/lists.rs`): an entry answers its operation, which of its bodies, and the piece where it is a pick. A source answers the body it reads.
+The home is `lists::of_the_product` with `lists::shows` (`crates/viewer/src/lists.rs`): an entry answers its operation, which of its bodies, and the piece where it is a pick. A source answers the body it reads.
 
 - `world::product_reads` is that list's variables, for questions only. Nothing writes the product back from it.
 - `world::is_seen` and the takeover ask `lists::shows`, so a copy read through a pick or a source is seen and taken over.

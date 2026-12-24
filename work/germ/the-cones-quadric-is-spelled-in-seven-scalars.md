@@ -22,10 +22,8 @@ separately:
 | Site | Algebra | Disposition |
 |---|---|---|
 | `crates/geom-brep/src/ssi/enclose.rs` `ConeParts::quadric` | `Interval` over a box, in certification arithmetic | the tube's exclusion; new in PR 7358 |
-| `crates/geom-brep/src/implicit.rs` `conic_cone_harmonics` (`cc`, `ss`) | trigonometric harmonics along a conic, at `T` | the circle-carrier door |
-| `crates/geom-brep/src/implicit.rs`, its reach charge (`cc * radial_reach…`) | scalar bound at `T` | the same door's charge |
 | `crates/geom-brep/src/carrier_resolution.rs`, the cone arm (`dd.sub(&hh).mul(&cc).sub(&hh.mul(&ss))`) | exact rationals `Q` | the carrier's resolution |
-| `crates/geom-core/src/canonical_form.rs` `CanonicalSurface::Cone { cos2, sin2 }` | a polynomial along a carrier, in the reader's basis (`Along`) | limb 2, the ring walk, the patch composite, a spline wall's hull, an edge's end |
+| `crates/geom-core/src/canonical_form.rs` `CanonicalSurface::Cone { cos2, sin2 }` | a polynomial along a carrier, in the reader's basis (`Along`) | limb 2, the ring walk, the patch composite, a spline wall's hull, an edge's end, a wall's partner over a box, a conic against a cone (`implicit.rs` `conic_cone_form`) |
 | `crates/geom-brep/src/curve_face/composite.rs` `framed_form` | builds that composite's coefficients | the curve × face door |
 | `crates/geom-brep/src/props/curved.rs` (`cos2`, `sin2`, the bilinear `m`) | polar form at `T` | measures |
 
@@ -46,3 +44,8 @@ way (`implicit::cone_sin_cos`). The forms themselves stay per algebra.
 `work/sectcone/the-cone-stores-its-slope.md` rewrites every one of these
 sites, and it is the natural place to make that source. Until then this
 row is the census.
+
+2026-12-24 (ONECOPY): the two rows for `implicit.rs` are out of the table.
+`conic_cone_harmonics` and its reach charge are gone, and what replaced
+them, `conic_cone_form`, reads `canonical_form::cone`. It still crosses its
+own angle (`geom::transcendental` of a sine taken at `T`).

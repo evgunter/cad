@@ -59,7 +59,11 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             &geo,
             contacts,
             band,
-            (region, super::Reading::Sides, Some(&beside)),
+            (
+                region,
+                super::Reading::Sides,
+                super::Among::Records(&beside),
+            ),
             &mut errors,
         );
     }
@@ -289,6 +293,7 @@ fn reading(finding: &ValidationError) -> Reading {
         // here by whoever adds it; none is a lane's "not mine", so
         // each refuses.
         ValidationError::OutsideSessionBox { .. }
+        | ValidationError::PastRoundingReach { .. }
         | ValidationError::SessionBoxUnshown { .. }
         | ValidationError::SessionBoxUncovered { .. }
         | ValidationError::Band { .. }
@@ -341,6 +346,9 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingNestingUndecided { .. }
         | ValidationError::CycleOffFaceSide { .. }
         | ValidationError::CycleSideUndecided { .. }
+        | ValidationError::RingWoundWithFace { .. }
+        | ValidationError::LoopsNotShownApart { .. }
+        | ValidationError::LoopPlaceUnread { .. }
         | ValidationError::EssentialCyclesUnpaired { .. }
         | ValidationError::RingMeetsRing { .. }
         | ValidationError::RingPairContactEscalated { .. }

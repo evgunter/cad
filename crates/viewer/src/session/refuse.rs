@@ -16,8 +16,8 @@
 
 use pncad::document::{
     Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, Node, Operand, ParseError,
-    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotKind, Speaker, SpokenNode,
-    SpokenSpace, SpokenVar, VarId, VarKind, VarName, say,
+    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotKind, Speaker, SpokenNode, SpokenVar,
+    VarId, VarKind, VarName, say,
 };
 use std::path::{Path, PathBuf};
 
@@ -37,6 +37,7 @@ use crate::docio::DocIoError;
 use crate::history::History;
 use crate::props::{self, Notation, SlotValue};
 use crate::session::SessionOp;
+use crate::spaces::Stands;
 
 /// The node kind a creation op's seat requires — the payload of
 /// [`Refusal::WrongNodeKind`], so the refusal names what was wanted
@@ -155,6 +156,7 @@ pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
         | Node::Fillet { .. }
         | Node::Chamfer { .. }
         | Node::Shell { .. }
+        | Node::Draft { .. }
         | Node::Subtract { .. }
         | Node::Union { .. }
         | Node::Intersect { .. }
@@ -241,6 +243,14 @@ pub enum BundleRefusal {
     /// [`Refusal::Workspace`]: the document the bundle makes is one the
     /// history does not hold.
     Unsaved(std::sync::Arc<WorkspaceError>),
+    /// [`Refusal::Stopped`].
+    Stopped(pncad::document::Stopped),
+}
+
+impl From<pncad::document::Stopped> for Refusal {
+    fn from(stopped: pncad::document::Stopped) -> Self {
+        Self::Stopped(stopped)
+    }
 }
 
 impl From<BundleRefusal> for Refusal {
@@ -250,6 +260,7 @@ impl From<BundleRefusal> for Refusal {
             BundleRefusal::Edit(error) => Self::Edit(error),
             BundleRefusal::Fails { fault } => Self::PlacementFails { fault },
             BundleRefusal::Unsaved(error) => Self::Workspace(error),
+            BundleRefusal::Stopped(stopped) => Self::Stopped(stopped),
         }
     }
 }
@@ -453,12 +464,20 @@ pub enum Listed {
     Built(Box<SpokenNode>),
     /// The list is a tool that holds the whole body it would cut.
     Cuts,
-    /// This reads the list too, and would lose the body with it.
-    ReadBy(Box<SpokenNode>),
+    /// `reader` reads the list too, and would lose the body with it.
+    ReadBy {
+        /// What reads it.
+        reader: Box<SpokenNode>,
+        /// Whether a press takes the body out of the list first: "Take out
+        /// of the product", on a member of a group it shows.
+        out: bool,
+    },
     /// The product reads the list too.
     ReadByTheProduct,
     /// The list is an operand, and every body in it is picked beside it.
     Emptied,
+    /// Every body in the list to be cut is a tool.
+    CutAway,
 }
 
 /// Why an operation did not happen. Every arm is a value the chrome
@@ -772,14 +791,14 @@ pub enum Refusal {
         /// The placement, for the editor to open on.
         placement: RecipeNodeId,
         /// The space it would leave.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
         /// How many of its constraints read that space.
         reading: usize,
         /// What the button that removes them all reads, in the editor
         /// this opens ([`crate::spaces::remove_readers`]).
         button: Box<str>,
         /// The space it would move into, `None` for a new space.
-        into: Option<Box<SpokenSpace>>,
+        into: Option<Box<Stands>>,
         /// The target the editor opens with.
         target: super::PlaceTarget,
     },
@@ -791,9 +810,9 @@ pub enum Refusal {
         /// The operand, as the document held it at the refusal.
         operand: SpokenNode,
         /// The space it stands in.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
         /// The first operand's space.
-        into: Box<SpokenSpace>,
+        into: Box<Stands>,
     },
     /// A combine was asked of a body that a list shows, and the list
     /// cannot give it up ([`Listed`]).
@@ -817,7 +836,7 @@ pub enum Refusal {
         /// is read.
         placement: Option<RecipeNodeId>,
         /// The space it would move into.
-        into: Box<SpokenSpace>,
+        into: Box<Stands>,
         /// What reads the space it would leave.
         reader: StillReads,
     },
@@ -865,6 +884,9 @@ pub enum Refusal {
         /// The fault the placement would evaluate to.
         fault: Option<Box<pncad::document::MateFault>>,
     },
+    /// The evaluation that tries the action stopped before it finished, so
+    /// nothing says what the action would leave.
+    Stopped(pncad::document::Stopped),
     /// A takeover would re-point a copy a pick reads onto a body that
     /// holds no pieces — a feature's result, a mirror's union, a
     /// combine. A pick is never re-pointed (D10
@@ -993,9 +1015,9 @@ impl Refusal {
                 copy: again(copy),
                 placement,
                 button: crate::spaces::remove_readers(doc, reading, space.id()).into(),
-                space: Box::new(doc.spoken_space(space.id())),
+                space: Box::new(Stands::at(doc, space.id())),
                 reading,
-                into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
+                into: into.map(|into| Box::new(Stands::at(doc, into.id()))),
                 target,
             },
             Self::ListedInOperand { held, list, why } => Self::ListedInOperand {
@@ -1003,8 +1025,14 @@ impl Refusal {
                 list: Box::new(again(*list)),
                 why: match why {
                     Listed::Built(built) => Listed::Built(Box::new(again(*built))),
-                    Listed::ReadBy(reader) => Listed::ReadBy(Box::new(again(*reader))),
-                    why @ (Listed::Cuts | Listed::ReadByTheProduct | Listed::Emptied) => why,
+                    Listed::ReadBy { reader, out } => Listed::ReadBy {
+                        reader: Box::new(again(*reader)),
+                        out,
+                    },
+                    why @ (Listed::Cuts
+                    | Listed::ReadByTheProduct
+                    | Listed::Emptied
+                    | Listed::CutAway) => why,
                 },
             },
             Self::OperandInAnotherSpace {
@@ -1013,8 +1041,8 @@ impl Refusal {
                 into,
             } => Self::OperandInAnotherSpace {
                 operand: again(operand),
-                space: Box::new(doc.spoken_space(space.id())),
-                into: Box::new(doc.spoken_space(into.id())),
+                space: Box::new(Stands::at(doc, space.id())),
+                into: Box::new(Stands::at(doc, into.id())),
             },
             Self::SpaceStillRead {
                 copy,
@@ -1024,7 +1052,7 @@ impl Refusal {
             } => Self::SpaceStillRead {
                 copy: again(copy),
                 placement,
-                into: Box::new(doc.spoken_space(into.id())),
+                into: Box::new(Stands::at(doc, into.id())),
                 reader: match reader {
                     StillReads::Node(node) => StillReads::Node(again(node)),
                     StillReads::Product { built } => StillReads::Product {
@@ -1051,6 +1079,7 @@ impl Refusal {
             Self::ValueNotRemoved { node } => Self::ValueNotRemoved { node: again(node) },
             Self::Draft(error) => Self::Draft(Box::new(error.respoken(doc))),
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
+            Self::Stopped(stopped) => Self::Stopped(stopped),
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
             Self::NotInTheProduct { node } => Self::NotInTheProduct { node: again(node) },
             Self::PieceRead { node, pick } => Self::PieceRead {
@@ -1206,6 +1235,7 @@ impl Refusal {
             | Self::ValueNotRemoved { .. }
             | Self::Draft(_)
             | Self::PlacementFails { .. }
+            | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
             | Self::NotInTheProduct { .. }
@@ -1275,6 +1305,7 @@ impl Refusal {
             | Self::ValueNotRemoved { .. }
             | Self::Draft(_)
             | Self::PlacementFails { .. }
+            | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
             | Self::NotInTheProduct { .. }
@@ -1638,7 +1669,7 @@ impl Refusal {
                 " and ",
             )
         };
-        let space = |space: &SpokenSpace| Said(space, by).sentence();
+        let space = |space: &Stands| space.sentence().clone();
         let _ = match self {
             Self::DrivenByExpression {
                 dimension,
@@ -1897,30 +1928,40 @@ impl Refusal {
                     node(held),
                     ", so cutting by it would leave nothing"
                 ),
-                Listed::ReadBy(reader) => say!(
-                    out,
-                    node(reader),
-                    " reads ",
-                    node(list),
-                    ", and would lose ",
-                    node(held),
-                    " with it: take ",
-                    node(held),
-                    " out of ",
-                    node(list),
-                    " first, or combine without it"
-                ),
+                Listed::ReadBy { reader, out: step } => {
+                    let step = if *step {
+                        pncad::document::sentence!(
+                            ": take ",
+                            node(held),
+                            " out of the product first"
+                        )
+                    } else {
+                        Sentence::default()
+                    };
+                    say!(
+                        out,
+                        node(reader),
+                        " reads ",
+                        node(list),
+                        ", and would lose ",
+                        node(held),
+                        " with it",
+                        step
+                    )
+                }
                 Listed::ReadByTheProduct => say!(
                     out,
                     "The product reads ",
                     node(list),
                     ", and would lose ",
                     node(held),
-                    " with it: take ",
-                    node(held),
-                    " out of ",
+                    " with it"
+                ),
+                Listed::CutAway => say!(
+                    out,
+                    "Cutting every body in ",
                     node(list),
-                    " first, or combine without it"
+                    " away would leave nothing"
                 ),
                 Listed::Emptied => say!(
                     out,
@@ -2058,6 +2099,9 @@ impl Refusal {
                 out,
                 "what the placement reads does not evaluate; the editor's draft was not written"
             ),
+            Self::Stopped(stopped) => {
+                say!(out, format_args!("this could not be tried: {stopped}"))
+            }
             Self::ProfileEditStale { node: held } => say!(
                 out,
                 node(held),

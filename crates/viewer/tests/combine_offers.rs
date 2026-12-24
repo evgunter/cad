@@ -9,7 +9,7 @@
 #![allow(clippy::panic)]
 
 use crate::common;
-use pncad::document::{Doc, Operand, RecipeNodeId, TargetAxis};
+use pncad::document::{Bodies, BodyRead, Doc, Node, Operand, RecipeNodeId, TargetAxis};
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 use pncad::topo::BooleanOp;
@@ -218,36 +218,63 @@ fn as_the_door_answers(
 /// *Breaks if* a combine of operands in one space is offered unjudged: a
 /// family cut by a member of itself is several cuts, and a body cut by a
 /// `⊔` that holds it is nothing; or if a `⊔` cannot be united with a body
-/// it lists, picked in either order; or if it can where something reads the
-/// `⊔` beside the product, and would lose the body.
+/// it lists, picked in either order; or if it can where a copy or a feature
+/// reads the `⊔` beside the product, and would lose the body. Another list
+/// of the `⊔` loses nothing: the result takes the `⊔`'s place there too.
 #[test]
 fn every_combine_offered_lands() {
     let Zoo {
-        mut session,
-        bodies,
-        ..
+        session, bodies, ..
     } = zoo(Tol::witness());
-    // Whether something reads the product's `⊔` beside the slot, and what.
-    let reader = test_utils::fuzz::start("combine-offers").below(4);
     let shown = common::product_assemble(&session);
-    let of_it = || pncad::document::Bodies::spelled(vec![pncad::document::BodyRead::plain(shown)]);
-    let reader = match reader {
-        0 => None,
-        1 => Some(common::world_place(shown.into())),
-        2 => Some(pncad::document::Node::Assemble { members: of_it() }),
-        _ => Some(pncad::document::Node::Union { members: of_it() }),
-    };
-    let read = reader.is_some();
-    if let Some(reader) = reader {
-        let (doc, _) = common::inserted(session.committed_doc(), reader, Tol::witness());
-        session = common::inline_without_door(doc, Tol::witness());
+    let of_it = || Bodies::spelled(vec![BodyRead::plain(shown)]);
+    // What reads the product's `⊔` beside the slot, and whether it would
+    // lose a body that the `⊔` gave up.
+    let readers = [
+        ("nothing", None, false),
+        ("a copy", Some(common::world_place(shown.into())), true),
+        ("a list", Some(Node::Assemble { members: of_it() }), false),
+        ("a union", Some(Node::Union { members: of_it() }), true),
+    ];
+    for (reads_it, reader, loses_it) in readers {
+        let doc = session.committed_doc();
+        let doc = match reader {
+            None => doc.clone(),
+            Some(reader) => common::inserted(doc, reader, Tol::witness()).0,
+        };
+        let mut session = common::inline_without_door(doc, Tol::witness());
         session.pump();
+        let mut want = vec![
+            "Subtract family with family",
+            "Subtract family with member",
+            "Subtract in the product with the product's \u{2294}",
+        ];
+        if loses_it {
+            want.extend([
+                "Subtract the product's \u{2294} with in the product",
+                "Union in the product with the product's \u{2294}",
+                "Union the product's \u{2294} with in the product",
+            ]);
+        }
+        assert_eq!(
+            withheld_in_one_space(&mut session, &bodies),
+            want,
+            "the combines in one space that no press can make, where {reads_it} reads the \u{2294}"
+        );
     }
+}
+
+/// The combines of two of `bodies` in one space that are not offered, each
+/// offer checked against the door.
+fn withheld_in_one_space(
+    session: &mut DocSession,
+    bodies: &[(&str, RecipeNodeId, Option<u32>)],
+) -> Vec<String> {
     let mut withheld = Vec::new();
     // An intersect takes what a union does.
     for op in [BooleanOp::Union, BooleanOp::Subtract] {
-        for &(a, first, i) in &bodies {
-            for &(b, then, j) in &bodies {
+        for &(a, first, i) in bodies {
+            for &(b, then, j) in bodies {
                 let doc = session.committed_doc();
                 let mut tool = BooleanTool::default();
                 tool.set_operation(op);
@@ -262,29 +289,14 @@ fn every_combine_offered_lands() {
                 let offered = offer.op.map_err(|refusal| refusal.to_string());
                 let what = format!("{op:?} {a} with {b}");
                 let asked = one_space.is_some();
-                if !as_the_door_answers(&mut session, &what, offered, one_space) && asked {
+                if !as_the_door_answers(session, &what, offered, one_space) && asked {
                     withheld.push(what);
                 }
             }
         }
     }
     withheld.sort();
-    let mut want = vec![
-        "Subtract family with family",
-        "Subtract family with member",
-        "Subtract in the product with the product's \u{2294}",
-    ];
-    if read {
-        want.extend([
-            "Subtract the product's \u{2294} with in the product",
-            "Union in the product with the product's \u{2294}",
-            "Union the product's \u{2294} with in the product",
-        ]);
-    }
-    assert_eq!(
-        withheld, want,
-        "the combines in one space that no press can make"
-    );
+    withheld
 }
 
 /// **A split, a mirror, a pattern and a part are withheld exactly where
