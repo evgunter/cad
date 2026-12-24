@@ -455,6 +455,9 @@ fn one(i: usize, name: &str, doc: &ProfileDoc) {
         tol,
     );
     let secs = t.elapsed().as_secs_f64();
+    if std::env::var("ZZ_WHY").is_ok() {
+        why(doc);
+    }
     match v {
         Err(e) => println!(
             "ROW {i}|{name}|DRIVE-ERR|{}|{secs:.1}",
@@ -611,6 +614,7 @@ fn why(doc: &ProfileDoc) {
                     let mut by = BTreeMap::new();
                     for e in v.escalations.iter() { *by.entry(format!("{:?}", e.predicate())).or_insert(0) += 1; }
                     println!("   WHY {id:?} undecided {by:?}");
+                    for e in v.escalations.iter().take(6) { println!("      ESC {}", format!("{e:?}").chars().take(330).collect::<String>()); }
                 }
             }
             if let Some(e) = ev.node_error(id) {

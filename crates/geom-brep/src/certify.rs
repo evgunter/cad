@@ -2287,22 +2287,18 @@ impl<T: Real> EdgeCurveSpec<T> {
     /// between the given parameters: carrier and interval kept verbatim,
     /// description the start point's trajectory under the translation to
     /// the end ([`crate::MappedSource::ExtrudedPoint`], as
-    /// [`Self::line_between`] states it). `None` for a non-line carrier.
-    pub fn segment_of_line(carrier: Curve3<T>, t0: T, t1: T) -> Option<Self>
-    where
-        T: SpanLocate,
-    {
+    /// [`Self::line_between`] states it), which is the line's direction
+    /// times the span: the difference of its two points would count the
+    /// line's origin twice over a box. `None` for a non-line carrier.
+    pub fn segment_of_line(carrier: Curve3<T>, t0: T, t1: T) -> Option<Self> {
         use geom_core::{Affine3, Point2, Point3};
-        if carrier.is_curved() {
-            return None;
-        }
-        let start = carrier.eval(t0);
+        let line = carrier.as_line()?;
         Some(Self {
             description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
                 crate::mapped::MappedSource::ExtrudedPoint {
                     point: Point2::new(T::zero(), T::zero()),
-                    place: Affine3::translation(start - Point3::origin()),
-                    vec: carrier.eval(t1) - start,
+                    place: Affine3::translation(line.at(t0) - Point3::origin()),
+                    vec: line.dir.get() * (t1 - t0),
                 },
             )),
             carrier,
@@ -4908,6 +4904,10 @@ pub struct EdgeLine<T: Real> {
 /// is worth their rounding over the edge's length, and over a parameter box
 /// the box's width over it.
 ///
+/// This is the one home of that rule: an edge described again asks it, a
+/// joined edge, and a section edge as it is minted ([`planes_segment`],
+/// [`ruling_segment`]).
+///
 /// **What holds an edge** (`edge_line_holds`): its ends within
 /// [`HELD_SHARE`] of the band's zero of the line, and the line over the edge
 /// within as much of each surface, at every parameter where the edge's
@@ -4956,8 +4956,20 @@ fn anchored<T: Real>(line: &geom::Line<T>, ends: (Point3<T>, Point3<T>)) -> Edge
     let across = ends.1 - ends.0;
     let dir = line.dir.turned_toward(across);
     let d = dir.get();
-    // The vertex less its offset across the line.
-    let foot = ends.0 - d.cross((ends.0 - line.origin).cross(d));
+    // The vertex `v` less its offset across the line, and the line's own
+    // point beside it. With `w = v - o` the two are one point for any `d`:
+    // `v - d×(w×d) = o + d(w·d) + w(1 - |d|²)`. Over a box each is as wide as
+    // what it starts from, along the line or across it, and the foot is in
+    // both.
+    let w = ends.0 - line.origin;
+    let from_vertex = ends.0 - d.cross(w.cross(d));
+    let short = T::one() - d.norm_squared();
+    let on_line = line.origin + d * w.dot(d) + w * short;
+    let foot = Point3::new(
+        T::meet_readings(from_vertex.x, || on_line.x),
+        T::meet_readings(from_vertex.y, || on_line.y),
+        T::meet_readings(from_vertex.z, || on_line.z),
+    );
     EdgeLine {
         line: geom::Line { origin: foot, dir },
         // From the foot, as the end's reading takes it ([`read_end`]): one
@@ -4996,6 +5008,111 @@ fn holding_spare<T: Decide>(
         }
     }
     Some(band.zero_width().at::<T>() * T::from_f64(HELD_SHARE) - miss)
+}
+
+/// **The least sine between two planes' normals at which a section edge
+/// takes their line** ([`planes_segment`]). The line's direction carries the
+/// normals' error over the sine. On edges to 10 m, 55 m out, the enclosure
+/// of that error with no box at all passes what [`edge_line`] allows from a
+/// sine of 3e-4 down and nowhere from 1e-3 up, and this stands ten times
+/// clear of it. It stands no higher, since a box that holds the threshold is
+/// refused at every width.
+const PLANES_LINE_SINE: f64 = 0.01;
+
+/// **The scaffold of a straight edge two planes cut, between `ends`**: on
+/// the planes' line where they condition it and it holds the edge, and on
+/// the chord of the ends otherwise ([`edge_line`]). `None` where `planes`
+/// are not two planes.
+///
+/// The planes determine the direction ([`crate::intersect::planes_direction`]),
+/// whatever the edge's length. The chord's is worth the ends' error over the
+/// length, and over a parameter box the ends' width over it. So the line
+/// offered runs along the planes' direction through the start vertex, which
+/// brings in no error that the vertex does not have, and it is asked as it
+/// is stored, carrying the start vertex's own stand-off to the end.
+///
+/// The sine between the normals divides that direction, so it is decided
+/// first (`chord_planes_sine`, against [`PLANES_LINE_SINE`], metered by the
+/// chord's length), and at or under it, parallel planes with it, the chord
+/// is drawn. This is not the question [`crate::plane_plane_section`] asks of
+/// the same two normals, whether the planes part by more than the band over
+/// an arm: a pair that crosses there can still give too poor a direction
+/// here. It is on the record for [`edge_line`]'s reason.
+///
+/// # Errors
+///
+/// A box that leaves undecided whether the planes condition their line, or
+/// whether it holds the edge.
+pub fn planes_segment<T: Decide>(
+    planes: [&Surface<T>; 2],
+    ends: (Point3<T>, Point3<T>),
+    band: Band,
+) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
+    if geom::rev(32) {
+        return Ok(None);
+    }
+    use crate::SectionPlane as _;
+    let [Some(one), Some(other)] = planes.map(|p| p.site()) else {
+        return Ok(None);
+    };
+    let across = one.normal().cross(other.normal());
+    let spare = (across.norm() - T::from_f64(PLANES_LINE_SINE)) * (ends.1 - ends.0).norm();
+    let line = match geom_core::k_stats::prove("chord_planes_sine", Margin::of(spare))? {
+        Sign::Positive => Some(geom::Line {
+            origin: ends.0,
+            dir: crate::intersect::planes_direction(one.normal(), other.normal()),
+        }),
+        Sign::Zero | Sign::Negative => None,
+    };
+    segment_on(line, ends, planes, band)
+}
+
+/// **The scaffold of a straight edge between `ends` along `ruling`, a line
+/// a plane cuts a cylinder in**, or on the chord of the ends where that
+/// does not hold the edge ([`edge_line`]). `None` where `ruling` is no
+/// line. Only the ruling's direction is read, the cylinder's axis, which is
+/// conditioned however near to tangent the plane stands. Its place is not,
+/// and the start vertex gives that.
+///
+/// # Errors
+///
+/// A box that leaves undecided whether the ruling holds the edge.
+pub fn ruling_segment<T: Decide>(
+    ruling: &Curve3<T>,
+    surfaces: [&Surface<T>; 2],
+    ends: (Point3<T>, Point3<T>),
+    band: Band,
+) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
+    let Some(ruling) = ruling.as_line() else {
+        return Ok(None);
+    };
+    let line = geom::Line {
+        origin: ends.0,
+        dir: ruling.dir,
+    };
+    segment_on(Some(line), ends, surfaces, band)
+}
+
+/// The scaffold between `ends` on the line [`edge_line`] gives, offered
+/// `line`.
+fn segment_on<T: Decide>(
+    line: Option<geom::Line<T>>,
+    ends: (Point3<T>, Point3<T>),
+    surfaces: [&Surface<T>; 2],
+    band: Band,
+) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
+    if geom::rev(32) {
+        return Ok(None);
+    }
+    let EdgeLine { line, length } = match line {
+        Some(line) if geom::rev(1) => anchored(&line, ends),
+        line => edge_line(line, ends, surfaces, band)?,
+    };
+    Ok(EdgeCurveSpec::segment_of_line(
+        Curve3::Line(line),
+        T::zero(),
+        length,
+    ))
 }
 
 /// **A straight edge read through its two vertices** ([`line_through`]).

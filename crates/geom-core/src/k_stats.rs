@@ -1563,7 +1563,10 @@ pub fn decide_passing<T: Decide, A: MarginTerms, N: Names>(
 /// within the zero band, `geom-brep`'s spline incidence `past_zero`).
 /// There is no `Band` parameter, so such a margin cannot be read
 /// against the band by mistake. A heuristic's choice between sound
-/// candidates is neither: it is [`choose`]'s.
+/// candidates is neither: it is [`choose`]'s. A choice that a reader does
+/// rest on, since a later decision can read which candidate was taken, is
+/// no heuristic's and is proved here: which of two certified lines an edge
+/// takes (`geom-brep`'s `edge_line`).
 ///
 /// # Errors
 ///

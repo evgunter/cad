@@ -73,8 +73,8 @@
 //! # The section-chord geometry
 //!
 //! [`chord_spec`] answers what curve a chord between two vertices of a
-//! divided face rides: `None` for planar faces (the straight-chord
-//! lane), and for a curved face the section conic of the face's
+//! divided face rides: for a face cut by a plane, the two planes' line
+//! where that holds the chord ([`line_chord`]), and for a curved face the section conic of the face's
 //! carrier against the section plane — or, on the
 //! [`JoinLane::BoolPlanar`] arm, of the plane against the partner wall.
 //! Which of the conic's two arcs between the vertices is not asked of
@@ -1495,12 +1495,21 @@ pub(crate) struct SectionCtx<T: Real> {
     pub(crate) plane_key: Option<SurfaceKey>,
 }
 
+impl<T: Real> SectionCtx<T> {
+    /// The section plane as a surface ([`geom::Frame::aimed`]).
+    fn surface(&self) -> geom::Surface<T> {
+        geom::Surface::Plane {
+            frame: geom::Frame::aimed(self.origin, self.normal),
+        }
+    }
+}
+
 /// Which curved-section lane a [`ChordJoiner::join`] call runs
 /// (M5 PR 9 generalized the M3 `Option<&mut SectionCtx>`):
 ///
 /// - [`JoinLane::Planar`] — the boolean's lane for a plane×plane germ
-///   pair: straight chords only (`chord_spec` returns `None` for the
-///   planar divided face). Its adjacency skip reads the segment's
+///   pair: straight chords only, along the two planes' line
+///   ([`line_chord`]). Its adjacency skip reads the segment's
 ///   locus, so no section rides along.
 /// - [`JoinLane::Split`] — the split lane's conic machinery, AND the
 ///   boolean's WALL-side chord (the germ pair's plane arrives as a
@@ -1511,8 +1520,12 @@ pub(crate) struct SectionCtx<T: Real> {
 ///
 /// Every lane takes its arc from the join's [`Leave`].
 pub(crate) enum JoinLane<'a, T: Real> {
-    /// Straight chords only.
-    Planar,
+    /// Two planes: straight chords along their line, `Planar`'s value the
+    /// partner face's plane.
+    Planar(geom::Surface<T>),
+    /// The plane's side of a segment along a straight edge of the wall's
+    /// solid, a ruling the plane holds: the chord between its two ends.
+    AlongRuling,
     /// The split lane / boolean wall-side conic lane.
     Split(&'a mut SectionCtx<T>),
     /// The boolean planar-side chord of a curved germ pair.
@@ -1733,8 +1746,8 @@ pub(crate) enum SectionCase<T: Real> {
     Conic(SectionConic<T>),
     /// Two rulings, each a `Line`: a cone's pair through its apex or a
     /// cylinder's parallel pair. The split pairs a face's crossings
-    /// along each, and a chord between two of them is straight, so the
-    /// caller mints no spec.
+    /// along each, and a chord between two of them is straight
+    /// ([`line_chord`]).
     Straight([geom::Curve3<T>; 2]),
     /// The tangent locus, as the table constructed it.
     Tangent(geom::Curve3<T>),
@@ -2538,17 +2551,42 @@ fn dihedral_sine<T: Decide>(
     }
 }
 
+/// **A straight chord of `face` on the line its two surfaces determine**:
+/// `line` states it between the points of `ends`
+/// ([`geom_brep::planes_segment`], [`geom_brep::ruling_segment`]). `None`
+/// where it states none, and at a lone site, whose self-loop has no
+/// carrier.
+///
+/// # Errors
+///
+/// [`JoinError::Escalated`] where which line the chord takes is undecided.
+fn line_chord<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    (u1, u2): (VertexKey, VertexKey),
+    line: impl FnOnce((Point3<T>, Point3<T>)) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate>,
+) -> Result<Option<SectionChord<T>>, JoinError> {
+    if u1 == u2 {
+        return Ok(None);
+    }
+    let at = |u| body.resolve_vertex_point(u, Proven);
+    match line((at(u1), at(u2))) {
+        Ok(spec) => Ok(spec.map(SectionChord::bare)),
+        Err(diag) => Err(JoinError::Escalated { face, diag }),
+    }
+}
+
 /// The chord spec for dividing `face` between vertices `u1 → u2`
-/// (the mef/mekr `he_plus` direction): `None` for planar faces and
-/// for ruling sections (the straight chord IS the honest carrier —
-/// the M3 lane, bit-identical), `Some(spec)` with the C5 conic arc
-/// for curved faces.
+/// (the mef/mekr `he_plus` direction): for a planar face the two planes'
+/// line ([`line_chord`]), for a curved one its ruling, on the same terms,
+/// or the C5 conic arc its section is; `None` where the chord between the
+/// two ends is drawn.
 ///
 /// The conic lane (M5 PR 5):
 ///
 /// 1. Classify (plane × wall surface) through THE table
 ///    ([`section_case`]) — trileans before any rung; a conic proceeds,
-///    a ruling falls back to the straight chord, a tangent ruling
+///    a ruling is a straight chord ([`line_chord`]), a tangent ruling
 ///    stores what the must-carry rule over it demands
 ///    ([`geom_brep::must_carry_over_edge`]: the intrinsic tangency, or
 ///    an image in the section chart), escalations pass through whole.
@@ -2579,7 +2617,12 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
 ) -> Result<Option<SectionChord<T>>, JoinError> {
     // A self-loop chord that copies no closed edge is a lone site
     // (module docs) in the lanes that section no conic.
-    if u1 == u2 && matches!(lane, JoinLane::Planar | JoinLane::AlongEdge) {
+    if u1 == u2
+        && matches!(
+            lane,
+            JoinLane::Planar(_) | JoinLane::AlongRuling | JoinLane::AlongEdge
+        )
+    {
         return Ok(None);
     }
     body.get_vertex(u1)
@@ -2588,10 +2631,10 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
     let wall_key = view.record().surface;
     // The surface is a link of the face the join divides, mid-operation
     // ([`crate::live::OPERATORS_KEEP_LINKS`]): a torn one is not curved.
-    if let geom::Surface::Plane { .. } = view.expect_described() {
-        // The boolean's planar-side chord of a curved germ pair
-        // takes its own lane (M5 PR 9); every other lane keeps
-        // the straight chord BIT-IDENTICALLY.
+    if let own @ geom::Surface::Plane { .. } = view.expect_described() {
+        let own = own.clone();
+        // The boolean's planar-side chord of a curved germ pair takes its
+        // own lane; every other lane's is straight.
         return match lane {
             JoinLane::BoolPlanar {
                 wall,
@@ -2608,7 +2651,13 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                 u2,
                 leave,
             ),
-            JoinLane::Planar | JoinLane::Split(_) => Ok(None),
+            JoinLane::Planar(partner) => line_chord(body, face, (u1, u2), |ends| {
+                geom_brep::planes_segment([&own, &partner], ends, band)
+            }),
+            JoinLane::AlongRuling => Ok(None),
+            JoinLane::Split(ctx) => line_chord(body, face, (u1, u2), |ends| {
+                geom_brep::planes_segment([&own, &ctx.surface()], ends, band)
+            }),
             // A plane against a spline wall: its chord is an arc of the
             // carried component, as the wall's is.
             JoinLane::Carried(ctx) => {
@@ -2625,7 +2674,10 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
         JoinLane::Carried(ctx) => {
             return carried_chord_spec(body, band, face, ctx, (u1, u2), leave).map(Some);
         }
-        JoinLane::Planar | JoinLane::BoolPlanar { .. } | JoinLane::AlongEdge => {
+        JoinLane::Planar(_)
+        | JoinLane::AlongRuling
+        | JoinLane::BoolPlanar { .. }
+        | JoinLane::AlongEdge => {
             return Err(JoinError::SectionInvariant {
                 face,
                 what: "curved section chord outside the split/wall lane (the plane×plane lane \
@@ -2642,8 +2694,17 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
         });
     };
     let conic = match case {
-        // A two-ruling section: the straight chord is the honest carrier.
-        SectionCase::Straight(_) => return Ok(None),
+        // A cylinder's two rulings run along its axis, whichever the chord
+        // is on. A cone's pair turns with the plane, and its chord is drawn
+        // between its ends.
+        SectionCase::Straight([ruling, _]) => {
+            if wall.kind() != geom::SurfaceKind::Cylinder {
+                return Ok(None);
+            }
+            return line_chord(body, face, (u1, u2), |ends| {
+                geom_brep::ruling_segment(&ruling, [&ctx.surface(), &wall], ends, band)
+            });
+        }
         // The tangent ruling stores what the must-carry rule over it
         // demands, and is pushed through the ordinary certification
         // gate by the mef/mekr caller. No arc-side rule applies: a line
@@ -3173,7 +3234,8 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
         wall,
         section_reach(body, u1, face, (wall, partner_window), band)?,
     )? {
-        // A two-ruling section's chords are straight on the plane too.
+        // A cone's rulings alone: a plane and a cylinder ride their carried
+        // section, and where they are only tangent, the arm below.
         SectionCase::Straight(_) => return Ok(None),
         // A tangent germ pair in the boolean join means TOUCHING
         // operands: a germ tangent to a bound of its sector is read in
@@ -3527,8 +3589,14 @@ fn cut_arc<T: Decide>(
 ///
 /// `spec` runs from the site of `halves.0` to the site of `halves.1` (the
 /// two matched null halves, whose null edges tie each site's copies);
-/// `None` is the straight chord, which `mef_chord`/`mekr_chord` mint
-/// between the chord's own ends.
+/// `None` is the straight chord drawn between the chord's own ends, which
+/// `mef_chord`/`mekr_chord` mint. A straight chord that two planes, or a
+/// plane and a cylinder, determine has a `spec` ([`line_chord`]), on their
+/// line where that holds it. Where both solids' chords of a segment take
+/// it, they run along one direction, read off one pair of faces, each
+/// through its own solid's vertex, and are as far apart as the vertices
+/// are. Where one takes its own chord the two are not parallel, and each
+/// lies within the band of both faces.
 pub(crate) struct SegmentCurve<T: Real> {
     /// The matched halves the curve runs between, from the first's site.
     halves: (HalfEdgeKey, HalfEdgeKey),
@@ -7175,10 +7243,19 @@ mod tests {
             other,
             leave,
         );
+        // A ruling pair's chord is a scaffold, described once its faces
+        // are; a tangent ruling's states its tangency here.
+        let straight = got.map(|s| {
+            s.is_some_and(|chord| {
+                matches!(
+                    chord.spec.description,
+                    geom_brep::EdgeDescriptionSpec::Scaffold(_)
+                ) && !chord.spec.carrier.is_curved()
+            })
+        });
         assert!(
-            matches!(got, Ok(None)),
-            "the germ join's chord reads the rulings, which are straight: got {:?}",
-            got.map(|s| s.is_some())
+            matches!(straight, Ok(true)),
+            "the germ join's chord reads the rulings, which are straight: got {straight:?}"
         );
     }
 
@@ -7843,7 +7920,7 @@ mod pending_ring_tests {
             at: [(h1, d), (h2, -d)],
             datum: Datum::Germ,
         };
-        match j.segment_curve(body, &plan, JoinLane::Planar, leave)? {
+        match j.segment_curve(body, &plan, JoinLane::AlongRuling, leave)? {
             Some(curve) => j.join(body, &plan, &curve, tol()),
             None => Ok(Vec::new()),
         }
@@ -8343,7 +8420,8 @@ mod torn_hop_rows {
             datum: Datum::Germ,
         };
         let spec = |b: &mut Body<f64>| {
-            super::chord_spec(b, band(), JoinLane::Planar, face, u1, u2, leave).map(|s| s.is_some())
+            super::chord_spec(b, band(), JoinLane::AlongRuling, face, u1, u2, leave)
+                .map(|s| s.is_some())
         };
         assert!(
             !spec(&mut body).unwrap(),

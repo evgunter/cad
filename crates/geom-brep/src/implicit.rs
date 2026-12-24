@@ -197,6 +197,24 @@ pub(crate) fn residual_beside<T: geom_core::SpanLocate>(
     }
 }
 
+/// **A line's height over a plane, as its two parts**: the height at the
+/// line's origin, and the slope, by which it rises for each metre. `None`
+/// for any other pair. [`residual_along`] sums them at a parameter, and the
+/// within-band reader ([`crate::within_band`]) decides them apart where the
+/// sum stalls.
+pub(crate) fn line_over_plane<T: Real>(
+    s: &Surface<T>,
+    carrier: &geom::Curve3<T>,
+) -> Option<[T; 2]> {
+    let (Surface::Plane { frame }, geom::Curve3::Line(line)) = (s, carrier) else {
+        return None;
+    };
+    Some([
+        implicit_residual(s, line.origin),
+        frame.axis().dot(line.dir.get()),
+    ])
+}
+
 /// The linearized implicit residual of `p` against `s`, in meters (the
 /// module-doc table). Zero on the surface; agrees with the signed
 /// distance to first order near it. Total: poison in, poison out; a

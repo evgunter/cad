@@ -111,6 +111,13 @@ no tube is needed (`intersect::tube_bounds`).
   parameters it is *undecided*, and the caller divides the box (E6). For
   the same reason an enclosure that holds zero proves no bound, and is
   never read as a margin of zero.
+- **A line's height over a plane is decided whole, and in two parts where
+  the whole stalls.** Its two parts are the height at the start of the edge
+  and the rise over the edge. Over a box the whole is one identity with both
+  parts over one denominator, and its coefficients can pass the symbolic
+  tier's cap where neither part's do. Any point's height is the first and a
+  share of the second, so each part within half the band puts every point
+  within all of it.
 - **A refusal is typed, and nothing is retried.** The certificate halves
   its spans until one rule stops it (`descent`), and the refusal says
   what stopped it.
@@ -989,11 +996,25 @@ A curve that belongs to one surface's chart is a `Chart` curve: a seam,
 a row, or a split whose two faces are on one surface. One form covers
 them all, since nothing but the chart defines any of them.
 
-**Which line is a straight edge's?** The one it holds already. An edge is
-described again by every operation that touches its faces, and a line
-drawn afresh between its two vertices would turn a little each time: by
-their rounding over the edge's length, and over a parameter box by the
-box's width over it. So `edge_line` gives an edge the line it has, and a
+**Which line is a straight edge's?** The one its surfaces determine, and
+after that the one it holds.
+
+An edge first gets its line where an operation cuts it, and its two
+surfaces fix that line however short the edge is, where its two ends do
+not. So a section edge takes the line its surfaces determine, where they
+condition it and it holds the edge. Today that is the cross of the normals
+for two planes (`planes_segment`), and the axis for a plane that cuts a
+cylinder in a ruling (`ruling_segment`), run through the edge's first
+vertex. Two planes condition their line where the sine between their
+normals, which divides its direction, is over a hundredth. That is a pose
+decided before anything divides by it. Under it the edge takes the chord
+between its vertices.
+
+From then on the edge keeps it. An edge is described again by every
+operation that touches its faces, and a line drawn afresh between its two
+vertices would turn a little each time: by their rounding over the edge's
+length, and over a parameter box by the box's width over it. So
+`edge_line` gives an edge the line it has, and a
 joined edge the line of one of its two pieces, as long as that line holds
 it: the edge's ends and both its surfaces lie within half of the band's
 zero of the line, all along the edge. Otherwise the line is the chord
