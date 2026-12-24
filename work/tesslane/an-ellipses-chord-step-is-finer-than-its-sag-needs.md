@@ -20,7 +20,10 @@ which are reached at different points.
 
 An elliptic cylinder's interior is sized by its sag
 (`cert_elliptic_cylinder`, `crates/mesh/src/cert.rs`), so its rims are the
-finer of the two and set the wall's triangles.
+finer of the two and set the wall's triangles. The cost grows with
+the ratio: at a target of 1e-3 m a post meshes to 844 triangles at 3 : 1 and
+84,300 at 300 : 1, and at 1000 : 1 and 1e-4 m it does not finish in a minute
+in a debug build (review of PR 10460).
 
 ## Done when
 
