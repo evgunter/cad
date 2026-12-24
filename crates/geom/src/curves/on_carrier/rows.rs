@@ -2034,3 +2034,66 @@ fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
     }
     assert!(taken.is_empty(), "{taken:#?}");
 }
+
+/// **A walk's record is its answer, whatever pieces it took**: a point and
+/// a box about it, cleared over a span through pieces their own (the box's
+/// reach is wider), leave one verdict each, the same one; and a walk that
+/// stops leaves the reading of the piece it stopped at and no other's.
+#[test]
+fn a_walks_record_is_its_answer_and_none_of_its_pieces() {
+    use geom_core::{Interval, Real, Sign, k_stats::detached};
+    let c = ellipse(2.0, 1.0);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let out = |by: f64| c.eval(0.7) + normal(&c, 0.7) * by;
+    let span = (0.0, 1.5);
+    let boxed_span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
+    let clear = out(0.01);
+    let mut answers = Vec::new();
+    for (row, radius) in [
+        (CarrierRead::PieceClear, None),
+        (CarrierRead::PieceClearBy, Some(1e-3)),
+    ] {
+        let (at, point) = detached(|| match radius {
+            None => c.clear_of(clear, span, band()),
+            Some(r) => c.clear_by(clear, span, r, band()),
+        });
+        let (over, wide) = detached(|| match radius {
+            None => ci.clear_of(boxed(clear, 2e-3), boxed_span, band()),
+            Some(r) => ci.clear_by(
+                boxed(clear, 2e-3),
+                boxed_span,
+                Interval::from_f64(r),
+                band(),
+            ),
+        });
+        assert!(matches!(at, Ok(super::Clearance::Clear)), "{at:?}");
+        assert!(matches!(over, Ok(super::Clearance::Clear)), "{over:?}");
+        assert_eq!(point.recorded(), wide.recorded(), "one answer, one record");
+        answers.extend(
+            point
+                .recorded()
+                .verdicts
+                .iter()
+                .map(|v| (v.predicate, v.sign)),
+        );
+        assert_eq!(answers.last(), Some(&(row.erased(), Sign::Positive)));
+    }
+    assert_eq!(answers.len(), 2);
+
+    let (near, rec) = detached(|| ci.clear_of(boxed(out(0.0), 1e-3), boxed_span, band()));
+    let Ok(super::Clearance::Near(Err(stopped))) = near else {
+        panic!("a box about a point of the span is not placed: {near:?}");
+    };
+    assert_eq!(rec.recorded().verdicts, []);
+    let kept: Vec<_> = rec
+        .recorded()
+        .escalations
+        .iter()
+        .map(|e| e.source)
+        .collect();
+    assert_eq!(
+        kept,
+        [stopped],
+        "the piece the walk stopped at, and no other"
+    );
+}

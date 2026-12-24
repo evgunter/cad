@@ -1614,6 +1614,60 @@ mod rows {
         );
     }
 
+    /// **A reading's record holds the crossings it found and none of its
+    /// regions**: the two verdicts that place each crossing inside the span,
+    /// at a point and over a box whose regions are its own; and a reading
+    /// that refuses holds what its stretches rest on.
+    #[test]
+    fn a_readings_record_holds_its_crossings_and_none_of_its_regions() {
+        use geom_core::Interval;
+        use geom_core::k_stats::detached;
+        let l = line([0.0, 0.5, 0.4], [1.0, 0.0, 0.0]);
+        let (found, at) = detached(|| read(&l, (0.0, 3.0), &quarter(), band()));
+        assert_eq!(found.expect("a transverse crossing").len(), 1);
+        let on = |x: f64| <Interval as Real>::from_f64(x);
+        let wide = |x: f64| Interval::from_bounds(x - 1e-4, x + 1e-4);
+        let boxed = geom::Line {
+            origin: Point3::new(on(0.0), wide(0.5), wide(0.4)),
+            dir: UnitVec3::exact_x(),
+        };
+        let chart = quarter().fixture_at(on);
+        let (found, over) = detached(|| read(&boxed, (on(0.0), on(3.0)), &chart, band()));
+        assert_eq!(found.expect("a crossing over the box").len(), 1);
+        assert_eq!(at.recorded(), over.recorded());
+        let placed: Vec<_> = at.recorded().verdicts.iter().map(|v| v.sign).collect();
+        assert_eq!(placed, [Sign::Positive, Sign::Negative]);
+        assert_eq!(at.recorded().escalations, []);
+
+        // A box about the flare's crest line, some members past the band of
+        // it and some across it: refused, on a reading a narrower box may
+        // decide, which the record holds.
+        let crest = geom::Line {
+            origin: Point3::new(wide(1.375), on(0.3), on(-1.0)),
+            dir: UnitVec3::exact_z(),
+        };
+        let chart = wall().fixture_at(on);
+        let (got, kept) = detached(|| read(&crest, (on(0.0), on(4.0)), &chart, band()));
+        let Err(PatchRefusal::Stretches { unread, .. }) = got else {
+            panic!("the crest's box is not read: {got:?}");
+        };
+        let rests: Vec<_> = unread
+            .iter()
+            .filter_map(|u| match u.fault {
+                MeetFault::Escalated(diag) => Some(diag),
+                _ => None,
+            })
+            .collect();
+        assert!(!rests.is_empty(), "{unread:?}");
+        let logged: Vec<_> = kept
+            .recorded()
+            .escalations
+            .iter()
+            .map(|e| e.source)
+            .collect();
+        assert_eq!(logged, rests);
+    }
+
     /// Degree two both ways, an interior knot at a half both ways: four
     /// cells, a ridged net.
     fn four_spans() -> NurbsSurface<f64> {
