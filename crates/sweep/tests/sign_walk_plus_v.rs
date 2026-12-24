@@ -386,9 +386,11 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
         if measured.stop == topo::Stop::Met {
             // The sign walk refines every face its lane can refine while
             // the sign straddles, past the number's resolution included,
-            // so the pair can run MORE rounds than the measurement; never
-            // fewer, because the continuation resumes every face still
-            // short of the resolution from the round after its last.
+            // so the pair can run MORE rounds than the measurement. Never
+            // fewer on a disc, whose walls are all alike: the continuation
+            // resumes each from the round after its last, and every wall
+            // owes the same rounds (the roster's doc says what a body of
+            // unlike walls can do).
             assert!(
                 gate + refine >= one,
                 "REUSE {label}: the gate's {gate} rounds plus the continuation's {refine} \
@@ -400,8 +402,9 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
             }
         } else {
             // THE BODY SHORT OF THE RESOLUTION, which is the body this
-            // unit exists for: every face runs to its own stop, so the
-            // pair still runs no fewer rounds than the measurement.
+            // unit exists for: a disc's walls, all alike, run to the same
+            // stop, so the pair still runs no fewer rounds than the
+            // measurement.
             assert!(
                 gate + refine >= one,
                 "REUSE {label}: the gate's {gate} rounds plus the continuation's {refine} \

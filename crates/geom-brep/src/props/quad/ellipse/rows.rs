@@ -14,10 +14,10 @@ use geom_core::{Band, Point3, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::super::net::{PatchNet, PatchRect, RVec3, lines_collapsed_by};
-use super::super::rational::{grid_patch, rational_patch};
+use super::super::rational::{grid_patch, grids_set_up_by, rational_patch};
 use super::super::run::{CellLane, CellRounds, CellsRun};
 use super::super::test_target::patch;
-use super::{Axis, READINGS, Rule};
+use super::{Axis, READINGS, Rule, Tensor, grid_width, square_gap};
 use crate::props::PropsError;
 use crate::props::bracket::pt;
 use crate::{SpineStretch, StretchEnd};
@@ -86,8 +86,10 @@ fn meet(a: Interval, b: Interval) -> bool {
 }
 
 /// **Every round holds the closed forms**, on a quarter torus and on an
-/// octant with its pole, and two rounds, one an axis, narrow the flux a hundredfold. Red when a remainder leaves out an axis, when the area's defect is
-/// dropped or taken off the wrong side, or when a halving loses a piece.
+/// octant with its pole, and two rounds, one an axis, narrow the flux a
+/// hundredfold. Red when a remainder leaves out an axis, when the area's
+/// defect is dropped or taken off the wrong side, or when a halving loses a
+/// piece.
 #[test]
 fn every_round_holds_the_closed_forms() {
     let kv = one_span(2);
@@ -127,8 +129,11 @@ fn every_round_holds_the_closed_forms() {
     }
 }
 
-/// **The rule and the grid rules enclose one number, and the rule no wider**,
-/// over nets of every degree it serves and one it declines, from nearly
+/// **The rule and the grid rules enclose one number, and the rule's area is
+/// no wider**, by its argument; nor is its flux on these nets, which is no
+/// theorem: over a plate whose weight alone varies the grid's hulls vanish
+/// and the rule, which bounds `N` and `w³` apart, is far the wider. Over
+/// nets of every degree it serves and one it declines, from nearly
 /// flat ones of nearly equal weights to folded ones whose weights range
 /// over twenty times. The width that the rule is held to
 /// ([`super::grid_width`]) is itself no more than the grid's. Red when that
@@ -193,7 +198,7 @@ fn the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for() {
             );
             if let Some(rule) = Rule::of(&net) {
                 let (frame, piece) = Rule::piece(&net, (0.0, 1.0), (0.0, 1.0)).unwrap();
-                let held = rule.read(&frame, &piece, true).grid;
+                let held = rule.width_of_grid(&rule.nodes(&frame, &piece));
                 assert!(
                     held <= grid.area.width() + slack,
                     "{}: the rule is held to {held}, the grid's is {:?}",
@@ -266,21 +271,21 @@ fn a_folded_strips_area_is_held() {
         };
         let rule = Rule::of(&net).unwrap();
         if step % 10 == 1 {
-            let whole = rule.cell(&net, unit, unit, true).unwrap().area.unwrap();
+            let whole = rule.cell(&net, unit, unit, true).area.unwrap();
             assert!(holds(whole), "folded at {t}: {whole:?} misses {truth}");
         }
         let (frame, piece) = Rule::piece(&net, unit, unit).unwrap();
-        let one = rule.read(&frame, &piece, true);
-        let rest = certified_hi(one.area_rest[0] + one.area_rest[1]);
+        let one = rule.area(&rule.nodes(&frame, &piece));
+        let rest = certified_hi(one.rest[0] + one.rest[1]);
         if !(rest.is_finite() && one.defect.is_finite()) {
             continue;
         }
-        let held = one.area_held();
+        let held = one.held();
         assert!(
             holds(held),
             "folded at {t}, one piece: {held:?} misses {truth}"
         );
-        past_the_remainder += usize::from(certified_lo(one.area) - truth > 2.0 * rest);
+        past_the_remainder += usize::from(certified_lo(one.first) - truth > 2.0 * rest);
     }
     assert!(
         past_the_remainder > 5,
@@ -376,4 +381,133 @@ fn a_fitted_fillets_reading_is_a_few_a_span() {
         (spans..=8 * spans).contains(&readings) && lines == 0,
         "{spans} spans: {readings} readings and {lines} lines of the grid"
     );
+}
+
+/// **A declined cell is read on the one grid set up for its face**: a band
+/// of 2 × 2 spans whose weights range over thousands, every cell of which
+/// the rule declines, costs one set-up however many spans it has, and the
+/// lines that it collapses and the readings before it is declined grow as
+/// the spans. A band of equal length that the rule serves sets up none. Red
+/// when a declined cell is read as a face of its own (a set-up, and the
+/// whole net refined, for each).
+#[test]
+fn declined_cells_share_one_grid() {
+    let cost = |spans: usize, heavy: f64| {
+        let mut knots = vec![0.0; 2];
+        knots.extend((0..=spans).map(|k| k as f64));
+        knots.extend([spans as f64; 2]);
+        let (ku, kv) = (KnotVector::clamped(knots, 2).unwrap(), one_span(2));
+        let (mut points, mut weights) = (Vec::new(), Vec::new());
+        for i in 0..ku.control_count() {
+            for j in 0..3 {
+                let odd = (i + j) % 2;
+                points.push([
+                    pt(0.1 * i as f64),
+                    pt(0.5 * j as f64),
+                    pt(1.0 + 0.1 * odd as f64),
+                ]);
+                weights.push(if odd == 0 { 1.0 } else { heavy });
+            }
+        }
+        let net = patch(&ku, &kv, &points, &weights);
+        let (mut lines, mut readings) = (0, 0);
+        let set_ups = grids_set_up_by(|| {
+            lines = lines_collapsed_by(|| {
+                readings = readings_by(|| {
+                    read(&net, 0, false);
+                });
+            });
+        });
+        (set_ups, lines, readings)
+    };
+    let (few, many) = (cost(4, 3000.0), cost(12, 3000.0));
+    assert_eq!((few.0, many.0), (1, 1), "one set-up a face");
+    for (what, few, many) in [("lines", few.1, many.1), ("readings", few.2, many.2)] {
+        // The end spans' cells differ from the inner ones.
+        assert!(
+            few > 0 && many <= 3 * few + few / 4,
+            "{what}: {few} at 4 spans, {many} at 12"
+        );
+    }
+    let served = cost(12, 1.2);
+    assert_eq!((served.0, served.1), (0, 0), "a band that is served");
+}
+
+/// **What `square_gap` leaves out of its product is charged**: with
+/// `M = 1 + T_6/2048` and `σ = 1` the gap is `|M² − 1| = 2/2048 + 1/2048²`
+/// at the end of the axis, and `T_6`'s term is under the block's cut. Red
+/// when the coefficients outside the block are not charged: the gap reads
+/// nothing. No enclosure shows it, the remainder being wider, so the
+/// function's own claim is held.
+#[test]
+fn a_gap_charges_the_terms_it_does_not_multiply() {
+    let small = 1.0 / 2048.0;
+    let mut m = Tensor {
+        nu: 8,
+        nv: 1,
+        c: vec![[Interval::zero(); 3]; 8],
+    };
+    m.c[0][2] = pt(1.0);
+    m.c[6][2] = pt(small);
+    let sigma = Tensor {
+        nu: 1,
+        nv: 1,
+        c: vec![pt(1.0)],
+    };
+    let gap = square_gap(&m, &sigma);
+    assert!(gap >= 2.0 * small + small * small, "{gap:e}");
+}
+
+/// **The width read for the grid is at most the grid's where its hull
+/// clips it**: a normal that turns and keeps its length has a grid cell of
+/// no width, and on a shallow arc by a straight line the grid's cells are
+/// clipped to the range of `|n|`, hundreds of times under their pads. Red
+/// when the cap at that range is left out.
+#[test]
+fn the_width_read_for_the_grid_is_clipped_as_its_cells_are() {
+    let turning: Vec<RVec3> = (0..81)
+        .map(|k| {
+            let at = 0.2 * (k / 9) as f64;
+            [pt(at.cos()), pt(at.sin()), pt(0.0)]
+        })
+        .collect();
+    assert_eq!(grid_width(&turning, &[pt(1.0); 81], (8, 8)), 0.0);
+    for turn in [0.2f64, 0.01] {
+        let (cos, sin) = ((0.5 * turn).cos(), (0.5 * turn).sin());
+        let (mut points, mut weights) = (Vec::new(), Vec::new());
+        for (x, y, w) in [(cos, -sin, 1.0), (1.0 / cos, 0.0, cos), (cos, sin, 1.0)] {
+            for z in [0.0, 1.0] {
+                points.push([pt(x), pt(y), pt(z)]);
+                weights.push(w);
+            }
+        }
+        let (ku, kv) = (one_span(2), one_span(1));
+        let net = patch(&ku, &kv, &points, &weights);
+        let rule = Rule::of(&net).unwrap();
+        let (frame, piece) = Rule::piece(&net, (0.0, 1.0), (0.0, 1.0)).unwrap();
+        let held = rule.width_of_grid(&rule.nodes(&frame, &piece));
+        let grid = read(&net, 0, true).area.width();
+        assert!(held <= grid, "an arc of {turn}: {held:e} against {grid:e}");
+    }
+}
+
+/// **A boundary pad that is no number refuses the face by its type**, on
+/// the rule's path as on the grid's.
+#[test]
+fn a_pad_that_is_no_number_refuses() {
+    let kv = one_span(2);
+    let (points, weights) = quarter(2.0, 0.5);
+    let net = patch(&kv, &kv, &points, &weights);
+    let rect = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
+    let band = Band::linear(Tol::witness()).unwrap();
+    let every = |lane: &CellLane<'_>| (lane.read)(CellRounds::Every(0));
+    for refused in [
+        rational_patch::<f64, _>(&net, rect, 1.0, f64::NAN, band, every),
+        grid_patch::<f64, _>(&net, rect, 1.0, f64::NAN, band, every),
+    ] {
+        assert!(matches!(
+            refused,
+            Err(PropsError::QuadratureUnsupported { .. })
+        ));
+    }
 }

@@ -59,10 +59,12 @@
 //! `M` are the interpolants of their own values at the nodes, and their
 //! coefficients are a fixed rational matrix times those values.
 
+use std::collections::VecDeque;
+
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, cross, dot};
 
-use super::net::{PatchNet, RVec3, newton_cotes_weights, norm};
+use super::net::{PatchNet, RVec3, lagrange_numerator, newton_cotes_weights, norm};
 use crate::props::bracket::pt;
 
 /// The ellipses tried: the sum of the semi-axes of each.
@@ -78,9 +80,27 @@ const SIGMA: usize = 5;
 /// rules' sixth round or so for a quarter turn.
 const FLUX_SHARE: f64 = 1.0 / 1_048_576.0;
 
-/// The pieces a cell may be read on at round 0 before the rule declines
-/// it: past these the grid rules cost less.
-const MAX_READS: usize = 64;
+/// Weight of one reading at 81 nodes, the bounds beside them included, in
+/// the walk's unit (ten to a cell of the grid's composite arm), by its time
+/// in a release build. A reading at more nodes weighs in proportion.
+const W_READING: usize = 215;
+
+/// **The readings of a cell of degrees `p × q` that cost what the grid rules
+/// do**, for its flux at round 0 and for its area: past them the rule
+/// declines it. So a cell that the rule serves costs no more than the grid's,
+/// and one that it declines at most about twice that, and mostly half as
+/// much again ([`Pieces::tile`]).
+///
+/// Fitted to both rules' times in a release build, at every degree from 1
+/// to 4. The grid's flux is mostly its sixteen hull blocks, whose statements
+/// grow as `p·q`: 9 readings' time at 1 × 1, 34 at 2 × 2 and 75 at 3 × 3,
+/// and fewer where a reading has more nodes. Its area is mostly 1,024
+/// midpoints: 32 readings' time at 1 × 1, 65 at 2 × 2, 105 at 3 × 3 and 92
+/// at 4 × 4. (The walk's work prices the grid's cells and not its hulls, so
+/// it is no measure of this.)
+fn budget((p, q): (usize, usize), nodes: usize) -> (usize, usize) {
+    (690 * p * q / nodes, (24 + 9 * p * q).min(96))
+}
 
 /// One axis of the rule for a patch of one degree.
 struct Axis {
@@ -97,6 +117,8 @@ struct Axis {
     slope: Vec<Interval>,
     /// Row `k`: the weights of the node values in the coefficient of `T_k`.
     chebyshev: Vec<Interval>,
+    /// Row `j`: `T_k` at node `j`, for the terms that `σ` has.
+    at_nodes: Vec<Vec<Interval>>,
     /// `τ_k` at each ellipse, and the remainder's factor
     /// `(1 + λ)·2ρ^{−d}/(ρ − 1)` there.
     ellipses: Vec<(Vec<Interval>, Interval)>,
@@ -119,7 +141,8 @@ fn bound(x: f64) -> Interval {
     }
 }
 
-/// The binomial coefficient.
+/// The binomial coefficient, in the integers that the matrices below are
+/// exact in.
 fn choose(n: usize, k: usize) -> i128 {
     (0..k).fold(1, |c, i| c * (n - i) as i128 / (i + 1) as i128)
 }
@@ -187,6 +210,7 @@ impl Axis {
             basis: bernstein(degree),
             slope,
             chebyshev: chebyshev_rows(m, terms.max(SIGMA)),
+            at_nodes: (0..=m).map(|j| chebyshev_values(m, j)).collect(),
             ellipses,
         })
     }
@@ -208,18 +232,11 @@ impl Axis {
 fn chebyshev_rows(m: usize, terms: usize) -> Vec<Interval> {
     let mut out = vec![Interval::zero(); terms * (m + 1)];
     for j in 0..=m {
-        // `∏ (t − k)` over `k ≠ j`, in powers of `t = (m/2)(x + 1)`.
-        let mut in_t: Vec<i128> = vec![1];
-        let mut den: i128 = 1 << m;
-        for k in (0..=m).filter(|&k| k != j) {
-            den *= j as i128 - k as i128;
-            let mut next = vec![0; in_t.len() + 1];
-            for (i, c) in in_t.iter().enumerate() {
-                next[i + 1] += c;
-                next[i] -= c * k as i128;
-            }
-            in_t = next;
-        }
+        // In powers of `t = (m/2)(x + 1)`.
+        let Some((in_t, den)) = lagrange_numerator(m, j) else {
+            unreachable!("a rule's order is in the window whose integers fit")
+        };
+        let den = den << m;
         // `2^m` times the coefficients, through the powers of `x`.
         let mut coefficients = vec![0_i128; m + 1];
         for power in 0..=m {
@@ -239,6 +256,16 @@ fn chebyshev_rows(m: usize, terms: usize) -> Vec<Interval> {
     out
 }
 
+/// `T_0 … T_{SIGMA−1}` at the node `x_j = 2j/m − 1`.
+fn chebyshev_values(m: usize, j: usize) -> Vec<Interval> {
+    let x = ratio(2 * j as i128 - m as i128, m as i128);
+    let mut t = vec![pt(1.0), x];
+    while t.len() < SIGMA {
+        t.push(pt(2.0) * x * t[t.len() - 1] - t[t.len() - 2]);
+    }
+    t
+}
+
 /// One polynomial piece of a cell: its Bernstein coefficients
 /// `(w·(P − c), w)`, `u`-major.
 #[derive(Clone)]
@@ -251,45 +278,72 @@ struct Piece {
 /// modulus on it.
 type Sup<'a> = dyn Fn(usize, &[Interval], Interval) -> Option<Interval> + 'a;
 
-/// One reading of a [`Piece`], over the piece as the unit square.
-struct Reading {
-    flux: Interval,
-    /// The flux's remainder along `u` and along `v`, and the area's.
-    flux_rest: [Interval; 2],
-    area: Interval,
-    area_rest: [Interval; 2],
-    /// `D`, the area's defect.
-    defect: f64,
-    /// The mean of `|f|` over the nodes, a size and no bound.
-    size: f64,
-    /// How far `M` departs from constant along each axis.
-    turn: [f64; 2],
-    /// The width that [`Rule::cell`] holds the area to ([`grid_width`]).
-    grid: f64,
+/// **A piece read at the nodes**: the polynomials that both integrands are
+/// made of, `u`-major. The work of a reading is mostly this, and the flux
+/// and the area of a piece share it.
+struct Nodes {
+    n: Vec<Interval>,
+    m: Vec<RVec3>,
+    cubed: Vec<Interval>,
+    /// `w`'s constant term, and the marginal of the rest, about each axis.
+    about_w: [(Interval, Vec<Interval>); 2],
 }
 
-impl Reading {
+/// The flux of a [`Piece`] by the rule, over the piece as the unit square.
+struct FluxReading {
+    flux: Interval,
+    /// Its remainder along `u` and along `v`.
+    rest: [Interval; 2],
+    /// The mean of `|f|` over the nodes, a size and no bound.
+    size: f64,
+}
+
+/// The area of a [`Piece`] by the rule, over the piece as the unit square.
+struct AreaReading {
+    /// The mean of the first term, whose integral is over the area by the
+    /// defect at most.
+    first: Interval,
+    /// Its remainder along `u` and along `v`.
+    rest: [Interval; 2],
+    /// `D`, the area's defect.
+    defect: f64,
+    /// How far `M` departs from constant along each axis.
+    turn: [f64; 2],
+}
+
+impl AreaReading {
     /// **The area held**: the first term's mean, within its remainder of the
     /// term's integral, which stands over the area by the defect at most.
-    fn area_held(&self) -> Interval {
-        let rest = self.area_rest[0] + self.area_rest[1];
-        self.area
+    fn held(&self) -> Interval {
+        let rest = self.rest[0] + self.rest[1];
+        self.first
             + Interval::from_bounds(-certified_hi(rest + bound(self.defect)), certified_hi(rest))
     }
 }
 
-/// **The rule for one patch**: its two axes, and the frame its pieces are
-/// read about.
+/// The axis (`0` for `u`) of the greater remainder, `v` where neither has a
+/// bound: a side with none is the one to cut.
+fn greater(rest: [Interval; 2]) -> usize {
+    let [u, v] = rest.map(certified_hi);
+    usize::from(v.is_nan() || v >= u)
+}
+
+/// **The rule for one patch**: its two axes.
 pub(super) struct Rule {
     u: Axis,
     v: Axis,
+    /// The readings after which a cell's flux, and its area, is declined.
+    budget: (usize, usize),
 }
 
 /// **A knot-span cell read at round 0** ([`Rule::cell`]).
 pub(super) struct Cell {
+    /// What its pieces are read about.
     frame: RVec3,
     /// Its flux, `None` where the rule declines it.
     pub(super) flux: Option<Flux>,
+    /// The readings that its flux took, served or declined.
+    pub(super) flux_reads: usize,
     /// Its area, `None` where the rule declines it or was not asked.
     pub(super) area: Option<Interval>,
 }
@@ -312,6 +366,79 @@ impl Flux {
             .map_or(usize::MAX, |k| self.pieces.len().saturating_mul(k));
         self.reads
             .saturating_add(if round > 0 { halved } else { 0 })
+    }
+}
+
+/// **A cell's pieces, halved as its quantities ask**: a tree whose root is
+/// the cell, each piece read at the nodes once and cut across an axis once,
+/// whichever of the flux and the area asks it.
+struct Pieces<'r> {
+    rule: &'r Rule,
+    frame: RVec3,
+    held: Vec<HeldPiece>,
+}
+
+struct HeldPiece {
+    piece: Piece,
+    nodes: Option<Nodes>,
+    halves: [Option<[usize; 2]>; 2],
+}
+
+impl HeldPiece {
+    fn of(piece: Piece) -> Self {
+        Self {
+            piece,
+            nodes: None,
+            halves: [None, None],
+        }
+    }
+}
+
+impl<'r> Pieces<'r> {
+    fn nodes(&mut self, at: usize) -> &Nodes {
+        let Self { rule, frame, held } = self;
+        let HeldPiece { piece, nodes, .. } = &mut held[at];
+        nodes.get_or_insert_with(|| rule.nodes(frame, piece))
+    }
+
+    fn halves(&mut self, at: usize, axis: usize) -> [usize; 2] {
+        if let Some(halves) = self.held[at].halves[axis] {
+            return halves;
+        }
+        let first = self.held.len();
+        let cut = self.rule.halves(&self.held[at].piece, axis);
+        self.held.extend(cut.map(HeldPiece::of));
+        *self.held[at].halves[axis].insert([first, first + 1])
+    }
+
+    /// **The cell tiled by the pieces that `keep` takes**, with what it
+    /// makes of each, and the readings taken: a piece that it does not take
+    /// is cut across the axis it names. `None` for the tiling where it would
+    /// pass `budget` readings. `keep` is handed the piece's share of the cell.
+    ///
+    /// The pieces are taken a level of the tree at a time, and each one still
+    /// to be read counts as its one reading at least. So a cell none of whose
+    /// pieces serves is given up at about half the budget.
+    fn tile<R>(
+        &mut self,
+        budget: usize,
+        mut keep: impl FnMut(&Rule, &Nodes, f64) -> Result<R, usize>,
+    ) -> (Option<Vec<(usize, R)>>, usize) {
+        let (rule, mut kept, mut reads) = (self.rule, Vec::new(), 0);
+        let mut left = VecDeque::from([(0, 1.0)]);
+        while let Some((at, share)) = left.pop_front() {
+            reads += 1;
+            match keep(rule, self.nodes(at), share) {
+                Ok(read) => kept.push((at, read)),
+                Err(axis) => {
+                    left.extend(self.halves(at, axis).map(|half| (half, 0.5 * share)));
+                    if reads + left.len() > budget {
+                        return (None, reads);
+                    }
+                }
+            }
+        }
+        (Some(kept), reads)
     }
 }
 
@@ -408,8 +535,8 @@ fn size(v: RVec3) -> Interval {
 /// padded middle that the hull clips on one side keeps the other. So a
 /// cell is as wide as the lesser of the pad and that range.
 ///
-/// It asks the piece to be the whole span: a smaller one is held to its
-/// share of the span's width.
+/// The nodes are of the whole span: a smaller piece is held to its share of
+/// the span's width.
 fn grid_width(n: &[RVec3], g: &[Interval], (mu, mv): (usize, usize)) -> f64 {
     let nv = mv + 1;
     let (su, sv) = (mu / 4, mv / 4);
@@ -454,13 +581,70 @@ fn grid_width(n: &[RVec3], g: &[Interval], (mu, mv): (usize, usize)) -> f64 {
     certified_lo(sum * pt(1.0 / 16.0))
 }
 
+/// An upper bound on `||M|² − σ²|` over the piece: the absolute sum of
+/// the difference's coefficients. The products are taken of `M`'s
+/// leading block, and what is outside it, of size `r` beside the
+/// block's `s`, adds at most `2sr + r²`.
+fn square_gap(m: &Tensor<RVec3>, sigma: &Tensor<Interval>) -> f64 {
+    const TAIL: f64 = 1.0 / 1024.0;
+    let sizes = Tensor {
+        nu: m.nu,
+        nv: m.nv,
+        c: m.c
+            .iter()
+            .map(|c| certified_hi(norm(*c)))
+            .collect::<Vec<f64>>(),
+    };
+    let all: f64 = sizes.c.iter().sum();
+    let lead = |axis: usize, n: usize| {
+        (1..=n)
+            .find(|&kept| {
+                let outside: f64 = (0..m.c.len())
+                    .filter(|k| if axis == 0 { k / m.nv } else { k % m.nv } >= kept)
+                    .map(|k| sizes.c[k])
+                    .sum();
+                outside <= TAIL * all
+            })
+            .unwrap_or(n)
+    };
+    let (nu, nv) = (lead(0, m.nu), lead(1, m.nv));
+    let block = Tensor {
+        nu,
+        nv,
+        c: (0..nu * nv).map(|k| m.at(k / nv, k % nv)).collect(),
+    };
+    let sum = |inside: bool| {
+        (0..m.c.len())
+            .filter(|k| (k / m.nv < nu && k % m.nv < nv) == inside)
+            .fold(Interval::zero(), |s, k| s + pt(sizes.c[k]))
+    };
+    let (s, r) = (sum(true), sum(false));
+    let extent = (2 * nu.max(sigma.nu) - 1, 2 * nv.max(sigma.nv) - 1);
+    let mut gap = Tensor {
+        nu: extent.0,
+        nv: extent.1,
+        c: vec![Interval::zero(); extent.0 * extent.1],
+    };
+    add_square(&mut gap, &block, (nu, nv), 1.0, |a, b| dot(&a, &b));
+    add_square(&mut gap, sigma, (sigma.nu, sigma.nv), -1.0, |a, b| a * b);
+    certified_hi(
+        gap.c
+            .iter()
+            .fold(Interval::zero(), |sum, c| sum + pt(c.mag()))
+            + pt(2.0) * s * r
+            + r.sqr(),
+    )
+}
+
 impl Rule {
     /// The rule for `net`, `None` where a degree is past its window.
     pub(super) fn of(net: &PatchNet<'_>) -> Option<Self> {
-        Some(Self {
-            u: Axis::of(net.knots_u().degree())?,
-            v: Axis::of(net.knots_v().degree())?,
-        })
+        let (u, v) = (
+            Axis::of(net.knots_u().degree())?,
+            Axis::of(net.knots_v().degree())?,
+        );
+        let budget = budget((u.degree, v.degree), u.nodes() * v.nodes());
+        Some(Self { u, v, budget })
     }
 
     /// The part of `net` over the knot-span cell `su × sv`, and the frame it
@@ -588,9 +772,8 @@ impl Rule {
         }
     }
 
-    /// One reading of `piece`, with its area where `area` asks.
-    #[allow(clippy::too_many_lines)] // one tensor pass, its sums read together
-    fn read(&self, frame: &RVec3, piece: &Piece, area: bool) -> Reading {
+    /// `piece` read at the nodes, about `frame`.
+    fn nodes(&self, frame: &RVec3, piece: &Piece) -> Nodes {
         #[cfg(test)]
         READINGS.with(|n| n.set(n.get() + 1));
         let (mu, mv) = (self.u.nodes(), self.v.nodes());
@@ -631,69 +814,93 @@ impl Rule {
                 w.push(wt);
             }
         }
-        let mean = |f: &dyn Fn(usize) -> Interval| {
-            (0..mu).fold(Interval::zero(), |sum, i| {
-                let row = (0..mv).fold(Interval::zero(), |s, j| {
-                    s + self.v.weights[j] * f(i * mv + j)
-                });
-                sum + self.u.weights[i] * row
-            })
-        };
-        let cubed: Vec<Interval> = w.iter().map(|w| w.powi(3)).collect();
-        let terms = (self.u.terms(), self.v.terms());
-        let tensor = |values: &[Interval], terms: (usize, usize)| Tensor {
+        let w_hat = self.tensor(&w, (nu, nv));
+        Nodes {
+            n,
+            m,
+            cubed: w.iter().map(|w| w.powi(3)).collect(),
+            about_w: [w_hat.about_constant(0), w_hat.about_constant(1)],
+        }
+    }
+
+    /// The polynomial whose values at the nodes are `values`, to `terms`
+    /// along each axis.
+    fn tensor(&self, values: &[Interval], terms: (usize, usize)) -> Tensor<Interval> {
+        Tensor {
             nu: terms.0,
             nv: terms.1,
             c: self.coefficients(values, terms),
-        };
-        let n_hat = tensor(&n, terms);
-        let w_hat = tensor(&w, (nu, nv));
-        let axes = [&self.u, &self.v];
-        let about_w = [w_hat.about_constant(0), w_hat.about_constant(1)];
-        // The remainder along each axis of an integrand whose sup over the
-        // ellipse `e` is `sup`, given `w`'s least modulus there.
-        let rest = |sup: &Sup<'_>| {
-            let along = |axis: usize| {
-                axes[axis]
-                    .ellipses
-                    .iter()
-                    .filter_map(|(tau, factor)| {
-                        let (c, others) = &about_w[axis];
-                        let low = *c - above(others, tau);
-                        (certified_lo(low) > 0.0)
-                            .then(|| sup(axis, tau, low))
-                            .flatten()
-                            .map(|sup| certified_hi(*factor * sup))
-                            .filter(|r| r.is_finite())
-                    })
-                    .fold(f64::INFINITY, f64::min)
-            };
-            [bound(along(0)), self.u.lambda * bound(along(1))]
-        };
-        let n_sums = [0, 1].map(|axis| n_hat.marginal(axis, |c| pt(c.mag())));
-        let flux_rest = rest(&|axis, tau, low| Some(above(&n_sums[axis], tau) / low.powi(3)));
-        #[allow(clippy::cast_precision_loss)]
-        let size_of_flux = (0..total)
-            .map(|k| (certified_lo(n[k]) / certified_lo(cubed[k])).abs())
-            .sum::<f64>()
-            / total as f64;
-        let mut out = Reading {
-            flux: mean(&|k| n[k] / cubed[k]),
-            flux_rest,
-            area: Interval::zero(),
-            area_rest: [Interval::zero(); 2],
-            defect: 0.0,
-            size: size_of_flux,
-            turn: [0.0; 2],
-            grid: 0.0,
-        };
-        if !area {
-            return out;
         }
+    }
 
-        let lengths: Vec<Interval> = m.iter().map(|m| norm(*m)).collect();
-        let sigma = self.sigma(&lengths);
+    /// The rule's mean of the values `f` at the nodes.
+    fn mean(&self, f: impl Fn(usize) -> Interval) -> Interval {
+        let (mu, mv) = (self.u.nodes(), self.v.nodes());
+        (0..mu).fold(Interval::zero(), |sum, i| {
+            let row = (0..mv).fold(Interval::zero(), |s, j| {
+                s + self.v.weights[j] * f(i * mv + j)
+            });
+            sum + self.u.weights[i] * row
+        })
+    }
+
+    /// The remainder along each axis of an integrand over `w³` whose sup
+    /// over an ellipse is `sup`, the least over the ladder.
+    fn rest(&self, nodes: &Nodes, sup: &Sup<'_>) -> [Interval; 2] {
+        let along = |axis: &Axis, k: usize| {
+            axis.ellipses
+                .iter()
+                .filter_map(|(tau, factor)| {
+                    let (c, others) = &nodes.about_w[k];
+                    let low = *c - above(others, tau);
+                    (certified_lo(low) > 0.0)
+                        .then(|| sup(k, tau, low))
+                        .flatten()
+                        .map(|sup| certified_hi(*factor * sup))
+                        .filter(|r| r.is_finite())
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        [
+            bound(along(&self.u, 0)),
+            self.u.lambda * bound(along(&self.v, 1)),
+        ]
+    }
+
+    /// The Chebyshev terms of `N` and `M` along each axis.
+    fn terms(&self) -> (usize, usize) {
+        (self.u.terms(), self.v.terms())
+    }
+
+    /// The flux of the piece read at `nodes`.
+    fn flux(&self, nodes: &Nodes) -> FluxReading {
+        let Nodes { n, cubed, .. } = nodes;
+        let n_hat = self.tensor(n, self.terms());
+        let sums = [0, 1].map(|axis| n_hat.marginal(axis, |c| pt(c.mag())));
+        #[allow(clippy::cast_precision_loss)]
+        let size = n
+            .iter()
+            .zip(cubed)
+            .map(|(n, w)| (certified_lo(*n) / certified_lo(*w)).abs())
+            .sum::<f64>()
+            / n.len() as f64;
+        FluxReading {
+            flux: self.mean(|k| n[k] / cubed[k]),
+            rest: self.rest(nodes, &|axis, tau, low| {
+                Some(above(&sums[axis], tau) / low.powi(3))
+            }),
+            size,
+        }
+    }
+
+    /// The area of the piece read at `nodes`.
+    fn area(&self, nodes: &Nodes) -> AreaReading {
+        let Nodes {
+            m, cubed, about_w, ..
+        } = nodes;
+        let sigma = self.sigma(&m.iter().map(|m| norm(*m)).collect::<Vec<_>>());
         let m_hat = {
+            let terms = self.terms();
             let channel =
                 |k: usize| self.coefficients(&m.iter().map(|m| m[k]).collect::<Vec<_>>(), terms);
             let [x, y, z] = [channel(0), channel(1), channel(2)];
@@ -706,9 +913,6 @@ impl Rule {
             }
         };
         let m_sums = [0, 1].map(|axis| m_hat.marginal(axis, size));
-        out.turn = m_sums
-            .each_ref()
-            .map(|s| s[1..].iter().map(|x| certified_hi(*x)).sum());
         let sigma_hat = Tensor {
             nu: sigma.nu,
             nv: sigma.nv,
@@ -716,7 +920,7 @@ impl Rule {
         };
         let about_sigma = [sigma_hat.about_constant(0), sigma_hat.about_constant(1)];
         let sigma_sums = [0, 1].map(|axis| sigma_hat.marginal(axis, |c| pt(c.mag())));
-        out.area_rest = rest(&|axis, tau, low| {
+        let rest = self.rest(nodes, &|axis, tau, low| {
             let (c, others) = &about_sigma[axis];
             let least = *c - above(others, tau);
             (certified_lo(least) > 0.0).then(|| {
@@ -724,192 +928,150 @@ impl Rule {
                     / (pt(2.0) * low.powi(3))
             })
         });
-        let chebyshev = |x: f64, n: usize| -> Vec<Interval> {
-            let x = pt(x);
-            let mut t = vec![pt(1.0), x];
-            while t.len() < n {
-                t.push(pt(2.0) * x * t[t.len() - 1] - t[t.len() - 2]);
-            }
-            t
-        };
-        #[allow(clippy::cast_precision_loss)]
-        let node = |j: usize, m: usize| (2.0 * j as f64 - m as f64) / m as f64;
-        let across: Vec<Vec<Interval>> = (0..mv)
-            .map(|j| chebyshev(node(j, self.v.m), sigma.nv))
-            .collect();
-        let at_nodes: Vec<Interval> = (0..mu)
-            .flat_map(|i| {
-                let t = chebyshev(node(i, self.u.m), sigma.nu);
-                let row: Vec<Interval> = (0..sigma.nv)
-                    .map(|l| {
-                        (0..sigma.nu).fold(Interval::zero(), |s, k| s + t[k] * sigma_hat.at(k, l))
-                    })
-                    .collect();
-                across
-                    .iter()
-                    .map(|t| {
-                        row.iter()
-                            .zip(t)
-                            .fold(Interval::zero(), |s, (r, t)| s + *r * *t)
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        out.area = mean(&|k| {
-            let square = m[k][0].sqr() + m[k][1].sqr() + m[k][2].sqr();
-            (square / at_nodes[k] + at_nodes[k]) / (pt(2.0) * cubed[k])
-        });
+        let sigma_at = self.at_nodes(&sigma_hat);
         let least = |about: &(Interval, Vec<Interval>)| {
             certified_lo(about.1.iter().fold(about.0, |low, a| low - *a))
         };
         let (w_low, sigma_low) = (least(&about_w[0]), least(&about_sigma[0]));
-        out.defect = if w_low > 0.0 && sigma_low > 0.0 {
-            // `||M| − σ| = ||M|² − σ²|/(|M| + σ) ≤ sup||M|² − σ²|/σ`.
-            let gap = pt(self.square_gap(&m_hat, &sigma_hat)) / pt(sigma_low);
-            certified_hi(gap.sqr() / (pt(2.0) * pt(sigma_low) * pt(w_low).powi(3)))
-        } else {
-            f64::INFINITY
-        };
-        let normals: Vec<RVec3> = (0..total).map(|k| m[k].map(|x| x / cubed[k])).collect();
-        let g: Vec<Interval> = (0..total).map(|k| lengths[k] / cubed[k]).collect();
-        out.grid = grid_width(&normals, &g, (self.u.m, self.v.m));
-        out
+        AreaReading {
+            first: self.mean(|k| {
+                let square = m[k][0].sqr() + m[k][1].sqr() + m[k][2].sqr();
+                (square / sigma_at[k] + sigma_at[k]) / (pt(2.0) * cubed[k])
+            }),
+            rest,
+            defect: if w_low > 0.0 && sigma_low > 0.0 {
+                // `||M| − σ| = ||M|² − σ²|/(|M| + σ) ≤ sup||M|² − σ²|/σ`.
+                let gap = pt(square_gap(&m_hat, &sigma_hat)) / pt(sigma_low);
+                certified_hi(gap.sqr() / (pt(2.0) * pt(sigma_low) * pt(w_low).powi(3)))
+            } else {
+                f64::INFINITY
+            },
+            turn: m_sums
+                .each_ref()
+                .map(|s| s[1..].iter().map(|x| certified_hi(*x)).sum()),
+        }
     }
 
-    /// An upper bound on `||M|² − σ²|` over the piece: the absolute sum of
-    /// the difference's coefficients. The products are taken of `M`'s
-    /// leading block, and what is outside it, of size `r` beside the
-    /// block's `s`, adds at most `2sr + r²`.
-    fn square_gap(&self, m: &Tensor<RVec3>, sigma: &Tensor<Interval>) -> f64 {
-        const TAIL: f64 = 1.0 / 1024.0;
-        let sizes = Tensor {
-            nu: m.nu,
-            nv: m.nv,
-            c: m.c
-                .iter()
-                .map(|c| certified_hi(norm(*c)))
-                .collect::<Vec<f64>>(),
+    /// `σ` at the nodes, `u`-major.
+    fn at_nodes(&self, sigma: &Tensor<Interval>) -> Vec<Interval> {
+        let sum = |x: &[Interval], t: &[Interval]| {
+            x.iter()
+                .zip(t)
+                .fold(Interval::zero(), |s, (x, t)| s + *x * *t)
         };
-        let all: f64 = sizes.c.iter().sum();
-        let lead = |axis: usize, n: usize| {
-            (1..=n)
-                .find(|&kept| {
-                    let outside: f64 = (0..m.c.len())
-                        .filter(|k| if axis == 0 { k / m.nv } else { k % m.nv } >= kept)
-                        .map(|k| sizes.c[k])
-                        .sum();
-                    outside <= TAIL * all
-                })
-                .unwrap_or(n)
-        };
-        let (nu, nv) = (lead(0, m.nu), lead(1, m.nv));
-        let block = Tensor {
-            nu,
-            nv,
-            c: (0..nu * nv).map(|k| m.at(k / nv, k % nv)).collect(),
-        };
-        let sum = |inside: bool| {
-            (0..m.c.len())
-                .filter(|k| (k / m.nv < nu && k % m.nv < nv) == inside)
-                .fold(Interval::zero(), |s, k| s + pt(sizes.c[k]))
-        };
-        let (s, r) = (sum(true), sum(false));
-        let extent = (2 * nu.max(sigma.nu) - 1, 2 * nv.max(sigma.nv) - 1);
-        let mut gap = Tensor {
-            nu: extent.0,
-            nv: extent.1,
-            c: vec![Interval::zero(); extent.0 * extent.1],
-        };
-        add_square(&mut gap, &block, (nu, nv), 1.0, |a, b| dot(&a, &b));
-        add_square(&mut gap, sigma, (sigma.nu, sigma.nv), -1.0, |a, b| a * b);
-        certified_hi(
-            gap.c
-                .iter()
-                .fold(Interval::zero(), |sum, c| sum + pt(c.mag()))
-                + pt(2.0) * s * r
-                + r.sqr(),
-        )
+        self.u
+            .at_nodes
+            .iter()
+            .flat_map(|t| {
+                let row: Vec<Interval> = (0..sigma.nv)
+                    .map(|l| (0..sigma.nu).fold(Interval::zero(), |s, k| s + t[k] * sigma.at(k, l)))
+                    .collect();
+                self.v
+                    .at_nodes
+                    .iter()
+                    .map(|t| sum(&row, t))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// [`grid_width`] of the whole cell read at `nodes`.
+    fn width_of_grid(&self, nodes: &Nodes) -> f64 {
+        let Nodes { m, cubed, .. } = nodes;
+        let normals: Vec<RVec3> = m
+            .iter()
+            .zip(cubed)
+            .map(|(m, w)| m.map(|x| x / *w))
+            .collect();
+        let g: Vec<Interval> = m.iter().zip(cubed).map(|(m, w)| norm(*m) / *w).collect();
+        grid_width(&normals, &g, (self.u.m, self.v.m))
+    }
+
+    /// The work of `reads` readings ([`W_READING`]).
+    pub(super) fn work(&self, reads: usize) -> usize {
+        let nodes = self.u.nodes() * self.v.nodes();
+        reads.saturating_mul(W_READING * nodes / 81)
     }
 
     /// **The knot-span cell `su × sv` of `net` at round 0**, its area where
-    /// `area` asks: the cell, halved until each piece's flux has a remainder
-    /// of [`FLUX_SHARE`] of its size, and each piece's area is no wider than
-    /// its share of the grid rule's ([`grid_width`]). Each of the two stops
-    /// being read where it is met, and is declined past [`MAX_READS`].
+    /// `area` asks: for each quantity the cell, halved until every piece
+    /// serves. A piece serves the flux where its remainder is
+    /// [`FLUX_SHARE`] of its size, and the area where it is no wider than
+    /// its share of the grid rule's ([`grid_width`]). Each quantity is
+    /// declined past its own budget of readings ([`Self::budget`]).
     pub(super) fn cell(
         &self,
         net: &PatchNet<'_>,
         su: (f64, f64),
         sv: (f64, f64),
         area: bool,
-    ) -> Option<Cell> {
-        let (frame, piece) = Self::piece(net, su, sv)?;
-        let mut flux = Some(Flux {
-            pieces: Vec::new(),
-            sum: Interval::zero(),
-            rest: Interval::zero(),
-            reads: 0,
-        });
-        let mut sum = area.then(Interval::zero);
-        let (mut width, mut area_reads) = (None, 0);
-        let mut left = vec![(piece, 1.0_f64, true, area)];
-        while let Some((piece, share, for_flux, for_area)) = left.pop() {
-            let mut for_flux = for_flux && flux.is_some();
-            let mut for_area = for_area && sum.is_some();
-            if !(for_flux || for_area) {
-                continue;
-            }
-            let r = self.read(&frame, &piece, for_area);
-            let total = |rest: [Interval; 2]| rest[0] + rest[1];
-            let greater = |rest: [Interval; 2]| {
-                let [u, v] = rest.map(certified_hi);
-                // A side with no bound is the one to cut, `v` where neither has.
-                usize::from(v.is_nan() || v >= u)
+    ) -> Cell {
+        let Some((frame, piece)) = Self::piece(net, su, sv) else {
+            return Cell {
+                frame: [Interval::zero(); 3],
+                flux: None,
+                flux_reads: 0,
+                area: None,
             };
-            let mut axis = greater(r.flux_rest);
-            if for_flux && let Some(held) = &mut flux {
-                held.reads += 1;
-                let rest = total(r.flux_rest);
-                if certified_hi(rest) <= FLUX_SHARE * r.size || rest.mag() == 0.0 {
-                    held.sum = held.sum + r.flux;
-                    held.rest = held.rest + rest;
-                    held.pieces
-                        .push((piece.clone(), r.flux_rest.map(certified_hi)));
-                    for_flux = false;
-                } else if held.reads >= MAX_READS {
-                    flux = None;
-                    for_flux = false;
-                }
+        };
+        let mut pieces = Pieces {
+            rule: self,
+            frame,
+            held: vec![HeldPiece::of(piece)],
+        };
+        let (for_flux, for_area) = self.budget;
+        let (tiles, flux_reads) = pieces.tile(for_flux, |rule, nodes, _| {
+            let read = rule.flux(nodes);
+            let rest = read.rest[0] + read.rest[1];
+            if certified_hi(rest) <= FLUX_SHARE * read.size || rest.mag() == 0.0 {
+                Ok(read)
+            } else {
+                Err(greater(read.rest))
             }
-            if for_area && let Some(held) = &mut sum {
-                area_reads += 1;
-                let rest = total(r.area_rest);
-                let width = *width.get_or_insert(r.grid);
-                if certified_hi(rest * pt(2.0) + bound(r.defect)) <= share * width {
-                    *held = *held + r.area_held();
-                    for_area = false;
-                } else if area_reads >= MAX_READS {
-                    sum = None;
-                    for_area = false;
-                }
-                if for_area && !for_flux {
-                    axis = if certified_hi(rest) <= r.defect {
-                        usize::from(r.turn[1] >= r.turn[0])
-                    } else {
-                        greater(r.area_rest)
-                    };
-                }
+        });
+        let flux = tiles.map(|tiles| {
+            let sum = |of: &dyn Fn(&FluxReading) -> Interval| {
+                tiles
+                    .iter()
+                    .fold(Interval::zero(), |sum, (_, read)| sum + of(read))
+            };
+            Flux {
+                sum: sum(&|read| read.flux),
+                rest: sum(&|read| read.rest[0] + read.rest[1]),
+                reads: flux_reads,
+                pieces: tiles
+                    .iter()
+                    .map(|(at, read)| (pieces.held[*at].piece.clone(), read.rest.map(certified_hi)))
+                    .collect(),
             }
-            if for_flux || for_area {
-                let halves = self.halves(&piece, axis);
-                left.extend(halves.map(|p| (p, 0.5 * share, for_flux, for_area)));
-            }
-        }
-        Some(Cell {
+        });
+        let area = if area {
+            let width = self.width_of_grid(pieces.nodes(0));
+            let (tiles, _) = pieces.tile(for_area, |rule, nodes, share| {
+                let read = rule.area(nodes);
+                let rest = read.rest[0] + read.rest[1];
+                if certified_hi(rest * pt(2.0) + bound(read.defect)) <= share * width {
+                    Ok(read.held())
+                } else if certified_hi(rest) <= read.defect {
+                    Err(usize::from(read.turn[1] >= read.turn[0]))
+                } else {
+                    Err(greater(read.rest))
+                }
+            });
+            tiles.map(|tiles| {
+                tiles
+                    .into_iter()
+                    .fold(Interval::zero(), |sum, (_, held)| sum + held)
+            })
+        } else {
+            None
+        };
+        Cell {
             frame,
             flux: flux.filter(|f| f.sum.is_certified() && f.rest.is_certified()),
-            area: sum.filter(|a| a.is_certified()),
-        })
+            flux_reads,
+            area: area.filter(|a| a.is_certified()),
+        }
     }
 
     /// `cell`'s flux at `round`, and the width of its remainder: round 0's
@@ -933,9 +1095,9 @@ impl Rule {
                     pieces = pieces.iter().flat_map(|p| self.halves(p, axis)).collect();
                 }
                 for piece in &pieces {
-                    let r = self.read(&cell.frame, piece, false);
-                    sum = sum + r.flux;
-                    rest = rest + r.flux_rest[0] + r.flux_rest[1];
+                    let read = self.flux(&self.nodes(&cell.frame, piece));
+                    sum = sum + read.flux;
+                    rest = rest + read.rest[0] + read.rest[1];
                 }
             }
         }

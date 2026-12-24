@@ -1459,7 +1459,7 @@ impl QuotientBlocks {
     fn build(net: &PatchNet<'_>, rect: PatchRect) -> Result<Self, PropsError> {
         let (u0, u1, v0, v1) = rect.corners();
         let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
-        let measure = MeasureCells::build(net, rect)?;
+        let measure = MeasureCells::of(net, rect);
         let edges_u = knot_aligned_cuts(u0, u1, HULL_BLOCKS_PER_SPAN, kv_u.knots());
         let edges_v = knot_aligned_cuts(v0, v1, HULL_BLOCKS_PER_SPAN, kv_v.knots());
         let (cells_u, cells_v) = (span_cells(kv_u, &edges_u)?, span_cells(kv_v, &edges_v)?);
