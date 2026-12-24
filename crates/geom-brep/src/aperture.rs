@@ -67,7 +67,7 @@ pub(crate) fn decided_open<D: Decision, T: Decide>(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+mod half_angle_rows {
     use geom::HalfAngle;
     use geom_core::k_stats::decide;
     use geom_core::test_support::fixture_lever;
