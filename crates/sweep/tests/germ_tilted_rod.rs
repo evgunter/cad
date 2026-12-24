@@ -111,7 +111,7 @@ fn torus_wall(h: &AtRestBody<f64>, c: &AtRestBody<f64>) -> Vec<String> {
 }
 
 /// **The rod that pokes the lens refuses every op on the certified
-/// loop**, in both operand orders of ∖ and ∩ (tilt 0.5, spins π/2 and 2.5, whose seams miss the lens): the
+/// loop**, in both operand orders of ∖ and ∩ (tilt 0.5, spin π/2): the
 /// lens's rim is the one torus × rod-wall pair the certificate does not
 /// clear, and it reads `Err(Loop)`, a loop certified inside both faces;
 /// every other pair clears. Red against a lens pair cleared (its witness
@@ -120,12 +120,20 @@ fn torus_wall(h: &AtRestBody<f64>, c: &AtRestBody<f64>) -> Vec<String> {
 #[test]
 fn the_rod_that_pokes_the_lens_refuses_every_op_on_its_certified_loop() {
     let h = half_donut();
-    for spin in [FRAC_PI_2, 2.5] {
-        refuses_on_the_lens(&h, &rod(0.5, spin));
-    }
+    refuses_on_the_lens(&h, &rod(0.5, FRAC_PI_2), "Err(Loop)");
 }
 
-fn refuses_on_the_lens(h: &AtRestBody<f64>, c: &AtRestBody<f64>) {
+/// **The same lens on a wall whose seam passes beside it** (spin 2.5) is
+/// refused under every op too, though no witness places the loop: its pair
+/// reads undecided, and the two faces do not clear it.
+#[test]
+fn the_lens_beside_the_rods_seam_refuses_every_op() {
+    refuses_on_the_lens(&half_donut(), &rod(0.5, 2.5), "Err(Undecided)");
+}
+
+/// Every op refuses at the guard, on one torus × rod-wall pair that reads
+/// `lens`, every other clearing.
+fn refuses_on_the_lens(h: &AtRestBody<f64>, c: &AtRestBody<f64>, lens: &str) {
     for (op, rod_first, what, r) in every_op(h, c) {
         let (kind, other) = if rod_first {
             (SurfaceKind::Cylinder, SurfaceKind::Torus)
@@ -148,12 +156,9 @@ fn refuses_on_the_lens(h: &AtRestBody<f64>, c: &AtRestBody<f64>) {
         }
     }
     let verdicts = torus_wall(h, c);
-    let loops = verdicts.iter().filter(|v| *v == "Err(Loop)").count();
+    let loops = verdicts.iter().filter(|v| *v == lens).count();
     assert!(
-        loops == 1
-            && verdicts
-                .iter()
-                .all(|v| v == "Err(Loop)" || v.starts_with("Ok(")),
+        loops == 1 && verdicts.iter().all(|v| v == lens || v.starts_with("Ok(")),
         "the torus × rod-wall pairs: {verdicts:?}"
     );
 }

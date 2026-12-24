@@ -115,11 +115,24 @@ impl Face {
         }
     }
 
-    /// The outward normal at a point of the surface.
+    /// [`Face::off`]'s gradient at `p`, a unit: the outward normal at a point
+    /// of the surface. In closed form, since a difference over any step is
+    /// no normal nearer a cone's apex than the step.
     pub(super) fn normal(&self, p: P) -> V {
-        let h = 1e-5;
-        let d = |e: V| (self.off(p + e * h) - self.off(p - e * h)) / (2.0 * h);
-        Vec3::new(d(Vec3::unit_x()), d(Vec3::unit_y()), d(Vec3::unit_z())).normalize()
+        let f = self.frame();
+        let q = p - f.origin();
+        let z = q.dot(f.axis());
+        let out = (q - f.axis() * z).normalize();
+        match self.surface {
+            Surface::Cylinder { .. } => out,
+            Surface::Cone { half_angle, .. } => {
+                let (s, c) = half_angle.get().sin_cos();
+                out * c - f.axis() * if z < 0.0 { -s } else { s }
+            }
+            Surface::Sphere { .. } => q.normalize(),
+            Surface::Torus { ring, .. } => (q - out * ring.major_radius()).normalize(),
+            _ => unreachable!("an implicit face"),
+        }
     }
 
     /// Whether the height `end` is the surface's own end and no edge of the
@@ -377,10 +390,15 @@ pub(super) fn traced(a: &Face, b: &Face, p: P, reach: f64) -> Option<f64> {
     };
     // Beside a pole or an apex a loop turns about the axis in a stretch no
     // longer than its distance off it, so the steps are halved until each is
-    // short of that.
-    let short = |p: P, q: P| {
-        let rho = |f: &Face| f.about(p).0.min(f.about(q).0);
-        (q - p).norm() <= 0.25 * rho(a).min(rho(b))
+    // short of that. A sliver of a loop has its two sides near each other
+    // and its tail between two rays, however short the step across: so the
+    // ray between has to meet the loop between the two as well.
+    let short = |from: P, to: P| {
+        let rho = |f: &Face| f.about(from).0.min(f.about(to).0);
+        (to - from).norm() <= 0.25 * rho(a).min(rho(b))
+    };
+    let between = |from: P, m: P, to: P| {
+        (m - from).norm() + (to - m).norm() <= 1.5 * (to - from).norm() + 1e-14
     };
     let mut room = f64::INFINITY;
     let mut from = (0.0, out(0.0)?);
@@ -392,12 +410,13 @@ pub(super) fn traced(a: &Face, b: &Face, p: P, reach: f64) -> Option<f64> {
         })
         .collect::<Option<_>>()?;
     while let Some(&(angle, q)) = to.last() {
-        if !short(from.1, q) {
-            let m = 0.5 * (from.0 + angle);
+        let m = 0.5 * (from.0 + angle);
+        let mid = out(m)?;
+        if !(short(from.1, q) && between(from.1, mid, q)) {
             if angle - from.0 < 1e-12 {
                 return None;
             }
-            to.push((m, out(m)?));
+            to.push((m, mid));
             continue;
         }
         room = room.min(a.inside(q)).min(b.inside(q));
@@ -598,4 +617,53 @@ fn no_wide_loop_inside_two_implicit_faces_is_cleared() {
         let least = if k % 3 == 0 { 2 } else { 1 };
         (loops >= least).then(|| (a, b, format!("one of {loops} loops inside both faces")))
     });
+}
+
+/// **The oracle sees a loop leave a face beside an apex**: a ball whose
+/// surface passes `1.7e-8` from a cone's apex cuts it in a loop round the
+/// apex, a sliver `1e-4` long, `2e-6` wide and `1e-8` off the axis where it is
+/// nearest. The face
+/// holds `2.6` radians of its turn, and each ruling in it meets the ball
+/// once, so what it holds of the loop is an arc from edge to edge. No ray
+/// sees past the apex, so the oracle may also not follow the loop.
+#[test]
+fn a_loop_round_an_apex_leaves_a_face_short_of_a_turn() {
+    let ball = Face {
+        surface: Surface::Sphere {
+            frame: Frame::new(P::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: Radius::new(0.580_623_600_290_933_7, band()).unwrap(),
+        },
+        turn: (0.0, TAU),
+        along: (0.175, 0.483),
+    };
+    let apex = Point3::new(
+        0.209_433_772_687_516_64,
+        -0.502_774_620_708_738_6,
+        0.201_193_741_630_058_6,
+    );
+    let frame = Frame::new(
+        apex,
+        Vec3::new(
+            -0.197_349_056_100_152_16,
+            -0.980_322_706_244_865_5,
+            -0.004_554_303_143_424_532,
+        ),
+        Vec3::new(
+            0.458_703_278_164_253_66,
+            -0.088_233_958_855_187_78,
+            -0.884_197_981_849_149_2,
+        ),
+    );
+    let cone = Face {
+        surface: Surface::Cone {
+            frame,
+            half_angle: HalfAngle::new(0.888_508_804_573_796_1).unwrap(),
+        },
+        turn: (-2.194_071_811_330_884_4, 0.440_131_370_640_244_3),
+        along: (0.0, 0.234),
+    };
+    // Between the loop's far end, 9.5e-5 up the ruling at -1.47, and the apex.
+    let p = cone.at(-1.47, 4e-5);
+    let room = traced(&cone, &ball, p, 1e-3);
+    assert!(room.is_none_or(|r| r < 0.0), "{room:?}");
 }

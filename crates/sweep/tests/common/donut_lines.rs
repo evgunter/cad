@@ -129,7 +129,7 @@ impl Donut {
             self.outside(o, d, span) * rc * c * b.cos() * rc * c
         };
         let half = (-FRAC_PI_2, FRAC_PI_2);
-        grid(&line, half, half, (150, 150))
+        grid(&line, half, half, (600, 600))
     }
 
     /// The volume outside of the whole donut of the same radii about the
