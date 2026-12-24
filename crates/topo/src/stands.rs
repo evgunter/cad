@@ -834,8 +834,6 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     // (`witness_rung`): here `On` answers and a side passes.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let on = climb_evidence(Answering::Any, probed, |(t, other)| {
-        // Clear where the witness is outside the shell, which is what a
-        // caller's screen says of one it rules out.
         let probed = read_candidate(SHELL_ENCLOSERS, [i, t], || {
             let probed = Witness::of(point_in_solid_faces(&other.sel, q, band, tol));
             let outside = match other.role {

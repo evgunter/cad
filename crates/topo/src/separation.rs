@@ -345,8 +345,6 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
         (1..maps.len())
             .flat_map(|j| (0..j).map(move |i| (i, j)))
             .filter(|&(i, j)| {
-                // Clear where the two are certified apart, on their hulls or
-                // past them.
                 screen_candidate(PLACED_COPIES, [j, i], || {
                     let may_meet = self.may_meet(&hulls, maps, i, j);
                     (!may_meet, !may_meet)
@@ -732,7 +730,6 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
             .enumerate()
             .any(|(i, (b, fx))| {
                 y.tree.searched(SOLID_FACES, b).into_iter().any(|k| {
-                    // Clear where the two read apart, as a pair whose boxes miss.
                     screen_candidate(SOLID_FACES, [i, k], || {
                         let (x, y) = ((body, *fx), (body, y.faces[k]));
                         let apart = faces_apart(x, y, &[], sweep_pad(self.band), self.band);

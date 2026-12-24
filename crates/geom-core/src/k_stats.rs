@@ -489,6 +489,9 @@ pub(crate) fn current_role() -> Role {
 struct Frame {
     id: u64,
     recorded: Recorded,
+    /// The held readings whose record this frame holds ([`leave_once`]),
+    /// each with how many marks the frame had once it was left.
+    left: std::collections::BTreeMap<HeldReading, usize>,
 }
 
 /// Classifies `margin` against `band`, noting `name` for the recorder
@@ -1101,6 +1104,13 @@ pub enum CandidateRead {
 }
 
 impl CandidateRead {
+    /// The answer to a question decided yes or no: whether the candidate
+    /// `stands`.
+    #[must_use]
+    pub const fn of(stands: bool) -> Self {
+        if stands { Self::Stands } else { Self::Clear }
+    }
+
     /// Whether the search has its answer: clear, or found.
     #[must_use]
     pub const fn answered(self) -> bool {
@@ -1141,7 +1151,8 @@ fn push_mark(site: Site, item: MarkItem) {
 /// **Clear leaves nothing.** A pruning query passes a candidate by without
 /// a word. One it hands on and `work` then decides [`CandidateRead::Clear`]
 /// is the same answer, found later: over a parameter box, every member has
-/// the candidate clear, whichever step said so. Its verdicts would be rows
+/// the candidate clear, whichever step said so, and a search that steers what
+/// is built does nothing for it, as for one its boxes pass by. Its verdicts would be rows
 /// a wide leaf has and its `f64` witness cannot, and part two records of
 /// one build.
 ///
@@ -1158,12 +1169,31 @@ fn push_mark(site: Site, item: MarkItem) {
 /// ascending order of it: that order says which of two names at one place
 /// the other run lacks.
 ///
+/// **A pair that stands is asked at every member, or it does not matter
+/// that it is not.** Clear is decided for every member of a leaf; that a
+/// pair stands says nothing of a member whose boxes pass it by. Where the
+/// witness and the leaf both hold its name their records agree, and that
+/// member is certified unread. So each search owes one of two things:
+///
+/// - its yes says that the two cells touch, within the pad that its boxes
+///   are widened by, so that the boxes of every member that has it meet; or
+/// - what the caller does for a pair that stands comes to the same as for
+///   one never asked: it refuses, so that no leaf certifies, or it takes the
+///   longer of two roads to one answer.
+///
+/// A yes about the carriers alone is neither: two faces of one plane may lie
+/// anywhere on it.
+///
 /// The candidate goes whole or stays whole, in order. It stays wherever it
 /// stands, and wherever an escalation was recorded, whatever `work`
 /// answered: an escalation is the subdivision driver's cue, and what it
 /// rests on stays beside it. K samples reach the installed sink as they are
 /// taken, so a margin near the band on a clear candidate is a sample like
 /// any other.
+///
+/// A search inside `work` counts too: where it left a candidate of its own
+/// unread, the answer rests on that one, and a clear answer over it is
+/// unread.
 ///
 /// An unread candidate is a question left undecided with no escalation to
 /// say so. Handed on by a wide leaf's boxes alone, its name is what says the
@@ -1182,7 +1212,8 @@ fn push_mark(site: Site, item: MarkItem) {
 /// candidate to read off (a value computed once and shared logs in whoever
 /// asks first), or the later one's record lacks it. A value held through
 /// [`replay_or_derive`] is no such reading: it leaves its derivation's
-/// record with every asker, so each candidate's holds what it rests on.
+/// record with every asker. Nor is one left through [`leave_once`], which
+/// the first asker that the record keeps holds.
 ///
 /// A conclusion about the clear candidate itself may be kept (the pair is
 /// apart) for a later step to skip it by. That it is clear holds for every
@@ -1211,15 +1242,26 @@ pub fn read_candidate<R>(
                 return;
             };
             let kept = &mut top.recorded;
-            let decided = kept.escalations.len() == escalations;
+            // A search inside `work` that left a candidate of its own unread
+            // left this one's answer resting on it.
+            let answered = |m: &Mark| m.candidate().is_none_or(|(read, _)| read.answered());
+            let inner = kept.marks.get(marks + 1..).unwrap_or_default();
+            let (escalated, open) = (
+                kept.escalations.len() != escalations,
+                !inner.iter().all(answered),
+            );
             let read = match read {
                 CandidateRead::Stands => return,
-                CandidateRead::Clear if decided => {
+                CandidateRead::Clear if !escalated && !open => {
                     kept.verdicts.truncate(verdicts);
                     kept.marks.truncate(marks);
+                    // What a reading left inside the candidate is gone with
+                    // it: the candidate's name is a mark, so each was left at
+                    // more marks than stood before it.
+                    top.left.retain(|_, at| *at <= marks);
                     return;
                 }
-                CandidateRead::Unread if decided => CandidateRead::Unread,
+                CandidateRead::Clear | CandidateRead::Unread if !escalated => CandidateRead::Unread,
                 _ => CandidateRead::Undecided,
             };
             if let Some(name) = kept.marks.get_mut(marks) {
@@ -1228,6 +1270,23 @@ pub fn read_candidate<R>(
         });
     }
     out
+}
+
+/// **[`read_candidate`] by a reading that can refuse**: a candidate whose
+/// reading refused is unread, and the refusal is the caller's.
+///
+/// # Errors
+///
+/// `work`'s.
+pub fn try_candidate<R, E>(
+    site: SearchSite,
+    pair: [usize; 2],
+    work: impl FnOnce() -> Result<(CandidateRead, R), E>,
+) -> Result<R, E> {
+    read_candidate(site, pair, || match work() {
+        Ok((read, out)) => (read, Ok(out)),
+        Err(refused) => (CandidateRead::Unread, Err(refused)),
+    })
 }
 
 /// **What a screen that answers clear or not makes of a candidate**:
@@ -1260,6 +1319,47 @@ pub fn screen_candidate<R>(
     work: impl FnOnce() -> (bool, R),
 ) -> R {
     read_candidate(site, pair, || screened(work))
+}
+
+/// **A reading held for several askers**, by which a frame knows whether it
+/// holds the reading's record ([`leave_once`]). It is in no record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct HeldReading(u64);
+
+impl HeldReading {
+    /// One no other holder has.
+    #[must_use]
+    pub fn mint() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+/// **Leaves a held reading's record in the open frame once**: `leave`, which
+/// records it, runs unless the frame holds the record already.
+///
+/// A frame's record says what was decided, and a reading asked for again
+/// decides nothing new. A record left inside a clear candidate goes with the
+/// candidate ([`read_candidate`]), so the next asker leaves it again: which
+/// asker holds it is the first that the record keeps, and two runs that keep
+/// the same askers hold it at one place. An inner frame does not know what
+/// its outer one holds, and is left its own.
+///
+/// The askers owe one thread and one order, as a frame does: a reading served
+/// to a pool's workers is replayed to each ([`replay_or_derive`]).
+pub fn leave_once(reading: HeldReading, leave: impl FnOnce()) {
+    let holds =
+        FRAMES.with(|f| (f.borrow().last()).is_some_and(|top| top.left.contains_key(&reading)));
+    if holds {
+        return;
+    }
+    leave();
+    FRAMES.with(|f| {
+        if let Some(top) = f.borrow_mut().last_mut() {
+            let marks = top.recorded.marks.len();
+            top.left.insert(reading, marks);
+        }
+    });
 }
 
 /// An index as a mark holds it.
@@ -2815,6 +2915,7 @@ impl Bracket {
             frames.push(Frame {
                 id,
                 recorded: Recorded::default(),
+                left: std::collections::BTreeMap::new(),
             });
             frames.len() - 1
         });

@@ -242,7 +242,19 @@ fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
         .map(|(n, _)| n.clone())
         .filter(|n| n.node == union)
         .collect();
-    for to in [-3.0_f64, -2.0, -1.5, -1.0, 1.0, 1.5, 2.0, 3.0] {
+    // A wall of the bar on the plane of a plate's wall is a pair the glue
+    // door reads first; elsewhere an edge meets a face in one run alone.
+    let (glue, edge) = ("bool_glue_pairs", "bool_reduce_edge_faces");
+    for (to, at) in [
+        (-3.0_f64, edge),
+        (-2.0, glue),
+        (-1.5, edge),
+        (-1.0, glue),
+        (1.0, glue),
+        (1.5, edge),
+        (2.0, glue),
+        (3.0, edge),
+    ] {
         let doc2 = crate::resolve_group_membership::moved(doc.clone(), &bar, [to, 0.0, 0.0]);
         let ev2 = run(&doc2, Some(&ev1));
         let now = ev2.table_at(union).expect("the union evaluates");
@@ -268,11 +280,7 @@ fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
                 panic!("x {to:+}: {name:?} is diagnosed {d:?}");
             };
             assert_eq!(*node, union, "x {to:+}: the union's runs part");
-            assert!(
-                ["bool_glue_pairs", "bool_reduce_edge_faces"].contains(&site.name),
-                "x {to:+}: at a face pair glued, or an edge that meets a face, in one run alone: \
-                 {site:?}"
-            );
+            assert_eq!(site.name, at, "x {to:+}");
         }
     }
 }

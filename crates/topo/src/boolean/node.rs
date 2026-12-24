@@ -36,7 +36,7 @@
 //! pierce mints the germs, each from the node's arc end it leaves along.
 
 use crate::FactoredCrossingRead;
-use geom_core::k_stats::{CandidateRead, read_candidate};
+use geom_core::k_stats::{CandidateRead, try_candidate};
 use geom_core::{Band, Decide, Tol};
 
 use super::{BooleanError, Operand};
@@ -515,8 +515,6 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
         let Some(pair) = NodePair::of(kinds) else {
             continue;
         };
-        // Clear where neither this pass nor the one above mints a node of
-        // the pair: it leaves both bodies as a pair the boxes pass by does.
         let mut examine = || {
             let mut read = CandidateRead::Clear;
             // A refused section mints no node here and pre-empts nothing: the
@@ -598,9 +596,8 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             }
             Ok(read)
         };
-        read_candidate(super::NODE_PAIRS, place, || match examine() {
-            Ok(read) => (read, Ok(())),
-            Err(refused) => (CandidateRead::Unread, Err(refused)),
+        try_candidate(super::NODE_PAIRS, place, || {
+            examine().map(|read| (read, ()))
         })?;
     }
     Ok(out)

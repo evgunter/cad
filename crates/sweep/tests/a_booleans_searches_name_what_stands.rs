@@ -219,10 +219,14 @@ fn a_unions_searches_name_the_candidates_that_stand() {
         let stand: BTreeMap<_, _> = stand.iter().map(|(s, p)| (*s, p.to_vec())).collect();
         assert_eq!(names, stand, "{label}");
         // The ball's meridian touches the face at its end, which its own
-        // pair defers.
-        let open: &[[u32; 2]] = if *label == "touching" { &[[0, 3]] } else { &[] };
-        let open = (!open.is_empty()).then(|| ("bool_reduce_edge_faces", open.to_vec()));
-        assert_eq!(unread, open.into_iter().collect(), "{label}: unread");
+        // pair defers; and two cylinders whose axes cross have no reading of
+        // a tangency.
+        let open: Named = match *label {
+            "touching" => Named::from([("bool_reduce_edge_faces", vec![[0, 3]])]),
+            "rods" => Named::from([("bool_glue_pairs", vec![[2, 2], [2, 3], [3, 2], [3, 3]])]),
+            _ => Named::new(),
+        };
+        assert_eq!(unread, open, "{label}: unread");
     }
 }
 
@@ -258,4 +262,27 @@ fn a_fold_names_the_members_that_meet() {
         Some(&vec![[0, 1]]),
         "the pair that meets, and not the one apart"
     );
+}
+/// **Two solids that touch stand in the search for solids that may meet**,
+/// by the faces that touch; two apart leave it nothing. Red where either
+/// search answers a pair it does not certify clear.
+#[test]
+fn a_separation_names_the_solids_it_does_not_part() {
+    let solids_that_stand = |at: f64| {
+        let corner = block((at, at + 1.0), (at, at + 1.0), (at, at + 1.0));
+        let both = topo::union(&block(UNIT, UNIT, UNIT), &corner, tol()).expect("they unite");
+        let topo::BooleanResult::Body(both) = both else {
+            panic!("a union of two blocks is a body");
+        };
+        let body = both.body;
+        let solids: Vec<_> = body.solids().map(|(k, _)| k).collect();
+        assert_eq!(solids.len(), 2, "two solids");
+        let separation = topo::SolidSeparation::of(&body, tol()).expect("boxes");
+        let mut meet = false;
+        let [names, _] = named(|| meet = separation.certify(solids[0], solids[1]).is_err());
+        (meet, names.into_keys().collect::<Vec<_>>())
+    };
+    let searches = vec!["separation_solid_faces", "separation_solid_pair"];
+    assert_eq!(solids_that_stand(1.0), (true, searches), "corner to corner");
+    assert_eq!(solids_that_stand(1.5), (false, vec![]), "apart");
 }

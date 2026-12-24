@@ -2185,7 +2185,9 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// so A's face and B's face can share a key. (The map keys the operand
 /// as "is B", `Operand` carrying no order.)
 #[derive(Default)]
-pub(crate) struct ChartCache(BTreeMap<(bool, FaceKey), (Sheet, geom_core::k_stats::Replayable)>);
+pub(crate) struct ChartCache(
+    BTreeMap<(bool, FaceKey), crate::kept_reading::Kept<Result<Sheet, BooleanError>>>,
+);
 
 impl ChartCache {
     /// Does `operand`'s `face` of `body` lift to one sheet — does every
@@ -2241,22 +2243,8 @@ impl ChartCache {
         surface: &geom::Surface<T>,
         band: Band,
     ) -> Result<Sheet, BooleanError> {
-        use geom_core::k_stats::{Got, replay_or_derive};
-        let key = (operand == Operand::B, face);
-        let held = self.0.get(&key).map(|(sheet, record)| (Ok(*sheet), record));
-        let read = replay_or_derive(
-            held,
-            || one_sheet(body, face, surface, band),
-            |a, b| matches!((a, b), (Ok(a), Ok(b)) if a == b),
-        );
-        match read {
-            Got::Held(sheet) => sheet,
-            Got::Derived(sheet, record) => {
-                let sheet = sheet?;
-                self.0.entry(key).or_insert((sheet, record));
-                Ok(sheet)
-            }
-        }
+        let kept = self.0.entry((operand == Operand::B, face)).or_default();
+        kept.get(|| one_sheet(body, face, surface, band)).clone()
     }
 }
 

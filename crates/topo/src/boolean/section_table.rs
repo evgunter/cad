@@ -33,10 +33,12 @@
 //! ([`SectionTable::read_elsewhere`]), so a reader can tell it from a
 //! pair no door read.
 //!
-//! **Every ask leaves the decisions its answer stands on** ([`Kept`]),
-//! whichever ask took the reading: the door reads a pair and asks only for
+//! **The record holds the decisions a section stands on once** ([`Kept`]),
+//! with the first ask that it keeps, whichever ask took the reading: the door reads a pair and asks only for
 //! its coincidences, and a pair with none leaves nothing there
-//! ([`super::glue::section_door`]).
+//! ([`super::glue::section_door`]). A germ's foot
+//! ([`SectionTable::germ_foot`]) is held with no record of its own: the join
+//! asks for it, inside no search.
 //!
 //! A pair the value classifies without a march is classified when the
 //! table is built; a spline wall against an implicit partner is held

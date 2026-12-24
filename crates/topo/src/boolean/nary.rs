@@ -38,7 +38,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, try_candidate};
 use geom_core::{Band, Bounds, Decide, Real, Tol};
 
 use super::holdings::{Held, HeldRefusal, Holdings};
@@ -800,7 +800,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                 NaryOp::Subtract => (a, b, BooleanOp::Union),
                 NaryOp::Union | NaryOp::Intersect => (a, b, op.op()),
             };
-            let judgement = read_candidate(JUDGED_PAIRS, place, || {
+            let judgement = try_candidate(JUDGED_PAIRS, place, || {
                 let judgement = boolean_op_given(
                     pair_op,
                     members[a].body,
@@ -809,13 +809,12 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                     (None, None),
                     sweep,
                     tol,
-                );
+                )?;
                 let read = match &judgement {
-                    Ok(BooleanResult::Body(body)) => judged_read(pair_op, body),
-                    Ok(BooleanResult::Empty) => CandidateRead::Stands,
-                    Err(_) => CandidateRead::Unread,
+                    BooleanResult::Body(body) => judged_read(pair_op, body),
+                    BooleanResult::Empty => CandidateRead::Stands,
                 };
-                (read, judgement)
+                Ok((read, judgement))
             })
             .map_err(|error| {
                 refused(NaryRefusal::Judgement {
@@ -1302,20 +1301,26 @@ const JUDGED_PAIRS: SearchSite = SearchSite::new(
 /// run is the same without it.
 fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
     use super::BooleanResultKind as Kind;
+    // Whole, so that a field to come is weighed here. The body and its
+    // holdings say where the two lie, which is what `kind` sums up.
+    let super::BooleanBody {
+        body: _,
+        kind,
+        naming,
+        coincidences,
+        verdicts,
+        holdings: _,
+    } = body;
     let side_by_side = match op {
-        BooleanOp::Union => body.kind == Kind::Assembly,
-        BooleanOp::Subtract => body.kind == Kind::OperandA,
+        BooleanOp::Union => *kind == Kind::Assembly,
+        BooleanOp::Subtract => *kind == Kind::OperandA,
         BooleanOp::Intersect => false,
     };
     let apart = side_by_side
-        && body.verdicts.is_empty()
-        && body.coincidences.is_empty()
-        && body.naming.edge_classes.is_empty();
-    if apart {
-        CandidateRead::Clear
-    } else {
-        CandidateRead::Stands
-    }
+        && verdicts.is_empty()
+        && coincidences.is_empty()
+        && naming.edge_classes.is_empty();
+    CandidateRead::of(!apart)
 }
 
 /// **The member pairs judged, as (operand A, operand B), in the order

@@ -8257,12 +8257,8 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 if decls.pairs.iter().any(|d| d.a == fa && d.b == fb) {
                     continue;
                 }
-                // Clear records nothing, as a pair the boxes pass by does.
-                let touch = geom_core::k_stats::read_candidate(point_touch::PAIRS, place, || {
-                    match point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band) {
-                        Ok((read, touch)) => (read, Ok(touch)),
-                        Err(refused) => (geom_core::k_stats::CandidateRead::Unread, Err(refused)),
-                    }
+                let touch = geom_core::k_stats::try_candidate(point_touch::PAIRS, place, || {
+                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)
                 })?;
                 if let Some(touch) = touch {
                     verified.record_point_touch(touch);

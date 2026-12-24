@@ -3920,8 +3920,6 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
             on,
         }))
     };
-    // Clear where the face is read not to hold the point, which is what
-    // `box_holds` says of one it passes by.
     mark_search(HELD_PIERCES);
     Ok(faces
         .into_iter()

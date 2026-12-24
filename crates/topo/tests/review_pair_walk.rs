@@ -46,7 +46,7 @@ fn united<T: AtRestPolicy + Decide + Bounds>(d: T) -> (Compared, usize, Vec<Surf
     let bracket = Bracket::open();
     let built = topo::union(&a, &b, tol);
     let mut record = bracket.finish();
-    record.marks.retain(Mark::stands);
+    record.marks.retain(|m| m.candidate().is_some());
     let Ok(BooleanResult::Body(body)) = built else {
         panic!("two prisms apart unite");
     };

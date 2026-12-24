@@ -2973,18 +2973,21 @@ Flagged, NOT fixed here (dispositions):
     the other is a question that turned, and it is named as one.
   - **The Boolean's searches, and the blend's reach, steer what is built.**
     There a candidate is clear only where the build does with it what it
-    does with one the boxes pass by, which is nothing. Each search says at
-    its site why: `topo/src/boolean/` `glue.rs` (glue, sections),
-    `reduce.rs` (the sweep, the faces an edge lies in, the operand gate),
-    `ops.rs` (the section certificate, the sphere scan), `node.rs`,
-    `point_touch.rs`, `vtxfac.rs` and `face_reading.rs`;
-    `topo/src/separation.rs`, `topo/src/stands.rs`; and
-    `sweep/src/blend/reach.rs`.
-  - **A reading several candidates share leaves its decisions with each**
-    (`topo/src/kept_reading.rs`, `k_stats::replay_or_derive`): a held
-    section, a copy moved into another's frame, a face's sheet. So one
-    dropped with a clear candidate is still on the record of the next that
-    rests on it.
+    does with one the boxes pass by, which is nothing
+    (`topo/src/boolean/`, `topo/src/separation.rs`, `topo/src/stands.rs`,
+    `sweep/src/blend/reach.rs`).
+  - **A pair that stands at the witness and over a leaf is asked at every
+    member, or it does not matter that it is not.** The records agree on
+    its name, and a member whose boxes pass it by is certified unread. So
+    a search's yes says that two cells touch, within its boxes' pad, or
+    what follows from it comes to the same as not asking.
+    *Not yet* at `bool_glue_pairs`, which glues a pair on its carriers
+    alone (`work/oneround/a-face-the-other-operand-never-touches-is-moved-onto-its-plane-where-their-boxes-meet.md`).
+  - **A reading several candidates share is on the record once**, with the
+    first of them that the record keeps (`topo/src/kept_reading.rs`,
+    `k_stats::leave_once`): a held section, a copy moved into another's
+    frame, a face's sheet. One dropped with a clear candidate is left again
+    by the next that rests on it.
   - A pair no reading decided says so in its name. Unread over a leaf and
     not at the witness, it splits the leaf, as an escalation does.
 

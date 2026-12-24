@@ -382,8 +382,6 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         if declared(fa, fb) {
             continue;
         }
-        // Clear where no reading glues the pair: it adds nothing to
-        // `found` or `ones`, as a pair the boxes pass by adds nothing.
         read_candidate(GLUE_PAIRS, place, || {
             // `none` where the pair holds no tangency either.
             let mut tangent = |none| -> Result<CandidateRead, BooleanError> {
@@ -534,9 +532,9 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
         Ok(glue) => Ok((CandidateRead::Stands, Some(glue))),
         Err(TangencyFailure::Refused(e)) => Err(e),
         Err(TangencyFailure::Unrouted) => Ok((CandidateRead::Stands, None)),
-        Err(TangencyFailure::NotTangent | TangencyFailure::Unsupported) => {
-            Ok((CandidateRead::Clear, None))
-        }
+        Err(TangencyFailure::NotTangent) => Ok((CandidateRead::Clear, None)),
+        // No reading of the pair's kinds is built in this pose.
+        Err(TangencyFailure::Unsupported) => Ok((CandidateRead::Unread, None)),
     }
 }
 

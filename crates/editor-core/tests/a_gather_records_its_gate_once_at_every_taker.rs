@@ -325,9 +325,9 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
 /// a leaf 0.06 rad wide at `-0.35` the census is handed pairs of edges and
 /// faces the witness's boxes pass by. It decides each apart, which leaves
 /// nothing on the record (`geom_core::k_stats::read_candidate`), so the
-/// leaf holds the witness's record. With the read
-/// door shut one such pair is undecided over the leaf and apart at the
-/// witness: its escalation stays, and the drive splits the leaf. Red with
+/// leaf holds the witness's record, the read door open or shut. Over 0.08
+/// rad with the door shut such a pair is undecided over the leaf and apart at
+/// the witness: its escalation stays, and the drive splits the leaf. Red with
 /// a pair read apart kept (more verdicts than the witness's), and with an
 /// undecided one dropped.
 #[test]
@@ -343,16 +343,19 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
         &EvalOptions::default(),
         tol,
     );
-    let (lo, hi) = (-0.38, -0.32);
-    let axes = std::collections::BTreeMap::from([(theta, BoxAxis::Varying { lo, hi })]);
-    let opts = EvalOptions {
-        param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
-        ..EvalOptions::default()
-    };
     let dials = editor_core::drive::SymbolicDials::default();
     let mut shut = dials.rules;
     shut.read_door = false;
-    for (door, rules) in [("open", dials.rules), ("shut", shut)] {
+    for (door, rules, (lo, hi), decided) in [
+        ("open", dials.rules, (-0.38, -0.32), true),
+        ("shut", shut, (-0.38, -0.32), true),
+        ("shut", shut, (-0.39, -0.31), false),
+    ] {
+        let axes = std::collections::BTreeMap::from([(theta, BoxAxis::Varying { lo, hi })]);
+        let opts = EvalOptions {
+            param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
+            ..EvalOptions::default()
+        };
         let ev: Evaluation<Sym<Interval>> =
             geom_core::sym::with_session_retry(dials.budget(), rules, dials.retry, || {
                 evaluate(&doc, None, &CancelToken::new(), &opts, tol)
@@ -363,15 +366,15 @@ fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
             stand.escalations().len()
         };
         let escalations = at(&ev);
-        if door == "open" {
-            assert_eq!(escalations, 0, "door open: the leaf decides everything");
+        if decided {
+            assert_eq!(escalations, 0, "door {door}: the leaf decides everything");
             assert_eq!(
                 record(&ev, takers[0]),
                 record(&witness, takers[0]),
-                "door open: the leaf holds the witness's record"
+                "door {door}: the leaf holds the witness's record"
             );
         } else {
-            assert!(escalations > 0, "door shut: the undecided pair stays");
+            assert!(escalations > 0, "door {door}: the undecided pair stays");
         }
     }
 }

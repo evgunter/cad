@@ -364,13 +364,14 @@ fn parted(
     let mut dials = editor_core::drive::SymbolicDials::default();
     dials.rules.read_door = true;
     let over = geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
-        let ev: Evaluation<geom_core::Sym<geom_core::Interval>> = editor_core::evaluate(
-            doc,
-            None,
-            &editor_core::CancelToken::new(),
-            &opts,
-            Tol::witness(),
-        );
+        let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
+            editor_core::test_support::evaluate(
+                doc,
+                None,
+                &editor_core::CancelToken::new(),
+                &opts,
+                Tol::witness(),
+            );
         let stand = ev.stand(node).ok().expect("the leaf's node stands");
         walk(stand.verdicts(), stand.marks())
     })
@@ -379,7 +380,7 @@ fn parted(
     let point = walk(stand.verdicts(), stand.marks());
     let decided = |w: &[String]| -> Vec<usize> {
         (0..w.len())
-            .filter(|&i| !w[i].starts_with("  mark") || w[i].contains("Stands"))
+            .filter(|&i| !w[i].starts_with("  mark") || w[i].contains("Named"))
             .collect()
     };
     let (a, b) = (decided(&point), decided(&over));
@@ -487,13 +488,14 @@ fn what_certifies_where_two_boxes_part() {
             let retry = dials.retry;
             let over =
                 geom_core::sym::with_session_retry(dials.budget(), dials.rules, retry, || {
-                    let ev: Evaluation<geom_core::Sym<geom_core::Interval>> = editor_core::evaluate(
-                        &doc,
-                        None,
-                        &editor_core::CancelToken::new(),
-                        &opts,
-                        Tol::witness(),
-                    );
+                    let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
+                        editor_core::test_support::evaluate(
+                            &doc,
+                            None,
+                            &editor_core::CancelToken::new(),
+                            &opts,
+                            Tol::witness(),
+                        );
                     names(ev.stand(node).ok().unwrap().marks())
                 })
                 .0;

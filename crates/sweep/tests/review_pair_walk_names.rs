@@ -4,7 +4,7 @@
 //! candidate that stands clear.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::k_stats::{Bracket, MarkItem};
+use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
 use geom_core::{RigidMotion, Tol, Vec3};
 use sweep::test_support::{ball_poled_z, brick, finished};
 use topo::{AtRestBody, BooleanResult};
@@ -27,7 +27,7 @@ fn standing(site: &str, run: impl FnOnce()) -> Vec<[u32; 2]> {
     run();
     let marks = bracket.finish().marks;
     let stands = |item| match item {
-        MarkItem::Stands(pair) => Some(pair),
+        MarkItem::Named(CandidateRead::Stands, pair) => Some(pair),
         _ => None,
     };
     let of_site = marks.iter().filter(|m| m.site.name == site);
