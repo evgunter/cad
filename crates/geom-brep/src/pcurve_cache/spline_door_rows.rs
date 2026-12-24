@@ -145,6 +145,8 @@ fn column_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
 }
 
 /// The doors' readings for the ruling at `place`, each named.
+// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
+// PcurveCache::recertify, which restates the half's clause; it reads no bracket
 fn doors<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
     place: Place,
     lanes: Lanes<T>,
@@ -252,6 +254,8 @@ edge_at!(edge_interval, Interval);
 
 /// Every door's reading at every place, the misreads gathered so each
 /// door that misreads is named.
+// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
+// PcurveCache::recertify, which restates the half's clause; it reads no bracket
 fn every_door_reads_the_wall<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
     lanes: Lanes<T>,
 ) {
@@ -416,6 +420,8 @@ fn a_defective_general_row_refuses_as_its_defect_at_f64_with_the_lane_withheld()
 /// edge** (`recertify`): the row certified over `t ∈ [0, 1]` holds, but
 /// the edge runs to `t = 1.5`, off the bounded patch past `z = 1`, which
 /// the row's certificate says nothing about.
+// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
+// PcurveCache::recertify, which restates the half's clause; it reads no bracket
 fn a_row_shorter_than_its_edge_is_read_over_the_edge<
     T: geom_core::Certifies + geom_core::CertifiedEnclosure,
 >(
@@ -446,6 +452,8 @@ fn a_row_shorter_than_its_edge_is_read_over_the_edge<
 /// (`covers`): the row certified over `t ∈ [0, 1]` holds no span that runs
 /// backwards, so `recertify` over `(1.5, 0)` or `(1, −0.5)`, each reaching
 /// past the patch, reads the carrier there and ends it off the chart.
+// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
+// PcurveCache::recertify, which restates the half's clause; it reads no bracket
 fn a_reversed_edge_span_is_read<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
     lane: FittedLane<T>,
 ) {
