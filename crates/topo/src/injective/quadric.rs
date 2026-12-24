@@ -88,8 +88,8 @@
 //! **What fails at a point fails in every cell that holds it.** The same
 //! reading over `q` alone is asked first ([`parted`]), and where it fails
 //! the pair refuses at once. Two things can fail there:
-//! - the faces do not leave the edge in one tangent plane to within the
-//!   depth;
+//! - the faces run against their bends there by more than the depth
+//!   concedes, so they cross from the edge on;
 //! - their relative curvature `Δκ` is too small for **this separator**.
 //!   Each face has to bend past the band off `ψ`, and the two bend off it by
 //!   `Δκ` between them, so no choice of `ψ` serves where `Δκ`'s sagitta at

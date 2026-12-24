@@ -433,12 +433,29 @@ fn the_depth_of_a_rate_is_conceded_within_eps_and_not_past_it() {
 }
 
 /// **A rate toward the bend concedes nothing**: the same walls opening the
-/// other way, by a slope of 0.1, whose square is far past ε. Red if the
-/// depth reads the rate by its size.
+/// other way, by a slope of 0.1, whose square is far past ε, and against the
+/// bend by the same slope, which is not parted; the edge on each side of the
+/// rectangle. Red if the depth reads the rate by its size, or by its sign
+/// along the chart and not into the cell.
 #[test]
 fn a_rate_toward_the_bend_is_no_depth() {
-    let b = with(bent(0.5), (1, 0), -0.1);
-    assert_eq!(read(&bent(1.0), &b, 0.1, WHOLE), [EndRead::Parted; 2]);
+    let pose = &poses()[1];
+    for (slope, want) in [(-0.1, EndRead::Parted), (0.1, EndRead::Never)] {
+        for edge in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let (sa, sb) = (
+                patch(&bent(1.0), 1.0, edge, pose, 0.0),
+                patch(&with(bent(0.5), (1, 0), slope), 1.0, edge, pose, 0.0),
+            );
+            let r = cell(edge, 0.1, WHOLE);
+            let (pa, pb) = (beside(&sa, edge, r), beside(&sb, edge, r));
+            let side = |p| Beside { p, side: edge };
+            assert_eq!(
+                parted(side(&pa), side(&pb), run(), band()),
+                want,
+                "slope {slope} on {edge:?}"
+            );
+        }
+    }
 }
 
 /// **The pair has one ε, however the two faces share it**, for the depths
@@ -625,14 +642,8 @@ fn the_quadrics_value_and_derivatives_are_one_functions() {
     is(psi.gradient_norm(w), norm.sqrt(), "the gradient");
 }
 
-/// **A crease in the cell but off the edge is left to a smaller cell**: a
-/// wall of two straight pieces, creased at `x = ½` up across a wall that
-/// bends up from it. Each piece's second derivative is a certified zero, so
-/// the bend off `ψ` reads one strict sign across the crease while the walls
-/// cross past it. The cell that ends on the crease is parted. Red if the
-/// knots are not asked, or are asked of the whole surface.
-#[test]
-fn a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one() {
+/// A wall flat to `x = ½`, then up at slope 1, creased there.
+fn creased_across() -> Surface<Interval> {
     // x over the row, and z: flat to ½, then up at slope 1, across the
     // other wall's x²/2.
     let row = [(0.0, 0.0), (0.25, 0.0), (0.5, 0.0), (0.75, 0.5), (1.0, 1.0)];
@@ -641,7 +652,18 @@ fn a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one() {
         .iter()
         .flat_map(|&(x, z)| third.map(|y| Point3::new(x, y, z).map(at)))
         .collect();
-    let creased = net(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2, points);
+    net(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2, points)
+}
+
+/// **A crease in the cell but off the edge is left to a smaller cell**: a
+/// wall of two straight pieces, creased at `x = ½` up across a wall that
+/// bends up from it. Each piece's second derivative is a certified zero, so
+/// the bend off `ψ` reads one strict sign across the crease while the walls
+/// cross past it. The cell that ends on the crease is parted. Red if the
+/// knots are not asked, or are asked of the whole surface.
+#[test]
+fn a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one() {
+    let creased = creased_across();
     let smooth = wall(&bent(1.0), &Affine3::identity());
     let read = |depth: f64| {
         let (pa, pb) = (
@@ -748,18 +770,24 @@ fn a_face_ending_on_a_crease_is_read_by_its_own_side() {
 /// **The quadric is asked of an end, and of no other tangent edge**
 /// ([`second_order_edge`]): the lune's walls, whose edge tier 3 classed a
 /// cusp, are parted; under the class of a smooth edge, a crease or none they
-/// are read at no depth. Red if the class is not asked there.
+/// are read at no depth, and so is a face on both sides of its edge. Red if
+/// the class, or the edge's uses, are not asked there.
 #[test]
 fn the_quadric_is_asked_only_across_an_end() {
     let pose = Affine3::identity();
     let (sa, sb) = (wall(&bent(1.0), &pose), wall(&bent(0.5), &pose));
-    let (boundary, local) = (Boundary::default(), Local::default());
-    let whole = |surface| Piece {
+    let local = Local::default();
+    let using = |uses: usize| Boundary {
+        edges: vec![rim(1, 2, uses)],
+        ..Boundary::default()
+    };
+    let (once, twice) = (using(1), using(2));
+    let whole = |surface, boundary| Piece {
         toward: None,
         face: FaceKey::default(),
         surface,
         whole: false,
-        boundary: &boundary,
+        boundary,
         u: (0.0, 1.0),
         v: WHOLE,
         local: &local,
@@ -767,21 +795,21 @@ fn the_quadric_is_asked_only_across_an_end() {
     };
     let of = |s| Ok(Presentation::Of(Box::new(piece(s, (0.0, 1.0), WHOLE))));
     let (px, py) = (of(&sa), of(&sb));
-    for (class, want) in [
-        (
-            Some(crate::EdgeClass::End(geom_brep::WedgeEnd::Cusp)),
-            EndRead::Parted,
-        ),
-        (Some(crate::EdgeClass::Seam), EndRead::Never),
+    let cusp = Some(crate::EdgeClass::End(geom_brep::WedgeEnd::Cusp));
+    for (class, boundary, want) in [
+        (cusp, &once, EndRead::Parted),
+        (cusp, &twice, EndRead::Never),
+        (Some(crate::EdgeClass::Seam), &once, EndRead::Never),
         (
             Some(crate::EdgeClass::Crease(geom_brep::Convexity::Convex)),
+            &once,
             EndRead::Never,
         ),
-        (None, EndRead::Never),
+        (None, &once, EndRead::Never),
     ] {
         let read = second_order_edge(
-            &whole(&sa),
-            &whole(&sb),
+            &whole(&sa, boundary),
+            &whole(&sb, &once),
             &px,
             &py,
             (key(1), &[(key(1), class)]),
@@ -1024,6 +1052,43 @@ fn a_cell_that_stops_short_of_the_creases_end_is_not_read() {
     }
 }
 
+/// Edge `n` from vertex 1 to vertex `far`, used `uses` times by its face.
+fn rim(n: u64, far: u64, uses: usize) -> Rim {
+    Rim {
+        key: key(n),
+        ends: [key(1), key(far)],
+        uses: (0..uses)
+            .map(|_| Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            })
+            .collect(),
+        ..Rim::bare()
+    }
+}
+
+/// **A closing crease's cell with a crease of the net in it is not read**:
+/// the wall creased at `x = ½` of
+/// [`a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one`], from the
+/// edge's end. Red if the knots are not asked here.
+#[test]
+fn a_closing_cell_across_a_crease_of_the_net_is_not_read() {
+    let (creased, smooth) = (creased_across(), wall(&bent(1.0), &Affine3::identity()));
+    for (depth, want) in [(1.0, false), (0.5, true)] {
+        let (pa, pb) = (
+            piece(&creased, (0.0, depth), WHOLE),
+            piece(&smooth, (0.0, depth), WHOLE),
+        );
+        assert_eq!(
+            closed(at_x_lo(&pa), at_x_lo(&pb), Point3::origin(), run(), band()),
+            want,
+            "to x = {depth}"
+        );
+    }
+}
+
 /// **A closing crease is read only on tier 3's tie** ([`closing_crease`]):
 /// the same two pieces with the tie between their rims at the vertex, and
 /// with none, with a tie of the crease itself, with the edge an end or
@@ -1037,19 +1102,6 @@ fn a_closing_crease_is_read_only_on_tier_threes_tie() {
     let end = crate::EdgeClass::End(geom_brep::WedgeEnd::Cusp);
     // The crease is edge 1, from vertex 1 to vertex 2; the rims at vertex 1
     // are the first face's edge 2 and the second's edge 3.
-    let rim = |n: u64, far: u64, uses: usize| Rim {
-        key: key(n),
-        ends: [key(1), key(far)],
-        uses: (0..uses)
-            .map(|_| Use {
-                plus: true,
-                image: None,
-                iso: None,
-                curve: None,
-            })
-            .collect(),
-        ..Rim::bare()
-    };
     let face = |own: u64, far: u64, uses: usize| Boundary {
         edges: vec![rim(1, 2, uses), rim(own, far, 1)],
         vertices: [1, 2, far]
