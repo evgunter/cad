@@ -126,3 +126,7 @@ PR 10525, frozen at 5da50fc00a on attempts/one-sided 0331896484. The tilted cut 
 
 - **It lands after the pair walk (PR 10503).** With the door open it certifies less by itself: wider leaves reach the subtract, part on the pair walk's defect, and a parted leaf is refused and never split. The alternative, landing it now, would cost the shipped drive certificates until 10503 lands.
 - The lane runs both branches together on the tilted cut meanwhile, the program's own document, which nobody has done.
+
+## 2026-12-24 14:51 UTC — a ray past a curved edge no longer reads as meeting it
+
+PR 10643 merged as 692f8136c6, on a green lint and hosted kernel, sweep and slow rows. The kernel job was red on two costs and no test: this unit's row, 5 ms over the bar for a new one (I put it in the slow set), and SCALAR's `a_curved_edge_is_joined_to_its_vertices`, main's, which has a P0 row.
