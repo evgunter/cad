@@ -667,7 +667,8 @@ enum Apex {
 /// cone `30·zero` to the side of the apex, read over a span that passes
 /// the apex between the samples. It ends off, with a knot beside the apex
 /// and as one span: each round lowers the bound beside the apex, so the
-/// rounds go on to a cut that measures the miss. The ruling itself, read from the apex along either nappe, is on.
+/// rounds go on to a cut that measures the miss. The ruling itself, read
+/// from the apex along either nappe, is on.
 fn beside_the_apex(door: Door) {
     let zero = band().zero();
     let (s, c) = ALPHA.sin_cos();

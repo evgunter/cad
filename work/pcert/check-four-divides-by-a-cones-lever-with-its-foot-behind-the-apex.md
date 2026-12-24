@@ -34,7 +34,10 @@ half-angle `1.5e-3` (`t` its tangent). A degree-1 net in the half-plane
 
 It leaves the apex downward, just outside the other nappe, and turns back up
 onto its own. Its second control is 100 ε from its nappe and 0.75 ε from the
-nappe's line. `certify_projected` passes it at `f64` and at `Interval`, the
+nappe's line. The weights are all 1. Its image comes from
+`chart_pcurve_over_ends` with `SingularEnds { start: true, end: false }`, as
+the rows of `crates/geom-brep/src/pcurve_cache/apex_end_rows.rs` build
+theirs. `certify_projected` passes it at `f64` and at `Interval`, the
 envelope `0.902` ε. So does the same net at `h = 10 ε` and, at half-angle
 0.05, at `h = 3 ε`.
 
