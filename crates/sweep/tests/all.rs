@@ -1808,6 +1808,10 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "r3_probes.rs"]
+mod r3_probes;
+#[path = "r5_probes.rs"]
+mod r5_probes;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
 #[path = "shell_rounded_box.rs"]

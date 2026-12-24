@@ -1046,7 +1046,7 @@ fn faces_beside(
 /// images are held by different sides only and a cell does not reach
 /// the cut (a lineage defect), and
 /// [`CarryRefusal::Unmapped`] for a cell with no image held anywhere.
-pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn landings_inner<'b, T: crate::props::AtRestPolicy>(
     rows: &[[Cell; 2]],
     lineage: &crate::Lineage,
     (sides, removed): (&[&'b Body<T>], Option<&RemovedIn<'b, T>>),
@@ -1063,7 +1063,13 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         held.retain(|c| c.held_by(body));
         held
     };
+    let mode = std::env::var("R10779").unwrap_or_default();
     let touching = rows_of_touching_faces(rows, |row| {
+        match mode.as_str() {
+            "off" => return false,
+            "all" => return true,
+            _ => {}
+        }
         sides
             .iter()
             .zip(&mut confirms.sides)
@@ -1333,6 +1339,83 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
         }
     }
     Ok(out)
+}
+
+/// REVIEW PROBE: `landings_inner`, and with `RDIAG` set what its reading
+/// beside the rows' pairs says against the face pairs it lands.
+pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
+    rows: &[[Cell; 2]],
+    lineage: &crate::Lineage,
+    (sides, removed): (&[&'b Body<T>], Option<&RemovedIn<'b, T>>),
+    confirms: &mut Confirms<'b, T>,
+    band: geom_core::Band,
+    region: Option<T::RegionLane>,
+) -> Result<Vec<Landing<T>>, CarryRefusal> {
+    let start = std::time::Instant::now();
+    let out = landings_inner(rows, lineage, (sides, removed), confirms, band, region);
+    if std::env::var_os("RTIME").is_some() {
+        println!("DIAG time rows={} {:?}", rows.len(), start.elapsed());
+    }
+    if std::env::var_os("RDIAG").is_none() {
+        return out;
+    }
+    let held = |c: Cell, body: &Body<T>| {
+        let mut held = lineage.images(c);
+        held.retain(|c| c.held_by(body));
+        held
+    };
+    let none = crate::census::TouchingFaces::new();
+    for (k, &row) in rows.iter().enumerate() {
+        if matches!(row, [Cell::Face(_), Cell::Face(_)]) {
+            continue;
+        }
+        let mut reads = Vec::new();
+        for (s, &body) in sides.iter().enumerate() {
+            for (a, b) in face_pairs(row, |c| held(c, body)) {
+                let Ok(pair) = Contact::new(body, Cell::Face(a), Cell::Face(b)) else {
+                    reads.push((s, "structure"));
+                    continue;
+                };
+                let c = crate::census::RecordConfirm::of(body, band, region);
+                reads.push((s, match c.meets(pair, &none) {
+                    Ok(true) => "yes",
+                    Ok(false) => "no",
+                    Err(_) => "ERR",
+                }));
+            }
+        }
+        if !reads.is_empty() {
+            let mut kinds: Vec<_> = reads.iter().map(|r| r.1).collect();
+            kinds.sort_unstable();
+            kinds.dedup();
+            println!(
+                "DIAG row{k} {} {reads:?} out={}",
+                kinds.join("+"),
+                match &out { Ok(_) => "ok".into(), Err(e) => format!("{e:?}") },
+            );
+        }
+    }
+    if let Ok(landed) = &out {
+        for (s, &body) in sides.iter().enumerate() {
+            let mut faces = crate::census::TouchingFaces::new();
+            for l in landed.iter().filter(|l| l.side == s) {
+                if let [Cell::Face(a), Cell::Face(b)] = l.pair.cells() {
+                    faces.insert((a, b));
+                    faces.insert((b, a));
+                }
+            }
+            let c = crate::census::RecordConfirm::of(body, band, region);
+            for l in landed.iter().filter(|l| l.side == s) {
+                if matches!(l.pair.kind(), ContactKind::EdgeFace(..)) {
+                    let got = c.meets(l.pair, &faces);
+                    if !matches!(got, Ok(true)) {
+                        println!("DIAG GATE side{s} row{} {:?}: {got:?}", l.row, l.pair);
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Whether `cell`, an image `body` holds, reaches the cut by a decision
