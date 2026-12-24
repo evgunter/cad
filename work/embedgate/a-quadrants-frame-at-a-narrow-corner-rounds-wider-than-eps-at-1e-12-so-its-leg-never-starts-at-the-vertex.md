@@ -28,3 +28,5 @@ It only refuses. No body is known to need it that is not pinched; a narrow corne
 ## Next
 
 The start is the vertex's own chart point less the leg's, a distance the chart gives before the frame. Read it there, or take the difference before the frame's map. Same quantity, same eps.
+
+**Built, and not merged:** branch `embedgate/leg-start-in-the-chart` (PR 10584, closed), which reads the start in the chart, with its rows and its argument. The narrowest corner known to read without it at 1.37e-12 is the cylinder's above, 0.76 degrees. Take it up if a body at an eps the tests admit refuses for this.
