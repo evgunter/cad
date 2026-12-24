@@ -1960,10 +1960,10 @@ fn an_edge_that_leaves_twice_is_no_seam_between_its_two_rays() {
 /// where that sheet ends along it by an edge of its own that only leaves
 /// that way, on either side; a seam in the other sheet beside it changes
 /// nothing, nor do two. The slot that comes back through the rod refuses
-/// with a seam as without. A crescent's cusp line is where its two walls
+/// with a seam as without, and a plane along the seam crosses it. A crescent's cusp line is where its two walls
 /// meet, each wall two faces of one carrier, and stays: it rests. Red where
-/// a seam is joined only strictly inside the other sheet, or a cusp line is
-/// joined.
+/// a seam is joined only strictly inside the other sheet, a cusp line is
+/// joined, or a joined fan keeps the seam's ray.
 fn a_seam_reads_as_if_it_were_not_there<T: Decide>() {
     let p = Point3::<T>::origin();
     for mirrored in [false, true] {
@@ -2010,6 +2010,23 @@ fn a_seam_reads_as_if_it_were_not_there<T: Decide>() {
         };
         assert_eq!(read(p, slot(p, at)), read(p, slot(p, through)), "{at:?}");
         assert!(matches!(read(p, slot(p, at)), TouchVerdict::Unread(_)));
+        // A plane along the seam, in either order of the faces.
+        let seam = 171.0f64;
+        for seams in [[None; 2], [Some(seam), None]] {
+            let at = Slot {
+                seams,
+                ..of(145.0, 330.0, true)
+            };
+            let along = if mirrored { -seam } else { seam }.to_radians();
+            for turned in [false, true] {
+                let mut link = slot(p, at);
+                link.push(whole(p, v::<T>(0.0, -along.sin(), along.cos())));
+                if turned {
+                    link.reverse();
+                }
+                assert_eq!(read(p, link), TouchVerdict::Crossing, "{at:?}, {turned}");
+            }
+        }
     }
     let k = edges(4);
     let mut keys = slotmap::SlotMap::<crate::SurfaceKey, ()>::with_key();
@@ -2415,8 +2432,15 @@ fn random_seams_never_change_an_answer() {
         rests > 5 && crossings > 5 && met > 5,
         "{rests} rests, {crossings} crossings, {met} seams along the arc"
     );
+    // A corner near half a turn is in band only of a coarse band; a finer one
+    // reads all that is not set aside above.
+    let few = if Tol::witness().eps() > 1e-8 {
+        2 + (rests + crossings) / 500
+    } else {
+        0
+    };
     assert!(
-        20 * half_read < rests + crossings,
+        half_read <= few,
         "{half_read} read one way only, beside {rests} rests and {crossings} crossings"
     );
 }

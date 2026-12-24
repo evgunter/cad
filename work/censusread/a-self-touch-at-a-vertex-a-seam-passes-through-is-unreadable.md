@@ -35,7 +35,8 @@ node holds two arcs, here it holds a seam beside them. The reader is
 
 **Pinned at** `sweep/tests/bisector_nodes.rs`,
 `a_rod_in_a_bore_as_extruded_builds_and_its_union_passes_tier_3_prime`,
-which asserts exactly these two findings and nothing else on the union.
+which asserted exactly these two findings, and now asserts that the union
+passes.
 
 **Not known.** Whether the self-touch is one the reader should read
 (the two cones' material is apart there, as in the seams-off pose), or

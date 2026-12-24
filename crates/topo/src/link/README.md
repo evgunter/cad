@@ -121,8 +121,12 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
   since a sector's plane is one sheet through every direction inside it.
 
 **A seam cuts no sheet** (`second_order::joined`). Where an edge splits
-one sheet of a pair and the other runs over it whole, its two sides are
-read as one sector. This infers nothing: the two faces name one surface
+one sheet of a pair and the other reaches it, running over it or ending
+there by an edge of its own (an arc that only leaves along it), its two
+sides are read as one sector, its fan cut afresh from its two ends. The two
+sides have to be decided at most a whole turn together. Two that wind
+further lie on each other, and stay two. This infers nothing: the two faces
+name one surface
 by its key, with one sense, so near the edge they are one sheet that a
 chart or an author cut there, with one tangent plane and one bend. A
 spline is left cut, since one is cut where it creases. So is a seam that
