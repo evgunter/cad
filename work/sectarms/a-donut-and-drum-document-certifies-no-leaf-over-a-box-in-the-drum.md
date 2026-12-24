@@ -25,3 +25,31 @@ looseness was not separated from the pierce roots' decision.
 
 Each of the two stops is answered or shown to be right for the box it
 refuses, and a row drives such a document over a box in each length.
+
+## It is not this document's alone (SECT, 2026-12-24)
+
+A probe took one length as a box and ran the boolean at `Sym<Interval>`, at
+the default ε (release build, main `ee432949322`):
+
+| one length boxed | 0 | 1e-10 | 1e-8 | 1e-6 | 1e-3 |
+|---|---|---|---|---|---|
+| ball ∪ rod on its axis, the rod's radius | builds | builds | `ArcCylinderRoots` | same | same |
+| the same, the ball slid along the axis | builds | pcurve `Envelope` | builds | builds | `Crossing(OnEdge)` |
+| ball ∪ rod 0.1 off its axis, radius or offset | no lane | no lane | `ArcCylinderRoots` | same | same |
+| torus ∖ brick (a `Spiric` rim), the plane's distance | builds | builds | `Coincidence(Section)` | same | `DescriptionUncertified` |
+| brick ∖ brick, one slid | builds | builds | builds | builds | builds |
+
+- **The first stop above is general.** A boxed radius refuses at the pierce
+  roots of an arc on the cylinder (`ConicQuadricRead::SubSide`) from a box
+  of about ε, on a plain coaxial rod, before any section is asked for. The
+  enclosure it cannot decide is as wide as the box. So a curved boolean has
+  no answer over a box of any practical width in a radius, and planar work
+  has one at 1e-3.
+- **The second stop comes after it**: an off-axis section has no lane at this
+  scalar at any width.
+- No design text that rules out the closed-form refusals was found. Whether
+  a fitted section may answer over a box wider than ε was left open.
+
+The probe is `box-probe-C.rs.txt`, and its report `box-check-C.md`, under
+`analysis/design-fork/sect-ball-cylinder-latency/` on the branch of that
+name. (SECT orchestrator)

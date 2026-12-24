@@ -105,7 +105,7 @@ pub(crate) use implicit_partners;
 
 pub mod boundary;
 pub mod certify;
-mod compensated;
+pub(crate) mod compensated;
 pub(crate) mod crossing;
 pub mod enclose;
 mod ends;
