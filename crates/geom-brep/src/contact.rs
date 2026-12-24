@@ -1875,7 +1875,7 @@ fn runs_over<T: Real>(breaks: &[T], speeds: &[T], (u0, u1): (T, T)) -> Vec<T> {
 /// sound where it is ([`spans_within`]); a tie reads it.
 fn kept<T: Decide>(x: T, band: Band) -> bool {
     use geom_core::k_stats::Pick;
-    let over = Margin::of(x - T::from_f64(band.zero()));
+    let over = Margin::of(x - band.zero_width().at());
     match geom_core::k_stats::choose(ContactRead::RowSpanKept, over, "F63") {
         Pick::Positive | Pick::Tie => true,
         Pick::Negative => false,
@@ -4309,6 +4309,40 @@ mod tests {
                     !matches!(got, Ok(Contact::Crossing(_) | Contact::Touching)),
                     "one class over an edge whose sine turns: {got:?}"
                 );
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **An end span a few ε long hides nothing longer than ε.** The end
+    /// span is `k` ε of metres, at either end of the edge. A crease that
+    /// runs one way over all of it is a crossing at every `k`: the length
+    /// of a knot span is no fact about the faces. One that turns in the end
+    /// span is no one class wherever the span is past ε; under ε the span
+    /// is left out, and the turn it hides is within ε of the edge's end,
+    /// where the vertex stands. Red on the first where a length in the
+    /// band's gap is refused, on the second where it is left out.
+    #[test]
+    fn an_end_span_a_few_eps_long_is_read_as_it_runs() {
+        fn case<T: Decide + Debug>() {
+            let flat = off(1.0, [0.0; 3]);
+            for k in [0.5, 1.5, 3.0, 9.0, 30.0] {
+                let sliver = k * band().zero();
+                for (x, turn) in [
+                    ([0.0, 1.0, 1.0 + sliver], [0.5, 0.5, -0.5]),
+                    ([-sliver, 0.0, 1.0], [-0.5, 0.5, 0.5]),
+                ] {
+                    let row = Row::of(&x, &x, (x[0], x[2]));
+                    let steady = row.read::<T>([&flat, &off(-1.0, [0.5; 3])]);
+                    assert!(crossing(&steady), "{k} ε, one way: {steady:?}");
+                    let turns = row.read::<T>([&flat, &off(-1.0, turn)]);
+                    assert_eq!(
+                        matches!(turns, Ok(Contact::Crossing(_) | Contact::Touching)),
+                        k < 1.0,
+                        "{k} ε, turning in the end span: {turns:?}"
+                    );
+                }
             }
         }
         case::<f64>();
