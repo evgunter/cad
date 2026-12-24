@@ -1257,9 +1257,9 @@ pub(super) fn meet<T: geom::StoresFoot>(
 /// **[`one_spline_run`] of `a` and `b` run back** ([`Span::run_back`]): two
 /// halves of one cut hold its edge on one net, each running its own way.
 /// The net read backwards on its negated knots is exact
-/// ([`crate::nurbs_iso::reversed_column`]), so the reading is the one the
-/// two spans get on one basis. Each parameter on `b` is negated back, and
-/// each end of `b` is the other one.
+/// ([`Curve3::reversed`]), so the reading is the one the two spans get on
+/// one basis. Each parameter on `b` is negated back, and each end of `b` is
+/// the other one.
 ///
 /// # Errors
 ///
@@ -1269,10 +1269,10 @@ fn one_spline_run_back<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Option<Meetings<T>>, MeetRefusal<T>> {
-    let Curve3::Nurbs(net) = b.carrier() else {
+    if !matches!(b.carrier(), Curve3::Nurbs(_)) {
         return Ok(None);
-    };
-    let back = Curve3::Nurbs(crate::nurbs_iso::reversed_column(net).into());
+    }
+    let back = b.carrier().reversed();
     let forward = |m: Meeting<T>| Meeting {
         on_b: match m.on_b {
             super::Hit::On { t, margin } => super::Hit::On {

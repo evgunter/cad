@@ -28,7 +28,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::boolean::{BooleanError, EdgeCarrierSite};
-use crate::test_support_fixtures::{bezier_arc_sheet, brick, spiric_cap};
+use crate::test_support_fixtures::{bezier_arc_sheet, bezier_lens_sheet, brick, spiric_cap};
 use crate::{Body, FaceKey};
 use geom_core::{Point3, Tol, Vec3};
 
@@ -383,15 +383,16 @@ fn a_covered_spline_touching_the_face_past_its_end_on_the_plane_refuses() {
     }
 }
 
-/// **A spline edge lying in a face's plane is no crossing of it**: the
-/// Bézier arc against a brick whose top face is the arc's own plane. Its
-/// ends are the only points the sweep reads on that face, each on it where
-/// it stands in the face's trim, and the edge is not split there, as a
-/// line's or a conic's lying in the plane is not.
+/// **A spline edge lying in a face's plane is no crossing of it**: a lens
+/// of two Bézier arcs against a brick whose top face is the lens's own
+/// plane. The arcs' ends are the only points the sweep reads on that face,
+/// and neither arc is split, as a line or a conic lying in the plane is
+/// not. No other edge ends there and both arcs run alike, so each point
+/// is read at one end of a spline or not at all.
 #[test]
 fn a_spline_edge_in_a_faces_plane_is_read_by_its_ends() {
     let tol = Tol::witness();
-    let (a, _) = bezier_arc_sheet(1.0, 0.5, tol);
+    let a = bezier_lens_sheet(1.0, 0.5, tol);
     let b: Body<f64> = brick((-1.0, 3.0), (-1.0, 3.0), (-1.0, 0.0), tol);
     let top = b
         .faces()
@@ -405,7 +406,7 @@ fn a_spline_edge_in_a_faces_plane_is_read_by_its_ends() {
     let got = sweep_a(&a, &b);
     assert!(
         got.as_ref().is_ok_and(|(x, _)| x.edges().count() == edges),
-        "the arc is not split: {:?}",
+        "no arc is split: {:?}",
         got.as_ref().map(|(x, _)| x.edges().count())
     );
     let mut at: Vec<f64> = on_face(got, top).iter().map(|p| p.x).collect();

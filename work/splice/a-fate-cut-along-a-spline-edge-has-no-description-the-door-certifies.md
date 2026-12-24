@@ -4,7 +4,7 @@ kind: issue
 title: a fate cut along a spline edge hands the edge door a chart description with no image, which it refuses for a spline carrier in either sense
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -27,14 +27,18 @@ Handed a rational quadratic lying in a brick's top face under
 `DescriptionUncertified { error: Unimplemented }` for the carrier forward
 and for the carrier run back alike.
 
-**No Boolean known reaches it.** The edge × face sweep refuses a spline
-edge lying in the partner's face first, as `SplineCrossingUnsettled`. The
-review ran 90 Booleans over five families (flush lofts, a loft against its
-half, coaxial cross-bored drums, bored balls, two lofts wall to wall) with
-a print in `along_spec`, and none arrived with a spline. So P2: whoever
-lifts that refusal for an edge lying in a face meets this one next.
+**A half of a cut loft against a brick flush with the cut reaches it.** Its
+cut edges are splines lying inside the brick's face. The half less the
+brick across the plane, and the half in common with the one on its own
+side, both of which are the half itself, refuse
+`Euler(DescriptionUncertified { error: Unimplemented })`: the row is
+`a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut`
+(sweep). Its union with the brick on its own side refuses the same error
+from the merge of the two coplanar faces (`OneRecordUncertified`), whose
+re-chart (`attach.rs`, `recharted_onto`) restates an edge on a plane the
+same way. That last was seen once, on a wavier loft, and has no row.
 
 **Done when** a fate cut along a spline edge carries a description the door
 certifies (on a plane the image is the control net's own coordinates, with
 the same knots and weights), with a Boolean that cuts at one, run forward
-and run back.
+and run back, and the merge's re-chart onto a plane reads the same one.
