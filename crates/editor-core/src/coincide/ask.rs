@@ -74,7 +74,7 @@ impl<'a> Door<'a> {
             resolver,
             tol,
             limits,
-            run: kept.run(),
+            run: kept.run(doc),
             cuts: RefCell::default(),
             parts: RefCell::default(),
         }
@@ -228,7 +228,7 @@ impl<'a> Door<'a> {
         if let Some(cut) = self.cuts.borrow().get(seeds) {
             return Arc::clone(cut);
         }
-        let cut = self.run.cut(self.doc, seeds);
+        let cut = self.run.cut(seeds);
         self.cuts
             .borrow_mut()
             .insert(seeds.clone(), Arc::clone(&cut));

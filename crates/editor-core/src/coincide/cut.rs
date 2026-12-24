@@ -33,14 +33,29 @@ pub(super) struct Seeds {
 pub(super) struct Cut {
     /// The cut, as a document of its own.
     doc: ProfileDoc,
+    /// What it was to hold and the document did not.
+    absent: Seeds,
 }
 
 impl Cut {
     /// `doc` cut to what `seeds` read.
     pub(super) fn of(doc: &ProfileDoc, seeds: &Seeds) -> Self {
-        Self {
-            doc: cut(doc, seeds),
-        }
+        let (doc, absent) = cut(doc, seeds);
+        Self { doc, absent }
+    }
+
+    /// **Whether the cut is alike in two documents that differ by
+    /// `changed`**: nothing it holds, or was to hold, is among that. A cut
+    /// is made by reading its seeds, what those read and what each node
+    /// defines, so where all of that is written alike it is made alike.
+    pub(super) fn stands(&self, changed: &Changed) -> bool {
+        let Changed { all, nodes, vars } = changed;
+        !all && nodes
+            .iter()
+            .all(|at| !self.doc.nodes.contains_key(at) && !self.absent.nodes.contains(at))
+            && vars
+                .iter()
+                .all(|at| !self.doc.vars.contains_key(at) && !self.absent.vars.contains(at))
     }
 
     /// The cut, to read.
@@ -66,6 +81,57 @@ impl Cut {
     }
 }
 
+/// **What two documents hold otherwise**, of what a cut can hold.
+#[derive(Debug, Default)]
+pub(super) struct Changed {
+    /// Whether every cut differs: by the document's id or tolerance.
+    all: bool,
+    /// The nodes that one lacks, or whose text, witness or outputs differ.
+    nodes: BTreeSet<RecipeNodeId>,
+    /// The variables that one lacks or that are written otherwise.
+    vars: BTreeSet<VarId>,
+}
+
+impl Changed {
+    /// Whether nothing differs.
+    pub(super) fn is_none(&self) -> bool {
+        let Self { all, nodes, vars } = self;
+        !all && nodes.is_empty() && vars.is_empty()
+    }
+
+    /// What `a` and `b` hold otherwise, every number by its bits.
+    pub(super) fn between(a: &ProfileDoc, b: &ProfileDoc) -> Self {
+        let mut nodes = apart(&a.nodes, &b.nodes, Node::bit_eq);
+        nodes.extend(apart(&a.witnesses, &b.witnesses, |a, b| a == b));
+        let vars = apart(&a.vars, &b.vars, crate::Var::bit_eq);
+        for var in &vars {
+            for doc in [a, b] {
+                let output = doc.vars.get(var).and_then(|var| var.def().output());
+                nodes.extend(output.map(|(node, _)| node));
+            }
+        }
+        Self {
+            all: a.id != b.id || a.epsilon.to_bits() != b.epsilon.to_bits(),
+            nodes,
+            vars,
+        }
+    }
+}
+
+/// The keys that one of two maps lacks, or whose values are not `alike`.
+fn apart<K: Ord + Copy, V>(
+    a: &BTreeMap<K, V>,
+    b: &BTreeMap<K, V>,
+    alike: impl Fn(&V, &V) -> bool,
+) -> BTreeSet<K> {
+    let differs = |(&key, held): (&K, &V)| {
+        (!b.get(&key).is_some_and(|other| alike(held, other))).then_some(key)
+    };
+    let gone = a.iter().filter_map(differs);
+    gone.chain(b.keys().filter(|key| !a.contains_key(key)).copied())
+        .collect()
+}
+
 /// **`doc` with the nodes and variables `seeds` read, and what those read
 /// in turn**: a variable with what its definition reads and the operation
 /// it is an output of, a node with every variable it reads and every one
@@ -75,7 +141,10 @@ impl Cut {
 /// appearance, the product and the mint's history, which no proof reads:
 /// a proof is in ids. A binder keeps the yields the cut holds, since
 /// another yield beside them is another result.
-fn cut(doc: &ProfileDoc, seeds: &Seeds) -> ProfileDoc {
+///
+/// Beside it, what was read for and `doc` does not hold.
+fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
+    let mut absent = Seeds::default();
     // Every field by name, so one added to a document compiles only once
     // it is said here whether a proof reads it.
     let crate::Doc {
@@ -104,6 +173,7 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> ProfileDoc {
                 continue;
             }
             let Some(var) = all_vars.get(&at) else {
+                absent.vars.insert(at);
                 continue;
             };
             vars.insert(at, var.clone());
@@ -114,6 +184,7 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> ProfileDoc {
                 continue;
             }
             let Some(node) = all_nodes.get(&at) else {
+                absent.nodes.insert(at);
                 continue;
             };
             nodes.insert(at, node.clone());
@@ -133,7 +204,7 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> ProfileDoc {
         .filter(|(node, _)| nodes.contains_key(node))
         .map(|(&node, witness)| (node, witness.clone()))
         .collect();
-    crate::Doc {
+    let cut = crate::Doc {
         id: *id,
         mint: crate::mint::Mint::empty(),
         nodes: nodes.into(),
@@ -146,7 +217,8 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> ProfileDoc {
         labels: BTreeMap::new().into(),
         product: None,
         kept: crate::kept::Kept::default(),
-    }
+    };
+    (cut, absent)
 }
 
 /// What a resolver answered for one reference.

@@ -18,10 +18,10 @@
 //! tolerance is not among them: a process commits to one for its life
 //! ([`geom_core::Tol`]), and a store lives no longer.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::cut::{Cut, Parts, Resolved, Seeds};
+use super::cut::{Changed, Cut, Parts, Resolved, Seeds};
 use super::replay::{FromCells, Left};
 use super::whole::{Ask, Told, Whole};
 use super::{Decided, Proof, Rung};
@@ -33,6 +33,10 @@ use crate::{ProfileDoc, VarId};
 /// longest ago go. The last run's own are kept however many they are, so
 /// what is held is the larger of this and what one document asks.
 const KEPT: usize = 100_000;
+
+/// How many versions of one document are held, to say what changed since
+/// each: the last ones the door was asked of.
+const SEEN: usize = 4;
 
 /// How many answers one row keeps to one question on one cut: they differ
 /// in what the whole document said, as a mate elsewhere is moved to and
@@ -120,12 +124,22 @@ struct KeptCut {
     answers: BTreeMap<Decided, Vec<Arc<KeptAnswer>>>,
     /// The last run that used it.
     used: u64,
+    /// The document it was last found to be a cut of ([`Seen`]).
+    of: u64,
 }
 
 impl KeptCut {
     fn size(&self) -> usize {
         self.cut.size() + self.answers.values().map(Vec::len).sum::<usize>()
     }
+}
+
+/// **A document the door was asked of**, whole: what differs in the next
+/// one is found once for all the cuts of it.
+#[derive(Clone, Debug)]
+struct Seen {
+    at: u64,
+    doc: Arc<ProfileDoc>,
 }
 
 #[derive(Debug)]
@@ -135,6 +149,9 @@ struct Store {
     cuts: BTreeMap<Seeds, Vec<KeptCut>>,
     parts: BTreeMap<DocRef, Vec<std::sync::Weak<Resolved>>>,
     runs: u64,
+    /// The last [`SEEN`] versions of each document that a kept cut is of,
+    /// the latest last.
+    seen: Vec<Seen>,
 }
 
 impl Store {
@@ -144,6 +161,7 @@ impl Store {
             cuts: BTreeMap::new(),
             parts: BTreeMap::new(),
             runs: 0,
+            seen: Vec::new(),
         }
     }
 }
@@ -164,6 +182,10 @@ impl Default for KeptProofs {
 pub(super) struct Run {
     store: KeptProofs,
     at: u64,
+    /// The document it is of.
+    of: Seen,
+    /// What this document holds otherwise than each version of it seen.
+    changed: BTreeMap<u64, Changed>,
 }
 
 impl KeptProofs {
@@ -173,13 +195,42 @@ impl KeptProofs {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Begins a run.
-    pub(super) fn run(&self) -> Run {
+    /// Begins a run over `doc`.
+    pub(super) fn run(&self, doc: &ProfileDoc) -> Run {
+        let (at, seen) = {
+            let mut store = self.lock();
+            store.runs += 1;
+            let mut seen = store.seen.clone();
+            seen.retain(|seen| seen.doc.id() == doc.id());
+            (store.runs, seen)
+        };
+        let changed: BTreeMap<u64, Changed> = seen
+            .iter()
+            .map(|seen| (seen.at, Changed::between(&seen.doc, doc)))
+            .collect();
+        // One written alike, as after an undo, is that one again.
+        let same = seen
+            .into_iter()
+            .find(|seen| changed.get(&seen.at).is_some_and(Changed::is_none));
+        let of = same.unwrap_or_else(|| Seen {
+            at,
+            doc: Arc::new(doc.clone()),
+        });
         let mut store = self.lock();
-        store.runs += 1;
+        store.seen.retain(|seen| seen.at != of.at);
+        store.seen.push(of.clone());
+        let versions = store.seen.iter().filter(|seen| seen.doc.id() == doc.id());
+        let mut past = versions.count().saturating_sub(SEEN);
+        store.seen.retain(|seen| {
+            let goes = past > 0 && seen.doc.id() == doc.id();
+            past -= usize::from(goes);
+            !goes
+        });
         Run {
             store: self.clone(),
-            at: store.runs,
+            at,
+            of,
+            changed,
         }
     }
 
@@ -193,17 +244,36 @@ impl KeptProofs {
 }
 
 impl Run {
-    /// `doc` cut to `seeds`: the kept cut where one is written alike.
-    pub(super) fn cut(&self, doc: &ProfileDoc, seeds: &Seeds) -> Arc<Cut> {
-        let cut = Cut::of(doc, seeds);
+    /// The run's document cut to `seeds`: the kept cut where one is
+    /// written alike.
+    ///
+    /// One made of a document seen lately is, where nothing it holds has
+    /// changed since ([`Cut::stands`]), and is then not made again: a
+    /// document's rows read much of it over and over, and an edit changes
+    /// little.
+    pub(super) fn cut(&self, seeds: &Seeds) -> Arc<Cut> {
+        let stands = |held: &KeptCut| {
+            let changed = self.changed.get(&held.of);
+            changed.is_some_and(|changed| held.cut.stands(changed))
+        };
+        {
+            let mut store = self.store.lock();
+            let held = store.cuts.get_mut(seeds);
+            if let Some(held) = held.and_then(|held| held.iter_mut().find(|held| stands(held))) {
+                debug_assert!(
+                    held.cut.same(&Cut::of(&self.of.doc, seeds)),
+                    "a cut nothing of which changed is made alike"
+                );
+                (held.used, held.of) = (self.at, self.of.at);
+                return Arc::clone(&held.cut);
+            }
+        }
+        let cut = Cut::of(&self.of.doc, seeds);
         let mut store = self.store.lock();
-        let held = store
-            .cuts
-            .get_mut(seeds)
-            .and_then(|held| held.iter_mut().find(|held| held.cut.same(&cut)));
-        match held {
+        let held = store.cuts.get_mut(seeds);
+        match held.and_then(|held| held.iter_mut().find(|held| held.cut.same(&cut))) {
             Some(held) => {
-                held.used = self.at;
+                (held.used, held.of) = (self.at, self.of.at);
                 Arc::clone(&held.cut)
             }
             None => Arc::new(cut),
@@ -265,6 +335,7 @@ impl Run {
                     cut: Arc::clone(cut),
                     answers: BTreeMap::new(),
                     used: self.at,
+                    of: self.of.at,
                 });
                 cuts.len() - 1
             }
@@ -315,6 +386,8 @@ impl Drop for Run {
             cuts.retain(|held| held.used > past);
         }
         store.cuts.retain(|_, cuts| !cuts.is_empty());
+        let of: BTreeSet<u64> = store.cuts.values().flatten().map(|held| held.of).collect();
+        store.seen.retain(|seen| of.contains(&seen.at));
         store
             .parts
             .retain(|_, held| held.iter().any(|held| held.strong_count() > 0));
@@ -387,9 +460,9 @@ mod tests {
         let doc = document("kept-inputs");
         let rows = Vec::new();
         let whole = Whole::of(&doc, &rows, Tol::witness());
-        let run = KeptProofs::default().run();
+        let run = KeptProofs::default().run(&doc);
         let seeds = Seeds::default();
-        let cut = run.cut(&doc, &seeds);
+        let cut = run.cut(&seeds);
         run.keep((&seeds, &cut), &row(1), (inputs(), Vec::new()), proven());
         let given = |inputs: &Inputs, of: u32| {
             run.answer((&seeds, &cut), &row(of), inputs, &whole)
@@ -445,10 +518,14 @@ mod tests {
             vars: [var(1)].into(),
             ..Seeds::default()
         };
-        let run = KeptProofs::default().run();
-        let cut = run.cut(&base, &seeds);
-        run.keep((&seeds, &cut), &row(1), (inputs(), Vec::new()), proven());
-        let kept = |doc: &ProfileDoc| Arc::ptr_eq(&run.cut(doc, &seeds), &cut);
+        let store = KeptProofs::default();
+        let cut = {
+            let run = store.run(&base);
+            let cut = run.cut(&seeds);
+            run.keep((&seeds, &cut), &row(1), (inputs(), Vec::new()), proven());
+            cut
+        };
+        let kept = |doc: &ProfileDoc| Arc::ptr_eq(&store.run(doc).cut(&seeds), &cut);
         assert!(kept(&base.clone()), "the document it was cut from");
         let mut id = base.clone();
         id.id = DocumentId::derive("kept-another");
@@ -469,7 +546,13 @@ mod tests {
             ("variable", doc.clone()),
         ] {
             assert!(!kept(&other), "another {what}");
+            assert!(kept(&base), "and back from another {what}");
         }
+        // Past the versions that are held, and with no change found since.
+        for value in 1..=2 * SEEN {
+            let _ = store.run(&holding(f64::from(u32::try_from(value).unwrap())));
+        }
+        assert!(kept(&base), "as it was written, however long ago");
     }
 
     /// **Each question asked of the whole is asked again**: an answer
@@ -528,12 +611,12 @@ mod tests {
     /// The answers to `n` rows from `from` on, kept in one run of
     /// `store`, on a cut seeded by `from`.
     fn keep_rows(store: &KeptProofs, doc: &ProfileDoc, (from, n): (u32, u32)) {
-        let run = store.run();
+        let run = store.run(doc);
         let seeds = Seeds {
             vars: [var(from)].into(),
             ..Seeds::default()
         };
-        let cut = run.cut(doc, &seeds);
+        let cut = run.cut(&seeds);
         for at in from..from + n {
             run.keep((&seeds, &cut), &row(at), (inputs(), Vec::new()), proven());
         }
@@ -563,9 +646,9 @@ mod tests {
         let doc = document("kept-variants");
         let rows = Vec::new();
         let whole = Whole::of(&doc, &rows, Tol::witness());
-        let run = KeptProofs::default().run();
+        let run = KeptProofs::default().run(&doc);
         let seeds = Seeds::default();
-        let cut = run.cut(&doc, &seeds);
+        let cut = run.cut(&seeds);
         let at = |ordinal| Inputs {
             ordinal: Some(ordinal),
             ..inputs()

@@ -631,6 +631,13 @@ fn a_part_is_compared_as_the_document_that_was_read() {
         .expect("the two copies touch");
     let rests = || vec![rest.clone()];
     let before = Asked::rows(&doc, rests(), &opts);
+    assert!(
+        matches!(
+            &before.proved(&KeptProofs::default())[0][0],
+            Proof::Unproven { residual, .. } if residual.replay == Unreplayed::Numeric
+        ),
+        "the premise: the part is read, and its depth is a number typed twice"
+    );
     let by = |answer| EvalOptions {
         resolver: Some(std::sync::Arc::new(Lends(answer))),
         ..EvalOptions::default()
