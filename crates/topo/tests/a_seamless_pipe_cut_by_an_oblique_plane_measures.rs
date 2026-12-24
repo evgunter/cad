@@ -301,7 +301,7 @@ fn pipe_at_interval(
                     ),
             }),
             Some(band),
-        ) if cause.predicate == Some(geom_brep::SectionLimbRead::HullSup.key())
+        ) if cause.predicate == Some(geom_brep::SectionLimbRead::HullSup.erased())
             && within(cause.margin, band) =>
         {
             None

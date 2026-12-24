@@ -59,7 +59,7 @@ fn sliver_radius_is_typed() {
         RevolveError::SliverRadius { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(geom::RadiusMint::RevolveVertex.key())
+                Some(geom::RadiusMint::RevolveVertex.erased())
             );
             assert_eq!(
                 source.band,
@@ -167,7 +167,7 @@ fn child_a_wall_parallel_to_the_axis_from_a_pinned_vertex() {
             }) => {
                 assert_eq!(
                     source.predicate,
-                    Some(geom::RadiusMint::RevolveVertex.key())
+                    Some(geom::RadiusMint::RevolveVertex.erased())
                 );
                 assert_eq!(source.band, geom_core::Band::linear(tol).unwrap());
             }
@@ -443,13 +443,13 @@ fn a_revolved_cylinders_radius_is_decided_once_at_its_vertex() {
         2,
         "the washer has two cylinder walls: {radii:?}"
     );
-    let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
+    let rows: Vec<geom_core::Predicate> = recorded.verdicts.iter().map(|v| v.predicate).collect();
     assert!(
-        rows.contains(&geom::RadiusMint::RevolveVertex.key()),
+        rows.contains(&geom::RadiusMint::RevolveVertex.erased()),
         "the vertices' radii are decided: {rows:?}"
     );
     assert!(
-        !rows.contains(&geom::RadiusMint::Convention.key()),
+        !rows.contains(&geom::RadiusMint::Convention.erased()),
         "no wall's radius is decided a second time: {rows:?}"
     );
 }
