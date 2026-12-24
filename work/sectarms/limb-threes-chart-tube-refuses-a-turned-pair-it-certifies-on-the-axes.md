@@ -2,10 +2,12 @@
 id: limb-threes-chart-tube-refuses-a-turned-pair-it-certifies-on-the-axes
 kind: issue
 title: Limb 3's chart tube refuses a spline × implicit pair turned off the axes that it certifies on them
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-24
+branch: sectarms/side-end-one-ladder
 ---
 
 Filed by the tangent-end unit (`sectarms/nurbs-cone-arm-3`).
@@ -63,3 +65,30 @@ six at 1e-6, 1e-9 and 1e-12; the shallow sphere certifies in all six at
   the axes too: a window too coarse there, not the turn;
 - **the tangent rims** of `rim_rows`, turned. Its row
   `a_turned_pairs_end_reads_the_same_step` holds the end's reading alone.
+
+## Closed
+
+Measured again on main `09ecd387c2`, which has PR 9826 and PR 10186. No pair
+certifies on the axes and refuses turned.
+
+**Bare pairs.** Each partner at rest and at the four turns above, with the
+far row off the meridian by 2, 3, 4 cm, by 0.13 of those, by 0, 3, 6 cm
+(tangent at the rim's start) and by 6, 3, 0 cm (tangent at its end). Of 20
+readings each:
+
+| partner | 1e-6 | 1e-9 | 1e-12 |
+|---|---|---|---|
+| plane, cylinder, sphere, cone | 20 each | 20 each | 20 each |
+| torus | 5 | 15 | 15 |
+
+The torus gives one answer in all five poses at every slope and ε, so what
+it refuses is not the turn. At 1e-6 it certifies the 2, 3, 4 cm wall alone,
+and at 1e-9 and 1e-12 it refuses the wall tangent at the start alone.
+
+**Whole bodies.** 112 unions of a lofted wall with a partner build at each
+of the three ε.
+
+What is left of the torus is in
+[a-post-touching-a-round-over-at-one-point-refuses](a-post-touching-a-round-over-at-one-point-refuses.md).
+The tangent rims that refuse slowly at 1e-12 keep their own item
+(`turned-rims-tangent-at-their-end-refuse-slowly-at-1e-12.md`).
