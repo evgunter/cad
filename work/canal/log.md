@@ -62,3 +62,12 @@ readings differ by 5.2e-5 mm there.
 **Provenance** of the text that the PR changes: the setback sentence came
 with the chamfer's own unit (August) as a record of what it did, and no
 ruling on it was found. C8 descends from the ratified CURVED-DESIGN.
+
+## 2026-12-24 — PR 10289 answered and merged; the first unit
+
+Ev said yes to all three questions, so nothing of the build waits on a
+ruling. First unit, needing nothing from the survey:
+`a-blend-whose-closed-form-is-coaxial-and-unbuilt-refuses`, difficulty M,
+review tier **single, full**: it writes two exact arms in a table that has
+siblings, but which root an arm takes on a torus's meridian is a claim to
+falsify, and not one to read and believe.
