@@ -1313,7 +1313,9 @@ fn sine_reading<'r, T: Decide>(
     let (about, x) = if on_a_row {
         let [n1, n2] = FaceJet::normals_about([f1, f2], p, Some(station.tangent()));
         let about = n1.normalize().cross(n2.normalize()).dot(tangent);
-        (about, stored * about / about.abs())
+        // Where the angle about the edge is zero it has no sign to carry.
+        let signed = stored * about / about.abs();
+        (about, about.abs().select_le_zero(T::zero(), signed))
     } else {
         (stored, stored.abs())
     };
@@ -1332,8 +1334,12 @@ fn sine_reading<'r, T: Decide>(
 /// `off` the part of `n₊ × n₋` square to the station's tangent; and
 /// `cos φ ≥ 1 − θ²/2`, `sin φ ≤ θ`. The faces' own turn is
 /// [`WedgeWalk::covers`]' to take off.
+///
+/// A sine against the stations' sign, `x < 0`, keeps no more than itself:
+/// `x·cos φ ≥ x`, where `x·(1 − θ²/2)` is no bound from below, and is
+/// positive past `θ = √2`.
 fn kept_across<T: Real>(x: T, off: T, theta: T) -> T {
-    x * (T::one() - theta.powi(2) / T::integer(2)) - off * theta
+    (x * (T::one() - theta.powi(2) / T::integer(2))).min(x) - off * theta
 }
 
 /// **How far an analytic face's normal, read at the carrier's points,
@@ -2480,6 +2486,64 @@ mod tests {
             }
         }
         assert_eq!(parted, 1, "one lean parts the two signs");
+    }
+
+    /// **A stored sine against the stations' sign carries nothing,
+    /// however far the edge is bounded to turn.** A flat wall leaning off the
+    /// floor, its lines across at 45°; the edge, a smooth spline within the
+    /// band of its row, ripples in step with the stations, so each reads the
+    /// ripple's climb and not the wall's lean. The edge's own angle turns
+    /// between any two of them. Red where the
+    /// sine is taken times `1 − θ²/2` past `θ = √2`, where that is negative.
+    #[test]
+    fn a_sine_against_the_stations_sign_is_not_carried_by_a_long_turn() {
+        let e = band().zero();
+        let floor = plane(Vec3::unit_z());
+        let reach = crate::ReachBounds::exact(fixture_lever(0.1));
+        let (mut wrong, mut against) = (0, 0);
+        for waves in [16_u32, 32, 64, 128] {
+            for len in [1e3 * e, 1e4 * e, 1e5 * e] {
+                // Degree 3, eight spans a wave, over `[0, len]`: no bend at a
+                // station, which stands where the ripple crosses its row.
+                let spans = waves * 8;
+                let at = |i: f64| len * i / f64::from(spans);
+                let mut k = vec![0.0; 4];
+                k.extend((1..spans).map(|i| at(f64::from(i))));
+                k.extend([len; 4]);
+                let amp = 0.45 * e;
+                let turn = std::f64::consts::TAU * f64::from(waves) / len;
+                let row: Vec<_> = (0..k.len() - 4)
+                    .map(|i| (k[i + 1] + k[i + 2] + k[i + 3]) / 3.0)
+                    .map(|x| Point3::new(x, 0.0, amp * (turn * x).sin()))
+                    .collect();
+                let count = row.len();
+                let knots = geom_core::spline::KnotVector::clamped(k, 3).unwrap();
+                let edge = geom::NurbsCurve3::new(knots, row, vec![1.0; count]).unwrap();
+                let edge = geom::Curve3::Nurbs(std::sync::Arc::new(edge));
+                let climb = amp * turn;
+                for part in [-0.3, 0.3] {
+                    let wall = level_wall(&[0.0, len], &[0.0; 2], 1.0, climb * part);
+                    let image = crate::Pcurve::iso_row(0.0, (0.0, len), (0.0, len));
+                    let walk = WedgeWalk::along_edge(
+                        face(&wall, crate::FaceSense::ALONG),
+                        face(&floor, crate::FaceSense::ALONG),
+                        &edge,
+                        0.0,
+                        len,
+                    )
+                    .on_charts(Some(SideImage::derived(image)), None)
+                    .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+                    let stations = read_stations(&walk, reach, band()).unwrap();
+                    let (_, station, faces) = &stations[0];
+                    let read = sine_reading(station, *faces, reach);
+                    let whole = edge_wedge_over(&walk, reach, band());
+                    against += usize::from(read.x < 0.0);
+                    wrong += usize::from(read.x < 0.0 && crease(whole).is_some());
+                }
+            }
+        }
+        assert!(against > 0, "no case tells");
+        assert_eq!(wrong, 0, "creases carried by a sine of the other sign");
     }
 
     /// **The turn bound gives a rippled wall no class its stations do not

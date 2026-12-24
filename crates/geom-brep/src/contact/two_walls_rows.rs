@@ -485,3 +485,237 @@ fn a_stations_wall_is_the_whole_edges() {
         }
     }
 }
+
+/// [`class`] over a part of the walls, `x ∈ (a, b)`.
+fn class_over<T: Decide>(pair: &[W; 2], (a, b): (f64, f64), reach: f64) -> Option<String> {
+    let edge: Curve3<T> = Curve3::line(
+        Point3::new(c(0.0), c(OFF[0]), c(OFF[1])),
+        geom_core::UnitVec3::exact_x(),
+    );
+    let faces = pair
+        .each_ref()
+        .map(|w| Surface::Nurbs(std::sync::Arc::new(w.chart::<T>())));
+    let mut held = Vec::new();
+    for (w, f) in pair.iter().zip(&faces) {
+        held.push(crate::PcurveCache::certify(w.image((a, b)), c(a), c(b), &edge, f, band()).ok()?);
+    }
+    let arm = geom_core::test_support::fixture_lever(c(reach));
+    let got = contact_over(
+        [(&faces[0], Some(&held[0])), (&faces[1], Some(&held[1]))],
+        &edge,
+        (c(a), c(b)),
+        ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        },
+        band(),
+    )?;
+    Some(match got {
+        Ok(Contact::Crossing(k)) => format!("{:?}", k.sign),
+        Ok(Contact::Touching) => "Touching".into(),
+        Ok(Contact::Mixed { .. }) => "Mixed".into(),
+        Ok(Contact::Crossings { .. }) => "Crossings".into(),
+        Err(e) => format!("Err {:?}", e.predicate),
+    })
+}
+
+/// The wall turned end for end, `x → len − x`.
+fn mirrored(w: &W) -> W {
+    let len = w.joins[w.joins.len() - 1];
+    let flip = |v: &Vec<[f64; 3]>| v.iter().rev().map(|q| [-q[0], q[1], q[2]]).collect();
+    W {
+        joins: w.joins.iter().rev().map(|k| len - k).collect(),
+        stray: flip(&w.stray),
+        step: flip(&w.step),
+        w1: w.w1.iter().rev().copied().collect(),
+        ..w.clone()
+    }
+}
+
+/// **Runs of breakpoints near the band long read alike every way**: at the
+/// edge's ends and inside it, each wall's heights drawn at each, the pair
+/// reads one class turned round and end for end, no other at a box, and one
+/// that holds about the edge at its points. Lengths are whole multiples of a
+/// power of two, so that turning end for end moves no knot by rounding.
+#[test]
+fn runs_of_breakpoints_read_alike_every_way() {
+    let mut rng = test_utils::fuzz::start("contact_breakpoint_runs");
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let unit = 2_f64.powi((zero / 32.0).log2().floor() as i32);
+    // Which refusal is named first is no class.
+    let kind = |s: String| {
+        if s.starts_with("Err") {
+            "Err".to_owned()
+        } else {
+            s
+        }
+    };
+    let mut read = [0; 2];
+    for _ in 0..test_utils::fuzz::scaled(120) {
+        let scale = [16.0, 40.0, 400.0][rng.below(3)];
+        let len = 1_048_576.0 * unit;
+        let inset = 64.0 * scale * unit;
+        let near = |rng: &mut Rng, site: f64, way: f64| {
+            let off = [0.0, inset + rng.below(40) as f64 * unit][rng.below(2)];
+            site + way * off
+        };
+        let ends = (near(&mut rng, 0.0, 1.0), near(&mut rng, len, -1.0));
+        let steep = rng.range(0.2, 1.0);
+        let both = rng.below(4) != 0;
+        let lean = [0.0, 1.5, -1.5][rng.below(3)];
+        let levels: Vec<f64> = (0..4).map(|_| [0.0, steep][rng.below(2)]).collect();
+        let mut wall = |side: f64| {
+            let mut knots = vec![0.0, len];
+            for base in [inset, 0.5 * len, len - inset, ends.0, ends.1] {
+                for _ in 0..rng.below(4) {
+                    let k = base + (rng.below(2 * scale as usize) as f64 - scale) * unit;
+                    if k > 0.0 && k < len {
+                        knots.push(k);
+                    }
+                }
+            }
+            knots.sort_by(f64::total_cmp);
+            knots.dedup();
+            let mut w = flat(1, &knots, side, &|_| 0.0);
+            for (i, &k) in knots.iter().enumerate() {
+                let part = (4.0 * k / len).min(3.0) as usize;
+                let own = [0.0, steep][usize::from(rng.below(6) == 0)];
+                let z = if both { levels[part] } else { own };
+                w.step[i][2] = side * z + if side < 0.0 { lean } else { 0.0 };
+            }
+            w
+        };
+        let pair = [wall(1.0), wall(-1.0)];
+        let Some(got) = class_over::<f64>(&pair, ends, 1.0).map(kind) else {
+            continue;
+        };
+        let what = format!("{pair:?} over {ends:?} ({})", test_utils::fuzz::replay());
+        let round = [pair[1].clone(), pair[0].clone()];
+        let round = kind(class_over::<f64>(&round, ends, 1.0).unwrap());
+        assert_eq!(got, turned(&round), "turned round: {what}");
+        let back = pair.each_ref().map(mirrored);
+        let back = class_over::<f64>(&back, (len - ends.1, len - ends.0), 1.0).map(kind);
+        assert_eq!(Some(&got), back.as_ref(), "end for end: {what}");
+        if !definite(&got) {
+            continue;
+        }
+        read[usize::from(got == "Touching")] += 1;
+        if let Some(boxed) = class_over::<Interval>(&pair, ends, 1.0) {
+            assert!(!definite(&boxed) || boxed == got, "boxed {boxed}: {what}");
+        }
+        let charts = [pair[0].chart::<f64>(), pair[1].chart::<f64>()];
+        let mut cuts: Vec<f64> = pair.iter().flat_map(|w| w.joins.clone()).collect();
+        cuts.sort_by(f64::total_cmp);
+        for part in cuts.windows(2) {
+            for k in 0..5 {
+                let x = part[0] + (part[1] - part[0]) * (f64::from(k) + 0.5) / 5.0;
+                if x < ends.0 + 1.01 * zero || x > ends.1 - 1.01 * zero {
+                    continue;
+                }
+                let (lo, hi) = margins(&pair, &charts, x, 1.0);
+                let wrong = match got.as_str() {
+                    "Positive" => hi < -1.01 * zero,
+                    "Negative" => lo > 1.01 * zero,
+                    _ => lo > 1.01 * escalate || hi < -1.01 * escalate,
+                };
+                assert!(!wrong, "{got} at {x:e}, margins {lo:e} {hi:e}: {what}");
+            }
+        }
+    }
+    assert!(read.iter().all(|&n| n > 0), "crossings, touches: {read:?}");
+}
+
+/// **A box's cuts are its every member's where the two records
+/// agree**: clusters of breakpoints of three curves, each in a bracket of
+/// its own, read over the box and at members drawn from it.
+#[test]
+fn a_boxs_cuts_are_its_members_on_one_record() {
+    let mut rng = test_utils::fuzz::start("contact_box_cuts");
+    let e = band().zero();
+    let mut alike = 0;
+    for _ in 0..test_utils::fuzz::scaled(300) {
+        let width = rng.log_uniform(1e-3, 3.0) * e;
+        let mut curves: Vec<Vec<(f64, f64)>> = Vec::new();
+        for _ in 0..2 {
+            let mut at = vec![0.0];
+            for site in [0.0, 0.5, 1.0] {
+                for _ in 0..rng.below(4) {
+                    at.push(site + rng.range(-1.2, 1.2) * e);
+                }
+            }
+            at.push(1.0);
+            at.retain(|x| (0.0..=1.0).contains(x));
+            at.sort_by(f64::total_cmp);
+            at.dedup();
+            // Brackets of any width, the lower and upper ends each increasing.
+            let (mut lo, mut hi) = (f64::MIN, f64::MIN);
+            curves.push(
+                at.iter()
+                    .map(|&x| {
+                        lo = (x - rng.range(0.0, width)).max(lo);
+                        hi = (x + rng.range(0.0, width)).max(hi);
+                        (lo, hi)
+                    })
+                    .collect(),
+            );
+        }
+        fn read<T: Decide>(
+            curves: Vec<Vec<T>>,
+        ) -> (
+            Vec<(bool, Vec<Option<(usize, usize)>>)>,
+            Vec<Option<Sign>>,
+            usize,
+        ) {
+            let line = Curve3::line(
+                Point3::new(c(0.0), c(0.0), c(0.0)),
+                geom_core::UnitVec3::exact_x(),
+            );
+            let edge = EdgeSpans::of(&line, (c(0.0), c(1.0))).unwrap();
+            let curves: Vec<Vec<T>> = core::iter::once(edge.breaks.clone())
+                .chain(curves)
+                .chain([vec![c(0.0), c(1.0)]])
+                .collect();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let cuts = cuts_along(&edge, &curves, band())
+                .into_iter()
+                .map(|cut| (cut.open, cut.of))
+                .collect();
+            let log = bracket.finish();
+            (
+                cuts,
+                log.verdicts.iter().map(|v| Some(v.sign)).collect(),
+                log.escalations.len(),
+            )
+        }
+        let boxed = read::<Interval>(
+            curves
+                .iter()
+                .map(|k| {
+                    k.iter()
+                        .map(|&(a, b)| Interval::from_bounds(a, b))
+                        .collect()
+                })
+                .collect(),
+        );
+        for _ in 0..4 {
+            let f = rng.range(0.0, 1.0);
+            let member = read::<f64>(
+                curves
+                    .iter()
+                    .map(|k| k.iter().map(|&(a, b)| a + (b - a) * f).collect())
+                    .collect(),
+            );
+            let (record, cuts) = (
+                boxed.1 == member.1 && boxed.2 == member.2,
+                boxed.0 == member.0,
+            );
+            alike += usize::from(record);
+            assert!(
+                !record || cuts,
+                "one record, two cuts: {curves:?} at {f}\n{boxed:?}\n{member:?} ({})",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+    assert!(alike > 0, "no member keeps its box's record");
+}

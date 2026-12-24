@@ -2274,7 +2274,10 @@ fn cuts_along<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> 
         let level = |&(_, first, last): &(usize, usize, usize)| last - first + 1 == most;
         // Curves that start here line up by their starts, and curves that
         // end here by their ends; a curve that does neither has to have as
-        // many breakpoints as any.
+        // many breakpoints as any. A run that holds both ends of the edge
+        // lines up by its starts, which the edge run the other way would
+        // not; that edge is no longer than the band or so, and its images'
+        // certificates refuse it before it is read here.
         let starting = held.iter().all(|h| h.1 == 0 || level(h));
         let ending = held.iter().all(|h| ends(h) || level(h));
         if cut.open || most == 1 || !(starting || ending) {
@@ -2710,6 +2713,8 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+
+    mod two_copies_rows;
     use core::fmt::Debug;
     use geom_core::{Interval, Point3, Tol};
 

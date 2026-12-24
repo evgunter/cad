@@ -41,7 +41,7 @@
 //!   collapses a side it ends on, where it is an interior section's arc
 //!   rim, where its contact turns along it or is no crossing the reader
 //!   reads, where the reader decides no contact class along it, and where
-//!   a wall's copy of it is not certified on the edge
+//!   the certificate has no comparison of a wall's copy with the edge
 //!   (`clear_across`, `describe_section_rim`, `state_junction`). An
 //!   interior line rim stated as a shared row is a locus of both walls
 //!   and no longer carries the sketch segment's declared authority (a
@@ -302,13 +302,18 @@ pub enum OneWall {
     /// The reader decides no contact class over a stretch of the row
     /// (an escalation at [`geom_brep::CertCheck::Transversality`]).
     ContactUndecided,
-    /// A wall's own copy of the junction is not certified on the edge
-    /// ([`geom_brep::RowRefusal::Image`],
-    /// [`geom_brep::RowRefusal::ImageEscalated`]). The skin shares a
-    /// junction's points (`skin::pin_strips`) and not its weights, so a
-    /// rational strip refined at another section's joint can end on a
-    /// weight that is not its neighbour's, and run along the edge at
-    /// another rate than the wall the edge is read off.
+    /// The certificate has no comparison of a wall's own copy of the
+    /// junction with the edge ([`geom_brep::RowRefusal::Image`] of no
+    /// check): the two are in other knots or weights
+    /// (`work/embedsmooth/a-spline-edges-copy-in-other-knots-or-weights-is-refused-by-its-image-certificate.md`).
+    /// The skin shares a junction's points (`skin::pin_strips`) and not its
+    /// weights, so a rational strip refined at another section's joint can
+    /// end on a weight that is not its neighbour's. A copy that a check
+    /// reads off the edge, or can't decide on it, is no such junction: the
+    /// loft refuses there. No loft known reaches this one: a section whose
+    /// weights a parameter moves is refused earlier, at the skin, and the
+    /// lofts built with a neighbour's joint in a strip end their columns in
+    /// weights that the certificate compares.
     RowNotHeld,
 }
 
@@ -1401,8 +1406,10 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
 /// section, smooth at the next), or whose class the reader does not
 /// decide, has none, which is no defect of the junction, so it keeps
 /// its one wall's image, which the fold reads through the faces' own
-/// images. So does one a wall's copy of is not certified on the edge: that
-/// wall's own image of it is read at rest. The class is decided on the value channel, so a dual or
+/// images. So does one whose copy on a wall the certificate has no
+/// comparison for ([`OneWall::RowNotHeld`]). That is read off the knots and
+/// weights and is no decision of a value. A copy decided off the edge, or
+/// undecided on it, is the setter's finding. The class is decided on the value channel, so a dual or
 /// symbolic build takes the same branch as its base. Any other refusal is
 /// the setter's finding.
 fn state_junction<T: Real>(
@@ -1424,8 +1431,7 @@ fn state_junction<T: Real>(
             CertifyError::ContactTurns { .. } => OneWall::ContactTurns,
             CertifyError::NotTransverse { .. } => OneWall::NotTransverse,
             CertifyError::Row {
-                refusal:
-                    geom_brep::RowRefusal::Image(_) | geom_brep::RowRefusal::ImageEscalated { .. },
+                refusal: geom_brep::RowRefusal::Image(None),
                 ..
             } => OneWall::RowNotHeld,
             CertifyError::Escalated {
@@ -2284,5 +2290,83 @@ mod undecided_tests {
                 apart
             );
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod junction_tests {
+    use super::*;
+    use geom_brep::{CertifyError, PcurveCheck, RowRefusal};
+
+    /// **A junction is held on one wall where the certificate has no
+    /// comparison of the other wall's copy, and there alone.** A copy it
+    /// reads off the edge means that the walls do not meet along it, and one
+    /// it can't decide on is no answer: each leaves as the setter's finding,
+    /// and nothing is written in its place.
+    #[test]
+    fn a_copy_off_the_edge_is_no_junction_on_one_wall() {
+        let key = topo::SurfaceKey::default();
+        let line = || {
+            let ends = (0.0, 1.0);
+            EdgeDescriptionSpec::<f64>::chart_image(
+                key,
+                geom_brep::Pcurve::iso_row(0.0, ends, ends),
+            )
+        };
+        let stated = |refusal: RowRefusal| {
+            let mut written = 0;
+            let got = state_junction(Ok(line()), line(), |_| {
+                written += 1;
+                match written {
+                    1 => Err(EulerOpError::DescriptionUncertified {
+                        edge: topo::EdgeSubject::Minted,
+                        error: CertifyError::Row {
+                            surface: key,
+                            refusal: refusal.clone(),
+                        },
+                    }),
+                    _ => Ok(()),
+                }
+            });
+            (got, written)
+        };
+        // A column straight up in other weights at its middle: one line, run
+        // at another rate. The certificate has no check for the pair.
+        let column = |w: f64| {
+            let at = |z: f64| geom_core::Point3::new(0.0, 0.0, z);
+            (vec![at(0.0), at(0.5), at(1.0)], vec![1.0, w, 1.0])
+        };
+        let knots = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()
+        };
+        let edge = {
+            let (points, weights) = column(1.0);
+            geom::NurbsCurve3::new(knots(), points, weights).unwrap()
+        };
+        let wall = {
+            let (points, weights) = column(2.0);
+            let away = geom_core::Vec3::new(1.0, 0.0, 0.0);
+            let across = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
+            let far = points.iter().map(|&p| p + away);
+            let net = points.iter().copied().chain(far).collect();
+            let weights = [&weights[..], &[1.0; 3]].concat();
+            geom::NurbsSurface::new(across.unwrap(), knots(), net, weights).unwrap()
+        };
+        let ends = (0.0, 1.0);
+        let refused = geom_brep::PcurveCache::certify(
+            geom_brep::Pcurve::iso_column(0.0, ends, ends),
+            0.0,
+            1.0,
+            &geom::Curve3::Nurbs(std::sync::Arc::new(edge)),
+            &geom::Surface::Nurbs(std::sync::Arc::new(wall)),
+            geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+        )
+        .unwrap_err();
+        let (held, written) = stated(RowRefusal::Image(refused.refused_check()));
+        assert_eq!((held.unwrap(), written), (Some(OneWall::RowNotHeld), 2));
+        let (off, written) = stated(RowRefusal::Image(Some(PcurveCheck::MapResidual)));
+        assert!(off.is_err());
+        assert_eq!(written, 1);
     }
 }

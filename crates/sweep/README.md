@@ -130,9 +130,11 @@ pieces in written order and refuses unequal counts
 A strut or line rim is a side of both walls by construction, and is
 stated as that shared row of both, so its certificate compares each wall
 with the edge and reads the walls' contact along it. Where a wall
-collapses beside it or its contact has no one class, and for an arc rim,
-it is stated in one wall and recorded with why
-(`Lofted::one_wall_junctions`). Slab walls that happen to be coplanar
+collapses beside it or its contact has no one class, for an arc rim, and
+where a wall writes it in knots or weights that the certificate can't
+compare with the edge's, it is stated in one wall and recorded with why
+(`Lofted::one_wall_junctions`). A copy that is off the edge refuses the
+loft. Slab walls that happen to be coplanar
 stay apart, since no merge glues spline surfaces.
 
 ## The exact path sweep
