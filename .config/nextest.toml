@@ -2543,6 +2543,36 @@ failure-output = "immediate-final"
 # through three sections (hosted, alone, the fastest of three):
 #    0.56 s  sweep::all a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased
 #    0.30 s  sweep::all a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent
+# Plane walls drafted about a neutral plane, each result certified at rest
+# (this box, opt 1, one at a time):
+#    2.24 s  sweep::all draft_plane_walls::a_drafted_part_can_be_filleted_at_interval
+#    0.93 s  sweep::all draft_plane_walls::a_drafted_box_matches_its_frustum_at_interval
+#    0.81 s  sweep::all draft_plane_walls::a_drafted_box_matches_its_frustum
+#    0.79 s  sweep::all draft_plane_walls::a_drafted_pocket_matches_its_frusta_at_interval
+#    0.66 s  sweep::all draft_plane_walls::a_drafted_part_can_be_filleted
+#    0.59 s  sweep::all draft_plane_walls::a_drafted_pocket_matches_its_frusta
+#    0.50 s  sweep::all draft_plane_walls::a_wall_in_two_faces_turns_as_one
+#    0.46 s  sweep::all draft_plane_walls::a_wall_that_reaches_another_solid_refuses
+#    0.41 s  sweep::all draft_plane_walls::a_bore_elsewhere_in_the_part_does_not_stop_a_draft
+#    0.40 s  sweep::all draft_plane_walls::a_wall_that_passes_a_whole_void_refuses
+#    0.36 s  sweep::all draft_plane_walls::a_positive_angle_turns_every_wall_to_face_the_pull
+#    0.34 s  sweep::all draft_plane_walls::a_vertex_of_four_faces_moves_whole_or_refuses
+#    0.32 s  sweep::all draft_plane_walls::a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind
+#    0.28 s  sweep::all draft_plane_walls::a_recorded_touch_refuses_where_the_draft_changes_its_face
+#    0.27 s  sweep::all draft_plane_walls::angle_zero_makes_a_wall_parallel_to_the_pull
+#    0.27 s  sweep::all draft_plane_walls::a_wall_that_passes_a_whole_pocket_refuses
+# And the ones that refuse a boundary that would cross itself, with the
+# random drafts at effort 1 (the same box, one at a time):
+#    3.8 s  sweep::all draft_fuzz::a_served_draft_is_the_oracles
+#    0.82 s  sweep::all draft_plane_walls::a_wall_that_passes_a_corner_edge_refuses
+#    0.71 s  sweep::all draft_fuzz::the_oracle_finds_a_wrong_body
+#    0.53 s  sweep::all draft_plane_walls::a_pocket_that_grows_over_another_refuses
+#    0.36 s  sweep::all draft_plane_walls::a_solid_that_moves_whole_into_another_refuses
+#    0.28 s  sweep::all draft_plane_walls::a_wall_that_passes_a_corner_edge_refuses_as_a_fuzz_found_it
+#    0.26 s  sweep::all draft_plane_walls::a_passed_feature_names_the_wall_that_passed_it
+#    0.24 s  sweep::all draft_plane_walls::a_shared_point_refuses_where_the_draft_changes_a_face_at_it
+#    0.23 s  sweep::all draft_plane_walls::a_long_low_wall_reaches_no_further_than_a_short_one
+#    0.22 s  sweep::all draft_plane_walls::a_neutral_plane_a_hair_off_level_drafts
 # Three bodies about a node, every pair of plane faces of each asked the
 # injectivity question alone (local, opt 1, alone):
 #    2.3 s  sweep::all rim_star_nodes::flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded
@@ -4019,6 +4049,7 @@ not (
   (binary_id(sweep::all) & (test(=two_loft_walls_on_one_net_read_as_one::a_wall_two_lofts_share_reads_one_within_the_band) | test(=two_loft_walls_on_one_net_read_as_one::a_moved_or_mirrored_wall_reads_one_where_it_lands_on_a_wall) | test(=two_loft_walls_on_one_net_read_as_one::a_wall_that_is_part_of_another_is_undecided) | test(=two_loft_walls_on_one_net_read_as_one::the_door_answers_alike_at_every_scalar) | test(=two_loft_walls_on_one_net_read_as_one::lofts_sharing_a_wall_subtract_and_do_not_overlap))) |
   (binary_id(sweep::all) & (test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_f64) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_sym))) |
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
+  (binary_id(sweep::all) & (test(=draft_plane_walls::a_drafted_part_can_be_filleted_at_interval) | test(=draft_plane_walls::a_drafted_box_matches_its_frustum_at_interval) | test(=draft_plane_walls::a_drafted_box_matches_its_frustum) | test(=draft_plane_walls::a_drafted_pocket_matches_its_frusta_at_interval) | test(=draft_plane_walls::a_drafted_part_can_be_filleted) | test(=draft_plane_walls::a_drafted_pocket_matches_its_frusta) | test(=draft_plane_walls::a_wall_in_two_faces_turns_as_one) | test(=draft_plane_walls::a_wall_that_reaches_another_solid_refuses) | test(=draft_plane_walls::a_bore_elsewhere_in_the_part_does_not_stop_a_draft) | test(=draft_plane_walls::a_wall_that_passes_a_whole_void_refuses) | test(=draft_plane_walls::a_positive_angle_turns_every_wall_to_face_the_pull) | test(=draft_plane_walls::a_vertex_of_four_faces_moves_whole_or_refuses) | test(=draft_plane_walls::a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind) | test(=draft_plane_walls::a_recorded_touch_refuses_where_the_draft_changes_its_face) | test(=draft_plane_walls::angle_zero_makes_a_wall_parallel_to_the_pull) | test(=draft_plane_walls::a_wall_that_passes_a_whole_pocket_refuses) | test(=draft_fuzz::a_served_draft_is_the_oracles) | test(=draft_plane_walls::a_wall_that_passes_a_corner_edge_refuses) | test(=draft_fuzz::the_oracle_finds_a_wrong_body) | test(=draft_plane_walls::a_pocket_that_grows_over_another_refuses) | test(=draft_plane_walls::a_solid_that_moves_whole_into_another_refuses) | test(=draft_plane_walls::a_wall_that_passes_a_corner_edge_refuses_as_a_fuzz_found_it) | test(=draft_plane_walls::a_passed_feature_names_the_wall_that_passed_it) | test(=draft_plane_walls::a_shared_point_refuses_where_the_draft_changes_a_face_at_it) | test(=draft_plane_walls::a_long_low_wall_reaches_no_further_than_a_short_one) | test(=draft_plane_walls::a_neutral_plane_a_hair_off_level_drafts))) |
   (binary_id(topo) & (test(=separating::tests::a_leafs_box_of_turns_reads_the_axes_its_witness_does) | test(=separating::tests::a_wide_box_keeps_axes_its_witness_merges))) |
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box)) |
