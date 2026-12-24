@@ -33,4 +33,4 @@ Reviewer A's recommendation is the floor this row asks for. `Structural` at v, w
 
 ## A chart face passed twice is reachable (2026-12-24)
 
-`sweep::all curved_notch_pinch` builds a cylinder's face whose loop passes a vertex twice, by a circle, a ruling and two ellipse arcs: `embedgate/a-vertex-shared-alone-that-a-face-passes-twice-is-read-only-where-its-walls-there-are-a-planes-lines`. It is `Structural` there. Four coordinate lines are still not known from a body.
+`sweep::all curved_notch_pinch` builds a cylinder's face whose loop passes a vertex twice, by a circle, a ruling and two ellipse arcs: `embedgate/a-vertex-shared-alone-that-a-face-passes-twice-is-read-only-where-its-walls-there-are-a-planes-lines`. It was refused, and is read one corner a visit since PR 10411. Four coordinate lines are still not known from a body.

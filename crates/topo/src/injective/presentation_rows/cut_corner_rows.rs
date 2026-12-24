@@ -306,96 +306,107 @@ impl Pair<'_> {
     /// from the vertex than a slide and a lift of ε each. How far the
     /// farthest is from the vertex, over ε.
     pub(super) fn held_to_the_grant(&self) -> f64 {
-        let eps = Tol::witness().eps();
         let common = self.common();
         if common.is_empty() {
             return 0.0;
         }
-        let v3 = |p: V| Vec3::new(at(p[0]), at(p[1]), at(p[2]));
-        // Whether a piece's cone holds a point, to a rounding.
-        let inside = |q: &Presented<'_>, p: V| {
-            let (Surface::Plane { frame }, Map::Affine { o, a, b }) = (q.surface, q.map) else {
-                panic!("a plane's quadrant");
-            };
-            let off = origin() + v3(p) - frame.origin();
-            let d = [off.dot(frame.u_ref()) - o[0], off.dot(frame.v_ref()) - o[1]];
-            let cross = |x: [Interval; 2], y: [Interval; 2]| mid(x[0] * y[1] - x[1] * y[0]);
-            let slack = 1e-9 * dot(p, p).sqrt() + 1e-15;
-            cross(d, b) / cross(a, b) > -slack && cross(a, d) / cross(a, b) > -slack
-        };
-        self.asked(|x, y, near| {
-            let none = FacePoses::default();
-            let poses = Poses::of(&none);
-            let whole = [x, y].map(|p| present(p, &[], &near.vertices, band(), &poses));
-            let cut = [x, y].map(|p| present_cut_corner(p, vertex(1), band()));
-            let pieces = |k: usize| match (&cut[k], &whole[k]) {
-                (Ok(p), _) | (Err(_), Ok(p)) => p.pieces(),
-                (Err(_), Err(_)) => Vec::new(),
-            };
-            let (px, py) = (pieces(0), pieces(1));
-            let extent = extent_of(x, y, near);
-            // How far past the separator the piece's corner lets a point at
-            // the depth `past` on its wrong side be.
-            let reaches = |q: &Presented<'_>, read: Departs, past: f64, p: V| {
-                let Departs::At(_, sine) = read else {
-                    panic!("a corner on the separator: {self:?}");
-                };
-                let reach = mid((origin() + v3(p) - q.corner(Side::XLo, Side::YLo)).norm());
-                assert!(past <= 1.000_001 * eps, "{past:e} deep: {self:?}");
-                assert!(
-                    past < 0.0 || reach <= 1.000_001 * eps / sine.lo(),
-                    "{reach:e} from the corner, at the sine {sine:?}: {self:?}"
-                );
-            };
-            let mut farthest = 0.0_f64;
-            for p in common.iter().flat_map(|r| [r.from, r.to]) {
-                let mut read = 0;
-                // Under one face's own plane, which holds its every point.
-                for (sep, others) in [(x, &py), (y, &px)] {
-                    let psi = Psi::Carrier(implicit_of(sep, band()).unwrap());
-                    let signed = |q: &Presented<'_>| sign_on(&psi, None, q, None, band());
-                    if let Some(reads) = each_piece(others, signed) {
-                        for (q, got) in others.iter().zip(reads) {
-                            if inside(q, p) {
-                                read += 1;
-                                reaches(q, got, 0.0, p);
-                            }
-                        }
-                    }
-                }
-                for (qx, qy) in px
-                    .iter()
-                    .flat_map(|qx| py.iter().map(move |qy| (*qx, *qy)))
-                    .filter(|(qx, qy)| inside(qx, p) && inside(qy, p))
-                {
-                    let parting = planes_through(x, y, near, qx, qy)
-                        .into_iter()
-                        .filter(|sep| read_apart(qx, qy, sep.clone(), extent, band()));
-                    for (psi, on) in parting {
-                        read += 1;
-                        let at_p = psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm();
-                        for (q, other) in [(qx, qy), (qy, qx)] {
-                            let got = sign_on(&psi, Some(&on), q, Some(other), band()).unwrap();
-                            let past = mid(at_p) * -f64::from(got.side() == Sign::Positive)
-                                + mid(at_p) * f64::from(got.side() == Sign::Negative);
-                            reaches(q, got, past, p);
-                        }
-                    }
-                }
-                assert!(
-                    read > 0 || dot(p, p).sqrt() <= 1.000_001 * SQRT_2 * eps,
-                    "a common point no separator reads: {self:?}"
-                );
-                farthest = farthest.max(dot(p, p).sqrt() / eps);
-            }
-            farthest
-        })
+        self.asked(|x, y, near| held(self, &common, x, y, near))
     }
+}
+
+/// [`Pair::held_to_the_grant`] of the points `common` to two faces, held to
+/// the pieces their cells `x` and `y` are presented in.
+pub(super) fn held(
+    told: &dyn core::fmt::Debug,
+    common: &[Run],
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+) -> f64 {
+    let eps = Tol::witness().eps();
+    let v3 = |p: V| Vec3::new(at(p[0]), at(p[1]), at(p[2]));
+    // Whether a piece's cone holds a point, to a rounding.
+    let inside = |q: &Presented<'_>, p: V| {
+        let (Surface::Plane { frame }, Map::Affine { o, a, b }) = (q.surface, q.map) else {
+            panic!("a plane's quadrant");
+        };
+        let off = origin() + v3(p) - frame.origin();
+        let d = [off.dot(frame.u_ref()) - o[0], off.dot(frame.v_ref()) - o[1]];
+        let cross = |x: [Interval; 2], y: [Interval; 2]| mid(x[0] * y[1] - x[1] * y[0]);
+        let slack = 1e-9 * dot(p, p).sqrt() + 1e-15;
+        cross(d, b) / cross(a, b) > -slack && cross(a, d) / cross(a, b) > -slack
+    };
+    let none = FacePoses::default();
+    let poses = Poses::of(&none);
+    let whole = [x, y].map(|p| present(p, &[], &near.vertices, band(), &poses));
+    let cut = [x, y].map(|p| present_cut_corner(p, vertex(1), band()));
+    let pieces = |k: usize| match (&cut[k], &whole[k]) {
+        (Ok(p), _) | (Err(_), Ok(p)) => p.pieces(),
+        (Err(_), Err(_)) => Vec::new(),
+    };
+    let (px, py) = (pieces(0), pieces(1));
+    let extent = extent_of(x, y, near);
+    // How far past the separator the piece's corner lets a point at
+    // the depth `past` on its wrong side be.
+    let reaches = |q: &Presented<'_>, read: Departs, past: f64, p: V| {
+        let Departs::At(_, sine) = read else {
+            panic!("a corner on the separator: {told:?}");
+        };
+        let reach = mid((origin() + v3(p) - q.corner(Side::XLo, Side::YLo)).norm());
+        assert!(past <= 1.000_001 * eps, "{past:e} deep: {told:?}");
+        assert!(
+            past < 0.0 || reach <= 1.000_001 * eps / sine.lo(),
+            "{reach:e} from the corner, at the sine {sine:?}: {told:?}"
+        );
+    };
+    let mut farthest = 0.0_f64;
+    for p in common.iter().flat_map(|r| [r.from, r.to]) {
+        let mut read = 0;
+        // Under one face's own plane, which holds its every point.
+        for (sep, others) in [(x, &py), (y, &px)] {
+            let psi = Psi::Carrier(implicit_of(sep, band()).unwrap());
+            let signed = |q: &Presented<'_>| sign_on(&psi, None, q, None, band());
+            if let Some(reads) = each_piece(others, signed) {
+                for (q, got) in others.iter().zip(reads) {
+                    if inside(q, p) {
+                        read += 1;
+                        reaches(q, got, 0.0, p);
+                    }
+                }
+            }
+        }
+        for (qx, qy) in px
+            .iter()
+            .flat_map(|qx| py.iter().map(move |qy| (*qx, *qy)))
+            .filter(|(qx, qy)| inside(qx, p) && inside(qy, p))
+        {
+            let parting = planes_through(x, y, near, qx, qy)
+                .into_iter()
+                .filter(|sep| read_apart(qx, qy, sep.clone(), extent, band()));
+            for (psi, on) in parting {
+                read += 1;
+                let at_p = psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm();
+                for (q, other) in [(qx, qy), (qy, qx)] {
+                    let got = sign_on(&psi, Some(&on), q, Some(other), band()).unwrap();
+                    let past = mid(at_p) * -f64::from(got.side() == Sign::Positive)
+                        + mid(at_p) * f64::from(got.side() == Sign::Negative);
+                    reaches(q, got, past, p);
+                }
+            }
+        }
+        assert!(
+            read > 0 || dot(p, p).sqrt() <= 1.000_001 * SQRT_2 * eps,
+            "a common point no separator reads: {told:?}"
+        );
+        farthest = farthest.max(dot(p, p).sqrt() / eps);
+    }
+    farthest
 }
 
 impl core::fmt::Debug for Pair<'_> {
     fn fmt(&self, to: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(to, "{:?} {:?} sharing {:?}", self.f, self.g, self.common())
+        let Self { f, g, half: _ } = self;
+        write!(to, "{f:?} {g:?} sharing {:?}", self.common())
     }
 }
 

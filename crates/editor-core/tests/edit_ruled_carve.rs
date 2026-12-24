@@ -873,7 +873,7 @@ fn a_bore_a_radius_edit_puts_inside_the_sliver_vanishes_on_the_blends_verdict() 
     assert_eq!(
         diagnosis,
         editor_core::resolve::Diagnosis::PredicateFlip {
-            predicate: sweep::blend::BlendDecision::RingClearance.key(),
+            predicate: sweep::blend::BlendDecision::RingClearance.erased(),
             from: geom_core::Sign::Positive,
             to: geom_core::Sign::Negative,
         },

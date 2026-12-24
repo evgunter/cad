@@ -54,6 +54,7 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
 pub use carrier_image::{AMBIGUOUS_BRANCH_ENDING, WallImageStop};
@@ -134,6 +135,7 @@ pub mod offset;
 pub mod offset_fit;
 pub mod offset_fit_lane;
 pub mod offset_meters;
+pub mod one_net;
 pub mod order;
 pub mod outline_apart;
 pub mod pair_section;
@@ -152,6 +154,7 @@ pub mod recourse;
 pub mod roots;
 pub mod row_contact;
 pub mod rows;
+pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
@@ -176,7 +179,7 @@ pub use carrier_pose::{
 };
 pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf,
+    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
     RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
     WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row, sample_param,
     schedule_param,
@@ -221,7 +224,7 @@ pub use dihedral::{
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
     SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, chart_point_normal_at,
-    dihedral_side, regular_jet,
+    dihedral_side, interior_crease_at, regular_jet,
 };
 pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
@@ -290,12 +293,14 @@ pub use locus::{
     tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
-pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
+pub use mapped::{
+    ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange, placed_ellipse,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, NewellRead, newell_plane};
 pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
-    IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row, reversed_column,
+    IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
@@ -318,17 +323,17 @@ pub use pair_section::{
     CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,
     CoaxialTangent, Coincident, ComponentEnds, ComponentShape, Components, ConeTorusPose,
     ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
-    CylinderTorusPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance,
-    LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose,
-    PairSection, PairSide, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut,
-    PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
-    SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
-    SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
-    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
-    TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding,
-    WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle,
-    coaxial_tangent_kinds, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
-    square_part, tori_coincide,
+    CylinderTorusPose, DoorForm, DoorPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow,
+    KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox,
+    PadsStop, PairPose, PairSection, PairSide, PieceUncovered, PlaneConePose, PlaneTorusMeridian,
+    PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement,
+    Ring, SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot,
+    SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose, SplinePairPose,
+    SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence, TorusCoincidenceRead, TorusData,
+    TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose,
+    TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind, ZeroVerdict, axis_pose,
+    coaxial_tangent, coaxial_tangent_circle, coaxial_tangent_kinds, line_tilt, pair_section,
+    plane_torus_closed_form, spline_pair_section, square_part, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -381,6 +386,7 @@ pub use reach::{
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use section_circle::{SectionCircleRead, shared_section_circle};
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
 pub use shared_run::SharedRunRead;

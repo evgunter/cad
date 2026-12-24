@@ -281,7 +281,7 @@ pub(crate) fn apart_by<T: Decide>(
     face_cover: &FaceCoverAlong<'_, T>,
 ) -> bool {
     let between = match (anchor(x, xi), anchor(y, yi)) {
-        (Some(p), Some(q)) => UnitVec3::new(q - p, SeparatingRead::Axis.key(), band).ok(),
+        (Some(p), Some(q)) => UnitVec3::new(q - p, SeparatingRead::Axis, band).ok(),
         _ => None,
     };
     // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
@@ -439,7 +439,7 @@ mod tests {
     /// A turn by `angle` about `axis`.
     fn turn<T: Decide>(axis: (f64, f64, f64), angle: T, band: Band) -> RigidMotion<T> {
         let axis = Vec3::new(axis.0, axis.1, axis.2).map(T::from_f64);
-        let axis = UnitVec3::new(axis, SeparatingRead::Axis.key(), band).unwrap();
+        let axis = UnitVec3::new(axis, SeparatingRead::Axis, band).unwrap();
         RigidMotion::rotation(axis, angle).unwrap()
     }
 

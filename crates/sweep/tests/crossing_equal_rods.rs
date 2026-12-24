@@ -36,10 +36,15 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// A rod of radius 1 about `z` over `z ∈ [z0, z1]`, spun `spin` about
 /// `z`.
-fn rod(spin: f64, (z0, z1): (f64, f64)) -> AtRestBody<f64> {
+fn rod(spin: f64, z: (f64, f64)) -> AtRestBody<f64> {
+    rod_of(1.0, spin, z)
+}
+
+/// [`rod`] of radius `r`.
+fn rod_of(r: f64, spin: f64, (z0, z1): (f64, f64)) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let rod = sweep::test_support::prism_at(
-        vec![(Point2::new(-1.0, 0.0), 1.0), (Point2::new(1.0, 0.0), 1.0)],
+        vec![(Point2::new(-r, 0.0), 1.0), (Point2::new(r, 0.0), 1.0)],
         z0,
         z1 - z0,
         tol,
@@ -297,9 +302,10 @@ fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
         matches!(r, Ok(BooleanResult::Body(_))),
         "A ∪ B builds: {r:?}"
     );
-    let decided = |name: &str| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
+    let decided =
+        |name: geom_core::Predicate| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
     assert!(
-        decided(geom_brep::EdgeFacePose::PlaneOffset.key()),
+        decided(geom_brep::EdgeFacePose::PlaneOffset.erased()),
         "the bisector plane's offset is decided"
     );
 }
@@ -396,10 +402,90 @@ fn a_rim_in_the_band_of_the_bisector_plane_but_off_the_partner_escalates() {
             Err(BooleanError::Escalated {
                 decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
                 diag,
-            }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.key())
+            }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
         ),
         "A ∪ B: the rim off the partner wall escalates on the lever, got {r:?}"
     );
+}
+
+/// The rod `B` over `x ∈ [x0, 3]`, its radius `0.9ζ` over `A`'s and its
+/// axis `0.9ζ` beside `A`'s, each in the zero band.
+fn wider_beside(spin: f64, x0: f64) -> AtRestBody<f64> {
+    let (tol, z) = (Tol::witness(), zero());
+    let onto_x = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
+    let beside = Affine3::from_parts(onto_x.linear, Vec3::new(0.0, 0.9 * z, 0.0));
+    finished(
+        "the wider rod beside",
+        topo::transform_rigid(
+            &rod_of(1.0 + 0.9 * z, spin, (x0, 3.0)),
+            &geom_core::test_support::rigid(&beside, tol),
+        )
+        .unwrap(),
+        tol,
+    )
+}
+
+/// [`rod`] at spin 1.4, its top cut by a plane turned 0.3 about `y`, and
+/// then kept over `z = x`. The second cut mints the rim's edges in slots
+/// that the first freed, ahead of the rulings that end on the rim, so an
+/// operation reads the rim first.
+fn mitred_rim_first() -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let over = |tilt: f64, z: f64| {
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), tilt);
+        let map = Affine3::from_parts(turn.linear, Vec3::new(0.0, 0.0, z));
+        let slab = brick((-50.0, 50.0), (-50.0, 50.0), (0.0, 100.0), tol);
+        let slab = topo::transform_rigid(&slab, &geom_core::test_support::rigid(&map, tol));
+        finished("the half-space", slab.unwrap(), tol)
+    };
+    let kept = |r: Result<BooleanResult<f64>, BooleanError>| match r {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("the cut builds: {other:?}"),
+    };
+    let topped = kept(topo::subtract(&rod(1.4, (-3.0, 3.0)), &over(0.3, 2.0), tol));
+    kept(topo::intersect(&topped, &over(-PI / 4.0, 0.0), tol))
+}
+
+/// **A pair equal only to within the band refuses where its bisector
+/// planes put a point between ζ and `Kζ` off the partner wall**: the walls
+/// of `A` and [`wider_beside`] read as one radius with meeting axes. A
+/// point on a bisector plane is then up to `1.8ζ` off the partner wall. The
+/// wall's chart reads that in band, and the containment escalates.
+///
+/// The bodies: `A`'s rim lying in the plane, a ruling's end on it read
+/// first; the rods uncut, their seams crossing the planes; `A`'s rim
+/// tilted off the plane, crossing it; and the rim lying in the plane, read
+/// first ([`mitred_rim_first`]).
+///
+/// Red (a panic in `topo`'s `Held::check`) where a crossing or an end on a
+/// bisector plane, or an end of the rim lying in one, is held on the
+/// partner wall as constructed there.
+#[test]
+fn a_pair_equal_to_within_the_band_escalates_on_the_partner_wall() {
+    let tol = Tol::witness();
+    let b = wider_beside(0.3, 0.5);
+    for (what, a, b) in [
+        ("a rim in the plane, a ruling first", mitred(1.0), &b),
+        ("seams across the planes", rod(1.0, (-3.0, 3.0)), &b),
+        ("a rim across the plane", mitred_off(0.0, 1e-3, 0.0), &b),
+        (
+            "a rim in the plane, read first",
+            mitred_rim_first(),
+            &wider_beside(0.05, -0.5),
+        ),
+    ] {
+        let r = topo::union(&a, b, tol);
+        assert!(
+            matches!(
+                r,
+                Err(BooleanError::Escalated {
+                    decision: topo::BooleanDecision::Containment { .. },
+                    ..
+                })
+            ),
+            "{what}: {r:?}"
+        );
+    }
 }
 
 /// **A rim lying on the partner wall that ends at a node refuses at the
@@ -474,7 +560,7 @@ fn escalates_on_the_lever(r: &Result<BooleanResult<f64>, BooleanError>) -> bool 
         Err(BooleanError::Escalated {
             decision: topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
             diag,
-        }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.key())
+        }) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
     )
 }
 
@@ -574,7 +660,7 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
                         _
                     ),
                     diag,
-                }) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.key())
+                }) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.erased())
             ),
             "shift {shift:e}: A ∪ B escalates on the rim's end on the partner wall, got {r:?}"
         );

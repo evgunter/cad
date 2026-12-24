@@ -1271,8 +1271,8 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
             let pair = CapPair::of(old_a.0, old_b.0, frame);
             match crate::validate::decide_levered(
                 (
-                    OffsetAxialRead::MeetingLine.key(),
-                    OffsetAxialRead::MeetingLineStraddle.key(),
+                    OffsetAxialRead::MeetingLine,
+                    OffsetAxialRead::MeetingLineStraddle,
                 ),
                 pair.sine.abs(),
                 frame.region.reach_from(frame.axis.origin),
@@ -2404,10 +2404,7 @@ fn cap_pair_corner<T: Decide>(
     // at both bounds and a disagreement is in band and escalates.
     for &arm in arms {
         match crate::validate::decide_levered(
-            (
-                OffsetAxialRead::CapPair.key(),
-                OffsetAxialRead::CapPairStraddle.key(),
-            ),
+            (OffsetAxialRead::CapPair, OffsetAxialRead::CapPairStraddle),
             sine.abs(),
             arm,
             band,
@@ -2453,10 +2450,7 @@ fn cap_pair_corner<T: Decide>(
     let mut resolvable = true;
     for &arm in arms {
         match crate::validate::decide_levered(
-            (
-                OffsetAxialRead::Corner.key(),
-                OffsetAxialRead::CornerStraddle.key(),
-            ),
+            (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
             det.abs(),
             arm,
             band,
@@ -2708,10 +2702,7 @@ fn solve_pairs<T: Decide>(
         let mut resolvable = true;
         for &arm in arms {
             match crate::validate::decide_levered(
-                (
-                    OffsetAxialRead::Corner.key(),
-                    OffsetAxialRead::CornerStraddle.key(),
-                ),
+                (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
                 det.abs(),
                 arm,
                 band,
@@ -3269,9 +3260,7 @@ fn mint_carrier<T: Decide>(
             band,
         ) {
             Ok(Sign::Positive) => Ok(chosen),
-            Ok(Sign::Negative) => Ok(chosen
-                .reversed()
-                .unwrap_or_else(|| unreachable!("{edge:?}: a closed-form carrier reverses"))),
+            Ok(Sign::Negative) => Ok(chosen.reversed()),
             Ok(Sign::Zero) => Err(refuse(
                 "a rim whose old curve's plane is not parallel to its cap's, so its direction \
                  does not carry over",
@@ -3538,8 +3527,8 @@ fn latitude_posture<T: Decide>(
     let tilt = axis.get().normalize().cross(frame.axis.dir.get()).norm();
     match crate::validate::decide_levered(
         (
-            OffsetAxialRead::LatitudeTilt.key(),
-            OffsetAxialRead::LatitudeTiltStraddle.key(),
+            OffsetAxialRead::LatitudeTilt,
+            OffsetAxialRead::LatitudeTiltStraddle,
         ),
         tilt,
         frame.region.reach_from(center),
@@ -3957,7 +3946,8 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
 /// the angle, the placement staying as built. A start turned onto its
 /// own azimuth and still out of the plane — a sketch plane that does
 /// not contain the axis — refuses typed. Refuses also an arc
-/// whose moved carrier is no circle to subtend at.
+/// whose moved carrier is no circle to subtend at, and an ellipse arc,
+/// whose offset is no ellipse.
 fn reauthor<T: Decide>(
     mapped: geom_brep::MappedCurve<T>,
     carrier: &Curve3<T>,
@@ -3982,6 +3972,11 @@ fn reauthor<T: Decide>(
                         geom_brep::SketchLine::through(a, b)
                             .map_err(|r| ReplaceFaceError::declared_line(r, edge))?,
                     ),
+                    // The curve a fixed distance from an ellipse is no
+                    // ellipse, so no moved carrier can be one.
+                    geom_brep::SketchSegment::Ellipse { .. } => {
+                        return Err(refuse("a sketch ellipse arc, whose offset is no ellipse"));
+                    }
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
                         let Curve3::Circle(circle) = carrier else {
                             return Err(refuse(
@@ -4261,7 +4256,7 @@ mod tests {
         let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::SectionLimbRead::TubeOneArc.key()),
+            predicate: Some(geom_brep::SectionLimbRead::TubeOneArc.erased()),
             terminal_sliver: false,
         };
         let straddle = Refused::Negative {
@@ -4336,7 +4331,7 @@ mod tests {
                     cause: Indeterminate {
                         margin: MarginDiag::enclosure(-1e-3, 1e-3),
                         predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddle.key(),
+                            geom_brep::SectionLimbRead::TubeTransversalityStraddle.erased(),
                         ),
                         ..undecided
                     },
@@ -4350,7 +4345,7 @@ mod tests {
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
                         predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+                            geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
                         ),
                         ..undecided
                     },
@@ -4363,7 +4358,7 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversality.key()),
+                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversality.erased()),
                         ..undecided
                     },
                 },
@@ -4634,7 +4629,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CornerStraddle.key())),
+                if source.predicate == Some(OffsetAxialRead::CornerStraddle.erased())),
             "the two bounds straddle the band: {got:?}"
         );
     }
@@ -4679,7 +4674,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CapPairStraddle.key())),
+                if source.predicate == Some(OffsetAxialRead::CapPairStraddle.erased())),
             "the cap pair's sine straddles the band: {got:?}"
         );
     }
@@ -5462,7 +5457,11 @@ mod keep_turn_rows {
                         band,
                     )
                     .unwrap();
-                    decide("keep_turn_row", Margin::of(kept - old), band)
+                    decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(kept - old),
+                        band,
+                    )
                 });
             assert!(
                 matches!(out, Ok(Sign::Zero)),
@@ -5505,7 +5504,11 @@ mod keep_turn_rows {
                         band,
                     )
                     .unwrap();
-                    decide("forward_window_row", Margin::of(t1 - old), band)
+                    decide(
+                        geom_core::test_support::StandIn::Reading,
+                        Margin::of(t1 - old),
+                        band,
+                    )
                 });
             assert!(
                 matches!(out, Ok(Sign::Zero)),
@@ -6045,8 +6048,9 @@ mod latitude_radius_rows {
     /// `MovedCircleBeyondRange`.
     #[test]
     fn a_latitude_through_a_corner_of_no_number_escalates() {
-        let escalates =
-            |predicate: Option<&str>| predicate == Some(ReplaceFaceRead::MovedRadius.key());
+        let escalates = |predicate: Option<geom_core::Predicate>| {
+            predicate == Some(ReplaceFaceRead::MovedRadius.erased())
+        };
         let got = latitude_at::<f64>(f64::NAN);
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),
@@ -6112,7 +6116,7 @@ mod frame_route_rows {
         ] {
             match rim_section_refused::<f64>(EdgeKey::default(), escalated) {
                 ReplaceFaceError::Escalated { source } => {
-                    assert_eq!(source.predicate, Some(geom::SpiricFrame::Basis.key()));
+                    assert_eq!(source.predicate, Some(geom::SpiricFrame::Basis.erased()));
                 }
                 other => panic!("a frame escalation escalates: {other:?}"),
             }

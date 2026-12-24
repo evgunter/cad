@@ -1517,7 +1517,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .sections
                 .carried((body_a, cells.0.0), (body_b, cells.0.1))
             {
-                let in_plane = match &section.components()[k].carrier {
+                let in_plane = match &section.components()[k].carrier() {
                     geom::Curve3::Ellipse(e) => e
                         .axis()
                         .normalize()
@@ -4202,7 +4202,7 @@ fn unglued_flat_sector<T: Decide>(
         [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => tie,
         [EntryTie::Bend(diag), EntryTie::Bend(_)] => return bend_refusal(diag),
     };
-    super::unglued_corner(super::CornerOn::Tie(tie), band)
+    super::unglued_corner(super::CornerOn::Tie(tie), (piercing, s.face, pierced), band)
 }
 
 /// The refusal of a conic bound whose bend read no side
@@ -4233,14 +4233,15 @@ const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
 /// bisector's code only picks which twin of that one sector holds the
 /// transition; the fan it moves crosses no edge. Both definitely on one
 /// side S (readings, not Delta 2 lumps), the bisector cannot read Zero
-/// when K > 2: with `a` the arm, which is the shorter bound's length,
+/// at an admitted K: with `a` the arm, which is the shorter bound's length,
 /// and `s` that bound's slope, the bound's own reading gives
 /// `s·a ≥ K·zero`. A reflex bisector `−(â + b̂)/|â + b̂|` then reads at
 /// least `(s_a + s_b)·a/2 ≥ K·zero/2`. A straight-band one, `n × b̂`,
 /// reads at least `a·cos δ` (δ, the deviation from π, has `sin δ·a`
-/// inside the band). So a Zero there is the ambiguity band's (K ≤ 2),
-/// and the reflex case would read the wrong side: it refuses
-/// ([`super::sectors::bisector_zero_refusal`]) rather than resolve. A
+/// inside the band). So a Zero there is the ambiguity band's (K ≤ 2,
+/// which no run admits), and the reflex case would read the wrong side:
+/// it refuses ([`super::sectors::bisector_zero_refusal`]) rather than
+/// resolve. A
 /// neighbour tied at first order reads its side one order down, which
 /// the argument does not bound: the bisector's Zero is then its
 /// sector's tangency, and it folds. A neighbour tied by its charge
@@ -4663,7 +4664,7 @@ mod tests {
             class,
             tie: (class == On).then(|| {
                 EntryTie::Tie(super::super::sectors::OnReading {
-                    predicate: geom_brep::EntersRead::Enters.key(),
+                    predicate: geom_brep::EntersRead::Enters.erased(),
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(on_margin),
@@ -4689,7 +4690,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let tie = |by| {
             EntryTie::Tie(super::super::sectors::OnReading {
-                predicate: BoundSideRead::SectorSideCurved.key(),
+                predicate: BoundSideRead::SectorSideCurved.erased(),
                 decided: geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: geom_core::MarginDiag::value(0.0),
@@ -4732,7 +4733,7 @@ mod tests {
     }
 
     /// A bisector reading On between two bounds read Out is the band's
-    /// Zero (reachable only at K ≤ 2, which no suite runs), and it
+    /// Zero (reachable only at K ≤ 2, which no run admits), and it
     /// refuses as the nonzero gate's rejection of the Zero the bisector's
     /// own side reading decided, quoting that reading's margin, on the
     /// frame's log; an edge's On there, a real one, resolves; a bisector
@@ -4781,7 +4782,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EntersRead::Enters.key()),
+                    Some(geom_brep::EntersRead::Enters.erased()),
                     "{what}: logged under the predicate that decided the Zero"
                 );
                 assert_eq!(
@@ -5896,7 +5897,7 @@ mod tests {
             Err(EdgeInBand {
                 edge: graze[1].he,
                 face: Some(s.face),
-                predicate: Some(LinkRead::Plane.key()),
+                predicate: Some(LinkRead::Plane.erased()),
             }),
             "an edge in band of a partner's face, named with the face and its reading"
         );

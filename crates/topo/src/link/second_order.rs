@@ -1,6 +1,7 @@
 //! **A tangent link one order down, at a ray where its first order
-//! ties** ([`super::rest::one_material`]): a cusp corner's face, which
-//! side of the shared tangent its two edges bend to ([`cusp`]); a ray
+//! ties** ([`super::rest::one_material`]): a face between two edges of one
+//! tangent (a cusp corner's, or one held inside both), which side of that
+//! tangent the two bend to ([`cusp`]); a ray
 //! where every sheet is a horn, the thorn they bound ([`thorns`]); and a
 //! ray where sheets' bounds or planes meet without an edge they share,
 //! whether the sheets part across it ([`parts`]); and two sheets on one
@@ -37,12 +38,7 @@ type TangentLink<T> = Link<T, Dir<T>>;
 /// The side of the plane through the point of unit normal `n` that the
 /// unit direction `v` reaches at the arm `arm` ([`metric::rise_sign`]).
 fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>) -> Option<Sign> {
-    metric::rise_sign(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
-        arm,
-        (v, n),
-        rd,
-    )
+    metric::rise_sign((LinkRead::Plane, LinkRead::PlaneStraddle), arm, (v, n), rd)
 }
 
 /// A plane's normal or a sheet's direction the link holds as a bare
@@ -62,7 +58,7 @@ fn parting_sign<T: Decide>(
     band: Band,
 ) -> Option<Sign> {
     metric::settle_at_arm(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+        (LinkRead::Plane, LinkRead::PlaneStraddle),
         arm,
         |l| Distance::parting_at(u, w, n, l),
         Reading::plain(band),
@@ -81,10 +77,7 @@ fn second<T: Decide>(
     charge: impl Fn(geom_core::Lever<T>) -> Reading<T>,
 ) -> Result<Sign, metric::Refusal> {
     metric::settle_charged_at_arm(
-        (
-            LinkRead::SecondOrder.key(),
-            LinkRead::SecondOrderStraddle.key(),
-        ),
+        (LinkRead::SecondOrder, LinkRead::SecondOrderStraddle),
         arm,
         rd.band,
         |l| (Distance::departure(Departure::Parted(x), n, l), charge(l)),
