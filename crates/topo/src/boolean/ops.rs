@@ -3962,6 +3962,25 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         {
             continue;
         }
+        // The wall's face was re-homed on a slot of its own: the same chart,
+        // so the same row, and the attach door's checks read it there.
+        let home = if screw(surf1) { Some(s1) } else { screw(surf2).then_some(s2) };
+        if let Some(geom_brep::EdgeDescription::Chart(c)) =
+            existing.as_ref().map(geom_brep::EdgeCurve::description)
+            && !c.wrap
+            && let Some(home) = home
+        {
+            let description = geom_brep::EdgeDescriptionSpec::Chart {
+                surface: home,
+                image: Some(c.pcurve.clone()),
+                wrap: false,
+                declared: None,
+            };
+            let kind = existing.as_ref().ok_or_else(corrupt)?.carrier().kind();
+            body.restate_edge(crate::policy_lane::KernelSite::SeamAtRest, edge, description, tol)
+                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e))?;
+            continue;
+        }
         // Two walls of one screw meet in the helix their edge already is.
         let one = surf1.spline_chart().and_then(|n| n.screw())
             .zip(surf2.spline_chart().and_then(|n| n.screw()))
