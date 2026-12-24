@@ -34,8 +34,8 @@
 //! carriers would make the evaluator layer aware of the B-rep above
 //! it.
 
-use geom::NurbsSurface;
 use geom::NurbsCurve3;
+use geom::NurbsSurface;
 use geom_core::k_stats::decide;
 use geom_core::spline::basis::basis_funs_in;
 use geom_core::spline::{Built, SpanLocate, SplineError};
