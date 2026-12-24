@@ -1758,7 +1758,7 @@ pub(crate) mod tests {
             (Ok(out), None) => Some(out.body().expect("a body").body.clone().into_body()),
             (Err(e), Some(predicate)) => {
                 assert!(
-                    format!("{e:?}").contains(predicate),
+                    format!("{e:?}").contains(predicate.name()),
                     "d {d:e}, spin {spin}: pinned to escalate at {predicate}, got {e:?}"
                 );
                 test_utils::vacuity::stood_down(
