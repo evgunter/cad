@@ -470,7 +470,7 @@ fn rays_in_band_of_a_curved_edge_read_it_once() {
         }
         assert!(
             2 * read >= aimed,
-            "{name} at ε {:e}: {read} of {aimed} rays in band of a curved edge read",
+            "{name} at ε {:e}: {read} of {aimed} rays about the band of a curved edge read",
             tol.eps()
         );
     }
