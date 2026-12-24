@@ -59,7 +59,11 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             &geo,
             contacts,
             band,
-            (region, super::Reading::Sides, Some(&beside)),
+            (
+                region,
+                super::Reading::Sides,
+                super::Among::Records(&beside),
+            ),
             &mut errors,
         );
     }
@@ -342,6 +346,9 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingNestingUndecided { .. }
         | ValidationError::CycleOffFaceSide { .. }
         | ValidationError::CycleSideUndecided { .. }
+        | ValidationError::RingWoundWithFace { .. }
+        | ValidationError::LoopsNotShownApart { .. }
+        | ValidationError::LoopPlaceUnread { .. }
         | ValidationError::EssentialCyclesUnpaired { .. }
         | ValidationError::RingMeetsRing { .. }
         | ValidationError::RingPairContactEscalated { .. }

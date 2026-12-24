@@ -39,6 +39,13 @@ ratified sentence, so the answer goes to Ev).
   holding an ellipse or spline arc mint their NURBS walls. Each builds
   and is at rest at every lane scalar; until then each refuses typed
   (row 2) naming this unit.
+- **The loft's advice for an ellipse comes with its wall.** Until then
+  `skin::check_shapes` (`crates/sweep/src/skin.rs`) refuses a section with
+  an ellipse arc before it counts vertices. With the wall, that check goes,
+  `LoopForm` gains the ellipse, which takes any count as a circle does, and
+  its author is told to draw it as that many ellipse arcs. The advice also
+  needs the pairs of an ellipse arc, since a loop of several refuses at
+  validation (`profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader`).
 - If the elliptic cylinder is a kind, it lands as OVOID's spheroid did:
   the variant with every arm refusing first, then its readers.
 
