@@ -5,7 +5,7 @@ title: A sliver's flat end cap and its cut share a chord, and split thousands of
 status: open
 opened: 2026-12-24
 priority: P2
-cost: S
+cost: M
 ---
 
 ## Finding
