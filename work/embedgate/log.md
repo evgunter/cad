@@ -2551,3 +2551,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 19:43Z **PR 10609 (the touch line) reviewed twice:** approve with fixes, no MAJOR; 60,000 random cells against two oracles, nothing certified past ε. Coded blind, one list of 15 sent. The main points: a slope term no row holds, touches without identity in the link, refusal names that say the wrong thing, and an old spec replaced without saying so.
 
 2026-12-24 19:47Z **PR 10576's fixes are pushed** (`166a7f8715`); a fresh reviewer reads them on the host, since the way a face's reach is read is new.
+
+2026-12-24 19:50Z **PR 10210 pushed** (`5dba79c655`, main in to `0e1ca4527b`); its merge part read and accepted. It waits for its hosted run and for the slow sets at 1.37e-12.
