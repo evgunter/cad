@@ -8,11 +8,16 @@
 //! sketch segment's `a` and `b`), which is why its one evaluation,
 //! [`Arc2::point_from`], takes the start point as an argument.
 //!
+//! [`Ellipse2`] is the same value on an ellipse, its sweep in the
+//! eccentric anomaly.
+//!
 //! Two carriers in one plane, how they sit and where they cross, are
 //! [`Circles`] and [`CirclesAt`].
 
+mod ellipse;
 mod pair;
 
+pub use ellipse::Ellipse2;
 pub use pair::{Circles, Circles2, CirclesAt};
 
 use crate::linalg::{Point2, UnitVec2, Vec2};
@@ -88,6 +93,20 @@ impl ArcSweep {
     pub fn of_constant(x: f64) -> Self {
         if x > 0.0 { Self::Ccw } else { Self::Cw }
     }
+}
+
+/// `(R − I)·v`, `R` the rotation by `s·sweep`: what a point standing at
+/// `v` from its centre moves by over the fraction `s` of the sweep. Zero
+/// at `s = 0`, with nothing cancelled ([`Arc2::point_from`] says why it
+/// is this form).
+fn turn_less_identity<T: Real>(v: Vec2<T>, s: T, sweep: T) -> Vec2<T> {
+    let half = T::from_f64(0.5);
+    let two = T::from_f64(2.0);
+    let sin = (s * sweep).sin();
+    // cos(s·Δθ) − 1, in the half-angle form that is exact
+    // at s = 0 and free of the 1 − cos cancellation.
+    let cos_m1 = -(two * (s * sweep * half).sin().powi(2));
+    Vec2::new(v.x * cos_m1 - v.y * sin, v.x * sin + v.y * cos_m1)
 }
 
 impl<T: Real> Arc2<T> {
@@ -244,15 +263,7 @@ impl<T: Real> Arc2<T> {
     /// times `radius·sweep`
     /// (`work/nurbs/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
     pub fn point_from(self, a: Point2<T>, s: T) -> Point2<T> {
-        let Self { centre, sweep, .. } = self;
-        let half = T::from_f64(0.5);
-        let two = T::from_f64(2.0);
-        let sin = (s * sweep).sin();
-        // cos(s·Δθ) − 1, in the half-angle form that is exact
-        // at s = 0 and free of the 1 − cos cancellation.
-        let cos_m1 = -(two * (s * sweep * half).sin().powi(2));
-        let v = a - centre;
-        a + Vec2::new(v.x * cos_m1 - v.y * sin, v.x * sin + v.y * cos_m1)
+        a + turn_less_identity(a - self.centre, s, self.sweep)
     }
 
     /// The distance from `p` to the carrier's centre, `‖p − centre‖`:

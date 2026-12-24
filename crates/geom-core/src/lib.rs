@@ -71,7 +71,7 @@ pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 /// it.
 pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 
-pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt};
+pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt, Ellipse2};
 pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Integer, Lit, Natural, Share};
 pub use decision::{Decision, Escalation, Names, Predicate};
