@@ -77,13 +77,13 @@ fn is_cone(body: &Body<f64>, face: FaceKey) -> bool {
 /// on both clears on whichever face is operand A.
 fn cone_verdicts(a: &Body<f64>, b: &Body<f64>) -> Vec<String> {
     let sideless = |v: &str| v.replace("(F)", "").replace("(G)", "");
-    let mut forward: Vec<String> = no_event_section_report(a, b, Tol::witness())
+    let mut forward: Vec<String> = no_event_section_report(a, b, &[], Tol::witness())
         .unwrap()
         .into_iter()
         .filter(|(fa, _, _)| is_cone(a, *fa))
         .map(|(_, _, v)| v)
         .collect();
-    let mut back: Vec<String> = no_event_section_report(b, a, Tol::witness())
+    let mut back: Vec<String> = no_event_section_report(b, a, &[], Tol::witness())
         .unwrap()
         .into_iter()
         .filter(|(_, fb, _)| is_cone(a, *fb))
@@ -413,7 +413,7 @@ fn a_ball_across_a_generator_edge_clears_by_w4_through_the_door() {
             "cone as A {cone_is_a}: {v:?}"
         );
     }
-    let quiet: Vec<String> = no_event_section_report(&quarter, &ball, Tol::witness())
+    let quiet: Vec<String> = no_event_section_report(&quarter, &ball, &[], Tol::witness())
         .unwrap()
         .into_iter()
         .filter(|(fa, _, _)| is_cone(&quarter, *fa))
