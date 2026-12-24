@@ -4623,3 +4623,14 @@ on `ux/unrelated-edits`. It is measured first, and its table is reported before 
 a wrong picture. It stood on this slate for an hour and a half unseen: I had merged main into
 my branch before I ran `work.py incoming`, which then has nothing to show. The rule's order
 (`incoming`, then the merge) is there for that.
+
+**2026-12-24 00:46Z. What is lit, and what can be picked again** (PR 10254, one full review,
+and my own read of its fixes). Six rows, and a P1 row of doctail's.
+
+- **Class: a count taken from one census and released from another.** The two
+  differed in what a selection reads, so an unnamed index outlived its last
+  reader and the save refused the document. The review found nothing wrong with
+  the fix in thousands of random edits, by a reachability walk of its own.
+- **Class: a selection that names a node where one of its bodies was meant.**
+  `Selection::Body` is the one body of several that a node draws. No click
+  makes one yet.

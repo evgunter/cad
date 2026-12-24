@@ -65,7 +65,10 @@ fn the_coaxial_pose_is_two_circles_and_records_its_coincidence() {
     let (decided, _) = section.coincidence().expect("the coaxiality is recorded");
     assert_eq!(
         (decided.name(), decided),
-        ("cs_coaxial", Coincident::CylinderSphere)
+        (
+            geom_brep::CsDecision::Coaxial.key(),
+            Coincident::CylinderSphere
+        )
     );
     assert!(section.tangency().is_none(), "no tangency");
     assert_eq!(
@@ -109,9 +112,9 @@ fn the_coaxial_pose_is_two_circles_and_records_its_coincidence() {
 }
 
 /// **A tangency is classification data**, decided once: the coaxial
-/// tangent circle (`cs_wall_reach`), an off-axis sphere touching the wall
-/// from outside or inside (`cs_near_reach`, one point on the nearest
-/// ruling), and the figure-eight's node (`cs_far_reach`). None carries.
+/// tangent circle (`geom_brep::CsDecision::WallReach`), an off-axis sphere touching the wall
+/// from outside or inside (`geom_brep::CsDecision::NearReach`, one point on the nearest
+/// ruling), and the figure-eight's node (`geom_brep::CsDecision::FarReach`). None carries.
 #[test]
 fn a_tangency_is_classification_data_and_does_not_carry() {
     for (label, d, r, big, decision, shape, at) in [
@@ -120,7 +123,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             0.0,
             1.0,
             1.0,
-            "cs_wall_reach",
+            geom_brep::CsDecision::WallReach.key(),
             ComponentShape::Loop,
             None,
         ),
@@ -129,7 +132,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             1.5,
             0.5,
             1.0,
-            "cs_near_reach",
+            geom_brep::CsDecision::NearReach.key(),
             ComponentShape::Point,
             Some(Point3::new(0.5, 0.0, 0.2)),
         ),
@@ -138,7 +141,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             0.3,
             1.0,
             0.7,
-            "cs_near_reach",
+            geom_brep::CsDecision::NearReach.key(),
             ComponentShape::Point,
             Some(Point3::new(1.0, 0.0, 0.2)),
         ),
@@ -147,7 +150,7 @@ fn a_tangency_is_classification_data_and_does_not_carry() {
             0.5,
             0.5,
             1.0,
-            "cs_far_reach",
+            geom_brep::CsDecision::FarReach.key(),
             ComponentShape::Loop,
             None,
         ),
@@ -235,7 +238,7 @@ fn off_the_axis_the_reach_counts_the_loops() {
     );
 }
 
-/// **An axis offset in the band escalates** (`cs_coaxial`), and a reach
+/// **An axis offset in the band escalates** (`geom_brep::CsDecision::Coaxial`), and a reach
 /// in the band too: the pose never folds a conditioning verdict into an
 /// arm's absence.
 #[test]
@@ -243,9 +246,19 @@ fn a_pose_in_the_band_escalates() {
     let b = band();
     let mid = (b.zero() + b.escalate()) / 2.0;
     for (label, d, big, want) in [
-        ("offset", mid, 0.75, "cs_coaxial"),
-        ("far reach", 0.25, 0.75 + mid, "cs_far_reach"),
-        ("wall reach", 0.0, 0.5 + mid, "cs_wall_reach"),
+        ("offset", mid, 0.75, geom_brep::CsDecision::Coaxial.key()),
+        (
+            "far reach",
+            0.25,
+            0.75 + mid,
+            geom_brep::CsDecision::FarReach.key(),
+        ),
+        (
+            "wall reach",
+            0.0,
+            0.5 + mid,
+            geom_brep::CsDecision::WallReach.key(),
+        ),
     ] {
         match geom_brep::pair_section(
             &cylinder(0.5),
@@ -586,7 +599,7 @@ fn every_other_pair_is_read_elsewhere() {
 /// both axes with semi-axes `1/cos(φ/2)` and `1`, an `O(φ²)` difference
 /// far inside the band. Both loops turn about the axes' meeting point,
 /// each about its own bisector plane's normal. At a `φ` in the band the
-/// pose's own row escalates (`cc_axes_parallel`). Read on the section
+/// pose's own row escalates (`geom_brep::CcDecision::Parallel`). Read on the section
 /// value's pose across a region of the walls' radius
 /// (`geom_brep::CylinderCylinderPose::bisector_planes`).
 #[test]
@@ -637,7 +650,7 @@ fn declared_equal_walls_meeting_at_a_sliver_are_the_bisector_loops() {
     for (label, x, y) in [("a, b", &a, &c), ("b, a", &c, &a)] {
         let got = pose(x, y);
         assert!(
-            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some("cc_axes_parallel")),
+            matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.key())),
             "{label} in band: got {:?}",
             got.map(|p| p.stance())
         );
@@ -1246,10 +1259,9 @@ fn a_tilted_plane_counts_its_loops_on_the_torus() {
         matches!(
             section.decided(),
             [geom_brep::ZeroVerdict {
-                decision: geom_brep::SectionDecision::Tangency("pt_near_tube"),
+                decision: geom_brep::SectionDecision::Tangency(read),
                 ..
-            }]
-        ),
+            }] if *read == geom_brep::PlaneTorusRead::NearTube.key()),
         "touching the near tube circle: {:?}",
         section.decided()
     );

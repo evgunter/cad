@@ -22,6 +22,27 @@ use crate::roots::{RootRefusal, Roots, Unsettled};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
+geom_core::decisions! {
+    /// What a line's crossings of a quadric or a torus read of their
+    /// roots.
+    pub enum LineQuadricRead {
+        /// A root on a cone is placed within the band.
+        ConeRootSlack,
+        /// The quartic's discriminant.
+        TorusDisc,
+        /// The sign of the quartic's `p`.
+        TorusShape,
+        /// The sign of the quartic's `64s − 16p²`.
+        TorusDepth,
+        /// The quartic has an odd part.
+        TorusOdd,
+        /// A quadratic factor's discriminant.
+        TorusSplit,
+        /// The resolvent's largest root.
+        TorusSplitLead,
+    }
+}
+
 /// **Why `line_quadric_roots` (the door rows' reader) refused**: the arm, and what its finder
 /// refused with. The wall, sphere and cone arms only escalate; the torus
 /// arm reads [`RootRefusal`], whose fault is a kernel defect
@@ -198,7 +219,7 @@ pub(super) fn line_method<T: Decide>(
                     walked.windows.push((
                         (t - slack, t + slack),
                         MeetFault::Unsettled(Unsettled::Meter {
-                            row: "line_quadric_cone_root_slack",
+                            row: LineQuadricRead::ConeRootSlack.key(),
                         }),
                         None,
                     ));
@@ -268,13 +289,13 @@ pub enum WallRoots<T> {
 ///
 /// **Both trileans are lengths.**
 ///
-/// - **`curve_face_pose_axis_parallel`**, the axis-parallel rung: `|d⊥|`,
+/// - **`EdgeFacePose::AxisParallel`**, the axis-parallel rung: `|d⊥|`,
 ///   the line's speed off the axis, levered by `span`, the run of the
 ///   line's own parameter over which the caller reads roots. Their
 ///   product is how far the line drifts off its distance from the axis
 ///   over that run. Zero ⇒ it drifts less than the band, so the residual
 ///   is constant there and no root lands in the run.
-/// - **`curve_face_pose_disc`**: the discriminant over `|d⊥|²` is
+/// - **`EdgeFacePose::Disc`**: the discriminant over `|d⊥|²` is
 ///   the squared half-chord in the plane across the axis, `r² − p²` for
 ///   a line passing `p` from it, and over `2r` it is the depth the line
 ///   reaches inside the circle, the sphere arm's form
@@ -557,12 +578,12 @@ impl<T: Decide> Centred<T> {
 #[cfg_attr(feature = "test-support", derive(strum::EnumIter))]
 pub enum WallRung {
     /// Whether the line runs parallel to the wall's axis
-    /// (`curve_face_pose_axis_parallel`, `|d⊥|` levered by the run the
+    /// (`EdgeFacePose::AxisParallel`, `|d⊥|` levered by the run the
     /// caller reads): a positive margin has roots to find, a zero one a
     /// residual constant over that run.
     AxisParallel,
     /// Whether the line crosses the wall, grazes it or misses it
-    /// (`curve_face_pose_disc`, `disc/|d⊥|²` over `2r`).
+    /// (`EdgeFacePose::Disc`, `disc/|d⊥|²` over `2r`).
     Discriminant,
 }
 
@@ -747,13 +768,13 @@ pub fn line_sphere_roots<T: Decide>(
 /// * a ray along the axis (`e = ±1`, where `1 − e² = 0` and the `t²`
 ///   coefficient loses its `R²` term) and a ray in the midplane
 ///   (`n = 0`, `q̂ = 0`) each merge roots for the poses that touch the
-///   tube: rung 1, `line_quadric_torus_disc` Zero. Uncertain count — graze,
+///   tube: rung 1, `LineQuadricRead::TorusDisc` Zero. Uncertain count — graze,
 ///   retry.
 /// * every axis-parallel ray (`n = 0`) and every midplane ray (`e = 0`)
 ///   has `q̂ = 8R²·e·n` zero, the biquadratic arm (rung 2,
-///   `line_quadric_torus_odd`); the four-root ray through the hole is in it.
+///   `LineQuadricRead::TorusOdd`); the four-root ray through the hole is in it.
 /// * a ray all but perpendicular to the axis has a resolvent root
-///   `≈ q̂²/c1` that can fall in rung 3's band (`line_quadric_torus_split_lead`).
+///   `≈ q̂²/c1` that can fall in rung 3's band (`LineQuadricRead::TorusSplitLead`).
 /// * an [`Unsettled::CountDisagrees`] blocks that ray
 ///   (`topo`'s `PointInSolidError::RootCountDisagrees`) and another may settle.
 ///
@@ -855,7 +876,7 @@ pub fn line_torus_quartic<T: Decide>(
 }
 
 /// **How far along a line its roots against a cone lie from its point
-/// `e` off the apex** (`curve_face_pose_cone_apex_spread`, a length): the
+/// `e` off the apex** (`EdgeFacePose::ConeApexSpread`, a length): the
 /// cone's quadric form along `e + τ·dir`, read about `e` itself,
 /// `Q(e,e) + 2τ·Q(e,dir) + τ²·Q(dir,dir)` with
 /// `Q(x,y) = cos²α(x·y − (x·â)(y·â)) − sin²α(x·â)(y·â)`. Every term is
@@ -923,26 +944,26 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// the run ([`Centred`]), whose zero set is the double cone. Its
 /// rungs, each a length:
 ///
-/// - **`curve_face_pose_cone_apex`** — the run's distance from the apex.
+/// - **`EdgeFacePose::ConeApex`** — the run's distance from the apex.
 ///   Not definitely positive: the run reaches the apex, where the cone's
 ///   gradient vanishes. A run that ends there (an end's distance Zero)
 ///   and is no ruling meets the cone at that end alone, its residual
 ///   `A·(t − t_end)²`: one double root at the end. A run through the
 ///   apex inside it is the same double root at its foot there
 ///   ([`ConeRoots::Apex`]).
-/// - **`curve_face_pose_cone_apex_spread`** — within the band of the apex is
+/// - **`EdgeFacePose::ConeApexSpread`** — within the band of the apex is
 ///   not at it: how far along the line its roots lie from the point the
 ///   double root is placed at, the end or the foot ([`apex_root_spread`],
 ///   read about that point, so exact to rounding). Not definitely in the
 ///   band (a needle cone and a line near its axis), or in the band's
 ///   gap: the lane refuses [`Unsettled::AtApex`] rather than place the
 ///   roots there.
-/// - **`curve_face_pose_cone_lead`** — `A/|dir|²` levered by the run's
+/// - **`EdgeFacePose::ConeLead`** — `A/|dir|²` levered by the run's
 ///   reach from the apex's foot, about which the quadratic is centred:
 ///   how far the line turns off a generator over the run. Zero:
 ///   the quadratic degenerates (a ruling, or a line parallel to one) and
 ///   the lane does not answer ([`Unsettled::Degenerate`]).
-/// - **`curve_face_pose_cone_depth`** — the depth the line's vertex `t*`
+/// - **`EdgeFacePose::ConeDepth`** — the depth the line's vertex `t*`
 ///   reaches: `G(t*) = −disc/A`, and on the near nappe
 ///   `Q = res·(ρ cos α + |h| sin α)` with that factor at most `|q|`, so
 ///   `disc/(|A|·R)`, `R ≥ |q(t*)|`, is a lower bound on the residual's
@@ -950,7 +971,7 @@ impl<T: geom_core::Real> ConeRoots<T> {
 ///   rounding from the apex's distance ([`ConeCharge`]). Positive: two
 ///   roots, read on that arm alone; Zero: a tangency,
 ///   [`Unsettled::Tangency`]; Negative: a miss.
-/// - **`line_quadric_cone_root_slack`** — each root's slack along the
+/// - **`LineQuadricRead::ConeRootSlack`** — each root's slack along the
 ///   line ([`ConeCharge`], read at that root, at the line's speed), less
 ///   the root's distance outside the run. Not definitely inside the band:
 ///   [`Unsettled::Meter`].
@@ -1031,7 +1052,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
 /// **The line × cone method**: a crossing line's two roots, from the
 /// quadratic read from the line's datum, its closest approach to the
 /// apex clamped to the run, on the depth's definitely positive arm, each
-/// metered (`line_quadric_cone_root_slack`): its slack along the line
+/// metered (`LineQuadricRead::ConeRootSlack`): its slack along the line
 /// ([`ConeCharge`], read at that root, in metres, the line's parameter
 /// being arc length), less the root's distance outside the run, must be
 /// definitely inside the band. A root inside the run is placed within
@@ -1052,7 +1073,7 @@ fn cone_roots<T: Decide>(
         Ok(read.map(|(t, slack, _)| (t, slack)))
     } else {
         Err(Unsettled::Meter {
-            row: "line_quadric_cone_root_slack",
+            row: LineQuadricRead::ConeRootSlack.key(),
         })
     }
 }
@@ -1074,7 +1095,7 @@ fn cone_roots_read<T: Decide>(
         let outside = (lo - t).max(t - hi).max(T::zero());
         let held = matches!(
             decide(
-                "line_quadric_cone_root_slack",
+                LineQuadricRead::ConeRootSlack,
                 Margin::of(slack - outside),
                 band
             ),
@@ -1733,9 +1754,8 @@ mod line_cone_rows {
             matches!(
                 got,
                 Ok(Err(Unsettled::Meter {
-                    row: "line_quadric_cone_root_slack"
-                }))
-            ),
+                    row
+                })) if row == LineQuadricRead::ConeRootSlack.key()),
             "the meter refuses, got {got:?}"
         );
     }
@@ -2068,8 +2088,17 @@ mod door_rows {
             panic!("the torus arm escalates: {got:?}");
         };
         assert!(
-            diag.predicate
-                .is_some_and(|p| p.starts_with("line_quadric_torus_")),
+            matches!(
+                diag.decided(),
+                Some(
+                    LineQuadricRead::TorusDisc
+                        | LineQuadricRead::TorusShape
+                        | LineQuadricRead::TorusDepth
+                        | LineQuadricRead::TorusOdd
+                        | LineQuadricRead::TorusSplit
+                        | LineQuadricRead::TorusSplitLead
+                )
+            ),
             "named by the quartic's rows: {diag:?}"
         );
     }

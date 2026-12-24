@@ -2,10 +2,12 @@
 id: a-wall-image-does-not-cross-a-closed-side-in-the-cover
 kind: issue
 title: A wall's image of a carrier does not cross a closed side in the chart's cover: a mid-span seam crossing refuses typed
-status: open
+status: review
 priority: P1
 opened: 2026-11-30
 cost: H
+branch: sectarms/image-crosses-the-seam
+pr: 10162
 ---
 
 

@@ -11,7 +11,7 @@
 //!   Hermite cubic from `A` to `B`, the nearest crossing not yet used,
 //!   through their tangents, in both charts and in space. It is one span
 //!   and exact at both ends, and its two states are the ones the march's
-//!   transversality decision reads (`ssi_transversality`); whether `B`
+//!   transversality decision reads (`MarchRead::Transversality`); whether `B`
 //!   is the branch's other end is the certificate's to decide, on the
 //!   chart lane, whose limb 3 proves the tube holds one arc.
 //! - Where the certificate refuses it, the march leaves `A` inward, its
@@ -36,6 +36,7 @@
 //! ([`SsiError::MarchStepInBand`]). Each carries the Hermite's
 //! ([`neither`]).
 
+use crate::ssi::march::MarchRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, Surface};
 use geom_core::linalg::svd::Svd;
 use geom_core::spline::KnotVector;
@@ -289,7 +290,7 @@ pub(crate) const SHORT_BRANCH_STEPS: usize = (super::SSI_FIT_DEGREE + 1) | 1;
 /// Hermite does at that end, so the Hermite refused at the far end,
 /// which a march too short to step never reaches. Then the branch is
 /// short where its ends' distance over [`SHORT_BRANCH_STEPS`] falls in
-/// the band (`ssi_short_branch`): the sized refusal in that distance,
+/// the band (`MarchRead::ShortBranch`): the sized refusal in that distance,
 /// carrying the Hermite's. A longer branch is the step's own refusal
 /// ([`SsiError::MarchStepInBand`]), carrying the Hermite's.
 fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiError {
@@ -316,7 +317,7 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
         // The step guard's own decision on the step it refused, so the
         // same verdict.
         SsiError::StepCollapsed { step_meters, .. } => {
-            match band_verdict("ssi_step_progress", Margin::of(step_meters), band) {
+            match band_verdict(MarchRead::StepProgress, Margin::of(step_meters), band) {
                 Some(verdict) => verdict,
                 None => return march,
             }
@@ -339,7 +340,7 @@ fn neither(hermite: SsiError, march: SsiError, length: f64, band: Band) -> SsiEr
         return hermite;
     }
     let step = Margin::of(length / SHORT_BRANCH_STEPS as f64);
-    match band_verdict("ssi_short_branch", step, band) {
+    match band_verdict(MarchRead::ShortBranch, step, band) {
         Some(short) => SsiError::ShortBranchUncertified {
             length,
             limb: Some(Box::new(hermite)),
@@ -1160,7 +1161,6 @@ mod tests {
     #[test]
     fn a_node_end_grades_only_on_the_tubes_failure_to_read_it() {
         use super::grades_on;
-        use crate::ssi::certify::{TUBE_STRADDLE, TUBE_STRADDLE_END};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let escalated = |predicate| SsiError::CertificateEscalated {
             limb: SsiLimb::Tube,
@@ -1184,9 +1184,15 @@ mod tests {
             stop: None,
         };
         assert!(grades_on(&sliver));
-        assert!(grades_on(&escalated(TUBE_STRADDLE)));
-        assert!(grades_on(&escalated(TUBE_STRADDLE_END)));
-        assert!(!grades_on(&escalated("ssi_tube_transversality")));
+        assert!(grades_on(&escalated(
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key()
+        )));
+        assert!(grades_on(&escalated(
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key()
+        )));
+        assert!(!grades_on(&escalated(
+            crate::ssi::certify::SectionLimbRead::TubeTransversality.key()
+        )));
     }
 
     /// **A branch neither candidate certifies is short only where its

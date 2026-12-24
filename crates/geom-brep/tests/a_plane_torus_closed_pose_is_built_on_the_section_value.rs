@@ -4,7 +4,7 @@
 //! lists the closed form's curves as components, each the whole of its
 //! closed curve (`ClassCarrier::Closed`) and winding about the torus
 //! alone; the cap's tangent circle is the tangency's locus
-//! (`ClassCarrier::Tangent`) under the decided `pt_cap_gap`; past the cap
+//! (`ClassCarrier::Tangent`) under the decided `geom_brep::SectionPoseRead::PlaneTorusCap`; past the cap
 //! the section is empty. The carried section takes no lane, and a site on
 //! each curve reads its foot on the one component it lies on, seated
 //! about that foot.
@@ -46,7 +46,7 @@ enum Listed {
 /// `R − r = 1.5`), the tangent circle (`z = r`) and the miss (`z = 0.9`).
 /// Each whole loop, and the tangent circle (a parallel of the tube's top),
 /// winds about the torus and not the plane, in the order asked; the
-/// tangent circle stands under `pt_cap_gap`'s tangency and no other pose
+/// tangent circle stands under `geom_brep::SectionPoseRead::PlaneTorusCap`'s tangency and no other pose
 /// decides one. A closed pose that reads elsewhere, lists another count
 /// or carrier, or claims a winding on the plane or none: red.
 #[test]
@@ -127,7 +127,8 @@ fn every_closed_pose_lists_the_closed_forms_curves() {
             let row = section.tangency().map(|z| z.decision.name());
             assert_eq!(
                 row,
-                (listed == Listed::Tangent).then_some("pt_cap_gap"),
+                (listed == Listed::Tangent)
+                    .then_some(geom_brep::SectionPoseRead::PlaneTorusCap.key()),
                 "{what}, plane first {plane_first}: the decided tangency"
             );
         }
