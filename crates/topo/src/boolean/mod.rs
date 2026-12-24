@@ -351,6 +351,7 @@ pub use zip::{SharedClass, swap_split_roles, take_shared_points};
 // verify door — descriptions, oriented sources and the verification
 // arm in one function, shared by verify-at-use and the detector's
 // candidate-generation mode BY CONSTRUCTION.
+use crate::contact::TangentInBand;
 pub use crate::side_reader::AimedPair;
 pub use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
@@ -362,7 +363,7 @@ pub use carrier_pair::{
     carrier_pair_relation, cylinder_pair_data, flush_pair_relation, held_pair_decided,
     seated_pair_decided, seated_planes_over_ball,
 };
-pub use contact_verify::{TangentInBand, TangentMargin, rest_pair_verdict, tangent_pair_relation};
+pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
     VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, insert_void, insert_voids,
 };
@@ -870,6 +871,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EdgesLineGap => "whether two straight edges of one solid lie on one line",
             R::SpanOrder => "the order of two points along a straight edge",
             R::EdgesOverlap => "whether two edges on one line overlap along a length",
+            R::EdgesShareRun | R::RunStart | R::RunStop => {
+                "whether two straight edges lie along each other over a length"
+            }
+            R::SharesInterior => "whether two faces on one carrier share interior",
+            R::RestsOverArea => "whether two recorded faces rest on each other over an area",
             R::SpanPrecision => {
                 "whether two edges on one line are short enough to read their ends uncharged at this \
              tolerance"
@@ -901,7 +907,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ArcCutOrder => "the order of two points along a curved edge",
             R::ArcPiece => "whether a piece of a curved edge between two cuts has any length",
             R::CrossChord => "whether a boundary edge of a face has any length",
-            R::CrossArcSpan | R::CrossArcStraddle => {
+            R::CrossArcSpan | R::CrossArcStraddle | R::CrossArcWound => {
                 "where an edge of the body crosses an arc bounding a face of it"
             }
             R::CurvedResidual => "whether a straight edge of the body lies on a curved face of it",
@@ -1053,6 +1059,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::EdgeAdvance
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SpiricEnd
             | R::SpiricClear
             | R::SpiricOn
@@ -1074,6 +1081,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
@@ -1092,6 +1100,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SpiricEnd
             | R::SpiricClear
             | R::SpiricOn
@@ -1121,6 +1130,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::ArcWound
             | R::SplineNappe
             | R::EdgeLength
             | R::Edge => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
@@ -1143,6 +1153,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::ArcArm
             | R::ConicSpan
             | R::ConicStraddle
+            | R::ConicWound
             | R::ConicAdvance
             | R::SpiricEnd
             | R::SpiricClear
