@@ -938,67 +938,54 @@ fn a_band_pose_under_the_tubes_top_reaches_the_donuts_door() {
     }
 }
 
-/// **A bar across the hole whose sections' ends tie for nearest within a
-/// run's band escalates the ranking, by name.** The bar
-/// `[x − w, x + w] × [−w, w] × [−2, 2]`, `x = 0.0053`, `w = 0.277`,
-/// passes the frame on every face, and where the matcher ranks a germ's
-/// candidates, two stand `3.2e-6 m` apart in the ranking's measure. Where
-/// that lies in the run's band (`ε = 1e-6`) every op escalates
-/// `topo::GermJoinRead::Nearest` as a join coincidence; elsewhere every op passes
-/// the join, to a body or a stop past it (`germ_plane_torus_spiric`
-/// holds them to the truth). The ranking is the one every curved pair's
-/// germs take; this pose reaches it through the torus frame.
+/// **An order between pairs that share no germ is not read off the
+/// band.** The bar `[x − w, x + w] × [−w, w] × [−2, 2]`, `x = 0.0053`,
+/// `w = 0.277`, meets the donut's inner face in a loop of four arcs at
+/// each end: on `y = ±w`, between corners `3.2e-6 m` farther apart than
+/// the two that an arc on `x ± w` joins. At `ε = 1e-6` the band cannot
+/// order the two chords, and which of the pairs joins first is all that
+/// hangs on it: each germ's own partners stand metres apart along its
+/// arc, so every germ is its nearest's nearest and the matching is one in
+/// any order. At every ε each op joins the corners that the bar's side
+/// joins, and builds (`germ_plane_torus_spiric` holds the bodies to the
+/// truth). Red where that order escalates, and where a germ takes a
+/// partner off its own side and end.
+///
+/// The poses whose matching does hang on a reading in band are the
+/// matcher's own rows, `topo`'s `boolean::join::in_band_partner_rows`.
 #[test]
-fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name() {
-    // Pinned red at 1e-6, where the tie lies in band: `T ∪ P`, the first
-    // op the row runs, builds where the row wants `topo::GermJoinRead::Nearest`
-    // escalated
-    // (`work/onecopy/main-red-a-nearest-tie-in-band-on-a-bar-across-the-hole-no-longer-escalates-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the nearest tie in band",
-        &["T ∪ P: the tie escalates the ranking: None"],
-        a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row,
-    );
-}
-
-/// The row [`a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name`] runs, under its pin.
-fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
+fn a_tie_between_pairs_that_share_no_germ_orders_them_alone() {
     let d = donut();
     let (x, w) = (0.0053, 0.277);
     let p = bar((x - w, x + w), (-w, w), (-2.0, 2.0));
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let tie = 3.2e-6;
-    let in_band = band.zero() < tie && tie < band.escalate();
     for &(label, op, swap) in &SIX {
         let (a, b) = if swap { (&p, &d) } else { (&d, &p) };
-        if in_band {
-            let got = run(op, a, b);
+        let (mut on_x, mut on_y) = (Vec::new(), Vec::new());
+        // The side of the bar and the end that each segment runs on.
+        let mut sides = std::collections::BTreeSet::new();
+        for [s, e] in segments(op, a, b, label) {
+            let (across_x, across_y) = (s.x > x, s.y > 0.0);
+            assert_eq!(s.z > 0.0, e.z > 0.0, "{label}: one end: {s:?} → {e:?}");
+            let (one_x, one_y) = (across_x == (e.x > x), across_y == (e.y > 0.0));
+            assert!(one_x != one_y, "{label}: one side: {s:?} → {e:?}");
+            let chord = (e - s).norm();
+            if one_x { &mut on_x } else { &mut on_y }.push(chord);
+            sides.insert((s.z > 0.0, one_x, if one_x { across_x } else { across_y }));
+        }
+        assert_eq!(sides.len(), 8, "{label}: one arc on each side at each end");
+        for (short, long) in on_x.iter().zip(&on_y) {
             assert!(
-                matches!(
-                    &got,
-                    Err(BooleanError::Escalated {
-                        decision: topo::BooleanDecision::Coincidence(topo::Coincide::Join, _),
-                        diag,
-                    }) if diag.predicate == Some(topo::GermJoinRead::Nearest.key())
-                ),
-                "{label}: the tie escalates the ranking: {:?}",
-                got.err()
-            );
-        } else {
-            let door = torus_door(op, a, b);
-            assert!(
-                matches!(door, Ok(TorusDoor::Built | TorusDoor::Stopped)),
-                "{label}: {door:?}"
+                (long - short - 3.2e-6).abs() < 1e-8,
+                "{label}: the pairs' chords {short} and {long} tie at 3.2e-6 m"
             );
         }
+        let door = torus_door(op, a, b);
+        assert_eq!(door, Ok(TorusDoor::Built), "{label}");
     }
 }
 
-/// **Every op of the tie bar is embedded.** Away from the band where
-/// every op escalates, the bar `x = 0.0053`, `w = 0.277` across the
-/// donut's hole builds every op. `T ∪ P`, `P ∪ T` and `T ∖ P` each hold
+/// **Every op of the tie bar is embedded.** The bar `x = 0.0053`,
+/// `w = 0.277` across the donut's hole builds every op. `T ∪ P`, `P ∪ T` and `T ∖ P` each hold
 /// a plane cap curve read alone through a corner whose other edge, the
 /// bar's side `y = ±w`, misses the curve's own reading of the vertex by
 /// a few ulps, so no stop is recorded (`injective`'s `corner_extreme`).
@@ -1009,15 +996,6 @@ fn a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name_row() {
 /// holding.
 #[test]
 fn the_tie_bars_every_op_is_embedded() {
-    let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let tie = 3.2e-6;
-    if band.zero() < tie && tie < band.escalate() {
-        test_utils::vacuity::stood_down(
-            "the tie bar's verdicts",
-            "every op escalates the ranking at this ε, so no body is asked",
-        );
-        return;
-    }
     let d = donut();
     let (x, w) = (0.0053, 0.277);
     let p = bar((x - w, x + w), (-w, w), (-2.0, 2.0));

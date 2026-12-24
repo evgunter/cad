@@ -185,9 +185,7 @@ pub(crate) fn stops_past_the_join(e: &BooleanError) -> bool {
 /// **Each of the six ops of `t` against `p` answers as `want` says**,
 /// one letter per op in [`SIX`]'s order: `B` a body, held to the truth
 /// (its volume and tier 3, and `point_in_solid` wherever it answers:
-/// [`volume_and_points`], at one sampled point at least); where `tie`,
-/// any op may instead escalate the matcher's ranking
-/// (`topo::GermJoinRead::Nearest`, [`tie_in_band`]). `meet` is first held
+/// [`volume_and_points`], at one sampled point at least). `meet` is first held
 /// to the Monte Carlo. Each op's body, and the sampled points
 /// `point_in_solid` read over them all.
 fn answers(
@@ -195,8 +193,8 @@ fn answers(
     (t, p): (&Solid, &Solid),
     meet: f64,
     within: (Point3<f64>, Point3<f64>),
-    (want, tie): (&str, bool),
-) -> (Vec<Option<AtRestBody<f64>>>, usize) {
+    want: &str,
+) -> (Vec<AtRestBody<f64>>, usize) {
     meet_is_the_monte_carlo(pose, t, p, meet, within);
     let want: Vec<char> = want.chars().collect();
     assert_eq!(want.len(), 6, "{pose}: one answer per op");
@@ -205,11 +203,6 @@ fn answers(
     {
         let what = format!("{pose}, {label}");
         match (w, r) {
-            (_, Err(BooleanError::Escalated { diag, .. }))
-                if tie && diag.predicate == Some(topo::GermJoinRead::Nearest.key()) =>
-            {
-                bodies.push(None);
-            }
             ('B', Ok(r)) => {
                 let b = r
                     .body()
@@ -222,7 +215,7 @@ fn answers(
                     "{what}: point_in_solid reads no sampled point of the body"
                 );
                 read += n;
-                bodies.push(Some(b));
+                bodies.push(b);
             }
             (w, r) => panic!(
                 "{what}: want {w}, got {:?}",
@@ -240,11 +233,10 @@ fn answers(
 /// far faces `x = 1` and `z = 2.8` cut ovals too); a box whose faces
 /// `x = 0.3` and `x = 1` both cut ovals; B1, the bar across the hole,
 /// whose sides `x = ±0.1` cut ovals and `y = ±0.1` concentric circles;
-/// B2, the bar through the tube; and the wide bar across the hole whose
-/// sections' ends tie for nearest at a coarse run's band
+/// B2, the bar through the tube; and the tie bar, the wide bar across the
+/// hole whose sections' chords differ in a coarse run's band
 /// (`germ_plane_torus_frame`'s
-/// `a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name`),
-/// held where they do not ([`tie_in_band`]).
+/// `a_tie_between_pairs_that_share_no_germ_orders_them_alone`).
 fn donut_poses() -> Vec<(&'static str, Solid, f64)> {
     let d = (2.0, 0.5);
     let mut out = vec![(
@@ -266,14 +258,6 @@ fn donut_poses() -> Vec<(&'static str, Solid, f64)> {
     out
 }
 
-/// Whether the run's band holds the tie bar's tie, `3.2e-6 m` in the
-/// ranking's measure (`germ_plane_torus_frame`'s
-/// `a_nearest_tie_in_band_on_a_bar_across_the_hole_escalates_by_name`).
-fn tie_in_band() -> bool {
-    let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the run's band");
-    band.zero() < 3.2e-6 && 3.2e-6 < band.escalate()
-}
-
 /// [`donut_poses`] on `t`, each pose answering as `want` names it.
 fn donut_poses_answer(name: &str, t: AtRestBody<f64>, want: &[(&str, &str)]) {
     let t = ring(t, (2.0, 0.5));
@@ -282,14 +266,7 @@ fn donut_poses_answer(name: &str, t: AtRestBody<f64>, want: &[(&str, &str)]) {
     for ((pose, p, meet), &(named, answer)) in poses.iter().zip(want) {
         assert_eq!(*pose, named, "{name}: the poses in order");
         let what = format!("{name}, {pose}");
-        let tie = *pose == "the tie bar" && tie_in_band();
-        answers(
-            &what,
-            (&t, p),
-            *meet,
-            about_the_tube(2.0, 0.5),
-            (answer, tie),
-        );
+        answers(&what, (&t, p), *meet, about_the_tube(2.0, 0.5), answer);
     }
 }
 
@@ -360,7 +337,7 @@ fn every_point_of_the_spiric_box_on_the_one_face_torus_reads_its_side() {
         (&ring(t, (2.0, 0.5)), &p),
         meet,
         about_the_tube(2.0, 0.5),
-        ("BBBBBB", false),
+        "BBBBBB",
     );
 }
 
@@ -583,16 +560,9 @@ fn the_fat_corner_bars_lens_is_the_true_body() {
         for (pose, w) in [("B5", 0.1), ("B5′", 0.3)] {
             let (bar, meet) = corner(big_r, r, w);
             let what = format!("{name}, {pose}");
-            let (bodies, _) = answers(
-                &what,
-                (&t, &bar),
-                meet,
-                about_the_tube(big_r, r),
-                (want, false),
-            );
+            let (bodies, _) = answers(&what, (&t, &bar), meet, about_the_tube(big_r, r), want);
             let mut read = 0usize;
             for (b, &(label, op, swap)) in bodies.iter().zip(&SIX) {
-                let Some(b) = b else { continue };
                 let arcs = oval_arcs(b, end(big_r, r, w));
                 assert!(
                     arcs >= 8,
@@ -734,12 +704,6 @@ fn a_plane_near_the_inner_equator_builds_its_true_bodies() {
         let t = ring(torus(big_r, r), (big_r, r));
         let p = half(Point3::new(x0, 0.0, 0.0), Vec3::unit_x());
         let meet = torus_in_box((big_r, r), (x0, 9.0), (-9.0, 9.0), (-9.0, 9.0));
-        answers(
-            &pose,
-            (&t, &p),
-            meet,
-            about_the_tube(big_r, r),
-            ("BBBBBB", false),
-        );
+        answers(&pose, (&t, &p), meet, about_the_tube(big_r, r), "BBBBBB");
     }
 }

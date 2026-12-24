@@ -8619,6 +8619,140 @@ mod kind_arm_rows {
     }
 }
 
+/// **An in-band reading the matching rests on escalates, through the
+/// matcher on a reduction** ([`matched_records`]): the poses whose
+/// readings a free order must not swallow.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod in_band_partner_rows {
+    use super::*;
+    use crate::boolean::BooleanOp;
+    use crate::test_support_fixtures::{brick, prism};
+
+    /// Where the wall's slot starts and ends and the fin past it ends,
+    /// along `x`: both gaps `0.08`.
+    const WALL: [f64; 3] = [2.0, 2.08, 2.16];
+
+    /// The segments matched at `band` on the front plane `y = 1` of a
+    /// block `10` high, cut by a wider brick from there to `y = 6` and up
+    /// from `z = 1.5`, as each segment's `x`-ends in ascending order; the
+    /// top face holds the block, to `x = 2`, and past a slot a fin on
+    /// `[2.08, 2.16]`. The block's left wall leans out by `lean` at the
+    /// brick's back. The reduction is read at the run's band.
+    fn front_top(
+        (op, swap): (BooleanOp, bool),
+        lean: f64,
+        band: Band,
+    ) -> Result<Vec<[f64; 2]>, BooleanError> {
+        let tol = Tol::witness();
+        let [block, slot, fin] = WALL;
+        // The left wall's line meets `x = 0` at `y = 1`, `x = −lean` at `y = 6`.
+        let left = |y: f64| -lean * (y - 1.0) / 5.0;
+        let comb = prism::<f64>(
+            &[
+                (left(0.0), 0.0),
+                (fin, 0.0),
+                (fin, 7.0),
+                (slot, 7.0),
+                (slot, 0.5),
+                (block, 0.5),
+                (block, 7.0),
+                (left(7.0), 7.0),
+            ],
+            10.0,
+            tol,
+        )
+        .body;
+        let cut = brick::<f64>((-3.0, 5.0), (1.0, 6.0), (1.5, 12.0), tol);
+        let (a, b) = if swap { (&cut, &comb) } else { (&comb, &cut) };
+        let red = super::super::boolean_reduce_declared_strategy(
+            op,
+            a,
+            b,
+            &super::super::Glue::none(),
+            super::super::SweepStrategy::Realized,
+            tol,
+        )
+        .expect("the reduction reads the pose at the run's band");
+        let (_, segments) = segment_sites(&red, band)?;
+        let mut found: Vec<[f64; 2]> = segments
+            .into_iter()
+            .filter(|s| {
+                s.iter()
+                    .all(|p| (p.y - 1.0).abs() < 1e-3 && (p.z - 10.0).abs() < 1e-3)
+            })
+            .map(|[p, q]| [p.x.min(q.x), p.x.max(q.x)])
+            .collect();
+        found.sort_by(|s, t| s[0].total_cmp(&t[0]));
+        Ok(found)
+    }
+
+    const OPS: [(BooleanOp, bool); 4] = [
+        (BooleanOp::Union, false),
+        (BooleanOp::Intersect, false),
+        (BooleanOp::Subtract, false),
+        (BooleanOp::Subtract, true),
+    ];
+
+    fn escalates_on<T: core::fmt::Debug>(
+        got: &Result<T, BooleanError>,
+        read: GermJoinRead,
+    ) -> bool {
+        matches!(got, Err(BooleanError::Escalated { diag, .. })
+            if diag.predicate == Some(read.key()))
+    }
+
+    /// **A germ whose two partners stand in band of each other takes
+    /// neither** ([`own_nearest`]). At the run's band the block's front
+    /// edge and the fin's are matched apart. At a band whose zero holds
+    /// the slot and the fin, the germ at `x = 0` has two partners, the
+    /// block's end and the fin's, `0.16` apart: which is the nearer is
+    /// open, each names its own matching, and the matcher escalates. Red
+    /// where a germ keeps one of two partners the band cannot order.
+    #[test]
+    fn a_germ_with_two_partners_in_band_takes_neither() {
+        let run = Band::linear(Tol::witness()).unwrap();
+        let wide = Band::new(0.1, 0.5).unwrap();
+        for op in OPS {
+            let got = front_top(op, 0.0, run).unwrap();
+            let want = [[0.0, WALL[0]], [WALL[1], WALL[2]]];
+            assert_eq!(
+                got.len(),
+                2,
+                "{op:?}: the block's edge and the fin's: {got:?}"
+            );
+            for (g, w) in got.iter().flatten().zip(want.iter().flatten()) {
+                assert!((g - w).abs() < 1e-9, "{op:?}: {got:?} against {want:?}");
+            }
+            let got = front_top(op, 0.0, wide);
+            assert!(
+                escalates_on(&got, GermJoinRead::Chord),
+                "{op:?}: two partners in band: {got:?}"
+            );
+        }
+    }
+
+    /// **Two pairs in band of each other refuse beside a germ that is not
+    /// mutual** ([`first_pair`], free of nothing). The band decides the
+    /// block's end the nearer, and reads the fin's two edges one site, so
+    /// the fin's far end has the germ at `x = 0` for its nearest, which
+    /// has the block's end for its own. The front pair is `2` long and
+    /// the back pair, on the leaning wall, `2.1025`, in band of it: the
+    /// order is not free, and it escalates. Red where a round that is not
+    /// all mutual is free of an in-band order.
+    #[test]
+    fn two_pairs_in_band_beside_a_germ_that_is_not_mutual_escalate() {
+        let band = Band::new(0.1, 0.105).unwrap();
+        for op in OPS {
+            let got = front_top(op, 0.1025, band);
+            assert!(
+                escalates_on(&got, GermJoinRead::Nearest),
+                "{op:?}: two pairs in band: {got:?}"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod first_pair_rows {

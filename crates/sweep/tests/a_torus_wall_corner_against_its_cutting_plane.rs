@@ -362,15 +362,6 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
 #[test]
 fn the_tie_bar_turned_is_embedded() {
     use crate::germ_plane_torus_frame::{SIX, donut, run};
-    let band = geom_core::Band::linear(tol()).unwrap();
-    let tie = 3.2e-6;
-    if band.zero() < tie && tie < band.escalate() {
-        test_utils::vacuity::stood_down(
-            "the turned tie bar's verdicts",
-            "every op escalates the ranking at this ε, so no body is asked",
-        );
-        return;
-    }
     let d = donut();
     let (x, w) = (0.0053, 0.277);
     let p = crate::common::operands::bar((x - w, x + w), (-w, w), (-2.0, 2.0));
