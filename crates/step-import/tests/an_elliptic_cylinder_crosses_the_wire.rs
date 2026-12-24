@@ -336,7 +336,7 @@ fn an_elliptic_wall_round_trips() {
 fn an_extrusion_that_sweeps_no_cylinder_refuses() {
     let line = import(&POST.step(Swept::Chord)).unwrap_err().to_string();
     assert!(
-        line.contains("SURFACE_OF_LINEAR_EXTRUSION of a line"),
+        line.contains("SURFACE_OF_LINEAR_EXTRUSION of a LINE"),
         "{line}"
     );
     // Sweeping the section along its own long axis.

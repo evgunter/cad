@@ -899,14 +899,23 @@ impl<'a> Resolver<'a> {
                 let [_, swept, vector] = args.as_slice() else {
                     return Err(StepImportError::MalformedRecord { id, expected });
                 };
-                let swept = self.curve(id, as_ref(id, swept, expected)?)?;
+                let of = as_ref(id, swept, expected)?;
+                let swept = self.curve(id, of)?;
                 let along = self.vector_direction(id, as_ref(id, vector, expected)?)?;
                 match swept.conic() {
                     Some(conic) => self.budget().swept_wall(id, conic, along),
-                    None => Err(StepImportError::UnsupportedEntity {
-                        id,
-                        keyword: format!("{kw} of a {}", swept.kind().name()),
-                    }),
+                    None => {
+                        // A curve of several records is the rational spline
+                        // ([`Self::curve`]).
+                        let of = match self.instance(id, of)?.records.as_slice() {
+                            [(kw, _)] => kw.as_str(),
+                            _ => "RATIONAL_B_SPLINE_CURVE",
+                        };
+                        Err(StepImportError::UnsupportedEntity {
+                            id,
+                            keyword: format!("{kw} of a {of}"),
+                        })
+                    }
                 }
             }
             "QUASI_UNIFORM_SURFACE" => {
