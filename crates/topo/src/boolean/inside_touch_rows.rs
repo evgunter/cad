@@ -668,3 +668,202 @@ fn a_meeting_readers_fault_goes_out_as_one() {
     let unread = super::fault_or_unread(MeetFault::Unsupported { pose: "the row's" });
     assert!(unread.is_ok(), "{unread:?}");
 }
+
+/// Review probe: a torus line's start moved along it beside its touch.
+#[test]
+fn r2_a_line_starting_beside_its_touch() {
+    let (y, face) = torus((-0.5, 3.6));
+    let locus = Some(about_z(2.0, 0.5));
+    let s = band().zero().sqrt();
+    for k in [
+        0.0, 0.001, 0.01, 0.1, 0.3, 0.5, 1.0, -0.001, -0.01, -0.1, -0.3, -0.5, -1.0,
+    ] {
+        for (from, to) in [
+            (1.6 - k * s, -3.0),
+            (3.0, -1.6 - k * s),
+            (1.6 - k * s, -1.6),
+            (1.6, -1.6 - k * s),
+        ] {
+            let (x, parent, edge) = plate(0.5, (from, to));
+            let got = arm(
+                (&x, parent, edge),
+                (&y, face),
+                Sign::Positive,
+                locus.clone(),
+            );
+            println!(
+                "k={k:e} x {from:?}..{to:?}: {}",
+                format!("{got:?}").chars().take(100).collect::<String>()
+            );
+        }
+    }
+}
+
+/// Review probe: the windows the crossing reading gives an ellipse in a
+/// torus's tangent plane that comes near the tangent circle on two sides.
+#[test]
+fn r2_ellipse_windows() {
+    let (y, face) = torus((-0.5, 3.6));
+    let surface = y.face_surface(face).unwrap().clone();
+    let e = band().zero();
+    for (major, minor) in [(2.0, 1.0), (2.0, 1.99), (2.0, 1.9999)] {
+        for shift in [0.0, 0.3 * e.sqrt(), 3.0 * e.sqrt(), 1e-2] {
+            let ellipse = geom::Curve3::ellipse(
+                Point3::new(shift, 0.0, 0.5),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(major),
+                geom_core::Size::fixture(minor),
+                Vec3::unit_x(),
+            )
+            .unwrap();
+            for span in [(0.0, 5.0), (-0.5, 4.0), (0.0, 1.0), (-1.0, 1.0)] {
+                let span = geom_brep::curve_pair::Span::new(&ellipse, span);
+                let got = geom_brep::curve_face::cross(&span, &surface, band());
+                let w = match &got {
+                    Ok(c) => format!("ok {:?} {}", c.pose, c.meetings.len()),
+                    Err(r) => format!(
+                        "windows {:?} found {}",
+                        r.windows.iter().map(|w| w.window).collect::<Vec<_>>(),
+                        r.found.len()
+                    ),
+                };
+                println!(
+                    "{major}x{minor} shift {shift:e} {:?}: {}",
+                    span.params(),
+                    w.chars().take(170).collect::<String>()
+                );
+            }
+        }
+    }
+}
+
+/// Review probe: a line in a cone's tangent plane from the other nappe,
+/// past the apex, beside the generator on the face's own nappe.
+#[test]
+fn r2_line_past_the_apex() {
+    let (y, face) = cone_cap(FRAC_PI_6, 3.0, Tol::witness());
+    let surface = y.face_surface(face).unwrap().clone();
+    let g = Vec3::new(FRAC_PI_6.sin(), 0.0, FRAC_PI_6.cos());
+    let side = Vec3::unit_y();
+    println!("{surface:?}");
+    for slope in [1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
+        for from in [-1.0, 0.2, 1.0] {
+            let at = |h: f64| Point3::origin() + g * h + side * (slope * (h - from));
+            let (p, q) = (at(from), at(2.0));
+            let line = geom::Curve3::line(
+                p,
+                geom_core::UnitVec3::squared((q - p) * (1.0 / (q - p).norm())),
+            );
+            let len = (q - p).norm();
+            let span = geom_brep::curve_pair::Span::new(&line, (0.0, len));
+            let got = geom_brep::curve_face::cross(&span, &surface, band());
+            let w = match &got {
+                Ok(c) => format!(
+                    "ok {:?} {:?}",
+                    c.pose,
+                    c.meetings
+                        .iter()
+                        .map(|m| (m.kind, m.on_span))
+                        .collect::<Vec<_>>()
+                ),
+                Err(r) => format!(
+                    "windows {:?} found {}",
+                    r.windows.iter().map(|w| w.window).collect::<Vec<_>>(),
+                    r.found.len()
+                ),
+            };
+            println!(
+                "slope {slope:e} from {from}: len {len} {}",
+                w.chars().take(200).collect::<String>()
+            );
+        }
+    }
+}
+
+/// Review probe: an ellipse in a torus's tangent plane, near the tangent
+/// circle on two sides, that meets it on one and passes the other a few
+/// `1e-6` off, over a stretch shorter than the edge (drawn at ε 1e-9).
+#[test]
+fn r2_ellipse_two_approaches() {
+    use core::f64::consts::FRAC_PI_2;
+    let tol = Tol::witness();
+    let scale = (band().zero() / 1e-9).sqrt();
+    let (big, sx, sy) = (1.2e-4 * scale, -5e-5 * scale, 1e-5 * scale);
+    let tilt = ((1.0 + big / 2.0).powi(2) - 1.0).sqrt();
+    let half: f64 = 2.65;
+    let mut x = Body::<f64>::new();
+    let (wall, _) = cyl_wall_sheet_tilted(
+        &mut x,
+        CylFrame::canonical(2.0),
+        CylKey::OnSeed,
+        (-half, half),
+        (2.0 * tilt * half.cos(), 1.0),
+        tilt,
+        tol,
+    );
+    for map in [
+        Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), tilt.atan()),
+        Affine3::translation(Vec3::new(sx, sy, 0.5)),
+    ] {
+        x = crate::transform::transform_rigid(&x, &geom_core::test_support::rigid(&map, tol))
+            .unwrap();
+    }
+    let ellipse = x
+        .edges()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            matches!(
+                super::certified(x.proven_edge(k)).unwrap().carrier(),
+                geom::Curve3::Ellipse(..)
+            )
+        })
+        .unwrap();
+    let at = x.split_edge(ellipse, PI - FRAC_PI_2, tol).unwrap().vertex;
+    let mut edge = x
+        .edges()
+        .map(|(k, _)| k)
+        .find(|&k| crate::query::edge_ends(&x, k).0 == at)
+        .unwrap();
+    let (y, face) = torus((-1.9, 3.1));
+    for _ in 0..4 {
+        let (u, v) = crate::query::edge_ends(&x, edge);
+        println!("edge {:?} -> {:?}", point(&x, u), point(&x, v));
+        let answer = crossing((&x, edge), (&y, face));
+        println!(
+            "  windows {:?} params {:?}",
+            answer
+                .as_ref()
+                .err()
+                .map(|r| r.windows.iter().map(|w| w.window).collect::<Vec<_>>()),
+            super::certified(x.proven_edge(edge)).unwrap().params()
+        );
+        let curve = super::certified(x.proven_edge(edge)).unwrap().clone();
+        let (t0, t1) = curve.params();
+        let line: Vec<String> = (0..=20)
+            .map(|i| {
+                let q = curve.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 20.0);
+                format!("{:.1e}", (q.x.hypot(q.y) - 2.0).powi(2))
+            })
+            .collect();
+        println!("  height over the torus {line:?}");
+        let got = arm(
+            (&x, wall, edge),
+            (&y, face),
+            Sign::Positive,
+            Some(about_z(2.0, 0.5)),
+        );
+        println!(
+            "  arm {}",
+            format!("{got:?}").chars().take(160).collect::<String>()
+        );
+        let Ok(CurvedEvent::Pierce { t, .. }) = got else {
+            break;
+        };
+        let w = x.split_edge(edge, t, tol).unwrap().vertex;
+        edge = x
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&k| crate::query::edge_ends(&x, k).0 == w)
+            .unwrap();
+    }
+}
