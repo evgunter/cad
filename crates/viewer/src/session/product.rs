@@ -19,6 +19,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
+use pncad::select::Spelled;
 
 use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, Relation, SessionOp, Takeover, retarget,
@@ -1348,18 +1349,38 @@ fn piece_picked(
         VarDef::Select(select) => select
             .names
             .iter()
-            .any(|name| of_a_piece(name, lists, is_it))
+            .any(|name| {
+                let site = doc.read_operation(select.body.read);
+                of_a_piece(doc, site, name, lists, is_it)
+            })
             .then_some(var),
         _ => None,
     })
 }
 
 /// Whether `name` is an entity of a piece one of the `⊔`s `lists` holds by
-/// a read `is_it` answers to, under whatever `⊔` lists that one.
-fn of_a_piece(name: &StableName, lists: &[RecipeNodeId], is_it: &dyn Fn(VarId) -> bool) -> bool {
+/// a read `is_it` answers to, under whatever `⊔` lists that one. `site` is
+/// the node the name is read at: a part's own `⊔`, brought in by an
+/// instance's copy, is none of this document's.
+fn of_a_piece(
+    doc: &Doc<ProfileProgram>,
+    site: Option<RecipeNodeId>,
+    name: &StableName,
+    lists: &[RecipeNodeId],
+    is_it: &dyn Fn(VarId) -> bool,
+) -> bool {
+    if matches!(
+        site.and_then(|site| doc.spelled_at(site, name.node)),
+        Some(Spelled::Part(_))
+    ) {
+        return false;
+    }
     let list = lists.contains(&name.node);
     name.path.iter().any(|seg| match seg {
-        RoleSeg::From { read, of } => (list && is_it(*read)) || of_a_piece(of, lists, is_it),
+        RoleSeg::From { read, of } => {
+            let within = doc.read_operation(*read).or(Some(name.node));
+            (list && is_it(*read)) || of_a_piece(doc, within, of, lists, is_it)
+        }
         _ => false,
     })
 }

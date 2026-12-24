@@ -611,7 +611,12 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
         vec![b.clone(), a.clone()],
         "order kept, first occurrence kept"
     );
-    assert_eq!(node.selected_names(), vec![&b, &a]);
+    let names: Vec<_> = node
+        .selected_names()
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
+    assert_eq!(names, vec![&b, &a]);
     assert_eq!(node.slots(), vec![SlotId::ShellThickness]);
     assert_eq!(
         SlotId::ShellThickness.dimension(),

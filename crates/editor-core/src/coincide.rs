@@ -1867,6 +1867,10 @@ fn on_its_tool<P: crate::program::ProfilePayload>(
     let Origin::Minted(name) = &cell.origin else {
         return false;
     };
+    // A part's name is minted by no split of this document.
+    if stated::in_a_part(doc, cell) {
+        return false;
+    }
     let seg = name.path.first();
     if !matches!(
         seg,

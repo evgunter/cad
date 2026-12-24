@@ -2933,13 +2933,17 @@ impl ViewerBehavior<'_> {
         kind: pncad::document::VarKind,
         face: &crate::session::FaceSelection,
     ) -> bool {
-        let Some((_, ev)) = self.session.landed_pair() else {
+        let Some((doc, ev)) = self.session.landed_pair() else {
             return false;
         };
-        // Read where it is drawn (an instance's face is its part's name),
-        // else where it was minted.
-        [face.node, face.name.node]
-            .into_iter()
+        // Read where it is drawn, else where it was minted, which is no
+        // node of this document's for a part's.
+        let part = matches!(
+            doc.spelled_at(face.node, face.name.node),
+            Some(pncad::select::Spelled::Part(_))
+        );
+        core::iter::once(face.node)
+            .chain((!part).then_some(face.name.node))
             // standing-read: admitted — `datum_reads` asks only whether a selected face is one a
             // new datum's first mate row reads, to feed it; a face that does not read is not fed,
             // and the editor opens empty, as it did before

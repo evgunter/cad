@@ -1996,7 +1996,7 @@ impl<T: geom_core::Decide> SegRewrite for WholeMemberEdges<'_, '_, T> {
         Ok(s)
     }
 
-    fn name(&mut self, n: &StableName) -> Result<Carry, NamingError> {
+    fn name(&mut self, _: RecipeNodeId, n: &StableName) -> Result<Carry, NamingError> {
         if n.node != self.union {
             return Ok(Carry::Keep);
         }
@@ -2635,7 +2635,7 @@ impl SegRewrite for CiteParents<'_> {
         Ok(s)
     }
 
-    fn name(&mut self, n: &StableName) -> Result<Carry, NamingError> {
+    fn name(&mut self, _: RecipeNodeId, n: &StableName) -> Result<Carry, NamingError> {
         if n.node != self.union {
             return Ok(Carry::Keep);
         }

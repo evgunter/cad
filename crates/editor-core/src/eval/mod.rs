@@ -6881,8 +6881,8 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
         parted: doc
             .appearance()
             .keys()
-            .map(|key| key.at)
-            .filter(|&body| doc.reaches_instance(body))
+            .filter(|key| doc.read_in(key.at).parts(&key.name))
+            .cloned()
             .collect(),
     };
     appearance::resolve(doc.appearance(), order, &states, &reads)

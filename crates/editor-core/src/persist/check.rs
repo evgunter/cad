@@ -2433,36 +2433,22 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // by `Rebind` (whose source door refuses a never-minted id) if it
     // loads. A carrier added to `Carrier` is checked here without
     // being remembered into this door.
-    let holds_instance = doc.holds_instance();
     for carrier in doc.name_carriers() {
         // A name read where an instance is may be its part's, or carry
-        // its part's at any depth, spelled in ids this mint log never
-        // held: the copy carries its part's names verbatim, and an
-        // operation over the copy carries them inside its own. Such a
-        // level is let through, and only it ([`Doc::part_spelled`], the
-        // edit doors' one predicate); every level around it is this
-        // document's and is held to every rule below, level by level as
-        // the edit doors hold it (`edit::check_name_steps`). "Where an
-        // instance is" is theirs too: for a selection or a store key, a
-        // body that reaches one; for a payload name (an instance
-        // record's outer among them), a document that holds one.
-        let parted = match carrier {
-            NameCarrier::Store { body, .. } => doc.reaches_instance(body),
-            NameCarrier::Select { var, .. } => doc
-                .selection(var)
-                .is_some_and(|select| doc.reaches_instance(select.body.read)),
-            NameCarrier::Payload { .. } => holds_instance,
-        };
-        let part = |n: &crate::names::StableName| doc.part_spelled(parted, n);
-        if part(carrier.name()) {
+        // its part's at any depth: the copy carries its part's names
+        // verbatim, and an operation over the copy carries them inside
+        // its own. Such a level is let through, and only it
+        // ([`crate::doc::ReadIn`], the edit doors' one question); every
+        // level around it is this document's and is held to every rule
+        // below, level by level as the edit doors hold it
+        // (`edit::check_name_steps`).
+        let read = doc.read_of(carrier);
+        if read.parts(carrier.name()) {
             continue;
         }
-        // The ids the name spells in this document: every level's, but
-        // a part's where an instance is (`part`, constantly false
-        // elsewhere). One walk for both (`StableName::spelled_outside`),
-        // so the two cannot read different embedded names.
-        let spelled = carrier.name().spelled_outside(&part);
-        let (nodes, reads, steps) = (spelled.nodes, spelled.reads, spelled.steps);
+        let spelled = read.spells(carrier.name());
+        let steps = spelled.steps();
+        let (nodes, reads) = (spelled.nodes, spelled.reads);
         for n in nodes {
             check_id(n)?;
         }

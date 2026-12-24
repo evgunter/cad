@@ -610,8 +610,7 @@ impl Say for SpokenName {
 impl<P: ProfilePayload> Doc<P> {
     /// The name `name` as a sentence speaks it ([`SpokenName`]): every
     /// node and step its words say, read off this document now. It is read
-    /// nowhere: an edit door says it, by the mint log, as the door judges
-    /// it ([`Doc::part_spelled`]).
+    /// nowhere: what the mint log does not hold is said by its kind.
     #[must_use]
     pub fn spoken_name(&self, name: &StableName) -> SpokenName {
         let recording = Recording {
@@ -725,8 +724,7 @@ enum Site {
     Lost,
     /// Nowhere.
     Unread,
-    /// Nowhere yet: a door judges the name by the mint log
-    /// ([`Doc::part_spelled`]).
+    /// Nowhere yet: a door says the name by the mint log.
     Minted,
 }
 

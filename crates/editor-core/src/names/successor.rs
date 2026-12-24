@@ -41,6 +41,7 @@ use std::collections::BTreeMap;
 use super::role::{RoleSeg, StableName};
 use super::table::{Entry, NameTable};
 use crate::VarId;
+use crate::node::RecipeNodeId;
 
 /// **The successor in `table` of each name it carries in from any of
 /// `reads`**, keyed by that name.
@@ -101,29 +102,46 @@ impl<M: core::borrow::Borrow<BTreeMap<StableName, StableName>>> Carries for BTre
 /// reads carried on**: each `From { read, of }` segment, at any depth,
 /// whose `read` is a key of `moved` and whose `of` that read's map
 /// holds, carries the mapped name instead. `None` where nothing it
-/// carries moved.
+/// carries moved. A level `part` marks is another document's, whose
+/// reads are none of `moved`'s: it is kept.
 pub(crate) fn recarried<M: core::borrow::Borrow<BTreeMap<StableName, StableName>>>(
     name: &StableName,
     moved: &BTreeMap<VarId, M>,
+    part: &dyn Fn(super::Level<'_>) -> bool,
 ) -> Option<StableName> {
-    recarried_by(name, moved)
+    recarried_by(name, moved, part)
 }
 
 /// **`name` with every entity it carries in carried as `carries`
 /// says**: each `From { read, of }` segment, at any depth, `carries`
 /// answers for carries its answer instead. `None` where nothing moved.
+/// `part` as [`recarried`]'s.
 pub(crate) fn recarried_by<C: Carries + ?Sized>(
     name: &StableName,
     carries: &C,
+    part: &dyn Fn(super::Level<'_>) -> bool,
 ) -> Option<StableName> {
-    let Ok(now) = name.clone().rewrite_path(&mut Recarry(carries));
+    let Ok(now) = name.clone().rewrite_path(&mut Recarry { carries, part });
     (now != *name).then_some(now)
 }
 
 /// [`recarried_by`]'s walk: a carry is answered from the pair it is, its
 /// read and its name ([`super::SegRewrite::carried`]); every other carried
-/// name is descended, for the carries inside it.
-struct Recarry<'m, C: Carries + ?Sized>(&'m C);
+/// name but a part's is descended, for the carries inside it.
+struct Recarry<'m, C: Carries + ?Sized> {
+    carries: &'m C,
+    part: &'m dyn Fn(super::Level<'_>) -> bool,
+}
+
+impl<C: Carries + ?Sized> Recarry<'_, C> {
+    fn level(&self, level: super::Level<'_>) -> super::Carry {
+        if (self.part)(level) {
+            super::Carry::Keep
+        } else {
+            super::Carry::Descend
+        }
+    }
+}
 
 impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
     type Error = core::convert::Infallible;
@@ -136,15 +154,28 @@ impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
         Ok(s)
     }
 
-    fn carried(&mut self, read: VarId, of: &StableName) -> Result<super::Carry, Self::Error> {
-        Ok(match self.0.carried(read, of) {
+    fn carried(
+        &mut self,
+        at: RecipeNodeId,
+        read: VarId,
+        of: &StableName,
+    ) -> Result<super::Carry, Self::Error> {
+        Ok(match self.carries.carried(read, of) {
             Some(to) => super::Carry::Replace(to),
-            None => super::Carry::Descend,
+            None => self.level(super::Level {
+                at,
+                read: Some(read),
+                name: of,
+            }),
         })
     }
 
-    fn name(&mut self, _: &StableName) -> Result<super::Carry, Self::Error> {
-        Ok(super::Carry::Descend)
+    fn name(&mut self, at: RecipeNodeId, name: &StableName) -> Result<super::Carry, Self::Error> {
+        Ok(self.level(super::Level {
+            at,
+            read: None,
+            name,
+        }))
     }
 
     fn descended(
@@ -342,12 +373,12 @@ mod a_successor_is_one_whole_unique_row {
         let moved = BTreeMap::from([(READ, BTreeMap::from([(own(0), to.clone())]))]);
         let deep = from(OTHER, from(READ, own(0)));
         assert_eq!(
-            recarried(&deep, &moved),
+            recarried(&deep, &moved, &|_| false),
             Some(from(OTHER, from(READ, to))),
             "two levels down"
         );
         assert_eq!(
-            recarried(&from(OTHER, own(0)), &moved),
+            recarried(&from(OTHER, own(0)), &moved, &|_| false),
             None,
             "another read's"
         );
@@ -379,7 +410,7 @@ mod a_successor_is_one_whole_unique_row {
             )
         };
         assert_eq!(
-            recarried(&piece(own(0)), &moved),
+            recarried(&piece(own(0)), &moved, &|_| false),
             Some(piece(to)),
             "the carry moves; the wall it borders, read in no `From`, does not"
         );

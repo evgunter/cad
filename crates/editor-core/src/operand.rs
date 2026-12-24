@@ -102,13 +102,13 @@ impl Operand {
     }
 
     /// The names this operand authors a selection of, its body's
-    /// included.
+    /// included, each with the read it is read in.
     #[must_use]
-    pub fn selected_names(&self) -> Vec<&crate::names::StableName> {
+    pub fn selected_names(&self) -> Vec<(&Operand, &crate::names::StableName)> {
         match self {
             Self::Select { body, names } => {
                 let mut held = body.read.selected_names();
-                held.extend(names);
+                held.extend(names.iter().map(|name| (&body.read, name)));
                 held
             }
             Self::Pose(def) => def

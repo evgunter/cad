@@ -338,3 +338,48 @@ fn a_split_the_part_also_made_places_neither() {
     assert_eq!(host.spelled_at(later, later), Some(Spelled::Here));
     assert_eq!(host.spelled_at(later, split), Some(Spelled::Part(copy)));
 }
+
+/// **Deleting the host's feature strands no name of a copy's**, though
+/// both documents spell it alike: the fillet reads the copy's edge, which
+/// the delete leaves where it was. Red if the delete says the fillet's
+/// edges were minted by the deleted feature, and that the fillet refuses.
+#[test]
+fn a_deleted_host_feature_strands_no_name_of_a_copys() {
+    let (host, plate, copy, opts) = colliding();
+    let edge = fixture::run(&host, &opts)
+        .table_at(copy)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| {
+            name.kind == EntityKind::Edge && matches!(name.path[0], RoleSeg::LateralEdge(_))
+        })
+        .unwrap();
+    assert_eq!(edge.node, plate, "the premise: the ids collide");
+    let selection = Operand::select(Operand::output(copy, 0), vec![edge]);
+    let (mut doc, fillet) = insert(
+        host,
+        Node::Fillet {
+            radius: len(0.1),
+            selection,
+        },
+    );
+    let failure = |doc: &ProfileDoc| {
+        let run = fixture::run(doc, &opts);
+        run.node_error(fillet).map(|error| error.kind.to_string())
+    };
+    assert_eq!(failure(&doc), None, "the premise: the fillet builds");
+    let mut notices = Vec::new();
+    for node in editor_core::cascade_delete_order(&doc, plate) {
+        let applied = doc
+            .apply(&DocEdit::DeleteNode { id: node }, Tol::witness())
+            .unwrap();
+        notices.extend(fixture::without_anonymous(&applied.maintenance));
+        doc = applied.doc;
+    }
+    assert_eq!(failure(&doc), None, "the fillet still builds");
+    assert!(
+        notices.is_empty(),
+        "the delete strands nothing: {notices:?}"
+    );
+}

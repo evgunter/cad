@@ -3840,8 +3840,8 @@ impl<P> Node<P, crate::Formula> {
 
     /// **The names this authored node's selection seats author**
     /// ([`crate::Operand::Select`]): what the edit door mints selections
-    /// of, in seat order.
-    pub fn selected_names(&self) -> Vec<&StableName>
+    /// of, in seat order, each with the read it is read in.
+    pub fn selected_names(&self) -> Vec<(&crate::Operand, &StableName)>
     where
         P: crate::program::SlotPayload<crate::Formula>,
     {

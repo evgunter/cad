@@ -2911,7 +2911,11 @@ mod ladder {
     /// tables — before the `NodeGone` check. Carrying the name means the
     /// table is read for the same name.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub(super) struct Live<'n>(&'n StableName);
+    pub(super) struct Live<'n> {
+        name: &'n StableName,
+        /// The node the name came in at.
+        came_in: crate::RecipeNodeId,
+    }
 
     /// Rung 1: `NodeGone` with the deleted-vs-foreign split, taken
     /// from the one home that mints it ([`ResolveError::node_gone`]).
@@ -2920,11 +2924,12 @@ mod ladder {
         doc: &crate::doc::Doc<P>,
         read: crate::VarId,
     ) -> Result<Live<'n>, Box<ResolveError>> {
+        let came_in = doc.read_in(read).came_in(name);
         if ResolveError::part_name(name, read, doc) {
-            return Ok(Live(name));
+            return Ok(Live { name, came_in });
         }
         match ResolveError::node_gone(name, doc) {
-            None => Ok(Live(name)),
+            None => Ok(Live { name, came_in }),
             Some(gone) => Err(Box::new(gone)),
         }
     }
@@ -2947,7 +2952,7 @@ mod ladder {
         refuse: impl Fn(Box<ResolveError>) -> super::NodeErrorKind,
     ) -> Result<(u32, K), super::NodeErrorKind> {
         let live = live(name, doc, read).map_err(&refuse)?;
-        key_in::<K>(table, live.0).map_err(|refusal| match refusal {
+        key_in::<K>(table, live.name).map_err(|refusal| match refusal {
             TableRefusal::NoSuchName => refuse(vanished(&live)),
             TableRefusal::Ambiguous { candidates } => refuse(tied(&live, candidates)),
             TableRefusal::Kind { found } => unreachable!(
@@ -2964,12 +2969,12 @@ mod ladder {
 
     /// Rung 2's payload: the tie row is the name itself.
     fn tied(live: &Live<'_>, width: usize) -> Box<ResolveError> {
-        Box::new(ResolveError::ambiguous(live.0, live.0.node, width))
+        Box::new(ResolveError::ambiguous(live.name, live.name.node, width))
     }
 
     /// Rung 3's payload, from the one home that mints it.
     pub(super) fn vanished(live: &Live<'_>) -> Box<ResolveError> {
-        Box::new(ResolveError::vanished_fallback(live.0))
+        Box::new(ResolveError::vanished_fallback(live.name, live.came_in))
     }
 }
 
