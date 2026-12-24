@@ -1586,8 +1586,9 @@ impl<P> Doc<P> {
     }
 
     /// **The names `site` passes on unchanged**: down from it through each
-    /// placement's copy, split's intact entities and mirror's image
-    /// ([`verbatim_edge`](crate::names::verbatim_edge)), to the first node
+    /// placement's copy, split's intact entities, mirror's image and
+    /// drafted body ([`verbatim_edge`](crate::names::verbatim_edge)), to
+    /// the first node
     /// that mints its own names or instances a part.
     #[must_use]
     pub fn passed_on(&self, site: RecipeNodeId) -> PassedOn {
@@ -1600,7 +1601,7 @@ impl<P> Doc<P> {
         while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
             let Some(node) = self.node(id) else { break };
             passed.own.push(id);
-            let edge = verbatim_edge(node);
+            let edge = verbatim_edge(self, node);
             if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
                 passed.instance = Some(id);
             }
@@ -5017,7 +5018,7 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
                 self.var(*selection)
             }
-            Node::Shell { open, .. } => self.var(*open),
+            Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => self.var(*faces),
             // A profile drawn on a frame is in the frame's space; a free
             // profile is in none.
             Node::Profile(_) => {
