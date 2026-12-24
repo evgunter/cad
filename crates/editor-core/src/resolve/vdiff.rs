@@ -795,7 +795,7 @@ pub fn verdict_summary<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>) -> V
             .map(|stand| {
                 populations(stand.verdicts())
                     .into_iter()
-                    .map(|(name, counts)| (name.to_owned(), counts))
+                    .map(|(predicate, counts)| (predicate.name().to_owned(), counts))
                     .collect()
             })
             .unwrap_or_default();
@@ -1067,7 +1067,7 @@ impl VerdictVector {
             });
             h.write_u64(row.verdicts.len() as u64);
             for v in &row.verdicts {
-                h.write_str(v.predicate);
+                h.write_str(v.predicate.name());
                 h.write_tag(sign_tag(v.sign));
                 h.write_tag(match v.role {
                     Role::Choice => 1,
