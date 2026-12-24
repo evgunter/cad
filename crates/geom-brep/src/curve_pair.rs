@@ -107,9 +107,6 @@ geom_core::decisions! {
     pub enum MeetRead {
         /// Two meetings are one.
         Same,
-        /// A point is in the ring of a meeting already found, asked of
-        /// every such meeting together.
-        Ringed,
         /// The gap where a window was opened is zero.
         Window,
         /// A window at a contact holds it.
@@ -718,21 +715,13 @@ pub(crate) fn ringed_by<T: Decide>(
     point: Point3<T>,
     band: Band,
 ) -> bool {
-    let read = geom_core::k_stats::asked_bare(MeetRead::Ringed, || {
-        Ok::<_, core::convert::Infallible>(match ring(found, point, band) {
-            Ring::Out => false,
-            Ring::In => true,
-            // Its distances stand beside the answer, on no leaf that
-            // certifies.
-            Ring::Open(open) => {
-                let _ = open.stands();
-                true
-            }
-        })
-    });
-    match read {
-        Ok(ringed) => ringed,
-        Err(never) => match never {},
+    match ring(found, point, band) {
+        Ring::Out => false,
+        Ring::In => true,
+        Ring::Open(open) => {
+            let _ = open.stands();
+            true
+        }
     }
 }
 

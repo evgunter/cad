@@ -602,7 +602,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use geom_brep::MeetRead as R;
         return Some(match read {
             R::Same | R::Stretch => "how two edges' carriers meet",
-            R::Ringed | R::Window | R::WindowContact | R::OverGap | R::Order => return None,
+            R::Window | R::WindowContact | R::OverGap | R::Order => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

@@ -122,13 +122,6 @@ pub enum Nappe {
     Mirror,
 }
 
-/// Opening `Positive`, mirror `Negative`: the side of the apex it is on.
-impl geom_core::k_stats::Answer for Nappe {
-    fn says(self) -> geom_core::k_stats::Says {
-        (self == Self::Opening).says()
-    }
-}
-
 impl Nappe {
     /// A face-outward quantity restated in [`ConeOffset`]'s convention:
     /// itself on [`Nappe::Opening`], negated on [`Nappe::Mirror`].

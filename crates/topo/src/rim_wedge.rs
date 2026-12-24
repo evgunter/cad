@@ -55,15 +55,12 @@ use crate::contain::{ContainError, CurvedPlacement, FaceContainment, placement_o
 use crate::{Body, FaceKey};
 use geom_brep::PairSide;
 use geom_core::ladder::{
-    Answering, Differing, IdentityLadder, Refusal, Rung, climb, climb_any, climb_differing,
-    read_identity,
+    Answering, Differing, IdentityLadder, Rung, climb, climb_differing, read_identity,
 };
 
 geom_core::decisions! {
     /// How two rims on one circle cover each other.
     pub enum RimWedgeRead {
-        /// The two faces end on one circle, asked of every pair of theirs.
-        RimExists,
         /// The two radii are one.
         Radius,
         /// The two centres are one.
@@ -258,15 +255,11 @@ pub(crate) fn shared_rim<T: Decide>(
     fb: FaceKey,
     band: Band,
 ) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Indeterminate> {
-    // Which pair answers is the rim, so a pair kept ahead stays live.
-    climb(Answering::First, rim_pairs(a, fa, b, fb), |(ra, rb)| {
-        Rung::of_reading(same_circle(ra, rb, band).map(|one| one.map(|margin| (ra, margin))))
-    })
-    .into_reading()
+    rims(a, fa, b, fb, Answering::First, band)
 }
 
-/// Whether `fa` and `fb` end on a common circle: [`shared_rim`]'s pairs,
-/// asked only whether some pair is one ([`climb_any`]).
+/// Whether `fa` and `fb` end on a common circle: [`shared_rim`]'s ladder
+/// asked only whether a rim exists ([`Answering::Any`]).
 ///
 /// # Errors
 ///
@@ -279,27 +272,28 @@ pub(crate) fn rim_exists<T: Decide>(
     band: Band,
 ) -> Result<bool, Indeterminate> {
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    climb_any(
-        RimWedgeRead::RimExists,
-        rim_pairs(a, fa, b, fb),
-        |(ra, rb)| same_circle(ra, rb, band).map(|one| one.is_some()),
-        |cause| Ok(Refusal::Margin(*cause)),
-    )
+    rims(a, fa, b, fb, Answering::Any, band).map(|rim| rim.is_some())
 }
 
-/// Every circle of `fa`'s boundary with every one of `fb`'s, `fa`'s
-/// outermost.
-fn rim_pairs<T: Decide>(
+/// The rim ladder under the caller's `answering` ([`shared_rim`]'s docs).
+fn rims<T: Decide>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
-) -> Vec<(Rim<T>, Rim<T>)> {
+    answering: Answering,
+    band: Band,
+) -> Result<Option<(Rim<T>, geom_core::MarginDiag)>, Indeterminate> {
+    // A pair decided one answers whatever another pair read: the ladder
+    // whose answer is a pair decided one.
     let bs = face_boundary_circles(b, fb);
-    face_boundary_circles(a, fa)
+    let pairs = face_boundary_circles(a, fa)
         .into_iter()
-        .flat_map(|ra| bs.iter().map(move |&rb| (ra, rb)))
-        .collect()
+        .flat_map(|ra| bs.iter().map(move |&rb| (ra, rb)));
+    climb(answering, pairs, |(ra, rb)| {
+        Rung::of_reading(same_circle(ra, rb, band).map(|one| one.map(|margin| (ra, margin))))
+    })
+    .into_reading()
 }
 
 /// Whether two circles are one, on their own data at `band`: the

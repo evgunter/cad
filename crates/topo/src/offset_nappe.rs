@@ -63,9 +63,6 @@ geom_core::decisions! {
     pub enum OffsetNappeRead {
         /// A face's vertex is on one side of the apex.
         Nappe,
-        /// The one side of the apex a chart group's faces lie on, asked
-        /// of all of them together.
-        GroupNappe,
     }
 }
 
@@ -218,17 +215,6 @@ pub(crate) fn face_nappe_reading<T: Decide>(
 ///
 /// [`face_nappe`]'s.
 pub fn group_nappe<T: Decide>(
-    body: &Body<T>,
-    faces: &[FaceKey],
-    band: Band,
-) -> Result<Nappe, ReplaceFaceError<T>> {
-    geom_core::k_stats::asked_bare(OffsetNappeRead::GroupNappe, || {
-        read_group_nappe(body, faces, band)
-    })
-}
-
-/// [`group_nappe`]'s reading.
-fn read_group_nappe<T: Decide>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
