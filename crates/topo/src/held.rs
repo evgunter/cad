@@ -10,13 +10,7 @@
 //! reading leaves it not definitely off. Each constructor names that
 //! premise, and the placement checks it where debug assertions are on
 //! (this workspace's release profile included) rather than deciding it
-//! again: a probe of every
-//! trusting site over topo, sweep and editor-core at both ε read none
-//! of about 51,000 calls off its carrier, `Interval` among them
-//! (`work/onecopy/carrier-held-points-are-trusted-not-decided.md`), so
-//! a decision would add samples and no information, and where a held
-//! point's enclosure is too wide to read `Zero` ([`Held::check`]) it
-//! could only refuse a point the construction holds.
+//! again.
 
 use geom::Surface;
 use geom_core::{Band, Decide, Margin, MarginDiag, MarginKind, Point3, Sign};
@@ -44,15 +38,15 @@ enum Premise {
     Constructed(&'static str),
     /// The caller decided the point's margin from the carrier `Zero`.
     Decided(MarginDiag),
-    /// A reading of the caller's leaves the point not definitely off.
-    InBand,
+    /// A reading of the caller's leaves the point not definitely off: the
+    /// margin of the quantity it decided, where a record cites one.
+    InBand(Option<MarginDiag>),
 }
 
 impl<T: Decide> Held<T> {
     /// A point the caller's construction put on the face's carrier:
-    /// `by` names that construction ("a station of the face's own
-    /// chart", "the foot of the ball on the face's carrier"), and the call says why it
-    /// holds. Not for a point found near the face, which is not held, nor
+    /// `by` names that construction ("a station of the face's own chart",
+    /// "the foot of the ball on the face's carrier"). Not for a point found near the face, which is not held, nor
     /// for a point of another cell that touches it, or of a curve read
     /// lying on it, or a stored vertex of the face, each on the carrier
     /// only as closely as a reading put it ([`Held::in_band`]).
@@ -93,7 +87,26 @@ impl<T: Decide> Held<T> {
     pub(crate) fn in_band(at: Point3<T>) -> Self {
         Self {
             at,
-            premise: Premise::InBand,
+            premise: Premise::InBand(None),
+        }
+    }
+
+    /// [`Held::in_band`], by a quantity decided `Zero` at `margin`, which
+    /// the point's records cite ([`Held::cited`]).
+    pub(crate) fn in_band_by(at: Point3<T>, margin: MarginDiag) -> Self {
+        Self {
+            at,
+            premise: Premise::InBand(Some(margin)),
+        }
+    }
+
+    /// The margin a record of the point on the face cites: the one the
+    /// caller decided, where it decided one.
+    pub(crate) fn cited(self) -> Option<MarginDiag> {
+        match self.premise {
+            Premise::Constructed(_) => None,
+            Premise::Decided(margin) => Some(margin),
+            Premise::InBand(margin) => margin,
         }
     }
 
@@ -124,8 +137,7 @@ impl<T: Decide> Held<T> {
     ///   session box (D4 ¶4, [`geom_core::tolerance::SESSION_BOX_EXTENT`],
     ///   1e3 m) at about `1e3 · 2⁻⁵²` m, 2e-13, below the zero band at
     ///   every ratified ε, so it reads `Zero`. A decided point's residual
-    ///   is re-read bit for bit, up to its sign: every caller decided this
-    ///   residual ([`geom::plane_offset`] on a plane, odd in the normal).
+    ///   is its caller's, re-read bit for bit up to its sign.
     /// - An enclosure (`Interval`) holds the true offset, but its width is
     ///   not that rounding. The point and the carrier are enclosures of one
     ///   construction (a station is the carrier's own frame carried through
@@ -170,7 +182,7 @@ impl<T: Decide> Held<T> {
         );
         let holds = match (self.premise, &read) {
             (_, Ok(Sign::Positive | Sign::Negative)) => false,
-            (_, Ok(Sign::Zero)) | (Premise::InBand, Err(_)) => true,
+            (_, Ok(Sign::Zero)) | (Premise::InBand(_), Err(_)) => true,
             (Premise::Constructed(_) | Premise::Decided(_), Err(undecided)) => {
                 // The kind stands for what the read's distance from the
                 // true offset is: a rounding bound below the zero band
@@ -194,7 +206,7 @@ impl<T: Decide> Held<T> {
             let premise = match self.premise {
                 Premise::Constructed(by) => format!("constructed as {by}"),
                 Premise::Decided(margin) => format!("decided Zero at {margin:?}"),
-                Premise::InBand => "read in band".to_string(),
+                Premise::InBand(_) => "read in band".to_string(),
             };
             debug_assert!(
                 holds,

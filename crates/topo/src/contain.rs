@@ -43,6 +43,8 @@ geom_core::decisions! {
         ArcEndVertex,
         /// The point is on the face's carrier.
         CurvedCarrier,
+        /// The point is on a planar face's plane.
+        PlaneCarrier,
         /// The point is a one-vertex loop's vertex.
         Vertex,
         /// A straight edge has a length.
@@ -109,7 +111,7 @@ pub enum ContainDecision {
     /// circles, folding centres, radii and axes. One circle and clearly
     /// different circles are both read.
     OneCircle,
-    /// Whether the point lies on a curved face's surface. Its pass set is
+    /// Whether the point lies on a face's surface. Its pass set is
     /// the caller's: off the surface is a definite `Out` where the caller
     /// asks whether the face holds the point, and a contradiction where
     /// the caller placed the point on the surface (a certified root at
@@ -1070,6 +1072,45 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
                 .map(|(at, margin)| (CurvedPlacement::Trim(Some(at)), margin, None))
         }
         _ => curved_face_placement_decided(body, face, q, band),
+    }
+}
+
+/// **Where a point no one holds on `face`'s carrier lies against the
+/// face, its region read first**: a planar face's plane is asked only of a
+/// point the region places strictly inside, and a definite answer off it is
+/// `OffCarrier`. So a point whose projection the face does not hold is
+/// never refused for its offset from the plane, however far the plane is
+/// carried to reach it. A point on the boundary is one by its distance in
+/// space from an edge or a vertex, and asks no more. A curved door reads
+/// its carrier itself.
+///
+/// [`face_placement`] is the other order, where the offset decides first.
+///
+/// # Errors
+///
+/// The containment door's own refusal, and [`ContainDecision::Carrier`]
+/// where the offset of a point inside the region reads in band.
+pub(crate) fn placement_region_first<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    q: Point3<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    let (at, _, _) = placement_unheld(body, face, q, band)?;
+    if at != CurvedPlacement::Trim(Some(FaceContainment::In)) {
+        return Ok(at);
+    }
+    let Ok(&geom::Surface::Plane { frame, .. }) = body.proven_face(face).surface() else {
+        return Ok(at);
+    };
+    match decide(
+        ContainRead::PlaneCarrier,
+        Margin::of(geom::plane_offset(frame.origin(), frame.axis(), q)),
+        band,
+    ) {
+        Ok(Sign::Zero) => Ok(at),
+        Ok(Sign::Positive | Sign::Negative) => Ok(CurvedPlacement::OffCarrier),
+        Err(diag) => Err(ContainError::on(ContainDecision::Carrier, diag.erased())),
     }
 }
 

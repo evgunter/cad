@@ -298,10 +298,9 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         }
         // The margin decided the end's levered distance from the plane, not
         // its offset from the wall.
-        let held = crate::held::Held::in_band(pw);
+        let held = crate::held::Held::in_band_by(pw, on.margin);
         // question-mark: not-a-search — each end's node landing and posture; both ends are read.
-        let (placement, _) =
-            vertex_on_curved_face_at(x_is, y, w, held, face, Some(on.margin), contacts, band, tol)?;
+        let (placement, _) = vertex_on_curved_face_at(x_is, y, w, held, face, contacts, band, tol)?;
         placed[k] = Some(placement);
         contacts.planes.insert((x_is, w), i);
     }
@@ -821,7 +820,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         x,
         x_is,
         edge_key,
-        ends: [(u, pu, None), (v, pv, None)],
+        ends: [(u, pu), (v, pv)].map(|(w, p)| (w, crate::held::Held::in_band(p))),
         face,
         side: Coincide::VertexOnCurvedFace,
         band,
