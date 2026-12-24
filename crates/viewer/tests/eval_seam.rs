@@ -526,6 +526,107 @@ fn a_stopped_runs_nodes_prime_the_next() {
     );
 }
 
+/// Two parts, and a stop at the second: a run reads each once to price
+/// it and again to build it, in order, and the second time the second is
+/// asked for, this says so and waits to be let go.
+#[cfg(not(target_family = "wasm"))]
+#[derive(Debug)]
+struct StopsAtTheSecond {
+    parts: [(pncad::document::DocRef, pncad::document::ProfileDoc); 2],
+    /// How often each was read.
+    read: [std::sync::atomic::AtomicUsize; 2],
+    reached: std::sync::mpsc::Sender<()>,
+    go: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl pncad::document::PartResolver for StopsAtTheSecond {
+    fn resolve(
+        &self,
+        doc_ref: &pncad::document::DocRef,
+        _: Tol,
+    ) -> Result<pncad::document::ProfileDoc, pncad::document::ResolveFailure> {
+        let at = usize::from(self.parts[1].0 == *doc_ref);
+        let before = self.read[at].fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if (at, before) == (1, 1)
+            && let Some(go) = self.go.lock().expect("one reader").take()
+        {
+            self.reached.send(()).expect("the test listens");
+            go.recv().expect("the test lets it go");
+        }
+        Ok(self.parts[at].1.clone())
+    }
+}
+
+/// **An edit that cancels a run part-way loses none of what it had
+/// built**: the run is cancelled, as a person's edit cancels it, while it
+/// reads the second of two parts, and the edit's own run does not build
+/// the first one again. Red if a cancelled run primes nothing.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
+    use pncad::document::ProfileDoc;
+    use std::sync::atomic::Ordering;
+
+    let tol = Tol::witness();
+    let part = |of: &str| {
+        let doc = ProfileDoc::empty(pncad::document::DocumentId::derive(of), tol);
+        let (doc, profile) = common::inserted(&doc, common::square(0.02), tol);
+        let extrude = pncad::document::Node::Extrude {
+            profile: profile.into(),
+            distance: common::len(0.02),
+        };
+        let (doc, extrude) = common::inserted(&doc, extrude, tol);
+        let doc = common::placed(&doc, extrude, tol).0;
+        let pin = editor_core::content_pin(&doc, tol).expect("the pin computes");
+        (pncad::document::DocRef { id: doc.id(), pin }, doc)
+    };
+    let parts = [part("seam-part-first"), part("seam-part-second")];
+    let mut host = ProfileDoc::empty(pncad::document::DocumentId::derive("seam-two-parts"), tol);
+    for (doc_ref, _) in &parts {
+        common::insert_into(&mut host, crate::fixture::mated_instance(*doc_ref), tol);
+    }
+    let (edited, _) = common::inserted(&host, common::square(0.03), tol);
+
+    let (reached, at_the_second) = std::sync::mpsc::channel();
+    let (let_go, go) = std::sync::mpsc::channel();
+    let store = Arc::new(StopsAtTheSecond {
+        parts,
+        read: Default::default(),
+        reached,
+        go: std::sync::Mutex::new(Some(go)),
+    });
+    let request = |generation, doc: &ProfileDoc| EvalRequest {
+        generation,
+        doc: doc.clone(),
+        tol,
+        resolver: Some(store.clone()),
+        seed: None,
+    };
+    let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("the worker starts");
+    seam.submit(request(Generation::FIRST, &host));
+    at_the_second
+        .recv()
+        .expect("the run comes to build the second part");
+    let next = Generation::FIRST.next();
+    seam.submit(request(next, &edited));
+    let first_read = store.read[0].load(Ordering::SeqCst);
+    let_go.send(()).expect("the run waits");
+
+    let done = drained(&mut seam, 1).pop().expect("the edit is answered");
+    assert_eq!(done.generation, next);
+    assert!(done.completed());
+    assert_eq!(
+        done.evaluation.part_evaluations, 1,
+        "the second part alone is built"
+    );
+    assert_eq!(
+        store.read[0].load(Ordering::SeqCst),
+        first_read,
+        "and the first is not read again"
+    );
+}
+
 #[test]
 fn the_seams_result_agrees_with_a_direct_evaluation() {
     // The seam is plumbing, and plumbing that quietly evaluated

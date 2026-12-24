@@ -2375,8 +2375,10 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
         .copied()
         .filter(|&var| var != own)
         .filter(|&var| doc.var(var).is_some_and(|held| held.kind() == kind))
-        .filter(|&var| !doc.lowers_to_constant(var) && !doc.lower_alike(var, own))
+        // The value first: a pane asks on every frame, and the definitions
+        // are walked for the few that are equal.
         .filter(|&var| value_of(var).is_some_and(|other| bit_equal(other, value)))
+        .filter(|&var| !doc.lowers_to_constant(var) && !doc.lower_alike(var, own))
         .collect();
     let readers = first_readers(doc, &equal);
     equal

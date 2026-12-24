@@ -448,20 +448,12 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             }
         }
     }
-    // Every member served, and each one an earlier family's own at its
-    // place, is that family: its names and its gathers are the ones it
-    // holds.
+    // Every member served, under an earlier family's keys, is that family:
+    // its names and its gathers are the ones it holds.
+    let keys = family_keys(&members);
     if reused
         && let Some(family) = prior.each().find(|family| {
-            *family.members.over == *chain
-                && family.members.members.len() == members.len()
-                && family.members.members.iter().zip(&members).all(
-                    |((held_at, held), (at, value))| {
-                        held_at == at
-                            && held.content_key == value.content_key
-                            && held.naming_key == value.naming_key
-                    },
-                )
+            (family.content_key, family.naming_key) == keys && *family.members.over == *chain
         })
     {
         return Ok(NodeStep {
@@ -516,12 +508,32 @@ pub(super) fn at_words(at: &[(VarId, i64)]) -> impl Iterator<Item = u64> + '_ {
     })
 }
 
+/// **A family's keys**: its members', in order. A member's content key
+/// holds its place ([`member_key`]).
+fn family_keys<T: topo::AtRestPolicy + Decide>(
+    members: &[(Vec<u32>, super::NodeValue<T>)],
+) -> (ContentKey, NamingKey) {
+    let mut content = KeyHasher::new();
+    let mut naming = KeyHasher::new();
+    content.write_tag(tag::member::FAMILY);
+    naming.write_tag(tag::member::FAMILY);
+    for (_, value) in members {
+        for (h, key) in [
+            (&mut content, value.content_key.0),
+            (&mut naming, value.naming_key.0),
+        ] {
+            h.write_u64(key as u64);
+            h.write_u64((key >> 64) as u64);
+        }
+    }
+    (content.finish(), NamingKey(naming.finish().0))
+}
+
 /// **The family's result** ([`NodeResult::Members`]): its members, and
 /// what they carry together; no whole value, a family of bodies among
 /// them, which a read of one of its ports gathers
 /// ([`super::FamilyResult::bodies`]), gathered here at each port its
-/// members hold bodies at ([`super::FamilyResult::ports`]). Its keys are
-/// its members', in order.
+/// members hold bodies at ([`super::FamilyResult::ports`]).
 ///
 /// # Errors
 ///
@@ -531,19 +543,7 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
     id: RecipeNodeId,
     members: Members<T>,
 ) -> Result<NodeResult<T>, NodeErrorKind> {
-    let mut content = KeyHasher::new();
-    let mut naming = KeyHasher::new();
-    content.write_tag(tag::member::FAMILY);
-    naming.write_tag(tag::member::FAMILY);
-    for (_, value) in &members.members {
-        for (h, key) in [
-            (&mut content, value.content_key.0),
-            (&mut naming, value.naming_key.0),
-        ] {
-            h.write_u64(key as u64);
-            h.write_u64((key >> 64) as u64);
-        }
-    }
+    let (content_key, naming_key) = family_keys(&members.members);
     // A family carries its members' carries together, each member's
     // as its own: every member is evaluated on its own, so its records
     // are keyed in its own arena, a boolean member's riding its payload.
@@ -575,8 +575,8 @@ pub(super) fn family_value<T: topo::AtRestPolicy + Decide>(
         verdicts: Arc::new(log.verdicts),
         escalations: Arc::new(log.escalations),
         marks: Arc::new(log.marks),
-        content_key: content.finish(),
-        naming_key: NamingKey(naming.finish().0),
+        content_key,
+        naming_key,
         sym: Arc::default(),
         gathered: super::Gathered::default(),
         whole: Arc::default(),

@@ -81,7 +81,8 @@ fn counting() -> ChecksConfig {
 /// **The landing after an edit the product does not read decides
 /// nothing**: neither the gather's census nor the shells' roles are
 /// asked again. Red if either is asked at each landing: the count is
-/// then the first landing's.
+/// then the first landing's, and the gather another one, with a record
+/// of its own.
 #[test]
 fn a_landing_over_an_unchanged_product_decides_nothing() {
     let doc = ProfileDoc::empty_derived("rerun-one-body", Tol::witness());
@@ -108,6 +109,15 @@ fn a_landing_over_an_unchanged_product_decides_nothing() {
 
     let edited = beside(&doc);
     let ev = run(&edited, Some(&first));
+    let gather = |doc: &ProfileDoc, ev: &Evaluation<f64>| {
+        product_recorded(doc, ev, Tol::witness())
+            .expect("it gathers")
+            .sym
+    };
+    assert!(
+        std::sync::Arc::ptr_eq(&gather(&doc, &first), &gather(&edited, &ev)),
+        "the next landing is handed the first one's gather"
+    );
     let (again, said) = decided(&edited, &ev);
     assert_eq!(again, 0, "and the next, over the same body, nothing");
     assert_eq!(said, landed(&edited, &run(&edited, None), &counting()));
@@ -120,6 +130,27 @@ fn a_landing_over_an_unchanged_product_decides_nothing() {
         "a changed body is asked as the first was"
     );
     assert_eq!(said, landed(&thicker, &run(&thicker, None), &counting()));
+}
+
+/// **A cylinder split in two, both halves placed in the product, lands
+/// again deciding nothing**: the halves are read out of one value, and
+/// neither's gather replaces the other's at a landing.
+#[test]
+fn two_halves_of_one_split_land_again_deciding_nothing() {
+    let split = corpus::documents()
+        .into_iter()
+        .find(|d| d.name == "cut_cylinder")
+        .expect("the corpus has a split");
+    let first = run(&split.doc, None);
+    let bracket = Bracket::open();
+    let said = landed(&split.doc, &first, &counting());
+    assert!(said.starts_with("Ok"), "{said}");
+    assert!(!bracket.finish().verdicts.is_empty());
+    let edited = beside(&split.doc);
+    let ev = run(&edited, Some(&first));
+    let bracket = Bracket::open();
+    landed(&edited, &ev, &counting());
+    assert_eq!(bracket.finish().verdicts.len(), 0);
 }
 
 /// **Every corpus document lands the same over its memo as from
