@@ -183,7 +183,7 @@ fn moves_past(span: &RationalSpanQ, share: f64) -> bool {
         Some([x, y]) => [x, y],
         None => [&span.forms[0], &span.forms[1]],
     };
-    let size = |k: usize| super::bracket::mid(x[k]).hypot(super::bracket::mid(y[k]));
+    let size = |k: usize| libm::hypot(super::bracket::mid(x[k]), super::bracket::mid(y[k]));
     let (moved, _) = (1..x.len()).fold((0.0, 0.5), |(sum, scale), k| {
         (sum + size(k) * scale, scale * 0.5)
     });
