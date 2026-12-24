@@ -123,3 +123,19 @@ the op (`boolean::ops::interior_loop_verdict`), a sphere's included,
 however other pairs cross. Whether a certified interior loop is cut in
 (and closed) on every path and surface, or stays a refusal off the
 sphere case, is a design question: `design: true`.
+
+## Evidence (2026-12-24, `sectarms/a-loop-on-a-spline-chart`): a ball through a spline wall
+
+A loop on a spline wall carries since PR 10281, so a ball driven through a
+lofted wall reaches this row. The host is a loft of three squares at
+`z = 0, ½, 1`, of half-widths 1, 1.25, 1, fitted at degree 2; the ball is
+poled along `z`, so the loop crosses no meridian of it. At ε 1e-9 every op
+refuses `FallbackExtentUnsupported` at five poses:
+
+- centre `(1.25, 0, 0.5)`, radius 0.2 and 0.3;
+- centre `(1.25, 0.03, 0.5)`, radius 0.2 and 0.3;
+- centre `(1.2, 0.03, 0.45)`, radius 0.3.
+
+The same balls poled along `x`, whose meridians the loop crosses, build at
+the right volume. The part beyond the wall has a closed form in slices:
+the wall stands at `x = 1.25 − (z − ½)²` at every `y`.
