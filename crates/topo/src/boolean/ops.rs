@@ -2210,6 +2210,7 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         &red.sections,
+        &face_pairs(&red.coincident),
         band,
         SectionPath::Crossings,
         Exempt::Glued(&glued),
@@ -2671,6 +2672,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<T>),
     (b, fb): (&Body<T>, &FaceRow<T>),
     sections: &super::section_table::SectionTable<T>,
+    coincident: &[(FaceKey, FaceKey)],
     band: Band,
     evented: bool,
     charts: &mut ChartCache,
@@ -2746,6 +2748,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             super::spline_known::shared(
                 (a, fa.face, &fa.surface),
                 (b, fb.face, &fb.surface),
+                coincident,
                 band,
             )?,
         ),
@@ -2856,10 +2859,16 @@ const WALK_PAIRS_BOXES: geom_core::k_stats::TestSite = geom_core::k_stats::TestS
     "two faces' boxes meet, for the section certificate",
 );
 
+/// The face pairs of `settled`, A's face first.
+fn face_pairs(settled: &[super::SettledPair]) -> Vec<(FaceKey, FaceKey)> {
+    settled.iter().map(|p| (p.a, p.b)).collect()
+}
+
 /// **The section certificate over pairs of rows**: every `(A row, B
 /// row)` pair whose certified boxes overlap, which the narrow phase
 /// ([`crate::separating::apart`]) does not part and which `admit`
-/// takes, in the rows' order, each [`pair_verdict`]'s. `evented` says whether
+/// takes, in the rows' order, each [`pair_verdict`]'s. `coincident` is the
+/// face pairs the operation settled one carrier. `evented` says whether
 /// the reduction recorded an event on the pair `(A face, B face)`;
 /// `named` says whether A's face is the one a refusal names. With
 /// `stop` the walk returns at the first refusing pair.
@@ -2874,6 +2883,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     (a, a_rows): (&Body<T>, impl IntoIterator<Item = &'r FaceRow<T>>),
     (b, b_rows): (&Body<T>, impl IntoIterator<Item = &'r FaceRow<T>>),
     sections: &super::section_table::SectionTable<T>,
+    coincident: &[(FaceKey, FaceKey)],
     band: Band,
     charts: &mut ChartCache,
     admit: impl Fn(&FaceRow<T>, &FaceRow<T>) -> bool,
@@ -2910,6 +2920,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                 (a, fa),
                 (b, fb),
                 sections,
+                coincident,
                 band,
                 evented(fa.face, fb.face),
                 charts,
@@ -2950,6 +2961,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
     sections: &super::section_table::SectionTable<T>,
+    coincident: &[(FaceKey, FaceKey)],
     band: Band,
     path: SectionPath,
     exempt: Exempt<'_>,
@@ -2961,6 +2973,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (a, &a_rows),
         (b, &b_rows),
         sections,
+        coincident,
         band,
         &mut ChartCache::default(),
         |fa, fb| path.scope(&fa.surface, &fb.surface) && !exempt.answers(fa.face, fb.face),
@@ -2979,7 +2992,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
 pub(crate) enum Exempt<'r> {
     /// Every in-scope pair is classified: the certificate's own rows'
     /// spelling, which no production path takes.
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     Nothing,
     /// The crossings path: the GLUED pairs, `(A face, B face)`, whose
     /// contact is the carrier the glued rungs walk along their edges. A
@@ -3030,7 +3043,7 @@ impl Exempt<'_> {
     /// Does this exemption answer the pair `(A face, B face)`?
     pub(crate) fn answers(self, fa: FaceKey, fb: FaceKey) -> bool {
         match self {
-            #[cfg(any(test, feature = "test-support"))]
+            #[cfg(test)]
             Self::Nothing => false,
             Self::Glued(pairs) => pairs.contains(&(fa, fb)),
             Self::Rest(pairs) => pairs.contains(&(fa, fb)),
@@ -3256,6 +3269,7 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         sections,
+        &face_pairs(evidence.settled),
         band,
         SectionPath::Fallback,
         Exempt::NoCrossings {
@@ -3417,8 +3431,9 @@ pub(crate) fn no_crossings_section_report(
 }
 
 /// **The section certificate as if the sweep had found nothing**: every
-/// pair the no-crossings pass would examine, no pair exempt, no event,
-/// no section table. No production path reads this; it is the reading
+/// pair the no-crossings pass would examine, no event, no section table,
+/// with `coincident` the face pairs taken as settled one carrier and glued,
+/// so exempt, and no other. No production path reads this; it is the reading
 /// a certificate arm's own rows take on a pose the crossing layer would
 /// see, to reach the no-event decision.
 ///
@@ -3429,15 +3444,17 @@ pub(crate) fn no_crossings_section_report(
 pub(crate) fn no_event_section_report(
     a: &Body<f64>,
     b: &Body<f64>,
+    coincident: &[(FaceKey, FaceKey)],
     tol: Tol,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
     section_pairs(
         a,
         b,
         &super::section_table::SectionTable::default(),
+        coincident,
         Band::linear(tol)?,
         SectionPath::Fallback,
-        Exempt::Nothing,
+        Exempt::Glued(coincident),
         |_, _| false,
         false,
     )
@@ -4314,7 +4331,10 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
     match escalation.rung() {
         geom_brep::MustCarryRung::Arm => lever(geom_brep::LeverRung::Arm),
         geom_brep::MustCarryRung::Wedge => lever(geom_brep::LeverRung::Reading),
-        geom_brep::MustCarryRung::Span => BooleanError::SeamUnspanned { diag },
+        geom_brep::MustCarryRung::Span => BooleanError::SeamUnspanned {
+            diag,
+            spent: escalation.ran_out(),
+        },
         geom_brep::MustCarryRung::Bend => BooleanError::Escalated {
             decision: BooleanDecision::SeamJet,
             diag,
@@ -8417,6 +8437,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
             (x, on_sphere),
             (y, [y_row]),
             &super::section_table::SectionTable::default(),
+            &[],
             band,
             charts,
             admit,
@@ -8429,6 +8450,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
             (y, [y_row]),
             (x, on_sphere),
             &super::section_table::SectionTable::default(),
+            &[],
             band,
             charts,
             admit,
@@ -10757,6 +10779,7 @@ mod tests {
             &a,
             &b,
             &crate::boolean::section_table::SectionTable::default(),
+            &[],
             band,
             super::SectionPath::Fallback,
             super::Exempt::Nothing,
@@ -13694,5 +13717,69 @@ mod meridian_arc_rows {
             meridian_arc(center, w, near, band()).is_err(),
             "on a small sphere the raw offset, not its direction, is decided"
         );
+    }
+}
+
+/// The refusals that tell an edge's class not carried between its stations.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod span_ending_rows {
+    use geom_brep::recourse::Reading;
+    use geom_brep::{MustCarryEscalation, SpanCap, WedgeEscalation, WedgeRung};
+    use geom_core::ladder::Refusal;
+    use geom_core::{Band, Indeterminate, KERNEL_LIMIT_RECOURSE, MarginDiag, NOT_YET_ENDING};
+
+    use super::seam_refusal;
+    use crate::chord_join::JoinError;
+    use crate::entity::{EdgeKey, FaceKey};
+    use crate::euler::EulerOpError;
+    use crate::merge_faces::MergeCoplanarError;
+
+    /// **A span whose cap ran out is told as the kernel's limit, and one no
+    /// bound reads as no way through yet**, by every refusal that holds one,
+    /// and the two that state a standing state each its own. Mutant: the
+    /// spent arm taken out of any one of them.
+    #[test]
+    fn a_spent_span_is_told_as_the_kernels_limit() {
+        let (edge, face) = (EdgeKey::default(), FaceKey::default());
+        let diag = Indeterminate {
+            margin: MarginDiag::value(-0.5),
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+            terminal_sliver: false,
+        };
+        for (escalation, ending, standing) in [
+            (
+                WedgeEscalation::spent(diag, SpanCap::Halvings),
+                KERNEL_LIMIT_RECOURSE,
+                Refusal::Unsettled,
+            ),
+            (
+                WedgeEscalation::at(WedgeRung::Span, diag),
+                NOT_YET_ENDING,
+                Refusal::Limit,
+            ),
+        ] {
+            let spent = escalation.ran_out();
+            let carried = MustCarryEscalation::over_span(escalation);
+            assert_eq!(carried.ran_out(), spent);
+            let seam = seam_refusal(carried);
+            let join = JoinError::TangentChordUnspanned { face, diag, spent };
+            assert_eq!(seam.refusal(), Ok(standing), "{seam:?}");
+            assert_eq!(join.refusal(), Ok(standing), "{join:?}");
+            for text in [
+                EulerOpError::SplitSmoothUnspanned { edge, diag, spent }.render(Reading::Build),
+                MergeCoplanarError::KeptBoundaryUndecided {
+                    face,
+                    edge,
+                    escalation: carried,
+                }
+                .render(Reading::Build),
+                seam.render(Reading::Build),
+                join.render(Reading::Build),
+            ] {
+                assert!(text.ends_with(ending), "{spent:?}: {text}");
+            }
+        }
     }
 }

@@ -25,7 +25,9 @@ asks. The boolean's crossing sweep and its point-in-solid questions start
 there. A question reads the faces whose box holds its point, the rings of
 such a face whose box does, and the faces that its rays meet.
 
-After: the 8 questions are 9.3M of the 99-hole cut's 2,100M. What of them
+After, against main `5c8936484`: the point questions of the 99-hole cut
+go from 247M instructions to 9.3M, and the cut from 1,698M to 1,440M.
+Boxing the faces of the two operands is 23M of that. What of the questions
 still grows with the holes is the walk of a cap's own loops, cheap for
 each, and a ray that runs along a row
 (`a-ray-reads-every-face-on-its-line-past-its-answer`).

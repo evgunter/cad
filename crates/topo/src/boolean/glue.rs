@@ -10,13 +10,22 @@
 //! on: opposed senses a `Rest` contact, aligned senses a continuation. A pair of distinct carriers the
 //! tangent witness lane verifies tangent along its locus joins them as
 //! one `Tangent` coincidence, which claims nothing of the materials
-//! (C4): the consumers read which side each lies on. From there the
-//! pair takes the arm its class opens, the declaration door records
-//! the decision ([`crate::coincidence`]), and every consuming site reads
-//! the pair's class from that record, measuring it nowhere again. The decision is
-//! kept only where the two faces meet, at a point, an edge or an area
-//! ([`touched`]): the boxes offer a frame-dependent superset of the
-//! pairs that do.
+//! (C4): the consumers read which side each lies on.
+//!
+//! **Two faces on one carrier are glued only where they meet**
+//! ([`mod@crate::census::one_carrier`]). Two shown apart have no meeting, so the
+//! pair decides no coincidence, however near their surfaces, and moves
+//! nothing by itself. (Either face still moves with a class that another
+//! pair puts it in.) It is held for its fact alone, that the two lie on one
+//! carrier (`Glued::Parted`). A pair that no reading places, a gap in band,
+//! is glued, and the stage that places one face's cells on the other's
+//! refuses it.
+//!
+//! From there the pair takes the arm its class opens, the declaration door
+//! records the decision ([`crate::coincidence`]), and every consuming site
+//! reads the pair's class from that record, measuring it nowhere again. The
+//! decision is kept only where the reduction places the two faces meeting,
+//! at a point, an edge or an area ([`touched`]).
 //!
 //! A pair whose one-carrier coincidence does not decide (in band, or
 //! poisoned) is left to the stage that meets it, which refuses it there
@@ -37,6 +46,7 @@ use super::{
 };
 use crate::body::Body;
 use crate::boxes;
+use crate::census::one_carrier::{Stand, stand};
 use crate::entity::FaceKey;
 
 /// **The first-written operand**, A: an n-ary operation folds its
@@ -366,10 +376,15 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             continue;
         }
         match carrier_pair_decided(a, fa, b, fb, band) {
-            Ok(Ok(PairVerdict::One(verdict))) => {
-                ones.push((found.len(), fa, fb, verdict));
-                found.push(None);
-            }
+            // One carrier says nothing of whether the two faces meet, and two
+            // boxes that meet do not either, so that is asked.
+            Ok(Ok(PairVerdict::One(verdict))) => match stand((a, fa), (b, fb), band) {
+                Stand::Parted => found.push(Some(GluedPair::parted(fa, fb, verdict))),
+                Stand::Meet | Stand::Unread => {
+                    ones.push((found.len(), fa, fb, verdict));
+                    found.push(None);
+                }
+            },
             // Two spline faces not decided one are met like a kind the
             // ladder does not describe: neither reading says they part.
             Ok(Ok(
