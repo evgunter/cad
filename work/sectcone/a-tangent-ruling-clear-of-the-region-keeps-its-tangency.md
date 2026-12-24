@@ -2,10 +2,11 @@
 id: a-tangent-ruling-clear-of-the-region-keeps-its-tangency
 kind: issue
 title: A tangent ruling the region does not reach lists no component but keeps its tangency, so the guard reads R-tan for a pair that cannot meet
-status: open
+status: dispatched
 opened: 2026-11-22
 priority: P2
 cost: E
+branch: sectcone/tangent-ruling-clear
 ---
 
 Filed by PR 7354's review (SECTCONE U1).
