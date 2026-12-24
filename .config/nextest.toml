@@ -1366,7 +1366,8 @@ failure-output = "immediate-final"
 # against a moved brick under two clearance bounds (a local run, alone):
 #    2.35 s  sweep::all review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap
 # A test in a file PR 7748 edits, timed by its gate (hosted runner, alone):
-#    0.31 s  topo solid_contain::volume_read_key_rows::a_second_band_racing_the_first_is_read_afresh
+#    0.31 s  topo solid_contain::side_read_rows::a_second_band_racing_the_first_is_read_afresh
+#    0.35 s  topo solid_contain::side_read_rows::a_shared_selection_records_as_a_fresh_one_over_a_box
 # The sphere-capped tube's ∪ both ways and its ∖ and ∩ every order, and a
 # ball in a cup through every op both ways (a local run, alone):
 #    0.55 s  sweep::all pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_builds_as_a_seam
@@ -2988,7 +2989,8 @@ not (
   (binary_id(sweep::all) & (test(=snowman::a_coaxial_torus_across_the_ball_builds_under_every_boolean) | test(=snowman::a_coaxial_rod_through_the_ball_builds_under_every_boolean) | test(=tilted_sphere_pair::a_section_through_a_pole_joins_under_every_op))) |
   (binary_id(topo::all) & (test(=split_through_a_union_pinch::the_l_tops_plane_records_the_cubes_vertex_on_the_section_under_it) | test(=split_through_a_union_pinch::a_tilt_placing_the_pinch_on_a_section_vertex_builds_clean) | test(=a_figure_eight_hole_cut_through_its_pinch::a_figure_eight_hole_cut_through_its_pinch_keeps_each_lobe_on_its_side) | test(=review_m3_pr55::e_eight_collinear_sites) | test(=union_flush_onto_edge_contact::every_order_folds_a_flush_partner_onto_the_edge_contact) | test(=union_flush_onto_edge_contact::two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op) | test(=union_flush_onto_edge_contact::a_dangling_null_edge_holding_another_pairs_cut_builds_in_every_op) | test(=union_flush_onto_edge_contact::three_crossings_at_one_corner_build_in_every_op) | test(=union_flush_onto_edge_contact::three_pieces_two_of_whose_cuts_tie_build_in_every_op))) |
   (binary_id(sweep::all) & test(=review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap)) |
-  (binary_id(topo) & test(=solid_contain::volume_read_key_rows::a_second_band_racing_the_first_is_read_afresh)) |
+  (binary_id(topo) & test(=solid_contain::side_read_rows::a_second_band_racing_the_first_is_read_afresh)) |
+  (binary_id(topo) & test(=solid_contain::side_read_rows::a_shared_selection_records_as_a_fresh_one_over_a_box)) |
   (binary_id(topo) & test(=injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random)) |
   (binary_id(topo) & (test(=injective::presentation_rows::cut_corner_rows::drawn_faces_moved_within_eps_meet_only_inside_the_grant) | test(=injective::presentation_rows::cut_corner_rows::no_drawn_pair_certified_at_a_vertex_alone_meets_off_it) | test(=injective::presentation_rows::cut_corner_rows::a_corner_moved_past_eps_off_its_vertex_is_not_parted) | test(=injective::presentation_rows::cut_corner_rows::a_reflex_corner_of_two_arcs_is_parted_from_a_face_in_the_open_sector))) |
   (binary_id(topo) & (test(=clearance::lens_pencil_rows::the_curvature_is_read_from_below_at_any_angle_and_radius) | test(=clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it))) |

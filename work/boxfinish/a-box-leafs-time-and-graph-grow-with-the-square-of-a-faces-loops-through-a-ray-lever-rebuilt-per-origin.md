@@ -80,3 +80,49 @@ Other figures from the same report, recorded here so they have a home:
   minted operation), not the reading: 214 to 230 s with the table,
   124 to 128 s without, same verdicts and graph. Any earlier leaf-cost
   figure taken with that variable set carries the table.
+
+## What a drive costs with the at-rest exception deleted, 2026-12-24
+
+Measured by the lane of PRs 10096, 10154 and the side reading's
+(`a-selections-aimed-side-read-is-repeated-on-every-missed-query`), to
+price the deletion. Release, one process at a time on an idle 4-core box,
+five interleaved rounds (three for `die_composed`), medians in seconds per
+`drive()`, one certified leaf each. "main" is its own binary, at
+`b377fe353`. Every other column is one binary with switches, cumulative:
+the deletion branch (`boxfinish/delete-sweep-leaf-switch` at `d0fd214c9`)
+with that main merged in. PR 10096 is on main already; its column is that
+rule switched back on.
+
+| case | main | deletion | +10096 | +10154 | +side read once | factor over main |
+|---|---|---|---|---|---|---|
+| `pin_in_bore#v37` | 0.39 | 2.73 | 2.22 | 1.91 | 1.97 | 5.0 |
+| `pin_in_bore#v0`, eps 1e-5 | 0.48 | 2.97 | 2.47 | 2.12 | 2.12 | 4.4 |
+| `kitchen_sink#v4` | 0.98 | 6.26 | 6.31 | 5.68 | 5.03 | 5.1 |
+| `heat_sink#v7` | 3.21 | 8.42 | 6.18 | 6.23 | 5.35 | 1.7 |
+| `measured_web#v6` | 0.61 | 0.80 | 0.80 | 0.82 | 0.80 | 1.3 |
+| `die_composed#v18` | 32.0 | 31.4 | 33.0 | 32.5 | 32.4 | 1.0 |
+
+Where the time of the last column goes, by stack samples (60 to 120 a
+drive), each put in one stage and scaled to the median. Read each as good
+to about 4 points of 100, and less well where a drive has 60.
+
+| stage, seconds | pin #v37 | pin #v0 | kitchen | heat | web | die |
+|---|---|---|---|---|---|---|
+| between parts: each vertex placed against the other part | 0.67 | 0.57 | 2.20 | 1.38 | none | none |
+| between parts: face pairs, sweeps, gap search | 0.36 | 0.39 | 1.18 | 0.84 | none | none |
+| each part's own finish | 0.53 | 0.60 | 0.59 | 1.32 | 0.31 | 9.7 |
+| building the parts | 0.16 | 0.25 | 0.38 | 1.50 | 0.47 | 21.1 |
+| evaluator and rest | 0.24 | 0.32 | 0.63 | 0.24 | 0.02 | 1.6 |
+
+On main `pin_in_bore#v37` spends 0.23 s building and 0.11 s completing
+curves, and `kitchen_sink#v4` 0.47 s building, 0.29 s finishing parts and
+0.10 s completing curves. Neither compares part with part over the box,
+which is what the exception skips.
+
+**This row's cost in it.** `selection_ball` is in 28 % of `heat_sink#v7`'s
+samples, 9 % of `kitchen_sink#v4`'s and 8 % of `pin_in_bore#v37`'s,
+wherever it is called from. On `heat_sink#v7` about half of that does not
+depend on the origin: each face's cover, and the cover's own ball and box
+(`geom::cover::Node::ball_and_box`). Holding those once per selection
+changes no value and is the first half to take. One bound for the whole
+body changes the lever, and is a design question.
