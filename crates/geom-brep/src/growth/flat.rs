@@ -14,7 +14,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
 use geom_core::{Interval, bracket_mid};
 
-use super::read::{bends_along, larger, least_over};
+use super::read::{Stations, bends_along, larger, least_over};
 use super::support::{Support, length};
 use super::tube::{Track, jets};
 use super::{
@@ -24,6 +24,8 @@ use super::{
 
 /// How many steps each reading of the grown flat may take.
 const READING: u32 = 40_000;
+/// How often a flat's decided margin is halved again.
+const NARROWING: u32 = 1_000;
 /// How often a station range, or a step of the setback, is halved.
 const HALVINGS: u32 = 24;
 /// The farthest a foot is followed from its face's own direction at the
@@ -297,6 +299,8 @@ impl Run {
             .rev()
             .map(|(i, c)| (i, (-c.h, c.h), 0))
             .collect();
+        // The ranges both feet are proved over, for the readings below.
+        let mut proved: Vec<Stations<[Interval; 2]>> = Vec::new();
         let mut sections = Vec::new();
         let mut swept = Vec::new();
         let stops = |i: usize, size: Interval, at: V3| {
@@ -325,6 +329,7 @@ impl Run {
                         place: swept.len(),
                         ends: chain.beside_the_ends(cell, Interval::from_bounds(a, b)),
                     });
+                    proved.push((cell, (a, b), [pa, pb]));
                     sections.push(Section {
                         center: boxed(e),
                         contacts: feet.map(boxed),
@@ -371,36 +376,36 @@ impl Run {
         }
         // Both lengths are read in the plane square to the edge off the
         // supports' own slopes, whose angle and bends are numbers there: no
-        // direction is subtracted from another over a range of stations.
-        let turns = |e: V3, work: &mut Work| -> Option<[(Interval, Interval); 2]> {
-            let mut out = [(Interval::zero(), Interval::zero()); 2];
-            for (i, turn) in out.iter_mut().enumerate() {
-                let sheet = Sheet::new(self, i, e);
-                *turn = sin_cos(foot(self, i, &sheet, false, work).ok()?);
-            }
-            Some(out)
+        // direction is subtracted from another over a range of stations. A
+        // foot's angle over some stations holds it at each of them, and is
+        // narrowed from there.
+        let narrowed = |e: V3, known: &[Interval; 2]| {
+            [0, 1].map(|i| settle(&self.pair[i], &Sheet::new(self, i, e), known[i], self.size))
         };
-        let nothing = || <Interval as Certification>::refused();
         let own = || Work(READING);
-        let chord = least_over(self, &chain, &mut own(), |e, work| {
-            turns(e, work).map_or_else(nothing, |[(sa, ca), (sb, cb)]| {
-                let [a, b] = jets(&self.pair, e);
-                let (sin, cos) = (length(a.m.cross(b.m)), a.m.dot(b.m));
-                let (s, c) = (sa * cb + ca * sb, ca * cb - sa * sb);
-                let two = Interval::point(2.0);
-                (two * (Interval::one() + cos * c - sin * s)).sqrt() * self.size
-            })
+        let over = (&chain, proved.as_slice());
+        let chord = least_over(self, over, (&mut own(), NARROWING), |e, known| {
+            let known = narrowed(e, known);
+            let [(sa, ca), (sb, cb)] = known.map(sin_cos);
+            let [a, b] = jets(&self.pair, e);
+            let (sin, cos) = (length(a.m.cross(b.m)), a.m.dot(b.m));
+            let (s, c) = (sa * cb + ca * sb, ca * cb - sa * sb);
+            let two = Interval::point(2.0);
+            let chord = (two * (Interval::one() + cos * c - sin * s)).sqrt() * self.size;
+            (chord, known)
         });
-        let fold = least_over(self, &chain, &mut own(), |e, work| {
-            turns(e, work).map_or_else(nothing, |turns| {
-                let ([ha, hb], cos, sin) = bends_along(&jets(&self.pair, e));
-                let toward = [
-                    (turns[0], ha, (cos * ha - hb) / sin),
-                    (turns[1], hb, (cos * hb - ha) / sin),
-                ];
-                let [a, b] = toward.map(|((s, c), h, out)| out * c - h * s);
-                (Interval::one() - self.size * larger(a, b)) * self.size
-            })
+        let fold = least_over(self, over, (&mut own(), NARROWING), |e, known| {
+            let known = narrowed(e, known);
+            let ([ha, hb], cos, sin) = bends_along(&jets(&self.pair, e));
+            let toward = [
+                (sin_cos(known[0]), ha, (cos * ha - hb) / sin),
+                (sin_cos(known[1]), hb, (cos * hb - ha) / sin),
+            ];
+            let [a, b] = toward.map(|((s, c), h, out)| out * c - h * s);
+            (
+                (Interval::one() - self.size * larger(a, b)) * self.size,
+                known,
+            )
         });
         Ok(Growth {
             grown: Grown::Flat,

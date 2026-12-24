@@ -39,14 +39,19 @@ fn rod(plane: SketchPlane<f64>, r: f64, h: f64) -> AtRestBody<f64> {
     topo::test_support::finished("rod", made, tol())
 }
 
-fn upright(from: f64, h: f64) -> AtRestBody<f64> {
-    rod(SketchPlane::xy_at(Point3::new(0.0, 0.0, from)), 0.010, h)
+/// A 10 mm rod about z.
+fn upright() -> AtRestBody<f64> {
+    rod(
+        SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.040)),
+        0.010,
+        0.080,
+    )
 }
 
-/// A 6 mm branch on `run`, a 10 mm pipe.
-fn tee(run: &AtRestBody<f64>) -> AtRestBody<f64> {
+/// A 6 mm branch on a 10 mm pipe.
+fn tee() -> AtRestBody<f64> {
     let branch = rod(SketchPlane::yz(), 0.006, 0.040);
-    let made = topo::union(run, &branch, tol()).unwrap();
+    let made = topo::union(&upright(), &branch, tol()).unwrap();
     made.body().unwrap().body.clone()
 }
 
@@ -55,7 +60,7 @@ fn shaft(hole: f64) -> AtRestBody<f64> {
     let back = RigidMotion::translation(Vec3::new(-0.020, 0.0, 0.0)).unwrap();
     let hole = topo::transform_rigid(&*rod(SketchPlane::yz(), hole, 0.040), &back).unwrap();
     let hole = topo::test_support::finished("hole", hole, tol());
-    let made = topo::subtract(&upright(-0.040, 0.080), &hole, tol()).unwrap();
+    let made = topo::subtract(&upright(), &hole, tol()).unwrap();
     made.body().unwrap().body.clone()
 }
 
@@ -217,7 +222,7 @@ fn parts_run_out(b: &AtRestBody<f64>, rim: &[EdgeKey]) {
 /// stops short.
 #[test]
 fn a_tees_rim_is_judged_whole_or_told_that_it_stops_short() {
-    let b = tee(&upright(-0.040, 0.080));
+    let b = tee();
     let rim = rim(&b, 1.0);
     assert_eq!(rim.len(), 3);
     let backwards: Vec<EdgeKey> = rim.iter().rev().copied().collect();
@@ -229,34 +234,4 @@ fn a_tees_rim_is_judged_whole_or_told_that_it_stops_short() {
         ));
     }
     parts_run_out(&b, &rim);
-}
-
-/// scratch
-#[test]
-fn stacked() {
-    let run = topo::union(&upright(-0.040, 0.040), &upright(0.0, 0.040), tol()).unwrap();
-    let run = run.body().unwrap().body.clone();
-    let b = tee(&run);
-    let rim = rim(&b, 1.0);
-    for e in &rim {
-        println!(
-            "{e:?} {:?} {:?}",
-            b.edge_vertices(*e),
-            topo::readback::edge_sides(&b, *e).unwrap().surfaces()
-        );
-    }
-    for r in [0.001, 0.05] {
-        println!(
-            "{:?}",
-            fillet_edges(&b, &rim, r, tol())
-                .map(|_| ())
-                .map_err(|e| e.to_string())
-        );
-        println!(
-            "{:?}",
-            fillet_edges(&b, &rim[..1], r, tol())
-                .map(|_| ())
-                .map_err(|e| e.to_string())
-        );
-    }
 }

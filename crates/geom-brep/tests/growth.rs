@@ -367,6 +367,25 @@ fn about_z(
     )
 }
 
+/// As [`encloses`], of a flat's margin, which is narrowed less: decided on
+/// its side of nought, and within a half of the size.
+#[track_caller]
+fn decides(what: &str, x: Interval, exact: f64, size: f64) {
+    let slack = 1e-9 * size;
+    assert!(
+        x.lo() <= exact + slack && exact - slack <= x.hi(),
+        "{what} at size {size}: [{}, {}] against {exact}",
+        x.lo(),
+        x.hi()
+    );
+    assert!(
+        x.lo() > 0.0 && x.hi() - x.lo() < size / 2.0 && x.hi() <= exact + 1e-3 * size,
+        "{what} at size {size}: [{}, {}] says too little of {exact}",
+        x.lo(),
+        x.hi()
+    );
+}
+
 #[track_caller]
 fn encloses(what: &str, x: Interval, exact: f64, size: f64) {
     let slack = 1e-9 * size;
@@ -399,11 +418,11 @@ fn a_posts_rims_agree_with_their_closed_forms() {
         // A flat's strip runs in from the edge at the end, and out from it
         // at the foot.
         let end = about_z(post(), HOLE, (big, 0.0), (Grown::Flat, r)).unwrap();
-        encloses("end flat chord", end.chord().least, r * SQRT_2, r);
-        encloses("end flat fold", end.fold().least, r * (1.0 - r / big), r);
+        decides("end flat chord", end.chord().least, r * SQRT_2, r);
+        decides("end flat fold", end.fold().least, r * (1.0 - r / big), r);
         let foot = about_z(post(), TEE, (big, 0.0), (Grown::Flat, r)).unwrap();
-        encloses("foot flat chord", foot.chord().least, r * SQRT_2, r);
-        encloses("foot flat fold", foot.fold().least, r, r);
+        decides("foot flat chord", foot.chord().least, r * SQRT_2, r);
+        decides("foot flat fold", foot.fold().least, r, r);
     }
 }
 
@@ -441,9 +460,9 @@ fn a_gentle_crest_is_judged_on_its_faces_and_not_beyond_its_edge() {
             let turned = off.to_radians() + 2.0 * (0.5 * d / r).asin();
             let feet = [[big, -d], [cx + r * turned.cos(), cz + r * turned.sin()]];
             let chord = (feet[0][0] - feet[1][0]).hypot(feet[0][1] - feet[1][1]);
-            encloses("crest flat chord", flat.chord().least, chord, d);
+            decides("crest flat chord", flat.chord().least, chord, d);
             let fold = d * (feet[1][0] / big).min(1.0);
-            encloses("crest flat fold", flat.fold().least, fold, d);
+            decides("crest flat fold", flat.fold().least, fold, d);
         }
         // The ball is caught at r(1 + cos)/2, between the post's side and
         // the round's far one.

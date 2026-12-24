@@ -11,29 +11,37 @@ use super::support::{Jet, length, square};
 use super::tube::{Layer, jets};
 use super::{Reading, Run, V3, Work, greatest, least, middle, point_at};
 
-/// How narrow a decided margin is made, as a share of the size.
+/// A range of one cell's stations, and what is known of the blend over it.
+pub(super) type Stations<K> = (usize, (f64, f64), K);
+
+/// How narrow a decided margin is made, as a share of the size, within the
+/// halvings its reader allows.
 const NARROW: f64 = 1.0 / 64.0;
+/// How often a ball's decided margin is halved again: its readings are a
+/// few products each.
+const NARROWING: u32 = 4_000;
 
 /// A part of the edge still in the running for the least: ordered so that
 /// the lowest bound is taken first.
-struct Part {
+struct Part<K> {
     low: f64,
     cell: usize,
     s: (f64, f64),
+    known: K,
 }
 
-impl PartialEq for Part {
+impl<K> PartialEq for Part<K> {
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other).is_eq()
     }
 }
-impl Eq for Part {}
-impl PartialOrd for Part {
+impl<K> Eq for Part<K> {}
+impl<K> PartialOrd for Part<K> {
     fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
         Some(self.cmp(other))
     }
 }
-impl Ord for Part {
+impl<K> Ord for Part<K> {
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
         other
             .low
@@ -45,33 +53,40 @@ impl Ord for Part {
 
 /// **The least of `read` over every station of the chain**: the station
 /// ranges are halved, the lowest bound first, until the enclosure falls on
-/// one side of the band or is as narrow as `size` calls for. `read` takes a
-/// range of stations' centres.
-pub(super) fn least_over(
+/// one side of the band, and then up to `narrowing` times more to give its
+/// reader a margin as narrow as the size calls for. `ranges` cover the
+/// chain. `read` takes a range of stations' centres and what is known over a
+/// range that holds them, and says what is known over them.
+pub(super) fn least_over<K: Clone>(
     run: &Run,
-    chain: &Layer,
-    work: &mut Work,
-    read: impl Fn(V3, &mut Work) -> Interval,
+    (chain, ranges): (&Layer, &[Stations<K>]),
+    (work, mut narrowing): (&mut Work, u32),
+    read: impl Fn(V3, &K) -> (Interval, K),
 ) -> Reading {
     let q = Interval::zero();
     let mut heap = BinaryHeap::new();
     let (mut most, mut place) = (f64::INFINITY, chain.top.start.place());
-    let mut push = |heap: &mut BinaryHeap<Part>, i: usize, s: (f64, f64), work: &mut Work| {
+    let mut push = |heap: &mut BinaryHeap<Part<K>>, i: usize, s: (f64, f64), known: &K| {
         let cell = &chain.cells[i];
         let mid = bracket_mid(s);
         let thin = cell.over(&run.pair, Interval::point(mid), q);
         let all = cell.over(&run.pair, Interval::from_bounds(s.0, s.1), q);
-        let high = greatest(read(thin, work));
+        let high = greatest(read(thin, known).0);
         if high < most {
             (most, place) = (high, thin);
         }
-        let low = least(read(all, work));
-        heap.push(Part { low, cell: i, s });
+        let (all, known) = read(all, known);
+        heap.push(Part {
+            low: least(all),
+            cell: i,
+            s,
+            known,
+        });
         most
     };
     let mut most = f64::INFINITY;
-    for (i, cell) in chain.cells.iter().enumerate() {
-        most = push(&mut heap, i, (-cell.h, cell.h), work);
+    for (i, s, known) in ranges {
+        most = push(&mut heap, *i, *s, known);
     }
     let (zero, clear) = (run.band.zero(), run.band.escalate());
     let near = NARROW * greatest(run.size);
@@ -85,11 +100,15 @@ pub(super) fn least_over(
         let mid = bracket_mid((a, b));
         // One side of the band is enough to decide on; the width past it
         // is for the reader of the margin.
-        if (decided && most - low <= near) || !(a < mid && mid < b) || !work.spend() {
+        if (decided && (most - low <= near || narrowing == 0))
+            || !(a < mid && mid < b)
+            || !work.spend()
+        {
             break;
         }
+        narrowing -= u32::from(decided);
         for s in [(a, mid), (mid, b)] {
-            most = push(&mut heap, part.cell, s, work);
+            most = push(&mut heap, part.cell, s, &part.known);
         }
     }
     Reading {
@@ -149,13 +168,20 @@ pub(super) fn bend_toward_the_arc(jets: &[Jet; 2]) -> Interval {
 
 /// The ball's chord and its room before it folds.
 pub(super) fn ball(run: &Run, chain: &Layer, work: &mut Work) -> (Reading, Reading) {
-    let chord = least_over(run, chain, work, |x, _| {
+    let whole: Vec<Stations<()>> = chain
+        .cells
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (i, (-c.h, c.h), ()))
+        .collect();
+    let chain = (chain, whole.as_slice());
+    let chord = least_over(run, chain, (work, NARROWING), |x, ()| {
         let [a, b] = jets(&run.pair, x);
-        length(a.m - b.m) * run.size
+        (length(a.m - b.m) * run.size, ())
     });
-    let fold = least_over(run, chain, work, |x, _| {
+    let fold = least_over(run, chain, (work, NARROWING), |x, ()| {
         let bend = bend_toward_the_arc(&jets(&run.pair, x));
-        (Interval::one() - run.size * bend) * run.size
+        ((Interval::one() - run.size * bend) * run.size, ())
     });
     (chord, fold)
 }
