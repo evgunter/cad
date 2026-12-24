@@ -938,24 +938,51 @@ pub(in crate::boolean) fn minted_read(
         .collect()
 }
 
-/// **The face pairs of a body that `rows`' face–face rows name**, `cells`
-/// giving the body's cells of a record cell: what each edge–face row is
-/// confirmed beside ([`crate::census::RecordConfirm::meets`]), since a rim
-/// that ends a tangent line's touch is read off the line its wall and the
-/// face touch along.
-fn faces_beside(
-    rows: &[[Cell; 2]],
-    cells: impl Fn(Cell) -> Vec<Cell>,
-) -> crate::census::TouchingFaces {
+/// The face pairs of a body that `row` names, `cells` giving the body's
+/// cells of a record cell.
+fn face_pairs([a, b]: [Cell; 2], cells: impl Fn(Cell) -> Vec<Cell>) -> Vec<(FaceKey, FaceKey)> {
     let faces = |c: Cell| {
         cells(c).into_iter().filter_map(|c| match c {
             Cell::Face(f) => Some(f),
             Cell::Vertex(_) | Cell::Edge(_) => None,
         })
     };
+    faces(a)
+        .flat_map(|a| faces(b).map(move |b| (a, b)))
+        .collect()
+}
+
+/// **The rows that say two faces touch**: what each edge–face row is
+/// confirmed beside ([`crate::census::RecordConfirm::meets`]), since a rim
+/// that ends a tangent line's touch is read off the line its wall and the
+/// face touch along.
+///
+/// A face–face row says it. A row that names an edge says it only where the
+/// op merged that edge away into a face (a wall's seam that the touch ran
+/// along), and `touch` confirms the pair it became as a face–face record on
+/// some side: the row lands as that record there, and the gate reads beside
+/// it. The row's kind does not tell a touch along the edge from one at a
+/// point of it, so the two faces are asked. One side answers for every
+/// side, whose pieces are of the same two carriers: a side that the cut
+/// left only the touch's end reads its rim against the same line.
+fn rows_of_touching_faces(
+    rows: &[[Cell; 2]],
+    mut touch: impl FnMut([Cell; 2]) -> bool,
+) -> Vec<[Cell; 2]> {
     rows.iter()
-        .filter(|row| matches!(row, [Cell::Face(_), Cell::Face(_)]))
-        .flat_map(|&[a, b]| faces(a).flat_map(move |a| faces(b).map(move |b| (a, b))))
+        .copied()
+        .filter(|&row| matches!(row, [Cell::Face(_), Cell::Face(_)]) || touch(row))
+        .collect()
+}
+
+/// The face pairs of a body that `rows` name, each in both orders
+/// ([`face_pairs`]).
+fn faces_beside(
+    rows: &[[Cell; 2]],
+    cells: impl Fn(Cell) -> Vec<Cell>,
+) -> crate::census::TouchingFaces {
+    rows.iter()
+        .flat_map(|&row| face_pairs(row, &cells))
         .flat_map(|(a, b)| [(a, b), (b, a)])
         .collect()
 }
@@ -976,8 +1003,8 @@ fn faces_beside(
 /// record of it. The sides hold disjoint keys. A conventional vertex
 /// reads as its closed edge.
 ///
-/// Each pair is read beside the face pairs that `rows` name in the same
-/// body ([`faces_beside`]), since an edge that ends a line touch is read
+/// Each pair is read beside the face pairs that `rows` say touch in the
+/// same body ([`rows_of_touching_faces`]), since an edge that ends a line touch is read
 /// off the line its own face and the other touch along.
 ///
 /// A row that lands nowhere, every pair read definitely, is **consumed**
@@ -1028,20 +1055,39 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     region: Option<T::RegionLane>,
 ) -> Result<Vec<Landing<T>>, CarryRefusal> {
     let mut out = Vec::new();
-    // The face pairs the rows name in each side, and in the body the
-    // removed members are read in.
+    // The face pairs the rows say touch, in each side and in the body the
+    // removed members are read in. A pair that does not read says nothing
+    // here: the row that names it refuses at its own turn.
+    let held = |c: Cell, body: &Body<T>| {
+        let mut held = lineage.images(c);
+        held.retain(|c| c.held_by(body));
+        held
+    };
+    let touching = rows_of_touching_faces(rows, |row| {
+        sides
+            .iter()
+            .zip(&mut confirms.sides)
+            .any(|(&body, confirm)| {
+                face_pairs(row, |c| held(c, body))
+                    .into_iter()
+                    .any(|(a, b)| {
+                        Contact::new(body, Cell::Face(a), Cell::Face(b)).is_ok_and(|pair| {
+                            confirm
+                                .get_or_insert_with(|| {
+                                    crate::census::RecordConfirm::of(body, band, region)
+                                })
+                                .meets(pair, &crate::census::TouchingFaces::new())
+                                .unwrap_or(false)
+                        })
+                    })
+            })
+    });
     let beside: Vec<_> = sides
         .iter()
-        .map(|body| {
-            faces_beside(rows, |c| {
-                let mut held = lineage.images(c);
-                held.retain(|c| c.held_by(body));
-                held
-            })
-        })
+        .map(|&body| faces_beside(&touching, |c| held(c, body)))
         .collect();
     let beside_removed = removed.map_or_else(crate::census::TouchingFaces::new, |r| {
-        faces_beside(rows, |c| r.of(c))
+        faces_beside(&touching, |c| r.of(c))
     });
     for (k, &cells) in rows.iter().enumerate() {
         let record = super::reduce::index(k);

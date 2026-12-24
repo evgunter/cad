@@ -683,19 +683,23 @@ fn a_cut_through_a_touchs_end_keeps_it_or_refuses() {
 /// end on each side** (C3). A slanted plane leaves walls whose halves the
 /// split merges, so the seam that the touch was recorded on goes, and the
 /// cut's vertex with it into the section's edge. Two discs with the seam
-/// on the ruling in one wall and in both, the boss beside a disc, and the
-/// rod beside a disc with the seam in neither wall and in each, in each
-/// order of the union: each side holds its old end and the new one. A cap that touches a disc along the disc's own seam does not
-/// read once the seam is gone, and refuses.
+/// on the ruling in one wall and in both, the rod beside a disc with the
+/// seam in neither wall and in each, and the boss beside a disc whose seam
+/// is off the ruling and on it, there with its rim's vertices off the
+/// ruling and on it, in each order of the union: each side holds its old
+/// end and the new one.
 ///
 /// Mutant: an edge's minted vertices read off its pieces' ends on each
 /// side, red: neither side of the discs records the cut. The merge has
-/// taken the seam's two pieces, so there is no end left to read.
+/// taken the seam's two pieces, so there is no end left to read. The
+/// seam's record in the cap left out of the face pairs that the rim is read
+/// beside, red: the boss on the disc's seam refuses `Unread`, since the
+/// seam is a wall by then and no face–face record names the two.
 #[test]
 fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
     let (on, off, all) = (0.0, PI / 2.0, (0.0, 1.0));
     let part = (0.2, 0.6);
-    let boss = done(boss(vec![rim(0.0)], 1.0));
+    let [boss, turned] = [0.0, PI / 2.0].map(|at| done(boss(vec![rim(at)], 1.0)));
     let c = core::f64::consts::FRAC_1_SQRT_2;
     let normal = UnitVec3::squared(Vec3::new(0.0, c, c));
     let union = |a, b| match topo::union(a, b, tol()) {
@@ -722,6 +726,20 @@ fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
         ("one seam", &seamed, &beside[0], [0.0, 1.0], &[0.5, 0.8][..]),
         ("both seams", &seamed, &beside[1], [0.0, 1.0], &[0.5, 0.8]),
         ("the boss", &plain, &boss, [0.2, 0.8], &[0.5]),
+        (
+            "the boss, the disc's seam",
+            &seamed,
+            &boss,
+            [0.2, 0.8],
+            &[0.5],
+        ),
+        (
+            "the boss turned, the disc's seam",
+            &seamed,
+            &turned,
+            [0.2, 0.8],
+            &[0.5],
+        ),
         ("the rod", &plain, &beside[2], [0.2, 0.8], &[0.5]),
         ("the rod's seam", &plain, &beside[3], [0.2, 0.8], &[0.5]),
         (
@@ -744,14 +762,4 @@ fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
             }
         }
     }
-    let got = split(&union(&seamed, &boss), 0.5);
-    assert!(
-        matches!(
-            &got,
-            Err(topo::SplitError::Finish(topo::SplitFinishError::Carry {
-                refusal: topo::CarryRefusal::Unread { .. }
-            }))
-        ),
-        "the boss on the disc's seam: {got:?}"
-    );
 }
