@@ -7,6 +7,7 @@ opened: 2026-12-24
 priority: P1
 cost: M
 branch: boxfinish/a-run-clear-of-a-plane-is-asked-by-its-ends
+pr: 10738
 refs: [faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open]
 ---
 
