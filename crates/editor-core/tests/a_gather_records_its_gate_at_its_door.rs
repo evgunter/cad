@@ -70,6 +70,17 @@ fn touching(r: &mut Recorder) -> RecipeNodeId {
     })
 }
 
+/// Two blocks assembled that touch along part of an edge of each: a `⊔`
+/// whose own census records the touch ([`touching`] without its cut).
+fn touching_assembly(r: &mut Recorder) -> RecipeNodeId {
+    let a = block(r, 0.0);
+    let b = block(r, 0.0);
+    let b = r.against(a, b, &editor_core::Frame::translation([0.01, 0.002, 0.01]));
+    r.insert(Node::Assemble {
+        members: Bodies::spelled(vec![a.into(), b.into()]),
+    })
+}
+
 /// What makes the body that is copied.
 type Member = fn(&mut Recorder) -> RecipeNodeId;
 
@@ -301,6 +312,33 @@ fn a_gathers_record_is_its_doors_at_every_lane_and_no_reader_repeats_it() {
         let (symbolic, _) = geom_core::sym::with_session(budget, || records!(Sym<Interval>));
         assert_eq!(symbolic, witness, "Sym<Interval>");
     }
+}
+
+/// **A `⊔` of a `⊔` reads the touch the inner one recorded, at every
+/// lane**: the inner `⊔` finishes at its own node, so its body holds the
+/// record its census wrote, and the outer gate confirms it at every copy.
+/// Red where a box scalar's `⊔` hands on only the records its arrivals
+/// carried in: the outer gate then confirms the touch at `f64` alone.
+#[test]
+fn a_gather_of_a_gather_confirms_the_inner_ones_records_at_every_lane() {
+    let tol = Tol::witness();
+    let nominal = EvalOptions::default();
+    let (doc, gather, _) = gathered(touching_assembly, 0.01, 0);
+    macro_rules! held {
+        ($t:ty) => {{
+            let ev: Evaluation<$t> = evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
+            record(&ev, gather)
+        }};
+    }
+    let witness = held!(f64);
+    assert!(
+        witness.iter().any(|v| census_question(v)),
+        "f64: the outer gate confirms the inner touch: {witness:?}"
+    );
+    assert_eq!(held!(Interval), witness, "Interval");
+    let budget = DriveConfig::default().symbolic.budget();
+    let (symbolic, _) = geom_core::sym::with_session(budget, || held!(Sym<Interval>));
+    assert_eq!(symbolic, witness, "Sym<Interval>");
 }
 
 /// **A read of a gather's census verdict asks its gate nothing of its
