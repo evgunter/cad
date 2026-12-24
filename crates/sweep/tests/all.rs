@@ -60,6 +60,10 @@ mod seam_region_common;
 
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
+#[path = "a_ball_beside_a_lemon_unites.rs"]
+mod a_ball_beside_a_lemon_unites;
+#[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
+mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
@@ -90,6 +94,8 @@ mod a_closed_rider_lying_in_a_face;
 mod a_coaxial_kiss_along_a_circle;
 #[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
 mod a_cone_across_a_lofted_wall_is_joined_on_its_section_value;
+#[path = "a_cone_cap_whose_rim_overruns_its_crossing_is_refused.rs"]
+mod a_cone_cap_whose_rim_overruns_its_crossing_is_refused;
 #[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
 mod a_cone_cavitys_cap_holds_across_its_hyperbola;
 #[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
@@ -116,6 +122,8 @@ mod a_cut_by_a_curved_seat_refuses_its_material;
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
+#[path = "a_drafted_edge_trimmed_past_its_touch.rs"]
+mod a_drafted_edge_trimmed_past_its_touch;
 #[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
 mod a_dual_body_copies_out_to_its_plain_build;
 #[path = "a_face_across_a_wavy_corner.rs"]
@@ -188,6 +196,8 @@ mod a_moved_cylinders_axis_is_decided_along_its_caps_normal;
 mod a_one_band_face_covers_its_face;
 #[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
 mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
+#[path = "a_parted_edge_keeps_its_tangent.rs"]
+mod a_parted_edge_keeps_its_tangent;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
@@ -222,12 +232,18 @@ mod a_profile_swept_along_a_chain_is_one_body;
 mod a_profile_touching_its_axis_twice_revolves;
 #[path = "a_pyramid_apex_touching_a_spline_wall.rs"]
 mod a_pyramid_apex_touching_a_spline_wall;
+#[path = "a_questions_refinement_is_the_same_on_a_large_body.rs"]
+mod a_questions_refinement_is_the_same_on_a_large_body;
 #[path = "a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk.rs"]
 mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 #[path = "a_ray_meets_a_curved_edge_once_for_both_faces.rs"]
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
+#[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
+mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
+#[path = "a_reversed_bodys_stated_images_are_its_own.rs"]
+mod a_reversed_bodys_stated_images_are_its_own;
 #[path = "a_revolve_takes_a_profile_on_either_side_of_its_axis.rs"]
 mod a_revolve_takes_a_profile_on_either_side_of_its_axis;
 #[path = "a_revolved_torus_holds_the_ring_its_wall_decided.rs"]
@@ -266,10 +282,14 @@ mod a_sheath_grafted_on_its_blade;
 mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
+#[path = "a_slender_cone_halved_through_its_axis.rs"]
+mod a_slender_cone_halved_through_its_axis;
 #[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
+#[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
+mod a_sphere_or_spindle_cover_holds_its_face;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
@@ -292,6 +312,8 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
+#[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
+mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]
@@ -300,6 +322,8 @@ mod a_torus_class_is_read_over_both_tori;
 mod a_torus_wall_corner_against_its_cutting_plane;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
+#[path = "a_touching_pair_is_asked_no_gap_over_a_box.rs"]
+mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
@@ -434,6 +458,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "finishing_a_finished_body_again.rs"]
+mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]
 mod four_crossings_on_one_section_circle;
 #[path = "general_circle_octant_dual.rs"]
@@ -713,6 +739,8 @@ mod blend_band_reach_rows;
 mod blend_bore_two_rims;
 #[path = "blend_carrier_frames_refuse.rs"]
 mod blend_carrier_frames_refuse;
+#[path = "blend_decision_endings.rs"]
+mod blend_decision_endings;
 #[path = "blend_dual_tangent.rs"]
 mod blend_dual_tangent;
 #[path = "blend_margin_payload_interval.rs"]
@@ -903,8 +931,6 @@ mod reach_split_gate_window;
 mod reach_wall_chord_rows;
 #[path = "readback_doors.rs"]
 mod readback_doors;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_4704_r1_probes.rs"]
 mod review_4704_r1_probes;
 #[path = "review_4781_r1_probes.rs"]
@@ -1700,3 +1726,5 @@ mod separation_reads_turned_directions;
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
 mod two_curved_rims_tangent_at_a_vertex_alone;
+#[path = "walls_of_one_solid_that_cross.rs"]
+mod walls_of_one_solid_that_cross;

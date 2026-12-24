@@ -71,7 +71,7 @@ fn split_row(row: &str) -> String {
     if 2.0 * SPLIT * zero() < band().escalate() {
         row.to_string()
     } else {
-        format!("{row}_floor")
+        format!("{row}Floor")
     }
 }
 
@@ -128,13 +128,19 @@ fn plane_cylinder_decides_the_gap_and_the_tilt_as_one_sum() {
     );
     let got = plane_and_wall(SPLIT * z, SPLIT * z, b);
     assert!(
-        escalated_on(&got, &split_row("pc_parallel_gap")),
+        escalated_on(
+            &got,
+            &split_row(geom_brep::SectionPoseRead::PlaneCylinderGap.key())
+        ),
         "split: escalates, got {got:?}"
     );
     for (side, label) in [(-1.0, "into the wall"), (1.0, "clear of it")] {
         let got = plane_and_wall(SWING * z, past_edge(side, FLOOR_IN), b);
         assert!(
-            escalated_on(&got, "pc_parallel_gap_floor"),
+            escalated_on(
+                &got,
+                geom_brep::SectionPoseRead::PlaneCylinderGapFloor.key()
+            ),
             "{label}, K + 0.3 beside 0.6: escalates on the floor, got {got:?}"
         );
         let got = plane_and_wall(SWING * z, past_edge(side, FLOOR_OUT), b);
@@ -159,7 +165,10 @@ fn a_straddling_reach_escalates_on_the_floor() {
     let narrow = Band::new(z, 1.2 * z).expect("a well-ordered band");
     let got = plane_and_wall(0.6 * z, -0.7 * z, narrow);
     assert!(
-        escalated_on(&got, "pc_parallel_gap_floor"),
+        escalated_on(
+            &got,
+            geom_brep::SectionPoseRead::PlaneCylinderGapFloor.key()
+        ),
         "a straddle escalates, got {got:?}"
     );
 }
@@ -217,7 +226,7 @@ fn cylinder_pair_decides_the_gap_and_the_tilt_as_one_sum() {
             "inside: the witness mints, got {witness:?}"
         );
     }
-    let row = split_row("cc_parallel_gap");
+    let row = split_row(geom_brep::CcDecision::ParallelGap.key());
     for (got, witness) in orders(two_walls(SPLIT * z, SPLIT * z, R)) {
         assert!(escalated_on(&got, &row), "split: escalates, got {got:?}");
         assert!(
@@ -228,11 +237,11 @@ fn cylinder_pair_decides_the_gap_and_the_tilt_as_one_sum() {
     for side in [-1.0, 1.0] {
         for (got, witness) in orders(two_walls(SWING * z, past_edge(side, FLOOR_IN), R)) {
             assert!(
-                escalated_on(&got, "cc_parallel_gap_floor"),
+                escalated_on(&got, geom_brep::CcDecision::ParallelGapFloor.key()),
                 "{side}: K + 0.3 beside 0.6 escalates on the floor, got {got:?}"
             );
             assert!(
-                witness_escalated_on(&witness, "cc_parallel_gap_floor"),
+                witness_escalated_on(&witness, geom_brep::CcDecision::ParallelGapFloor.key()),
                 "{side}: the witness too, got {witness:?}"
             );
         }
@@ -267,12 +276,12 @@ fn cylinder_pair_decides_the_coaxial_offset_and_the_tilt_as_one_sum() {
     );
     let got = coaxial(SPLIT * z, SPLIT * z);
     assert!(
-        escalated_on(&got, &split_row("cc_coaxial")),
+        escalated_on(&got, &split_row(geom_brep::CcDecision::Coaxial.key())),
         "split: escalates, got {got:?}"
     );
     let got = coaxial(SWING * z, past_edge(1.0, FLOOR_IN));
     assert!(
-        escalated_on(&got, "cc_coaxial_floor"),
+        escalated_on(&got, geom_brep::CcDecision::CoaxialFloor.key()),
         "K + 0.3 beside 0.6: escalates on the floor, got {got:?}"
     );
     let got = coaxial(SWING * z, past_edge(1.0, FLOOR_OUT));
@@ -302,13 +311,13 @@ fn the_witness_reads_the_internal_gap_and_the_tilt_as_one_sum() {
     );
     let got = inner(SPLIT * z, SPLIT * z);
     assert!(
-        witness_escalated_on(&got, &split_row("tangent_locus_internal_gap")),
+        witness_escalated_on(&got, &split_row(geom_brep::LocusRead::InternalGap.key())),
         "split: escalates, got {got:?}"
     );
     for (side, apart) in [(1.0, false), (-1.0, true)] {
         let got = inner(SWING * z, past_edge(side, FLOOR_IN));
         assert!(
-            witness_escalated_on(&got, "tangent_locus_internal_gap_floor"),
+            witness_escalated_on(&got, geom_brep::LocusRead::InternalGapFloor.key()),
             "{side}: K + 0.3 beside 0.6 escalates on the floor, got {got:?}"
         );
         let got = inner(SWING * z, past_edge(side, FLOOR_OUT));
@@ -358,15 +367,18 @@ fn cone_cylinder_decides_the_offset_and_the_tilt_as_one_sum() {
         "inside: the coaxial circles, got {got:?}"
     );
     let row = if 1.6 * z < band().escalate() {
-        "coc_coaxial"
+        geom_brep::SectionPoseRead::ConeCylinderCoaxial.key()
     } else {
-        "coc_coaxial_floor"
+        geom_brep::SectionPoseRead::ConeCylinderCoaxialFloor.key()
     };
     let got = cone_and_wall(0.8 * z, 0.8 * z);
     assert!(escalated_on(&got, row), "0.8 + 0.8: escalates, got {got:?}");
     let got = cone_and_wall(SWING * z, past_edge(1.0, FLOOR_IN));
     assert!(
-        escalated_on(&got, "coc_coaxial_floor"),
+        escalated_on(
+            &got,
+            geom_brep::SectionPoseRead::ConeCylinderCoaxialFloor.key()
+        ),
         "K + 0.3 beside 0.6: escalates on the floor, got {got:?}"
     );
     let got = cone_and_wall(SWING * z, past_edge(1.0, FLOOR_OUT));
@@ -411,13 +423,16 @@ fn plane_torus_decides_the_cap_gap_and_the_tilt_as_one_sum() {
     );
     let got = cap(SPLIT * z, SPLIT * z);
     assert!(
-        escalated_on(&got, &split_row("pt_cap_gap")),
+        escalated_on(
+            &got,
+            &split_row(geom_brep::SectionPoseRead::PlaneTorusCap.key())
+        ),
         "split: escalates, got {got:?}"
     );
     for side in [-1.0, 1.0] {
         let got = cap(SWING * z, past_edge(side, FLOOR_IN));
         assert!(
-            escalated_on(&got, "pt_cap_gap_floor"),
+            escalated_on(&got, geom_brep::SectionPoseRead::PlaneTorusCapFloor.key()),
             "{side}: K + 0.3 beside 0.6 escalates on the floor, got {got:?}"
         );
         let got = cap(SWING * z, past_edge(side, FLOOR_OUT));
@@ -446,7 +461,7 @@ fn axial_cut(tilt: f64, d: f64, lever: f64) -> Result<PlaneTorusSection<f64>, Se
 
 /// **Plane × torus, the axis-in-plane lane.** A meridian circle is
 /// minted about a centre `d` off the plane, and its points lean off it
-/// by up to `r` times the tilt more: `pt_axis_plane_gap` decides the
+/// by up to `r` times the tilt more: `geom_brep::SectionPoseRead::PlaneTorusAxisGap` decides the
 /// sum. Levered at the tube radius, the tilt's lean reads its own
 /// bands: at `0.9 + 0.9` main served circles `1.8` bands off the cut,
 /// and head escalates; `0.4 + 0.4` is served. A plane `K + 0.3` off the
@@ -461,7 +476,10 @@ fn plane_torus_axis_in_plane_reads_each_row_as_it_moves() {
     let tube = 4.0 * R;
     let got = axial_cut(SPLIT * z, SPLIT * z, tube);
     assert!(
-        escalated_on(&got, &split_row("pt_axis_plane_gap")),
+        escalated_on(
+            &got,
+            &split_row(geom_brep::SectionPoseRead::PlaneTorusAxisGap.key())
+        ),
         "split: escalates, got {got:?}"
     );
     let got = axial_cut(INSIDE * z, INSIDE * z, tube);
@@ -471,20 +489,26 @@ fn plane_torus_axis_in_plane_reads_each_row_as_it_moves() {
     );
     let got = axial_cut(SWING * z, past_edge(1.0, FLOOR_IN), tube);
     assert!(
-        escalated_on(&got, "pt_axis_plane_gap_floor"),
+        escalated_on(
+            &got,
+            geom_brep::SectionPoseRead::PlaneTorusAxisGapFloor.key()
+        ),
         "K + 0.3 off the axis beside 0.6: escalates on the floor, got {got:?}"
     );
     let got = axial_cut(SWING * z, past_edge(1.0, FLOOR_OUT), tube);
     assert!(
         !matches!(got, Ok(PlaneTorusSection::MeridianCircles { .. }))
-            && !escalated_on(&got, "pt_axis_plane_gap")
-            && !escalated_on(&got, "pt_axis_plane_gap_floor"),
+            && !escalated_on(&got, geom_brep::SectionPoseRead::PlaneTorusAxisGap.key())
+            && !escalated_on(
+                &got,
+                geom_brep::SectionPoseRead::PlaneTorusAxisGapFloor.key()
+            ),
         "K + 0.9 off the axis beside 0.6: decided off it, got {got:?}"
     );
     let short_of_equator = |past: f64| (1.0 - 4.0 * R) - past_edge(1.0, past);
     let got = axial_cut(SWING * z, short_of_equator(FLOOR_IN), 2.0);
     assert!(
-        escalated_on(&got, "pt_spiric_two_ovals_floor"),
+        escalated_on(&got, geom::SpiricSite::PlaneTorusTwoOvalsFloor.key()),
         "K + 0.3 beside 0.6: escalates on the floor, got {got:?}"
     );
     let got = axial_cut(SWING * z, short_of_equator(FLOOR_OUT), 2.0);
@@ -589,13 +613,19 @@ fn plane_cone_decides_the_apex_gap_and_the_discriminant_as_one_sum() {
     );
     let got = at(SPLIT * z, SPLIT * z);
     assert!(
-        escalated_on(&got, &split_row("pn_apex_section")),
+        escalated_on(
+            &got,
+            &split_row(geom_brep::SectionPoseRead::PlaneConeApexSection.key())
+        ),
         "split: escalates, got {got:?}"
     );
     for side in [-1.0, 1.0] {
         let got = at(SWING * z, past_edge(side, FLOOR_IN));
         assert!(
-            escalated_on(&got, "pn_apex_section_floor"),
+            escalated_on(
+                &got,
+                geom_brep::SectionPoseRead::PlaneConeApexSectionFloor.key()
+            ),
             "{side}: K + 0.3 beside 0.6 escalates on the floor, got {got:?}"
         );
         let got = at(SWING * z, past_edge(side, FLOOR_OUT));

@@ -79,7 +79,10 @@ fn a_needle_cone_cut_in_band_of_its_apex_refuses_with_its_lever() {
     );
     let text = err.render(geom_brep::recourse::Reading::Build);
     for (part, words) in [
-        ("the decision that ran", "'chord_arc_leave_section'"),
+        (
+            "the decision that ran",
+            "'topo::ChordJoinRead::ArcLeaveSection'",
+        ),
         ("the lever", "farther from its apex"),
     ] {
         assert!(text.contains(words), "{what}: names {part}: {text}");

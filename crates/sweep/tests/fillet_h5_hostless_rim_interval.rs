@@ -26,7 +26,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::interval::iv;
-use geom_core::{Bounds, Interval, Real, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
     RevolvedBody, assert_full_revolve_rim, bowl_rims, hemisphere_on_flat_base_rims, keyed,
@@ -102,7 +103,7 @@ fn the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides() {
         validate_geometric(&out.body, tol())
             .unwrap_or_else(|e| panic!("{name}: tier-3 valid at Interval, got {e:?}"));
         let p1 = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
@@ -180,7 +181,7 @@ fn the_plane_sphere_hostless_carve_brackets_its_closed_form_at_the_certified_sca
     assert_eq!(out.band_faces.len(), 1, "one annulus band");
     validate_geometric(&out.body, tol()).expect("tier-3 valid at Interval");
     let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

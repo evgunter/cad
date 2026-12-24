@@ -15,8 +15,8 @@ use crate::shared::tol::band;
 use core::f64::consts::TAU;
 use geom::Surface;
 use geom_brep::{
-    TorusCoincidence, TorusData, TorusDatum, TorusDisplacement, TorusPoseRefusal, TorusQuestion,
-    TorusTorusPose, tori_coincide,
+    TorusCoincidence, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
+    TorusQuestion, TorusTorusPose, tori_coincide,
 };
 use geom_core::Band;
 use geom_core::{Point3, Vec3};
@@ -85,7 +85,10 @@ fn the_pose_reads_two_tori_one_where_the_decision_does() {
                 diag: at_pose,
             }),
         ) => {
-            assert_eq!(diag.predicate, Some("carrier_torus_minor_radius"));
+            assert_eq!(
+                diag.predicate,
+                Some(geom_brep::TorusDatum::MinorRadius.key())
+            );
             assert_eq!(
                 at_pose.predicate, diag.predicate,
                 "the pose quotes the decision"
@@ -256,12 +259,13 @@ fn a_pair_decided_one_or_apart_stands_where_the_decision_says() {
 }
 
 /// **A small torus tangent inside the first's tube along a whole tube
-/// circle**: centred on the first's core at `(2, 0, 0)`, its axis the
-/// core's tangent there, with `R + r = 0.5`, so its outer equator is the
-/// first's tube circle there. The pose refuses on the gap in both orders,
-/// never on a coincidence.
+/// circle reads tangent**: centred on the first's core at `(2, 0, 0)`, its
+/// axis the core's tangent there, with `R + r = 0.5`, so its outer equator
+/// is the first's tube circle there. Its core stands `0.3 = 0.5 − 0.2` from
+/// the first's all the way round, which is a level. Both orders read it, and
+/// neither reads a coincidence.
 #[test]
-fn a_torus_tangent_inside_the_tube_along_a_tube_circle_refuses_at_the_gap() {
+fn a_torus_tangent_inside_the_tube_along_a_tube_circle_reads_tangent() {
     let b = band();
     let first = surface(data(Point3::origin(), Vec3::unit_z(), 2.0, 0.5));
     let small = surface(data(
@@ -271,13 +275,15 @@ fn a_torus_tangent_inside_the_tube_along_a_tube_circle_refuses_at_the_gap() {
         0.2,
     ));
     for (x, y) in [(&first, &small), (&small, &first)] {
-        assert!(matches!(
-            TorusTorusPose::decide(x, y, b).expect("tori"),
-            Err(TorusPoseRefusal::Undecided {
-                question: TorusQuestion::Gap,
-                ..
-            })
-        ));
+        let pose = TorusTorusPose::decide(x, y, b).expect("tori");
+        assert!(
+            matches!(
+                pose.as_ref().map(TorusTorusPose::gap),
+                Ok(TorusGap::Tangent { .. })
+            ),
+            "{:?}",
+            pose.map(|p| p.gap())
+        );
     }
 }
 
@@ -301,7 +307,10 @@ fn data_each_zero_beside_a_bound_past_the_band_straddle() {
     let upper = TorusDisplacement::of(ring, other).upper;
     match tori_coincide(ring, other, b) {
         TorusCoincidence::Undecided(diag) => {
-            assert_eq!(diag.predicate, Some("tt_coincident_straddle"));
+            assert_eq!(
+                diag.predicate,
+                Some(geom_brep::TorusCoincidenceRead::Straddle.key())
+            );
             assert_eq!(
                 diag.margin,
                 geom_core::MarginDiag::enclosure(0.0, upper),
@@ -379,7 +388,8 @@ fn a_poisoned_pair_is_undecided_not_decided() {
     let wider = data(Point3::new(f64::NAN, 0.0, 0.0), Vec3::unit_z(), 3.0, 0.5);
     match tori_coincide(ring, wider, b) {
         TorusCoincidence::Undecided(diag) => assert!(
-            diag.margin.is_invalid() && diag.predicate == Some(geom_brep::TT_COINCIDENT),
+            diag.margin.is_invalid()
+                && diag.predicate == Some(geom_brep::TorusCoincidenceRead::Coincident.key()),
             "the bound reads the poisoned centre: {diag:?}"
         ),
         other => panic!("the poisoned centre beside a major radius decided apart: {other:?}"),

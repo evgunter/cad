@@ -85,7 +85,7 @@ fn recourses(proofs: &[Proof]) -> Vec<Option<coincide::Recourse>> {
         .iter()
         .map(|p| match p {
             Proof::Structural(_) => None,
-            Proof::Unproven { recourse, .. } => Some(*recourse),
+            Proof::Unproven { recourse, .. } => Some(recourse.clone()),
         })
         .collect()
 }
@@ -525,7 +525,7 @@ fn a_filleted_box_proves_its_turn_at_every_corner() {
         "the door proves each turn: its margin is the zero form in lowest terms \
          (work/sym/the-mitres-feet-distance-freezes-at-sym.md)"
     );
-    assert_eq!(recourses(&proved), [None; 8]);
+    assert_eq!(recourses(&proved), vec![None; 8]);
     assert!(unproven(&doc, &ev).is_empty());
 }
 
@@ -1362,7 +1362,7 @@ fn profile_of(doc: ProfileDoc, steps: LoopProgram<Formula>) -> (ProfileDoc, Reci
 /// profile** (§11 row 21, at the document). A line meets an arc at a
 /// turn `φ = √ε`: `sin φ · arm`, far past the band, which the lattice
 /// reads as a corner, and so does validation's joint pass, which reads
-/// the same turn (`path_junction_turn`). The profile builds with no
+/// the same turn (`profile::Gate::PathJunctionTurn`). The profile builds with no
 /// tangent joint, so it carries no `ProfileJunction` row and the check
 /// reports nothing; a circle, whose joints its form constructs, holds
 /// none either. A junction a document's profile could decide tangent
@@ -1928,7 +1928,7 @@ fn two_heights_typed_equal_name_the_edit_that_reads_one_for_both() {
     for (case, doc, want, edit) in cases {
         let (rows, findings) = edits(&doc);
         assert_eq!(
-            rows.iter().map(|(_, r)| *r).collect::<Vec<_>>(),
+            rows.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>(),
             [want],
             "{case}: the tops alone name the edit: {rows:?}"
         );
@@ -2046,7 +2046,8 @@ fn census_the_door_per_row_over_the_corpus() {
 }
 
 /// **A proof in the census's words**: the rung that proved it, or
-/// `unproven/<replay>/<recourse>`, a variable edit by its kind alone.
+/// `unproven/<replay>/<recourse>`, a variable edit by its kind alone and
+/// a mate by its pose's.
 pub(crate) fn proof_words(proof: &Proof) -> String {
     match proof {
         Proof::Structural(rung) => format!("{rung:?}"),
@@ -2054,6 +2055,10 @@ pub(crate) fn proof_words(proof: &Proof) -> String {
             residual,
             recourse: coincide::Recourse::OneVariable { .. },
         } => format!("unproven/{:?}/OneVariable", residual.replay),
+        Proof::Unproven {
+            residual,
+            recourse: coincide::Recourse::Mate(edit),
+        } => format!("unproven/{:?}/Mate({:?})", residual.replay, edit.kind),
         Proof::Unproven { residual, recourse } => {
             format!("unproven/{:?}/{recourse:?}", residual.replay)
         }
@@ -2212,7 +2217,7 @@ fn an_unproven_row_says_why_the_replay_left_it() {
 /// **What the door proves on the tour's composed dies**: nothing, as
 /// theorems. Each pip's wall is one band (a full revolve), so its rim is
 /// one closed edge and its fillet one chain with no joint: no blend
-/// joint publishes a `fillet3_chain_g1` margin for the door to cancel
+/// joint publishes a `sweep::blend::BlendDecision::ChainG1` margin for the door to cancel
 /// (where a rim of two seam-split arcs had two joints, which proved). The
 /// dies' booleans decide vertex identities, each a point minted on an
 /// edge (a pip's meridian seam edge against a face of the die),
@@ -2575,7 +2580,7 @@ fn fusions(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
 /// **Two pierces one ring serves are an unproven vertex fusion.** The
 /// blocks' touching edges pierce the plate's top at (1.5, 1, 1), the
 /// second block's [`pierce_gap`] off the first's along x: two vertices of the
-/// blocks' union on two point keys, one point by `bool_contact_vertex`
+/// blocks' union on two point keys, one point by `topo::ContainRead::Vertex`
 /// and not bit for bit. The plate's top mints one ring for both
 /// (`topo` `vtxfac::mint_ring`), and the intersection keeps both pierces
 /// as two vertices. It records the decision: one `VertexFusion`
@@ -2896,7 +2901,7 @@ fn certifies_at_interval(cd: &crate::corpus::CorpusDoc) {
 /// itself no wider than `1e-9` of it. A wrong body moves a count or the
 /// volume; a widened one fails the width, which the pad does not enter.
 fn matches_f64(cd: &crate::corpus::CorpusDoc, iv: &editor_core::NodeValue<geom_core::Interval>) {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let tol = Tol::witness();
     let union = cd.result.expect("the scene's head is its union");
     let ev = run(&cd.doc);
@@ -3288,7 +3293,7 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
 ///   `CurvedPierceUnsupported`, or an escalation on the conic–quadric
 ///   reading that comes before it, at the edge and the face where the
 ///   door reads the touch in the band's gap (at `1e-9`,
-///   `conic_quadric_sub_side`; at `1e-12`, `conic_quadric_disc`).
+///   `geom_brep::ConicQuadricRead::SubSide`; at `1e-12`, `geom_brep::ConicQuadricRead::Disc`).
 ///
 /// `shaft_and_bearing_ball` and `shaft_and_bearing_rounded` left this
 /// row when the join's carried lane came to chord a coaxial pair's
@@ -3300,6 +3305,7 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
 #[test]
 fn the_curved_stage6_scenes_refuse_at_their_unions() {
     use editor_core::NodeErrorKind::Boolean;
+    use geom_brep::ConicQuadricRead as R;
     use topo::BooleanError as B;
     let refused = |cd: crate::corpus::CorpusDoc, kind: &dyn Fn(&B) -> bool| {
         let ev = run(&cd.doc);
@@ -3312,8 +3318,14 @@ fn the_curved_stage6_scenes_refuse_at_their_unions() {
     refused(crate::corpus::cone_on_sphere::document(), &|e| {
         matches!(e, B::CurvedPierceUnsupported { .. })
             || matches!(e, B::Escalated { diag, .. } | B::CurvedPierceEscalated { diag, .. }
-                if diag.predicate.is_some_and(|p| p.starts_with("conic_quadric_")
-                    && !p.starts_with("conic_quadric_cone_")))
+            if diag.decided::<R>().is_some_and(|read| !matches!(
+                read,
+                R::ConeRootSlack
+                    | R::ConeApex
+                    | R::ConeDeflatedDepth
+                    | R::ConeDeflatedSide
+                    | R::ConeDeflatedClear
+            )))
     });
 }
 
@@ -3437,7 +3449,7 @@ fn the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows() {
 /// `1e-6` of the volume, so a pad that grows cannot carry the row.
 #[test]
 fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     use std::f64::consts::PI;
     let tol = Tol::witness();
     let cd = crate::corpus::shaft_and_bearing::with_a_ball();
@@ -3579,9 +3591,9 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 /// top, every row unproven. The two axes are one line in the symbols,
 /// each revolve's own `axis` output; each radius is a literal coordinate
 /// less `ax`, its own symbol, so the bores and the walls are left at the
-/// radius. The base and the top are two heights typed alike, so their
-/// plane row names the edit that reads one for both, read off their
-/// gap over the ball the two annuli lie in.
+/// radius. The second ring is placed by values alone, so the base and the
+/// top, two heights typed alike, name its mate onto the first's top
+/// before one variable for both heights.
 ///
 /// Red if the scene's rows change in kind, site or proof, or the walls'
 /// residual stops naming the radius.
@@ -3595,7 +3607,7 @@ fn two_revolves_reading_one_axis_glue_unproven() {
         lines,
         [
             carrier,
-            "SameOpposite PlaneLadder unproven/Numeric/OneVariable",
+            "SameOpposite PlaneLadder unproven/Numeric/Mate(Plane)",
             carrier,
             on,
             on,
@@ -3959,7 +3971,7 @@ fn a_collar_placed_by_values_is_two_axes_and_the_finding_names_the_mate() {
         );
     }
     let edit = format!(
-        "Edit, for the axis: mate {}'s axis onto {}, which {} reads",
+        "Recourse: mate {}'s axis onto {}, which {} reads",
         tag(copies[1]),
         tag(housing_axis),
         tag(copies[0])
@@ -4078,7 +4090,7 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
         // The housing's own bore is read where it was built, in no
         // copy: its edit names no reader.
         let onto = format!(
-            "Edit, for the axis: mate {}'s axis onto {}",
+            "Recourse: mate {}'s axis onto {}",
             tag(unmated),
             tag(housing_axis)
         );

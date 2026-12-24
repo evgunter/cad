@@ -64,10 +64,10 @@ fn slab(outline: ProfileLoop<f64>, z0: f64) -> Body<f64> {
     extruded(sketch_at(z0), vec![outline], 1.0, tol())
 }
 
-fn vol(b: &Body<f64>) -> f64 {
+fn vol(b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), tol()),
+        &topo::test_support::finished("the measured body", b.clone(), tol()),
         tol(),
     )
     .volume

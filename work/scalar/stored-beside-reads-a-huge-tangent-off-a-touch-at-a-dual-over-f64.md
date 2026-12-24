@@ -2,11 +2,13 @@
 id: stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64
 kind: issue
 title: curve_face::stored_beside gives a huge tangent instead of a refusal where two curves touch at a dual over f64, since its slope is rounding and not zero
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: scalar/a-stored-meeting-keeps-its-tangent
+closed: 2026-12-24
+pr: 10129
 ---
 
 Found by `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval`, checking what the door answers where the two curves are parallel.
@@ -38,3 +40,24 @@ Measured through `geom_brep::curve_pair::meet` at `Dual<f64>`, ε 1e-9, by a pro
 | the quadratic on `(−0.15, 0) (0, 0.01) (0.15, 0.03)` × the line `x = 0`, at `t = 1/2` | −3.3333, −0.1 | **0, 0** | the model's |
 
 So the door is needed at `Dual<f64>` too, for walked pairs. What is left of the idea: only pairs read in closed form reach the door at a touch, and all of those measured keep the right tangent at `Dual<f64>`. A meeting that said whether its parameters came from a polish taken wholly at `T` would let the door leave exactly those alone. That fact would have to come out of `meet` with the meeting.
+
+## What gives a touch its tangent (2026-12-23)
+
+By throwaway probes, at both duals. `w` is the vector between the two curves' points, `u` their common tangent and `n` their plane's normal.
+
+- **One Gauss–Newton step at `T`** from the pair held still is right at a crossing, at both duals, a walk's witness included. At a touch it is not: the crossing step divides by the sine, and the least-norm step answers 0.4 and 1.2 where a circle of radius 3 rolls on one of radius 1 (the model has 1 and 1).
+- **The contact's own two equations**, `u·w = 0` and `n·(a′ × b′) = 0`, solved for the two parameters, give the model's tangents on every pose run: an ellipse against a line and against a circle at rest and rolling, two circles rolling outside and inside, and a circle sliding on a line. They divide by the curves' relative curvature, not by the sine. `Pose::Tangent` does not say which pair is a touch: it also names a conic that touches the other's plane, and a touch found beside a crossing is `Pose::Generic`. The reading that found the pair does.
+- **A touch that parts when the parameter moves has the tangent of the touch held**: 0 for the line `y = 1 + p` on the unit circle, whose level, parallel place stays at `x = 0`. A derivative is of the body the build gated, at fixed topology (ERROR-DESIGN E4), and never refuses (E9), so the rate at which the held points part is not read.
+
+## Closed by PR 10129 (2026-12-24)
+
+`curve_pair::meet` hands every meeting out with the tangent of the equations that the meeting solves
+(`crates/geom-brep/src/curve_pair/tangent.rs`): a crossing's by the closest pair's, a touch's by the
+contact's own two. So `reduce::spline_face` stores what it is given, and the storing door is left to the
+trim side, for a place that is a search's own iterate (`Span::beside`). That no touch reaches the door from
+there is an argument, written on `carrier_cross::stored_at`, and no row holds it.
+
+A pair that no reading decided at an angle, and that may be a touch, gets a tangent that is not real, and
+never a wrong one. Two cases are left, each on its own row:
+`a-touch-the-pair-walk-finds-has-no-tangent` and
+`a-meeting-the-pre-pass-puts-on-a-vertex-keeps-the-tangent-of-the-edge-it-was-found-inside`.

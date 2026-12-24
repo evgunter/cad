@@ -10,7 +10,7 @@
 //! `1/sin ψ`. At small `ψ` the material is right, but the ellipse's
 //! chart image at `v` is read through its centre, about `1/sin ψ` away,
 //! so tier 3 cannot close the wall's loop there
-//! (`props_chart_junction_closed`). The split refuses such a side at its
+//! (`geom_brep::ChartLoopRead::JunctionClosed`). The split refuses such a side at its
 //! at-rest gate, `SplitFinishError::ResultNotAtRest`, with the
 //! validator's own finding and no tolerance lever: the input is
 //! `ψ·1 m` off tangency, far outside the band, and the miss is the
@@ -137,8 +137,10 @@ impl Seam {
     }
 
     /// **Whether `error` on `half_edge` is the ellipse's rounding**: a
-    /// half of the ellipse, refused on its map residual or its chart
-    /// height (`EnvelopeTerm(FidelityV)`), and either undecided in the
+    /// half of the ellipse, refused on its map residual, its chart height
+    /// (`EnvelopeTerm(FidelityV)`) or its centre's offset from the wall's
+    /// axis (`EnvelopeTerm(Centre)`, read on the stored frame), and either
+    /// undecided in the
     /// band with a margin within [`Self::bound`], or, at ε below 1e-9,
     /// past the band where the bound itself exceeds the band's zero.
     /// `ResidualExceeded` carries no residual, so its size is read off the
@@ -152,7 +154,8 @@ impl Seam {
         let read_off_the_centre = |check: &PcurveCheck| {
             matches!(
                 check,
-                PcurveCheck::MapResidual | PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV)
+                PcurveCheck::MapResidual
+                    | PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV | EnvelopeTerm::Centre)
             )
         };
         if !self.ellipse.contains(&half_edge) {

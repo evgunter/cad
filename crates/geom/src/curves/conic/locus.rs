@@ -416,7 +416,8 @@ mod tests {
     /// reading divides, and is `3.3e-6` wide at `± 1e-4`.
     #[test]
     fn one_rims_two_halves_are_one_curve_over_a_box_on_its_radius() {
-        use geom_core::{Band, Bounds, Decide, ParamSymbol, Sign, Sym, SymBudget, Tol};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Band, Decide, ParamSymbol, Sign, Sym, SymBudget, Tol};
         type Boxed = Sym<Interval>;
         let budget = SymBudget {
             max_terms: 4096,

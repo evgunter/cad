@@ -18,6 +18,7 @@
 //! reading's decisions alone.
 
 use super::*;
+use crate::pcurve_cache::EnvelopeRead;
 
 /// The clamped cubic B-spline on `controls`, uniform knots.
 fn spline(controls: &[Point3<f64>]) -> Curve3<f64> {
@@ -192,7 +193,14 @@ fn by_turn(carrier: &Curve3<f64>, surface: &Surface<f64>) -> Vec<usize> {
     };
     let runs: Vec<f64> = n.knot_values().runs().map(|(k, _)| k).collect();
     runs.windows(2)
-        .map(|w| Parts::ByTurn.of(&net, &form, (w[0], w[1])))
+        .map(|w| {
+            Parts::ByTurn.of(&net, &form, (w[0], w[1]), || {
+                projected::piece_controls(
+                    &net,
+                    geom_core::spline::ParamRange::new(w[0], w[1]).unwrap(),
+                )
+            })
+        })
         .collect()
 }
 
@@ -219,7 +227,7 @@ fn limb2(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
     band: Band,
-) -> (projected::OffsetRead<f64>, u64) {
+) -> (projected::OffsetRead, u64) {
     limb2_memo::clear();
     let (_, before) = limb2_memo::counts();
     let read = limb2_offset_sup(
@@ -326,7 +334,7 @@ fn a_long_span_and_one_by_the_pole_decide_at_the_first_reading() {
             panic!("{what}: clears")
         };
         assert!(
-            bound <= zero && read.upper == bound,
+            bound <= zero && read.upper() == bound,
             "{what}: the bound {bound:e} clears {zero:e}"
         );
         assert!(
@@ -375,6 +383,126 @@ fn a_chord_of_short_spans_reads_one_part_a_span() {
         matches!(read.offset, projected::Offset::Bound(b, _) if b <= 4.0 * one),
         "clears"
     );
+}
+
+/// **A net is read in the parts that each of its spans needs, and not
+/// that another does**: six spans round the cylinder, each longer than the
+/// last, and the same six the other way, read by `spans_of` in the parts
+/// that [`Parts::of`] gives each on its own controls. Red under a reading
+/// that schedules every span off one span's controls.
+#[test]
+fn a_net_is_read_in_the_parts_each_span_needs() {
+    let mut controls: Vec<_> = (0..9)
+        .map(|i| {
+            let a = 0.04 * f64::from(i).powi(2);
+            Point3::new(a.cos(), a.sin(), 0.0)
+        })
+        .collect();
+    let mut counts = Vec::new();
+    for _ in 0..2 {
+        let (carrier, surface) = (spline(&controls), cylinder());
+        let want = by_turn(&carrier, &surface);
+        let (net, twin, _) = twin_net(&carrier, &surface);
+        let hulls =
+            twin_span_hulls(&net, &twin, projected::Locus::Carrier, Parts::ByTurn, &[]).unwrap();
+        // The knots are uniform on [0, 1], so a part's middle names its span.
+        let mut got = vec![0; want.len()];
+        for hull in &hulls {
+            let middle = geom_core::mid_param(hull.range.0, hull.range.1);
+            #[allow(
+                clippy::cast_precision_loss,
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss
+            )]
+            let span = (middle * want.len() as f64) as usize;
+            got[span] += 1;
+        }
+        assert_eq!(got, want, "the parts of each span");
+        counts.push((want[0], want[want.len() - 1]));
+        controls.reverse();
+    }
+    let (short, long) = (1, projected::INCIDENCE_CUTS);
+    assert_eq!(counts, [(short, long), (long, short)], "the net's two ends");
+}
+
+/// **Each part is restricted once, for its schedule, its composite and
+/// its floors.** Forty spans read in one part each cut forty windows of
+/// the four homogeneous channels; a span read in eight parts, whose
+/// schedule tried one, two and four, cuts its one whole window, the six
+/// parts of the two finer counts it tried, at most, and its eight. Red
+/// under a schedule, or floors, that restrict the part again.
+#[test]
+fn a_part_is_restricted_once_for_all_that_reads_it() {
+    use geom_core::spline::restrictions;
+    let cut = |c: &Curve3<f64>| {
+        let (net, twin, _) = twin_net(c, &cylinder());
+        span_memo::clear();
+        let (channels, hulls) = restrictions::taken_by(|| {
+            twin_span_hulls(&net, &twin, projected::Locus::Carrier, Parts::ByTurn, &[]).unwrap()
+        });
+        (channels, hulls.len())
+    };
+    assert_eq!(cut(&chord(40)), (4 * 40, 40), "forty spans in one part");
+    let (channels, parts) = cut(&quarter());
+    assert_eq!(parts, projected::INCIDENCE_CUTS, "a long span");
+    assert!(
+        channels <= 4 * (1 + 2 + 4 + 8),
+        "a long span cuts {channels} channel windows"
+    );
+}
+
+/// **A part's floors are read off the controls `piece_controls` gives
+/// it**: the composite's rows over their weight are the net restricted to
+/// the part, the same enclosures, on a rational net and an integral one,
+/// whole spans and cut ones. Red under floors read off another part's
+/// rows, or off the numerators alone.
+#[test]
+fn a_parts_controls_are_the_nets_restricted_to_it() {
+    use geom_core::Interval;
+    use geom_core::spline::ParamRange;
+    use geom_core::spline::compose::ComposedCurve;
+    let (net, _, _) = twin_net(&chord(6), &cylinder());
+    let inner: Vec<f64> = (1..6).map(|i| f64::from(i) / 6.0).collect();
+    let knots = [0.0; 4]
+        .into_iter()
+        .chain(inner.clone())
+        .chain([1.0; 4])
+        .collect();
+    let knots = KnotVector::clamped(knots, 3).unwrap();
+    let count = net.control().len();
+    let varied = (0..count).map(|i| [1.0, 1.3, 1.6][i % 3]).collect();
+    for weights in [vec![1.0; count], varied] {
+        let held = weights.iter().copied().map(Interval::from_f64).collect();
+        let net =
+            NurbsCurve3::<Interval>::new(net.knot_values().clone(), net.control().to_vec(), held)
+                .unwrap();
+        let coords = net.certified_coords();
+        let cuts = [0.05, 0.3, 0.4, 0.9];
+        let rows = ComposedCurve::new(&knots, &weights, &coords, &CanonicalSurface::Plane)
+            .unwrap()
+            .cut(&cuts);
+        let mut breaks: Vec<f64> = inner
+            .iter()
+            .copied()
+            .chain(cuts)
+            .chain([0.0, 1.0])
+            .collect();
+        breaks.sort_by(f64::total_cmp);
+        assert_eq!(breaks.len(), 11, "six spans, four cuts");
+        for (j, w) in breaks.windows(2).enumerate() {
+            let want = projected::piece_controls(&net, ParamRange::new(w[0], w[1]).unwrap());
+            let got = rows.controls(j);
+            assert_eq!(got.len(), want.len(), "part {j}");
+            for ((g, gw), (c, cw)) in got.iter().zip(&want) {
+                let ends = |x: Interval| {
+                    use geom_core::test_support::RawEnds;
+                    (x.lo().to_bits(), x.hi().to_bits(), x.is_certified())
+                };
+                let of = |c: &geom_core::Vec3<Interval>, w: Interval| [c.x, c.y, c.z, w].map(ends);
+                assert_eq!(of(g, *gw), of(c, *cw), "part {j}");
+            }
+        }
+    }
 }
 
 /// **A first reading that does not clear hands the limb to the rounds.**
@@ -480,7 +608,7 @@ fn check_4(
     ProjectedImage<geom_core::Interval>,
     u64,
 ) {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
@@ -538,7 +666,7 @@ fn check_4_reads_a_625_span_chord_in_one_part_a_span() {
 /// its whole domain at `Interval`, its spans read in `parts`
 /// ([`projected::check_4_terms`]): its upper end.
 fn envelope_in(carrier: &Curve3<f64>, surface: &Surface<f64>, band: Band, parts: Parts) -> f64 {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
         carrier.fixture_at(geom_core::lift::Stated(at)),
@@ -678,7 +806,11 @@ fn check_4s_trail_holds_the_deciding_readings_verdicts_alone() {
     assert!(passed.0, "passes at the first reading");
     assert!(passed.2.is_empty(), "no escalation: {:?}", passed.2);
     assert_eq!(
-        passed.1.iter().filter(|v| v.0 == "pcurve_envelope").count(),
+        passed
+            .1
+            .iter()
+            .filter(|v| v.0 == EnvelopeRead::Envelope.key())
+            .count(),
         1,
         "the passing first reading's verdict is on the trail: {:?}",
         passed.1
@@ -736,7 +868,7 @@ fn sym_decisions(
 /// re-valuation recorder.** The bulging span against a band whose zero
 /// lies over its sampled distance (so check 3 passes) and under its
 /// envelope at eight parts a span (so neither of check 4's readings
-/// passes): the record holds one `pcurve_envelope` decision, the eight
+/// passes): the record holds one `EnvelopeRead::Envelope` decision, the eight
 /// parts'. Red where the first reading's `Sym` decisions are kept
 /// (`sym::aside` not discarded).
 #[test]
@@ -756,7 +888,7 @@ fn a_dropped_first_reading_leaves_no_decision_at_sym() {
     assert_eq!(
         decisions
             .iter()
-            .filter(|p| **p == "pcurve_envelope")
+            .filter(|p| **p == EnvelopeRead::Envelope.key())
             .count(),
         1,
         "one envelope decision, the eight parts': {decisions:?}"
@@ -766,7 +898,7 @@ fn a_dropped_first_reading_leaves_no_decision_at_sym() {
 /// **At `Sym<f64>` a first reading that passes keeps its decisions on
 /// the re-valuation recorder.** The bulging span against a band whose
 /// zero lies over both readings' envelopes: check 4 passes at its first
-/// reading, and the record holds its one `pcurve_envelope` decision. Red
+/// reading, and the record holds its one `EnvelopeRead::Envelope` decision. Red
 /// where a passing first reading's `Sym` decisions are discarded (mutant
 /// `first-reading-sym-discarded-on-pass`).
 #[test]
@@ -777,9 +909,74 @@ fn a_passing_first_reading_keeps_its_decisions_at_sym() {
     assert_eq!(
         decisions
             .iter()
-            .filter(|p| **p == "pcurve_envelope")
+            .filter(|p| **p == EnvelopeRead::Envelope.key())
             .count(),
         1,
         "the passing first reading's envelope decision: {decisions:?}"
+    );
+}
+
+/// **Limb 2 takes a torus part's lever where certification proves it
+/// positive, however small.** A ring torus whose hole is four of the
+/// band's zeros wide and a meridian circle `δ`, a hundredth of one,
+/// outside its tube, over the stretch by the hole: each part's lever
+/// `ρ + R − r` is about four zeros, inside the escalation band, and
+/// nothing is decided on it. The limb's band is a thousand of the run's,
+/// so the run reads the fixture's ring positive. The lever divides the form's
+/// bound, so a small one can only make the limb's bound large, which the
+/// bound's own decision refuses. The bound is over the true distance,
+/// `δ` along the whole circle, at a dense sample of it.
+///
+/// Red against: limb 2 deciding the lever, which is in the band; and a
+/// bound under the sample.
+#[test]
+fn a_torus_parts_lever_in_the_band_is_limb_twos_to_divide_by() {
+    let run = Band::linear(geom_core::Tol::witness()).unwrap();
+    let band = Band::new(1e3 * run.zero(), 1e3 * run.escalate()).unwrap();
+    let zero = band.zero();
+    let (major, minor, delta) = (1.0 + 2.0 * zero, 1.0, 1e-2 * zero);
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+    };
+    let centre = Point3::new(major, 0.0, 0.0);
+    // Its angle runs from the hole's side of the tube.
+    let circle = Curve3::circle(
+        centre,
+        Vec3::unit_y(),
+        geom_core::Size::fixture(minor + delta),
+        Vec3::unit_x() * -1.0,
+    );
+    // The hole's edge bends by half a zero over it.
+    let window = (-zero.sqrt(), zero.sqrt());
+    let locus = crate::pcurve_cache::Limb2Locus::Face;
+    let net = Limb2Net::of(&circle, window, &torus, locus, band).unwrap();
+    let (hull, _) = net.round(&net.grid, &[], net.per_span).unwrap();
+    let levers: Vec<f64> = hull
+        .spans
+        .iter()
+        .map(|s| s.rho_lo + major - minor)
+        .collect();
+    assert!(
+        levers
+            .iter()
+            .all(|l| (band.zero()..band.escalate()).contains(l)),
+        "the levers are in the band: {levers:?}"
+    );
+    let read = limb2_offset_sup(&circle, window, &torus, locus, band).unwrap();
+    let samples = 2000;
+    let far = (0..=samples)
+        .map(|k| {
+            let t = window.0 + (window.1 - window.0) * f64::from(k) / f64::from(samples);
+            let p = circle.eval(t);
+            let rho = p.x.hypot(p.y);
+            ((rho - major).hypot(p.z) - minor).abs()
+        })
+        .fold(0.0, f64::max);
+    assert!((far - delta).abs() < 1e-14, "the sample reads δ: {far:e}");
+    assert!(
+        far <= read.upper() && read.upper() <= band.zero(),
+        "the bound {:e} holds the distance {far:e} and passes",
+        read.upper()
     );
 }

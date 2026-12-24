@@ -63,6 +63,8 @@ mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
+#[path = "a_line_two_planes_meet_in_is_anchored_at_its_edge.rs"]
+mod a_line_two_planes_meet_in_is_anchored_at_its_edge;
 #[path = "a_promoted_kind_is_the_same_whichever_way_the_net_runs.rs"]
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]
@@ -127,6 +129,8 @@ mod lamina_annulus_round_trip;
 mod nurbs_import;
 #[path = "onb_wild_normal_census.rs"]
 mod onb_wild_normal_census;
+#[path = "one_record_forms_its_sets_first.rs"]
+mod one_record_forms_its_sets_first;
 #[path = "one_record_reads_facing_at_the_faces.rs"]
 mod one_record_reads_facing_at_the_faces;
 #[path = "p1b_r1_import_scan.rs"]

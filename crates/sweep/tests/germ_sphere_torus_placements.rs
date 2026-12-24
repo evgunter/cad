@@ -286,7 +286,7 @@ fn the_spline_edge_placement_under_every_op() {
 /// (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`).
 /// Run it with `CAD_TOLERANCE_EPS` set to `.config/least-eps`.
 #[test]
-#[ignore = "each op ran 13 to 20+ minutes at ε 1e-12: work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md"]
+#[ignore = "each op ran 13 to 20+ minutes near the least ε, at 1e-12: work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md"]
 fn the_spline_edge_placement_under_every_op_at_the_least_eps() {
     assert_eq!(
         test_utils::eps_row(Tol::witness().eps()),

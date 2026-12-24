@@ -28,13 +28,8 @@ fn slack() -> f64 {
     (1e3 * Tol::witness().get().eps).max(1e-9)
 }
 
-fn vol(body: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
+fn vol(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", body, Tol::witness()).volume
 }
 
 /// Rotate `body` about `pivot` by `theta` around the world x-axis.
@@ -126,7 +121,10 @@ fn probe_exact_tangency_from_inside_refuses_typed() {
     else {
         panic!("expected the scan's tangency arm, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some("bool_sphere_extent_gap"));
+    assert_eq!(
+        diag.predicate,
+        Some(topo::BooleanOpsRead::SphereExtentGap.key())
+    );
     assert!(
         !diag.margin.is_invalid(),
         "the decided zero carries the margin the funnel decided: {diag:?}"

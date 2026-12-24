@@ -871,8 +871,7 @@ pub enum RigidMotionError {
 /// picks the one whose divisor stays at least one. Poison reads
 /// non-negative.
 fn reads_negative<T: Decide>(x: T) -> bool {
-    x.structure_bracket()
-        .is_some_and(|(lo, hi)| crate::param::mid_param(lo, hi) < 0.0)
+    x.middle().is_some_and(|mid| mid < 0.0)
 }
 
 /// The recourse every rigidity refusal of a raw map ends with. A
@@ -1005,10 +1004,14 @@ fn det_margin<T: Real>(l: &Mat3<T>) -> crate::Rounded<T> {
 
 /// Whether `m`'s value is, for every value its scalar stands for, at
 /// most its charge: the enclosure's magnitude against the charge's
-/// least, read off the brackets ([`SpanLocate::structure_bracket`]), a
-/// comparison of numbers that decides no sign. Poison is not within.
+/// least, read off the brackets ([`SpanLocate::structure_ends`]), a
+/// comparison of numbers that decides no sign. A value that does not
+/// certify is not within.
 fn within_rounding<T: Decide>(m: crate::Rounded<T>) -> bool {
-    match (m.value.structure_bracket(), m.error.structure_bracket()) {
+    match (
+        m.value.structure_ends().map(crate::Ends::pair),
+        m.error.structure_ends().map(crate::Ends::pair),
+    ) {
         (Some((lo, hi)), Some((charge, _))) => {
             charge.is_finite() && lo.abs().max(hi.abs()) <= charge
         }
@@ -1022,7 +1025,8 @@ fn within_rounding<T: Decide>(m: crate::Rounded<T>) -> bool {
 /// as not finite rather than being compared.
 fn margin_finite<T: Decide>(m: crate::Rounded<T>) -> bool {
     [m.value, m.error].into_iter().all(|x| {
-        x.structure_bracket()
+        x.structure_ends()
+            .map(crate::Ends::pair)
             .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
     })
 }
@@ -2537,9 +2541,7 @@ impl<T: Decide> RigidMotion<T> {
         );
         if let Ok(Sign::Negative) = conditioning {
             return Err(TurnError::IllConditioned {
-                lever: (two * arm.length() / chord)
-                    .structure_bracket()
-                    .map_or(f64::NAN, |(lo, hi)| crate::param::mid_param(lo, hi)),
+                lever: (two * arm.length() / chord).middle().unwrap_or(f64::NAN),
                 reach: reach_f,
             });
         }
@@ -2753,7 +2755,7 @@ impl RigidMotion<f64> {
 mod tests {
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
     use geom_core::scalar_map::Included as _;
 
@@ -3853,7 +3855,7 @@ mod motion_rows {
     use super::tests::{SITE, band, bits12};
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
         UnitVec3::new(v, SITE, band()).unwrap()
@@ -4838,7 +4840,7 @@ mod crossing_and_turn_rows {
     /// ε row.
     #[test]
     fn near_opposed_the_turn_is_rigid_and_carries_a_onto_b_to_rounding() {
-        use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         // The crossover arm, where the two decisions refuse below one
         // chord, `√(Kε·reach/2)`: the deepest ladder, at every ε row.
         let arm = (band().escalate() * Tol::witness().rounding_reach() / 2.0).sqrt();
@@ -5559,7 +5561,7 @@ mod construction_mint_rows {
 mod least_turn_spelling_probe {
     use super::*;
     use crate::interval::Interval;
-    use crate::real::Bounds;
+    use crate::test_support::RawEnds as _;
 
     fn rodrigues<T: Decide>(a: Vec3<T>, b: Vec3<T>) -> Mat3<T> {
         let c = a.dot(b);
@@ -6326,7 +6328,7 @@ mod mint_rows {
     #[test]
     fn at_an_enclosure_the_seam_is_squared_as_the_difference() {
         use crate::interval::Interval;
-        use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         let mut rng = fuzz::start("rigid_motion::mint_rows::enclosure_part");
         let ends =
             |v: Vec3<Interval>| [v.x, v.y, v.z].map(|c| (c.lo().to_bits(), c.hi().to_bits()));
