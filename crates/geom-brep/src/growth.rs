@@ -463,10 +463,10 @@ impl Run {
                         asked = self.path_at(low, (&track, reached), &layer, work);
                     }
                     if ceiling.is_none() && to >= goal {
-                        let there = asked
-                            .as_ref()
-                            .ok_or_else(|| Self::undecided(reached, track.start.place()))?;
-                        return self.grown_ball(there, work);
+                        return match &asked {
+                            Some(there) => self.grown_ball(there, work),
+                            None => Err(Self::undecided(reached, track.start.place())),
+                        };
                     }
                     reached = to;
                     track = layer.top.clone();
