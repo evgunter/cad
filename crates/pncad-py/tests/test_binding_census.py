@@ -3926,7 +3926,6 @@ NOT_BOUND = {
     # `f64` and reads a clearance's third state as its class name
     # (`Verdict.refusal`, `needs_certifying_lane`) and its sentence.
     "EngineRefusal": SHAPE,
-    "TangentReading": SHAPE,
     "SelectionRefusal": SHAPE,
     "CellBudget": SHAPE,
     "NearPart": SHAPE,
