@@ -618,11 +618,14 @@ const MORE_CONTROLS: &str = "…";
 /// which ground it is built on, and the mapping onto a toolkit's own
 /// light and dark visuals lives here, where the toolkit already does.
 ///
+/// `pub` for the palette's suite, which measures the theme against the
+/// visuals this installs.
+///
 /// `set_theme` rather than `set_visuals`: the preference is what the
 /// context should be asked to follow, and stating it that way leaves
 /// the toolkit's own per-theme visuals intact underneath — a
 /// `set_visuals` would freeze one snapshot of them into the style.
-pub(crate) fn apply_polarity(ctx: &egui::Context, polarity: Polarity) {
+pub fn apply_polarity(ctx: &egui::Context, polarity: Polarity) {
     ctx.set_theme(match polarity {
         Polarity::Light => egui::ThemePreference::Light,
         Polarity::Dark => egui::ThemePreference::Dark,
@@ -32099,15 +32102,23 @@ mod properties_pane_tests {
         #[test]
         fn every_tool_commit_waiting_on_a_pick_is_withheld_and_names_the_pick() {
             use crate::tools::ToolKind;
-            for (kind, waiting) in [
-                (ToolKind::Boolean, "no member picked yet"),
-                (ToolKind::Split, "no split target picked yet"),
-                (ToolKind::Mirror, "no mirrored body picked yet"),
-                (ToolKind::Pattern, "no patterned body picked yet"),
-                (ToolKind::Part, "no pattern to project picked yet"),
-                (ToolKind::Blend, "no edges to blend picked yet"),
-                (ToolKind::Assertion, "no first seat picked yet"),
-            ] {
+            for kind in ToolKind::ALL {
+                let waiting = match kind {
+                    ToolKind::Boolean => "no member picked yet",
+                    ToolKind::Split => "no split target picked yet",
+                    ToolKind::Mirror => "no mirrored body picked yet",
+                    ToolKind::Pattern => "no patterned body picked yet",
+                    ToolKind::Part => "no pattern to project picked yet",
+                    ToolKind::Blend => "no edges to blend picked yet",
+                    ToolKind::Assertion => "no first seat picked yet",
+                    ToolKind::Loft => "no loft section picked yet",
+                    ToolKind::Shell => "no shelled body picked yet",
+                    // The placement editor has no commit: it lands each
+                    // change as it is made. A re-pick is opened on a slot
+                    // and never by kind. The profile on a face opens over
+                    // its latch, below.
+                    ToolKind::Place | ToolKind::Repick | ToolKind::ProfileOnFace => continue,
+                };
                 let mut driven = Driven::with(Vec::new());
                 driven.settle();
                 driven.app.tools.open(kind);

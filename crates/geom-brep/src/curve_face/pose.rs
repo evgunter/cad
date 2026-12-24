@@ -947,7 +947,7 @@ fn reaches<T: Decide>(
         let overlap = t1.min(reach.1) - t0.max(reach.0);
         return match geom_core::k_stats::decide_reported(
             EdgeFacePose::GrazeReach,
-            Margin::metered(overlap, span.speeds().0),
+            Margin::metered(overlap, span.speed_inf()),
             band,
         ) {
             Ok(read) if read.sign == Sign::Positive => Ok(Ok(Reaching(g, reach))),
@@ -1523,7 +1523,7 @@ impl<T: Decide> LineQuadric<T> {
             at,
             form: Rounded::exact(value),
             bend,
-            speed: span.speeds().1.get(),
+            speed: span.speed_sup().get(),
             // The wall's or the sphere's radius.
             scale: radius,
             harmonic: false,

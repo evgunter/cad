@@ -4587,13 +4587,14 @@ mod tests {
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
 
-    /// Every character outside ASCII that `text` writes outside a line
+    /// Every character outside ASCII that `text` writes outside a
     /// comment, as itself or as a `\u{…}` escape, with the spelling it is
-    /// written in.
+    /// written in. Each line is lexed alone, and only a line that may hold
+    /// one, so the sweep stays quick.
     fn written_glyphs(text: &str) -> Vec<(char, String)> {
         text.lines()
             .filter(|line| !line.is_ascii() || line.contains("\\u{"))
-            .filter(|line| !line.trim_start().starts_with("//"))
+            .map(test_utils::source::code_and_literals)
             .flat_map(|line| {
                 let escapes = line.match_indices("\\u{").filter_map(|(at, _)| {
                     let code = line[at + 3..].split('}').next()?;
@@ -4604,6 +4605,7 @@ mod tests {
                     .filter(|glyph| !glyph.is_ascii())
                     .map(|glyph| (glyph, glyph.to_string()))
                     .chain(escapes)
+                    .collect::<Vec<_>>()
             })
             .filter(|(glyph, _)| !glyph.is_ascii() && !glyph.is_control())
             .collect()

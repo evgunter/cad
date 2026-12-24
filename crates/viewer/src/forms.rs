@@ -72,7 +72,6 @@ impl PatternLayoutChoice {
 }
 
 pub(crate) use crate::combine::boolean_op_label;
-pub(crate) use crate::nodes::split_half_label;
 
 vocabulary! {
     /// The profile editor's add-loop choices: the templates a loop

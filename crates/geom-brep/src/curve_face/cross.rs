@@ -1653,7 +1653,7 @@ pub(super) fn finish_tracked<T: Decide>(
             meetings: meetings.into_iter().map(|(meeting, _)| meeting).collect(),
         });
     }
-    let speed = span.speeds().0.get();
+    let speed = span.speed_inf().get();
     let mut found = Vec::with_capacity(meetings.len());
     for (meeting, t) in meetings {
         match windows.iter().position(|(w, _)| {
@@ -1711,7 +1711,7 @@ fn merged_tracked<T: Decide>(
     windows: Vec<(Undecided<T, CrossWhy>, Option<usize>)>,
     band: Band,
 ) -> Vec<(Undecided<T, CrossWhy>, Option<usize>)> {
-    let speed = span.speeds().0.get();
+    let speed = span.speed_inf().get();
     let positive = |gap: T| matches!(super::window_gap(gap, speed, band), Ok(Sign::Positive));
     let before =
         |a: &Undecided<T, CrossWhy>, b: &Undecided<T, CrossWhy>| positive(b.window.0 - a.window.1);
@@ -2181,7 +2181,7 @@ pub(super) fn place_past<T: Decide>(
             }
             match decide(
                 CrossRead::Order,
-                Margin::metered_sup(item.0 - before.0, span.speeds().1),
+                Margin::metered_sup(item.0 - before.0, span.speed_sup()),
                 band,
             ) {
                 Ok(Sign::Positive) => break,

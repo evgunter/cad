@@ -29,7 +29,7 @@
 //! whose values are never the same (a dual, `Sym`, `Probe`) reads no
 //! certificate and derives each where it is asked. A curve run back is
 //! the same curve, since the reversal rounds none of the numbers that
-//! state it ([`crate::carrier_run_back`]); a clamped piece of a spline, or a
+//! state it ([`Curve3::reversed`]); a clamped piece of a spline, or a
 //! loop's opening, is another one, and reads nothing.
 //!
 //! **Only a proof makes one.** Its fields are private, and each
@@ -281,8 +281,7 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
         if held.same_content_by(carrier, T::same_value) {
             return self.proved_over((lo, hi));
         }
-        crate::carrier_run_back(held).same_content_by(carrier, T::same_value)
-            && self.proved_over((-hi, -lo))
+        held.reversed().same_content_by(carrier, T::same_value) && self.proved_over((-hi, -lo))
     }
 
     /// Whether the interval `[lo, hi]` of [`Self::carrier`] is a piece of
@@ -790,7 +789,7 @@ mod tests {
     fn an_interval_no_view_is_cut_over_is_not_covered() {
         let (p, c) = (plane(0.0), cylinder(1.0));
         let ring = Curve3::Periodic(Arc::new(a_loop()));
-        let back = crate::carrier_run_back(&ring);
+        let back = ring.reversed();
         let (b0, b1) = a_loop().base_span();
         let period = a_loop().period();
         let held = LocusCertificate::stand_in(ring.clone(), (b0, b1), [&p, &c], band(), None);
@@ -821,7 +820,7 @@ mod tests {
     /// so its certificate is not read. Red under a reversal that rounds.
     #[test]
     fn a_curve_run_back_twice_is_itself_but_for_a_negative_zero_knot() {
-        let twice = |c: &Curve3<f64>| crate::carrier_run_back(&crate::carrier_run_back(c));
+        let twice = |c: &Curve3<f64>| c.reversed().reversed();
         let plain = net();
         assert!(twice(&plain).same_content_by(&plain, f64::same_value));
         let kv = KnotVector::clamped(vec![-0.0, -0.0, 1.0, 1.0], 1).unwrap();
@@ -989,7 +988,7 @@ mod tests {
                 _ => 0.0,
             };
             let (span, piece) = ((b0, b0 + 0.75), (b0 + 0.25, b0 + 0.5));
-            let back = crate::carrier_run_back(&curve);
+            let back = curve.reversed();
             let neg = |(a, b): (f64, f64)| (-b, -a);
             let forth = LocusCertificate::stand_in(curve.clone(), span, [&p, &c], band(), None);
             let from_back =

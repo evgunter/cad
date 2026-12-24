@@ -266,7 +266,7 @@ fn a_parameter_in_a_closed_spans_gap_is_past_one_end_in_every_lane() {
             let t0 = -1.0 + 0.037 * f64::from(i);
             let t1 = t0 + 0.3 + 0.083 * f64::from(i);
             for part in [0.02, 0.4, 0.5, 0.6, 0.98] {
-                let top = Span::new(&carrier, (t0, t1)).speeds().1.get();
+                let top = Span::new(&carrier, (t0, t1)).speed_sup().get();
                 let at = [t0, t1, t1 + part * (t0 + TAU - t1)];
                 let (nearer, log) = read(&carrier, top, at);
                 assert!(nearer, "{at:?}: not metered to the nearer end");
@@ -703,7 +703,7 @@ fn a_refused_members_window_on_an_arc_is_its_stretch() {
         ("ellipse", ellipse(), Point3::origin()),
     ] {
         let span = Span::new(&carrier, (0.0, PI));
-        let slowest = span.speeds().0.get();
+        let slowest = span.speed_inf().get();
         for at in [0.4, 1.3, 2.9] {
             let p = carrier.eval(at);
             let q = p + (p - centre).normalize() * (0.5 * esc);
@@ -2484,7 +2484,7 @@ fn a_parameter_at_a_closed_spans_end_reads_alike_in_both_lanes() {
         ] {
             let span = Span::new(&c, (t0, t1));
             let ispan = Span::new(&boxed, (k(t0), k(t1)));
-            let z = ZERO / span.speeds().1.get();
+            let z = ZERO / span.speed_sup().get();
             let at_ends = [(t0, 1.0, SpanEnd::Start), (t1, -1.0, SpanEnd::Stop)];
             for (end, inward, which) in at_ends {
                 let rows = [

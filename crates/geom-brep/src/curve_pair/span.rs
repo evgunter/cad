@@ -278,7 +278,7 @@ pub struct Span<'a, T: Real> {
     /// once, or the vertex a caller names ([`Span::joined`]).
     ends: (Point3<T>, Point3<T>),
     ended: bool,
-    lo: InfSpeed<T>,
+    /// The carrier's greatest speed.
     hi: SupSpeed<T>,
 }
 
@@ -751,19 +751,17 @@ enum Side {
 }
 
 impl<'a, T: Decide> Span<'a, T> {
-    /// The span of `carrier` over `(t0, t1)`, its rate bounds
-    /// ([`geom::carrier_speed::speed_range`]) and its end points read
+    /// The span of `carrier` over `(t0, t1)`, its greatest speed
+    /// ([`geom::carrier_speed::speed_sup`]) and its end points read
     /// once.
     pub fn new(carrier: &'a Curve3<T>, (t0, t1): (T, T)) -> Self {
-        let (lo, hi) = geom::carrier_speed::speed_range(carrier);
         Self {
             carrier,
             t0,
             t1,
             ends: (carrier.eval(t0), carrier.eval(t1)),
             ended: true,
-            lo,
-            hi,
+            hi: geom::carrier_speed::speed_sup(carrier),
         }
     }
 
@@ -927,9 +925,15 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
-    /// The carrier's least and greatest speed.
-    pub fn speeds(&self) -> (InfSpeed<T>, SupSpeed<T>) {
-        (self.lo, self.hi)
+    /// The carrier's least speed, read when asked: few readers of a span
+    /// ask it, and on a spline it is a pass over the net of its own.
+    pub fn speed_inf(&self) -> InfSpeed<T> {
+        geom::carrier_speed::speed_inf(self.carrier)
+    }
+
+    /// The carrier's greatest speed.
+    pub fn speed_sup(&self) -> SupSpeed<T> {
+        self.hi
     }
 
     /// **Where on the span a meeting with a member can lie**: an

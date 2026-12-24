@@ -1060,7 +1060,7 @@ fn an_edge_run_back_reads_the_forward_edges_proof() {
     use geom_brep::locus_certificate::counts;
     let net = bulged(8, 0.0);
     let forward = Curve3::Nurbs(Arc::new(net.clone()));
-    let back = Curve3::Nurbs(Arc::new(geom_brep::reversed_column(&net)));
+    let back = Curve3::Nurbs(Arc::new(net.reversed()));
     let whole =
         attach_piece(&forward, (0.0, 1.0), (cylinder_z(), plane()), &[]).expect("the flat quarter");
     let before = counts::of(Certified::Locus);

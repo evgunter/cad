@@ -1656,7 +1656,7 @@ mod tests {
                 && matches!(
                     errors.as_slice(),
                     [ValidationError::CensusEscalated { cause }]
-                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.key())
+                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.erased())
                 ),
             "the triple contact escalates: {errors:?}"
         );
@@ -1830,10 +1830,10 @@ mod tests {
     /// take one route, so a logged route would not part them here.
     #[test]
     fn the_census_reads_a_curved_meeting_off_the_log() {
-        fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<&'static str> {
+        fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<geom_core::Predicate> {
             let verdicts = log.recorded().verdicts.iter().map(|v| v.predicate);
             verdicts
-                .filter(|p| geom_brep::curve_pair::decided_by_curve_pair(p))
+                .filter(|&p| geom_brep::curve_pair::decided_by_curve_pair(p))
                 .collect()
         }
         fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Option<bool> {
@@ -1843,11 +1843,8 @@ mod tests {
                 super::interiors_meeting(&body, a, b, band(), &mut errors)
             });
             assert!(errors.is_empty(), "no reading escalates: {errors:?}");
-            assert_eq!(
-                curve_pair(&log),
-                Vec::<&str>::new(),
-                "the census's reading logged"
-            );
+            let logged = curve_pair(&log);
+            assert!(logged.is_empty(), "the census's reading logged {logged:?}");
             let (ra, rb) = (
                 super::read(&body, a, band(), &mut errors).unwrap(),
                 super::read(&body, b, band(), &mut errors).unwrap(),

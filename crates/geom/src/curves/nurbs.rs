@@ -244,8 +244,9 @@ fn proved_below<T: SpanLocate>(x: T, y: T) -> bool {
 /// `tests/curves/piece_coverage_meter.rs` that every piece is read.
 const SPEED_PIECE_SPLITS: usize = 32;
 
-/// **What a curve remembers of its own readings**, each filled on its
-/// first read outside a symbolic session ([`session_memo`]).
+/// **What a curve remembers of itself**: its rate meters, its rounding
+/// scale, and its two images at another scalar, each filled on its first
+/// read outside a symbolic session ([`session_memo`]).
 struct Memo<T: Real> {
     /// `speed_lower_bound`.
     speed: OnceLock<geom_core::InfSpeed<T>>,
@@ -328,7 +329,8 @@ type EndKey = (u64, u64, bool);
 /// **How many knot spans this thread has cut into their speed pieces**: a
 /// reader that must not bound one span's speed twice, or a span it does
 /// not reach, is pinned by the count and not by a clock. A pass over a
-/// whole net counts each of its nonempty spans. Test builds only.
+/// whole net counts each of its nonempty spans. Built for this crate's
+/// tests and under `test-support`.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) mod speed_cuts {
     use std::cell::Cell;
@@ -2389,6 +2391,31 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
 }
 
 impl<T: Real> NurbsCurve3<T> {
+    /// The same curve run back, reflected through 0: `C′(t) = C(−t)` on
+    /// `[−hi, −lo]`.
+    ///
+    /// The knots are [negated](Knots::negated) and the control points
+    /// and weights reversed, so the map is total and exact at every
+    /// scalar: negation does not round. Applied twice it gives the
+    /// source, but for a `-0.0` knot, which comes back `+0.0`.
+    ///
+    /// The reflection that keeps the domain, `t ↦ lo + hi − t`, is not
+    /// offered: `lo + hi − k` is not an `f64` for most knots
+    /// (`1 − fl(1/3)`), and a curve on rounded knots is not this one run
+    /// back. The seam certificate reads either relation
+    /// ([`KnotVector::is_reflection_of`]).
+    #[must_use]
+    pub fn reversed(&self) -> Self {
+        let n = self.control.len();
+        Self::from_validated_parts(
+            self.knots.negated(),
+            self.control.iter().rev().copied().collect(),
+            self.weights
+                .selected((0..n).rev())
+                .unwrap_or_else(|| unreachable!("a permutation of the net's own indices")),
+        )
+    }
+
     /// **The curve without its tangent, held with it**: its projection
     /// ([`geom_core::scalar_map::MapScalar::projected`]), made once per
     /// curve value outside a symbolic session, so what the projection
@@ -2971,7 +2998,7 @@ mod tests {
     }
 
     /// Reads every cell of `c`'s memo.
-    fn read_all<T: geom_core::Decide + geom_core::CertifiedEnclosure>(c: &NurbsCurve3<T>) {
+    fn read_all(c: &NurbsCurve3<Sym<f64>>) {
         let _ = (c.speed_lower_bound(), c.speed_upper_bound());
         let _ = (c.accel_upper_bound(), c.accel_spans());
         let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
@@ -3028,10 +3055,11 @@ mod tests {
             "a projection's own meter"
         );
         let raised = c.elevate_degree(1).unwrap();
-        assert!(
-            raised.memo.speed.get().is_none(),
-            "another curve's own meter"
-        );
+        for (made, of) in [("raised", raised), ("run back", c.reversed())] {
+            for (cell, filled) in of.memo.filled() {
+                assert!(!filled, "a curve {made} holds the first one's {cell}");
+            }
+        }
     }
 
     /// **A net is cut once for both its speed bounds**: the upper bound

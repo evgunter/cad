@@ -345,7 +345,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
         };
         let (spans, lone) = (boundary.spans(), boundary.lone_points());
         let located = geom_brep::curve_face::located_stretched(span, &spans, &lone, band);
-        let speed = span.speeds().1.get();
+        let speed = span.speed_sup().get();
         if let Some(u) = located.undecided_over(window, speed, band) {
             return match u.why {
                 BoundaryRefusal::Met(MeetKind::Fault { what }) => {
@@ -672,13 +672,13 @@ fn proved_order<I, T: Decide>(v: Vec<I>, key: impl Fn(&I) -> T) -> Vec<I> {
 
 /// Whether `s` is proved before `t`.
 fn before<T: Decide>(s: T, t: T) -> bool {
-    compare(StretchReadingRead::Order.key(), s, t) == Some(Sign::Negative)
+    compare(StretchReadingRead::Order, s, t) == Some(Sign::Negative)
 }
 
 /// Whether `s` is proved at or before `t`.
 fn not_after<T: Decide>(s: T, t: T) -> bool {
     matches!(
-        compare(StretchReadingRead::Order.key(), s, t),
+        compare(StretchReadingRead::Order, s, t),
         Some(Sign::Negative | Sign::Zero)
     )
 }

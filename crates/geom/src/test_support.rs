@@ -27,6 +27,7 @@ use std::sync::Arc;
 /// scalar that proves ([`geom_core::Witness::Exact`]), and its answer. A
 /// certified speed bound's first read cuts each span it is over; a span
 /// held already is not cut.
+/// **On this thread alone**: a cut `f` hands to a worker is not counted.
 #[cfg(feature = "test-support")]
 pub fn certified_speed_cuts_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
     crate::curves::nurbs::speed_cuts::certified_by(f)

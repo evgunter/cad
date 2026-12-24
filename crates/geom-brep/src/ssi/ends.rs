@@ -1185,13 +1185,13 @@ mod tests {
         };
         assert!(grades_on(&sliver));
         assert!(grades_on(&escalated(
-            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key()
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()
         )));
         assert!(grades_on(&escalated(
-            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key()
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.erased()
         )));
         assert!(!grades_on(&escalated(
-            crate::ssi::certify::SectionLimbRead::TubeTransversality.key()
+            crate::ssi::certify::SectionLimbRead::TubeTransversality.erased()
         )));
     }
 
