@@ -451,6 +451,24 @@ To check before it is built:
   settle (a meeting exactly at an extreme under `RootSide`);
 - what it costs, in leaves, a box whose member takes the longer road as well.
 
+## The tilted cut with a pocket is red again on main (2026-12-24)
+
+`a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`
+fails on main `e9cd8c59b6` at the default ε, door shut:
+certified/parted/budget reads 18/31/15 where the row pins 18/33/13. The
+receipt is as pinned (18 certified, 46 refused, 63 splits), no leaf is a
+flip and the box is not contained. So two leaves that parted at the glue
+query (`bool_glue_pairs`) are refused for the budget instead, undecided at
+the pocket's subtract (node 96). The row's doc expects leaves to go back
+to the budget when this row closes, and it has not closed, so the pin is
+left as it is.
+
+The pin came with PR 9850 (`b524708597`, 2026-12-23). Which merge since
+then moved the two leaves is not found, and neither is which two they are.
+
+    cargo nextest run -p editor-core --ignore-default-filter \
+      -E 'test(the_leaves_that_differ_are_parted_and_none_is_a_flip)'
+
 - 2026-12-24 — **The pose router is behind the door** (pose-router lane,
   PR 10567): `EdgePairPose::StandsApart` (with `EndToEnd` beside a no),
   `RunsLevel` and `StandsOff` are each recorded once. **Its tilt does not
@@ -474,5 +492,28 @@ To check before it is built:
   - `pose.rs`'s `put` can become `k_stats::asked` once PR 10501 has landed:
     its readings leave their own escalations on the attempt's frame, which is
     what `asked` reads the refusal off.
-  - Still this row's: `first_road`, `containment`'s arc runs, F24, F25 and
-    the census's region callers.
+- 2026-12-24 — **The rest is behind the door, and `first_road` is cut out**
+  (pose-router lane):
+  - **`containment`'s arc turn** asks whether the arc winds past a whole turn
+    (`LoopRead::ConicWound` and its like), one answer for short, whole and
+    short by the sup alone.
+  - **F25** is a choice between two sound ways to read one question, so it is
+    the question that went behind the door: `collinear_overlap` asks
+    `CensusRead::EdgesShareRun`, and the charged names leave the record.
+  - **F24** is no reader of this kind. `read_back_arc` returns at once at an
+    exact scalar, so no box has a record to part from. Its site says so.
+  - **The census's region callers**: `pair_verified` asks
+    `CensusRead::RestsOverArea`; `same_side_overlap` and `aligned_area` ask
+    `CensusRead::SharesInterior` in one body, and so does `one_record_overlap`,
+    which the note of 2026-12-22 does not name.
+  - **A refusal of the whole question ends a region caller's**, in either
+    frame order: no reading is asked past a torn arena or any other refusal
+    that aborts a ladder, and it is what is reported.
+  - **`first_road`** is
+    `a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record`,
+    with the two readings PR 10340 added beside it.
+  - **Still marked with this row's id**, and other units' to cure: the
+    readings measured inside the side reader's attempts (`solid_contain`,
+    `curved_edges`, `on_carrier`, `line_patch`, `spline_face`), `one_foot`'s
+    three held runs, and `span`'s `place_root` and `clear_by`. This row
+    closes when they go or are given rows of their own.
