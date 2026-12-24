@@ -328,7 +328,7 @@ fn alone(x: f64) -> (f64, f64) {
     (x, x)
 }
 fn enclosed(x: Interval) -> (f64, f64) {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     (x.lo(), x.hi())
 }
 

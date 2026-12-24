@@ -27,6 +27,7 @@ use geom_brep::{
     interior_iso_u,
 };
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Point3, Real};
 use std::sync::Arc;
 

@@ -27,7 +27,8 @@
 //! and the sector, a lever or a radial floor forced positive on an image
 //! with an apex end.
 
-use geom_core::{Bounds, Interval};
+use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 
 use super::harmonic_sup_rows::band;
 use super::*;
