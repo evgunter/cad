@@ -711,12 +711,21 @@ enum PointSpec {
     Center(Center),
 }
 
-/// The modes a DIRECTED tip's fused verbs admit as an incoming: the
-/// endpoint-free pair.
+/// The endpoint-free pair, which every verb off a DIRECTED tip admits.
 #[derive(FromPyObject, Clone, Copy)]
 enum TangentSpec {
     Sweep(Sweep),
     ArcLen(ArcLen),
+}
+
+/// The modes a DIRECTED tip's fused verbs admit as an incoming: the
+/// endpoint-free pair, the arc known by its end, and the circle of a
+/// radius tangent to the bound direction at the tip.
+#[derive(FromPyObject, Clone, Copy)]
+enum DirectedIncomingSpec {
+    Free(TangentSpec),
+    End(End),
+    Radius(Radius),
 }
 
 /// The modes a DIRECTED tip's sharp leg admits: the endpoint-free pair,
@@ -1144,8 +1153,8 @@ macro_rules! leg_end_incoming {
     };
 }
 
-/// A fused verb's INCOMING half from a directed tip: the endpoint-free
-/// pair, which derives its own endpoint from the bound departure.
+/// The endpoint-free pair off a directed tip, which derives its own
+/// endpoint from the bound departure.
 macro_rules! tangent_incoming {
     ($spec:expr, |$s:ident| $call:expr) => {
         match $spec {
@@ -1165,6 +1174,24 @@ macro_rules! tangent_incoming {
                 };
                 $call
             }
+        }
+    };
+}
+
+/// A fused verb's INCOMING half from a directed tip.
+macro_rules! directed_incoming {
+    ($py:expr, $spec:expr, |$s:ident| $call:expr) => {
+        match $spec {
+            DirectedIncomingSpec::Free(free) => tangent_incoming!(free, |$s| $call),
+            DirectedIncomingSpec::End(End { p: Tgt::Point(p) }) => {
+                let $s = pf::End { p };
+                $call
+            }
+            DirectedIncomingSpec::Radius(spec) => {
+                let $s = spec.to_kernel();
+                $call
+            }
+            DirectedIncomingSpec::End(_) => return Err(incoming_needs_anchor($py)),
         }
     };
 }
@@ -1787,18 +1814,25 @@ impl PathDirected {
     }
 
     /// The fused verb from a bound direction: author the incoming arc
-    /// (endpoint-free mode) and fillet off it in one act.
-    fn arc_fillet(&self, py: Python<'_>, spec: TangentSpec, radius: Length) -> PyResult<PathOpen> {
+    /// and fillet off it in one act. The arc is an endpoint-free mode's,
+    /// `End(p)`'s run on past `p`, or with `Radius` the circle tangent
+    /// to the direction at the tip.
+    fn arc_fillet(
+        &self,
+        py: Python<'_>,
+        spec: DirectedIncomingSpec,
+        radius: Length,
+    ) -> PyResult<PathOpen> {
         let tol = Tol::witness();
         let r = radius.0.meters();
         let out = match &self.0 {
             Directed::Plain(p) => {
                 let path = p.clone();
-                tangent_incoming!(spec, |s| path.arc_fillet(s, r, tol))
+                directed_incoming!(py, spec, |s| path.arc_fillet(s, r, tol))
             }
             Directed::WithIncoming(p) => {
                 let path = p.clone();
-                tangent_incoming!(spec, |s| path.arc_fillet(s, r, tol))
+                directed_incoming!(py, spec, |s| path.arc_fillet(s, r, tol))
             }
         };
         out.map(PathOpen).map_err(|err| path_err(py, &err))
@@ -1808,7 +1842,7 @@ impl PathDirected {
     fn arc_fillet_arc(
         &self,
         py: Python<'_>,
-        spec: TangentSpec,
+        spec: DirectedIncomingSpec,
         radius: Length,
         spec2: ArrivalSpec,
     ) -> PyResult<Py<PyAny>> {
@@ -1817,13 +1851,13 @@ impl PathDirected {
         match &self.0 {
             Directed::Plain(p) => {
                 let path = p.clone();
-                tangent_incoming!(spec, |si| arrival!(py, spec2, |s2| path
+                directed_incoming!(py, spec, |si| arrival!(py, spec2, |s2| path
                     .clone()
                     .arc_fillet_arc(si, r, s2, tol)))
             }
             Directed::WithIncoming(p) => {
                 let path = p.clone();
-                tangent_incoming!(spec, |si| arrival!(py, spec2, |s2| path
+                directed_incoming!(py, spec, |si| arrival!(py, spec2, |s2| path
                     .clone()
                     .arc_fillet_arc(si, r, s2, tol)))
             }
