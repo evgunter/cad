@@ -5,6 +5,7 @@ title: a ball face joined to a fillet by a shared rim is laid at the fillet's co
 status: open
 opened: 2026-12-23
 priority: P3
+cost: M
 refs: [9335]
 ---
 

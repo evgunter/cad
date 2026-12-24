@@ -51,7 +51,7 @@ const KERNEL_KEYED: &[&str] = &[];
 /// with its owner: a row over its ceiling is red. A row that shortens
 /// under its ceiling is not; the ceiling is a bound, not a pin.
 const OVER_BUDGET: &[(&str, usize)] = &[
-    // work/profile/profile-arms-the-weld-renders-fall-short-of-the-shape-guard.md
+    // work/profile/profile-refusals-say-what-they-mean.md
     ("Profile/ArcBelowSceneResolution", 85),
     // work/profile/a-valued-anchor-fit-recourse-puts-two-corner-sentences-over-budget.md
     ("ProfileReplay/Path/NoCornerOfPair(two)", 80),
@@ -201,9 +201,9 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "ProfileReplay/Path/SeamRetrimsArcFirstSide",
     "ProfileReplay/Path/UnderdeterminedLeg",
     "ProfileReplay/Path/ZeroDirection",
-    // work/profile/profile-arms-the-weld-renders-fall-short-of-the-shape-guard.md
+    // work/profile/profile-refusals-say-what-they-mean.md
     "Profile/InconsistentArc",
-    // work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md
+    // work/lathe/carve-refusals-short-of-the-shape-guard.md
     "Revolve/PinnedRunStation",
     // work/hone/reach-refusals-short-of-the-shape-guard.md
     "Boolean/Join/Corrupt",
@@ -706,7 +706,7 @@ test_utils::f6_variants! {
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
-        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, SelectResolve,
+        Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, MissingInput, UnresolvedRead, AxisPiece, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberRefused, TwoBinders,
         YieldsNothing,
@@ -751,7 +751,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ExtrudeError`'s arms, for the `Extrude/` rows.
         pub(super) const EXTRUDE_ERROR: ExtrudeError = [
-            Band, EmptyProfile, DegenerateExtrusion, NegativeDepth, ObliqueExtrusion,
+            Band, EmptyProfile, EllipseUnbuilt, DegenerateExtrusion, NegativeDepth, ObliqueExtrusion,
             ExtrusionEscalated, CosurfaceEscalated, SliverJoin, SliverRim, WallInvariant,
             SmoothJoinRefuted, Op, NotFinished,
         ];
@@ -760,7 +760,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `RevolveError`'s arms, for the `Revolve/` rows.
         pub(super) const REVOLVE_ERROR: RevolveError = [
-            Band, EmptyProfile, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
+            Band, EmptyProfile, EllipseUnbuilt, NonFiniteAxis, UnderflowedAxis, DegenerateAxis, AxisEscalated, Turn,
             DegenerateAngle, FullRangeAngle, AngleEscalated, VertexCrossesAxis,
             SliverRadius, WallRadius, WallHalfAngle, WallInvariant, ArcCrossesAxis, SliverAxisClearance, ApexEndOffSheet,
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
@@ -797,7 +797,9 @@ mod kernel {
 
     test_utils::f6_variants! {
         /// `SegmentError`'s arms, for the `Skin/…/Segment/` rows.
-        pub(super) const SEGMENT_ERROR: SegmentError = [Degenerate, ArcSweepUndecided, Structure];
+        pub(super) const SEGMENT_ERROR: SegmentError = [
+            Degenerate, ArcSweepUndecided, Structure, EllipseUnbuilt,
+        ];
     }
 
     test_utils::f6_variants! {
@@ -829,7 +831,9 @@ mod kernel {
         /// `ProfileError`'s arms, for the `Profile/` rows.
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
-            NearFullArc, InconsistentArc, ArcBelowSceneResolution, NonSimple,
+            NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
+            EllipseBelowSceneResolution, EllipseNearCircle, EllipsePairUnbuilt,
+            EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
             RayCastingExhausted, Escalated, Structure,
@@ -1067,7 +1071,7 @@ enum Forward {
 
 const UNWELDED_HELD: &str = "work/doctail/mate-and-pose-forwarders-the-census-does-not-weld.md";
 const UNWELDED_PLACEMENT: &str =
-    "work/doctail/placement-and-part-forwarders-the-census-does-not-weld.md";
+    "work/doctail/mate-and-pose-forwarders-the-census-does-not-weld.md";
 const UNWELDED_BOOLEAN: &str = "work/ciw/boolean-refusal-concision-list-is-kept-by-hand.md";
 
 /// The one classification of every `NodeErrorKind` arm, and of each
@@ -1229,6 +1233,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::Motion(_) => Forward::Unwelded(UNWELDED_PLACEMENT),
         NodeErrorKind::MissingInput { .. }
         | NodeErrorKind::UnresolvedRead { .. }
+        | NodeErrorKind::AxisPiece { .. }
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::RecordRefused
         | NodeErrorKind::RecordMispaired(_)
@@ -2008,6 +2013,16 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         row(
+            "AxisPiece",
+            NodeErrorKind::AxisPiece {
+                piece: editor_core::DrawnPiece {
+                    step: editor_core::StepId::new(0, 8),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+            },
+        ),
+        row(
             "PoseRead",
             NodeErrorKind::PoseRead {
                 pose: editor_core::VarKind::Axis,
@@ -2067,6 +2082,13 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
     [
         ("Band", E::Band(band_error())),
         ("EmptyProfile", E::EmptyProfile),
+        (
+            "EllipseUnbuilt",
+            E::EllipseUnbuilt {
+                loop_index: 0,
+                segment_index: 3,
+            },
+        ),
         ("DegenerateExtrusion", E::DegenerateExtrusion),
         (
             "NegativeDepth",
@@ -2173,6 +2195,13 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
     vec![
         ("Band", E::Band(band_error())),
         ("EmptyProfile", E::EmptyProfile),
+        (
+            "EllipseUnbuilt",
+            E::EllipseUnbuilt {
+                loop_index: 0,
+                segment_index: 3,
+            },
+        ),
         ("NonFiniteAxis", E::NonFiniteAxis),
         ("UnderflowedAxis", E::UnderflowedAxis),
         ("DegenerateAxis", E::DegenerateAxis),
@@ -3918,6 +3947,7 @@ fn section_arms() -> Vec<(String, sweep::SkinError)> {
                 margin: geom_core::MarginDiag::enclosure(-0.25, 0.5),
             }),
         ),
+        ("Segment/EllipseUnbuilt", S::Segment(G::EllipseUnbuilt)),
         (
             "Segment/Structure",
             S::Segment(G::Structure(geom_core::spline::Built::new(
@@ -4623,6 +4653,43 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("NearFullArc", E::NearFullArc(a)),
+        (
+            "InconsistentEllipse",
+            E::InconsistentEllipse {
+                at: a,
+                check: profile::EllipseCheck::OnCarrier,
+            },
+        ),
+        (
+            "EllipseBelowSceneResolution",
+            E::EllipseBelowSceneResolution {
+                at: a,
+                check: profile::EllipseCheck::Landing,
+                margin: geom_core::MarginDiag::value(3.0e-10),
+                headroom: geom_core::MarginDiag::value(-1.0e9),
+            },
+        ),
+        (
+            "EllipseNearCircle",
+            E::EllipseNearCircle {
+                at: a,
+                margin: geom_core::MarginDiag::value(3.0e-10),
+            },
+        ),
+        (
+            "EllipsePairUnbuilt",
+            E::EllipsePairUnbuilt {
+                first: a,
+                second: b,
+            },
+        ),
+        (
+            "EllipseContainmentUnbuilt",
+            E::EllipseContainmentUnbuilt {
+                loop_index: 1,
+                against_loop: 0,
+            },
+        ),
         (
             "NonSimple",
             E::NonSimple {

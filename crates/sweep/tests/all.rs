@@ -92,6 +92,8 @@ mod a_claim_on_a_volume_states_its_tolerance;
 mod a_closed_cut_leaves_each_ball_one_face;
 #[path = "a_closed_rider_lying_in_a_face.rs"]
 mod a_closed_rider_lying_in_a_face;
+#[path = "a_closed_spline_wall_cut_across_its_seam.rs"]
+mod a_closed_spline_wall_cut_across_its_seam;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
 #[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
@@ -376,6 +378,8 @@ mod an_arcs_sweep_structure_is_certified_for_every_member;
 mod an_edge_on_a_ruling_lying_in_its_own_face;
 #[path = "an_edge_running_past_a_face_reads_its_crossings.rs"]
 mod an_edge_running_past_a_face_reads_its_crossings;
+#[path = "an_ellipse_arc_refuses_every_sweep_as_unbuilt.rs"]
+mod an_ellipse_arc_refuses_every_sweep_as_unbuilt;
 #[path = "an_inside_out_thin_tube_operand.rs"]
 mod an_inside_out_thin_tube_operand;
 #[path = "an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed.rs"]
@@ -1619,6 +1623,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_cut_loft_unites_again.rs"]
+mod a_cut_loft_unites_again;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
 mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]

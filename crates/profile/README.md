@@ -2,7 +2,7 @@
 
 `profile` is the kernel's planar sketch layer. A profile is a set of
 closed loops, and a loop is a chain of vertices whose segments are each
-a carrier and an interval on it, a line or an arc.
+a carrier and an interval on it: a line, an arc or an ellipse arc.
 
 - **Authored** through the path algebra (`docs/PATHS-DESIGN.md`), a
   lattice of types that makes a malformed path unspellable.
@@ -104,7 +104,9 @@ and not a name. A name is a step's minted id and a role
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces").
 
 **V4 — A stored loop is a chain, or one complete form** (`Circle`,
-`CircleSplit`, `Rectangle`). Text is a complete form that draws several
+`CircleSplit`, `Ellipse`, `Rectangle`). `Ellipse` is *Not yet*
+(`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
+Text is a complete form that draws several
 loops: it stores the string, the font, the height of a capital, and where
 it stands (a point, a direction, and which point of the line of text is
 put there), so words sit among a sketch's other loops in its own
@@ -151,20 +153,37 @@ that names the step (`crates/editor-core/tests/corpus/plate_param.rs`).
 
 ## The profile loop: format and tangency
 
-**Profile format.** A segment stores its carrier: a line its two
-vertices, an arc its centre, radius and signed sweep Δθ, with 0 < |Δθ| ≤
-2π. A full turn is one segment at one vertex.
+**Profile format.** A segment is a line, an arc, or an ellipse arc
+(centre, principal frame, two semi-axes and signed sweep in the
+eccentric anomaly). It stores its carrier: a line its two vertices, an
+arc its centre, radius and signed sweep Δθ, with 0 < |Δθ| ≤ 2π, and an
+ellipse arc its own data with 0 < |ΔE| ≤ 2π. A full turn is one segment
+at one vertex.
+
+*Not yet:* no pair of an ellipse arc with another segment is read, and
+no sweep takes one. Each refuses by name as unbuilt. So a validated
+profile holds an ellipse arc only as a whole ellipse, alone in it; one
+that is flat to the band is a line, and its loop is read as any other.
+The rows are
+[the pairs and containment](../../work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md),
+[the extrude, loft and swept wall](../../work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md) and
+the revolved wall, [centred on the
+axis](../../work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md)
+and [off it](../../work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md); the verb that draws one is
+[`ellipse_to`](../../work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md).
 
 - **The vertices are authoritative**, stored as given, and nothing
   re-derives a carrier from them, at any scalar. A reader of an arc uses
   the stored carrier, never an `atan2` of its ends.
 - **Each arc mode's lowering is that mode's one conversion**, in the
-  shape's own algebra: the radius as authored, the sweep as one `4·atan`
-  of a quantity algebraic in what was written. So the symbolic tier
-  reads the authored shape through the stored fields. Bulge
-  (`tan(Δθ/4)`) is one mode, and not the storage.
+  shape's own algebra: the radius or the semi-axes as authored, the
+  sweep as one `4·atan` of a quantity algebraic in what was written. So
+  the symbolic tier reads the authored shape through the stored fields.
+  Bulge (`tan(Δθ/4)`) is one mode, and not the storage.
 - **A segment records the directions its construction made**: a line's
-  director with its length (`Stride`), an arc's radial at each end. The
+  director with its length (`Stride`), an arc's radial at each end, an
+  ellipse arc's phase at each end (`(cos E, sin E)` in its principal
+  frame, from which its tangent there is one product). The
   verb that drew it holds the direction exactly, where dividing two
   vertices would round. So a door that needs a direction reads it here,
   and the one mint makes it where only two points are known. A segment
@@ -181,6 +200,13 @@ its turn, levered by the shorter of its legs' arms, in one reading that
 the path door and validation share (`Gate::PathJunctionTurn`,
 `seg::junction_turn`).
 
+- **An ellipse arc's arm is the semi-diameter conjugate to its end's**,
+  bounded by its chord: the leg's speed at that end, which on a circle is
+  the radius. It is a local arm, as the shorter leg's length is beside a
+  long one. The leg always reaches at least that far, and from a slender
+  ellipse's sharp end much farther, so a turn read as none there can move
+  the far end by ε times the aspect ratio. The radius of curvature is not
+  it (`Seg::arm`).
 - **Every joint decided to have no turn is a tangent joint**, whether a
   constructor made it or its numbers did. One that no constructor made
   is recorded for the `unproven-coincidence` lint. The sliver band
@@ -226,6 +252,26 @@ where the loop came from, and its type says that.
   own rounding. Any other is `ArcMissBelowSceneResolution`, with its
   recourse, so a sound arc is never called a defect. Where an inline
   decision already admitted a distance, the read-back leaves it out.
+
+**An ellipse arc's facts are decided all at once, before anything reads
+its shape** (`seg::check_ellipse`): how flat it is says nothing of where
+its vertices stand.
+
+- **Its semi-axes are positive, and apart.** Two within the band of each
+  other are a circle to it, and one carrier is written one way, so they
+  refuse (`EllipseNearCircle`) and name `arc_to`.
+- **Its sweep is within a turn, or a whole one**, held against it at its
+  slowest end and at its fastest. One that they read apart is undecided.
+- **Both its vertices are on the carrier, and its sweep carries each onto
+  the other.** Each fact is one reading of both ends, so an arc and its
+  reverse get one verdict. A vertex is read from its foot on the
+  ellipse, so the distance is in metres at either end of a slender one,
+  and never under the true distance.
+
+A fact that fails refuses `InconsistentEllipse`, or
+`EllipseBelowSceneResolution` where the coordinates are too large for ε
+to resolve it. A slender ellipse carries a vertex's rounding from its
+slow end to its fast one, and that counts.
 
 ## Enclosing tangency
 

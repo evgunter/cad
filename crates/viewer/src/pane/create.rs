@@ -1646,23 +1646,35 @@ impl NoAxis {
 
 /// **The profile's extent**, `[min, max]` in metres in its own
 /// coordinates, from its value: each loop's vertices and each arc's
-/// whole circle, so the bound is never narrower than the profile.
+/// whole circle or ellipse, so the bound is never narrower than the profile.
 fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 2], NoAxis> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return Err(NoAxis::NoValue);
     };
     crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
         let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
-        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
-            pncad::profile::SegmentKind::Line { .. } => None,
-            pncad::profile::SegmentKind::Arc { arc, .. } => {
-                let (c, r) = (arc.centre, arc.radius);
-                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
-            }
-        });
+        let arcs = (lp.segments().iter()).filter_map(|s| carrier_extent(s.kind));
         vertices.chain(arcs).collect::<Vec<_>>()
     }))
     .ok_or(NoAxis::NoLoops)
+}
+
+/// The box of a segment's whole circle or ellipse, `[min, max]` in
+/// metres; `None` for a line, whose carrier has none.
+fn carrier_extent(kind: pncad::profile::SegmentKind<f64>) -> Option<[[f64; 2]; 2]> {
+    let (c, x, y) = match kind {
+        pncad::profile::SegmentKind::Line { .. } => return None,
+        pncad::profile::SegmentKind::Arc { arc, .. } => (arc.centre, arc.radius, arc.radius),
+        pncad::profile::SegmentKind::Ellipse { ellipse: e, .. } => {
+            let u = e.principal.get();
+            (
+                e.centre,
+                libm::hypot(e.semi_u * u.x, e.semi_v * u.y),
+                libm::hypot(e.semi_u * u.y, e.semi_v * u.x),
+            )
+        }
+    };
+    Some([[c.x - x, c.y - y], [c.x + x, c.y + y]])
 }
 
 /// **The depth an extrude is inserted at**: a quarter
@@ -1693,7 +1705,7 @@ fn extrude_distance(
 /// multiple of the power of ten below that width, so the slot reads
 /// like a number a person typed.
 ///
-/// The axis runs along the profile's `+y` (the heading the revolve
+/// The axis runs along the profile's `+y` (the axis the revolve
 /// button inserts). `sweep::revolve` sweeps the side a quarter turn
 /// clockwise of the heading, which for `+y` is `+x`, so every point of
 /// the profile lies on it, at least one width clear. An axis on the
@@ -3417,11 +3429,14 @@ impl ViewerBehavior<'_> {
                     // period: angle — an angle by construction at f64, where Period::angle() would
                     // read the same τ
                     profile: *profile,
-                    axis_through: [
-                        Formula::written_length(WrittenLength::in_unit(x, notation.length))?,
-                        notation.length_literal(0.0)?,
-                    ],
-                    axis_heading: notation.angle_literal(core::f64::consts::FRAC_PI_2)?,
+                    axis: pncad::document::Pose2Def::moved(
+                        pncad::document::SketchAxis::Y,
+                        [
+                            Formula::written_length(WrittenLength::in_unit(x, notation.length))?,
+                            notation.length_literal(0.0)?,
+                        ],
+                        notation.angle_literal(0.0)?,
+                    ),
                     angle: notation.angle_literal(core::f64::consts::TAU)?,
                 })
             };
@@ -5228,6 +5243,42 @@ mod revolve_default_axis {
     }
 
     #[test]
+    fn an_ellipses_extent_touches_it_on_every_side() {
+        use pncad::geom_core::{Ellipse2, Point2, UnitVec2};
+        for angle in [0.0, 0.3, 1.2, 2.5] {
+            let e = Ellipse2 {
+                centre: Point2::new(0.25, -0.5),
+                principal: UnitVec2::of_angle(angle),
+                semi_u: 3.0,
+                semi_v: 1.0,
+                sweep: core::f64::consts::TAU,
+            };
+            let start = UnitVec2::of_angle(0.0);
+            let kind = pncad::profile::SegmentKind::Ellipse {
+                ellipse: e,
+                turn: pncad::geom_core::ArcSweep::Ccw,
+                phases: [start, start],
+            };
+            let [min, max] = super::carrier_extent(kind).expect("an ellipse has an extent");
+            let drawn = (0..100_000).map(|k| {
+                let at = core::f64::consts::TAU * f64::from(k) / 100_000.0;
+                e.on_phase(UnitVec2::of_angle(at)).to_array()
+            });
+            let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+            for p in drawn {
+                for i in 0..2 {
+                    lo[i] = lo[i].min(p[i]);
+                    hi[i] = hi[i].max(p[i]);
+                }
+            }
+            for i in 0..2 {
+                assert!((lo[i] - min[i]).abs() < 1e-8, "{angle}: min {lo:?} {min:?}");
+                assert!((hi[i] - max[i]).abs() < 1e-8, "{angle}: max {hi:?} {max:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_profile_with_no_loops_has_no_extent_to_place_an_axis_by() {
         assert_eq!(extent(Vec::new()), Err(NoAxis::NoLoops));
     }
@@ -5326,8 +5377,11 @@ mod creation_nouns {
         assert_eq!(minted_noun(&mut session, extrude), EXTRUDE_NOUN);
         let revolve = SessionOp::AddRevolve {
             profile,
-            axis_through: [len(-0.05), len(0.0)],
-            axis_heading: crate::test_support::ang(core::f64::consts::FRAC_PI_2),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(-0.05), len(0.0)],
+                crate::test_support::ang(core::f64::consts::FRAC_PI_2),
+            ),
             angle: crate::test_support::ang(core::f64::consts::TAU),
         };
         assert_eq!(minted_noun(&mut session, revolve), REVOLVE_NOUN);
