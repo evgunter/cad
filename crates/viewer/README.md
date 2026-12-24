@@ -152,8 +152,10 @@ its state on the row (`= t`, `5..20 mm`).
   it is not entered yet, and Enter enters it.
 - **A count is a whole number.** One typed with a fraction is refused, and
   never cut to the whole number under it. `2.0` is `2`. A form's own
-  count, as which copy of a pattern to read, is the same, and refuses a
-  number past its ends as well.
+  count, as which copy of a pattern to read, is the same: it reads `1 + 1`
+  as `2`, holds a number and so reads no variable, and refuses a number
+  past its ends as well. A form is not committed over a count whose field
+  shows text that it refused.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.

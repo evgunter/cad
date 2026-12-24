@@ -2873,6 +2873,20 @@ pub enum EditError {
         /// payload a refusal carries.
         read: Box<crate::Operand>,
     },
+    /// A placement inserted over a source whose own body is gone: the
+    /// source is live, and what it reads down its definitions
+    /// ([`Doc::unresolved_read`]) is not, so the copy would have no kind.
+    /// A delete leaves such a source to its readers (VR7). A node whose
+    /// outputs' kinds are its own (a union) is accepted over one, and
+    /// evaluation refuses it.
+    SourceBodyGone {
+        /// The reading node.
+        node: SpokenNode,
+        /// The slot.
+        slot: SlotId,
+        /// The source it reads.
+        source: Box<SpokenVar>,
+    },
     /// A read names a node by itself, and the node defines several
     /// outputs (a revolve's body and axis, a split's two halves): the
     /// node-alone sugar is its one output only (spec Q5), so the read
@@ -4304,6 +4318,14 @@ impl EditError {
                 slot: _,
                 read: _,
             } => *node = node.respoken(doc),
+            Self::SourceBodyGone {
+                node,
+                slot: _,
+                source,
+            } => {
+                *node = node.respoken(doc);
+                **source = source.respoken(doc);
+            }
             Self::AmbiguousOutput {
                 input,
                 slot: _,
@@ -4677,6 +4699,20 @@ impl EditError {
                 tail.recourse(
                     f,
                     format_args!("read an output of {HELD_NODE}, by its node or its port"),
+                )
+            }
+            Self::SourceBodyGone { node, slot, source } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    format_args!("'s {slot} reads "),
+                    by.var(source),
+                    ", a source whose body is no longer in this document"
+                )?;
+                tail.recourse(
+                    f,
+                    "define the source as a read of a body the document holds, or read such a \
+                     body there",
                 )
             }
             Self::AmbiguousOutput { input, slot, ports } => {
@@ -9409,10 +9445,23 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
         node.set_loft_section_ids(mint.sections_of_insert(ids.len()));
     }
     // D10: the node defines one variable per port of its signature,
-    // minted after its steps. Its inputs are live (above), so every
-    // port's kind resolves.
+    // minted after its steps. Its inputs are live, but a source's body
+    // may be gone. Only a node that takes its kind from that body is
+    // refused here: elsewhere the read is evaluation's to refuse, since a
+    // delete can leave the same node standing.
     let Some(signature) = new.signature_of(&node) else {
-        unreachable!("a node whose inputs are live has a signature")
+        let gone = node
+            .operand_rows()
+            .into_iter()
+            .find(|&(_, read)| new.unresolved_read(read).is_some());
+        let Some((slot, source)) = gone else {
+            unreachable!("a node whose reads resolve has a signature")
+        };
+        return Err(EditError::SourceBodyGone {
+            node: entering,
+            slot: SlotId::Operand(slot),
+            source: Box::new(new.spoken_var(source)),
+        });
     };
     let ports = u8::try_from(signature.len())
         .unwrap_or_else(|_| unreachable!("a signature is a handful of ports"));

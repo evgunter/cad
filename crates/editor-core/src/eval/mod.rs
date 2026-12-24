@@ -2531,7 +2531,8 @@ pub enum NodeErrorKind {
     UnresolvedRead {
         /// The operand.
         slot: crate::OperandSlot,
-        /// The read.
+        /// The read: the variable that is gone, or the named source the
+        /// operand reads it through.
         var: crate::VarId,
     },
     /// **A name of a selection the node reads failed to resolve** (D10:
@@ -3329,12 +3330,29 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
+            // What was read has gone, and an unnamed source of it has
+            // nothing of its own to be called by. A document keeps no
+            // word of what a deleted variable was, so a body seat says
+            // both: the body, or a source whose body may still stand.
+            Self::UnresolvedRead { slot, var } if by.nameless(*var) => write!(
+                f,
+                "its {slot} reads {} that was deleted. {}",
+                match slot.kind() {
+                    crate::SlotKind::Is(crate::VarKind::Body)
+                    | crate::SlotKind::Placeable
+                    | crate::SlotKind::Cleared => "a body or a source",
+                    crate::SlotKind::Is(crate::VarKind::Profile) => "a profile",
+                    crate::SlotKind::Is(crate::VarKind::Path) => "a path",
+                    _ => "something",
+                },
+                crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+            ),
             Self::UnresolvedRead { slot, var } => say!(
                 f,
                 format_args!("its {slot} reads "),
                 by.said_var(*var),
                 format_args!(
-                    ", which no live operation defines: the operation it read was deleted. {}",
+                    ", which no live operation defines: what it read was deleted. {}",
                     crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
                 )
             ),
@@ -7363,11 +7381,13 @@ where
     // (D10): a deleted operation leaves its readers unresolved, and a
     // selection's or a pose definition's readers when it was what they
     // read.
-    if let Some((slot, var)) = node
-        .operand_rows()
-        .into_iter()
-        .find_map(|(slot, var)| doc.unresolved_read(var).map(|at| (slot, at)))
-    {
+    if let Some((slot, var)) = node.operand_rows().into_iter().find_map(|(slot, read)| {
+        // A named source whose body is gone is what a person wrote at
+        // the seat, and the body has no name left to say it by.
+        let named = |var: &crate::VarId| doc.source(*var).is_some() && doc.var_name(*var).is_some();
+        doc.unresolved_read(read)
+            .map(|gone| (slot, Some(read).filter(named).unwrap_or(gone)))
+    }) {
         return fail(bracket, NodeErrorKind::UnresolvedRead { slot, var });
     }
     let stands = match upstream_stands(doc, (id, node), results) {

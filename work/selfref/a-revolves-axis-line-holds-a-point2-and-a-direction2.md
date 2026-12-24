@@ -57,3 +57,8 @@ So the `Axis2` kind is built here on its own, in the shape that U1's
 (`work/ux/the-revolve-axis-is-not-drawn.md`), and nobody was on the
 chain. If the build shows a dependency that this misses, the lane stops
 and says so.
+
+**Old files (2026-12-23).** Nothing is migrated at load: before release
+the format has no migration (DESIGN, Band 4), and a file with the old
+revolve refuses. People do have such files now, so a script outside the
+product rewrites one.
