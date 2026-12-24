@@ -6973,7 +6973,7 @@ fn section_reach<T: Decide>(section: &profile::ValidatedProfile<T>, toward: Vec2
         for (&from, segment) in lp.vertices().iter().zip(lp.segments()) {
             take(from);
             for k in 1..ALONG {
-                let at = T::from_f64(f64::from(k) / f64::from(ALONG));
+                let at = T::station(T::zero(), T::one(), k, ALONG);
                 match segment.kind {
                     profile::SegmentKind::Line { .. } => break,
                     profile::SegmentKind::Arc { arc, .. } => take(arc.point_from(from, at)),

@@ -2860,6 +2860,7 @@ fn loops_on_face(
                     slot: d::SlotId::Profile { step, arg, .. },
                     expected,
                     found,
+                    read: _,
                 } => d::EditError::SlotDimensionMismatch {
                     slot: d::SlotId::Profile {
                         loop_: at,
