@@ -170,7 +170,8 @@
 //!   circle, `L = [a·û, b·v̂]`, and the constants' gap plus `‖L₁ − L₂Q‖`
 //!   for the best rotation `Q`, its rounding charged, bounds how far a
 //!   point of either lies from the other, a tilt out of the plane
-//!   included. Read zero is [`Pose::Coincident`], and so is a gap proven
+//!   included. Read zero is [`Pose::Coincident`], whose run is read by its
+//!   length (`super::arcs_run`), and so is a gap proven
 //!   zero, which no charge is added to (two arcs of one circle over a box
 //!   on its radius). Past it:
 //!   - **two circles**: their centres' distance `d`
@@ -1154,8 +1155,11 @@ geom_core::decisions! {
         Gap,
         /// The two spans stand apart, from where each can lie.
         SpanClear,
-        /// Two lines lie beside each other over a length.
+        /// Two lines, or two arcs of one conic, lie beside each other over
+        /// a length.
         Overlap,
+        /// Two arcs of one conic share a run.
+        ArcsRun,
         /// The two run alike or opposite.
         Sense,
         /// A conic swings through the other's plane.
@@ -1326,6 +1330,17 @@ pub enum WindowSpans {
     MayPass,
 }
 
+/// How a run of two spans of one curve is shown ([`Pose::Coincident`]).
+#[derive(Clone, Debug)]
+pub enum RunShown<T: geom_core::Real> {
+    /// Two conics: by the length they lie along each other
+    /// ([`super::arcs_run`]).
+    ByLength,
+    /// Two lines whose overlap is not decided past the band: by a point
+    /// inside both, one of these ([`Span::witness_params`]).
+    ByWitness(Vec<Candidate<T>>),
+}
+
 /// The pose of two spans' carriers (module docs).
 #[derive(Clone, Debug)]
 pub enum Pose<T: geom_core::Real> {
@@ -1342,14 +1357,12 @@ pub enum Pose<T: geom_core::Real> {
         /// other line.
         margin: MarginDiag,
     },
-    /// One curve within the band over the spans. `witnesses` are points of
-    /// the carrier that a positive-length overlap of the spans holds one
-    /// of ([`Span::witness_params`]).
+    /// One curve within the band over the spans.
     Coincident {
         /// How the two parameters run.
         sense: Sense,
-        /// The overlap's candidate points.
-        witnesses: Vec<Candidate<T>>,
+        /// How a run of the two is shown.
+        shown: RunShown<T>,
     },
     /// Definitely apart, no point meeting: a line from the other over every
     /// place they can meet (the router's), two lines all along their overlap,
@@ -1482,9 +1495,12 @@ fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
             at: flip(at),
             margin,
         },
-        Pose::Coincident { sense, witnesses } => Pose::Coincident {
+        Pose::Coincident { sense, shown } => Pose::Coincident {
             sense,
-            witnesses: witnesses.into_iter().map(flip).collect(),
+            shown: match shown {
+                RunShown::ByLength => RunShown::ByLength,
+                RunShown::ByWitness(cs) => RunShown::ByWitness(cs.into_iter().map(flip).collect()),
+            },
         },
         Pose::Tangent(c) => Pose::Tangent(flip(c)),
         Pose::Generic(cs) => Pose::Generic(cs.into_iter().map(flip).collect()),
@@ -1519,7 +1535,7 @@ fn line_ends<T: Decide>(s: &Span<'_, T>) -> Result<Ends<T>, MeetFault> {
 }
 
 /// A conic carrier's frame.
-fn conic_of<T: Decide>(c: &Curve3<T>) -> Result<&dyn Conic<T>, MeetFault> {
+pub(super) fn conic_of<T: Decide>(c: &Curve3<T>) -> Result<&dyn Conic<T>, MeetFault> {
     c.conic().ok_or(MeetFault::Desync)
 }
 
@@ -1550,7 +1566,7 @@ fn clearance<T: Decide>(c: &Curve3<T>, q: Point3<T>) -> T {
 /// `q`'s foot on `s`'s carrier ([`Curve3::foot`]) seeded at the span's
 /// middle, as a seed ([`geom::Foot::seed`]): a candidate the pose reads
 /// on, not a certified parameter.
-fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
+pub(super) fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
     let (t0, t1) = s.params();
     s.carrier().foot(q, geom::mid_param(t0, t1), band).seed()
 }
@@ -1623,21 +1639,21 @@ fn definite_as<N: geom_core::decision::Names, T: Decide>(
     })
 }
 
-/// The witnesses of a coincident pair ([`Span::witness_params`] on each
-/// span), each placed on the carrier of the span it came from and given
-/// its foot on the other by `foot_a`/`foot_b`.
+/// The witnesses of two spans of one line ([`Span::witness_params`] on each
+/// span), each placed on the line of the span it came from and given its
+/// foot on the other.
 fn witnesses<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    foot_a: &impl Fn(Point3<T>) -> T,
-    foot_b: &impl Fn(Point3<T>) -> T,
+    (la, lb): (&geom::Line<T>, &geom::Line<T>),
     band: Band,
 ) -> Vec<Candidate<T>> {
+    let (foot_a, foot_b) = (|q| la.param(q), |q| lb.param(q));
     let ends = |s: &Span<'_, T>, foot: &dyn Fn(Point3<T>) -> T| {
         s.ends().map(|(_, q)| foot(q)).collect::<Vec<_>>()
     };
     let mut out = Vec::new();
-    for ta in a.witness_params(ends(b, foot_a), band) {
+    for ta in a.witness_params(ends(b, &foot_a), band) {
         let point = a.carrier().eval(ta);
         out.push(Candidate {
             point,
@@ -1647,7 +1663,7 @@ fn witnesses<T: Decide>(
             root: Root::Own,
         });
     }
-    for tb in b.witness_params(ends(a, foot_b), band) {
+    for tb in b.witness_params(ends(a, &foot_b), band) {
         let point = b.carrier().eval(tb);
         out.push(Candidate {
             point,
@@ -2394,7 +2410,7 @@ fn line_line<T: Decide>(
     let one_curve = || {
         Ok(Pose::Coincident {
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
-            witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q), band),
+            shown: RunShown::ByWitness(witnesses(a, b, (&la, &lb), band)),
         })
     };
     // Asked beside an answer that stands without it, so only a yes is kept.
@@ -3230,14 +3246,13 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
     let oriented = |k: &dyn Conic<T>| k.axis() * (k.semi_axes().0 * k.semi_axes().1);
     geom_core::k_stats::splice(record);
     if one? {
-        let (foot_a, foot_b) = (|q| foot(a, q, band), |q| foot(b, q, band));
         return Ok(Pose::Coincident {
             sense: sense(
                 oriented(ka).normalize().dot(oriented(kb).normalize()),
                 arm,
                 band,
             )?,
-            witnesses: witnesses(a, b, &foot_a, &foot_b, band),
+            shown: RunShown::ByLength,
         });
     }
     // Two circles' or ellipses' roots, crossings or touches in one plane.
