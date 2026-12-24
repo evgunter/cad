@@ -758,19 +758,24 @@ fn caps(solid: RecipeNodeId) -> [StableName; 2] {
 /// member of an index, yielded.
 fn blocks() -> (ProfileDoc, RecipeNodeId) {
     let (doc, k) = fixture::index(empty("drafted_members"), "k", 2);
+    let (doc, family) = blocks_over(doc, k);
+    (fixture::yielded(doc, family), family)
+}
+
+/// The blocks of [`blocks`] over the index `k`, in its binder alone.
+fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(fixture::desc(vec![rect((0.0, 4.0), (0.0, 3.0))])),
     );
     let taller = editor_core::Formula::mul(fixture::scalar_of(k), len(0.5)).expect("a length");
-    let (doc, family) = fixture::insert(
+    fixture::insert(
         doc,
         Node::Extrude {
             profile: profile.into(),
             distance: editor_core::Formula::add(len(2.0), taller).expect("a length"),
         },
-    );
-    (fixture::yielded(doc, family), family)
+    )
 }
 
 /// The block, copied and turned a quarter about `x`.
@@ -909,6 +914,56 @@ fn the_faces_the_walk_calls_the_sources_are_those_the_draft_left() {
     }
 }
 
+/// **A family of drafts turns each member's own walls**: one draft per
+/// member of an index, of the block of that member, read as the member's
+/// own body or as `blocks[j]` of another family. The walls it selects are
+/// named in one spelling and each member's faces in another, and what
+/// each member's draft left is still told from what it turned.
+#[test]
+fn a_family_of_drafts_turns_each_members_own_walls() {
+    use editor_core::coincide::{Map, construction};
+    let count = |k| editor_core::Formula::var(k, editor_core::Dimension::Count);
+    for own in [true, false] {
+        let (doc, k) = fixture::index(empty("a_family_of_drafts"), "k", 2);
+        let (doc, blocks) = blocks_over(doc, k);
+        let (doc, read) = if own {
+            (doc, BodyRead::plain(Operand::output(blocks, 0)))
+        } else {
+            let doc = fixture::yielded(doc, blocks);
+            let (doc, j) = fixture::index(doc, "j", 2);
+            (
+                doc,
+                BodyRead::indexed(Operand::output(blocks, 0), vec![count(j)]),
+            )
+        };
+        let walls = sides(&doc, blocks)[1..3].to_vec();
+        let scene = Scene::new("a family", doc, read, walls.clone(), caps(blocks));
+        let (doc, drafts) = scene.drafted(scene.doc.clone(), TWO);
+        let doc = fixture::yielded(doc, drafts);
+        for i in 0..2 {
+            let (doc, one) =
+                fixture::insert(doc.clone(), fixture::stood(BodyRead::member(drafts, &[i])));
+            let read = doc.output(one, 0).expect("a body");
+            let faces = planes(&doc, one);
+            let turned = |name: &StableName| {
+                let walked = construction(&doc, read, name, Tol::witness())
+                    .unwrap_or_else(|e| panic!("own {own}, {name} walks: {e}"));
+                walked.maps.contains(&Map::Drafted(drafts))
+            };
+            // A cap is level, a wall that was left is square to an axis.
+            let leans = |n: &[f64; 4]| n[..3].iter().all(|c| c.abs() < 1.0 - 1e-6);
+            assert_eq!(faces.iter().filter(|(_, n)| leans(n)).count(), 2);
+            for (name, plane) in &faces {
+                assert_eq!(
+                    turned(name),
+                    leans(plane),
+                    "own {own}, member {i}: {name:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **Two drafts of one member are two walls and one cap**: at different
 /// angles, a wall both turned is no one construction with the other's,
 /// and a cap both left is one.
@@ -998,6 +1053,8 @@ fn an_edit_of_the_walls_replays_as_a_fresh_build() {
     .doc;
     let (before, fresh) = (eval::<f64>(&doc), eval::<f64>(&fewer));
     let over = fixture::run_with_prior(&fewer, &before);
+    let key = |ev: &Evaluation<f64>| ev.value(draft).expect("a value").content_key;
+    assert_ne!(key(&before), key(&fresh), "one key is one body");
     let bits = |ev| fixture::built_bits(ev, draft);
     assert_ne!(bits(&before), bits(&fresh));
     assert_eq!(bits(&over), bits(&fresh));
