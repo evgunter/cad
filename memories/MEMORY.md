@@ -28,8 +28,7 @@ not what it says.
 - [Orchestrator switch runbook](orchestrator-switch-runbook.md) —
   RUNBOOK, read only when handing off to a successor
 - [Agent lane operations](agent-lane-operations.md) — lane creation,
-  build-slot locks, disk, liveness, death recovery, and the ways CI
-  silently does not run
+  build-slot locks, disk, liveness, death recovery
 - [Experiments](experiments.md) — the process experiments that are
   live (design-fork review, the dual tier's second reviewer) or paused
   (dual Opus review concordance), where each one's normative log is,
@@ -37,9 +36,9 @@ not what it says.
 
 ## Testing, review, measurement
 
-- [Local battery scope](local-battery-scope.md) — verify whichever
-  way is faster, locally or on hosted CI, and only once; committed
-  measurements come from hosted CI only
+- [CI and merging](../docs/prompts/ci-and-merging.md) — not a memory: CI
+  is a tool, not a ritual. When to verify, when to merge, what the gate
+  runs and the ways that it silently does not, conflicts, runners
 - [Review and dependency policy](review-and-dependency-policy.md) —
   reviews run real e2e demos; when a stated gap blocks; reviewer tests
   are ordinary tests; ~2-week dependency age
