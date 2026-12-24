@@ -4456,9 +4456,15 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         //   does not run along, and is split where it does meet it
         //   ([`lying_on`]).
         //
+        // - **A crossing on the face's boundary**: a member that the span
+        //   meets on the stretch of one of its ends
+        //   (`face_reading::past_an_end`).
+        //
         // Every other answer keeps the door: the undeclared cosurface
         // question (CONTACT-DESIGN C2/C4), a parent not decided distinct,
-        // a tangency, and a trim with no verdict.
+        // a tangency, a trim with no verdict, and a crossing inside the
+        // face that runs on the carrier join to both ends
+        // (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`).
         (Sign::Zero, Sign::Zero) => {
             let (t0, t1) = curve.params();
             // An end on a junction's rim gives its window up to the root
@@ -4530,6 +4536,18 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         tol,
                     };
                     lying_on(&arc, y, contacts)?.ok_or_else(frontier)
+                }
+                // The face's boundary, met on an end's stretch.
+                SpanVerdict::Pierce { t, p, at } if !matches!(at, StandsOn::In(_)) => {
+                    Ok(CurvedEvent::Pierce {
+                        t,
+                        p,
+                        at,
+                        plane: None,
+                        chart: None,
+                        on_edge: None,
+                        node: None,
+                    })
                 }
                 SpanVerdict::AtApex => Err(at_apex()),
                 SpanVerdict::BesideTrim(trim) => Err(pierce_unread(Some(trim))),
@@ -12891,6 +12909,67 @@ mod end_rule_rows {
             wrong.push(format!("past the edge in the gap: {gap:?}"));
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// **An edge with both ends on a wall meets the face's side it passes over
+    /// beside one of them**: a chord of the unit wall 20 mm long, at a sine of
+    /// `10⁻²` to it, from an end `20ε` inside the side of the sheet at azimuth
+    /// `1.3`. Red where an edge with both ends on the carrier has no event but at them, and where the
+    /// face's boundary on such an edge is refused.
+    #[test]
+    fn a_chord_of_a_wall_meets_the_side_it_passes_over_beside_its_end() {
+        use crate::test_support_fixtures as fixtures;
+        let tol = Tol::witness();
+        let zero = Band::linear(tol).unwrap().zero();
+        let mut wall = crate::Body::<f64>::new();
+        let frame = fixtures::CylFrame::canonical(1.0);
+        let sheet = fixtures::cyl_wall_sheet(&mut wall, frame, (0.1, 1.3), (0.0, 1.0), tol);
+        let on = |u: f64| (u.cos(), u.sin());
+        let near = 1.3 - 20.0 * zero;
+        let prism =
+            fixtures::prism_z::<f64>(&[on(near), on(near + 0.02), (0.0, 0.0)], 0.5, 0.75, tol);
+        let (p, q) = (prism.bottom[0], prism.bottom[1]);
+        let edge = |of: [crate::VertexKey; 2]| {
+            let ends = |k| crate::query::edge_ends(&prism.body, k);
+            let mut found = prism.body.edges().map(|(k, _)| k).filter(|&k| {
+                let (u, v) = ends(k);
+                of == [u, v] || of == [v, u]
+            });
+            found.next().expect("the chord")
+        };
+        let chord = prism.body.proven_edge(edge([p, q]));
+        let (u, v) = crate::query::edge_ends(&prism.body, edge([p, q]));
+        let point = |w| {
+            *prism
+                .body
+                .get_point(prism.body.get_vertex(w).unwrap().point)
+                .unwrap()
+        };
+        let got = super::curved_face_arm(
+            &prism.body,
+            &mut wall,
+            crate::boolean::Operand::A,
+            chord,
+            u,
+            v,
+            sheet,
+            point(u),
+            point(v),
+            &crate::boolean::GluedPairs::default(),
+            &mut super::ContactAcc::default(),
+            Band::linear(tol).unwrap(),
+            tol,
+        );
+        let Ok(super::CurvedEvent::Pierce {
+            p,
+            at: super::StandsOn::OnEdge(..),
+            ..
+        }) = got
+        else {
+            panic!("the sheet's side: {got:?}");
+        };
+        let side = Point3::new(on(1.3).0, on(1.3).1, 0.5);
+        assert!((p - side).norm() < zero, "at the side: {p:?}");
     }
 
     /// **Of two edges an end's stretch passes over, it meets the nearest**:
