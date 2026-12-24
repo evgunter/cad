@@ -849,13 +849,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::SharesInterior => "whether two faces on one carrier share interior",
             R::RestsOverArea => "whether two recorded faces rest on each other over an area",
-            R::SpanPrecision => {
-                "whether two edges on one line are short enough to read their ends uncharged at this \
-             tolerance"
-            }
-            R::SpanOrderCharged | R::EdgeEdgeOverlapCharged | R::SpanRounding => {
-                BooleanDecision::LineSpanPrecision.subject()
-            }
             // The census's other readings, which a finish's tier 3′ takes of
             // the whole body.
             R::VertexVertex => "whether two vertices of the body lie at one point",
@@ -900,17 +893,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::WallBack | R::WallBackOn => {
                 "whether a wall of a straight edge lying in a face of the body meets that face again"
             }
-            R::PierceLever | R::PierceLeverStraddle => {
+            R::PierceLever => {
                 "where the line of an edge of the body crosses the plane of a face of it"
-            }
-            R::PierceSpan
-            | R::PierceSpanStraddle
-            | R::PiercePlace
-            | R::PierceStraddle
-            | R::PierceHeight
-            | R::PierceHeightStraddle
-            | R::PierceCurveClear => {
-                "whether an edge of the body pierces a face of it inside the face"
             }
             R::ConfinedCarrier => {
                 "whether the point where two faces' boundary edges cross lies on the faces' shared \
