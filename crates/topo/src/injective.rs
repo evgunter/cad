@@ -41596,7 +41596,9 @@ mod presentation_rows {
     /// where the two sines over the pair's extent fall in the band. Not parted
     /// where the disc's rim is stored off its image, the hole's own cylinder
     /// put out of use by a third edge there; the disc's, asked at another
-    /// vertex, is none. Red if a side read is not asked before a smaller cell,
+    /// vertex, is none. A side tier 3 kept off the other face's plane says
+    /// nothing here, beside a tie or without one. Red if a side read is not
+    /// asked before a smaller cell, such a side is read off the cylinder,
     /// the ties not asked for one, the sines are not levered, or the rim's
     /// place is not read.
     #[test]
@@ -41649,6 +41651,24 @@ mod presentation_rows {
         let own = [disc.face().1, hole.face().1];
         let untied = read(disc, hole, [&own[0], &own[1]], 0.5, 1.0, false);
         assert_eq!(untied, RimRead::Unread, "a wide cell, no tie");
+        // A side tier 3 kept of each edge off the other face, a plane.
+        for outward in [true, false] {
+            let beside = [0, 1].map(|i: usize| {
+                let sides = [disc, hole][i].face().1.edges.iter().flat_map(|r| {
+                    let of = |end| KeptAlong {
+                        edge: r.key,
+                        end,
+                        face: face(2 - i as u64),
+                        outward,
+                    };
+                    [of(End::Start), of(End::Finish)]
+                });
+                along_at_1(own[i].clone(), &sides.collect::<Vec<_>>())
+            });
+            let by = |tied| read(disc, hole, [&beside[0], &beside[1]], 0.05, 1.0, tied);
+            assert_eq!(by(true), RimRead::Parted, "{outward}: a side beside a tie");
+            assert_eq!(by(false), RimRead::Unread, "{outward}: a side and no tie");
+        }
         let short = read(
             disc,
             hole,
