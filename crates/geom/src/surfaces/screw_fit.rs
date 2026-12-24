@@ -72,8 +72,8 @@ use geom_core::interval::certified_hi;
 use geom_core::scalar_map::Reads;
 use geom_core::spline::{Knots, SplineError};
 use geom_core::{
-    CertifiedBounds, CertifiedEnclosure, Interval, KERNEL_DEFECT_ENDING,
-    KERNEL_OR_FILE_DEFECT_ENDING, Lit, NOT_YET_ENDING, Real, Share, SpanLocate, Tol, lit,
+    CertifiedBounds, CertifiedEnclosure, Interval, KERNEL_DEFECT_ENDING, Lit, NOT_YET_ENDING, Real,
+    Share, SpanLocate, Tol, lit,
 };
 
 /// The degree of both splines: the highest whose plane cap has its area
@@ -142,49 +142,55 @@ fn kind_words(kind: crate::CurveKind) -> &'static str {
     }
 }
 
+/// The refusal's payload alone: what to do about it is
+/// [`ScrewFitError::recourse`]'s where a wall is built, and the reader's
+/// own where a stored one is read.
 impl core::fmt::Display for ScrewFitError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::CurveKind { kind } => write!(
                 f,
                 "a screw's wall is swept from a straight segment or an arc, and this section has a \
-                 curve of another kind ({}). {NOT_YET_ENDING}",
+                 curve of another kind ({})",
                 kind_words(*kind)
             ),
             Self::NotFinite => f.write_str(
-                "a screw's wall holds a number that is not finite, or a climb with no extent. \
-                 Recourse: give the screw and its section finite numbers, and a climb",
+                "a screw's wall holds a number that is not finite, or a climb with no extent",
             ),
             Self::TooManySpans { target } => write!(
                 f,
-                "a screw's wall cannot be fitted to {target:e} m within {MOST_SPANS} spans. \
-                 Recourse: fewer turns, a smaller section, or a coarser tolerance"
+                "a screw's wall cannot be fitted to {target:e} m within {MOST_SPANS} spans"
             ),
             Self::Strays { bound, tolerance } => write!(
                 f,
                 "a screw's wall is certified only to {bound:e} m of its screw, and the tolerance \
-                 is {tolerance:e} m. Recourse: read the body at the tolerance that it was built \
-                 at, or build it at this one"
+                 is {tolerance:e} m"
             ),
-            Self::Shape => write!(
-                f,
-                "a wall that claims to be a screw's is not one section turned. \
-                 {KERNEL_OR_FILE_DEFECT_ENDING}"
+            Self::Shape => {
+                f.write_str("a wall that claims to be a screw's is not one section turned")
+            }
+            Self::Window => f.write_str(
+                "a screw's wall is certified over its whole chart, and this one claims a part",
             ),
-            Self::Window => write!(
-                f,
-                "a screw's wall is certified over its whole chart, and this one claims a part. \
-                 {KERNEL_OR_FILE_DEFECT_ENDING}"
-            ),
-            Self::NotAScrew => write!(
-                f,
-                "a surface read as a screw's wall describes no screw. \
-                 {KERNEL_OR_FILE_DEFECT_ENDING}"
-            ),
-            Self::Structure => write!(
-                f,
-                "a screw's wall did not stand as a spline surface. {KERNEL_DEFECT_ENDING}"
-            ),
+            Self::NotAScrew => f.write_str("a surface read as a screw's wall describes no screw"),
+            Self::Structure => f.write_str("a screw's wall did not stand as a spline surface"),
+        }
+    }
+}
+
+impl ScrewFitError {
+    /// What to do about it where the wall is being built.
+    #[must_use]
+    pub const fn recourse(&self) -> &'static str {
+        match self {
+            Self::CurveKind { .. } => NOT_YET_ENDING,
+            Self::NotFinite => {
+                "Recourse: give the screw and its section finite numbers, and a climb"
+            }
+            Self::TooManySpans { .. } | Self::Strays { .. } => {
+                "Recourse: fewer turns, a smaller section, or a coarser tolerance"
+            }
+            Self::Shape | Self::Window | Self::NotAScrew | Self::Structure => KERNEL_DEFECT_ENDING,
         }
     }
 }

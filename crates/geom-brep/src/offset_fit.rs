@@ -3719,7 +3719,7 @@ mod recourse_tests {
             OffsetFitError::Band(bands[0]),
             OffsetFitError::Band(bands[1]),
         ];
-        // Fourteen variants; `Fit` at its two narrow-span arms and an
+        // Fifteen variants; `Fit` at its two narrow-span arms and an
         // unproven one, `WallReached` at both walls, which the
         // message names in two different words, `BoundNotFinite` at
         // both of its `best` cases, which are two different messages sending the caller
@@ -3728,7 +3728,7 @@ mod recourse_tests {
         // which it names as no number, `MintLimb` at its limb's NaN and
         // finite bounds, and `Band` at both arms `Band::linear` can
         // return.
-        assert_eq!(arms.len(), 22, "an arm was added without a row here");
+        assert_eq!(arms.len(), 23, "an arm was added without a row here");
         for arm in &arms {
             let msg = arm.render(crate::recourse::Reading::Build);
             let delegated = match arm {

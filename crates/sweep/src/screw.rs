@@ -354,9 +354,15 @@ impl ScrewSweepError {
                 geom_core::KERNEL_DEFECT_ENDING
             ),
             Self::Wall { segment, source } => {
-                write!(f, "the wall of the section's {segment}: {source}")
+                write!(
+                    f,
+                    "the wall of the section's {segment}: {source}. {}",
+                    source.recourse()
+                )
             }
-            Self::Turn(source) => write!(f, "the screw's turn: {source}"),
+            Self::Turn(source) => {
+                write!(f, "the screw's turn: {source}. {}", source.recourse())
+            }
             Self::SeamStructure { source } => write!(
                 f,
                 "a wall's boundary row did not stand as a curve: {source}. {}",

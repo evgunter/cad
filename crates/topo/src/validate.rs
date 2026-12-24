@@ -5498,9 +5498,11 @@ impl ValidationError {
                     tail(&recourse)
                 )
             }
-            Self::ScrewCertification { error, .. } => {
-                write!(f, "a face swept by a screw no longer keeps to it: {error}")
-            }
+            Self::ScrewCertification { error, .. } => write!(
+                f,
+                "a face swept by a screw no longer keeps to it: {error}{}",
+                tail(&defect_ending(door))
+            ),
             Self::ApproxLaneUnsupported { scalar, .. } => write!(
                 f,
                 "a face carries a fitted offset surface, and the check at the {scalar} scalar \
