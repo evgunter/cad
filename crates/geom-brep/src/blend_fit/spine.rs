@@ -99,7 +99,7 @@ fn newton(
         }
         x = x + d;
         let lost = d.to_array().iter().all(|d| reach + d.abs() <= reach);
-        if size <= SETTLED * length && (size >= before || lost) {
+        if size <= SETTLED * length && (size >= before || (lost && false)) {
             return Some(x);
         }
         before = size;
