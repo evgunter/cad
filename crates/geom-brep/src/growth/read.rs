@@ -11,6 +11,9 @@ use super::support::{Jet, length, square};
 use super::tube::{Layer, jets};
 use super::{Reading, Run, V3, Work, greatest, least, middle, point_at};
 
+/// How narrow a decided margin is made, as a share of the size.
+const NARROW: f64 = 1.0 / 64.0;
+
 /// A part of the edge still in the running for the least: ordered so that
 /// the lowest bound is taken first.
 struct Part {
@@ -52,7 +55,7 @@ pub(super) fn least_over(
 ) -> Reading {
     let q = Interval::zero();
     let mut heap = BinaryHeap::new();
-    let (mut most, mut place) = (f64::INFINITY, chain.top.start);
+    let (mut most, mut place) = (f64::INFINITY, chain.top.start.place());
     let mut push = |heap: &mut BinaryHeap<Part>, i: usize, s: (f64, f64), work: &mut Work| {
         let cell = &chain.cells[i];
         let mid = s.0 + 0.5 * (s.1 - s.0);
@@ -71,10 +74,12 @@ pub(super) fn least_over(
         most = push(&mut heap, i, (-cell.h, cell.h), work);
     }
     let (zero, clear) = (run.band.zero(), run.band.escalate());
-    let near = 1e-3 * greatest(run.size);
+    let near = NARROW * greatest(run.size);
     let mut low = f64::NEG_INFINITY;
     while let Some(part) = heap.pop() {
-        low = part.low;
+        // Halving a part only narrows what it can be, so a bound once shown
+        // stays shown.
+        low = low.max(part.low);
         let decided = low > clear || most < -clear || (low > -zero && most < zero);
         let (a, b) = part.s;
         let mid = a + 0.5 * (b - a);
@@ -107,27 +112,32 @@ pub(super) fn larger(a: Interval, b: Interval) -> Interval {
     }
 }
 
-/// **How far the path at the centre bends toward the arc between the two
-/// contacts**, the most over the arc, per metre.
-///
-/// The path's bend `k` is square to it and changes each distance's slope
-/// along it as the support's own bend does: `k·mᵢ = −hᵢ`, with `hᵢ` the
-/// distance's second derivative along the path. The directions from the
-/// centre to the contacts are `−mᵢ`, so `k` has `hᵢ` along them; between
-/// them it has its whole length where it points between them, and the
-/// larger of the two where it does not.
-pub(super) fn bend_toward_the_arc(jets: &[Jet; 2]) -> Interval {
+/// **The two distances' second derivatives along the path** through `jets`,
+/// beside the cosine and the sine of the angle between their slopes. The
+/// path's own bend `k`, a vector square to it, has `k·mᵢ = −hᵢ`: along the
+/// path no distance changes against the other.
+pub(super) fn bends_along(jets: &[Jet; 2]) -> ([Interval; 2], Interval, Interval) {
     let [a, b] = jets;
     let t = a.m.cross(b.m);
     let sin2 = square(t);
-    let d = a.m.dot(b.m);
-    let (ha, hb) = (a.bend_along(t) / sin2, b.bend_along(t) / sin2);
+    let h = [a.bend_along(t) / sin2, b.bend_along(t) / sin2];
+    (h, a.m.dot(b.m), sin2.sqrt())
+}
+
+/// **How far the path at the centre bends toward the arc between the two
+/// contacts**, the most over the arc, per metre.
+///
+/// The directions from the centre to the contacts are `−mᵢ`, so the path's bend has `hᵢ` along them ([`bends_along`]); between
+/// them it has its whole length where it points between them, and the
+/// larger of the two where it does not.
+pub(super) fn bend_toward_the_arc(jets: &[Jet; 2]) -> Interval {
+    let ([ha, hb], d, sin) = bends_along(jets);
     let ends = larger(ha, hb);
     let (from_a, from_b) = (ha - d * hb, hb - d * ha);
     if greatest(from_a) < 0.0 || greatest(from_b) < 0.0 {
         return ends;
     }
-    let whole = ((ha.sqr() + hb.sqr() - Interval::point(2.0) * d * ha * hb) / sin2).sqrt();
+    let whole = (ha.sqr() + hb.sqr() - Interval::point(2.0) * d * ha * hb).sqrt() / sin;
     if least(from_a) > 0.0 && least(from_b) > 0.0 {
         whole
     } else {
@@ -148,16 +158,4 @@ pub(super) fn ball(run: &Run, chain: &Layer, work: &mut Work) -> (Reading, Readi
         (Interval::one() - run.size * bend) * run.size
     });
     (chord, fold)
-}
-
-/// **The edge's own bend**, a vector square to it and one over the radius
-/// it turns at long: `k·mᵢ = −hᵢ`, with `hᵢ` the second derivative of each
-/// distance along the edge.
-pub(super) fn bend_of_the_edge(jets: &[Jet; 2]) -> V3 {
-    let [a, b] = jets;
-    let t = a.m.cross(b.m);
-    let sin2 = square(t);
-    let d = a.m.dot(b.m);
-    let (ha, hb) = (a.bend_along(t) / sin2, b.bend_along(t) / sin2);
-    (a.m * (d * hb - ha) + b.m * (d * ha - hb)) / sin2
 }

@@ -58,7 +58,11 @@ const FIRST_LAYER: f64 = 1.0 / 8.0;
 /// A layer that passed is followed by one this much thicker.
 const THICKER: f64 = 1.5;
 /// A layer thinner than this share of the size is not tried.
-const THINNEST: f64 = 1.0 / 4096.0;
+const THINNEST: f64 = 1.0 / (1u64 << 18) as f64;
+/// Past a support's own radius the growth stops whatever else it does, so
+/// a nearer stop is looked for only until the layers are this share of the
+/// size.
+const NEAR_THE_BORE: f64 = 1.0 / 1024.0;
 
 /// What is grown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -362,7 +366,7 @@ impl Run {
             at: point_at(middle(at)),
         };
         if !(asked.is_finite() && asked > 0.0 && least(self.size) > 0.0) {
-            return Err(undecided(0.0, track.start));
+            return Err(undecided(0.0, track.start.place()));
         }
         let goal = (asked + self.band.escalate()).next_up();
         let mut swept = Vec::new();
@@ -394,7 +398,7 @@ impl Run {
                         swept.push(boxed(padded(x, to)));
                     }
                     reached = to;
-                    track = layer.top;
+                    track = layer.top.clone();
                     thick *= THICKER;
                     if reached >= asked && last.is_none() {
                         last = Some(
@@ -411,17 +415,19 @@ impl Run {
                         return Err(GrowthRefusal::Stops(stop));
                     }
                     thick = 0.5 * (to - reached);
+                    if thick < NEAR_THE_BORE * asked
+                        && let Some(stop) = self.bore()
+                    {
+                        return Err(GrowthRefusal::Stops(stop(point_at(at))));
+                    }
                     if thick < THINNEST * asked || work.0 == 0 {
-                        return Err(match self.bore() {
-                            Some(stop) => GrowthRefusal::Stops(stop(point_at(at))),
-                            None => undecided(reached, lift(at)),
-                        });
+                        return Err(undecided(reached, lift(at)));
                     }
                 }
             }
         }
         let Some(last) = last else {
-            return Err(undecided(reached, track.start));
+            return Err(undecided(reached, track.start.place()));
         };
         let (chord, fold) = read::ball(self, &last, work);
         let sections = last

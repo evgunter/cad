@@ -10,18 +10,20 @@
 //! `ψ = 0` alone. Where `h` rises with `ψ` at each of its zeros the foot
 //! goes on; it runs out where it does not.
 
+use geom_core::Interval;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
-use geom_core::Interval;
 
-use super::read::{bend_of_the_edge, least_over};
+use super::read::{bends_along, larger, least_over};
 use super::support::{Support, length};
 use super::tube::{Track, jets};
 use super::{
-    Growth, GrowthRefusal, Grown, Run, Section, Stop, StopKind, V3, Work, boxed, greatest, least,
+    Grown, Growth, GrowthRefusal, Run, Section, Stop, StopKind, V3, Work, boxed, greatest, least,
     middle, point_at, within,
 };
 
+/// How many steps each reading of the grown flat may take.
+const READING: u32 = 40_000;
 /// How often a station range, or a step of the setback, is halved.
 const HALVINGS: u32 = 24;
 /// The farthest a foot is followed from its face's own direction at the
@@ -88,8 +90,16 @@ fn sin_cos(psi: Interval) -> (Interval, Interval) {
 }
 
 /// **The foot's angle over the setbacks up to `size`**, for the stations
-/// of `sheet`: an enclosure at the final size.
-fn foot(run: &Run, i: usize, sheet: &Sheet, work: &mut Work) -> Result<Interval, Lost> {
+/// of `sheet`: an enclosure at the final size. `alone` where that is one
+/// station: a foot that is not carried there is followed to where it runs
+/// out, and a range of them is left to be cut shorter.
+fn foot(
+    run: &Run,
+    i: usize,
+    sheet: &Sheet,
+    alone: bool,
+    work: &mut Work,
+) -> Result<Interval, Lost> {
     let s = &run.pair[i];
     let goal = greatest(run.size) + run.band.escalate();
     let asked = run.size;
@@ -97,8 +107,16 @@ fn foot(run: &Run, i: usize, sheet: &Sheet, work: &mut Work) -> Result<Interval,
     let mut psi = Interval::zero();
     let mut answer = None;
     while at < goal {
-        let until = if at < greatest(asked) { greatest(asked) } else { goal };
-        let to = if until - at < 1.25 * step { until } else { at + step };
+        let until = if at < greatest(asked) {
+            greatest(asked)
+        } else {
+            goal
+        };
+        let to = if until - at < 1.25 * step {
+            until
+        } else {
+            at + step
+        };
         let d = Interval::from_bounds(at, to);
         // A bracket at whose ends `h` has its two signs at every setback
         // of the step, which holds the foot's angle at the step's start,
@@ -108,7 +126,7 @@ fn foot(run: &Run, i: usize, sheet: &Sheet, work: &mut Work) -> Result<Interval,
             let c = middle_of(psi);
             let mut half = 2.0 * psi.width() + 1e-6;
             let mut found = None;
-            for _ in 0..22 {
+            for _ in 0..12 {
                 if !work.spend() || !(c.abs() + half < WIDEST) {
                     break;
                 }
@@ -123,7 +141,7 @@ fn foot(run: &Run, i: usize, sheet: &Sheet, work: &mut Work) -> Result<Interval,
                 if !rises {
                     break;
                 }
-                half *= 2.0;
+                half *= 4.0;
             }
             found
         };
@@ -136,8 +154,9 @@ fn foot(run: &Run, i: usize, sheet: &Sheet, work: &mut Work) -> Result<Interval,
             step *= 1.6;
         } else {
             step = 0.5 * (to - at);
-            if step < goal * 1e-4 || work.0 == 0 {
-                return Err(match runs_out(run, s, sheet, (psi, at), work) {
+            if step < goal * if alone { 1e-4 } else { 1e-2 } || work.0 == 0 {
+                let out = alone.then(|| runs_out(run, s, sheet, (psi, at), work));
+                return Err(match out.flatten() {
                     Some(size) => Lost::Out(size),
                     None => Lost::At(at),
                 });
@@ -235,7 +254,9 @@ fn runs_out(
                 if !work.spend() {
                     return None;
                 }
-                let h = sheet.miss(s, Interval::from_bounds(x, y), Interval::point(to)).0;
+                let h = sheet
+                    .miss(s, Interval::from_bounds(x, y), Interval::point(to))
+                    .0;
                 if sign(h) == side {
                     continue;
                 }
@@ -262,7 +283,7 @@ impl Run {
             at: point_at(middle(at)),
         };
         if !(least(self.size) > 0.0 && greatest(self.size).is_finite()) {
-            return Err(undecided(0.0, track.start));
+            return Err(undecided(0.0, track.start.place()));
         }
         let chain = self
             .chain_at(&track, 0.0, work)
@@ -290,7 +311,7 @@ impl Run {
             let e = on(Interval::from_bounds(a, b));
             let feet = [0, 1].map(|i| {
                 let sheet = Sheet::new(self, i, e);
-                foot(self, i, &sheet, work).map(|psi| (sheet, psi))
+                foot(self, i, &sheet, a == b, work).map(|psi| (sheet, psi))
             });
             match feet {
                 [Ok((sa, pa)), Ok((sb, pb))] => {
@@ -308,13 +329,13 @@ impl Run {
                     // One station alone: a foot that runs out there runs
                     // out.
                     let mid = a + 0.5 * (b - a);
-                    for s in [mid, a, b] {
-                        let e = on(Interval::point(s));
-                        for i in 0..2 {
-                            let sheet = Sheet::new(self, i, e);
-                            if let Err(Lost::Out(size)) = foot(self, i, &sheet, work) {
-                                return Err(stops(i, size, e));
-                            }
+                    let e = on(Interval::point(mid));
+                    for (i, lost) in feet.iter().enumerate() {
+                        if lost.is_err()
+                            && let sheet = Sheet::new(self, i, e)
+                            && let Err(Lost::Out(size)) = foot(self, i, &sheet, true, work)
+                        {
+                            return Err(stops(i, size, e));
                         }
                     }
                     if halved >= HALVINGS || !(a < mid && mid < b) || work.0 == 0 {
@@ -330,26 +351,37 @@ impl Run {
                 }
             }
         }
-        let feet = |e: V3, work: &mut Work| -> Option<[V3; 2]> {
-            let mut out = [e; 2];
-            for (i, x) in out.iter_mut().enumerate() {
+        // Both lengths are read in the plane square to the edge off the
+        // supports' own slopes, whose angle and bends are numbers there: no
+        // direction is subtracted from another over a range of stations.
+        let turns = |e: V3, work: &mut Work| -> Option<[(Interval, Interval); 2]> {
+            let mut out = [(Interval::zero(), Interval::zero()); 2];
+            for (i, turn) in out.iter_mut().enumerate() {
                 let sheet = Sheet::new(self, i, e);
-                let psi = foot(self, i, &sheet, work).ok()?;
-                *x = sheet.toward(psi) * self.size;
+                *turn = sin_cos(foot(self, i, &sheet, false, work).ok()?);
             }
             Some(out)
         };
         let nothing = || <Interval as Certification>::refused();
-        let chord = least_over(self, &chain, work, |e, work| {
-            feet(e, work).map_or_else(nothing, |[a, b]| length(a - b))
+        let own = || Work(READING);
+        let chord = least_over(self, &chain, &mut own(), |e, work| {
+            turns(e, work).map_or_else(nothing, |[(sa, ca), (sb, cb)]| {
+                let [a, b] = jets(&self.pair, e);
+                let (sin, cos) = (length(a.m.cross(b.m)), a.m.dot(b.m));
+                let (s, c) = (sa * cb + ca * sb, ca * cb - sa * sb);
+                let two = Interval::point(2.0);
+                (two * (Interval::one() + cos * c - sin * s)).sqrt() * self.size
+            })
         });
-        let fold = least_over(self, &chain, work, |e, work| {
-            let k = bend_of_the_edge(&jets(&self.pair, e));
-            feet(e, work).map_or_else(nothing, |feet| {
-                feet.map(|x| (Interval::one() - k.dot(x)) * self.size)
-                    .into_iter()
-                    .reduce(|a, b| -super::read::larger(-a, -b))
-                    .unwrap_or_else(nothing)
+        let fold = least_over(self, &chain, &mut own(), |e, work| {
+            turns(e, work).map_or_else(nothing, |turns| {
+                let ([ha, hb], cos, sin) = bends_along(&jets(&self.pair, e));
+                let toward = [
+                    (turns[0], ha, (cos * ha - hb) / sin),
+                    (turns[1], hb, (cos * hb - ha) / sin),
+                ];
+                let [a, b] = toward.map(|((s, c), h, out)| out * c - h * s);
+                (Interval::one() - self.size * larger(a, b)) * self.size
             })
         });
         Ok(Growth {

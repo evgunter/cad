@@ -266,7 +266,9 @@ impl Support {
         let any = Interval::from_bounds(-1.0, 1.0);
         let any = Vec3::new(any, any, any);
         let radial = |at: Axial| {
-            if at.radial.x.is_certified() && at.radial.y.is_certified() && at.radial.z.is_certified()
+            if at.radial.x.is_certified()
+                && at.radial.y.is_certified()
+                && at.radial.z.is_certified()
             {
                 at.radial
             } else {

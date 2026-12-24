@@ -7,13 +7,15 @@ use geom_core::interval::middle_of;
 use geom_core::{Bounds, Interval, Vec3};
 
 use super::support::{Jet, Support};
-use super::{V3, Work, lift, middle, spread, within};
+use super::{V3, Work, greatest, least, lift, middle, spread, within};
 
 /// How far, in cells' half-widths, a chain's next centre stands past the
 /// last cell's end: under one, so that the end falls inside the next.
 const OVERLAP: f64 = 0.9;
 /// A step that passed is tried this much longer.
 const LONGER: f64 = 1.6;
+/// An open edge's end is carried through a layer in this many steps.
+const STEPS: f64 = 8.0;
 /// A cell shorter than this share of the length asked for is not tried.
 const SHORTEST: f64 = 1.0 / (1u64 << 30) as f64;
 
@@ -38,6 +40,33 @@ pub(super) struct Cell {
     q_half: f64,
     reach: f64,
     y: [Interval; 2],
+}
+
+/// **Points of the path, on the cell that carries them**: at the radii
+/// `rho + q` of that cell, somewhere in the stations `s`, with `y` their
+/// place across them. Read in another cell's coordinates its uncertainty
+/// stays along the path, where a box about it would spread it across.
+#[derive(Clone, Debug)]
+pub(super) struct Spot {
+    c: Vec3<f64>,
+    t: Vec3<f64>,
+    across: [Vec3<f64>; 2],
+    v: Vec3<f64>,
+    rho: f64,
+    s: Interval,
+    q: Interval,
+    y: [Interval; 2],
+}
+
+impl Spot {
+    /// A box about them.
+    pub(super) fn place(&self) -> V3 {
+        lift(self.c)
+            + lift(self.t) * self.s
+            + lift(self.v) * self.q
+            + lift(self.across[0]) * self.y[0]
+            + lift(self.across[1]) * self.y[1]
+    }
 }
 
 /// `[-r, r]`.
@@ -146,6 +175,35 @@ impl Cell {
             + lift(self.across[1]) * y[1]
     }
 
+    /// The path's point at the stations `s` and the radius `rho + q`.
+    fn spot(&self, pair: &Pair, s: Interval, q: Interval) -> Spot {
+        Spot {
+            c: self.c,
+            t: self.t,
+            across: self.across,
+            v: self.v,
+            rho: self.rho,
+            s,
+            q,
+            y: self.narrowed(pair, s, q),
+        }
+    }
+
+    /// The coordinates `(s, y₁, y₂)` of another cell's points, each at its
+    /// own radius, and each term taken along this cell's own axes. The
+    /// radius, which both cells carry, is charged once.
+    fn coordinates_of(&self, x: &Spot) -> [Interval; 3] {
+        let up = Interval::point(x.rho) - Interval::point(self.rho);
+        let from =
+            (lift(x.c) - lift(self.c)) + (lift(x.v) - lift(self.v)) * x.q - lift(self.v) * up;
+        self.inverse.map(|row| {
+            row.dot(from)
+                + row.dot(lift(x.t)) * x.s
+                + row.dot(lift(x.across[0])) * x.y[0]
+                + row.dot(lift(x.across[1])) * x.y[1]
+        })
+    }
+
     /// The coordinates `(s, y₁, y₂)` of `x` at the radius `rho + q`.
     fn coordinates(&self, x: V3, q: Interval) -> [Interval; 3] {
         let d = (x - lift(self.c)) - lift(self.v) * q;
@@ -231,70 +289,119 @@ impl Cell {
         both(self.h)
     }
 
-    /// The centre at the cell's middle station, at its largest radius.
-    pub(super) fn top(&self, pair: &Pair) -> V3 {
-        self.over(pair, Interval::zero(), Interval::point(self.q_half))
+    /// The path at the cell's middle station, at its largest radius.
+    pub(super) fn top(&self, pair: &Pair) -> Spot {
+        self.spot(pair, Interval::zero(), Interval::point(self.q_half))
     }
 
-    /// Whether the point of the path at the radius `rho + q` that `x`
-    /// encloses is this cell's: it lies where the cell holds one path.
-    fn holds(&self, x: V3, q: Interval) -> Option<Interval> {
-        let [s, y1, y2] = self.coordinates(x, q);
+    /// The stations of the path's points `x`, where they are this cell's:
+    /// they lie where the cell holds one path.
+    fn holds(&self, x: &Spot) -> Option<Interval> {
+        let up = Interval::point(x.rho) - Interval::point(self.rho) + x.q;
+        let there = Certification::mag(up) <= self.q_half;
+        self.held(self.coordinates_of(x)).filter(|_| there)
+    }
+
+    fn held(&self, [s, y1, y2]: [Interval; 3]) -> Option<Interval> {
         (within(s, self.h) && within(y1, self.reach) && within(y2, self.reach)).then_some(s)
+    }
+
+    /// Whether the path, on its way from `start`, comes to `end` in this
+    /// cell at every radius, and not before it set out: the cell's path
+    /// holds `end`, and `start` either lies behind it there or is not on
+    /// the cell's path at all.
+    fn reaches(&self, start: &[Spot], end: &[Spot]) -> bool {
+        let mut first = f64::INFINITY;
+        for x in end {
+            match self.holds(x) {
+                Some(s) => first = first.min(least(s)),
+                None => return false,
+            }
+        }
+        start.iter().all(|x| {
+            let [s, y1, y2] = self.coordinates_of(x);
+            let past = |x: Interval, r: f64| least(x) > r || greatest(x) < -r;
+            past(s, self.h) || past(y1, self.reach) || past(y2, self.reach) || greatest(s) < first
+        })
     }
 
     /// Whether the path leaves this cell into `next`, at every radius of
     /// the layer they share.
     fn runs_into(&self, pair: &Pair, next: &Self) -> bool {
-        let end = Interval::point(self.h);
-        let q = self.radii();
-        let y = self.narrowed(pair, end, q);
-        // Written as one difference, so that the radius, which both cells
-        // carry, is charged once.
-        let d = (lift(self.c) - lift(next.c))
-            + lift(self.t) * end
-            + (lift(self.v) - lift(next.v)) * q
-            + lift(self.across[0]) * y[0]
-            + lift(self.across[1]) * y[1];
-        let [s, y1, y2] = next.inverse.map(|row| row.dot(d));
-        within(s, next.h) && within(y1, next.reach) && within(y2, next.reach)
+        next.holds(&self.spot(pair, Interval::point(self.h), self.radii()))
+            .is_some()
     }
 
-    /// **The point `x` of the path at the layer's least radius, carried by
-    /// the growth to its largest**, `None` where it is not shown to stay
-    /// in the cell. The growth moves a centre at [`rate`].
-    fn carried(&self, pair: &Pair, x: V3) -> Option<V3> {
-        let s = self.holds(x, Interval::point(-self.q_half))?;
-        let rise = Interval::point(self.q_half) * Interval::point(2.0);
+    /// **How fast the growth takes a centre along the cell**, over the
+    /// stations `s` and every radius of the cell: `∂s/∂q` of the station at
+    /// which the growth keeps a centre, and its own two derivatives.
+    fn drift(&self, pair: &Pair, s: Interval) -> (Interval, Interval, Interval) {
+        let jets = jets(pair, self.over(pair, s, self.radii()));
+        let [a, b] = &jets;
+        let along = |v: V3| self.inverse[0].dot(v);
+        let path = a.m.cross(b.m);
+        let path = path / along(path);
+        let rate = rate(&jets);
+        let still = rate - path * along(rate - lift(self.v));
+        let one = Interval::one() + a.m.dot(b.m);
+        let changed = |step: V3| {
+            let (da, db) = (a.turned(step), b.turned(step));
+            along((da + db - rate * (da.dot(b.m) + a.m.dot(db))) / one)
+        };
+        (along(rate - lift(self.v)), changed(path), changed(still))
+    }
+
+    /// **The point `x` of the path at the cell's least radius, carried by
+    /// the growth to its largest**: everywhere it passes, and where it
+    /// ends; `None` where it is not shown to stay in the cell. The growth
+    /// moves a centre at [`rate`].
+    ///
+    /// Where it ends is read off the drift's first order. With `f` the
+    /// drift, `f_s` and `f_q` its derivatives and `F` its range,
+    /// `s(q) = s + ∫f`, and `f` is its value at one point of the cell with
+    /// `f_s·(s − s₀) + f_q·q` added: the first of these is carried on `s`
+    /// itself, so that what is unknown of `s` does not count twice, and the
+    /// last cancels over the cell but for what `f_q` varies by.
+    fn carried(&self, pair: &Pair, x: &Spot) -> Option<(Spot, Spot)> {
+        let s = self.holds(x)?;
+        let half = Interval::point(self.q_half);
+        let rise = half * Interval::point(2.0);
         let mut room = both(1e-3 * self.h);
         for _ in 0..4 {
             let all = s + room;
             if !within(all, self.h) {
                 return None;
             }
-            let moving = rate(&jets(pair, self.over(pair, all, self.radii())));
-            let along = self.inverse[0].dot(moving - lift(self.v));
-            if !along.is_certified() {
-                return None;
+            let (f, by_s, by_q) = self.drift(pair, all);
+            let moved = f * rise;
+            if within(moved, room.ends()?.hi()) {
+                let s0 = Interval::point(middle_of(s));
+                let at = jets(pair, self.over(pair, s0, Interval::zero()));
+                let f0 = self.inverse[0].dot(rate(&at) - lift(self.v));
+                let end = s0
+                    + (s - s0) * (Interval::one() + rise * by_s)
+                    + rise * f0
+                    + by_s * (moved * half)
+                    + half.sqr() * Interval::point(0.5) * (by_q - by_q);
+                return Some((
+                    self.spot(pair, all, self.radii()),
+                    self.spot(pair, end.meet_sound(s + moved), half),
+                ));
             }
-            let drift = along * rise;
-            if within(drift, room.ends()?.hi()) {
-                return Some(self.over(pair, s + drift, Interval::point(self.q_half)));
-            }
-            room = both(2.0 * Certification::mag(drift));
+            room = both(2.0 * Certification::mag(moved));
         }
         None
     }
 }
 
 /// **Where the edge's path starts and ends**, enclosed at one radius.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Track {
     /// A point of the path: an open edge's first end, carried there by the
     /// growth, or any point of a closed one's.
-    pub(super) start: V3,
+    pub(super) start: Spot,
     /// An open edge's other end, carried there by the growth.
-    pub(super) end: Option<V3>,
+    pub(super) end: Option<Spot>,
 }
 
 /// A chain of cells over one layer of radii, and the edge's ends at the
@@ -324,26 +431,35 @@ pub(super) fn layer(
     (longest, size): (f64, f64),
     work: &mut Work,
 ) -> Result<Layer, Vec3<f64>> {
-    // Outward, so that the layers leave no radius between them.
-    let rho = from + (to - from) * 0.5;
-    let q_half = if to > from {
-        (to - rho).max(rho - from).next_up()
-    } else {
-        0.0
-    };
+    let (rho, q_half) = middle_and_half(from, to);
     let shortest = size * SHORTEST;
-    let lifted = |x: V3| -> Option<Vec3<f64>> {
-        let x = middle(x);
+    let lifted = |x: &Spot| -> Option<Vec3<f64>> {
+        let x = middle(x.place());
         let v = middle(rate(&jets(pair, lift(x))));
         settled(pair, x + v * q_half, rho)
     };
-    let origin = middle(track.start);
-    let first = lifted(track.start).ok_or(origin)?;
-    let goal = match track.end {
-        Some(end) => lifted(end).ok_or(middle(end))?,
+    let origin = middle(track.start.place());
+    let first = lifted(&track.start).ok_or(origin)?;
+    let goal = match &track.end {
+        Some(end) => lifted(end).ok_or(middle(end.place()))?,
         None => first,
     };
-    let bottom = Interval::point(-q_half);
+    // An open edge's ends, everywhere the layer takes them.
+    let mut pass = |x: &Spot| {
+        if to > from {
+            carry(pair, x.clone(), turn, (from, to), work)
+        } else {
+            Some((vec![x.clone()], x.clone()))
+        }
+    };
+    let ends = match &track.end {
+        Some(end) => {
+            let (starts, start) = pass(&track.start).ok_or(origin)?;
+            let (ends, end) = pass(end).ok_or(goal)?;
+            Some((starts, ends, start, end))
+        }
+        None => None,
+    };
     let too_thick = |c: Vec3<f64>, h: f64| {
         let v = middle(rate(&jets(pair, lift(c))));
         h < shortest || h < 0.25 * q_half * v.norm()
@@ -356,11 +472,12 @@ pub(super) fn layer(
             return Err(first);
         }
         if let Some(cell) = Cell::new(pair, first, turn, h, (rho, q_half)) {
-            let start = match track.end {
-                Some(_) => cell.carried(pair, track.start),
-                None => cell
-                    .holds(track.start, bottom)
-                    .map(|_| cell.top(pair)),
+            let start = match &ends {
+                Some((starts, _, start, _)) => starts
+                    .iter()
+                    .all(|x| cell.holds(x).is_some())
+                    .then(|| start.clone()),
+                None => cell.holds(&track.start).map(|_| cell.top(pair)),
             };
             if let Some(start) = start {
                 break (cell, start);
@@ -379,15 +496,13 @@ pub(super) fn layer(
         let ahead = goal - last.c;
         let to_goal = ahead.dot(last.t);
         let beside = ahead.norm() < 2.0 * (to_goal.abs() + last.h);
-        match track.end {
-            Some(end) => {
-                if let Some(end) = last.carried(pair, end) {
+        match &ends {
+            Some((starts, ends, _, end)) => {
+                if last.reaches(starts, ends) {
+                    let end = Some(end.clone());
                     return Ok(Layer {
                         cells,
-                        top: Track {
-                            start,
-                            end: Some(end),
-                        },
+                        top: Track { start, end },
                     });
                 }
             }
@@ -439,11 +554,6 @@ pub(super) fn layer(
     }
 }
 
-/// How far apart two enclosures' points may be, from above.
-pub(super) fn apart(a: V3, b: V3) -> f64 {
-    spread(a - b)
-}
-
 /// **The point of the edge beside its stated point `x`**: where the plane
 /// through `x` square to the edge crosses it. `None` where the supports are
 /// not shown to cross there, or the crossing is not within `near` of `x`.
@@ -452,13 +562,13 @@ pub(super) fn on_the_edge(
     x: V3,
     turn: f64,
     (extent, near): (f64, f64),
-) -> Option<V3> {
+) -> Option<Spot> {
     let c = settled(pair, middle(x), 0.0)?;
     let mut h = 0.125 * extent;
     while h > extent * SHORTEST {
         if let Some(cell) = Cell::new(pair, c, turn, h, (0.0, 0.0)) {
-            let found = cell.over(pair, Interval::zero(), Interval::zero());
-            return (apart(found, x) <= near).then_some(found);
+            let found = cell.spot(pair, Interval::zero(), Interval::zero());
+            return (spread(found.place() - x) <= near).then_some(found);
         }
         h *= 0.5;
     }
@@ -466,42 +576,45 @@ pub(super) fn on_the_edge(
 }
 
 /// **An open edge's end `x`, carried by the growth from the size `from` to
-/// `to`**: a box round every place it passes, `None` where it is not shown
-/// to get there.
-pub(super) fn end_track(
+/// `to`** in short steps: everywhere it passes, and where it ends. `None`
+/// where it is not shown to get there.
+pub(super) fn carry(
     pair: &Pair,
-    mut x: V3,
+    mut x: Spot,
     turn: f64,
     (from, to): (f64, f64),
-    longest: f64,
     work: &mut Work,
-) -> Option<Vec<V3>> {
+) -> Option<(Vec<Spot>, Spot)> {
     let mut out = Vec::new();
-    let (mut at, mut thick, floor) = (from, to - from, (to - from) / 1024.0);
+    let (mut at, mut thick, floor) = (from, (to - from) / STEPS, (to - from) / (64.0 * STEPS));
     while at < to {
-        let next = if to - at < 1.25 * thick { to } else { at + thick };
-        let rho = at + (next - at) * 0.5;
-        let q_half = (next - rho).max(rho - at).next_up();
-        let mut h = longest;
+        let next = if to - at < 1.25 * thick {
+            to
+        } else {
+            at + thick
+        };
+        let (rho, q_half) = middle_and_half(at, next);
         let mut passed = None;
-        if let Some(c) = settled(pair, middle(x), rho) {
-            while h > 0.25 * q_half && passed.is_none() {
+        if let Some(c) = settled(pair, middle(x.place()), rho) {
+            let v = middle(rate(&jets(pair, lift(c))));
+            let mut h = 4.0 * (q_half * v.norm() + x.s.width());
+            for _ in 0..4 {
                 if !work.spend() {
                     return None;
                 }
-                if let Some(cell) = Cell::new(pair, c, turn, h, (rho, q_half))
-                    && let Some(up) = cell.carried(pair, x)
-                {
-                    passed = Some((cell, up));
+                if let Some(cell) = Cell::new(pair, c, turn, h, (rho, q_half)) {
+                    passed = cell.carried(pair, &x);
+                }
+                if passed.is_some() {
+                    break;
                 }
                 h *= 0.5;
             }
         }
         match passed {
-            Some((cell, up)) => {
-                out.push(cell.over(pair, cell.stations(), cell.radii()));
+            Some((all, up)) => {
+                out.push(all);
                 (x, at) = (up, next);
-                thick *= LONGER;
             }
             None => {
                 thick = 0.5 * (next - at);
@@ -511,7 +624,20 @@ pub(super) fn end_track(
             }
         }
     }
-    Some(out)
+    Some((out, x))
+}
+
+/// The middle of the radii `from` to `to`, and a half-width that holds
+/// both with their rounding, so that layers leave no radius between them.
+fn middle_and_half(from: f64, to: f64) -> (f64, f64) {
+    let rho = from + (to - from) * 0.5;
+    let half = if to > from {
+        (to - rho).max(rho - from)
+    } else {
+        0.0
+    };
+    let half = half + 4.0 * f64::EPSILON * rho.abs();
+    (rho, half)
 }
 
 impl Cell {
@@ -520,6 +646,6 @@ impl Cell {
     /// ends.
     pub(super) fn carries(&self, x: V3, rho: Interval) -> bool {
         let q = rho - Interval::point(self.rho);
-        within(q, self.q_half) && self.holds(x, q).is_some()
+        Certification::mag(q) <= self.q_half && self.held(self.coordinates(x, q)).is_some()
     }
 }

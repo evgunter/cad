@@ -7,10 +7,8 @@ use geom_core::interval::middle_of;
 use geom_core::{Interval, Vec3};
 
 use super::support::Support;
-use super::tube::{Layer, end_track, jets};
-use super::{
-    Run, Stop, StopKind, V3, Work, greatest, least, lift, middle, point_at, within,
-};
+use super::tube::{Layer, Spot, carry, jets};
+use super::{Run, Stop, StopKind, V3, Work, greatest, least, lift, middle, point_at, within};
 
 /// How many pieces a path is first cut in, and how often one is halved.
 const PIECES: usize = 8;
@@ -29,7 +27,7 @@ pub(super) fn beside(run: &Run, under: &Layer, at: Vec3<f64>, work: &mut Work) -
     let near = under
         .cells
         .iter()
-        .map(|c| middle(c.top(&run.pair)))
+        .map(|c| middle(c.top(&run.pair).place()))
         .min_by(|a, b| (*a - at).norm().total_cmp(&(*b - at).norm()))?;
     let found = [at, near]
         .into_iter()
@@ -39,22 +37,20 @@ pub(super) fn beside(run: &Run, under: &Layer, at: Vec3<f64>, work: &mut Work) -
         .filter(|c| greatest(c.rho) <= greatest(run.size) + run.band.escalate())
         .collect();
     found.sort_by(|a, b| greatest(a.rho).total_cmp(&greatest(b.rho)));
-    found
-        .into_iter()
-        .find_map(|c| {
-            let most = joined(run, under, &c, work)?;
-            Some(Stop {
-                kind: c.kind,
-                // Refuted at the size asked for where the path stays under
-                // it, and otherwise only from the path's own largest on.
-                size: if most <= least(run.size) {
-                    c.rho
-                } else {
-                    Interval::hull(c.rho, Interval::point(most))
-                },
-                at: point_at(middle(c.x)),
-            })
+    found.into_iter().find_map(|c| {
+        let most = joined(run, under, &c, work)?;
+        Some(Stop {
+            kind: c.kind,
+            // Refuted at the size asked for where the path stays under
+            // it, and otherwise only from the path's own largest on.
+            size: if most <= least(run.size) {
+                c.rho
+            } else {
+                Interval::hull(c.rho, Interval::point(most))
+            },
+            at: point_at(middle(c.x)),
         })
+    })
 }
 
 /// The unit directions square to `m`.
@@ -104,7 +100,11 @@ fn pinch(run: &Run, x: Vec3<f64>) -> Option<Critical> {
         };
         let (c0, c1, c2) = (column(0), column(1), column(2));
         let slope = core::array::from_fn(|r| {
-            let last = if r < 2 { -Interval::one() } else { Interval::zero() };
+            let last = if r < 2 {
+                -Interval::one()
+            } else {
+                Interval::zero()
+            };
             [c0[r], c1[r], c2[r], last]
         });
         (value, slope)
@@ -227,7 +227,7 @@ fn joined(run: &Run, under: &Layer, critical: &Critical, work: &mut Work) -> Opt
         far(a).total_cmp(&far(b))
     });
     // An open edge's first and last cells run past its ends.
-    let ends = under.top.end;
+    let ends = &under.top.end;
     let inner = |i: usize| ends.is_none() || (i > 0 && i + 1 < under.cells.len());
     let Some(cell) = near
         .into_iter()
@@ -262,8 +262,8 @@ fn joined(run: &Run, under: &Layer, critical: &Critical, work: &mut Work) -> Opt
             }
             // The difference over the piece from its middle by its slope,
             // which holds across a support's axis as elsewhere.
-            let middle_on = critical.x
-                + (lift(cell.c) - critical.x) * Interval::point(a + 0.5 * (b - a));
+            let middle_on =
+                critical.x + (lift(cell.c) - critical.x) * Interval::point(a + 0.5 * (b - a));
             let slope = (pair[0].slopes(x) - pair[1].slopes(x)).dot(on - middle_on);
             let base = pair[0].value(middle_on) - pair[1].value(middle_on) + slope;
             let (below, above) = (
@@ -294,8 +294,7 @@ fn joined(run: &Run, under: &Layer, critical: &Critical, work: &mut Work) -> Opt
         if !work.spend() {
             return None;
         }
-        let good =
-            piece((a, b)).filter(|(_, rho)| least(*rho) > 0.0 && greatest(*rho) <= limit);
+        let good = piece((a, b)).filter(|(_, rho)| least(*rho) > 0.0 && greatest(*rho) <= limit);
         match good {
             Some((x, rho)) => {
                 most = most.max(greatest(rho));
@@ -327,15 +326,9 @@ fn joined(run: &Run, under: &Layer, critical: &Critical, work: &mut Work) -> Opt
         .map(|c| c.over(pair, c.stations(), c.radii()))
         .collect();
     let top = greatest(Interval::point(cell.rho) + cell.radii());
-    for x in [under.top.start, end] {
-        beside.extend(end_track(
-            pair,
-            x,
-            run.turn,
-            (top, most),
-            run.longest(),
-            work,
-        )?);
+    for x in [&under.top.start, end] {
+        let (all, _) = carry(pair, x.clone(), run.turn, (top, most), work)?;
+        beside.extend(all.iter().map(Spot::place));
     }
     let clear = beside.iter().all(|e| path.iter().all(|p| !meet(*p, *e)));
     clear.then_some(most)
