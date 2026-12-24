@@ -1278,7 +1278,11 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
             ) {
                 Ok(Sign::Positive) => {}
                 Ok(_) => continue,
-                Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                Err(source) => {
+                    return Err(ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    });
+                }
             }
             let foot_old = pair.foot((old_a.1, old_b.1), frame);
             let foot_new = pair.foot((new_a.1, new_b.1), frame);
@@ -1700,7 +1704,9 @@ fn classify<T: Decide>(
      -> Result<bool, ReplaceFaceError<T>> {
         crate::validate::decide_levered(names, x, frame.region.reach_from(at), band)
             .map(|sign| sign == Sign::Zero)
-            .map_err(|source| ReplaceFaceError::Escalated { source })
+            .map_err(|source| ReplaceFaceError::Escalated {
+                source: source.erased(),
+            })
     };
     let on_axis = |p: Point3<T>| {
         centre_on_axis(frame, p, band).map_err(|source| ReplaceFaceError::Escalated { source })
@@ -2412,7 +2418,11 @@ fn cap_pair_corner<T: Decide>(
                      resolve — their planes are parallel or nearly so",
                 ));
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         }
     }
     let (alpha, beta) = pair.foot((c0, c1), frame);
@@ -2456,7 +2466,11 @@ fn cap_pair_corner<T: Decide>(
                 resolvable = false;
                 break;
             }
-            Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+            Err(source) => {
+                return Err(ReplaceFaceError::Escalated {
+                    source: source.erased(),
+                });
+            }
         }
     }
     let nearest_root = if resolvable {
@@ -2708,7 +2722,7 @@ fn solve_pairs<T: Decide>(
                     resolvable = false;
                     break;
                 }
-                Err(source) => return Rung::kept(source),
+                Err(source) => return Rung::kept(source.erased()),
             }
         }
         if resolvable {
@@ -3533,7 +3547,7 @@ fn latitude_posture<T: Decide>(
         Ok(_) => Ok(Some(
             "a circle centred on the axis whose plane is not normal to it",
         )),
-        Err(source) => Err(escalated(source)),
+        Err(source) => Err(escalated(source.erased())),
     }
 }
 
@@ -3941,7 +3955,8 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
 /// the angle, the placement staying as built. A start turned onto its
 /// own azimuth and still out of the plane — a sketch plane that does
 /// not contain the axis — refuses typed. Refuses also an arc
-/// whose moved carrier is no circle to subtend at.
+/// whose moved carrier is no circle to subtend at, and an ellipse arc,
+/// whose offset is no ellipse.
 fn reauthor<T: Decide>(
     mapped: geom_brep::MappedCurve<T>,
     carrier: &Curve3<T>,
@@ -3966,6 +3981,11 @@ fn reauthor<T: Decide>(
                         geom_brep::SketchLine::through(a, b)
                             .map_err(|r| ReplaceFaceError::declared_line(r, edge))?,
                     ),
+                    // The curve a fixed distance from an ellipse is no
+                    // ellipse, so no moved carrier can be one.
+                    geom_brep::SketchSegment::Ellipse { .. } => {
+                        return Err(refuse("a sketch ellipse arc, whose offset is no ellipse"));
+                    }
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
                         let Curve3::Circle(circle) = carrier else {
                             return Err(refuse(

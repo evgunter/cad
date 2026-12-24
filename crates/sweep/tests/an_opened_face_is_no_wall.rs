@@ -142,7 +142,8 @@ impl Tray {
         if self.corner > 0.0
             && self.slope != 0.0
             && tol.eps() < 1e-9
-            && let Err(ShellError::Face { error, .. }) = topo::shell_open(body, t, mouths, tol)
+            && let Err(ShellError::Face { error, .. }) =
+                topo::shell_open(body, t, mouths, tol, geom_core::WorkAllowance::ONE)
             && matches!(*error, ReplaceFaceError::VertexDisagreement { .. })
         {
             test_utils::vacuity::stood_down(label, "that it opens at this tolerance");
@@ -174,7 +175,7 @@ fn square_to(body: &Body<f64>, axis: usize, at: f64) -> FaceKey {
 /// `body` opened at `mouths` has the volume `want` and passes tier 3.
 fn opens(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, want: f64) {
     let tol = Tol::witness();
-    let shelled = topo::shell_open(body, t, mouths, tol)
+    let shelled = topo::shell_open(body, t, mouths, tol, geom_core::WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("{label}: opens, got {e}"))
         .body;
     assert_eq!(
@@ -198,7 +199,13 @@ fn opens(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, want: 
 /// `body` opened at `mouths` refuses since two faces leave no room, and
 /// says what they need.
 fn leaves_no_room(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, need: f64) {
-    match topo::shell_open(body, t, mouths, Tol::witness()) {
+    match topo::shell_open(
+        body,
+        t,
+        mouths,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Err(e @ ShellError::WallClearance { needed, .. }) => {
             assert!(
                 (needed - need).abs() < 1e-9,
@@ -362,7 +369,13 @@ const LEAN: f64 = 30.0;
 /// The plate opened at its mouth with walls of `t` mm refuses, since the
 /// sides of its neck cross on the way there.
 fn neck_crosses(body: &AtRestBody<f64>, mouth: FaceKey, t: f64) {
-    match topo::shell_open(body, t * MM, &[mouth], Tol::witness()) {
+    match topo::shell_open(
+        body,
+        t * MM,
+        &[mouth],
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Err(ShellError::OffsetsCross { overlap, .. }) => {
             assert!(overlap > 0.0, "t = {t} mm: the overlap is {overlap}");
         }
@@ -453,7 +466,15 @@ fn a_ring_whose_round_walls_cross_refuses_at_interval() {
         })
         .collect();
     assert_eq!(mouth.len(), 1, "the mouth");
-    let open = |t: f64| topo::shell_open(&body, Interval::from_f64(t * MM), &mouth, tol);
+    let open = |t: f64| {
+        topo::shell_open(
+            &body,
+            Interval::from_f64(t * MM),
+            &mouth,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+    };
     let opened = open(1.0).expect("the ring opens at 1 mm").body;
     let volume = topo::mass_properties(&opened, tol, topo::test_support::pinned_resolution(tol))
         .expect("the wall is measured")
