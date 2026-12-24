@@ -116,7 +116,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::swept;
 use crate::swept::{
-    CapEnd, Collapsed, CosurfaceRows, Placing, SweptChord, Unit3, cap_plane, decide,
+    CapEnd, Collapsed, CosurfaceRows, Placing, SweptChord, SweptKind, Unit3, cap_plane, decide,
     face_surface_key, placed_segment_spec, sketch_direction,
 };
 
@@ -353,6 +353,16 @@ pub enum ExtrudeError {
     },
     /// The profile has no loops: the empty region sweeps nothing.
     EmptyProfile,
+    /// A segment is an ellipse arc, whose elliptic cylinder wall is not
+    /// built yet
+    /// (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`):
+    /// the profile may be valid.
+    EllipseUnbuilt {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the segment.
+        segment_index: usize,
+    },
     /// The extrusion is definitely degenerate: the vector's normal
     /// component (or the depth) is coincident with zero at tolerance —
     /// an in-plane vector or a sliver-thin extrusion.
@@ -492,6 +502,14 @@ impl ExtrudeError {
                 write!(f, "the extruded body is not a finished body: {findings}")
             }
             Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
+            Self::EllipseUnbuilt {
+                loop_index,
+                segment_index,
+            } => write!(
+                f,
+                "profile loop {loop_index} segment {segment_index} {}",
+                swept::ELLIPSE_UNBUILT
+            ),
             Self::DegenerateExtrusion => write!(
                 f,
                 "the extrusion has no definite length across the sketch plane (it is \
@@ -628,15 +646,22 @@ pub(crate) struct WallSeg<T: Real> {
 /// [`wall_sense_of`], read off the CANONICAL segment the traversal
 /// records, so the bit is the same whichever direction the loop is
 /// swept.
-pub(crate) fn wall_segments<T: Real>(lp: &ValidatedLoop<T>, reverse: bool) -> Vec<WallSeg<T>> {
+///
+/// # Errors
+///
+/// [`swept::EllipseUnbuilt`], of an ellipse arc of the loop.
+pub(crate) fn wall_segments<T: Real>(
+    lp: &ValidatedLoop<T>,
+    reverse: bool,
+) -> Result<Vec<WallSeg<T>>, swept::EllipseUnbuilt> {
     let canonical = lp.segments();
-    swept::swept_segments(lp, reverse)
+    Ok(swept::swept_segments(lp, reverse)?
         .into_iter()
         .map(|chord| WallSeg {
             wall_sense: wall_sense_of(&canonical[chord.canonical_segment]),
             chord,
         })
-        .collect()
+        .collect())
 }
 
 /// The wall sense of one CANONICAL segment ([`WallSeg::wall_sense`]):
@@ -645,11 +670,12 @@ pub(crate) fn wall_segments<T: Real>(lp: &ValidatedLoop<T>, reverse: bool) -> Ve
 /// `true` exactly when the material is on the far side of the carrier
 /// from the chord — which is [`swept::centre_on_material_side`], the
 /// same rule and the same body revolve's arc walls use. Line walls are
-/// outward by construction.
+/// outward by construction. The rule asks only which side of the chord
+/// the centre is on, so it is an ellipse arc's too.
 fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> geom_brep::FaceSense {
     match s.kind {
         SegmentKind::Line { .. } => geom_brep::FaceSense::ALONG,
-        SegmentKind::Arc { turn, .. } => {
+        SegmentKind::Arc { turn, .. } | SegmentKind::Ellipse { turn, .. } => {
             geom_brep::FaceSense::of_same_sense(swept::centre_on_material_side(turn))
         }
     }
@@ -847,6 +873,7 @@ fn depth_sweep<T: Decide>(
 ///
 /// # Errors
 ///
+/// [`ExtrudeError::EllipseUnbuilt`] of a loop with an ellipse arc, and
 /// [`ExtrudeError::CosurfaceEscalated`] at a joint whose cosurface
 /// verdict lands in band.
 pub(crate) fn loop_runs<T: Decide>(
@@ -856,7 +883,13 @@ pub(crate) fn loop_runs<T: Decide>(
 ) -> Result<Vec<Collapsed<WallSeg<T>>>, ExtrudeError> {
     let mut runs = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
-        let segs = wall_segments(lp, reverse);
+        let segs =
+            wall_segments(lp, reverse).map_err(|swept::EllipseUnbuilt { segment_index }| {
+                ExtrudeError::EllipseUnbuilt {
+                    loop_index: li,
+                    segment_index,
+                }
+            })?;
         if profile::validate::is_full_turn(&segs) {
             runs.push(Collapsed {
                 members: vec![vec![0]],
@@ -1473,7 +1506,7 @@ fn side_surface<T: Decide>(
         // their own so the normal is the right normal the course signs:
         // rigid by construction, so nothing is re-squared. A vector's
         // lean then tilts it about the segment's direction.
-        SegmentKind::Line { stride } => {
+        SweptKind::Line { stride } => {
             let length = stride.length();
             let along = place.direction(stride.director());
             let half = T::from_f64(0.5);
@@ -1512,7 +1545,7 @@ fn side_surface<T: Decide>(
             let frame = geom::Frame::of_motion(&wall.with_origin(origin));
             Surface::Plane { frame }
         }
-        SegmentKind::Arc { arc, turn, .. } => {
+        SweptKind::Arc { arc, turn, .. } => {
             // The carrier axis line is the arc's centre extruded:
             // `place · (centre, 0)` — the same computation the rim
             // carrier makes, so cylinder and BOTTOM rim circle agree

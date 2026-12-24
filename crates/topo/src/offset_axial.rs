@@ -3882,7 +3882,8 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
 /// the angle, the placement staying as built. A start turned onto its
 /// own azimuth and still out of the plane — a sketch plane that does
 /// not contain the axis — refuses typed. Refuses also an arc
-/// whose moved carrier is no circle to subtend at.
+/// whose moved carrier is no circle to subtend at, and an ellipse arc,
+/// whose offset is no ellipse.
 fn reauthor<T: Decide>(
     mapped: geom_brep::MappedCurve<T>,
     carrier: &Curve3<T>,
@@ -3907,6 +3908,11 @@ fn reauthor<T: Decide>(
                         geom_brep::SketchLine::through(a, b)
                             .map_err(|r| ReplaceFaceError::declared_line(r, edge))?,
                     ),
+                    // The curve a fixed distance from an ellipse is no
+                    // ellipse, so no moved carrier can be one.
+                    geom_brep::SketchSegment::Ellipse { .. } => {
+                        return Err(refuse("a sketch ellipse arc, whose offset is no ellipse"));
+                    }
                     geom_brep::SketchSegment::Arc { arc: was, .. } => {
                         let Curve3::Circle(circle) = carrier else {
                             return Err(refuse(

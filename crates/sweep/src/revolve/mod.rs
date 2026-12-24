@@ -590,6 +590,20 @@ pub enum RevolveError {
     },
     /// The profile has no loops: the empty region sweeps nothing.
     EmptyProfile,
+    /// A segment is an ellipse arc, whose wall is not built yet: a
+    /// spheroid where the arc's centre and a principal direction are on
+    /// the axis
+    /// (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`),
+    /// and a NURBS wall otherwise
+    /// (`work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md`).
+    /// The profile may be valid. Which of the two it is is not decided,
+    /// since both refuse.
+    EllipseUnbuilt {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the segment.
+        segment_index: usize,
+    },
     /// The axis direction's length is **not a finite number**: its
     /// components overflow the norm (past ~1e154), or one of them is
     /// not a number. Distinct from [`RevolveError::DegenerateAxis`]
@@ -973,6 +987,14 @@ impl RevolveError {
                 write!(f, "the revolved body is not a finished body: {findings}")
             }
             Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
+            Self::EllipseUnbuilt {
+                loop_index,
+                segment_index,
+            } => write!(
+                f,
+                "profile loop {loop_index} segment {segment_index} {}",
+                crate::swept::ELLIPSE_UNBUILT
+            ),
             Self::NonFiniteAxis => write!(
                 f,
                 "the revolve axis direction has no finite length (a component overflows \
@@ -1202,6 +1224,19 @@ impl RevolveError {
 
 geom_brep::ended_by_write!(RevolveError);
 
+impl RevolveError {
+    /// The refusal of an ellipse arc of loop `loop_index`.
+    pub(crate) fn ellipse_unbuilt(
+        loop_index: usize,
+        crate::swept::EllipseUnbuilt { segment_index }: crate::swept::EllipseUnbuilt,
+    ) -> Self {
+        Self::EllipseUnbuilt {
+            loop_index,
+            segment_index,
+        }
+    }
+}
+
 impl std::error::Error for RevolveError {}
 
 impl From<EulerOpError> for RevolveError {
@@ -1293,7 +1328,7 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
     let authored = axis::AxisFrame::build(*profile.plane(), &axis, band)?;
     // ---- The side (module docs: axis): a profile to the axis's left
     // builds as the same turn about the reversed axis. ----
-    let reach = axis::RadialReach::of(profile, &authored);
+    let reach = axis::RadialReach::of(profile, &authored)?;
     let (frame, revolution) = if reach.lies_left(band) {
         let revolution = match revolution {
             Revolution::Full => Revolution::Full,
@@ -1327,8 +1362,11 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
         .loops()
         .iter()
         .enumerate()
-        .map(|(li, lp)| swept_segments(lp, if full && li > 0 { false } else { reverse }))
-        .collect();
+        .map(|(li, lp)| {
+            swept_segments(lp, if full && li > 0 { false } else { reverse })
+                .map_err(|unbuilt| RevolveError::ellipse_unbuilt(li, unbuilt))
+        })
+        .collect::<Result<_, _>>()?;
     let mut classes = Vec::with_capacity(loops.len());
     for (li, segs) in loops.iter().enumerate() {
         classes.push(axis::classify_loop(segs, &frame, li, reverse, band)?);

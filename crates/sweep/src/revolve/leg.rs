@@ -89,18 +89,19 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
         band: Band,
     ) -> Result<Self, RevolveError> {
         let authored = AxisFrame::build_on(station, axis, band)?;
-        let reach = RadialReach::of(profile, &authored);
+        let reach = RadialReach::of(profile, &authored)?;
         let (frame, theta) = if reach.lies_left(band) {
             (authored.reflected(), T::zero() - angle)
         } else {
             (authored, angle)
         };
         let r_max = reach.extent();
-        let axial = axial_reach(profile, &frame);
+        let axial = axial_reach(profile, &frame)?;
         let reverse = partial_angle_reverses(theta, r_max, band)?;
         let mut cols = Vec::with_capacity(profile.loops().len());
         for (li, lp) in profile.loops().iter().enumerate() {
-            let segs = swept_segments(lp, false);
+            let segs = swept_segments(lp, false)
+                .map_err(|unbuilt| RevolveError::ellipse_unbuilt(li, unbuilt))?;
             let cls = classify_loop(&segs, &frame, li, false, band)?;
             cols.push(collapse_runs(&segs, &cls, li, band)?);
         }
@@ -269,19 +270,35 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
 /// `frame`'s axis: every segment's start, and an arc's whole circle
 /// (its centre's coordinate, widened by its radius), which bounds the
 /// arc whichever way it turns.
-fn axial_reach<T: Decide>(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> (T, T) {
+///
+/// # Errors
+///
+/// [`RevolveError::EllipseUnbuilt`], of an ellipse arc.
+fn axial_reach<T: Decide>(
+    profile: &ValidatedProfile<T>,
+    frame: &AxisFrame<T>,
+) -> Result<(T, T), RevolveError> {
     let mut reach: Option<(T, T)> = None;
-    for lp in profile.loops() {
-        for s in lp.segments() {
+    for (loop_index, lp) in profile.loops().iter().enumerate() {
+        for (segment_index, s) in lp.segments().iter().enumerate() {
             let at = frame.axial(s.start);
             let (mut lo, mut hi) = reach.map_or((at, at), |(lo, hi)| (lo.min(at), hi.max(at)));
-            if let profile::SegmentKind::Arc { arc, .. } = s.kind {
-                let c = frame.axial(arc.centre);
-                lo = lo.min(c - arc.radius);
-                hi = hi.max(c + arc.radius);
+            match s.kind {
+                profile::SegmentKind::Line { .. } => {}
+                profile::SegmentKind::Arc { arc, .. } => {
+                    let c = frame.axial(arc.centre);
+                    lo = lo.min(c - arc.radius);
+                    hi = hi.max(c + arc.radius);
+                }
+                profile::SegmentKind::Ellipse { .. } => {
+                    return Err(RevolveError::EllipseUnbuilt {
+                        loop_index,
+                        segment_index,
+                    });
+                }
             }
             reach = Some((lo, hi));
         }
     }
-    reach.unwrap_or((T::zero(), T::zero()))
+    Ok(reach.unwrap_or((T::zero(), T::zero())))
 }
