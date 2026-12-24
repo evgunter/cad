@@ -318,6 +318,7 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
                         face,
                         arm,
                         who: (operand, sector.face),
+                        clear: [start.clear(), end.clear()],
                     })),
                     he: end.he,
                     start: start.dir.get(),
@@ -454,6 +455,17 @@ impl<T: geom_core::Real> BoolSector<T> {
         !matches!(self.end_reach, BoundSupport::Bisector { .. })
     }
 
+    /// The dividers among the sector's bounds that stand clear of all
+    /// that is read beside them, by their directions.
+    pub(super) fn clear_dividers(&self) -> impl Iterator<Item = Vec3<T>> {
+        let clear = self.carried.as_ref().map_or([false; 2], |c| c.clear);
+        let bounds = [(clear[0], self.start), (clear[1], self.end)];
+        bounds
+            .into_iter()
+            .filter(|(clear, _)| *clear)
+            .map(|(_, dir)| dir)
+    }
+
     /// The two bounds, each with the length it reaches from the base
     /// vertex: what a per-bound reading levers at.
     pub(super) fn reached_bounds(&self) -> [(Vec3<T>, Lever<T>); 2] {
@@ -565,13 +577,13 @@ pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
 ) -> Result<Vec<BoolSector<T>>, BooleanError> {
     let refused = |fault| star_fault(fault, operand, vertex, band);
     let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
-    star.place(pierced, band);
+    crate::star::place(&mut [&mut star], pierced.clone(), band);
     star.refine(datums, band).map_err(refused)?;
     Ok(BoolSector::of_star(&star, body, operand, None, band))
 }
 
 /// **The stars of every vertex a pair reads**, their corners divided
-/// ([`Star::place`]) clear of all the edges and faces, of both solids,
+/// ([`crate::star::place()`]) clear of all the edges and faces, of both solids,
 /// that the pairs join at their point. One star per vertex, whatever
 /// pairs it is in: a pair reads it off here ([`PairStars::sectors`]) and
 /// refines a copy.
@@ -603,20 +615,17 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
             points.push(point);
         }
         for point in points {
-            let mut around = Around::default();
-            for &(operand, vertex) in &point {
+            let walk = |(operand, vertex): (Operand, VertexKey)| {
                 let (body, tips) = bodies[operand.index()];
-                let star = Star::walk(body, vertex, tips, band);
-                if let Ok(star) = &star {
-                    around = around.with(star);
-                }
-                stars.insert((operand, vertex), star);
-            }
-            for key in point {
-                if let Some(Ok(star)) = stars.get_mut(&key) {
-                    star.place(&around, band);
-                }
-            }
+                Star::walk(body, vertex, tips, band)
+            };
+            let mut walked: Vec<_> = point.into_iter().map(|key| (key, walk(key))).collect();
+            let mut read: Vec<_> = walked
+                .iter_mut()
+                .filter_map(|w| w.1.as_mut().ok())
+                .collect();
+            crate::star::place(&mut read, Around::default(), band);
+            stars.extend(walked);
         }
         Self(stars)
     }
@@ -5425,6 +5434,7 @@ mod tests {
         };
         let carried = |start, end| {
             Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start,
                 end,
                 face: None,
@@ -7559,6 +7569,7 @@ mod spline_charge_rows {
     fn on_the_bump(arm: ChartLever<f64, PartnerFace>) -> BoolSector<f64> {
         BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: None,
                 end: None,
                 face: Some(bump()),
@@ -7712,6 +7723,7 @@ mod spline_charge_dual_rows {
         .unwrap();
         let face = BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: None,
                 end: None,
                 face: Some(surface),
@@ -7856,6 +7868,7 @@ mod edge_on_carrier_rows {
             }
         };
         s.carried = Some(std::sync::Arc::new(BoundCarriers {
+            clear: [false; 2],
             start,
             end,
             face: None,
@@ -7891,6 +7904,7 @@ mod edge_on_carrier_rows {
         );
         BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: None,
                 end: None,
                 face: Some(surface),
@@ -7989,6 +8003,7 @@ mod edge_on_carrier_rows {
         let face = BoolSector {
             at_vertex: StarFace::Apex(cone),
             carried: Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: None,
                 end: None,
                 face: None,
@@ -8118,6 +8133,7 @@ mod edge_on_carrier_rows {
             let mut s = leaving(&spline(0.0), 1.0, Which::Start, rides);
             let carried = s.carried.as_deref().unwrap();
             s.carried = Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: carried.start.clone(),
                 end: None,
                 face: floor.carried.as_deref().unwrap().face.clone(),

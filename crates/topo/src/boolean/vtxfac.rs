@@ -1300,7 +1300,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                let inside = super::fate::bisector(s, band)?;
+                let inside = super::fate::inside(s, None, band)?;
                 fates.corners.push(super::fate::FateCorner {
                     holder: pierced_op,
                     dropped: super::fate::SectorAt {

@@ -497,16 +497,44 @@ impl super::refusal_routes::OneQuestion for FateRead {
     }
 }
 
-/// A unit direction strictly inside `s`: its bounds' bisector. The
-/// sector reader splits every corner a half-turn wide or wider
-/// (`crate::sector_shape`), so `s` is narrower than one and its bounds'
-/// sum points inside it; a sum that does not read strictly positive is a
-/// sector left a half-turn wide, whose bounds name no inside, and
-/// refuses.
-pub(super) fn bisector<T: Decide>(
+/// Whether `dir` lies within `s` or along a bound, on the value channel;
+/// not read at a cone's apex.
+fn spans<T: Decide>(s: &super::sectors::BoolSector<T>, dir: Vec3<T>) -> bool {
+    let turns = |from: Vec3<T>, to: Vec3<T>| {
+        let along = s.tangent().vec().dot(from.cross(to)).middle();
+        along.is_some_and(|x| x >= 0.0)
+    };
+    s.apex().is_none() && turns(s.start, dir) && turns(dir, s.end)
+}
+
+/// **A unit direction over the dropped sector `s`**, which names the
+/// piece of the face kept over it: inside the corner `s` is a piece of,
+/// and the corner of the kept sector `kept` where one is known.
+///
+/// The joined body has edges at the point, so a divider of either corner
+/// that stands clear of every edge and plane there
+/// ([`crate::star::place()`]) is taken where both sectors hold it: it
+/// is inside both corners, and the join makes no edge along it. That is
+/// read on the value channel, as one held in the noise of a bound is held
+/// by the piece on its other side as well, the bound a divider too.
+///
+/// Elsewhere it is `s`'s bounds' bisector. The sector reader splits every
+/// corner a half-turn wide or wider (`crate::sector_shape`), so `s` is
+/// narrower than one and its bounds' sum points inside it; a sum that does
+/// not read strictly positive is a sector left a half-turn wide, whose
+/// bounds name no inside, and refuses.
+pub(super) fn inside<T: Decide>(
     s: &super::sectors::BoolSector<T>,
+    kept: Option<&super::sectors::BoolSector<T>>,
     band: Band,
 ) -> Result<Vec3<T>, BooleanError> {
+    let both = || [Some(s), kept].into_iter().flatten();
+    let clear = both()
+        .flat_map(super::sectors::BoolSector::clear_dividers)
+        .find(|&dir| both().all(|sector| spans(sector, dir)));
+    if let Some(clear) = clear {
+        return Ok(clear);
+    }
     let mid = s.middle();
     let (dir, len) = mid.direction_and_length();
     // The bounds' sum, levered at the nearer of the bounds' reaches: the
@@ -2625,7 +2653,7 @@ mod bisector_rows {
     use geom_core::test_support::fixture_lever;
     use geom_core::{Band, Vec3};
 
-    use super::bisector;
+    use super::inside;
     use crate::boolean::BooleanError;
     use crate::boolean::sectors::{BoolSector, BoundSupport};
     use crate::entity::{FaceKey, HalfEdgeKey};
@@ -2664,14 +2692,14 @@ mod bisector_rows {
         let band = Band::new(1e-9, 1e-8).unwrap();
         assert!(
             matches!(
-                bisector(&sector(5e-8), band),
+                inside(&sector(5e-8), None, band),
                 Err(BooleanError::ClassificationInvariant { .. })
             ),
             "5e-8 short of a half-turn: no inside at the nearer reach"
         );
         assert!(
             matches!(
-                bisector(&sector(3e-7), band),
+                inside(&sector(3e-7), None, band),
                 Err(BooleanError::Escalated {
                     decision: crate::boolean::BooleanDecision::Coincidence(..),
                     ..
@@ -2679,7 +2707,7 @@ mod bisector_rows {
             ),
             "3e-7 short of a half-turn: in band at the nearer reach"
         );
-        let dir = bisector(&sector(1e-5), band).expect("1e-5 short: an inside");
+        let dir = inside(&sector(1e-5), None, band).expect("1e-5 short: an inside");
         assert!(
             dir.y > 0.99,
             "the bisector points between the bounds: {dir:?}"

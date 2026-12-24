@@ -70,6 +70,9 @@ pub(crate) struct Divider<T: Real> {
     /// whose far side the walk cannot bound
     /// ([`crate::bound_side::NoReach`]).
     reach: DividerReach<T>,
+    /// Whether [`super::place()`] put it where it stands clear of every edge
+    /// and plane read beside it.
+    clear: bool,
 }
 
 impl<T: Decide> Divider<T> {
@@ -85,11 +88,26 @@ impl<T: Decide> Divider<T> {
                 None => Some(Vec3::zero()),
             },
             reach,
+            clear: false,
+        }
+    }
+
+    /// The divider, placed clear of all that is read beside it.
+    fn placed(self) -> Self {
+        Self {
+            clear: true,
+            ..self
         }
     }
 }
 
 impl<T: Real> Bound<T> {
+    /// Whether the bound is a divider that [`super::place()`] put clear of
+    /// every edge and plane read beside it.
+    pub(crate) fn clear(&self) -> bool {
+        matches!(self.leaves, Leaves::Divider(d) if d.clear)
+    }
+
     /// Whether the bound is an edge, not a divider.
     pub(crate) fn real(&self) -> bool {
         matches!(self.leaves, Leaves::Edge(_))
@@ -454,12 +472,38 @@ impl<T: Decide> Star<T> {
         Ok(star)
     }
 
-    /// **The star's corners divided clear of what they are read
-    /// against** ([`super::place`]): every corner the walk cut is cut
-    /// again, clear of `around` and of the star's own edges and faces. A
-    /// reader calls it before it refines, whose cuts are the datums' own.
-    pub(crate) fn place(&mut self, around: &Around, band: Band) {
-        let around = around.clone().with(self);
+    /// The star's dividers, each by the index of the edge before it, its
+    /// corner's.
+    pub(super) fn dividers(&self) -> impl Iterator<Item = (usize, &Bound<T>)> {
+        let mut corner = 0;
+        self.bounds
+            .iter()
+            .enumerate()
+            .filter_map(move |(k, bound)| {
+                if bound.real() {
+                    corner = k;
+                }
+                (!bound.real()).then_some((corner, bound))
+            })
+    }
+
+    /// The corners with a divider in doubt ([`Around::doubts`]), as
+    /// [`Self::dividers`] names them.
+    pub(super) fn doubted(&self, around: &Around, band: Band) -> Vec<usize> {
+        let doubts = |(corner, bound): (usize, &Bound<T>)| match bound.leaves {
+            Leaves::Divider(d) => around
+                .doubts(bound.dir.get(), d.section, d.seam, band)
+                .then_some(corner),
+            Leaves::Edge(_) => None,
+        };
+        let mut corners: Vec<usize> = self.dividers().filter_map(doubts).collect();
+        corners.dedup();
+        corners
+    }
+
+    /// The corners `doubted` cut again, clear of `around`
+    /// ([`super::place`]).
+    pub(super) fn recut(&mut self, around: &Around, doubted: &[usize], band: Band) {
         let n = self.bounds.len();
         let (mut bounds, mut sectors) = (Vec::with_capacity(n), Vec::with_capacity(n));
         let mut k = 0;
@@ -471,8 +515,8 @@ impl<T: Decide> Star<T> {
                 .count();
             let next = self.start(k + cuts).dir;
             let placed = match self.bounds.get(k + 1).map(|b| b.leaves) {
-                Some(Leaves::Divider(was)) => sector
-                    .divided(own.dir.get(), next.get(), &around, band)
+                Some(Leaves::Divider(was)) if doubted.contains(&k) => sector
+                    .divided(own.dir.get(), next.get(), around, band)
                     .map(|dirs| {
                         let n = match sector.at {
                             StarFace::Tangent(normal) => Some(normal.vec()),
@@ -481,7 +525,9 @@ impl<T: Decide> Star<T> {
                         let bound = |dir: Vec3<T>| Bound {
                             he: own.he,
                             dir: UnitVec3::squared(dir),
-                            leaves: Leaves::Divider(Divider::of(&sector, dir, n, was.reach)),
+                            leaves: Leaves::Divider(
+                                Divider::of(&sector, dir, n, was.reach).placed(),
+                            ),
                         };
                         dirs.into_iter().map(bound).collect::<Vec<_>>()
                     }),

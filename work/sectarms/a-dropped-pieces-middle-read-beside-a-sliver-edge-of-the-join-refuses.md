@@ -2,10 +2,12 @@
 id: a-dropped-pieces-middle-read-beside-a-sliver-edge-of-the-join-refuses
 kind: issue
 title: The middle of a dropped sector reads in band of a sliver edge the join has just made
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
+closed: 2026-12-24
+pr: 10478
 ---
 
 
@@ -36,3 +38,14 @@ side, so the join makes an edge that long there.
 What would close it: a direction inside the dropped sector chosen clear of
 the joined body's edges at the point, or the piece named by its corner
 instead of by a direction.
+
+## Closed: the piece is named along the corner's own divider
+
+`fate::inside` takes a divider of either corner that `star::place` put
+clear of every edge and plane at the point, where both sectors hold it,
+and the sector's middle elsewhere. At the pose above the divider reads
+16 ε where the middle read 8.8 ε, and all six ops build
+(`a_divider_stands_clear_of_its_partner::a_brick_flush_in_a_box_corner_on_its_edge_builds`,
+270° and 21 ε). A corner whose divider was not moved keeps its middle, so
+the refusal at 90° and 10.2 to 12 ε is a place to look first if one comes
+back.

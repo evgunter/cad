@@ -378,10 +378,22 @@ fn review_tilted() {
     // the union and `B ∖ A` are no legal operand (`geom_brep::PlaneEqRead::Parallel`
     // in band, margin 1.7e-9, against a far brick though each operand
     // alone unites with it), and `A ∖ B` at θ = −1e-3 fails tier 3′.
+    //
+    // Turned by 0.05 about `x`, each op's volume is the exact clip's to
+    // 3e-17, and tier 3′ cannot decide `A ∖ B` (`BoundaryCrossesItselfUndecided`,
+    // a piece in band) at any θ, nor whether `B ∖ A`'s two solids overlap
+    // where they touch (`CensusUndecidable`) at θ > 0.
+    // (work/restfront/a-finished-body-is-gated-at-tier-3-alone-so-a-body-the-census-refuses-finishes.md)
     report(bad, |b| {
-        b.contains("y: 1.0")
+        let about_y = b.contains("y: 1.0")
             && b.contains("φ=-0.05")
-            && (b.contains("operand=false") || b.contains("t3p=false"))
+            && (b.contains("operand=false") || b.contains("t3p=false"));
+        let about_x = b.contains("x: 1.0")
+            && b.contains("φ=0.05")
+            && b.contains("operand=true")
+            && (b.contains("A ∖ B: OK BAD t2=true t3p=false")
+                || (!b.contains("θ=-") && b.contains("B ∖ A: OK BAD t2=true t3p=false")));
+        about_y || about_x
     });
 }
 

@@ -151,9 +151,10 @@ fn a_brick_flush_in_a_box_corner_on_its_edge_builds() {
     for (deg, k, common) in [
         (0.0_f64, -12.0, 0.0),
         (0.0, -20.0, 0.0),
+        (270.0, 21.0, 1.1),
         (270.0, 25.0, 1.1),
         (270.0, -12.0, 1.1),
-        (270.0, -20.0, 1.1),
+        (270.0, -18.0, 1.1),
     ] {
         let map = Affine3::translation(Vec3::new(0.1, 0.5, -0.5))
             * Affine3::rotation_about_axis(

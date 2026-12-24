@@ -490,7 +490,7 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
                     bounds,
                     sectors,
                 };
-                corner.place(&Around::plane(plane.normal.get()), band);
+                crate::star::place(&mut [&mut corner], Around::plane(plane.normal.get()), band);
                 corner
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)

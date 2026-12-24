@@ -1377,6 +1377,9 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     pub who: W,
     /// The base vertex's point.
     pub at: Point3<T>,
+    /// Whether the start bound, then the end bound, is a divider that
+    /// stands clear of every edge and plane read at the point.
+    pub clear: [bool; 2],
 }
 
 /// **A spline face's charge lever at a vertex, read when a charge first
