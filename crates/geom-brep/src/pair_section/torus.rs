@@ -397,7 +397,7 @@ pub(super) fn swept<N: geom_core::decision::Names, T: Decide>(
     match critical_gap(ring.core(), spine, radii, rows, band) {
         Ok(Gap::Transverse) => Ok(TorusGap::Transverse),
         Ok(Gap::Tangent { margin }) => Ok(TorusGap::Tangent {
-            row: rows.gap().predicate().name(),
+            row: rows.gap().predicate(),
             margin,
             at: None,
         }),
@@ -447,7 +447,7 @@ fn closed_gap<N: geom_core::decision::Names, T: Real>(
 ) -> TorusGap<T> {
     match sign {
         Sign::Zero => TorusGap::Tangent {
-            row: row.predicate().name(),
+            row: row.predicate(),
             margin,
             at,
         },

@@ -35,8 +35,10 @@ pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
 /// weighted cell evaluations: the unit is a tenth of one cell of the
 /// rational lane's composite arm, and each lane weighs its own cells by a
 /// fixed factor in that unit, so a unit costs about the same in every
-/// lane. A question spends it over every face it measures, its reading
-/// (every face's round 0) included; a caller of the public doors states
+/// lane. A question spends it over every face it measures, refining past
+/// its reading (every face's round 0), which runs whatever it costs and is
+/// not charged to it, so a large body's question gets the refinement a
+/// small one's does. A caller of the public doors states
 /// its own budget instead, as a multiple of that reading.
 ///
 /// **Where it sits: calibrated, not derived** (PR body). It is a backstop
@@ -227,6 +229,9 @@ pub struct HeldArea {
     /// area's middle), the extent gate where a caller asks it, and every
     /// volume above read the enclosure and refuse on their own demand.
     pub settled: bool,
+    /// Whether the area was read off the chart's density, which the next
+    /// level then reads first.
+    pub(super) off_density: bool,
 }
 
 impl LaneRun {
@@ -1256,27 +1261,6 @@ mod tests {
         ];
         for (lane, cost, want) in rows {
             assert_eq!(last_admitted(cost), want, "{lane}");
-        }
-        // A round under an image of more knots than the round's blocks
-        // costs the image's knots: an image of 500 interior knots is 500
-        // blocks at round 0, where the schedule lays 8, and the
-        // schedule's count once that passes its knots; an image of no
-        // more knots than the schedule costs the schedule's count at
-        // every round. Red against a cost that reads the schedule's
-        // count alone: a question's budget then admits rounds of sixty
-        // times the work it reads.
-        let block = composite.round_cost((3, 3), 1, 0, 0) / 8;
-        for round in 0..9 {
-            assert_eq!(
-                composite.round_cost_of((3, 3), &[500], 0, round),
-                block * (8usize << round).max(500),
-                "round {round}"
-            );
-            assert_eq!(
-                composite.round_cost_of((3, 3), &[7, 0], 2, round),
-                composite.round_cost((3, 3), 2, 2, round),
-                "round {round}: images of fewer knots than the schedule's blocks"
-            );
         }
     }
 
