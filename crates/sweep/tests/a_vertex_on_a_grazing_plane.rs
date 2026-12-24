@@ -281,9 +281,7 @@ fn the_split_reads_a_grazing_vertex() {
                             assert!(
                                 matches!(
                                     r,
-                                    Err(SplitError::Join(JoinError::UnpairedLooseEnds {
-                                        count: 2
-                                    }))
+                                    Err(SplitError::Join(JoinError::UnpairedCrossings { .. }))
                                 ),
                                 "{label}: {:?}",
                                 r.err()
