@@ -218,6 +218,26 @@ fn pressed<N: Names, I: Iterate>(iterate: &I, band: Band, row: N) -> bool {
         })
 }
 
+/// A projection's `run` read at `band` under `row` as a [`Foot`]
+/// ([`foot`]) that stands for how far the surface is: one off the point
+/// only where the surface was read for a nearer
+/// ([`SurfaceProjectionRun::nearest`]). A far foot of a run that wasn't
+/// says nothing of the surface, and is no foot here.
+///
+/// # Errors
+///
+/// As [`foot`].
+pub fn nearest_foot<N: Names, T: Decide>(
+    run: SurfaceProjectionRun<T>,
+    band: Band,
+    row: N,
+) -> Result<Foot<SurfaceProjection<T>>, SurfaceProjectionRun<T>> {
+    match run.best {
+        Some(best) if !run.nearest && !stopped_within(row, best.distance, band) => Err(run),
+        _ => foot(run, band, row),
+    }
+}
+
 /// `run` read at `band` under `row` as a [`Foot`], an end's fall the band
 /// leaves undecided read as pressed against that end: [`foot`], and
 /// besides it a best iterate at an end of its domain whose free

@@ -22,6 +22,7 @@
 - 2026-12-23 (from EMBEDGATE, `embedgate/joined-across-a-seam`): `link/second_order.rs` gains `joined`, which `rest::one_material_tangent` reads a tangent link through: two sectors of one surface key and sense, at most a whole turn together, are one where another sheet runs over the edge between them or ends there by an edge of its own. `link::Tangent` carries the key, set in `census::tangent_sectors`. `a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable` is closed by it. Four rows filed here: `a-pair-with-a-mouth-on-each-sheet-is-unread` (P1), `two-whole-tangent-planes-on-one-plane-refuse-though-their-bends-part-them`, `a-planar-piece-in-band-refuses-a-self-touch-its-sectors-read` and `a-seam-no-sheet-reaches-can-leave-a-touch-unread-at-1e-6`.
 - 2026-12-24 (EMBEDGATE, PR 10301): `census/self_touch_curved.rs` gains two body rows for a corner beside a line edge held inside on the wall's ruling, and `graft_in`, which `seat_r` now calls. `TangentFan::Edge` carries the edge's two vertices (`LineEnds`).
 - 2026-12-23 (from EMBEDGATE, `embedgate/running-sheet-cut`): `the-lune-reading-depends-on-the-corner-fans-quarter-turn-split` is fixed and closed. `link/second_order.rs`: `pair` takes its wedge from the new `held`, which cuts the running sector's fan where its partner ends. No other reading of the link changes.
+- 2026-12-24 (from EMBEDGATE, `embedgate/a-mouth-on-each-sheet`): `a-pair-with-a-mouth-on-each-sheet-is-unread` is read and closed. `link/second_order.rs` gains `overlap`, a pair whose two sheets each run on past the other's edge; `OneWedge::rest` holds up to two remainders, and `OneWedge::own` is gone.
 - 2026-12-24 (from REACHHOLD): `an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root` moves to REACHHOLD at P1: a boolean refuses a right union on it.
 
 - 2026-12-24 (from EMBEDGATE): filed the P1
@@ -29,3 +30,7 @@
   a wrong verdict on main: a cone less a rod tangent to its side touches
   itself, and tier 3′ calls it a crossing.
 - 2026-12-24 (from ATTEMPTS, `attempts/link-readings`): `Cone::reads_tied` and the new `Cone::side_tied`, the Boolean's reading of a gathered cone, are one question of the reader door (`LinkRead::Material`), and none of its steps is on the record. `Unsettled` gains `Unmet`, a crossing that an enclosure alone places nowhere on its arc: a caller's words for it are `Unplaced`'s. No verdict of the touch analysis changes: `Cone::reads_over`, `Cone::winds` and `Cone::closes` read and record as they did.
+- 2026-12-24 (from EMBEDGATE, `embedgate/a-mouth-on-each-sheet`): filed the P1
+  `a-thorn-inside-a-voids-gap-is-called-a-crossing`, a wrong verdict on main,
+  which a body put together by hand reaches.
+- 2026-12-24 (from BOXFINISH): `a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record` moves to BOXFINISH and is dispatched there with `the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing` (P1): `pair_edge_face` owns its attempts and records its answer once. A lane that touches `read_undecided` or `EfPair::on_signs` in `census.rs` meets that branch.
