@@ -1511,9 +1511,7 @@ mod overlap_rows {
             beside(0.4 + along),
         ]);
         let floor = crate::record_ties::cube_floor(&body, &corners);
-        let [start, twin, near] = corners[..] else {
-            panic!("a corner of each part: {corners:?}");
-        };
+        let [start, twin, near] = corners.try_into().expect("a corner of each part");
         let geo = super::super::snapshot(&body);
         let (e, end) = body
             .edges()
