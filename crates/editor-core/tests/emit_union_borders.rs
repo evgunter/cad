@@ -2528,11 +2528,11 @@ fn read_splits(
     doc: &ProfileDoc,
     node: RecipeNodeId,
     labels: &BTreeMap<RecipeNodeId, &str>,
-) -> Result<Splits, NodeErrorKind> {
+) -> Result<Splits, Box<NodeErrorKind>> {
     let ev = run(doc);
     match failure(&ev, node) {
         None => Ok(splits(&ev, doc, node, labels)),
-        Some(e) => Err(e.clone()),
+        Some(e) => Err(Box::new(e.clone())),
     }
 }
 
@@ -2542,7 +2542,7 @@ fn splits_by_order(
     doc: &ProfileDoc,
     ids: &[RecipeNodeId],
     labels: &BTreeMap<RecipeNodeId, &str>,
-) -> Vec<(Vec<usize>, Result<Splits, NodeErrorKind>)> {
+) -> Vec<(Vec<usize>, Result<Splits, Box<NodeErrorKind>>)> {
     permutations(&(0..ids.len()).collect::<Vec<_>>())
         .into_iter()
         .map(|order| {
@@ -2576,7 +2576,7 @@ fn right_in_every_order(
 /// agree.
 fn assert_right(
     label: &str,
-    read: &[(Vec<usize>, Result<Splits, NodeErrorKind>)],
+    read: &[(Vec<usize>, Result<Splits, Box<NodeErrorKind>>)],
     right: &[(&str, Vec<Vec<String>>)],
 ) {
     let right: Splits = right
@@ -2916,7 +2916,7 @@ fn leaning_over_a_covered_contact(label: &'static str, from: f64, degrees: f64) 
     assert_right(label, &named, &covered_contact_and("m:slant", "m:slant"));
     for (order, got) in joined_first {
         assert!(
-            matches!(got, Err(NodeErrorKind::Naming(_))),
+            matches!(&got, Err(e) if matches!(**e, NodeErrorKind::Naming(_))),
             "{label} {order:?}: {got:?}"
         );
     }
