@@ -288,6 +288,7 @@ fn loft_products_carry_no_scaffold_at_rest() {
     let lofted = loft_body::<f64>(
         &loft_prism_sections(),
         &stacked_at(&PRISM_Z),
+        &sweep::LoftMatch::InOrder,
         PRISM_V_DEGREE,
         Tol::witness(),
     )

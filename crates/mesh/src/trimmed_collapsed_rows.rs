@@ -43,6 +43,7 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64
     sweep::loft_body::<f64>(
         &vec![section; ms.len()],
         &rigid_places(ms, tol),
+        &sweep::LoftMatch::InOrder,
         v_degree,
         tol,
     )
@@ -53,7 +54,7 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64
 /// A 20 × 10 rectangle to a circle of radius 4 at a distance of 6, the
 /// circle below where `turned`: 4 triangles and 4 pieces of cone.
 fn hull(turned: bool) -> AtRestBody<f64> {
-    use sweep::test_support::{loft_body_on_struts, rectangle_to_circle, vertex_struts};
+    use sweep::test_support::{rectangle_to_circle, vertex_struts};
     let (mut sections, places, mut struts) = rectangle_to_circle(4.0, 6.0);
     if turned {
         sections.reverse();
@@ -62,7 +63,7 @@ fn hull(turned: bool) -> AtRestBody<f64> {
             (4, &[0, 0, 1, 1, 2, 2, 3, 3]),
         ]]);
     }
-    loft_body_on_struts(&sections, &places, struts, 1, Tol::witness())
+    sweep::loft_body::<f64>(&sections, &places, &struts, 1, Tol::witness())
         .unwrap_or_else(|e| panic!("the hull builds: {e}"))
         .body
 }

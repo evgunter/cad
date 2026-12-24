@@ -89,7 +89,8 @@ fn loft<T: Scalar>(
 ) -> Result<Body<T>, sweep::LoftError> {
     let sections = sweep::test_support::lift_sections::<T>(&vec![section.clone(); ms.len()]);
     let places = sweep::test_support::lift_places::<T>(&rigid_places(ms, tol()), tol());
-    sweep::loft_body::<T>(&sections, &places, 1, tol()).map(|l| l.body.into_body())
+    sweep::loft_body::<T>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol())
+        .map(|l| l.body.into_body())
 }
 
 /// `b` moved rigidly by `m`, stated at `f64`.

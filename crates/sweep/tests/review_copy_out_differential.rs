@@ -113,6 +113,7 @@ fn lofted<T: Driven>() -> Body<T> {
     sweep::test_support::loft_body_construction::<T>(
         &[section(b), section(b)],
         &places,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -236,6 +237,7 @@ fn smooth_junction_loft<T: Driven>() -> sweep::Lofted<T, Body<T>> {
             section(T::one()),
         ],
         &[at(0.0), at(1.0), at(2.0)],
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

@@ -28,7 +28,13 @@ fn lofted(section: impl Fn(f64) -> Quad) -> Body<f64> {
             vec![ProfileLoop::polygon(corners)]
         })
         .collect();
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
+    let built = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    );
     built.unwrap().body.into_body()
 }
 
@@ -138,7 +144,13 @@ fn split_barrel() -> Body<f64> {
             vec![ProfileLoop::polygon(q.map(|(x, y)| Point2::new(x, y)))]
         })
         .collect();
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
+    let built = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    );
     built.unwrap().body.into_body()
 }
 
@@ -225,9 +237,15 @@ fn answers_at<T: ScalarLanes + topo::AtRestPolicy>() -> Vec<&'static str> {
             })
             .collect();
         let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z))));
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 2, tol())
-            .unwrap()
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .unwrap()
+        .body
     };
     let a = built(|w| [(-w, -w), (w, -w), (w, w), (-w, w)]);
     let b = built(|w| {

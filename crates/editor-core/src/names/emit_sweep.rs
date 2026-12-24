@@ -1249,6 +1249,7 @@ mod tests {
         let lofted = sweep::loft_body::<f64>(
             &[section.clone(), section],
             &sweep::test_support::stacked_at(&[0.0, 2.0]),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -1299,8 +1300,14 @@ mod tests {
             ),
         ] {
             let k = ms.len();
-            let lofted = sweep::loft_body::<f64>(&vec![square(); k], &places(&ms), 1, tol)
-                .unwrap_or_else(|e| panic!("{what}: the loft builds: {e}"));
+            let lofted = sweep::loft_body::<f64>(
+                &vec![square(); k],
+                &places(&ms),
+                &sweep::LoftMatch::InOrder,
+                1,
+                tol,
+            )
+            .unwrap_or_else(|e| panic!("{what}: the loft builds: {e}"));
             let pieces = ProfilePieces::numbered(&[4]);
             let ids: Vec<SectionId> = (1..=k)
                 .map(|i| SectionId::new(i as u32, i as u64))
@@ -1319,9 +1326,7 @@ mod tests {
     #[test]
     fn a_loft_whose_walls_come_to_corners_is_named_whole() {
         use profile::RawLoop;
-        use sweep::test_support::{
-            loft_body_on_struts, rectangle_to_circle, stacked_at, vertex_struts,
-        };
+        use sweep::test_support::{rectangle_to_circle, stacked_at, vertex_struts};
         let tol = Tol::witness();
         let ids = |k: usize| -> Vec<SectionId> {
             (1..=k)
@@ -1337,7 +1342,7 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{what}: the loft is named: {e:?}"))
         };
         let (sections, places, struts) = rectangle_to_circle(4.0, 6.0);
-        let hull = loft_body_on_struts(&sections, &places, struts, 1, tol)
+        let hull = sweep::loft_body::<f64>(&sections, &places, &struts, 1, tol)
             .unwrap_or_else(|e| panic!("the hull builds: {e}"));
         let table = named("rectangle to circle", &hull, &[4, 4]);
         let pieces = ProfilePieces::numbered(&[4]);
@@ -1368,20 +1373,20 @@ mod tests {
             (geom_core::Point2::new(0.0, -2.0), 1.0),
             (geom_core::Point2::new(0.0, 2.0), 0.0),
         ])];
-        let to_one = loft_body_on_struts(
+        let to_one = sweep::loft_body::<f64>(
             &[dee, triangle(1.0)],
             &stacked_at(&[0.0, 3.0]),
-            vertex_struts(&[&[(2, &[0, 1, 1, 2]), (3, &[0, 0, 1, 2])]]),
+            &vertex_struts(&[&[(2, &[0, 1, 1, 2]), (3, &[0, 0, 1, 2])]]),
             1,
             tol,
         )
         .unwrap_or_else(|e| panic!("the half disc to a triangle builds: {e}"));
         named("half disc to a triangle", &to_one, &[2, 3]);
         let (alternate, turned): (&[usize], &[usize]) = (&[0, 1, 1, 2, 2, 3], &[2, 2, 3, 3, 4, 4]);
-        let two = loft_body_on_struts(
+        let two = sweep::loft_body::<f64>(
             &[triangle(2.0), triangle(-2.0), triangle(2.0)],
             &stacked_at(&[0.0, 2.0, 4.0]),
-            vertex_struts(&[&[(3, alternate), (3, turned), (3, alternate)]]),
+            &vertex_struts(&[&[(3, alternate), (3, turned), (3, alternate)]]),
             1,
             tol,
         )

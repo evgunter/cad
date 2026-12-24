@@ -1056,6 +1056,7 @@ fn a_convex_arc_c_shape_extrude_and_loft_caps_point_out_and_certify() {
     let lofted = sweep::loft_body::<f64>(
         &[c_shape(0.0), c_shape(0.0)],
         &crate::common::stacked(&[0.0, 1.0], 1.0),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )

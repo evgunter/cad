@@ -385,6 +385,7 @@ fn a_dual_scalar_refuses_the_spline_seam_re_anchor_by_name() {
     let body = sweep::loft_body::<Dual64>(
         &sweep::test_support::lift_sections::<Dual64>(&[square(), square()]),
         &sweep::test_support::lift_places::<Dual64>(&places, geom_core::Tol::witness()),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -420,6 +421,7 @@ fn vase() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[circle(1.0), circle(1.3), circle(1.0)],
         &places,
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -700,10 +702,16 @@ fn tilted_top_prism() -> Body<f64> {
         0.2,
     ) * geom_core::Affine3::translation(Vec3::new(0.0, 0.0, 1.0));
     let places = [profile::SketchPlane::xy(), crate::common::plane_of(&tilt)];
-    sweep::loft_body::<f64>(&[square(), square()], &places, 1, Tol::witness())
-        .expect("the tilted-top prism lofts")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[square(), square()],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the tilted-top prism lofts")
+    .body
+    .into_body()
 }
 
 /// **A tilted cap moves along its marched rims.** The moved tilted cap's
@@ -787,6 +795,7 @@ fn at_interval_the_prism_moves_by_the_shortcut_and_a_slanted_rim_refuses_by_name
         sweep::test_support::loft_body_construction::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&[square(0.0), square(turn)]),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )

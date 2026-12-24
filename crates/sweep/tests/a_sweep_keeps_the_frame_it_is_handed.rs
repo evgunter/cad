@@ -227,8 +227,14 @@ fn a_lofts_caps_over_a_section_box_are_its_end_frames() {
             SketchPlane::<S>::xy(),
             SketchPlane::xy_at(Point3::new(lit(0.0), lit(0.0), lit(1.0))),
         ];
-        let lofted = loft_body(&[vec![square(a)], vec![square(a)]], &places, 1, tol())
-            .expect("the boxed prism lofts");
+        let lofted = loft_body(
+            &[vec![square(a)], vec![square(a)]],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the boxed prism lofts");
         for (name, face, z) in [("bottom", lofted.bottom, 0.0), ("top", lofted.top, 1.0)] {
             let (origin, normal, u_ref) = plane(&lofted.body, face);
             assert_exact_unit(&format!("loft {name} cap normal"), normal);
@@ -740,6 +746,7 @@ fn tilted_loft<T: Decide + topo::AtRestPolicy>(tilt: T) -> sweep::Lofted<T> {
     loft_body(
         &[vec![square(T::one())], vec![square(lit(0.6))]],
         &[SketchPlane::xy(), top],
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )

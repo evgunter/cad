@@ -8779,8 +8779,14 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
     ];
     let constructed: Vec<Vec<ConstructedLoop<f64>>> = vec![vec![d_shape().into()]; 2];
     let asked = consistency_asked(|| {
-        pncad::sweep::loft_parameters(&constructed, &places, 1, tol)
-            .expect("the constructed sections skin");
+        pncad::sweep::loft_parameters(
+            &constructed,
+            &places,
+            &pncad::sweep::LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .expect("the constructed sections skin");
     });
     assert!(
         asked.is_empty(),
@@ -8788,7 +8794,8 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
     );
     let tables: Vec<Vec<ProfileLoop<f64>>> = vec![vec![d_shape().into()]; 2];
     let asked = consistency_asked(|| {
-        pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
+        pncad::sweep::loft_parameters(&tables, &places, &pncad::sweep::LoftMatch::InOrder, 1, tol)
+            .expect("the tables skin");
     });
     assert!(
         asked.contains(&Gate::ArcStartOnCarrier.erased()),

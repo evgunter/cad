@@ -58,9 +58,19 @@ fn same_bits(a: &NurbsSurface<f64>, b: &NurbsSurface<f64>) -> bool {
 /// The loft's walls at its own parameters, and its body.
 fn build(sections: &[Section], places: &[SketchPlane<f64>]) -> (LoftGeometry, Lofted<f64>) {
     let tol = Tol::witness();
-    let params = loft_parameters(sections, places, 2, tol).expect("the sections parameterize");
-    let geometry = loft_geometry(sections, places, 2, &params, tol).expect("the sections skin");
-    let lofted = loft_body::<f64>(sections, places, 2, tol).expect("the loft builds");
+    let params = loft_parameters(sections, places, &sweep::LoftMatch::InOrder, 2, tol)
+        .expect("the sections parameterize");
+    let geometry = loft_geometry(
+        sections,
+        places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        &params,
+        tol,
+    )
+    .expect("the sections skin");
+    let lofted = loft_body::<f64>(sections, places, &sweep::LoftMatch::InOrder, 2, tol)
+        .expect("the loft builds");
     assert_eq!(
         lofted.section_params, params,
         "the body's read-back is the parameters `loft_parameters` answered"
@@ -225,6 +235,7 @@ fn parameters_are_order_free_bit_for_bit() {
         loft_parameters(
             &(0..6).map(|k| section(k, start)).collect::<Vec<_>>(),
             &places,
+            &sweep::LoftMatch::InOrder,
             3,
             Tol::witness(),
         )
@@ -339,10 +350,23 @@ fn an_arc_walled_loft_is_the_same_under_every_spelling() {
     // `degree1_loft_slabs`.
     let spelled = |start, reversed| {
         let sections = bulges.map(|b| section(b, start, reversed));
-        let params = loft_parameters(&sections, &places, 2, Tol::witness())
-            .expect("the arc sections parameterize");
-        loft_geometry(&sections, &places, 2, &params, Tol::witness())
-            .expect("the arc sections skin")
+        let params = loft_parameters(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            Tol::witness(),
+        )
+        .expect("the arc sections parameterize");
+        loft_geometry(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            &params,
+            Tol::witness(),
+        )
+        .expect("the arc sections skin")
     };
     let base = spelled(0, false);
     for start in 0..4 {

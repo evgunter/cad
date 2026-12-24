@@ -124,10 +124,15 @@ section's own curve. The corner's row carries the side's own weights, so
 the wall is `(1 − v)·apex + v·side(u)` however the arc is written. Any
 number of such walls may meet at one vertex, on either section.
 
+- **The struts are ordered by the sections where they are apart.** A
+  section says nothing of the order of the struts that share its point,
+  so the walls are those of the one order that takes every section round
+  once. Where two orders do, as where one section is a single point, the
+  match refuses `WallsUndecided`.
 - **In every slab a wall has a side on one section at least.** Two
-  struts that join the same two points are one line. On two sections that
-  is one strut written twice. On more the wall may open in another slab,
-  which is not built. Either way it refuses `StrutsShareASlab`.
+  struts that join the same points on every section are one strut written
+  twice. Two that do so across one slab and part in another refuse
+  `StrutsShareASlab`: the one edge they share there is not built.
 - **Only at v-degree 1**, where each slab is ruled between its two
   sections. A higher degree refuses `CornerRimDegree`: a smooth wall
   through all the sections is read off how their curves are written, and
@@ -135,9 +140,7 @@ number of such walls may meet at one vertex, on either section.
 - **A wall flat in its section refuses** (`CornerRimFlat`): it runs from
   a side to a point that is one end of that side.
 
-*Not yet:* no document states such struts, since a loft holds no match
-(`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
-A Boolean that cuts the apex off such a wall refuses
+*Not yet:* a Boolean that cuts the apex off such a wall refuses
 (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
 
 ### Where a loft's walls are cut

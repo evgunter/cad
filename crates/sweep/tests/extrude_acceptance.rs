@@ -991,14 +991,25 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
     let square = Profile::new(at(1.0), vec![l_loop()])
         .validate(tol)
         .expect("the L validates");
-    let lofted = sweep::loft_profiles(&[square, empty.clone().on_plane(at(2.0))], 1, tol);
+    let lofted = sweep::loft_profiles(
+        &[square, empty.clone().on_plane(at(2.0))],
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    );
     assert!(
         matches!(&lofted, Err(LoftError::Skin(e)) if *e == in_section_1),
         "loft_profiles names the empty section: {:?}",
         lofted.map(|_| ())
     );
     let sections: Vec<sweep::Section> = vec![vec![l_loop()], vec![]];
-    let lofted = sweep::loft_body(&sections, &[at(0.0), at(1.0)], 1, tol);
+    let lofted = sweep::loft_body(
+        &sections,
+        &[at(0.0), at(1.0)],
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    );
     assert!(
         matches!(&lofted, Err(LoftError::Skin(e)) if *e == in_section_1),
         "loft_body names the empty section: {:?}",

@@ -72,7 +72,7 @@ fn blade(
                 .expect("the station's two directions span a plane"),
         ));
     }
-    let lofted = loft_body::<f64>(&sections, &places, 3, tol)
+    let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 3, tol)
         .expect("the lens blade lofts")
         .body;
     topo::test_support::finished("a lens blade", lofted, tol)

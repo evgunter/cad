@@ -22,9 +22,8 @@ walls are of four kinds:
   patch.
 
 The second and third have a rim that is one point. Both build
-(`crates/sweep/README.md`, "A wall that comes to a corner"), from
-struts a test states (`sweep::test_support::loft_body_on_struts`), until
-the match gives a loft its struts.
+(`crates/sweep/README.md`, "A wall that comes to a corner"), from the
+match `struts` with two ends at one point.
 
 ## Owed
 

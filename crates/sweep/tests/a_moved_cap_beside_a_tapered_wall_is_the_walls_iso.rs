@@ -65,6 +65,7 @@ fn a_moved_cap_beside_a_tapered_wall_is_the_walls_iso() {
     let mut body = sweep::loft_body::<f64>(
         &[arc_section(1.0), arc_section(0.9), arc_section(0.8)],
         &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )

@@ -46,7 +46,9 @@ fn blade(tol: Tol) -> topo::AtRestBody<f64> {
             .unwrap(),
         ));
     }
-    let lofted = loft_body::<f64>(&sections, &places, 2, tol).unwrap().body;
+    let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol)
+        .unwrap()
+        .body;
     topo::test_support::finished("a lens blade", lofted, tol)
 }
 

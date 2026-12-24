@@ -15,8 +15,7 @@ to a point at a corner.
 ## Measured
 
 A 20 × 10 rectangle at `z = 0` lofted to a circle of radius 4 at `z = 6`
-(`sweep::test_support::rectangle_to_circle`, built by
-`loft_body_on_struts`), at f64 and ε 1e-9:
+(`sweep::test_support::rectangle_to_circle`), at f64 and ε 1e-9:
 
 - less the box `x ∈ (8, 20)`, `y ∈ (3, 20)`, `z ∈ (−1, 7)`, which takes
   one corner of the rectangle and with it the apex of that corner's wall;

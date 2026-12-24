@@ -3076,9 +3076,15 @@ pub(crate) mod tests {
             .iter()
             .map(|z| profile::SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
             .collect();
-        let body = sweep::loft_body::<f64>(&sections, &places, 1, Tol::witness())
-            .expect("the rational pie lofts")
-            .body;
+        let body = sweep::loft_body::<f64>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        )
+        .expect("the rational pie lofts")
+        .body;
         for (fk, _) in body.faces() {
             if let Ok(geom::Surface::Nurbs(p)) = body.face_surface(fk)
                 && p.constant_weight().is_none()

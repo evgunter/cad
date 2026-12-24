@@ -25,10 +25,15 @@ fn finish_record<T: geom_core::Decide + topo::AtRestPolicy>() -> Vec<String> {
         ])]
     };
     let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z))));
-    let body =
-        sweep::test_support::loft_body_construction::<T>(&[section(), section()], &places, 1, tol)
-            .expect("the loft builds")
-            .body;
+    let body = sweep::test_support::loft_body_construction::<T>(
+        &[section(), section()],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the loft builds")
+    .body;
     let bracket = geom_core::k_stats::Bracket::open();
     let _finished = topo::test_support::finished("the loft", body, tol);
     let log = bracket.finish();

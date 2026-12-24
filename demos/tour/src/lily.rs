@@ -1144,7 +1144,13 @@ pub fn try_lofted_blade<S: Scalar>(
         tol,
     )
     .unzip();
-    loft_body::<S>(&sections, &places, BLADE_V_DEGREE, tol)
+    loft_body::<S>(
+        &sections,
+        &places,
+        &pncad::sweep::LoftMatch::InOrder,
+        BLADE_V_DEGREE,
+        tol,
+    )
 }
 
 /// A lofted blade's stations, base to tip: section `k` is `plan.at(s_k)`
@@ -1256,10 +1262,16 @@ pub fn leaf_a<S: Scalar>(plan: Plan, tol: Tol) -> Body<S> {
         tol,
     );
     let (sections, places): (Vec<_>, Vec<_>) = sheath.chain(blade).unzip();
-    loft_body::<S>(&sections, &places, BLADE_V_DEGREE, tol)
-        .expect("the long leaf skins its sheath and blade as one loft")
-        .body
-        .into_body()
+    loft_body::<S>(
+        &sections,
+        &places,
+        &pncad::sweep::LoftMatch::InOrder,
+        BLADE_V_DEGREE,
+        tol,
+    )
+    .expect("the long leaf skins its sheath and blade as one loft")
+    .body
+    .into_body()
 }
 
 /// The three **sepals**, the feature that reads as *pulchellus*

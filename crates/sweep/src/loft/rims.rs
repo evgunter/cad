@@ -1,65 +1,14 @@
-//! **What each section gives each wall of a loft**, read off its
-//! [`Struts`]: a side, or, where two consecutive struts share a point of
-//! the section, that point. The wall between two such struts runs from
-//! the side the next section gives to that point: from a line it is a
-//! flat triangle, from an arc a piece of an oblique cone whose apex is
-//! the point.
+//! **What a wall that comes to a corner is refused for** ([`admit`]), and
+//! which struts share a vertex ([`vertex_of`]). Where two consecutive
+//! struts share a point of a section, the wall between them runs from the
+//! side the next section gives it to that point: from a line it is a flat
+//! triangle, from an arc a piece of an oblique cone whose apex is the
+//! point.
 
-use geom_core::{Point2, Real};
-use profile::ValidatedProfile;
+use geom_core::Real;
 
 use super::LoftError;
-use crate::skin::{SkinError, check_shapes};
-use crate::strut::{Rim, Round, StrutEnd, Struts};
-use crate::swept::SweptSeg;
-
-/// Strut `j` through vertex `j` of every section, so that every rim is a
-/// whole side.
-///
-/// # Errors
-///
-/// [`check_shapes`]'.
-pub(crate) fn by_index<T: Real>(canonical: &[ValidatedProfile<T>]) -> Result<Struts<T>, SkinError> {
-    check_shapes(canonical)?;
-    Ok(Struts::new(
-        canonical[0]
-            .loops()
-            .iter()
-            .map(|lp| {
-                let n = lp.vertices().len();
-                let round = Round::new((0..n).map(StrutEnd::Vertex).collect(), (0..n).collect());
-                vec![round; canonical.len()]
-            })
-            .collect(),
-    ))
-}
-
-/// The side a rim is the whole of, or the vertex it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WholeRim {
-    Side(usize),
-    Corner(usize),
-}
-
-/// **`rim` by the canonical index of the side or vertex it is.** The one
-/// place a strut's end is taken for a vertex.
-///
-/// # Panics
-///
-/// For a rim that ends within a side: no door states such a strut.
-pub(crate) fn whole<T: Real>(rim: Rim<T>) -> WholeRim {
-    match rim {
-        Rim::Point(StrutEnd::Vertex(v)) => WholeRim::Corner(v),
-        Rim::Side {
-            side,
-            from: StrutEnd::Vertex(_),
-            to: StrutEnd::Vertex(_),
-        } => WholeRim::Side(side),
-        cut => {
-            unreachable!("every strut of a loft ends at a vertex, and this rim does not: {cut:?}")
-        }
-    }
-}
+use crate::strut::{Rim, RimPiece, Struts};
 
 /// Whether section `section` gives wall `wall` of loop `l` a corner.
 pub(super) fn is_corner<T: Real>(
@@ -106,35 +55,6 @@ pub(super) fn admit<T: Real>(
         }
     }
     Ok(())
-}
-
-/// **One piece of a wall's rim on one section**, as the assembly lays it:
-/// a wall is cut into pieces at its sub-arc joints, and every piece of a
-/// wall whose rim is a corner has that corner.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum RimPiece<T: Real> {
-    /// A side, or a sub-arc of one.
-    Side(SweptSeg<T>),
-    /// A corner, in sketch coordinates.
-    Corner(Point2<T>),
-}
-
-impl<T: Real> RimPiece<T> {
-    /// Where the piece starts: the point of the strut it starts at.
-    pub(super) fn start(&self) -> Point2<T> {
-        match self {
-            Self::Side(seg) => seg.a,
-            Self::Corner(at) => *at,
-        }
-    }
-
-    /// The side, or `None` at a corner.
-    pub(super) fn side(&self) -> Option<&SweptSeg<T>> {
-        match self {
-            Self::Side(seg) => Some(seg),
-            Self::Corner(_) => None,
-        }
-    }
 }
 
 /// **The struts that share a vertex of one section**, over the loop's

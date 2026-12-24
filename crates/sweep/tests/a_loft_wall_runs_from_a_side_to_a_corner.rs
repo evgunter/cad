@@ -1,9 +1,8 @@
 //! **A loft wall whose rim on one section is a corner**: two consecutive
 //! struts share a point of that section and not of the next. From a line
 //! the wall is a flat triangle, from an arc a piece of an oblique cone
-//! with its apex at the corner. Each body is driven by stated struts
-//! (`sweep::test_support::loft_body_on_struts`), is a finished body, and
-//! its volume is checked against one the kernel does not measure: a
+//! with its apex at the corner. Each body is a finished body, and its
+//! volume is checked against one the kernel does not measure: a
 //! closed form, or the triangles its struts and sections span
 //! ([`spanned_volume`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -11,12 +10,14 @@
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
-use sweep::strut::{Rim, StrutEnd, Struts};
 use sweep::test_support::{
-    lift_places, lift_sections, loft_body_on_struts, loft_body_on_struts_construction,
-    rectangle_to_circle, rigid_places, stacked_at, turn_about, vertex_struts,
+    lift_places, lift_sections, loft_body_construction, rectangle_to_circle, rigid_places,
+    stacked_at, turn_about, vertex_struts,
 };
-use sweep::{LoftError, Lofted, OneWall};
+use sweep::{
+    LoftError, LoftMatch, Lofted, MatchError, OneWall, Rim, SkinError, Strut, StrutEnd, Struts,
+    loft_body,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -41,9 +42,9 @@ fn built(
     what: &str,
     sections: &[Vec<ProfileLoop<f64>>],
     places: &[SketchPlane<f64>],
-    struts: &Struts<f64>,
+    matching: &LoftMatch<f64>,
 ) -> Lofted<f64> {
-    loft_body_on_struts(sections, places, struts.clone(), 1, tol())
+    loft_body::<f64>(sections, places, matching, 1, tol())
         .unwrap_or_else(|e| panic!("{what}: the loft builds, got {e}"))
 }
 
@@ -88,14 +89,21 @@ fn spanned_volume(
     side: impl Fn(usize, usize, usize, f64) -> Vec3<f64>,
 ) -> f64 {
     let tri = |a: Vec3<f64>, b: Vec3<f64>, c: Vec3<f64>| a.dot(b.cross(c)) / 6.0;
+    // How far along its side an end is, `at` where it is a vertex.
+    let part = |end: StrutEnd<f64>, at: f64| match end {
+        StrutEnd::Vertex(_) => at,
+        StrutEnd::Within { fraction, .. } => fraction,
+    };
     let mut volume = 0.0;
     for l in 0..struts.loops() {
         let row = |i: usize, wall: usize| -> Vec<Vec3<f64>> {
             (0..=per_side)
                 .map(|s| match struts.round(l, i).rim(wall) {
-                    Rim::Side { side: k, .. } => side(i, l, k, s as f64 / per_side as f64),
-                    Rim::Point(StrutEnd::Vertex(k)) => side(i, l, k, 0.0),
-                    Rim::Point(cut) => panic!("no strut here cuts a side: {cut:?}"),
+                    Rim::Side { side: k, from, to } => {
+                        let (a, b) = (part(from, 0.0), part(to, 1.0));
+                        side(i, l, k, a + (b - a) * s as f64 / per_side as f64)
+                    }
+                    Rim::Point(end) => side(i, l, end.leaves(), part(end, 0.0)),
                 })
                 .collect()
         };
@@ -173,7 +181,7 @@ fn a_rectangle_to_a_circle_is_their_convex_hull() {
                         .map(|u| net.control()[u * nv + v])
                         .collect::<Vec<_>>()
                 };
-                let triangle = matches!(struts.round(0, corners).rim(wall), Rim::Side { .. });
+                let triangle = matches!(l.struts.round(0, corners).rim(wall), Rim::Side { .. });
                 assert_eq!(nu, if triangle { 2 } else { 3 }, "{what}: wall {wall}");
                 let tip = row(if triangle { 1 - corners } else { corners });
                 assert!(
@@ -183,6 +191,54 @@ fn a_rectangle_to_a_circle_is_their_convex_hull() {
             }
         }
     }
+}
+
+/// **A strut may share a point within a side**: the same hull where the
+/// circle is written as two half turns, so that the triangles on the
+/// rectangle's long sides end half way along an arc, and the pieces of
+/// cone beside them run to half of it.
+#[test]
+fn a_wall_comes_to_a_point_within_a_side() {
+    let (r, h) = (4.0, 6.0);
+    let (mut sections, places, _) = rectangle_to_circle(r, h);
+    sections[1] = vec![bulge_loop(vec![
+        (Point2::new(r, 0.0), 1.0),
+        (Point2::new(-r, 0.0), 1.0),
+    ])];
+    let middle = |side| StrutEnd::Within {
+        side,
+        fraction: 0.5,
+    };
+    let (east, north, west, south) = (
+        StrutEnd::Vertex(0),
+        middle(0),
+        StrutEnd::Vertex(1),
+        middle(1),
+    );
+    let struts = [
+        (0, west),
+        (0, south),
+        (1, south),
+        (1, east),
+        (2, east),
+        (2, north),
+        (3, north),
+        (3, west),
+    ]
+    .map(|(corner, end)| Strut {
+        loop_index: 0,
+        ends: vec![StrutEnd::Vertex(corner), end],
+    });
+    let l = built(
+        "two arcs",
+        &sections,
+        &places,
+        &LoftMatch::Struts(struts.to_vec()),
+    );
+    assert_eq!(census(&l), (8, 16, 10), "two arcs: the hull of 8 walls");
+    let want = h * (200.0 + core::f64::consts::PI * r * r + 30.0 * r) / 3.0;
+    holds("two arcs", &l, want, 1e-9);
+    watertight("two arcs", &l);
 }
 
 /// **The wall is the cone over its side in the side's own parameter**:
@@ -264,7 +320,7 @@ fn several_walls_meet_at_one_vertex() {
             let struts = vertex_struts(&[&[(6, &lo), (3, &hi)]]);
             let l = built(&what, &sections, &places, &struts);
             assert_eq!(census(&l), want, "{what}");
-            let volume = spanned_volume(2, &struts, 1, |i, _, k, t| {
+            let volume = spanned_volume(2, &l.struts, 1, |i, _, k, t| {
                 along(&outlines[i], 2.0 * i as f64, k, t)
             });
             holds(&what, &l, volume, 1e-9);
@@ -313,7 +369,7 @@ fn a_wide_arc_runs_to_one_corner_in_its_sub_arcs() {
     let l = built("half disc", &sections, &places, &struts);
     assert_eq!(l.side_faces[0][2].len(), 2, "the half circle's two pieces");
     assert_eq!(census(&l), (6, 11, 7), "half disc to a triangle");
-    let volume = spanned_volume(2, &struts, 2048, side);
+    let volume = spanned_volume(2, &l.struts, 2048, side);
     holds("half disc", &l, volume, 1e-6);
     watertight("half disc", &l);
 }
@@ -333,7 +389,9 @@ fn an_interior_section_gives_a_corner_to_both_slabs() {
     let struts = vertex_struts(&[&[below, above, below]]);
     let l = built("interior", &sections, &stacked_at(&zs), &struts);
     assert_eq!(census(&l), (9, 21, 14), "interior: 12 walls and 9 rims");
-    let volume = spanned_volume(3, &struts, 1, |i, _, k, t| along(outlines[i], zs[i], k, t));
+    let volume = spanned_volume(3, &l.struts, 1, |i, _, k, t| {
+        along(outlines[i], zs[i], k, t)
+    });
     holds("interior", &l, volume, 1e-9);
     watertight("interior", &l);
 }
@@ -348,10 +406,10 @@ fn a_wall_comes_to_a_corner_at_every_scalar() {
             vec![polygon(&regular(3, 2.0, 0.0))],
             vec![polygon(&regular(3, 2.0, 1.0 / 6.0))],
         ];
-        let l = loft_body_on_struts_construction::<T>(
+        let l = loft_body_construction::<T>(
             &lift_sections(&sections),
             &lift_places(&stacked_at(&[0.0, 2.0]), tol()),
-            vertex_struts(&[&ANTIPRISM]),
+            &vertex_struts(&[&ANTIPRISM]),
             1,
             tol(),
         )
@@ -395,7 +453,7 @@ fn a_holes_wall_runs_to_a_corner() {
     ]);
     let l = built("hole", &sections, &stacked_at(&[0.0, 3.0]), &struts);
     assert_eq!(census(&l), (15, 23, 10), "hole: 4 + 4 walls and 2 caps");
-    let volume = spanned_volume(2, &struts, 1, |i, l, k, t| {
+    let volume = spanned_volume(2, &l.struts, 1, |i, l, k, t| {
         along(if l == 0 { &bar } else { &holes[i] }, 3.0 * i as f64, k, t)
     });
     holds("hole", &l, volume, 1e-9);
@@ -411,19 +469,17 @@ fn what_no_wall_can_be_built_on_refuses() {
     // The same strut written twice.
     let twice: (usize, &[usize]) = (4, &[0, 1, 2, 2, 3]);
     let two = vec![vec![polygon(&square)]; 2];
-    let got = loft_body_on_struts(
+    let got = loft_body::<f64>(
         &two,
         &stacked_at(&[0.0, 1.0]),
-        vertex_struts(&[&[twice; 2]]),
+        &vertex_struts(&[&[twice; 2]]),
         1,
         tol(),
     );
     match got {
-        Err(LoftError::StrutsShareASlab {
-            loop_index,
-            wall,
-            slab,
-        }) => assert_eq!((loop_index, wall, slab), (0, 2, 0)),
+        Err(LoftError::Skin(SkinError::Match(e))) => {
+            assert_eq!(e, MatchError::StrutTwice { struts: [2, 3] });
+        }
         other => panic!("a strut written twice refuses, got {other:?}"),
     }
     // A square, a square and a pentagon: the pentagon's side runs down to
@@ -442,7 +498,7 @@ fn what_no_wall_can_be_built_on_refuses() {
     ];
     let struts = vertex_struts(&[&[twice, twice, (5, &[0, 1, 2, 3, 4])]]);
     let up = stacked_at(&[0.0, 1.0, 2.0]);
-    let got = loft_body_on_struts(&three, &up, struts, 1, tol());
+    let got = loft_body::<f64>(&three, &up, &struts, 1, tol());
     assert!(
         matches!(
             got,
@@ -462,8 +518,8 @@ fn what_no_wall_can_be_built_on_refuses() {
     ];
     let square_struts: (usize, &[usize]) = (4, &[0, 1, 2, 3]);
     let struts = vertex_struts(&[&[square_struts, square_struts, (3, &[0, 1, 2, 2])]]);
-    assert!(loft_body_on_struts(&stack, &up, struts.clone(), 1, tol()).is_ok());
-    let got = loft_body_on_struts(&stack, &up, struts, 2, tol());
+    assert!(loft_body::<f64>(&stack, &up, &struts, 1, tol()).is_ok());
+    let got = loft_body::<f64>(&stack, &up, &struts, 2, tol());
     assert!(
         matches!(
             got,
@@ -487,7 +543,7 @@ fn what_no_wall_can_be_built_on_refuses() {
     );
     let struts = vertex_struts(&[&[(4, &[0, 0, 1, 1, 2, 3]), (3, &[0, 1, 1, 2, 2, 3])]]);
     let meeting = vec![vec![polygon(&square)], vec![polygon(&triangle)]];
-    let got = loft_body_on_struts(&meeting, &turned, struts, 1, tol());
+    let got = loft_body::<f64>(&meeting, &turned, &struts, 1, tol());
     assert!(
         matches!(
             got,
