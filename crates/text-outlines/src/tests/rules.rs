@@ -11,6 +11,11 @@ const RULES: &[u8] = include_bytes!("../../tests/fonts/made/rules.ttf");
 const FRACTIONS: &[u8] = include_bytes!("../../tests/fonts/made/fractions.otf");
 const SLANTED: &[u8] = include_bytes!("../../tests/fonts/made/slanted.otf");
 const FINE: &[u8] = include_bytes!("../../tests/fonts/made/fine.otf");
+const SHAPER: &[u8] = include_bytes!("../../tests/fonts/made/shaper.ttf");
+const VARIABLE: &[u8] = include_bytes!("../../tests/fonts/made/variable.ttf");
+/// `FRACTIONS` with its outlines in CFF2.
+const FRACTIONS_2: &[u8] = include_bytes!("../../tests/fonts/made/fractions-2.otf");
+const CAPITALS: &[u8] = include_bytes!("../../tests/fonts/EBGaramond08-Italic-capitals.otf");
 /// It draws `->` and `|||>` in their last cell, and leaves the rest blank.
 const ARROWS: &[u8] = include_bytes!("../../tests/fonts/JetBrainsMono-Regular-arrows.ttf");
 
@@ -35,6 +40,10 @@ fn what_a_fonts_rules_leave_out_is_served() {
     assert_eq!(drawn(&line("d")), []);
     assert_eq!(drawn(&line("ad")), [(0, 2, 1)]);
     assert_eq!(drawn(&line("bb")), []);
+    // The space that is left is judged as a space.
+    assert_eq!(drawn(&line(" d")), [(0, 2, 0)]);
+    assert_eq!(drawn(&line("a d")), [(0, 1, 1), (1, 3, 0)]);
+    assert_eq!(drawn(&line(" bb")), [(0, 3, 0)]);
     // Blank, by itself, and with its shape in the next glyph.
     assert_eq!(drawn(&line("na")), [(0, 1, 0), (1, 2, 1)]);
     assert_eq!(drawn(&line("n")), [(0, 1, 0)]);
@@ -45,7 +54,11 @@ fn what_a_fonts_rules_leave_out_is_served() {
     // Several letters in one blank, and the next one drawn over its place.
     assert_eq!(drawn(&line("klm")), [(0, 2, 0), (2, 3, 1)]);
     assert_eq!(drawn(&line("בגד")), [(4, 6, 1), (0, 4, 0)]);
-    // Blank by itself, and its rule gives it a shape.
+    // The same with nothing beside it: no glyph of the font's map is there.
+    assert_eq!(drawn(&line("akl")), [(0, 1, 1), (1, 3, 0)]);
+    assert_eq!(drawn(&line("דבג")), [(2, 6, 0), (0, 2, 1)]);
+    // Blank by itself, and its rule gives it another blank, or a shape.
+    assert_eq!(drawn(&line("y")), [(0, 1, 0)]);
     assert_eq!(drawn(&line("w")), [(0, 1, 1)]);
     assert_eq!(drawn(&line("e")), [(0, 1, 0), (0, 1, 1)]);
 
@@ -70,21 +83,52 @@ fn a_letter_with_no_shape_refuses() {
     }
     // A mark with none, over a letter that has one.
     refuses("a\u{301}", 0..3);
-    // Its rule gives it another blank.
-    refuses("y", 0..1);
-    // One blank for two letters, and nothing drawn beside it.
-    refuses("kl", 0..2);
-    refuses("akl", 1..3);
-    refuses("klc", 0..2);
-    refuses("בג", 0..4);
-    // The next letter stands on the other side.
-    refuses("דבג", 2..6);
+    // The font has no `á`, so the shaper sets its parts.
+    refuses("á", 0..2);
+}
+
+/// The shaper splits, joins and swaps characters by itself, with no rule of
+/// the font. `shaper.ttf` has no rules, and a blank for one glyph of each.
+#[test]
+fn a_blank_that_the_shaper_chose_refuses() {
+    let refuses = |font: &[u8], text: &str, from| {
+        let refusal = Err(Refusal::LeavesNothing { from });
+        assert_eq!(read(font, text), refusal, "{text:?}");
+        assert_eq!(OLDER.outlines(font, text), refusal, "{text:?}");
+    };
+    // Split into parts, by Unicode's table and by the shaper's for Thai.
+    refuses(SHAPER, "Ё", 0..2);
+    refuses(SHAPER, "Ӓ", 0..2);
+    refuses(SHAPER, "각", 0..3);
+    refuses(SHAPER, "กำ", 0..6);
+    // Joined, each to one character that the font has.
+    refuses(SHAPER, "i\u{308}", 0..3);
+    refuses(SHAPER, "ש\u{5c1}", 0..4);
+    // Swapped: the hyphen that does not break, and the first form of a letter.
+    refuses(SHAPER, "\u{2011}", 0..3);
+    // (The older library takes no such form by itself.)
+    let first = Err(Refusal::LeavesNothing { from: 0..2 });
+    assert_eq!(read(SHAPER, "بب"), first);
+
+    // A released font: it has U+0415 and U+0388 as one blank glyph each.
+    refuses(CAPITALS, "Ё", 0..2);
+    refuses(CAPITALS, "Ε\u{301}", 0..4);
+    refuses(CAPITALS, "\u{388}", 0..2);
 }
 
 #[test]
 fn an_outline_shows_by_what_it_encloses() {
     // Two halves whose areas cancel, and a box beside a lone point.
     assert_eq!(drawn(&line("uv")), [(0, 1, 1), (1, 2, 1)]);
+}
+
+/// `slanted.otf` has `·` as the very glyph of its space.
+#[test]
+fn a_space_is_no_letter_where_a_letter_has_its_glyph() {
+    let sentence = read(SLANTED, "a a H").unwrap();
+    assert_eq!(drawn(&sentence)[1], (1, 2, 0));
+    let refusal = Err(Refusal::LeavesNothing { from: 1..3 });
+    assert_eq!(read(SLANTED, "a·"), refusal);
 }
 
 /// The characters that may leave nothing, and the range that covers them.
@@ -114,7 +158,8 @@ fn what_gives_no_glyph_is_in_a_range() {
     // A run of one script that gives none, beside one of another.
     assert_eq!(drawn(&line("bα")), [(0, 3, 1)]);
     assert_eq!(drawn(&line("αb")), [(0, 3, 1)]);
-    let ends = ["a\u{200b}", "\u{200b}a"].map(|text| line(text).glyphs[0].from.clone());
+    let ends =
+        ["i\u{200b}", "\u{200b}i"].map(|text| read(SHAPER, text).unwrap().glyphs[0].from.clone());
     assert_eq!(ends, [0..4, 0..4]);
 }
 
@@ -141,6 +186,17 @@ fn capitals_are_as_high_as_the_font_says_or_else_as_its_h() {
     assert_eq!(read(super::ARABIC, "س").unwrap().capital_height, None);
 }
 
+#[test]
+fn a_variable_font_stands_at_its_default() {
+    let line = read(VARIABLE, "a").unwrap();
+    let glyph = &line.glyphs[0];
+    assert_eq!(glyph.advance, [600.0, 0.0]);
+    let box_ = [
+        100.0, 0.0, 100.0, 500.0, 500.0, 500.0, 500.0, 0.0, 100.0, 0.0,
+    ];
+    assert_eq!(points(&glyph.contours[0]), box_);
+}
+
 fn points(contour: &Contour) -> Vec<f64> {
     let mut points = contour.start.to_vec();
     for segment in &contour.segments {
@@ -159,6 +215,7 @@ fn numbers_between_whole_units_are_the_fonts_own() {
     let finest = 1.0 / 65536.0;
     let (top, end) = (400.75 + finest, 300.0 + finest);
     assert_eq!(a(FRACTIONS), [0.5, 0.0, 10.25, top, end, 0.0, 0.5, 0.0]);
+    assert_eq!(a(FRACTIONS_2), a(FRACTIONS));
     // Each x has a quarter of its y added to it.
     let slanted = a(SLANTED);
     assert_eq!(slanted[2..4], [10.25 + top / 4.0, top]);

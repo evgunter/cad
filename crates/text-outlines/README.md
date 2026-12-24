@@ -25,7 +25,7 @@ NaN one bit pattern. So an answer is the same on every machine.
 There are caps on steps, on memory, on tables, on calls within calls and
 on the length of an answer (`src/run.rs`, which holds what real fonts
 took beside them). Reaching one is a refusal. A short string is stopped
-after a few seconds, and a longer one is given more steps for each of its
+after 2 to 12 seconds, and a longer one is given more steps for each of its
 bytes. Steps are counted by the interpreter, so a later version of it
 could stop a font at the very edge elsewhere. It could never change an
 answer.
@@ -41,10 +41,11 @@ closed contours, the letters that the glyphs cover and their order. What
 only the font can tell, such as whether an outline is the right one, is
 the reader's word.
 
-A line has what the font says of each letter. A letter that the font has
-no shape for refuses (`LeavesNothing`). A letter that the font's own rules
-take out, or draw as part of the next one, is what the font says, and is
-no refusal.
+A line has what the font says of each letter. A letter whose glyph in the
+font's character map has no shape refuses (`LeavesNothing`). A letter that
+the font's own rules take out, or leave blank, is what the font says, and
+is no refusal. In a damaged font that can be a letter lost: `CALL.md` says
+what a reader cannot see.
 
 ## What is kept
 

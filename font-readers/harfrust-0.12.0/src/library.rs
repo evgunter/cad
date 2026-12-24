@@ -15,9 +15,6 @@ pub(crate) struct Set {
     pub(crate) at: usize,
     pub(crate) advance: [i32; 2],
     pub(crate) shift: [i32; 2],
-    /// Whether its letter could be set otherwise without the letters before
-    /// it in the text.
-    pub(crate) joined: bool,
 }
 
 /// The text in pieces of one script each. A character that belongs to no
@@ -91,7 +88,6 @@ impl Shaper {
                     at: info.cluster as usize,
                     advance: [position.x_advance, position.y_advance],
                     shift: [position.x_offset, position.y_offset],
-                    joined: info.unsafe_to_break(),
                 })
                 .collect(),
         )

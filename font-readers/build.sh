@@ -24,10 +24,11 @@ commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
 target=$(mktemp -d)
 trap 'rm -rf "$target"' EXIT
 
-# No path of this machine may reach the file, and no setting may change it: not
-# one of this machine's, and not one of the repository's. Cargo reads the
-# `.cargo/config.toml` of every directory above the one that it runs in, so it
-# runs in an empty one. With the `rust-src` component, rustc writes the local
+# No path of this machine may reach the file, and no setting of the environment
+# or of this repository may change it. Cargo reads the `.cargo/config.toml` of
+# every directory above the one that it runs in, so it runs in an empty one. It
+# also reads `$CARGO_HOME/config.toml`, which nothing here takes away: a build
+# profile set there gives another hash. With the `rust-src` component, rustc writes the local
 # paths of std in place of /rustc/<commit>; the third flag puts those back. The
 # last flag that matches a path wins.
 sysroot=$(rustc --print sysroot)

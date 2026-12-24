@@ -7,7 +7,7 @@ what each letter is.
 The others may be passed on under the SIL Open Font License 1.1, which is
 [below](#sil-open-font-license). Each is the file that its makers
 released, as Debian and Ubuntu package it, and none is changed but the
-last, which is cut down.
+last two, which are cut down.
 
 | File | Version | Copyright | For |
 |---|---|---|---|
@@ -16,9 +16,13 @@ last, which is cut down.
 | `NotoNaskhArabic-Regular.ttf` | 2.004 | Copyright 2019-2020 Google LLC. All Rights Reserved. | letters that join, right to left; it states no capital height |
 | `NotoSansDevanagari-Regular.ttf` | 2.001 | Copyright 2015 Google Inc. All Rights Reserved. | letters that change shape and place |
 | `JetBrainsMono-Regular-arrows.ttf` | 2.304, cut down | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | `->` and `\|\|\|>` as one shape, drawn in the last cell |
+| `EBGaramond08-Italic-capitals.otf` | 0.016, cut down | Copyright (c) 2012, Georg A. Duffner (http://www.georgduffner.at) | capitals that the font maps to a blank glyph |
 
-The last holds the characters `|`, `>` and `-` alone, by fontTools 4.69.1:
-`pyftsubset JetBrainsMono-Regular.ttf --text='|>-' --layout-features='*' --no-hinting --name-IDs='0,1,2,5,6,13,14'`.
+The last two are cut down by fontTools 4.69.1, to the characters `|`, `>`
+and `-`, and to U+0415, U+0308, U+0395, U+0301 and U+0388:
+
+    pyftsubset JetBrainsMono-Regular.ttf --text='|>-' --layout-features='*' --no-hinting --name-IDs='0,1,2,5,6,13,14'
+    pyftsubset EBGaramond08-Italic.otf --unicodes=0415,0308,0395,0301,0388 --layout-features='*' --name-IDs='0,1,2,5,6,14'
 
 Caladea is a trademark of Carolina Giovagnoli & Andres Torresi. Noto is a
 trademark of Google LLC. JetBrains Mono is a trademark of JetBrains s.r.o.

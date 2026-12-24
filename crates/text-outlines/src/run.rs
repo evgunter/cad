@@ -33,7 +33,8 @@ impl Caps {
     }
 }
 
-/// A short string that reaches the cap on steps does so in two to five seconds.
+/// A short string that reaches the cap on steps does so in seconds: 2 to 12,
+/// by what it spends them on, on the machines that this was written on.
 pub(crate) const CAPS: Caps = Caps {
     steps: 2_000_000_000,
     steps_for_a_byte: 4_000_000,
@@ -50,9 +51,13 @@ const DEPTH_BYTES: usize = 1 << 20;
 /// Noto Nastaliq), steps for each byte of a long one (the same), memory (a
 /// font of 11 MB), and calls within calls.
 const MOST: [u64; 4] = [322_163_891, 823_201, 22_872_064, 40];
+/// Far enough above those for a font not tried, and near enough for a stop to
+/// come in seconds.
 const _: () = assert!(
     CAPS.steps > 5 * MOST[0]
+        && CAPS.steps < 10 * MOST[0]
         && CAPS.steps_for_a_byte > 4 * MOST[1]
+        && CAPS.steps_for_a_byte < 10 * MOST[1]
         && CAPS.memory as u64 > 20 * MOST[2]
         && DEPTH as u64 > 20 * MOST[3]
 );

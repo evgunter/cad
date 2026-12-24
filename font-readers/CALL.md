@@ -161,20 +161,31 @@ apply, which one is given is the reader's to choose, and like everything
 else the same request always gives the same one.
 
 **What code 7 refuses is a letter for which the font has no shape to
-give**, as in a font whose letters are pictures, or a damaged one. A shape
-is an outline that encloses something. Points that coincide or lie on one
-line enclose nothing, and nor does an outline that only runs back over
-itself.
+give**, as in a font whose letters are pictures.
 
-- **A letter's own glyph** is the one that the font's character map gives.
-  Where it stands in the line and has no shape, the letter refuses.
+- **A blank glyph refuses** where the font's character map gives that glyph
+  to a character that should show. The character need not be the one that
+  was typed: a reader's library splits `é` into its parts, or joins them,
+  by what the font has, and either can be blank. Where a glyph's range
+  holds only characters that may be blank (below), it is not judged.
 - **What a font's own rules leave out, the font has said.** They may take a
-  letter out, or put a blank in its place, as a font for programs draws
-  the whole of `->` in the second glyph. Then the line has the blank, or
-  one glyph fewer, and there is no refusal. But a blank refuses still where
-  the letter's own glyph has no shape either. And it refuses where it
-  stands for several letters joined, with no glyph beside it that has a
-  shape and that the font's rules tie to it.
+  letter out, or put a blank in its place that is no character's own, as a
+  font for programs draws the whole of `->` in the second glyph. Then the
+  line has one glyph fewer, or the blank, and there is no refusal.
+- **So a reader cannot see every lost letter.** Where the font's rules put
+  in a glyph that is no character's own and is blank, for a joined form of
+  Arabic in a damaged font or for two letters in one, it is served blank.
+  Nothing in the font tells it from a letter that is drawn in the next
+  glyph.
+- **And it can refuse a sound one.** A font whose rules place a blank that
+  its character map also gives to a character that should show is refused.
+- **A glyph is blank** if its outline encloses nothing by this test, which
+  is over exact points. In each contour, a segment that the contour also
+  runs backwards over is taken out, once for each time. A contour whose
+  points that are left lie on one line encloses nothing. Then the same is
+  taken out between the contours that remain, and the glyph is blank if
+  nothing is left. This does not find every such outline: a shape and its
+  reverse with one side split in two pass as a shape.
 - **These may leave nothing**, whatever their own glyph is: white space,
   the characters that Unicode says may be ignored (a joiner, a variation
   selector), U+2800 (braille with no dots) and U+1D159 (a note with no

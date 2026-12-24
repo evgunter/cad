@@ -71,9 +71,9 @@ impl Reader {
 
 /// harfrust 0.16.2 and skrifa 0.50.0 (`font-readers/harfrust-0.16.2`).
 static PUBLISHED: [Reader; 1] = [Reader::new(
-    hash("bb1601b3178c2b532ba432e2fb63a82844d04cfcf476ee66f4769e1f47df8c49"),
+    hash("92a61d2585fe405ec21abdecd1a35d39ac8adb1d31555877664122c4a8ed5dd3"),
     include_bytes!(
-        "../readers/bb1601b3178c2b532ba432e2fb63a82844d04cfcf476ee66f4769e1f47df8c49.wasm"
+        "../readers/92a61d2585fe405ec21abdecd1a35d39ac8adb1d31555877664122c4a8ed5dd3.wasm"
     ),
 )];
 

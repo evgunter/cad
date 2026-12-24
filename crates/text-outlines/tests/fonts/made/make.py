@@ -7,11 +7,13 @@ python3 make.py        needs fontTools (4.69.1 wrote what is here)
 import sys
 from pathlib import Path
 
+from fontTools.cffLib.CFFToCFF2 import convertCFFToCFF2
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
 from fontTools.misc.fixedTools import fixedToFloat
 from fontTools.pens.t2CharStringPen import T2CharStringPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib.tables.TupleVariation import TupleVariation
 
 HERE = Path(__file__).parent
 # No date, so that the same source gives the same bytes.
@@ -75,6 +77,7 @@ CASES = {
     "e": drawn(),
     # A mark with no shape.
     "acute": drawn(),
+    "space": drawn(),
     # `||>` is one arrow, drawn in the last cell alone.
     "bar": drawn(box(250, 350)),
     "greater": drawn(box()),
@@ -90,7 +93,7 @@ CASES = {
 }
 CHARACTERS = {"bar": "|", "greater": ">", "alpha": "α", "alef": "א", "bet": "ב"}
 CHARACTERS |= {"gimel": "ג", "dalet": "ד", "arabic": "ا"}
-CHARACTERS |= {"acute": "\u0301"}
+CHARACTERS |= {"acute": "\u0301", "space": " "}
 RESULTS = {
     "blank": drawn(),
     "narrow": drawn(),
@@ -100,6 +103,13 @@ RESULTS = {
     "beside": drawn(box(-400, 500)),
     "greek": drawn(box()),
 }
+# What the shaper splits, joins or swaps by itself: each line has what the font
+# maps to a blank glyph, beside what it maps to a box.
+SPLIT_BLANK = "\u0415\u0410\u11a8\u0e4d"
+SPLIT = "\u0308\u1100\u1161\uac00\u0e01\u0e32"
+JOINED_BLANK = "\u00ef\ufb2a\ufe91\u2010"
+JOINED = "i\u05e9\u05c1\u0628\ufe8f\ufe90\ufe92"
+
 RULES = """
 languagesystem DFLT dflt;
 languagesystem latn dflt;
@@ -166,12 +176,51 @@ BLANK = "\u00ad\u034f\u061c\u115f\u17b4\u180e\u200b\u202a\u2060\u2800"
 BLANK += "\u3164\ufe0f\ufeff\uffa0\ufff0\U0001bca0\U0001d159\U0001d173\U000e0001"
 
 
-def postscript(name, matrix, capitals=0):
+def shaper():
+    """A font with no rules, so that what is blank is the shaper's choice."""
+    glyphs = {".notdef": drawn(box())}
+    blanks = SPLIT_BLANK + JOINED_BLANK
+    for character in blanks + SPLIT + JOINED:
+        shape = drawn() if character in blanks else drawn(box())
+        glyphs[f"u{ord(character):04X}"] = shape
+    font = truetype(
+        glyphs, {int(name[1:], 16): name for name in glyphs if name != ".notdef"}
+    )
+    finish(font, "Shaper")
+    font.save(HERE / "shaper.ttf")
+
+
+def truetype(glyphs, characters):
+    font = FontBuilder(1000, isTTF=True)
+    font.setupGlyphOrder(list(glyphs))
+    font.setupCharacterMap(characters)
+    font.setupGlyf(glyphs)
+    table = font.font["glyf"]
+    font.setupHorizontalMetrics({name: (600, table[name].xMin) for name in glyphs})
+    return font
+
+
+def variable():
+    """A box that a heavier weight makes 200 wider, and its advance as well. Its
+    default is between the ends of the axis."""
+    font = truetype({".notdef": drawn(box()), "a": drawn(box())}, {ord("a"): "a"})
+    finish(font, "Variable")
+    font.setupFvar([("wght", 100, 400, 900, "Weight")], [])
+    wider = [(0, 0), (0, 0), (200, 0), (200, 0), (0, 0), (200, 0), (0, 0), (0, 0)]
+    lighter = [(-x // 2, y) for x, y in wider]
+    ends = {(0, 1, 1): wider, (-1, -1, 0): lighter}
+    font.setupGvar(
+        {"a": [TupleVariation({"wght": end}, moves) for end, moves in ends.items()]}
+    )
+    font.save(HERE / "variable.ttf")
+
+
+def postscript(name, matrix, capitals=0, shared=""):
     """A PostScript font whose `a` stands between whole units, and whose space
-    stands for each character that may be blank as well."""
+    stands for each character that may be blank as well, and for those `shared`."""
     font = FontBuilder(1000, isTTF=False)
     font.setupGlyphOrder([".notdef", "a", "H", "space"])
-    characters = dict.fromkeys(map(ord, " " + BLANK), "space")
+    characters = dict.fromkeys(map(ord, " " + BLANK + shared), "space")
     font.setupCharacterMap({ord("a"): "a", ord("H"): "H", **characters})
     glyphs = {}
     points = {
@@ -191,6 +240,7 @@ def postscript(name, matrix, capitals=0):
     font.setupHorizontalMetrics({glyph: (width, 0) for glyph, width in widths.items()})
     finish(font, name, capitals)
     font.save(HERE / f"{name.lower()}.otf")
+    return font.font
 
 
 def finish(font, name, capitals=0):
@@ -205,8 +255,13 @@ def finish(font, name, capitals=0):
 
 def main():
     rules()
-    postscript("Fractions", [0.001, 0, 0, 0.001, 0, 0])
-    postscript("Slanted", [0.001, 0, 0.00025, 0.001, 0, 0])
+    shaper()
+    variable()
+    fractions = postscript("Fractions", [0.001, 0, 0, 0.001, 0, 0])
+    # The same outlines in the format that came after.
+    convertCFFToCFF2(fractions)
+    fractions.save(HERE / "fractions-2.otf")
+    postscript("Slanted", [0.001, 0, 0.00025, 0.001, 0, 0], shared="·")
     # A slant that no fraction coarser than 2^-32 says, and a stated height
     # that is not the top of its `H`.
     postscript("Fine", [0.001, 0, 0.00033, 0.001, 0, 0], capitals=650)

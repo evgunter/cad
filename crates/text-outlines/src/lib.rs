@@ -94,7 +94,8 @@ pub enum Segment {
 /// # Errors
 ///
 /// A [`Refusal`]. No font and no string makes this panic. A letter that the
-/// font has no shape for is refused, and never left out.
+/// font has no shape for is refused. What the font's own rules leave blank is
+/// not, and in a damaged font that can be a letter.
 pub fn outlines(reader: ReaderId, font: &[u8], text: &str) -> Result<Line, Refusal> {
     readers::find(reader)?.outlines(font, text)
 }

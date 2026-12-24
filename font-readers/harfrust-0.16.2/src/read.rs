@@ -1,5 +1,6 @@
 //! From a font and a text to a line of glyphs.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use skrifa::raw::TableProvider;
@@ -44,7 +45,7 @@ pub(crate) fn read(Request { font: bytes, text }: Request<'_>) -> Result<Line, R
         return Err(own.missing(from.clone()));
     }
     let glyphs = place(&own, &sets, from)?;
-    all_show(&own, &sets, &glyphs)?;
+    all_show(&own, &glyphs)?;
     Ok(Line {
         units_per_em: units_per_em.into(),
         capital_height: capital_height(&own),
@@ -105,42 +106,32 @@ fn place(own: &Own<'_>, sets: &[Set], from: Vec<Range<usize>>) -> Result<Vec<Gly
     sets.iter().zip(from).map(place).collect()
 }
 
-/// Refuses where the font has no shape to give for a letter that should show.
-///
-/// What a font's own rule leaves blank is what the font says, and stands: the
-/// first glyphs of an arrow that `->` makes, whose ink is all in the last. So
-/// a blank refuses where it is a letter's own glyph, where the letter's own
-/// glyph is blank as well, and where it stands for several letters at once
-/// with nothing beside it that could be drawn for them.
-fn all_show(own: &Own<'_>, sets: &[Set], glyphs: &[Glyph]) -> Result<(), Refusal> {
-    let shows: Vec<bool> = glyphs.iter().map(|g| outline::shows(&g.contours)).collect();
-    let one_letter = |left: usize| glyphs[left].from == glyphs[left + 1].from;
-    // Each glyph says it of the letters before it in the text, which stand to
-    // its right in text that runs leftwards.
-    let joined = |left: usize| {
-        let after = glyphs[left].from.start < glyphs[left + 1].from.start;
-        one_letter(left) || sets[left + usize::from(after)].joined
-    };
-    // Whether a glyph shows that is linked to the one `at`, by one or more.
-    let shown = |at: usize, linked: &dyn Fn(usize) -> bool| {
-        let left = (0..at).rev().take_while(|&left| linked(left));
-        let right = (at..glyphs.len() - 1).take_while(|&left| linked(left));
-        left.chain(right.map(|left| left + 1)).any(|at| shows[at])
-    };
-    for (at, glyph) in glyphs.iter().enumerate().filter(|&(at, _)| !shows[at]) {
-        let letters: Vec<char> = own.shown(&glyph.from).collect();
-        let itself = |&c: &char| own.glyph(c) == Some(glyph.glyph);
-        let no_shape = letters.iter().any(itself)
-            || (!letters.is_empty() && !shown(at, &one_letter))
-                && (letters.iter().any(|&c| own.is_blank(c))
-                    || letters.len() > 1 && !shown(at, &joined));
-        if no_shape {
-            return Err(Refusal::LeavesNothing {
-                from: glyph.from.clone(),
-            });
-        }
+/// Refuses where the font has no shape to give for a letter that should show:
+/// where a glyph that shows nothing is the one that the font's character map
+/// gives to a character that should. The shaper chooses among those by itself,
+/// when it splits `é` or joins it. Any other glyph is there because the font's
+/// rules put it there, and stands.
+fn all_show(own: &Own<'_>, glyphs: &[Glyph]) -> Result<(), Refusal> {
+    let blank: Vec<&Glyph> = glyphs
+        .iter()
+        .filter(|glyph| own.shown(&glyph.from).next().is_some() && !outline::shows(&glyph.contours))
+        .collect();
+    if blank.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    let letters: BTreeSet<u32> = own
+        .font
+        .charmap()
+        .mappings()
+        .filter(|&(c, _)| char::from_u32(c).is_some_and(text::shows))
+        .map(|(_, glyph)| glyph.to_u32())
+        .collect();
+    match blank.iter().find(|glyph| letters.contains(&glyph.glyph)) {
+        Some(glyph) => Err(Refusal::LeavesNothing {
+            from: glyph.from.clone(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// What the font has for each character of the text by itself.
@@ -155,13 +146,6 @@ impl Own<'_> {
     fn glyph(&self, c: char) -> Option<u32> {
         let glyph = self.font.charmap().map(c)?.to_u32();
         (glyph != 0).then_some(glyph)
-    }
-
-    /// Whether the font has a glyph for the character, and no shape in it.
-    fn is_blank(&self, c: char) -> bool {
-        let outline = |glyph| self.outlines.outline(glyph);
-        self.glyph(c)
-            .is_some_and(|glyph| !outline(glyph).is_ok_and(|outline| outline::shows(&outline)))
     }
 
     /// The characters there that should show.

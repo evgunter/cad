@@ -228,9 +228,10 @@ jobs:
             flag tools "touched '^(tools/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
             # What a font reader's bytes and its answers are made from. The
             # root's own files are here for the interpreter that they pin, which
-            # native-check pins again. Nothing else reaches either, so TIER=all
+            # native-check pins again, and for its toolchain and its lints.
+            # Nothing else reaches the readers or their answers, so TIER=all
             # does not run this row.
-            if [ "$DRAFT" != true ] && touched '^(font-readers|crates/text-outlines|\.cargo)/|^Cargo\.(toml|lock)$|^\.github/workflows/font-readers\.yml$'; then echo "font_readers=true"; else echo "font_readers=false"; fi
+            if [ "$DRAFT" != true ] && touched '^(font-readers|crates/text-outlines|\.cargo)/|^(Cargo|rust-toolchain|clippy)\.toml$|^Cargo\.lock$|^\.github/workflows/font-readers\.yml$'; then echo "font_readers=true"; else echo "font_readers=false"; fi
             # THE EXTRA EPS ROWS: scripts/ci-filter.py's EPS_EXTRA (whole
             # crates, and the rows of the test files this diff changes).
             # Every row runs at every eps nightly.
