@@ -561,8 +561,8 @@ impl TessellateError {
                          chart's period"
                     }
                     R::OuterEmpty => {
-                        "its outer loop is one vertex with no edge, so the face has no \
-                         outline and bounds no region to mesh"
+                        "its outer loop is a single point, so the face has no outline \
+                         and bounds no region to mesh"
                     }
                     R::RingEmpty { .. } => {
                         "a ring of it is one vertex with no edge, which bounds no region \
