@@ -2,8 +2,9 @@
 id: a-step-round-trip-re-squares-every-placement-so-a-stored-frame-does-not-come-back-bit-for-bit
 kind: issue
 title: A STEP round trip re-squares every placement, so a stored frame does not come back bit for bit
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-24
 ---
 
 
@@ -36,6 +37,10 @@ them. PR 9031's `mint_rows::a_stored_frame_measured_again_keeps_its_bits`
 holds `compose(identity)` and `to_affine → check_rigid`; a STEP round trip
 would join it once the squaring keeps.
 
+## Closed
+
+Answered, and not built as this row asks.
+
 **What stands after the motion step.** An import no longer squares every
 placement: `RigidMotion::from_stated_directions` keeps the two directions
 unless a correction brings them nearer square. So a frame that was read
@@ -51,6 +56,16 @@ written as `w` and `u` and read back:
 | two directions squared | 15.1% | 15.1% | 3 u |
 
 Most of it is `v`: a file holds none, and the reading takes `w × u` over
-its length, which a step or a turn does not store. A first trip that moves
-nothing would need every mint to store `v` so, and the correction to be
-asked against the mint invariant and not against the pair's own defect.
+its length, which a step or a turn does not store.
+
+**Why that stands.** A stored frame means the rotation nearest it, and its
+nine numbers are one form of that rotation (geom-core's README, "A stored
+frame"). The first reading moves the form by at most 3 u over these draws,
+as any one operation may, inside what the admission floor allows for, and
+later trips move nothing.
+
+**Not taken:** every mint storing `v` as `w × u` over its length, with the
+correction asked against the mint invariant. It would make two axes truer
+than the third, which that page says none is, and nothing reads the
+difference. If a reader turns up that needs the first trip exact, that
+reader is the row.
