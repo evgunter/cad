@@ -1,0 +1,9 @@
+[package]
+name = "font_new"
+version = "0.0.0"
+edition = "2024"
+[lib]
+crate-type = ["cdylib","rlib"]
+[dependencies]
+harfrust = "=0.16.2"
+skrifa = "=0.50.0"

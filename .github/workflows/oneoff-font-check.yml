@@ -1,0 +1,39 @@
+# One-off, for the branch newverbs/font-reader only. It does not merge.
+name: oneoff-font-check
+on:
+  push:
+    branches: [newverbs/font-reader]
+    paths: [".github/workflows/oneoff-font-check.yml", "oneoff-font-check/**"]
+permissions:
+  contents: read
+jobs:
+  answers:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-dejavu-core fonts-cantarell fonts-unifont fonts-lato fonts-liberation fonts-ebgaramond
+      - name: Build the readers
+        run: ./oneoff-font-check/build.sh "$RUNNER_TEMP/readers"
+      - name: Every answer
+        working-directory: oneoff-font-check
+        run: |
+          cargo build --release -q -p probe
+          W="$RUNNER_TEMP/readers/wasm32-unknown-unknown/release"
+          uname -m
+          find /usr/share/fonts \( -name '*.ttf' -o -name '*.otf' \) | sort \
+            | xargs -P4 -n 16 sh -c 'target/release/probe "$0" "$@" > "$RUNNER_TEMP/out.$$" 2>> "$RUNNER_TEMP/err.$$"' "$W/font_old.wasm" "$W/font_new.wasm" || echo "PROBE FAILED"
+          cat "$RUNNER_TEMP"/err.* | grep equals | sort | uniq -c
+          cat "$RUNNER_TEMP"/out.* | sort > digests.txt
+          wc -l digests.txt; sha256sum digests.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.os }}
+          path: oneoff-font-check/digests.txt
