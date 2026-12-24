@@ -2375,3 +2375,12 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10435** (unit 2 of `a-mean-width-or-thickness-is-not-a-distance-margin`) is frozen at `518a6847c02`. **Letter H, tier DUAL**, as logged at the unit's dispatch: every operation that builds a face goes by this reader, and a wrong turn builds the face inside out. A concurrent pair under `docs/OPUS-FIRST-PROTOCOL.md` @ `1a8bbd36424`; the draw follows this entry.
 - **The reviewer comparison ended at 02:46Z (PR 10317), and I read that only now.** What was dispatched under it finishes as drawn and records no row: PR 10173 and PR 10241 carry none, and PR 10159's, which I committed three hours after the end, comes out again with PR 10173's landing. Single reviews run without a draw or a row from here.
+
+## 2026-12-24 06:51Z: PR 10435's two reviews are running; eight `revalue` rows are red on main, and not PR 10173's
+
+- **PR 10435**: both reviews are out on `518a6847c02` with one brief. One started five minutes after the other: the organisation was at its limit of containers.
+- **PR 10419 merged** (`49bae505210`, 05:59Z): `profile`'s vertex-table census reads a whole attribute. SCALAR's row and GREEN's on that red are closed.
+- **PR 10173** met PR 10008 (BOXFINISH) in `predicate.rs`, and I made that merge: a refusal against a widened band asks `no_smaller_bound_decides` on the band it was read against. Its fast sets are green on the merge, and eight slow `revalue` rows of `editor-core` were red.
+- **Those eight are main's.** Main at `94615570618` fails the same eight on the same decision, the contact reader's `Crossing`. EMBEDSMOOTH had a row on one of them, and it now lists all eight (the edit lands with PR 10173).
+- **PR 10176** then landed beside our change in `clearance/part_distance.rs`: no conflict, and none of the decisions that PR 10173 changes. The merge is under test before it lands.
+- **Sweep's slow injectivity rows** (an hour and a half) run after PR 10173 lands, not before; a red there is mended first of all.
