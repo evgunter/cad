@@ -26,8 +26,8 @@
 use pncad::document::AuthoredNode;
 use pncad::document::say;
 use pncad::document::{
-    Doc, Evaluation, Formula, HeldNodes, Node, NodeStanding, Operand, ProfileProgram, RecipeNodeId,
-    Said, Say, Sentence, Speaker, SpokenNode, held_by,
+    Dimension, Doc, DocEdit, Evaluation, Formula, FreeVar, HeldNodes, Node, NodeStanding, Operand,
+    ProfileProgram, RecipeNodeId, Said, Say, Sentence, Speaker, SpokenNode, held_by,
 };
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::SplitHalf;
@@ -44,7 +44,7 @@ use crate::session::{
 };
 use crate::vocab::vocabulary;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
-use pncad::document::{SpokenVar, VarDef, VarId, VarKind};
+use pncad::document::{SpokenVar, VarDecl, VarDef, VarId, VarKind, VarName};
 use pncad::prelude::StableName;
 
 /// **The boolean tool**: one operation choice and the body picks it
@@ -3320,18 +3320,115 @@ fn pattern_op(
     }
 }
 
+/// **The names `doc` has free of `stem`, `stem1`, `stem2`, …**, in order.
+fn free_names<'d>(
+    doc: &'d Doc<ProfileProgram>,
+    stem: &'static str,
+) -> impl Iterator<Item = VarName> + 'd {
+    core::iter::once(stem.to_owned())
+        .chain((1..).map(move |n| format!("{stem}{n}")))
+        .filter(|name| doc.var_named(name).is_none())
+        .filter_map(|name| VarName::new(&name).ok())
+}
+
 /// **A fresh index name for `doc`**: `k`, else the first `k1`, `k2`,
 /// … it does not name.
 ///
 /// # Panics
 ///
 /// Never: the names are infinitely many.
-pub fn fresh_index(doc: &Doc<ProfileProgram>) -> pncad::document::VarName {
-    std::iter::once("k".to_owned())
-        .chain((1..).map(|n| format!("k{n}")))
-        .find(|name| doc.var_named(name).is_none())
-        .and_then(|name| pncad::document::VarName::new(&name).ok())
+pub fn fresh_index(doc: &Doc<ProfileProgram>) -> VarName {
+    free_names(doc, "k")
+        .next()
         .unwrap_or_else(|| unreachable!("an unnamed index"))
+}
+
+/// **A binder over the keys of a family** (D10 `[repetition]`), of its own:
+/// what a pattern of a pattern repeats in, `{i in 0..N, k in 0..M: …}`, so
+/// that the family keeps its keys, and what reads it keeps what it read.
+#[derive(Debug, Clone)]
+pub struct KeysOf {
+    /// The edits that declare the indices, and name each count that was
+    /// written out.
+    pub edits: Vec<DocEdit<ProfileProgram>>,
+    /// Its indices, one for each of the family's, outermost first.
+    pub indices: Vec<VarName>,
+    /// The name of the pattern's own index, which comes after them.
+    pub next: VarName,
+    /// The family's indices whose counts were written out, each with the
+    /// variable that it and the new binder both read from now on: a count
+    /// is stated once.
+    pub shared: Vec<(VarId, VarName)>,
+}
+
+impl KeysOf {
+    /// The binder over the keys of the family whose own binder's indices
+    /// are `of`, outermost first; no index and no edit for none.
+    ///
+    /// # Errors
+    ///
+    /// A count that nests past the bound.
+    pub fn family(
+        doc: &Doc<ProfileProgram>,
+        of: &[VarId],
+    ) -> Result<Self, pncad::document::DimensionError> {
+        let never = || unreachable!("the free names never end");
+        let read = |name: &VarName| Formula::named(name.clone(), Dimension::Count);
+        let mut names = free_names(doc, "k");
+        let mut counts = free_names(doc, "copies");
+        let (mut edits, mut shared) = (Vec::new(), Vec::new());
+        let mut own: Vec<(VarId, VarName)> = Vec::new();
+        for &index in of {
+            let Some(held) = doc.var(index).and_then(|var| var.def().index()) else {
+                continue;
+            };
+            let mut count = doc.written(&held.count);
+            let mut reads = Vec::new();
+            count.var_reads(&mut reads);
+            if reads.is_empty() {
+                let name = counts.next().unwrap_or_else(never);
+                let def = match pncad::document::eval_count(&count, doc.nominal_env()) {
+                    Ok(value) => VarDecl::Free(FreeVar::Count { value }),
+                    Err(_) => VarDecl::defined(count),
+                };
+                count = read(&name);
+                edits.push(DocEdit::DeclareVar {
+                    name: name.clone(),
+                    def,
+                });
+                edits.extend(crate::props::index_count_edit(doc, index, count.clone()));
+                shared.push((index, name));
+            }
+            let count = count.substitute_vars(&mut |var| {
+                let mine = own.iter().find(|(theirs, _)| *theirs == var);
+                mine.map(|(_, name)| read(name))
+            })?;
+            let name = names.next().unwrap_or_else(never);
+            let after = own.last().map(|(_, name)| name);
+            edits.push(pncad::pattern::index_decl(name.clone(), count, after));
+            own.push((index, name));
+        }
+        Ok(Self {
+            edits,
+            indices: own.into_iter().map(|(_, name)| name).collect(),
+            next: names.next().unwrap_or_else(never),
+            shared,
+        })
+    }
+
+    /// **What the press does to the family's own counts**, said before it:
+    /// `None` where it writes none.
+    pub fn said(&self, doc: &Doc<ProfileProgram>) -> Option<String> {
+        let each: Vec<String> = (self.shared.iter())
+            .map(|(index, name)| {
+                let index = crate::nodes::spelled_var(&doc.spoken_var(*index));
+                format!(
+                    "The count of {index} becomes the variable {name}, which both patterns read."
+                )
+            })
+            .collect();
+        (!each.is_empty()).then(|| each.join(" "))
+    }
 }
 
 /// **The part tool**: one pick of a family, committing one

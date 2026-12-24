@@ -6101,15 +6101,17 @@ impl DocSession {
         let input = as_body(self.committed_doc(), input);
         self.require_placeable(&input)?;
         let doc = self.committed_doc();
-        let index = combine::fresh_index(doc);
         let target = self.home_space(&input)?;
-        // A pattern of a pattern is one binder (D10 `[repetition]`): its
-        // index comes after the inner binder's, and it places each
-        // member, `{i, j: place(xs[i])}`, which the binder yields.
-        let (inner, inner_indices) = family_binder(doc, &input).unzip();
-        let inner_indices = inner_indices.unwrap_or_default();
-        let source = member_at(input.clone(), &inner_indices);
-        let after = inner_indices.last().copied();
+        // A pattern of a pattern places each member of it, `{i in 0..N, k
+        // in 0..M: place(xs[i])}`, in a binder of its own
+        // ([`combine::KeysOf`]).
+        let combine::KeysOf {
+            edits: keys,
+            indices,
+            next: index,
+            ..
+        } = keys_of(doc, &input).map_err(Refusal::Dimension)?;
+        let source = member_at(input.clone(), &indices);
         let placement = match rule {
             PatternRuleSpec::Linear { direction, spacing } => {
                 let (along, across) = match direction {
@@ -6151,23 +6153,26 @@ impl DocSession {
             }
         };
         let placement = placement.map_err(Refusal::Dimension)?;
-        let declare = move |run: &mut Recording<'_, ProfileProgram>| {
-            run.declare(
-                index,
-                pncad::pattern::index_def(Formula::count(count), after.as_ref()),
-            )
-        };
+        let after = indices.last().cloned();
         let takeover = self.takeover(&input.into())?;
         Ok(taking_over(takeover, move |run| {
-            let index = declare(run)?;
+            for edit in keys {
+                run.apply(edit)?;
+            }
+            let own = run.declare(
+                index,
+                pncad::pattern::index_def(Formula::count(count), after.as_ref()),
+            )?;
             let row = run.insert(placement)?;
-            // The binder yields the copies (D10 `[repetition]`), after
-            // what it yields already.
+            // The binder yields the copies (D10 `[repetition]`).
             let copy = run
                 .doc()
                 .output(row, 0)
                 .unwrap_or_else(|| unreachable!("a placement defines its copy"));
-            let binder = inner.unwrap_or(index);
+            let first = indices
+                .first()
+                .and_then(|name| run.doc().var_named(name.as_str()));
+            let binder = first.unwrap_or(own);
             run.apply(DocEdit::yielding_more(run.doc(), binder, &[copy]))?;
             match output {
                 // Several bodies, the family itself.
@@ -8872,9 +8877,22 @@ fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Ve
     Some((binder, doc.binder_indices(binder)))
 }
 
+/// **The binder a pattern of `read` repeats in** ([`combine::KeysOf`]): over
+/// the keys of the family that `read` reads, and over none for one body.
+pub(crate) fn keys_of(
+    doc: &Doc<ProfileProgram>,
+    read: &Operand,
+) -> Result<combine::KeysOf, pncad::document::DimensionError> {
+    let indices = family_binder(doc, read).map(|(_, indices)| indices);
+    combine::KeysOf::family(doc, &indices.unwrap_or_default())
+}
+
 /// **`read` at the member its binder's own `indices` name**, `xs[k]`;
 /// `read` as it is with none.
-fn member_at(read: Operand, indices: &[VarId]) -> pncad::document::BodyRead<Formula> {
+fn member_at(
+    read: Operand,
+    indices: &[impl pncad::pattern::IndexRead],
+) -> pncad::document::BodyRead<Formula> {
     if indices.is_empty() {
         pncad::document::BodyRead::plain(read)
     } else {
@@ -8882,7 +8900,7 @@ fn member_at(read: Operand, indices: &[VarId]) -> pncad::document::BodyRead<Form
             read,
             indices
                 .iter()
-                .map(|&at| Formula::var(at, pncad::document::Dimension::Count))
+                .map(pncad::pattern::IndexRead::count_read)
                 .collect(),
         )
     }

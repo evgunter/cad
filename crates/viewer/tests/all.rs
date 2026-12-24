@@ -185,6 +185,8 @@ mod named_source;
 mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
+#[path = "pattern_of_a_pattern.rs"]
+mod pattern_of_a_pattern;
 #[path = "placement_editor.rs"]
 mod placement_editor;
 #[path = "range_reading.rs"]
