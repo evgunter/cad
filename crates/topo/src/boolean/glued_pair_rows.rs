@@ -139,8 +139,9 @@ fn a_glued_sectors_divider_in_band_at_its_arm_lies_in_the_partner() {
     let s = core::f64::consts::FRAC_1_SQRT_2;
     let chevron = [(0.0, 0.0), (-s, -s), (0.2, 0.0), (-s, s)];
     let around = [(-0.75, -0.8), (0.3, -0.05), (0.3, 0.05), (-0.75, 0.8)];
-    // The centre of the least ball about the chevron, 0.73 in radius.
-    let c = [-0.529, 0.0, 0.0];
+    // The centre of the chevron's box, 0.84 in half-diagonal: the ball the
+    // door reads the pair on is the one about the operands' box overlap.
+    let c = [(0.2 - s) / 2.0, 0.0, 0.0];
     unites_as_glued_though_tilted_in_band(&around, &chevron, (c, [0.0, 1.0, 0.0]));
 }
 

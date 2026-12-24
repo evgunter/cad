@@ -3544,8 +3544,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let curve = certified(view)?.clone();
     // The curve × face table's door for the pair. A spline face has no
     // residual for the arms below: it is read through the table's
-    // boundary pass alone ([`spline_face`]). The analytic doors are the
-    // arms below, not yet dispatched through the table.
+    // boundary pass alone ([`spline_face`]). The analytic pairs take the
+    // arms below, whose crossings are read by
+    // [`geom_brep::curve_face::cross()`], on the same table.
     let kind = surface.kind();
     if geom_brep::curve_face::route(curve.carrier().kind(), kind).door
         == geom_brep::curve_face::Door::SplineFace
@@ -8824,13 +8825,11 @@ mod declaration_order_rows {
         }
     }
 
-    /// **The circle rung's decided arms, under each declaration**
-    /// (`curved-pierce-frontier-tells-one-story-for-several-decisions`):
+    /// **The circle rung's decided arms, under each declaration**:
     /// its `Zero` arm, a sheet of radius `1 + zero/2`, refuses at the
     /// frontier undeclared and is recorded once a `Rest` declaration the
-    /// door verifies calls the two one carrier, so the frontier's
-    /// declare offer is true there; its `Negative` arm, a rim that
-    /// crosses the wall (a sheet whose axis is offset by 0.3), takes no
+    /// door verifies calls the two one carrier; its `Negative` arm, a
+    /// rim that crosses the wall (a sheet whose axis is offset by 0.3), takes no
     /// declaration either: the door refuses `Rest` (the axes are apart).
     /// Undeclared it is the circle × cylinder root lane's pierce, at the
     /// two unit circles' meeting point `(0.15, √(1 − 0.15²))`, and so it
@@ -12100,7 +12099,9 @@ mod end_rule_rows {
     /// [`wall_crossing`] of the span of the line that enters the unit
     /// ball at `at`, a point of the cap below `z = 0.5`, `along` zero
     /// bands along from its start, heading along `d`; the span stops
-    /// short of the line's other root.
+    /// short of the line's other root and decided off the sphere at every
+    /// `ε` the rows run at (about `50ε` inside the ball at `ε = 1e-6` and
+    /// the rows' shallowest slope, `0.01`).
     fn read(at: Point3<f64>, d: Vec3<f64>, along: f64) -> Result<SpanVerdict<f64>, BooleanError> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
@@ -12120,7 +12121,7 @@ mod end_rule_rows {
             &sphere,
             &line,
             0.0,
-            1e-3,
+            1e-2,
             band,
             &super::door_escalates,
         )
@@ -12156,19 +12157,25 @@ mod end_rule_rows {
     /// outside the sphere, the root `9.5ε` or `3ε` along. An exact root
     /// keeps an end within its own chord of the surface, so `9.5ε` is the
     /// farthest off this reader can meet a root `9.5ε` along; the end
-    /// `10.5ε` off is `cross`'s placement's row.
+    /// `10.5ε` off is `cross`'s placement's row. The end stands in the
+    /// gap too, so the root's place turns on its run as well as its
+    /// chord, and each refusal quotes the reading that binds first: the
+    /// run's question whether its end is off (`EndRunRead::Off`),
+    /// which the sphere brings in under the chord (C5's end rule).
     #[test]
     fn a_root_near_an_end_no_run_joins_it_to_escalates() {
         let pole = Point3::new(0.0, 0.0, -1.0);
-        for (along, sin) in [(9.5, 1.0), (3.0, 1.0), (3.0, 0.5)] {
-            let got = read(pole, into(sin), along);
-            assert!(
-                matches!(&got, Err(BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some(geom_brep::SpanRead::EndChord.erased())),
-                "a root {along}ε along from a start {}ε off: {got:?}",
-                along * sin
-            );
-        }
+        let quoted: Vec<_> = [(9.5, 1.0), (3.0, 1.0), (3.0, 0.5)]
+            .into_iter()
+            .map(|(along, sin)| match read(pole, into(sin), along) {
+                Err(BooleanError::Escalated { diag, .. }) => diag.predicate,
+                got => panic!(
+                    "a root {along}ε along from a start {}ε off: {got:?}",
+                    along * sin
+                ),
+            })
+            .collect();
+        assert_eq!(quoted, [Some(geom_brep::EndRunRead::Off.erased()); 3]);
     }
 
     /// **A joined run the face's boundary cuts between a root on the face

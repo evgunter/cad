@@ -256,12 +256,15 @@ impl PcurveMintError {
 
     /// This refusal's text, a nested certification refusal ended at `at`
     /// ([`PcurveCertifyError::render`]) and its payload alone where `at`
-    /// is `None`. Every other arm reads alike at every door.
+    /// is `None`. Every other arm reads alike at every run door; at the
+    /// import door, an arm whose way through is the builder's (to finish
+    /// or repair the body it changed) ends in the file's defect.
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
+        let builders = |recourse: &'static str| geom_brep::recourse::builders_ending(recourse, at);
         match self {
             Self::Stale { role, key } => write!(
                 f,
@@ -270,8 +273,11 @@ impl PcurveMintError {
             Self::NoCarrier { half_edge } => write!(
                 f,
                 "the edge of half-edge {half_edge} is null scaffolding with no carrier yet, \
-                 so it has no chart image. Recourse: describe the edge \
-                 (`Body::set_edge_curve`), then ask again"
+                 so it has no chart image{}",
+                builders(
+                    "Recourse: describe the edge \
+                     (`Body::set_edge_curve`), then ask again"
+                )
             ),
             Self::Certify { half_edge, error } => write!(
                 f,
@@ -281,10 +287,12 @@ impl PcurveMintError {
             Self::LoopDiscontinuity { half_edge } => write!(
                 f,
                 "the pcurve of half-edge {half_edge} does not meet its predecessor's in \
-                 its face's chart. \
-                 Recourse: drop the face's rows if it was edited after they were stored, \
-                 for the finish to derive them again; if that derivation refuses too, repair \
-                 the face's boundary"
+                 its face's chart{}",
+                builders(
+                    "Recourse: drop the face's rows if it was edited after they were stored, \
+                     for the finish to derive them again; if that derivation refuses too, repair \
+                     the face's boundary"
+                )
             ),
             Self::FitGap { half_edge } => write!(
                 f,
@@ -296,9 +304,12 @@ impl PcurveMintError {
             Self::LoopNotClosed { face } => write!(
                 f,
                 "the pcurves of a loop of face {face} do not close in its chart (the \
-                 azimuth advance is neither zero nor one full period). Recourse: drop the \
-                 loop's rows after any surgery, for the finish to derive them again; if that \
-                 derivation refuses too, repair the loop"
+                 azimuth advance is neither zero nor one full period){}",
+                builders(
+                    "Recourse: drop the \
+                     loop's rows after any surgery, for the finish to derive them again; if that \
+                     derivation refuses too, repair the loop"
+                )
             ),
             Self::JointWithoutRoom {
                 face,
@@ -314,21 +325,30 @@ impl PcurveMintError {
             Self::MissingCache { half_edge } => write!(
                 f,
                 "half-edge {half_edge} carries no pcurve although its face's chart mints \
-                 them: the body changed after its rows were completed. Recourse: finish the \
-                 body, which completes its rows, and report the op that returned it"
+                 them: the body changed after its rows were completed{}",
+                builders(
+                    "Recourse: finish the \
+                     body, which completes its rows, and report the op that returned it"
+                )
             ),
             Self::Unminted { .. } => write!(
                 f,
                 "a face stores no pcurve although its chart mints them and every one \
                  derives and certifies: the body was not finished after it was built or \
-                 edited. Recourse: finish the body, which completes its rows, and report the \
-                 op that returned it"
+                 edited{}",
+                builders(
+                    "Recourse: finish the body, which completes its rows, and report the \
+                     op that returned it"
+                )
             ),
             Self::RowInterval { half_edge } => write!(
                 f,
                 "the pcurve of half-edge {half_edge} is stated over a carrier interval that \
-                 is not its edge's: the body changed after minting. Recourse: re-mint the \
-                 body, and report the op that returned it"
+                 is not its edge's: the body changed after minting{}",
+                builders(
+                    "Recourse: re-mint the \
+                     body, and report the op that returned it"
+                )
             ),
             Self::Escalated { half_edge, cause } => {
                 write!(f, "the pcurve at half-edge {half_edge} escalated: {cause}")
@@ -529,6 +549,20 @@ fn derive_with<T: AtRestPolicy>(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SeamSide<'s, T: Real>(geom_brep::SeamFace<'s, T>);
 
+impl<T: Decide> SeamSide<'_, T> {
+    /// The interior crease run of a spline face's chart its place lies on
+    /// ([`geom_brep::interior_crease_at`]); `None` on an analytic face,
+    /// which has none.
+    pub(crate) fn interior_crease(&self, band: Band) -> Option<geom_brep::CreaseReading> {
+        match self.0 {
+            geom_brep::SeamFace::Analytic(_) => None,
+            geom_brep::SeamFace::Spline { chart, uv, .. } => {
+                geom_brep::interior_crease_at(chart, uv, band)
+            }
+        }
+    }
+}
+
 impl<'s, T: Real> SeamSide<'s, T> {
     /// The face as the seam's dihedral reads it.
     #[cfg(test)]
@@ -584,24 +618,8 @@ pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
 }
 
 /// **A face of a seam edge, as its dihedral reads it** at the edge's
-/// witness ([`SeamSide`]), the face `surface` bounded by
-/// `half_edge`, whose edge's curve is `curve`: an analytic face at the
-/// witness; a spline face at the witness's parameters on its own chart,
-/// read off an image of the edge in that chart ([`pcurve_of`]) at the
-/// edge's own parameter of the witness, the middle of its interval.
-/// The image is the stored one where the half-edge has it, and otherwise
-/// the one the chart's description derives, an iso row or arc rim of the
-/// chart. Either is the edge on the face's own sheet, where a projection
-/// foot of the witness could land on another sheet of the chart; a
-/// stored `Pcurve::Fitted` image was itself fitted through the chart's
-/// feet of a trace, placed on the face's sheet when it was minted.
-///
-/// `None`, unplaced, on a spline face with no image of the edge in its
-/// chart to read the witness's parameters off, or on a null edge (no
-/// `curve`). A null edge's witness could be placed off its neighbour in
-/// the face's loop, but no class would follow: its zero-length chord gives
-/// the wedge no reach, so its dihedral escalates at the arm whatever the
-/// faces read.
+/// witness, the middle of its interval ([`seam_face_at`]). A null edge
+/// (no `curve`) has none.
 pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     body: &Body<T>,
     half_edge: HalfEdgeKey,
@@ -609,15 +627,47 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     curve: Option<&geom_brep::EdgeCurve<T>>,
     band: Band,
 ) -> Option<SeamSide<'s, T>> {
+    let middle = curve.map(|curve| {
+        let (t0, t1) = curve.params();
+        geom::mid_param(t0, t1)
+    });
+    seam_face_at(body, half_edge, surface, middle, band)
+}
+
+/// **A face of a seam edge, as its dihedral reads it** at the edge's
+/// own parameter `at` ([`SeamSide`]), the face `surface` bounded by
+/// `half_edge`: an analytic face at the point; a spline face at the
+/// point's parameters on its own chart, read off an image of the edge in
+/// that chart ([`pcurve_of`]) at `at`.
+/// The image is the stored one where the half-edge has it, and otherwise
+/// the one the chart's description derives, an iso row or arc rim of the
+/// chart. Either is the edge on the face's own sheet, where a projection
+/// foot of the point could land on another sheet of the chart; a
+/// stored `Pcurve::Fitted` image was itself fitted through the chart's
+/// feet of a trace, placed on the face's sheet when it was minted.
+///
+/// `None`, unplaced, on a spline face with no image of the edge in its
+/// chart to read the point's parameters off, or on a null edge (no
+/// `at`). A null edge's witness could be placed off its neighbour in
+/// the face's loop, but no class would follow: its zero-length chord gives
+/// the wedge no reach, so its dihedral escalates at the arm whatever the
+/// faces read.
+pub(crate) fn seam_face_at<'s, T: Decide + AtRestPolicy>(
+    body: &Body<T>,
+    half_edge: HalfEdgeKey,
+    surface: &'s Surface<T>,
+    at: Option<T>,
+    band: Band,
+) -> Option<SeamSide<'s, T>> {
     let Some(chart) = surface.spline_chart() else {
         return Some(SeamSide(geom_brep::SeamFace::Analytic(surface)));
     };
-    let (t0, t1) = curve?.params();
+    let at = at?;
     // A refusal here, a picked arc rim's certificate's among them, ends
     // the describer as unplaced (its caller's typed refusal), never a
     // selection of another reading.
     let image = pcurve_of(body, half_edge, band).ok()?;
-    let uv = image.eval(geom::mid_param(t0, t1));
+    let uv = image.eval(at);
     // A fit's point is charged its allowance: the arm decides.
     let allowance = geom_brep::FitAllowance::of_image(&image, band);
     #[cfg(test)]

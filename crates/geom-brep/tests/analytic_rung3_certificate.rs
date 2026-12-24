@@ -172,9 +172,7 @@ fn a_spline_is_on_a_pair_where_it_is_on_both_surfaces_over_the_span() {
         for (scalar, got) in [("f64", at_f64), ("Interval", at_iv)] {
             let refused = match &got {
                 Ok(()) => None,
-                Err(CertifyError::AnalyticRung3(AnalyticRung3Refusal::Limb {
-                    operand, ..
-                })) => Some(*operand),
+                Err(CertifyError::Incidence(off)) => off.kinds().map(|(surface, _)| surface),
                 Err(e) => panic!("{what} at {scalar}: {e:?}"),
             };
             assert_eq!(refused, leaves, "{what} at {scalar}: {got:?}");

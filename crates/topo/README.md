@@ -325,6 +325,10 @@ the *one-sided cover*:
   is, where each of its own faces is decided to be on another surface.
   If one is not, the question is whether the two faces are one surface,
   and that has its own door.
+  *Not yet*: an edge lying in a spline, cone or spindle face is on it only by a glue
+  (`work/topo/a-departure-reads-no-side-of-a-spline-cone-or-spindle-face.md`);
+  and the condition on its own faces is relied on and not checked
+  (`work/topo/an-edges-on-by-lying-assumes-its-own-faces-are-elsewhere.md`).
 
 **A cut reads its tool as material.** `[topo.cut-material]` A tool may
 be several solids that rest on each other. Then `t − (p ⊔ q)` is

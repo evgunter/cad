@@ -98,8 +98,9 @@ fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
 /// volumes. Less that brick, and in common with the one on its own side, it
 /// is itself: the cut edges are drawn on the brick's face, their images
 /// there derived from the splines and bounded over each span. Red against
-/// an edge door that derives no image of a spline
-/// (`Euler(DescriptionUncertified)`).
+/// an edge door that derives no image of a spline: the first three
+/// operations refuse `Euler(DescriptionUncertified)`, and the union with
+/// the brick that holds the half refuses `OneRecordUncertified`.
 #[test]
 fn a_cut_half_against_a_brick_flush_with_its_cut() {
     let tol = Tol::witness();

@@ -714,6 +714,9 @@ enum EntryTie {
     Tie(super::sectors::OnReading),
     /// A conic bound whose bend read no side: the bend's escalation.
     Bend(geom_core::Indeterminate),
+    /// The glue's record that the bound lies in the pierced face's
+    /// surface, with nothing measured.
+    Recorded,
 }
 
 impl EntryTie {
@@ -724,7 +727,7 @@ impl EntryTie {
     fn at_first_order(self) -> Option<Self> {
         match self {
             Self::Tie(on) if !on.by.at_first_order() => None,
-            Self::Tie(_) | Self::Bend(_) => Some(self),
+            Self::Tie(_) | Self::Bend(_) | Self::Recorded => Some(self),
         }
     }
 }
@@ -897,7 +900,15 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .collect();
     let glued = |own| declared.verified_one_carrier(piercing, own, pierced_op, contact.face);
     let partners = |own| glued(own).then_some(contact.face).into_iter().collect();
-    let sectors = build_sectors(orbit_body, piercing, vertex, tips, &datum, partners, band)?;
+    let sectors = build_sectors(
+        orbit_body,
+        piercing,
+        vertex,
+        tips,
+        &datum,
+        Some(&partners),
+        band,
+    )?;
     let n = sectors.len();
     // At a cone's apex the corner is subdivided by the pierced face's
     // tangent plane, and each germ is the face pair's section node's
@@ -1051,7 +1062,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // that bounds such a face, and a divider, which lies inside its
         // sector's.
         let on_glued = if s.end_edge() {
-            super::sectors::rides_face(s, super::sectors::Which::End, contact.face)
+            super::sectors::rides_face(s, super::sectors::Which::End, &(pierced_op, contact.face))
         } else {
             glued(s.face)
         };
@@ -1060,7 +1071,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 he: s.he,
                 is_edge: s.end_edge(),
                 class: SideCode::On,
-                tie: Some(EntryTie::Tie(super::sectors::glued_tie::<T>(band)?)),
+                tie: Some(EntryTie::Recorded),
                 lumped: false,
             });
             continue;
@@ -4213,18 +4224,23 @@ fn unglued_flat_sector<T: Decide>(
             kind: pierced_kind,
         };
     }
-    let tie = match ties {
+    let on = match ties {
+        // Not the measured one of the two, whose margin a tolerance would
+        // move: the recorded bound is on the face at any tolerance.
+        [EntryTie::Recorded, _] | [_, EntryTie::Recorded] => super::CornerOn::Recorded,
         [EntryTie::Tie(a), EntryTie::Tie(b)] => {
-            if a.decided.margin.binds_before(b.decided.margin) {
+            super::CornerOn::Tie(if a.decided.margin.binds_before(b.decided.margin) {
                 b
             } else {
                 a
-            }
+            })
         }
-        [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => tie,
+        [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => {
+            super::CornerOn::Tie(tie)
+        }
         [EntryTie::Bend(diag), EntryTie::Bend(_)] => return bend_refusal(diag),
     };
-    super::unglued_corner(super::CornerOn::Tie(tie), band)
+    super::unglued_corner(on, (piercing, s.face, pierced), band)
 }
 
 /// The refusal of a conic bound whose bend read no side
@@ -4255,14 +4271,15 @@ const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
 /// bisector's code only picks which twin of that one sector holds the
 /// transition; the fan it moves crosses no edge. Both definitely on one
 /// side S (readings, not Delta 2 lumps), the bisector cannot read Zero
-/// when K > 2: with `a` the arm, which is the shorter bound's length,
+/// at an admitted K: with `a` the arm, which is the shorter bound's length,
 /// and `s` that bound's slope, the bound's own reading gives
 /// `s·a ≥ K·zero`. A reflex bisector `−(â + b̂)/|â + b̂|` then reads at
 /// least `(s_a + s_b)·a/2 ≥ K·zero/2`. A straight-band one, `n × b̂`,
 /// reads at least `a·cos δ` (δ, the deviation from π, has `sin δ·a`
-/// inside the band). So a Zero there is the ambiguity band's (K ≤ 2),
-/// and the reflex case would read the wrong side: it refuses
-/// ([`super::sectors::bisector_zero_refusal`]) rather than resolve. A
+/// inside the band). So a Zero there is the ambiguity band's (K ≤ 2,
+/// which no run admits), and the reflex case would read the wrong side:
+/// it refuses ([`super::sectors::bisector_zero_refusal`]) rather than
+/// resolve. A
 /// neighbour tied at first order reads its side one order down, which
 /// the argument does not bound: the bisector's Zero is then its
 /// sector's tangency, and it folds. A neighbour tied by its charge
@@ -4290,6 +4307,8 @@ fn resolve_on_entries(entries: &mut [Entry], band: Band) -> Result<(), BooleanEr
             && after.tie.and_then(EntryTie::at_first_order).is_none()
             && prev == next
         {
+            // A divider on by the glue's record stands between two sectors
+            // of the glued face, which the lump takes.
             let Some(EntryTie::Tie(on)) = entries[k].tie else {
                 unreachable!(
                     "a bisector classed On with no Zero of its own: a bisector reads On only at \
@@ -4747,14 +4766,14 @@ mod tests {
                 "a neighbour tied {:?}",
                 neighbour.map(|t| match t {
                     EntryTie::Tie(on) => Some(on.by),
-                    EntryTie::Bend(_) => None,
+                    EntryTie::Bend(_) | EntryTie::Recorded => None,
                 })
             );
         }
     }
 
     /// A bisector reading On between two bounds read Out is the band's
-    /// Zero (reachable only at K ≤ 2, which no suite runs), and it
+    /// Zero (reachable only at K ≤ 2, which no run admits), and it
     /// refuses as the nonzero gate's rejection of the Zero the bisector's
     /// own side reading decided, quoting that reading's margin, on the
     /// frame's log; an edge's On there, a real one, resolves; a bisector
@@ -6252,7 +6271,7 @@ mod tests {
             vertex,
             &crate::sector_shape::SlitTips::default(),
             &[],
-            |_| Vec::new(),
+            None,
             band,
         )
         .unwrap();
