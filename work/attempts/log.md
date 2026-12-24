@@ -151,3 +151,17 @@ Found by the first review of PR 10503 (its second is still out, so the lane has 
 The pose's found roads (`a-pose-that-asks-whether-the-found-meetings-are-all-…`, its row on PR 10613) go to the one-sided lane, on `attempts/found-roads` from main. M, single and full: a wrong "all of them" loses an intersection silently, which reading does not show. What is left at P1 waits: the reader door's loud check on PRs 10504 and 10525, and the panic behind it.
 
 - PR 10504, item 3 settled: a length in the sliver stays a rule 1 finding of k-lint, as on main. Demoting it would have made the implementation say less than E6 does. Whether it should be is a P3 design row.
+
+## 2026-12-24 15:18 UTC — the pair walk and vertices on demand together certify the tilted cut whole
+
+Run by the on-demand lane on a local merge of PRs 10503 (95f4a40c05) and 10525 (2f11866856), every member tried building the witness's part.
+
+| lift | door open | door shut |
+|---|---|---|
+| ±0.05 | 1 leaf (pair walk alone 1) | 4 (8) |
+| ±0.1 | 1 (2) | |
+| ±0.2 | 2 (5) | 18 (58) |
+| ±0.4 | 20 leaves over 0.9995 of the box; the 32 refused lie past 0.399575, where the f64 build changes | |
+
+- With the pocket, door open: 45 of 64 leaves certify, 2 are refused, none parts. The two stand either side of lift -0.15 and span 5e-8: undecided at node 96, which the pair walk's P2 row holds.
+- These counts are the pins of whichever lands second. They were taken before the glue door's cure (the false certificate above), so they are taken again after it.
