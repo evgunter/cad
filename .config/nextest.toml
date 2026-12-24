@@ -21,6 +21,18 @@
 # past 0.25 s on main below 1 s is named by the scheduled drift check
 # (.github/workflows/fast-set-drift.yml, scripts/fast-set-drift.py).
 
+# Before the tests of every run, in every profile: a CAD_TOLERANCE_EPS that
+# the kernel would refuse stops the run (scripts/admitted-eps.py, which says
+# what it does not cover).
+experimental = ["setup-scripts"]
+
+[scripts.setup.admitted-eps]
+command = { command-line = "scripts/admitted-eps.py", relative-to = "workspace-root" }
+
+[[profile.default.scripts]]
+filter = "all()"
+setup = "admitted-eps"
+
 [profile.ci]
 fail-fast = false
 # A failing test's output is printed again at the end of the run, and its

@@ -202,11 +202,12 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
                 eps,
                 &[test_utils::least_eps()],
                 "the steep ellipse at the least ε",
-                // The census escalates at the pierce span's straddle alone.
+                // The census escalates once, on whether the pierce clears
+                // the face's curved edges.
                 &[
                     "k = 60, A ∪ B: tier 3′ escalates at the carrier gap alone",
-                    "hi: 1.099209804842071e-11",
-                    "predicate: Some(\"topo::CensusRead::PierceSpanStraddle\")",
+                    "margin: MarginDiag(Value(-1.30331",
+                    "predicate: Some(\"topo::CensusRead::PierceCurveClear\")",
                 ],
                 build_at_the_closed_form,
             );

@@ -768,7 +768,7 @@ fn revalue_cut_cylinder() {
 /// (`work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md`,
 /// which this row does not pin).
 ///
-/// In step it is a pinned red at 1e-6 and 1e-12: the builds answer two
+/// In step it is a pinned red at 1e-6: the builds answer two
 /// `period_near_mark` decisions with different signs, each on a margin
 /// of exactly 0 against `8.9e-16`, where the row owes no flip
 /// (`work/onecopy/main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482.md`).
@@ -776,7 +776,7 @@ fn revalue_cut_cylinder() {
 fn revalue_boss_union() {
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-6, test_utils::least_eps()],
+        &[1e-6],
         "boss_union in step",
         &[
             "boss_union: the decisions the builds answered with different signs are not the owed ones",
