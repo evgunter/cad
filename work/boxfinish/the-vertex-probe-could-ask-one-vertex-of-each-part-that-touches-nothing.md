@@ -2,17 +2,21 @@
 id: the-vertex-probe-could-ask-one-vertex-of-each-part-that-touches-nothing
 kind: issue
 title: The at-rest check probes every vertex of a part against the other, though vertices joined by edges that touch nothing share one side
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: M
+closed: 2026-12-24
 ---
 
 Filed by the lane of PRs 10096 and 10154, which measured it and did not
-build it. **On hold until the side at infinity is read once per
-selection** (`a-selections-aimed-side-read-is-repeated-on-every-missed-query`),
-which makes each probe cheaper and so takes some of the same time. It
-goes to Ev only if it still pays then.
+build it. **Dropped, 2026-12-24.** With the
+side at infinity read once per selection
+(`a-selections-aimed-side-read-is-repeated-on-every-missed-query`), the
+strict form saves 0.94 s of 5.35 on `heat_sink#v7` and nothing that can be
+measured on the other five (0.15 s of 5.03 on `kitchen_sink#v4`). That does
+not pay for what it gives up, below, so it was not put to Ev. The table
+here is the one taken before that change.
 
 ## The change
 
@@ -62,7 +66,7 @@ No joined part held a vertex inside and another outside. With the findings
 ignored when joining, topo's suite alone gave 51 such parts, so the count
 does see the case.
 
-## In plain words, for the question if it is put
+## In plain words, had the question been put
 
 When a drawing puts parts together, the kernel checks that no two of them
 overlap. First it looks for every place where the surfaces touch or cross.
