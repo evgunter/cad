@@ -1414,6 +1414,15 @@ pub fn root_along(
 /// decided-zero angle grazes, and a Newton that does not land on the
 /// surface has no root there.
 ///
+/// **A touch is no crossing, however near it the Newton stops.** At a
+/// double root each step only halves the distance, so the last iterate is
+/// off the touch, on the surface to the last digit, at a sine that a
+/// large edge or a tight tolerance reads as definite. So where the Newton
+/// ends on a root, the pose of the carrier about it
+/// ([`geom_brep::curve_face::pose()`], [`touches_about`]) is asked
+/// whether the two touch there, and a touch is a graze. A pose that
+/// reads anything else, or is undecided, leaves the Newton's answer.
+///
 /// The graze's sine is read at a point, the root or an iterate on the way
 /// to it, and is levered at `edge`'s reach from that point, `edge` being
 /// the edge the root is sought on as a carrier over its span: what the
@@ -1431,7 +1440,7 @@ pub fn root_along(
 /// a cone's apex or axis, a torus's axis, a spline's, which has no
 /// implicit form): the root is [`CornerVerdict::Unsupported`] there, which
 /// the corner refuses on and the import reads as no answer.
-pub(crate) fn analytic_root<T: Decide>(
+pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
     seed: T,
@@ -1439,9 +1448,12 @@ pub(crate) fn analytic_root<T: Decide>(
     band: Band,
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
     let ends = (edge.eval(span.0), edge.eval(span.1));
-    let read = |sine: T, at: Point3<T>| {
+    let arm_at = |at: Point3<T>| {
         // cover-reader: two-sided — the edge's reach from the Newton's point, from below, levers the corner graze, whose Positive takes the point as transversal: a looser cover reaches the samples only, so it does not reach the verdict on an inexact kind, and on a line or circle arc the cover is exact
-        let arm = crate::cover::piece_reach_bounds(edge, span, ends, at).below();
+        crate::cover::piece_reach_bounds(edge, span, ends, at).below()
+    };
+    let read = |sine: T, at: Point3<T>| {
+        let arm = arm_at(at);
         (
             decide(
                 OffsetDeriveRead::CornerGraze,
@@ -1525,7 +1537,42 @@ pub(crate) fn analytic_root<T: Decide>(
     if !zero_as(OffsetDeriveRead::CornerOnSurface, gap, band).map_err(Escalation::erased)? {
         return Ok(Err(CornerVerdict::NoRoot));
     }
+    if touches_about(surface, carrier, (t, arm_at(p).length()), band) {
+        return Ok(Err(CornerVerdict::Graze {
+            sine: sine_at(p, carrier.ders1(t).1),
+        }));
+    }
     Ok(Ok(t))
+}
+
+/// **Whether `carrier` touches `surface` about the root a Newton ended
+/// on**, at the parameter `at`: its pose over the stretch centred there,
+/// a line's `reach` to either side, the one the root's graze is levered
+/// at, and any other carrier's whole turn. The stretch is about the root
+/// and not the edge's own span, since a moved surface's touch may stand
+/// past the end of the edge it is sought on.
+///
+/// Only a touch is recorded: the root stands on the Newton's own readings
+/// where the pose is another, or is undecided.
+fn touches_about<T: geom_brep::ScalarLanes>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    (at, reach): (T, T),
+    band: Band,
+) -> bool {
+    use geom_brep::curve_face::Pose;
+    let half = match carrier {
+        Curve3::Line(_) => reach,
+        _ => T::pi(),
+    };
+    let about = geom_brep::curve_pair::Span::new(carrier, (at - half, at + half));
+    let touch = |read: &Result<Pose<T>, _>| matches!(read, Ok(Pose::Tangent(_)));
+    let read = geom_core::k_stats::step(
+        "the root rests on the Newton's own readings where the pose is no touch",
+        || geom_brep::curve_face::pose(&about, surface, band),
+        |read| !touch(read),
+    );
+    touch(&read)
 }
 
 /// **Where a carrier crosses a line**, nearest `seed`: the root along the
@@ -1533,7 +1580,7 @@ pub(crate) fn analytic_root<T: Decide>(
 /// at the seed ([`analytic_root`]), read on the line as well. A carrier
 /// running along the line at the seed grazes it, and one that passes the
 /// line by has no crossing ([`CornerVerdict::NoRoot`]).
-pub(crate) fn line_crossing<T: Decide>(
+pub(crate) fn line_crossing<T: geom_brep::ScalarLanes>(
     line: geom::Line<T>,
     carrier: &Curve3<T>,
     seed: T,

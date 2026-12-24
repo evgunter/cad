@@ -118,9 +118,15 @@ fn shells(cup: Cup, t: f64) -> Result<(), String> {
     let tol = Tol::witness();
     let t = t * cup.round();
     let body = cup.body(tol);
-    let shelled = topo::shell_open(&body, t, &[mouth(&body, cup.high())], tol)
-        .map_err(|e| e.to_string())?
-        .body;
+    let shelled = topo::shell_open(
+        &body,
+        t,
+        &[mouth(&body, cup.high())],
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .map_err(|e| e.to_string())?
+    .body;
     topo::validate_geometric(&shelled, tol).map_err(|e| format!("{e:?}"))?;
     let props = topo::mass_properties(&shelled, tol, topo::test_support::pinned_resolution(tol))
         .map_err(|e| format!("{e:?}"))?
