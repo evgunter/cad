@@ -1462,11 +1462,16 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// edge (C7, `geom_brep::contact`), by the joint's wedge fold
 /// (`edge_wedge::fold`) and again by the certificate's crease check
 /// (`certify::edge_contact`): signs of definite crease margins, numeric
-/// only, the full washer 394 → 570 and the partial 640 → 872.
+/// only, the full washer 394 → 570 and the partial 640 → 872. A line is
+/// then read on a plane at its two ends (`geom_brep::WithinBandRead::LineEnd`,
+/// PR 10346) where it was read once, at a free parameter: one symbolic
+/// decision more for each of the partial washer's twelve such readings,
+/// its two caps' four edges each and the four of them that bound its flat
+/// walls, 497 → 509. The full washer has no line on a plane.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
     assert_eq!(washer_counts(true), (true, 291, 570), "the full washer");
-    assert_eq!(washer_counts(false), (true, 497, 872), "the partial washer");
+    assert_eq!(washer_counts(false), (true, 509, 872), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -1719,7 +1724,11 @@ fn wide_box() -> f64 {
 /// ([`vertex_box`]) and what it does over a wide one ([`wide_box`]): a
 /// stage and a word its refusal carries.
 const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
-    ("circle", ["finished", ""], ["finish", "VolumeUncomputable"]),
+    (
+        "circle",
+        ["finished", ""],
+        ["finish", "LoopSelfMeetingUndecided"],
+    ),
     ("split circle", ["finished", ""], ["door", "ChartResidual"]),
     ("bulge", ["finished", ""], ["validation", "gate: ArcSpan"]),
     (
@@ -1783,8 +1792,10 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// at the door until the symbolic tier kept its forms in lowest terms
 /// (PR 8960); it now decides there, and the slab finishes.
 ///
-/// Over a wide box the circle alone passes the door, and its
-/// finish stops at the volume reading's rim premise
+/// Over a wide box the circle alone passes the door, and its finish
+/// stops at tier 3's reading of its wall's loop against itself, which
+/// the box leaves undecided (`topo`'s `loop_crossing`, PR 9830).
+/// Before that reading it stopped at the volume reading's rim premise
 /// (`work/boxfinish/the-volume-readings-interval-re-derivation-re-asks-a-closed-forms-premises-on-the-value-channel.md`).
 /// The split circle's door refuses (its recorded radials are rounded
 /// sines and cosines, a unit to rounding and not through the tier): at
