@@ -7409,7 +7409,11 @@ const HALVINGS: i32 = 52;
 /// wholly on the line's other side from the end.
 ///
 /// `None` where the end is not off the line, or no half of the row is clear
-/// of it: a row that lies past the line anywhere but at its end.
+/// of it: a row that lies past the line anywhere but at its end. The end is
+/// off the line wherever the two enclosures are apart, by one rounding as by
+/// more, and on an axis with no period (a plane's, a cylinder's height) as on
+/// one with. An `f64` body's stored ends are points, so there a joint that
+/// does not agree to the bit is asked.
 ///
 /// Whether the piece is at the vertex is not decided here: [`Past::far`] is,
 /// by [`injective::Boundary::chart_extent`], at the question's band. So a row
@@ -11896,9 +11900,9 @@ mod extent_rows {
     /// **Only a row read by its box, apart from the line at a joint that is
     /// one chart point, is read up to the line** ([`super::hulls_of`]), at
     /// either end of the held row, on either axis, with a period or without (a
-    /// plane's, a cylinder's height), and by a rounding as by more: the hull then ends at the line
-    /// and every other bound stays, and the one [`extent_of`] gives is as it
-    /// was. Not asked: ends that overlap, a row read at its ends, the closing
+    /// plane's, a cylinder's height), and by a rounding as by more: the hull
+    /// then ends at the line and every other bound stays, and the one
+    /// [`extent_of`] gives is as it was. Not asked: ends that overlap, a row read at its ends, the closing
     /// joint of a loop that winds, a spline net's chart, a joint of no known
     /// vertex. Red if any of the five is asked, or if a side of the rows' walk
     /// is not.
