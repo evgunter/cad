@@ -1,0 +1,15 @@
+H1 a tag may come twice: SURVIVED
+H2 a refusal need not be alone: SURVIVED
+H3 any fraction: killed by an_answer_is_read_to_the_letter, result:
+H4 any size of number: killed by an_answer_is_read_to_the_letter, result:
+H5 a contour need not close: killed by an_answer_is_read_to_the_letter, result:
+H6 an empty range of letters: killed by an_answer_is_read_to_the_letter, result:
+H7 a place at the end of the text: killed by an_answer_is_read_to_the_letter, result:
+H8 capitals of any height: killed by an_answer_is_read_to_the_letter, result:
+H9 units per em 0: killed by an_answer_is_read_to_the_letter, result:
+H10 bytes after a field's content: killed by an_answer_is_read_to_the_letter, result:
+H11 refusal 5 for a character that is not there: killed by an_answer_is_read_to_the_letter, result:
+H12 the fraction is ignored (always 2^-16): SURVIVED
+H13 refusal codes 1 and 2 pass as NotAFont: SURVIVED
+H14 degree 4 read as a cubic: SURVIVED
+H15 a contour with no segments: SURVIVED

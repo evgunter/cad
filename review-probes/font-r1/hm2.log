@@ -1,0 +1,15 @@
+H16 request as large as the cap: killed by a_reader_is_stopped_at_each_cap_and_a_trap_is_told, result:
+H17 no cap on depth set: SURVIVED
+H18 a start function may run: SURVIVED
+H19 lazy translation: SURVIVED
+H20 growth past the cap is not told as memory: killed by a_reader_is_stopped_at_each_cap_and_a_trap_is_told, result:
+H21 growth past the cap fails softly: killed by a_reader_is_stopped_at_each_cap_and_a_trap_is_told, result:
+H22 tail calls, extended const and multi memory allowed: SURVIVED
+H23 any hash runs the newest reader: killed by a_reader_is_named_by_the_hash_of_its_file_and_an_unlisted_one_refuses, result:
+H24 the answer's length is not checked against memory (clamped): killed by a_reader_that_breaks_the_call_is_told_from_a_bad_font, result:
+H25 the value stack cap is not set: SURVIVED
+H26 fuel is 10x the cap: SURVIVED
+H27 the memory cap is 4x: killed by a_reader_is_stopped_at_each_cap_and_a_trap_is_told, result:
+H28 the request's text length is written as 0-extended font length order swapped: killed by a_damaged_font_never_panics_and_never_drops_a_letter, a_letter_that_would_leave_nothing_refuses, a_line_says_what_the_font_says, an_answer_is_read_to_the_letter, each_refusal_says_what_and_where, letters_that_join_and_move_say_where_they_came_from, result:, two_readers_run_side_by_side
+H29 glyph order reversed by the host: killed by a_line_says_what_the_font_says, letters_that_join_and_move_say_where_they_came_from, result:
+H30 capital height dropped: killed by a_line_says_what_the_font_says, result:

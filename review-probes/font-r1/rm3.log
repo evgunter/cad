@@ -1,0 +1,5 @@
+R13 the missing character is always the range's first: unit tests: each_refusal_says_what_and_where, result:; native-check green  [build 48s, total 55s]
+R15 'joined' is read off the wrong neighbour: SURVIVED BOTH; native-check green  [build 46s, total 52s]
+R16 a glyph's shift is dropped: unit tests: green; native-check RED (thread 'a_reader_says_what_its_libraries_give' (13117) panicked at tests/native.rs:20:57: | a place differs: "/root/.local/share/cad-work/review-font-r1/cad/font-readers/native-check/../../crates/text-outlines/tests/fonts/NotoSansDe)  [build 52s, total 60s]
+R20 an unknown request field is skipped: SURVIVED BOTH; native-check green  [build 45s, total 51s]
+R21 request tags in any order: SURVIVED BOTH; native-check green  [build 43s, total 49s]

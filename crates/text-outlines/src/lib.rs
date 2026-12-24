@@ -25,6 +25,8 @@ mod refusal;
 mod run;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod probes;
 
 use std::ops::Range;
 

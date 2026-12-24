@@ -1,0 +1,6 @@
+R1 nothing 'should show': unit tests: a_letter_that_would_leave_nothing_refuses, each_refusal_says_what_and_where, result:; native-check green  [build 78s, total 91s]
+R2 any touch of ink excuses a blank (quarter -> 1/1000): SURVIVED BOTH; native-check green  [build 63s, total 70s]
+R3a a joined blank is always excused: SURVIVED BOTH; native-check green  [build 60s, total 69s]
+R3b a blank is never excused by ink: SURVIVED BOTH; native-check green  [build 76s, total 88s]
+R4 a letter's own blank glyph can be excused: SURVIVED BOTH; native-check green  [build 69s, total 79s]
+R5 the first range does not reach back to the run's start: SURVIVED BOTH; native-check green  [build 61s, total 71s]

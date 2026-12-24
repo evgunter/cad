@@ -1,0 +1,5 @@
+R6 runs of a leftward line are not reversed: SURVIVED BOTH; native-check green  [build 63s, total 72s]
+R7 the whole text is one run of its first script: SURVIVED BOTH; native-check green  [build 70s, total 80s]
+R8 no capital height from the H: SURVIVED BOTH; native-check green  [build 60s, total 69s]
+R9 the stated capital height is ignored: unit tests: result:, two_readers_run_side_by_side; native-check green  [build 52s, total 61s]
+R12 vertical tab and form feed are no line break: SURVIVED BOTH; native-check green  [build 59s, total 67s]

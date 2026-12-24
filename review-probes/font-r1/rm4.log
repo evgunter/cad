@@ -1,0 +1,3 @@
+R23 a run that gives no glyph at all is fine: SURVIVED BOTH; native-check green  [build 53s, total 58s]
+R25 the y of an advance is dropped: SURVIVED BOTH; native-check green  [build 38s, total 46s]
+R26 kerning lost: advance from the font's own table: unit tests: a_line_says_what_the_font_says, result:, two_readers_run_side_by_side; native-check RED (thread 'a_reader_says_what_its_libraries_give' (16868) panicked at tests/native.rs:20:57: | a place differs: "/root/.local/share/cad-work/review-font-r1/cad/font-readers/native-check/../../crates/text-outlines/tests/fonts/Caladea-Re)  [build 37s, total 41s]
