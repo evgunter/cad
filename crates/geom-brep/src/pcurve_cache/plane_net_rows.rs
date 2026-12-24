@@ -196,7 +196,7 @@ fn a_control_point_off_with_the_curve_inside_is_read_by_the_points() {
 
 /// **A span past the knot domain is read by its samples alone**: past it the
 /// curve leaves its control points behind. Heights `0, 0, 0, 0.9 ε` on `[0, 1]`
-/// stand 24.3 ε off at 3 and 3 ε off at 1.5. On the domain's own ends the
+/// stand 24.3 ε off at 3 and at −3, and 3 ε off at 1.5. On the domain's own ends the
 /// control points are read. Red if they are read past it.
 #[test]
 fn a_span_past_the_knot_domain_is_not_held_under_the_control_points() {
@@ -205,7 +205,7 @@ fn a_span_past_the_knot_domain_is_not_held_under_the_control_points() {
     for (span, want) in [
         ((0.0, 3.0), "off"),
         ((0.0, 1.5), "in band"),
-        ((-2.0, 1.0), "off"),
+        ((-3.0, 1.0), "off"),
         ((0.0, 1.0), "on"),
     ] {
         let span = (at(span.0), at(span.1));
