@@ -710,12 +710,13 @@ fn holds_until_parting(
 ///
 /// Among the checks are 20 of the reader of a loop's turn, for the
 /// sixteen loops tier 3 asks it of: one each, and a second for the four
-/// that run clockwise (`topo`'s `loop_winding::turn`).
+/// that run clockwise (`topo`'s `loop_winding::turn`). One of the
+/// decisions is whether the plate, whose holes are arcs, leans.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (4471, 5433),
+        (4472, 5433),
         PerRow {
             at_1e6: 3008,
             at_1e9: 3034,
@@ -850,7 +851,8 @@ rows! {
 /// each certified edge and of each carrier's stored extent, and four more
 /// of a run's end (`geom_brep::EndRunRead::At`, PR 9793). A contact's touch
 /// is read once for its record and not found first and read again, three
-/// decisions fewer for each of four: 3115 compared. Which
+/// decisions fewer for each of four, and the disc's extrude is asked
+/// whether it leans: 3116 compared. Which
 /// way a loop turns is no choice among them: its reader records the
 /// answer, and here only what its attempts read, as checks (`topo`'s
 /// `loop_winding::turn`).
@@ -862,7 +864,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 3115,",
+            "compared: 3116,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],
