@@ -4858,3 +4858,38 @@ style review, and my own read of the fixes).
   to three figures by hand (a P3 row at boxfinish).
 - A slot that reads a variable is written in the unit of that variable's value.
   That now holds for every refusal's words, and not only for a blend's.
+
+**2026-12-24 14:12Z. A run that stopped is a type of its own** (PR 10479; one full review
+with a second look, and my own read of the last fixes).
+
+- **Class: a trial that runs the whole document answers for more than was asked
+  of it.** With the type in place, every edit that is tried first was refused in
+  a document past its member budget. The compiler found each caller and could
+  not say what each one needs: a trial now asks for what the edit reads, and
+  says so where that is owed.
+- **A second look that compares with main, act by act, found what a read did
+  not**: 53 kinds of edit were tried on both, and one was refused here for the
+  wrong reason.
+- **Tests that never ran**: the new Python rows were red as written, since the
+  lane had not built the wheel. A lane that adds a Python row runs it.
+- Two scripts convert a branch's own callers (the PR's body). They are for the
+  few weeks in which branches from before it are open, and are not in the tree.
+- The row `a-cheap-result-waits-for-the-slow-one-beside-it` stays open: which
+  node runs when is the next PR.
+
+**2026-12-24 14:29Z. Spaces are told apart in text** (PR 10594; one style review, and my own
+read of the fixes).
+
+- **Class: a slow row that a change turns red is not seen before main.** The
+  `ci` profile leaves the slow set out, and this head had turned two of its rows
+  red. So had other merges of ours: the branch `ux/slow-rows-moved` takes them.
+  **A lane now runs, by name, the slow rows that its change can reach**, and not
+  only those in files that it edited (`lane-common.md` on `ux/briefs`).
+- **A label can say anything**, a generated name too, so names are told apart by
+  what each reads as in the end. Comparing the labels alone left a hole that the
+  README's sentence denied.
+- **A landing whose checks were red** (PR 10425, 13:18Z). The gates had failed
+  and I merged without reading their result, since the push and the merge were
+  one command after it. The three reds are main's own (PR 10580), and the PR's
+  body is corrected. **A landing reads each check's result from a file that names
+  the head, and refuses one that is red and has no row.**
