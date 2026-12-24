@@ -2,10 +2,12 @@
 id: main-red-the-boolean-twins-row-lists-neither-the-stored-box-reach-nor-a-loops-turn-area
 kind: issue
 title: Main red, nightly only: the boolean twins row reads two margins as off scale that its list of known ones does not name
-status: open
+status: closed
 opened: 2026-12-24
 priority: P3
 cost: E
+closed: 2026-12-24
+pr: 10769
 ---
 
 `rim_dim_boolean_twins::boolean_margin_streams_scale_linearly_with_the_model`
@@ -32,7 +34,7 @@ against a band of lengths, which would be the defect that the row looks for.
 
 Found by EMBED at a landing.
 
-## Closed (2026-12-24)
+## Closed by PR 10769 (2026-12-24)
 
 Both margins are what they should be, and the row now says so.
 
