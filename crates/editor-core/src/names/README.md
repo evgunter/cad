@@ -296,16 +296,14 @@ it: what is read from one is the same whichever member came first. So
 every member order names alike, and an edit renames only the faces whose
 own holdings or walls changed.
 
-*Not yet*: at a union, which walls a piece cites can still turn on
-member order, silently. It happens
+*Not yet*: over several members, which walls a piece cites can still
+turn on their order, silently. It happens
 
-- on a carrier that is no plane. There the obstacles are linked by the
-  edges and vertices that the fold's steps left in common, so a wall along
-  an edge that was joined to another can be cited or dropped wrongly
-  (`work/borders/borders-records-a-join-twice-and-reads-lineage-three-ways.md`),
-  and so can one beside two lost regions that meet under a third member
-  (`work/borders/two-lost-regions-that-meet-under-a-third-member-are-two-obstacles.md`).
-  On a plane they are linked where the regions themselves meet;
+- on a carrier that is no plane, and at a corner held as several vertices.
+  There lost regions are one obstacle by the edges and vertices that the
+  fold's steps left in common, and not, as on a plane, by whether the
+  regions themselves meet
+  (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
 - on any carrier, where a piece arrives after the region beside it was lost
   (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`).
 
