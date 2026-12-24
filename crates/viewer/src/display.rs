@@ -609,7 +609,7 @@ impl DisplayFault {
             ),
             Self::OutlineUnread => write!(
                 f,
-                "the free-move cannot read a profile drawn in the picture, so whether it would \
+                "the free-move cannot read an outline drawn in the picture, so whether it would \
                  stay in the session box is not known"
             ),
             Self::NoFreeMove => write!(f, "no free-move is in progress"),
@@ -995,7 +995,7 @@ impl core::fmt::Display for Unrestored {
         let Self { key, said, why } = self;
         let what = match key {
             FrameKey::Space(_) => "space",
-            FrameKey::Outline(_) => "profile",
+            FrameKey::Outline(_) => "outline",
         };
         match why {
             Unheld::Gone => write!(
@@ -1026,7 +1026,7 @@ impl core::fmt::Display for Unrestored {
             Unheld::NotAnOutline => write!(
                 f,
                 "the saved placement of {said} was not restored: the opened document holds it \
-                 as no profile"
+                 as no outline"
             ),
         }
     }
@@ -1302,7 +1302,7 @@ fn outline_reach_points(
         OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => (mark.arcs.iter())
             .map(|arc| (arc.centre, arc.radius))
             .collect(),
-        OutlineDrawing::Path => {
+        OutlineDrawing::Whole(crate::sketch::ReadAs::Path) => {
             let Some(pncad::document::ValuePayload::Path(chain)) =
                 eval.value(drawing.node).map(|value| &value.payload)
             else {
@@ -1317,7 +1317,7 @@ fn outline_reach_points(
                 })
                 .collect()
         }
-        OutlineDrawing::Profile => {
+        OutlineDrawing::Whole(crate::sketch::ReadAs::Loops) => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =
                 eval.value(drawing.node).map(|value| &value.payload)
             else {
@@ -1337,7 +1337,7 @@ fn outline_reach_points(
     };
     let lit = match &drawing.kind {
         OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.points().collect(),
-        OutlineDrawing::Profile | OutlineDrawing::Path | OutlineDrawing::Datum => Vec::new(),
+        OutlineDrawing::Whole(_) | OutlineDrawing::Datum => Vec::new(),
     };
     let mut points: Vec<Point3<f64>> = (drawing.loops.iter())
         .flat_map(|lp| lp.drawn_on(&drawing.plane))

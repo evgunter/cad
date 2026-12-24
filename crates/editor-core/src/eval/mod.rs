@@ -2506,9 +2506,13 @@ impl PathSweepRefusal {
                 f,
                 "the section is not wholly outside the bend of {}: a corner pivots the \
                  section about the axis through the path there, and the section reaches to \
-                 or across it. Recourse: round the corner with fillet(r), r greater than the \
-                 section's reach inside the bend",
-                PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after))
+                 or across it. Recourse: go on from that leg with \"{}\" and bend by a \
+                 \"{}\", or round the corner with a \"{}\"; either's radius has to be greater \
+                 than the section's reach inside the bend",
+                PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after)),
+                profile::Verb::Tangent.phrase(),
+                profile::Verb::TangentArcTo.phrase(),
+                profile::Verb::Fillet.phrase(),
             ),
             Self::Build { place, source } => match place {
                 Some(place) => source.write_labelled(f, at, &|k| place.spelled(k)),
@@ -3384,31 +3388,24 @@ impl crate::spoken::Say for NodeErrorKind {
                 member,
                 error,
             } => {
-                let path = error.vocabulary() == profile::Vocabulary::Path;
+                let read = error.vocabulary().read_as();
+                let chain = match read {
+                    profile::ReadAs::Loops => {
+                        format!("profile {}{}", read.chain_at(loop_), AtMember(member))
+                    }
+                    profile::ReadAs::Path => read.chain_at(loop_),
+                };
                 // The step order in the words of the person who writes
                 // it; the geometry in its own sentence.
                 if let Some(order) = profile::path::words::Order::of(error) {
-                    if path {
-                        f.write_str("the path")?;
-                    } else {
-                        write!(f, "profile loop {loop_}{}", AtMember(member))?;
-                    }
                     return write!(
                         f,
-                        "{order}. {}",
+                        "{chain}{order}. {}",
                         crate::sentence::Recourse(order.recourse())
                     );
                 }
                 let told = crate::spoken::ToldText::new(error.clone());
-                if path {
-                    say!(f, "the path refused at ", told)
-                } else {
-                    say!(
-                        f,
-                        format_args!("profile loop {loop_}{} refused at ", AtMember(member)),
-                        told
-                    )
-                }
+                say!(f, format_args!("{chain} refused at "), told)
             }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),

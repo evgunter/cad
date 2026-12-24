@@ -1781,11 +1781,11 @@ fn the_profiles_badge_counts_what_it_could_not_draw() {
     for (undrawn, label) in [
         (
             1,
-            "profiles: 1 profile with a point the viewport cannot draw",
+            "outlines: 1 outline with a point the viewport cannot draw",
         ),
         (
             2,
-            "profiles: 2 profiles with a point the viewport cannot draw",
+            "outlines: 2 outlines with a point the viewport cannot draw",
         ),
     ] {
         let badge = frame::profiles_badge(undrawn).expect("something went undrawn");

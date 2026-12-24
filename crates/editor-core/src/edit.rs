@@ -4811,7 +4811,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(id),
-                    format_args!(" has no slot {}", slot.label())
+                    format_args!(" has no slot {}", by.slot(id.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("edit a slot this node has"))
             }

@@ -4026,10 +4026,10 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// on the next.
 pub fn profiles_badge(undrawn: usize) -> Option<Badge> {
     (undrawn > 0).then(|| {
-        let noun = if undrawn == 1 { "profile" } else { "profiles" };
+        let noun = if undrawn == 1 { "outline" } else { "outlines" };
         Badge::read(
             Subject::Document,
-            format!("profiles: {undrawn} {noun} with a point the viewport cannot draw"),
+            format!("outlines: {undrawn} {noun} with a point the viewport cannot draw"),
             Tone::Advisory,
         )
     })

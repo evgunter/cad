@@ -581,7 +581,7 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
     assert!(
         said(&opened)
             .iter()
-            .any(|text| text.contains(&profile_said) && text.contains("no such profile")),
+            .any(|text| text.contains(&profile_said) && text.contains("no such outline")),
         "said by the profile's saved name, {profile_said:?}: {:?}",
         said(&opened)
     );

@@ -51,8 +51,13 @@ the same.
 
 ## A path sweep's recourse too (2026-12-24, `doors/author-a-sweep`)
 
-"round the corner with fillet(r)" (`PathSweepRefusal::Corner`,
-`crates/editor-core/src/eval/mod.rs`) and "author the direction
-(.turn(delta)/.angle(theta)) and use line_to" (a `continue straight to`
-that misses its line) both reach a person through the path editor and the
-sweep's callout, beside rows that say `fillet corner` and `line to`.
+"author the direction (.turn(delta)/.angle(theta)) and use line_to" (a
+`continue straight to` that misses its line) reaches a person through the
+path editor, beside rows that say `turn by` and `line to`. It is met
+sooner now that `Add step` goes straight on in a path. (The corner of a
+sweep, `PathSweepRefusal::Corner`, says the menu's phrases since PR
+10516.)
+
+A path has no seam and no loop, and the undeclared cusp's sentence ends
+on both: "At the seam the closing leg arrives REVERSED: rotate the
+loop's authoring origin". `PathError` does not know which it is about.

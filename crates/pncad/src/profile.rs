@@ -73,7 +73,7 @@ pub use ::profile::{
     ChainShape, ClosedLoop, ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral,
     FormLowered, FormTarget, HalfTurnRadius, LegFit, LeveredTurn, LineTarget, OntoTarget, Open,
     OrderFault, PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PenAt,
-    PointLeg, Radius, Recourse, Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled,
+    PointLeg, Radius, ReadAs, Recourse, Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled,
     Settles, ShapeFault, ShapeFaultKind, SpecForms, Start, Step, StepForm, Sweep, Takes,
     TangentArcTarget, Target, TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at,
     chain_shape, chain_so_far, chain_states, circle, circle_split, path_shape, rectangle, replay,

@@ -240,17 +240,13 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 /// reader of an outline asks ([`draws_an_outline`]), so a new kind of
 /// outline added here is drawn, toggled, listed and free-moved at
 /// once. It is drawn whatever reads it: from its value where that
-/// landed, and for a profile that failed, as the loops it wrote
+/// landed, and for a profile or path that failed, as far as it was written
 /// (`crate::sketch::StandIn`).
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
     } else {
-        use crate::session::refuse::NodeKindWanted as Wanted;
-        match crate::session::refuse::seat_kind(node)? {
-            Wanted::Profile | Wanted::Path => Some(OutlineKind::Steps),
-            Wanted::Body | Wanted::Instances => None,
-        }
+        node.read_as().map(|_| OutlineKind::Steps)
     }
 }
 

@@ -9936,7 +9936,7 @@ mod properties_pane_tests {
             assert!(
                 !hovered
                     .iter()
-                    .any(|(run, _)| run == crate::pane::create::SWEEP_NO_LOOP),
+                    .any(|(run, _)| run == crate::pane::create::PROFILE_HAS_NO_LOOP),
                 "{hovered:?}"
             );
         }
@@ -10831,7 +10831,7 @@ mod properties_pane_tests {
     }
 
     /// **The words on the sweep button `verb` for `profile`**, as
-    /// `sweep_ui` spells them.
+    /// `outline_acts_ui` spells them.
     fn sweep_button(driven: &mut Driven, verb: &str) -> egui::Pos2 {
         // The inspector's act is the lowest run reading `verb`: the
         // graph above it may name a node by the same kind.
@@ -11209,7 +11209,7 @@ mod properties_pane_tests {
     /// goes live on a profile that would sweep nothing.
     #[test]
     fn a_profile_with_no_loops_offers_no_act_and_no_parameters_line() {
-        use crate::pane::create::{EXTRUDE, REVOLVE, SWEEP_NO_LOOP};
+        use crate::pane::create::{EXTRUDE, PROFILE_HAS_NO_LOOP, REVOLVE};
         let mut driven = Driven::with(vec![SessionOp::AddProfile { loops: Vec::new() }]);
         let profile = *driven.app.session.doc().ids().last().expect("the profile");
         driven.select(Selection::Node(profile));
@@ -11233,7 +11233,7 @@ mod properties_pane_tests {
             let quiet = driven.quiet();
             let hovered = Driven::gained(&quiet, driven.hovered(at));
             assert!(
-                hovered.iter().any(|run| run == SWEEP_NO_LOOP),
+                hovered.iter().any(|run| run == PROFILE_HAS_NO_LOOP),
                 "{verb} says what it waits for: {hovered:?}"
             );
             driven.click_at(at);
@@ -11373,7 +11373,7 @@ mod properties_pane_tests {
         assert!(
             hovered
                 .iter()
-                .any(|run| run == crate::pane::create::SWEEP_NO_LOOP),
+                .any(|run| run == crate::pane::create::PROFILE_HAS_NO_LOOP),
             "the disabled button says why: {hovered:?}"
         );
         driven.click_at(at);
@@ -11388,9 +11388,9 @@ mod properties_pane_tests {
     /// `Add part…` is greyed while the document has never been saved,
     /// so its click opens nothing.
     #[test]
-    fn the_sweep_buttons_and_the_part_chooser_are_reachable() {
+    fn extrude_revolve_and_the_part_chooser_are_reachable() {
         use crate::pane::create::{
-            ADD_FEATURE, ADD_PART, ASSEMBLE_PARTS, EXTRUDE, REVOLVE, SWEEP_WAITS,
+            ADD_FEATURE, ADD_PART, ASSEMBLE_PARTS, EXTRUDE, REVOLVE, WAITS_FOR_A_PROFILE,
         };
         let count = |painted: &[(String, egui::Rect)], words: &str| {
             painted.iter().filter(|(run, _)| run == words).count()
@@ -11426,7 +11426,10 @@ mod properties_pane_tests {
             })
             .collect();
         assert!(
-            hovers.iter().flatten().any(|run| run == SWEEP_WAITS),
+            hovers
+                .iter()
+                .flatten()
+                .any(|run| run == WAITS_FOR_A_PROFILE),
             "the bar's Extrude is greyed with what it waits for: {hovers:?}"
         );
         driven.frame(vec![egui::Event::Key {

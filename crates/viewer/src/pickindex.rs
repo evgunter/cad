@@ -1241,7 +1241,7 @@ impl Outline {
                 .collect()
         };
         let (loops, site) = match &profile.kind {
-            OutlineDrawing::Profile | OutlineDrawing::Path => (drawn(&profile), None),
+            OutlineDrawing::Whole(_) => (drawn(&profile), None),
             // A stand-in is picked where it is drawn, and its failure's
             // callout stands on the place its refusal names.
             // A lit point is picked as a segment of no length, which

@@ -316,7 +316,7 @@ pub enum DropWhy {
     OtherPlacement,
     /// The editor was opened afresh on the placement it was on.
     Reopened,
-    /// The selection left the profile.
+    /// The selection left the profile or path.
     SelectionLeft,
     /// The profile's program or the placement's bundle moved under it
     /// — an undo or redo, an edit made elsewhere — or another document replaced this one.
@@ -355,7 +355,7 @@ impl std::fmt::Display for Dropped {
             DropWhy::ToolOpened => "a tool was opened",
             DropWhy::OtherPlacement => "the editor was opened on another placement",
             DropWhy::Reopened => "the editor was opened again",
-            DropWhy::SelectionLeft => "the selection left the profile",
+            DropWhy::SelectionLeft => "the selection left what it edits",
             DropWhy::DocumentMoved => "the document changed under them",
             DropWhy::NodeGone => "it is no longer in the document",
             DropWhy::NotLanded => "the change they were made over did not land",

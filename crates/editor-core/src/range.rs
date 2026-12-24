@@ -695,7 +695,7 @@ impl crate::Say for RangeRefusal {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!(" carries no {} slot", slot.label())
+                    format_args!(" carries no {} slot", by.slot(node.id(), *slot))
                 )
             }
             Self::CountSlot { node, slot } => say!(

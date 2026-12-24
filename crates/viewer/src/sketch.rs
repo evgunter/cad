@@ -68,49 +68,26 @@ use pncad::profile::path::words::Order;
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, PathErrorKind, PathNoCornerReason,
     ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, SketchPlane, SpecForms, Step,
-    Target, TargetKind, TipState, Verb, Vocabulary, arc_specs_at, replay, replay_open,
-    replay_recording,
+    Target, TargetKind, TipState, Verb, arc_specs_at, replay, replay_open, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
 use crate::frame::Tone;
 use crate::props::{Notation, WorkingNotation as _};
 
-/// **What a node's steps are read as**: a profile's closed loops, or a
-/// path's one open chain. The two are written in the same steps, held by
-/// the same editor and drawn by the same preview; what differs is where
-/// a chain may end.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ReadAs {
-    /// A profile's loops ([`Node::Profile`]), any number, each closed.
-    #[default]
-    Loops,
-    /// A path's chain ([`Node::Path`]): one, ending open.
-    Path,
-}
-
-impl ReadAs {
-    /// What the node is called: a profile, or a path.
-    #[must_use]
-    pub fn noun(self) -> &'static str {
-        match self {
-            Self::Loops => "profile",
-            Self::Path => "path",
-        }
-    }
-}
+pub use pncad::profile::ReadAs;
 
 /// **The steps `node` is written in**, and what they are read as; `None`
-/// for a node that is written in none. The one place that says which
+/// for a node that is written in none ([`Node::read_as`]): which
 /// nodes the step editor holds.
 #[must_use]
 pub fn steps_of(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
 ) -> Option<(ReadAs, &ProfileProgram)> {
-    match doc.node(node)? {
-        Node::Profile(program) => Some((ReadAs::Loops, program)),
-        Node::Path(program) => Some((ReadAs::Path, program)),
+    let held = doc.node(node)?;
+    match held {
+        Node::Profile(program) | Node::Path(program) => Some((held.read_as()?, program)),
         _ => None,
     }
 }
@@ -1520,11 +1497,7 @@ impl Tell for PreviewHold<'_> {
 /// step that cannot follow.
 fn step_order(f: &mut core::fmt::Formatter<'_>, loop_: usize, order: Order) -> core::fmt::Result {
     let recourse = pncad::geom_core::Recourse(order.recourse());
-    if order.path {
-        write!(f, "the path{order}. {recourse}")
-    } else {
-        write!(f, "loop {loop_}{order}. {recourse}")
-    }
+    write!(f, "{}{order}. {recourse}", order.read.chain_at(loop_))
 }
 
 /// Why a preview, or one loop of it, could not be drawn in full.
@@ -1548,6 +1521,8 @@ pub enum PreviewError {
         slot: SlotId,
         /// The evaluator's own refusal.
         source: pncad::document::EvalError,
+        /// What the steps are read as.
+        read: ReadAs,
     },
     /// The verbs are not a legal walk of the lattice — the tip was in
     /// `state` and `verb` is not well-typed there (`None` for a chain
@@ -1586,6 +1561,8 @@ pub enum PreviewError {
         /// contribute several and the flattener walks what replay
         /// produced.
         vertex: usize,
+        /// What the steps are read as.
+        read: ReadAs,
     },
     /// A leg's geometry refused — the driver's own refusal, always of a
     /// step the author wrote.
@@ -1618,14 +1595,14 @@ impl Tell for PreviewError {
             Self::Lowering(error) => write!(f, "{error}"),
             // The evaluator's refusal as the viewer writes a sentence:
             // its variables never by id (G4).
-            Self::Resolve { slot, source } => {
+            Self::Resolve { slot, source, read } => {
                 let source = crate::nodes::said(
                     // docless-speaker: admitted — a preview's resolve refusal: its numbers are
                     // variables of a scratch document of the resolver's own, which names none, so
                     // no document says them
                     &pncad::document::Said(source, pncad::document::Speaker::TAG).sentence(),
                 );
-                write!(f, "{}: {source}", slot.label())
+                write!(f, "{}: {source}", slot.label_as(*read))
             }
             Self::Transition {
                 loop_,
@@ -1642,14 +1619,19 @@ impl Tell for PreviewError {
                     state: *state,
                     verb: *verb,
                     after: *after,
-                    path: *read == ReadAs::Path,
+                    read: *read,
                 },
             ),
-            Self::Unflattenable { loop_, vertex } => write!(
+            Self::Unflattenable {
+                loop_,
+                vertex,
+                read,
+            } => write!(
                 f,
-                "loop {loop_} vertex {vertex}: nothing there can be drawn — its \
+                "{} vertex {vertex}: nothing there can be drawn — its \
                  position, or the radius, sweep, centre or points of the arc \
-                 leaving it, is not a number"
+                 leaving it, is not a number",
+                read.chain_at(loop_)
             ),
             Self::Geometry {
                 loop_,
@@ -1658,10 +1640,7 @@ impl Tell for PreviewError {
                 rendered,
                 ..
             } => {
-                let of = match read {
-                    ReadAs::Loops => format!("loop {loop_}"),
-                    ReadAs::Path => "the path".to_owned(),
-                };
+                let of = read.chain_at(loop_);
                 // A refusal about an earlier step than the one raising
                 // it opens on the step it names, so it is not named twice.
                 let names_its_step = rendered
@@ -1817,7 +1796,7 @@ pub fn drawn(
     tol: Tol,
     chord: f64,
 ) -> (Result<ProfilePreview, PreviewError>, Construction) {
-    let resolved = match written_steps(loops, tol) {
+    let resolved = match written_steps((loops, read), tol) {
         Ok(resolved) => resolved,
         Err(refused) => return (Err(refused), Construction::none(plane)),
     };
@@ -1896,7 +1875,10 @@ impl Construction {
 
 /// The loops written, lowered and resolved — the first half of
 /// [`preview`]'s ladder.
-fn written_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Result<Vec<Vec<Step<f64>>>, PreviewError> {
+fn written_steps(
+    (loops, read): (&[Vec<Step<f64>>], ReadAs),
+    tol: Tol,
+) -> Result<Vec<Vec<Step<f64>>>, PreviewError> {
     let mut programs = Vec::with_capacity(loops.len());
     for steps in loops {
         programs.push(canonical(steps).map_err(PreviewError::Lowering)?);
@@ -1906,7 +1888,7 @@ fn written_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Result<Vec<Vec<Step<f64>
     // number is a variable minted for it in a scratch document of the
     // resolver's own.
     resolve_written_loops(&programs, tol).map_err(|fault| match fault {
-        WrittenLoopFault::Resolve { slot, source } => PreviewError::Resolve { slot, source },
+        WrittenLoopFault::Resolve { slot, source } => PreviewError::Resolve { slot, source, read },
         // Steps at plain numbers read no name, and no trace.
         WrittenLoopFault::Refused(refusal) => {
             unreachable!("steps at plain numbers read no name, yet {refusal}")
@@ -2007,7 +1989,11 @@ fn preview_replayed(
                     refusals
                         .first()
                         .cloned()
-                        .unwrap_or(PreviewError::Unflattenable { loop_, vertex })
+                        .unwrap_or(PreviewError::Unflattenable {
+                            loop_,
+                            vertex,
+                            read,
+                        })
                 })?;
             let drawn_legs = if end.closes() {
                 vertices.len()
@@ -2173,10 +2159,9 @@ pub struct CommittedOutline {
 /// **What a committed outline draws** ([`CommittedOutline::kind`]).
 #[derive(Clone, Debug)]
 pub enum OutlineDrawing {
-    /// A profile's validated loops.
-    Profile,
-    /// A path's legs, from its value.
-    Path,
+    /// The node's value whole: a profile's validated loops, or a path's
+    /// legs.
+    Whole(ReadAs),
     /// A failed profile or path, standing in as the loops it wrote ([`StandIn`]).
     StandIn(StandIn),
     /// A profile only unfinished (`Evaluation::unfinished`), drawn as
@@ -2707,7 +2692,7 @@ pub fn profile_lines(
     let Some(Ok(drawn)) = drawing(doc, evaluation, chord, profile) else {
         return Vec::new();
     };
-    if !matches!(drawn.kind, OutlineDrawing::Profile) {
+    if !matches!(drawn.kind, OutlineDrawing::Whole(ReadAs::Loops)) {
         return Vec::new();
     }
     let mut lines: Vec<Vec<Point3<f64>>> = drawn
@@ -2855,7 +2840,7 @@ fn drawing(
                     node,
                     plane: profile_plane(),
                     loops: vec![PreviewLoop::unmapped(points, vertices, LoopEnd::Open)],
-                    kind: OutlineDrawing::Path,
+                    kind: OutlineDrawing::Whole(ReadAs::Path),
                     frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
                     copy: None,
                 }),
@@ -2889,7 +2874,7 @@ fn drawing(
                 node,
                 plane,
                 loops,
-                kind: OutlineDrawing::Profile,
+                kind: OutlineDrawing::Whole(ReadAs::Loops),
                 frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
                 copy: None,
             })
@@ -2985,7 +2970,7 @@ fn stand_in_drawing(
         node,
         plane,
         loops,
-        kind: OutlineDrawing::Profile,
+        kind: OutlineDrawing::Whole(ReadAs::Loops),
         frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
         copy: None,
     };
@@ -3126,7 +3111,7 @@ pub fn tip_state_words(state: TipState) -> &'static str {
         TipState::ArcOntoStart => {
             "after an arc onto the start, with no heading to arrive along yet"
         }
-        TipState::Closed => "after the step that closes the loop",
+        TipState::Closed => "after the step that ends on the start",
     }
 }
 
@@ -3206,22 +3191,22 @@ pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
     }
 }
 
-/// **A verb on hover**: what it does ([`Verb::meaning`]), then which
+/// **A verb on hover**: what it does ([`Verb::meaning_as`]), then which
 /// tips it follows ([`verb_follows`]) — one line each, the same two
 /// lines wherever a verb is offered.
-pub fn verb_hover(verb: Verb) -> String {
-    format!("{}\n{}", verb.meaning(), verb_follows(verb))
+pub fn verb_hover(verb: Verb, read: ReadAs) -> String {
+    format!("{}\n{}", verb.meaning_as(read), verb_follows(verb))
 }
 
 /// **A verb the tip refuses, on hover**: the refusal
 /// ([`not_here`]), then the verb's own two lines
 /// ([`verb_hover`]), so a greyed-out choice still says what it is
 /// and what would take it.
-pub fn refused_verb_hover(verb: Verb, state: TipState) -> String {
+pub fn refused_verb_hover(verb: Verb, state: TipState, read: ReadAs) -> String {
     format!(
         "{}\n{}",
         not_here(verb.phrase_at(Some(state)), state),
-        verb_hover(verb)
+        verb_hover(verb, read)
     )
 }
 
@@ -4341,10 +4326,7 @@ pub fn fresh_arc_in(mode: ArcMode, forms: &SpecForms) -> ArcData<f64> {
 /// One replay refusal as this module's own, naming the loop it came
 /// from.
 pub(crate) fn replay_refusal(loop_: usize, error: &ReplayError<f64>) -> PreviewError {
-    let read = match error.vocabulary() {
-        Vocabulary::Path => ReadAs::Path,
-        Vocabulary::Program | Vocabulary::Chain => ReadAs::Loops,
-    };
+    let read = error.vocabulary().read_as();
     match error.kind {
         ReplayErrorKind::Transition { state, verb } => PreviewError::Transition {
             loop_,
@@ -5451,7 +5433,7 @@ mod tests {
     #[test]
     fn every_verb_hovers_as_its_meaning_then_the_states_it_follows() {
         for &verb in Verb::ALL {
-            let hover = super::verb_hover(verb);
+            let hover = super::verb_hover(verb, super::ReadAs::Loops);
             let lines: Vec<&str> = hover.lines().collect();
             assert_eq!(
                 lines.first().copied(),
@@ -5747,6 +5729,7 @@ mod tests {
                 PreviewError::Resolve {
                     slot: SlotId::Distance,
                     source: EvalError::CountExprInContinuousEval,
+                    read: super::ReadAs::Loops,
                 },
                 Tone::Actionable,
             ),
@@ -5754,6 +5737,7 @@ mod tests {
                 PreviewError::Unflattenable {
                     loop_: 0,
                     vertex: 1,
+                    read: super::ReadAs::Loops,
                 },
                 Tone::Actionable,
             ),

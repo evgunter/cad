@@ -1429,7 +1429,7 @@ fn drawn_extent(preview: Option<&Result<ProfilePreview, PreviewError>>) -> Optio
 
 /// What the edit door says while a held step lowers against the pen.
 pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace or runs to a coordinate along its \
-    heading, which only an evaluation lowers: the viewport shows the profile as the document has \
+    heading, which only an evaluation lowers: the viewport shows the outline as the document has \
     it";
 
 /// **What a loop is called**, on its header row, on the picture and in a
@@ -1790,7 +1790,7 @@ pub(crate) fn step_rows_ui(
                         let phrase = verb.map_or("", |verb| verb.phrase_at(state));
                         let label = ui.label(format!("{phrase}{words}"));
                         if let Some(verb) = verb {
-                            label.on_hover_text(sketch::verb_hover(*verb));
+                            label.on_hover_text(sketch::verb_hover(*verb, read));
                         }
                         return handle;
                     }
@@ -1830,7 +1830,7 @@ pub(crate) fn step_rows_ui(
                             let refusal = if Some(option) == verb {
                                 None
                             } else if let Err(state) = sketch::admits_at(state, option) {
-                                Some(sketch::refused_verb_hover(option, state))
+                                Some(sketch::refused_verb_hover(option, state, read))
                             } else if let Some(why) =
                                 closes_a_path(read).filter(|_| closes_a_loop(option))
                             {
@@ -1860,7 +1860,7 @@ pub(crate) fn step_rows_ui(
                                 // view; the sentence in full is the hover.
                                 ui.add(
                                     egui::Label::new(
-                                        egui::RichText::new(option.meaning()).weak().small(),
+                                        egui::RichText::new(option.meaning_as(read)).weak().small(),
                                     )
                                     .truncate(),
                                 );
@@ -1870,7 +1870,7 @@ pub(crate) fn step_rows_ui(
                                     }
                                     None => {
                                         let choice =
-                                            choice.on_hover_text(sketch::verb_hover(option));
+                                            choice.on_hover_text(sketch::verb_hover(option, read));
                                         if choice.clicked() && Some(option) != verb {
                                             edit = edit.take().or_else(|| Some(picked()));
                                         }
@@ -1881,7 +1881,7 @@ pub(crate) fn step_rows_ui(
                     });
                 verb_menu = Some(combo.response.id);
                 if let Some(verb) = verb {
-                    combo.response.on_hover_text(sketch::verb_hover(verb));
+                    combo.response.on_hover_text(sketch::verb_hover(verb, read));
                 }
                 if let StepRow::Step(step) = &mut steps[index] {
                     let was = *step;
@@ -1966,7 +1966,7 @@ pub(crate) fn step_rows_ui(
             let step = (viewed.len() == steps_held)
                 .then(|| {
                     let tip = tips.last().copied().flatten();
-                    next_step(&viewed, tip, within, args.next_notation(), tol)
+                    next_step((&viewed, read), tip, within, args.next_notation(), tol)
                 })
                 .flatten();
             Some(match step {
@@ -2017,18 +2017,27 @@ fn adds_step(rows: &[Row]) -> bool {
 /// point, which is what follows a start. The line is also what follows
 /// where the last verb's step would be refused and the line would not.
 ///
+/// **A path goes straight on** from the leg it ends at, and turns only
+/// where its author turns it: what is swept along it is refused at a
+/// corner that it reaches across, which a section about its own origin
+/// does at every one.
+///
 /// `None` where the tip takes neither, or is not known (a step before it
 /// is refused): the person picks.
 fn next_step(
-    steps: &[Step<f64>],
+    (steps, read): (&[Step<f64>], ReadAs),
     tip: Option<TipState>,
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
     tol: Tol,
 ) -> Option<Step<f64>> {
     let tip = tip?;
-    let ways: Vec<Step<f64>> = [steps.last()?.verb(), Verb::LineTo]
-        .into_iter()
+    let last = steps.last()?.verb();
+    let verbs = match read {
+        ReadAs::Loops => [last, Verb::LineTo],
+        ReadAs::Path => [Verb::ContinueTo, Verb::LineTo],
+    };
+    let ways: Vec<Step<f64>> = (verbs.into_iter())
         .filter(|&verb| sketch::admits_at(Some(tip), verb).is_ok())
         .map(|verb| {
             sketch::placed_step((verb, Some(tip)), None, (steps, &[]), within, notation, tol)
@@ -2314,7 +2323,7 @@ pub(crate) const ADD_STEP: &str = "Add step";
 const STEP_WAITS_FOR_A_VERB: &str = "pick the last row's verb first";
 
 /// Why `Clear` is not live on a loop with no rows.
-const NOTHING_TO_CLEAR: &str = "the loop has no steps";
+const NOTHING_TO_CLEAR: &str = "it has no steps";
 
 /// What a row with no verb yet shows in its verb menu.
 pub(crate) const PICK_A_VERB: &str = "pick a verb";
@@ -2353,7 +2362,8 @@ const STEP_IS_FIRST: &str = "it is already the first step";
 const STEP_IS_LAST: &str = "it is already the last step";
 
 /// Why a closing row's insert-after control is not live.
-const STEP_CLOSES: &str = "nothing follows a closed loop: insert after an earlier row";
+const STEP_CLOSES: &str =
+    "nothing follows the step that ends on the start: insert after an earlier row";
 
 /// Why a row that is a whole loop on its own (a circle, a rectangle)
 /// takes no step after it.
@@ -2457,7 +2467,9 @@ mod tests {
                         continue;
                     }
                     let notation = Notation::DEFAULT;
-                    if let Some(step) = super::next_step(&next, after, None, notation, tol) {
+                    if let Some(step) =
+                        super::next_step((&next, sketch::ReadAs::Loops), after, None, notation, tol)
+                    {
                         tried += 1;
                         let with = |step| [&next[..], &[step]].concat();
                         let line = sketch::admits_at(after, Verb::LineTo).is_ok()
@@ -2898,6 +2910,22 @@ mod tests {
         })
     }
 
+    /// **No place in a path is said to be a loop's**, and each place in a
+    /// profile still is.
+    #[test]
+    fn a_place_in_a_path_names_no_loop() {
+        for place in [
+            super::Place::Step(0, 2),
+            super::Place::Loop(0),
+            super::Place::Loops,
+        ] {
+            let path = place.said(sketch::ReadAs::Path);
+            assert!(!path.contains("loop"), "{path}");
+            let profile = place.said(sketch::ReadAs::Loops);
+            assert!(profile.contains("loop"), "{profile}");
+        }
+    }
+
     /// What a pointer resting on the choice `target` reads once the
     /// combo showing `opener` is open, over a list of `steps`.
     fn hovering_a_choice(mut steps: Vec<Step<f64>>, opener: &str, target: &str) -> String {
@@ -2914,7 +2942,7 @@ mod tests {
 
     /// Whether `painted` carries each line of `verb`'s hover.
     fn says_its_hover(painted: &str, verb: Verb, what: &str) {
-        for line in sketch::verb_hover(verb).lines() {
+        for line in sketch::verb_hover(verb, sketch::ReadAs::Loops).lines() {
             assert!(
                 painted.lines().any(|painted| painted == line),
                 "{what} does not say {line:?}: {painted}"

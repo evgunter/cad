@@ -3283,11 +3283,13 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     let right = |wanted: NodeKindWanted| match wanted {
         NodeKindWanted::Body => body,
         NodeKindWanted::Profile => profile,
-        NodeKindWanted::Path => unreachable!("no op here seats a path beside another seat"),
+        NodeKindWanted::Path | NodeKindWanted::Steps => {
+            unreachable!("no op here seats a path beside another seat")
+        }
         NodeKindWanted::Instances => pattern,
     };
     let wrong = |wanted: NodeKindWanted| match wanted {
-        NodeKindWanted::Body | NodeKindWanted::Path => profile,
+        NodeKindWanted::Body | NodeKindWanted::Path | NodeKindWanted::Steps => profile,
         NodeKindWanted::Profile => body,
         // The near miss the part selector has is a split: both are
         // several bodies, and a split's are read by port, not picked.

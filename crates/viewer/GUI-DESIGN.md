@@ -187,8 +187,8 @@ of a document's history. Today that is met so:
 - **Body first, then its edges.** The ray picks a face, and an edge of
   that face's body within `EDGE_PICK_RADIUS_PX`, not hidden by the
   solid, beats it.
-- **A committed profile's outline is a line like an edge**, with the
-  same radius and the same hiding, and picks its profile. The nearer
+- **A committed profile's or path's outline is a line like an edge**,
+  with the same radius and the same hiding, and picks its node. The nearer
   line wins, a body's edge at a tie. An outline needs no face under the
   cursor, so where one is in the contest so are every drawn body's
   edges, or an outline along a silhouette would win from outside it and

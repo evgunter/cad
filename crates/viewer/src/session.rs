@@ -8106,7 +8106,7 @@ fn set_program_of(
     let Some((_, current)) = sketch::steps_of(doc, node) else {
         return Err(Refusal::WrongNodeKind {
             node: doc.spoken(node),
-            wanted: NodeKindWanted::Profile,
+            wanted: NodeKindWanted::Steps,
             each: None,
         });
     };

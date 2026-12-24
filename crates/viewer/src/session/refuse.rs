@@ -47,6 +47,9 @@ pub enum NodeKindWanted {
     Profile,
     /// A `Node::Path`.
     Path,
+    /// A node written in steps, a profile or a path
+    /// ([`Node::read_as`]): what the step editor writes.
+    Steps,
     /// A read of ONE body — the combining seats' kind: a node whose one
     /// output is a body, or a split's half read by its port
     /// ([`admits_read`]).
@@ -95,6 +98,7 @@ pub fn admits(doc: &Doc<ProfileProgram>, node: RecipeNodeId, wanted: NodeKindWan
                     .is_some_and(|var| doc.family_through_sources(var))
         }
         NodeKindWanted::Profile | NodeKindWanted::Path => held.and_then(seat_kind) == Some(wanted),
+        NodeKindWanted::Steps => held.is_some_and(|held| held.read_as().is_some()),
     }
 }
 
@@ -117,7 +121,7 @@ pub fn admits_read(doc: &Doc<ProfileProgram>, read: &Operand, wanted: NodeKindWa
         NodeKindWanted::Body => holds_body(doc, var),
         // A member is read of a family a binder yields.
         NodeKindWanted::Instances => var.is_some_and(|var| doc.family_through_sources(var)),
-        NodeKindWanted::Profile | NodeKindWanted::Path => false,
+        NodeKindWanted::Profile | NodeKindWanted::Path | NodeKindWanted::Steps => false,
     }
 }
 
@@ -175,6 +179,7 @@ impl NodeKindWanted {
         match self {
             Self::Profile => "a profile",
             Self::Path => "a path",
+            Self::Steps => "a profile or a path",
             Self::Body => "a body",
             Self::Instances => "a pattern",
         }
@@ -2007,7 +2012,7 @@ impl Refusal {
                 out,
                 node(held),
                 " changed since the editor loaded it; the editor's program was not \
-                 written — the editor now shows the profile as it is"
+                 written — the editor now shows its steps as they are"
             ),
             Self::StrandedPick { copy, pick } => say!(
                 out,

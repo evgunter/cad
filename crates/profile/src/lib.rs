@@ -192,6 +192,7 @@ pub use path::program::{
     replay_guided, replay_open, replay_open_drawn_recording, replay_open_guided,
     replay_open_recording, replay_recording,
 };
+pub use path::words::ReadAs;
 pub use path::{
     ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
     ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,

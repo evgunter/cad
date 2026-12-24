@@ -1383,7 +1383,7 @@ fn said_by(
 /// and no defining node `an unnamed space`, a variable read with no
 /// document to say it [`UNNAMED_VARIABLE`], the read a name's carry came
 /// through `a read`, a profile step or loft section no document places
-/// `a profile step` or `a loft section not in this document`, a variable
+/// `a step` or `a loft section not in this document`, a variable
 /// called by a noun `an unnamed <noun>`, and an id given as an aside
 /// nothing at all. Its
 /// tag is [`by_tag_hover`]'s.
@@ -1398,7 +1398,7 @@ pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
         }
         pncad::document::ByTag::Carry(_) => "a read".to_owned(),
         pncad::document::ByTag::Aside(_) => String::new(),
-        pncad::document::ByTag::Step(_) => "a profile step not in this document".to_owned(),
+        pncad::document::ByTag::Step(_) => "a step not in this document".to_owned(),
         pncad::document::ByTag::Section(_) => "a loft section not in this document".to_owned(),
         pncad::document::ByTag::Var(noun, _) => format!("an unnamed {noun}"),
     }

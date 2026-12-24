@@ -1634,7 +1634,7 @@ pub(crate) fn write_lattice(
         state,
         verb,
         after: None,
-        path: false,
+        read: profile::ReadAs::Loops,
     };
     write!(
         f,

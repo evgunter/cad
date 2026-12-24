@@ -2249,7 +2249,7 @@ impl crate::Say for SnapshotError {
                 crate::SlotKind::Is(kind) if let Some(referenced) = kind.dimension() => say!(
                     f,
                     by.mention(node),
-                    format_args!(": slot {} reads ", slot.label()),
+                    format_args!(": slot {} reads ", by.slot(node.id(), *slot)),
                     by.var(var),
                     format_args!(
                         " as {} {referenced}, and it is declared {found}",
@@ -2310,7 +2310,7 @@ impl crate::Say for SnapshotError {
             Self::ObservedRead { node, slot, var } => say!(
                 f,
                 by.mention(node),
-                format_args!("'s slot {} reads ", slot.label()),
+                format_args!("'s slot {} reads ", by.slot(node.id(), *slot)),
                 by.var(var),
                 ", a measured value, which only an assertion reads"
             ),

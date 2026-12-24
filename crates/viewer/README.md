@@ -235,16 +235,19 @@ number that would cover a label is left out, but the lit step's never is.
 open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which
 is of no account: a sweep reads its legs and its turns, and not where it
-is drawn. So **Add step** is the first thing to press. It is unfinished
-until a step ends a leg. A step or an end that would close it is greyed.
+is drawn. So **Add step** is the first thing to press. Pressed again, it
+goes straight on: a path turns only where its author turns it, since a
+section about its own origin is refused at a sharp corner. It is
+unfinished until a step ends a leg. A step or an end that would close it
+is greyed.
 
 **Sweep…**, beside a selected profile or path, and **Sweep tool…** in
 **Add** open one tool. It holds what is selected and takes the other, in
 either order, by its outline or in the graph. The path starts at the
 profile's own origin, square to it, and its left is the profile's `x`.
 **heading**, the sweep's one value, turns that. A section has to lie
-outside every corner: where one is refused, the reason names the fillet
-that would clear it, and the path is edited where it stands, as a
+outside every corner: where one is refused, the reason names the steps
+that would clear it, as the editor's menu does, and the path is edited where it stands, as a
 profile is.
 
 **Extrude** inserts its node at a default depth and selects it, so its

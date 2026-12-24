@@ -506,7 +506,7 @@ pub(crate) fn push_committed(
                 }
                 continue;
             }
-            sketch::OutlineDrawing::Profile | sketch::OutlineDrawing::Path => None,
+            sketch::OutlineDrawing::Whole(_) => None,
             sketch::OutlineDrawing::StandIn(mark) | sketch::OutlineDrawing::Unfinished(mark) => {
                 Some(mark)
             }

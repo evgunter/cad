@@ -737,7 +737,16 @@ impl SlotId {
     /// slot reads as its address plus its role. A panel that spelled these
     /// itself would be a second naming of the vocabulary, drifting from
     /// it silently.
+    ///
+    /// A step's argument is said as a profile's here. [`Node::slot_label`]
+    /// says it as its node does ([`Self::label_as`]).
     pub fn label(self) -> String {
+        self.label_as(profile::ReadAs::Loops)
+    }
+
+    /// **[`Self::label`]**, a step's argument said as one of a program
+    /// read as `read`: a path's by its step alone.
+    pub fn label_as(self, read: profile::ReadAs) -> String {
         match self {
             Self::Distance => "distance".to_owned(),
             Self::Radius => "radius".to_owned(),
@@ -758,7 +767,7 @@ impl SlotId {
                 format!("{} index {}", seat.label(), crate::operand::ordinal(k))
             }
             Self::Profile { loop_, step, arg } => {
-                format!("loop {loop_} step {step} · {}", arg.label())
+                format!("{} · {}", read.step_at(loop_, step), arg.label())
             }
             Self::StationSlide { section, step } => station_move("slide", section, step),
             Self::StationSpin { section, step } => station_move("spin", section, step),
@@ -2253,11 +2262,22 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         self.rows().into_iter().map(|(slot, _)| slot).collect()
     }
 
+    /// **What this node's steps are read as**, `None` for a node that is
+    /// written in none: the one place that says which nodes are.
+    pub fn read_as(&self) -> Option<profile::ReadAs> {
+        match self {
+            Node::Profile(_) => Some(profile::ReadAs::Loops),
+            Node::Path(_) => Some(profile::ReadAs::Path),
+            _ => None,
+        }
+    }
+
     /// **A slot's name on this node**: [`SlotId::label`], except where
     /// the address does not carry what a person calls it: a value's
     /// number is named by the freedom it sets
     /// ([`crate::mate::Coord::value_label`]), and a loft station's by
-    /// its move ([`station_label`]).
+    /// its move ([`station_label`]). A path's step is of no loop
+    /// ([`SlotId::label_as`]).
     pub fn slot_label(&self, slot: SlotId) -> String {
         if let (
             SlotId::StationSlide { section, step } | SlotId::StationSpin { section, step },
@@ -2287,7 +2307,8 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
             }
             _ => None,
         };
-        value.map_or_else(|| slot.label(), |value| value.coord.value_label())
+        let read = self.read_as().unwrap_or_default();
+        value.map_or_else(|| slot.label_as(read), |value| value.coord.value_label())
     }
 
     /// The expression in a named slot, `None` if this node type does
