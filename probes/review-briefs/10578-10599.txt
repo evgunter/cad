@@ -1,0 +1,21 @@
+Review two small, related pull requests of evgunter/cad (a Rust B-rep CAD kernel) in one sitting:
+- **PR 10578**, frozen head 6ddf2a98ed68a25abb5a1ff6cd28b16e27789dde, base `main` (diff: `git diff d0008fa1a6f1b07813443d460b1c155f0b8e0cc6...6ddf2a98ed68a25abb5a1ff6cd28b16e27789dde`)
+- **PR 10599**, frozen head cd157679fbaa018ded99a4036b77009d9187b103, base `embedgate/gate` (diff: `git diff 2d1d2417a8acd2f2b350d4d7b3f5848068b6a3eb...cd157679fbaa018ded99a4036b77009d9187b103`)
+Fetch each with `git fetch origin refs/pull/<n>/head`. Don't read the commit logs.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); both PR bodies (`gh api repos/evgunter/cad/pulls/<n> --jq .body`); `crates/topo/README.md` ("The embedding question", above all "A side is read at the order of contact"); then in `crates/topo/src/injective.rs` for 10578 `tied_parted`, `sides_parted`, `tied_at_a_limit`, `tied_read`, `side_at`, `opening`, `parts`, `curving`; for 10599 `parted_at_collapse_two`, `conceded_at_collapse`, `within_one_depth`, `monotone_blown_two`; and `crates/topo/src/order_two.rs`.
+
+Background. The embedding question asks whether any two faces of a solid meet off the vertices and edges they share, and the contract concedes one epsilon for the pair. A certificate for a pair that does meet is the worst fault. In two readings each face was conceded its own epsilon off the separating plane, so a pair could cross by up to two. Each PR adds the two distances and decides the sum once.
+
+Falsify:
+1. **Each only refuses more.** Every decision that was made before is still made, with the same operands and band; nothing refused before is certified now. In 10599 `conceded_at_collapse` changed its return type: check each path.
+2. **The sum is the right one.** 10578: which way each side's offset counts, for faces on opposite sides of the plane and on one side, with the parting to either side; the depth of the slopes left over, and that the two may simply be added. 10599: that only the part of a heading against its bend carries a cell past the plane.
+3. **Nothing else is conceded beside it**: is there a further distance in the same pair (the tied vertex's own gap, the other end, another arm that concedes at the same place, a cell's hull)?
+4. An oracle of your own on stated pairs: move each face off the plane and tilt the slopes, sample the two faces, and show the deepest crossing among certified pairs, before and after each PR, at the three epsilons.
+5. **The rows** go red without what they guard; the doc texts (`curving`'s "epsilon times 1 + 1/(4K)", `tied_parted`'s "What is conceded", the module doc's paragraph on collapsed sides), the tracker row and the bodies say what is true.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10578-*`. One worktree and one target directory for both; `topo`'s library alone, not whole suites, and no `sweep`. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,000 words, headed "Review report, PR 10578 and PR 10599". For each PR a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
