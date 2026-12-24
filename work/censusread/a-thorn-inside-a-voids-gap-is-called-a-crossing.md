@@ -5,7 +5,7 @@ title: A thorn of material that fits inside a void lune's gap reads as a crossin
 status: open
 opened: 2026-12-24
 priority: P2
-cost: S
+cost: H
 ---
 
 Found by EMBEDGATE's steep-foot lane, while pinning the direction of a
