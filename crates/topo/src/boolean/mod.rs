@@ -430,7 +430,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowRegular => "whether a spline face leaves its edge in some direction all along it",
-            _ => return None,
+            R::RowWay | R::RowSpan => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

@@ -4437,7 +4437,7 @@ pub fn cone_cylinder_section<T: Decide>(
         swing,
         band,
     )
-    .map_err(SectionError::Escalated)?;
+    .map_err(|e| SectionError::Escalated(e.erased()))?;
     match sign {
         // Coaxial: each circle on the cone's own frame at its station.
         Sign::Zero => Ok(ConeCylinderSection::CoaxialCircles(

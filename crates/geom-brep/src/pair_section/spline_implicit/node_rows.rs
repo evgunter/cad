@@ -1485,12 +1485,12 @@ fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
         let (read, _, (windows, arcs)) = beside_a_side(share);
         let named = match &read {
             Err(SectionError::Pinched { predicate })
-                if *predicate == crate::BoundaryRead::Crossing.key() =>
+                if *predicate == crate::BoundaryRead::Crossing.erased() =>
             {
                 "a crossing"
             }
             Err(SectionError::Escalated(e))
-                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.key()) =>
+                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased()) =>
             {
                 "the margin"
             }
