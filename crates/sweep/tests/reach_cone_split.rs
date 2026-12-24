@@ -292,6 +292,33 @@ fn cuts_through_a_cap_and_the_apex_region() {
     }
 }
 
+/// The two halves of a frustum cut along an open conic, the upper of
+/// volume `oracle`: each certified enclosure holds its volume, and is no
+/// wider than the pinned resolution admits over the frustum's area, which
+/// is under `8`. Such a half's faces are bounded by a spline, so its
+/// volume is an enclosure and not a closed form.
+fn spline_halves_hold(what: &str, (above, below): (&Body<f64>, &Body<f64>), oracle: f64) {
+    let tol = Tol::witness();
+    for (side, half, want) in [
+        ("above", above, oracle),
+        ("below", below, FRUSTUM_VOLUME - oracle),
+    ] {
+        let half = sweep::test_support::finished(what, half.clone(), tol);
+        let m = topo::test_support::pinned_volume(what, &half, tol);
+        println!(
+            "[measured] {what}, {side}: {} ± {:e} against {want}",
+            m.volume, m.volume_pad
+        );
+        assert!(
+            (m.volume - want).abs() <= m.volume_pad + 1e-10
+                && m.volume_pad <= crate::common::differential::resolution_pad(tol, 8.0),
+            "{what}, {side}: {} ± {:e} against {want}",
+            m.volume,
+            m.volume_pad
+        );
+    }
+}
+
 /// Past the ellipse: a plane parallel to a generator cuts a parabola and
 /// a steeper one a hyperbola. Each splits either frustum along the conic's
 /// exact arcs, the halves valid, their volumes closing and the upper at
@@ -318,13 +345,7 @@ fn cuts_along_a_parabola_and_a_hyperbola_are_exact_on_both_nappes() {
                 )
             });
             let (above, below) = halves(&result, &what);
-            let (va, vb) = (vol(&above), vol(&below));
-            assert!(
-                (va + vb - FRUSTUM_VOLUME).abs() < 1e-9,
-                "{what}: {va} and {vb} sum"
-            );
-            let oracle = slice_oracle(f.r, phi, qy);
-            assert!((va - oracle).abs() < 1e-9, "{what}: {va} vs {oracle}");
+            spline_halves_hold(&what, (&above, &below), slice_oracle(f.r, phi, qy));
         }
     }
 }
@@ -353,13 +374,7 @@ fn a_cut_parallel_to_the_axis_is_exact_on_both_nappes() {
                 )
             });
             let (above, below) = halves(&result, &what);
-            let (va, vb) = (vol(&above), vol(&below));
-            assert!(
-                (va + vb - FRUSTUM_VOLUME).abs() < 1e-9,
-                "{what}: {va} and {vb} sum"
-            );
-            let oracle = past_line(f.r, |_| x);
-            assert!((va - oracle).abs() < 1e-9, "{what}: {va} vs {oracle}");
+            spline_halves_hold(&what, (&above, &below), past_line(f.r, |_| x));
         }
     }
 }
