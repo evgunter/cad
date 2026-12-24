@@ -6568,13 +6568,14 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     let pieces: Vec<super::ProfilePieces> = values.iter().map(|v| v.pieces.clone()).collect();
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
-    let built = sweep::loft_profiles::<T>(&sections, &sweep::LoftMatch::InOrder, v_degree, tol).map_err(|e| match e {
-        sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
-            error: Box::new(as_written(error, &values)),
-            sections: profiles.to_vec(),
-        },
-        other => NodeErrorKind::Loft(other),
-    })?;
+    let built = sweep::loft_profiles::<T>(&sections, &sweep::LoftMatch::InOrder, v_degree, tol)
+        .map_err(|e| match e {
+            sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+                error: Box::new(as_written(error, &values)),
+                sections: profiles.to_vec(),
+            },
+            other => NodeErrorKind::Loft(other),
+        })?;
     // Eager N4 emission, BEFORE the structural handoff is dropped. The
     // skin pairs canonical segment `k` of every section into wall `k`,
     // so wall `k` is named by one locator per section it spans, each

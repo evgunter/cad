@@ -4502,7 +4502,8 @@ pub(super) mod tests {
         };
         let body = sweep::loft_body::<f64>(
             &[section(), section(), section(), section(), section()],
-            &sweep::test_support::stacked_at(&[0.0, 0.01, 0.02, 0.5, 1.0]), &sweep::LoftMatch::InOrder,
+            &sweep::test_support::stacked_at(&[0.0, 0.01, 0.02, 0.5, 1.0]),
+            &sweep::LoftMatch::InOrder,
             2,
             Tol::witness(),
         )

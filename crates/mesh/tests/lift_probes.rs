@@ -259,15 +259,21 @@ fn lofts() -> Vec<Named> {
         )]
     };
     let sections: Vec<Section> = [0.0, 1.0, 0.0].into_iter().map(section).collect();
-    let creased = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), &sweep::LoftMatch::InOrder, 1, tol())
-        .unwrap_or_else(|e| {
-            panic!(
-                "the creased loft: {}",
-                e.render(geom_brep::recourse::Reading::Build)
-            )
-        })
-        .body
-        .into_body();
+    let creased = loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .unwrap_or_else(|e| {
+        panic!(
+            "the creased loft: {}",
+            e.render(geom_brep::recourse::Reading::Build)
+        )
+    })
+    .body
+    .into_body();
     vec![
         ("the creased loft [0, 1, 0]".to_owned(), creased),
         (

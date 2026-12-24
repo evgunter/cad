@@ -17,9 +17,11 @@ use super::{LoftError, LoopSegment, PinnedSite};
 use crate::swept::{SweptSeg, decide, placed_segment_spec};
 
 /// The compatible strips the door reads, `[loop][segment][section]`:
-/// each segment's section curve, placed and on the strip's one knot
-/// vector, as its control points. The first is the segment's start
-/// corner and the last its end.
+/// a segment is what one wall has on a section
+/// ([`crate::strut::cut_sections`]) and a corner where a strut meets it.
+/// Each is its section curve, placed and on the strip's one knot vector,
+/// as its control points. The first is the segment's start corner and
+/// the last its end.
 pub(super) type Strips<T> = Vec<Vec<Vec<Vec<Point3<T>>>>>;
 
 /// **Which corners each slab pins**, `[loop][corner][slab]`: corner `j`
@@ -121,7 +123,7 @@ fn rim_pinned<T: Decide>(
 
 /// **The stacking door**, at the site the skin follows ([`fn@super::build`]):
 /// slab `s` is the pair of sections `(s, s + 1)`, read on their
-/// placements and canonical loops in `T`. Slab by slab, in section
+/// placements and their stretches in `T`. Slab by slab, in section
 /// order, so the first refusal is the earliest slab's:
 ///
 /// 1. **Corner classes.** Every corner of every loop is decided pinned
@@ -161,7 +163,7 @@ fn rim_pinned<T: Decide>(
 ///
 /// The arms above, [`LoftError::ClearanceUndecided`] and
 /// [`LoftError::ClearanceFault`] from the clearance, and
-/// [`LoftError::SectionStructure`] for a `places`/`canonical`/`strips`
+/// [`LoftError::SectionStructure`] for a `places`/`stretches`/`strips`
 /// disagreement or a section count below two, which `build`'s callers
 /// refuse before.
 pub(super) fn stacking_door<T: geom::StoresFoot>(
@@ -210,7 +212,7 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
             .collect(),
     };
     for slab in 0..slabs {
-        classify(strips, joints, &mut pinned, slab, band)?;
+        classify(strips, stretches, joints, &mut pinned, slab, band)?;
         if v_degree >= 2 {
             retraced(&pinned, slab)?;
         }
@@ -238,6 +240,7 @@ fn site(pinned: &Pinned, l: usize, j: usize, slab: usize) -> PinnedSite {
 /// coincidence.
 fn classify<T: Decide>(
     strips: &Strips<T>,
+    stretches: &[Vec<Vec<SweptSeg<T>>>],
     joints: &Joints,
     pinned: &mut Pinned,
     slab: usize,
@@ -276,15 +279,15 @@ fn classify<T: Decide>(
             if !(pinned.corners[l][j][slab] && pinned.corners[l][(j + 1) % n][slab]) {
                 continue;
             }
-            let segment = LoopSegment {
+            let segments = [slab, slab + 1].map(|i| LoopSegment {
                 loop_index: l,
-                segment: j,
-            };
+                segment: stretches[i][l][j].canonical_segment,
+            });
             pinned.flats[l][j][slab] =
                 rim_pinned(&strip[slab], &strip[slab + 1], band).map_err(|source| {
                     LoftError::ClearanceUndecided {
                         slab,
-                        segments: [segment, segment],
+                        segments,
                         source,
                     }
                 })?;
@@ -361,7 +364,10 @@ fn retraced(pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
 /// cap rims' own, [`placed_segment_spec`]), whose class says whether
 /// the segment is straight.
 struct Piece<T: Decide> {
+    /// Its loop and its place round it, as every section counts them.
     at: LoopSegment,
+    /// The section's own segment it is all or part of.
+    of: LoopSegment,
     ends: (Point3<T>, Point3<T>),
     carrier: Curve3<T>,
     span: (T, T),
@@ -410,6 +416,10 @@ fn pieces<T: Decide>(
                     at: LoopSegment {
                         loop_index: l,
                         segment: j,
+                    },
+                    of: LoopSegment {
+                        loop_index: l,
+                        segment: segs[j].canonical_segment,
                     },
                     ends,
                     carrier: spec.carrier,
@@ -484,7 +494,7 @@ fn clearance<T: geom::StoresFoot>(
     );
     for x in &base {
         for y in &far {
-            let segments = [x.at, y.at];
+            let segments = [x.of, y.of];
             let undecided = |source| LoftError::ClearanceUndecided {
                 slab,
                 segments,

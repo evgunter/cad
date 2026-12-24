@@ -3,11 +3,12 @@
 //!
 //! The topology is EXTRUDE'S with different geometry (item 6(i)):
 //! bottom cap from section 0, top cap from section k−1, one NURBS wall
-//! per profile segment ([`crate::skin::body_walls`]) cut at every C⁰
+//! from each strut to the next ([`crate::strut`], which the loft's match
+//! gives; [`crate::skin::body_walls`]) cut at every C⁰
 //! knot its `u` carries, the sections' sub-arc joints
 //! ([`fn@sub_arc_walls`], [`fn@segment_pieces`]), wall–wall seams as the
-//! walls' `u ∈ {0, 1}` boundary iso-curves, struts swept per vertex and
-//! per joint. At v-degree 1 through `k ≥ 3` sections that wall is one
+//! walls' `u ∈ {0, 1}` boundary iso-curves, struts swept per strut
+//! and per joint. At v-degree 1 through `k ≥ 3` sections that wall is one
 //! per slab, built from its two sections' rows: the body is `k − 1` such laminae swept
 //! one on the next, each interior section a ring of rims between two
 //! slabs' walls, each in the row `v = 1` of the wall below it and
@@ -176,7 +177,8 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// The bottom cap (section 0's plane, outward against it).
     pub bottom: FaceKey,
     /// Wall faces `[loop][segment][sub-arc][slab]`, loops in canonical
-    /// order (outer first), segments in canonical order, sub-arcs along
+    /// order (outer first), segment `j` the stretch of every section
+    /// between struts `j` and `j + 1` ([`Self::struts`]), sub-arcs along
     /// the segment, slabs in stacking order. A segment's wall is cut at
     /// every C⁰ knot its skinned surface carries in `u`, the sub-arc
     /// joints of an arc wider than the sub-arc ceiling in any section
@@ -192,9 +194,8 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// curve in both sections of the slab: it has no wall there, and the
     /// walls beside it share its edge.
     pub side_faces: Vec<Vec<Vec<Vec<Option<FaceKey>>>>>,
-    /// Wall–wall seam edges at the profile's vertices,
-    /// `[loop][vertex][slab]`: `seams[l][j][s]` is the strut at vertex
-    /// `j` across slab `s` — the `u = 0` boundary iso of segment `j`'s
+    /// Wall–wall seam edges at the struts, `[loop][strut][slab]`:
+    /// `seams[l][j][s]` is strut `j` ([`Self::struts`]) across slab `s` — the `u = 0` boundary iso of segment `j`'s
     /// first sub-arc wall in slab `s` and the `u = 1` of segment
     /// `j − 1 mod n`'s last. Struts of adjacent slabs meet at an
     /// interior section's vertex, and the edges of that section's ring
@@ -558,6 +559,11 @@ pub enum LoftError {
 /// **Where a pinned corner is**, within its loop: a corner alone, or the
 /// segment between two adjacent pinned corners (a hinge).
 ///
+/// A corner is where a strut meets the sections and a segment what one
+/// wall has on them ([`Struts`]), both counted from the first section's
+/// vertex `0`. Matched in order they are the sections' own vertices and
+/// segments.
+///
 /// **Not carried to the façade's curated list, by decision**
 /// (`scripts/payload-rung-sweep.py` names this rung, and its disposition
 /// table cites this paragraph). A Rust caller names and matches it
@@ -596,7 +602,7 @@ impl fmt::Display for PinnedSite {
 }
 
 /// **A segment of a section**, by loop (canonical order, the outer
-/// first) and segment within it.
+/// first) and the section's own canonical segment within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoopSegment {
     /// The loop.
@@ -1525,7 +1531,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         return Err(LoftError::SectionStructure);
     };
 
-    // ---- The walls: one per segment per slab ([`body_walls`]), each
+    // ---- The walls: one per segment (the stretch between two of the
+    // match's struts) per slab ([`body_walls`]), each
     // cut at its creases into one per sub-arc ([`sub_arc_walls`]). A
     // segment's slabs share its compatible strip's `u` knots, so they cut
     // alike. Pieces are numbered along each loop, every segment's
@@ -1917,19 +1924,20 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
 /// computed in `T`; where its structure is decided depends on the
 /// scalar (module docs, "Scalar posture").
 ///
-/// # Correspondence — the vertex order you wrote
+/// # Correspondence
 ///
-/// Sections are paired **by index over the canonical loops**, and the
-/// canonical form keeps each loop's AUTHORED start
-/// ([`profile::Profile::validate`] normalizes only the traversal sense),
-/// so segment `j` of every section is counted from the vertex you wrote
-/// first ([`loft_geometry`](crate::loft_geometry), "The correspondence is the author's").
-/// **A section rotated relative to its neighbour rolls the body by the
-/// angle you authored**: the turning-orientation suite's authored-roll
-/// row lofts a square onto the same square rotated by `theta` about its
-/// own centre, each written from the image of the other's start, and
-/// the body rolls by `theta`. To change the twist, start the section at
-/// a different vertex.
+/// `matching` says which point of one section joins which point of the
+/// next ([`LoftMatch`]); no section holds that, so none is assumed. Each
+/// strut it gives is a seam, and one wall runs from each strut to the
+/// next. Its indices are the canonical loops'
+/// ([`profile::ValidatedLoop`]), which keep each loop's AUTHORED start
+/// ([`profile::Profile::validate`] normalizes only the traversal sense).
+///
+/// So matched in order, **a section rotated relative to its neighbour
+/// rolls the body by the angle you authored**: the turning-orientation
+/// suite's authored-roll row lofts a square onto the same square rotated
+/// by `theta` about its own centre, each written from the image of the
+/// other's start, and the body rolls by `theta`.
 ///
 /// The sections sit at [`crate::loft_parameters`]' v-parameters, a
 /// function of the section set: a section spelled from a different
@@ -2067,11 +2075,9 @@ fn arc_all<T: Real>(arc: &geom_core::Arc2<T>, holds: impl Fn(T) -> bool + Copy) 
 ///
 /// # Correspondence
 ///
-/// [`loft_body`]'s paragraph of that name applies, and lands softly
-/// here for a reason worth knowing: every section is the SAME profile,
-/// validated once and converted once, so every station holds one
-/// canonical form and the index pairing is the identity whatever the
-/// profile's vertex order was. What the
+/// A path sweep takes no match, since every section is the SAME profile,
+/// validated once and converted once: each point of it joins itself at
+/// every station. What the
 /// authored start still decides is which wall of the
 /// built body is which — the segment order the returned
 /// [`Lofted::side_faces`] is keyed in. The body's roll comes from the
