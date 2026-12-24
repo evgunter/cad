@@ -24,11 +24,41 @@ use topo::{
     sweep_traces, sweep_traces_with_pad,
 };
 
+/// A bridge, one deep along `y`: two feet on `z = 0`, over `x` in `[0, 1]`
+/// and `[2, 3]`, and a deck across them from `z = 1` to `2`.
+fn bridge() -> Body<f64> {
+    use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
+    let outline = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (2.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let (tol, mut body) = (Tol::witness(), Body::new());
+    let at = |x: f64, z: f64, y: f64| geom_core::Point3::new(x, 1.0 - y, z);
+    prism_ops(
+        &mut body,
+        &outline,
+        (0.0, 1.0),
+        at,
+        FaceGeometry::Certified,
+        tol,
+    );
+    describe_as_intersections(&mut body, tol);
+    body
+}
+
 /// The demo-body scenarios: (name, A, B) brick pairs from the M3
 /// acceptance heritage — crossing, flush-stacked, corner kiss,
-/// disjoint, nested.
+/// disjoint, nested; and a brick through one foot of a bridge, flush with
+/// both: its floor's edges are split at one foot, and the vertices and the
+/// pieces read against the other, which lies on their plane and holds none.
 fn scenarios() -> Vec<(&'static str, AtRestBody<f64>, AtRestBody<f64>)> {
-    let rows: [(&'static str, Body<f64>, Body<f64>); 6] = [
+    let rows: [(&'static str, Body<f64>, Body<f64>); 7] = [
         (
             "crossing bricks",
             brick((0.0, 4.0), (0.0, 2.0), (0.0, 2.0), Tol::witness()),
@@ -58,6 +88,11 @@ fn scenarios() -> Vec<(&'static str, AtRestBody<f64>, AtRestBody<f64>)> {
             "skew edge cross",
             brick((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), Tol::witness()),
             brick((1.0, 3.0), (1.0, 3.0), (-0.5, 2.5), Tol::witness()),
+        ),
+        (
+            "one foot of a bridge",
+            brick((-1.0, 0.5), (0.25, 0.75), (0.0, 0.5), Tol::witness()),
+            bridge(),
         ),
     ];
     let tol = Tol::witness();
@@ -127,7 +162,7 @@ fn recorded(
     let bracket = Bracket::open();
     let out = boolean_op_with(op, a, b, strategy, Tol::witness());
     let mut record = bracket.finish();
-    record.marks.retain(Mark::stands);
+    record.marks.retain(|m| m.candidate().is_some());
     (out, (record.verdicts, record.marks))
 }
 
