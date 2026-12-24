@@ -779,6 +779,24 @@ impl<T: Real> LocusCertificate<T> {
         let pair = pair.map(Surface::clone);
         Self::of(carrier, span, pair, band, by, Replayable::default())
     }
+
+    /// [`Self::stand_in`] of a chart search's proof, which `limbs` stand
+    /// for; it holds no image.
+    pub(crate) fn chart_stand_in(
+        carrier: Curve3<T>,
+        span: (T, T),
+        pair: [&Surface<T>; 2],
+        band: Band,
+        limbs: SsiCertificate,
+    ) -> Self {
+        let by = Prover::Charts {
+            limbs,
+            images: Vec::new(),
+            extent: T::one(),
+        };
+        let pair = pair.map(Surface::clone);
+        Self::of(carrier, span, pair, band, by, Replayable::default())
+    }
 }
 
 /// Which certificate [`read_or_derive`] is asked for.
