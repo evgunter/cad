@@ -102,6 +102,26 @@ tells apart only what that variable holds.
   uncut entity. Copies are told apart by the variable each is in, and
   where an operation gathers them, by `From { read, of }`, keyed by the
   variable it read.
+- **An operation that continues a body passes on the names of what it
+  keeps** (REFERENCES DM6: a fillet's, a chamfer's and a shell's input,
+  and what a cut cuts). A name says what made an entity and what changed
+  it, and such an operation did neither. It has one body to continue, so
+  there is nothing for a `From` to tell apart.
+  - What it makes, cuts into pieces or merges is named at this
+    operation, and a cut's tools are gathered, so theirs carry `From`.
+  - The name passed on is the one in the input's own table. So a kept
+    piece of a `⊔` keeps the `From` that the `⊔` gave it.
+  - Names stay distinct because the input's table is (NS4) and because
+    what is made here carries this node's id. That id is unique only
+    within one document, so the first operation to read a part's
+    instance wraps the part's names once in `From`, and later ones pass
+    that on.
+  - What is keyed by a name (a selection, paint) therefore holds through
+    such an operation. Where paint given at two reads meets on one face,
+    the later read's wins.
+
+  *Not yet:* these operations wrap every name that they keep in `From`
+  (`work/perf/a-cut-renames-every-face-it-keeps.md`).
 
 **N1, the profile pieces: authored things are named by minted ids.**
 What the author made is named by the id it was minted with. A position
@@ -384,7 +404,8 @@ A check is never a cause.
 before what only fed it:
 
 1. evidence on the reference's own path, which is the nodes the name
-   mentions and the node defining the read it is sited at:
+   mentions, the node defining the read it is sited at, and the
+   operations between them that passed the name on:
    `PredicateFlip`, `StructuralParam`, `RecipeEdit`, `IndexCount`;
 2. `Cascade`: a name inside this one vanished first;
 3. `BorderDelta`: a face piece's walls changed, against the nearest

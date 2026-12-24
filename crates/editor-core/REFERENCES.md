@@ -130,10 +130,13 @@ record how deep its body joined, and removing one body would rename all
 that joined before it. In the die, whose 21 pips are fused into one
 tool, one deletion would break up to twenty fillets.
 
-- **A name records the read, not the depth.** An operation wraps the
-  name of what it carries in `From { read, of }`, where `read` is the
-  variable the body came through and `of` its name there. One segment
-  serves every operation and every seat.
+- **A name records the read, not the depth.** An operation that gathers
+  bodies wraps the name of what it carries in `From { read, of }`, where
+  `read` is the variable the body came through and `of` its name there.
+  One segment serves every such seat: the members of a union, an
+  intersect or an assemble, and a cut's tools. An operation that
+  continues one body (DM6) passes that body's names on, since in a chain
+  of those the read is the depth (names README, N1).
   - The key is the read, not the node that minted the inner name, since
     two placements of one body carry identical tables; nor the operation
     read, since two outputs of one operation are two variables.
