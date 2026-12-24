@@ -60,14 +60,16 @@ use geom_core::{Band, Decide, Point3, Vec3};
 
 use super::{Hit, Meeting, Root, Span};
 
-/// The meeting at `point`, its places `on_a` and `on_b`, with the tangents
-/// of what it solves (module docs).
+/// The meeting at `point`, its places `on_a` and `on_b`, with the kind its
+/// candidate says (`super::kind`) and the tangents of what it solves
+/// (module docs).
 pub(super) fn meeting<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     root: Root<T>,
     (point, on_a, on_b): (Point3<T>, Hit<T>, Hit<T>),
     band: Band,
 ) -> Meeting<T> {
+    let kind = super::kind::of((a, b), root, (on_a, on_b), band);
     let inside = |[s, t]: [T; 2], [margin_a, margin_b]: [geom_core::MarginDiag; 2]| {
         (
             Hit::On {
@@ -82,7 +84,12 @@ pub(super) fn meeting<T: geom::StoresFoot>(
     };
     let (on_a, on_b) = match (root, on_a, on_b) {
         (Root::Own, ..) | (_, Hit::End(_), Hit::End(_)) => {
-            return Meeting { point, on_a, on_b };
+            return Meeting {
+                point,
+                on_a,
+                on_b,
+                kind,
+            };
         }
         (_, Hit::On { t, margin }, Hit::End(end)) => {
             let t = beside_a_point(a, t, b.carrier().eval(b.at(Hit::End(end))));
@@ -92,7 +99,7 @@ pub(super) fn meeting<T: geom::StoresFoot>(
             let t = beside_a_point(b, t, a.carrier().eval(a.at(Hit::End(end))));
             (on_a, Hit::On { t, margin })
         }
-        (Root::Contact(n), Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+        (Root::Contact { normal: n, .. }, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
             let step = |[s, t]: [T; 2]| contact(a, b, (s, t), n);
             inside(T::carried([s, t], step), [margin, m])
         }
@@ -118,6 +125,7 @@ pub(super) fn meeting<T: geom::StoresFoot>(
         point: Point3::new(x, y, z),
         on_a,
         on_b,
+        kind,
     }
 }
 

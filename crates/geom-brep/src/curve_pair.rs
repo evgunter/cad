@@ -53,6 +53,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+mod kind;
 pub mod on_surface;
 mod polish;
 pub mod pose;
@@ -60,6 +61,7 @@ pub mod span;
 mod tangent;
 mod walk;
 
+pub use kind::{MeetingKind, TouchArc};
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
@@ -67,8 +69,8 @@ pub use pose::PairWindowRead;
 pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::SpanRead;
 pub use span::{
-    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
-    place_nearest,
+    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
+    SpanRefusal, place_nearest,
 };
 pub use walk::PairWalkRead;
 
@@ -188,6 +190,24 @@ pub struct Meeting<T: geom_core::Real> {
     pub on_a: Hit<T>,
     /// Where it sits on the second span.
     pub on_b: Hit<T>,
+    /// Whether the curves cross there or touch, decided with the meeting.
+    /// A touch's point is one of its arc and arbitrary within it, so a
+    /// reader that asks for a side reads this and never the tangents at
+    /// [`Self::point`].
+    pub kind: MeetingKind<T>,
+}
+
+impl<T: geom_core::Real> Meeting<T> {
+    /// The meeting with the two spans' roles swapped.
+    #[must_use]
+    pub fn swapped(self) -> Self {
+        Self {
+            point: self.point,
+            on_a: self.on_b,
+            on_b: self.on_a,
+            kind: self.kind.swapped(),
+        }
+    }
 }
 
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
@@ -704,6 +724,24 @@ fn ring<T: Decide>(
     open.map_or(Ring::Out, Ring::Open)
 }
 
+/// **Whether `point` is ringed by a meeting at `found`** ([`Ring`]): an
+/// open ring is taken for a closed one, its distances standing
+/// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
+pub(crate) fn ringed_by<T: Decide>(
+    found: impl IntoIterator<Item = Point3<T>>,
+    point: Point3<T>,
+    band: Band,
+) -> bool {
+    match ring(found, point, band) {
+        Ring::Out => false,
+        Ring::In => true,
+        Ring::Open(open) => {
+            let _ = open.stands();
+            true
+        }
+    }
+}
+
 /// The points of `found`.
 fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = Point3<T>> + '_ {
     found.iter().map(|m| m.point)
@@ -1139,14 +1177,7 @@ impl<T: Decide> Found<T> {
                 .map_or(Ok(()), |_| one_meeting_holds_one_end(a, b, &points, band))
                 .and_then(|()| stretches(a, b, (&all, &of), band))
                 .and_then(|()| {
-                    let swapped: Vec<_> = all
-                        .iter()
-                        .map(|m| Meeting {
-                            point: m.point,
-                            on_a: m.on_b,
-                            on_b: m.on_a,
-                        })
-                        .collect();
+                    let swapped: Vec<_> = all.iter().map(|m| m.swapped()).collect();
                     stretches(b, a, (&swapped, &of), band)
                 })
                 .err(),
@@ -1554,6 +1585,8 @@ mod end_rule_rows;
 pub(crate) mod far_graze_rows;
 #[cfg(test)]
 mod found_meeting_rows;
+#[cfg(test)]
+mod kind_rows;
 #[cfg(test)]
 mod ladder_rows;
 #[cfg(test)]
