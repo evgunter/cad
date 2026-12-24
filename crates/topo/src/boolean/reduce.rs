@@ -3002,6 +3002,25 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
         })?;
     let normal =
         geom_brep::implicit_outward_normal(p_face.expect_described(), p_face.sense(), p).vec();
+    // RV-PROBE mutant 3: the end by distance, as the merge base read it.
+    let end = if geom_brep::extent::rv_mutant() == 3 {
+        use geom_brep::curve_face::end_root::SpanEnd;
+        match geom_core::k_stats::prove(
+            ReduceUnraisedRead::JunctionReach,
+            Margin::of((carrier.eval(span.1) - p).norm() - (carrier.eval(span.0) - p).norm()),
+        ) {
+            Ok(Sign::Positive) => SpanEnd::Start,
+            Ok(Sign::Negative) => SpanEnd::End,
+            _ => return Err(refused(JunctionEndUnsettled::Gap(super::JunctionEndGap::Window))),
+        }
+    } else {
+        use geom_brep::curve_face::end_root::SpanEnd;
+        match (geom_brep::extent::rv_mutant(), end) {
+            (10, SpanEnd::Start) | (12, _) => SpanEnd::End,
+            (10, SpanEnd::End) | (11, _) => SpanEnd::Start,
+            _ => end,
+        }
+    };
     let question = JunctionEnd {
         carrier,
         span,
@@ -3460,7 +3479,7 @@ fn junction_end_window<T: Decide>(
             return Err(no_window);
         }
     };
-    let (t_end, toward) = match q.end {
+    let (t_end, toward) = match if geom_brep::extent::rv_mutant() == 4 { SpanEnd::Start } else { q.end } {
         SpanEnd::Start => (q.span.0, T::one()),
         SpanEnd::End => (q.span.1, -T::one()),
     };
@@ -3783,6 +3802,15 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let admitted = |sign| covers.iter().any(|c| c.admits(sign));
     let read = |which| edge_face_read(x, x_is, edge, face, declared, which);
     let curve = certified(view)?.clone();
+    // RV-PROBE: the end the caller names is the end the point is at.
+    {
+        let (t0, t1) = curve.params();
+        for (which, t, p) in [("start", t0, pu), ("end", t1, pv)] {
+            let off = (curve.carrier().eval(t) - p).norm();
+            assert!(!geom_core::structure_ascends(T::from_f64(1e-5), off), "RV-PROBE {which}: {off:?}");
+        }
+        assert!(!geom_core::structure_ascends(t1, t0), "RV-PROBE span runs back");
+    }
     // The curve × face table's door for the pair. A spline face has no
     // residual for the arms below: it is read through the table's
     // boundary pass alone ([`spline_face`]). The analytic pairs take the
@@ -4278,7 +4306,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         | (Sign::Positive | Sign::Negative, Sign::Zero) => {
             let (t0, t1) = curve.params();
             // `u` is at the span's start and `v` at its end.
-            let at = if s1 == Sign::Zero {
+            let at = if (s1 == Sign::Zero) != (geom_brep::extent::rv_mutant() == 1) {
                 (SpanEnd::Start, pu)
             } else {
                 (SpanEnd::End, pv)
@@ -4440,7 +4468,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     band,
                 )
             };
-            let (wu, wv) = (window((SpanEnd::Start, pu))?, window((SpanEnd::End, pv))?);
+            let (wu, wv) = (window((SpanEnd::Start, pu))?, window((if geom_brep::extent::rv_mutant() == 2 { SpanEnd::Start } else { SpanEnd::End }, pv))?);
             let span = (wu.map_or(t0, |w| w.at), wv.map_or(t1, |w| w.at));
             let crossed = |(a, b): (T, T)| {
                 wall_crossing(
@@ -11853,6 +11881,41 @@ mod junction_end_rows {
             ),
             "{last:?}"
         );
+    }
+
+    /// RV-PROBE: a whole circle through the rim, at any latitude and lean,
+    /// from its touch outside to its touch inside, has a window past at most
+    /// one of its ends.
+    #[test]
+    fn rv_no_closed_circle_has_a_window_past_both_ends() {
+        let turn = (0.0, core::f64::consts::TAU);
+        let (mut one, mut none, mut lies) = (0, 0, 0);
+        for h in [0.02, 0.2, 0.5, 0.8, 0.97] {
+            for k in -400i32..=400 {
+                for beta in [
+                    f64::from(k) * core::f64::consts::PI / 400.0,
+                    (f64::from(k) / 25.0).exp() * 1e-9,
+                    -(f64::from(k) / 25.0).exp() * 1e-9,
+                ] {
+                    let read = |end| ice_cream_past(h, beta, (turn, end), band()).1;
+                    let (s, e) = (read(SpanEnd::Start), read(SpanEnd::End));
+                    match (&s, &e) {
+                        (Ok(Some(a)), Ok(Some(b))) => panic!("both: {h} {beta}: {a:?} {b:?}"),
+                        (Ok(None), Ok(None)) => lies += 1,
+                        (Ok(None), other) | (other, Ok(None)) => {
+                            panic!("one end lies on: {h} {beta}: {other:?}")
+                        }
+                        (Ok(Some(w)), _) | (_, Ok(Some(w))) => {
+                            assert!(!w.whole, "{h} {beta}: {w:?}");
+                            one += 1;
+                        }
+                        _ => none += 1,
+                    }
+                }
+            }
+        }
+        eprintln!("RV one {one} none {none} lies {lies}");
+        assert!(one > 100 && none > 0);
     }
 
     /// **A ruling leaving the rim square to it holds its side**: the

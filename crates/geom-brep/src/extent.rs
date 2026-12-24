@@ -1641,6 +1641,14 @@ pub struct Spread<T> {
     exact: bool,
 }
 
+/// RV-PROBE: the mutant asked for, 0 none.
+#[doc(hidden)]
+#[allow(clippy::disallowed_methods)]
+pub fn rv_mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("RV_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0))
+}
+
 impl<T: geom_core::Decide> Spread<T> {
     /// One ray of weight 1 reaching `reach`.
     #[must_use]
@@ -1660,6 +1668,18 @@ impl<T: geom_core::Decide> Spread<T> {
     #[must_use]
     pub fn weighted(self, w: T) -> Self {
         let (most, least) = (self.most * w, self.least * w);
+        match rv_mutant() {
+            5 => return Self { most, least: most.min(least), ..self },
+            6 => return Self { most: most.max(least), least, ..self },
+            7 if !geom_core::structure_nonzero(w) => {
+                return Self { most: T::zero(), least: T::zero(), ..self };
+            }
+            8 if w.point_value() == Some(0.0) => {
+                return Self { most: T::zero(), least: T::zero(), exact: true };
+            }
+            9 => return Self { most: most.min(least), least: most.max(least), ..self },
+            _ => {}
+        }
         Self {
             most: most.max(least),
             least: most.min(least),
@@ -3861,6 +3881,50 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// RV-PROBE: a point sum's bounds hold every member of the reaches, at
+    /// weights of either sign, tiny and zero, and at a dual.
+    #[test]
+    fn rv_weighted_holds_members_of_the_reaches() {
+        let mut r = test_utils::fuzz::start("rv_weighted");
+        let (mut far, mut no) = (0, 0);
+        for i in 0..200_000 {
+            let mut reach = || {
+                let below = r.log_uniform(1e-3, 1e3);
+                (below, below * r.range(1.0, 3.0), r.unit())
+            };
+            let (a, b) = (reach(), reach());
+            let s = [1.0, -1.0][i % 2];
+            let w = match i % 5 { 0 => 0.0, 1 => s * r.log_uniform(1e-18, 1e-6), _ => s * r.range(0.0, 2.0) };
+            let sum = Spread::<f64>::of_reach(reach_between(a.0, a.1))
+                .weighted(w)
+                .plus(Spread::of_reach(reach_between(b.0, b.1)));
+            let own = w / (a.0 + (a.1 - a.0) * a.2) + 1.0 / (b.0 + (b.1 - b.0) * b.2);
+            let slack = 1e-12 * (w.abs() / a.0 + 1.0 / b.0);
+            assert!(sum.least - slack <= own && own <= sum.most + slack, "{w} {a:?} {b:?} {sum:?}");
+            match sum.far_side(1.0) {
+                Some(l) => {
+                    far += 1;
+                    let (lo, hi) = (l.below().length(), l.above().length());
+                    assert!(lo > 0.0 && lo <= hi && hi.is_finite());
+                    assert!(1.0 / own >= lo * (1.0 - 1e-9) - slack && own * hi >= 1.0 - hi * slack - 1e-9);
+                }
+                None => { no += 1; assert!(sum.least <= 0.0); }
+            }
+        }
+        eprintln!("RV far {far} none {no}");
+        assert!(far > 0 && no > 0);
+        type D = geom_core::Dual<f64>;
+        let d = |v: f64, t: f64| D { value: v, deriv: t };
+        for t in [1.0, -1.0] {
+            let got = Spread::<D>::of_reach(LeverBounds::Between {
+                below: Lever::of_consumed_extent(d(1.0, 0.0)),
+                above: Lever::of_consumed_extent(d(2.0, 0.0)),
+            })
+            .weighted(d(0.0, t));
+            eprintln!("RV dual w'={t}: {got:?}");
         }
     }
 
