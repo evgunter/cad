@@ -6,3 +6,4 @@
 - Date: 2026-12-24. Protocol: a1a39cc344c.
 - **Byte 220: the reviewer is Opus.** The branch for its rows is `review/unread-contact`.
 - Exposure: the unit's first four commits carry a Co-Authored-By trailer with the implementer's model's name.
+- Frozen head: `3ba8623fbaeedceaa08bdc9d54d03a0f3afbe566`. Dispatched 2026-12-24, 01:09Z.
