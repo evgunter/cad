@@ -374,11 +374,9 @@ Construction:
   the accounting a cap.
 - `ssi/four.rs` `ROW_DEPTH`, split: `COVER_ROW_DEPTH` for the pair lane's cover
   (another width) is construction, `ROW_DEPTH` for a row's crossing a cap.
-- `ssi/march::SSI_NEWTON_ITERS`: `None` ends a branch, skips a seed, leaves a gap
-  whole. Where a state unsettled refuses, `SETTLE_ITERS` caps it.
-- `ssi/section::SECTION_SETTLE_ITERS`, split: `PLACE_ITERS` for the polish of a
-  settled root (the end that is stored) is construction; the settling keeps the
-  name, a cap.
+- `ssi/march::SSI_NEWTON_ITERS` and `ssi/section::SECTION_SETTLE_ITERS`: the
+  settle keeps the best state it had, where that is within ε. One not kept ends a
+  branch, skips a seed or leaves a gap whole.
 - `ssi/ends::NODE_GRADES`, `SSI_TUBE_RUNGS`: another grade, layout or reading.
 - `ssi::trace_plane_nurbs_uncertified`: the last triple that the certificate
   refused. Its steps are `UNCERTIFIED_STEPS`; `SSI_MAX_STEPS` stays a cap.
@@ -414,31 +412,21 @@ Caps:
 Not settled:
 
 - **`contact.rs` `DEPTH` and `READS`: a larger one turns an answer into a
-  refusal.** An undecided contact is `WedgeRung::Span`, and check 4
-  (`topo/src/validate.rs`, `wedge_reading`) leaves that edge unmarked and raises
-  nothing, so the body stands. With `DEPTH` at 5 the loft of
-  `a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed`
-  refuses `MixedDihedral`, as at 10; at 2 it builds. No input is known that parts
-  so past 10. The mark is stored too: unmarked where more work reads a crease.
-  `SPAN_HALVINGS` and `SPAN_STATIONS` (`edge_wedge.rs`) come to the same arm, by
-  reading alone: a crease they leave unread is not refused as
-  `TransverseNotIntrinsic` where the edge's description is conventional. To
-  refuse the spent reading would refuse bodies that stand today, where a piece
-  is still undecided at `DEPTH`. That is a decision of check 4's.
+  refusal**, since check 4 passes a spent one without a word:
+  `work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`. What the
+  cover itself decides is true at any count.
 - **`PIECE_VISITS`, `PIECE_DEPTH`, `HALVINGS` and `COPIES` through
   `spline_region::carrier_walk`.** In and out are decided truths. The foot that
   comes with in is the first cell centre placed in, so a spent bound can give
   another place of the same point. Its one deciding reader is
-  `boolean/slit.rs::spline_floor`, which takes the face's normal there. The four
-  are also read where spending them refuses, so to split them is to thread
-  `Trim::place` with bounds of its own. That belongs with the reading of a spline
-  face's side at a point.
+  `boolean/slit.rs::spline_floor`, which takes the face's normal there, so it is
+  `slit.rs` that has to be answered. The four are also read where spending them
+  refuses, so to split them is to thread `Trim::place` with bounds of its own.
 - **The drive's caps through stackup's worst case** (`editor-core/src/stackup.rs`,
   `worst_case`). The hull is taken over the leaves the drive certified. A
-  larger cap certifies more of the box, so the hull *widens*: another answer, and
-  neither a refusal nor a narrower enclosure. The report states the count of
-  leaves and the share refused beside it, so it is true of what it names. Whether
-  a hull over part of a box may be called the worst case is a design question.
+  larger cap certifies more of the box, so the hull widens: another answer, and
+  neither a refusal nor a narrower enclosure
+  (`work/certread/a-stackups-worst-case-is-a-hull-over-the-leaves-that-certified.md`).
 - `ruling`'s `BUDGET` through `winds_about`: with the floors, in PR 10672.
 - `spline_trim`'s `CHART_RUNGS`, `AREA_PIECES`, `TILE_READS` and the
   `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
@@ -455,7 +443,8 @@ Not settled:
 - `spline_trim/loops.rs` `PAIR_VISITS`: a cap, loops not shown apart refuse.
   `WINDOW_VISITS` is a price on it.
 - `step-import/src/chart.rs` `SWEPT_DEPTH`: construction, the seam's azimuth.
-- Caps: `one_net.rs` `TURNS` and `HALVINGS`, `part_distance.rs` `FEET_BUDGET`,
+- Caps: `spline_region.rs` `BALL_VISITS` (nothing is proved, which refuses or takes
+  another ray), `one_net.rs` `TURNS` and `HALVINGS`, `part_distance.rs` `FEET_BUDGET`,
   `cover/stretches.rs` `TURN_HALVINGS` and `STRETCHES`, `draft.rs`
   `PAIR_MAX_CELL_PAIRS`, `injective.rs` `CONTACT_PIECES`, `offset_derive.rs`'s two
   rankings, `lean.rs` `RIM` and `BALLS` (its bound from below).
