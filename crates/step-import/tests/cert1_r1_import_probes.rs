@@ -34,11 +34,7 @@ fn certifies_exactly(name: &str, r: f64, b: f64) {
     topo::validate_geometric(&*body, Tol::witness())
         .unwrap_or_else(|e| panic!("{name} must pass tier 3: {e:?}"));
     let mp = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            body.clone().into_body(),
-            Tol::witness(),
-        ),
+        &body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

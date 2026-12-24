@@ -180,20 +180,11 @@ fn the_acceptance_exports_parse_back_honestly_and_never_drift() {
     // THE one build. INVARIANT: nothing below calls
     // `acceptance_bodies()` again; the only re-tessellations are the
     // INTERLEAVE block's, which are the content of its claim.
-    let acceptance: Vec<(&'static str, topo::Body<f64>, f64, mesh::Mesh)> =
+    let acceptance: Vec<(&'static str, topo::AtRestBody<f64>, f64, mesh::Mesh)> =
         common::acceptance_bodies()
             .into_iter()
             .map(|(name, body, delta)| {
-                let m = mesh::tessellate(
-                    &topo::test_support::finished(
-                        "the body",
-                        body.clone(),
-                        geom_core::Tol::witness(),
-                    ),
-                    delta,
-                    Tol::witness(),
-                )
-                .unwrap();
+                let m = mesh::tessellate(&body, delta, Tol::witness()).unwrap();
                 (name, body, delta, m)
             })
             .collect();
@@ -312,7 +303,7 @@ fn the_acceptance_exports_parse_back_honestly_and_never_drift() {
     // repetition or interleaving. `ball` and `washer` are acceptance
     // rows 2 and 4 (both δ = 1e-2), taken out of the set above; the
     // RE-tessellations below are deliberate.
-    let row = |want: &str| -> &(&'static str, topo::Body<f64>, f64, mesh::Mesh) {
+    let row = |want: &str| -> &(&'static str, topo::AtRestBody<f64>, f64, mesh::Mesh) {
         acceptance
             .iter()
             .find(|(n, _, _, _)| *n == want)
@@ -324,21 +315,11 @@ fn the_acceptance_exports_parse_back_honestly_and_never_drift() {
     let b_first = binary_of(m1);
     let a_first = ascii_of(m1);
     // Interleave other exports, different δ, then repeat.
-    let m_coarse = mesh::tessellate(
-        &topo::test_support::finished("the body", ball.clone(), geom_core::Tol::witness()),
-        delta * 2.0,
-        Tol::witness(),
-    )
-    .unwrap();
+    let m_coarse = mesh::tessellate(ball, delta * 2.0, Tol::witness()).unwrap();
     let _ = binary_of(&m_coarse);
     let _ = binary_of(w1);
     let _ = ascii_of(w1);
-    let m2 = mesh::tessellate(
-        &topo::test_support::finished("the body", ball.clone(), geom_core::Tol::witness()),
-        delta,
-        Tol::witness(),
-    )
-    .unwrap();
+    let m2 = mesh::tessellate(ball, delta, Tol::witness()).unwrap();
     assert_eq!(
         binary_of(&m2),
         b_first,
@@ -725,7 +706,7 @@ fn consumer_e2e_vase_and_bracket() {
 #[test]
 fn review_shapes_mesh_volume_within_3_delta_area() {
     let delta = 1e-2;
-    let shapes: Vec<(&str, topo::Body<f64>)> = vec![
+    let shapes: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         (
             "frustum",
             revolve(
@@ -739,8 +720,7 @@ fn review_shapes_mesh_volume_within_3_delta_area() {
                 Tol::witness(),
             )
             .unwrap()
-            .body
-            .into_body(),
+            .body,
         ),
         (
             "cup",
@@ -758,8 +738,7 @@ fn review_shapes_mesh_volume_within_3_delta_area() {
                 Tol::witness(),
             )
             .unwrap()
-            .body
-            .into_body(),
+            .body,
         ),
         (
             "quarter_donut",
@@ -773,8 +752,7 @@ fn review_shapes_mesh_volume_within_3_delta_area() {
                 Tol::witness(),
             )
             .unwrap()
-            .body
-            .into_body(),
+            .body,
         ),
     ];
     for (name, body) in &shapes {
@@ -784,12 +762,7 @@ fn review_shapes_mesh_volume_within_3_delta_area() {
             topo::test_support::pinned_resolution(Tol::witness()),
         )
         .unwrap();
-        let mesh = mesh::tessellate(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            delta,
-            Tol::witness(),
-        )
-        .unwrap();
+        let mesh = mesh::tessellate(body, delta, Tol::witness()).unwrap();
         mesh::validate::check_mesh(&mesh).unwrap();
         let vm = mesh::validate::signed_volume(&mesh);
         assert!(

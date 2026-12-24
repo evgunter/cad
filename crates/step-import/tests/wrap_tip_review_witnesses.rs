@@ -16,9 +16,9 @@ fn fixture(name: &str) -> String {
 }
 
 /// The file imported as a solid that passes tier 3, and its volume.
-fn imported(name: &str, tol: Tol) -> (topo::Body<f64>, f64) {
+fn imported(name: &str, tol: Tol) -> (topo::AtRestBody<f64>, f64) {
     let body = match import_step(&fixture(name), &ImportOptions::default(), tol) {
-        Ok(StepImport::Solid { body, .. }) => body.into_body(),
+        Ok(StepImport::Solid { body, .. }) => body,
         Ok(other) => panic!("{name}: imported as something other than a solid: {other:?}"),
         Err(e) => panic!("{name}: {}", e.render()),
     };
@@ -27,12 +27,7 @@ fn imported(name: &str, tol: Tol) -> (topo::Body<f64>, f64) {
         Ok(()),
         "{name}: tier 3"
     );
-    let volume = topo::test_support::pinned_volume(
-        name,
-        &topo::test_support::finished(name, body.clone(), tol),
-        tol,
-    )
-    .volume;
+    let volume = topo::test_support::pinned_volume(name, &body, tol).volume;
     (body, volume)
 }
 
@@ -147,12 +142,8 @@ fn a_sphere_face_whose_hole_grazes_its_pole_meshes() {
         return;
     }
     let (body, _) = imported("hole_grazing_the_pole.step", tol);
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-3,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("the pole-grazing hole meshes: {e:?}"));
+    let mesh = mesh::tessellate(&body, 1e-3, tol)
+        .unwrap_or_else(|e| panic!("the pole-grazing hole meshes: {e:?}"));
     mesh::validate::check_mesh(&mesh)
         .unwrap_or_else(|e| panic!("the pole-grazing hole's mesh is closed and wound: {e:?}"));
 }

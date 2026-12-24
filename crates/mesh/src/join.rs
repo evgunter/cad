@@ -1182,15 +1182,14 @@ mod tests {
 
     /// A ball (`r` 1) or a cylinder, cone or torus about `y`, revolved.
     fn revolved(profile: Vec<((f64, f64), f64)>) -> topo::AtRestBody<f64> {
-        let body = sweep::test_support::revolved_about_y(
+        sweep::test_support::revolved_at_rest(
             profile
                 .into_iter()
                 .map(|((x, y), b)| (geom_core::Point2::new(x, y), b))
                 .collect(),
             sweep::Revolution::Full,
             Tol::witness(),
-        );
-        sweep::test_support::finished("the revolved body", body, Tol::witness())
+        )
     }
 
     /// `body` less the box `x ≥ 0.5`, which trims each of its curved faces.

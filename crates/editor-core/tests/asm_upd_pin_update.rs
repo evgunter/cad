@@ -171,13 +171,8 @@ fn pin_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> DocRef {
     }
 }
 
-fn volume(body: &topo::Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "mass properties",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
+fn volume(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("mass properties", body, Tol::witness()).volume
 }
 
 /// The assembly's whole-product volume, gathered through the shelf.

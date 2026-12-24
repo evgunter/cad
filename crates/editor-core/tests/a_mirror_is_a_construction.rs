@@ -56,16 +56,17 @@ fn plate() -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &Body<f64> {
+fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::AtRestBody<f64> {
     match ev.usable(id) {
-        Ok(v) => (v.payload.output_body(0).expect("one body")).body(),
+        Ok(v) => (v.payload.output_body(0).expect("one body"))
+            .holding()
+            .at_f64(),
         other => panic!("node {id:?} did not build: {other:?}"),
     }
 }
 
-fn volume(b: &Body<f64>) -> f64 {
-    let measured = topo::test_support::finished("the measured body", b.clone(), Tol::witness());
-    topo::test_support::pinned_volume("the measured body", &measured, Tol::witness()).volume
+fn volume(b: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", b, Tol::witness()).volume
 }
 
 /// Every vertex point of `b`, sorted, so two bodies compare by point set.

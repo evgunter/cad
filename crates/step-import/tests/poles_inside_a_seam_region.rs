@@ -41,7 +41,7 @@ fn kernel_faces(name: &str) -> usize {
 /// The file `name` imported, with the number of faces its sphere comes
 /// in in the kernel: `stated` less what the import's `MergedFaces`
 /// records absorbed (each run of `n` faces is one).
-fn import_with(name: &str, stated: usize) -> (topo::Body<f64>, usize) {
+fn import_with(name: &str, stated: usize) -> (topo::AtRestBody<f64>, usize) {
     let path = format!(
         "{}/tests/fixtures/seam-region/{name}",
         env!("CARGO_MANIFEST_DIR")
@@ -56,13 +56,13 @@ fn import_with(name: &str, stated: usize) -> (topo::Body<f64>, usize) {
         .map(|n| n.file_census.faces - n.kernel_census.faces)
         .sum();
     match imported {
-        StepImport::Solid { body, .. } => (body.into_body(), stated.saturating_sub(absorbed)),
+        StepImport::Solid { body, .. } => (body, stated.saturating_sub(absorbed)),
         other => panic!("{name} does not import as a solid: {other:?}"),
     }
 }
 
 /// The file `name` imported.
-fn import(name: &str) -> topo::Body<f64> {
+fn import(name: &str) -> topo::AtRestBody<f64> {
     import_with(name, 0).0
 }
 
@@ -83,12 +83,7 @@ fn a_side_cut_ball_holding_its_poles_inside_its_faces_imports_and_measures() {
         let body = import(name);
         topo::validate_geometric(&body, tol)
             .unwrap_or_else(|e| panic!("{name}: tier 3 refuses it: {e:?}"));
-        let volume = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", body.clone(), tol),
-            tol,
-        )
-        .volume;
+        let volume = topo::test_support::pinned_volume("the measured body", &body, tol).volume;
         assert!(
             (volume - exact).abs() <= 1e-9 * exact,
             "{name}: measures {volume}, the closed form is {exact}"
@@ -151,7 +146,7 @@ fn the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole() {
             kernel_faces(name),
             "{name}: the records' count is the measured one"
         );
-        let flipped = sphere.iter().fold(body.clone(), |b, &k| {
+        let flipped = sphere.iter().fold(topo::Body::clone(&body), |b, &k| {
             b.flipped_face_sense_for_tests(k, geom_core::Tol::witness())
                 .unwrap()
         });
@@ -205,7 +200,7 @@ fn the_cover_census_reads_a_seam_region_holding_a_wrap_tip() {
                     continue;
                 }
                 let sphere = sphere_faces(&body);
-                let flipped = sphere.iter().fold(body.clone(), |b, &k| {
+                let flipped = sphere.iter().fold(topo::Body::clone(&body), |b, &k| {
                     b.flipped_face_sense_for_tests(k, geom_core::Tol::witness())
                         .unwrap()
                 });

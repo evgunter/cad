@@ -77,11 +77,7 @@ fn rest_union_evaluates_green() {
     assert_eq!(
         topo::test_support::pinned_volume(
             "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(body.body()),
-                Tol::witness()
-            ),
+            body.holding().at_f64(),
             Tol::witness()
         )
         .volume,

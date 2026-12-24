@@ -1216,12 +1216,11 @@ pub(crate) mod tests {
     /// `y ∈ (ylo, 2)`, `z ∈ (−2, 2)`.
     pub(crate) fn torus_less(r: f64, c: f64, ylo: f64) -> topo::AtRestBody<f64> {
         let tol = Tol::witness();
-        let torus = sweep::test_support::revolved_about_y(
+        let torus = sweep::test_support::revolved_at_rest(
             vec![(Point2::new(1.0, -r), 1.0), (Point2::new(1.0, r), 1.0)],
             sweep::Revolution::Full,
             tol,
         );
-        let torus = sweep::test_support::finished("the torus", torus, tol);
         let x = sweep::test_support::finished(
             "the box",
             sweep::test_support::brick::<f64>((c, 2.0), (ylo, 2.0), (-2.0, 2.0), tol),
@@ -1237,7 +1236,7 @@ pub(crate) mod tests {
     pub(crate) fn quarter_torus_less(r: f64, c: f64, ylo: f64) -> topo::AtRestBody<f64> {
         let tol = Tol::witness();
         let b4 = std::f64::consts::FRAC_PI_8.tan();
-        let torus = sweep::test_support::revolved_about_y(
+        let torus = sweep::test_support::revolved_at_rest(
             vec![
                 (Point2::new(1.0, -r), b4),
                 (Point2::new(1.0 - r, 0.0), b4),
@@ -1247,7 +1246,6 @@ pub(crate) mod tests {
             sweep::Revolution::Full,
             tol,
         );
-        let torus = sweep::test_support::finished("the torus", torus, tol);
         let x = sweep::test_support::finished(
             "the box",
             sweep::test_support::brick::<f64>((c, 2.0), (ylo, 2.0), (-2.0, 2.0), tol),
@@ -1774,12 +1772,11 @@ pub(crate) mod tests {
     /// The ball of radius 1 about `y` less the box over `y > h`.
     fn ball_less_above(h: f64) -> topo::AtRestBody<f64> {
         let tol = Tol::witness();
-        let ball = sweep::test_support::revolved_about_y(
+        let ball = sweep::test_support::revolved_at_rest(
             vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)],
             sweep::Revolution::Full,
             tol,
         );
-        let ball = sweep::test_support::finished("the ball", ball, tol);
         let x = sweep::test_support::finished(
             "the box",
             sweep::test_support::brick::<f64>((-2.0, 2.0), (h, 2.0), (-2.0, 2.0), tol),
@@ -1948,15 +1945,11 @@ pub(crate) mod tests {
     fn a_face_is_in_a_run_where_its_lane_lays_a_lattice() {
         let tol = Tol::witness();
         let turned = |pts: Vec<(f64, f64, f64)>| {
-            sweep::test_support::finished(
-                "the turned body",
-                sweep::test_support::revolved_about_y(
-                    pts.into_iter()
-                        .map(|(x, y, b)| (Point2::new(x, y), b))
-                        .collect(),
-                    sweep::Revolution::Full,
-                    tol,
-                ),
+            sweep::test_support::revolved_at_rest(
+                pts.into_iter()
+                    .map(|(x, y, b)| (Point2::new(x, y), b))
+                    .collect(),
+                sweep::Revolution::Full,
                 tol,
             )
         };
@@ -2093,15 +2086,11 @@ pub(crate) mod tests {
     fn a_point_the_lens_cut_adds_to_a_rim_is_a_line_of_its_run() {
         let tol = Tol::witness();
         let turned = |pts: Vec<(f64, f64, f64)>| {
-            sweep::test_support::finished(
-                "the turned body",
-                sweep::test_support::revolved_about_y(
-                    pts.into_iter()
-                        .map(|(x, y, b)| (Point2::new(x, y), b))
-                        .collect(),
-                    sweep::Revolution::Full,
-                    tol,
-                ),
+            sweep::test_support::revolved_at_rest(
+                pts.into_iter()
+                    .map(|(x, y, b)| (Point2::new(x, y), b))
+                    .collect(),
+                sweep::Revolution::Full,
                 tol,
             )
         };
@@ -2451,19 +2440,15 @@ pub(crate) mod tests {
     fn a_walked_face_beside_a_rim_asks_the_rims_count() {
         let tol = Tol::witness();
         let round = std::f64::consts::FRAC_PI_8.tan();
-        let body = sweep::test_support::finished(
-            "the rounded frustum",
-            sweep::test_support::revolved_about_y(
-                vec![
-                    (Point2::new(0.0, 0.0), 0.0),
-                    (Point2::new(10.0, 0.0), 0.0),
-                    (Point2::new(1.0, 50.0), round),
-                    (Point2::new(0.8, 50.2), 0.0),
-                    (Point2::new(0.0, 50.2), 0.0),
-                ],
-                sweep::Revolution::Full,
-                tol,
-            ),
+        let body = sweep::test_support::revolved_at_rest(
+            vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(10.0, 0.0), 0.0),
+                (Point2::new(1.0, 50.0), round),
+                (Point2::new(0.8, 50.2), 0.0),
+                (Point2::new(0.0, 50.2), 0.0),
+            ],
+            sweep::Revolution::Full,
             tol,
         );
         let delta = 1e-4;
@@ -2659,13 +2644,9 @@ pub(crate) mod tests {
     #[test]
     fn a_span_between_a_vertexs_two_copies_never_holds_one_line_alone() {
         let tol = Tol::witness();
-        let wedge = sweep::test_support::finished(
-            "the wedge",
-            sweep::test_support::revolved_about_y(
-                vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)],
-                sweep::Revolution::Partial(1.0),
-                tol,
-            ),
+        let wedge = sweep::test_support::revolved_at_rest(
+            vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)],
+            sweep::Revolution::Partial(1.0),
             tol,
         );
         let brick = sweep::test_support::finished(

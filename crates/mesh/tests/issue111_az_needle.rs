@@ -125,9 +125,7 @@ fn z_prism() -> AtRestBody<f64> {
 
 fn az(loops: Vec<ProfileLoop<f64>>, label: &str) -> topo::AtRestBody<f64> {
     match topo::intersect(&a_prism(loops), &z_prism(), Tol::witness()) {
-        Ok(BooleanResult::Body(bb)) => {
-            topo::test_support::finished("the body", bb.body.into_body(), geom_core::Tol::witness())
-        }
+        Ok(BooleanResult::Body(bb)) => bb.body,
         other => panic!("{label}: A×Z intersect did not produce a body ({other:?})"),
     }
 }

@@ -15,14 +15,14 @@ fn twobody() -> String {
     std::fs::read_to_string(path).unwrap()
 }
 
-fn solid(text: &str) -> topo::Body<f64> {
+fn solid(text: &str) -> topo::AtRestBody<f64> {
     match import_step(text, &ImportOptions::default(), Tol::witness()) {
-        Ok(StepImport::Solid { body, .. }) => body.into_body(),
+        Ok(StepImport::Solid { body, .. }) => body,
         other => panic!("expected a solid, got {other:?}"),
     }
 }
 
-fn vol(b: &topo::Body<f64>) -> f64 {
+fn vol(b: &topo::AtRestBody<f64>) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
         &topo::test_support::finished("the measured body", (b).clone(), Tol::witness()),

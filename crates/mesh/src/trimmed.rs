@@ -5028,7 +5028,7 @@ pub(super) mod tests {
     /// walls are torus faces bounded by spirics; and both frusta split by
     /// the tilted plane through `(0, 0.5, 0)`, whose cone faces are bounded
     /// by the section ellipse.
-    fn cone_and_torus_bodies() -> Vec<(String, topo::Body<f64>)> {
+    fn cone_and_torus_bodies() -> Vec<(String, topo::AtRestBody<f64>)> {
         use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
         use profile::path::{Open, Start};
         use profile::{ArcSweep, Center, Profile, ProfileLoop, RawLoop as _, SketchPlane};
@@ -5038,7 +5038,7 @@ pub(super) mod tests {
             let profile = Profile::new(SketchPlane::xy(), vec![lp])
                 .validate(tol)
                 .unwrap();
-            revolve(&profile, axis, turn, tol).unwrap().body.into_body()
+            revolve(&profile, axis, turn, tol).unwrap().body
         };
         let y_axis = |x: f64, dir: f64| RevolveAxis {
             origin: Point2::new(x, 0.0),
@@ -5075,9 +5075,8 @@ pub(super) mod tests {
             (Point2::new(-0.275, 0.0), 1.0),
             (Point2::new(0.275, 0.0), 1.0),
         ]);
-        let hollow = |body: topo::Body<f64>, t: f64| -> topo::Body<f64> {
-            let at_rest = topo::test_support::finished("the operand", body, tol);
-            topo::shell(&at_rest, t, tol).unwrap().body.into_body()
+        let hollow = |body: topo::AtRestBody<f64>, t: f64| -> topo::AtRestBody<f64> {
+            topo::shell(&body, t, tol).unwrap().body
         };
         let mut out = vec![
             (
@@ -5116,7 +5115,6 @@ pub(super) mod tests {
                 y_axis(0.0, 1.0),
                 Revolution::Full,
             );
-            let frustum = topo::test_support::finished("the frustum", frustum, tol);
             let split = topo::splitting::split(&frustum, &plane, tol).unwrap();
             for (side, part) in [("above", &split.above), ("below", &split.below)] {
                 let topo::splitting::SplitPart::Body(half) = part else {
@@ -5124,7 +5122,7 @@ pub(super) mod tests {
                 };
                 out.push((
                     format!("the {name} frustum, {side}"),
-                    topo::Body::clone(half),
+                    topo::AtRestBody::clone(half),
                 ));
             }
         }

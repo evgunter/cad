@@ -310,7 +310,7 @@ fn the_l_bracket_alone_adopts_its_reversed_slit() {
     let text = l_bracket_only(&dm1());
     match import_step(&text, &ImportOptions::default(), Tol::witness()) {
         Ok(step_import::StepImport::Solid { body, .. }) => {
-            let b: &topo::Body<f64> = &body;
+            let b = &body;
             assert_eq!(
                 (
                     b.solids().count(),
@@ -332,12 +332,7 @@ fn the_l_bracket_alone_adopts_its_reversed_slit() {
                 .expect("the l-bracket measures")
                 .enclosure;
             let delta = 1e-5;
-            let m = mesh::tessellate(
-                &topo::test_support::finished("the body", b.clone(), geom_core::Tol::witness()),
-                delta,
-                tol,
-            )
-            .expect("the l-bracket meshes");
+            let m = mesh::tessellate(b, delta, tol).expect("the l-bracket meshes");
             mesh::validate::check_mesh(&m).expect("the l-bracket's mesh is closed");
             let v = mesh::validate::signed_volume(&m);
             let (lo, hi) = (e.volume - e.volume_pad, e.volume + e.volume_pad);

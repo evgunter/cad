@@ -985,11 +985,7 @@ fn inline_lands_verbatim_at_the_identity_and_composes_the_values_at_any_other_po
     let back_doc = fixture::round_trip::flat(&back);
     let volume = |d: &ProfileDoc| {
         topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&product(d, &run(d, &o), Tol::witness()).expect("gathers")),
-                Tol::witness(),
-            ),
+            &product(d, &run(d, &o), Tol::witness()).expect("gathers"),
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )

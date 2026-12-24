@@ -323,15 +323,10 @@ fn a_groove_round_both_poles_imports_alike_however_its_arcs_split() {
                 .filter(|n| matches!(n.kind, NormalizationKind::ChartSingularityVertex { .. }))
                 .count();
             assert_eq!(tips, 2, "{name}: each pole reached by a wrap edge");
-            let b = &*body;
+            let b = &body;
             crate::common::assert_singular_points_are_vertices(&name, b);
             assert_eq!(topo::validate_geometric(b, tol), Ok(()), "{name}: tier 3");
-            let volume = topo::test_support::pinned_volume(
-                "the groove ball",
-                &topo::test_support::finished("the groove ball", b.clone(), tol),
-                tol,
-            )
-            .volume;
+            let volume = topo::test_support::pinned_volume("the groove ball", b, tol).volume;
             let want = exact();
             assert!(
                 (volume - want).abs() <= 1e-9 * want,
@@ -511,15 +506,10 @@ fn a_crescent_round_both_poles_imports_alike_however_its_arcs_split() {
             let StepImport::Solid { body, .. } = imported else {
                 panic!("{name}: a solid");
             };
-            let b = &*body;
+            let b = &body;
             crate::common::assert_singular_points_are_vertices(&name, b);
             assert_eq!(topo::validate_geometric(b, tol), Ok(()), "{name}: tier 3");
-            let volume = topo::test_support::pinned_volume(
-                "the crescent ball",
-                &topo::test_support::finished("the crescent ball", b.clone(), tol),
-                tol,
-            )
-            .volume;
+            let volume = topo::test_support::pinned_volume("the crescent ball", b, tol).volume;
             let want = crescent_exact(tau, beta);
             assert!(
                 (volume - want).abs() <= 1e-9 * want,

@@ -11,10 +11,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::{axis_y, validated};
 use core::f64::consts::PI;
 use geom_core::{Point2, Tol};
-use sweep::Revolution;
-use sweep::test_support::try_revolved_about_y_at;
+use profile::test_support::bulge_loop;
+use sweep::{Revolution, revolve};
 
 /// The lemon of half-length 1 and bulge `bulge`, revolved by `rev`; `None`
 /// where the revolve door refuses it, which it does at ε `10⁻¹²` alone,
@@ -23,19 +24,12 @@ use sweep::test_support::try_revolved_about_y_at;
 /// its kernel limit (`KernelLimit` on a `Spindle`). The row stands that
 /// body down saying so; any other refusal, or one at any other ε, is red.
 fn lemon(bulge: f64, rev: Revolution<f64>, tol: Tol) -> Option<topo::AtRestBody<f64>> {
-    match try_revolved_about_y_at(
-        vec![
-            (Point2::new(0.0, -1.0), bulge),
-            (Point2::new(0.0, 1.0), 0.0),
-        ],
-        rev,
-        tol,
-    ) {
-        Ok(body) => Some(topo::test_support::finished(
-            "the body",
-            body,
-            geom_core::Tol::witness(),
-        )),
+    let arc = bulge_loop(vec![
+        (Point2::new(0.0, -1.0), bulge),
+        (Point2::new(0.0, 1.0), 0.0),
+    ]);
+    match revolve(&validated(vec![arc]), axis_y(), rev, tol) {
+        Ok(revolved) => Some(revolved.body),
         Err(e) => {
             let read = format!("{e:?}");
             let sliver = read.contains("SliverAxisClearance") && read.contains("ApexEnd");

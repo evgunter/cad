@@ -74,9 +74,14 @@ fn prism(
     )
 }
 
-fn body(ev: &Evaluation<f64>, node: RecipeNodeId) -> &topo::Body<f64> {
+fn body(ev: &Evaluation<f64>, node: RecipeNodeId) -> &topo::AtRestBody<f64> {
     match ev.usable(node) {
-        Ok(v) => v.payload.output_body(0).expect("one body").body(),
+        Ok(v) => v
+            .payload
+            .output_body(0)
+            .expect("one body")
+            .holding()
+            .at_f64(),
         other => panic!("node {node:?}: {other:?}"),
     }
 }
