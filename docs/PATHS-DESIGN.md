@@ -108,10 +108,10 @@ it.**
     reverse. **A joint has one reading, over the lesser of its two legs'
     arms**, so what the walk accepts as smooth is smooth to validation,
     and what it refuses is a corner to it. After `.tangent()` and
-    `.cusp()` the direction is the leg's before, so that joint is what is
-    read, over that arm. A direction that the author wrote is no leg's,
-    and is read over the arc's own arm (today the lesser of its radius
-    and chord).
+    `.cusp()` the direction is the bearing of the leg before, so that
+    joint is what is read, over that arm. A direction that the author
+    wrote is no leg's, and is read over the arc's own arm (today the
+    lesser of its radius and chord).
 
 **`ArcData` is the family of arc specs**, and which are admitted at a
 tip follows from the split above:
