@@ -25,9 +25,14 @@ now under ε, so the pair builds. With the pin taken off, K first:
 
 Each refusal is `EdgeCarrierUnsupported { cause: Uncrossable { carrier:
 Spline } }` on one face of the ∩: a limit, and no point is answered wrong.
-The bodies pass tier 3. The row stops at the first run that fails, so ∖
-and the runs with K second are not read. The rod at `π/3`, whose ceiling
-reads `1.33e-12`, carries the same pin and is not read either.
+The bodies pass tier 3. The row stopped at the first run that fails, so ∖
+and the runs with K second are not read. ∪ and ∩ alone took 2,076 s and
+2,164 s.
+
+**Both rows stand down at the least ε** for that time
+(`stands_down_at_the_least_eps`), and hold at 1e-9 and 1e-6 as before. The
+rod at `π/3` refuses there within seconds, on a ruling's cut
+(`RulingRead::CutStraddle`), and is pinned to that.
 
 Not read: whether the spline arc's pieces run out of depth or of budget
 (`topo::region`'s `pieced_edge_hit`). The class at this ε is
@@ -35,6 +40,5 @@ Not read: whether the spline arc's pieces run out of depth or of budget
 
 ## Done when
 
-The rows' runs are read whole at the least ε, and each builds with every
-point answered, or is pinned on this refusal with its volume and tier 3
-held.
+Each moved rod's six runs answer every point at the least ε, in a time that a
+slow row can pay, and the rows no longer stand down there.
