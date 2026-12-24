@@ -401,6 +401,9 @@ Construction:
 - `sweep/blend/build.rs` `HALVINGS`, `MOST_EDGES` and `MOST_PARTS`: the size, or
   the split, that a refusal states as one that builds.
 - `pair_section::polished` with `BRACKET_TRIES`: its phrase covers it.
+- `ruling`'s `BUDGET`, split: `WINDING_CELLS` for the winding (a loop is left
+  unclaimed and the section answered) is construction, and `CELLS` for the sweep a
+  cap, which refuses by name.
 
 Caps:
 
@@ -427,7 +430,6 @@ Not settled:
   larger cap certifies more of the box, so the hull widens: another answer, and
   neither a refusal nor a narrower enclosure
   (`work/certread/a-stackups-worst-case-is-a-hull-over-the-leaves-that-certified.md`).
-- `ruling`'s `BUDGET` through `winds_about`: with the floors, in PR 10672.
 - `spline_trim`'s `CHART_RUNGS`, `AREA_PIECES`, `TILE_READS` and the
   `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
   refusal (`validate.rs` check 6 reads `if let Ok(side)`, so a spent ladder
