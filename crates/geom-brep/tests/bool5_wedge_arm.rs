@@ -287,7 +287,7 @@ fn the_doors_answers_for_the_wedge_are_those_of_any_rimless_lune() {
 /// **A slit refuses typed, in both of its readings.** Two pole-to-pole
 /// arcs on ONE half-plane, traversed there and back, turn back on
 /// themselves at each pole: a cusp, which has no turning angle
-/// (`props_sphere_loop_cusp`). The face they claim is a slit of no
+/// (`geom_brep::SphereFaceRead::LoopCusp`). The face they claim is a slit of no
 /// width or the ball less a slit — neither is measured, under either
 /// sense.
 #[test]
@@ -307,7 +307,7 @@ fn a_coplanar_slit_refuses_typed_in_both_senses() {
             )
             .map(|_| ()),
             Err(PropsError::SphereLoop {
-                what: "props_sphere_loop_cusp"
+                what: geom_brep::SphereFaceRead::LoopCusp.key()
             }),
             "sense = {sense}"
         );
@@ -378,7 +378,7 @@ fn leaned_meridian(theta: f64, lean: f64, a: u32, b: u32) -> LoopEdge<f64> {
 /// **A leaned meridian's slack is a measured, bounded slack.** A
 /// carrier leaned by `0.5·zero/R` departs from a point `lean·R` off the
 /// south pole and arrives `lean·R` off the north one, so the loop
-/// closes within the coincidence band (`props_loop_closed`) and
+/// closes within the coincidence band (`geom_brep::SphereFaceRead::LoopClosed`) and
 /// the face measures: the lean rotates the arc about its equatorial
 /// point, ANTISYMMETRICALLY — the sliver it adds north of the equator
 /// it removes south of it — so the true area differs from the lune's
@@ -412,7 +412,7 @@ fn a_meridian_carrier_within_the_closure_slack_measures_and_past_it_escalates() 
     match curved_face(&sphere::<f64>(), &edges, geom_brep::FaceSense::ALONG, band) {
         Err(PropsError::Escalated { cause, .. }) => assert_eq!(
             cause.predicate,
-            Some("props_loop_closed"),
+            Some(geom_brep::SphereFaceRead::LoopClosed.key()),
             "the lean escalates at the loop's closure"
         ),
         other => panic!("a lean of 2·zero/R must escalate at the closure, got {other:?}"),
