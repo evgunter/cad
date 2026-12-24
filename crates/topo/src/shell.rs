@@ -835,7 +835,7 @@ impl<T: Real> ShellError<T> {
                 "whether the thin solid's inner walls stay clear of each other could not be \
                  certified: {}. {}",
                 cavity_refusal_said(refusal),
-                cavity_refusal_ending(refusal)
+                embedding_refusal_ending(refusal, WALL_OR_GEOMETRY)
             ),
             Self::ChartSenseMixed { .. } => write!(
                 f,
@@ -1017,13 +1017,17 @@ fn cavity_refusal_said(
     }
 }
 
-/// The ending of a refusal of the cavity's self-intersection question:
-/// a refinement the band or a budget stopped is the geometry's lever, a
+/// The ending of a refusal of an op's embedding question over
+/// faces it moved (the cavity's here, a drafted wall's in
+/// [`crate::draft`]):
+/// a refinement the band or a budget stopped is ended by the op's
+/// own `lever`, a
 /// carrier or touching pair no certificate reads yet is not yet built,
 /// and a scope with no face or a chart that did not evaluate is the
 /// op's defect, since the op built every chart it hands the engine.
-fn cavity_refusal_ending(
+pub(crate) fn embedding_refusal_ending(
     refusal: &crate::clearance::EngineRefusal,
+    lever: &str,
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
@@ -1031,12 +1035,12 @@ fn cavity_refusal_ending(
         | R::BandGap { .. }
         | R::BracketBudget { .. }
         | R::Budget { .. }
-        | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
+        | R::WitnessUnverified { .. } => format!("Recourse: {lever}").into(),
         R::Unsupported { .. }
         | R::Uncertified { .. }
         | R::OpensWithinBand { .. }
         | R::CollapsedChart { .. } => NOT_YET_ENDING.into(),
-        // The cavity asks the strict question, which has no upper bound
+        // An embedding is the strict question, which has no upper bound
         // to prove, so a pointwise-only proof is the engine's defect.
         R::PoisonEnclosure { .. }
         | R::EmptyScope { .. }
@@ -5310,7 +5314,7 @@ fn moved_walls_cross<T: Decide>(
 /// overlap along the line their planes share, away from every moved
 /// edge they share, or `None` when they clear, are parallel to the
 /// band, or meet only where they are joined.
-fn walls_cross<T: Decide>(
+pub(crate) fn walls_cross<T: Decide>(
     a: &MovedWall<T>,
     b: &MovedWall<T>,
     band: Band,
@@ -5417,8 +5421,8 @@ fn walls_cross<T: Decide>(
 
 /// One moved planar face as [`moved_walls_cross`] reads it: its plane,
 /// its boundary edges, its vertices and the box holding its boundary.
-struct MovedWall<T: Real> {
-    face: FaceKey,
+pub(crate) struct MovedWall<T: Real> {
+    pub(crate) face: FaceKey,
     solid: SolidKey,
     origin: geom_core::Point3<T>,
     normal: geom_core::Vec3<T>,
@@ -5744,15 +5748,15 @@ impl<T: Decide> MovedWall<T> {
     }
 }
 
-/// Every planar face of the moved `cavity`, read for
-/// [`moved_walls_cross`].
+/// Every planar face of `body`, read for [`walls_cross`]: a shell's moved
+/// cavity, or a drafted part, whose faces have not all moved.
 #[track_caller]
-fn moved_walls<T: Decide>(
-    cavity: &Body<T>,
+pub(crate) fn moved_walls<T: Decide>(
+    body: &Body<T>,
     partition: &crate::offset_together::Scope,
 ) -> Vec<MovedWall<T>> {
     let mut out = Vec::new();
-    for view in cavity.face_views() {
+    for view in body.face_views() {
         let face = view.key();
         let geom::Surface::Plane { frame, .. } = view.expect_described() else {
             continue;
@@ -5766,21 +5770,21 @@ fn moved_walls<T: Decide>(
             let ends: Vec<(VertexKey, geom_core::Point3<T>)> = cycle
                 .iter()
                 .map(|&he| {
-                    let h = proven(&cavity.half_edges, he, EntityId::HalfEdge);
-                    let at = cavity.linked_vertex_point(h.start, EntityId::HalfEdge(he), "start");
+                    let h = proven(&body.half_edges, he, EntityId::HalfEdge);
+                    let at = body.linked_vertex_point(h.start, EntityId::HalfEdge(he), "start");
                     (h.start, at)
                 })
                 .collect();
             for (i, &he) in cycle.iter().enumerate() {
-                let h = proven(&cavity.half_edges, he, EntityId::HalfEdge);
-                let edge = cavity.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
+                let h = proven(&body.half_edges, he, EntityId::HalfEdge);
+                let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
                 let (start, end) = (ends[i], ends[(i + 1) % ends.len()]);
                 let certified = edge.certified();
                 // The edge's cover (`boolean::crate::cover::edge_cover_linked`):
                 // `None` for null scaffolding, a chord the wall's own
                 // vertices below hold.
                 // cover-reader: prunes — each wall's box from its edges' covers: walls whose boxes are apart are never read for a crossing; a bigger box costs that reading and lengthens its lever
-                let cover = match crate::cover::edge_cover_linked(cavity, edge) {
+                let cover = match crate::cover::edge_cover_linked(body, edge) {
                     Err(crate::cover::EdgeUncovered::Scaffold) => None,
                     other => Some(other),
                 };
@@ -5858,7 +5862,7 @@ fn moved_walls<T: Decide>(
             face,
             solid: partition.solid_of(face).unwrap_or_else(|| {
                 unreachable!(
-                    "{face:?} is in no solid's walk: the cavity is a clone of the operand, so \
+                    "{face:?} is in no solid's walk: the body is a clone of the operand, so \
                      the operand's partition walks every face of it"
                 )
             }),
@@ -5881,7 +5885,7 @@ const ARC_SPLIT_BUDGET: usize = 1024;
 
 /// Are the two walls' boxes definitely apart on some axis? `false` on
 /// any ambiguity, which reads the pair.
-fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
+pub(crate) fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
     let apart = |gap: T| {
         matches!(
             decide(ShellRead::MovedWallsApart, Margin::of(gap), band),
