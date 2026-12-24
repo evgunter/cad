@@ -70,10 +70,14 @@ failure-output = "immediate-final"
 # A loft's wall clipped to two edges, and cut twice (this box, opt 1, four at
 # a time; at ε 1e-12 several times that):
 #   10 to 200 s  sweep::all a_lofts_wall_clipped_or_cut_twice_has_a_volume (ten rows)
-# Two rows that PR 10667 edits, over the bar for an edited test (the hosted
+# Rows that PR 10667 adds or edits, over the bar for an edited test (the hosted
 # gate, alone, scaled to the median runner):
 #   0.38 s  sweep::all review_copy_out_differential::a_smooth_junction_loft_copies_out_at_dual64
 #   0.35 s  step-import::all rw2_probes::probe_dense_isoarc_residuals_at_joins
+#   0.40 s  mesh::all lofted_circle::no_wall_triangle_crosses_the_crease
+#   0.40 s  mesh::all lofted_circle::wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim
+#   0.28 s  mesh trimmed::tests::the_lofted_cylinders_quarter_walls_carry_no_crease
+#   0.27 s  editor-core::all a_documents_loft_holds_its_match::a_piece_a_kept_step_drops_strands_its_strut
 # A disc turned on another, united over a box (the hosted gate, alone, scaled
 # to the median runner):
 #   4.1 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn
@@ -195,7 +199,7 @@ failure-output = "immediate-final"
 #   0.29 s  editor-core::all a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates
 #   0.28 s  editor-core::all m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps
 #   0.28 s  editor-core::all eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall
-#   0.28 s  editor-core::all e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid
+#   0.28 s  editor-core::all e6_split_reads_interval::a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid
 #   0.26 s  editor-core::all intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest
 # Drives the app over two documents, thirty frames in all (this box, opt 1,
 # beside a build):
@@ -3593,6 +3597,9 @@ not (
   (binary_id(profile) & test(=validate::point_in_loop_rows::point_in_loop_records_what_every_member_records)) |
   (binary_id(topo) & (test(=boolean::overlap::ladder_question_rows::any_corner_meets_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::partner_side_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::rays_within_records_what_every_member_records) | test(=boolean::reduce::piece_held_rows::piece_held_records_what_every_member_records))) |
   (binary_id(sweep::all) & (test(=a_section_a_few_eps_wide_is_cut::a_strip_too_thin_to_read_refuses_with_the_readers_reason) | test(=a_section_a_few_eps_wide_is_cut::a_strip_too_thin_to_read_refuses_with_the_readers_reason_at_interval) | test(=a_section_a_few_eps_wide_is_cut::a_strips_pieces_hold_at_rest) | test(=a_section_a_few_eps_wide_is_cut::a_strips_pieces_hold_at_rest_at_interval) | test(=a_section_a_few_eps_wide_is_cut::a_strips_section_is_measured) | test(=a_section_a_few_eps_wide_is_cut::a_strips_section_is_measured_at_interval) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_corner_12_eps_wide_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_corner_9_eps_wide_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_wall_12_eps_thick_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_wall_14_eps_thick_hold))) |
+  (binary_id(mesh::all) & (test(=lofted_circle::no_wall_triangle_crosses_the_crease) | test(=lofted_circle::wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim))) |
+  (binary_id(mesh) & test(=trimmed::tests::the_lofted_cylinders_quarter_walls_carry_no_crease)) |
+  (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::a_piece_a_kept_step_drops_strands_its_strut)) |
   (binary_id(step-import::all) & test(=rw2_probes::probe_dense_isoarc_residuals_at_joins)) |
   (binary_id(sweep::all) & test(=review_copy_out_differential::a_smooth_junction_loft_copies_out_at_dual64)) |
   (binary_id(sweep::all) & test(=germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles)) |
@@ -4500,7 +4507,7 @@ not (
   (binary_id(viewer::all) & (test(=measure_faces::driven::faces_that_are_not_parallel_are_offered_no_gap_and_no_distance) | test(=measure_faces::driven::parallel_faces_of_two_blocks_are_offered_both_and_no_note) | test(=measure_faces::driven::a_gap_through_a_block_points_at_a_distance) | test(=measure_faces::driven::a_fraction_typed_at_a_count_stays_and_says_a_count_is_whole) | test(=measure_faces::driven::a_fraction_typed_at_a_count_variable_stays_in_its_row) | test(=measure_faces::driven::each_choice_of_a_tool_says_what_it_is_for))) |
   (binary_id(editor-core::all) & test(=review_10194::review_no_door_panics_on_a_read_whose_body_is_gone)) |
   (binary_id(viewer::all) & (test(=review_10194::review_each_door_answers_over_a_stranded_source) | test(=review_10194::driven::review_no_surface_says_an_unnamed_variable))) |
-  (binary_id(editor-core::all) & (test(=a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather) | test(=a_blends_remedy_reviewed::a_chamfer_ten_times_its_disc_states_a_size) | test(=e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child) | test(=dsc_checks::touching_placements_are_the_lints_contact_and_no_at_rest_finding) | test(=a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates) | test(=m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps) | test(=eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall) | test(=e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid) | test(=intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest))) |
+  (binary_id(editor-core::all) & (test(=a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather) | test(=a_blends_remedy_reviewed::a_chamfer_ten_times_its_disc_states_a_size) | test(=e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child) | test(=dsc_checks::touching_placements_are_the_lints_contact_and_no_at_rest_finding) | test(=a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates) | test(=m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps) | test(=eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall) | test(=e6_split_reads_interval::a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid) | test(=intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::a_run_that_stopped_leaves_what_is_drawn_as_it_was)) |
   (binary_id(viewer::all) & (test(=review_10479::a_copy_before_the_row_that_runs_out_can_still_be_moved) | test(=review_10479::a_document_over_its_budget_can_be_brought_back) | test(=review_10479::a_document_past_its_budget_takes_a_gesture_on_geometry_that_settled) | test(=review_10479::a_document_past_its_budget_takes_an_edit_that_does_not_read_the_row) | test(=review_10479::a_mate_the_document_refuses_says_why_past_its_budget) | test(=review_10479::an_edit_that_reads_the_row_that_ran_out_is_said_to_be_untried) | test(=review_10479::driven::the_app_takes_what_does_not_read_the_row_and_says_what_it_could_not_try))) |
   (binary_id(viewer::all) & test(=review_10401::a_kept_name_is_a_walked_one_after_every_edit)) |
