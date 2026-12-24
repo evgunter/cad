@@ -80,15 +80,29 @@ place to read.
    and a shorter extent makes more rays owe one, so it errs toward refusing. Its
    doc says so. Owed: a row for a ray off tangent by a rounding that must owe
    the fact.
-3. **`tie_parts` is read by main's rule for the same shape**: a decided sign and
-   a depth within ε, as `lens_bends` and `sides_parted` do. PR 10175's kept side
-   is not the only source, since a tie outside the corner has none. Before the
-   code, the argument is written down: what `parting_dir`'s sign along ∇ψ says
-   where tier 3 decided the whole parting and this component is small, what the
-   depth concedes, and that nothing else is conceded there. Owed, both refusing:
-   a component of the right sign with the faces crossing just past ε, and one of
-   undecided sign. If the argument fails, it refuses there and what is lost is
-   counted.
+3. **`tie_parts` is read by a sign and a depth, with no length and no
+   `parting`.** `s`, the face's own edge that `e` is tied to, lies on the face's
+   surface `ψ = 0`, so the tie's parting along ∇ψ is `ψ`'s second derivative
+   along `e` at the vertex: the number whose sign the proof has decided.
+   - **At one vertex:** the strict sign of `parting_dir` along ∇ψ is the proof's
+     side, and `e`'s own depth off `ψ` at `v` is within ε. The depth is read off
+     `e` (`Psi::second`), since a direction has no size. Where the part along ∇ψ
+     is small, tier 3 has read `e` against the face itself (`edge_in_corner`).
+   - **At two vertices a record ties: it refuses**, typed as a missing fact and
+     not as a budget
+     (`work/embedgate/does-tier-3-prime-refuse-a-ties-edge-lying-in-a-face-across-two-vertices.md`).
+     What that loses is counted by body, over topo's fast set and the slow
+     embedding files. A valid body that builds today and is lost stops the work.
+   - **`held_from_apex`** concedes the axis's offset as well. The two are added
+     and the sum held within ε, unless no point takes both, which the function
+     then says and why.
+   - **The doc says** that the sign and the proof can differ only by the angle
+     between the tie's two rays, and that a difference refuses.
+   - **Rows**, each turned off the axes, at three ε. Refused: the right sign with
+     a crossing 1.1 ε deep; a sign not decided; `e` curving within the face's
+     plane inside its corner, at one vertex and at two; an apex offset and a
+     depth of 0.6 ε each. Newly accepted: a normal part whose sagitta at the arm
+     is in the band, held to a measured distance between the two faces.
 4. **The cylinder's horn**: `slope_conceded` goes. `may_concede` says
    `Structural` only where the rate is decided off the face, and `Local`
    otherwise, since a wrong `Local` costs splits and a wrong `Structural` an
