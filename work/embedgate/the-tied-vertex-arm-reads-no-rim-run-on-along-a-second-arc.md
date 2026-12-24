@@ -3,6 +3,7 @@ id: the-tied-vertex-arm-reads-no-rim-run-on-along-a-second-arc
 kind: issue
 title: The tied-vertex arm reads no rim run on along a second arc of its conic, so two tangent rims with a vertex off the touch are refused
 status: review
+pr: 10398
 branch: embedgate/tied-vertex-run
 opened: 2026-12-23
 priority: P1
