@@ -4,7 +4,8 @@
 //! here.
 //!
 //! - [`BooleanDecision`]: which decision `BooleanError::Escalated`
-//!   escalated on, set at the site that wraps the escalation.
+//!   escalated on, set at the site that wraps the escalation, or by the
+//!   reading itself where its family asks one question ([`OneQuestion`]).
 //!   [`BooleanDecision::written`] composes the whole sentence from the
 //!   decision and its verdict: a coincidence between the two solids its
 //!   subject ([`Coincide::subject`]) and its own ending from its own
@@ -88,7 +89,8 @@ const BOUNDARY_MEETING_LEVER: &str =
     "move the parts so the edge clearly crosses that curve or clearly parts from it";
 
 /// Which decision a Boolean escalation came from, set at the site that
-/// wraps the escalation.
+/// wraps the escalation, or by the reading itself where its family asks
+/// one question (`OneQuestion`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(strum::EnumDiscriminants))]
 #[cfg_attr(
@@ -1287,6 +1289,17 @@ const fn sized(lever: &'static str, size: &'static str, passes: SizedPass) -> En
         side: RefusedSide::Lever,
         no_size: None,
     })
+}
+
+/// **A family of readings that each ask one question, whatever the
+/// site.** An undecided one raises with `?` (`From<geom_core::Escalation<D>>`
+/// for [`super::BooleanError`]), under the question its own key names.
+/// A family has no such map where a reading's question also rests on what
+/// the site knows (the declaration it read, the face it stands on), or
+/// where a reading is never raised.
+pub(super) trait OneQuestion: geom_core::decision::Decision {
+    /// The question an undecided reading is raised under.
+    fn question(self) -> BooleanDecision;
 }
 
 impl BooleanDecision {
@@ -3778,6 +3791,31 @@ pub(in crate::boolean) mod tests {
             let offer = (rung == PlaneRung::Parallel).then(|| point_margin(&diag));
             assert_eq!(offered_below(&text), offer_at(offer), "{rung:?}: {text}");
         }
+    }
+
+    /// Every reading of a [`OneQuestion`] family raises under the question
+    /// named here, carrying its own reading.
+    #[test]
+    fn a_family_of_one_question_raises_under_it() {
+        fn raises<D: OneQuestion>(question: BooleanDecision) {
+            let b = band();
+            let mid = f64::midpoint(b.zero(), b.escalate());
+            for &read in D::ALL {
+                let escalation = crate::validate::decide(read, geom_core::Margin::of(mid), b)
+                    .expect_err("a margin inside the band");
+                assert_eq!(
+                    BooleanError::from(escalation).escalated(),
+                    Some((question, escalation.erased())),
+                    "{read:?}"
+                );
+            }
+        }
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        raises::<super::super::ZipRead>(BooleanDecision::SelfCheck(SelfCheck::SeamSense));
+        raises::<super::super::insert::InsertRead>(sectors);
+        raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
+            SphereQuestion::CutIn,
+        ));
     }
 
     /// The storing door's decisions (`geom_brep::certify`'s admit side and

@@ -440,8 +440,6 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
         // capability), is answered in a part's
         // document, or is the assertion above.
         CheckEvidence::Connectedness { .. }
-        | CheckEvidence::Escalated { .. }
-        | CheckEvidence::Unsupported { .. }
         | CheckEvidence::NotAtRest { .. }
         | CheckEvidence::UnprovenCoincidence { .. }
         | CheckEvidence::Interference { .. }
