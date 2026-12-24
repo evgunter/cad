@@ -181,3 +181,8 @@ turns back at a triple knot (both reviews), the chamfer's spine solve
 leaves out a derivative and refuses sound chamfers (both), and the door
 gives up after a poor first round (one). All taken, with nine smaller
 ones; the rename of the names that say Offset waits for the stack to land.
+
+PR 10443 (a fitted face's volume): the single review says
+APPROVE-WITH-FIXES, no MAJOR; sound, and the area the same to the bit. One
+missed case (a face on part of a net long in `v` still pays for the net)
+and tests that miss four ways for the cost to return are in its fix pass.
