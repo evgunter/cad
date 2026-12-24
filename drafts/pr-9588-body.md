@@ -38,7 +38,7 @@ Points 3 and 4 are needed because of the first two: once a sliver is no longer c
 
 ## A worked example
 
-A donut joined with a bar whose bottom face lies in a plane through the donut's axis. The donut's face and the bar's face share a circle of the donut's tube, at `u = 2π`.
+A donut joined with a bar, one of whose faces lies in a plane through the donut's axis. The donut's face and that face of the bar share an arc of a circle of the donut's tube, at `u = 2π`.
 
 - 2π is not an `f64`. The true value lies between two neighbours, `a` and `b`, about a quarter of the way up. So the edge's enclosure is `[a, b]`, and the donut's last cell ends at `b`.
 - **Today** the edge is within eight ulps of `b`, so it is read as being at `b`. The proof goes through, on a claim that is false: the edge is not at `b`.
