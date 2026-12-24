@@ -2,10 +2,11 @@
 id: a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line
 kind: issue
 title: A flush union is not certified over a real range where a dimension slides a corner, or a whole side, of one block along an edge that both lie on
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: boxfinish/a-flush-union-certifies-where-a-corner-slides
 ---
 
 Two blocks a metre high, flush on both long sides and on their floors and tops:
