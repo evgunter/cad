@@ -75,7 +75,7 @@ geom_core::decisions! {
 /// fine ε. So what flips, and where two builds part, is the same at every
 /// ε, but where a margin stands on a mark to its last place: whether the
 /// moved lengths round off the mark is a matter of the step's own bits.
-/// Such a margin flips and parts nothing in `boss_union` ([`Tie`]), and
+/// Such a margin flips in `boss_union`, and nothing parts ([`Tie`]); it
 /// parts `cut_cylinder`'s builds at the default ε alone
 /// ([`revalue_cut_cylinder`]). How many margins change their bits under
 /// the move is not the same either ([`holds_until_parting`]'s floors).
@@ -857,9 +857,9 @@ fn revalue_cut_cylinder() {
 /// whether a vertex of the rim it makes in the plate's top is on the
 /// boss rim's arc over `(0, 2π/3)` (`topo`'s `ConicArc::hit`). Each rim is
 /// cut in three, so the vertex at `4π/3` is opposite that arc's middle,
-/// on a mark of `Period::near`. Its angle is an `atan2` of the moved lengths, which keeps the mark at some
-/// steps and is one place off it at others: off it at 1e-6 and 1e-12, on
-/// it at the default ε.
+/// on a mark of `Period::near`. Its angle is an `atan2` of the moved
+/// lengths, which keeps the mark at some steps and is one place off it at
+/// others: off it at 1e-6 and 1e-12, on it at the default ε.
 ///
 /// No side is read there. Each boss rim stands 0.5 m from the plate's
 /// top, and `Span::read` answers a point off the carrier before it reads

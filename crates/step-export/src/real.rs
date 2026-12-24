@@ -13,9 +13,8 @@
 //! ([`geom_core::fold_signed_zero`]). A file states real numbers, and
 //! the two zeros are one real number; a reader that takes an angle off a
 //! `DIRECTION` would tell them apart by half a turn or a whole one. The
-//! kernel may hold
-//! either (a negated axis has `-0.0` components), so the printer states
-//! the one spelling.
+//! kernel may hold either (a negated axis has `-0.0` components), so the
+//! printer states the one spelling.
 //!
 //! NaN and ±∞ have no Part 21 representation; they refuse with a typed
 //! [`StepExportError::NonFiniteReal`] naming the quantity being
