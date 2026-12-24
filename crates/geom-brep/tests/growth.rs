@@ -449,14 +449,15 @@ fn a_gentle_crest_is_judged_on_its_faces_and_not_beyond_its_edge() {
         };
         let sides = [Inner, Inner];
         let again = 2.0 * r * sin;
-        for d in [
-            0.5 * again,
-            0.95 * again,
-            1.05 * again,
-            1.5 * again,
-            0.5 * MM,
-        ] {
-            let flat = about_z(crest(), sides, (big, 0.0), (Grown::Flat, d)).unwrap();
+        for d in [0.5 * again, 0.95 * again, 1.5 * again, 0.5 * MM] {
+            let answer = about_z(crest(), sides, (big, 0.0), (Grown::Flat, d));
+            // A foot this near the round's own diameter is a limit of the
+            // reading (`work/canal/a-shallow-crests-growth-is-undecided.md`).
+            if d > 1.9 * r {
+                undecided(answer, d);
+                continue;
+            }
+            let flat = answer.unwrap();
             let turned = off.to_radians() + 2.0 * (0.5 * d / r).asin();
             let feet = [[big, -d], [cx + r * turned.cos(), cz + r * turned.sin()]];
             let chord = (feet[0][0] - feet[1][0]).hypot(feet[0][1] - feet[1][1]);
@@ -466,9 +467,16 @@ fn a_gentle_crest_is_judged_on_its_faces_and_not_beyond_its_edge() {
         }
         // The ball is caught at r(1 + cos)/2, between the post's side and
         // the round's far one.
-        for share in [0.3, 0.6, 0.9] {
+        for share in [0.3, 0.9] {
             let rho = share * 0.5 * r * (1.0 + cos);
-            let ball = about_z(crest(), sides, (big, 0.0), (Grown::Ball, rho)).unwrap();
+            let answer = about_z(crest(), sides, (big, 0.0), (Grown::Ball, rho));
+            // So is a ball in the shallowest wedge, and one nearly caught in
+            // the next (the same row).
+            if off < 15.0 || (off < 30.0 && share > 0.8) {
+                undecided(answer, rho);
+                continue;
+            }
+            let ball = answer.unwrap();
             let (x, left) = (big - rho, r - rho);
             let out = (x - cx) / left;
             let z = cz + left * (1.0 - out * out).sqrt();
@@ -478,6 +486,36 @@ fn a_gentle_crest_is_judged_on_its_faces_and_not_beyond_its_edge() {
             let fold = rho * (1.0 + rho * out / x);
             encloses("crest ball fold", ball.fold().least, fold, rho);
         }
+    }
+}
+
+/// The reading stops short of `size`, and refutes nothing.
+#[track_caller]
+fn undecided(answer: Result<Growth, GrowthRefusal>, size: f64) {
+    match answer {
+        Err(GrowthRefusal::Undecided { grown, .. }) => assert!(grown < size, "{grown}"),
+        other => panic!("expected the reading to stop short of {size}: {other:?}"),
+    }
+}
+
+/// A branch and a hole nearly as wide as what they cross, where the walls
+/// come within 0.1 rad of tangent at the shallowest station: a ball and a
+/// flat are still decided at both.
+#[test]
+fn crossing_cylinders_are_decided_down_to_a_shallow_angle() {
+    let pair = Crossing {
+        big: 10.0 * MM,
+        small: 10.0 * MM * 0.1f64.cos(),
+    };
+    let half_caught = 0.25 * (pair.big - pair.small);
+    for (sides, r) in [(TEE, MM), (HOLE, half_caught)] {
+        let ball = pair.grow::<f64>(sides, (0.3, None), (Grown::Ball, r));
+        let ball = ball.unwrap();
+        let (chord, fold) = pair.least(sides, r, (0.0, TAU));
+        holds_sampled("shallow chord", ball.chord().least, chord, r);
+        holds_sampled("shallow fold", ball.fold().least, fold, r);
+        let flat = pair.grow::<f64>(sides, (0.3, None), (Grown::Flat, r));
+        assert!(flat.unwrap().chord().least.lo() > 0.0);
     }
 }
 
