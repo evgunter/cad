@@ -2515,7 +2515,7 @@ impl<T: Real> FaceRow<T> {
     /// Where the face, `body`'s, ends along its surface's own coordinates.
     pub(super) fn ends(&self, body: &Body<T>, band: Band) -> Option<geom_brep::FaceEnds<T>>
     where
-        T: Decide,
+        T: Decide + geom_brep::ScalarLanes,
     {
         // cover-reader: refuses — the faces-first stage's ends of the partner's face: a looser range sets less of the wall aside and declines, to the pair's own reading
         crate::cover::face_ends(body, self.face, &self.cover, band)

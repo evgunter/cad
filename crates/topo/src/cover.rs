@@ -2461,7 +2461,7 @@ fn poles_held<T: Decide>(
 /// ([`face_reach_along`]), whose boundary's own reading ends a face at its
 /// rim where a cover widened by the rows' allowance runs on past it. `None`
 /// where the face has no cover and on a surface with no implicit form.
-pub(crate) fn face_ends<T: Decide>(
+pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     cover: &FaceCovered<T>,
@@ -3461,10 +3461,11 @@ pub(crate) mod face_support_rows {
     fn a_sphere_face_ends_at_its_rim_and_not_at_its_covers() {
         let (body, cap) = sphere_cap(0.0, Tol::witness());
         let cover = face_cover(&body, cap, band());
-        let eps = band().zero_width();
+        let eps = Tol::witness().eps();
         let past = cover.as_ref().expect("covered").support(Vec3::unit_z());
         assert!(past > eps, "the cover runs on past the rim by {past}");
-        let Some(geom_brep::FaceEnds::Axial((lo, hi))) = face_ends(&body, cap, &cover, band())
+        let Some(geom_brep::FaceEnds::Axial((lo, hi))) =
+            super::face_ends(&body, cap, &cover, band())
         else {
             panic!("a sphere face ends along its axis");
         };
