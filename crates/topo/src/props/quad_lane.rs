@@ -763,7 +763,7 @@ impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
 /// **A chart the rotational lane reads**, off its surface: its origin,
 /// its shape, and the poles a sphere's has.
 #[derive(Clone, Copy)]
-struct LaneChart<T> {
+struct LaneChart<T: Decide> {
     origin: Point3<T>,
     chart: quad::RotationalChartQ,
     /// North first, along the chart's axis; `None` off the sphere.
