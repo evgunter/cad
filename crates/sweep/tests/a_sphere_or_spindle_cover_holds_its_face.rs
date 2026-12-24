@@ -640,7 +640,7 @@ where
 {
     let tol = Tol::witness();
     let spun = |axis: Vec3<T>, angle: f64| {
-        let axis = UnitVec3::new(axis, "cover_rows_plane", band()).unwrap();
+        let axis = UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, band()).unwrap();
         RigidMotion::rotation(axis, T::from_f64(angle)).unwrap()
     };
     let mut body = sweep::test_support::ball_poled_y::<T>(T::one(), Vec3::zero(), tol);
