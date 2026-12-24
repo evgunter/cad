@@ -4016,6 +4016,12 @@ where
                             other => other,
                         }
                     };
+                    let read = match read {
+                        Outcome::Split { .. } if !same && std::env::var_os("GROWV").is_some() => {
+                            injective::to_vertex(&px, &py, sh, band, faces).unwrap_or(read)
+                        }
+                        read => read,
+                    };
                     // A pair of two faces the certificate splits may be
                     // shown to cross instead; no pair the certificate
                     // certifies or refuses is asked.

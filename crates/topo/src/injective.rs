@@ -2705,6 +2705,104 @@ pub(crate) fn strip(
     })
 }
 
+/// [`certify_pair_in`] of the two pieces grown to the chart rectangles
+/// `rects`, each grown piece's ball and [`Local`] read afresh, near what
+/// both grown pieces hold; `None` where `asks` declines that.
+fn on_grown(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    ((ux, vx), (uy, vy)): (Rect, Rect),
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+    asks: impl FnOnce(&Near) -> bool,
+) -> Option<Outcome> {
+    let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
+    let (lx, ly) = (
+        Local::of(x.boundary, bx, band),
+        Local::of(y.boundary, by, band),
+    );
+    let near = Near::of(shared, &lx, &ly);
+    asks(&near).then(|| {
+        let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
+        certify_pair_in(&hx, &hy, &near, band, faces)
+    })
+}
+
+/// **To a vertex**: a pair of two plane faces that share vertices and no
+/// edge, whose own cells do not part it, certified on its two pieces grown
+/// to hold one of those vertices.
+///
+/// **What it reads.** The two faces leave a vertex `V` at an angle, so a
+/// cell that holds `V` parts them by that angle ([`wedges_apart`]). A cell
+/// beside `V` holds no zero, and is read by how far it stands off the
+/// separator, against the band. Within the band over the angle's sine of
+/// `V` that decides nothing, however small the cell.
+///
+/// **What a certificate claims** is [`strip`]'s, with `V` for the edge:
+/// certified on `X' ⊇ X` and `Y' ⊇ Y`, two faces' parts that meet at `V`
+/// alone, the faces' parts of `X` and `Y` meet there alone. The grown
+/// pieces are read as any two cells that hold `V`: their edges, vertices
+/// and ties are read afresh over the grown rectangles, so what growing
+/// takes in is asked too, and a face whose part there is no one wedge at
+/// `V`, or none that is cut in two, is presented by neither
+/// ([`present_plane`], [`present_cut_corner`]). A grown pair that holds
+/// anything shared besides `V` is not asked.
+///
+/// **What it concedes** is about `V` alone and the same from every cell:
+/// a common point no deeper than ε off the separator and no farther from
+/// `V`'s presented corner than ε over the lesser departure sine (the module
+/// docs, "A corner at a listed vertex"). That bounds where such a point is,
+/// not how much is conceded a cell, so asking from more cells concedes no
+/// more.
+///
+/// **How far a piece grows**: to the least rectangle of its chart that holds
+/// the piece and `V`, since the claim needs no more, and a larger one takes
+/// in more of the face's boundary, for which it is refused.
+///
+/// `None` where no vertex certifies, as [`strip`]; where neither piece
+/// grows, which is the pair itself; and off two planes, where a vertex's
+/// place in the chart is a solve.
+pub(crate) fn to_vertex(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    if !shared.edges.is_empty() {
+        return None;
+    }
+    shared.vertices.iter().find_map(|&v| {
+        let rects = (vertex_rect(x, v)?, vertex_rect(y, v)?);
+        if rects == (x.rect(), y.rect()) {
+            return None;
+        }
+        let alone = |near: &Near| near.edges.is_empty() && near.vertices == [v];
+        on_grown(x, y, shared, rects, band, faces, alone)
+            .filter(|read| matches!(read, Outcome::Certified { .. }))
+    })
+}
+
+/// A chart rectangle, its span on each axis.
+type Rect = ((f64, f64), (f64, f64));
+
+/// **A piece's rectangle grown to hold the vertex `v`**: the hull of the
+/// rectangle and the vertex's place in the chart, on a plane. `None` on any
+/// other face, or where that place does not certify.
+fn vertex_rect(p: &Piece<'_>, v: VertexKey) -> Option<Rect> {
+    let Surface::Plane { frame } = p.surface else {
+        return None;
+    };
+    let at = plane_point(frame, *p.boundary.vertices.get(&v)?, [None, None]);
+    let (cu, cv) = (at.x, at.y);
+    let grown = |(lo, hi): (f64, f64), c: Interval| {
+        let (lo, hi) = (lo.min(c.lo()), hi.max(c.hi()));
+        (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+    };
+    Some((grown(p.u, cu)?, grown(p.v, cv)?))
+}
+
 /// **A piece's rectangle grown to hold the shared edge `i`**: the hull
 /// of the rectangle and the edge's two ends in the chart, on a plane
 /// whose edge is a line. `None` on any other face or edge, or where an
@@ -22349,25 +22447,6 @@ fn departure(
     let got = first_order(x, y, near, band, two, faces);
     if !matches!(got, Outcome::Split { .. }) {
         return got;
-    }
-    if two && std::env::var_os("GROWV").is_some() && near.edges.is_empty() && let [v] = near.vertices[..] {
-        // MEASUREMENT ONLY: the two cells grown to hold the vertex.
-        let rect = |p: &Piece<'_>| {
-            let Surface::Plane { frame } = p.surface else { return None };
-            if p.local.vertices.contains(&v) && p.local.edges.iter().any(|&i| p.boundary.edges[i].ends.contains(&v)) && p.local.edges.len() >= 2 { return Some((p.u, p.v)); }
-            let c = plane_point(frame, *p.boundary.vertices.get(&v)?, [None, None]);
-            Some(((p.u.0.min(c.x.lo()), p.u.1.max(c.x.hi())), (p.v.0.min(c.y.lo()), p.v.1.max(c.y.hi()))))
-        };
-        if let (Some(rx), Some(ry)) = (rect(x), rect(y)) && (rx != (x.u, x.v) || ry != (y.u, y.v)) {
-            let (bx, by) = (chart_ball(x.surface, rx.0, rx.1), chart_ball(y.surface, ry.0, ry.1));
-            let (lx, ly) = (Local::of(x.boundary, bx, band), Local::of(y.boundary, by, band));
-            let shared_edge = lx.edges.iter().any(|&i| ly.edges.iter().any(|&j| x.boundary.edges[i].key == y.boundary.edges[j].key));
-            if !shared_edge {
-                let (hx, hy) = (x.grown(rx, &lx, bx), y.grown(ry, &ly, by));
-                let read = first_order(&hx, &hy, near, band, two, faces);
-                if matches!(read, Outcome::Certified { .. }) { GROWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed); return read; }
-            }
-        }
     }
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
