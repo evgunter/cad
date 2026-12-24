@@ -161,9 +161,10 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
                         )
                 }
                 topo::ValidationError::PlanarFaceEscalated { .. }
-                | topo::ValidationError::PlanarBoundaryEscalated { .. } => {
-                    text.ends_with("is undecided")
-                }
+                | topo::ValidationError::PlanarBoundaryEscalated { .. } => text.ends_with(
+                    "is undecided. Recourse: move the geometry so the boundary lies clearly \
+                         on the face it bounds at this tolerance",
+                ),
                 _ => text.ends_with(geom_brep::recourse::BOX_SCALAR_RECOURSE),
             };
             assert!(
