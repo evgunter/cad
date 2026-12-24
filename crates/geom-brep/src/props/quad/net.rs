@@ -81,13 +81,10 @@ pub(super) fn eval_at(pair: SplineCoeffs<'_, Interval>, t: f64) -> Interval {
 /// spans' coefficient hulls (conservative to span granularity), the
 /// last span read by [`closed_range_last_span`].
 pub(super) fn range_hull(pair: SplineCoeffs<'_, Interval>, range: ParamRange) -> Interval {
-    let knots = pair.knots();
-    let (s0, s1) = knots.span_range(range);
-    let (_, end) = range.ends();
-    let last = closed_range_last_span(s0.index(), s1.index(), knots.knots(), end.get());
+    let (first, last) = spans_over(pair.knots(), range);
     let mut acc = Interval::refused();
     let mut seeded = false;
-    for index in s0.index()..=last {
+    for index in first..=last {
         // Emptiness check and window construction are one step.
         let Some(win) = pair.span(index) else {
             continue;
@@ -284,13 +281,31 @@ fn closed_range_last_span(first: usize, last: usize, knots: &[f64], end: f64) ->
     }
 }
 
-/// **The nonempty spans of loose knots a closed range reads**: from the
-/// span holding its start to [`closed_range_last_span`].
-fn loose_spans_over(knots: &LooseKnots, range: ParamRange) -> impl Iterator<Item = usize> + '_ {
+/// The first and last span of a clamped vector a closed range reads:
+/// from the span holding its start to [`closed_range_last_span`].
+fn spans_over(knots: &KnotVector, range: ParamRange) -> (usize, usize) {
+    let (first, last) = knots.span_range(range);
+    let (first, last) = (first.index(), last.index());
+    let (_, end) = range.ends();
+    (
+        first,
+        closed_range_last_span(first, last, knots.knots(), end.get()),
+    )
+}
+
+/// [`spans_over`] on loose knots.
+fn loose_span_ends(knots: &LooseKnots, range: ParamRange) -> (usize, usize) {
     let (start, end) = range.ends();
-    let k = knots.knots();
     let first = knots.span_of(start);
-    let last = closed_range_last_span(first, knots.span_of(end), k, end.get());
+    let last = closed_range_last_span(first, knots.span_of(end), knots.knots(), end.get());
+    (first, last)
+}
+
+/// **The nonempty spans of loose knots a closed range reads**
+/// ([`loose_span_ends`]).
+fn loose_spans_over(knots: &LooseKnots, range: ParamRange) -> impl Iterator<Item = usize> + '_ {
+    let (first, last) = loose_span_ends(knots, range);
+    let k = knots.knots();
     (first..=last).filter(move |&s| k[s] < k[s + 1])
 }
 
@@ -333,6 +348,35 @@ impl Dir {
             Self::Kv(kv) => kv.control_count(),
             Self::Loose(Loose::Raw(knots) | Loose::Const(knots)) => knots.control_count(),
         }
+    }
+
+    /// **The coefficients of a line that its collapse by `op` reads**:
+    /// those of the spans [`PatchGrid::collapse_1d`] locates for `op`,
+    /// and none where it refuses.
+    fn reads(&self, op: Collapse<'_>) -> core::ops::Range<usize> {
+        let at = match op {
+            Collapse::At(t) => finite_param(t),
+            Collapse::AtSpan { mid, .. } => Param::new(mid),
+            Collapse::Over(range) => {
+                let (degree, (first, last)) = match self {
+                    Self::Kv(kv) => (kv.degree(), spans_over(kv, range)),
+                    Self::Loose(Loose::Raw(knots) | Loose::Const(knots)) => {
+                        (knots.degree(), loose_span_ends(knots, range))
+                    }
+                };
+                return first - degree..last + 1;
+            }
+        };
+        let Some(at) = at else {
+            return 0..0;
+        };
+        let (degree, span) = match self {
+            Self::Kv(kv) => (kv.degree(), kv.span_of(at).index()),
+            Self::Loose(Loose::Raw(knots) | Loose::Const(knots)) => {
+                (knots.degree(), knots.span_of(at))
+            }
+        };
+        span - degree..span + 1
     }
 }
 
@@ -630,6 +674,8 @@ impl PatchGrid {
     /// these collapses run per line per cell, and the copy cost the
     /// rational patch lane 27% of its time.
     fn collapse_1d(dir: &Dir, line: &[Interval], op: Collapse<'_>) -> Interval {
+        #[cfg(test)]
+        LINES_COLLAPSED.with(|n| n.set(n.get() + 1));
         match dir {
             Dir::Kv(kv) => {
                 let Some(pair) = kv.with_coeffs(line) else {
@@ -673,10 +719,16 @@ impl PatchGrid {
     }
 
     /// Collapses one channel: v first (per u-row), then u.
+    ///
+    /// Only the rows the u collapse reads ([`Dir::reads`]) are collapsed,
+    /// so a point costs its span's rows however long the net is. The
+    /// others are held refused: a row read outside them would refuse the
+    /// value.
     pub(super) fn channel(&self, k: usize, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
-        let rows: Vec<Interval> = (0..self.du.count())
-            .map(|i| Self::collapse_1d(&self.dv, self.ch[k].row(i), v))
-            .collect();
+        let mut rows = vec![Interval::refused(); self.du.count()];
+        for i in self.du.reads(u) {
+            rows[i] = Self::collapse_1d(&self.dv, self.ch[k].row(i), v);
+        }
         Self::collapse_1d(&self.du, &rows, u)
     }
 
@@ -711,6 +763,21 @@ impl PatchGrid {
             self.channel(2, u, v),
         ]
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// The lines this thread has collapsed ([`lines_collapsed_by`]).
+    static LINES_COLLAPSED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// The lines `run` collapses ([`PatchGrid::collapse_1d`]): what reading
+/// a grid costs, whatever the machine.
+#[cfg(test)]
+pub(super) fn lines_collapsed_by(run: impl FnOnce()) -> usize {
+    let before = LINES_COLLAPSED.with(core::cell::Cell::get);
+    run();
+    LINES_COLLAPSED.with(core::cell::Cell::get) - before
 }
 
 /// The windows over a bracket box `bu × bv`, or `None` when either side
@@ -931,6 +998,95 @@ mod tests {
         );
         let inside = de_boor_on(&[0.0, 0.0, 1.0, 1.0], 1, 0, &[pt(-1.0), pt(0.0)], pt(0.5));
         assert!(inside.contains(-0.5), "{inside:?}");
+    }
+
+    /// **A channel reads what it would read of every row collapsed**, to
+    /// the bit: on a grid and its partials, over a vector with a repeated
+    /// interior knot, whose second partial is discontinuous and whose
+    /// third is constant a span, at points, at knots, at the domain's
+    /// ends, past them, at a node that straddles a knot, and over ranges.
+    /// Red when [`Dir::reads`] leaves out a row that the collapse reads.
+    #[test]
+    fn a_channel_reads_as_if_every_row_were_collapsed() {
+        let kv = |interior: &[f64]| {
+            let mut knots = vec![0.0; 4];
+            knots.extend(interior);
+            knots.extend([1.0; 4]);
+            KnotVector::clamped(knots, 3).unwrap()
+        };
+        let (ku, kw) = (kv(&[0.2, 0.5, 0.5, 0.7]), kv(&[0.3, 0.6]));
+        let net = TensorChannels::from_fn(&ku, &kw, |i, j| {
+            let (x, y) = (i as f64, j as f64);
+            [
+                pt(x),
+                pt((1.3 * x + 0.7 * y).sin()),
+                pt((x * y * 0.9).cos()),
+            ]
+        });
+        let base = PatchGrid::base(&net);
+        let mut grids = vec![base];
+        for order in 0..3 {
+            let next = grids[order].deriv_u().unwrap();
+            grids.push(next);
+        }
+        grids.push(grids[0].deriv_v().unwrap());
+        assert!(matches!(grids[2].du, Dir::Loose(Loose::Raw(_))));
+        assert!(matches!(grids[3].du, Dir::Loose(Loose::Const(_))));
+        let straddling = Interval::from_bounds(0.5f64.next_down(), 0.5f64.next_up());
+        let inside = pt(0.31);
+        let over = |a, b| Collapse::Over(ParamRange::new(a, b).unwrap());
+        let ops = [
+            Collapse::At(0.1),
+            Collapse::At(0.5),
+            Collapse::At(0.0),
+            Collapse::At(1.0),
+            Collapse::At(-0.1),
+            Collapse::At(1.1),
+            Collapse::At(f64::NAN),
+            Collapse::At(f64::INFINITY),
+            Collapse::AtSpan {
+                mid: 0.6,
+                t: &straddling,
+            },
+            Collapse::AtSpan {
+                mid: 0.31,
+                t: &inside,
+            },
+            Collapse::AtSpan {
+                mid: f64::NAN,
+                t: &inside,
+            },
+            over(0.0, 1.0),
+            over(0.2, 0.5),
+            over(0.45, 0.55),
+            over(0.5, 0.5),
+            over(0.9, 1.0),
+        ];
+        let v = Collapse::At(0.4);
+        let mut certified = 0;
+        for (g, grid) in grids.iter().enumerate() {
+            for (o, op) in ops.iter().enumerate() {
+                let every: Vec<Interval> = (0..grid.du.count())
+                    .map(|i| PatchGrid::collapse_1d(&grid.dv, grid.ch[1].row(i), v))
+                    .collect();
+                let want = PatchGrid::collapse_1d(&grid.du, &every, *op);
+                let got = grid.channel(1, *op, v);
+                assert_eq!(
+                    got.is_certified(),
+                    want.is_certified(),
+                    "grid {g}, collapse {o}"
+                );
+                if want.is_certified() {
+                    certified += 1;
+                    assert_eq!(
+                        (got.lo().to_bits(), got.hi().to_bits()),
+                        (want.lo().to_bits(), want.hi().to_bits()),
+                        "grid {g}, collapse {o}: {got:?} against {want:?}"
+                    );
+                }
+            }
+        }
+        assert_eq!(certified, 5 * 13, "every number and range reads");
     }
 
     /// **A refused bracket mints no window, so no hull is read over

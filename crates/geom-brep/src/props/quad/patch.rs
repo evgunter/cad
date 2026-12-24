@@ -578,7 +578,7 @@ fn nurbs_patch<T: Decide, R>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::super::net::RVec3;
+    use super::super::net::{RVec3, lines_collapsed_by};
     use super::*;
     use crate::props::quad::test_target::{CALIBRATING_FACE_WORK, met, patch, to_target};
 
@@ -675,6 +675,38 @@ mod tests {
             "area {:?} vs oracle {oracle_area}",
             out.area
         );
+    }
+
+    /// **The exact rule's work a span rectangle does not grow with the
+    /// net**: a bicubic patch of 6 × 6 spans collapses the lines, a span
+    /// rectangle, that one of 2 × 2 does. A fit has hundreds of spans, so
+    /// a reading that collapsed the rows its node does not lie over would
+    /// cost their number again at each node.
+    #[test]
+    fn the_exact_rules_work_a_span_does_not_grow_with_the_net() {
+        let lines = |spans: usize| {
+            let mut knots = vec![0.0; 3];
+            knots.extend((0..=spans).map(|k| k as f64 / spans as f64));
+            knots.extend([1.0; 3]);
+            let kv = KnotVector::clamped(knots, 3).unwrap();
+            let net: Vec<RVec3> = (0..(spans + 3) * (spans + 3))
+                .map(|k| {
+                    let (x, y) = ((k / (spans + 3)) as f64, (k % (spans + 3)) as f64);
+                    [pt(x), pt(y), pt((x * y).sin())]
+                })
+                .collect();
+            let weights = vec![1.0; net.len()];
+            let s = PatchGrid::base(&patch(&kv, &kv, &net, &weights).positions());
+            let (su, sv) = (s.deriv_u(), s.deriv_v());
+            let work = lines_collapsed_by(|| {
+                let rect = (0.0, 1.0, 0.0, 1.0);
+                let flux = patch_flux_exact(&s, su.as_ref(), sv.as_ref(), &kv, &kv, rect);
+                assert!(flux.is_some_and(|f| f.is_certified()));
+            });
+            assert!(work > 0, "the rule reads the grid");
+            work / (spans * spans)
+        };
+        assert_eq!(lines(6), lines(2));
     }
 
     /// The quarter cylinder `x² + y² = 1`, `0 ≤ z ≤ 2` as ONE rational
