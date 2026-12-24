@@ -135,6 +135,27 @@ The 9-face asks of the same pose (`2v3/4v3`, `8v1/10v3`, `8v1/11v5`,
 pairs to
 `a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk`.
 
+## Phase 1 is gone; phase 2 stays
+
+Candidate 3's first half is built, by EMBEDGATE, and it does more than
+this row guessed. A pair near two of the edges its faces share halves a
+cell across first, where the cell is more than eight times as long as it
+is wide, down to a quarter of its face (`topo::clearance`'s
+`strip_axis`). A slice `100 ε` thick and a metre long, cut off a rod, is
+then embedded in about 20 splits where it spent the budget
+(`sweep`'s `a_sliver_is_halved_across_before_its_length`).
+
+What the pair shares is the condition because no width will do. Two forms
+that asked it of every pair, by the cell's own width and by its face's
+widest, refused four valid circle elbows. The elbow's wall is a strip as
+much as this one, 27 times as long as wide, but its pairs share one edge
+or are a face against itself.
+
+**Still open**: phase 2, the departure that vanishes at the lens's
+middle beside one edge, and with it the torus cap above. A pair near one
+edge is halved by metres as before. The witnesses of this row have not
+been run again.
+
 ## What would decide it
 
 Each candidate is a reading or a split rule, so the row carries
