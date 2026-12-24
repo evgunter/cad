@@ -1541,11 +1541,6 @@ macro_rules! every_suite_file_is_aggregated {
     };
 }
 
-// ------------------------------------------------------------------
-// The predicate-name census: every `decide*` call site a crate's `src`
-// spells, and every one of them this reader could not read.
-// ------------------------------------------------------------------
-
 /// An item's text past its visibility, whichever it is: none, `pub`,
 /// or a restricted `pub(crate)`, `pub(super)`, `pub(in path)`.
 ///

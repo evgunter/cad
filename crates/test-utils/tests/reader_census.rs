@@ -785,10 +785,8 @@ const HAND_ROLLED_AT_THE_HOMES_ARRIVAL: [&str; 3] = [
 /// item that still spells one. The shrink gate holds it against the
 /// merge base with [`HAND_ROLLED_AT_THE_HOMES_ARRIVAL`], so a new reason,
 /// a new file for one, or a new item, is an edit the base refuses.
-const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 10] = [
-    "LexerTables crates/test-utils/src/source.rs::DECLARERS",
+const NOT_SCOPE_AT_THE_HOMES_ARRIVAL: [&str; 8] = [
     "LexerTables crates/test-utils/src/source.rs::ITEM_KEYWORDS",
-    "LexerTables crates/test-utils/src/source.rs::funnel_sites",
     "Message crates/step-import/tests/inst_review_probes.rs::solid_clouds",
     "OwnNeedles crates/test-utils/tests/reader_census.rs::the_scope_needle_finds_a_binding_keyword_spelled_to_be_searched_for",
     "SkipsADeclaringLet crates/pncad/tests/all.rs::first_arg_literals",
@@ -855,11 +853,8 @@ const SCOPE_LEDGER: &[ScopeEntry] = &[
     ScopeEntry {
         path: "crates/test-utils/src/source.rs",
         seen: Seen::Needle,
-        disposition: NotScope(
-            NotScopeWhy::LexerTables,
-            "the item-head keyword tables, and `funnel_sites`' skip of a `let` declaring the name",
-        ),
-        items: &["DECLARERS", "ITEM_KEYWORDS", "funnel_sites"],
+        disposition: NotScope(NotScopeWhy::LexerTables, "the item-head keyword table"),
+        items: &["ITEM_KEYWORDS"],
     },
     ScopeEntry {
         path: "crates/test-utils/tests/hand_written_impl_census.rs",
