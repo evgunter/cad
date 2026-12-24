@@ -35418,6 +35418,70 @@ mod presentation_rows {
         }
     }
 
+    /// The face of `z = 0` with the `-x` axis for its edge 1 up to vertex 1,
+    /// the origin, and for its edge `key` from there a unit circle's arc that
+    /// leaves it along `+x` turned `turn` toward the face, off it where
+    /// negative, and bends onto it: the face above the axis (`up`), or below.
+    fn bent_corner(key: u64, up: bool, turn: f64) -> (Surface<Interval>, Boundary) {
+        let way = if up { 1.0 } else { -1.0 };
+        let (sin, cos) = turn.sin_cos();
+        // The arc's centre: a unit from the origin, square to its heading.
+        let n = [-sin, way * cos, 0.0].map(iv0);
+        let n = Vec3::new(n[0], n[1], n[2]);
+        let axis = Vec3::new(iv0(0.0), iv0(0.0), iv0(way));
+        let arc = Curve3::circle(origin() + n, axis, geom_core::Size::fixture(iv0(1.0)), -n);
+        let shared = line_rim(1, [0.0; 3], [1.0, 0.0, 0.0], (-4.0, 0.0), [9, 1], up);
+        let own = Rim {
+            arc: Some(RunEdge::new(arc, (iv0(0.0), iv0(1.5)))),
+            ..line_rim(
+                key,
+                [0.0; 3],
+                [1.0, 0.0, 0.0],
+                (0.0, 1.0),
+                [1, key + 10],
+                up,
+            )
+        };
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        (floor, at_vertex_1(vec![shared, own]))
+    }
+
+    /// **Two corners whose rims both dip past their shared line are not
+    /// parted**: the faces of one plane above and below the `x` axis, sharing
+    /// it up to the origin, each going on from there along its own arc, which
+    /// dips over the axis by a part of the band's zero before it bends back
+    /// ([`bends_onto_face`]). Read as the line run on, each presentation drops
+    /// its strip past the axis, and the two strips lie over one another. Where
+    /// neither dips the pair is parted; where either does, by three tenths of
+    /// the zero or nine, it is not, so two strips are never conceded together
+    /// here ([`past_read`] reads no run past the shared cell against another).
+    /// Red if they are.
+    #[test]
+    fn two_corners_that_dip_past_their_shared_line_are_not_parted() {
+        let turn = |dip: f64| -(2.0 * dip * band().zero()).sqrt();
+        let read = |above: f64, below: f64, half: f64| {
+            let f = bent_corner(2, true, turn(above));
+            let g = bent_corner(3, false, turn(below));
+            let local = both_rims_and_vertex_1();
+            let about = (-half, half);
+            let x = cell_keyed(1, &f, &local, about, about);
+            let y = cell_keyed(2, &g, &local, about, about);
+            let near = Near {
+                edges: vec![(0, 0)],
+                vertices: vec![vertex(1)],
+            };
+            let none = FacePoses::default();
+            let got = departure(&x, &y, &near, band(), true, (&none, &none));
+            matches!(got, Outcome::Certified { .. })
+        };
+        for half in [0.5, 0.05] {
+            assert!(read(0.0, 0.0, half), "no dip, {half}");
+            for (above, below) in [(0.9, 0.9), (0.3, 0.3), (0.9, 0.0), (0.0, 0.9)] {
+                assert!(!read(above, below, half), "{above}, {below}, {half}");
+            }
+        }
+    }
+
     /// **A flush continuation across a straight cut is parted.** The face
     /// `y ≥ 0` of `z = 0` and its partner `y ≤ 0`, sharing both rims, one
     /// line cut at the origin: each is one side over the two
