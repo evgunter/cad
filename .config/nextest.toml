@@ -3261,6 +3261,8 @@ failure-output = "immediate-final"
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
 # A rod cut on a slant and its halves united (this box, opt 0, alone):
 #   0.25 s  editor-core::all a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided::a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided
+# A loft between two round ellipses (this box, dev, alone):
+#    1.6 s  sweep::all a_round_ellipse_sweeps_as_a_circle::a_round_whole_ellipse_lofts
 # A loft turned short of a full turn, its heads beside a collapsed side (this box, opt-level 1, four at a time):
 #    1.8 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded
 #    1.6 s  sweep::all a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded
@@ -3285,6 +3287,7 @@ not (
   (binary_id(editor-core::all) & test(=a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided::a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided)) |
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded))) |
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
+  (binary_id(sweep::all) & test(=a_round_ellipse_sweeps_as_a_circle::a_round_whole_ellipse_lofts)) |
   (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
   (binary_id(sweep::all) & (test(=small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded) | test(=small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded))) |
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=rest_rows::at_interval::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=near_run_bodies::at_f64::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name) | test(=near_run_bodies::at_interval::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name))) |

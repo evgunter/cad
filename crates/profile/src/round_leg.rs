@@ -133,6 +133,8 @@ pub(crate) fn circle_for<T: Decide>(
     let taken = apart * T::from_f64(3.0);
     for corner in joints.iter().filter(|j| !j.smooth) {
         let left = Margin::of(corner.margin() - taken);
+        // question-mark: not-a-search — every corner has to stay one, and
+        // an undecided one keeps the ellipse arc as a lost one does.
         if decide(Gate::EllipseRoundCorner, left, band)? != Sign::Positive {
             return Ok(None);
         }

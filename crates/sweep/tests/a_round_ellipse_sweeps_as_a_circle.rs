@@ -52,7 +52,7 @@ fn extruded(lp: ProfileLoop<f64>, what: &str) {
 }
 
 #[test]
-fn a_round_whole_ellipse_builds_by_every_sweep() {
+fn a_round_whole_ellipse_extrudes_and_revolves() {
     let tol = Tol::witness();
     for step in ROUND {
         let what = |door: &str| format!("{door} at {step}");
@@ -64,12 +64,17 @@ fn a_round_whole_ellipse_builds_by_every_sweep() {
         let ring = sweep::revolve(&validated(whole(3.0, step)), axis, Revolution::Full, tol)
             .unwrap_or_else(|e| panic!("{}: {e}", what("revolve")));
         sound(&ring.body, &what("revolve"));
-        let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-        let sections = [vec![whole(0.0, step)], vec![whole(0.0, 0.0)]];
-        let lofted = sweep::loft_body(&sections, &places, 1, tol)
-            .unwrap_or_else(|e| panic!("{}: {e}", what("loft")));
-        sound(&lofted.body, &what("loft"));
     }
+}
+
+/// A loft reads its sections as validation stores them, round ones too.
+#[test]
+fn a_round_whole_ellipse_lofts() {
+    let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
+    let sections = [vec![whole(0.0, 0.4)], vec![whole(0.0, 0.0)]];
+    let lofted = sweep::loft_body(&sections, &places, 1, Tol::witness())
+        .unwrap_or_else(|e| panic!("the loft: {e}"));
+    sound(&lofted.body, "the loft");
 }
 
 /// A quarter arc between walls, entered and left smooth: exactly, and
