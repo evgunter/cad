@@ -2610,7 +2610,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // **No edge is withheld past the class whose act withheld it**: each
         // class's are settled before its gate, and before any other class
         // is staged, so no gate and no other run reads one.
-        let settle = |body: &mut Self, withheld: Withheld<T>| {
+        let settle = |body: &mut Self, withheld: Withheld<T>| -> Result<(), MergeCoplanarError> {
             body.settle_withheld(crate::policy_lane::KernelSite::OneRecord, withheld, tol)
                 .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })?;
             debug_assert!(
@@ -2709,6 +2709,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     let mut adopted = false;
                     while !stage.is_empty() {
                         let mut trial = (*surgery).clone();
+                        // The run whose own surgery refused, where one did.
+                        let mut which = None;
                         let staged = {
                             let mut scope = trial.begin_surgery();
                             let merged: Result<Vec<_>, _> = stage
@@ -2720,20 +2722,17 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                                     scope.rechart_survivor(run.rep, description);
                                     scope
                                         .merge_group(run.rep, &run.rest, run.kind, tol)
-                                        .map_err(|reason| (Some(k), reason))
+                                        .inspect_err(|_| which = Some(k))
                                 })
                                 .collect();
                             merged.and_then(|merged| {
-                                settle(&mut scope, withheld.clone())
-                                    .map_err(|reason| (None, reason))?;
+                                settle(&mut scope, withheld.clone())?;
                                 #[cfg(test)]
                                 tear_before_a_shared_gate(&mut scope, &stage);
                                 scope
                                     .close_gated("merge_coplanar_faces")
                                     .map(|()| merged)
-                                    .map_err(|errors| {
-                                        (None, MergeCoplanarError::GroupNotClosed { errors })
-                                    })
+                                    .map_err(|errors| MergeCoplanarError::GroupNotClosed { errors })
                             })
                         };
                         match staged {
@@ -2743,7 +2742,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                                 adopted = true;
                                 break;
                             }
-                            Err((which, reason)) => {
+                            Err(reason) => {
                                 // An arena fault is not this group's
                                 // failure to be recorded; it reports the
                                 // body, so it refuses here too.
