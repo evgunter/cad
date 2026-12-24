@@ -33448,7 +33448,7 @@ mod properties_pane_tests {
                     ToolKind::Assertion => "no first seat picked yet",
                     ToolKind::Loft => "no loft section picked yet",
                     ToolKind::Shell => "no shelled body picked yet",
-                    ToolKind::Draft => "no neutral plane picked yet",
+                    ToolKind::Draft => "no neutral plane picked yet: pick a face or a datum",
                     // The placement editor has no commit: it lands each
                     // change as it is made. A re-pick is opened on a slot
                     // and never by kind. The profile on a face opens over
