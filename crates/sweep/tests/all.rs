@@ -1657,6 +1657,8 @@ mod a_cone_apex_meets_a_vertex;
 mod a_cone_apex_on_a_plane_through_it;
 #[path = "a_cone_apex_on_an_edge.rs"]
 mod a_cone_apex_on_an_edge;
+#[path = "a_cross_drilled_rod_is_embedded.rs"]
+mod a_cross_drilled_rod_is_embedded;
 #[path = "a_cylinder_resting_on_a_box_top_grazes_along_a_line.rs"]
 mod a_cylinder_resting_on_a_box_top_grazes_along_a_line;
 #[path = "a_join_on_one_description_records_nothing.rs"]
@@ -1685,8 +1687,6 @@ mod review_6002_needle_join;
 mod review_6020_seam_probes;
 #[path = "review_r1_roots_split.rs"]
 mod review_r1_roots_split;
-#[path = "a_cross_drilled_rod_is_embedded.rs"]
-mod a_cross_drilled_rod_is_embedded;
 #[path = "small_turned_parts_are_embedded.rs"]
 mod small_turned_parts_are_embedded;
 #[path = "the_football_revolves.rs"]
