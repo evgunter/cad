@@ -2,8 +2,9 @@
 id: the-onpair-re-ask-doors-have-no-under-determined-fixture
 kind: issue
 title: The OnPair re-ask doors (join, offset, split piece) have no fixture that reaches them under-determined since U-lever
-status: open
+status: closed
 opened: 2026-10-15
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -25,3 +26,7 @@ at the faces' extent: a G2 join (`κ_rel = 0`), or faces that are short
 for their curvature, which the profile door tends to decide first
 (`must_carry_rule`'s extrude rows). A fixture of either kind through
 each re-ask door would restore the coverage.
+
+## Closed (2026-12-24, tracker clean-up): merged into `description-staleness-ladder-three-spellings`
+
+The survivor's build closes this row by its own text: it retires the re-ask doors that this row wants a fixture for.

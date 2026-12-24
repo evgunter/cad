@@ -634,6 +634,10 @@ fn straddle_scenario<
                         why: topo::TouchUnread::InBand | topo::TouchUnread::PieceInBand,
                         ..
                     }
+                    | ValidationError::LoopSelfMeetingUndecided {
+                        why: topo::SelfMeetingUnread::Escalated(_),
+                        ..
+                    }
             ),
             "unexpected error class: {e:?}"
         );

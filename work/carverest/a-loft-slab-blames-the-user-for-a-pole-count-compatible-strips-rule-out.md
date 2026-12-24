@@ -2,8 +2,9 @@
 id: a-loft-slab-blames-the-user-for-a-pole-count-compatible-strips-rule-out
 kind: issue
 title: a degree-1 loft's slab refuses a pole-count disagreement that compatible strips rule out as the user's SectionShapeMismatch, always 'section 1', with a recourse for the user
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [a-loft-between-a-rectangle-and-a-circle-refuses, cap-plane-refusals-end-as-typed-kernel-defects]
@@ -45,3 +46,7 @@ By `[failure]` (D2) this is class 2 of the census in `work/encl/a-typed-kernel-d
 ## Priority and cost
 
 P3: latent, since no input reaches the slab's branch today, and the census rows of the same class are P3. E: an assertion in place of the refusal, and the `segments()` read.
+
+## Closed (2026-12-24, tracker clean-up): merged into `cap-plane-refusals-end-as-typed-kernel-defects`
+
+One change would do both; what this row asks for is carried under its own heading in `cap-plane-refusals-end-as-typed-kernel-defects`.

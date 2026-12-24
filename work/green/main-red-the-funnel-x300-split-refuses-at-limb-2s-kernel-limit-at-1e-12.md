@@ -4,6 +4,8 @@ kind: issue
 title: Main red at 1e-12: the funnel ×3e2 in reach_probes' cone-through-its-apex row refuses its split at limb 2's kernel limit, which the row does not admit
 status: open
 opened: 2026-12-15
+priority: P2
+cost: E
 ---
 
 

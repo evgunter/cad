@@ -1208,7 +1208,7 @@ pub(crate) enum Folded<T: Real> {
 /// ask, over the recipe alone. A loaded or rebound bundle no edit door
 /// saw can fail it; the solve then refuses the placement, and what the
 /// bundle's mates say is no statement.
-pub(crate) fn admits<P>(
+pub(crate) fn admits<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     placement: RecipeNodeId,
     bundle: &[super::Constraint],
@@ -1366,7 +1366,7 @@ pub(crate) fn bundle_of<P, S: crate::Slot>(node: &Node<P, S>) -> Option<&[super:
 /// exemption, the content key's, and the split between the reads an
 /// evaluation resolves before its op and those it resolves against the
 /// copy before placement. The one spelling every such reader asks.
-pub(crate) fn own_copy_side<P>(
+pub(crate) fn own_copy_side<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     placement: RecipeNodeId,
     seat: crate::OperandSlot,
@@ -1413,7 +1413,7 @@ pub(crate) fn reads_own_frame(
 /// ([`reads_own_frame`] is its rule). A read that reaches nothing live
 /// (its body deleted) is stranded, which is the evaluation's to refuse
 /// (N5), never this door's.
-pub(crate) fn on_reads_the_copy<P>(
+pub(crate) fn on_reads_the_copy<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     placement: RecipeNodeId,
     on: crate::VarId,
@@ -1440,7 +1440,7 @@ pub(crate) fn on_reads_the_copy<P>(
 /// # Errors
 ///
 /// The first of those faults.
-pub(crate) fn admit_mate<P>(
+pub(crate) fn admit_mate<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     mate: MateRef,
     data: &super::Mate,

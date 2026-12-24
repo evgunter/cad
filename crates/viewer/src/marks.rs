@@ -250,11 +250,12 @@ pub fn site(
     use pncad::document::{NodeStanding, SiteName, SiteOn};
     let mut mark = SiteMark::default();
     for failed in doc.ids() {
-        let own = matches!(
-            run.usable(failed)
-                .map_err(|standing| crate::nodes::standing_as_drawn(standing, run)),
-            Err(NodeStanding::Failed { node }) if node == failed
-        );
+        let own = !run.unfinished(failed)
+            && matches!(
+                run.usable(failed)
+                    .map_err(|standing| crate::nodes::standing_as_drawn(standing, run)),
+                Err(NodeStanding::Failed { node }) if node == failed
+            );
         // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
         // writes why an entry lights nothing into the row the status draws; neither says the words
         let Some(error) = run.node_error(failed).filter(|_| own) else {
@@ -2610,10 +2611,10 @@ pub fn panel_focus(
 /// is not driven, its bound slots included: it moves no geometry, and
 /// neither does a payload expression (a measured value).
 fn drives(doc: &Doc<ProfileProgram>, node: RecipeNodeId, var: VarId) -> bool {
-    let Some(recipe_node) = doc.node(node).filter(|n| !matches!(n, Node::Assertion(_))) else {
+    if matches!(doc.node(node), Some(Node::Assertion(_))) {
         return false;
-    };
-    recipe_node.slots().into_iter().any(|slot| {
+    }
+    doc.slots(node).into_iter().any(|slot| {
         doc.slot_expansion(node, slot)
             .is_some_and(|expr| expr.reads(var))
     })

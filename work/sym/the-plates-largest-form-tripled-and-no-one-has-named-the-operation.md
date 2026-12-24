@@ -4,7 +4,7 @@ kind: issue
 title: The plate's largest symbolic form tripled, 38 terms to 111, with arcs' radii stored as decided, and the operation that builds it is not identified
 status: open
 opened: 2026-11-28
-priority: P3
+priority: P4
 cost: M
 ---
 
@@ -30,3 +30,5 @@ node for node), the registered radial facts, or the gap.
 **The tests that say it is closed.**
 - The op is named at the pin with the form's derivation, or the form
   is back at 38 and the guard at 76.
+
+**2026-12-24 (tracker clean-up):** P4: the form has 111 terms under a guard of 222, and no cost has been shown to follow from it.

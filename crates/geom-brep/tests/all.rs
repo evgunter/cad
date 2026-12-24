@@ -409,6 +409,8 @@ mod one_sum_differential;
 mod pcurve_spiric;
 #[path = "r2_mesh7_door_probes.rs"]
 mod r2_mesh7_door_probes;
+#[path = "review_boundary_move.rs"]
+mod review_boundary_move;
 #[path = "span_reach_hunt.rs"]
 mod span_reach_hunt;
 #[path = "sphere_loop_junctions.rs"]
@@ -417,6 +419,8 @@ mod sphere_loop_junctions;
 mod tangent_gap_hull_reads_the_signed_separation;
 #[path = "tangent_witness_reads_limb_2.rs"]
 mod tangent_witness_reads_limb_2;
+#[path = "the_cone_poses_read_elsewhere_are_listed_through_their_door.rs"]
+mod the_cone_poses_read_elsewhere_are_listed_through_their_door;
 #[path = "tori_coincide.rs"]
 mod tori_coincide;
 #[path = "torus_chart_guards.rs"]

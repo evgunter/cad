@@ -2,8 +2,9 @@
 id: a-smooth-chart-describe-edges-keeps-reads-under-determined-only-at-its-extent
 kind: issue
 title: describe_edges keeps a smooth chart image the rule reads under-determined at its extent; a longer edge can read it determinate
-status: open
+status: closed
 opened: 2026-10-15
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -46,3 +47,7 @@ surfaces is kept as a smooth `Chart` read under-determined on a
 zero-side station. Then decide whether the keep should store the pair
 (`OnPair`) instead, as `describe_edges`' stale arm does, so that every
 door's `OnPair` arm re-asks it.
+
+## Closed (2026-12-24, tracker clean-up): merged into `description-staleness-ladder-three-spellings`
+
+The survivor's build closes this row by its own text: the form is then read off the sides, and no keep is left to go stale.

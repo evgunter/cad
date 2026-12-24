@@ -26,6 +26,7 @@ from pncad import (
     NamePat,
     Node,
     Open,
+    Pose2Def,
     StationMove,
     VarName,
     Piece,
@@ -1138,8 +1139,7 @@ class TestTheInnerArmBesideTheOpWord(unittest.TestCase):
         profile = self.square(doc, x0)
         node = doc.insert(Node.revolve(
             profile,
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
+            Pose2Def.moved("y"),
             Formula.literal(angle),
         ))
         with self.assertRaises(EvaluationError) as caught:

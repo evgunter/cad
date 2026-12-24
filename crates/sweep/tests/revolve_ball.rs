@@ -50,18 +50,20 @@ fn a_revolved_sphere_mints_its_radius_under_the_conventions_row() {
             .any(|(_, s)| matches!(s, Surface::Sphere { .. })),
         "the wall is a sphere"
     );
-    let minted: Vec<&str> = recorded
+    let minted: Vec<geom_core::Predicate> = recorded
         .verdicts
         .iter()
         .filter(|v| {
-            geom::RadiusMint::ALL.iter().any(|m| m.key() == v.predicate)
+            geom::RadiusMint::ALL
+                .iter()
+                .any(|m| m.erased() == v.predicate)
                 && v.sign == geom_core::Sign::Positive
         })
         .map(|v| v.predicate)
         .collect();
     assert_eq!(
         minted,
-        [geom::RadiusMint::Convention.key()],
+        [geom::RadiusMint::Convention.erased()],
         "one radius is minted, the sphere's, as a stated one"
     );
 }

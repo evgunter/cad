@@ -5,6 +5,7 @@ title: the boolean tool takes the same body as two members
 status: open
 opened: 2026-10-31
 priority: P3
+cost: E
 ---
 
 ## Finding

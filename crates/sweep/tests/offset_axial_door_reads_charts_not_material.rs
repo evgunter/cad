@@ -187,7 +187,7 @@ fn a_cap_tilted_between_its_scopes_two_reaches_escalates_at_the_gate() {
             };
             assert_eq!(
                 source.predicate,
-                Some(topo::OffsetAxialRead::Alignment.key()),
+                Some(topo::OffsetAxialRead::Alignment.erased()),
                 "the cap's alignment is in the band at the scope's reach from above"
             );
         }

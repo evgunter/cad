@@ -353,7 +353,7 @@ fn the_symbol_survives_a_rename() {
         };
     let (sign, counts) = session(|| {
         geom_core::k_stats::decide(
-            "intent_vars_3",
+            geom_core::test_support::StandIn::Reading,
             Margin::of(bound(&doc) - bound(&renamed)),
             Band::new(1.0e-9, 1.0e-8).unwrap(),
         )
@@ -364,7 +364,7 @@ fn the_symbol_survives_a_rename() {
         Sym::<f64>::from_f64(R) + Sym::param_over(ParamSymbol::new(w.0.digest()), 0.0, 0.0, 0.0);
     let (_, counts) = session(|| {
         geom_core::k_stats::decide(
-            "intent_vars_3",
+            geom_core::test_support::StandIn::Reading,
             Margin::of(bound(&renamed) - by_hand),
             Band::new(1.0e-9, 1.0e-8).unwrap(),
         )

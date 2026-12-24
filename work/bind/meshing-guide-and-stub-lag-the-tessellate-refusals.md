@@ -2,8 +2,9 @@
 id: meshing-guide-and-stub-lag-the-tessellate-refusals
 kind: issue
 title: docs/guide/meshing.md and pncad.pyi enumerate TessellateError short of the enum, and the guide says it has no Display
-status: open
+status: closed
 opened: 2026-09-18
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -88,3 +89,7 @@ hand-edit.
 - 2026-12-23 — the guide's half is done: `docs/guide/meshing.md` names
   the common variants and says that there are others. What is left is
   the stub's docstring, which still omits several.
+
+## Closed (2026-12-24, tracker clean-up): merged into `evaluationerror-stub-lists-five-reasons-and-the-door-raises-six`
+
+The finding is carried in `evaluationerror-stub-lists-five-reasons-and-the-door-raises-six` under "Merged from"; one lane would do both.

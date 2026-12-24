@@ -367,6 +367,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
                     circle: false,
                     bend: Vec3::zero(),
                 },
+                ends: None,
             };
             FaceSector::tangent(surface, sense, m, p, fan, band()).expect("an edge's face")
         };
@@ -1431,6 +1432,7 @@ fn crescent_cut<T: Decide>(
                 along: geom_core::UnitVec3::squared(d0),
                 reach: ex(2.0),
                 edge: line(up),
+                ends: None,
             };
             let sense = geom_brep::FaceSense::of_same_sense(true);
             FaceSector::tangent(wall, sense, m, p, fan, band()).expect("a half plane")

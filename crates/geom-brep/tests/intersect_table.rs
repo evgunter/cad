@@ -749,7 +749,7 @@ fn plane_cone_parabola_and_hyperbola_are_served_as_their_conic() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeType.key())
+        Some(geom_brep::SectionPoseRead::PlaneConeType.erased())
     );
 }
 
@@ -1009,7 +1009,7 @@ fn a_coaxial_tangency_is_classification_data_at_both_doors() {
         let s = cs_section(&cyl, &sph).unwrap();
         assert_eq!(
             s.tangency().map(|z| z.decision.name()),
-            Some(geom_brep::CsDecision::WallReach.key()),
+            Some(geom_brep::CsDecision::WallReach.erased()),
             "{label}"
         );
         let [c] = s.counted().expect("a counted section") else {
@@ -1114,7 +1114,7 @@ fn coaxiality_is_decided_by_the_measured_distance() {
         let (decided, margin) = s.coincidence().expect("the coaxiality is recorded");
         assert_eq!(
             decided.name(),
-            geom_brep::CsDecision::Coaxial.key(),
+            geom_brep::CsDecision::Coaxial.erased(),
             "{label}"
         );
         let geom_core::ErrorTextReading::Value(d) = margin.diagnostic_f64_for_error_text() else {
@@ -1164,7 +1164,7 @@ fn an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::CsDecision::Coaxial.key()),
+            Some(geom_brep::CsDecision::Coaxial.erased()),
             "{label}"
         );
     }
@@ -1206,7 +1206,7 @@ fn the_reach_trilean_escalates_in_band() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::CsDecision::WallReach.key()),
+            Some(geom_brep::CsDecision::WallReach.erased()),
             "{label}"
         );
     }
@@ -1710,7 +1710,10 @@ fn cc_axes_parallel_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::CcDecision::Parallel.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::CcDecision::Parallel.erased())
+    );
 }
 
 /// `geom_brep::CcDecision::Coaxial` in-band: parallel equal-radius cylinders 3ε apart are
@@ -1735,7 +1738,10 @@ fn cc_coaxial_in_band_escalates() {
     let SectionError::Escalated(diag) = err else {
         panic!("expected escalation, got {err:?}");
     };
-    assert_eq!(diag.predicate, Some(geom_brep::CcDecision::Coaxial.key()));
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::CcDecision::Coaxial.erased())
+    );
 }
 
 /// `geom_brep::SectionPoseRead::PlaneConeApexSection` in-band: an apex-through plane whose two-line
@@ -1759,7 +1765,7 @@ fn pn_apex_section_in_band_escalates() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeApexSection.key())
+        Some(geom_brep::SectionPoseRead::PlaneConeApexSection.erased())
     );
 }
 
@@ -2265,7 +2271,7 @@ fn plane_torus_cap_gap_trilean_trio() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneTorusCap.key())
+        Some(geom_brep::SectionPoseRead::PlaneTorusCap.erased())
     );
 }
 
@@ -2341,12 +2347,12 @@ fn a_spiric_holds_its_toruss_ring_and_the_section_decides_none() {
             (ring.major_radius().to_bits(), ring.minor_radius().to_bits()),
         );
     }
-    let ring_rows: Vec<&str> = recorded
+    let ring_rows: Vec<geom_core::Predicate> = recorded
         .verdicts
         .iter()
         .map(|v| v.predicate)
         .filter(|&p| {
-            p == geom::RadiusMint::TorusTube.key() || p == geom::RingConvention::Ring.key()
+            p == geom::RadiusMint::TorusTube.erased() || p == geom::RingConvention::Ring.erased()
         })
         .collect();
     assert!(
@@ -2431,7 +2437,7 @@ fn plane_torus_tilted_and_offset_route_to_rung_3() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneTorusAxisGap.key())
+        Some(geom_brep::SectionPoseRead::PlaneTorusAxisGap.erased())
     );
     // In-band on `geom_brep::SectionPoseRead::PlaneTorusNormal`: normal 3ε/R of a radian off the
     // axis (sine levered at R + r ⇒ margin 3ε·(1 + r/R)).
@@ -2805,7 +2811,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())
+        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
     );
     // In-band on `geom_brep::SectionPoseRead::ConeCylinderCoaxial`: parallel, 3ε off the axis.
     let near = cyl_at(apex + u_ref * (3.0 * eps()), axis);
@@ -2816,7 +2822,7 @@ fn cone_cylinder_tilted_and_offset_route_to_rung_3() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderCoaxial.key())
+        Some(geom_brep::SectionPoseRead::ConeCylinderCoaxial.erased())
     );
 }
 
@@ -2848,7 +2854,7 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
         surf::unminted(3.0 * eps())
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some(geom::RadiusMint::Convention.key()),
+        Some(geom::RadiusMint::Convention.erased()),
         "the in-band radius"
     );
     // A half-angle one ulp inside either end of its range is decided
@@ -2876,13 +2882,13 @@ fn cone_cylinder_convention_guards_and_wrong_lane() {
             "aperture sin",
             &cone_at(s.asin()),
             cyl_r(0.5),
-            geom_brep::SectionPoseRead::ConeCylinderSin.key(),
+            geom_brep::SectionPoseRead::ConeCylinderSin.erased(),
         ),
         (
             "aperture cos",
             &cone_at(s.acos()),
             cyl_r(0.5),
-            geom_brep::SectionPoseRead::ConeCylinderCos.key(),
+            geom_brep::SectionPoseRead::ConeCylinderCos.erased(),
         ),
     ] {
         let err = cone_cylinder_section(cone, &cyl, ExtentBall::fixture(apex, 1.0), band())
@@ -3020,7 +3026,7 @@ fn cone_cylinder_parallel_lever_is_linear_in_the_extent() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())
+        Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
     );
 }
 
@@ -3047,7 +3053,7 @@ fn cone_cylinder_aperture_guard_is_levered() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::ConeCylinderSin.key())
+        Some(geom_brep::SectionPoseRead::ConeCylinderSin.erased())
     );
 }
 
@@ -3254,7 +3260,7 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
     let tilted = cap(0.5 * eps());
     let got = coaxial_tangent_circle(&tilted, &torus, fixture_lever(4.0), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.key())),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.erased())),
         "an in-band tilt leaves the tangency undecided: {got:?}"
     );
     assert!(

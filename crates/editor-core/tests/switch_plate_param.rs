@@ -431,7 +431,7 @@ fn the_hole_radii_are_addressable_slots() {
             arg: StepArg::Radius,
         };
         assert!(
-            node.slots().contains(&slot),
+            node.own_slots().contains(&slot),
             "loop {loop_}'s radius should be addressable"
         );
     }

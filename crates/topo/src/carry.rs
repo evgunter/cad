@@ -59,10 +59,15 @@ pub struct FinishedOperand<T: Real> {
 
 impl<T: Real> core::fmt::Debug for FinishedOperand<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            body,
+            facts: _,
+            image,
+        } = self;
         f.debug_struct("FinishedOperand")
-            .field("faces", &self.body.faces().count())
-            .field("image", &self.image)
-            .finish()
+            .field("faces", &body.faces().count())
+            .field("image", image)
+            .finish_non_exhaustive()
     }
 }
 
@@ -784,7 +789,7 @@ mod tests {
         assert!(leaf.is_err(), "a body that crosses itself is no leaf");
         let log = bracket.finish();
         let roles: Vec<_> = (log.verdicts.iter())
-            .filter(|v| v.predicate == crate::clearance::ClearanceRead::SelfGap.key())
+            .filter(|v| v.predicate == crate::clearance::ClearanceRead::SelfGap.erased())
             .map(|v| v.role)
             .collect();
         assert!(!roles.is_empty(), "the crossing is read again, logged");

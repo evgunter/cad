@@ -5,6 +5,7 @@ title: The reach doors read the session box until the rounding reach is handed d
 status: parked
 opened: 2026-12-13
 priority: P2
+cost: E
 blocked_on: [a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol]
 ---
 

@@ -4,6 +4,8 @@ kind: issue
 title: A meeting the pre-pass puts on a vertex is stored with the tangent of the edge the boundary pass found it inside
 status: open
 opened: 2026-12-23
+priority: P2
+cost: M
 ---
 
 The boundary pass reads a meeting on a boundary edge by its parameter

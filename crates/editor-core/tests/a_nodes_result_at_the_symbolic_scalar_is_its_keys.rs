@@ -1001,3 +1001,84 @@ fn a_part_run_under_two_documents_of_one_leaf_is_counted_once_by_its_reference()
         "the total holds the shared part's run once: the leaf's receipt less the second run"
     );
 }
+
+/// **(Review B of PR 10305.) A leaf served its values counts its
+/// product's gather as the leaf that built them did.** A cylinder's copy
+/// read whole, which no door assembled, in two leaves of one drive's
+/// table, the second over the first as its prior: each leaf's receipt is
+/// its nodes' records and its product's
+/// ([`the_products_gather_is_on_the_product`]).
+///
+/// Red where the second leaf is handed the gather the first one kept on
+/// the value (`product::KeptGather`): the product's record says what the
+/// first leaf's gather decided, and the second leaf's session decided
+/// none of it.
+#[test]
+fn a_leaf_served_its_values_counts_its_products_gather() {
+    use editor_core::{DocEdit, LoopProgram, Node, Operand, ProfileProgram};
+    let tol = Tol::witness();
+    let doc = ProfileDoc::empty(editor_core::DocumentId::derive("review-b-kept-gather"), tol);
+    let (doc, profile) = crate::fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Circle {
+                centre: [crate::fixture::len(0.0), crate::fixture::len(0.0)],
+                radius: crate::fixture::len(1.0),
+            }],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, body) = crate::fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: crate::fixture::len(1.0),
+        },
+    );
+    let (doc, copy) = crate::fixture::insert(doc, crate::fixture::stood(body));
+    let doc = crate::fixture::step(
+        doc,
+        DocEdit::SetProduct {
+            product: Some(Operand::Node(copy)),
+        },
+    )
+    .0;
+    let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
+    let opts = EvalOptions {
+        param_box: Some(Arc::new(root)),
+        ..EvalOptions::default()
+    };
+    let shared = table();
+    let leaf = |prior: Option<&Evaluation<Sym<Interval>>>| {
+        let ((ev, product), session) = with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            &shared,
+            || {
+                let ev: Evaluation<Sym<Interval>> =
+                    evaluate(&doc, prior, &CancelToken::new(), &opts, tol);
+                let product = editor_core::product::product_recorded(&doc, &ev, tol);
+                (ev, product)
+            },
+        );
+        let product = product.expect("the product gathers");
+        let mut sum = carried(&ev).0;
+        sum.absorb(product.sym.counts());
+        let session = SymCounts {
+            frozen: 0,
+            ..session
+        };
+        (ev, session, sum, product.sym.counts().decisions())
+    };
+    let (first, session, sum, decided) = leaf(None);
+    assert!(decided > 0, "the gather decided");
+    assert_eq!(session, sum, "the first leaf: nodes and the product");
+    let (second, session, sum, _) = leaf(Some(&first));
+    assert!(second.reused > 0, "the second leaf is served its values");
+    assert_eq!(
+        session, sum,
+        "the second leaf: its receipt holds the gather its product's record names"
+    );
+}

@@ -665,7 +665,7 @@ mod crossing_rows {
                     decision: BooleanDecision::CurveMeeting,
                     ref diag,
                     ..
-                }) if diag.predicate == Some(geom_brep::MeetRead::Stretch.key())
+                }) if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased())
             ),
             "the end 0.8·z off the ruling and the crossing 16·z in, one stretch: {:?}",
             attempt(0.8)

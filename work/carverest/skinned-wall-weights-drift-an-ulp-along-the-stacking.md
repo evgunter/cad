@@ -2,8 +2,9 @@
 id: skinned-wall-weights-drift-an-ulp-along-the-stacking
 kind: issue
 title: a skinned wall's weights differ by an ulp along the stacking where every section's are equal, so its interior row is not exact structure
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [plane-nurbs-limb-two-refuses-a-non-row-section]
@@ -45,3 +46,7 @@ test is bitwise, so the net's weights are now equal along `v`
 (`encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row`).
 The weights were not read bit for bit here. Reading them once is all
 that is left before this row closes.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 5629: `skin_on` picks its lane per control row, so a row whose weight is one value in every section keeps that value and is not interpolated. `crates/sweep/tests/m7_skin_integral.rs` compares an arc wall's stored weights with that value, which is the reading this row was waiting for.

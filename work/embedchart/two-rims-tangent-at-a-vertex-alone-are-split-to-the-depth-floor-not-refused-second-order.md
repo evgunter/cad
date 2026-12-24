@@ -2,8 +2,9 @@
 id: two-rims-tangent-at-a-vertex-alone-are-split-to-the-depth-floor-not-refused-second-order
 kind: issue
 title: Two walls whose rims are tangent at a vertex the pair shares alone have tangent cones sharing the rims' tangent line, no first-order separator parts them, and the pair is split to the depth floor rather than refused second order
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -125,3 +126,7 @@ certificate's beside the vertex. The slanted rims' `A ∪ B` refuses
 `Budget(Depth 40)`. Their `B − A`, which read `Crosses(Coincidence)` by
 distance, refuses `Uncertified { Vertex, Departure }` at all 9 tilts.
 The `Departure` floor at the vertex is this row's question, still open.
+
+## Closed (2026-12-24, tracker clean-up): merged into `two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget`
+
+`two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget` now carries this finding, its evidence and what its fix needs.

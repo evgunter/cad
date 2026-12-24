@@ -46,7 +46,7 @@ dual body it derefs to.
 
 It also costs: the piece sort's role readers are handed the dual body
 alone and copy it out per read
-(`a-duals-role-read-copies-its-operand-out-though-the-operands-finish-holds-the-base`).
+(`a-duals-role-read-copies-its-operand-out-though-the-operands-finish-holds-the-base`, merged below).
 
 ## Asks
 
@@ -55,3 +55,7 @@ Take `Deref` off `FinishedBody` and `LeafBody`. Give the pair a named
 the type can), and `AtRestBody` a `body()`; have each door say which it
 reads. The role readers can then take `base()`, which closes the copy
 per read row with it.
+
+## Merged from `a-duals-role-read-copies-its-operand-out-though-the-operands-finish-holds-the-base` (2026-12-24, tracker clean-up)
+
+The readers that ask a shell's role at a dual (`crates/topo/src/props.rs` `base_roles`, reached from `members_at_base` and `role_at_base`) are handed the dual body alone and copy it out for each read, though the operand's finish already holds its base body. Hand them the pair's `base()`. A body in construction (the Boolean's own working body) still copies, once per walk. Counted at the switch's head: `far brick` united with `needle` at `Dual64` copies out 3 times inside `topo::union`, 2 of them in role reads.

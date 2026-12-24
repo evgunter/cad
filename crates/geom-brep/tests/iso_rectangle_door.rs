@@ -565,7 +565,7 @@ fn the_doors_zero_extent_charter_is_exactly_at_zero() {
                 matches!(
                     &door,
                     Err(PropsError::Escalated { cause, .. })
-                        if cause.predicate == Some(geom_brep::RimRead::Side.key())
+                        if cause.predicate == Some(geom_brep::RimRead::Side.erased())
                 ),
                 "extent {dv:.3e}: an in-band extent has no extreme to place a rim at: {door:?}"
             );

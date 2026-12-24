@@ -80,8 +80,12 @@ fn a_pipes_end_loops_revolve_into_an_elbow_for_either_heading() {
             doc,
             Node::Revolve {
                 profile: drawn.profile.into(),
-                axis_through: [len(x), len(0.0)],
-                axis_heading: ang(heading),
+                axis: editor_core::Pose2Def::moved(
+                    editor_core::SketchAxis::X,
+                    [len(x), len(0.0)],
+                    ang(heading),
+                )
+                .into(),
                 angle: ang(q),
             },
         );

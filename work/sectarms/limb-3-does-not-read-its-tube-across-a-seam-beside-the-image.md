@@ -4,6 +4,7 @@ kind: issue
 title: Limb 3 reads an edge's tube on a closed wall only on the lap its image is in: the part past a seam beside the edge is not read
 status: open
 opened: 2026-12-23
+cost: M
 priority: P2
 ---
 

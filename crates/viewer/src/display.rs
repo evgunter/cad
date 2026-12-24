@@ -576,8 +576,14 @@ pub enum DisplayFault {
     WrongFreeMove,
 }
 
-impl core::fmt::Display for DisplayFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl DisplayFault {
+    /// The fault's words, a finding's ending read at `at`
+    /// ([`pncad::topo::NotFinished`] reads its own at rest).
+    fn write(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        at: Option<pncad::geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
         match self {
             Self::Admission(fault) => write!(f, "{fault}"),
             Self::NonRigidFrame { determinant } => write!(
@@ -588,11 +594,13 @@ impl core::fmt::Display for DisplayFault {
             Self::PastSessionBox { findings } => write!(
                 f,
                 "the session box refuses the free-move, since nothing is moved outside it: \
-                 {findings}"
+                 {}",
+                pncad::geom_brep::recourse::read_at(findings, at)
             ),
             Self::UnmovablePicture { findings } => write!(
                 f,
-                "the free-move cannot be asked where it would draw the picture: {findings}"
+                "the free-move cannot be asked where it would draw the picture: {}",
+                pncad::geom_brep::recourse::read_at(findings, at)
             ),
             Self::NonFinitePlacement => write!(
                 f,
@@ -610,6 +618,8 @@ impl core::fmt::Display for DisplayFault {
         }
     }
 }
+
+pncad::geom_brep::ended_by_write!(DisplayFault);
 
 impl core::error::Error for DisplayFault {}
 
@@ -1288,7 +1298,7 @@ fn outline_reach_points(
         OutlineDrawing::Datum => {
             return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
         }
-        OutlineDrawing::StandIn(mark) => mark.arcs.clone(),
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.arcs.clone(),
         OutlineDrawing::Profile => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =
                 eval.value(drawing.node).map(|value| &value.payload)
@@ -1305,7 +1315,7 @@ fn outline_reach_points(
         }
     };
     let lit = match &drawing.kind {
-        OutlineDrawing::StandIn(mark) => mark.points().collect(),
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.points().collect(),
         OutlineDrawing::Profile | OutlineDrawing::Datum => Vec::new(),
     };
     let mut points: Vec<Point3<f64>> = (drawing.loops.iter())
