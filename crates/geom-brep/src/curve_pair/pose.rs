@@ -174,7 +174,8 @@
 //!   - **two circles**: their centres' distance `d`
 //!     (`EdgePairPose::Centres`). Zero is one centre, and the radii's gap
 //!     with `d` and the slant as its spread (`EdgePairPose::Radii`)
-//!     decides [`Pose::Concentric`]. Read zero all round, it disagrees with
+//!     decides [`Pose::Apart`], of a pair that the spans' own bounds
+//!     ("Two spans apart") fell short on by their rounding charge. Read zero all round, it disagrees with
 //!     the one-curve reading, which is at most `d + |Δr|` plus the slant and
 //!     its rounding: only that rounding can part the two, under an escalation
 //!     hardly past the zero, and it refuses ([`Unsettled::Meter`]). Definite,
@@ -194,6 +195,90 @@
 //!     with a ceiling on the level per metre of it (`coplanar_ellipses`).
 //!     A circle is the ellipse of its equal semi-axes, its level
 //!     `(|q − c|² − r²)/r²`; the ellipse is the one parametrized.
+//!
+//! # A pair given in one plane
+//!
+//! What the arms below say of two carriers' planes is for a pair that says
+//! nothing of them ([`super::meet`]). A pair whose type holds it in one
+//! plane ([`super::plane`]) comes to the same arms as
+//! `Coplanarity::Given`, in that plane's own coordinates. No tilt, swing
+//! out of a plane, height or offset from one is read for it:
+//!
+//! - **A line and a conic** skip the router. Their spans' projections on
+//!   the line are read apart (`EdgePairPose::Gap`), then the two spans
+//!   ("Two spans apart"), and then the arm in the plane runs with no slant.
+//! - **Two conics** skip the heights and the swings, and run their arm in
+//!   one plane with a slant of zero.
+//! - **Two lines** are read as any two are: the tilt there is their angle
+//!   in the plane.
+//!
+//! With no slant there is no stretch to bound, so a root carries no window:
+//! it is its two parameters, read as that pair (`Found::read_placed`).
+//!
+//! # Two spans apart
+//!
+//! **A pose proves two spans apart from where each can lie, before a
+//! reading of their whole carriers escalates**
+//! (`EdgePairPose::SpanClear`). The screens and arms above read a conic
+//! as its whole carrier, so a near touch of the carriers off both spans is
+//! in the band's gap for them and says nothing of the spans. This stage
+//! runs where a side is a conic, after the screens that prove a pair apart
+//! (the router's, and `EdgePairPose::PlaneApart`) and before every other
+//! reading: the tilt, the swings, the one-curve gap and the extremes. Two
+//! conics that the one-curve reading decides are one curve are left to it:
+//! that is an answer about the pair, spans apart or not, and its readers
+//! ask for it. *A limit*: the one-curve gap is charged by its conics'
+//! size, so past some radius (`2.7·10⁵` m at a band of `10⁻⁹`) that
+//! reading decides nothing even of one stored circle, at an enclosure a
+//! little before it does at a point scalar. Two arcs of it that stand
+//! apart then have no meeting and name no shared curve, where the pair
+//! refused before the stage.
+//!
+//! **The stage reads a few lower bounds on the distance between the two
+//! spans**, each from the spans' covers ([`Curve3::cover_over`]), regions
+//! that hold them. Each kind is here for a pose that the others do not
+//! part:
+//! - **a span's distance from the other's carrier**, whole
+//!   ([`geom::cover::Cover::range_about`]), both ways: the other span lies
+//!   on that carrier. It serves a span that stops short of a graze, or
+//!   that hangs inside the other's hull, where no plane parts the two.
+//!   None is read about an ellipse. *Not yet*:
+//!   `work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`;
+//! - **the two spans' parting along the normal, in its own plane, of each
+//!   span's chord** ([`geom::cover::Cover::range_along`]). It serves two
+//!   arcs of nearly one circle, each of which lies along the other's
+//!   carrier: two disjoint arcs of one circle are parted by one of theirs;
+//! - **their parting along the line from each span's end to its foot on
+//!   the other**, held to that span. It serves an ellipse's arc whose end
+//!   comes in over the other's bulge. The ends and their feet are the ones
+//!   already read for a meeting ([`end_candidates`]).
+//!
+//! **A direction is a proposal and never a decision**: `|p − q| ≥
+//! |(p − q)·d|` for every unit `d`, so a poor one gives a small bound and
+//! none gives a false one, and no answer rests on how one was found.
+//!
+//! **One bound past the escalation is the whole proof**, whatever the
+//! others read, so each is read alone until one is. At a point scalar that
+//! is the greatest of them read once. At an enclosure it is not: a bound
+//! along a direction with no certain length (the chord of a closed span)
+//! certifies nothing, and their maximum would certify nothing with it.
+//!
+//! **It never reads apart for a pair with a meeting, nor for one in the
+//! band's gap.** A meeting is two points of the spans within the zero `z`,
+//! and spans in the gap have two within the escalation `e`; either way
+//! every bound is below `e`, and only a bound at or past `e` answers. The
+//! bounds are exact inequalities, and what each loses to rounding is
+//! charged against it ([`apart_charge`]): the terms a conic's points are
+//! summed from, which are its semi-axis, and a line's the same by its
+//! parameters. The coordinates' own rounding is not charged: the run's
+//! admission rule holds it far below the band. A bound short of `e` says
+//! nothing, and the stage then leaves nothing on the log: the carriers'
+//! readings answer, and escalate on their own rows where they did.
+//!
+//! **Where the pair's ends met already, the stage is not read**, since no
+//! bound can reach `e`. So two spans that share an end still escalate on a
+//! near touch of their carriers that neither holds. *Not yet*:
+//! `work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`.
 //!
 //! # A first harmonic's roots, and a double root
 //!
@@ -445,14 +530,104 @@
 //! the zero band, the touch read in it). The spread held is the
 //! reading's own; the gap is the touch's, and C5 admits it.
 //!
-//! **The across-planes touch and the walk's are not held here**:
-//! `work/onecopy/a-touch-point-read-across-planes-or-by-the-walk-carries-an-unheld-spread.md`.
+//! **A meeting read as a pair is held to the closest pair beside it**:
+//! the touch of the other's plane ([`transverse`]), and the walk's meetings
+//! at no proved angle ([`super::MeetingKind::Undecided`]). Each is a
+//! polished pair or a witness, and what holds it is the next section's
+//! bound, on the same row; with no bound it refuses on
+//! `PolishRead::Placed`. A pair at an end of a span is that end, and is
+//! not asked. One not held is a meeting all the same, at no place the
+//! refusal gives ([`super::MeetRefusal::unplaced`]). In one plane a
+//! meeting at no proved angle is not held: a slanted pair's, and the one
+//! that stands for two crossings of a lens
+//! (`work/onecopy/a-slanted-pairs-meeting-at-no-proved-angle-is-not-held.md`).
+//! A meeting at a proved angle is not held: where the angle is
+//! shallow its point can lie past the band from another reading of it
+//! (`work/onecopy/a-crossing-read-beside-its-root-lies-past-the-band-from-it.md`).
+//!
+//! # Where the closest pair is
+//!
+//! `m₋`, the reach the window is read to ("The gap's lower bound"), is no
+//! measure of where a reported pair stands: it bounds where a pair within
+//! `e` can lie, so it is past `e` whatever the pair. What a reported pair is
+//! read against is the closest pair of the spans beside it.
+//!
+//! **The claim.** Let `(p, q)` be a pair of points of the two spans, `u` and
+//! `v` the unit tangents there, `φ` their angle, `w = q − p`, `G = |w|`, and
+//! `σ_w` the length of `w`'s part in the plane of `u` and `v` (the slack).
+//! Let `K` bound the two carriers' summed curvature over the arcs within `ρ`
+//! of the pair. Write `x = (α, β)` for the pair `α` metres along the first
+//! carrier and `β` along the second. Let `x` be the spans' closest pair over
+//! the box `|α|, |β| ≤ ρ`. With `μ = sin φ/√2`,
+//!
+//! > `|x| ≤ σ_w / (μ − K·ρ/√2 − G·K/μ)`, where the divisor is positive.
+//!
+//! **The proof.** Let `g(x)` be the first point less the second.
+//! - `g(x) = −w + J₀x + R` with `J₀ = [u, −v]`, and by Taylor's remainder
+//!   `|R| ≤ K·|x|²/2`. Its derivative is `J₀ + E`, where each tangent has
+//!   turned by at most its curvature times its arc, so `|E·x| ≤ K·|x|²`.
+//! - The box's part on the spans is convex in `(α, β)` and holds `0`, the
+//!   pair itself. So `|g|²` does not fall from its least at `x` toward `0`:
+//!   `g·(J₀ + E)x ≤ 0`. This holds at an end of a span and at a side of the
+//!   box alike.
+//! - `|g(x)| ≤ |g(0)| = G`, and `w·J₀x ≤ σ_w·|J₀x|`, since `J₀x` lies in the
+//!   plane of `u` and `v`. With `y = |J₀x|`, the last step reads
+//!   `y² ≤ y·(σ_w + K·|x|²/2) + G·K·|x|²`.
+//! - `y² = α² + β² − 2αβ·cos φ ≥ (1 − |cos φ|)·|x|²`, and
+//!   `1 − |cos φ| ≥ sin²φ/2`, so `y ≥ μ·|x|`. Dividing by `y`,
+//!   `μ·|x| ≤ σ_w + |x|·(K·|x|/2 + G·K/μ)`, and `|x| ≤ √2·ρ` in the box.
+//!
+//! Where the bound is under `ρ` the closest pair is off the box's sides, so
+//! it is a closest pair of the spans and not the box's.
+//!
+//! The divisor is decided times `2μ`, as `g² − K·ρ·g − 2·G·K` with `g` the
+//! sine between the tangents, which divides by nothing: at an exact touch
+//! `g` is zero, and it is decided that there is no bound.
+//!
+//! **Two readings.** Let `P₁` and `P₂` be two readings of one meeting, as
+//! pairs on the same two carriers, with bounds `r₁` and `r₂` over boxes of
+//! `ρ = 2e`, and within `ρ − r₁` of each other. The closest pair in the box
+//! about `P₁` lies within `r₁` of `P₁`, so inside the box about `P₂`. `P₂`
+//! lies in the box about `P₁`, so that pair is no further apart than `P₂`'s
+//! own gap, and the third step holds from `P₂` as well. With it the bound
+//! does: the pair lies within `r₂` of `P₂`. So the readings lie within
+//! `r₁ + r₂` of each other. Each is held at `2r` in the zero band, so they
+//! lie within the zero band of each other. Two spans of one carrier are two
+//! readings so far as the closest pair is on both.
+//!
+//! **That is two pairs, and a reader compares two points.** Each reading's
+//! point is its pair's on its own first carrier. Read in the two operand
+//! orders the points are on two carriers, so they lie apart by the gap as
+//! well, which is at most the zero band: by up to two zeros and not one, as
+//! a coplanar touch's do (above, "Two operand orders read two carriers").
+//!
+//! **What it does not place.** On a touch's arc `G·K/μ²` is about one: two
+//! curves that part as `K·t²/2` stand at `K·t` to each other there. So no
+//! divisor is proved and the touch refuses, as it should, for no one point
+//! of its arc is nearer than the next. Two crossings of one lens nearer
+//! than the box are not told apart by the angle at either, and the term
+//! `K·ρ` refuses them. A spline with a crease in the box has no curvature
+//! bound, and refuses though it may cross there at a wide angle; no edge of
+//! a finished body holds one
+//! (`work/onecopy/a-crossing-at-a-splines-crease-refuses-on-its-spread.md`).
+//!
+//! **What the touch of a plane is.** It is a double root of the first
+//! curve's height over the other's plane, and its basin is proved, so the
+//! two curves stand at an angle there: it is a crossing of the curves
+//! ([`Root::Crossing`]) at a touch of the plane. That angle can be shallow
+//! where the other is a thin conic at its sharp vertex, and then the slack
+//! moves the closest pair by its multiple: a circle standing on the plane
+//! at `5·10⁻³` to such a vertex is past the zero band at the least ε with
+//! inputs widened by `3·10⁻¹⁶` (`placed_rows`). So the arm is held.
 //!
 //! The point stands for the touch's whole in-band arc only where a reader
 //! asks what every point of it answers alike. What the arc could straddle
 //! the touch carries ([`Root::Contact`], [`Parting`]): which side of each
 //! curve the other runs on, which the residual's extreme says, and where the
-//! two have parted, the angles where the residual reads twice the escalation
+//! two have parted. So a point is placed in a touch's arc by those ends and
+//! never by its distance from the reported point; the spread is for the
+//! readers that match the point itself. A meeting read as a pair carries no
+//! such arc. The ends are the angles where the residual reads twice the escalation
 //! either side, solved in closed form by the first harmonics and bisected on
 //! the convex piece by the subdivision.
 //!
@@ -780,12 +955,24 @@
 //! held by the ring of a meeting across the extreme, only `E`'s own gap stands for
 //! `z` in the walk to it.)
 //!
-//! **The band is a premise:** `e ≥ √5·z`. By 1 and 2 a `P` within the zero has
-//! `|R| ≤ z` and `|H| ≤ 2z` at `Q`, so `E` is within `e` of the arc there, and is on
-//! the list or held: by 2 a near miss alone is passed over, and never a meeting.
-//! By 5 `|R| ≤ z` too, and `N` is within `e`, so `Q` is within `√(e² + z²)` or so of
-//! `E`. A meeting is passed over only where the arc stops between `N` and `Q` with
-//! the two in that last part of `e`; no pose is known that does.
+//! **It never passes over a meeting, where `e ≥ 4z`**, as the kernel's `K` of 10
+//! gives. Let `P` be within the zero, so that `|R_P|` and `|H_P|` are at most `z`.
+//!
+//! - Where `E` is an end of the conic's span, its partner is its foot on the line,
+//!   and on the line's span. So it is no farther from the span than from the
+//!   carrier: within `e`, it is on the list or held.
+//! - Where `E` is an end of the line's, its partner `Q` is on the arc, and `E` is
+//!   within `4z` of the arc, on the list or held whatever is nearest it on the
+//!   carrier. For by 1 `|R_Q| ≤ z`, and the two are level (the router): `σr ≤ z`,
+//!   with `r` the nearer span's reach from the overlap's middle, so any two points
+//!   of that span are within `2r`.
+//!   - The arc the nearer: `P` and `Q` are within `2r`, and `H` moves by at most
+//!     `σ` for each metre between them. So `|H_Q| ≤ 3z`, and `E` is within `√10·z`
+//!     of `Q`.
+//!   - The line the nearer: the feet of `P` and `Q` are within `2r`, and `H` moves
+//!     by `σ/√(1 − σ²)` for each metre between them. Up to `σ² = 1/2` that is
+//!     `|H_Q| ≤ (1 + 2√2)z`, and `E` is within `4z` of `Q`. Past it `2r ≤ 2√2·z`,
+//!     and `E` is within `4z` of `P` itself.
 //!
 //! # A found meeting need not be a root
 //!
@@ -912,9 +1099,9 @@
 //! verdict that lets the reading stop or take a shorter road, passes any
 //! other reading on, an escalation included, to the readings after it,
 //! which decide the pair or escalate on their own: the router's questions
-//! ("The router", above), the polish's
-//! clearance (`EdgePairPose::Clear`), and the like in the window's
-//! readings and the branch compares. A basin that is not proved refuses
+//! ("The router", above), the spans' parting (`EdgePairPose::SpanClear`),
+//! the polish's clearance (`EdgePairPose::Clear`), and the like in the
+//! window's readings and the branch compares. A basin that is not proved refuses
 //! [`Unsettled::Meter`], but at a height's extreme in the gap, which
 //! escalates. No escalation prunes a candidate.
 
@@ -935,6 +1122,7 @@ use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
 };
 use crate::roots::{Roots, Unsettled};
+use geom::cover::{Around, ParamWindow};
 use geom::{Conic, ConicPoly};
 use geom_core::ladder::read_identity;
 
@@ -962,6 +1150,8 @@ geom_core::decisions! {
         PlaneApart,
         /// The two stand apart where they pass.
         Gap,
+        /// The two spans stand apart, from where each can lie.
+        SpanClear,
         /// Two lines lie beside each other over a length.
         Overlap,
         /// The two run alike or opposite.
@@ -1012,7 +1202,7 @@ geom_core::decisions! {
         Branch,
         /// Which of two conics the other is read across.
         Across,
-        /// The points a touch may lie at are one.
+        /// The points a meeting may be read at are one.
         TouchSpread,
         /// Two touching curves run the same way at the touch.
         TouchAlike,
@@ -1060,7 +1250,9 @@ pub enum Sense {
 /// (`Found::read_posed`).
 #[derive(Clone, Copy, Debug)]
 pub struct Candidate<T: geom_core::Real> {
-    /// The point.
+    /// The point, on whichever carrier the arm had in hand: a reader of the
+    /// pair `(ta, tb)` takes each carrier's own point there
+    /// (`super::Pair`).
     pub point: Point3<T>,
     /// Its seed on the first carrier.
     pub ta: T,
@@ -1157,13 +1349,11 @@ pub enum Pose<T: geom_core::Real> {
         /// The overlap's candidate points.
         witnesses: Vec<Candidate<T>>,
     },
-    /// Two circles in one plane on one centre, their radii definitely
-    /// apart: no point meets.
-    Concentric,
     /// Definitely apart, no point meeting: a line from the other over every
     /// place they can meet (the router's), two lines all along their overlap,
-    /// a conic wholly to one side of the other's plane, or the residual's
-    /// extremes one-signed.
+    /// a conic wholly to one side of the other's plane, the two spans apart
+    /// from where each can lie, two circles in one plane on one centre with
+    /// their radii apart, or the residual's extremes one-signed.
     Apart,
     /// One touch: a double root the band cannot split, of the residual in
     /// one plane or of the height above the other's plane.
@@ -1212,40 +1402,59 @@ pub fn pose<T: geom::StoresFoot>(
 ) -> Result<Pose<T>, PoseRefusal> {
     let (ka, kb) = (a.carrier().kind(), b.carrier().kind());
     match super::method(ka, kb) {
-        Method::Closed(arm) => closed(arm, a, b, &[], band).map_err(PoseRefusal::Closed),
+        Method::Closed(arm) => {
+            let ends = end_candidates(a, b, band);
+            closed(arm, (a, b), Coplanarity::Read, (&[], &ends), band).map_err(PoseRefusal::Closed)
+        }
         Method::Walk => Err(PoseRefusal::Walked { a: ka, b: kb }),
     }
 }
 
+/// **What an arm is told of the two carriers' planes.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Coplanarity {
+    /// Nothing: the arm reads the heights and the tilt.
+    Read,
+    /// Both spans lie in one plane by the type that holds the pair
+    /// (module docs, "A pair given in one plane").
+    Given,
+}
+
 /// [`pose`] for a closed-form arm, `known` the meetings the spans' ends
-/// found. An end left undecided is not among them, and refuses the pair on
-/// its own (module docs, "On the spans").
+/// found and `ends` those ends as they were read ([`end_candidates`]): the
+/// one search for their feet. An end left undecided is not among them, and
+/// refuses the pair on its own (module docs, "On the spans").
 pub(super) fn closed<T: geom::StoresFoot>(
     arm: Arm,
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
-    known: &[Candidate<T>],
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    planes: Coplanarity,
+    (known, ends): (&[Candidate<T>], &[Candidate<T>]),
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     // Where one side is a circle and the other an ellipse, the ellipse
     // comes first, so in one plane the reading against the circle is at
     // its exact foot. Across planes the two-conic arm picks the conic it
     // reads by its crossing, whatever the kinds (`conic_conic`).
-    let flipped: Vec<_> = known.iter().copied().map(flip).collect();
+    let read = (known, ends);
+    let flipped = |cs: &[Candidate<T>]| cs.iter().copied().map(flip).collect::<Vec<_>>();
+    let back = || (flipped(known), flipped(ends));
     match arm {
         Arm::LineLine => line_line(a, b, band),
-        Arm::LineConic => line_conic(a, b, known, band),
-        Arm::ConicLine => Ok(swapped(line_conic(b, a, &flipped, band)?)),
-        Arm::CircleCircle => conic_conic(a, b, Coplanar::Circles, known, band),
-        Arm::EllipseCircle => conic_conic(a, b, Coplanar::Ellipses, known, band),
-        Arm::CircleEllipse => Ok(swapped(conic_conic(
-            b,
-            a,
-            Coplanar::Ellipses,
-            &flipped,
-            band,
-        )?)),
-        Arm::EllipseEllipse => conic_conic(a, b, Coplanar::Ellipses, known, band),
+        Arm::LineConic => line_conic((a, b), planes, read, band),
+        Arm::ConicLine => {
+            let (known, ends) = back();
+            Ok(swapped(line_conic((b, a), planes, (&known, &ends), band)?))
+        }
+        Arm::CircleCircle => conic_conic((a, b), Coplanar::Circles, planes, read, band),
+        Arm::EllipseCircle | Arm::EllipseEllipse => {
+            conic_conic((a, b), Coplanar::Ellipses, planes, read, band)
+        }
+        Arm::CircleEllipse => {
+            let (known, ends) = back();
+            let read = (&known[..], &ends[..]);
+            let pose = conic_conic((b, a), Coplanar::Ellipses, planes, read, band)?;
+            Ok(swapped(pose))
+        }
     }
 }
 
@@ -1277,7 +1486,6 @@ fn swapped<T: geom_core::Real>(pose: Pose<T>) -> Pose<T> {
         },
         Pose::Tangent(c) => Pose::Tangent(flip(c)),
         Pose::Generic(cs) => Pose::Generic(cs.into_iter().map(flip).collect()),
-        Pose::Concentric => Pose::Concentric,
         Pose::Apart => Pose::Apart,
     }
 }
@@ -1421,12 +1629,13 @@ fn witnesses<T: Decide>(
     b: &Span<'_, T>,
     foot_a: &impl Fn(Point3<T>) -> T,
     foot_b: &impl Fn(Point3<T>) -> T,
+    band: Band,
 ) -> Vec<Candidate<T>> {
     let ends = |s: &Span<'_, T>, foot: &dyn Fn(Point3<T>) -> T| {
         s.ends().map(|(_, q)| foot(q)).collect::<Vec<_>>()
     };
     let mut out = Vec::new();
-    for ta in a.witness_params(ends(b, foot_a)) {
+    for ta in a.witness_params(ends(b, foot_a), band) {
         let point = a.carrier().eval(ta);
         out.push(Candidate {
             point,
@@ -1436,7 +1645,7 @@ fn witnesses<T: Decide>(
             root: Root::Own,
         });
     }
-    for tb in b.witness_params(ends(a, foot_b)) {
+    for tb in b.witness_params(ends(a, foot_b), band) {
         let point = b.carrier().eval(tb);
         out.push(Candidate {
             point,
@@ -2020,7 +2229,9 @@ fn one_line<T: Decide>(
         .flat_map(|((p0, p1), other)| {
             [p0, p1].map(|q| (EdgePairPose::Offset, Margin::of(other.distance(q))))
         });
-    read_identity(offsets, band).holds()
+    read_identity(offsets, band)
+        .holds()
+        .map_err(geom_core::Escalation::erased)
 }
 
 /// How two lines the screens left stand where they lie beside each other
@@ -2182,7 +2393,7 @@ fn line_line<T: Decide>(
     let one_curve = || {
         Ok(Pose::Coincident {
             sense: sense(u1.get().dot(u2.get()), arm, band)?,
-            witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q)),
+            witnesses: witnesses(a, b, &|q| la.param(q), &|q| lb.param(q), band),
         })
     };
     // Asked beside an answer that stands without it, so only a yes is kept.
@@ -2257,7 +2468,7 @@ fn line_line<T: Decide>(
 /// `clear` away there to first order, and about a tip further. The conic
 /// bounds a convex region, so the line is within `clear` of it over one
 /// stretch, which these two hold.
-fn line_clear_of<T: Decide>(k: &impl Conic<T>, (at, u): (Point3<T>, Vec3<T>), clear: T) -> [T; 2] {
+fn line_clear_of<T: Decide>(k: &dyn Conic<T>, (at, u): (Point3<T>, Vec3<T>), clear: T) -> [T; 2] {
     let (a, b) = k.semi_axes();
     let grown = clear / a.abs().min(b.abs());
     let past = grown * (T::from_f64(2.0) + grown);
@@ -2270,11 +2481,14 @@ fn line_clear_of<T: Decide>(k: &impl Conic<T>, (at, u): (Point3<T>, Vec3<T>), cl
     [(-half - reach) / bend, (reach - half) / bend]
 }
 
-/// A line `a` and a conic `b` (module docs).
+/// A line `a` and a conic `b` (module docs). Where one plane is `Given`
+/// the router's question is only whether they come near along the line:
+/// the spans' projections, then the two spans apart, then the arm in the
+/// plane.
 fn line_conic<T: geom::StoresFoot>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
-    known: &[Candidate<T>],
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    planes: Coplanarity,
+    (known, feet): (&[Candidate<T>], &[Candidate<T>]),
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let line = line_of(a.carrier())?;
@@ -2284,7 +2498,6 @@ fn line_conic<T: geom::StoresFoot>(
     let unit = geom::Line { origin: o, dir: u };
     let e = band.escalate_width().at::<T>();
     let n = k.axis();
-    let den = u.get().dot(n);
     // Where they can meet (module docs): the line's span and the conic's
     // extent, both projected on the line.
     let extent = k.height_along(o, u.get()).extremes();
@@ -2298,12 +2511,23 @@ fn line_conic<T: geom::StoresFoot>(
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let noise = geom_core::rounding_charge(ends(ends_a));
     let mid = o + u.get() * at.mid();
-    let height = k.height_of(mid);
-    let (arm, over) = span_reaches(a, b, mid);
+    // In one plane the line has no rate and no offset off the conic's, so
+    // the screen holds them apart by the gap alone.
+    let (den, height) = match planes {
+        Coplanarity::Read => (u.get().dot(n), k.height_of(mid)),
+        Coplanarity::Given => (T::zero(), T::zero()),
+    };
     match screened(den, height.abs(), (&at, noise), band) {
         Screen::Apart => return Ok(Pose::Apart),
         Screen::Open { .. } => {}
     }
+    if known.is_empty() && spans_apart((a, n), (b, n), feet, band) {
+        return Ok(Pose::Apart);
+    }
+    if planes == Coplanarity::Given {
+        return line_beside_conic((a, b), (line, &k), planes, known, band);
+    }
+    let (arm, over) = span_reaches(a, b, mid);
     match route(den, (height.abs(), Offset::Height), (arm, over), band)? {
         Route::Crossing => {
             if !known.is_empty() && one_stretch(k, den, band) {
@@ -2327,12 +2551,36 @@ fn line_conic<T: geom::StoresFoot>(
                 clear: clearance(b.carrier(), point),
                 lever: arm,
             };
-            return Ok(Pose::Generic(polish.closest(band)?.into_iter().collect()));
+            Ok(Pose::Generic(polish.closest(band)?.into_iter().collect()))
         }
-        Route::Level => {}
+        Route::Level => line_beside_conic((a, b), (line, &k), planes, known, band),
     }
-    // In the plane: the conic's signed distance from the line, along the
-    // line's normal in the plane, a first harmonic in the conic's angle.
+}
+
+/// **A line and a conic in one plane** (module docs): read level by the
+/// router, a slant holding what it left, or in one plane as `Given`, where
+/// the slant has no height and a root no window (module docs, "A pair given
+/// in one plane").
+///
+/// The conic's signed distance from the line, along the line's normal in
+/// the plane, is a first harmonic in the conic's angle.
+fn line_beside_conic<T: geom::StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    (line, k): (geom::Line<T>, &dyn Conic<T>),
+    planes: Coplanarity,
+    known: &[Candidate<T>],
+    band: Band,
+) -> Result<Pose<T>, MeetFault> {
+    let o = line.origin;
+    let u = UnitVec3::squared(line.dir.get());
+    let unit = geom::Line { origin: o, dir: u };
+    let n = k.axis();
+    // The line's cosine with the conic's axis: none in one plane.
+    let den = match planes {
+        Coplanarity::Read => u.get().dot(n),
+        Coplanarity::Given => T::zero(),
+    };
+    let e = band.escalate_width().at::<T>();
     let m = n.cross(u.get()).normalize();
     let big_r = k.height_along(o, m);
     let swing = big_r.swing();
@@ -2348,7 +2596,7 @@ fn line_conic<T: geom::StoresFoot>(
     // holds (module docs, "A slanted pair in one plane").
     let level = Slant {
         r: big_r,
-        h: k.height_along(o, u.get().cross(m)),
+        h: (planes == Coplanarity::Read).then(|| k.height_along(o, u.get().cross(m))),
         at: range.at_hi,
         e,
         zero: band.zero_width().at::<T>(),
@@ -2367,8 +2615,18 @@ fn line_conic<T: geom::StoresFoot>(
     let past = |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
     let place = |theta: T, root: Root<T>| -> Result<Option<Candidate<T>>, MeetFault> {
         let point = k.point_at(theta);
+        let at = |bound| Candidate {
+            point,
+            ta: line.param(point),
+            tb: theta,
+            bound,
+            root,
+        };
+        let Some(h) = &level.h else {
+            return Ok(Some(at(None)));
+        };
         if past(a, line.param(point)) || past(b, theta) {
-            let farthest = level.way_out(&k, den, level.gap(theta));
+            let farthest = level.way_out(k, den, level.gap(theta));
             if farthest.is_some_and(|farthest| an_end_answers((a, b), farthest, band)) {
                 return Ok(None);
             }
@@ -2378,23 +2636,17 @@ fn line_conic<T: geom::StoresFoot>(
         // `e` of that: where the ball of that reach about the candidate's
         // point is clear of either span, by the span's own walk, the stretch
         // holds no pair on the spans.
-        let (floor, run) = level.read(theta)?;
+        let (floor, run) = level.read(h, theta)?;
         let reach = k.speed_hi() * run + level.e;
         if a.clear_by(point, reach, band) || b.clear_by(point, reach, band) {
             return Ok(None);
         }
-        Ok(Some(Candidate {
-            point,
-            ta: line.param(point),
-            tb: theta,
-            bound: Some(WindowBound {
-                floor,
-                reach,
-                bend: T::zero(),
-                spans: WindowSpans::MayPass,
-            }),
-            root,
-        }))
+        Ok(Some(at(Some(WindowBound {
+            floor,
+            reach,
+            bend: T::zero(),
+            spans: WindowSpans::MayPass,
+        }))))
     };
     let alone = |j| level.found_run(j, (k.speed_hi(), swing), band);
     let touches = |extreme: T, at: T| {
@@ -2406,8 +2658,8 @@ fn line_conic<T: geom::StoresFoot>(
     }
     let (harmonic, crossed) = match owed(&range, known, |c| c.tb, touches) {
         Owed::Nothing => return Ok(Pose::Generic(Vec::new())),
-        Owed::Both => (all_roots(&k, &range, band)?, Root::Crossing),
-        Owed::Other(j) if reflected(&k, &range, j, e, band) => {
+        Owed::Both => (all_roots(k, &range, band)?, Root::Crossing),
+        Owed::Other(j) if reflected(k, &range, j, e, band) => {
             (Harmonic::Cross(vec![range.mirror(j.tb)]), Root::Unread)
         }
         // Ringing drops the one within the band of the found meeting's point.
@@ -2432,7 +2684,7 @@ fn line_conic<T: geom::StoresFoot>(
             let [before, after] = extreme.about(big_r.roots(extreme.clear_level(band)));
             let foot = o + u.get() * unit.param(k.point_at(theta));
             let [enters, leaves] = line_clear_of(
-                &k,
+                k,
                 (foot, u.get()),
                 crate::half_angle::clear_of_a_touch(band),
             )
@@ -2476,21 +2728,27 @@ fn line_conic<T: geom::StoresFoot>(
     })
 }
 
+/// A reading taken with its record held apart, for its caller to splice
+/// or to drop.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
+)]
+fn apart_from_the_log<R>(read: impl FnOnce() -> R) -> (R, geom_core::k_stats::Detached) {
+    geom_core::k_stats::detached(read)
+}
+
 /// **A reading tried before a longer one that answers without it**,
 /// whether it reads `answer`: its record spliced where it does, and
 /// dropped whole where it does not, its verdict too, so an abandoned
 /// reading leaves nothing on the log beside the longer one's. The symbolic
 /// tier's counts of the abandoned reading stay on the node: `detached`
 /// frames the log alone, as `k_stats::trial` does not.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether what is found, or a span's end, answers for a root: spliced where it does, dropped where the pose offers the root instead"
-)]
-fn first_road<R: PartialEq>(
+pub(super) fn first_road<R: PartialEq>(
     answer: R,
     read: impl FnOnce() -> Result<R, geom_core::Indeterminate>,
 ) -> bool {
-    let (got, record) = geom_core::k_stats::detached(read);
+    let (got, record) = apart_from_the_log(read);
     // An undecided `got` is read as no answer here, a comparison of a bound
     // name that `scripts/gates/reader-door-catches.sh` does not see.
     let answers = got == Ok(answer);
@@ -2571,9 +2829,11 @@ fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
 /// line's other normal, so the distance is `√(R² + H²)`; each is read
 /// through the conic from the point it stores ([`Conic::height_along`],
 /// its extremes and its roots likewise); `e` is the band's escalation.
+/// `H` is `None` where the two are given in one plane: zero, and not read.
+/// Past the arm's entry that is the one statement that they are.
 struct Slant<T: geom_core::Real> {
     r: ConicPoly<T>,
-    h: ConicPoly<T>,
+    h: Option<ConicPoly<T>>,
     /// `R`'s greatest's angle, `θ_hi`.
     at: T,
     e: T,
@@ -2588,17 +2848,20 @@ struct Slant<T: geom_core::Real> {
 const SLANT_RATIO: f64 = 2.33;
 
 impl<T: Decide> Slant<T> {
-    /// Whether `H`'s lean ([`Self::lean`]) is proved below the band's zero
+    /// Whether `H`'s lean is proved below the band's zero
     /// (`EdgePairPose::LevelFlat`): `H` within the zero of a constant,
     /// the pair read as in one plane.
     fn flat(&self) -> bool {
-        geom_core::k_stats::prove(EdgePairPose::LevelFlat, Margin::of(self.zero - self.lean()))
-            == Ok(Sign::Positive)
+        self.h.is_none()
+            || geom_core::k_stats::prove(
+                EdgePairPose::LevelFlat,
+                Margin::of(self.zero - self.lean()),
+            ) == Ok(Sign::Positive)
     }
 
     /// `H`'s lean, its swing.
     fn lean(&self) -> T {
-        self.h.swing()
+        self.h.as_ref().map_or_else(T::zero, ConicPoly::swing)
     }
 
     /// The distance at `theta` from the line, `√(R² + H²)`.
@@ -2656,7 +2919,7 @@ impl<T: Decide> Slant<T> {
     }
 
     fn big_h(&self, theta: T) -> T {
-        self.h.at(theta)
+        self.h.as_ref().map_or_else(T::zero, |h| h.at(theta))
     }
 
     /// **A candidate's stretch, its floor and its run**: the arc of
@@ -2664,8 +2927,9 @@ impl<T: Decide> Slant<T> {
     /// past the band's escalation; on it the least `|H|`, a lower bound
     /// on the distance (`|H| ≤ √(R² + H²)`); and the most angle from
     /// `theta` to the arc's ends. An arc of half a turn or more is not
-    /// read (`EdgePairPose::LevelArc`).
-    fn read(&self, theta: T) -> Result<(T, T), MeetFault> {
+    /// read (`EdgePairPose::LevelArc`). `h` is [`Self::h`]: a pair with none
+    /// has no stretch to bound.
+    fn read(&self, h: &ConicPoly<T>, theta: T) -> Result<(T, T), MeetFault> {
         let (lo, hi) = self.r.extremes();
         let at = self.at;
         let tau = T::tau();
@@ -2701,9 +2965,9 @@ impl<T: Decide> Slant<T> {
         // The least `|H|` over the arc: at an end, at the one turn of `H`
         // within it (the arc is short of half a turn), or zero where `H`
         // changes sign.
-        let (h_lo, h_hi) = self.h.extremes();
-        let (h_from, h_to) = (self.big_h(from), self.big_h(to));
-        let (d_from, d_to) = (self.h.slope(from), self.h.slope(to));
+        let (h_lo, h_hi) = h.extremes();
+        let (h_from, h_to) = (h.at(from), h.at(to));
+        let (d_from, d_to) = (h.slope(from), h.slope(to));
         let turn = d_from.select_le_zero(h_lo, h_hi);
         let pair = |x: T, y: T| (x * y).select_le_zero(T::zero(), x.abs().min(y.abs()));
         let floor = (d_from * d_to)
@@ -2764,17 +3028,120 @@ impl<T: Decide> Over<T> {
     }
 }
 
-/// Two conics, `a` the one parametrized in one plane (module docs).
+/// **A carrier as a cover is measured about it**: a line or a circle
+/// itself, `None` for an ellipse, which no cover reads a distance about
+/// (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`).
+fn about<T: Decide>(c: &Curve3<T>) -> Option<Around<T>> {
+    c.as_line()
+        .map(Around::Line)
+        .or_else(|| crate::extent::circle_core(c).map(Around::Circle))
+}
+
+/// The metres a span's points are summed from, which the run's admission
+/// does not hold: a conic's semi-axis, and a line's by its parameters.
+fn summed_from<T: Decide>(s: &Span<'_, T>) -> T {
+    let (t0, t1) = s.params();
+    let conic = s.carrier().conic().map(|k| k.speed_hi());
+    conic.unwrap_or_else(|| t0.abs() + t1.abs())
+}
+
+/// **What the bounds of a pair are charged for rounding**: the terms of
+/// both spans ([`summed_from`]).
+pub(super) fn apart_charge<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> T {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    geom_core::rounding_charge(summed_from(a) + summed_from(b))
+}
+
+/// **Lower bounds on the distance between two spans, read from where each
+/// can lie** (module docs, "Two spans apart"), each true alone. Each span
+/// comes with the normal of its own plane, a line with the other's; `ends`
+/// are the spans' ends with their feet ([`end_candidates`]). None where a
+/// span has no cover. It decides nothing.
+pub(super) fn apart_bounds<T: geom::StoresFoot>(
+    (a, na): (&Span<'_, T>, Vec3<T>),
+    (b, nb): (&Span<'_, T>, Vec3<T>),
+    ends: &[Candidate<T>],
+) -> Vec<T> {
+    let cover = |s: &Span<'_, T>| {
+        let (t0, t1) = s.params();
+        s.carrier().cover_over(ParamWindow::new(t0, t1)).ok()
+    };
+    let Some((ca, cb)) = cover(a).zip(cover(b)) else {
+        return Vec::new();
+    };
+    let charge = apart_charge(a, b);
+    let ranged = [(&ca, b), (&cb, a)]
+        .into_iter()
+        .filter_map(|(cover, other)| Some(cover.range_about(&about(other.carrier())?).0));
+    let across = [(a, na), (b, nb)].into_iter().filter_map(|(s, n)| {
+        let mut ends = s.ends().map(|(_, q)| q);
+        Some(n.cross(ends.next()? - ends.next()?))
+    });
+    // A parameter's point, held to the span.
+    let held = |s: &Span<'_, T>, t: T| {
+        let (t0, t1) = s.params();
+        let t = s.branch(t);
+        s.carrier().eval(t.max(t0.min(t1)).min(t0.max(t1)))
+    };
+    let beside = ends.iter().map(|c| held(b, c.tb) - held(a, c.ta));
+    // Both spans are read from one point beside them.
+    let from = a.carrier().eval(a.params().0);
+    let parted = across.chain(beside).map(|dir| {
+        let dir = dir.normalize();
+        let ((a0, a1), (b0, b1)) = (ca.range_along(from, dir), cb.range_along(from, dir));
+        (b0 - a1).max(a0 - b1)
+    });
+    ranged.chain(parted).map(|gap| gap - charge).collect()
+}
+
+/// **Whether two spans are proved apart from where each can lie**
+/// (`EdgePairPose::SpanClear`; module docs, "Two spans apart"): some
+/// [`apart_bounds`] decided past the band, the one `SpanClear` reading on
+/// the log. Any other reading says nothing and leaves nothing there, and
+/// the carriers' readings answer.
+pub(super) fn spans_apart<T: geom::StoresFoot>(
+    a: (&Span<'_, T>, Vec3<T>),
+    b: (&Span<'_, T>, Vec3<T>),
+    ends: &[Candidate<T>],
+    band: Band,
+) -> bool {
+    apart_bounds(a, b, ends).into_iter().any(|gap| {
+        first_road(Sign::Positive, || {
+            decide(EdgePairPose::SpanClear, Margin::of(gap), band)
+                .map_err(geom_core::Escalation::erased)
+        })
+    })
+}
+
+/// Two conics, `a` the one parametrized in one plane (module docs). Where
+/// one plane is `Given`, neither's height over the other's is read.
 fn conic_conic<T: geom::StoresFoot>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
     coplanar: Coplanar,
-    known: &[Candidate<T>],
+    planes: Coplanarity,
+    (known, feet): (&[Candidate<T>], &[Candidate<T>]),
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (ka, kb) = (conic_of(a.carrier())?, conic_of(b.carrier())?);
     let ball = |c: &Curve3<T>| crate::ExtentBall::of_covered(c.cover().as_ref().ok());
     let arm = ball(a.carrier()).lever().max(ball(b.carrier()).lever());
+    // The one-curve reading, taken before the stage and held off the log:
+    // the stage leaves a pair it decides, and it is the answer of the arms
+    // in one plane alone, which put its record back.
+    let one_look = || apart_from_the_log(|| one_curve(&ka, &kb, band));
+    let cleared = |one: &OneLook| {
+        known.is_empty()
+            && !matches!(one.0, Ok(true))
+            && spans_apart((a, ka.axis()), (b, kb.axis()), feet, band)
+    };
+    if planes == Coplanarity::Given {
+        let one = one_look();
+        if cleared(&one) {
+            return Ok(Pose::Apart);
+        }
+        let flat = (coplanar, T::zero(), arm);
+        return conics_in_one_plane((a, b), (&ka, &kb), flat, one, known, band);
+    }
     let at_mid = |s: &Span<'_, T>, k: &dyn Conic<T>| {
         let (t0, t1) = s.params();
         k.point_at(geom::mid_param(t0, t1))
@@ -2791,6 +3158,10 @@ fn conic_conic<T: geom::StoresFoot>(
         ) {
             return Ok(Pose::Apart);
         }
+    }
+    let one = one_look();
+    if cleared(&one) {
+        return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
     // not depend on which conic comes first. A conic whose swing reads
@@ -2837,16 +3208,35 @@ fn conic_conic<T: geom::StoresFoot>(
         }
         return transverse((a, &ka, &kb, b), &ha, arm, known, band);
     };
+    conics_in_one_plane((a, b), (&ka, &kb), (coplanar, slant, arm), one, known, band)
+}
+
+/// The one-curve reading ([`one_curve`]), its record held apart.
+type OneLook = (Result<bool, MeetFault>, geom_core::k_stats::Detached);
+
+/// **Two conics in one plane** (module docs), to within `slant`: one
+/// curve, or their roots by the arm of their kinds. `arm` levers the
+/// normals' cosine where they are one curve, which `one` says: its record
+/// goes on the log here.
+fn conics_in_one_plane<T: geom::StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
+    (coplanar, slant, arm): (Coplanar, T, Lever<T>),
+    (one, record): OneLook,
+    known: &[Candidate<T>],
+    band: Band,
+) -> Result<Pose<T>, MeetFault> {
     let oriented = |k: &dyn Conic<T>| k.axis() * (k.semi_axes().0 * k.semi_axes().1);
-    if one_curve(&ka, &kb, band)? {
+    geom_core::k_stats::splice(record);
+    if one? {
         let (foot_a, foot_b) = (|q| foot(a, q, band), |q| foot(b, q, band));
         return Ok(Pose::Coincident {
             sense: sense(
-                oriented(&ka).normalize().dot(oriented(&kb).normalize()),
+                oriented(ka).normalize().dot(oriented(kb).normalize()),
                 arm,
                 band,
             )?,
-            witnesses: witnesses(a, b, &foot_a, &foot_b),
+            witnesses: witnesses(a, b, &foot_a, &foot_b, band),
         });
     }
     // Two circles' or ellipses' roots, crossings or touches in one plane.
@@ -2861,8 +3251,8 @@ fn conic_conic<T: geom::StoresFoot>(
         }
     };
     match coplanar {
-        Coplanar::Circles => coplanar_circles(&ka, &kb, slant, &place, known, band),
-        Coplanar::Ellipses => coplanar_ellipses(a, &ka, &kb, &place, band),
+        Coplanar::Circles => coplanar_circles(ka, kb, slant, &place, known, band),
+        Coplanar::Ellipses => coplanar_ellipses(a, ka, kb, &place, band),
     }
 }
 
@@ -2911,6 +3301,9 @@ pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T 
 /// closest pair. `ka` is the conic the caller's across choice reads: the
 /// one that crosses the other's plane the less obliquely where that
 /// choice decides, and the first of the pair at a tie.
+///
+/// Its [`Pose::Tangent`] is a touch of the plane, and a crossing of the
+/// curves (module docs, "Where the closest pair is").
 fn transverse<T: geom::StoresFoot>(
     (a, ka, kb, b): (&Span<'_, T>, &dyn Conic<T>, &dyn Conic<T>, &Span<'_, T>),
     h: &Over<T>,
@@ -3084,7 +3477,7 @@ fn coplanar_circles<T: Decide>(
         // radii whose gap reads zero all round with the centres' are one
         // curve but for the one-curve reading's own rounding charge.
         return if constant_as(EdgePairPose::Radii, ra - rb, d + slant, band)? {
-            Ok(Pose::Concentric)
+            Ok(Pose::Apart)
         } else {
             Err(MeetFault::Unsettled(Unsettled::Meter {
                 row: EdgePairPose::Radii.erased(),
@@ -3596,18 +3989,17 @@ fn band_arc<T: Decide>(h: &ConicPoly<T>, level: T, theta: T, band: Band) -> T {
     nearest(level + e).max(nearest(level - e))
 }
 
-/// **Whether a coplanar touch's reported point is one point to its
-/// readers** (module docs, "A touch's spread"): `apart`, the most two
-/// readings of the touch can lie apart, read in the zero band
-/// (`EdgePairPose::TouchSpread`). In the band's gap it escalates,
-/// since a narrower enclosure shrinks the spread; decided past the band
-/// it refuses on the meter, as a root's slack past the band does
-/// ([`Unsettled::Meter`]).
+/// **Whether a meeting's reported point is one point to its readers**
+/// (module docs, "A touch's spread"): `apart`, the most two readings of it
+/// can lie apart, read in the zero band (`EdgePairPose::TouchSpread`). In
+/// the band's gap it escalates, since a narrower enclosure shrinks the
+/// spread; decided past the band it refuses on the meter, as a root's slack
+/// past the band does ([`Unsettled::Meter`]).
 ///
 /// # Errors
 ///
 /// [`MeetFault::Escalated`] in the gap, [`Unsettled::Meter`] past it.
-fn spread_held<T: Decide>(apart: T, band: Band) -> Result<(), MeetFault> {
+pub(super) fn spread_held<T: Decide>(apart: T, band: Band) -> Result<(), MeetFault> {
     match decide(EdgePairPose::TouchSpread, Margin::of(apart), band) {
         Ok(Sign::Zero) => Ok(()),
         Err(gap) => Err(MeetFault::Escalated(gap.erased())),
@@ -3877,12 +4269,12 @@ mod held_bound_rows {
         let slant = Slant {
             at: r.crest(),
             r,
-            h: k.height_along(o, v),
+            h: Some(k.height_along(o, v)),
             e: 0.5,
             zero: 1e-9,
         };
         let pi = core::f64::consts::PI;
-        let (floor, _) = slant.read(pi).unwrap();
+        let (floor, _) = slant.read(&k.height_along(o, v), pi).unwrap();
         let truth = (0..=2000)
             .map(|i| {
                 let t = 5.0 * pi / 6.0 + (pi / 3.0) * f64::from(i) / 2000.0;
@@ -3969,7 +4361,7 @@ mod held_bound_rows {
             let r = k.height_along(o, Vec3::new(0.0, 1.0, 0.0));
             let slant = Slant {
                 r,
-                h: k.height_along(o, Vec3::new(0.0, 0.0, 1.0)),
+                h: Some(k.height_along(o, Vec3::new(0.0, 0.0, 1.0))),
                 at: r.crest(),
                 e: 1e-8,
                 zero: 1e-9,
@@ -4273,7 +4665,10 @@ mod level_rows;
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod root_rows {
     use super::super::Arm;
-    use super::{Candidate, Curve3, Over, Pose, Root, Span, closed, conic_of, transverse};
+    use super::{
+        Candidate, Coplanarity, Curve3, Over, Pose, Root, Span, closed, conic_of, end_candidates,
+        transverse,
+    };
     use geom_core::{Band, Point3, Size, Tol, Vec3};
 
     /// **A double root of a height over the other's plane is offered as a
@@ -4336,7 +4731,15 @@ mod root_rows {
             bound: None,
             root: Root::Own,
         });
-        closed(Arm::LineConic, &l, &k, &known.collect::<Vec<_>>(), band).unwrap()
+        let known: Vec<_> = known.collect();
+        closed(
+            Arm::LineConic,
+            (&l, &k),
+            Coplanarity::Read,
+            (&known, &end_candidates(&l, &k, band)),
+            band,
+        )
+        .unwrap()
     }
 
     /// **A root is a crossing only where a reading put the curves at an

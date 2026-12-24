@@ -177,7 +177,7 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
 ) -> Result<BandReading, BandRefusal> {
     // Stage (a) takes no `locus`: the locus picks a cone's nappe, and the
-    // closed forms read a plane, a torus or a sphere only, each one sheet.
+    // closed forms bound a carrier's distance from the double cone.
     let lies = closed_form_lies(&Span::new(carrier, params), surface, band)
         .or_else(|| line_ends_lie(carrier, params, surface, band));
     if let Some(margin) = lies {

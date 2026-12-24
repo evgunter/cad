@@ -2597,6 +2597,9 @@ impl ValidationError {
             | Self::RingNestingUndecided { .. }
             | Self::CycleOffFaceSide { .. }
             | Self::CycleSideUndecided { .. }
+            | Self::RingWoundWithFace { .. }
+            | Self::LoopsNotShownApart { .. }
+            | Self::LoopPlaceUnread { .. }
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingPairContactEscalated { .. }
