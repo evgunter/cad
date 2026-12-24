@@ -58,7 +58,6 @@ geom_core::decisions! {
         Arm,
         Doc,
         DocAfter,
-        DocBetween,
         Laundering,
         OffExtra,
         OffLast,
@@ -86,8 +85,8 @@ geom_core::decisions! {
 /// fine ε. So what flips, and where two builds part, is the same at every
 /// ε, but where a margin stands on a mark to its last place: whether the
 /// moved lengths round off the mark is a matter of the step's own bits.
-/// Such a margin flips in `boss_union`, and nothing parts ([`Tie`]); it
-/// parts `cut_cylinder`'s builds at the default ε alone
+/// Such a margin turns steps off the record alone ([`Found::unread`]), and
+/// leaves `cut_cylinder`'s margins off by a rounding at the default ε
 /// ([`revalue_cut_cylinder`]). How many margins change their bits under
 /// the move is not the same either ([`holds_until_parting`]'s floors).
 fn step() -> f64 {
@@ -141,9 +140,6 @@ struct Found {
     /// Every decision the builds answered with different signs: its
     /// index (from 1), predicate, and margin at `p0` and at `p1`.
     flips: Vec<(usize, Predicate, f64, f64)>,
-    /// The same of the steps off the record, each indexed in its stretch
-    /// ([`steps`]).
-    turned: Vec<(usize, Predicate, f64, f64)>,
     /// How the variables moved.
     mode: Option<Move>,
     /// Every predicate the `p0` build decided, with its count.
@@ -283,33 +279,38 @@ fn compare_prefix(doc: &ProfileDoc) -> Found {
 /// so a check cannot part or flip a document's row. The others are read
 /// apart ([`steps`]).
 fn streams(decisions: &[Decision]) -> (Vec<Decision>, Vec<Decision>) {
-    (decisions.iter().filter(|d| !d.off_record).cloned())
+    (decisions.iter().filter(|d| d.off_record.is_none()).cloned())
         .partition(|d| d.role == geom_core::k_stats::Role::Choice)
 }
 
-/// The decisions off the record that were taken after one check and
-/// before the next, and that check's predicate, `None` before the first.
-type Steps = (Option<Predicate>, Vec<Decision>);
+/// The questions whose steps were taken after one check and before the
+/// next, each with its number ([`Decision::off_record`]), and that check's
+/// predicate, `None` before the first.
+type Steps = (Option<Predicate>, Vec<(u64, Vec<Decision>)>);
 
 /// **The decisions on no node's record** ([`Decision::off_record`]), by
-/// where on the record they were taken: one list for each stretch from a
-/// choice to the next, and in it one for each stretch from a check to the
-/// next. The route a question walks differs from build to build, and what
-/// it steers that matters shows in a decision that is on the record. So
-/// two builds' steps pair within one stretch, up to the first there that
-/// differs in name or in sign (past a step that turned, one name can be two
-/// margins), and a route that parted in one hides nothing of the next.
+/// question, and by where on the record it was asked: one list for each
+/// stretch from a choice to the next, and in it one for each stretch from a
+/// check to the next. The route a question walks differs from build to
+/// build, and what it steers that matters shows in a decision that is on the
+/// record. So two builds' steps pair within one question, up to the first
+/// there that differs in name or in sign (past a step that turned, one name
+/// can be two margins), and a route that parted in one hides nothing of the
+/// next.
 fn steps(decisions: &[Decision]) -> Vec<Vec<Steps>> {
     let mut choices: Vec<Vec<Steps>> = vec![vec![(None, Vec::new())]];
     for d in decisions {
         let Some(checks) = choices.last_mut() else {
             unreachable!("one stretch at least")
         };
-        if d.off_record {
-            let Some((_, steps)) = checks.last_mut() else {
+        if let Some(question) = d.off_record {
+            let Some((_, asked)) = checks.last_mut() else {
                 unreachable!("one stretch at least")
             };
-            steps.push(d.clone());
+            match asked.last_mut() {
+                Some((last, steps)) if *last == question => steps.push(d.clone()),
+                _ => asked.push((question, vec![d.clone()])),
+            }
         } else if d.role == geom_core::k_stats::Role::Choice {
             choices.push(vec![(None, Vec::new())]);
         } else {
@@ -330,8 +331,8 @@ fn steps(decisions: &[Decision]) -> Vec<Vec<Steps>> {
 /// so no later pair is known to be one decision
 /// (`work/honejoin/revalue-pairs-the-ray-casters-decisions-only-to-their-first-difference.md`).
 ///
-/// The decisions off the record are paired and re-valued stretch by
-/// stretch ([`steps`]), up to the last choice the builds share, and what one
+/// The decisions off the record are paired and re-valued question by
+/// question ([`steps`]), up to the last choice the builds share, and what one
 /// of them left undecided is not counted in `escalated`: an attempt set
 /// aside is no reading of a node's, and one the node rests on is on its
 /// record ([`Found::on_record`]).
@@ -380,20 +381,26 @@ fn compare_decisions(
     let shared = common + usize::from(!parts);
     for (q0, q1) in s0.iter().zip(&s1).take(shared) {
         let checked = q0.iter().zip(q1).take_while(|((a, _), (b, _))| a == b);
-        for ((_, a), (_, b)) in checked {
-            let paired = in_step(a, b);
+        // Two questions of one stretch are one question where they open on
+        // one predicate, and past two that do not, no later pair is known
+        // to be one.
+        let asked = checked.flat_map(|((_, a), (_, b))| {
+            (a.iter().zip(b)).map_while(|((_, a), (_, b))| {
+                let paired = in_step(a, b);
+                (paired > 0).then_some((a, b, paired))
+            })
+        });
+        for (a, b, paired) in asked {
             let turned = (a.iter().zip(b).take(paired)).position(|(a, b)| a.sign != b.sign);
             let read = turned.map_or(paired, |k| k + 1);
             tally(&mut off, a, b, read, env0, env);
         }
     }
     found.off_record = off.compared;
-    let taken = p0.iter().filter(|d| d.off_record).count();
+    let taken = p0.iter().filter(|d| d.off_record.is_some()).count();
     found.unread = taken - off.compared;
     found.drifted += off.drifted;
     found.laundered.extend(off.laundered);
-    found.zeros.extend(off.zeros);
-    found.turned = off.flips;
     Some(found)
 }
 
@@ -515,54 +522,9 @@ struct Owes<'a> {
     /// matches `p1`'s bits or not as [`step`], and so ε, moves); an
     /// unnamed one fails.
     after: &'a [Predicate],
-    /// The flips that are a tie's rounding, which owe no fix ([`Tie`]).
-    ties: &'a [Tie<'a>],
     /// How many of the steps off the record nothing read
     /// ([`Found::unread`]): what a laundering among them would be missed in.
     unread: PerRow,
-}
-
-/// Decisions that stand exactly on a zero at `p0` and may be read a
-/// rounding off it at `p1`, where no answer rests on the side read.
-///
-/// `most` and `within` are upper bounds, as `after` is: whether the moved
-/// lengths round a margin off its zero depends on [`step`], and so on ε.
-/// So a tie that no longer flips is not reported; one whose predicate
-/// reads no exact zero at `p0` any more is.
-///
-/// Were an answer to turn on the side after all, the builds would take
-/// different decisions from there on. The row then fails in [`compare`],
-/// which finds no comparison to the end.
-#[derive(Clone, Copy, Debug)]
-struct Tie<'a> {
-    predicate: Predicate,
-    /// How many decisions may flip so.
-    most: usize,
-    /// How far off zero `p1` may read one, in the margin's own units.
-    within: f64,
-    /// The test that holds that no answer rests on the side: its file and
-    /// its name.
-    held_by: (&'a str, &'a str),
-}
-
-/// A few places of a turn: how far apart two roundings of one angle under
-/// two turns can stand.
-const ANGLE_ROUNDING: f64 = 4.0 * f64::EPSILON * std::f64::consts::TAU;
-
-/// The flips no [`Tie`] covers, in order. A tie covers its first `most`
-/// flips off an exact zero.
-fn untied(flips: &[(usize, Predicate, f64, f64)], ties: &[Tie<'_>]) -> Vec<Predicate> {
-    let mut left: Vec<usize> = ties.iter().map(|t| t.most).collect();
-    flips
-        .iter()
-        .filter(|(_, p, at_p0, at_p1)| {
-            let covering = ties.iter().zip(&mut left).find(|(t, left)| {
-                t.predicate == *p && *at_p0 == 0.0 && at_p1.abs() <= t.within && **left > 0
-            });
-            covering.map(|(_, left)| *left -= 1).is_none()
-        })
-        .map(|(_, p, _, _)| *p)
-        .collect()
 }
 
 /// `file`, from the repository's root.
@@ -627,21 +589,7 @@ fn holds(name: &str, mode: Move, floor: usize, owes: Owes<'_>) {
             "{name}: the owed flip's item {item} is no file"
         );
     }
-    for tie in owes.ties {
-        let (file, test) = tie.held_by;
-        assert!(
-            std::fs::read_to_string(in_repo(file))
-                .is_ok_and(|text| text.contains(&format!("fn {test}("))),
-            "{name}: the tie's holder {test} is not in {file}"
-        );
-        assert!(
-            found.zeros.contains(&tie.predicate),
-            "{name}: no {} reads an exact zero at p0, so the row names a tie it does not have",
-            tie.predicate
-        );
-    }
-    let turned: Vec<_> = (found.flips.iter().chain(&found.turned)).copied().collect();
-    let got = untied(&turned, owes.ties);
+    let got: Vec<Predicate> = found.flips.iter().map(|(_, p, _, _)| *p).collect();
     let want: Vec<Predicate> = owes.flips.iter().map(|(p, _)| *p).collect();
     assert_eq!(
         got, want,
@@ -919,7 +867,6 @@ macro_rules! rows {
                     laundered: &[$($owed),*],
                     flips: &[$($($flip),*)?],
                     after: &[$($($after),*)?],
-                    ties: &[],
                     unread: PerRow::default(),
                 },
             );
@@ -1011,15 +958,6 @@ fn revalue_boss_union() {
         Move::InStep,
         3236,
         Owes {
-            ties: &[Tie {
-                predicate: geom_core::period::PeriodRow::NearMark.erased(),
-                most: 2,
-                within: ANGLE_ROUNDING,
-                held_by: (
-                    "crates/geom-brep/src/curve_pair/span_rows.rs",
-                    "a_point_off_a_circle_is_off_an_arc_with_no_side_read",
-                ),
-            }],
             unread: PerRow {
                 at_1e6: 4,
                 at_1e9: 0,
@@ -1028,32 +966,6 @@ fn revalue_boss_union() {
             ..Owes::default()
         },
     );
-}
-
-/// **A tie covers a rounding off an exact zero, and no more of them than
-/// it names** ([`untied`]).
-#[test]
-fn a_tie_covers_only_its_count_and_its_rounding() {
-    let (tied, other) = (Asked::Plant.erased(), Asked::Doc.erased());
-    let ties = [Tie {
-        predicate: tied,
-        most: 2,
-        within: ANGLE_ROUNDING,
-        held_by: ("", ""),
-    }];
-    let ulp = 8.881784197001252e-16;
-    let owed = |flips: &[(Predicate, f64, f64)]| {
-        let flips: Vec<_> = (flips.iter().enumerate())
-            .map(|(k, &(p, at_p0, at_p1))| (k + 1, p, at_p0, at_p1))
-            .collect();
-        untied(&flips, &ties)
-    };
-    let one = (tied, 0.0, ulp);
-    assert!(owed(&[one, (tied, 0.0, -ulp)]).is_empty(), "two roundings");
-    assert_eq!(owed(&[one, one, one]), [tied], "a third");
-    assert_eq!(owed(&[(tied, 0.0, -1.0e-4)]), [tied], "past a rounding");
-    assert_eq!(owed(&[(tied, ulp, -ulp)]), [tied], "off no exact zero");
-    assert_eq!(owed(&[(other, 0.0, ulp)]), [other], "another predicate");
 }
 
 /// Apart, a pinned red, and a main red before it was pinned: a census of
@@ -1134,7 +1046,6 @@ fn revalue_census() {
             laundered,
             after_flip,
             flips,
-            turned,
             mode,
             seen,
             parted,
@@ -1146,7 +1057,7 @@ fn revalue_census() {
         } = &found;
         eprintln!(
             "{} ({:.1?}) {mode:?}: compared {compared}, moved {moved}, drifted {drifted}, opaque {opaque}, escalated {escalated}, \
-             laundered {laundered:?}, after_flip {after_flip:?}, flips {flips:?}, turned {turned:?}, parted {parted:?}, \
+             laundered {laundered:?}, after_flip {after_flip:?}, flips {flips:?}, parted {parted:?}, \
              checks {checks}, off_record {off_record}, unread {unread}, on_record {on_record}",
             cd.name,
             t.elapsed()
@@ -1309,7 +1220,7 @@ fn an_unlogged_laundering_is_caught_and_its_route_parts_nothing() {
     let found = session(|| {
         let p0 = build(0.25);
         assert_eq!(
-            p0.iter().filter(|d| d.off_record).count(),
+            p0.iter().filter(|d| d.off_record.is_some()).count(),
             3,
             "the recorder tags the scope's decisions and no other"
         );
@@ -1338,13 +1249,14 @@ fn an_unlogged_laundering_is_caught_and_its_route_parts_nothing() {
 
 /// **A step inside a question's attempt aligns apart, and a laundering in
 /// one is still caught, whatever the question before it did.** Each build
-/// asks two questions of the reader door between the document's own
-/// decisions. The first walks one step more at `p1`, ahead of the rest. The
+/// asks two questions of the reader door, one after the other, between the
+/// document's own decisions. The first walks one step more at `p1`, ahead of the rest. The
 /// second's step is laundered through `from_f64`. The document's decisions
 /// align and nothing parts, and the laundering is reported. Red where the
 /// attempts' steps are read with the document's (the first question parts
-/// it), where they are not read, and where they pair as one stream (the
-/// first question's extra step hides the second's).
+/// it), where they are not read, and where they pair as one stream, or as
+/// one for each stretch of the record (the first question's extra step hides
+/// the second's).
 #[test]
 fn a_laundering_inside_an_attempt_is_caught_past_a_parted_one() {
     use geom_core::Real;
@@ -1370,7 +1282,6 @@ fn a_laundering_inside_an_attempt_is_caught_past_a_parted_one() {
                 }
                 let _ = decide(Asked::Step, x);
             });
-            let _ = decide(Asked::DocBetween, x);
             ask(Asked::Laundering, &|| {
                 let xx = x * x;
                 let _ = decide(Asked::StepLaundered, xx - Sym::from_f64(xx.value()));
@@ -1383,7 +1294,7 @@ fn a_laundering_inside_an_attempt_is_caught_past_a_parted_one() {
     let found = session(|| {
         let p0 = build(0.25);
         assert_eq!(
-            p0.iter().filter(|d| d.off_record).count(),
+            p0.iter().filter(|d| d.off_record.is_some()).count(),
             2,
             "the recorder tags the attempts' decisions and no other"
         );
@@ -1394,7 +1305,7 @@ fn a_laundering_inside_an_attempt_is_caught_past_a_parted_one() {
     .expect("the document's decisions align: a question's extra step parts nothing");
     assert_eq!(
         (found.compared, found.off_record, found.parted),
-        (3, 1, None),
+        (2, 1, None),
         "{found:?}"
     );
     assert_eq!(

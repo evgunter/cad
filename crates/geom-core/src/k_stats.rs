@@ -1089,19 +1089,30 @@ fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> 
     (out, scope.finish())
 }
 
-/// **Whether a decision taken now is on no node's record**: in an unlogged
-/// scope ([`unlogged`], [`unlogged_but_escalations`], [`check_unlogged`]),
-/// or inside an attempt of [`read_in_turn_with`], whose answer is recorded
-/// and whose steps are not. It is what the symbolic recorder tags its
-/// decisions with (`sym::revalue::Decision::off_record`), since it takes
-/// every decision and not the log's alone. An unlogged scope's verdicts
-/// reach no frame of the caller's, so neither does one of a scope inside it.
+/// **Whether a decision taken now is on no node's record**, and which
+/// question's step it is: in an unlogged scope ([`unlogged`],
+/// [`unlogged_but_escalations`], [`check_unlogged`]), or inside an attempt
+/// of [`read_in_turn_with`], whose answer is recorded and whose steps are
+/// not. It is what the symbolic recorder tags its decisions with
+/// (`sym::revalue::Decision::off_record`), since it takes every decision
+/// and not the log's alone. An unlogged scope's verdicts reach no frame of
+/// the caller's, so neither does one of a scope inside it, and the outermost
+/// scope or attempt is the question.
 #[cfg(feature = "sym-revalue-testing")]
 pub(crate) mod off_the_record {
     use std::cell::Cell;
 
     thread_local! {
         static DEPTH: Cell<usize> = const { Cell::new(0) };
+        /// How many questions this thread has opened.
+        static ASKED: Cell<u64> = const { Cell::new(0) };
+    }
+
+    /// Counts a question, where none is open.
+    pub(super) fn opens() {
+        if DEPTH.with(Cell::get) == 0 && super::ATTEMPTS.with(Cell::get) == 0 {
+            ASKED.with(|a| a.set(a.get() + 1));
+        }
     }
 
     /// An unlogged scope, open until dropped.
@@ -1109,6 +1120,7 @@ pub(crate) mod off_the_record {
 
     impl Scope {
         pub(super) fn enter() -> Self {
+            opens();
             DEPTH.with(|d| d.set(d.get() + 1));
             Self(())
         }
@@ -1120,8 +1132,9 @@ pub(crate) mod off_the_record {
         }
     }
 
-    pub(crate) fn here() -> bool {
-        DEPTH.with(Cell::get) > 0 || super::ATTEMPTS.with(Cell::get) > 0
+    pub(crate) fn here() -> Option<u64> {
+        let open = DEPTH.with(Cell::get) > 0 || super::ATTEMPTS.with(Cell::get) > 0;
+        open.then(|| ASKED.with(Cell::get))
     }
 }
 
@@ -1559,6 +1572,8 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     // The same, of whether each lies in the band.
     let mut in_band = true;
     for item in attempts {
+        #[cfg(feature = "sym-revalue-testing")]
+        off_the_record::opens();
         let depth = ATTEMPTS.with(Cell::get) + 1;
         let (read, run) = detached(|| with_attempts(depth, || attempt(item, Earlier(&ended))));
         let Detached {

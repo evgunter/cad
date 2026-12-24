@@ -56,12 +56,14 @@ pub struct Decision {
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
     pub role: crate::k_stats::Role,
-    /// Whether no node's record holds it: it was taken in an unlogged
+    /// `Some` where no node's record holds it: it was taken in an unlogged
     /// scope ([`crate::k_stats::unlogged`] and its kin), or as a step of a
     /// question's attempt ([`crate::k_stats::read_in_turn_with`]), whose
     /// answer alone is recorded. Two builds of one document may take
-    /// different ones.
-    pub off_record: bool,
+    /// different ones. The number is the outermost such scope's or attempt's,
+    /// one more for each this thread has opened: one question's steps share
+    /// it.
+    pub off_record: Option<u64>,
     /// What the margin is: the contradiction instrument counts a definite
     /// sign of a [`Asks::HullBound`] and does not walk it.
     pub asks: Asks,
