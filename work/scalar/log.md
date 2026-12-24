@@ -2503,3 +2503,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **The fold leaves check 6:** the embedding walk refuses it (`injective.rs`, above `chart_regular`), which the lane shows on a body.
 - **Every edge is asked on both sides before a side is believed**, since no check reads whether a spline face's loop crosses itself (RESTFRONT's row).
 - **Two PRs, tiers logged before any draw:** the reader (letter H, DUAL, as logged at dispatch), with check 6 passing what is unread, as today; then check 6's refusal on spline faces (letter M, single, full), after PR 10693.
+
+## 2026-12-24 17:16Z: reached-cap units 5 to 7, planned by what each buys
+
+- **Next, and started now: a spent bound picks nothing** (the start of unit 6; brief `briefs/a-spent-bound-picks-nothing.md`, `scalar/briefs` @ `21ef11c7fa7`; letter M, single review). About thirty bounds can pick what is built, stored or reported once they are spent, and their docs do not say so. Each is followed to the caller that decides, and becomes construction in its docs, a cap that refuses, or a choice made earlier. It needs no signature, and touches none of PR 10672's four sites.
+- **Then the token and the floors** (units 5 and 6 together): each cap that refuses names itself with `RanOut`, and says its floor first where it has one. That is Ev's "one consistent way to say it" (PR 8918), and no signature changes for it either. By crate, side by side.
+- **The factor's reach comes last**, about 125 signatures for the ruling sweep and about 750 for a wall's image. Ev asked that the caps "eventually" be configurable, and no body is known that needs a larger one, so whether it keeps P1 is weighed when the first two are in (`work/README.md`, Priority: the default gives way "where nobody is known to need it yet").
