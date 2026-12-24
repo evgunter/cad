@@ -2,10 +2,11 @@
 id: a-refused-step-also-reads-as-an-unfinished-program-in-method-names
 kind: issue
 title: beside a step's own refusal the profile editor says the unfinished path a second time, in method names
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+closed: 2026-12-23
 ---
 
 ## Finding
@@ -38,3 +39,11 @@ the one sentence that `sketch::not_closed` writes.
 ## Why P3
 
 The first of the two says what is wrong. The second is noise beside it.
+
+## Closed (2026-12-23)
+
+There is no pending change to refuse any more: each step lands, and the
+profile's status says one refusal of it. Every sentence about a step's
+order is `profile::path::words::Order`'s, in the pane, the checks list, a
+hover and a reader's failure. It names steps by the menu's phrases, and
+offers what can follow the step before.

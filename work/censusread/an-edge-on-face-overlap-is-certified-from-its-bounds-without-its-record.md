@@ -4,6 +4,8 @@ kind: issue
 title: An edge-on-face overlap is certified from its two backed bounds, without the edge–face record
 status: open
 opened: 2026-12-21
+priority: P2
+cost: M
 ---
 
 
@@ -81,3 +83,5 @@ The options, which this row's own question decides between:
 3. Arm 2 reads vertex-on-edge and edge–edge crossing records as sites
    too, which reads the run at its bounds whatever backs them, and moves
    every two-solid body carrying such records.
+
+- 2026-12-24 — P2, cost M, where it had no band: the README says that every touch is recorded, and this lane accepts one without its record. Whether that is by design is the first question.

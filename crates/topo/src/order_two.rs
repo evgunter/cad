@@ -10,10 +10,14 @@
 //! along the piece and `b` the least magnitude of its second derivative over
 //! the piece, whose sign the caller reads, Taylor's theorem puts the function
 //! at `s` at least `r·s + b·s²/2` past its value at the point, on the second
-//! derivative's side, for a first derivative `r` there, whose least over
-//! `s ≥ 0` is `−r²/(2b)`. The depth is that, `r` taken at the first
-//! derivative's larger magnitude, in metres through `metres_per_unit`. It
-//! knows nothing of what the piece and the function are.
+//! derivative's side, for a first derivative `r` there. Its least over
+//! `s ≥ 0` is `−r²/(2b)` for an `r` against the second derivative, and zero
+//! for one toward it. The depth is that, in metres through
+//! `metres_per_unit`. What `r` is, is the caller's: [`depth_within`] takes the
+//! first derivative's larger magnitude, whichever way it runs, and
+//! [`depth`] the rate against the bend that it is given (the quadric between
+//! two spline faces, `injective/quadric.rs`). Neither knows what the piece
+//! and the function are.
 
 use geom_core::{Band, Bounds, Interval, Margin, Real, Sign};
 
@@ -71,7 +75,7 @@ mod rows {
 
     use super::depth_within;
 
-    const SITE: &str = "order_two_rows";
+    const SITE: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("a band")
