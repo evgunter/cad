@@ -108,8 +108,8 @@ pub(crate) enum SplitRefusal {
 /// decided here, as every joint is ([`CarriedRows`]).
 ///
 /// **A fitted-grade row's check 4 reads the WHOLE carrier**, not the
-/// child's span, on a carrier that is no loop: its hull bounds the image's whole domain against the
-/// chart. Its inputs (carrier, image, surface, band) are the parent's,
+/// child's span, on a carrier that is no loop: its hull bounds the
+/// image's whole domain against the chart. Its inputs (carrier, image, surface, band) are the parent's,
 /// so at the band the parent's
 /// row was certified at, each child's certificate IS the parent's. The
 /// statement is conservative for a child, and such a split never
@@ -120,7 +120,8 @@ pub(crate) enum SplitRefusal {
 ///
 /// **The joint between the children** is decided at `t`, where both
 /// children's images hold one chart point, so its gap is zero and no
-/// period is crossed. Off the chart's singular set it decides the
+/// period is crossed. Two fits made again on a loop's views each hold it
+/// to their own fit, and their gap is read as any joint of fits is. Off the chart's singular set it decides the
 /// identity shift; at a split point on that set it decides the face's
 /// turn there ([`decide_joint`]).
 ///
