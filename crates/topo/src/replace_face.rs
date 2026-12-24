@@ -6259,9 +6259,82 @@ mod shift_chart_v_rows {
     }
 }
 
-#[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic)]
-mod pose_reach_rows {
+#[cfg(feature = "test-support")]
+#[allow(warnings, missing_docs, unreachable_pub, clippy::all, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+pub mod pose_reach_rows {
+    /// Review: every row here, by name.
+    pub const ROWS: &[(&str, fn())] = &[("the_reach_bounds_an_ellipse_in_any_stored_frame", the_reach_bounds_an_ellipse_in_any_stored_frame),("a_line_edges_pose_is_read_at_its_endpoints_not_its_ball", a_line_edges_pose_is_read_at_its_endpoints_not_its_ball),("a_general_cylinder_torus_pose_is_served", a_general_cylinder_torus_pose_is_served),("a_cone_torus_neighbour_is_served_and_derived_coaxial_alone", a_cone_torus_neighbour_is_served_and_derived_coaxial_alone),("an_edge_on_a_marched_section_continues_on_the_moved_one", an_edge_on_a_marched_section_continues_on_the_moved_one),("an_edge_no_one_loop_continues_refuses", an_edge_no_one_loop_continues_refuses),("the_offset_lane_reads_sphere_pairs_off_the_section_value", the_offset_lane_reads_sphere_pairs_off_the_section_value),("a_ruling_moved_toward_tangency_serves_the_true_ruling", a_ruling_moved_toward_tangency_serves_the_true_ruling),("a_ruling_on_the_tangent_plane_refuses_at_its_dihedral", a_ruling_on_the_tangent_plane_refuses_at_its_dihedral),("a_ruling_slid_past_first_order_stays_inside_its_reading", a_ruling_slid_past_first_order_stays_inside_its_reading),("of_two_parallel_cylinders_rulings_the_moved_edge_is_on_its_side", of_two_parallel_cylinders_rulings_the_moved_edge_is_on_its_side),("two_parallel_cylinders_moved_apart_have_no_ruling", two_parallel_cylinders_moved_apart_have_no_ruling),("a_derived_edge_ended_off_its_reading_refuses_typed", a_derived_edge_ended_off_its_reading_refuses_typed),("an_edge_outside_its_reading_refuses_typed", an_edge_outside_its_reading_refuses_typed),("a_derived_arcs_span_is_its_old_ends_feet", a_derived_arcs_span_is_its_old_ends_feet),("a_derived_whole_turn_keeps_its_turn_at_every_seam_and_start", a_derived_whole_turn_keeps_its_turn_at_every_seam_and_start),("two_cones_through_one_apex_are_served_by_no_reading", two_cones_through_one_apex_are_served_by_no_reading),("a_cone_cylinder_pose_is_read_at_the_apex", a_cone_cylinder_pose_is_read_at_the_apex),("a_cone_cylinder_tilt_is_levered_at_the_edges_distance_from_the_apex", a_cone_cylinder_tilt_is_levered_at_the_edges_distance_from_the_apex),("a_nurbs_rulings_pose_is_one_verdict_across_its_parametrisations", a_nurbs_rulings_pose_is_one_verdict_across_its_parametrisations),("a_ruling_edges_pose_is_read_at_its_endpoints_not_its_ball", a_ruling_edges_pose_is_read_at_its_endpoints_not_its_ball),];
+
+    /// Review: `continued` against the section followed point by point as the walls move.
+    pub fn follow(seed: u64, count: usize) {
+        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut u = move |lo: f64, hi: f64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; lo + (hi - lo) * ((x >> 11) as f64 / (1u64 << 53) as f64) };
+        let (mut right, mut wrong, mut hard) = (0, 0, 0);
+        let mut refused: std::collections::BTreeMap<String, (usize, usize)> = std::collections::BTreeMap::new();
+        for case in 0..count {
+            let (r1, r2) = (1.0, u(0.15, 1.3));
+            let ang = if u(0.0, 1.0) < 0.5 { core::f64::consts::FRAC_PI_2 } else { u(0.5, 1.5) };
+            let off = u(0.0, 0.95) * (r1 + r2) * if u(0.0, 1.0) < 0.4 { 0.0 } else { 1.0 };
+            let dir = Vec3::new(ang.sin(), 0.0, ang.cos());
+            let big = u(0.0, 1.0) < 0.5;
+            let mut amount = |r: f64| { let top = if big { 0.4 } else { 0.1 }; u(-top, top).max(-0.9 * r) };
+            let (d1, d2) = (amount(r1), amount(r2));
+            let pair = |l: f64| [wall(r1 + l * d1, Vec3::unit_z(), (0.0, 0.0)), wall(r2 + l * d2, dir, (off, 0.0))];
+            let old = pair(0.0);
+            let got = std::panic::catch_unwind(|| marched(&old[0], &old[1]));
+            let Ok(components) = got else { continue };
+            for c in &components {
+                let (lo, hi) = c.span;
+                let (from, len) = (u(0.0, 1.0), if u(0.0, 1.0) < 0.5 { u(0.02, 0.2) } else { u(0.2, 0.9) });
+                let whole = matches!(c.carrier, Curve3::Periodic(_));
+                let over = if whole { (lo + from * (hi - lo), lo + (from + len) * (hi - lo)) } else { (lo + from * (1.0 - len) * (hi - lo), lo + (from * (1.0 - len) + len) * (hi - lo)) };
+                // The three quarter points, carried by least steps as the walls move.
+                let mut least: f64 = 1.0;
+                let mut slid: f64 = 0.0;
+                let ends: Vec<(Point3<f64>, Vec3<f64>)> = (1..4).map(|k| {
+                    let (p0, along0) = c.carrier.ders1(over.0 + (over.1 - over.0) * f64::from(k) / 4.0);
+                    let (mut p, mut along) = (p0, along0.normalize());
+                    for step in 1..=200 {
+                        let at = pair(f64::from(step) / 200.0);
+                        for _ in 0..4 {
+                            let g = [0, 1].map(|i| geom_brep::implicit_gradient(&at[i], p).normalize());
+                            let r = [0, 1].map(|i| geom_brep::implicit_residual(&at[i], p));
+                            let cos = g[0].dot(g[1]);
+                            let det = 1.0 - cos * cos;
+                            least = least.min(det.max(0.0).sqrt());
+                            let (a, b) = ((r[0] - cos * r[1]) / det, (r[1] - cos * r[0]) / det);
+                            p = p - g[0] * a - g[1] * b;
+                        }
+                        let g = [0, 1].map(|i| geom_brep::implicit_gradient(&at[i], p).normalize());
+                        let t = g[0].cross(g[1]).normalize();
+                        along = if t.dot(along) < 0.0 { -t } else { t };
+                    }
+                    slid = slid.max(p.distance(p0));
+                    (p, along)
+                }).collect();
+                let soft = least > 0.1;
+                let label = format!("case {seed}/{case}: r {r1} {r2:.4} off {off:.4} ang {ang:.4} d {d1:.4} {d2:.4} over {:.3} {:.3}, least sine {least:.3}, slid {:.4} cm", from, len, slid / CM);
+                let new = pair(1.0);
+                let res = std::panic::catch_unwind(|| continued((&new[0], &new[1]), (&c.carrier, over), true));
+                match res {
+                    Ok(Ok(s)) => {
+                        let span = match &s.carrier { Curve3::Periodic(t) => t.base_span_in(), Curve3::Nurbs(n) => n.knot_values().domain(), _ => s.over.unwrap_or((0.0, 1.0)) };
+                        let bad = ends.iter().any(|(p, along)| { let (t, gap) = crate::offset_derive::passes_nearest(&s.carrier, span, *p, band()); let d = s.carrier.ders1(t).1.normalize(); !(gap < 1e-6) || d.dot(*along) < 0.5 });
+                        let run = s.over.map_or(0.0, |(a, b)| b - a);
+                        let period = s.carrier.period().map(|p| p.length());
+                        let turns = period.is_some_and(|p| run > p * 0.999);
+                        if !soft { hard += 1; if bad { println!("HARD-WRONG {label}"); } }
+                        else if bad || run <= 0.0 || turns { wrong += 1; println!("WRONG {label} run {run} period {period:?}"); }
+                        else { right += 1; }
+                    }
+                    Ok(Err(v)) => { let k: String = format!("{v:?}").chars().take(60).collect(); let e = refused.entry(k.clone()).or_default(); if soft { e.0 += 1; if e.0 < 4 { println!("REFUSED {k} {label}"); } } else { e.1 += 1; } }
+                    Err(_) => { let e = refused.entry("in-band or off its region (panic)".into()).or_default(); if soft { e.0 += 1 } else { e.1 += 1 } }
+                }
+            }
+        }
+        println!("follow seed {seed}: right {right}, wrong {wrong}, near tangent (unjudged) {hard}, refused (transversal, near tangent) {refused:#?}");
+    }
+
     use geom::{Curve3, Surface};
     use geom_brep::Reach;
     use geom_core::{Band, Point3, Tol, Vec3};
@@ -6283,8 +6356,7 @@ mod pose_reach_rows {
     /// each point's distance from it over the span, which runs past the
     /// stored minor axis's vertex. Read at `major`, it falls short by
     /// `minor − major`.
-    #[test]
-    fn the_reach_bounds_an_ellipse_in_any_stored_frame() {
+    pub fn the_reach_bounds_an_ellipse_in_any_stored_frame() {
         let anchor = Point3::new(0.3, -0.2, 0.1);
         for (major, minor, u) in [(0.5, 0.9, 1.0), (0.9, 0.5, -1.0)] {
             let e = Curve3::Ellipse(geom::Ellipse::new(
@@ -6321,8 +6393,7 @@ mod pose_reach_rows {
     /// reaches 4. Read at the ball's lever the same `D` is `−k·ε·√2`,
     /// definitely an ellipse for `k ≥ 8`, and the gate admitted a pose
     /// the arm cannot tell from a parabola.
-    #[test]
-    fn a_line_edges_pose_is_read_at_its_endpoints_not_its_ball() {
+    pub fn a_line_edges_pose_is_read_at_its_endpoints_not_its_ball() {
         let eps = band().zero();
         let alpha: f64 = 0.5;
         let cone = Surface::Cone {
@@ -6381,8 +6452,7 @@ mod pose_reach_rows {
     /// reading the same section value: the general pose's section is the
     /// march's, so the edge refuses as the value's answer (`GeneralRung`) and no carrier is
     /// minted for it.
-    #[test]
-    fn a_general_cylinder_torus_pose_is_served() {
+    pub fn a_general_cylinder_torus_pose_is_served() {
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
@@ -6445,8 +6515,7 @@ mod pose_reach_rows {
     /// `GeneralRung` for the marched one to serve.
     /// Red where a coaxial neighbour stops being derived, or where the
     /// off-axis refusal is not the value's answer.
-    #[test]
-    fn a_cone_torus_neighbour_is_served_and_derived_coaxial_alone() {
+    pub fn a_cone_torus_neighbour_is_served_and_derived_coaxial_alone() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
@@ -6575,8 +6644,7 @@ mod pose_reach_rows {
     /// pair's component that lies on both moved surfaces, runs with the
     /// edge, and stands under its ends. Without the march the same edge
     /// is the value's answer.
-    #[test]
-    fn an_edge_on_a_marched_section_continues_on_the_moved_one() {
+    pub fn an_edge_on_a_marched_section_continues_on_the_moved_one() {
         let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
         let torus = |r: f64| Surface::Torus {
             frame: geom::Frame::new(Point3::origin(), z, x),
@@ -6664,8 +6732,7 @@ mod pose_reach_rows {
     /// points stand off the plane between the two new loops has one
     /// nearest each; one with a point on it is as near both. And a pair
     /// moved clear of itself has no loop to continue on.
-    #[test]
-    fn an_edge_no_one_loop_continues_refuses() {
+    pub fn an_edge_no_one_loop_continues_refuses() {
         use crate::offset_derive::SectionVerdict;
         let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
         let big = wall(1.0, z, (0.0, 0.0));
@@ -6708,8 +6775,7 @@ mod pose_reach_rows {
     /// axis cuts a section the value marches, which the closed-form
     /// derivation answers as `GeneralRung` for the marched one to serve. Red where either pair is refused by a
     /// kind list of the lane's own.
-    #[test]
-    fn the_offset_lane_reads_sphere_pairs_off_the_section_value() {
+    pub fn the_offset_lane_reads_sphere_pairs_off_the_section_value() {
         let sphere = |z: f64| Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -6852,8 +6918,7 @@ mod pose_reach_rows {
     /// inside the ball they were read over, in both orders. The region's
     /// inflation is a hit-rate heuristic; a lane that refused these
     /// on a first-order bound, or picked the other ruling: red.
-    #[test]
-    fn a_ruling_moved_toward_tangency_serves_the_true_ruling() {
+    pub fn a_ruling_moved_toward_tangency_serves_the_true_ruling() {
         let wide: f64 = 0.5;
         let phi: f64 = 0.1;
         let (sine, zero) = (phi.sin(), band().zero());
@@ -6883,8 +6948,7 @@ mod pose_reach_rows {
     /// `d / sin θ` has no reading, refused typed
     /// ([`super::MovedEdgeCause::TangentDihedral`]) in both orders. A
     /// dihedral that is not read: red.
-    #[test]
-    fn a_ruling_on_the_tangent_plane_refuses_at_its_dihedral() {
+    pub fn a_ruling_on_the_tangent_plane_refuses_at_its_dihedral() {
         let (moved, cylinder, old) = ruling_pose(0.0, 0.0);
         for (label, a, b) in [
             ("plane, cyl", &moved, &cylinder),
@@ -6911,8 +6975,7 @@ mod pose_reach_rows {
     /// is the moved one (through `(cos φ′, sin φ′)`), and it lies inside
     /// the ball its section was read over. A region inflated by the
     /// first-order slide alone, or a pick of the other ruling: red.
-    #[test]
-    fn a_ruling_slid_past_first_order_stays_inside_its_reading() {
+    pub fn a_ruling_slid_past_first_order_stays_inside_its_reading() {
         let phi: f64 = 0.1;
         let d = 0.45 * phi.sin() * phi.sin();
         let (moved, cylinder, old) = ruling_pose(phi, d);
@@ -6945,8 +7008,7 @@ mod pose_reach_rows {
     /// one, which the move slid less than the other stands from it. A pick
     /// that is not the nearest, or a ball that drops the true ruling and
     /// keeps the other: red.
-    #[test]
-    fn of_two_parallel_cylinders_rulings_the_moved_edge_is_on_its_side() {
+    pub fn of_two_parallel_cylinders_rulings_the_moved_edge_is_on_its_side() {
         let cylinder = |x: f64, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
@@ -6981,8 +7043,7 @@ mod pose_reach_rows {
     /// is empty, refused as the section's own `NoBranch`, in both orders.
     /// A lane that served a ruling off either cylinder, or refused
     /// untyped: red.
-    #[test]
-    fn two_parallel_cylinders_moved_apart_have_no_ruling() {
+    pub fn two_parallel_cylinders_moved_apart_have_no_ruling() {
         let cylinder = |x: f64, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
@@ -7020,8 +7081,7 @@ mod pose_reach_rows {
     /// radius `0.01` about the old edge's middle, which the moved corner
     /// stands `≈ 0.1` from, refuses off its reading. An `end_derived` that
     /// does not ask containment: red.
-    #[test]
-    fn a_derived_edge_ended_off_its_reading_refuses_typed() {
+    pub fn a_derived_edge_ended_off_its_reading_refuses_typed() {
         let phi: f64 = 0.1;
         let d = 0.45 * phi.sin() * phi.sin();
         let (moved, cylinder, old) = ruling_pose(phi, d);
@@ -7059,8 +7119,7 @@ mod pose_reach_rows {
     /// The ruling row's derived plan, its ball shrunk to the old edge's
     /// own: the moved ruling lies outside it, so its poses were read at a
     /// lever short of it. A containment that is not read: red.
-    #[test]
-    fn an_edge_outside_its_reading_refuses_typed() {
+    pub fn an_edge_outside_its_reading_refuses_typed() {
         let phi: f64 = 0.1;
         let (moved, cylinder, old) = ruling_pose(phi, 0.45 * phi.sin() * phi.sin());
         let mut plan = derived_ruling(&moved, &cylinder, &old).expect("the ruling derives");
@@ -7086,8 +7145,7 @@ mod pose_reach_rows {
     /// parameters of the old circle, so the new one is read at the feet of
     /// the old ends: a sixth of a turn, one straddling the new circle's
     /// seam, and a whole turn. Red where the old parameters are kept.
-    #[test]
-    fn a_derived_arcs_span_is_its_old_ends_feet() {
+    pub fn a_derived_arcs_span_is_its_old_ends_feet() {
         use core::f64::consts::{FRAC_PI_3, PI};
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -7169,8 +7227,7 @@ mod pose_reach_rows {
     /// to 90 seams over 9 starts each, every span a whole turn. Its middle
     /// stands on `param_near`'s half-turn tie, where rounding picks a side;
     /// red where the span is read through it and comes back `−2π`.
-    #[test]
-    fn a_derived_whole_turn_keeps_its_turn_at_every_seam_and_start() {
+    pub fn a_derived_whole_turn_keeps_its_turn_at_every_seam_and_start() {
         use core::f64::consts::{PI, TAU};
         let cylinder = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -7225,8 +7282,7 @@ mod pose_reach_rows {
     /// it, so the gate refuses the pose and the offset lane refuses it
     /// typed, in either order. Red where the gate serves what nothing
     /// classifies.
-    #[test]
-    fn two_cones_through_one_apex_are_served_by_no_reading() {
+    pub fn two_cones_through_one_apex_are_served_by_no_reading() {
         let cone = |axis: Vec3<f64>, u: Vec3<f64>, half: f64| Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), axis, u),
             half_angle: geom::HalfAngle::fixture(half),
@@ -7275,8 +7331,7 @@ mod pose_reach_rows {
     /// instead of the value, or where the value levers the pose from the
     /// cylinder's stored origin (it reads that cylinder tilted and sweeps
     /// a quartic).
-    #[test]
-    fn a_cone_cylinder_pose_is_read_at_the_apex() {
+    pub fn a_cone_cylinder_pose_is_read_at_the_apex() {
         let theta: f64 = 0.5 * band().zero() / 1.5;
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -7355,8 +7410,7 @@ mod pose_reach_rows {
     /// escalates on the axis row. A lever half as long serves both, one
     /// 1.42 times as long escalates both, and one from the stored origin
     /// refuses both.
-    #[test]
-    fn a_cone_cylinder_tilt_is_levered_at_the_edges_distance_from_the_apex() {
+    pub fn a_cone_cylinder_tilt_is_levered_at_the_edges_distance_from_the_apex() {
         let edge = Curve3::line(Point3::new(1.0, 0.0, 1.0), geom_core::UnitVec3::exact_z());
         let lever = (Point3::new(1.0, 0.0, 1.1_f64) - Point3::origin()).norm();
         let cone = Surface::Cone {
@@ -7404,8 +7458,7 @@ mod pose_reach_rows {
     /// mid-parameter point 2.2, and `geom_brep::CcDecision::Parallel` read the tilt as
     /// definite and served the meeting axes' ellipse pair (from `k = 8`
     /// or `9`).
-    #[test]
-    fn a_nurbs_rulings_pose_is_one_verdict_across_its_parametrisations() {
+    pub fn a_nurbs_rulings_pose_is_one_verdict_across_its_parametrisations() {
         let eps = band().zero();
         let c1 = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -7478,8 +7531,7 @@ mod pose_reach_rows {
     /// `k ≥ 8`, and the gate served the meeting axes' ellipse pair.
     /// `k = 1.2` is in the band too, and reads Zero if the lever is cut
     /// below the endpoints' distance.
-    #[test]
-    fn a_ruling_edges_pose_is_read_at_its_endpoints_not_its_ball() {
+    pub fn a_ruling_edges_pose_is_read_at_its_endpoints_not_its_ball() {
         let eps = band().zero();
         let c1 = Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),

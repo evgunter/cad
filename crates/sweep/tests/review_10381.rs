@@ -117,7 +117,30 @@ impl Pose {
     }
 }
 
-fn shell_of(label: &str, body: &AtRestBody<f64>, t: f64, open: &[FaceKey], want: f64) {
+/// The two rods' solid, inset by a wall: its signed distance's size at a point (exact at the boundary).
+#[derive(Clone, Copy)]
+struct Rods { op: char, big: f64, half: f64, thin: f64, len: f64, off: f64, phi: f64, through: bool }
+impl Rods {
+    fn at(&self, t: f64, p: Point3<f64>) -> f64 {
+        let grow = if self.op == '-' { t } else { -t };
+        let run = (p.x.hypot(p.y) - (self.big - t)).max(p.z.abs() - (self.half - t));
+        let (sin, cos) = self.phi.sin_cos();
+        let along = p.x * sin + p.z * cos;
+        let across = (p.x * cos - p.z * sin).hypot(p.y - self.off);
+        let from = if self.through { -self.len - grow } else if self.op == '-' { -grow } else { 0.0 };
+        let arm = (across - (self.thin + grow)).max((from - along).max(along - (self.len + grow)));
+        match self.op { '+' => run.min(arm), '-' => run.max(-arm), _ => run.max(arm) }
+    }
+    /// The most an edge of `b` stands off both the solid's boundary and its inset's.
+    fn stray(&self, t: f64, b: &Body<f64>) -> f64 {
+        b.edge_views().filter_map(|e| e.certified()).map(|c| {
+            let (lo, hi) = c.params();
+            (1..32).map(|k| { let p = c.carrier().eval(lo + (hi - lo) * k as f64 / 32.0); self.at(0.0, p).abs().min(self.at(t, p).abs()) }).fold(0.0, f64::max)
+        }).fold(0.0, f64::max)
+    }
+}
+fn shell_of(label: &str, body: &AtRestBody<f64>, t: f64, open: &[FaceKey], want: f64) { shelled(label, body, t, open, want, None) }
+fn shelled(label: &str, body: &AtRestBody<f64>, t: f64, open: &[FaceKey], want: f64, rods: Option<Rods>) {
     let start = std::time::Instant::now();
     let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| topo::shell_open(body, t, open, tol())));
     let took = start.elapsed().as_secs_f64();
@@ -129,6 +152,7 @@ fn shell_of(label: &str, body: &AtRestBody<f64>, t: f64, open: &[FaceKey], want:
             let vol = volume(&s.body);
             let rel = (vol - want) / want;
             let ok = valid.is_ok() && rel.abs() < 1e-6;
+            if let Some(stray) = rods.map(|r| r.stray(t, &s.body)).filter(|s| *s > 1e-7) { println!("STRAY  {label}: valid {}, and an edge stands {stray:.3e} m off the solid's boundary", valid.is_ok()); }
             println!("{} {label} [{took:.1}s]: vol {vol:.9e} want {want:.9e} rel {rel:.1e} {}", if ok { "ok    " } else { "WRONG " }, if valid.is_ok() { String::new() } else { cut(&format!("{valid:?}")) });
         }
     }
@@ -158,11 +182,21 @@ fn run(label: &str, p: Pose) {
         let slot = if along > 1.0 - 1e-9 { &mut oz } else { &mut ox };
         if slot[0] != 0.0 { slot[0] = 0.0 } else { slot[1] = 0.0 }
     }
-    shell_of(label, &body, p.t * s, &open, whole - p.solid(p.t, oz, ox));
+    let plain = p.turn == 0.0 && p.shift == 0.0 && p.scale == 1.0 && open.is_empty();
+    shelled(label, &body, p.t * s, &open, whole - p.solid(p.t, oz, ox), plain.then_some(Rods { op: p.op, big: p.big, half: p.half, thin: p.thin, len: p.len, off: p.off, phi: p.phi, through: p.through }));
 }
 
 fn main() {
     std::panic::set_hook(Box::new(|i| eprintln!("panicked: {i}")));
+    if wants("pose") && std::env::args().len() > 1 {
+        for (n, row) in topo::pose_reach_rows::ROWS { if std::panic::catch_unwind(row).is_err() { println!("RED pose {n}"); } }
+        println!("pose rows done");
+        return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("follow") {
+        let n = |i: usize, d: u64| std::env::args().nth(i).and_then(|s| s.parse().ok()).unwrap_or(d);
+        return topo::pose_reach_rows::follow(n(2, 1), n(3, 50) as usize);
+    }
     let deg = PI / 180.0;
     more();
     // Seam turns against thin walls: does the edge stay in its reading?
@@ -219,6 +253,11 @@ fn main() {
     run("blind r6 60", Pose { thin: 0.006, op: '-', spin_thin: 0.5, phi: 60.0 * deg, half: 0.05, len: 0.05, ..P });
     run("drill off", Pose { thin: 0.004, off: 0.003, op: '-', through: true, spin_thin: 0.5, ..P });
     run("drill open", Pose { thin: 0.004, op: '-', through: true, spin_thin: 0.5, open: 2, ..P });
+    // A thin branch leaning far over, walls near its radius: the loop slides by more than its own size.
+    for (d, r, t) in [(30.0, 0.0025, 0.002), (30.0, 0.0025, 0.0024), (40.0, 0.0025, 0.002), (25.0, 0.003, 0.0025), (60.0, 0.002, 0.0015)] { for spin in [0.0, 0.6, 1.2] {
+        run(&format!("oblique {d} r{r} t{t} spun {spin}"), Pose { phi: d * deg, thin: r, t, half: 0.05, len: 0.05, spin_thin: spin, spin_big: 1.2, ..P });
+        run(&format!("oblique drill {d} r{r} t{t} spun {spin}"), Pose { phi: d * deg, thin: r, t, half: 0.08, len: 0.08, spin_thin: spin, spin_big: 1.2, op: '-', through: true, ..P });
+    } }
     // Near tangent from outside: off + thin close to the run.
     for off in [0.0035, 0.0039, 0.00399, 0.003999, 0.004] {
         run(&format!("edgewise {off}"), Pose { off, spin_thin: 0.3, ..P });
@@ -356,7 +395,7 @@ fn more() {
                         _ => PI * a * a * len - lens(a, r + t, off),
                     }
                 };
-                shell_of(&label, &body, t, &[], solid(0.0) - solid(t));
+                shelled(&label, &body, t, &[], solid(0.0) - solid(t), Some(Rods { op: what, big: 0.010, half: 0.04, thin: r, len: 0.04, off, phi: h, through: true }));
             } }
         }
     }
@@ -368,9 +407,41 @@ fn more() {
             let big = moved(&rod(0.010, -0.04, 0.04, How::Prism), &rot(Vec3::unit_z(), spin_big));
             let body = match op('+', &big, &branch(r, -0.04, 0.04, spin, h, 0.0, off, 0.0)) { Ok(b) => b, Err(e) => { println!("NOBODY {label}: {e}"); continue; } };
             let solid = |t: f64| PI * ((0.010 - t).powi(2) + (r - t).powi(2)) * (0.08 - 2.0 * t) - lens(0.010 - t, r - t, off);
-            shell_of(&label, &body, t, &[], solid(0.0) - solid(t));
+            shelled(&label, &body, t, &[], solid(0.0) - solid(t), Some(Rods { op: '+', big: 0.010, half: 0.04, thin: r, len: 0.04, off, phi: h, through: true }));
         } }
     }
+    // A drilled rod whose own seam stands just outside the hole: the hole's inset wall reaches it.
+    for deg in [30, 35, 38, 40, 43, 45, 47, 50, 53, 60, 90] {
+        crate::run(&format!("joins {deg}"), Pose { op: '-', through: true, spin_big: deg as f64 * PI / 180.0, ..P });
+    }
+    // The same beside a square hole, whose walls are planes: closed forms throughout.
+    if wants("square") {
+        let half = 0.006;
+        let rod = moved(&rod(0.010, -0.03, 0.03, How::Prism), &rot(Vec3::unit_z(), 0.7));
+        let body = op('-', &rod, &brick((-0.05, 0.05), (-half, half), (-half, half))).unwrap();
+        match topo::shell(&body, 0.001, tol()) {
+            Err(e) => println!("REFUSE square: {}", cut(&format!("{e}"))),
+            Ok(s) => {
+                let at = |t: f64, p: Point3<f64>| (p.x.hypot(p.y) - (0.010 - t)).max(p.z.abs() - (0.03 - t)).max(half + t - p.y.abs().max(p.z.abs()));
+                let stray = s.body.edge_views().filter_map(|e| e.certified()).map(|c| { let (lo, hi) = c.params(); (1..32).map(|k| { let p = c.carrier().eval(lo + (hi - lo) * k as f64 / 32.0); at(0.0, p).abs().min(at(0.001, p).abs()) }).fold(0.0, f64::max) }).fold(0.0, f64::max);
+                println!("SHELLS square: valid {:?}, an edge stands {stray:.3e} m off", topo::validate_geometric(&s.body, tol()));
+            }
+        }
+    }
+    // What such a body does next: a mesh, and a cut.
+    if wants("after") { for (n, b) in [("seam clear of the hole", 0.0), ("seam in the hole's path", 0.7)] {
+        let body = Pose { op: '-', through: true, spin_big: b, spin_thin: 0.3, ..P }.body().unwrap();
+        let out = match topo::shell(&body, 0.001, tol()) { Ok(s) => s.body, Err(e) => { println!("after, {n}: refused {e}"); continue; } };
+        println!("after, {n}: stray {:.2e}", Rods { op: '-', big: 0.010, half: 0.03, thin: 0.006, len: 0.03, off: 0.0, phi: FRAC_PI_2, through: true }.stray(0.001, &out));
+        match mesh::tessellate(&out, 1e-4, tol()) { Ok(m) => println!("after, {n}: mesh check {:?}", mesh::validate::check_mesh(&m)), Err(e) => println!("after, {n}: mesh refuses {}", cut(&format!("{e:?}"))) }
+        for (m, y) in [("beside the seam", 0.0045), ("across it", -0.002)] {
+            let cut_by = brick((-0.1, 0.1), (y, 0.1), (-0.1, 0.1));
+            match (op('-', &out, &cut_by), op('&', &out, &cut_by)) {
+                (Ok(a), Ok(b)) => println!("after, {n}, cut {m}: halves {:.9e} + {:.9e} = {:.9e}, whole {:.9e}", volume(&a), volume(&b), volume(&a) + volume(&b), volume(&out)),
+                (a, b) => println!("after, {n}, cut {m}: {:?} | {:?}", a.err(), b.err()),
+            }
+        }
+    } }
     // The coned tube's one cone moved at the certifying scalar.
     if wants("interval") {
         use geom_core::{Interval, Real};

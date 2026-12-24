@@ -1990,3 +1990,7 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+#[cfg(feature = "test-support")]
+#[allow(missing_docs)]
+pub use replace_face::pose_reach_rows;
