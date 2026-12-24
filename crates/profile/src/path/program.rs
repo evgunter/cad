@@ -4088,7 +4088,8 @@ impl<T: geom_core::Decide> ConstructedLoop<T> {
     /// # Panics
     ///
     /// Where a side lies along an axis and which way is undecided over
-    /// the box: the mint's refusal, which a fixture does not carry.
+    /// the box: the mint's refusal, which a fixture does not carry; or a
+    /// side is an ellipse arc, which no constructed loop holds yet.
     #[must_use]
     #[expect(
         clippy::panic,
@@ -4110,6 +4111,9 @@ impl<T: geom_core::Decide> ConstructedLoop<T> {
                     ConstructedSegment::Line { stride }
                 }
                 crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
+                crate::Segment::Ellipse(_) => {
+                    panic!("the fixture's side {k} is an ellipse arc, which no door constructs")
+                }
             })
             .collect();
         Self {

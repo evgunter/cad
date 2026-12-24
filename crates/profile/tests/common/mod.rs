@@ -29,6 +29,7 @@ pub fn quarter_tan(segment: &Segment<f64>) -> f64 {
     match segment {
         Segment::Line => 0.0,
         Segment::Arc(arc) => arc.quarter_tan(),
+        &profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
     }
 }
 

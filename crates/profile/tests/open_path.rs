@@ -31,6 +31,7 @@ fn shapes(c: &PlanarChain<f64>) -> Vec<String> {
                 "arc about ({}, {}) r {} sweep {}",
                 arc.centre.x, arc.centre.y, arc.radius, arc.sweep
             ),
+            profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
         })
         .collect()
 }

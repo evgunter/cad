@@ -129,6 +129,7 @@ fn arc_of(lp: &ConstructedLoop<f64>, k: usize) -> geom_core::Arc2<f64> {
     match lp.clone().into_loop().segments()[k] {
         Segment::Arc(arc) => arc,
         Segment::Line => panic!("segment {k} is a line"),
+        profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
     }
 }
 

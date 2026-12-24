@@ -56,6 +56,7 @@ fn first_arc<T: Real>(lp: &ConstructedLoop<T>, what: &str) -> Arc2<T> {
     match lp.clone().into_loop().segments()[0] {
         Segment::Arc(arc) => arc,
         Segment::Line => panic!("{what}: the leg is stored as a line"),
+        profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
     }
 }
 

@@ -429,6 +429,9 @@ impl Drawn {
                                     centre.y + u.x * sin + u.y * cos,
                                 )
                             }
+                            profile::Segment::Ellipse(_) => {
+                                panic!("no fixture here holds an ellipse arc")
+                            }
                         }
                     })
                     .collect()
@@ -508,6 +511,7 @@ fn distance_to(&(a, b, segment): &(Point2<f64>, Point2<f64>, Segment<f64>), q: P
                 ends
             }
         }
+        profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
     }
 }
 
@@ -573,6 +577,7 @@ fn beside_an_arc(rng: &mut fuzz::Rng) -> Profile<f64> {
                             sweep,
                         }),
                     ),
+                    profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
                 })
                 .collect::<Vec<_>>(),
         ),

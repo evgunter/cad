@@ -1374,6 +1374,7 @@ impl Carrier {
         match segment {
             Segment::Line => Self::Line(from, to),
             Segment::Arc(a) => Self::Circle(a.centre, a.radius),
+            &profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
         }
     }
 

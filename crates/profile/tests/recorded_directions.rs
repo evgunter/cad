@@ -89,6 +89,7 @@ fn arc_radials<T: Real>(k: profile::SegmentKind<T>) -> (Vec2<T>, Vec2<T>) {
             ..
         } => (start.get(), end.get()),
         profile::SegmentKind::Line { .. } => panic!("an arc's directions are radials"),
+        profile::SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
     }
 }
 
@@ -97,6 +98,7 @@ fn line_director<T: Real>(k: profile::SegmentKind<T>) -> Vec2<T> {
     match k {
         profile::SegmentKind::Line { stride } => stride.director().get(),
         profile::SegmentKind::Arc { .. } => panic!("a line's direction is its director"),
+        profile::SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
     }
 }
 
@@ -1401,6 +1403,9 @@ fn at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign() {
                         assert_eq!(bits(r.get()), bits(want(v - arc.centre)), "{what}: arc {k}");
                     }
                 }
+                profile::SegmentKind::Ellipse { .. } => {
+                    panic!("no fixture here holds an ellipse arc")
+                }
             }
         }
     };
@@ -1673,6 +1678,7 @@ fn the_value_channel_keeps_an_arcs_radials_at_their_own_ends() {
         match kind {
             SegmentKind::Arc { radials, .. } => radials.map(geom_core::UnitVec2::get),
             SegmentKind::Line { .. } => panic!("an arc"),
+            profile::SegmentKind::Ellipse { .. } => panic!("no fixture here holds an ellipse arc"),
         }
     }
     let q = (std::f64::consts::PI / 8.0).tan();

@@ -193,6 +193,7 @@ fn a_far_arc_is_stored_by_the_path_door_at_the_default_tolerance() {
             .find_map(|s| match s {
                 Segment::Arc(a) => Some(a.radius),
                 Segment::Line => None,
+                &profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
             })
             .expect("the verb stores an arc");
         assert!(radius > 1.0e7, "{verb}: radius {radius:e}");

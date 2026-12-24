@@ -118,6 +118,7 @@ fn crossings_copy_a_one_segment_circles_carrier() {
     let carrier = |l: &ProfileLoop<f64>| match l.segments()[0] {
         Segment::Arc(arc) => arc,
         Segment::Line => panic!("an arc"),
+        profile::Segment::Ellipse(_) => panic!("no fixture here holds an ellipse arc"),
     };
     let back = lp.reversed();
     let (f, r) = (carrier(&lp), carrier(&back));
