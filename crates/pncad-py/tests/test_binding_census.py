@@ -727,6 +727,11 @@ BOUND_AS = {
     # The run's member budget's one default is what `evaluate`'s
     # `member_budget=None` runs under.
     "DEFAULT_MEMBER_BUDGET": "evaluate",
+    # What a run lets a question spend: Python states its factor, as
+    # `evaluate`'s `work_factor=`. The cap a refused node reached is one
+    # value, `EvaluationError.capped`.
+    "WorkAllowance": "evaluate",
+    "Capped": "ReachedCap",
     # How a run a door ran stopped: a Python evaluation records its own
     # as `Evaluation.canceled` / `Evaluation.exhausted`, and a door that
     # refuses as stopped crosses it as its refusal's `"stopped"` (or
@@ -1343,21 +1348,6 @@ BOUND_AS = {
     # What a frame fails to be a placement crosses as the refusal of
     # the door that met it, on `EditError.variant`.
     "FrameFault": "EditError.variant",
-    # THE SHELL DOOR'S OWN REFUSAL, curated at `pncad::document`
-    # beside the two `CheckEvidence` arms that carry it, and its
-    # discriminant is the word those arms publish: `band`, `props`,
-    # `escalated`, `zero_volume`, `straddles`, `ray_in_band`, `corner`, `ray`
-    # or `sign_unresolved`.
-    # `CheckEvidence.reason`
-    # is the same refusal's sentence — the kernel's own prose — and
-    # this is the branchable half beside it, so a caller stops
-    # substring-matching the sentence to learn which shell refusal
-    # escalated the count.
-    #
-    # Its own fields do not cross: which shell, and the mass-properties
-    # failure under `props`, are the shell door's vocabulary and this
-    # entry claims the discriminant and nothing more.
-    "ShellClassifyError": "CheckEvidence.inner_variant",
     # THE TIER-3′ CENSUS VOCABULARY, at the one door on this surface
     # whose discriminant crosses in a SEQUENCE.
     #
@@ -1458,6 +1448,8 @@ BOUND_AS = {
     # verdict `Evaluation.resolve` answers when its `at` names one.
     "stranded_at": "Evaluation.resolve",
     "resolve_underway": "Evaluation.resolve",
+    # The product of a run that stopped: the bound door is handed either.
+    "product_underway": "product",
     # The verdict's three PAYLOADS, curated so the arms cross. The
     # carrier-projection rule places them: `Resolution` projects a
     # discriminant (`resolution_status_tag`), so its payloads project
@@ -2070,7 +2062,8 @@ FAMILIES: dict[str, str] = {
 #:   note the memo was never a field of it (`prior` is `evaluate`'s
 #:   own second argument, bound as `prior=`) — and its
 #:   `member_budget=`, the run's member budget, whose running out is
-#:   `Evaluation.exhausted`. Its other fields are stated rather than
+#:   `Evaluation.exhausted`; and its `allowance`, bound as
+#:   `work_factor=`, whose running out is `EvaluationError.capped`. Its other fields are stated rather than
 #:   waved, each with its reason in the Rust roster: `epoch` is minted
 #:   per run and is not a caller's choice; `parallel` and
 #:   `boolean_sweep` are runtime switches the kernel documents as
@@ -4134,6 +4127,7 @@ MEMBERS_BOUND_AS = {
     # failure_count`, one `variant` each (`crates/pncad-py/src/
     # validation.rs`).
     "ValidationError::OutsideSessionBox": "ValidationFinding.variant",
+    "ValidationError::PastRoundingReach": "ValidationFinding.variant",
     "ValidationError::SessionBoxUnshown": "ValidationFinding.variant",
     "ValidationError::SessionBoxUncovered": "ValidationFinding.variant",
     "ValidationError::Band": "ValidationFinding.variant",

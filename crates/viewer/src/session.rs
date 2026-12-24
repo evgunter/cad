@@ -7211,7 +7211,10 @@ impl DocSession {
         values: Vec<(pncad::document::Coord<Operand>, Formula)>,
     ) -> OpOutcome {
         let doc = self.committed_doc();
-        let reads = self.mate_reads(placement, mate, &values);
+        let (reads, untaken) = match self.mate_reads(placement, mate, &values) {
+            Ok(reads) => (reads, None),
+            Err(error) => (doc.ids().into_iter().collect(), Some(error)),
+        };
         let op = crate::placement::PlacementEditor::edit(doc, placement)
             .map(|mut tool| {
                 tool.add_written(doc, mate);
@@ -7221,34 +7224,45 @@ impl DocSession {
                 tool
             })
             .map_err(|error| Refusal::Draft(Box::new(error)))
-            .and_then(|tool| self.drafted(&tool, &reads));
+            .and_then(|tool| match (self.drafted(&tool, &reads), untaken) {
+                (Err(Refusal::Stopped(_)), Some(error)) => {
+                    Err(Refusal::Edit(Box::new(error.respoken(doc))))
+                }
+                (drafted, _) => drafted,
+            });
         self.perform_bundle(op)
     }
 
     /// **What `placement`'s bundle reads once it holds `mate` and
-    /// `values`**: what the bundle it holds reads, and what they do. Every
-    /// node of the document where the door refuses them, so a draft that
-    /// can still be made of them is made against a whole run.
+    /// `values` too**: what the bundle it holds reads, and what they do.
+    ///
+    /// # Errors
+    ///
+    /// The document's refusal of them as they are written. A draft may
+    /// still make a bundle of them, against a whole run; where there is
+    /// none, this is why the mate is not made, and not that the run
+    /// stopped.
     fn mate_reads(
         &self,
         placement: RecipeNodeId,
         mate: &pncad::document::Mate<Formula>,
         values: &[(pncad::document::Coord<Operand>, Formula)],
-    ) -> Vec<RecipeNodeId> {
+    ) -> Result<Vec<RecipeNodeId>, EditError> {
         let doc = self.committed_doc();
         let mut run = Recording::start(doc, self.tol);
-        let written = pncad::document::Placed::of(doc, vec![mate.clone()], values.to_vec());
-        let applied = run.apply(DocEdit::SetConstraints {
+        let mates = (held_bundle(doc, placement).iter())
+            .filter_map(|held| held.mate().cloned())
+            .chain([mate.clone()])
+            .collect();
+        let written = pncad::document::Placed::of(doc, mates, values.to_vec());
+        run.apply(DocEdit::SetConstraints {
             placement,
             constraints: written.bundle(),
             fresh: Vec::new(),
-        });
-        if applied.is_err() {
-            return doc.ids().into_iter().collect();
-        }
+        })?;
         let mut reads = reads_in(doc, run.doc(), placement);
         reads.push(placement);
-        reads
+        Ok(reads)
     }
 
     /// **The bundle the placement editor's draft `tool` writes**,

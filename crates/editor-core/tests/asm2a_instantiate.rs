@@ -346,6 +346,28 @@ fn a_node_the_record_refused_inside_a_part_is_refused_at_the_dual_inside_it() {
             || matches!(&fault, PartFault::PartProductFailed { node, .. } if *node == extrude),
         "the part's later node never ran: {fault:?}"
     );
+    // The refusal crosses no work factor, though every node of the record's
+    // own document stands.
+    let more = EvalOptions {
+        allowance: geom_core::test_support::work_factor(2),
+        ..opts.clone()
+    };
+    let mispaired = editor_core::test_support::evaluate_recorded::<geom_core::Dual64>(
+        &doc,
+        None,
+        &record,
+        &cancel,
+        &more,
+        Tol::witness(),
+    );
+    assert!(
+        matches!(
+            crate::fixture::own_failure(&mispaired, ids[0]).map(|e| &e.kind),
+            Some(NodeErrorKind::RecordMispaired(RecordMispairing::Options))
+        ),
+        "{:?}",
+        mispaired.stand(ids[0])
+    );
 }
 
 /// **An instance of a part the record holds no build of is refused
@@ -843,15 +865,19 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // first (`geom_brep::SessionBoxRead::Reach`, one decision where its cover is in the
     // box): 988 → 1012. Each of those certifications then reads the
     // edge's two faces' contact over the whole edge (`geom_brep::ContactRead::Crossing`,
-    // one decision on a straight edge): 1012 → 1036. The copy is
-    // validated by no one, so main's matching increments on the placing
-    // op do not arise.
+    // one decision on a straight edge): 1012 → 1036. After its box, each
+    // of them asks the one point a line carrier stores (its origin) against the
+    // scaled box (`geom_brep::SessionBoxRead::StoredReach`): 1036 → 1060. The copy
+    // is validated by no one, so main's matching increments on the
+    // placing op do not arise; the placing door asks the stored extent of
+    // the six plane carriers and of the twelve edges' line carriers after
+    // its box ask, so the op decides 19.
     assert_eq!(
         first.len(),
-        1,
-        "the instantiate op decides its placement's box ask; the part's {direct_total} decisions are its own"
+        19,
+        "the instantiate op decides its placement's box ask and its eighteen carriers' extents; the part's {direct_total} decisions are its own"
     );
-    assert_eq!(direct_total, 1036, "the part's decisions on its own nodes");
+    assert_eq!(direct_total, 1060, "the part's decisions on its own nodes");
 }
 
 // ---- Row 3: instance-qualified naming ----

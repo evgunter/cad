@@ -404,6 +404,17 @@ fn a_canceled_search_leaves_no_refusal_without_its_size() {
         .into_iter()
         .filter(|name| format!("{name:?}").contains("LateralEdge"))
         .collect();
+    // Which side the first two edges share is the names' order to say, and
+    // the size that builds goes by the side.
+    let whole = blend((&doc, plate), &vertical[..2], 40.0, false)
+        .2
+        .expect("the premise: 40 mm twice does not fit");
+    let builds = if whole.headline.contains("the 50 mm between") {
+        24.9
+    } else {
+        39.9
+    };
+    assert_eq!(whole.size, Some((0, Some(builds))), "{}", whole.headline);
     let (doc, node) = mint(&doc, Node::fillet(plate, mm(40.0), vertical[..2].to_vec()));
     for wait in (0..24).map(|i| std::time::Duration::from_micros(400 * i)) {
         let cancel = CancelToken::new();
@@ -424,19 +435,20 @@ fn a_canceled_search_leaves_no_refusal_without_its_size() {
             crate::fixture::own_failure(ev, node)
                 .map(|e| said(&e.failure(&doc, Speaker::of(&doc))).size)
         };
-        match ev.map_err(|run| run.reads_settled().into_evaluation()) {
+        match ev {
             Ok(ev) => assert_eq!(
                 size(&ev),
-                Some(Some((0, Some(24.9)))),
+                Some(Some((0, Some(builds)))),
                 "completed at {wait:?}"
             ),
-            Err(ev) => {
-                let size = size(&ev);
-                assert!(
-                    size.is_none() || size == Some(Some((0, Some(24.9)))),
-                    "canceled at {wait:?}, a refusal without its size is kept: {size:?}"
-                );
-            }
+            // A run stopped after the blend settled holds what a whole one
+            // does there, and one stopped before it holds nothing.
+            Err(run) if run.owed(node).is_none() => assert_eq!(
+                size(&run.reads_settled().into_evaluation()),
+                Some(Some((0, Some(builds)))),
+                "canceled at {wait:?}, a refusal without its size is kept"
+            ),
+            Err(_) => {}
         }
     }
 }

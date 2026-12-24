@@ -1,7 +1,6 @@
 //! **A re-evaluation asks again only what changed.** A value the memo
 //! serves brings what was read off it: the gather of a body no door
-//! assembled (`product::KeptGather`), and whether a body's pieces can be
-//! counted (`eval::Framed::countable`). A run that stopped short hands
+//! assembled (`product::KeptGather`). A run that stopped short hands
 //! the next what it finished, beside what the last completed run left
 //! (`eval::Unreached`). None of it changes an answer.
 
@@ -77,8 +76,8 @@ fn deepened(doc: &ProfileDoc, body: RecipeNodeId, to: f64) -> ProfileDoc {
     .0
 }
 
-/// The connectedness check alone, which asks whether the product's
-/// pieces can be counted.
+/// The connectedness check alone, which decides nothing over a finished
+/// body.
 fn counting() -> ChecksConfig {
     ChecksConfig {
         connectedness: Advisory::Warn,
@@ -89,10 +88,9 @@ fn counting() -> ChecksConfig {
 }
 
 /// **The landing after an edit the product does not read decides
-/// nothing**: neither the gather's census nor the shells' roles are
-/// asked again. Red if either is asked at each landing: the count is
-/// then the first landing's, and the gather another one, with a record
-/// of its own.
+/// nothing**: the gather's census is not asked again. Red if it is asked
+/// at each landing: the count is then the first landing's, and the gather
+/// another one, with a record of its own.
 #[test]
 fn a_landing_over_an_unchanged_product_decides_nothing() {
     let doc = ProfileDoc::empty_derived("rerun-one-body", Tol::witness());

@@ -330,8 +330,7 @@ impl CheckEvidence {
     }
 
     /// The underlying refusal's own prose, where the arm carries one:
-    /// the shell door's on `escalated` and `unsupported`, the
-    /// validator's on `not_at_rest`, the residual's on
+    /// the validator's on `not_at_rest`, the residual's on
     /// `unproven_coincidence`, and on `at_rest` why the check could not
     /// look. Prose because it is the kernel's own story, and `variant`
     /// is the branchable part.
@@ -341,12 +340,10 @@ impl CheckEvidence {
     }
 
     /// The inner refusal's own word, where the arm carries one: the
-    /// shell door's on `escalated` and `unsupported` (`band`, `props`,
-    /// `escalated`, `zero_volume`, `straddles`, `ray_in_band`,
-    /// `corner`, `ray` or `sign_unresolved`), the validator's first
-    /// finding's on `not_at_rest`, and on `at_rest` the validator's or
-    /// the gather's (`AtRestEvidence.inner_variant`). `reason` is the
-    /// same refusal's sentence; this is the part a caller matches on.
+    /// validator's first finding's on `not_at_rest`, and on `at_rest` the
+    /// validator's or the gather's (`AtRestEvidence.inner_variant`).
+    /// `reason` is the same refusal's sentence; this is the part a caller
+    /// matches on.
     #[getter]
     fn inner_variant(&self) -> Option<&'static str> {
         self.payload().inner_variant
@@ -1163,11 +1160,10 @@ fn checks_err_saying(py: Python<'_>, err: &d::ChecksError, message: String) -> P
         d::ChecksError::Placement(standing) => Py::new(py, NodeId(standing.node()))
             .map(|v| v.into_any())
             .unwrap_or_else(|_| py.None()),
-        // A tolerance that forms no band, a gather that yields no
-        // product and a pair that is not a pair are all refusals about
-        // the WHOLE document; none has a node to name.
-        d::ChecksError::Band { .. }
-        | d::ChecksError::EvaluationOfAnotherDocument { .. }
+        // A gather that yields no product and a pair that is not a pair
+        // are refusals about the WHOLE document; neither has a node to
+        // name.
+        d::ChecksError::EvaluationOfAnotherDocument { .. }
         | d::ChecksError::Product { .. }
         | d::ChecksError::Canceled(_) => none(),
     };
@@ -1206,9 +1202,7 @@ fn checks_err_saying(py: Python<'_>, err: &d::ChecksError, message: String) -> P
 ///   of the product, counted EXACTLY (an internal void is boundary, not
 ///   a piece, at every tolerance) against what the document states; the
 ///   finding sits at the earliest operation that builds more, quiet
-///   under a holding `solids = n` over the body. A shell the
-///   orientation read cannot decide surfaces as its own `escalated` /
-///   `unsupported` finding, never as a silent skip.
+///   under a holding `solids = n` over the body.
 /// * `UnprovenCoincidence` — each coincidence a node decided from
 ///   values that the coincidence door does not prove structural, an
 ///   at-rest contact between two operands of a `⊔` included; quiet
@@ -1325,7 +1319,9 @@ pub(crate) fn enforce_checks(
 ///
 /// `None` where `body` is no operation's output, its operation has no
 /// value, or it holds no body there: `member` is empty or absent for one
-/// body, and names one member of a family.
+/// body, and names one member of a family. Raises `EvaluationError`
+/// `node_not_evaluated` where a run that stopped had not settled the
+/// operation.
 ///
 /// The body arrives WITH the declarations its producer minted for it —
 /// `editor_core::checks::subject_body` hands back the pair
@@ -1356,7 +1352,7 @@ pub(crate) fn subject_body(
     };
     d::subject_body(
         doc,
-        evaluation.whole(py)?,
+        &*evaluation.reads(py, &[node])?,
         body.0,
         &member.unwrap_or_default(),
     )
