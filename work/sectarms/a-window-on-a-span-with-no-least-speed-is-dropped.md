@@ -1,0 +1,53 @@
+---
+id: a-window-on-a-span-with-no-least-speed-is-dropped
+kind: issue
+title: geom-brep: a curve meeting a surface at a light end reads as missing it: a window on a span whose least speed is not positive is dropped
+status: open
+opened: 2026-12-24
+priority: P1
+cost: M
+---
+
+Found by the reviewer of PR 10300, on a clamped cubic lying in a plane;
+the same on main `ab74f757f`.
+
+## What goes wrong
+
+`curve_face::cross` answers `Ok(Isolated)` with no meeting for a curve
+whose two ends lie exactly on the plane and leave it tangentially, when
+an end weight is light. The clamped cubic on knots
+`0,0,0,0,0.4,1,1,1,1` with `z = [0, 0, 0.3, 0, 0]`, at zeros 1e-6, 1e-9
+and 1e-12:
+
+| weights | least speed | answer on main |
+|---|---|---|
+| all 1 | 1.52 | refused, a window at each end |
+| `[0.01, 1, 1, 1, 0.01]` | 1.15 | refused, a window at each end |
+| `[1e-4, 1, 1, 1, 1e-4]` | -46316 | no meeting |
+| `[1e-6, 1, 1, 1, 1e-6]` | -5.7e6 | no meeting |
+| `[1e-6, 1, 1, 1, 1]` | negative | no meeting |
+| `[1e-6, 1e6, 1, 1e-6, 1e6]` | -5.7e12 | no meeting |
+
+The composite walk does record a window at each end. They are lost after
+it: `escalation_reach` (`crates/geom-brep/src/curve_face.rs`) widened a
+window by `Kε` over `NurbsCurve3::speed_lower_bound`, and `on_span`
+metered its gap to the span by the same speed. That bound is read off
+the control net and is documented as possibly zero, negative or poison.
+Negative, it turns every gap's sign, so every window on the span reads
+as standing past it.
+
+## What it reaches
+
+- Every surface kind, since the reading comes after each kind's own
+  walk; end and inner contacts; every caller of `cross`.
+- Not only light weights: a closed cubic is certified by its loop's
+  least speed and read on its clamped view, whose own net can have none.
+  4 of 5108 random views, weights all one, had a positive loop bound and
+  a negative view bound, so **a certified body edge can reach it**.
+- A clamped spline edge cannot, once certified: check 2 (`certify.rs`,
+  `CertifyRead::NurbsSpanMeter`) wants its bound decided positive.
+- Exact conic arcs of 30 to 179 degrees have positive bounds, and so
+  does the net above at an end weight of 1e-3. A weight ratio below that
+  or a near cusp is needed.
+
+P1 and not P0: no boolean has been shown to finish wrong by it.
