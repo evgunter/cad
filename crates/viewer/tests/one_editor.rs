@@ -92,7 +92,7 @@ mod driven {
             | ToolKind::Pattern
             | ToolKind::Part
             | ToolKind::Mirror => "Combine",
-            ToolKind::Blend | ToolKind::Shell => "Reshape",
+            ToolKind::Blend | ToolKind::Shell | ToolKind::Draft => "Reshape",
             ToolKind::Place => "Assemble",
             ToolKind::Assertion => "Require",
             // Opened off the selected node's own reads.

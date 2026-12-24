@@ -169,6 +169,9 @@ vocabulary! {
         /// The body a shell hollows, held by the shell tool beside the
         /// faces it opens rather than in a [`Seats`].
         ShelledBody,
+        /// The body a draft leans walls of, held by the draft tool with
+        /// those walls rather than in a [`Seats`].
+        DraftedBody,
         /// The profile a live node's profile or section is re-picked
         /// onto (`crate::combine::RepickTool`).
         Profile,
@@ -217,6 +220,7 @@ impl Seat {
             | Self::AssertedFirst
             | Self::AssertedSecond
             | Self::ShelledBody
+            | Self::DraftedBody
             | Self::Referenced => NodeKindWanted::Body,
         }
     }
@@ -236,6 +240,7 @@ impl Seat {
             | Self::AssertedSecond
             | Self::LoftSection
             | Self::ShelledBody
+            | Self::DraftedBody
             | Self::Profile
             | Self::Path
             | Self::Referenced => false,
@@ -259,6 +264,7 @@ impl Seat {
             | Self::AssertedSecond
             | Self::LoftSection
             | Self::ShelledBody
+            | Self::DraftedBody
             | Self::Profile
             | Self::Path
             | Self::Referenced => false,
@@ -279,6 +285,7 @@ impl Seat {
             Self::AssertedSecond => FaceRole::AssertedSecond.name(),
             Self::LoftSection => "loft section",
             Self::ShelledBody => "shelled body",
+            Self::DraftedBody => "drafted body",
             Self::Profile => "profile",
             Self::Path => "path",
             Self::Referenced => "referenced body",
@@ -303,6 +310,9 @@ pub enum FaceRole {
     /// profile traces, a clearance's or a measure's
     /// (`crate::combine::RepickTool`).
     Referenced,
+    /// The walls a draft leans: one or more
+    /// (`crate::drafttool::DraftTool`).
+    Drafted,
 }
 
 impl FaceRole {
@@ -313,6 +323,7 @@ impl FaceRole {
             Self::AssertedFirst => "first seat",
             Self::AssertedSecond => "second seat",
             Self::Referenced => "referenced face",
+            Self::Drafted => "walls to draft",
         }
     }
 }
@@ -325,6 +336,11 @@ pub enum PlaneRole {
     Mirror,
     /// The plane a split cuts along.
     Split,
+    /// The plane a draft keeps the part's size in.
+    Neutral,
+    /// The plane a draft's pull is square to, where the pull is re-picked
+    /// (`crate::combine::RepickTool`).
+    Pull,
 }
 
 impl PlaneRole {
@@ -333,6 +349,8 @@ impl PlaneRole {
         match self {
             Self::Mirror => "mirror plane",
             Self::Split => "split plane",
+            Self::Neutral => "neutral plane",
+            Self::Pull => "pull",
         }
     }
 }

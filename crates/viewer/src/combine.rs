@@ -625,12 +625,12 @@ pub struct PlaneSeat {
 
 impl PlaneSeat {
     /// No plane, the plane named `role`.
-    const fn new(role: PlaneRole) -> Self {
+    pub(crate) const fn new(role: PlaneRole) -> Self {
         Self { role, plane: None }
     }
 
     /// The held plane's face, where the plane is a face.
-    fn face(&self) -> Option<&FaceSelection> {
+    pub(crate) fn face(&self) -> Option<&FaceSelection> {
         match &self.plane {
             Some(HeldPlane::Face(held)) => Some(held.face()),
             Some(HeldPlane::Defined { .. }) | None => None,
@@ -667,7 +667,11 @@ impl PlaneSeat {
     /// **Feed one selection that can only be a plane**: a face, a
     /// variable, or a datum picked whole, read as its frame through its
     /// xy plane; `None` with nothing taken for any other pick.
-    fn feed(&mut self, doc: &Doc<ProfileProgram>, selection: &Selection) -> Option<PlaneEvent> {
+    pub(crate) fn feed(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        selection: &Selection,
+    ) -> Option<PlaneEvent> {
         match selection {
             Selection::Face(face) => {
                 self.hold_face(doc, face.clone());
@@ -689,7 +693,7 @@ impl PlaneSeat {
     ///
     /// [`SeatError::NoPlane`], naming the plane's role, until one is
     /// held.
-    fn tool_plane(&self) -> Result<ToolPlane, SeatError> {
+    pub(crate) fn tool_plane(&self) -> Result<ToolPlane, SeatError> {
         match &self.plane {
             Some(HeldPlane::Face(held)) => Ok(ToolPlane::Face(held.face().clone())),
             Some(HeldPlane::Defined { var, through }) => {
@@ -708,7 +712,7 @@ impl PlaneSeat {
     /// # Errors
     ///
     /// [`SeatError::CurvedPlane`] for one.
-    fn require_flat(&self, eval: Option<&Evaluation<f64>>) -> Result<(), SeatError> {
+    pub(crate) fn require_flat(&self, eval: Option<&Evaluation<f64>>) -> Result<(), SeatError> {
         match (self.face(), eval) {
             (Some(face), Some(eval)) if !crate::onface::is_flat(face, eval) => {
                 Err(SeatError::CurvedPlane { role: self.role })
@@ -721,7 +725,7 @@ impl PlaneSeat {
     /// landed pair, as the placement editor re-reads its picks, and a held
     /// variable looked up in the landed document; each dropped when it
     /// no longer resolves.
-    fn reconcile(
+    pub(crate) fn reconcile(
         &mut self,
         doc: &Doc<ProfileProgram>,
         eval: &Evaluation<f64>,
@@ -754,8 +758,13 @@ impl PlaneSeat {
         }
     }
 
+    /// Let go of the plane.
+    pub(crate) fn clear(&mut self) {
+        self.plane = None;
+    }
+
     /// The held plane spoken again from `doc` ([`Seats::respeak`]).
-    fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+    pub(crate) fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         match &mut self.plane {
             Some(HeldPlane::Face(plane)) => *plane = plane.respoken(doc),
             Some(HeldPlane::Defined { var, .. }) => *var = var.respoken(doc),
@@ -764,7 +773,7 @@ impl PlaneSeat {
     }
 
     /// **The face held** ([`crate::session::Holds`]).
-    fn held(&mut self) -> Vec<crate::session::select::Held<'_>> {
+    pub(crate) fn held(&mut self) -> Vec<crate::session::select::Held<'_>> {
         match &mut self.plane {
             Some(HeldPlane::Face(held)) => vec![crate::session::select::Held::One(held)],
             Some(HeldPlane::Defined { .. }) | None => Vec::new(),
@@ -773,7 +782,7 @@ impl PlaneSeat {
 
     /// The plane as the panel line says it, by `by`: on the copy it was
     /// clicked on, or as the variable it is; `None` while none is held.
-    fn said(&self, by: Speaker<'_>) -> Option<Sentence> {
+    pub(crate) fn said(&self, by: Speaker<'_>) -> Option<Sentence> {
         self.plane.as_ref().map(|plane| match plane {
             HeldPlane::Face(held) => Said(held, by).sentence(),
             HeldPlane::Defined { var, .. } => pncad::document::sentence!(by.var(var)),
@@ -828,7 +837,7 @@ impl PlaneSeats {
     /// Empty the seat and the plane.
     fn clear(&mut self) {
         self.seats.clear();
-        self.plane.plane = None;
+        self.plane.clear();
     }
 
     /// The held plane's face, where the plane is a face.
@@ -1268,7 +1277,9 @@ pub enum Repicking {
     /// target, a mirror's body, a subtraction's body kept; an extrude's,
     /// a revolve's or a sweep's profile, a loft's section, a sweep's path.
     Seat(Seats),
-    /// A plane ([`PlaneSeat`]): a split's or a mirror's.
+    /// A plane ([`PlaneSeat`]): a split's, a mirror's or a draft's, whose
+    /// pull is held as the plane that it runs into
+    /// ([`crate::session::PullSense::IntoTheFace`]).
     Plane(PlaneSeat),
     /// A face, or a body read whole ([`Self::Reference`]'s `body`): a
     /// face a profile traces, a clearance's or a measure's reference.
@@ -1288,9 +1299,9 @@ pub enum Repicking {
     /// A set of edges on one body, held as the blend tool holds them: a
     /// fillet's or a chamfer's.
     Edges(crate::blend::BlendTool),
-    /// A list of faces on one body, held as the shell tool holds them:
-    /// a shell's open faces.
-    Faces(crate::shelltool::ShellTool),
+    /// A list of faces on one body: a shell's open faces, or a draft's
+    /// walls.
+    Faces(crate::facelist::FaceList),
 }
 
 /// **A frame held for a profile to be drawn on** ([`Repicking::Frame`]).
@@ -1327,18 +1338,23 @@ impl Repicking {
             O::Path => seat(Seat::Path),
             O::Tool => Some(Self::Plane(PlaneSeat::new(PlaneRole::Split))),
             O::Plane => Some(Self::Plane(PlaneSeat::new(PlaneRole::Mirror))),
+            O::Neutral => Some(Self::Plane(PlaneSeat::new(PlaneRole::Neutral))),
+            O::Pull => Some(Self::Plane(PlaneSeat::new(PlaneRole::Pull))),
             O::Frame => Some(Self::Frame(None)),
             O::Traced(_) | O::Cleared(_) | O::Measured(..) => reference(FaceRole::Referenced),
             O::Selection => Some(Self::Edges(crate::blend::BlendTool::new())),
-            O::Open => Some(Self::Faces(crate::shelltool::ShellTool::default())),
+            O::Open => Some(Self::Faces(crate::facelist::FaceList::new(
+                Seat::ShelledBody,
+            ))),
+            O::Walls => Some(Self::Faces(crate::facelist::FaceList::new(
+                Seat::DraftedBody,
+            ))),
             // `SetMembers` writes a boolean's list whole.
             O::Member(_) | O::Members | O::Cut(_) | O::Cuts => None,
             // The placement editor writes a placement's bundle, and its
             // source (`Source`, the body a `Place` places) by its
             // re-target.
             O::Side { .. } | O::Along { .. } | O::About { .. } | O::Space | O::Source => None,
-            // No tool writes a draft's reads.
-            O::Walls | O::Neutral | O::Pull => None,
             // A revolve's line is picked by the tool that picks it for a
             // new one (`crate::axispick::AxisTool`).
             O::AxisLine => None,
@@ -1402,6 +1418,20 @@ impl RepickTool {
             (Operand::Pose(_), Some(VarDef::Pose(def))) => Some(def),
             _ => None,
         };
+        // A draft's pull is written as the flip of a plane's normal, and
+        // is held as that plane.
+        let pose = match pose {
+            Some(PoseDef::Flip { pose })
+                if self.slot == pncad::document::OperandSlot::Pull
+                    && pose.role == Some(PoseRole::Normal) =>
+            {
+                match doc.var(pose.read).map(|var| var.def()) {
+                    Some(VarDef::Pose(def)) => Some(def),
+                    _ => None,
+                }
+            }
+            pose => pose,
+        };
         // The one face a selection reads.
         let face = |read: VarId| {
             let (body, names) = crate::session::read_selection(doc, eval, reader, read)?;
@@ -1426,11 +1456,7 @@ impl RepickTool {
                 }
             },
             Repicking::Plane(plane) => {
-                let role = match node {
-                    Node::Split { tool, .. } => tool.role,
-                    Node::Mirror { plane, .. } => plane.role,
-                    _ => None,
-                };
+                let role = node.seat_role(self.slot);
                 match pose {
                     Some(PoseDef::Plane { face: read }) => {
                         if let Some(face) = face(*read) {
@@ -1479,7 +1505,7 @@ impl RepickTool {
             Repicking::Faces(tool) => {
                 if let Some((body, names)) = crate::session::read_selection(doc, eval, reader, var)
                 {
-                    *tool = crate::shelltool::ShellTool::holding(doc, body, names);
+                    *tool = crate::facelist::FaceList::holding(tool.seat(), doc, body, names);
                     self.set_on = Some(body);
                 }
             }
@@ -1547,7 +1573,7 @@ impl RepickTool {
     }
 
     /// The faces held, at a slot that reads a list of them.
-    pub fn faces(&self) -> Option<&crate::shelltool::ShellTool> {
+    pub fn faces(&self) -> Option<&crate::facelist::FaceList> {
         match &self.held {
             Repicking::Faces(tool) => Some(tool),
             _ => None,
@@ -1794,9 +1820,14 @@ impl RepickTool {
                 .and_then(|edge| tool.pick(doc, edge, index))
                 .map(RepickEvent::Blend),
             Repicking::Faces(tool) => match selection {
-                Selection::Face(face) => tool.pick(doc, face).map(RepickEvent::Shell),
-                Selection::Node(node) => tool.pick_body(doc, *node).map(RepickEvent::Shell),
-                Selection::Body(_)
+                Selection::Face(face) => tool.pick(doc, face).map(RepickEvent::Faces),
+                // A shell opening no face is the sealed hollow; a draft of
+                // no wall is none.
+                Selection::Node(node) if tool.seat() == Seat::ShelledBody => {
+                    tool.pick_body(doc, *node).map(RepickEvent::Faces)
+                }
+                Selection::Node(_)
+                | Selection::Body(_)
                 | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::None
@@ -1902,7 +1933,7 @@ impl RepickTool {
             Repicking::Faces(tool) => tool
                 .reconcile(doc, landed)
                 .into_iter()
-                .map(RepickEvent::Shell)
+                .map(RepickEvent::Faces)
                 .collect(),
         }
     }
@@ -2050,12 +2081,17 @@ impl RepickTool {
                 target: tool.require_target()?,
                 names: tool.selection(),
             },
+            Repicking::Faces(tool)
+                if tool.seat() == Seat::DraftedBody && tool.picks().is_empty() =>
+            {
+                return Err(SeatError::NoFace {
+                    role: FaceRole::Drafted,
+                });
+            }
             Repicking::Faces(tool) => Repicked::Entities {
                 target: tool
                     .target()
-                    .ok_or(SeatError::Empty {
-                        seat: Seat::ShelledBody,
-                    })?
+                    .ok_or(SeatError::Empty { seat: tool.seat() })?
                     .node(),
                 names: tool.faces(),
             },
@@ -2138,7 +2174,7 @@ pub enum RepickEvent {
     /// The held edges' event.
     Blend(crate::blend::BlendEvent),
     /// The held faces' event.
-    Shell(crate::shelltool::ShellEvent),
+    Faces(crate::facelist::FaceListEvent),
 }
 
 /// **What a declined pick was**, as a sentence mentions it.
@@ -2188,7 +2224,7 @@ impl Say for RepickEvent {
                 crate::seats::pick_gone(f, FaceRole::DrawnOn.name(), by.var(var))
             }
             Self::Blend(event) => event.say(f, by),
-            Self::Shell(event) => event.say(f, by),
+            Self::Faces(event) => event.say(f, by),
         }
     }
 }

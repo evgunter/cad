@@ -1269,6 +1269,27 @@ pub enum SessionOp {
         /// The faces opened, by stable name, in designation order.
         open: Vec<StableName>,
     },
+    /// Insert one draft of an existing body's walls
+    /// (`docs/DRAFT-DESIGN.md`): each wall of `walls` turned about the line
+    /// it meets `neutral` in, to `angle` with the pull. The draft tool's
+    /// one committed edit.
+    ///
+    /// As with [`SessionOp::AddShell`], the target's KIND refuses here
+    /// ([`Refusal::WrongNodeKind`]), the names freeze at the insert (#217),
+    /// and whether the walls take the draft is the node's own refusal at
+    /// evaluation. The draft takes over what read the body (A10).
+    AddDraft {
+        /// The body whose walls are drafted.
+        target: RecipeNodeId,
+        /// The walls, by stable name.
+        walls: Vec<StableName>,
+        /// The neutral plane, which stays fixed.
+        neutral: ToolPlane,
+        /// Which way along its normal the pull runs.
+        pull: PullSense,
+        /// The angle each wall makes with the pull afterwards (`Angle`).
+        angle: Formula,
+    },
     /// Insert one MEMBER of a family as a body of its own: a placement
     /// standing in the family's space whose read is the family indexed
     /// at `select` (`BodyRead::indexed`), drawn as a creation is.
@@ -1760,6 +1781,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. } => true,
@@ -1925,6 +1947,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2180,6 +2203,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2338,6 +2362,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2456,6 +2481,7 @@ impl SessionOp {
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
             | Self::AddShell { .. }
+            | Self::AddDraft { .. }
             | Self::AddChamfer { .. }
             | Self::AddPart { .. }
             | Self::AddInstance { .. }
@@ -2475,7 +2501,8 @@ impl SessionOp {
 }
 
 /// **The plane a split cuts along or a mirror reflects across**
-/// ([`SessionOp::AddSplit`], [`SessionOp::AddMirror`]).
+/// ([`SessionOp::AddSplit`], [`SessionOp::AddMirror`]), or a draft keeps
+/// fixed ([`SessionOp::AddDraft`]).
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolPlane {
     /// A face, read as its plane on the body it was picked on
@@ -2484,6 +2511,16 @@ pub enum ToolPlane {
     /// A plane read as written: a `Plane` variable, or a frame's
     /// coordinate plane read through its role.
     Read(pncad::document::pose::RoleRead<Operand>),
+}
+
+/// **Which way a pull square to a plane runs**, against the plane's own
+/// normal: a face's points out of its body, a frame's along its `z`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PullSense {
+    /// Along the normal.
+    AlongTheNormal,
+    /// Against it: from a face, into the body it is on.
+    IntoTheFace,
 }
 
 /// **Where a [`ToolPlane`] lies**
@@ -2506,7 +2543,9 @@ pub enum Repicked {
     /// A body or a profile, as a seat reads it: a family's member at
     /// its indices (`xs[i]`), which the commit writes with the read.
     Read(pncad::document::BodyRead<Formula>),
-    /// A plane, read as a split's or a mirror's is ([`ToolPlane`]).
+    /// A plane, read as a split's or a mirror's is ([`ToolPlane`]); at a
+    /// draft's pull, the direction that runs into it
+    /// ([`PullSense::IntoTheFace`]).
     Plane(ToolPlane),
     /// A face, or a body read whole, read as an assertion's seat is
     /// ([`AssertedSeat`]); the face a profile is drawn on is read as its
@@ -2519,7 +2558,7 @@ pub enum Repicked {
     /// profile, or one of the profile's axes moved.
     Line(pncad::document::Pose2Def<Formula>),
     /// Entities picked on one body, by name: a blend's edges, a shell's
-    /// open faces, read as their insert reads them.
+    /// open faces, a draft's walls, read as their insert reads them.
     Entities {
         /// The node the entities were picked on.
         target: RecipeNodeId,

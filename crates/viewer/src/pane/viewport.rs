@@ -1734,6 +1734,7 @@ pub(crate) use composed::{Composed, frame_marks};
 /// `Default`, so a frame cannot hand the renderer marks it did not
 /// gather held picks for.
 mod composed {
+    use super::{Across, PlaneDrawn};
     use crate::display::DisplayView;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
@@ -1950,26 +1951,44 @@ mod composed {
                 };
             }
         }
-        // No placement editor is open beside a split or a mirror, so
-        // their plane takes the first role's lanes.
-        if let (Some(seats), Some(landed)) = (cutting, session.landed_pair()) {
+        // No placement editor is open beside a tool that takes a plane, so
+        // its plane takes the first role's lanes.
+        if let Some(landed) = session.landed_pair() {
             let role = marks::PairRole::First as usize;
-            edges.given[role] = planes.held.across(index, display, session, seats);
             // The hover is a pick of the picture, so it is read of the
             // document the picture is of.
-            let clicked = session
-                .hover()
-                .map(|over| seats.clicked(landed.0, &over.selection()))
-                .filter(|clicked| clicked.taken() != seats.taken());
-            edges.offered[role] = clicked.map_or_else(Vec::new, |clicked| {
-                planes.hovered.across(index, display, session, &clicked)
-            });
+            let hovered = session.hover().map(|over| over.selection());
+            let (held, clicked) = match (cutting, tools.draft()) {
+                (Some(seats), _) => (
+                    Across::cutting(seats),
+                    hovered.and_then(|over| Across::cutting(&seats.clicked(landed.0, &over))),
+                ),
+                (None, Some(tool)) => (
+                    Across::drafting(landed.0, tool),
+                    hovered.and_then(|over| {
+                        Across::drafting(landed.0, &tool.clicked(landed.0, &over))
+                    }),
+                ),
+                (None, None) => (None, None),
+            };
+            // The plane held already is drawn as held.
+            let clicked = clicked
+                .filter(|clicked| held.as_ref().map(|held| &held.plane) != Some(&clicked.plane));
+            let legs = |drawn: &PlaneDrawn, across: Option<Across>| {
+                across.map_or_else(Vec::new, |across| {
+                    drawn.legs(index, display, session, across)
+                })
+            };
+            edges.given[role].extend(legs(&planes.held, held));
+            if let Some(clicked) = clicked {
+                edges.offered[role] = legs(&planes.hovered, Some(clicked));
+            }
         }
         Composed { highlight, edges }
     }
 }
 
-/// **The planes drawn for a split or a mirror**, the held one and the one
+/// **The planes drawn for a split, a mirror or a draft**, the held one and the one
 /// that a click would give, each kept while nothing that it is drawn by
 /// changes: drawing one maps every vertex of the bodies it is drawn across.
 #[derive(Default)]
@@ -1988,39 +2007,71 @@ struct PlaneDrawn(crate::generation::GenerationMemo<PlaneKey, Vec<[f32; 3]>>);
 struct PlaneKey {
     picture: PictureKey,
     bodies: crate::display::BodiesView,
+    across: Across,
+}
+
+/// **A plane a tool holds, and the body it is drawn across.**
+#[derive(Clone, PartialEq)]
+struct Across {
     plane: crate::session::ToolPlane,
+    /// Which way the arrow on it points: along its normal, but for a
+    /// draft's, which is the pull.
+    arrow: crate::session::PullSense,
     body: Option<(RecipeNodeId, pncad::document::Operand)>,
 }
 
+impl Across {
+    /// The plane of a split or a mirror; `None` while it holds none.
+    fn cutting(seats: &crate::combine::PlaneSeats) -> Option<Self> {
+        Some(Self {
+            plane: seats.taken()?,
+            arrow: crate::session::PullSense::AlongTheNormal,
+            body: seats.body(),
+        })
+    }
+
+    /// The neutral plane of a draft, across the body it drafts; `None`
+    /// while it holds none.
+    fn drafting(doc: &Doc<ProfileProgram>, tool: &crate::drafttool::DraftTool) -> Option<Self> {
+        Some(Self {
+            plane: tool.neutral()?,
+            arrow: tool.sense(),
+            body: tool.on().map(|on| {
+                let (at, port) = crate::world::seat_read(doc, on.node(), Some(on.body()));
+                (on.node(), crate::seats::Output::named(port).read(at))
+            }),
+        })
+    }
+}
+
 impl PlaneDrawn {
-    /// The plane `seats` hold, across their body
-    /// ([`marks::plane_across`]); empty where they hold none, or it is not
+    /// `across`, drawn ([`marks::plane_across`]); empty where it is not
     /// drawn.
-    fn across(
+    fn legs(
         &self,
         index: &PickIndex,
         display: &DisplayView,
         session: &crate::session::DocSession,
-        seats: &crate::combine::PlaneSeats,
+        across: Across,
     ) -> Vec<[f32; 3]> {
-        let (Some(landed), Some(run), Some(plane)) = (
-            session.landed_pair(),
-            session.landed_generation(),
-            seats.taken(),
-        ) else {
+        let (Some(landed), Some(run)) = (session.landed_pair(), session.landed_generation()) else {
             return Vec::new();
         };
         let key = PlaneKey {
             picture: index.key(),
             bodies: display.of_bodies(),
-            plane,
-            body: seats.body(),
+            across,
         };
         self.0.get_or(run, &key, || {
-            let taken = session.plane_taken(&key.plane);
-            taken.map_or_else(Vec::new, |taken| {
-                marks::plane_across(index, display, landed, &taken, key.body.as_ref())
-            })
+            let Across { plane, arrow, body } = &key.across;
+            session
+                .plane_taken(plane)
+                .map_or_else(Vec::new, |mut taken| {
+                    if *arrow == crate::session::PullSense::IntoTheFace {
+                        taken.normal = -taken.normal;
+                    }
+                    marks::plane_across(index, display, landed, &taken, body.as_ref())
+                })
         })
     }
 }

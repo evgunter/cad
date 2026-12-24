@@ -1821,7 +1821,7 @@ impl ViewerApp {
         // A list of faces a tool holds, however long, is lit in the
         // selection's place: the held lane carries its first few alone
         // (`marks::HELD_FACES`).
-        let focus = match self.tools.faces().map(crate::shelltool::ShellTool::picks) {
+        let focus = match self.tools.faces().map(crate::facelist::FaceList::picks) {
             None | Some([]) => focus,
             Some(held) => held
                 .iter()
@@ -6844,7 +6844,7 @@ mod properties_pane_tests {
             | ToolKind::Pattern
             | ToolKind::Part
             | ToolKind::Mirror => COMBINE_BODIES,
-            ToolKind::Blend | ToolKind::Shell => RESHAPE_BODY,
+            ToolKind::Blend | ToolKind::Shell | ToolKind::Draft => RESHAPE_BODY,
             ToolKind::Assertion => REQUIREMENTS,
             ToolKind::Repick => return Host::ReadsRow,
         })
@@ -33416,6 +33416,7 @@ mod properties_pane_tests {
                     ToolKind::Assertion => "no first seat picked yet",
                     ToolKind::Loft => "no loft section picked yet",
                     ToolKind::Shell => "no shelled body picked yet",
+                    ToolKind::Draft => "no neutral plane picked yet",
                     // The placement editor has no commit: it lands each
                     // change as it is made. A re-pick is opened on a slot
                     // and never by kind. The profile on a face opens over
