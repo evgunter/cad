@@ -4794,8 +4794,7 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
 ///
 /// So no reading calls `b` apart, or the point read at an end of `S`
 /// stands within `Kε` of the boundary (the end's `c` is in `h`), against
-/// its own reading. That holds for every `K > 1`; at `K ≤ 2`, `g > ε`
-/// already passes `(K − 1)ε` and the clearance always refuses.
+/// its own reading.
 ///
 /// A boundary edge that is not a line is read on its carrier's lower
 /// bound on the distance from `S`'s middle `m` ([`crate::link::clearance`]).
