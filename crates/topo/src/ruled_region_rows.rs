@@ -913,8 +913,8 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// 25, one rim query whose frames split between a span-end refusal and an
 /// answer at the escalation itself; with the plane door's roots posed from
 /// the belly ([`geom::ConicPoly::roots_from`]), 29, each a frame that answers
-/// where another refuses (`curve_face_pose_plane_offset` or
-/// `curve_pair_span_end_chord` on the rim): none answers against another.
+/// where another refuses (`geom_brep::EdgeFacePose::PlaneOffset` or
+/// `geom_brep::SpanRead::EndChord` on the rim): none answers against another.
 /// Holding each leg's plane on its curve's normal (PR 7631) moves none
 /// of them: 25 on main with it, 29 here with both. That 29 was one
 /// machine's: 102 of the 480 queries enter or leave the count on one ulp
@@ -1086,7 +1086,7 @@ fn a_spline_crossings_reach_across_a_rulings_bound_is_in_band() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
+                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.key())
             ),
             "{label} sets the path aside in band on the section's row: {got:?}"
         );
@@ -1131,7 +1131,7 @@ fn landed(
         .expect("the leg builds");
     leg.end = end.map(|(place, open)| crate::region::End {
         place,
-        row: RuledFaceRegion::<f64>::AT,
+        row: RuledFaceRegion::<f64>::AT.key(),
         open,
     });
     let got = crate::region::landings(&region, &spline, &leg, b()).expect("the edge lands");
@@ -1152,7 +1152,7 @@ fn placed(
         Ok(spread) => Ok(spread.map(|s| s.place)),
         Err(crate::ray_walk::RayFault::Graze) => Err("graze"),
         Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-            if d.predicate == Some(RuledFaceRegion::<f64>::AT) =>
+            if d.predicate == Some(RuledFaceRegion::<f64>::AT.key()) =>
         {
             Err("in band")
         }
@@ -1274,7 +1274,7 @@ fn a_kept_crossing_is_placed_round_a_circle_with_its_reach() {
             .expect("the leg builds");
         leg.end = end.map(|place| crate::region::End {
             place,
-            row: RuledFaceRegion::<f64>::AT,
+            row: RuledFaceRegion::<f64>::AT.key(),
             open: false,
         });
         let got = crate::region::landings(&region, &spline, &leg, b()).expect("the edge lands");
@@ -1515,7 +1515,7 @@ fn an_unsided_meeting_is_off_the_leg_only_where_its_reach_is() {
     );
     leg.end = Some(crate::region::End {
         place: 0.5 - 1.01e-8,
-        row: RuledFaceRegion::<f64>::AT,
+        row: RuledFaceRegion::<f64>::AT.key(),
         open: false,
     });
     let got = crate::region::landings(&region, &spline(), &leg, b());
@@ -1543,7 +1543,7 @@ fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
             .expect("the leg builds");
         leg.end = end.map(|place| crate::region::End {
             place,
-            row: RuledFaceRegion::<f64>::AT,
+            row: RuledFaceRegion::<f64>::AT.key(),
             open: false,
         });
         crate::region::landings(&region, &spline, &leg, b())
@@ -1561,7 +1561,7 @@ fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
+                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.key())
             ),
             "to {end:?}: {got:?}"
         );
@@ -1595,7 +1595,7 @@ fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
                     .expect("the leg builds");
                 leg.end = end.map(|place| crate::region::End {
                     place,
-                    row: RuledFaceRegion::<f64>::AT,
+                    row: RuledFaceRegion::<f64>::AT.key(),
                     open: false,
                 });
                 crate::region::landings(&region, &spline, &leg, b())
@@ -1649,7 +1649,7 @@ fn a_touch_read_in_band_is_none_where_it_stands_off_the_leg() {
             .expect("the leg builds");
         leg.end = end.map(|place| crate::region::End {
             place,
-            row: RuledFaceRegion::<f64>::AT,
+            row: RuledFaceRegion::<f64>::AT.key(),
             open: false,
         });
         crate::region::landings(&region, &spline, &leg, b())
@@ -1686,9 +1686,12 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
     for (spline, row) in [
         (
             straight_spline(7, 0.0, 3e-7, 1e-3),
-            RuledFaceRegion::<f64>::COMPONENT,
+            RuledFaceRegion::<f64>::COMPONENT.key(),
         ),
-        (touching_parabola(7), "spline_composite_past_the_band"),
+        (
+            touching_parabola(7),
+            geom_brep::CompositeRead::PastTheBand.key(),
+        ),
     ] {
         let reads = |rims: &[(f64, bool)], z: f64| {
             let mut edges = vec![spline.clone()];
@@ -1747,7 +1750,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
         let close = reads(&[(0.5, true), (0.5 + 5e-9, false)], 0.3);
         assert!(
             matches!(&close, Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0)),
+                if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0.key())),
             "{row}, two rims in band of each other: {close:?}"
         );
         let straddled = reads(&[(1.0, true)], 0.8 - half);
@@ -1778,7 +1781,7 @@ fn two_crossings_whose_spans_overlap_on_a_path_are_in_band() {
     let overlap = read(3e-5);
     assert!(
         matches!(&overlap, Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-            if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0)),
+            if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0.key())),
         "{overlap:?}"
     );
     assert!(read(1e-4).is_ok(), "clear: {:?}", read(1e-4));
@@ -1803,7 +1806,7 @@ fn a_circles_image_is_past_its_reach_and_wraps_the_start() {
             .expect("the leg builds");
         leg.end = end.map(|place| crate::region::End {
             place,
-            row: RuledFaceRegion::<f64>::AT,
+            row: RuledFaceRegion::<f64>::AT.key(),
             open: false,
         });
         let got = crate::region::landings(&region, &spline, &leg, b()).expect("the edge lands");
@@ -2092,7 +2095,7 @@ fn no_end_read_crossing_carries_a_reach_short_of_the_exact_crossing() {
                             .expect("the leg builds");
                         bounded.end = Some(crate::region::End {
                             place: corner,
-                            row: RuledFaceRegion::<f64>::AT,
+                            row: RuledFaceRegion::<f64>::AT.key(),
                             open: false,
                         });
                         let read =
@@ -2141,7 +2144,7 @@ fn a_joined_ends_section_side_is_read_with_its_reach() {
         matches!(
             &got,
             Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
+                if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.key())
         ),
         "{got:?}"
     );
@@ -2426,6 +2429,13 @@ fn a_splined_hole_read_alone_holds_the_points_past_it() {
 /// the spline's own rows, and past the escalation on its side.
 #[test]
 fn a_point_near_a_cones_splined_edge_is_read_by_its_distance_from_it() {
+    let splined = [
+        RuledRegionRead::SplineNappe,
+        RuledRegionRead::SplineEnd,
+        RuledRegionRead::SplineClear,
+        RuledRegionRead::SplineOn,
+        RuledRegionRead::SplineLeaf,
+    ];
     let (us, vs) = ((-0.7, 0.9), (1.0, 2.0));
     for mirror in [false, true] {
         let region = cone(splined_window(us, vs, mirror, true), vs.1);
@@ -2452,7 +2462,7 @@ fn a_point_near_a_cones_splined_edge_is_read_by_its_distance_from_it() {
                                 region.contains(p, band),
                                 Err(RegionRefusal::Escalated(diag)) if diag
                                     .predicate
-                                    .is_some_and(|row| row.starts_with("bool_ruled_region_spline_"))
+                                    .is_some_and(|row| splined.iter().any(|r| r.key() == row))
                             ),
                             "{band:?}: in band at {p:?}: {:?}",
                             region.contains(p, band)

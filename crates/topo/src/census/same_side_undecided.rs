@@ -12,6 +12,8 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use super::*;
+use crate::census::CensusRead;
+use crate::chart_region::ChartRegionRead;
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
 use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
 
@@ -278,18 +280,20 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
     let band = Band::linear(Tol::witness()).expect("the witness band");
     let escalated = ChartRegionError::Escalated(
         decide(
-            "pm_census_unread_slab",
+            CensusRead::UnreadSlab,
             Margin::of(0.5 * band.escalate()),
             band,
         )
-        .expect_err("a margin inside the band escalates"),
+        .expect_err("a margin inside the band escalates")
+        .erased(),
     );
     // The area gate's rejection of a decided Negative area, as a face
     // swallowed by the other's hole reads it: a deduction, never a reading
     // in the band.
     let deduced = ChartRegionError::Escalated(
-        crate::validate::decide_positive("chart_region_area", Margin::of(-0.25_f64), band)
-            .expect_err("a decided Negative is the positive gate's rejection"),
+        crate::validate::decide_positive(ChartRegionRead::Area, Margin::of(-0.25_f64), band)
+            .expect_err("a decided Negative is the positive gate's rejection")
+            .erased(),
     );
     let finding = |unread| {
         let cause = AreaUnread::of(unread);

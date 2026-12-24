@@ -15,6 +15,34 @@ use geom_core::Indeterminate;
 
 use crate::entity::FaceKey;
 
+geom_core::decisions! {
+    /// Whether a claimed tangent contact holds.
+    pub enum ContactVerifyRead {
+        /// Which way the two bend apart.
+        BendSign,
+        /// The two carriers touch.
+        Touch,
+        /// The two part at second order.
+        SecondOrder,
+        /// The two outward normals oppose.
+        Opposed,
+        /// The two normals are parallel.
+        Parallel,
+        /// The two part at second order at a point.
+        SecondOrderAt,
+        /// The two faces share a run of the locus.
+        Overlap,
+        /// The two normals are not parallel.
+        Independent,
+        /// A sample is off the first face.
+        OffFirst,
+        /// A sample is off the second face.
+        OffSecond,
+        /// The two faces' runs meet.
+        Gap,
+    }
+}
+
 /// **What a boolean glues a cross-operand face pair as** (C4's
 /// continuation clause and its claim-free `Tangent`): the class its
 /// decided relation makes it ([`crate::Relation::glued_class`]).
@@ -294,13 +322,13 @@ impl TangentRow {
     #[must_use]
     pub const fn predicate(self) -> &'static str {
         match self {
-            Self::SensesAligned => "contact_tangent_opposed",
-            Self::Independent => "contact_tangent_independent",
-            Self::Parallel => "contact_tangent_parallel",
-            Self::Overlap => "contact_tangent_overlap",
-            Self::Gap => "contact_tangent_gap",
-            Self::Off(geom_brep::PairSide::First) => "contact_tangent_off_1",
-            Self::Off(geom_brep::PairSide::Second) => "contact_tangent_off_2",
+            Self::SensesAligned => ContactVerifyRead::Opposed.key(),
+            Self::Independent => ContactVerifyRead::Independent.key(),
+            Self::Parallel => ContactVerifyRead::Parallel.key(),
+            Self::Overlap => ContactVerifyRead::Overlap.key(),
+            Self::Gap => ContactVerifyRead::Gap.key(),
+            Self::Off(geom_brep::PairSide::First) => ContactVerifyRead::OffFirst.key(),
+            Self::Off(geom_brep::PairSide::Second) => ContactVerifyRead::OffSecond.key(),
         }
     }
 }

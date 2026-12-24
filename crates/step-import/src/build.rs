@@ -1106,7 +1106,7 @@ fn tangent(
         }
     } else {
         // The one row here that reads the extent is the torus's axis fork
-        // (`pt_axis_in_plane`), which takes its Zero for the meridian
+        // (`geom_brep::SectionPoseRead::PlaneTorusAxisIn`), which takes its Zero for the meridian
         // pose: from above. A plane the file read tangent along a parallel
         // stands normal to that axis, where the row is Positive at any
         // extent past the band, so no import's outcome turns on the bound.
