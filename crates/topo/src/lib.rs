@@ -2089,3 +2089,7 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+
+pub(crate) fn mutant(m: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|v| v == m)
+}
