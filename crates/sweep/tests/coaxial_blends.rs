@@ -1321,7 +1321,7 @@ mod pairs {
             let foot = rim(&part, (profile[3].0, 0.0));
             let top = rim(&part, (profile[4].0, 1.0));
             for verb in [Verb::Fillet, Verb::Chamfer] {
-                let dv = [3, 4]
+                let dv: f64 = [3, 4]
                     .map(|i| oracle::blend(&profile, i, verb, 0.08).moves)
                     .iter()
                     .sum();
@@ -1356,7 +1356,7 @@ mod pairs {
                         .iter()
                         .map(|&k| rim(&b, (part.profile[k].0, part.profile[k].1)))
                         .collect();
-                    let dv = with
+                    let dv: f64 = with
                         .iter()
                         .map(|&k| oracle::blend(&part.profile, k, Verb::Chamfer, 0.07).moves)
                         .sum();
@@ -1386,7 +1386,7 @@ mod pairs {
                     for verb in [Verb::Fillet, Verb::Chamfer] {
                         let ks = [w[0].0, w[1].0];
                         let rims = ks.map(|k| rim(&b, (part.profile[k].0, part.profile[k].1)));
-                        let dv = ks
+                        let dv: f64 = ks
                             .map(|k| oracle::blend(&part.profile, k, verb, 0.08).moves)
                             .iter()
                             .sum();
