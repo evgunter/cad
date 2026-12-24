@@ -145,6 +145,10 @@ at_each_scalar! {
     a_slit_on_an_arc_is_the_gates => arc_slit_f64, arc_slit_interval, arc_slit_dual;
     a_loop_along_itself_in_part_is_no_slit => part_f64, part_interval, part_dual;
     an_enclosed_edge_is_read => enclosed_f64, enclosed_interval, enclosed_dual;
+    a_slit_may_run_along_several_edges => several_f64, several_interval, several_dual;
+    a_slit_parts_from_itself_by_less_than_a_movement => parts_f64, parts_interval, parts_dual;
+    a_slit_on_an_ellipse_is_the_gates => ellipse_slit_f64, ellipse_slit_interval, ellipse_slit_dual;
+    a_slit_on_a_spline_is_refused_at_its_tips_too => spline_slit_f64, spline_slit_interval, spline_slit_dual;
     a_loop_that_encloses_nothing_refuses => nothing_f64, nothing_interval, nothing_dual;
 }
 
@@ -470,4 +474,120 @@ fn an_edge_with_no_enclosure_is_not_yet_read() {
         Some(ValidationError::LoopTurnUncertified { face, r#loop })
     );
     assert_eq!(refused(Unwound::Undescribed), None);
+}
+
+/// Edge `i` of `sheet` set on `carrier` over its span.
+fn set_on<T: AtRestPolicy>(
+    sheet: &mut Sheet<T>,
+    i: usize,
+    carrier: &Curve3<f64>,
+    span: (f64, f64),
+) {
+    let chart = sheet.body.get_face(sheet.faces[0]).unwrap().surface;
+    let spec = geom_brep::EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::chart(chart),
+        carrier: carrier.fixture_at(Embed),
+        param_start: T::from_f64(span.0),
+        param_end: T::from_f64(span.1),
+    };
+    sheet
+        .body
+        .set_edge_curve(sheet.edges[i], spec, tol())
+        .unwrap();
+}
+
+/// How many of `sheet`'s two faces refuse as undecided, and how many
+/// overlaps are handed on.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64, Interval and a dual, calling the arm at its own bound
+fn undecided_and_overlaps<T: geom_core::Bounds + AtRestPolicy>(sheet: &Sheet<T>) -> (usize, usize) {
+    let (errors, touches) = tier_3(&sheet.body);
+    let found = of_the_turn(errors);
+    let undecided = |e: &ValidationError| matches!(e, ValidationError::LoopTurnUndecided { .. });
+    assert!(found.iter().all(undecided), "{found:?}");
+    let overlap = |t: &&CensusContact| matches!(t, CensusContact::EdgeEdgeOverlap { .. });
+    (found.len(), touches.iter().filter(overlap).count())
+}
+
+/// **One long edge may run along three short ones**, the middle one meeting
+/// neither of its ends. Red where the partners are asked one at a time to
+/// cover the whole.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64, Interval and a dual, calling the arm at its own bound
+fn a_slit_may_run_along_several_edges<T: geom_core::Bounds + AtRestPolicy>() {
+    let outline = [(0.0, 0.0), (4.0, 0.0), (3.0, 0.0), (1.5, 0.0)];
+    let found = undecided_and_overlaps(&sheet::<T>(&outline, false));
+    assert_eq!(found, (0, 3));
+}
+
+/// **Two runs that part and meet again are a slit while they stand within
+/// ε**: each parts from the other twice, by 0.9 ε, and meets it between. At
+/// 1.5 ε no stretch between two meetings is covered, and it refuses. Red
+/// where the meetings are taken for the whole.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64, Interval and a dual, calling the arm at its own bound
+fn a_slit_parts_from_itself_by_less_than_a_movement<T: geom_core::Bounds + AtRestPolicy>() {
+    for (apart, refused) in [(0.9, 0), (1.5, 2)] {
+        let y = 0.5 * apart * tol().eps();
+        let outline = [
+            (0.0, 0.0),
+            (1.0, -y),
+            (2.0, 0.0),
+            (3.0, -y),
+            (4.0, 0.0),
+            (3.0, y),
+            (2.0, 0.0),
+            (1.0, y),
+        ];
+        let (undecided, _) = undecided_and_overlaps(&sheet::<T>(&outline, false));
+        assert_eq!(undecided, refused, "{apart} ε apart");
+    }
+}
+
+/// **A slit on an ellipse is the gate's**, over a quarter of it and over
+/// more than half.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64, Interval and a dual, calling the arm at its own bound
+fn a_slit_on_an_ellipse_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
+    let at = |t: f64| (3.0 * t.cos(), 2.0 * t.sin());
+    for stop in [1.4, 4.4] {
+        let mut slit = sheet::<T>(&[at(0.2), at(stop)], false);
+        for (i, up) in [(0, 1.0), (1, -1.0)] {
+            let ellipse = Curve3::ellipse(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, up),
+                geom_core::Size::fixture(3.0),
+                geom_core::Size::fixture(2.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+            .unwrap();
+            let span = if i == 0 { (0.2, stop) } else { (-stop, -0.2) };
+            set_on(&mut slit, i, &ellipse, span);
+        }
+        assert_eq!(undecided_and_overlaps(&slit), (0, 1), "to {stop}");
+    }
+}
+
+/// **A slit on a spline refuses as undecided, and is refused at its tips
+/// beside that**: the two edges leave one vertex along carriers that
+/// [`ValidationError::TiedVertexUnread`] does not tell apart. Red where
+/// either is lost; the second is what refuses such a face with check 6
+/// aside.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64, Interval and a dual, calling the arm at its own bound
+fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: geom_core::Bounds + AtRestPolicy>() {
+    use geom_core::spline::{KnotVector, Knots};
+    let mut slit = sheet::<T>(&[(0.0, 0.0), (2.0, 0.0)], false);
+    for (i, ends) in [(0, [0.0, 2.0]), (1, [2.0, 0.0])] {
+        let points = [(ends[0], 0.0), (1.0, 0.8), (ends[1], 0.0)];
+        let points = points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let curve = geom::NurbsCurve3::new(Knots::from(knots), points, vec![1.0; 3]).unwrap();
+        let curve = Curve3::Nurbs(std::sync::Arc::new(curve));
+        set_on(&mut slit, i, &curve, (0.0, 1.0));
+    }
+    assert_eq!(undecided_and_overlaps(&slit), (2, 0));
+    let (errors, _) = tier_3(&slit.body);
+    let tips = |e: &ValidationError| matches!(e, ValidationError::TiedVertexUnread { .. });
+    assert!(errors.iter().any(tips), "{errors:?}");
 }
