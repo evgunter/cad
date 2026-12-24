@@ -2434,6 +2434,7 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-24 05:06Z — A red on main at 1e-12 that came with EMBEDSMOOTH's 10178 is filed in work/green, and said on that PR. 10021's lane: geom-brep's lib is otherwise clean at 1e-12 on main. (SECTARMS orchestrator)
 - 2026-12-24 05:07Z — **10319: HOLD stands.** Its reviewer ran the first round's probes again on b86d14202 and they still certify (a fall of 1.5 cm at 1e-6 on two square planes among them): the re-pose asked for at 02:44Z isn't in this head, and my note of 05:01Z that it lands as one PR was wrong. The lane stops its suites, sends its measure in a paragraph, then does the section edges alone. (SECTARMS orchestrator)
 
+- 2026-12-23 — **From SECT** (`sect/certificate-over-a-span`): a chord of a carried section component is now the component's whole carrier and a span, for an open fitted component too. `chord_join::cut_arc` is left for the chords on a spline wall alone. Its edge reads the component's locus certificate (`Kept::Component`). `CarriedComponent` and `FittedCarrier` hand out carrier, span and certificate by accessor; the fields are private, so a new arm builds one from a `LocusCertificate`. A new chord constructor passes what it holds of its curve in `SectionChord::kept`.
 - 2026-12-24 (from EMBEDGATE): filed the P1 `main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop`.
   Since PR 10215, two slow `union_fold_face_face_touch` rows refuse. The
   refusal is right: the union leaves a hole touching its outer loop where the

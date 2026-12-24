@@ -2,13 +2,14 @@
 id: a-chain-of-cuts-re-checks-the-whole-body-at-every-cut
 kind: issue
 title: cutting holes one after another costs far more than the holes: every cut re-checks the whole body
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: X
 points: 20
 design: true
 refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs, a-unions-fold-of-a-family-grows-faster-than-its-members, naming-a-boolean-chain-is-theta-names-per-step]
+branch: perf/cut-quadratics
 ---
 
 Measured on main `312541cf0e` through the Python door, release build, ε 1e-9. Four
@@ -26,8 +27,9 @@ A 110 × 110 × 3 mm plate and N through-holes of radius 2 mm on a grid.
 | the N holes as loops of one profile | | | | 0.69 s |
 
 So the time for each cut grows with the holes already there: doubling
-from 50 to 100 costs about six times as much. Editing is fine: with a
-prior evaluation, one more hole on the 50-hole plate takes 0.39 s.
+from 50 to 100 costs about six times as much. With a prior evaluation,
+one more hole at the end of the 50-hole chain takes 0.39 s. An edit to an
+earlier hole runs every later cut again, each on the whole body.
 `a-unions-fold-of-a-family-grows-faster-than-its-members` (DOCTAIL)
 measures the same shape on a union of blocks that never touch.
 
@@ -87,6 +89,10 @@ the carry and the grouping below are for.
 
 ## Two answers, which compose
 
+The first is the design now (DESIGN `[operations.local]`, Ev, PR 10510).
+The second is not built: a door that costs the whole body is its only
+reason, and it would be a second way to compute what the chain defines.
+
 1. **Carry what did not change.** A cut leaves most faces as they were,
    and they were already checked. Ev has ruled this for the embedding
    question (PR 7101: "finish can trust other finished bodies' caches";
@@ -104,6 +110,25 @@ the carry and the grouping below are for.
 Grouping needs a proof that the operations are apart (boxes already give
 one), the names a chain would have given, and the same refusal, at the
 same operation, when one fails.
+
+## The stages that still walk the whole body
+
+DESIGN `[operations.local]` says that none should. Read from the code at
+main `312541cf0e`, and not each measured.
+
+| Stage | What it does over the whole body |
+|---|---|
+| the gate (`tier3_local_checks_marked`, `structural_via`) | takes every check again |
+| the output stage (`finish_output`, `unmerged_pairs`) | bounds every face, and compares every pair of faces |
+| the join and its contact reads (`bool_connect`) | scans the body's cells for candidates |
+| the search for what meets (`face_tree`) | boxes every face and builds a new tree |
+| the records (`Holdings::of_records`) | reads every face's holdings |
+| the names | wraps every one (how they are named is the question of PR 10510) |
+| storage | copies both operands |
+| tier 1 at the door's end (DESIGN `[topology.operators]`) | reads every cell's keys |
+
+The last two read no geometry and take no decision. Measure them before
+changing either.
 
 ## Do first
 
