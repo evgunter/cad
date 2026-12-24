@@ -44,7 +44,7 @@ ratified sentence, so the answer goes to Ev).
 
 ## Rows and ground
 
-- Crosses LATHE and STRUT (`extrude.rs`), CARVEREST (`loft`). Announce
+- Crosses LATHE and STRUT (`extrude.rs`), LOFTMATCH (`loft`). Announce
   on their logs.
 - Review: **single (FULL)** if NURBS; **dual** if a kind. Difficulty
   **L** (NURBS) or **H** (a kind).

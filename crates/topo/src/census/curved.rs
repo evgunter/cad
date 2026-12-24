@@ -134,12 +134,12 @@ fn read<T: Decide>(
     };
     let carrier = curve.carrier().clone();
     let span = curve.params();
-    let hi = geom::carrier_speed::speed_range(&carrier).1;
+    let hi = geom::carrier_speed::speed_sup(&carrier);
     // The floor over the span itself: a conic's speed about the span,
     // never below its global floor, so a short arc on a steep ellipse's
     // flank meters at its own speed and not the minor semi-axis; every
     // other kind's whole-carrier floor, as `speed_range`'s.
-    let lo = geom::carrier_speed::speed_between(&carrier, span.0, span.1).0;
+    let lo = geom::carrier_speed::speed_inf_between(&carrier, span.0, span.1);
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
     if decided_as(CensusSpeedRead::Highest, span_reach, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);
@@ -611,8 +611,9 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
-/// curve**: a meeting on both interiors of two carriers read as one
-/// curve. A meeting on both interiors of two curves that are not one is a
+/// curve**: a meeting on both interiors of two spans read as one curve,
+/// over both or over the run they share
+/// ([`geom_brep::curve_pair::Meetings::shared`]). A meeting on both interiors of two curves that are not one is a
 /// crossing or a touch, even where the two leave a vertex alike to second
 /// order: an ellipse and its osculating circle at a point off the
 /// ellipse's vertices meet there three times over and cross once more

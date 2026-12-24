@@ -31,23 +31,23 @@
 //!
 //! **What the chart moves.** A line's image is a line and a conic's is a
 //! conic of its own radii, on the edge's own parameter, so a place on the
-//! image is that place on the edge. Where the edge's plane leans, its true
-//! shadow is slightly shorter, so the image is placed to agree with the
-//! shadow, in point and in tangent, at the middle of the span. For an edge
-//! within the band's zero `δ` of its face they then part, over the span,
-//!
-//! - on an arc, by at most `4δ²/s`, `s` its rise over its chord: the
-//!   heights bound the lean `γ` of its bend by `sin γ ≤ 2δ/s`, and the
-//!   shadow loses `s(1 − cos γ) ≤ s·sin²γ`. It is also at most `s`, so
-//!   never more than `2δ`, and more than `δ` only for `s < 4δ`, an arc
-//!   that is a straight line to within the band;
-//! - along the edge, by about `δ²/ℓ`, `ℓ` its length.
+//! image is that place on the edge. Where the edge's plane leans by `γ`, its
+//! true shadow is shorter across the line that it leans about, so the two
+//! part. The image is the edge **rolled into the plane about that line**,
+//! and stands on the shadow at the middle of the span. A point that stands
+//! `w` across the line from there parts by `w(1 − cos γ)`, and is `w·sin γ`
+//! higher or lower. For an edge within the band's zero `δ` of its face that
+//! height is at most `2δ`, so **image and shadow part by at most
+//! `2δ·tan(γ/2)`, never more than `2δ`**, whatever the edge's shape, its
+//! length and its lean.
 //!
 //! So no answer flips: the distance of two images is within `4δ` of their
 //! shadows', less than the band's gap is wide (`9δ` today), and at worst is
-//! read there and escalates. Placed at a conic's
-//! centre or a line's origin instead, the image of a short edge would
-//! stand off its own vertices, by the lean's effect that far away.
+//! read there and escalates. Two other places lose the bound: at a conic's
+//! centre or a line's origin the image of a short edge would stand off its
+//! own vertices, by the lean's effect that far away; and turned to run along
+//! its shadow at the middle, a whole ellipse would swing about a sharp end
+//! that stood there.
 //!
 //! **An edge off its face is not caught here**, since nothing here reads
 //! its height: a line a metre over the plane meets what it crosses in the
@@ -63,7 +63,8 @@
 //! the model that a measurement could contradict. **It has to be its
 //! carrier's end too.** One proved past the band of it refuses
 //! (`MeetRead::EndOff`): a sketch's segment can be read before anything has
-//! checked it, and a large carrier's end can round past a fine band.
+//! checked it, and a large carrier's end can round past a fine band. A span
+//! with no ends is held to the same at its seam, and has to close there.
 //!
 //! **Lines, circles and ellipses only.** A plane record can also bound a
 //! spline or a spiric, for which the table has no in-plane arm. Such a pair
@@ -78,7 +79,10 @@ use geom_core::{
 
 use super::on_surface::Charted;
 use super::pose::{Coplanarity, first_road};
-use super::{Hit, MeetFault, MeetRead, MeetRefusal, Meeting, Meetings, Method, Span, SpanEnd};
+use super::{
+    Hit, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method, Parting, Span,
+    SpanEnd,
+};
 use crate::keys::SurfaceKey;
 use crate::roots::Unsettled;
 use crate::{SketchLine, placed_ellipse};
@@ -97,7 +101,11 @@ enum Holder<'a, T: Real> {
     /// A sketch's, whose own coordinates the plane's are.
     Sketch,
     /// A body's edges, which the two chart.
-    Edges([Span<'a, T>; 2]),
+    Edges {
+        edges: [Span<'a, T>; 2],
+        /// The plane's normal, which its coordinates' third axis is.
+        normal: Vec3<T>,
+    },
 }
 
 /// A span in the plane's coordinates.
@@ -105,9 +113,11 @@ enum Holder<'a, T: Real> {
 struct InPlane<T: Real> {
     carrier: Curve3<T>,
     params: (T, T),
-    /// Its two ends as their holder has them; `None` for a span with no
-    /// ends.
-    ends: Option<[Point3<T>; 2]>,
+    /// Its two ends as their holder has them: a seam's two sides where it
+    /// is `endless`.
+    ends: [Point3<T>; 2],
+    /// Whether it has no ends ([`Span::endless`]).
+    endless: bool,
 }
 
 /// Why two edges are not held in one plane ([`InOnePlane::on_record`]).
@@ -175,7 +185,8 @@ impl<T: Decide> SketchSpan<T> {
         Self(InPlane {
             carrier: Curve3::line(start, along),
             params: (T::zero(), line.length()),
-            ends: Some([start, lifted(end)]),
+            ends: [start, lifted(end)],
+            endless: false,
         })
     }
 
@@ -199,7 +210,8 @@ impl<T: Decide> SketchSpan<T> {
         Ok(Self(InPlane {
             carrier: Curve3::Circle(geom::Circle::new(frame, radius)),
             params: (T::zero(), arc.angle_swept(turn)),
-            ends: Some([lifted(a), lifted(b)]),
+            ends: [lifted(a), lifted(b)],
+            endless: false,
         }))
     }
 
@@ -227,16 +239,18 @@ impl<T: Decide> SketchSpan<T> {
         Ok(Self(InPlane {
             carrier,
             params: (T::zero(), stop),
-            ends: Some([lifted(a), lifted(b)]),
+            ends: [lifted(a), lifted(b)],
+            endless: false,
         }))
     }
 
     /// The same span with no ends ([`Span::endless`]): a full turn whose
-    /// start is no vertex.
+    /// start is no vertex. One that does not close on itself refuses where
+    /// it is read (`MeetRead::EndOff`).
     #[must_use]
     pub fn endless(self) -> Self {
         Self(InPlane {
-            ends: None,
+            endless: true,
             ..self.0
         })
     }
@@ -286,7 +300,10 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         let chart = Chart(frame.with_origin(stood(start)));
         Ok(Self {
             spans: [chart.span(&a.1)?, chart.span(&b.1)?],
-            holder: Holder::Edges([a.1, b.1]),
+            holder: Holder::Edges {
+                edges: [a.1, b.1],
+                normal: chart.0.axis(),
+            },
         })
     }
 
@@ -308,7 +325,9 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// rule, as [`super::meet`] has it.
     ///
     /// An edge's meeting is given at the edge's own point, a sketch's in the
-    /// sketch's coordinates with `z` zero. The parameters are the spans'.
+    /// sketch's coordinates with `z` zero. The parameters are the spans', a
+    /// touch's ends among them ([`super::Parting`]), and its normal is the
+    /// plane's, on the side that its flanks are read about.
     ///
     /// # Errors
     ///
@@ -338,16 +357,30 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         }
     }
 
-    /// `m` at its holder's point: the first edge's end where it is at one,
-    /// else the second's, else the first's own point there.
+    /// `m` as its holder has it: at the first edge's end where it is at one,
+    /// else the second's, else the first's own point there; and a touch's
+    /// normal out of the plane's coordinates.
     fn given(&self, m: Meeting<T>) -> Meeting<T> {
-        let point = match &self.holder {
-            Holder::Sketch => m.point,
-            Holder::Edges([a, b]) => end_of(a, m.on_a)
-                .or_else(|| end_of(b, m.on_b))
-                .unwrap_or_else(|| a.carrier().eval(a.at(m.on_a))),
+        let Holder::Edges {
+            edges: [a, b],
+            normal,
+        } = &self.holder
+        else {
+            return m;
         };
-        Meeting { point, ..m }
+        let point = end_of(a, m.on_a)
+            .or_else(|| end_of(b, m.on_b))
+            .unwrap_or_else(|| a.carrier().eval(a.at(m.on_a)));
+        let kind = match m.kind {
+            MeetingKind::Touch { parting } => MeetingKind::Touch {
+                parting: Parting {
+                    normal: *normal * parting.normal.z,
+                    ..parting
+                },
+            },
+            kind => kind,
+        };
+        Meeting { point, kind, ..m }
     }
 }
 
@@ -379,16 +412,16 @@ impl<T: Decide> InPlane<T> {
     /// # Errors
     ///
     /// [`Unsettled::Meter`] under `MeetRead::EndOff` where one is proved past
-    /// the band of its carrier's own end. A box that is not past it at every
-    /// member stands, and its width is in every reading of it.
+    /// the band of its carrier's own end, or the two ends of an endless span
+    /// of each other. A box that is not past it at every member stands, and
+    /// its width is in every reading of it.
     fn span(&self, band: Band) -> Result<Span<'_, T>, MeetFault> {
         let whole = Span::new(&self.carrier, self.params);
-        let Some(ends) = self.ends else {
-            return Ok(whole.endless());
-        };
+        let [start, stop] = self.ends;
         let past = band.escalate_width().at::<T>();
-        for ((_, own), held) in whole.ends().zip(ends) {
-            let off = (held - own).norm() - past;
+        let own = whole.ends().map(|(_, own)| own).zip(self.ends);
+        for (p, q) in own.chain(self.endless.then_some((start, stop))) {
+            let off = (q - p).norm() - past;
             if first_road(Sign::Positive, || {
                 geom_core::k_stats::prove(MeetRead::EndOff, Margin::of(off))
                     .map_err(geom_core::Escalation::erased)
@@ -398,7 +431,9 @@ impl<T: Decide> InPlane<T> {
                 }));
             }
         }
-        let [start, stop] = ends;
+        if self.endless {
+            return Ok(whole.endless());
+        }
         Ok(whole
             .joined(SpanEnd::Start, start, band)
             .joined(SpanEnd::Stop, stop, band))
@@ -420,24 +455,27 @@ impl<T: Decide> Chart<T> {
     }
 
     /// **The placement of a conic's image**, `own` the conic standing at
-    /// the world's frame: the plane's normal for its axis, on the side the
-    /// conic runs about, and so placed that at `mid` the image has the
-    /// conic's charted point and runs along its charted tangent.
+    /// the world's frame: its plane rolled into this one about the line where
+    /// the two meet, its axis onto the plane's normal on the side that it
+    /// stands on, and so placed that at `mid` the image has the conic's
+    /// charted point.
     fn placement(&self, at: &Frame<T>, own: &Curve3<T>, mid: T) -> Frame<T> {
         let side = at.axis().dot(self.0.axis());
-        let (p, d) = (own.eval(mid), own.deriv(mid));
-        let charted = |x: T, y: T| self.vector(at.u_ref() * x + at.v_ref() * y);
-        // The seam's direction is the tangent's, turned back by the angle
-        // the conic's own tangent stands at from its seam.
-        let back = T::select_le_zero(side, d.y, T::zero() - d.y);
-        let seam = UnitVec2::normalized(charted(d.x, d.y))
-            .turned_by(UnitVec2::normalized(Vec2::new(d.x, back)));
+        // The least rotation that takes the unit `a` onto the normal `n`
+        // takes a unit `u` square to `a` to `u − (a + n)(u·n)/(1 + a·n)`.
+        // `a` is the axis on the normal's side, so the divisor is at least
+        // one.
+        let facing = |x: T| T::select_le_zero(side, T::zero() - x, x);
+        let share = at.u_ref().dot(self.0.axis()) / (T::one() + facing(side));
+        let (u, a) = (self.vector(at.u_ref()), self.vector(at.axis()));
+        let seam = UnitVec2::normalized(u - Vec2::new(facing(a.x), facing(a.y)) * share);
         let run = RigidMotion::world().spun_onto(seam);
         let run = RigidMotion::select_le_zero(side, run.reversed_as_difference(), run);
         // The stored origin is charted, and moved by what the image's
         // offset from it to `mid` differs by from the charted one, so what
         // rounds is of the conic's size.
-        let to = charted(p.x, p.y);
+        let p = own.eval(mid);
+        let to = self.vector(at.u_ref() * p.x + at.v_ref() * p.y);
         let moved = Vec3::new(to.x, to.y, T::zero()) - (run.u().get() * p.x + run.v().get() * p.y);
         Frame::of_motion(&run.with_origin(self.point(at.origin()) + moved))
     }
@@ -470,11 +508,15 @@ impl<T: Decide> Chart<T> {
                 return Err(PlanePairRefusal::NoArm { kind: other.kind() });
             }
         };
-        let mut ends = edge.ends().map(|(_, q)| self.point(q));
+        let mut ends = edge.ends().map(|(_, q)| q);
+        let held = ends.next().zip(ends.next());
+        let (start, stop) =
+            held.unwrap_or_else(|| (edge.carrier().eval(t0), edge.carrier().eval(t1)));
         Ok(InPlane {
             carrier,
-            params: edge.params(),
-            ends: ends.next().zip(ends.next()).map(|(p, q)| [p, q]),
+            params: (t0, t1),
+            ends: [self.point(start), self.point(stop)],
+            endless: held.is_none(),
         })
     }
 }

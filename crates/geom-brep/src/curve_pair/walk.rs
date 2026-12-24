@@ -189,7 +189,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     }
 
     fn hi(&self) -> SupSpeed<T> {
-        self.span.speeds().1
+        self.span.speed_sup()
     }
 
     /// **A bound on the speed over the piece `p`**: on a spline the
@@ -399,7 +399,7 @@ fn near_runs<T: Decide>(
     span.carrier().point_walk(
         q,
         span.params(),
-        span.speeds().1,
+        span.speed_sup(),
         |p| -> PieceStep<core::convert::Infallible> {
             let (floor, ceiling) = (p.gap - p.reach, p.gap + p.reach);
             let clear = surely(PairWalkRead::FootClear, floor, band, Sign::Positive);
@@ -589,23 +589,17 @@ pub(super) fn angle_past_turning<T: Decide>(
 }
 
 /// **Whether two curves cross at the in-band pair `(s, t)`**, for a pair
-/// whose reading decided no angle (`super::kind`): they stand at an angle
-/// all the way out of the band.
+/// whose reading decided no angle (`super::kind`): `false` where that is not
+/// proved, which says nothing.
 ///
-/// With `g` the sine at the pair, `σ` the gap's part along the two tangents
-/// and `e` the band's escalation, the window read is the stretch within `r =
-/// 4(σ + e)/g` of the pair, and the proof is the one that every polished
-/// pair's window stands on ([`super::polish::bound`]): its basin over `r`,
-/// `g > 2K·r` with `K` the carriers' summed curvature there
-/// (`PairWalkRead::Crosses`), and its move. The two bound the reach by
-/// `2(σ + e)/s ≤ r`, with `s > g/2` the least sine. So every pair in the
-/// band on this stretch lies within `r`, where the sine stays past `s`: the
-/// curves are never parallel in the band, and pass each other once.
-///
-/// **No point of a touch's arc reads so.** The curves are parallel at its
-/// extremum, within the band and on the same stretch, which is the one
-/// thing the basin rules out. A sine merely past the turn within `e`
-/// ([`angle_past_turning`]) does not: at an arc's end it is about `√(2zκ)`.
+/// The proof is a polished pair's window ([`super::polish::bound`]) over
+/// `r = 4(σ + e)/g`: `g` the sine at the pair, `σ` the gap's part along the
+/// two tangents and `e` the band's escalation. The basin over `r`
+/// (`PairWalkRead::Crosses`) keeps the sine past `g/2`, so the curves leave
+/// the band within `2(σ + e)/(g/2) = r`: they are nowhere parallel in the
+/// band, and pass each other once. A touch's arc holds a parallel pair, so
+/// no point of it reads so, though its sine at the arc's ends is past the
+/// turn within `e` ([`angle_past_turning`]).
 pub(super) fn crosses<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -989,7 +983,7 @@ fn one_spline_run<T: geom::StoresFoot>(
         for m in points {
             let m = if first { m } else { m.swapped() };
             match super::ring(super::points_of(&beside), m.point, band) {
-                super::Ring::In => {}
+                super::Ring::In(_) => {}
                 super::Ring::Out => beside.push(m),
                 super::Ring::Open(open) => {
                     fault = fault.or(Some(MeetFault::Escalated(open.stands())));
@@ -1463,7 +1457,7 @@ mod tests {
             ],
         );
         for (label, c) in [("hairpin", hairpin), ("turning", turning)] {
-            let floor = geom::carrier_speed::speed_range(&c).0.get();
+            let floor = geom::carrier_speed::speed_inf(&c).get();
             assert!(floor <= 0.0, "{label}: a least speed of {floor}");
             let span = Span::new(&c, (0.0, 1.0));
             let arcs = [
