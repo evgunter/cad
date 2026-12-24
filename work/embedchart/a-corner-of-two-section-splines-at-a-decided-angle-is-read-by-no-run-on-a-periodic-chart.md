@@ -2,9 +2,12 @@
 id: a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart
 kind: issue
 title: A periodic chart's corner of two section splines at a decided angle is read by no run: a spline's row has no form past the vertex, so it is not read alone either
-status: open
+status: closed
 opened: 2026-12-23
 refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator, a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading]
+closed: 2026-12-24
+pr: 10438
+branch: embedgate/edge-on-its-surfaces
 ---
 
 ## Finding

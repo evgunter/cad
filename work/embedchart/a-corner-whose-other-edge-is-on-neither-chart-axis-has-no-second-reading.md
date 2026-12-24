@@ -2,11 +2,14 @@
 id: a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading
 kind: issue
 title: A face that turns off a shared section at an obtuse corner onto an edge that is no coordinate line has one reading, a run on past the vertex, and no second one
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: M
 refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator, a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart]
+closed: 2026-12-24
+pr: 10438
+branch: embedgate/edge-on-its-surfaces
 ---
 
 ## Finding
