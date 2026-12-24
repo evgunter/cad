@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P2
 cost: M
-refs: [a-chamfers-clearance-refusal-names-a-fillet3-predicate, editor-core-refusals-say-metres-and-carry-their-lever-as-prose]
+refs: [editor-core-refusals-say-metres-and-carry-their-lever-as-prose]
 ---
 
 ## Finding
@@ -45,8 +45,10 @@ through `geom_core::Story`; these two arms are not.
 
 `BlendError`'s sentences in `crates/sweep/src/blend/mod.rs` (the spine's
 near :2854; the ring's is the `RingClearance` arm). The margin's text is
-`ClassifiedMargin`'s, as `a-chamfers-clearance-refusal-names-a-fillet3-predicate`
-says for the predicate's name alone.
+`ClassifiedMargin`'s. The `fillet3_*` ids quoted above are gone: the name is
+now derived, as `sweep::BlendDecision::FaceClearance`
+(`a-chamfers-clearance-refusal-names-a-fillet3-predicate`, closed). It is
+still a decision's name and a float margin, and not the size.
 
 ## Why P2
 

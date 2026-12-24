@@ -23,7 +23,7 @@
 
 use super::resting::Rests;
 use super::{Session, SymId, SymNode, SymOp, intern, mint};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, MarginDiag};
 use crate::real::{Real, StoredHarmonic};
 use crate::spline::SpanLocate;
 
@@ -646,7 +646,7 @@ impl<T: Real> Sym<T> {
     /// reads the carrier at; the identity's own number is discarded,
     /// because the margin's reading is the caller's and not the
     /// identity's evaluation over the box
-    /// (`work/sym/free-identity-is-two-expressions-in-one-scalar.md`).
+    /// (`work/decide/register-equal-and-free-identity-are-answered-by-every-scalar.md`).
     fn identity_over_free(self, identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self) -> Self {
         let free = |at: Self| Self::free(at.value);
         let identity = identity(&free);
@@ -661,10 +661,10 @@ impl<T: Real> Sym<T> {
 impl<T: Decide> Sym<T> {
     /// The decision, kept by the re-valuation recorder where one is
     /// installed.
-    fn decide_noted(self, asks: super::Asks, band: Band) -> Result<Decided, Indeterminate> {
+    fn decide_noted(self, asks: super::Asks, against: Against) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = super::revalue::note(self.node(), self.own_number(), asks);
-        let decided = self.decide_sign(asks, band);
+        let decided = self.decide_sign(asks, against);
         #[cfg(feature = "sym-revalue-testing")]
         super::revalue::settle(noted, &decided);
         decided
@@ -758,12 +758,12 @@ impl<T: Decide> Sym<T> {
 ///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.decide_noted(super::Asks::Value, band)
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::Value, against.into())
     }
 
-    fn hull_bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.decide_noted(super::Asks::HullBound, band)
+    fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::HullBound, against.into())
     }
 
     /// The named exception [`Sym::identity_over_free`], the limb identity.
