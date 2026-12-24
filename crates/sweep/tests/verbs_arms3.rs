@@ -188,13 +188,13 @@ fn the_equator_takes_the_sphere_sphere_arm_at_zero_departure() {
         .iter()
         .flat_map(|c| c.links().map(|l| l.arm))
         .collect();
-    assert_eq!(arms, vec![BlendArm::SphereSphereTorus]);
+    assert_eq!(arms, vec![BlendArm::CoaxialTorus]);
     assert!(
-        BlendArm::SphereSphereTorus.is_coaxial_torus(),
+        BlendArm::CoaxialTorus.is_coaxial_torus(),
         "the arm mints a torus about a circular spine"
     );
     assert!(
-        BlendArm::ALL.contains(&BlendArm::SphereSphereTorus),
+        BlendArm::ALL.contains(&BlendArm::CoaxialTorus),
         "the arm is in the table the coverage rows enumerate"
     );
 }

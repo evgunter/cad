@@ -42,7 +42,9 @@ vertices with no vertex noticing. Still missing are:
   (`work/sectcone/the-cone-poses-read-elsewhere-have-no-germ-frame.md`).
 
 **Fillets and chamfers.** The support pairs are the tables in
-`crates/sweep/src/blend/arms.rs` and `crates/sweep/README.md`. A blend
+`crates/sweep/src/blend/arms.rs` and `crates/sweep/README.md`. Both verbs
+take any two of a plane, a cylinder, a cone, a sphere and a torus that
+share the axis their edge runs round. A blend
 between two coaxial surfaces of revolution is itself one, so where the
 part is still a profile, an arc in the meridian says it exactly and
 needs no fillet.

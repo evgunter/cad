@@ -272,10 +272,6 @@ fn the_table<T: Decide + Bounds + AtRestPolicy>(band: Band) {
         band,
     );
 
-    // The torus rows are the only evidence for its bounds: no blend arm
-    // takes a torus support (`battery::arm_roster`), so `fillet_edges`
-    // refuses before predicate 1 and no end-to-end row can reach them.
-    //
     // A ring torus (R = 1, tube 0.25): inside the tube the tube bend
     // limits at 0.25; outside it the circumferential bend of the inner
     // equator does, at R − r = 0.75 — so 0.3 passes outside, where an

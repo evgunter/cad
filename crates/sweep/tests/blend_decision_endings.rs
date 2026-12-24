@@ -65,6 +65,14 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_BALL_ROOM_RECOURSE,
     ),
     (
+        BlendDecision::SetbackRoom,
+        sweep::blend::CHAMFER_ROOM_RECOURSE,
+    ),
+    (
+        BlendDecision::ChamferForm,
+        sweep::blend::CHAMFER_FORM_RECOURSE,
+    ),
+    (
         BlendDecision::RingClearance,
         sweep::blend::FILLET3_RING_RECOURSE,
     ),
@@ -239,12 +247,14 @@ const NO_TOLERANCE: &[BlendDecision] = &[
 
 /// The decisions that pass on a negative sign as well as a positive one:
 /// the convexity sign on either side, the material side either way, a
-/// knife's end either way (a cusp or a slit), and the second-order
-/// separation of a contact edge or a link on any definite sign.
+/// knife's end either way (a cusp or a slit), the way a chamfer round an
+/// axis leans, and the second-order separation of a contact edge or a link
+/// on any definite sign.
 const TWO_SIDED: &[BlendDecision] = &[
     BlendDecision::ConvexitySign,
     BlendDecision::MaterialSide,
     BlendDecision::KnifeEnd,
+    BlendDecision::ChamferForm,
     BlendDecision::ContactSecondOrder,
     BlendDecision::LinkBend,
 ];

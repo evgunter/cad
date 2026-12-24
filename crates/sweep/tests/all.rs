@@ -262,6 +262,8 @@ mod a_questions_refinement_is_the_same_on_a_large_body;
 mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 #[path = "a_ray_meets_a_curved_edge_once_for_both_faces.rs"]
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
+#[path = "a_reach_holds_every_point_its_blend_changes.rs"]
+mod a_reach_holds_every_point_its_blend_changes;
 #[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
 mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
@@ -344,6 +346,8 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
+#[path = "a_thin_curved_wedge_meets_what_stands_in_its_band.rs"]
+mod a_thin_curved_wedge_meets_what_stands_in_its_band;
 #[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
 mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
@@ -480,6 +484,8 @@ mod carved_sphere_operand;
 mod cell_region_bodies;
 #[path = "clearance_reads_an_iso_bounded_wall.rs"]
 mod clearance_reads_an_iso_bounded_wall;
+#[path = "coaxial_blends.rs"]
+mod coaxial_blends;
 #[path = "coaxial_cylinders_end_to_end_off_axis.rs"]
 mod coaxial_cylinders_end_to_end_off_axis;
 #[path = "cone_join_lane.rs"]

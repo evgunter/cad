@@ -246,30 +246,32 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
     }
 }
 
-/// The canal-surface lane's front door: a plane–TORUS support pair is
-/// outside the analytic-arm table, so its blend needs the canal surface
-/// — the kernel's first approximating SURFACE, banked as its own
+/// The canal-surface lane's front door: a torus and a plane that holds
+/// its axis share no axis of revolution, so their blend needs the canal
+/// surface — the kernel's first approximating SURFACE, banked as its own
 /// reviewed unit. The refusal NAMES it.
 #[test]
 fn spine_unsupported_names_the_canal_surface_unit() {
-    let body = sweep::test_support::spool(sweep::Revolution::Full, tol());
+    let body = sweep::test_support::spool(sweep::Revolution::Partial(1.0), tol());
     let rim = body
         .edges()
         .find(|(_, e)| {
-            let kinds: Vec<bool> = [e.he_plus, e.he_minus]
+            let surfaces: Vec<_> = [e.he_plus, e.he_minus]
                 .iter()
                 .filter_map(|he| {
                     let h = body.get_half_edge(*he)?;
-                    Some(matches!(
-                        body.face_surface(body.get_loop(h.parent_loop)?.face).ok()?,
-                        geom::Surface::Torus { .. }
-                    ))
+                    body.face_surface(body.get_loop(h.parent_loop)?.face).ok()
                 })
                 .collect();
-            kinds.len() == 2 && kinds[0] != kinds[1]
+            // The part turns about `y`: an end's plane holds that axis.
+            let torus = |s: &&geom::Surface<f64>| matches!(s, geom::Surface::Torus { .. });
+            let end = |s: &&geom::Surface<f64>| {
+                matches!(s, geom::Surface::Plane { frame } if frame.axis().y.abs() < 1e-9)
+            };
+            surfaces.iter().any(torus) && surfaces.iter().any(end)
         })
         .map(|(k, _)| k)
-        .expect("a plane–torus rim edge");
+        .expect("the torus wall's edge on an end of the part");
     let req = BlendRequest {
         body: &body,
         records: &topo::ContactRecords::default(),
