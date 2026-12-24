@@ -333,8 +333,8 @@ fn a_cup_a_size_edit_puts_inside_a_bands_region_vanishes_on_the_blends_verdict()
                                                 from: geom_core::Sign::Positive,
                                                 to: geom_core::Sign::Negative,
                                             } if [
-                                                sweep::blend::BlendDecision::FaceClearance.key(),
-                                                sweep::blend::BlendDecision::RingClearance.key(),
+                                                sweep::blend::BlendDecision::FaceClearance.erased(),
+                                                sweep::blend::BlendDecision::RingClearance.erased(),
                     ].contains(&predicate)
                                         ),
                     "{what} ({verb}): the face vanishes on a clearance flip, got {diagnosis:?}"

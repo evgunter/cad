@@ -4634,3 +4634,70 @@ and my own read of its fixes). Six rows, and a P1 row of doctail's.
 - **Class: a selection that names a node where one of its bodies was meant.**
   `Selection::Body` is the one body of several that a node draws. No click
   makes one yet.
+
+**2026-12-24 01:14Z. A part that has moved on is said, and a copy's entity in its part's
+words** (PR 10107, three reviews, and my own read of the last fixes).
+
+- **Class: an unknown site taken as the host.** A stable name carries only an id,
+  and a part can share its ids with the document that holds it. Whoever says,
+  lights or offers by such a name has to know where it is read. A speaker now
+  carries that (`SiteSpeaker`), and what is read nowhere says so (`unread()`)
+  in place of guessing the host.
+- The same mistake at a *delete* loses work, on main as well: refs'
+  `a-part-name-in-the-host-is-spelled-in-the-parts-ids` (P1), worked next.
+
+**2026-12-24 01:50Z. Eight things said wrongly, or not said, are said** (PR 10235, one
+full review, and my own read of its fixes).
+
+- **Class: refused text kept beside its field, and not by what it is typed
+  at.** Each editor kept its own copy and its own way of letting go, so a text
+  was lost without a word, or stood at another count. One store holds it now
+  (`Refused` in `drafts.rs`), keyed by what the text is of, and says it as it
+  goes.
+- `a_fitted_picture_says_every_stand_in_it_shows` overflows a 2 MiB stack on
+  main itself (5c6ea8357fb, run here), and so on every viewer PR's hosted run,
+  until `a-coincidence-proof-takes-two-megabytes-of-stack` is closed.
+
+**2026-12-24 02:39Z. A proof fits its stack** (PR 10313, my own read: the diff is one type
+behind a box).
+
+- An edge's chart image is 156 scalars, and every call that mints an edge kept
+  several by value. No shipped build overflowed; a developer's did, and so
+  `viewer app feature` was red on main for a day.
+- **Class: a build's own setting read off another job's.** The lane first
+  measured the row at `opt-level` 1, where main passes as well, and had to take
+  back "it passes here". What a job builds is read in the job.
+- What still grows with the document is a chain of poses, held by doctail's
+  `a-pose-chain-written-deeper-than-the-load-doors-envelope-does-not-load`.
+- 2026-12-24 — **From LATHE (PR 10342):** `lathe/document-slides` adds `slide x` and `slide y` to an extrude's properties, and a line drawn along its direction while a slanted one is selected. The Extrude button does not change. (LATHE orchestrator)
+
+**2026-12-24 03:53Z. An outline is in the document from its first step** (PR 10160, a dual
+review of each of its two parts, and my own read of the fixes).
+
+- **Class: "wrong, or only unfinished" judged in four places.** The profile, a
+  path, a family's members and the viewer's preview each decided it, and two of
+  them differed. `profile::path::prefix::Short` is the one judgement now.
+- **Class: an analysis stopped by a node that nobody asked about.** An open
+  outline stopped every drive and Monte Carlo run of a document. The outline's
+  case is fixed; the rest is certread's
+  `a-broken-node-nothing-asks-about-stops-an-analysis`.
+- **Class: refused text of one field put in the place of another's.** Values and
+  variables held one text between them. All fields are in the one store now
+  (`Refused`), a profile's by its step.
+- Typing a number into a 40-step outline takes 113 ms to rest in the release
+  build, since each of its rows is the document's now.
+  `the-profile-editor-slows-with-every-step` comes with PR 10292 and holds it.
+- **Class: a slow row whose hosted job was skipped at its landing.**
+  `narrow_window::no_nodes_form_cuts_a_control` came with PR 10166, never ran on
+  a runner, and could not pass there: it waited for the coincidence proof of
+  `die_composed_tour`, for the sake of one fillet's form. It opens a small
+  rounded box now. A new slow row is run once at CI's own opt levels before its
+  PR lands.
+
+**2026-12-24 04:49Z. Main did not compile for a few minutes after PR 10160** (the
+viewer's test binary only): the PR called a test helper that another PR had
+taken out while the last check of the merge ran.
+
+- **Class: a merge checked against one main and landed on a later one.** A merge
+  without a conflict still broke. Before a landing that skips the hosted run,
+  what main gained since the check is searched for the names that it removes.

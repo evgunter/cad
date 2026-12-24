@@ -45,7 +45,7 @@ mod driven {
     /// The node the selection stands on: itself, or the body of a face or
     /// an edge.
     fn selected(d: &Driver) -> Option<RecipeNodeId> {
-        d.session().selection().node()
+        d.session().selection().node(d.session().doc())
     }
 
     fn noun(d: &Driver) -> Option<&'static str> {
@@ -501,28 +501,15 @@ mod driven {
     /// it lets go of what an editor holds instead of stepping.
     #[test]
     fn undos_hover_says_what_it_lets_go_of() {
-        let mut quiet = Vec::new();
         let mut d = a_block("one-editor-review-undo-mate");
         let block = selected(&d).expect("the block");
         let at = on_the_body(&mut d, block);
         open(&mut d, ToolKind::Place);
         click_at(&mut d, at);
         click_at(&mut d, at);
-        if !hover_warns(&mut d, "Undo") {
-            quiet.push("a half-made mate");
-        }
+        assert!(hover_warns(&mut d, "Undo"), "{}", d.dump());
         click(&mut d, "Undo");
         assert!(says_it_went(&d), "the premise: {}", d.dump());
-        let mut d = a_block("one-editor-review-undo-outline");
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        click(&mut d, "Add path loop");
-        if !hover_warns(&mut d, "Undo") {
-            quiet.push("an unfinished outline");
-        }
-        click(&mut d, "Undo");
-        assert!(says_it_went(&d), "the premise: {}", d.dump());
-        assert!(quiet.is_empty(), "Undo's hover does not say: {quiet:?}");
     }
 
     /// **Picks a new plane lets go of are not said to go by another

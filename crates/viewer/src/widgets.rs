@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are forty-three — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are forty-four — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -25,9 +25,10 @@
 //! `rest_of_the_line`, `left_of_the_line` and `goes_past`, which say what
 //! a row has left and what does not fit there, with `button_width`,
 //! [`arrow_menu_width`],
-//! [`combo_width`] and `field_room`, which measure what is asked of it;
+//! [`combo_width`], `widest` and `field_room`, which measure what is asked
+//! of it; `typed_count`, which reads the text typed at a form's count;
 //! [`fold`], which lays a fold's heading out and leaves it to be shown;
-//! [`number_text`], [`number_field`] and [`count_field`], which render
+//! [`number_text`] and [`number_field`], which render
 //! and build rather than draw;
 //! [`unit_choices`], which reads the unit table for a chooser;
 //! [`install_number_formatter`], which writes a style; `twin`, which
@@ -52,8 +53,9 @@
 //! focused value field and nowhere else, with `untaken_slot`, which names
 //! where that text is kept; [`entered`], which reads the Enter that left
 //! a one-line field; `under`, which answers the widget at a point of the
-//! last frame; and `begins_at`, which reads a frame's time before it
-//! begins.
+//! last frame; `begins_at`, which reads a frame's time before it
+//! begins; and `drops_driven`, which says why a choice that would drop an
+//! expression is greyed.
 //! Every read of Escape is [`escape`]'s, the one record of the field with
 //! the keyboard is [`typing`]'s, and where the keyboard goes on from a
 //! field it left is [`tabbing`]'s.
@@ -79,8 +81,10 @@ use pncad::profile::{
 };
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
+use crate::drafts::{CountOf, Refused};
 use crate::forms::{
-    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_label, target_kind_label,
+    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_meaning, side_label,
+    target_kind_meaning, winding_label,
 };
 use crate::props;
 use crate::session::{DocSession, FreeMoveName, GestureName, SessionOp, ValueGestureName};
@@ -714,20 +718,14 @@ pub(crate) fn number_text(value: f64) -> String {
     props::FieldNumber::bare(value).text(value)
 }
 
-/// **A number a field can hold**, and the one of its kind a field's
-/// `f64` lands as.
+/// **A whole number a form holds**, and the one of its kind a count
+/// field's `f64` lands as.
 pub(crate) trait Held: egui::emath::Numeric {
     fn holding(number: f64) -> Self;
 }
 
-impl Held for f64 {
-    fn holding(number: f64) -> Self {
-        number
-    }
-}
-
-/// A whole-number field's `f64` is whole and within the type's range
-/// already ([`number_field`]).
+/// A count field's `f64` is whole and within the type's range already
+/// ([`count_field`]).
 macro_rules! held_whole {
     ($($whole:ty),*) => {$(
         impl Held for $whole {
@@ -794,8 +792,8 @@ held_whole!(i64, u32, usize);
 /// `number_formatter` and no parser. There is no such site:
 /// `roster_tests::no_numeric_field_bypasses_the_door` refuses one
 /// anywhere in the crate outside this file.
-pub(crate) fn number_field<Num: Held>(
-    value: &mut Num,
+pub(crate) fn number_field(
+    value: &mut f64,
     writing: FieldWriting,
     over: props::FieldNumber,
 ) -> NumberField<'_> {
@@ -805,21 +803,16 @@ pub(crate) fn number_field<Num: Held>(
     // second call here could disagree with the one the field used.
     let rendered = std::rc::Rc::new(core::cell::RefCell::new(String::new()));
     let parsed = std::rc::Rc::clone(&rendered);
-    let started = value.to_f64();
+    let started = *value;
     // Where a drag's number lands, while one is on this field.
     let landing: Landing = std::rc::Rc::default();
     let lands = std::rc::Rc::clone(&landing);
-    let mut drag = egui::DragValue::from_get_set(move |moved| {
+    let drag = egui::DragValue::from_get_set(move |moved| {
         if let Some(moved) = moved {
-            *value = Num::holding(lands.get().unwrap_or(moved));
+            *value = lands.get().unwrap_or(moved);
         }
-        value.to_f64()
+        *value
     });
-    let mut range = (f64::NEG_INFINITY, f64::INFINITY);
-    if Num::INTEGRAL {
-        drag = drag.max_decimals(0).range(Num::MIN..=Num::MAX);
-        range = (Num::MIN.to_f64(), Num::MAX.to_f64());
-    }
     let drag = drag.speed(writing.tick).custom_parser(move |text| {
         if props::echoed(text, &parsed.borrow()) {
             return None;
@@ -835,7 +828,7 @@ pub(crate) fn number_field<Num: Held>(
     NumberField {
         drag,
         scrubbed: ((started, over), writing, landing),
-        range,
+        stops: (f64::NEG_INFINITY, f64::INFINITY),
         prefix: String::new(),
         rendered,
         spells: Box::new(move |value| over.text(value)),
@@ -950,8 +943,8 @@ pub(crate) struct NumberField<'a> {
     /// The number the field opened on and the value it is over, how it
     /// is written, and where the field's setter reads the drag on it.
     scrubbed: ((f64, props::FieldNumber), FieldWriting, Landing),
-    /// The least and the most the field takes.
-    range: (f64, f64),
+    /// Where a drag of the field stops, either way.
+    stops: (f64, f64),
     prefix: String,
     rendered: std::rc::Rc<core::cell::RefCell<String>>,
     /// How the field spells a number, for where it goes in its row
@@ -1127,19 +1120,10 @@ impl<'a> NumberField<'a> {
         self
     }
 
-    /// `egui::DragValue::range`.
-    pub(crate) fn range<Num: egui::emath::Numeric>(
-        mut self,
-        range: core::ops::RangeInclusive<Num>,
-    ) -> Self {
-        self.range = (range.start().to_f64(), range.end().to_f64());
-        self.drag = self.drag.range(range);
-        self
-    }
-
-    /// `egui::DragValue::clamp_existing_to_range`.
-    pub(crate) fn clamp_existing_to_range(mut self, clamp: bool) -> Self {
-        self.drag = self.drag.clamp_existing_to_range(clamp);
+    /// Stop a drag of the field at `stops`; what is typed is its
+    /// reader's to judge.
+    fn stopping_at(mut self, stops: (f64, f64)) -> Self {
+        self.stops = stops;
         self
     }
 
@@ -1229,7 +1213,7 @@ impl egui::Widget for NumberField<'_> {
         let Self {
             mut drag,
             scrubbed: (value, writing, landing),
-            range: (lowest, highest),
+            stops: (lowest, highest),
             prefix,
             rendered,
             spells,
@@ -1679,6 +1663,10 @@ pub(crate) struct FieldShowing {
     /// unit rather than a picker beside it: the symbol of `writing`'s
     /// unit. Not said over a fixed `text`, which spells its own.
     pub(crate) unit: Option<&'static str>,
+    /// **Where a drag of the field stops**, the least and the most of
+    /// what the value's holder takes; `None` for a value of the
+    /// document, which bounds none.
+    pub(crate) stops: Option<(f64, f64)>,
 }
 
 /// **Whether `button`, which goes with what its press removes, was
@@ -1985,6 +1973,7 @@ pub(crate) fn value_field_ops<Op>(
         standing,
         source,
         unit,
+        stops,
     } = showing;
     // The number as the field spells it: its formatter's text, and its
     // unit after it where the field carries one.
@@ -2064,6 +2053,9 @@ pub(crate) fn value_field_ops<Op>(
     let mut field = number_field(&mut number, writing, over)
         .in_room(room)
         .prefix(format!("{head} "));
+    if let Some(stops) = stops {
+        field = field.stopping_at(stops);
+    }
     if said.expression.is_some() {
         field = field.said(said.to_string(), shortened);
     }
@@ -2405,12 +2397,220 @@ pub(crate) fn named_field(
     Some(response)
 }
 
-/// **A whole-number field** — an index, an instance, a subdivision
-/// count — that steps and drags the way the panel's counts do.
-pub(crate) fn count_field<Num: Held>(value: &mut Num) -> NumberField<'_> {
-    let over = props::FieldNumber::bare(value.to_f64());
+/// The names a text may say, each at the dimension it is read at.
+type Names = std::collections::BTreeMap<pncad::document::VarName, Dimension>;
+
+/// **What a form's counts are read and kept by**: the names a text may
+/// say, as the document has them, and the texts the counts refused.
+pub(crate) struct CountDoor<'a> {
+    pub(crate) scope: &'a dyn Fn() -> Names,
+    pub(crate) held: &'a mut Refused<CountOf>,
+}
+
+impl<'a> CountDoor<'a> {
+    /// The door where no name is read.
+    pub(crate) fn nameless(held: &'a mut Refused<CountOf>) -> Self {
+        Self {
+            scope: &Names::new,
+            held,
+        }
+    }
+}
+
+/// **`text` as the count a form holds**, from `least` to `most`: read as
+/// a document's count is ([`crate::session::parse_text`], and the slot's
+/// own rule), so a sum of whole numbers is its value. A form holds the
+/// number alone, so a text that reads a variable is refused, where a
+/// document's count takes it.
+///
+/// # Errors
+///
+/// What the field says under the text.
+fn typed_count(
+    scope: &dyn Fn() -> Names,
+    text: &str,
+    (least, most): (f64, f64),
+) -> Result<f64, String> {
+    use crate::session::Refusal;
+    use pncad::document::{EvalError, SlotId, VarEnv, eval_count, slot_admits};
+    const PUTS_BACK: &str = "Escape puts back the value held";
+    let words = |refusal| crate::pane::properties::standing_words(&refusal, Dimension::Count);
+    if let Some(fault) = props::number_fault(Dimension::Count, text) {
+        return Err(words(Refusal::Dimension(fault)));
+    }
+    let formula =
+        crate::session::parse_in(&scope(), text).map_err(|refused| words(refused.into()))?;
+    // Any slot that is a count answers alike, and its words name none.
+    slot_admits(SlotId::VDegree, &formula)
+        .map_err(|error| words(Refusal::Edit(Box::new(error))))?;
+    let count = if formula.is_zero() {
+        0
+    } else {
+        eval_count(&formula, &VarEnv::<f64>::default()).map_err(|error| match error {
+            EvalError::UnresolvedVar { .. } => {
+                format!("a count here is a number, and that reads a variable. {PUTS_BACK}")
+            }
+            error => format!("{error}. {PUTS_BACK}"),
+        })?
+    };
+    let count = props::SlotValue::Count(count).as_f64();
+    if (least..=most).contains(&count) {
+        return Ok(count);
+    }
+    let least = number_text(least);
+    let takes = if most == i64::MAX as f64 {
+        format!("{least} or more")
+    } else {
+        format!("{least} to {}", number_text(most))
+    };
+    Err(format!("a count here is {takes}. {PUTS_BACK}"))
+}
+
+/// **A whole-number field of a form** — an index, an instance, a
+/// subdivision count — over `value`, which the form holds: the value
+/// field every other value has ([`value_field_ops`]), taking what
+/// [`typed_count`] takes. `of` is what is counted; `key` names the field
+/// across frames.
+///
+/// Text it does not take stands in the field ([`CountDoor::held`]) until
+/// the field takes a value or Escape puts back the one held. A drag stops
+/// at the ends of `range`. A `value` outside it is shown as it is: the
+/// range is what a person enters here, and drawing a field writes
+/// nothing.
+///
+/// Answers what is said under the field's row of the text standing in it
+/// ([`count_note`]).
+#[must_use = "why the text stands is said under the field's row"]
+pub(crate) fn count_field<Num: Held>(
+    ui: &mut egui::Ui,
+    door: CountDoor<'_>,
+    (key, of): (egui::Id, &CountOf),
+    name: Option<&str>,
+    value: &mut Num,
+    range: core::ops::RangeInclusive<Num>,
+) -> Option<CountNote> {
+    let CountDoor { scope, held } = door;
+    let ends = (range.start().to_f64(), range.end().to_f64());
+    let refused = held.text(of).map(str::to_owned);
     let writing = FieldWriting::of(Dimension::Count, None, props::Notation::CANONICAL);
-    number_field(value, writing, over)
+    let showing = FieldShowing {
+        name: name.map(str::to_owned),
+        expression: None,
+        room: FieldRoom::Wrapping,
+        writing,
+        dimension: Dimension::Count,
+        number: Ok(props::FieldNumber::bare(value.to_f64())),
+        standing: refused.is_some(),
+        text: refused,
+        source: None,
+        unit: None,
+        stops: Some(ends),
+    };
+    let mut acts = Vec::new();
+    let field = value_field_ops(
+        ui,
+        Some(key),
+        showing,
+        GestureVocabulary::held(
+            CountAct::Press,
+            CountAct::Drag,
+            CountAct::Rest,
+            CountAct::Abandon,
+        ),
+        FieldVocabulary {
+            number: |number: props::SlotValue| CountAct::Text(number_text(number.as_f64())),
+            text: CountAct::Text,
+        },
+        &mut acts,
+    );
+    let at_press = key.with("held at press");
+    for act in acts {
+        match act {
+            CountAct::Press => {
+                ui.data_mut(|data| data.insert_temp(at_press, value.to_f64()));
+            }
+            CountAct::Drag(number) => {
+                *value = Num::holding(number);
+                held.settle(of);
+            }
+            CountAct::Rest => ui.data_mut(|data| data.remove::<f64>(at_press)),
+            CountAct::Abandon => {
+                if let Some(pressed) = ui.data_mut(|data| data.remove_temp::<f64>(at_press)) {
+                    *value = Num::holding(pressed);
+                }
+            }
+            CountAct::Text(text) => match typed_count(scope, &text, ends) {
+                Ok(number) => {
+                    *value = Num::holding(number);
+                    held.settle(of);
+                }
+                Err(_) => held.refuse(of.clone(), text),
+            },
+        }
+    }
+    if held.text(of).is_some()
+        && escape::take_for_refused_text(ui.ctx(), field.map(|field| field.id))
+    {
+        held.settle(of);
+    }
+    held.text(of)
+        .map(|text| CountNote(typed_count(scope, text, ends).err()))
+}
+
+/// **Why a count's field holds the text standing in it**, `None` once it
+/// would take it.
+#[derive(Clone, Debug)]
+pub(crate) struct CountNote(Option<String>);
+
+/// `note`, drawn where text stands, by the rule of every value's
+/// ([`crate::pane::properties::standing_note`]).
+pub(crate) fn count_note(ui: &mut egui::Ui, theme: &Theme, note: Option<CountNote>) {
+    if let Some(CountNote(refused)) = note {
+        crate::pane::properties::standing_note(ui, theme, refused);
+    }
+}
+
+/// **A form's row over a count**: `label`, the count's field
+/// ([`count_field`]), what `after` draws beside it, handed the text
+/// standing in the field and the count held, and under the row why the
+/// text stands.
+pub(crate) fn count_row<Num: Held, R>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    door: CountDoor<'_>,
+    of: &CountOf,
+    label: impl Into<egui::WidgetText>,
+    (value, range): (&mut Num, core::ops::RangeInclusive<Num>),
+    after: impl FnOnce(&mut egui::Ui, Option<&str>, Num) -> R,
+) -> R {
+    let key = egui::Id::new(("a form's count", format!("{of:?}")));
+    let (note, drawn) = row(ui, |ui| {
+        ui.label(label);
+        let CountDoor { scope, held } = door;
+        let door = CountDoor {
+            scope,
+            held: &mut *held,
+        };
+        let note = count_field(ui, door, (key, of), None, value, range);
+        (note, after(ui, held.text(of), *value))
+    })
+    .inner;
+    crate::pane::hold::block(ui, ("refused", key), |ui| count_note(ui, theme, note));
+    drawn
+}
+
+/// What one gesture or keyboard edit of a [`count_field`] does.
+enum CountAct {
+    /// A drag's press.
+    Press,
+    /// A drag: the count moves to this number.
+    Drag(f64),
+    /// A drag's release: the form already holds what it left.
+    Rest,
+    /// A drag's Escape: the form gets back what it held at the press.
+    Abandon,
+    /// Text typed, a number's included.
+    Text(String),
 }
 
 /// **What a step row's fields draw for each argument** — the seam
@@ -2438,11 +2638,27 @@ pub(crate) trait ArgDoors {
         name: &str,
         value: &mut f64,
     ) -> Option<egui::Id>;
+    /// The count `value` of row `row`, named `name` in its field: the
+    /// step's shape, which no slot addresses, so it has no argument.
+    fn count(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        name: &str,
+        value: &mut usize,
+        range: core::ops::RangeInclusive<usize>,
+    );
     /// The doors of row `row`'s arguments, in the menu its handle
     /// opens: answers whether it drew any. The unit a field is written
     /// in is one of them: the row itself has no unit picker.
     fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
         false
+    }
+    /// **The arguments of row `row` that an expression drives.** A
+    /// choice whose step would not have one is greyed
+    /// ([`drops_driven`]). None where no row is held to a document.
+    fn driven(&self, _row: usize) -> Vec<StepArg> {
+        Vec::new()
     }
     /// Whether row `row` holds a slot with doors where it drew no field
     /// to say so: a step shown as written, its values a committed
@@ -2452,6 +2668,28 @@ pub(crate) trait ArgDoors {
     /// What row `row`'s arguments say under the row once it is drawn:
     /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
+}
+
+/// **Why a step's change from the arguments `was` to `now` is refused**,
+/// where it is: one of `driven` would go, and the expression driving it
+/// with it. `choice` is what the change was picked as.
+pub(crate) fn drops_driven(
+    driven: &[StepArg],
+    was: &[StepArg],
+    now: &[StepArg],
+    choice: &str,
+) -> Option<String> {
+    let lost: Vec<&str> = (driven.iter())
+        .filter(|arg| was.contains(arg) && !now.contains(arg))
+        .map(|arg| arg.label())
+        .collect();
+    (!lost.is_empty()).then(|| {
+        format!(
+            "{choice} has no {}, which an expression drives here: write a number over the \
+             expression first",
+            lost.join(" and no ")
+        )
+    })
 }
 
 /// **A door's text field, which takes the keyboard when the click that
@@ -2564,6 +2802,29 @@ impl ArgDoors for WrittenIn {
         .map(|field| field.id)
     }
 
+    /// A row made this frame keeps no refused text: the draft that will
+    /// hold it draws its field from the next.
+    fn count(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        name: &str,
+        value: &mut usize,
+        range: core::ops::RangeInclusive<usize>,
+    ) {
+        let mut kept = Refused::default();
+        let door = CountDoor::nameless(&mut kept);
+        let key = ui.id().with(("count", row));
+        let _kept = count_field(
+            ui,
+            door,
+            (key, &CountOf::Instance(None)),
+            Some(name),
+            value,
+            range,
+        );
+    }
+
     /// Plain numbers are no slots: no row of them has doors.
     fn written_doors(&self, _: usize) -> bool {
         false
@@ -2625,25 +2886,29 @@ pub(crate) fn target_fields(
 ) {
     let mut kind = target.kind();
     let before = kind;
-    combo(ui, ("path_target", salt), target_kind_label(kind), 152.0).show_ui(ui, |ui| {
+    let coordinates = [
+        twin(second, StepArg::TargetX, StepArg::Target2X),
+        twin(second, StepArg::TargetY, StepArg::Target2Y),
+    ];
+    let driven = args.driven(row);
+    let drops = |option: TargetKind| match option {
+        TargetKind::Point => None,
+        TargetKind::Start | TargetKind::StartArriving => {
+            drops_driven(&driven, &coordinates, &[], option.phrase())
+        }
+    };
+    let least = widest(ui, TargetKind::ALL.iter().map(|kind| kind.phrase()));
+    combo(ui, ("path_target", salt), kind.phrase(), least).show_ui(ui, |ui| {
         for &option in TargetKind::ALL {
-            offer(ui, admitted, &mut kind, option, target_kind_label(option));
+            let says = (option.phrase(), target_kind_meaning(option));
+            offer(ui, (admitted, &drops), &mut kind, option, says);
         }
     });
     if kind != before {
         *target = sketch::fresh_target(kind);
     }
     match target {
-        Target::Point(point) => point_args(
-            ui,
-            args,
-            row,
-            (
-                twin(second, StepArg::TargetX, StepArg::Target2X),
-                twin(second, StepArg::TargetY, StepArg::Target2Y),
-            ),
-            point,
-        ),
+        Target::Point(point) => point_args(ui, args, row, coordinates.into(), point),
         Target::Start | Target::StartArriving => {}
     }
 }
@@ -2657,51 +2922,61 @@ pub(crate) struct Admitted<'a, V> {
 }
 
 /// One picker choice: offered when the lattice takes it here (or when
-/// nothing is known about the tip), greyed with the tip's state as its
-/// hover text otherwise. The choice ALREADY made stays selectable, so
-/// a spec the tip refuses still shows what it is.
+/// nothing is known about the tip), greyed otherwise. It says `meaning`
+/// on hover, under why where it is greyed: the tip's state, or what
+/// `drops` answers where the choice would lose an expression. The choice
+/// ALREADY made stays selectable, so a spec the tip refuses still shows
+/// what it is.
 fn offer<V: Copy + PartialEq>(
     ui: &mut egui::Ui,
-    admitted: Option<&Admitted<'_, V>>,
+    (admitted, drops): (Option<&Admitted<'_, V>>, &dyn Fn(V) -> Option<String>),
     chosen: &mut V,
     option: V,
-    label: &str,
+    (label, meaning): (&str, &str),
 ) {
-    let refused = admitted.filter(|a| option != *chosen && !(a.admits)(option));
+    let refused = (option != *chosen)
+        .then(|| {
+            (admitted.filter(|a| !(a.admits)(option)))
+                .map(|a| sketch::not_here(label, a.state))
+                .or_else(|| drops(option))
+        })
+        .flatten();
     let row = ui.add_enabled(
         refused.is_none(),
         egui::Button::selectable(*chosen == option, label),
     );
     match refused {
-        Some(a) => {
-            row.on_disabled_hover_text(sketch::not_well_typed(label, a.state));
+        Some(why) => {
+            row.on_disabled_hover_text(format!("{why}\n{meaning}"));
         }
-        None if row.clicked() => *chosen = option,
-        None => {}
+        None => {
+            if row.on_hover_text(meaning).clicked() {
+                *chosen = option;
+            }
+        }
     }
 }
 
-/// Which side of travel an arc's centre sits on.
+/// Which way an arc bends off its direction of travel: the side its
+/// centre sits on.
 pub(crate) fn side_picker(ui: &mut egui::Ui, salt: &str, side: &mut ArcSide) {
-    let shown = match side {
-        ArcSide::Left => "left",
-        ArcSide::Right => "right",
-    };
-    combo(ui, ("arc_side", salt), shown, 64.0).show_ui(ui, |ui| {
-        ui.selectable_value(side, ArcSide::Left, "left");
-        ui.selectable_value(side, ArcSide::Right, "right");
+    let options = [ArcSide::Left, ArcSide::Right];
+    let least = widest(ui, options.map(side_label));
+    combo(ui, ("arc_side", salt), side_label(*side), least).show_ui(ui, |ui| {
+        for option in options {
+            ui.selectable_value(side, option, side_label(option));
+        }
     });
 }
 
 /// Which way round an arc about a named centre travels.
 pub(crate) fn winding_picker(ui: &mut egui::Ui, salt: &str, winding: &mut ArcSweep) {
-    let shown = match winding {
-        ArcSweep::Ccw => "ccw",
-        ArcSweep::Cw => "cw",
-    };
-    combo(ui, ("arc_winding", salt), shown, 64.0).show_ui(ui, |ui| {
-        ui.selectable_value(winding, ArcSweep::Ccw, "ccw");
-        ui.selectable_value(winding, ArcSweep::Cw, "cw");
+    let options = [ArcSweep::Ccw, ArcSweep::Cw];
+    let least = widest(ui, options.map(winding_label));
+    combo(ui, ("arc_winding", salt), winding_label(*winding), least).show_ui(ui, |ui| {
+        for option in options {
+            ui.selectable_value(winding, option, winding_label(option));
+        }
     });
 }
 
@@ -2748,22 +3023,28 @@ pub(crate) fn arc_fields(
     });
     let mut mode = spec.mode();
     let before = mode;
-    combo(ui, ("arc_mode", salt), arc_mode_label(mode), 88.0).show_ui(ui, |ui| {
+    let fresh = |mode| match at {
+        Some((_, forms)) => sketch::fresh_arc_in(mode, forms),
+        None => sketch::fresh_arc(mode),
+    };
+    let (driven, has) = (args.driven(row), sketch::arc_args(spec, second));
+    let drops = |mode: ArcMode| {
+        (!driven.is_empty())
+            .then(|| {
+                let now = sketch::arc_args(&fresh(mode), second);
+                drops_driven(&driven, &has, &now, mode.phrase())
+            })
+            .flatten()
+    };
+    let least = widest(ui, ArcMode::ALL.iter().map(|mode| mode.phrase()));
+    combo(ui, ("arc_mode", salt), mode.phrase(), least).show_ui(ui, |ui| {
         for &option in ArcMode::ALL {
-            offer(
-                ui,
-                modes.as_ref(),
-                &mut mode,
-                option,
-                arc_mode_label(option),
-            );
+            let says = (option.phrase(), arc_mode_meaning(option));
+            offer(ui, (modes.as_ref(), &drops), &mut mode, option, says);
         }
     });
     if mode != before {
-        *spec = match at {
-            Some((_, forms)) => sketch::fresh_arc_in(mode, forms),
-            None => sketch::fresh_arc(mode),
-        };
+        *spec = fresh(mode);
     }
     let targets = targets.as_ref();
     let carrier = twin(second, StepArg::CarrierRadius, StepArg::CarrierRadius2);
@@ -2840,8 +3121,23 @@ impl ArgDoors for FirstField<'_> {
         id
     }
 
+    fn count(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        name: &str,
+        value: &mut usize,
+        range: core::ops::RangeInclusive<usize>,
+    ) {
+        self.doors.count(ui, row, name, value, range);
+    }
+
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
         self.doors.doors(ui, row)
+    }
+
+    fn driven(&self, row: usize) -> Vec<StepArg> {
+        self.doors.driven(row)
     }
 
     fn written_doors(&self, row: usize) -> bool {
@@ -2970,17 +3266,8 @@ pub(crate) fn path_step_fields(
             // The range bounds what a person AUTHORS here, never what
             // is shown: the field can be handed a committed profile's
             // count, which the document admits above the cap, and a
-            // drawn widget must not rewrite a document value. egui
-            // clamps an existing value into the range by default.
-            //
-            // The count is the step's shape, not an argument: no slot
-            // addresses it.
-            ui.add(
-                count_field(n)
-                    .range(MIN_CIRCLE_SPLIT..=MAX_CIRCLE_SPLIT)
-                    .clamp_existing_to_range(false)
-                    .prefix("n "),
-            );
+            // drawn widget must not rewrite a document value.
+            args.count(ui, row, "n", n, MIN_CIRCLE_SPLIT..=MAX_CIRCLE_SPLIT);
             number_arg(ui, args, row, StepArg::Phase, "phase", phase);
         }
         Step::Rectangle {
@@ -3060,6 +3347,12 @@ fn button_width(ui: &egui::Ui, label: &str) -> f32 {
 pub(crate) fn combo_width(ui: &egui::Ui, label: &str, least: f32) -> f32 {
     let arrow = ui.spacing().icon_spacing + ui.spacing().icon_width;
     (button_width(ui, label) + arrow).max(least)
+}
+
+/// **The width of a picker over `labels`**, whichever it shows: the
+/// widest's, so choosing one moves nothing beside it.
+fn widest<'l>(ui: &egui::Ui, labels: impl IntoIterator<Item = &'l str>) -> f32 {
+    (labels.into_iter()).fold(0.0, |least, label| combo_width(ui, label, least))
 }
 
 /// **A picker**: a combo box showing `label`, at least `least` points
@@ -3607,7 +3900,6 @@ mod roster_tests {
             "column_left",
             "number_text",
             "number_field",
-            "count_field",
             "unit_choices",
             "install_number_formatter",
             "twin",
@@ -3631,6 +3923,8 @@ mod roster_tests {
             "button_width",
             "arrow_menu_width",
             "combo_width",
+            "widest",
+            "typed_count",
             "field_room",
             "fold",
             "doors_hover",
@@ -3643,6 +3937,7 @@ mod roster_tests {
             "entered",
             "under",
             "begins_at",
+            "drops_driven",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -4344,13 +4639,14 @@ mod tests {
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
 
-    /// Every character outside ASCII that `text` writes outside a line
+    /// Every character outside ASCII that `text` writes outside a
     /// comment, as itself or as a `\u{…}` escape, with the spelling it is
-    /// written in.
+    /// written in. Each line is lexed alone, and only a line that may hold
+    /// one, so the sweep stays quick.
     fn written_glyphs(text: &str) -> Vec<(char, String)> {
         text.lines()
             .filter(|line| !line.is_ascii() || line.contains("\\u{"))
-            .filter(|line| !line.trim_start().starts_with("//"))
+            .map(test_utils::source::code_and_literals)
             .flat_map(|line| {
                 let escapes = line.match_indices("\\u{").filter_map(|(at, _)| {
                     let code = line[at + 3..].split('}').next()?;
@@ -4361,6 +4657,7 @@ mod tests {
                     .filter(|glyph| !glyph.is_ascii())
                     .map(|glyph| (glyph, glyph.to_string()))
                     .chain(escapes)
+                    .collect::<Vec<_>>()
             })
             .filter(|(glyph, _)| !glyph.is_ascii() && !glyph.is_control())
             .collect()
@@ -4473,7 +4770,12 @@ mod tests {
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                ui.add(super::count_field(&mut count));
+                let key = egui::Id::new("count");
+                let of = super::CountOf::Instance(None);
+                let mut kept = super::Refused::default();
+                let door = super::CountDoor::nameless(&mut kept);
+                let _said =
+                    super::count_field(ui, door, (key, &of), None, &mut count, 0..=i64::MAX);
             });
             output.textures_delta.clear();
         };
@@ -4487,7 +4789,7 @@ mod tests {
         frame(Vec::new());
         frame(vec![key(egui::Key::Tab)]);
         frame(vec![key(egui::Key::ArrowUp)]);
-        frame(Vec::new());
+        frame(vec![key(egui::Key::Enter)]);
         assert_eq!(count, 4, "one arrow key is one more instance");
     }
 
@@ -5186,7 +5488,11 @@ mod field_tests {
         // A count field: an integer, as its digits.
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            ui.add(super::count_field(&mut 100_000_000_000_000_000_i64));
+            let mut held = 100_000_000_000_000_000_i64;
+            let of = (egui::Id::new("count"), &super::CountOf::Instance(None));
+            let mut kept = super::Refused::default();
+            let door = super::CountDoor::nameless(&mut kept);
+            let _said = super::count_field(ui, door, of, None, &mut held, 0..=i64::MAX);
         });
         output.textures_delta.clear();
         let painted = painted_texts(&output.shapes);
@@ -7082,12 +7388,18 @@ mod count_site_tests {
             site.frame(vec![key(egui::Key::Tab)], &draw);
             let before = read(&site.state, &site.painted);
             site.frame(vec![key(egui::Key::ArrowUp)], &draw);
+            let on = site.ctx.memory(|m| m.focused());
+            site.frame(vec![key(egui::Key::Enter)], &draw);
             site.frame(Vec::new(), &draw);
             let after = read(&site.state, &site.painted);
             if after != before {
                 keyboard = after - before;
-                field = site.ctx.memory(|m| m.focused());
+                field = on;
                 break;
+            }
+            // Enter let the keyboard go: Tab goes on from where it was.
+            if let Some(on) = on {
+                site.ctx.memory_mut(|m| m.request_focus(on));
             }
         }
         let field = match field {
@@ -7186,6 +7498,8 @@ mod count_site_tests {
                 crate::pane::create::part_selector_rows(
                     ui,
                     &crate::theme::Theme::DEFAULT,
+                    super::CountDoor::nameless(&mut super::Refused::default()),
+                    &super::CountOf::Instance(None),
                     instance,
                 );
             },
@@ -7202,7 +7516,13 @@ mod count_site_tests {
             move |ui, ()| {
                 crate::pane::create::member_rows(
                     ui,
+                    &crate::theme::Theme::DEFAULT,
+                    super::CountDoor::nameless(&mut super::Refused::default()),
                     [crate::pane::create::MemberRow {
+                        of: super::CountOf::Member {
+                            family: pncad::document::RecipeNodeId::new(0, 1),
+                            among: 0,
+                        },
                         pick: 0,
                         called: "pick".to_owned(),
                         members: members.clone(),

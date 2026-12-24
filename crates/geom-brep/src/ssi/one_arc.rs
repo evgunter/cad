@@ -173,6 +173,24 @@ pub(crate) enum Shortfall {
     },
 }
 
+/// A chart chain not proved one arc ([`one_arc`]): why, and the window
+/// whose own piece did not read, where that is why. That window's reading
+/// is its own, so no chain that holds it is proved one arc.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NotOneArc {
+    pub(crate) shortfall: Shortfall,
+    pub(crate) window: Option<ChartWindow>,
+}
+
+impl From<Shortfall> for NotOneArc {
+    fn from(shortfall: Shortfall) -> Self {
+        Self {
+            shortfall,
+            window: None,
+        }
+    }
+}
+
 /// The point interval at `x`.
 fn pt(x: f64) -> Interval {
     Interval::from_bounds(x, x)
@@ -417,8 +435,9 @@ enum Piece {
     Side(ChartSide),
     /// A node's box at an end of the chain (C2's node end), whose claim
     /// is the node's own reading, read before the chain is
-    /// ([`super::node::node_box`]): `∇φ`'s one zero in the box is a node
-    /// within the band of the carrier's end, and the box is at most
+    /// ([`super::node::node_box`]): the part of the box on the wall holds
+    /// no critical point of `φ` but a node within ε of the
+    /// carrier's end, and the box is at most
     /// [`super::certify::NODE_BOX_REACH`]² of the node's settle reach
     /// across. What it waives there is bounded by that box: the
     /// transverse enclosure and the count of the piece in it are not
@@ -427,7 +446,7 @@ enum Piece {
 }
 
 /// The coordinate `side` fixes, of `r`'s edge on that side.
-fn edge_at(side: ChartSide, r: UvRect) -> f64 {
+pub(super) fn edge_at(side: ChartSide, r: UvRect) -> f64 {
     let (lo, hi) = match side.fixed {
         ChartAxis::U => r.u,
         ChartAxis::V => r.v,
@@ -529,6 +548,20 @@ fn piece<'p, T: CertifiedBounds>(
         Some(n) => Err(Shortfall::Count(n)),
         None => Err(Shortfall::Undecided),
     }
+}
+
+/// Whether the window `rect` of a chart chain, no node's box, reads no
+/// one piece ([`piece`]): no chain that holds it is proved one arc
+/// ([`one_arc`]).
+pub(crate) fn refuses_window<'p, T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    partner: impl Into<ChartPhi<'p>>,
+    rect: UvRect,
+    band: Band,
+) -> bool {
+    let (partner, domain) = (partner.into(), boxes.domain());
+    let readers = side_readers(boxes, partner);
+    meet(rect, domain).is_none_or(|r| piece(boxes, partner, (domain, &readers), r, band).is_err())
 }
 
 /// A reading that should certify a solution.
@@ -791,6 +824,9 @@ fn end_far<T: CertifiedBounds>(
 ///   solution of the side's window is).
 /// - Two stretches of one side: they overlap along it, and the boundary
 ///   pass reads the overlap within ε ([`read_stretch_by`]).
+/// - A stretch of a side and a node's box the side cuts: the same, the
+///   box's part on the wall having an edge on the side. `φ` changes sign
+///   across no slice there, the side being the arc.
 fn link<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
@@ -800,16 +836,24 @@ fn link<'p, T: CertifiedBounds>(
     (p, e): ((f64, f64), (f64, f64)),
 ) -> Result<(), Shortfall> {
     let partner = partner.into();
+    let along = |s: ChartSide| {
+        let reader = reader_of(readers, s).ok_or(Shortfall::Undecided)?;
+        match read_stretch_by(reader, (s, overlap), eps) {
+            Reading::Within(_) => Ok(()),
+            Reading::Unread => Err(Shortfall::Undecided),
+        }
+    };
     match (a, b) {
         (Piece::Side(s), Piece::Side(t)) => {
             if s != t || !on_side(overlap, domain, s) {
                 return Err(Shortfall::Unlinked);
             }
-            let reader = reader_of(readers, s).ok_or(Shortfall::Undecided)?;
-            match read_stretch_by(reader, (s, overlap), eps) {
-                Reading::Within(_) => Ok(()),
-                Reading::Unread => Err(Shortfall::Undecided),
-            }
+            along(s)
+        }
+        (Piece::Side(s), Piece::Node) | (Piece::Node, Piece::Side(s))
+            if on_side(overlap, domain, s) =>
+        {
+            along(s)
         }
         _ => found(
             holds_zero(boxes, partner, p, e, overlap),
@@ -841,7 +885,7 @@ fn pcurve_at<T: CertifiedBounds>(pcurve: &NurbsCurve2<T>, t: f64) -> Option<Poin
 /// # Errors
 ///
 /// The first [`Shortfall`] met: windows in order, then links in order,
-/// then the start and the end.
+/// then the start and the end; with the window, where it is one's.
 pub(crate) fn one_arc<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
@@ -849,7 +893,7 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
     pcurve: &NurbsCurve2<T>,
     windows: &[(ChartWindow, (f64, f64))],
     ends: [Box3; 2],
-) -> Result<(), Shortfall> {
+) -> Result<(), NotOneArc> {
     let partner = partner.into();
     let at = |t: f64| {
         let Some(p) = pcurve_at(pcurve, t) else {
@@ -864,7 +908,7 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         .collect::<Option<Vec<UvRect>>>()
         .ok_or(Shortfall::Undecided)?;
     let (Some(first), Some(last)) = (windows.first(), windows.last()) else {
-        return Err(Shortfall::Undecided);
+        return Err(Shortfall::Undecided.into());
     };
     let n = windows.len() - 1;
     // The tangent at a window's middle is `e⊥` turned back: `(e.1, −e.0)`.
@@ -897,8 +941,13 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         piece(boxes, partner, (domain, &readers), clipped[k], band)
     };
     let pieces = (0..clipped.len())
-        .map(piece_at)
-        .collect::<Result<Vec<Piece>, Shortfall>>();
+        .map(|k| {
+            piece_at(k).map_err(|shortfall| NotOneArc {
+                shortfall,
+                window: Some(windows[k].0),
+            })
+        })
+        .collect::<Result<Vec<Piece>, NotOneArc>>();
     // A window that resolves no piece leaves the chain undecided, unless
     // an end of the carrier is certified unreached by its window: by the
     // side's reading where a side holds the window's piece, and by an
@@ -919,8 +968,13 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         _ => end_far(boxes, partner, clipped[k], q, end, band.zero()),
     };
     let pieces = match pieces {
-        Err(Shortfall::Undecided) if carrier_ends.iter().any(unreached) => {
-            return Err(Shortfall::Short);
+        Err(refused)
+            if refused.shortfall == Shortfall::Undecided && carrier_ends.iter().any(unreached) =>
+        {
+            return Err(NotOneArc {
+                shortfall: Shortfall::Short,
+                ..refused
+            });
         }
         other => other?,
     };
@@ -1645,11 +1699,23 @@ mod tests {
     use super::super::exhaust::UvRect;
     use super::{
         ChainEnd, EXIT_PIECES, Isolated, Krawczyk, Region, Shortfall, Walk, boundary_zeros,
-        distinct, edge_runs, face_roots, face_walk, fold, krawczyk, one_arc, one_arc_r3, pt, side,
+        distinct, edge_runs, face_roots, face_walk, fold, krawczyk, one_arc_r3, pt, side,
         with_side,
     };
 
     use geom_core::test_support::RawEnds as _;
+
+    /// [`super::one_arc`]'s shortfall alone.
+    fn one_arc<'p>(
+        boxes: &NurbsBoxes<'_, f64>,
+        partner: impl Into<ChartPhi<'p>>,
+        whole: (UvRect, Band),
+        pcurve: &NurbsCurve2<f64>,
+        windows: &[(super::ChartWindow, (f64, f64))],
+        ends: [Box3; 2],
+    ) -> Result<(), Shortfall> {
+        super::one_arc(boxes, partner, whole, pcurve, windows, ends).map_err(|e| e.shortfall)
+    }
 
     /// A biquadratic graph `z = g(x) + h(y)` over `[0, 1]²` from the
     /// Bernstein coefficients of `g` and `h`, with `(u, v) = (x, y)`.

@@ -81,7 +81,8 @@ keys all read, and a test holds this copy to it.
 - **Text typed in a field and not in the document goes with what the
   field was of**, and the status line says so: by an Undo or a Redo, by
   the button or by the key, by a Delete, and, in the profile editor, by
-  selecting something else.
+  selecting something else. Text refused in a step's field is that
+  step's: a change to the other rows leaves it there.
 - **A page has only the keys that a browser gives it.** Ctrl+N is the
   browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
   them.
@@ -147,13 +148,16 @@ its state on the row (`= t`, `5..20 mm`).
   the number it was, to the last digit.
 - **Text that is refused stays in the field**, a variable's row and the
   placement editor's fields included, with the reason under it,
-  until something else lands or Escape puts back the document's value.
+  until the field takes another entry or Escape puts back the document's
+  value. Each field keeps its own, whatever another refuses.
   If the document comes to accept it, the line under the field says that
   it is not entered yet, and Enter enters it.
 - **A count is a whole number.** One typed with a fraction is refused, and
-  never cut to the whole number under it. `2.0` is `2`. *Not yet* in a
-  form's own count, as which copy of a pattern to read
-  ([its row](../../work/ux/a-count-in-a-form-cuts-its-fraction.md)).
+  never cut to the whole number under it. `2.0` is `2`. A form's own
+  count, as which copy of a pattern to read, is the same: it reads `1 + 1`
+  as `2`, holds a number and so reads no variable, and refuses a number
+  past its ends as well. A form is not committed over a count whose field
+  shows text that it refused.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -210,10 +214,16 @@ number that would cover a label is left out, but the lit step's never is.
   reordering that has to get worse before it gets better is greyed:
   remove the step, and insert it where it goes. A move past a step that
   is already refused cannot be judged, so it is offered.
+- **A choice that the document could not hold is greyed, with why**: a
+  circle or a rectangle on a row of a loop that has other steps, since
+  each is a whole loop; and another verb, another arc form or the start
+  as the end, where the step would no longer have an argument that an
+  expression drives. A number written over the expression first frees
+  the choice.
 - Some steps are shown as written, because they run against a trace or a
   written coordinate. The editor cannot test such a step by itself. So a
-  move of it, or of a row after it, is let through, and the draft is
-  refused if the move is wrong. A move before it is greyed only where
+  move of it, or of a row after it, is let through, and the profile fails
+  at that step if the move is wrong. A move before it is greyed only where
   the path is certain to build less. One that is let through can still
   break the path: at the written step or after it, where a later step
   decides, where the path had already stopped, or at the last row before
@@ -229,7 +239,17 @@ evaluation.
 **An instance wears `↻`** where its part's file holds another version
 than the one that it pins. **Accept updated version** moves every
 instance of that part, as one undo step. Until then the pinned version
-is drawn. The folder is read again on open, save, **Add part…**,
+is drawn. **The toolbar says so too, once for a part and with the
+accept beside it**, since a node may be off the picture or in a graph
+nobody has open: the part's file, how many copies, and what is so. It
+stands ahead of the reads, so the accept is in view whatever else the
+row says, and while the pointer rests on the row its coming or going
+moves nothing there.
+It says a part drawn from its kept version whose own file is gone or
+does not open in the same place, naming a copy where no file is left to
+name. Neither is an error: what is drawn is what the document pins. It
+says the parts this document adds, and not the parts of those, which
+are for their own documents to accept. The folder is read again on open, save, **Add part…**,
 **Rescan**, **Re-evaluate**, an insert and an accept, and wherever an
 evaluation finds a file that disagrees.
 
@@ -753,6 +773,12 @@ enough to fillet against would make the profile a speck. With nothing
 drawn, or one point, it frames the origin or the point at a default
 size. That is no error.
 
+**A part just added shows whole.** Where the picture cuts it, the camera
+draws straight back until it does not (`Camera::drawn_back_to_show`):
+its target and its angle stay, so what was in the middle still is. Where
+the part shows already the camera does not move. An undo or a redo that
+brings one back moves nothing.
+
 ## What the chrome says
 
 ### Two axes: which channel, and what retires it
@@ -767,8 +793,8 @@ state is a strong sign, and does not decide it. `frame`'s header has the
 hard cases.
 
 **Each carries its `Subject`**: the stream of events whose next event
-makes it the wrong answer, as the camera, the cursor, the document or
-the picture. The subject never decides the channel. A message is stored,
+makes it the wrong answer, as the camera, the cursor, the document, the
+picture or a drag's moves. The subject never decides the channel. A message is stored,
 so the chrome retires it: on the next event of its subject, or, whole,
 on the next act that the document accepts. A badge goes when what it
 reads does.
@@ -788,7 +814,7 @@ only `PrefsStore` value — three places read it, all in `app.rs`.
 `Actionable`), perhaps a detail for the hover, and what a click does.
 Each is a function of the value that it reads, so its silence can be
 tested. **The population is every
-`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve. The checks badge is
+`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — thirteen. The checks badge is
 always there. It counts the requirements that are not met before the
 findings, and is loud exactly while one is broken: the author asked for
 something, and the part does not have it. No finding makes it loud,
@@ -828,10 +854,22 @@ fix it, which `recourse` turns into offers.
   names the node. Callouts leave most of the picture free, and those
   left out are counted in one corner. Which are tried does not depend on
   the camera, and one that loses its point does not push another.
-- **The status section** in the Properties pane says all of it, and is
-  the only place that does.
+- **The Properties pane** says all of it, once, and is the only place
+  that does: in the node's status section, or, for a refusal of a
+  profile's steps, in the profile editor under it.
 - **The graph's box** has a glyph in its tone, and no words. **The
   toolbar** names each failed node as a link.
+- **An unfinished outline is no failure** ("A create gesture commits the
+  node"). Its box has a quiet glyph of its own, the profile editor says
+  what it still needs, the picture draws it as it draws any profile, and
+  no callout and no toolbar link names it.
+- **What is said of a profile's steps stands where the person writes
+  them**, since the rows scroll and what stands over them can be out of
+  sight. A refused step is said under its row, what a loop needs to close
+  under that loop's rows, beside **Add step**, and what is wrong with the
+  loops together under all of them. The status section over the editor
+  names the state, with a link that brings those words into view ("failed
+  at step 31 of loop 1"), and says the whole where the editor is not open.
 - **A broken requirement is no failure, and is drawn where one is.**
   Its node evaluated, and its answer is that the part is not what was
   asked for. `nodes::Requirement` is that one value: broken, undecided,
@@ -1068,11 +1106,13 @@ What follows:
   until something reads the profile, and then as that node's failure. A
   step that cannot follow the one before it is a failure, said at that
   step. A row with no verb yet has nothing to write, and is the
-  editor's. *Not yet*: an outline is held as a draft until it closes
-  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
-- **A change that the document's door refuses** is held as a draft with
-  its reason, and is committed whole with the first later change that
-  makes it pass. Undo takes back a held change first (`src/offer.rs`).
+  editor's: an undo takes it back while adding it was the last change,
+  and steps the history otherwise. It then stays, unless what is undone
+  is the step that it stands beside.
+- **A change to a placement that the document's door refuses** is held as
+  a draft with its reason, and is committed whole with the first later
+  change that makes it pass. Undo takes back a held change first
+  (`src/offer.rs`).
 - **No label is proposed.** The node is "Kind N" until someone renames
   it. An added part already has a name, its file's, and is called by it:
   `pin 1`.
