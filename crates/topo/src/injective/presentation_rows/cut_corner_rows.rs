@@ -856,7 +856,8 @@ fn about_x(turn: f64, k: f64) -> (Face, Face) {
 }
 
 /// **What refuses a corner in every cell refuses the pair at once**, and is
-/// not split for: rims so wide that their ends' enclosures are past ε, and
+/// not split for: rims so wide that their ends' enclosures are past ε (at
+/// `1e14·ε` they are within it on the chart, and the pair is parted), and
 /// corners so near a full turn that no quadrant holds one rim without the
 /// other, or that no ray is decided into them. A corner a smaller cell does
 /// cut still splits, 0.2 rad short of a full turn. Red if [`cut_apart`] asks
@@ -869,7 +870,7 @@ fn a_corner_no_smaller_cell_cuts_is_refused_at_once() {
         Pair { f: &f, g: &g, half }.told()
     };
     for (what, turn, k) in [
-        ("rims 1e14·ε m in radius", 1.5 * PI, 1e-14 / eps),
+        ("rims 1e15·ε m in radius", 1.5 * PI, 1e-15 / eps),
         ("1e-4 rad short of a turn", 2.0 * PI - 1e-4, 0.5),
         ("1e-5 rad short of a turn", 2.0 * PI - 1e-5, 0.5),
         ("1e-7 rad short of a turn", 2.0 * PI - 1e-7, 0.5),
@@ -879,6 +880,8 @@ fn a_corner_no_smaller_cell_cuts_is_refused_at_once() {
             assert!(matches!(got, Outcome::Refuse(_)), "{what}: {got:?}");
         }
     }
+    let (f, g) = about_x(1.5 * PI, 1e-14 / eps);
+    assert!(certified(&f, &g), "rims 1e14·ε m in radius");
     for got in told(2.0 * PI - 0.2, 0.5, 0.25) {
         assert!(matches!(got, Outcome::Split { .. }), "{got:?}");
     }
