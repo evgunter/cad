@@ -27,8 +27,9 @@ use super::{
     select,
 };
 use crate::evalseam::{Trial, TrialRequest, TrialService};
-use crate::generation::{Moment, RunMemo, Settled, Waits};
+use crate::generation::{Moment, RunMemo};
 use crate::group::{self, Group, InWorld, NoOnePress, Replaced, Rewrite};
+use crate::nodes::{Settled, Waits};
 use crate::recourse::{Answered, Answers, BodyAsked, Found, ProductAct, Question};
 use crate::world::{self, RunStanding};
 
@@ -957,7 +958,7 @@ impl DocSession {
         self.keep_answers();
         // An act is judged by the failures it adds to the landed ones,
         // the product's among them, so it is tried once those are in.
-        if self.trials.busy() || self.current().is_none() || self.checking() {
+        if self.trials.busy() || self.whole_run().is_none() || self.checking() {
             return;
         }
         let moment = self.moment();
@@ -1030,7 +1031,7 @@ impl DocSession {
     /// **Whether an act is being tried**, or waits to be: its controls
     /// are greyed until [`DocSession::pump`] takes the answer.
     pub fn trying(&self) -> bool {
-        self.current().is_some() && {
+        self.whole_run().is_some() && {
             let moment = self.moment();
             let mut unanswered = self.unanswered();
             let held = unanswered.since(moment);
@@ -1049,8 +1050,8 @@ impl DocSession {
         question: impl FnOnce() -> Question,
         selected: bool,
     ) -> Settled<Option<V>> {
-        let waits = if self.current().is_none() {
-            Waits::Run
+        let waits = if let Some(waits) = self.whole_waits() {
+            waits
         } else if let Some(answer) = memo.at(self.moment(), key) {
             return Settled {
                 answer: Some(answer),
@@ -1132,7 +1133,7 @@ impl DocSession {
     /// uses. Tried once per moment, and it does not while the run is not
     /// the committed document's.
     pub fn clears(&self, answers: Answers, op: &SessionOp) -> Found {
-        if self.current().is_none() {
+        if self.whole_run().is_none() {
             return Found::DoesNot;
         }
         self.found(op, Some(answers))

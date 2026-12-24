@@ -1242,7 +1242,7 @@ fn valued(
 /// **The product fault's commits** — the label and op of each act the
 /// landed run's gather refusal offers ([`crate::recourse::offers`]),
 /// read off `current`, a session's run while it is the committed
-/// document's (`DocSession::current`); one still being tried is left out
+/// document's (`DocSession::whole_run`); one still being tried is left out
 /// (`DocSession::tried_out`). Empty with no fault, and with no current
 /// run.
 pub fn product_commits(
@@ -1265,7 +1265,7 @@ pub fn product_commits(
 
 /// **What each of `current`'s check findings offers**, drawn, in report
 /// order: a session's run while it is the committed document's
-/// (`DocSession::current`); `None` with no current run, or nothing
+/// (`DocSession::whole_run`); `None` with no current run, or nothing
 /// checked.
 pub fn finding_offers(
     current: Option<crate::session::Current<'_>>,
@@ -1401,28 +1401,28 @@ impl Paced {
         let Some(request) = self.asked.clone() else {
             return;
         };
-        let state = |ran| crate::evalseam::EvalSeen {
+        let state = |word| crate::evalseam::EvalSeen {
             generation: request.generation,
             doc: std::sync::Arc::clone(&request.doc),
-            ran,
+            word,
         };
         let (cancel, hold) = (pncad::document::CancelToken::new(), self.hold);
         let states = std::sync::Mutex::new(Vec::new());
         let mut prior = self.before.clone();
-        let ran = crate::evalseam::run_once(&request, &mut prior, &cancel, &|run| {
-            states
-                .lock()
-                .expect("unpoisoned")
-                .push(state(Err(run.clone())));
+        let tell = |run: &pncad::document::Underway<f64>| {
+            let word = crate::evalseam::Word::OnTheWay(run.clone());
+            states.lock().expect("unpoisoned").push(state(word));
             let next = hold.and_then(|node| run.owed(node));
             if stop && matches!(next, Some(Owed::Queued | Owed::Running)) {
                 cancel.cancel();
             }
-        });
+        };
+        let watch = pncad::document::RunWatch::telling(&tell);
+        let ran = crate::evalseam::run_once(&request, &mut prior, &cancel, &watch);
         self.prior = prior;
         self.stands_at = None;
         self.states = states.into_inner().expect("unpoisoned").into();
-        self.states.push_back(state(ran));
+        (self.states).push_back(state(crate::evalseam::Word::Last(ran)));
     }
 }
 
@@ -1489,8 +1489,10 @@ impl crate::evalseam::EvalService for PacedEvaluator {
         }
         let mut next = paced.states.pop_front()?;
         loop {
-            paced.stands_at = match &next.ran {
-                Err(run) if run.halted().is_none() => paced.hold.filter(|&node| runs(run, node)),
+            paced.stands_at = match &next.word {
+                crate::evalseam::Word::OnTheWay(run) if run.halted().is_none() => {
+                    paced.hold.filter(|&node| runs(run, node))
+                }
                 _ => None,
             };
             if paced.by_steps || paced.stands_at.is_some() {

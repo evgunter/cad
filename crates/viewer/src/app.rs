@@ -16781,7 +16781,7 @@ mod properties_pane_tests {
         let recourse = driven
             .app
             .session
-            .tried_out(|session| crate::test_support::product_commits(session.current()));
+            .tried_out(|session| crate::test_support::product_commits(session.whole_run()));
         let [crate::recourse::Commit { label, .. }] = &recourse[..] else {
             panic!("the fault offers one action: {recourse:?}")
         };
@@ -16851,7 +16851,7 @@ mod properties_pane_tests {
         let offers = driven
             .app
             .session
-            .tried_out(|session| crate::test_support::product_commits(session.current()));
+            .tried_out(|session| crate::test_support::product_commits(session.whole_run()));
         let [crate::recourse::Commit { label, .. }] = &offers[..] else {
             panic!("the fault offers one act: {offers:?}")
         };
@@ -16937,7 +16937,7 @@ mod properties_pane_tests {
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
             driven.app.session.landed_pair().expect("landed"),
-            driven.app.session.current(),
+            driven.app.session.whole_run(),
         );
         let row = rows
             .iter()
@@ -19996,7 +19996,7 @@ mod properties_pane_tests {
         let rows = crate::frame::check_rows(
             driven.app.session.checks().expect("the landing checked"),
             driven.app.session.landed_pair().expect("landed"),
-            driven.app.session.current(),
+            driven.app.session.whole_run(),
         );
         assert!(
             rows.iter()
@@ -33135,7 +33135,7 @@ mod properties_pane_tests {
             let offers = driven
                 .app
                 .session
-                .tried_out(|session| crate::test_support::product_commits(session.current()));
+                .tried_out(|session| crate::test_support::product_commits(session.whole_run()));
             let [offer] = &offers[..] else {
                 panic!("one offer: {offers:?}")
             };
@@ -33179,7 +33179,7 @@ mod properties_pane_tests {
                 let offers = driven
                     .app
                     .session
-                    .tried_out(|session| crate::test_support::product_commits(session.current()));
+                    .tried_out(|session| crate::test_support::product_commits(session.whole_run()));
                 let [offer] = &offers[..] else {
                     panic!("one offer: {offers:?}")
                 };
@@ -33214,7 +33214,7 @@ mod properties_pane_tests {
             // check cannot yet judge a designed contact of curved
             // faces: that is all it may say.
             let findings = &session
-                .current()
+                .whole_run()
                 .and_then(crate::session::Current::checks)
                 .expect("the checks ran")
                 .findings;
@@ -33897,7 +33897,7 @@ mod properties_pane_tests {
         fn the_patterns_commit_waits_for_the_run_and_says_so() {
             use crate::forms::PatternLayoutChoice;
             use crate::tools::ToolKind;
-            let why = crate::generation::Waits::Run.words();
+            let why = crate::nodes::Waits::Run.words();
             // Inline, so the run is cancelled before it begins: a worker may
             // be done with the plate by then.
             let mut driven = Driven::with_seams(Vec::new(), |app| {
@@ -35488,7 +35488,7 @@ mod lead_tests {
         let mut session = crate::session::DocSession::inline(doc, tol);
         session.pump();
         let leads: Vec<Lead> = session
-            .tried_out(|session| crate::test_support::finding_offers(session.current()))
+            .tried_out(|session| crate::test_support::finding_offers(session.whole_run()))
             .expect("landed and checked")
             .into_iter()
             .flatten()

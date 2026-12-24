@@ -19,8 +19,8 @@ use crate::drafts::{
 };
 use crate::forms::FieldWriting;
 use crate::frame::Tone;
-use crate::generation::{Settled, Waits};
 use crate::nodes::PickedName;
+use crate::nodes::Settled;
 use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue, VariableRow};
 use crate::session::{
     NamingEntry, NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing,
@@ -1394,13 +1394,18 @@ impl ViewerBehavior<'_> {
                     match held.answer {
                         None => {
                             let button = egui::Button::new("Into a space of its own");
-                            let waits = held.waits.map(Waits::words);
-                            if crate::widgets::gated_button(ui, button, waits, None) {
+                            let waits = held.waits.map(|waits| waits.said(doc));
+                            if crate::widgets::gated_button(ui, button, waits.as_deref(), None) {
                                 self.ops.push(SessionOp::IntoOwnSpace { placement: node });
                             }
                         }
                         Some(steps) => {
-                            crate::widgets::trial_words(ui, &steps, held.waits, &self.theme);
+                            crate::widgets::trial_words(
+                                ui,
+                                &steps,
+                                held.waits.map(|waits| waits.said(doc)),
+                                &self.theme,
+                            );
                         }
                     }
                 }
@@ -1432,7 +1437,7 @@ impl ViewerBehavior<'_> {
         // changes, or an offer arriving ahead, moves no button.
         let mut seen: Vec<(String, usize)> = Vec::new();
         let offers = self.session.placement_offers(node);
-        let waits = offers.waits.map(Waits::words);
+        let waits = (offers.waits).map(|waits| waits.said(self.session.committed_doc()));
         for offer in offers.answer {
             let count = match seen.iter_mut().find(|(label, _)| *label == offer.label) {
                 Some((_, count)) => {
@@ -1450,7 +1455,7 @@ impl ViewerBehavior<'_> {
             });
             super::hold::block(ui, (key, "act"), |ui| {
                 let button = egui::Button::new(offer.label);
-                if crate::widgets::gated_button(ui, button, waits, None) {
+                if crate::widgets::gated_button(ui, button, waits.as_deref(), None) {
                     self.ops.push(offer.op);
                 }
             });

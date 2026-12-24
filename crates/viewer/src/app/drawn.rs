@@ -159,7 +159,7 @@ impl Drawn {
     pub(super) fn current<'s>(&self, session: &'s DocSession) -> Option<Current<'s>> {
         let drawn = self.run()?.generation();
         session
-            .current()
+            .whole_run()
             .filter(|_| session.landed_generation() == Some(drawn))
     }
 

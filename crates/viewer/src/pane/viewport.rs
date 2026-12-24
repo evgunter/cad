@@ -3448,7 +3448,7 @@ impl ViewerBehavior<'_> {
             }
         };
         let said = hovered.and_then(|at| match waits {
-            Some(waits) => Some(waits.words().to_owned()),
+            Some(waits) => Some(waits.said(doc)),
             None => line(at).map(|line| line.said(doc, profile)),
         });
         let missed = clicked.and_then(|under| match (waits, under.and_then(line)) {

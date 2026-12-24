@@ -2905,7 +2905,7 @@ mod axis_pick_review {
         assert_eq!(of(&driver, true), [body], "nothing is made");
         driver.rest_at(at);
         assert!(
-            driver.shows(crate::generation::Waits::Run.words()),
+            driver.shows(crate::nodes::Waits::Run.words()),
             "{}",
             driver.dump()
         );
@@ -2932,7 +2932,7 @@ mod axis_pick_review {
         driver.step(Vec::new());
         driver.step(Vec::new());
         let said = hovering(&mut driver, spot);
-        let waits = crate::generation::Waits::Run.words();
+        let waits = crate::nodes::Waits::Run.words();
         assert!(
             said.is_empty() && driver.shows(waits),
             "the hover: {}",
@@ -2976,9 +2976,7 @@ mod axis_pick_review {
         driver.step(Vec::new());
         assert_eq!(
             driver.session().axis_lines(node, None),
-            Err(crate::session::NoLines::Waits(
-                crate::generation::Waits::Run
-            ))
+            Err(crate::session::NoLines::Waits(crate::nodes::Waits::Run))
         );
         gate.store(true, Ordering::SeqCst);
         driver.settle().expect("settles");

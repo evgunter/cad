@@ -3372,9 +3372,13 @@ impl ViewerBehavior<'_> {
         let waits = admitted.as_ref().err().map(String::as_str);
         let sized = (admitted.as_ref().ok())
             .and_then(|&profile| self.session.profile_waits(profile))
-            .map(crate::generation::Waits::words);
-        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits.or(sized), None)
-            && let Ok(profile) = admitted
+            .map(|waits| waits.said(self.session.committed_doc()));
+        if crate::widgets::gated_button(
+            ui,
+            egui::Button::new(EXTRUDE),
+            waits.or(sized.as_deref()),
+            None,
+        ) && let Ok(profile) = admitted
             && let Ok(extent) = self.session.read_profile(profile, profile_extent)
         {
             match extrude_distance(extent, notation.length) {
@@ -3926,7 +3930,7 @@ impl ViewerBehavior<'_> {
         profile: RecipeNodeId,
     ) -> Result<(pncad::document::Pose2Def<Formula>, String), String> {
         let value = (self.session.profile_as_it_stands(profile)).map_err(|why| match why {
-            NoLines::Waits(waits) => waits.words().to_owned(),
+            NoLines::Waits(waits) => waits.said(self.session.committed_doc()),
             NoLines::Unfinished(needs) => needs,
             NoLines::NoValue => {
                 "the profile does not evaluate, so there is no extent to place a line by".to_owned()
@@ -4213,9 +4217,23 @@ impl ViewerBehavior<'_> {
             Selection::Node(node) => self.index?.only_body_of(*node),
             selection => DrawnBody::of_selection(selection),
         });
+        // A body whose node is still being worked out has no edges to take
+        // yet, and no part in the index to know it by.
+        let owed = (target
+            .map(|body| body.node())
+            .or(match self.session.selection() {
+                Selection::Node(node) => Some(*node),
+                _ => None,
+            }))
+        .and_then(|node| self.session.waits_for(node));
         let ready = match (self.session.landed_pair(), self.index, target) {
+            _ if owed.is_some() => Err(owed.map_or_else(String::new, |waits| {
+                waits.said(self.session.committed_doc())
+            })),
             (Some(run), Some(index), Some(target)) => Ok((run, index, target)),
-            (run, index, _) => Err(no_edge_set(run.is_some(), index.is_some(), self.indexing)),
+            (run, index, _) => {
+                Err(no_edge_set(run.is_some(), index.is_some(), self.indexing).to_owned())
+            }
         };
         let ((landed, eval), index, target) = match ready {
             Ok(ready) => ready,

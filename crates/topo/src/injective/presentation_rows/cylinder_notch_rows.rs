@@ -276,7 +276,7 @@ impl Pose {
             (4, point(&rims[0], 4)),
             (own + 3, point(&rims[1], own + 3)),
         ];
-        walled(rims, &points, geom_brep::FaceSense::ALONG).with_vertex_runs(&[vertex(1)])
+        walled(rims, &points, geom_brep::FaceSense::ALONG).with_tier_3_read()
     }
 
     /// The pair asked over cells reaching `d` about `V`.

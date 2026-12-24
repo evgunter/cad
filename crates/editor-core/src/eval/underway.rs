@@ -8,7 +8,7 @@
 //! settled ([`Underway::reads`]).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use geom_core::Decide;
 
@@ -25,7 +25,7 @@ use crate::node::RecipeNodeId;
 /// **A run that has not finished**: one still going, as its caller is
 /// shown it ([`super::evaluate_seen`]), or one that stopped short
 /// ([`Self::halted`]). It does not change once handed out, and cloning it
-/// copies no result.
+/// copies nothing ([`RunWatch`] says what a run pays for one that is kept).
 ///
 /// Handed on as a prior, it serves what it settled, and a stopped one
 /// what the runs before it left, each at its own keys.
@@ -213,6 +213,7 @@ struct Progress<T: topo::AtRestPolicy + Decide> {
 
 impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
     fn clone(&self) -> Self {
+        super::counters::run_copy();
         Self {
             of: Arc::clone(&self.of),
             nodes: self.nodes.clone(),
@@ -225,6 +226,107 @@ impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
             parts: Arc::clone(&self.parts),
             unreached: self.unreached.clone(),
         }
+    }
+}
+
+/// **Where a run is looked at while it goes on**
+/// ([`super::evaluate_seen`]), from any thread.
+///
+/// The run is kept here, and steps on in place. A state that somebody took
+/// and still holds is copied at the run's next step, so what a run pays for
+/// being watched grows with the looks taken, and a step after which nobody
+/// looked costs nothing.
+pub struct RunWatch<'a, T: topo::AtRestPolicy + Decide> {
+    at: Mutex<Watched<T>>,
+    told: Option<&'a (dyn Fn(&Underway<T>) + Sync)>,
+}
+
+struct Watched<T: topo::AtRestPolicy + Decide> {
+    /// The run, from its start to its end.
+    run: Option<Underway<T>>,
+    /// Whether it went a step since the last look.
+    stepped: bool,
+}
+
+impl<T: topo::AtRestPolicy + Decide> Default for RunWatch<'_, T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> core::fmt::Debug for RunWatch<'_, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("RunWatch")
+            .field("told", &self.told.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a, T: topo::AtRestPolicy + Decide> RunWatch<'a, T> {
+    /// A watch of one run, to be looked at.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            at: Mutex::new(Watched {
+                run: None,
+                stepped: false,
+            }),
+            told: None,
+        }
+    }
+
+    /// **A watch that tells of every step**: `told` is shown the run each
+    /// time a node starts or settles, one call at a time, from whichever
+    /// thread it happened on and in the pool that the node ran in, so
+    /// parallel work of its own runs there; and once more where the run
+    /// stops short. The run goes no further while `told` holds it, and a
+    /// look taken inside `told` never returns.
+    #[must_use]
+    pub fn telling(told: &'a (dyn Fn(&Underway<T>) + Sync)) -> Self {
+        Self {
+            told: Some(told),
+            ..Self::new()
+        }
+    }
+
+    fn held(&self) -> MutexGuard<'_, Watched<T>> {
+        self.at.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// **The run as far as it has got**, where it went a step since the
+    /// last look; `None` too before its first step and once it has ended,
+    /// when the evaluation's caller has it.
+    pub fn look(&self) -> Option<Underway<T>> {
+        let mut at = self.held();
+        let run = at.run.clone()?;
+        core::mem::take(&mut at.stepped).then_some(run)
+    }
+
+    /// `run` is about to start.
+    pub(super) fn starts(&self, run: Underway<T>) {
+        *self.held() = Watched {
+            run: Some(run),
+            stepped: false,
+        };
+    }
+
+    /// The run goes the step `change` makes.
+    pub(super) fn steps(&self, change: impl FnOnce(&mut Underway<T>)) {
+        let mut at = self.held();
+        let at = &mut *at;
+        let Some(run) = &mut at.run else {
+            unreachable!("a run steps between its start and its end")
+        };
+        change(run);
+        at.stepped = true;
+        if let Some(told) = self.told {
+            told(run);
+        }
+    }
+
+    /// The run at its last step, which nobody sees here any more.
+    pub(super) fn ends(&self) -> Underway<T> {
+        (self.held().run.take()).unwrap_or_else(|| unreachable!("a run ends once, after its start"))
     }
 }
 

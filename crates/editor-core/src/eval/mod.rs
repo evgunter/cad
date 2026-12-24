@@ -13,16 +13,16 @@
 //! are wrapped UNALTERED (no stringification) with (node, slot)
 //! context — including PR 1's banked `NonFiniteResult` obligation:
 //! every expression evaluated during node evaluation carries the node
-//! and slot it came from. One kernel error is generic over the lane
-//! scalar, the shell's, and it crosses through a TOTAL fold to `f64`
-//! (`NodeErrorKind::Shell`): every arm and every number kept, each
+//! and slot it came from. Two kernel errors are generic over the lane
+//! scalar, the shell's and the draft's, and each crosses through a TOTAL
+//! fold to `f64` (`NodeErrorKind::Shell`, `NodeErrorKind::Draft`): every arm and every number kept, each
 //! number at the bracket end the lane declares — never rendered, never
 //! dropped, and at `f64` the identity.
 
 mod anchor;
 mod carry;
 pub(crate) mod class;
-mod counters;
+pub(crate) mod counters;
 mod crew;
 mod failure;
 mod framed;
@@ -65,7 +65,7 @@ pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 use underway::Left;
-pub use underway::{Halted, NotStanding, Owed, PriorRun, Underway};
+pub use underway::{Halted, NotStanding, Owed, PriorRun, RunWatch, Underway};
 pub use wire::DirectionRefusal;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -548,6 +548,14 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         &self,
     ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
         stands_of(&self.nodes)
+    }
+
+    /// The standing of the first node of the document that this run was not
+    /// asked for, for a door that answers for a whole document.
+    pub(crate) fn partial(&self) -> Option<NodeStanding> {
+        (self.order.iter())
+            .find(|id| !self.nodes.contains_key(id))
+            .map(|&id| self.absent(id))
     }
 
     /// Why an id has no result here: it is no node of the document, or
@@ -2508,6 +2516,7 @@ pub enum NodeErrorKind {
     /// **Its operand's contact records do not carry onto what it
     /// built**: the carry its door ran before finishing
     /// ([`topo::SplitFinishError::Carry`], [`topo::ShellError::Carry`],
+    /// [`topo::DraftError::Carry`],
     /// [`sweep::blend::BlendError::Carry`]) refused, and this is that
     /// refusal, unaltered, citing the operand's record.
     ContactCarry {
@@ -2973,6 +2982,25 @@ pub enum NodeErrorKind {
         /// The scalar that has no door ([`geom_core::Real::NAME`]).
         scalar: &'static str,
     },
+    /// **The draft refused**: which way, and about which wall, is on
+    /// [`topo::DraftError`]'s own variants. It is carried at its `f64`
+    /// witness through a total fold, as [`Self::Shell`]'s is, and said
+    /// with each cell under its document name. The node never passes its
+    /// input body through.
+    Draft {
+        /// The kernel's own refusal.
+        error: Box<topo::DraftError<f64>>,
+        /// Where it stands ([`topo::DraftError::site`]), in the operand's
+        /// names, the wall it is about first; empty where it cites none.
+        site: Box<Site>,
+    },
+    /// **This evaluation scalar cannot form the draft door's call**
+    /// (`topo::AtRestPolicy::draft_door`), for
+    /// [`Self::ShellLaneUnsupported`]'s reason.
+    DraftLaneUnsupported {
+        /// The scalar that has no door ([`geom_core::Real::NAME`]).
+        scalar: &'static str,
+    },
     /// A sketch node's branch selection refused (SOLVER-DESIGN W3;
     /// M4 PR 4 pins the document semantics — a per-node failure
     /// poisoning descendants only, GQ2/W5). NEVER constructed while no
@@ -3165,13 +3193,15 @@ impl NodeErrorKind {
     }
 
     /// **Where this refusal stands**, in its operands' names
-    /// ([`SiteEntry`]): a boolean's and a blend's own site, read through
-    /// a refusal that quotes one ([`Self::raised`]). Empty for every
+    /// ([`SiteEntry`]): a boolean's, a blend's and a draft's own site, read
+    /// through a refusal that quotes one ([`Self::raised`]). Empty for every
     /// other arm, and for a refusal that cites no entity.
     #[must_use]
     pub fn site(&self) -> &[SiteEntry] {
         match self.raised() {
-            Self::Blend { site, .. } | Self::Boolean { site, .. } => &site.entries,
+            Self::Blend { site, .. } | Self::Boolean { site, .. } | Self::Draft { site, .. } => {
+                &site.entries
+            }
             _ => &[],
         }
     }
@@ -3452,7 +3482,8 @@ impl crate::spoken::Say for NodeErrorKind {
             // both: the body, or a source whose body may still stand.
             Self::UnresolvedRead { slot, var } if by.nameless(*var) => write!(
                 f,
-                "its {slot} reads {} that was deleted. {}",
+                "its {slot} {} {} that was deleted. {}",
+                slot.agree("reads", "read"),
                 match slot.kind() {
                     crate::SlotKind::Is(crate::VarKind::Body)
                     | crate::SlotKind::Placeable
@@ -3465,7 +3496,7 @@ impl crate::spoken::Say for NodeErrorKind {
             ),
             Self::UnresolvedRead { slot, var } => say!(
                 f,
-                format_args!("its {slot} reads "),
+                format_args!("its {slot} {} ", slot.agree("reads", "read")),
                 by.said_var(*var),
                 format_args!(
                     ", which no live operation defines: what it read was deleted. {}",
@@ -3807,6 +3838,12 @@ impl crate::spoken::Say for NodeErrorKind {
                  built with a certified claim, and this scalar does not certify — the \
                  base-scalar evaluation beside this one is where the shell is built"
             ),
+            Self::Draft { error, site } => crate::verbs::draft::say_refusal(f, by, error, site),
+            Self::DraftLaneUnsupported { scalar } => write!(
+                f,
+                "a draft certifies what it built, and the {scalar} scalar certifies nothing. \
+                 Recourse: read the draft in the plain evaluation of this document"
+            ),
             Self::MeasureRefUnreadable {
                 slot,
                 var: _,
@@ -3957,6 +3994,8 @@ impl NodeErrorKind {
             | Self::UnschedulableCycle
             | Self::Naming(_)
             | Self::ShellLaneUnsupported { .. }
+            | Self::Draft { .. }
+            | Self::DraftLaneUnsupported { .. }
             | Self::WitnessBifurcation(_)
             | Self::SpaceMismatch { .. }
             | Self::CrossingUnverified { .. }
@@ -4258,12 +4297,9 @@ impl Epoch {
     }
 }
 
-/// The cooperative cancel token (spec D5): checked BETWEEN nodes on
-/// the serial walk, between levels on the level schedule, and before
-/// each member of a family; tokens are never threaded into kernel ops.
-/// A `parallel` request that runs as the serial walk (a symbolic
-/// session or shape report installed, [`EvalOptions::parallel`]) is
-/// checked between nodes.
+/// The cooperative cancel token (spec D5): checked before each node
+/// starts and before each member of a family; tokens are never threaded
+/// into kernel ops, so a node that has started finishes.
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken(Arc<AtomicBool>);
 
@@ -6160,11 +6196,9 @@ where
     evaluate_whole(doc, prior, cancel, opts, None, tol)
 }
 
-/// **[`evaluate`], its results handed out as they settle**: `seen` is
-/// shown the run each time a node starts and each time one settles, one
-/// call at a time, from whichever thread it happened on. The run goes no
-/// further while `seen` holds it, so it takes what it wants (a clone
-/// copies no result) and returns.
+/// **[`evaluate`], seen while it goes on**: `watch` holds the run from its
+/// first step to its last, one run at a time, and is looked at from any
+/// thread.
 ///
 /// A run refused before any node ([`Evaluation::refused_whole`]) shows
 /// nothing.
@@ -6177,13 +6211,13 @@ pub fn evaluate_seen<T>(
     prior: Option<&dyn PriorRun<T>>,
     cancel: &CancelToken,
     opts: &EvalOptions,
-    seen: &(dyn Fn(&Underway<T>) + Sync),
+    watch: &RunWatch<'_, T>,
     tol: Tol,
 ) -> Result<Evaluation<T>, Underway<T>>
 where
     T: OwnRecord,
 {
-    evaluate_whole(doc, prior, cancel, opts, Some(seen), tol)
+    evaluate_whole(doc, prior, cancel, opts, Some(watch), tol)
 }
 
 fn evaluate_whole<T>(
@@ -6191,7 +6225,7 @@ fn evaluate_whole<T>(
     prior: Option<&dyn PriorRun<T>>,
     cancel: &CancelToken,
     opts: &EvalOptions,
-    seen: Option<Seen<'_, T>>,
+    watch: Option<&RunWatch<'_, T>>,
     tol: Tol,
 ) -> Result<Evaluation<T>, Underway<T>>
 where
@@ -6201,7 +6235,7 @@ where
     let left = prior.map(|prior| prior.left());
     let request = Request {
         prior: Prior::run(left.as_ref()),
-        seen,
+        watch,
         ..Request::default()
     };
     pinned(
@@ -6211,9 +6245,6 @@ where
         tol,
     )
 }
-
-/// What a run shows its caller ([`evaluate_seen`]).
-type Seen<'a, T> = &'a (dyn Fn(&Underway<T>) + Sync);
 
 /// **What some nodes of a document read, evaluated, and nothing else of
 /// it** ([`evaluate_reads`]): each of those nodes and every operation it
@@ -6436,7 +6467,7 @@ struct Request<'a, T: topo::AtRestPolicy + Decide> {
     reached: Option<(parts::Reached<T>, &'a crate::ident::ContentPin)>,
     record: Option<Result<&'a RecordBinding, &'a RecordMispairing>>,
     pass_two: PassTwo,
-    seen: Option<Seen<'a, T>>,
+    watch: Option<&'a RunWatch<'a, T>>,
 }
 
 impl<T: topo::AtRestPolicy + Decide> Default for Request<'_, T> {
@@ -6447,7 +6478,7 @@ impl<T: topo::AtRestPolicy + Decide> Default for Request<'_, T> {
             reached: None,
             record: None,
             pass_two: PassTwo::SkippedAtF64,
-            seen: None,
+            watch: None,
         }
     }
 }
@@ -6480,42 +6511,32 @@ enum Settles<T: topo::AtRestPolicy + Decide> {
     Node(Result<NodeStep<T>, Canceled>),
 }
 
-/// **The run as its steps go by**: what it shows its caller, and the
+/// **The run as its steps go by**: where it is kept while they do, and the
 /// places its nodes read one another's results in.
 struct Walk<'a, T: topo::AtRestPolicy + Decide> {
-    underway: Underway<T>,
+    run: &'a RunWatch<'a, T>,
     steps: &'a [Step],
     /// The nodes that instantiate each part.
     instances: &'a BTreeMap<crate::DocRef, Vec<RecipeNodeId>>,
     slots: &'a results::Slots<T>,
     reached: &'a parts::Reached<T>,
     asides: BTreeMap<usize, (geom_core::k_stats::Detached, counters::EvalCounters)>,
-    seen: Option<Seen<'a, T>>,
     tol: Tol,
-}
-
-impl<T: topo::AtRestPolicy + Decide> Walk<'_, T> {
-    fn show(&self) {
-        if let Some(seen) = self.seen {
-            seen(&self.underway);
-        }
-    }
 }
 
 impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
     type Done = Done<T>;
 
     fn started(&mut self, step: usize) {
-        match self.steps[step] {
-            Step::Part(part) => self.underway.runs(self.instances[&part].iter().copied()),
-            Step::Node(id) => self.underway.runs([id]),
-        }
-        self.show();
+        self.run.steps(|run| match self.steps[step] {
+            Step::Part(part) => run.runs(self.instances[&part].iter().copied()),
+            Step::Node(id) => run.runs([id]),
+        });
     }
 
     fn settled(&mut self, step: usize, done: Done<T>) -> bool {
         self.asides.extend(done.aside.map(|aside| (step, aside)));
-        let settled = match (self.steps[step], done.out) {
+        match (self.steps[step], done.out) {
             (Step::Part(part), Settles::Part(entered)) => {
                 let carried = match &entered.row {
                     Ok(Ok(row)) if entered.carried => {
@@ -6523,8 +6544,9 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
                     }
                     _ => None,
                 };
-                self.underway
-                    .entered(&self.instances[&part], step, entered.built, carried);
+                self.run.steps(|run| {
+                    run.entered(&self.instances[&part], step, entered.built, carried);
+                });
                 match entered.row {
                     Ok(row) => {
                         self.reached.fill(part, self.tol, row);
@@ -6536,23 +6558,21 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
             (Step::Node(id), Settles::Node(Ok(node))) => {
                 let result = Arc::new(node.result);
                 self.slots.settle(id, Arc::clone(&result));
-                self.underway.settles(id, result, node.reused, node.written);
+                (self.run).steps(|run| run.settles(id, result, node.reused, node.written));
                 true
             }
             (Step::Node(id), Settles::Node(Err(Canceled))) => {
-                self.underway.abandons(id);
+                self.run.steps(|run| run.abandons(id));
                 false
             }
             (Step::Part(_), Settles::Node(_)) | (Step::Node(_), Settles::Part(_)) => {
                 unreachable!("a step hands back what it is")
             }
-        };
-        self.show();
-        settled
+        }
     }
 
     fn stopped(&mut self) {
-        self.underway.halts(Halted::Canceled);
+        self.run.steps(|run| run.halts(Halted::Canceled));
     }
 }
 
@@ -6576,7 +6596,7 @@ where
         reached,
         record,
         pass_two,
-        seen,
+        watch,
     } = request;
     // The memo's own door: a prior is a prior OF a document (DI3), and
     // node ids are minted per document, so an evaluation of another
@@ -6899,6 +6919,8 @@ where
         }
     }));
 
+    // One walk of the document answers for every node.
+    let readers = doc.read_index();
     let mut underway = Underway::start(
         underway::Of {
             epoch: opts.epoch,
@@ -6916,7 +6938,7 @@ where
                 (why, past)
             }),
             unread: (order.iter().copied())
-                .filter(|&id| doc.read_by(id).is_empty())
+                .filter(|&id| readers.read_by(id).is_empty())
                 .collect(),
             order,
             env: env.clone(),
@@ -6994,18 +7016,20 @@ where
             Settles::Node(settled)
         }
     };
+    let unwatched = RunWatch::new();
+    let run = watch.unwrap_or(&unwatched);
+    run.starts(underway);
     let walk = crew::run(
         plan,
         seats,
         choice,
         Walk {
-            underway,
+            run,
             steps: &steps,
             instances: &instances,
             slots: &slots,
             reached: &reached,
             asides: BTreeMap::new(),
-            seen,
             tol,
         },
         |step| {
@@ -7034,7 +7058,8 @@ where
     };
     // Appearance resolution (M4 PR 7) is a total post-pass over the
     // result DAG.
-    walk.underway
+    walk.run
+        .ends()
         .ends(left, |order, nodes| resolve_appearance(doc, order, nodes))
 }
 
@@ -7463,9 +7488,8 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
     appearance::resolve(doc.appearance(), order, &states, &reads)
 }
 
-/// One node's evaluation step: the result plus whether it was a memo
-/// reuse (for the D4 counters).
-/// **One node of the schedule, evaluated**: as itself where it reaches
+/// **One node of the schedule, evaluated**, and whether it was a memo reuse
+/// (for the D4 counters): as itself where it reaches
 /// no index, once per member of the indices it reaches otherwise
 /// ([`members::eval_family`]), and refused where it reaches two
 /// indices neither of which is within the other.
@@ -7478,9 +7502,14 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
 /// - nothing that the calling thread holds, unless
 ///   [`geom_core::k_stats::Spawner`] carries it: a thread-local set around
 ///   the run is not set here;
+/// - nothing written into a value that another node reads: what a value
+///   works out late, for whoever asks first, says the same and is recorded
+///   the same to every reader (`product::Census`);
 /// - nothing recorded past the run's `aside`, and no count or order shared
 ///   between nodes: what must follow the document's order is joined where
-///   the run ends.
+///   the run ends. A count that a thread keeps of its own and that `aside`
+///   does not hold (`topo::finishes_on_this_thread`) misses what ran on
+///   another.
 #[allow(clippy::too_many_arguments)] // eval_node's inputs, and the chains
 fn eval_any<T>(
     doc: &Doc<ProfileProgram>,
@@ -8995,6 +9024,7 @@ fn verb_content_tag(kind: verbs::VerbKind) -> Option<u8> {
         // below stay total over `VerbKind::ALL` by reading this row
         // rather than a list of their own.
         verbs::VerbKind::Shell => Some(35),
+        verbs::VerbKind::Draft => Some(48),
     }
 }
 
@@ -9141,6 +9171,7 @@ where
         // existing node kind reaches — so the format version does not
         // bump for it.
         Node::Shell { .. } => document_verb_tag(verbs::VerbKind::Shell),
+        Node::Draft { .. } => document_verb_tag(verbs::VerbKind::Draft),
         // Fresh words: a placement's key is its shapes' upstream keys,
         // its bundle and the pose its bundle solved to; the world's is
         // its tag alone.
@@ -9473,6 +9504,22 @@ where
                 defs,
                 selected(selections, *open),
                 crate::verbs::shell::SHELL_SLOTS,
+            );
+        }
+        // The walls, as the shell's open faces; the plane and the pull
+        // are pose reads, fed as a split's tool is.
+        Node::Draft {
+            walls,
+            neutral: _,
+            pull: _,
+            angle: _,
+        } => {
+            feed_scalar_join(
+                &mut h,
+                node,
+                defs,
+                selected(selections, *walls),
+                crate::verbs::draft::DRAFT_SLOTS,
             );
         }
         // A measure's PRIMITIVE is payload; its two references are
@@ -10935,6 +10982,7 @@ mod tag_vocabulary_tests {
         // `Node::Shell` landed, and every shell-carrying document keys
         // on it.
         assert_eq!(verb_content_tag(verbs::VerbKind::Shell), Some(35));
+        assert_eq!(verb_content_tag(verbs::VerbKind::Draft), Some(48));
     }
 
     /// No two verbs share a tag — the property `verb_tag`'s injectivity

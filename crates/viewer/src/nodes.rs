@@ -321,6 +321,74 @@ pub struct NodeRow {
     pub standing: Option<crate::parts::Standing>,
 }
 
+/// **An answer, and what it waits for**: a control draws it either way,
+/// live only where it waits for nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settled<V> {
+    /// The answer: this moment's, or the last there was.
+    pub answer: V,
+    /// What this moment's answer waits for; `None` where `answer` is it.
+    pub waits: Option<Waits>,
+}
+
+/// **What an answer read off a run waits for.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waits {
+    /// The run: the one landed is of an earlier document.
+    Run,
+    /// A result that the document's run does not have yet, of those that
+    /// the answer reads.
+    Node {
+        /// The node whose result it is.
+        node: RecipeNodeId,
+        /// Why there is none.
+        owed: pncad::document::Owed,
+    },
+    /// The trial of the act, which is running or queued.
+    Trial,
+}
+
+impl Waits {
+    /// The words a greyed control says it in, where no document is to hand
+    /// to name the node by.
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Run => "the last change has not been evaluated yet",
+            Self::Node {
+                owed: pncad::document::Owed::Stopped,
+                ..
+            } => "what it reads was not worked out: the evaluation was stopped",
+            Self::Node { .. } => "what it reads is still being worked out",
+            Self::Trial => "checking what this would do",
+        }
+    }
+
+    /// **The words a greyed control says it in**, naming the node of `doc`
+    /// that is worked out now, or that was not.
+    pub fn said(self, doc: &Doc<ProfileProgram>) -> String {
+        said_in(
+            doc,
+            &pncad::document::Said(&self, Speaker::of(doc)).sentence(),
+        )
+    }
+}
+
+/// The node waited for, named.
+impl pncad::document::Say for Waits {
+    fn say(&self, f: &mut Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        use pncad::document::Owed;
+        let Self::Node { node, owed } = *self else {
+            return f.write_str(self.words());
+        };
+        let (node, rest) = match owed {
+            Owed::Stopped => (node, "was not worked out: the evaluation was stopped"),
+            Owed::Waiting { on } => (on, "is still being worked out"),
+            Owed::Running | Owed::Queued => (node, "is still being worked out"),
+        };
+        pncad::document::say!(f, by.node(node), " ", rest)
+    }
+}
+
 /// **What a node with no result yet waits for**, where it waits for
 /// another: a clause after "waiting", or after what is drawn meanwhile.
 #[must_use]
@@ -2944,6 +3012,8 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::UnschedulableCycle
         | NodeErrorKind::Shell(_)
         | NodeErrorKind::ShellLaneUnsupported { .. }
+        | NodeErrorKind::Draft { .. }
+        | NodeErrorKind::DraftLaneUnsupported { .. }
         | NodeErrorKind::WitnessBifurcation(_)
         | NodeErrorKind::MeasureNonFinite { .. }
         | NodeErrorKind::MeasureNotParallel { .. }

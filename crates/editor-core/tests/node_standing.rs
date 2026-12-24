@@ -196,6 +196,39 @@ fn a_stopped_run_says_of_a_node_nothing_asked_for_that_it_was_not() {
     assert_eq!(read.stand(node).err(), Some(unasked));
 }
 
+/// **A door that answers for a whole document says so of a run that was
+/// asked for some nodes only**: the checks refuse it by the first node left
+/// out, and the comparison of two runs says of that node that it was not
+/// asked for, and not that the document has none.
+#[test]
+fn a_run_of_some_nodes_is_taken_for_no_whole_documents() {
+    let s = Standings::new();
+    let sketch = editor_core::eval::evaluate_reads::<f64>(
+        &s.doc,
+        &[s.profile],
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+    .expect("nothing stops the run")
+    .into_evaluation();
+    let checks = run_checks(
+        &s.doc,
+        &sketch,
+        &ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect_err("the checks are of a whole document");
+    let unasked = NodeStanding::NotAsked { node: s.failed };
+    assert_eq!(checks, ChecksError::Placement(unasked));
+    let summary = editor_core::resolve::verdict_summary(&sketch);
+    let of = |node| summary.nodes[&node].status;
+    assert_eq!(of(s.profile), editor_core::resolve::RunStatus::Ok);
+    assert_eq!(of(s.failed), editor_core::resolve::RunStatus::NotAsked);
+}
+
 /// **Every standing renders one way through every door that carries
 /// it**, each under that door's own subject: the hit test, the
 /// pick-index build, the name lookup, the name read, the resolution

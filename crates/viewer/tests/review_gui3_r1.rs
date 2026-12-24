@@ -236,11 +236,11 @@ fn r1_a_result_from_a_future_generation_does_not_land() {
         .clone();
     let future = session.generation().next().next();
     assert_eq!(
-        session.land(EvalSeen {
-            generation: future,
-            doc: std::sync::Arc::new(session.committed_doc().clone()),
-            ran: Ok(landed),
-        }),
+        session.land(EvalSeen::last(
+            future,
+            std::sync::Arc::new(session.committed_doc().clone()),
+            Ok(landed)
+        )),
         Landing::Stale,
         "only the current generation lands"
     );

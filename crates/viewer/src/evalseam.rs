@@ -133,8 +133,8 @@ use pncad::analysis::{
 };
 use pncad::document::{
     CancelToken, ChecksConfig, ChecksError, ChecksReport, Doc, DoorFindings, DoorJob, EvalOptions,
-    Evaluation, PartResolver, ProductError, ProfileProgram, Stop, Subject, Underway, coincide,
-    evaluate_seen, product_recorded, run_checks_at_rest_on,
+    Evaluation, PartResolver, ProductError, ProfileProgram, RunWatch, Stop, Subject, Underway,
+    coincide, evaluate_seen, product_recorded, run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
 use pncad::select::PickMemo;
@@ -202,15 +202,27 @@ impl Seed {
     }
 }
 
-/// **A run as far as it has got**, with the document it is of.
+/// **What a poll says of the run submitted last.**
 #[derive(Clone, Debug)]
 pub struct EvalSeen {
     /// The generation the request carried.
     pub generation: Generation,
-    /// The request's own document.
+    /// The request's own document, which the run is of.
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The run.
-    pub ran: Ran,
+    pub word: Word,
+}
+
+/// **A state of a run, or its last word.** The seam says which, since it
+/// knows when the run has returned. The state cannot: one seen on the way
+/// can say already that the run halts, while an operation that had started
+/// goes on.
+#[derive(Clone, Debug)]
+pub enum Word {
+    /// The run as far as it has got. More is to come.
+    OnTheWay(Underway<f64>),
+    /// The run as it ended or stopped. Nothing more comes of it.
+    Last(Ran),
 }
 
 /// **A run the seam made**: every node with its result, or how far it has
@@ -220,16 +232,25 @@ pub struct EvalSeen {
 pub type Ran = Result<Arc<Evaluation<f64>>, Underway<f64>>;
 
 impl EvalSeen {
-    /// The evaluation, `None` of a run that goes on or stopped.
-    pub fn evaluation(&self) -> Option<&Arc<Evaluation<f64>>> {
-        self.ran.as_ref().ok()
+    /// The last word of the run asked for as `generation`, of `doc`.
+    pub fn last(generation: Generation, doc: Arc<Doc<ProfileProgram>>, ran: Ran) -> Self {
+        Self {
+            generation,
+            doc,
+            word: Word::Last(ran),
+        }
     }
 
-    /// Whether nothing more comes of the run: it ended, or it stopped.
+    /// Whether nothing more comes of the run.
     pub fn is_last(&self) -> bool {
-        match &self.ran {
-            Ok(_) => true,
-            Err(run) => run.halted().is_some(),
+        matches!(self.word, Word::Last(_))
+    }
+
+    /// The run as it ended or stopped, `None` of one that goes on.
+    pub fn ended(self) -> Option<Ran> {
+        match self.word {
+            Word::Last(ran) => Some(ran),
+            Word::OnTheWay(_) => None,
         }
     }
 }
@@ -294,12 +315,12 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
 /// the kernel's check is the authority, and the run that refused its
 /// prior replaces it here.
 ///
-/// `seen` is shown the run each time a node starts or settles.
+/// `watch` is where the run is looked at while it goes on.
 pub(crate) fn run_once(
     request: &EvalRequest,
     prior: &mut Option<Ran>,
     cancel: &CancelToken,
-    seen: &(dyn Fn(&Underway<f64>) + Sync),
+    watch: &RunWatch<'_, f64>,
 ) -> Ran {
     let prime = match (&request.seed, &*prior) {
         (Some(seed), _) => Some(seed.evaluation().as_ref() as _),
@@ -312,7 +333,7 @@ pub(crate) fn run_once(
         prime,
         cancel,
         &options(&request.resolver),
-        seen,
+        watch,
         request.tol,
     )
     .map(Arc::new);
@@ -360,12 +381,8 @@ impl EvalService for InlineEvaluator {
 
     fn poll(&mut self) -> Option<EvalSeen> {
         let request = self.pending.take()?;
-        let ran = run_once(&request, &mut self.prior, &self.cancel, &|_| {});
-        Some(EvalSeen {
-            generation: request.generation,
-            doc: request.doc,
-            ran,
-        })
+        let ran = run_once(&request, &mut self.prior, &self.cancel, &RunWatch::new());
+        Some(EvalSeen::last(request.generation, request.doc, ran))
     }
 
     fn busy(&self) -> bool {
@@ -1485,9 +1502,10 @@ mod threaded {
         ClearanceMemo, DoorDone, DoorRequest, DoorService, EvalRequest, EvalSeen, EvalService,
         FitDone, FitRequest, FitService, IndexDone, IndexRequest, IndexService, IndexSteps,
         PickMemo, Ran, RangeReport, RangeRequest, RangeService, TrialDone, TrialRequest,
-        TrialService, build_index, run_certify, run_check, run_fit, run_once, run_trial,
+        TrialService, Word, build_index, run_certify, run_check, run_fit, run_once, run_trial,
         start_range, step_range,
     };
+    use pncad::document::{Doc, ProfileProgram, RunWatch};
 
     /// Which of this module's workers a refusal is about (D4 ¶3:
     /// a closed enum, because the set is this file's own and a reader
@@ -1920,37 +1938,34 @@ mod threaded {
     /// it. An edit made during a run cancels that run and starts the new
     /// document's as soon as the worker has seen the token.
     ///
-    /// **Only the run submitted last is heard**: each run's states are
-    /// written to a cell of its own ([`Latest`]), and the handle reads the
-    /// last one's.
+    /// **Only the run submitted last is heard**: each run is watched at a
+    /// place of its own ([`RunWatch`]), and the handle looks at the last
+    /// one's, so a run is copied once for each poll that saw it and never
+    /// for each node of it.
     #[derive(Debug)]
     pub struct ThreadEvaluator {
         inner: Cancelling<EvalJob, EvalSeen>,
-        /// The cell of the run submitted last, until its last word is
-        /// taken.
-        current: Latest<EvalSeen>,
+        /// The run submitted last, by its generation and its document, and
+        /// where it is watched.
+        current: Option<(Generation, std::sync::Arc<Doc<ProfileProgram>>, Watched)>,
     }
 
-    /// An evaluation job: the request, and its run's cell.
+    /// Where one run is watched, by the worker that runs it and the handle.
+    type Watched = std::sync::Arc<RunWatch<'static, f64>>;
+
+    /// An evaluation job: the request, and where its run is watched.
     #[derive(Debug)]
     struct EvalJob {
         request: EvalRequest,
-        latest: Latest<EvalSeen>,
+        watch: Watched,
     }
 
-    /// The evaluation job: run it, each state of the run written to its
-    /// cell, and answer with the last.
+    /// The evaluation job: run it where it is watched, and answer with its
+    /// last word.
     fn run_eval(prior: &mut Option<Ran>, job: EvalJob, cancel: &CancelToken) -> EvalSeen {
-        let EvalJob { request, latest } = job;
-        let state = |ran| EvalSeen {
-            generation: request.generation,
-            doc: std::sync::Arc::clone(&request.doc),
-            ran,
-        };
-        let ran = run_once(&request, prior, cancel, &|run| {
-            latest.write(state(Err(run.clone())));
-        });
-        state(ran)
+        let EvalJob { request, watch } = job;
+        let ran = run_once(&request, prior, cancel, &watch);
+        EvalSeen::last(request.generation, request.doc, ran)
     }
 
     impl ThreadEvaluator {
@@ -1980,31 +1995,35 @@ mod threaded {
                     nobody(),
                     run_eval,
                 )?,
-                current: Latest::default(),
+                current: None,
             })
         }
     }
 
     impl EvalService for ThreadEvaluator {
         fn submit(&mut self, request: EvalRequest) {
-            let latest = Latest::default();
-            self.current = latest.clone();
-            self.inner.submit(EvalJob { request, latest });
+            let watch = Watched::default();
+            let doc = std::sync::Arc::clone(&request.doc);
+            self.current = Some((request.generation, doc, std::sync::Arc::clone(&watch)));
+            self.inner.submit(EvalJob { request, watch });
         }
 
         fn cancel(&mut self) {
             self.inner.cancel();
         }
 
-        /// The run's last word is looked for first, and the cell read only
-        /// after it: the worker writes every state to the cell before it
-        /// sends that word, so what the cell holds beside it is older, and
-        /// is dropped. Read the other way round, a state written between
-        /// the two reads would be handed out after the last word.
+        /// A run that has ended is no longer where it was watched, so
+        /// nothing is seen there after its last word.
         fn poll(&mut self) -> Option<EvalSeen> {
-            let last = self.inner.poll();
-            let seen = self.current.take();
-            last.or(seen)
+            if let Some(last) = self.inner.poll() {
+                return Some(last);
+            }
+            let (generation, doc, watch) = self.current.as_ref()?;
+            Some(EvalSeen {
+                generation: *generation,
+                doc: std::sync::Arc::clone(doc),
+                word: Word::OnTheWay(watch.look()?),
+            })
         }
 
         fn busy(&self) -> bool {

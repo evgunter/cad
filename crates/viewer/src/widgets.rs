@@ -3677,19 +3677,14 @@ pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPi
 /// **The words a trial leaves where no one press does an act**: greyed,
 /// as [`gated_button`] is, while they are the last run's and this one's
 /// answer `waits`, which their hover says.
-pub(crate) fn trial_words(
-    ui: &mut egui::Ui,
-    words: &str,
-    waits: Option<crate::generation::Waits>,
-    theme: &Theme,
-) {
+pub(crate) fn trial_words(ui: &mut egui::Ui, words: &str, waits: Option<String>, theme: &Theme) {
     let said = ui
         .add_enabled_ui(waits.is_none(), |ui| {
             message_toned(ui, words, theme, crate::frame::Tone::Advisory)
         })
         .inner;
     if let Some(waits) = waits {
-        said.on_disabled_hover_text(waits.words());
+        said.on_disabled_hover_text(waits);
     }
 }
 
@@ -7701,7 +7696,7 @@ fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool 
         .x
         + 2.0 * ui.spacing().button_padding.x;
     let cut = wide > room;
-    let why = crate::generation::Waits::Trial.words();
+    let why = crate::nodes::Waits::Trial.words();
     let blocked = match (checked, cut) {
         (false, _) => None,
         (true, false) => Some(why.to_owned()),
@@ -7824,12 +7819,7 @@ fn offer_labelled(
         }
         Offer::Checking(label) => {
             let button = egui::Button::new(label.as_str()).wrap();
-            gated_button(
-                ui,
-                button,
-                Some(crate::generation::Waits::Trial.words()),
-                None,
-            );
+            gated_button(ui, button, Some(crate::nodes::Waits::Trial.words()), None);
             None
         }
         Offer::Unoffered(act) => {
@@ -7840,7 +7830,7 @@ fn offer_labelled(
             trial_words(
                 ui,
                 act.words(),
-                Some(crate::generation::Waits::Trial),
+                Some(crate::nodes::Waits::Trial.words().to_owned()),
                 theme,
             );
             None

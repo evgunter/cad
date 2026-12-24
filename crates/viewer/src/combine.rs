@@ -1337,6 +1337,8 @@ impl Repicking {
             // source (`Source`, the body a `Place` places) by its
             // re-target.
             O::Side { .. } | O::Along { .. } | O::About { .. } | O::Space | O::Source => None,
+            // No tool writes a draft's reads.
+            O::Walls | O::Neutral | O::Pull => None,
             // A revolve's line is picked by the tool that picks it for a
             // new one (`crate::axispick::AxisTool`).
             O::AxisLine => None,
@@ -2904,7 +2906,7 @@ pub enum PairReads {
     Unasked,
     /// The run landed is of an earlier document, so whether the two can
     /// be measured is not known yet.
-    Waits(crate::generation::Waits),
+    Waits(crate::nodes::Waits),
     /// What each measure reads.
     Read(PairRead),
 }
@@ -2932,7 +2934,7 @@ pub enum Unmeasured {
     Refused(String),
     /// Not known until the run lands: the choice stays open, and the
     /// commit waits.
-    Waits(crate::generation::Waits),
+    Waits(crate::nodes::Waits),
 }
 
 impl Unmeasured {
@@ -3460,7 +3462,7 @@ pub enum StepClearFault {
     /// measured off it could be the old width, and after a document
     /// replacement the same id may name a different node altogether
     /// (issue #1384).
-    Waits(crate::generation::Waits),
+    Waits(crate::nodes::Waits),
     /// The picture on screen — which answers the current document —
     /// holds no value for the input, and the input's standing, as the
     /// rows draw it ([`crate::nodes::standing_as_drawn`]), says
