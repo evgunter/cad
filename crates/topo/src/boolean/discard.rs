@@ -25,13 +25,14 @@
 //! face borders no kept face of its own operand, so its stretches are
 //! read through substituted fragments alone.
 
+use std::sync::Arc;
+
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::FaceView;
 
 use super::overlap::{Region, RegionCell};
 use super::{BooleanError, BooleanOp, Operand};
-use std::sync::Arc;
 
 /// **A region a boolean lost**, one per discard row and in the rows' order
 /// (`BooleanBody::lost`): the discarded face in its operand's clone as the

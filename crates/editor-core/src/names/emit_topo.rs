@@ -1681,7 +1681,9 @@ impl GraftInverse {
     }
 }
 
-/// Names a boolean result (spec D2's boolean vocabulary; N2/N3).
+/// Names a boolean result (spec D2's boolean vocabulary; N2/N3), read off
+/// the kernel's record of it: its `naming`, its `holdings`, and the region
+/// each discard row `lost` (`topo::BooleanBody`).
 #[allow(clippy::too_many_arguments)] // the pair emitter's signature (`PairEmitter`)
 pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     node: RecipeNodeId,
