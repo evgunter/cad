@@ -684,6 +684,27 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     )
 }
 
+/// **The parts of a span that run on**
+/// ([`geom_brep::curve_pair::parts_that_run_on`]), its verdicts held off
+/// the node's log as [`meet_unlogged`]'s are: an enclosure cuts where the
+/// `f64` witness does not. What the parts say of each other is the
+/// meetings' to answer, and where no parts were shown the escalations are
+/// the node's cue.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F54): where a span is cut parts the lanes' vectors, so its verdicts stay off; where it is not shown to run on its escalations are the node's cue, and where it is they were superseded"
+)]
+pub(crate) fn parts_unlogged<T: geom::StoresFoot>(
+    span: &Span<'_, T>,
+    band: Band,
+) -> Result<Vec<(T, T)>, geom_core::bisect::Exhausted> {
+    geom_core::k_stats::unlogged_but_escalations(
+        "F54",
+        || geom_brep::curve_pair::parts_that_run_on(span, band),
+        Result::is_err,
+    )
+}
+
 /// **The first meeting [`meet_unlogged`] places on both of `a`'s and
 /// `b`'s interiors**: pass 5′'s reading (`census::sweep_curved_edge_edge`),
 /// a curved edge–edge record's confirm, and [`super::curved_overlap`]. `Some(None)` where none is placed;

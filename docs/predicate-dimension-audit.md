@@ -2529,6 +2529,13 @@ Flagged, NOT fixed here (dispositions):
   refusal is no finding, and no answer rests on it. Anywhere else it is
   the finding `LoopSelfMeetingUndecided`, and its escalations stay.
 
+  The arm also cuts a spline edge into parts none of which meets itself
+  (`curve_pair::parts_that_run_on`, through `census::curved`'s
+  `parts_unlogged`), and an enclosure cuts where the witness does not. The
+  cuts decide nothing by themselves: the parts are then read against each
+  other. Where the edge is not shown to be made of such parts, that is the
+  same finding, and the escalations stay.
+
   The margins and their dimensions are `curve_pair`'s own rows.
   **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** given
   the refusal, where the reader rests an answer on it. Not

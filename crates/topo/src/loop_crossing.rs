@@ -327,7 +327,7 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
         };
         // An edge not shown to be made of such parts is read whole against
         // the others, and against itself not at all.
-        match geom_brep::curve_pair::parts_that_run_on(&span, band) {
+        match crate::census::parts_unlogged(&span, band) {
             Ok(parts) => reads.extend(read.parts(&parts, [p0, p1], band)),
             Err(geom_core::bisect::Exhausted) => {
                 unshown.push(edge);

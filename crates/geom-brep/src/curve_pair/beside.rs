@@ -82,6 +82,8 @@ geom_core::decisions! {
         Leaves,
         /// A run of a span never turns back.
         Onward,
+        /// A run goes on along one direction, whichever of the two asks.
+        RunsOn,
         /// A piece keeps to one side of the other.
         Side,
         /// A piece keeps to its side or stands far, whichever reading
@@ -232,8 +234,8 @@ fn leave_apart<T: geom::StoresFoot>(
             SpanEnd::Start => d,
             SpanEnd::Stop => -d,
         };
-        let far = Margin::of(run_along(span.carrier(), span.params(), along));
-        matches!(decide_positive(BesideRead::Leaves, far, band), Ok(()))
+        let far = || run_along(span.carrier(), span.params(), along);
+        any_past(BesideRead::RunsOn, [(BesideRead::Leaves, &far)], band)
     };
     runs(a, on_a, d) && runs(b, on_b, -d)
 }
@@ -276,8 +278,8 @@ pub fn parts_that_run_on<T: geom::StoresFoot>(
     let mut parts = Vec::new();
     let stopped = bisect(at_creases(span), |(l, r)| {
         let way = carrier.deriv(geom::mid_param(l, r)).normalize();
-        let on = Margin::of(run_along(carrier, (l, r), way));
-        if matches!(decide_positive(BesideRead::Onward, on, band), Ok(())) {
+        let on = || run_along(carrier, (l, r), way);
+        if any_past(BesideRead::RunsOn, [(BesideRead::Onward, &on)], band) {
             parts.push((l, r));
             Step::Settled
         } else if halves(stretch(span, (l, r)), floor) {

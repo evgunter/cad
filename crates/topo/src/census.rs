@@ -10472,7 +10472,7 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
-pub(crate) use curved::{meet_unlogged, meet_unlogged_past, meeting_unread};
+pub(crate) use curved::{meet_unlogged, meet_unlogged_past, meeting_unread, parts_unlogged};
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
