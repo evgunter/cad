@@ -78,6 +78,7 @@ use crate::offset_nappe::NappeRefusal;
 use crate::sector_shape::SlitTips;
 use crate::separating::Item;
 use crate::sweep_trace::SweepPairs;
+use crate::tangent_line::{LocusMeetings, span_on_locus};
 use crate::validate::decide;
 use crate::vertex_section::{Offset, SectionPlane, VertexRefusal};
 use geom_brep::PlaneDesc;
@@ -2628,7 +2629,7 @@ fn settled_on_locus<T: Decide + crate::props::AtRestPolicy>(
 /// `face`'s carrier exactly where it meets the locus. Those meetings are
 /// read as two curves' ([`geom_brep::curve_pair::meet`]), the edge's
 /// span against the locus over a window holding the edge's cover
-/// ([`locus_window`]), and each one strictly inside the edge is placed
+/// ([`crate::tangent_line`]), and each one strictly inside the edge is placed
 /// in `face`'s trim, every one before any is acted on. The first, in the
 /// reader's order, that lands in the face or on its boundary is the
 /// event: a [`CurvedEvent::Pierce`] the sweep splits the edge at and
@@ -2663,7 +2664,7 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
-    match locus_meetings((x, x_is, edge_key), face, declared, band)? {
+    match locus_meetings((x, x_is, edge_key), face, declared, band)?.0 {
         // A meeting at an end is the end's own incidence, which the arms
         // read: the deferral stands, and the interior meetings read beside
         // it are dropped with it.
@@ -2676,96 +2677,39 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
-/// How an edge meets the curve its pair was glued tangent along
-/// ([`locus_meetings`]).
-enum LocusMeetings<T: Decide> {
-    /// Not read: no covering parent was glued along a curve, the curve has
-    /// no window ([`locus_window`]), or the meeting reader refused.
-    Unread,
-    /// The edge runs along the curve.
-    Along,
-    /// Every meeting, each at a point.
-    Points {
-        /// The curve, and the face the edge lies on that was glued along
-        /// it.
-        glued: (FaceKey, geom::Curve3<T>),
-        /// Those strictly inside the edge, each at its parameter, in the
-        /// reader's order.
-        inside: Vec<(T, Point3<T>)>,
-        /// Whether one is at an end of the edge.
-        at_an_end: bool,
-    },
-}
-
 /// **An edge read against the curve a parent face of it was glued tangent
 /// with `face` along** ([`super::GluedPairs::tangent_locus`]), as two
 /// curves ([`geom_brep::curve_pair::meet`]). The two carriers meet on that
 /// curve alone, so these are the edge's meetings with `face`'s carrier.
 ///
+/// With them, the curve and the face the edge lies on that was glued along
+/// it, for whether meetings read as points account for all of the edge
+/// that comes near the curve ([`one_approach_a_meeting`]).
+///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] for a reader's fault
-/// ([`fault_or_unread`]).
+/// ([`span_on_locus`]).
 fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
     face: FaceKey,
     declared: &super::GluedPairs<T>,
     band: Band,
-) -> Result<LocusMeetings<T>, BooleanError> {
-    use geom_brep::curve_pair::{Hit, Span, meet};
+) -> Result<(LocusMeetings<T>, Option<(FaceKey, geom::Curve3<T>)>), BooleanError> {
     let view = x.proven_edge(edge_key);
     let glued = covering_parents(x, x_is, view.record(), face, declared).find_map(|(f, _)| {
         let locus = declared.tangent_locus(x_is, f, x_is.other(), face)?;
         Some((f, locus))
     });
     let Some((on, locus)) = glued else {
-        return Ok(LocusMeetings::Unread);
-    };
-    let Some(window) = locus_window(&locus, x, view) else {
-        return Ok(LocusMeetings::Unread);
+        return Ok((LocusMeetings::Unread, None));
     };
     let curve = certified(view)?;
-    let meetings = match meet(
-        &Span::new(curve.carrier(), curve.params()),
-        &Span::new(&locus, window),
-        band,
-    ) {
-        Ok(meetings) => meetings,
-        Err(refusal) => {
-            return fault_or_unread(refusal.fault).map(|()| LocusMeetings::Unread);
-        }
-    };
-    if meetings.shared.is_some() {
-        return Ok(LocusMeetings::Along);
-    }
-    let mut inside = Vec::new();
-    let mut at_an_end = false;
-    for m in meetings.points {
-        match m.on_a {
-            Hit::On { t, .. } => inside.push((t, m.point)),
-            Hit::End(_) => at_an_end = true,
-        }
-    }
-    Ok(LocusMeetings::Points {
-        glued: (on, locus),
-        inside,
-        at_an_end,
-    })
-}
-
-/// A meeting reader's refusal, which leaves the meetings unread.
-///
-/// # Errors
-///
-/// [`BooleanError::ClassificationInvariant`] where it is a kernel fault,
-/// which no pose accounts for.
-fn fault_or_unread(fault: geom_brep::curve_pair::MeetFault) -> Result<(), BooleanError> {
-    match fault.kind() {
-        geom_brep::curve_pair::MeetKind::Fault { what } => {
-            Err(BooleanError::ClassificationInvariant { what })
-        }
-        _ => Ok(()),
-    }
+    let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+    Ok((
+        span_on_locus(&span, (x, view), &locus, band)?,
+        Some((on, locus)),
+    ))
 }
 
 /// **Where a covered `x`'s edge, an end of it on `face`'s carrier (`on`),
@@ -2818,11 +2762,12 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     use geom_brep::curve_face::{Crossings, MeetingKind, OnSpan, Pose};
     let curve = certified(x.proven_edge(edge_key))?;
     let (t0, t1) = curve.params();
-    let (glued, touches) = match locus_meetings((x, x_is, edge_key), face, declared, band)? {
+    let (met, glued) = locus_meetings((x, x_is, edge_key), face, declared, band)?;
+    let (glued, touches) = match met {
         // The edge lies on the carrier, and touches it at no point apart
         // from its ends.
         LocusMeetings::Along => return Ok(None),
-        LocusMeetings::Points { glued, inside, .. } => (Some(glued), inside),
+        LocusMeetings::Points { inside, .. } => (glued, inside),
         LocusMeetings::Unread => (None, Vec::new()),
     };
     let mut stretches = Vec::new();
@@ -3014,29 +2959,6 @@ fn first_landing<T: geom_brep::ScalarLanes>(
         };
     }
     Ok(Some(event))
-}
-
-/// **The parameter window of `locus` holding every point of `view`'s
-/// edge**: a closed carrier's whole period; on a line, the range of the
-/// edge's cover along it ([`crate::cover::edge_cover_linked`]), widened on
-/// each side by the radius of the cover's ball, so that an edge square to
-/// the line still spans a stretch of it. `None` for a locus that is neither, or
-/// an edge with no cover.
-fn locus_window<T: Decide>(
-    locus: &geom::Curve3<T>,
-    x: &Body<T>,
-    view: crate::live::EdgeView<'_, T>,
-) -> Option<(T, T)> {
-    if let Some(period) = locus.period() {
-        return Some((T::zero(), period.length()));
-    }
-    let line = locus.as_line()?;
-    let dir = line.dir.get();
-    // cover-reader: examines — an edge cover's range along a glued tangent line, widened by its ball's radius, bounds the stretch of the line its meetings with the edge are read over: a bigger cover reads more of the line, where the edge has no point, and finds the same meetings
-    let cover = crate::cover::edge_cover_linked(x, view).ok()?;
-    let (lo, hi) = cover.range_along(line.origin, dir);
-    let (_, radius) = cover.ball();
-    Some((lo - radius, hi + radius))
 }
 
 /// The one-sided covers an edge's parent faces hold against `face`

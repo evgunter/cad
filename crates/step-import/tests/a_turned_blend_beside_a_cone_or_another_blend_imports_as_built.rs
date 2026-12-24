@@ -317,8 +317,8 @@ fn a_wedge_ring_both_nappes_touch_imports_as_built() {
 
 /// **A pair the file states tangent and its own numbers leave short of it
 /// refuses typed**: the taper's fillet, its torus's tube radius moved
-/// either way. In the band the reading is undecided, and past it the two
-/// surfaces cross or part, which the printed edge misses.
+/// either way. In the band the section is undecided at the distance it was
+/// moved, and past it the two surfaces cross or part, which the printed edge misses.
 #[test]
 fn a_fillet_that_misses_its_taper_by_a_hair_refuses_typed() {
     let tol = Tol::witness();
@@ -343,13 +343,17 @@ fn a_fillet_that_misses_its_taper_by_a_hair_refuses_typed() {
         let Err(StepImportError::Interpretation { refusal, .. }) = &got else {
             panic!("{widths} band widths off: refuses to read the edge, got {got:?}");
         };
-        let in_band = widths.abs() < 10.0;
+        let off = widths.abs() * tol.eps();
         assert!(
             match refusal {
-                InterpretationRefusal::Ambiguous { reading, .. } =>
-                    in_band && *reading == InterpretationReading::EdgeOnDescription,
+                InterpretationRefusal::SectionInBand {
+                    reading, length, ..
+                } =>
+                    widths.abs() < 10.0
+                        && *reading == InterpretationReading::EdgeSection
+                        && (length - off).abs() < 1e-2 * off,
                 InterpretationRefusal::EvidenceMiss { reading, .. } =>
-                    !in_band && *reading == InterpretationReading::EdgeOnDescription,
+                    widths.abs() > 10.0 && *reading == InterpretationReading::EdgeOnDescription,
                 _ => false,
             },
             "{widths} band widths off: {refusal:?}"
