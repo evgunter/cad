@@ -99,6 +99,14 @@ poses. Other tolerances and halves that don't match were not run:
     charts, and the pair's boundary pass resolves no section that runs
     along a side unless that row is handed to it (`ssi_pair_boundary`).
     The guard speaks after the body is built and gated.
+    PR 10458 hands it over and clears this stop, measured 2026-12-24 on
+    three lofts (square, round, twisted 0.2 rad a station), each cut level,
+    upright and leaning, both orders, at the least ε, 1e-9 and 1e-6, with a
+    cut wall's two parts given as settled one carrier. Of the 360 pairs of
+    spline walls the guard lists, main refuses 336 (every one of the 288
+    that share a corner, and 48 of the 72 that share nothing) and 10458
+    none. That is the guard's own listing: the 162 operations on the same
+    halves all stop at 1, with 10458 in.
 
 2 and 3 are answered. 4 and 5 are answered from the glue's record where a
 vertex of each half meets, by unit rows; the pierce's corner still
@@ -119,8 +127,8 @@ wall's own chart from both edges: every corner edge of a barrel, split,
 joins back (`crates/sweep/tests/a_vertex_beside_a_lofted_wall_joins.rs`).
 12 is answered by reading the wall's period off its net's two sides
 (`topo::merge_faces`, `simply_connected`). Neither has been met on a cut
-loft outside the prototype. 9 and 13 have no answer yet. All of 4 and on
-are met only once 1 is answered.
+loft outside the prototype. 13 is answered by PR 10458. 9 has no answer
+yet. All of 4 and on are met only once 1 is answered.
 
 ## Done when
 

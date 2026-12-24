@@ -23,3 +23,27 @@ fails the row at the same two ε. The cause is not traced.
 
 Done when the pose builds again, or the row pins the refusal and says why it
 is right.
+
+## 2026-12-24: PR 9203's merge brought it
+
+At the default ε, the merge `7e6ff5b634` (PR 9203,
+`scalar/one-foot-on-a-carrier`) fails with this refusal, and its first
+parent `78165e5065` passes. That is SCALAR's ground. The nightly has read
+the row red since 2026-12-15 (`659e1a5898`), and not on 2026-12-14
+(`df8b29aa7b`).
+
+Not traced further. That PR made `On` rest on the foot's gap lengthened by
+the foot's reach along the carrier (`Foot::gap_reading`,
+`crates/geom/src/curves/on_carrier.rs`), so a reach longer than the band
+would read as this straddle where the gap alone read zero. That is a place
+to look first, and not a finding.
+
+The row passes at 1e-6. At the least ε, 1.37e-12, measured on
+`d69508dfdc`, the poses at 79.9°, 79.98° and 79.995° all refuse on this
+reading, in each of the three operations and in either order, and the pose
+at 60° builds in all six. At the other ε the row stops at its first
+refusal, so its later cells are not measured there.
+
+Another test, at 1e-12 and from an earlier merge, refuses on the same
+predicate:
+`work/sectarms/a-glued-rod-escalates-a-section-straddle-at-1e-12-since-the-cylinder-node-listing.md`.
