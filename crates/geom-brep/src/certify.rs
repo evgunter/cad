@@ -998,6 +998,13 @@ impl RowRefusal {
     }
 }
 
+/// **The step to a cut of a row**: an end of the bracket the row is read
+/// over, or a share of the way along it, at a scalar that carries no
+/// tangent. The pieces cover the bracket however it is cut.
+fn row_cut<T: Real<Value = T>>(t: f64) -> T {
+    T::from_place(t)
+}
+
 /// **The walls cross along the whole row**, read over a cover of it
 /// ([`crate::ssi::row_crossing`]). Where the reading turns, the walls'
 /// tangent planes coincide at a state of the row: a zero crossing, decided
@@ -7358,11 +7365,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 let span = (bracket(t0).0, bracket(t1).1);
                 // A row image moves monotonically along one coordinate
                 // (`description::row_of`, the admission guard), so over a
-                // piece it lies in the hull of its two ends' images.
+                // piece it lies in the hull of its two ends' images,
+                // wherever the row is cut into pieces.
                 let read = |lo: f64, hi: f64| {
-                    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — run_checks:
-                    //   a row piece's ends, a place its image is bracketed at
-                    let (lo_t, hi_t) = (T::from_computed(lo), T::from_computed(hi));
+                    let (lo_t, hi_t) = (row_cut::<T>(lo), row_cut(hi));
                     let ends = |image: &Pcurve<T>, k: usize| {
                         let at = |t: T| {
                             let p = image.eval(t);

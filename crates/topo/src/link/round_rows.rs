@@ -544,10 +544,10 @@ fn a_corner_meeting_a_bores_wall_again_within_reach_crosses() {
 /// least is interior (convex) or an end (concave), each end moved along
 /// its own direction, at `Dual` against a central difference of the
 /// `f64` reading. The convex least is interior, a smooth stationary
-/// point, so holding its parameter fixed costs the derivative nothing;
-/// the concave least is an end. Red if a least is not where its sense
-/// puts it, or the interior candidate's freezing were not the
-/// envelope's.
+/// point, whose parameter moves with the segment and adds nothing to the
+/// derivative there; the concave least is an end. Red if a least is not
+/// where its sense puts it, or if the interior candidate stood off the
+/// stationary point, where its parameter's own tangent would show.
 #[test]
 fn a_rounds_least_carries_its_total_derivative() {
     let (c, a) = (Point3::new(0.2, -0.1, 0.3), v(0.3, 0.5, 0.8).normalize());

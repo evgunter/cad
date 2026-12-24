@@ -44,3 +44,32 @@ row, E12). Each site's destination by that rule, from its marker:
   Each still needs its reader checked against the condition a place's
   reader answers for: the decision's sign must not depend on which
   place was chosen.
+
+**2026-12-24 (`scalar/a-place-enters-as-a-place`).** Three marks are
+left; the rest are gone:
+
+- **Found, handed to the evaluator as an `f64`**: Newton's iterates on a
+  curve and a surface (`project_from_seed`, `iterate_at`, through the span
+  windows' steps in `geom/src/places.rs`); `Wall::point`; the point an
+  image is cut at in `certify_branch`; `edge_nurbs`' chart feet
+  (`NurbsSurface::ders_at`; `measured_foot` is gone).
+- **Moved to the value channel**: `dihedral_side`, whose normals, arm and
+  sine are read at `T::Value`; a `FaceSide` and a margin leave it.
+- **Chosen, entered as places**: a row piece's ends (`certify.rs`
+  `row_cut`) and an undefined angle's parameter (`at_a_point`).
+- **`Round::lowest_on`** is no re-entry: the least's parameter is a
+  closed form and stays in `T` with its tangent.
+
+What is left is no place, because its reader takes what was evaluated
+there with its tangent or stores it:
+
+- `curve_pair/polish.rs` `pair_held`: the walk hands the iterate on as a
+  meeting's parameter, and a body stores it as a split parameter.
+- `pair_section.rs` `witness`: a tube run's ends are the window its foot
+  is held to, so the foot can be an end, and `reads` returns it as a
+  site's stored parameter. No dual marches a component (`SsiLane::marched`),
+  so `runs` is empty there.
+- `link.rs` `Link::lowest_on`: a candidate is held still so that each
+  piece's offset there carries the piece's own derivative, which
+  `grafted` puts on the least. `editor_core`'s gap measure reads that
+  tangent. It wants the least's tangent formed without a stilled number.

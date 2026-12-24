@@ -1823,14 +1823,14 @@ fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
 /// the point's angle is undefined, every parameter of the circle being
 /// equally near. It is chosen, not solved, and certifies nothing
 /// (`Foot::nearest` is `None` there).
+///
+/// Whatever is chosen, the gap read there is the point's distance to every
+/// parameter, so what is decided on the gap is decided the same. The point
+/// reads on the carrier there only where the circle's radius is within
+/// the band, and any parameter then names the same point.
 fn at_a_point<T: Decide>(t: T) -> T {
     match t.middle() {
-        Some(middle) if t.point_value().is_none() => {
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — at_a_point: an
-            //   undefined angle's chosen parameter at an enclosure scalar, a place OnCarrier::On
-            //   hands on as its t
-            T::from_computed(middle)
-        }
+        Some(middle) if t.point_value().is_none() => T::from_place(middle),
         _ => t,
     }
 }

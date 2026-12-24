@@ -286,12 +286,11 @@ fn opaques(profile: &geom_core::sym::profile::SymProfile) -> u64 {
     profile.opaque_ids.iter().map(|s| s.len() as u64).sum()
 }
 
-/// The seeding sweep's samples feed only its `mid` comparisons, so no
-/// payload carries them; each still enters `T` as its own unknown, one
-/// atom per sample, which the session profile counts.
+/// The seeding sweep's samples are places the code chose
+/// (`Real::from_place`), so the session profile counts no unknown for
+/// them. Red if a sample enters as a value found by iteration does.
 #[test]
-fn the_seed_sweep_mints_one_unknown_per_sample() {
-    use geom::PROJECT_SEEDS_PER_SPAN;
+fn the_seed_sweep_mints_no_unknown() {
     use geom_core::sym::profile::{start_profile, take_profile};
     use geom_core::sym::with_session;
     use geom_core::{Real, Sym, SymBudget};
@@ -313,7 +312,7 @@ fn the_seed_sweep_mints_one_unknown_per_sample() {
     let profile = take_profile();
     assert_eq!(
         opaques(&profile),
-        PROJECT_SEEDS_PER_SPAN as u64,
-        "the quarter arc is one span: one unknown per sweep sample"
+        0,
+        "a sweep sample is a place, not an unknown"
     );
 }

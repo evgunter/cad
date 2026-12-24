@@ -94,7 +94,10 @@ struct Row {
     plus: bool,
 }
 
-fn row_at<T: Decide>(row: &Row, mut x: impl FnMut((f64, f64)) -> T) -> (Pcurve<T>, (T, T), bool) {
+fn row_at<T: Decide<Value = T>>(
+    row: &Row,
+    mut x: impl FnMut((f64, f64)) -> T,
+) -> (Pcurve<T>, (T, T), bool) {
     let [u, v] = row.ch.map(|[c, a, b, l]| Channel::Free {
         c: x(c),
         a: x(a),
@@ -105,7 +108,7 @@ fn row_at<T: Decide>(row: &Row, mut x: impl FnMut((f64, f64)) -> T) -> (Pcurve<T
     (Pcurve::Harmonic { u, v }, span, row.plus)
 }
 
-fn lift_of<T: Decide>(rows: &[(Pcurve<T>, (T, T), bool)]) -> crate::pcurves::Lift<T> {
+fn lift_of<T: Decide<Value = T>>(rows: &[(Pcurve<T>, (T, T), bool)]) -> crate::pcurves::Lift<T> {
     crate::pcurves::Lift::stated_for_tests(
         rows.iter()
             .map(|(p, s, plus)| crate::pcurves::LiftedRow::stated_for_tests(p.clone(), *s, *plus))
@@ -302,7 +305,7 @@ fn no_member_of_a_random_spline_chain_parts_from_its_side() {
 }
 
 /// A unit torus-like chart, closed in both channels.
-fn torus<T: Decide>() -> Surface<T> {
+fn torus<T: Decide<Value = T>>() -> Surface<T> {
     let x = T::from_f64;
     Surface::Torus {
         frame: geom::Frame::new(
@@ -316,7 +319,11 @@ fn torus<T: Decide>() -> Surface<T> {
 
 /// The deck that puts the ring's point `at` in the chain of segments
 /// through `c`, or why none does.
-fn deck<T: Decide>(c: &[Point2<T>], at: Point2<T>, turn: T) -> Result<(i32, i32), &'static str> {
+fn deck<T: Decide<Value = T>>(
+    c: &[Point2<T>],
+    at: Point2<T>,
+    turn: T,
+) -> Result<(i32, i32), &'static str> {
     let surface = torus::<T>();
     let n = c.len();
     let pieces = (0..n)
@@ -390,7 +397,7 @@ fn no_member_parts_from_a_side_read_through_its_expression() {
     fn at<T: Real>(k: [f64; 3], h: T) -> T {
         T::from_f64(k[0]) + T::from_f64(k[1]) * h + T::from_f64(k[2]) * h * h
     }
-    fn read<T: Decide>(c: &[[[f64; 3]; 2]], q: [[f64; 3]; 2], h: T) -> Option<bool> {
+    fn read<T: Decide<Value = T>>(c: &[[[f64; 3]; 2]], q: [[f64; 3]; 2], h: T) -> Option<bool> {
         let chart = plane::<T>();
         let n = c.len();
         let p: Vec<_> = c
@@ -523,7 +530,7 @@ fn a_box_with_no_bracket_is_not_filled_in_by_its_ends_places() {
 /// across it.
 #[test]
 fn a_side_decided_through_its_expression_is_not_read_at_middles() {
-    fn read<T: Decide>(h: T) -> Side {
+    fn read<T: Decide<Value = T>>(h: T) -> Side {
         let x = T::from_f64;
         let chart = plane::<T>();
         let c =
@@ -702,7 +709,7 @@ fn every_shape_drawn_is_decided_on_both_sides_over_real_width() {
 /// wall lies across it. Red where a piece's box is read by its inner ends.
 #[test]
 fn a_wall_decided_through_its_expression_is_read_by_its_outer_ends() {
-    fn read<T: Decide>(h: T) -> Side {
+    fn read<T: Decide<Value = T>>(h: T) -> Side {
         let x = T::from_f64;
         let chart = plane::<T>();
         let still = |c: T| Channel::Free {

@@ -23,3 +23,10 @@ Under either, the sweep could take its samples as places on the geometry without
 samples are places the code chose, so their destination is
 `Real::from_place` (at a dual a zero tangent, at `Sym` a node the door
 reads at its number), once the bound no longer admits a dual.
+
+**2026-12-24 (`scalar/a-place-enters-as-a-place`).** Nothing is left here.
+`project_seed` and `each_seed` are bounded `CertifiedBounds`, as `project`
+is, and their samples are places (`geom::places`' `at_sample`). The
+`still_admitted` doctest was a lane's (PR 886, 2026-08-21), and no
+statement of Ev's was found behind it, so it is now a `compile_fail` row
+beside `project`'s. A dual seeds a search through its `value_view()`.

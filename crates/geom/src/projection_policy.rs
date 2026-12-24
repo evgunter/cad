@@ -139,16 +139,34 @@
 //! }
 //! ```
 //!
-//! [`project_seed`](crate::NurbsCurve3::project_seed) is deliberately NOT on
-//! that bound. It returns `f64`, so it carries no tangent to be wrong
-//! about — and its returning `f64` is what freezes `t*` in the first
-//! place.
+//! [`project_seed`](crate::NurbsCurve3::project_seed) is on that bound
+//! too. It returns `f64`, so it has no tangent to get wrong, but its
+//! samples are places (`geom_core`'s README, DL5.2), which are evaluated
+//! only at a scalar that carries no tangent:
+//!
+//! ```compile_fail,E0599
+//! use geom::NurbsCurve3;
+//! use geom_core::{Dual64, Point3};
+//! fn evicted(c: &NurbsCurve3<Dual64>, p: Point3<Dual64>) -> f64 {
+//!     c.project_seed(p)
+//! }
+//! ```
+//!
+//! ```compile_fail,E0599
+//! use geom::NurbsSurface;
+//! use geom_core::{Dual64, Point3};
+//! fn evicted(s: &NurbsSurface<Dual64>, p: Point3<Dual64>) -> (f64, f64) {
+//!     s.project_seed(p)
+//! }
+//! ```
+//!
+//! A dual's geometry seeds a search through its value view:
 //!
 //! ```
 //! use geom::NurbsCurve3;
-//! use geom_core::{Dual64, Point3};
-//! fn still_admitted(c: &NurbsCurve3<Dual64>, p: Point3<Dual64>) -> f64 {
-//!     c.project_seed(p)
+//! use geom_core::{Dual64, Point3, Real};
+//! fn on_its_values(c: &NurbsCurve3<Dual64>, p: Point3<Dual64>) -> f64 {
+//!     c.value_view().project_seed(p.map(Real::without_tangent))
 //! }
 //! ```
 
