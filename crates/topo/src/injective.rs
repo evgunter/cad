@@ -9595,11 +9595,20 @@ fn rim_to_cut_at(
     sheet: [Sheet; 2],
     near_edges: &[usize],
 ) -> Option<(usize, bool)> {
-    // A rim with no line read may be in the cell, and cut at says why.
+    // Off the line is off it by more than a rounding: a cell that holds a
+    // regular vertex holds the line of every rim there, and either use may read
+    // it a rounding past the cell's side. A rim with no line read may be in the
+    // cell, and cut at says why.
     let held = |i: usize| {
-        let u = piece.boundary.edges.get(i).and_then(|e| e.uses.first());
-        let line = u.and_then(|u| line_of_use(piece, (i, u), sheet, near_edges).ok());
-        line.is_none_or(|(iso, _, at)| in_span(at, iso.held.of((piece.u, piece.v))))
+        let edge = piece.boundary.edges.get(i);
+        let mut uses = edge.into_iter().flat_map(|e| &e.uses);
+        uses.any(|u| match line_of_use(piece, (i, u), sheet, near_edges) {
+            Ok((iso, _, at)) => {
+                let (lo, hi) = iso.held.of((piece.u, piece.v));
+                in_span(at, (lo - few_ulps(lo), hi + few_ulps(hi)))
+            }
+            Err(_) => true,
+        })
     };
     let held = rims.iter().copied().find(|&i| held(i));
     held.map(|i| (i, true))
@@ -71235,7 +71244,8 @@ mod presentation_rows {
     /// `a_keel_on_a_bores_ruling::the_slit_form_holds_its_closed_form`, whose
     /// two uses read the ruling an ulp apart, each with the face beyond the
     /// other's. Every point of either cell is in a part, the ulp between the
-    /// two included.
+    /// two included. So too in the cells beside the ruling's end, which hold it
+    /// though one use reads it past the cell's side.
     ///
     /// Red if each part is cut at its own use's value: the cells are then
     /// `Local`, by the rule that the cuts cover the cell, at every depth.
@@ -71252,23 +71262,38 @@ mod presentation_rows {
                 ..iso
             });
         }
+        let on = |u: f64, v: f64| origin() + Vec3::new(iv0(f64::cos(u)), iv0(f64::sin(u)), iv0(v));
+        // The face either side of the ruling, below its end `V` and the arcs
+        // that leave it there.
+        let arc =
+            |n: u64, to: f64, plus| line_on_cylinder(n, [2, n], [(low, 0.0), (to, 0.0)], &[plus]);
+        let ends = [(2, low), (11, low + 1.0), (12, low - 1.0)];
         let b = Boundary {
             sense: geom_brep::FaceSense::ALONG,
-            edges: vec![ruling],
-            extent: Some([(low - 3.0, low + 3.0), (-4.0, 0.0)]),
+            edges: vec![ruling, arc(11, low + 1.0, false), arc(12, low - 1.0, true)],
+            vertices: ends.map(|(n, u)| (vertex(n), on(u, 0.0))).into(),
+            extent: Some([(low - 1.0, low + 1.0), (-4.0, 0.0)]),
+            walk: Some(Walk {
+                outer: vec![(1, false), (0, false)],
+                rings: vec![vec![(0, true), (2, true)]],
+                ..Walk::default()
+            }),
             ..Boundary::default()
         }
-        .with_runs();
-        let local = Local {
-            edges: vec![0],
-            vertices: Vec::new(),
+        .with_runs()
+        .with_vertex_runs(&[vertex(2)]);
+        let local = |at_v: bool| Local {
+            edges: if at_v { vec![0, 1, 2] } else { vec![0] },
+            vertices: at_v.then_some(vertex(2)).into_iter().collect(),
         };
-        for u in [
-            (0.785_398_163_397_447_5, low),
-            (low, 2.356_194_490_192_345_7),
+        for (u, at_v) in [
+            ((0.785_398_163_397_447_5, low), false),
+            ((low, 2.356_194_490_192_345_7), false),
+            ((low - 1e-2, low), true),
+            ((low, low + 1e-2), true),
         ] {
-            let on =
-                |u: f64, v: f64| origin() + Vec3::new(iv0(f64::cos(u)), iv0(f64::sin(u)), iv0(v));
+            let local = local(at_v);
+            let v = if at_v { (-1e-2, 1e-2) } else { (-3.0, -2.0) };
             let piece = Piece {
                 toward: None,
                 face: face(1),
@@ -71276,11 +71301,12 @@ mod presentation_rows {
                 whole: false,
                 boundary: &b,
                 u,
-                v: (-3.0, -2.0),
+                v,
                 local: &local,
-                ball: Ball::holding(on(low, -3.0), on(low, -2.0)),
+                ball: Ball::holding(on(low, v.0), on(low, v.1)),
             };
-            let read = present_chart(&piece, &[0], &[], band()).expect("read");
+            let read = present_chart(&piece, &[0], &local.vertices, band())
+                .unwrap_or_else(|e| panic!("{u:?}: {e:?}"));
             let parts = read.pieces();
             for p in [u.0, geom::mid_param(u.0, u.1), low, high, u.1] {
                 assert!(
@@ -71510,8 +71536,8 @@ mod presentation_rows {
     /// one of them shared, or two, or all; in cells about each, between them,
     /// and beside one by two ulps. Every point of a cell read is in a part. A
     /// cell that is `Local`, as one that holds two rulings' lines is, is read in
-    /// four halvings at most. Only a cell that holds two a few ulps apart is
-    /// refused at every depth.
+    /// four halvings at most. Only a cell that holds two a few ulps apart, or
+    /// has them a few ulps past its side, is refused at every depth.
     ///
     /// Red if the cell is cut at the first shared ruling, in the cell or not,
     /// and if a sector that holds none of the cell is asked of its lines: the
@@ -71554,7 +71580,7 @@ mod presentation_rows {
                 while let Some(((lo, hi), depth)) = todo.pop() {
                     let piece = at_the_apex(&cone, &b, (&local, (lo, hi)));
                     let read = present_chart(&piece, &near, &[vertex(1)], band());
-                    let in_cell = |u: &&f64| (lo..=hi).contains(*u);
+                    let in_cell = |u: &&f64| (lo - 1e-14..=hi + 1e-14).contains(*u);
                     let one_of_two = rulings.iter().filter(in_cell).any(|u| near_to(u) > 1);
                     let what = format!("{rulings:?}, shared {near:?}, the cell ({lo}, {hi})");
                     let read = match read {
