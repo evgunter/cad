@@ -39,7 +39,12 @@ fn least_norm<T: Real>(w0: Vec3<T>, w1: Vec3<T>) -> T {
 /// `geom::cover::low_end` states, and the reason; that no clamp hiding a
 /// value under ε has been built is not.
 fn raised<T: SpanLocate>(low: T, reading: T) -> T {
-    if reading.structure_bracket().is_some() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance, whose true value every defined value brackets"
+    )]
+    let ends = reading.unasked_ends();
+    if ends.is_some() {
         low.max(reading)
     } else {
         low
@@ -77,10 +82,13 @@ fn raised<T: SpanLocate>(low: T, reading: T) -> T {
 /// At the self-touch the curve has no rate but is continuous, and a
 /// coordinate that rises on both sides of a station rises through it.
 fn runs_along<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), dir: UnitVec3<T>) -> bool {
-    carrier
-        .deriv(t0.enclosure_hull(t1))
-        .dot(dir.get())
-        .structure_positive()
+    let rate = carrier.deriv(t0.enclosure_hull(t1)).dot(dir.get());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a curve's own rate, which every defined value brackets"
+    )]
+    let ends = rate.unasked_ends();
+    ends.is_some_and(|(lo, _)| lo > 0.0)
 }
 
 /// **One piece of an edge read as a segment**: the chord between the
@@ -397,11 +405,11 @@ fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
     ) else {
         return (t0, t1);
     };
-    let turns = ((a - lo) / period).floor();
-    if turns == 0.0 || !turns.is_finite() {
-        return (t0, t1);
-    }
-    let shift = turns * period;
+    let period = geom_core::period::Period::new(period);
+    let shift = match period.turn_from(a, lo) {
+        None | Some(0) => return (t0, t1),
+        Some(turns) => period.times(turns),
+    };
     // from_f64: owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar) — the cut's ends, shifted by whole turns at f64
     (T::from_f64(a - shift), T::from_f64(b - shift))
 }
@@ -410,13 +418,22 @@ fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
 /// clamped bracket's end is read: every value read so is a distance
 /// (`geom::cover::low_end` says when that is a reading).
 fn key_lo<T: SpanLocate>(x: T) -> f64 {
-    x.structure_bracket()
-        .map_or(f64::NEG_INFINITY, |(lo, _)| lo)
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance, whose true value every defined value brackets"
+    )]
+    let ends = x.unasked_ends();
+    ends.map_or(f64::NEG_INFINITY, |(lo, _)| lo)
 }
 
 /// The high end of `x`'s bracket, for ordering; poison reads highest.
 fn key_hi<T: SpanLocate>(x: T) -> f64 {
-    x.structure_bracket().map_or(f64::INFINITY, |(_, hi)| hi)
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a distance, whose true value every defined value brackets"
+    )]
+    let ends = x.unasked_ends();
+    ends.map_or(f64::INFINITY, |(_, hi)| hi)
 }
 
 /// **The distance from a part (an edge's span, or a point) to a set of
@@ -577,9 +594,12 @@ impl<T: SpanLocate> RunPiece<T> {
     /// between two ends no farther apart than their rounding reads.
     fn has_direction(&self) -> bool {
         let d = self.chord.dir.get();
-        [d.x, d.y, d.z]
-            .iter()
-            .all(|c| c.structure_bracket().is_some())
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "domain: whether a direction is poison"
+        )]
+        let direction = [d.x, d.y, d.z].iter().all(|c| c.unasked_ends().is_some());
+        direction
     }
 }
 
@@ -727,7 +747,7 @@ impl<T: SpanLocate> NearRun<T> {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn state(&self) -> NearRunState {
-        let bracket = |x: T| x.structure_bracket().unwrap_or((f64::NAN, f64::NAN));
+        let bracket = |x: T| x.unasked_ends().unwrap_or((f64::NAN, f64::NAN));
         let span = |p: &RunPiece<T>| p.span.map(|(a, b)| (bracket(a), bracket(b)));
         NearRunState {
             cuts: self.cuts,
@@ -794,11 +814,15 @@ impl<T: SpanLocate> NearRun<T> {
         floor: Option<T>,
     ) -> RunPair<T> {
         let low = self.read(&from, of, &to, floor);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "domain: whether a distance is poison"
+        )]
         let high = from
             .on
             .iter()
             .flat_map(|p| to.on.iter().map(move |q| (*p - *q).norm()))
-            .filter(|h| h.structure_bracket().is_some())
+            .filter(|h| h.unasked_ends().is_some())
             .reduce(|x, y| if key_hi(y) < key_hi(x) { y } else { x });
         if let Some(h) = high
             && self.high.is_none_or(|(best, _)| key_hi(h) < key_hi(best))
@@ -1317,7 +1341,8 @@ mod rows {
     /// then reads a fraction of the width).
     #[test]
     fn a_thin_strips_near_run_is_certified_at_a_box_scalar() {
-        use geom_core::{Bounds as _, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_f64;
         let lift = |q: Point3<f64>| Point3::new(iv(q.x), iv(q.y), iv(q.z));
         let edge = |a: Point3<f64>, b: Point3<f64>| {
@@ -1618,7 +1643,7 @@ mod rows {
         let same = |a: Point3<geom_core::Interval>, b: Point3<geom_core::Interval>| {
             [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
                 .iter()
-                .all(|(a, b)| a.structure_bracket() == b.structure_bracket())
+                .all(|(a, b)| a.unasked_ends() == b.unasked_ends())
         };
         same(chord.a, carrier.eval(t0)) && same(chord.b, carrier.eval(t1))
     }
@@ -1682,7 +1707,8 @@ mod rows {
     /// cover is refused, and the run reads nothing.
     #[test]
     fn a_near_runs_cuts_stay_held_points_at_a_box_scalar() {
-        use geom_core::{Bounds as _, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let lift = geom_core::lift::Stated(Interval::from_f64);
         let iv = |(a, b): (f64, f64)| (Interval::from_f64(a), Interval::from_f64(b));
         let wave = wave(0.0);
@@ -1753,7 +1779,8 @@ mod rows {
     /// its parent's low.
     #[test]
     fn a_near_run_beside_an_arc_ending_off_a_lines_start_rises_to_the_gap() {
-        use geom_core::{Bounds as _, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let ((line, span), (arc, arc_span)) = cylinder_shape();
         let gap = 1.08e-4;
         let mut run =
@@ -1929,7 +1956,7 @@ mod rows {
     /// (a reading past the distance).
     #[test]
     fn the_clamped_foot_reads_a_segment_at_its_nearest_at_either_scalar() {
-        use geom_core::Bounds as _;
+        use geom_core::test_support::RawEnds as _;
         let x_axis = segment_piece(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
         let over = segment_piece(p(0.5, 0.5, -1.0), p(0.5, 0.5, 3.0));
         let crossed = x_axis.below(&over);
@@ -2002,7 +2029,7 @@ mod rows {
     /// bulge is not taken off.
     #[test]
     fn the_gauges_piece_form_reads_a_piece_at_its_nearest_at_either_scalar() {
-        use geom_core::Bounds as _;
+        use geom_core::test_support::RawEnds as _;
         let n = v(1.0, 2.0, 3.0).normalize();
         let u = n.cross(v(1.0, 0.0, 0.0)).normalize();
         let w = n.cross(u);

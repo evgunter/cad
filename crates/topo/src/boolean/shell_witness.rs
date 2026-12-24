@@ -155,8 +155,8 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
 /// **The refusal for an operand read inside-out at `q`**:
 /// [`BooleanError::InsideOutOperand`], naming each solid of `operand`
 /// whose own selection, read as given, holds `q`'s side at infinity
-/// ([`crate::ValidationError::SliverInsideOut`]: the at-rest gate passes
-/// an inside-out solid only where its `V/A` is in band).
+/// ([`crate::ValidationError::SliverInsideOut`]: the at-rest gate refuses
+/// such a solid itself, so an operand it passed holds none).
 ///
 /// # Panics
 ///

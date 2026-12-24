@@ -380,7 +380,7 @@ fn moved_dual<S: AtRestPolicy>(
     iso: &crate::Isometry<S>,
     tol: Tol,
 ) -> Result<Body<S>, MoveError> {
-    let (mut body, owed) = crate::finish::moved_body(dual, iso).map_err(MoveError::Map)?;
+    let (mut body, owed) = crate::finish::moved_body(dual, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         crate::finish::Owed::Nothing => Vec::new(),
         crate::finish::Owed::Faces(faces) => {

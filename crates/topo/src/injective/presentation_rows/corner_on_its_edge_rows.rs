@@ -63,6 +63,7 @@ fn edge_one(delta: f64, lift: f64) -> Rim {
         tied_ends: false,
         uses: Vec::new(),
         pair_chart: Default::default(),
+        plane_image: super::super::PlaneImage::default(),
     }
 }
 

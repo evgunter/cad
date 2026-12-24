@@ -13,10 +13,11 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::NurbsCurve3;
+use geom_core::solved::Unreached;
 use geom_core::spline::KnotVector;
 use geom_core::{Dual64, Point3, Real};
 
-use super::on_surface::{MeetRefusal, Met, OnEdge};
+use super::on_surface::{MeetRefusal, MeetSide, Met, OnEdge};
 use super::section_side_rows::met;
 use crate::curve_face::Door;
 use crate::curve_pair::SpanEnd;
@@ -104,7 +105,7 @@ enum Want {
     },
     Dropped,
     /// Candidates on two sides, or the axis beside a side: the reading
-    /// straddles its reach ([`MeetRefusal::Straddle`]).
+    /// straddles its reach ([`Unreached::Straddle`]).
     Straddle,
     Section,
     /// The door left the crossing in a window of its own, for a reason
@@ -140,14 +141,17 @@ fn got<T: Real<Value = f64>>(
     match read {
         Ok(Met::Meets(m)) => match &m[..] {
             [] => (Want::Dropped, None),
-            [one] => (
-                Want::Kept { sided: one.sided },
-                Some((one.on_edge, one.at.into_parts().0)),
-            ),
+            [one] => {
+                let want = match one.side {
+                    MeetSide::Own => Want::Kept { sided: true },
+                    MeetSide::Shared => Want::Kept { sided: false },
+                    MeetSide::Unread(Unreached::InBand(_)) => return (Want::Section, None),
+                    MeetSide::Unread(Unreached::Straddle(_)) => return (Want::Straddle, None),
+                };
+                (want, Some((one.on_edge, one.at.into_parts().0)))
+            }
             more => panic!("{label}: one meeting: {more:?}"),
         },
-        Err(MeetRefusal::Section(_)) => (Want::Section, None),
-        Err(MeetRefusal::Straddle(_)) => (Want::Straddle, None),
         Err(MeetRefusal::Windows { found, windows, .. })
             if found.is_empty()
                 && windows.iter().all(|w| {

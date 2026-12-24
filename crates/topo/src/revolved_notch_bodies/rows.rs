@@ -482,7 +482,7 @@ fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static 
         tol(),
     )
     .expect("a mirror");
-    let mirrored = crate::mirror::mirror_body(&bodies[0].1, &reflection).expect("a mirror");
+    let mirrored = crate::mirror::mirror_body(&bodies[0].1, &reflection, tol()).expect("a mirror");
     let faces = bodies[0].2.clone();
     bodies.push((
         format!("the notch {bands} bands over P, mirrored, at {SCALAR}"),

@@ -455,9 +455,11 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
     let cells = super::ef_overlap_cells(body, line, plane, geo, band, &mut undecided);
     match cells[..] {
         [ref cell] if undecided.is_empty() => {
-            Ok(super::edge_in_own_face(body, geo, line, f, cell.mid, band)
-                .into_iter()
-                .collect())
+            Ok(
+                super::edge_in_own_face(body, geo, line, f, (cell.lo.s, cell.hi.s), band)
+                    .into_iter()
+                    .collect(),
+            )
         }
         _ => Err(UnreadTie::EdgeFace),
     }
