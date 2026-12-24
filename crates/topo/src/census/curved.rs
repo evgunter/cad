@@ -657,13 +657,24 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     ends: Option<SharedEnds<'_, T>>,
     band: Band,
 ) -> (Result<Meetings<T>, MeetRefusal<T>>, bool) {
-    use geom_brep::curve_pair::apart_past_ends;
+    use geom_brep::curve_pair::{Method, apart_past_ends, method};
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
         || {
+            let apart =
+                || ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
+            let kinds = [a, b].map(|span| span.carrier().kind());
+            let walked = matches!(method(kinds[0], kinds[1]), Method::Walk);
+            if walked && apart() {
+                let none = Meetings {
+                    shared: None,
+                    points: Vec::new(),
+                    beside: Box::default(),
+                };
+                return (Ok(none), false);
+            }
             let met = geom_brep::curve_pair::meet(a, b, band);
-            let unread = met.is_err()
-                && !ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
+            let unread = met.is_err() && (walked || !apart());
             (met, unread)
         },
         |&(_, unread)| unread,

@@ -11398,18 +11398,12 @@ pub(crate) fn mate<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<HalfEdgeK
 /// residue.
 pub(crate) fn side<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<CornerSide<T>> {
     let h = body.half_edges.get(he)?;
-    let curve = certified_carrier(body, h.edge)?;
+    certified_carrier(body, h.edge)?;
     vertex_point(body, h.start)?;
     vertex_point(body, body.half_edge_end(he)?)?;
-    let departure = match curve.carrier() {
-        geom::Curve3::Line(_)
-        | geom::Curve3::Circle(..)
-        | geom::Curve3::Ellipse(..)
-        | geom::Curve3::Spiric { .. } => crate::star::Departure::of(body, h.start, he)
-            .ok()
-            .map(|d| Leaving::of_departure(&d)),
-        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => None,
-    };
+    let departure = crate::star::Departure::of(body, h.start, he)
+        .ok()
+        .map(|d| Leaving::of_departure(&d));
     Some((he, h.edge, departure))
 }
 

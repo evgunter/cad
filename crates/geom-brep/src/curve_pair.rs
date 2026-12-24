@@ -61,7 +61,7 @@ pub mod span;
 mod tangent;
 mod walk;
 
-pub use beside::{BesideRead, apart_past_ends};
+pub use beside::{BesideRead, apart_past_ends, parts_that_run_on};
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
