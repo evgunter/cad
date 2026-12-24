@@ -107,4 +107,5 @@ inner equator build, and the piece sort and `point_in_solid` answer each at ε
 
 The cause is the ray and not the face's arm, as in
 `main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12`.
+These are the first stops met in each run, and not every pose that has one.
 `germ_tilted_rod.rs`, `unread_at_this_band`, lets both stand below 1e-9.
