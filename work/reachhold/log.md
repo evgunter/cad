@@ -109,3 +109,10 @@ unchanged. No row is dispatchable; the track opens `blocked`.
 - 2026-12-24 (orchestrator): PR 10618 found the same silent loss in a split
   that merges a seam away (P1). It is dispatched, stacked on it, to the lane
   that found it.
+- 2026-12-24 (orchestrator): PRs 10459, 10618 and 10656 merged, on single
+  FULL reviews. A boolean and a split now record a line touch at each end
+  they cut, or refuse typed. The refusal that is left is
+  `a-split-of-a-cap-on-a-walls-seam-refuses-once-the-seam-merges-away`. It
+  went from P3 to P1 on its measured reach (10 of 15 planes) and is
+  dispatched. A hosted run of the whole slow set was not taken on the merged
+  form; the nightly is its first.
