@@ -241,7 +241,7 @@ fn tube_window_and_refusal_doors() {
             Point3::new(0.0, 0.0, 0.0),
             Vec3::unit_y(),
             Vec3::unit_y(),
-            "m6_tube_probe_axis",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::linear(Tol::witness()).expect("the witness band"),
         )
         .unwrap_err(),

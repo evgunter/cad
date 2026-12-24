@@ -517,7 +517,7 @@ fn parted<T: Decide>(from: &[Vec3<T>]) -> T {
 
 /// Which side of zero `x` reads, for a clearance's next direction or piece.
 fn positive<T: Decide>(x: T) -> bool {
-    choose(OneNetRead::Support, Margin::of(x), "F63") == Pick::Positive
+    choose(OneNetRead::Support, Margin::of(x), "F64") == Pick::Positive
 }
 
 /// **The point nearest zero of the hull of up to four points**, with the

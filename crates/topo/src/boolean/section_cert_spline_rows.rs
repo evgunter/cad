@@ -361,7 +361,7 @@ fn a_graze_is_refused_by_name() {
     let trough = net(&|i, j| g[i] - 0.25 * f64::from(u8::try_from(j).unwrap()));
     let s = read(&level(0.0), &trough);
     assert!(
-        matches!(s, Section::Tangent(read) if read == geom_brep::BoundaryRead::Crossing.key()),
+        matches!(s, Section::Tangent(read) if read == geom_brep::BoundaryRead::Crossing.erased()),
         "the graze is a tangency: {s:?}"
     );
 }
@@ -378,7 +378,7 @@ fn a_wall_within_the_band_everywhere_is_refused_named() {
     let tilted = net(&|i, _| t * (f64::from(u8::try_from(i).unwrap()) - 1.0));
     let s = read(&level(0.0), &tilted);
     assert!(
-        matches!(s, Section::Tangent(read) if read == SectionCertRead::PairCoincident.key()),
+        matches!(s, Section::Tangent(read) if read == SectionCertRead::PairCoincident.erased()),
         "the wall on the plane: {s:?}"
     );
 }
@@ -603,7 +603,7 @@ fn a_spline_wall_touching_a_sphere_is_read_as_a_touch() {
         panic!("a touch: {s:?}");
     };
     assert!(
-        t.name == geom_brep::NurbsSectionRead::CriticalValue.key()
+        t.name == geom_brep::NurbsSectionRead::CriticalValue.erased()
             && (t.at - p(0.5, 0.5, 0.0)).norm() <= 1e-6,
         "the touch at the dome's top: {t:?}"
     );
