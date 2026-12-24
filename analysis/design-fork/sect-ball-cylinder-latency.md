@@ -17,3 +17,4 @@ Round 1: each designer shown the two others' first reports, B with its probe dif
 - After round 2: A 325,665 and C 326,572 tokens in total. C was then asked to run the claim its round 2 rests on (does a closed-form section build over a box wider than eps), before round 3.
 - After round 2: B 210,251 tokens in total. B moved from both back to the fit alone (Spiric's readers turned out to depend on the surfaces it came from). Round 3 waits for two facts: C's box check, and the finished fit's figures on crossing cylinders, ball ∪ torus and a tilted torus ∪ block (asked of the sect/fitted-spans lane).
 - Box check by C (a run of its own): 109,219 tokens reported. Closed-form curved poses do not build over a box wider than eps today either.
+- Round 3 dispatched: each shown the others' round-2 reports, the box check and the finished fit's figures (figures-fit.md).
