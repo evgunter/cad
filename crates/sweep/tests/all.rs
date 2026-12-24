@@ -138,12 +138,16 @@ mod a_drafted_edge_trimmed_past_its_touch;
 mod a_dual_body_copies_out_to_its_plain_build;
 #[path = "a_face_across_a_wavy_corner.rs"]
 mod a_face_across_a_wavy_corner;
+#[path = "a_face_entered_for_its_side_measures_as_the_body_alone.rs"]
+mod a_face_entered_for_its_side_measures_as_the_body_alone;
 #[path = "a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest.rs"]
 mod a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest;
 #[path = "a_face_off_the_tangent_ruling.rs"]
 mod a_face_off_the_tangent_ruling;
 #[path = "a_face_reads_its_chart_image.rs"]
 mod a_face_reads_its_chart_image;
+#[path = "a_face_the_lane_sides_is_assembled_once.rs"]
+mod a_face_the_lane_sides_is_assembled_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
