@@ -100,7 +100,14 @@ struct Arc {
     rho: f64,
     phi: (f64, f64),
     forward: bool,
+    /// Whether both ends are on the sphere's pole: the net is then refined
+    /// toward each, as a marched section's is, and its ends are stated.
+    pole_ends: bool,
 }
+
+/// The knots a net with pole ends is refined at, from each end: the first
+/// span is `10⁻⁶` of the edge.
+const BY_THE_POLE: [f64; 2] = [1e-6, 1e-2];
 
 impl Arc {
     fn at(self, phi: f64) -> Point3<f64> {
@@ -116,6 +123,7 @@ impl Arc {
             rho: ball.r * level.cos(),
             phi: (a, b),
             forward,
+            pole_ends: false,
         }
     }
 
@@ -129,6 +137,7 @@ impl Arc {
             rho: ball.r,
             phi: (a, b),
             forward,
+            pole_ends: false,
         }
     }
 
@@ -146,6 +155,25 @@ impl Arc {
             rho: ball.r * theta.sin(),
             phi: (0.0, TAU),
             forward,
+            pole_ends: false,
+        }
+    }
+
+    /// The whole circle at angular radius `theta` through the north pole,
+    /// its centre on the meridian `u`, from the pole round to the pole.
+    fn through_the_pole(ball: Ball, u: f64, theta: f64, forward: bool) -> Self {
+        let d = ball.dir(u, core::f64::consts::FRAC_PI_2 - theta);
+        let e1 = (ball.axis - d * theta.cos()) / theta.sin();
+        Self {
+            e1,
+            e2: d.cross(e1),
+            pole_ends: true,
+            ..Self::tilted(
+                ball,
+                (u, core::f64::consts::FRAC_PI_2 - theta),
+                theta,
+                forward,
+            )
         }
     }
 
@@ -178,7 +206,12 @@ impl Arc {
             }
         }
         knots.extend([1.0; 3]);
-        net(knots, 2, control, weights)
+        let net = net(knots, 2, control, weights);
+        if !self.pole_ends {
+            return net;
+        }
+        let [a, b] = BY_THE_POLE;
+        net.refine_knots(&[a, b, 1.0 - b, 1.0 - a]).unwrap()
     }
 
     /// The arc's length.
@@ -300,13 +333,16 @@ fn sphere_face(
             }
             let n = e.arc.net();
             let carrier = Curve3::Nurbs(std::sync::Arc::new(n.clone()));
-            // A circle through a pole mints no image (the chart's mint
-            // refuses there), which a row reads as a refusal.
-            let image = chart_pcurve_over(&carrier, 0.0, 1.0, &surface, band).map_err(|_| {
-                PropsError::QuadratureUnsupported {
+            // A circle through a pole with no end stated there mints no
+            // image, which a row reads as a refusal.
+            let ends = crate::SingularEnds {
+                start: e.arc.pole_ends,
+                end: e.arc.pole_ends,
+            };
+            let image = crate::chart_pcurve_over_ends(&carrier, 0.0, 1.0, ends, &surface, band)
+                .map_err(|_| PropsError::QuadratureUnsupported {
                     what: "the fixture's carrier mints no image on the sphere",
-                }
-            })?;
+                })?;
             let env = PcurveCache::certify_projected(
                 image.projected().unwrap().clone(),
                 0.0,
@@ -1246,6 +1282,87 @@ fn a_disc_by_the_pole_measures_at_every_round_on_one_span_or_many() {
                 });
                 assert!(held, "{tag}: measures to the target");
             }
+        }
+    }
+}
+
+/// **A disc whose circle ends on the pole holds its closed forms**: the
+/// circle through the north pole, from the pole round to the pole, its
+/// net refined toward it as a marched section's is, with those ends
+/// stated; the disc and its complement, a small disc and one past the
+/// equator, in either sense, under both names.
+///
+/// Red where the azimuth's rate reads the carrier's own radial at a pole
+/// end (its turn reads no enclosure), and where the span past an end span
+/// is read in equal pieces: it runs from `10⁻⁶` of the edge out to `10⁻²`
+/// ([`crate::props::rational_rim::RationalEdgeQ::graded_off_the_axis`]).
+#[test]
+fn a_disc_whose_circle_ends_on_the_pole_holds_its_closed_forms() {
+    let ball = Ball::tilted(Point3::new(0.4, -0.2, 0.3), 0.7);
+    let about = Point3::new(0.1, 0.5, -0.2);
+    for theta in [0.4, 1.9] {
+        for (inside, area) in [
+            (true, ball.cap(theta)),
+            (false, ball.sphere_area() - ball.cap(theta)),
+        ] {
+            let edge = || SphereEdge {
+                arc: Arc::through_the_pole(ball, 0.7, theta, inside),
+                harmonic: None,
+                swap: true,
+                env: None,
+            };
+            sphere_holds(
+                &format!("radius {theta}, inside {inside}"),
+                ball,
+                true,
+                &[vec![edge()]],
+                area,
+                about,
+            );
+        }
+    }
+}
+
+/// **A disc by the pole reads its area closely at round 0**, which a caller
+/// that reads one round takes the area's side from: to a fiftieth of it, the
+/// disc missing the pole by `1e-3` and by `1e-4` on nets of 1, 64 and 512
+/// spans.
+///
+/// Red where only the spans that move furthest against their distance from
+/// the pole are cut: a net of short spans keeps those just under that share,
+/// and reads the area to an eighth of it or worse
+/// ([`crate::props::rational_rim::RationalEdgeQ::graded_off_the_axis`]).
+#[test]
+fn a_disc_by_the_pole_reads_its_area_closely_at_round_0() {
+    let ball = Ball::tilted(Point3::new(0.4, -0.2, 0.3), 0.7);
+    let theta = 0.4;
+    let band = Band::linear(Tol::witness()).unwrap();
+    for segments in [1, 64, 512] {
+        for miss in [1e-3, 1e-4] {
+            let what = format!("{segments} segments, miss {miss}");
+            let loops = [vec![tilted(
+                ball,
+                (0.7, FRAC_PI_2 - theta - miss),
+                theta,
+                true,
+            )]];
+            let read = with_arc_segments(segments, || {
+                sphere_face(ball, true, &loops, ball.c, Name::Own).and_then(|f| {
+                    rotational_cut_face_rounds::<f64>(
+                        &f,
+                        band,
+                        RoundWindow::at(0),
+                        &mut to_target(1e6),
+                    )
+                })
+            });
+            let area = read.unwrap_or_else(|e| panic!("{what}: {e:?}")).bounds.area;
+            encloses(area, ball.cap(theta), &what);
+            assert!(
+                area.width() <= 0.02 * ball.cap(theta),
+                "{what}: the area's width {}",
+                area.width()
+            );
         }
     }
 }

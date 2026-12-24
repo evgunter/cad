@@ -1458,8 +1458,8 @@ impl KeyWriter {
                         self.f64(pole.at());
                     }
                 }
-                // The ends a net on a cone reads on the apex: its azimuth
-                // there is the end span's reduced radial's.
+                // The ends a net reads on a cone's apex or a sphere's pole:
+                // its azimuth there is the end span's reduced radial's.
                 let apex = image.apex();
                 self.u8(u8::from(apex.start) | (u8::from(apex.end) << 1));
             }

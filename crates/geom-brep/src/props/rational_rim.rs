@@ -65,6 +65,11 @@ pub struct RationalSpanQ {
     a: f64,
     b: f64,
     forms: [Vec<Interval>; 4],
+    /// The reduced radial `G` the span's azimuth reads in place of `B`'s
+    /// first two channels, in the same form, on a span a projected image's
+    /// end on its chart's singular set reads
+    /// ([`RationalEdgeQ::with_radials`]).
+    radial: Option<[Vec<Interval>; 2]>,
 }
 
 /// A rational rim edge for the cap's rule: its spans over the edge's
@@ -84,11 +89,105 @@ impl RationalEdgeQ {
         self.spans.len()
     }
 
+    /// The edge with its azimuth read off `radial` where it answers: per
+    /// span `[a, b]`, the Bernstein rows over it of a polynomial `G` whose
+    /// direction is the image's azimuth there, as a projected net's end
+    /// span on its chart's singular set reads it.
+    pub(super) fn with_radials(
+        mut self,
+        radial: impl Fn((f64, f64)) -> Option<[Vec<Interval>; 2]>,
+    ) -> Self {
+        for span in &mut self.spans {
+            span.radial = radial((span.a, span.b)).map(|rows| rows.map(|r| centred_power(&r)));
+        }
+        self
+    }
+
+    /// The edge, where it comes by the chart's axis, with its spans cut in
+    /// halves until none moves past [`HALVED_TO`] of its distance from the
+    /// axis ([`moves_past`]), or [`AXIS_HALVINGS`] deep. An edge comes by
+    /// the axis where one of its spans moves past [`BY_THE_AXIS`] of that
+    /// distance, or ends on the axis and reads a reduced radial, whose
+    /// length is then the distance.
+    ///
+    /// The rule reads a span in equal pieces, and the azimuth's rate and
+    /// its derivatives divide by powers of that distance. A span that runs
+    /// from `ρ` off the axis out to `L` would need `L/ρ` equal pieces, and
+    /// needs only about `log₂(L/ρ)` halves. Every span of the edge is asked,
+    /// since on a net of short spans those that turn most lie between the
+    /// two shares. Any cut tiles the interval, so this is a schedule and
+    /// guards no soundness; an edge clear of the axis is not touched.
+    pub(super) fn graded_off_the_axis(mut self) -> Self {
+        if !(self.spans.iter()).any(|s| s.radial.is_some() || moves_past(s, BY_THE_AXIS)) {
+            return self;
+        }
+        let mut spans = Vec::with_capacity(self.spans.len());
+        for span in self.spans {
+            // The halves still to read, the one nearest the start last.
+            let mut rest = vec![(span, 0)];
+            while let Some((s, depth)) = rest.pop() {
+                let mid = geom::bracket_mid((s.a, s.b));
+                if depth == AXIS_HALVINGS || !(s.a < mid && mid < s.b) || !moves_past(&s, HALVED_TO)
+                {
+                    spans.push(s);
+                    continue;
+                }
+                let part = |p: f64, q: f64| {
+                    let f = piece_form(&s, p, q);
+                    let [x, y, z] = f.numer;
+                    RationalSpanQ {
+                        a: p,
+                        b: q,
+                        forms: [x, y, z, f.weight],
+                        radial: f.radial.map(|[g, _]| g),
+                    }
+                };
+                let (near, far) = (part(s.a, mid), part(mid, s.b));
+                rest.push((far, depth + 1));
+                rest.push((near, depth + 1));
+            }
+        }
+        self.spans = spans;
+        self
+    }
+
     /// The carrier's degree, which a piece's cost grows with.
     #[must_use]
     pub fn degree(&self) -> usize {
         self.degree
     }
+}
+
+/// How many times [`RationalEdgeQ::graded_off_the_axis`] halves a span.
+const AXIS_HALVINGS: u32 = 40;
+
+/// The share of its distance from the axis a span moves by for its edge to
+/// come by the axis. A choice: an edge each of whose spans turns through
+/// less than about half a radian is never cut.
+const BY_THE_AXIS: f64 = 0.5;
+
+/// The share the spans of an edge by the axis are cut down to: the rule's
+/// remainder over a part falls as this share's fifth power. A choice, at
+/// which a disc missing the pole by `10⁻³` or `10⁻⁴` reads its area at
+/// round 0 to a few thousandths of itself
+/// (`swap_rows::sphere::a_disc_by_the_pole_reads_its_area_closely_at_round_0`).
+const HALVED_TO: f64 = 0.125;
+
+/// Whether the vector a span's azimuth is the direction of, its reduced
+/// radial or else its planar numerator, moves over the span by more than
+/// `share` of its length at the span's centre: with `B = Σ dₖ·vᵏ` and
+/// `|v| ≤ ½`, whether `Σ_{k≥1} |dₖ|·2⁻ᵏ` is past `share·|d₀|`, each read at
+/// its midpoint.
+fn moves_past(span: &RationalSpanQ, share: f64) -> bool {
+    let [x, y] = match &span.radial {
+        Some([x, y]) => [x, y],
+        None => [&span.forms[0], &span.forms[1]],
+    };
+    let size = |k: usize| super::bracket::mid(x[k]).hypot(super::bracket::mid(y[k]));
+    let (moved, _) = (1..x.len()).fold((0.0, 0.5), |(sum, scale), k| {
+        (sum + size(k) * scale, scale * 0.5)
+    });
+    moved > share * size(0)
 }
 
 /// A Bernstein row on `[0, 1]` as the power form about `½`:
@@ -230,6 +329,7 @@ pub fn rational_edge_q_split(
             a,
             b,
             forms: rows.map(centred_power),
+            radial: None,
         });
     }
     Ok(RationalEdgeQ {
@@ -240,8 +340,8 @@ pub fn rational_edge_q_split(
 }
 
 /// What one piece `[p, q]` of a span reads: `B` and `dB/dv` and `w` as
-/// power forms about the piece's centre, in `v = (t − p)/(q − p) − ½`, and
-/// `1/(q − p)`.
+/// power forms about the piece's centre, in `v = (t − p)/(q − p) − ½`,
+/// `G` and `dG/dv` where the span holds one, and `1/(q − p)`.
 struct PieceForm {
     p: f64,
     inv_len: Interval,
@@ -249,6 +349,7 @@ struct PieceForm {
     slope: [Vec<Interval>; 3],
     weight: Vec<Interval>,
     weight_slope: Vec<Interval>,
+    radial: Option<[[Vec<Interval>; 2]; 2]>,
 }
 
 /// A span's centred forms carried to the piece `[p, q]`: in the span's
@@ -286,6 +387,11 @@ fn piece_form(span: &RationalSpanQ, p: f64, q: f64) -> PieceForm {
     };
     let numer: [Vec<Interval>; 3] = core::array::from_fn(|c| local(&span.forms[c]));
     let weight = local(&span.forms[3]);
+    let radial = span.radial.as_ref().map(|g| {
+        let g: [Vec<Interval>; 2] = core::array::from_fn(|c| local(&g[c]));
+        let slope = core::array::from_fn(|c| slope_form(&g[c]));
+        [g, slope]
+    });
     PieceForm {
         p,
         inv_len: Interval::one() / (pt(q) - pt(p)),
@@ -293,6 +399,7 @@ fn piece_form(span: &RationalSpanQ, p: f64, q: f64) -> PieceForm {
         numer,
         weight_slope: slope_form(&weight),
         weight,
+        radial,
     }
 }
 
@@ -306,7 +413,18 @@ fn piece_jets<const K: usize>(f: &PieceForm, t: Interval) -> RationalJets<K> {
     let b: [Jet<K>; 3] = core::array::from_fn(|c| horner(&f.numer[c], v));
     // `dB/dt = dB/dv · dv/dt`.
     let db: [Jet<K>; 3] = core::array::from_fn(|c| horner(&f.slope[c], v).scale(f.inv_len));
+    let radial = match &f.radial {
+        Some([g, slope]) => [
+            [horner(&g[0], v), horner(&g[1], v)],
+            [
+                horner(&slope[0], v).scale(f.inv_len),
+                horner(&slope[1], v).scale(f.inv_len),
+            ],
+        ],
+        None => [[b[0], b[1]], [db[0], db[1]]],
+    };
     RationalJets {
+        radial,
         b,
         db,
         w: horner(&f.weight, v),
@@ -315,12 +433,16 @@ fn piece_jets<const K: usize>(f: &PieceForm, t: Interval) -> RationalJets<K> {
 }
 
 /// A rational carrier's homogeneous point on a piece as jets: the
-/// numerator `B`, its derivative, the weight `w` and its derivative.
+/// numerator `B`, its derivative, the weight `w` and its derivative, and
+/// the planar vector the azimuth is the direction of, with its derivative:
+/// `B`'s first two channels, or the span's own `G`
+/// ([`RationalEdgeQ::with_radials`]).
 pub(super) struct RationalJets<const K: usize = ORDER> {
     pub(super) b: [Jet<K>; 3],
     pub(super) db: [Jet<K>; 3],
     pub(super) w: Jet<K>,
     pub(super) dw: Jet<K>,
+    pub(super) radial: [[Jet<K>; 2]; 2],
 }
 
 /// **`∫ g(B, B′, w, w′) dt` over the edge's carrier interval**, span by

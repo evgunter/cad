@@ -146,7 +146,12 @@
 //!   `u′ = (x·y′ − y·x′)/(x² + y²)`, which reads no branch, and the
 //!   cylinder's level is `v = v_off + v_sign·z` (the image's deck map).
 //!   On a net `P = B/w`, `u′ = (B_x·B_y′ − B_y·B_x′)/(B_x² + B_y²)` (the
-//!   weight cancels) and `z = B_z/w`. Both read through the curved rims'
+//!   weight cancels) and `z = B_z/w`. On a span where the image reads an
+//!   end on a sphere's pole, `B_x` and `B_y` vanish at that end and the
+//!   image's azimuth is the direction of the span's reduced radial `G`
+//!   (`pcurve_cache::projected`, "An end on the pole"), so the rate is
+//!   `(G_x·G_y′ − G_y·G_x′)/|G|²`, finite there; the image's distance from
+//!   its carrier is in its envelope, which the pads read. Both read through the curved rims'
 //!   Taylor rule ([`crate::props::taylor`]; a net span by span,
 //!   [`crate::props::rational_rim`]), with every span, and the conic's
 //!   interval, cut at the image's sector breaks. On the cylinder those
@@ -996,17 +1001,20 @@ fn iso_harmonic_shape(e: &TrimEdgeQ) -> bool {
 
 /// The azimuth's rate `u′ = (x·y′ − y·x′)/(x² + y²)` at a frame point
 /// `p` moving at `p′`, which reads no branch; on a net, in homogeneous
-/// coordinates, where the weight cancels from it.
-fn azimuth_rate<const K: usize>(p: &[Jet<K>; 3], dp: &[Jet<K>; 3]) -> Jet<K> {
+/// coordinates, where the weight cancels from it, as any positive factor
+/// of the planar vector does.
+fn azimuth_rate<const K: usize>(p: [Jet<K>; 2], dp: [Jet<K>; 2]) -> Jet<K> {
     p[0].mul(dp[1])
         .sub(p[1].mul(dp[0]))
         .mul(p[0].sqr().add(p[1].sqr()).recip())
 }
 
-/// The frame point of a projected net in homogeneous coordinates.
+/// The frame point of a projected net in homogeneous coordinates, its
+/// azimuth's rate read off the vector the image's azimuth is the direction
+/// of (the module docs' edge terms).
 fn net_rate<const K: usize>(j: &RationalJets<K>) -> FrameJets<K> {
     FrameJets {
-        du: azimuth_rate(&j.b, &j.db),
+        du: azimuth_rate(j.radial[0], j.radial[1]),
         p: j.b,
         dp: j.db,
         w: j.w,
@@ -1031,7 +1039,7 @@ fn line_rate(point: RVec3, dir: RVec3, t: Jet) -> FrameJets {
 /// A frame point of weight `1` and its azimuth's rate.
 fn unit_weight(p: [Jet; 3], dp: [Jet; 3]) -> FrameJets {
     FrameJets {
-        du: azimuth_rate(&p, &dp),
+        du: azimuth_rate([p[0], p[1]], [dp[0], dp[1]]),
         p,
         dp,
         w: Jet::cst(Interval::one()),
