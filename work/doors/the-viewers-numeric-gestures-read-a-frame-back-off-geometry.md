@@ -2,8 +2,9 @@
 id: the-viewers-numeric-gestures-read-a-frame-back-off-geometry
 kind: issue
 title: The viewer's split/pattern and transform gestures read a frame back off geometry and write atan2's angles, the heuristics the helpers ruling retired
-status: open
+status: closed
 opened: 2026-10-23
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -84,3 +85,7 @@ The transform gesture's half is gone: `SessionOp::AddTransform`, `gesture_frame`
 **FORMS, PR 6431 (2026-11-03).** The split no longer reads a frame off geometry: `DocSession::read_off`, `frame_off`, `nominals` and `frame_along` are deleted with the split form's point and normal, and so are `seed_split_plane`, `drafts.split_origin` and `splitplane`. A split's plane is a picked face or a plane read (`SessionOp::AddSplit`'s `SplitPlane`). The circular pattern no longer reaches `read_off` either; `moves_of` keeps its other callers.
 
 Moved from HELD to DOORS on 2026-11-20, by `git mv`, when HELD merged into DOORS: HELD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one DOORS carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`frame_off`, `moves_of`, `read_off`, `duplicate_seats`, `copy_motion` and `seed_split_plane` are all gone from the viewer, with the gestures that used them. A placement's values are written by the placement editor from its constraints. The one decomposition of a turn that remains is `editor_core::mate::chain_turns`, whose near-pole gap is `moves-of-drops-the-third-angle-near-gimbal-lock`.

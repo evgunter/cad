@@ -1156,7 +1156,7 @@ impl NurbsCellGrid {
     /// keeps no measured face sound
     /// (`work/tesslane/the-lower-malign-arm-is-unwitnessed` carries the
     /// measurement); on uneven-station lofts it saves triangles
-    /// (`work/instr/uneven-station-lofts-cost-triangles-without-the-column-snap`).
+    /// (`work/instr/row-raised-bands-cost-grows-with-the-band-spread`).
     ///
     /// **A band no taller than the budget has no say in the metric.** A
     /// trim that ends just past a knot leaves a band as short as an ulp

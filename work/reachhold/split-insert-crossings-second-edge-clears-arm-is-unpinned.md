@@ -30,7 +30,9 @@ Either pin it (a row that drives `insert_crossings` directly with a
 spline edge the plane meets, red when the arm passes it) or delete the
 copy and state at the arm that `gate_operand` decided the edge clears.
 
-## Closed (2026-12-24)
+## Closed (2026-12-24, tracker clean-up): fixed
 
-Neither copy stands: `edge_clears` went with the gate's refusal of a
-spline edge (`sectarms/a-plane-splits-no-loft-its-wall-reaches`).
+The second arm is gone. `edge_clears` has one caller outside tests, `carrier_gate` in `crates/topo/src/splitting/classify.rs`, and `CurvedEdgeUnsupported` is raised only there.
+
+The first went after it, with the gate's refusal of a spline edge
+(`sectarms/a-plane-splits-no-loft-its-wall-reaches`).

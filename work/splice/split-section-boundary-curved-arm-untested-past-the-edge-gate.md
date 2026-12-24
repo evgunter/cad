@@ -83,6 +83,10 @@ open row retires.
 
 The describer's fix landed: the split reads the seam through the boolean's own reading (`pcurves::seam_reading`), and the test is owed when an input reaches the arm. Re-banded P3, since a guard does not inherit the band of what it guards. It is parked on `parting/the-plane-split-reads-no-crossing-of-a-spline-edge`, the row that retires the split gate's refusal of a spline edge. No open row retires its refusal of a NURBS face.
 
+## A spiric edge passes the gate (2026-12-24, tracker clean-up)
+
+`splitting::classify` now admits a `Spiric` operand edge whole, so the parking blocker stands for the Nurbs half alone. Whoever takes this row first checks whether a torus split already reaches the arm with a spiric edge; if it does, that half can be pinned at once.
+
 ## Closed (2026-12-24)
 
 The split's gate passes a spline wall and a spline edge
