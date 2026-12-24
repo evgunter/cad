@@ -16,8 +16,8 @@
 //!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
-//! points halfway between one span's end and the feet of the other's ends
-//! held to the span, one of which a positive-length overlap holds, are read on both spans: on
+//! points halfway from one span's ends to the feet of the other's that lie
+//! inside it ([`Span::witness_params`]), are read on both spans: on
 //! the span each was read from at its own parameter there, and on the other
 //! at each of its feet. A foot is the carrier's closed-form parameter where
 //! it inverts (a line, a circle), and otherwise the middle of the first of
@@ -110,8 +110,10 @@
 use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
-use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
-use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
+use geom_core::k_stats::{
+    Answer, Answered, AttemptEnd, Pick, Says, choose, decide, decide_reported, straddle,
+};
+use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
 use super::span::Span;
 use super::{Both, Found, MeetFault, MeetRead, MeetRefusal, Meeting, Meetings};
@@ -152,8 +154,13 @@ geom_core::decisions! {
         Part,
         /// A run's return lies outside the run.
         ReturnRun,
-        /// A run's return stands off its meeting.
+        /// Whether a run comes back to the point it was cut at, the one
+        /// question of a run.
         Return,
+        /// Beside it: which of the part's ends that is at, or neither.
+        ReturnEnd,
+        /// A run's return stands off its meeting.
+        ReturnApart,
         /// A piece is wider than the walk stops at.
         Piece,
     }
@@ -794,8 +801,8 @@ fn pieces_apart<T: Decide>(
 type Witness<T> = (Point3<T>, bool, T);
 
 /// **The witness points** (module docs): each span's middle, and the
-/// points halfway between each of its ends and the feet on it of the
-/// other span's ends, held to it ([`Span::witness_params`]), each with its
+/// points halfway from each of its ends to the feet on it of the other
+/// span's ends that lie inside it ([`Span::witness_params`]), each with its
 /// span (`true` the first) and its parameter there.
 fn witnesses<T: geom::StoresFoot>(
     ra: &Read<'_, '_, T>,
@@ -810,7 +817,7 @@ fn witnesses<T: geom::StoresFoot>(
         }
         points.extend(
             r.span
-                .witness_params(ends)
+                .witness_params(ends, band)
                 .into_iter()
                 .map(|t| (r.curve().eval(t), first, t)),
         );
@@ -1178,7 +1185,11 @@ fn returns<T: geom::StoresFoot>(
 /// floor's own reading where that lies in the band's gap
 /// (`PairWalkRead::FootClear`), as a near miss just past the band does at
 /// `f64`, and otherwise as the two bounds' straddle
-/// (`PairWalkRead::Return`), as over a box.
+/// (`PairWalkRead::ReturnApart`), as over a box.
+///
+/// The run is one question, `PairWalkRead::Return`, asked once, with the
+/// search for the foot inside it: the record holds where the point comes
+/// back ([`Back`]) and none of the readings.
 ///
 /// # Errors
 ///
@@ -1192,22 +1203,120 @@ fn return_in<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meeting<T>, MeetFault> {
     let carrier = part.carrier();
-    let q = carrier.eval(at);
     let on_b = super::Hit::End(on_other);
+    let back = geom_core::k_stats::ask(
+        PairWalkRead::Return,
+        || return_steps(part, carrier.eval(at), run, keep, band),
+        |fault| match fault {
+            MeetFault::Escalated(diag) | MeetFault::Touch(diag) => AttemptEnd::Undecided(*diag),
+            _ => AttemptEnd::Unsettled,
+        },
+    )
+    // A refusal on no margin leaves nothing on the record: it is typed, as
+    // the walk's spent budget is, and refuses the pair's meeting.
+    .map_err(|refused| refused.refusal)?;
+    Ok(match (back.answer, back.value) {
+        (Back::Kept(end), _) => {
+            let kept = super::Hit::End(end);
+            Meeting {
+                point: carrier.eval(part.at(kept)),
+                on_a: kept,
+                on_b,
+                kind: super::MeetingKind::AtEnd,
+            }
+        }
+        (Back::On { .. }, Some((t, margin))) => Meeting {
+            point: carrier.eval(t),
+            on_a: super::Hit::On { t, margin },
+            on_b,
+            kind: super::MeetingKind::AtEnd,
+        },
+        (Back::On { .. }, None) => {
+            unreachable!("the door holds an answer to the value it carries")
+        }
+    })
+}
+
+/// Each run of the part `(cut, stop)` of `carrier` that comes back to its
+/// cut's point ([`returns`]), as whether it answered and the verdicts its
+/// question recorded, in order.
+#[cfg(test)]
+#[allow(clippy::panic)]
+pub(super) fn return_records<T: geom::StoresFoot>(
+    carrier: &Curve3<T>,
+    (cut, stop): (T, T),
+) -> Vec<(bool, Vec<(geom_core::Predicate, Sign)>)> {
+    let band = Band::linear(geom_core::Tol::witness()).unwrap_or_else(|e| panic!("{e:?}"));
+    let part = Span::new(carrier, (cut, stop));
+    let runs = near_runs(&part, carrier.eval(cut), band).unwrap_or_else(|_| panic!("in budget"));
+    runs.into_iter()
+        .filter(|run| !run.at_end[0])
+        .map(|run| {
+            let on_other = super::SpanEnd::Start;
+            let frame = geom_core::k_stats::Bracket::open();
+            let met = return_in(&part, (cut, on_other), &run, None, band);
+            let log = frame.finish().verdicts;
+            (
+                met.is_ok(),
+                log.iter().map(|v| (v.predicate, v.sign)).collect(),
+            )
+        })
+        .collect()
+}
+
+/// Where a run comes back to its cut's point ([`return_in`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Back {
+    /// At the part's kept end.
+    Kept(super::SpanEnd),
+    /// Inside the run, at a parameter the carrier's reading certifies, and
+    /// whether that is a restart's ([`geom::OnCarrier::On`]).
+    On { restarted: bool },
+}
+
+impl Answer for Back {
+    fn says(self) -> Says {
+        let beside = match self {
+            Self::Kept(super::SpanEnd::Start) => {
+                Some((PairWalkRead::ReturnEnd.erased(), Sign::Negative))
+            }
+            Self::Kept(super::SpanEnd::Stop) => {
+                Some((PairWalkRead::ReturnEnd.erased(), Sign::Positive))
+            }
+            Self::On { .. } => Some((PairWalkRead::ReturnEnd.erased(), Sign::Zero)),
+        };
+        let restarted = matches!(self, Self::On { restarted: true });
+        Says {
+            sign: Sign::Zero,
+            beside: [
+                beside,
+                restarted.then_some((geom::CarrierRead::OnRestarted.erased(), Sign::Positive)),
+            ],
+        }
+    }
+
+    fn carries(self) -> bool {
+        matches!(self, Self::On { .. })
+    }
+}
+
+/// [`return_in`]'s readings, one after the other, of the cut's point `q`.
+fn return_steps<T: geom::StoresFoot>(
+    part: &Span<'_, T>,
+    q: Point3<T>,
+    run: &NearRun<T>,
+    keep: Option<super::SpanEnd>,
+    band: Band,
+) -> Result<Answered<Back, (T, MarginDiag)>, MeetFault> {
+    let carrier = part.carrier();
     if let Some(keep) = keep {
-        let kept = super::Hit::End(keep);
-        let point = carrier.eval(part.at(kept));
+        let point = carrier.eval(part.at(super::Hit::End(keep)));
         let chord = Margin::norm3(point - q);
         if decide(SpanRead::EndChord, chord, band)
             .map_err(geom_core::decision::Escalation::erased)?
             == Sign::Zero
         {
-            return Ok(Meeting {
-                point,
-                on_a: kept,
-                on_b,
-                kind: super::MeetingKind::AtEnd,
-            });
+            return Ok(Answered::bare(Back::Kept(keep)));
         }
     }
     let foot = carrier.foot_within(q, run.ends, run.first, band);
@@ -1220,27 +1329,21 @@ fn return_in<T: geom::StoresFoot>(
         let beyond =
             |s: T, t: T| super::compare(PairWalkRead::ReturnRun, s, t) == Some(Sign::Negative);
         let (lo, hi) = (run.ends.0.min(run.ends.1), run.ends.0.max(run.ends.1));
-        return match foot.on_carrier(band)? {
-            OnCarrier::On { t, margin, .. }
-                if !beyond(t.recorded(), lo) && !beyond(hi, t.recorded()) =>
-            {
-                let t = t.recorded();
-                Ok(Meeting {
-                    point: carrier.eval(t),
-                    on_a: super::Hit::On { t, margin },
-                    on_b,
-                    kind: super::MeetingKind::AtEnd,
-                })
+        if let OnCarrier::On { t, margin, .. } = foot.on_carrier(band)? {
+            let restarted = matches!(t, geom::FootParam::Restarted(_));
+            let t = t.recorded();
+            if !beyond(t, lo) && !beyond(hi, t) {
+                return Ok(Answered::with(Back::On { restarted }, (t, margin)));
             }
-            OnCarrier::On { .. } | OnCarrier::Off => Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: PairWalkRead::Return.erased(),
-            })),
-        };
+        }
+        return Err(MeetFault::Unsettled(Unsettled::Meter {
+            row: PairWalkRead::Return.erased(),
+        }));
     }
     let floor = decide_reported(PairWalkRead::FootClear, Margin::of(run.floor), band)
         .map_err(geom_core::decision::Escalation::erased)?;
     Err(MeetFault::Escalated(
-        straddle(PairWalkRead::Return, floor, gap, band).erased(),
+        straddle(PairWalkRead::ReturnApart, floor, gap, band).erased(),
     ))
 }
 
@@ -1303,6 +1406,10 @@ fn one_spline_run_back<T: geom::StoresFoot>(
             shared: turned(met.shared),
             points: all(met.points),
             beside: all(met.beside.into()).into(),
+            joined: (met.joined.iter())
+                .map(|&(k, m)| (k, forward(m)))
+                .collect(),
+            undecided: met.undecided,
         })),
         Err(refusal) => Err(MeetRefusal {
             fault: refusal.fault,
@@ -1416,8 +1523,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use geom::Curve3;
-    use geom_core::k_stats::decide;
-    use geom_core::{Band, Margin, Point3, Sign, Vec3};
+    use geom_core::{Band, Point3, Vec3};
 
     use super::{
         Arcs, ParamSide, Piece, Read, at_end, read_polished, step_taken, stop_log, window,
@@ -2171,9 +2277,9 @@ mod tests {
     /// the pieces near it, up to about the band's escalation from the
     /// joint; a witness halfway between such a seed and the spline's end
     /// lies a few nanometres off the joint, in the band's gap of both
-    /// spans' ends. Polished, every foot is the joint, and every witness
-    /// lies within the zero band of the joint or past the band from it.
-    /// Red where the seeds are taken as feet.
+    /// spans' ends. Polished, every foot is the joint, an end of both spans,
+    /// and gives none: the witnesses are the two middles, and no end's place
+    /// is left undecided. Red where the seeds are taken as feet.
     #[test]
     fn the_walks_witnesses_stand_on_polished_feet() {
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -2192,24 +2298,17 @@ mod tests {
         ));
         let edge = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
         let (a, b) = (Span::new(&spline, (0.0, 1.0)), Span::new(&edge, (0.0, 1.0)));
-        let points: Vec<_> = witnesses(&Read::of(&a), &Read::of(&b), band)
-            .unwrap()
-            .into_iter()
-            .map(|(q, _, _)| q)
-            .collect();
-        let off = |q: &Point3<f64>| {
-            decide(
-                geom_core::test_support::StandIn::Reading,
-                Margin::norm3(*q - Point3::origin()),
-                band,
-            )
-        };
-        assert!(
-            points.iter().any(|q| off(q) == Ok(Sign::Zero)),
-            "a witness at the joint: {points:?}"
-        );
-        for q in &points {
-            assert!(off(q).is_ok(), "{q:?} lies in the band's gap of the joint");
+        let points = witnesses(&Read::of(&a), &Read::of(&b), band).unwrap();
+        assert_eq!(points.len(), 2, "{points:?}");
+        for (span, other) in [(&a, &b), (&b, &a)] {
+            let feet: Vec<f64> = other
+                .ends()
+                .flat_map(|(_, q)| super::polished_feet(&Read::of(span), q, band).unwrap())
+                .collect();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let _ = span.witness_params(feet.iter().copied(), band);
+            let left = bracket.finish().escalations;
+            assert!(left.is_empty(), "the feet {feet:?}: {left:?}");
         }
     }
 

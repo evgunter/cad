@@ -649,6 +649,7 @@ fn recorded_bits(s: ConstructedSegment<f64>) -> Rec {
         ConstructedSegment::Arc { radials, .. } => {
             radials.map(|[start, end]| [bits(start.get()), bits(end.get())].concat())
         }
+        ConstructedSegment::Ellipse { .. } => None,
     }
 }
 

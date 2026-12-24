@@ -824,7 +824,13 @@ fn an_arc_of_no_turn_or_no_radius_is_no_span() {
 fn no_tilt_or_height_is_read() {
     let line = Flat::Line(O, [3.0, 1.0]);
     let round = Flat::Arc(O, 1.5, 0.0, 1.5);
-    let coplanarity = [EdgePairPose::Tilt, EdgePairPose::PlaneApart].map(EdgePairPose::erased);
+    let coplanarity = [
+        EdgePairPose::Tilt,
+        EdgePairPose::RunsLevel,
+        EdgePairPose::StandsOff,
+        EdgePairPose::PlaneApart,
+    ]
+    .map(EdgePairPose::erased);
     let decided = |record: &k_stats::Detached| {
         let record = record.recorded();
         let verdicts = record.verdicts.iter().map(|v| v.predicate);
@@ -1105,7 +1111,7 @@ fn a_root_one_of_whose_places_is_wrong_is_refused() {
         let Method::Closed(arm) = method(a.carrier().kind(), b.carrier().kind()) else {
             panic!("{pair:?}: a closed form")
         };
-        let posed = super::pose::closed(arm, (&a, &b), Coplanarity::Given, &[], band());
+        let posed = super::pose::closed(arm, (&a, &b), Coplanarity::Given, (&[], &[]), band());
         let Ok(Pose::Generic(roots)) = posed else {
             panic!("{pair:?}: {posed:?}")
         };
@@ -1365,7 +1371,7 @@ fn probe_cusps() {
             let ends = [(SpanEnd::Stop, SpanEnd::Stop)];
             let got = e.in_one_plane().sharing(&ends, band()).meet(band());
             let found = got.as_ref().err().map(|r| r.found.len());
-            if name == "circles" { println!("{what} d={:e} g={:.1} at={:.0} {name}: {:?} found {found:?}", d / Z, g / Z, at / Z, read(got, false).said); }
+            if name == "circles" { println!("{what} d={:e} g={:.1} at={:.0} {name}: joined {:?} {:?} found {found:?}", d / Z, g / Z, at / Z, got.as_ref().ok().map(|m| m.joined.len()), read(got, false).said); }
         }
     }
     // Both ends of the second near the roots, a lens thicker than the zero.
@@ -1386,6 +1392,77 @@ fn probe_cusps() {
         e.vertices[1] = e.vertices[0];
         let ends = [(SpanEnd::Stop, SpanEnd::Stop), (SpanEnd::Start, SpanEnd::Start)];
         let got = e.in_one_plane().sharing(&ends, band()).meet(band());
-        println!("circles lens d={d} g={g} ends {off} off, {end:.3}: {:?}", read(got, false).said);
+        println!("circles lens d={d} g={g} ends {off} off, {end:.3}: joined {:?} {:?}", got.as_ref().ok().map(|m| m.joined.len()), read(got, false).said);
+    }
+}
+
+/// A leg from `j` through `x` on the ellipse of semi-axes `axes` turned by
+/// `tilt`, counterclockwise from the one to the other, through `sweep`; or on
+/// the line, of length `sweep`.
+fn leg_through(j: [f64; 2], x: [f64; 2], axes: Option<(f64, f64, f64)>, sweep: f64) -> Flat {
+    let d = [x[0] - j[0], x[1] - j[1]];
+    let len = d[0].hypot(d[1]);
+    let Some((p, q, tilt)) = axes else {
+        return Flat::Line(j, [0, 1].map(|k| j[k] + d[k] / len * sweep));
+    };
+    let (sin, cos) = tilt.sin_cos();
+    let (u, v) = (d[0] * cos + d[1] * sin, d[1] * cos - d[0] * sin);
+    let at = (-u / p).atan2(v / q);
+    let half = (len / 2.0 / (p * at.sin()).hypot(q * at.cos())).asin();
+    let from = at - half;
+    let (u, v) = (p * from.cos(), q * from.sin());
+    let c = [j[0] - (u * cos - v * sin), j[1] - (u * sin + v * cos)];
+    if p == q {
+        Flat::Arc(c, p, from + tilt, sweep)
+    } else {
+        Flat::Ellipse(c, (p, q), tilt, (from, from + sweep))
+    }
+}
+
+#[test]
+fn probe_folds() {
+    use test_utils::fuzz::Rng;
+    let mut rng = Rng::from_seed(7);
+    for (host_name, round) in [("circle", true), ("ellipse", false)] {
+        for (leg_name, kind) in [("line", 0), ("circle", 1), ("ellipse", 2)] {
+            let mut tally = std::collections::BTreeMap::<String, usize>::new();
+            for _ in 0..1500 {
+                let mut f = |a: f64, b: f64| a + (b - a) * rng.unit();
+                let (big, small) = if round { (1.0, 1.0) } else { (f(1.0, 3.0), 1.0) };
+                let (tj, back) = (f(-3.0, 3.0), 10f64.powf(f(-6.3, -2.0)));
+                let on = |t: f64| [big * t.cos(), small * t.sin()];
+                let axes = match kind {
+                    0 => None,
+                    1 => { let r = 10f64.powf(f(-0.7, 0.7)); Some((r, r, 0.0)) }
+                    _ => Some((f(0.3, 3.0), f(0.3, 3.0), f(0.0, 3.0))),
+                };
+                let (j, x) = (on(tj), on(tj - back));
+                let sweep = 0.3;
+                let leg = leg_through(j, x, axes, sweep);
+                let host = if round { Flat::Arc([0.0, 0.0], 1.0, tj - 1.0, 1.0) } else { Flat::Ellipse([0.0, 0.0], (big, small), 0.0, (tj - 1.0, tj)) };
+                let level = |p: [f64; 2]| ((p[0] / big).powi(2) + (p[1] / small).powi(2) - 1.0) * small / 2.0;
+                let along = |share: f64| {
+                    let (c, (t0, t1)) = leg.placed(&Place::Flat.frame());
+                    let p = c.eval(t0 + (t1 - t0) * share);
+                    level([p.x, p.y])
+                };
+                // It is on the one side before `x` and clear on the other at its end.
+                let chord = (x[0] - j[0]).hypot(x[1] - j[1]);
+                let (c, (t0, t1)) = leg.placed(&Place::Flat.frame());
+                let whole: f64 = (0..64).map(|k| { let t = |k: f64| t0 + (t1 - t0) * k / 64.0; (c.eval(t(f64::from(k) + 1.0)) - c.eval(t(f64::from(k)))).norm() }).sum();
+                let (mid, far) = (along(chord / whole / 2.0), along(1.0));
+                if mid * far > 0.0 || far.abs() < 100.0 * Z { *tally.entry("not a fold".into()).or_default() += 1; continue; }
+                let e = edges(Place::Flat, [host, leg]);
+                let got = e.in_one_plane().sharing(&[(SpanEnd::Stop, SpanEnd::Start)], band()).meet(band());
+                let said = match got {
+                    Err(r) => format!("refused, {} found", r.found.len()),
+                    Ok(m) if m.points.len() == 1 && m.joined.is_empty() => { if tally.get("EXCUSED").copied().unwrap_or(0) < 3 { println!("EXC {host:?} {leg:?} lens {mid:e} chord {chord:e} far {far:e}"); } "EXCUSED".into() },
+                    Ok(m) if m.points.len() == 1 => "joined".into(),
+                    Ok(_) => "two or more".into(),
+                };
+                *tally.entry(said).or_default() += 1;
+            }
+            println!("FOLD {host_name} by {leg_name}: {tally:?}");
+        }
     }
 }
