@@ -39,3 +39,7 @@ A, round 4 (2026-12-24): moved on 1 to records at rest (the simplification princ
 Harness figure for A after round 4: 364,937.
 
 B, round 4 (2026-12-24): moved on 2 to asked once (its own rule, run by its words, is asking again); held records at rest. Harness figure 291,620; by message, cumulative: {'claude-fable-5-2'} {'input_tokens': 112, 'cache_creation_input_tokens': 720460, 'cache_read_input_tokens': 8423812, 'output_tokens': 86536} 2026-12-24T20:42:59.269Z 2026-12-24T21:39:53.801Z
+
+C, round 4 (2026-12-24): moved on 2 to a tightened middle: whole closed runs, merged only where every edge inside has a changed face; held records at rest. Harness figure 217,017; by message, cumulative: {'claude-opus-5-6'} {'input_tokens': 102, 'cache_creation_input_tokens': 1202365, 'cache_read_input_tokens': 9099196, 'output_tokens': 99863} 2026-12-24T20:42:59.269Z 2026-12-24T21:39:55.767Z
+
+Round 5: the tightened middle stands in A's report as an acceptable compromise and in C's as the recommendation, independently; B had not seen it. Prompt: `undecided-faces/round-5-prompt.md`.
