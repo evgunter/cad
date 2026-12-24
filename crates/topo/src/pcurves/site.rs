@@ -8,10 +8,10 @@ use geom_core::{Decide, Indeterminate, Margin, Real, Sign};
 
 use super::{
     ChartPeriods, DescribedChart, JointHalf, JointSides, PcurveMintError, PinMiss, SingularMiss,
-    SiteImage, StoredRows, WalkEdge, WalkItem, Walked, certify_walked, decide_joint, edge_reach,
-    edge_vertex_points, entry_exit, entry_vertex, half_edge_carrier, half_edge_face,
-    half_edge_record, half_edge_surface, held_open, is_plus, loop_rows, misses_a_row, row_interval,
-    stored_edge, stored_reach, stored_rows, walk_cycle,
+    SiteImage, StoredRows, WalkEdge, WalkItem, Walked, admit_general_image, certify_walked,
+    decide_joint, edge_reach, edge_vertex_points, entry_exit, entry_vertex, half_edge_carrier,
+    half_edge_curve, half_edge_face, half_edge_record, half_edge_surface, held_open, is_plus,
+    loop_rows, misses_a_row, row_interval, stored_edge, stored_reach, stored_rows, walk_cycle,
 };
 use crate::SurfaceSlot;
 use crate::body::{Body, CYCLES_ARE_CLAIMANTS};
@@ -94,10 +94,12 @@ pub(crate) enum SplitRefusal {
 ///
 /// A row is its image placed over its own edge's span in the chart's
 /// principal window (C4), so a child of a split at `t` is stated over
-/// `[t₀, t]` or `[t, t₁]` as the mint would state it: a closed-form or
-/// projected image is derived there ([`geom_brep::chart_pcurve_over`]),
+/// `[t₀, t]` or `[t, t₁]` as the mint would state it, on the carrier a
+/// reader of the child reads (on a loop, its own clamped view, C11): a
+/// closed-form or projected image is derived there ([`geom_brep::chart_pcurve_over`]),
 /// and a fitted or general image, which has no angular placement, is
-/// the parent's restricted to the sub-interval. Each is certified
+/// the parent's restricted to the sub-interval, but a fit of an edge on a
+/// loop is made again on the child's view. Each is certified
 /// through the image's own door ([`PcurveCache::certify_stated_image`], with the scalar's
 /// [`crate::AtRestPolicy::fitted_lane`] for a projected row's hull
 /// terms and a fitted-grade row's check 4). Children placed again can
@@ -106,7 +108,7 @@ pub(crate) enum SplitRefusal {
 /// decided here, as every joint is ([`CarriedRows`]).
 ///
 /// **A fitted-grade row's check 4 reads the WHOLE carrier**, not the
-/// child's span: its hull bounds the image's whole domain against the
+/// child's span, on a carrier that is no loop: its hull bounds the image's whole domain against the
 /// chart. Its inputs (carrier, image, surface, band) are the parent's,
 /// so at the band the parent's
 /// row was certified at, each child's certificate IS the parent's. The
@@ -209,11 +211,27 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
             half_edge,
             refusal: SplitRefusal::Certify(error),
         };
+        // What a reader of the child over `[a, b]` reads its row against:
+        // the edge's carrier, and for an edge on a loop the clamped view of
+        // the child's own span (C11). An image drawn on a spline spans that
+        // spline's net, so a child's on a loop is made on the child's view:
+        // the parent's spans the parent's.
+        let loop_ = half_edge_curve(body, half_edge)
+            .ok()
+            .map(geom_brep::EdgeCurve::stored_carrier)
+            .filter(|stored| matches!(stored, geom::Curve3::Periodic(_)));
+        let read_on = |a: T, b: T| match loop_.map(|l| l.clamped_net((a, b))) {
+            None => carrier.clone(),
+            Some(Some(Ok(view))) => geom::Curve3::Nurbs(view),
+            Some(Some(Err(_)) | None) => {
+                unreachable!("split_edge certified each child on its loop's view before its rows")
+            }
+        };
         let certify = |a: T, b: T, image: Pcurve<T>| {
             PcurveCache::certify_stated_image(
                 &image,
                 (a, b),
-                &carrier,
+                &read_on(a, b),
                 &surface,
                 band,
                 T::fitted_lane(),
@@ -296,14 +314,27 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // past its seam.
         // A derivation that refuses over a child's span refuses the split
         // (fail-loud): the parent's image is not the child's row there.
-        let (first, second, placed_again) = if image.is_placed() {
+        // A fit is mapped by nothing (`Pcurve::Fitted`), so a loop's is made
+        // again on the child's view, as the mint makes it.
+        let refitted = match (&image, loop_) {
+            (Pcurve::Fitted(_), Some(_)) => {
+                let child = |a: T, b: T| {
+                    admit_general_image(&read_on(a, b), (a, b), &surface, band).map_err(refused)
+                };
+                Some([child(t0, t)?, child(t, t1)?])
+            }
+            _ => None,
+        };
+        let (first, second, placed_again) = if let Some([first, second]) = &refitted {
+            (first.pcurve().clone(), second.pcurve().clone(), true)
+        } else if image.is_placed() {
             // A child keeps the parent's ends, and its end at the split's
             // new vertex is read at the carrier's point there, where the
             // split puts that vertex.
             let parent = super::decision::singular_ends(body, half_edge, &carrier, &surface, band);
             let at_split = super::decision::on_a_pole(&carrier, &surface, carrier.eval(t), band);
             let child = |a: T, b: T, ends| {
-                geom_brep::chart_pcurve_over_ends(&carrier, a, b, ends, &surface, band)
+                geom_brep::chart_pcurve_over_ends(&read_on(a, b), a, b, ends, &surface, band)
                     .map_err(refused)
             };
             let first_ends = geom_brep::SingularEnds {
@@ -505,9 +536,14 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         } else {
             None
         };
+        // A fit's door certified it as it was admitted.
+        let [parent_half, new_half] = match refitted {
+            Some(admitted) => admitted,
+            None => [certify(t0, t, first)?, certify(t, t1, second)?],
+        };
         rows[slot] = Some(CarriedRows {
-            parent_half: certify(t0, t, first)?,
-            new_half: certify(t, t1, second)?,
+            parent_half,
+            new_half,
             joint,
             entering,
             leaving,

@@ -1341,9 +1341,16 @@ fn listed(
                 arc.and_then(|cells| cells.carried(b, *shape, pose.partner_first)),
             )),
         };
+        let winds = match &carrier {
+            ClassCarrier::Fitted(carried) => carried
+                .as_ref()
+                .as_ref()
+                .map_or([false, false], |c| c.winds),
+            _ => [false, false],
+        };
         components.push(SectionComponent {
             shape: *shape,
-            winds: [false, false],
+            winds,
             witness: witness.map(|(q, _)| q),
             pad: witness.map_or(0.0, |(_, pad)| pad),
             carrier,

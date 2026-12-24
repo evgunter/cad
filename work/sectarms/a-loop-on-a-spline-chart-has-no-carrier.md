@@ -41,5 +41,9 @@ start from an edge, is GERM's `interior-loop-cut-in` and not this row.
 The chart lanes fit a closed branch periodic, and the listing carries it on
 its cells, its winding about the partner read over them. Rows:
 `crates/sweep/tests/a_rod_through_a_lofted_wall.rs`, and geom-brep's
-`a_loop_on_the_wall_is_carried_on_a_periodic_carrier`. At ε 1e-12 a result
-stops at the trimmed lane's limit on an image's knot spans, by name.
+`a_loop_on_the_wall_is_carried_on_a_periodic_carrier`.
+
+A later operation reads the carried loop as any edge. A split of an edge on
+a loop states each part's image on the part's own view of the loop
+(`crates/topo/src/pcurves/site.rs`, `split_cache`); before, a part kept the
+whole edge's, and a second split of the same edge refused it.

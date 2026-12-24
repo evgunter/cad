@@ -22,7 +22,7 @@
 
 use geom::NurbsSurface;
 use geom_core::interval::certified_hi;
-use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Real, Vec3};
+use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Real};
 
 use super::super::{
     CarriedComponent, CarryError, CarryRefusal, ComponentShape, LoopTubeRefusal, NoCarrier, PadBox,
@@ -124,9 +124,13 @@ fn halves_of(rect: UvRect, pads: (f64, f64)) -> Option<[UvRect; 2]> {
 struct Reader<'a> {
     boxes: NurbsBoxes<'a, f64>,
     partner: Bracketed<'a>,
-    /// The band's escalation: with the partner's lift, the distance from
-    /// the partner past which a cell is cleared.
-    escalate: f64,
+    /// With the partner's lift, the distance from the partner past which a
+    /// cell is cleared: the band's escalation, and no less than twice the
+    /// branch's limb-2 bound. That bound holds the carrier within it of its
+    /// wall image and of the partner both, so the image stands within twice
+    /// it of the partner, and a cell holding a point of the image is never
+    /// cleared.
+    past: f64,
     samples: Vec<Point3<Interval>>,
     /// The tube's pads along `u` and `v`, in chart units.
     pads: (f64, f64),
@@ -177,7 +181,7 @@ impl<'a> Reader<'a> {
         let reader = Self {
             boxes: NurbsBoxes::new(net),
             partner,
-            escalate: band.escalate(),
+            past: band.escalate().max(2.0 * b.certificate.hull_sup),
             samples,
             pads,
         };
@@ -186,8 +190,8 @@ impl<'a> Reader<'a> {
     }
 
     /// Whether the partner's form, in metres over `image`, lies wholly
-    /// past the band: no point of `image` stands within the band's
-    /// escalation of the partner. The form's own `f` is read, the band
+    /// past [`Self::past`]: no point of `image` stands within that of the
+    /// partner. The form's own `f` is read, the distance
     /// padded by its lift (`ImplicitForm::plus_lift`'s rule for a
     /// distance). A refused enclosure, or a lift that is no number,
     /// clears nothing.
@@ -195,7 +199,7 @@ impl<'a> Reader<'a> {
         let form = self.partner.form;
         let q = form.framed(image);
         let metres = form.floor_metres(form.value(q), q);
-        let cut = self.escalate + certified_hi(form.lift().abs());
+        let cut = self.past + certified_hi(form.lift().abs());
         metres.ends().is_some_and(|m| m.lo() > cut || m.hi() < -cut)
     }
 
@@ -580,9 +584,10 @@ impl Enclosure<'_> {
     /// (`pair_section::winds`), read over its `windows`' cells, each
     /// window's hulled and widened by the carrier's limb-2 bound. Limb 3
     /// puts one connected piece of the section in each window,
-    /// neighbours' sharing a point, which the cells hold; the carrier over
-    /// the window's span stands within the bound of its wall image, which
-    /// lies in them, its distance from the partner within the band. So
+    /// neighbours' sharing a point, which the cells hold. The carrier's
+    /// wall image over the window's span lies in them too, since no cell
+    /// that holds a point of it is cleared ([`Reader::past`]), and the
+    /// carrier stands within the limb-2 bound of its image. So
     /// each piece's box holds the section's piece and the carrier's
     /// stretch both, as a marched loop's narrow chain does. No box here is
     /// proved a graph over an axis, so none is read as a gate. About the
@@ -593,13 +598,12 @@ impl Enclosure<'_> {
     ///
     /// [`CarryRefusal::Winds`].
     fn winding(&self, b: &SsiBranch, windows: &[Vec<Box3>]) -> Result<Winding, CarryError> {
-        let no_axis = Vec3::new(f64::NAN, f64::NAN, f64::NAN);
         let pieces: Vec<winds::Piece> = windows
             .iter()
             .zip(&self.spans)
             .filter_map(|(cells, &span)| {
                 let hull = cells.iter().copied().reduce(Box3::hull)?;
-                Some((hull.pad(self.hull_sup), no_axis, span))
+                Some((hull.pad(self.hull_sup), None, span))
             })
             .collect();
         winds::winding(self.reader.partner.surface, &b.carrier, b.params, &pieces)

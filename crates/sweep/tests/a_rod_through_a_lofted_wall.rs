@@ -20,13 +20,13 @@ use topo::{AtRestBody, BooleanError, BooleanOp, BooleanResult};
 
 type P3 = [f64; 3];
 
-/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
-/// every result's volume stops at `ε = 1e-12`: the loop's image there has
-/// more spans than the lane measures a face under.
-const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
-
 /// The deviation every result is meshed at.
 const DELTA: f64 = 1e-2;
+
+/// The width every result's volume is asked at, in metres of mean
+/// displacement of its boundary, at every ε: narrow enough that a bracket
+/// says something of the smallest part here.
+const VOLUME_WIDTH: f64 = 2e-5;
 
 /// **A loft of three squares** at `z = 0, ½, 1`, each of a half-width and
 /// turned about `z`, fitted at degree 2. At a height the wall's rulings run
@@ -306,27 +306,26 @@ fn frustum(host: &Host, t: Tol) -> Partner {
     }
 }
 
-/// The donut of radii 0.6 and 0.15 about the vertical through `at`.
-fn donut_at(at: P3, t: Tol) -> AtRestBody<f64> {
-    let profile = arc_polygon(2, 0.15, Point2::new(0.6, 0.0));
-    revolved(profile, 0.37, true, at, t)
-}
-
-/// The donut about the barrel's own vertical edge at mid-height, `(1.3,
-/// 1.3, ½)`: it crosses each of the two walls there in one loop.
-fn donut(host: &Host, t: Tol) -> Partner {
+/// The donut of radii 0.6 and 0.15 about the vertical through `about`, the
+/// side of it toward the angle `inward` inside `host`.
+fn donut(host: &Host, about: P3, inward: f64, t: Tol) -> Partner {
     let (big, small) = (0.6, 0.15);
     let shared = over_disc(small, |rho, v| {
         let (sin, cos) = v.sin_cos();
         let reach = big + rho * cos;
         let at = |u: f64| {
-            let (s, c) = (u - 0.75 * PI).sin_cos();
-            [1.3 + reach * c, 1.3 + reach * s, 0.5 + rho * sin]
+            let (s, c) = (inward + u).sin_cos();
+            [
+                about[0] + reach * c,
+                about[1] + reach * s,
+                about[2] + rho * sin,
+            ]
         };
         reach * (host.leaves(at, PI) + host.leaves(|u| at(-u), PI))
     });
+    let profile = arc_polygon(2, small, Point2::new(big, 0.0));
     Partner {
-        body: donut_at([1.3, 1.3, 0.5], t),
+        body: revolved(profile, 0.37, true, about, t),
         volume: 2.0 * PI * PI * big * small * small,
         shared,
     }
@@ -413,29 +412,19 @@ fn run(
 }
 
 /// `op` on `a` and `b` builds at the volume `want`, and its mesh encloses
-/// the volume it measures. `None` at `ε = 1e-12`, where it stops at
-/// [`SPAN_LIMIT`].
+/// the volume it measures.
 fn builds(
     what: &str,
     op: BooleanOp,
     operands: (&AtRestBody<f64>, &AtRestBody<f64>),
     want: f64,
     t: Tol,
-) -> Option<AtRestBody<f64>> {
+) -> AtRestBody<f64> {
     let what = format!("{what}, {op:?}");
     let ran = run(op, operands, t);
-    if t.eps() == 1e-12 {
-        assert!(
-            matches!(&ran, Err(BooleanError::ResultInvalid { findings })
-                if format!("{findings:?}").contains(SPAN_LIMIT)),
-            "{what}: stops at the span limit: {:?}",
-            ran.map(|_| "it builds")
-        );
-        return None;
-    }
     let built = ran.unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
     let body = &built.body().expect("never empty here").body;
-    let measured = topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
+    let measured = topo::mass_properties(body, t, topo::test_support::resolution(VOLUME_WIDTH))
         .expect("the body measures")
         .enclosure;
     let (volume, pad) = (measured.volume, measured.volume_pad);
@@ -447,7 +436,7 @@ fn builds(
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
     mesh::validate::check_volume(&mesh, volume, measured.surface_area, DELTA)
         .unwrap_or_else(|e| panic!("{what}: {e:?}"));
-    Some(body.clone())
+    body.clone()
 }
 
 fn every_operation_builds(what: &str, host: &Host, partner: &Partner, t: Tol) {
@@ -476,6 +465,66 @@ fn a_rod_through_a_barrel_builds() {
     let host = BARREL.host(t);
     let rod = Rod::through(MID, 0.2, 0.0, 0.0).partner(&host, t);
     every_operation_builds("barrel, level rod", &host, &rod, t);
+}
+
+/// The part above `z0` of the barrel drilled by the level rod of radius
+/// `r`: its slice at a height, less a strip of the rod's chord there, by the
+/// midpoint rule (on the rod's angle for the strip).
+fn drilled_above(z0: f64, r: f64) -> f64 {
+    let half = |z: f64| 1.0 + 1.2 * z * (1.0 - z);
+    let n = 20_000;
+    let rule = |from: f64, to: f64, f: &dyn Fn(f64) -> f64| {
+        let step = (to - from) / f64::from(n);
+        (0..n)
+            .map(|k| f(from + step * (f64::from(k) + 0.5)))
+            .sum::<f64>()
+            * step
+    };
+    let barrel = rule(z0, 1.0, &|z| 4.0 * half(z).powi(2));
+    let from = ((z0 - MID[2]) / r).asin();
+    let hole = rule(from, PI / 2.0, &|a| {
+        4.0 * (r * a.cos()).powi(2) * half(MID[2] + r * a.sin())
+    });
+    barrel - hole
+}
+
+/// **The drilled body is cut again across its hole**, by a level plane that
+/// crosses the rim on each wall twice, so an edge of each rim is split
+/// twice. The upper part builds. The lower one keeps the barrel's end where
+/// the join cannot yet read a spline wall's corner
+/// (`work/honejoin/a-collinear-edge-pair-on-a-plane-by-spline-pair-reads-a-nan-join-margin.md`).
+///
+/// Red against: a split that leaves each part of a loop's edge the image of
+/// the whole edge, which the part's own view of the loop does not pair with.
+#[test]
+fn a_drilled_barrel_is_cut_again_across_its_hole() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let rod = Rod::through(MID, 0.2, 0.0, 0.0).partner(&host, t);
+    let drilled = builds(
+        "barrel, level rod",
+        BooleanOp::Subtract,
+        (&host.body, &rod.body),
+        host.volume - rod.shared,
+        t,
+    );
+    let z0 = 0.55;
+    let block = topo::test_support::brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (-1.0, z0), t);
+    let block = finished("the block", block, t);
+    let cut = (&drilled, &block);
+    builds(
+        "drilled, upper part",
+        BooleanOp::Subtract,
+        cut,
+        drilled_above(z0, 0.2),
+        t,
+    );
+    let lower = run(BooleanOp::Intersect, cut, t);
+    assert!(
+        matches!(lower, Err(BooleanError::JoinUndecided(_))),
+        "drilled, lower part: {:?}",
+        lower.map(|_| "it builds")
+    );
 }
 
 /// **A rod that stops inside the barrel** drills a blind hole, through one
@@ -536,7 +585,24 @@ fn a_frustum_through_a_barrel_builds() {
 fn a_donut_through_two_walls_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
-    every_operation_builds("barrel, donut", &host, &donut(&host, t), t);
+    // The barrel's own edge at mid-height: one loop on each wall there.
+    let donut = donut(&host, [1.3, 1.3, 0.5], -0.75 * PI, t);
+    every_operation_builds("barrel, donut round its corner", &host, &donut, t);
+}
+
+/// **A donut that crosses one wall twice builds**: two loops on one pair of
+/// faces, each winding round the tube, which neither half of the donut
+/// holds a whole turn of.
+///
+/// Red against: a listing that claims no winding for a loop its carrier
+/// winds, which leaves the section certificate two loops it can clear by
+/// nothing (`topo::boolean::section_cert`, W2).
+#[test]
+fn a_donut_twice_through_one_wall_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let donut = donut(&host, [1.25, 0.03, 0.5], PI, t);
+    every_operation_builds("barrel, donut across a wall", &host, &donut, t);
 }
 
 /// **A ball whose own meridians cross the loop**, its pole inside the wall.
@@ -571,9 +637,8 @@ fn two_rods_through_one_wall_build() {
         (BooleanOp::Union, more, more + two.volume - two.shared),
         (BooleanOp::Subtract, less, less - two.shared),
     ] {
-        if let Some(built) = builds("barrel, a rod", op, (&host.body, &one.body), first, t) {
-            builds("barrel, a second rod", op, (&built, &two.body), both, t);
-        }
+        let built = builds("barrel, a rod", op, (&host.body, &one.body), first, t);
+        builds("barrel, a second rod", op, (&built, &two.body), both, t);
     }
 }
 
@@ -643,33 +708,17 @@ fn a_rod_grazing_the_bulge_builds_its_union() {
         (30.0 * t.eps(), BooleanOp::Subtract),
     ] {
         let ran = run(op, (&host.body, &grazing(depth, t).body), t);
-        let at_the_section = matches!(ran, Err(BooleanError::GermSectionUnbuilt { .. }));
+        // The section's whole reading, which accounts for every cell or
+        // refuses.
+        let at_the_section = matches!(
+            &ran,
+            Err(BooleanError::GermSectionUnbuilt { why, .. })
+                if format!("{why:?}").starts_with("Refused(Unaccounted")
+        );
         assert!(
             matches!(ran, Err(BooleanError::JoinUndecided(_))) || (at_the_section && depth < 1e-2),
             "{depth} deep, {op:?}: {:?}",
             ran.map(|_| "it builds")
         );
     }
-}
-
-/// **A donut that crosses one wall twice refuses by name**: the pair's two
-/// loops are each null on both carriers, and an event on the pair does not
-/// say which loop it lies on (`topo::boolean::section_cert`, R-undec).
-#[test]
-fn a_donut_twice_through_one_wall_refuses_by_name() {
-    let t = Tol::witness();
-    let host = BARREL.host(t);
-    let donut = donut_at([1.25, 0.03, 0.5], t);
-    let ran = run(BooleanOp::Intersect, (&host.body, &donut), t);
-    assert!(
-        matches!(
-            ran,
-            Err(BooleanError::CurvedPairUnsupported {
-                site: topo::PairRefusalSite::InteriorLoopGuard,
-                ..
-            })
-        ),
-        "{:?}",
-        ran.map(|_| "it builds")
-    );
 }
