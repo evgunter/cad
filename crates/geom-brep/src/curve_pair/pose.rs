@@ -1590,7 +1590,7 @@ impl<T: Decide> Polish<'_, T> {
             along = along.held_across(p - q, db, into(da, side));
         }
         let two_sided = super::polish::bound(
-            (EdgePairPose::Basin.key(), Some(self.lever)),
+            (EdgePairPose::Basin, Some(self.lever)),
             along,
             curvature,
             (e, span),
@@ -1605,7 +1605,7 @@ impl<T: Decide> Polish<'_, T> {
         let one = || {
             let (side_a, side_b) = (held_a?, held_b?);
             super::polish::bound(
-                (EdgePairPose::BasinHeld.key(), None),
+                (EdgePairPose::BasinHeld, None),
                 super::polish::Along::one_sided((p, into(da, side_a)), (q, into(db, side_b))),
                 curvature,
                 (e, span),
@@ -1613,7 +1613,7 @@ impl<T: Decide> Polish<'_, T> {
         };
         let Some(bound) = super::polish::two_or_one_sided(two_sided, one) else {
             return Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: EdgePairPose::Basin.key(),
+                row: EdgePairPose::Basin.erased(),
             }));
         };
         let bound = WindowBound {
@@ -1721,7 +1721,7 @@ fn route<T: Decide>(
     let offset = decide(EdgePairPose::Offset, Margin::of(offset), band);
     match (offset, offset_is) {
         (Ok(Sign::Positive | Sign::Negative), _) => Err(MeetFault::Unsettled(Unsettled::Meter {
-            row: EdgePairPose::Offset.key(),
+            row: EdgePairPose::Offset.erased(),
         })),
         (Ok(Sign::Zero), _) | (Err(_), Offset::Height) => Ok(Route::Level),
         (Err(gap), Offset::Distance) => Err(MeetFault::Escalated(gap.erased())),
@@ -1756,7 +1756,7 @@ fn one_line<T: Decide>(
     let offsets = [(a, lb), (b, la)]
         .into_iter()
         .flat_map(|((p0, p1), other)| {
-            [p0, p1].map(|q| (EdgePairPose::Offset.key(), Margin::of(other.distance(q))))
+            [p0, p1].map(|q| (EdgePairPose::Offset, Margin::of(other.distance(q))))
         });
     Ok(read_identity(offsets, band).holds()?)
 }
@@ -1838,7 +1838,7 @@ fn line_line<T: Decide>(
             Ok(crossing())
         }
         Route::Level => Err(MeetFault::Unsettled(Unsettled::Meter {
-            row: EdgePairPose::Tilt.key(),
+            row: EdgePairPose::Tilt.erased(),
         })),
     }
 }
@@ -1933,7 +1933,7 @@ fn line_conic<T: geom::StoresFoot>(
     let flat = level.flat();
     if !flat && band.escalate() < SLANT_RATIO * band.zero() {
         return Err(MeetFault::Unsettled(Unsettled::Meter {
-            row: EdgePairPose::SlantTight.key(),
+            row: EdgePairPose::SlantTight.erased(),
         }));
     }
     // A window pair's conic point lies on the stretch, within its run at
@@ -2227,7 +2227,7 @@ impl<T: Decide> Slant<T> {
             != Ok(Sign::Positive)
         {
             return Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: EdgePairPose::LevelArc.key(),
+                row: EdgePairPose::LevelArc.erased(),
             }));
         }
         // The least `|H|` over the arc: at an end, at the one turn of `H`
@@ -2494,7 +2494,7 @@ fn transverse<T: geom::StoresFoot>(
                 // height's extreme in the gap, which a finer band decides.
                 // The basin is only the polish's premise for reading it.
                 Err(MeetFault::Unsettled(Unsettled::Meter { row }))
-                    if row == EdgePairPose::Basin.key() =>
+                    if row == EdgePairPose::Basin.erased() =>
                 {
                     Err(MeetFault::Escalated(gap))
                 }
@@ -2612,7 +2612,7 @@ fn coplanar_circles<T: Decide>(
             Ok(Pose::Concentric)
         } else {
             Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: EdgePairPose::Radii.key(),
+                row: EdgePairPose::Radii.erased(),
             }))
         };
     }
@@ -3095,7 +3095,7 @@ fn spread_held<T: Decide>(apart: T, band: Band) -> Result<(), MeetFault> {
         Ok(Sign::Zero) => Ok(()),
         Err(gap) => Err(MeetFault::Escalated(gap.erased())),
         Ok(Sign::Positive | Sign::Negative) => Err(MeetFault::Unsettled(Unsettled::Meter {
-            row: EdgePairPose::TouchSpread.key(),
+            row: EdgePairPose::TouchSpread.erased(),
         })),
     }
 }
@@ -3412,7 +3412,9 @@ mod held_bound_rows {
             let bracket = Bracket::open();
             let offered = reflected(&c, &r, &j, k(1e-8), band);
             let log = bracket.finish().escalations;
-            let same = |p: Option<&str>| p == Some(crate::curve_pair::MeetRead::Same.key());
+            let same = |p: Option<geom_core::Predicate>| {
+                p == Some(crate::curve_pair::MeetRead::Same.erased())
+            };
             let open = log.iter().filter(|e| same(e.source.predicate)).count();
             (offered, open)
         };
@@ -3698,7 +3700,7 @@ mod polish_rows {
         assert!(
             matches!(
                 got,
-                Err(MeetFault::Unsettled(Unsettled::Meter { row })) if row == EdgePairPose::Basin.key()),
+                Err(MeetFault::Unsettled(Unsettled::Meter { row })) if row == EdgePairPose::Basin.erased()),
             "{got:?}"
         );
     }

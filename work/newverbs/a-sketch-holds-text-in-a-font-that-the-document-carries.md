@@ -20,6 +20,9 @@ in Rust, in a document and from Python.
 - **A font comes in through a door** that cuts it down to the characters
   that its author asks for, and names the current reader. A font whose
   own licence bits forbid embedding refuses, by name.
+  Where the font does not state the height of its capitals, the cut keeps
+  its `H`, since the reader then measures that (10 of 417 fonts tried,
+  the DejaVu family among them).
 - **Overlapping outlines within one word** are one filled region by the
   font's rule (nonzero winding). Straight outlines alone are built here:
   a letter with a curve refuses until
