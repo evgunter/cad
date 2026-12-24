@@ -305,9 +305,9 @@ impl JoinUndecided {
     pub fn diag(&self) -> Option<&Indeterminate> {
         match self.escalation() {
             JoinEscalation::Margin(diag) => Some(diag),
-            JoinEscalation::Unwalked(_)
-            | JoinEscalation::SplineFace
-            | JoinEscalation::Image(_) => None,
+            JoinEscalation::Unwalked(_) | JoinEscalation::SplineFace | JoinEscalation::Image(_) => {
+                None
+            }
         }
     }
 
@@ -3953,11 +3953,12 @@ mod pair_carrier {
 /// of [`JoinReading`], built here because the samples beside the row may
 /// not spell the engine's names (`scripts/gates/engine-leaves.sh`). Red
 /// where an arm's standing parts from its ending: a margin in band, an
-/// unwalked carrier, a chart class undecided or a chart image refused.
+/// unwalked carrier, a spline face not read, a chart class undecided or a
+/// chart image refused.
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod at_rest_standing {
-    use super::{JoinReading, JoinUndecided};
+    use super::{JoinReading, JoinUndecided, SplineFaceUnread};
     use crate::ValidationError;
     use geom_core::{Band, Indeterminate, MarginDiag};
 
@@ -3975,6 +3976,10 @@ mod at_rest_standing {
             JoinReading::Carrier(diag),
             JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Exhausted),
             JoinReading::CarrierUnwalked(geom::PieceWalkRefusal::Unbounded),
+            JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag))),
+            JoinReading::SplineFace(SplineFaceUnread::NoNormal(Ok(diag.margin))),
+            JoinReading::SplineFace(SplineFaceUnread::Unplaced),
+            JoinReading::SplineFace(SplineFaceUnread::SmoothAtAFit),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Undecided(diag)),
             JoinReading::ChartClass(geom_brep::IsoFamilyRefusal::Image(
                 geom_brep::PcurveCertifyError::IntervalNotForward,
@@ -3994,5 +3999,308 @@ mod at_rest_standing {
             })
             .collect();
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+}
+
+/// **The pair read beside a spline face** ([`class_beside_a_spline`]): the
+/// unit cube, its front face's upper edge split at its middle, with the
+/// front face's surface, and in one row the top's, replaced under its own
+/// key by a net whose last row is that edge's line and whose slope there
+/// each row draws. The corner the wall makes with the top is the row's one
+/// variable, so each row reads the vertex alone.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod spline_face {
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    use geom::{NurbsSurface, Surface};
+    use geom_brep::CreaseReading;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{JoinReading, JoinUndecided, Pass, SplineFaceUnread, joinable, joinable_at_rest};
+    use crate::body::Body;
+    use crate::entity::VertexKey;
+    use crate::test_support_fixtures::{describe_as_intersections, geometric_cube};
+
+    /// One knot at the vertex's parameter would be `[0, 0, 0, 1, 1, 1]`'s
+    /// none, `SIMPLE`'s one and `CREASE`'s two.
+    const PLAIN: &[f64] = &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    const SIMPLE: &[f64] = &[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
+    const CREASE: &[f64] = &[0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
+
+    /// The chart `(u, v)`, degree 2 in `u` over `knots` and 1 in `v`, whose
+    /// row `v = 1` is the unit segment of `x` at `y = 0`, `z = 1`, and
+    /// whose row `v = 0` lies `down` from it, one vector per control point.
+    fn wall(knots: &[f64], down: &[Vec3<f64>], weights: &[f64]) -> Surface<f64> {
+        let ku = KnotVector::clamped(knots.to_vec(), 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let (mut control, mut w) = (Vec::new(), Vec::new());
+        for (i, &d) in down.iter().enumerate() {
+            // The Greville abscissa, so the row runs at unit speed in `u`.
+            let x = 0.5 * (knots[i + 1] + knots[i + 2]);
+            let top = Point3::new(x, 0.0, 1.0);
+            control.extend([top + d, top]);
+            w.extend([weights[i]; 2]);
+        }
+        Surface::Nurbs(Arc::new(NurbsSurface::new(ku, kv, control, w).unwrap()))
+    }
+
+    /// Straight down: the wall square to the top.
+    fn square() -> Vec3<f64> {
+        Vec3::new(0.0, 0.0, -1.0)
+    }
+
+    /// The cube with its split edge and its two faces' surfaces replaced,
+    /// where given, and the split vertex.
+    fn split_beside(front: Surface<f64>, top: Option<Surface<f64>>) -> (Body<f64>, VertexKey) {
+        let tol = Tol::witness();
+        let mut body = geometric_cube::<f64>(tol).body;
+        describe_as_intersections(&mut body, tol);
+        let on_edge = |v| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            p.y == 0.0 && p.z == 1.0
+        };
+        let edge = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                on_edge(a) && on_edge(b)
+            })
+            .unwrap();
+        let (s1, s2) = crate::readback::edge_sides(&body, edge).unwrap().surfaces();
+        let flat_z = |s: &Surface<f64>| matches!(s, Surface::Plane { frame, .. } if frame.axis().z.abs() > 0.5);
+        let (front_key, top_key) = if flat_z(body.get_surface(s1).unwrap()) {
+            (s2, s1)
+        } else {
+            (s1, s2)
+        };
+        let curve = body.get_curve_geom(body.get_edge(edge).unwrap().curve);
+        let (t0, t1) = curve
+            .and_then(crate::CurveGeom::certified)
+            .unwrap()
+            .params();
+        let w = body.split_edge(edge, 0.5 * (t0 + t1), tol).unwrap().vertex;
+        let p = body.get_point(body.get_vertex(w).unwrap().point).unwrap();
+        assert_eq!((p.x, p.y, p.z), (0.5, 0.0, 1.0));
+        *body.surface_mut(front_key).unwrap() = front;
+        if let Some(top) = top {
+            *body.surface_mut(top_key).unwrap() = top;
+        }
+        (body, w)
+    }
+
+    /// What the join says of the vertex.
+    #[derive(Clone, Debug, PartialEq)]
+    enum Says {
+        Joins,
+        Stays,
+        Refuses(JoinReading),
+    }
+
+    /// The join's answer at the vertex, which check 11's reading agrees
+    /// with.
+    fn says((body, w): &(Body<f64>, VertexKey)) -> Says {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let none = BTreeSet::new();
+        let says = match joinable(body, *w, &Pass::of(body, &none), band) {
+            Ok(Some(_)) => Says::Joins,
+            Ok(None) => Says::Stays,
+            Err(JoinUndecided { vertex, reading }) => {
+                assert_eq!(vertex, *w);
+                Says::Refuses(reading)
+            }
+        };
+        let at_rest = joinable_at_rest(body, band)
+            .into_iter()
+            .find_map(|read| match read {
+                Ok(v) => (v == *w).then_some(Says::Joins),
+                Err(why) => (why.vertex == *w).then_some(Says::Refuses(why.reading)),
+            })
+            .unwrap_or(Says::Stays);
+        assert_eq!(at_rest, says, "check 11 reads the vertex as the join does");
+        says
+    }
+
+    #[test]
+    fn a_vertex_beside_a_spline_wall_joins() {
+        for (what, wall) in [
+            ("a plain net", wall(PLAIN, &[square(); 3], &[1.0; 3])),
+            ("a simple knot", wall(SIMPLE, &[square(); 4], &[1.0; 4])),
+            (
+                "a swaying net",
+                wall(
+                    PLAIN,
+                    &[
+                        square() + Vec3::new(0.0, -0.4, 0.0),
+                        square() + Vec3::new(0.1, 0.6, 0.0),
+                        square(),
+                    ],
+                    &[1.0; 3],
+                ),
+            ),
+        ] {
+            assert_eq!(says(&split_beside(wall, None)), Says::Joins, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_vertex_between_two_spline_faces_joins() {
+        let top = wall(PLAIN, &[Vec3::new(0.0, 1.0, 0.0); 3], &[1.0; 3]);
+        let front = wall(SIMPLE, &[square(); 4], &[1.0; 4]);
+        assert_eq!(says(&split_beside(front, Some(top))), Says::Joins);
+    }
+
+    /// The wall leaves the top at a corner of slope `1 + slope` at the
+    /// edge's ends and `slope` at the vertex, where a slope of zero is the
+    /// wall tangent to the top. Up a ladder of slopes from far under the
+    /// band to far over it the answer is that the vertex stays, then that
+    /// the wedge is undecided, then the join, and never goes back.
+    #[test]
+    fn a_vertex_where_the_wall_turns_tangent_is_joined_only_past_the_band() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mut seen = Vec::new();
+        for k in (-8_i32..=25).step_by(3) {
+            let slope = band.zero() * 10f64.powf(f64::from(k) / 4.0);
+            let down = |h: f64| Vec3::new(0.0, 1.0, -h);
+            let front = wall(
+                PLAIN,
+                &[down(slope + 1.0), down(slope - 1.0), down(slope + 1.0)],
+                &[1.0; 3],
+            );
+            seen.push(match says(&split_beside(front, None)) {
+                Says::Stays => 0,
+                Says::Refuses(JoinReading::Regularity(diag)) => {
+                    assert!(!diag.margin.is_invalid(), "{diag:?}");
+                    1
+                }
+                Says::Joins => 2,
+                other => panic!("slope {slope:e}: {other:?}"),
+            });
+        }
+        assert!(seen.is_sorted(), "{seen:?}");
+        for answer in 0..3 {
+            assert!(seen.contains(&answer), "{answer} in {seen:?}");
+        }
+    }
+
+    /// The wall's normal turns by `angle` across a knot of multiplicity its
+    /// degree at the vertex: the vertex stays whatever the angle, none
+    /// included, as an edge's own crease keeps it.
+    #[test]
+    fn a_vertex_on_a_crease_of_the_wall_stays_at_every_angle() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for angle in [
+            0.0,
+            0.3 * band.zero(),
+            0.5 * (band.zero() + band.escalate()),
+            30.0 * band.escalate(),
+            0.2,
+        ] {
+            let turned = Vec3::new(0.0, angle.sin(), -angle.cos());
+            let mid = (square() + turned) * 0.5;
+            let front = wall(
+                CREASE,
+                &[square(), square(), mid, turned, turned],
+                &[1.0; 5],
+            );
+            assert_eq!(
+                says(&split_beside(front, None)),
+                Says::Stays,
+                "angle {angle:e}"
+            );
+        }
+    }
+
+    /// A crease in the band of the vertex refuses, on its own distance.
+    #[test]
+    fn a_vertex_in_the_band_of_a_crease_refuses() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let k = 0.5 + 0.5 * (band.zero() + band.escalate());
+        let knots = [0.0, 0.0, 0.0, k, k, 1.0, 1.0, 1.0];
+        let front = wall(&knots, &[square(); 5], &[1.0; 5]);
+        match says(&split_beside(front, None)) {
+            Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag)))) => {
+                assert!(!diag.margin.is_invalid(), "{diag:?}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// The wall pinches to nothing at the vertex, plain or weighted, so its
+    /// chart has no normal there, and no length says how far off one is.
+    #[test]
+    fn a_vertex_where_the_walls_normal_vanishes_refuses() {
+        for weights in [[1.0; 3], [1.0, 2.0, 1.0]] {
+            // Zero at the middle: `d0 w0 + 2 d1 w1 + d2 w2 = 0`.
+            let pinched = square() * (-1.0 / weights[1]);
+            let front = wall(PLAIN, &[square(), pinched, square()], &weights);
+            match says(&split_beside(front, None)) {
+                Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::NoNormal(Err(diag)))) => {
+                    assert!(diag.margin.is_invalid(), "{diag:?}");
+                }
+                other => panic!("{weights:?}: {other:?}"),
+            }
+        }
+    }
+
+    /// A wall that does not hold the edge gives the vertex no place on its
+    /// chart.
+    #[test]
+    fn a_vertex_with_no_place_on_the_wall_refuses() {
+        let mut lifted = Vec::new();
+        for x in [0.0, 0.5, 1.0] {
+            lifted.extend([Point3::new(x, 0.3, 0.0), Point3::new(x, 0.3, 1.5)]);
+        }
+        let front = Surface::Nurbs(Arc::new(
+            NurbsSurface::new(
+                KnotVector::clamped(PLAIN.to_vec(), 2).unwrap(),
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                lifted,
+                vec![1.0; 6],
+            )
+            .unwrap(),
+        ));
+        assert_eq!(
+            says(&split_beside(front, None)),
+            Says::Refuses(JoinReading::SplineFace(SplineFaceUnread::Unplaced))
+        );
+    }
+
+    /// **The join door refuses whole** (`Body::join_edges`): the cube's
+    /// ordinary edge split at its middle, a joinable vertex, beside the
+    /// split wall edge whose vertex lies in the band of the wall's crease.
+    /// The door refuses before any kill, so the ordinary vertex is not
+    /// joined either and the body is exactly as it was.
+    #[test]
+    fn a_join_refused_in_the_band_leaves_the_body_as_found() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let k = 0.5 + 0.5 * (band.zero() + band.escalate());
+        let knots = [0.0, 0.0, 0.0, k, k, 1.0, 1.0, 1.0];
+        let (mut body, _) = split_beside(wall(&knots, &[square(); 5], &[1.0; 5]), None);
+        let low = |body: &Body<f64>, v| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            p.y == 1.0
+        };
+        let line = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                low(&body, a) && low(&body, b)
+            })
+            .unwrap();
+        let ordinary = body.split_edge(line, 0.5, tol).unwrap().vertex;
+        assert!(joinable_at_rest(&body, band).contains(&Ok(ordinary)));
+        let before = format!("{body:?}");
+        let got = body.join_edges(band, tol);
+        assert!(
+            matches!(got, Err(crate::BooleanError::JoinUndecided(_))),
+            "{got:?}"
+        );
+        assert_eq!(format!("{body:?}"), before, "refused, so untouched");
     }
 }
