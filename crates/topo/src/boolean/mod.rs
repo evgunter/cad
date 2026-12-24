@@ -6435,6 +6435,17 @@ impl BooleanError {
     }
 }
 
+/// The raise of a reading whose family asks one question: the question is
+/// its key's own ([`refusal_routes::OneQuestion`]).
+impl<D: refusal_routes::OneQuestion> From<geom_core::Escalation<D>> for BooleanError {
+    fn from(escalation: geom_core::Escalation<D>) -> Self {
+        Self::Escalated {
+            decision: escalation.decision().question(),
+            diag: escalation.erased(),
+        }
+    }
+}
+
 impl From<BandError> for BooleanError {
     fn from(e: BandError) -> Self {
         Self::Band(e)
