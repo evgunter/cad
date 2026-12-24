@@ -747,7 +747,9 @@ fn a_clear_stretch_past_the_finest_step_is_refused_by_name() {
                 cause: topo::AlongRefused::NeverClear,
                 ..
             }
-        ) && e.to_string().contains("clearly curves away")
+        ) && e
+            .render(geom_brep::recourse::Reading::AtRest)
+            .contains("clearly curves away")
     });
     assert_eq!((never.count(), errors.len()), (2, 2), "{errors:?}");
 }
