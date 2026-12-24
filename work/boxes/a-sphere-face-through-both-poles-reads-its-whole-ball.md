@@ -59,3 +59,12 @@ their true overshoot where they are not (`sweep session_box_reach`:
 The cover itself is still the whole ball for its other readers. The wedge
 is `sphere-and-spindle-faces-read-the-one-chart-window`'s, and a boundary
 circle tilted to the chart is `sphere-operand-box-is-the-whole-ball`'s.
+
+## The cover, since `boxes/one-chart-window` (2026-12-23)
+
+The cover reads the one chart window, so neither the encoded side nor the
+class of rims and meridians is asked for any more. The pole-to-pole wedge
+reads its azimuth sector, and a ringed face its outer loop's window. What
+still covers the ball is on `sphere-operand-box-is-the-whole-ball`, and a
+face with no stored rows on
+`a-face-with-no-stored-rows-reads-its-carriers-whole-cover`.
