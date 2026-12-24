@@ -1,0 +1,26 @@
+baseline survives native ok
+H-start survives
+H-lazy survives
+H-stackbytes survives
+H-steps100M survives
+H-mem8M survives
+H-nolimit-growtrap killed by tests::a_reader_is_stopped_at_each_cap_and_a_trap_is_told
+H-code11 survives
+H-code8as6 survives
+H-tablemulti survives
+H-alone survives
+H-bound survives
+H-place killed by tests::an_answer_is_read_to_the_letter
+R-none 117c95e6e875 survives | native ok
+R-quarter-any 188c2ef05723 survives | native ok
+R-quarter-half 3381316f8a59 survives | native ok
+R-own e7747372bca5 survives | native ok
+R-noexcuse 7644cad92118 survives | native ok
+R-Hheight 80955b34f7f1 survives | native ok
+R-noreverse 1ed13e50b4f4 survives | native ok
+R-emptyrun 3bd3f5e619fa survives | native ok
+R-vt da190f4f131a survives | native ok
+R-ignorable 3a46d9d81e00 survives | native ok
+R-joined c0566644a84e survives | native ok
+R-lone 6eeea31587bf survives | native ok
+done
