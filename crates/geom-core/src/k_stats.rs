@@ -766,7 +766,7 @@ impl<R> Unanswered<R> {
 /// one ended undecided on the first: a claim of [`AttemptEnd::Unread`]
 /// or [`AttemptEnd::Unsettled`] does not hide the reading. A reading
 /// whose escalation a definite reading superseded inside the attempt
-/// ([`splice_superseded`](crate::scope::splice_superseded), a ladder answering past a kept rung) is not
+/// ([`splice_superseded`], a ladder answering past a kept rung) is not
 /// in the frame, and the answer does not rest on it.
 ///
 /// **What is recorded**: the answer, once; of the answering attempt, its
