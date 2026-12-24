@@ -6,12 +6,8 @@ status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: H
-<<<<<<< HEAD
-blocked_on: [a-blends-band-is-fitted-and-certified, a-blends-validity-is-read-over-its-growth, a-fitted-bands-contact-is-read-from-its-description, a-general-bands-reach-has-no-axis-to-be-read-in, a-fitted-faces-volume-takes-minutes]
-branch: canal/carve
-=======
 blocked_on: [a-blends-band-is-fitted-and-certified, a-blends-validity-is-read-over-its-growth, a-fitted-bands-contact-is-read-from-its-description, a-general-bands-reach-has-no-axis-to-be-read-in]
->>>>>>> origin/main
+branch: canal/carve
 refs: [a-chamfer-along-two-crossing-cylinders-refuses, a-fillets-radius-cannot-vary-along-its-edge]
 ---
 
