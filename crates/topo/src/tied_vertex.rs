@@ -951,7 +951,10 @@ mod across_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod rows {
-    use super::{Leaving, Settled, TieGap, TieRefused, read_at_corner, read_tie, settle, tied};
+    use super::{
+        Leaving, Settled, TieGap, TieRefused, leaving_inside, read_at_corner, read_tie, settle,
+        tied,
+    };
     use crate::entity::FaceKey;
     use geom_brep::WedgeEnd;
     use geom_core::interval::Interval;
@@ -1003,6 +1006,52 @@ mod rows {
     /// margin there is in band.
     fn in_band() -> f64 {
         0.5 * (band().zero() + band().escalate())
+    }
+
+    /// **At a point inside an edge each half's side runs to the end that
+    /// half walks to**, the half asked for first and the rest of the edge
+    /// behind it, whichever of the two is asked: a point a short way on
+    /// lies along the side's direction, and its extent is that part's, a
+    /// third of the edge or the two thirds left. On a brick's lines and a
+    /// sphere cap's rim. Red if a side of the reversed half runs the
+    /// carrier's way, or is levered over the other part.
+    #[test]
+    fn a_point_inside_an_edge_has_a_side_out_to_each_end_whichever_half_is_asked() {
+        use crate::test_support_fixtures::{brick, sphere_cap};
+        let one = (0.0, 1.0);
+        let block: crate::Body<f64> = brick(one, one, one, Tol::witness());
+        let (cap, _) = sphere_cap(0.5, Tol::witness());
+        let mut kinds = [0, 0];
+        for body in [&block, &cap] {
+            for (key, edge) in body.edges() {
+                let view = body.edge(key).unwrap();
+                let curve = view.certified().unwrap();
+                let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+                kinds[usize::from(carrier.is_curved())] += 1;
+                let t = t0 + (t1 - t0) / 3.0;
+                let halves = [(edge.he_plus, t1), (edge.he_minus, t0)];
+                for [asked, other] in [halves, [halves[1], halves[0]]] {
+                    let (sides, deriv) = leaving_inside(body, asked.0, t).unwrap();
+                    assert!(
+                        sides[0].dir.dot(deriv) > 0.0,
+                        "{key:?}: along the half asked"
+                    );
+                    for (side, (he, end)) in sides.iter().zip([asked, other]) {
+                        assert_eq!((side.he, side.edge), (he, key));
+                        assert_eq!(side.leaves_edge_start(), he == edge.he_plus);
+                        let on = carrier.eval(t + (end - t) * 1e-3) - carrier.eval(t);
+                        assert!(
+                            on.dot(side.dir) > 0.999 * on.norm(),
+                            "{key:?}, {he:?}: runs to its own end"
+                        );
+                        let part = geom_brep::edge_extent_inf(carrier, t.min(end), t.max(end));
+                        assert_eq!(side.extent.length(), part.length(), "{key:?}, {he:?}");
+                    }
+                    assert_ne!(sides[0].extent.length(), sides[1].extent.length());
+                }
+            }
+        }
+        assert!(kinds[0] > 0 && kinds[1] > 0, "lines and arcs: {kinds:?}");
     }
 
     /// **A small decided angle is no tie; one inside the band is.** Two
