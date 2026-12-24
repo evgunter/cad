@@ -1217,20 +1217,19 @@ pub struct TorusTorusPose<T: Real> {
     gap: TorusGap<T>,
 }
 
-impl<T: Decide> TorusTorusPose<T> {
-    /// **Decides the pose of two tori**: whether
-    /// they are one surface ([`tori_coincide`]); the axis pose of the
-    /// second over the smaller ball; a coaxial pair's tube rows, or the
-    /// critical gap's sweep on either core.
-    ///
-    /// # Errors
-    ///
-    /// [`TorusPoseRefusal`]; another pair is `None`.
-    pub fn decide(
-        a: &Surface<T>,
-        b: &Surface<T>,
-        band: Band,
-    ) -> Option<Result<Self, TorusPoseRefusal>> {
+/// Two distinct tori read up to their axes: the rings, the ball the
+/// axes were read over, and the axis pose of the second.
+struct ToriAxes<T: Real> {
+    rings: [Ring<T>; 2],
+    ball: ExtentBall<T>,
+    axes: AxisPose<T>,
+}
+
+impl<T: Decide> ToriAxes<T> {
+    /// Whether the two are one surface ([`tori_coincide`]), then the axis
+    /// pose of the second over the smaller ball; `None` where either is
+    /// no torus.
+    fn read(a: &Surface<T>, b: &Surface<T>, band: Band) -> Option<Result<Self, TorusPoseRefusal>> {
         let (r1, r2) = (Ring::of(a)?, Ring::of(b)?);
         Some((|| {
             match tori_coincide(r1.data(), r2.data(), band) {
@@ -1255,38 +1254,132 @@ impl<T: Decide> TorusTorusPose<T> {
             // onto the torus axis lifts by its station from the pivot
             // times `1 − cos`, at most `sin²`.
             let turn = |t: &Turn<T>| (c2 - t.at).dot(a2.get()).abs() * t.tilt.powi(2);
-            let (stance, gap) = match axis_pose(
+            let axes = axis_pose(
                 r1.frame().axis_line(),
                 r2.frame().axis_line(),
                 turn,
                 ball,
                 band,
-            ) {
+            );
+            Ok(Self {
+                rings: [r1, r2],
+                ball,
+                axes,
+            })
+        })())
+    }
+}
+
+/// The two tube circles of coaxial tori, in the half-plane where the
+/// first's centre is `(R₁, 0)`.
+fn coaxial_tubes<T: Decide>([r1, r2]: [Ring<T>; 2]) -> ([Point2<T>; 2], Circles<T>) {
+    let z2 = (r2.center - r1.center).dot(r1.axis.get());
+    let centers = [
+        Point2::new(r1.big_r(), T::zero()),
+        Point2::new(r2.big_r(), z2),
+    ];
+    let apart = (centers[1] - centers[0]).norm();
+    (centers, Circles::new(apart, r1.r(), r2.r()))
+}
+
+/// A coaxial pair's tube rows, read across the axis pose's `slack`: the
+/// first `Zero` or both definite, with the row that answered.
+fn coaxial_tube_rows<T: Decide>(
+    rings: [Ring<T>; 2],
+    slack: T,
+    band: Band,
+) -> Result<(TorusPairRead, (Sign, MarginDiag)), TorusPoseRefusal> {
+    let (_, tubes) = coaxial_tubes(rings);
+    let mut tube = None;
+    for (row, m) in [
+        (TorusPairRead::TubeReach, tubes.reach()),
+        (TorusPairRead::TubeNest, tubes.internal()),
+    ] {
+        let read = decide_across_reported([row, floor_of(row)], m, slack, band)
+            .map_err(|e| undecided_gap(e.erased()))?;
+        match (read.0, tube) {
+            (Sign::Zero, _) => {
+                tube = Some((row, read));
+                break;
+            }
+            (Sign::Negative, _) => tube = Some((row, read)),
+            (Sign::Positive, None) => tube = Some((row, read)),
+            (Sign::Positive, Some(_)) => {}
+        }
+    }
+    Ok(tube.unwrap_or_else(|| unreachable!("two rows were read")))
+}
+
+/// **The parallel two coaxial tori touch along**: the contact point of
+/// their tube circles in the half-plane, external and internal alike
+/// ([`geom_core::CirclesAt::foot`]), swept about the axis.
+///
+/// # Errors
+///
+/// [`SectionError::Size`] where the contact's distance from the axis is
+/// no size: it lies on the first tube circle, at least `R − r` off the
+/// axis in real numbers, which no row decides at the contact.
+fn tori_tangent_parallel<T: Decide>(rings: [Ring<T>; 2]) -> Result<Curve3<T>, SectionError> {
+    let ([c1, c2], tubes) = coaxial_tubes(rings);
+    let p = tubes.at(c1, c2).foot();
+    let rho = crate::intersect::section_size(p.x, "tangent parallel's radius")?;
+    Ok(rings[0].parallel(rho, p.y))
+}
+
+/// **The parallel two coaxial tori are tangent along**, with the margins
+/// that decided it, the coaxiality's and the tube row's jointly; `None`
+/// for tori in any other pose, for two records of one torus, and for a
+/// pair that is not two tori. Off a common axis it reads no gap between
+/// the tubes, so an undecided one refuses nothing here.
+///
+/// # Errors
+///
+/// A coaxiality or a tube row in band, and [`tori_tangent_parallel`]'s.
+pub(super) fn coaxial_tori_tangent<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    band: Band,
+) -> Result<Option<(Curve3<T>, MarginDiag)>, SectionError> {
+    let read = match ToriAxes::read(a, b, band) {
+        None | Some(Err(TorusPoseRefusal::Coincident)) => return Ok(None),
+        Some(read) => read?,
+    };
+    match read.axes {
+        AxisPose::Coaxial { slack, margin } => {
+            let (_, (sign, tube)) = coaxial_tube_rows(read.rings, slack, band)?;
+            if sign != Sign::Zero {
+                return Ok(None);
+            }
+            Ok(Some((
+                tori_tangent_parallel(read.rings)?,
+                margin.jointly(tube),
+            )))
+        }
+        AxisPose::Undecided(diag) => Err(SectionError::Escalated(diag)),
+        AxisPose::Parallel { .. } | AxisPose::Other => Ok(None),
+    }
+}
+
+impl<T: Decide> TorusTorusPose<T> {
+    /// **Decides the pose of two tori**: whether
+    /// they are one surface ([`tori_coincide`]); the axis pose of the
+    /// second over the smaller ball; a coaxial pair's tube rows, or the
+    /// critical gap's sweep on either core.
+    ///
+    /// # Errors
+    ///
+    /// [`TorusPoseRefusal`]; another pair is `None`.
+    pub fn decide(
+        a: &Surface<T>,
+        b: &Surface<T>,
+        band: Band,
+    ) -> Option<Result<Self, TorusPoseRefusal>> {
+        let read = ToriAxes::read(a, b, band)?;
+        Some((|| {
+            let ToriAxes { rings, ball, axes } = read?;
+            let (stance, gap) = match axes {
                 AxisPose::Coaxial { slack, margin } => {
-                    let z2 = (c2 - r1.center).dot(r1.axis.get());
-                    let tubes = Circles::new(
-                        Vec2::new(r2.big_r() - r1.big_r(), z2).norm(),
-                        r1.r(),
-                        r2.r(),
-                    );
-                    let mut tube = None;
-                    for (row, m) in [
-                        (TorusPairRead::TubeReach, tubes.reach()),
-                        (TorusPairRead::TubeNest, tubes.internal()),
-                    ] {
-                        let read = decide_across_reported([row, floor_of(row)], m, slack, band)
-                            .map_err(|e| undecided_gap(e.erased()))?;
-                        match (read.0, tube) {
-                            (Sign::Zero, _) => {
-                                tube = Some((row, read));
-                                break;
-                            }
-                            (Sign::Negative, _) => tube = Some((row, read)),
-                            (Sign::Positive, None) => tube = Some((row, read)),
-                            (Sign::Positive, Some(_)) => {}
-                        }
-                    }
-                    let (row, tube) = tube.unwrap_or_else(|| unreachable!("two rows were read"));
+                    let (row, tube) = coaxial_tube_rows(rings, slack, band)?;
                     (
                         TtStance::Coaxial {
                             coaxial: margin,
@@ -1297,20 +1390,36 @@ impl<T: Decide> TorusTorusPose<T> {
                 }
                 AxisPose::Parallel { e, toward, slack } => (
                     TtStance::Parallel { e, toward, slack },
-                    torus_gap([r1, r2], band)?,
+                    torus_gap(rings, band)?,
                 ),
                 AxisPose::Undecided(diag) => return Err(undecided_symmetry(diag)),
-                AxisPose::Other => (TtStance::General, torus_gap([r1, r2], band)?),
+                AxisPose::Other => (TtStance::General, torus_gap(rings, band)?),
             };
             Ok(Self {
                 first: a.clone(),
                 second: b.clone(),
-                rings: [r1, r2],
+                rings,
                 ball,
                 stance,
                 gap,
             })
         })())
+    }
+
+    /// **The parallel the coaxial tangency touches along**, where the pose
+    /// is coaxial and its tube row decided `Zero`; `None` for every other
+    /// pose.
+    ///
+    /// # Errors
+    ///
+    /// [`SectionError::Size`], as [`SphereTorusPose::tangent_parallel`].
+    pub(crate) fn tangent_parallel(&self) -> Result<Option<Curve3<T>>, SectionError> {
+        match self.stance {
+            TtStance::Coaxial { tube, .. } if tube.0 == Sign::Zero => {
+                tori_tangent_parallel(self.rings).map(Some)
+            }
+            _ => Ok(None),
+        }
     }
 
     /// The two surfaces in the order the pose was asked of.
@@ -1396,7 +1505,10 @@ pub(super) fn torus_torus<T: Decide>(
                         [true, true],
                     )?)
                 }
-                Sign::Zero => Components::Counted(vec![tangent_component(None, [true, true])]),
+                Sign::Zero => Components::Counted(vec![tangent_parallel_component(
+                    pose.tangent_parallel()?,
+                    [true, true],
+                )]),
                 Sign::Negative => Components::Counted(Vec::new()),
             }
         }

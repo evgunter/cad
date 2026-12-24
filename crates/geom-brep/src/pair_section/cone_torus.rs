@@ -52,7 +52,7 @@ use super::gap::Spine;
 use super::torus::{AxisPose, Ring, TorusGap, TorusPoseRefusal, Turn, axis_pose, lever};
 use super::{Components, PairPose, PairSection, ZeroVerdict, square_part};
 use crate::ExtentBall;
-use crate::intersect::SectionError;
+use crate::intersect::{SectionError, cone_torus_section_read};
 
 geom_core::decisions! {
     /// What a cone against a torus reads of the cone's apex and aperture.
@@ -228,22 +228,7 @@ impl<T: Decide> ConeTorusPose<T> {
             let ball = ring.ball();
             let (sin, cos) = half_angle.sin_cos();
             aperture(apex, (sin, cos), ball, band)?;
-            let stance = match axis_pose(
-                ring.frame().axis_line(),
-                cone_axis,
-                // The coaxial arm reads the torus centre's station along
-                // the cone's axis from the apex: the turn onto the torus
-                // axis moves it by that station times `1 − cos` (at most
-                // `sin²`), and by the offset's part along the tilted axis.
-                // The pivot is the foot of the torus's ball's centre, so
-                // both are second order beside the swing.
-                |t: &Turn<T>| {
-                    (ring.center() - t.at).dot(ring.axis()).abs() * t.tilt.powi(2)
-                        + t.offset * t.tilt
-                },
-                ball,
-                band,
-            ) {
+            let stance = match axes(ring, cone_axis, band) {
                 AxisPose::Coaxial { slack, .. } => KtStance::Coaxial { slack },
                 AxisPose::Undecided(diag) => return Err(undecided(KtQuestion::Axis, diag)),
                 AxisPose::Parallel { .. } | AxisPose::Other => {
@@ -366,6 +351,58 @@ impl<T: Decide> ConeTorusPose<T> {
             KtStance::Coaxial { .. } | KtStance::Apex(_) => None,
         }
     }
+}
+
+/// The cone's axis against the torus's ([`axis_pose`]), over the torus's
+/// own ball.
+fn axes<T: Decide>(ring: Ring<T>, cone_axis: geom::Line<T>, band: Band) -> AxisPose<T> {
+    axis_pose(
+        ring.frame().axis_line(),
+        cone_axis,
+        // The coaxial arm reads the torus centre's station along
+        // the cone's axis from the apex: the turn onto the torus
+        // axis moves it by that station times `1 − cos` (at most
+        // `sin²`), and by the offset's part along the tilted axis.
+        // The pivot is the foot of the torus's ball's centre, so
+        // both are second order beside the swing.
+        |t: &Turn<T>| {
+            (ring.center() - t.at).dot(ring.axis()).abs() * t.tilt.powi(2) + t.offset * t.tilt
+        },
+        ring.ball(),
+        band,
+    )
+}
+
+/// **Every circle a cone and a torus on its axis touch along**, each with
+/// the margins that decided it, and whether the two meet anywhere else:
+/// the cone is both its nappes, and a torus one nappe touches can cross or
+/// touch the other. No circle for a torus off the axis, whose critical gap
+/// is not read here, so an undecided one refuses nothing.
+///
+/// # Errors
+///
+/// The axes in band, and [`cone_torus_section_read`]'s, its angles
+/// levered from the apex over the torus's own ball.
+pub(super) fn coaxial_touches<T: Decide>(
+    cone: &Surface<T>,
+    torus: &Surface<T>,
+    band: Band,
+) -> Result<super::CoaxialTouches<T>, SectionError> {
+    let none = super::CoaxialTouches::none;
+    let (Some(cone_axis), Some(ring)) = (cone.axis_line(), Ring::of(torus)) else {
+        return Ok(none());
+    };
+    match axes(ring, cone_axis, band) {
+        AxisPose::Coaxial { .. } => {}
+        AxisPose::Undecided(diag) => return Err(SectionError::Escalated(diag)),
+        AxisPose::Parallel { .. } | AxisPose::Other => return Ok(none()),
+    }
+    let below = lever(cone_axis.origin, ring.ball());
+    let (section, touched_on) = cone_torus_section_read(cone, torus, below, band)?;
+    Ok(super::CoaxialTouches {
+        meet_elsewhere: !section.crossing.is_empty(),
+        circles: section.tangent.into_iter().zip(touched_on).collect(),
+    })
 }
 
 fn undecided(question: KtQuestion, diag: Indeterminate) -> ConeTorusRefusal {

@@ -3190,7 +3190,7 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
 }
 
 /// **The coaxial tangent circle is built only where the pose reads
-/// tangent** (`geom_brep::coaxial_tangent_circle`): a sphere of the
+/// tangent** (`geom_brep::coaxial_tangent`): a sphere of the
 /// cylinder's radius on its axis touches it along its equator, which lies
 /// on both; a larger coaxial sphere crosses it, and has no tangent circle
 /// (the mutant that drops the cylinder × sphere pose's `Zero`-wall guard,
@@ -3198,7 +3198,10 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
 /// torus's tube from inside, and one crossing it (`st_anytube`).
 #[test]
 fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
-    use geom_brep::coaxial_tangent_circle;
+    let coaxial_tangent_circle =
+        |a: &Surface<f64>, b: &Surface<f64>, extent: geom_core::Lever<f64>, band: Band| {
+            geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
+        };
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let sphere = |radius: f64| Surface::Sphere {

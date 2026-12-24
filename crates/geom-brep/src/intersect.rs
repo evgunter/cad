@@ -3883,6 +3883,21 @@ pub fn cone_sphere_section<T: Decide>(
     lever: impl Into<LeverBounds<T>>,
     band: Band,
 ) -> Result<ConeSphereSection<T>, SectionError> {
+    cone_sphere_section_read(cone, sphere, lever.into().below(), band).map(|(section, _)| section)
+}
+
+/// [`cone_sphere_section`], with the margins the coaxiality and the reach
+/// were decided on, jointly: a tangent circle's.
+///
+/// # Errors
+///
+/// As [`cone_sphere_section`].
+pub(crate) fn cone_sphere_section_read<T: Decide>(
+    cone: &Surface<T>,
+    sphere: &Surface<T>,
+    below: geom_core::Lever<T>,
+    band: Band,
+) -> Result<(ConeSphereSection<T>, MarginDiag), SectionError> {
     let (
         &Surface::Cone { half_angle, .. },
         Some(frame),
@@ -3901,7 +3916,7 @@ pub fn cone_sphere_section<T: Decide>(
     coaxial_cone_sphere(
         (frame, half_angle.get()),
         (center, radius.get()),
-        lever.into().below(),
+        below,
         band,
     )
 }
@@ -3909,13 +3924,14 @@ pub fn cone_sphere_section<T: Decide>(
 /// [`cone_sphere_section`]'s reading, past the kinds: the cone by its
 /// apex, half-angle and frame (its own, which each circle is placed
 /// on), the sphere by its centre and
-/// radius, `below` the lever's lower bound.
+/// radius, `below` the lever's lower bound. With it the margins the
+/// coaxiality and the reach were decided on, jointly.
 fn coaxial_cone_sphere<T: Decide>(
     (frame, half_angle): (Frame<T>, T),
     (center, radius): (Point3<T>, T),
     below: geom_core::Lever<T>,
     band: Band,
-) -> Result<ConeSphereSection<T>, SectionError> {
+) -> Result<(ConeSphereSection<T>, MarginDiag), SectionError> {
     let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
@@ -3973,10 +3989,10 @@ fn coaxial_cone_sphere<T: Decide>(
     };
     let cos2 = cos_a.powi(2);
     let reach = radius - c.abs() * sin_a;
-    Ok(
-        match decide(SectionPoseRead::ConeSphereReach, Margin::of(reach), band)
-            .map_err(|e| SectionError::Escalated(e.erased()))?
-        {
+    let touch = decide_reported(SectionPoseRead::ConeSphereReach, Margin::of(reach), band)
+        .map_err(|e| SectionError::Escalated(e.erased()))?;
+    Ok((
+        match touch.sign {
             Sign::Positive => {
                 let root = (reach * (radius + c.abs() * sin_a)).sqrt() * cos_a;
                 let mut circles = Vec::with_capacity(2);
@@ -3999,7 +4015,8 @@ fn coaxial_cone_sphere<T: Decide>(
             Sign::Zero => ConeSphereSection::TangentCircle(circle(c * cos2)?),
             Sign::Negative => ConeSphereSection::Empty,
         },
-    )
+        coaxial.margin.jointly(touch.margin),
+    ))
 }
 
 /// **The cone × torus section, the coaxial configuration only**
@@ -4048,6 +4065,22 @@ pub fn cone_torus_section<T: Decide>(
     lever: impl Into<LeverBounds<T>>,
     band: Band,
 ) -> Result<ConeTorusSection<T>, SectionError> {
+    cone_torus_section_read(cone, torus, lever.into().below(), band).map(|(section, _)| section)
+}
+
+/// [`cone_torus_section`], with the margins each circle in
+/// [`ConeTorusSection::tangent`] was decided on, in its order: the
+/// coaxiality's and its nappe's reach, jointly.
+///
+/// # Errors
+///
+/// As [`cone_torus_section`].
+pub(crate) fn cone_torus_section_read<T: Decide>(
+    cone: &Surface<T>,
+    torus: &Surface<T>,
+    below: geom_core::Lever<T>,
+    band: Band,
+) -> Result<(ConeTorusSection<T>, Vec<MarginDiag>), SectionError> {
     let (
         &Surface::Cone { half_angle, .. },
         Some(frame),
@@ -4063,24 +4096,19 @@ pub fn cone_torus_section<T: Decide>(
         });
     };
     let (center, axis) = (torus_frame.origin(), torus_frame.axis());
-    coaxial_cone_torus(
-        (frame, half_angle.get()),
-        (center, axis, ring),
-        lever.into().below(),
-        band,
-    )
+    coaxial_cone_torus((frame, half_angle.get()), (center, axis, ring), below, band)
 }
 
 /// [`cone_torus_section`]'s reading, past the kinds: the cone by its apex,
 /// half-angle and frame (its own, which each circle is placed on), the
 /// torus by its centre, axis and ring,
-/// `below` the lever's lower bound.
+/// `below` the lever's lower bound; with it each tangent circle's margins.
 fn coaxial_cone_torus<T: Decide>(
     (frame, half_angle): (Frame<T>, T),
     (center, torus_axis, ring): (Point3<T>, Vec3<T>, geom::RingTorus<T>),
     below: geom_core::Lever<T>,
     band: Band,
-) -> Result<ConeTorusSection<T>, SectionError> {
+) -> Result<(ConeTorusSection<T>, Vec<MarginDiag>), SectionError> {
     let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
     let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (sin_a, cos_a) = half_angle.sin_cos();
@@ -4158,6 +4186,7 @@ fn coaxial_cone_torus<T: Decide>(
         crossing: Vec::with_capacity(4),
         tangent: Vec::new(),
     };
+    let mut touched_on = Vec::new();
     for s in [T::one(), -T::one()] {
         let d = (big_r * s * cos_a - c * sin_a).abs();
         let foot = big_r * sin_a + s * c * cos_a;
@@ -4171,9 +4200,9 @@ fn coaxial_cone_torus<T: Decide>(
             ))
         };
         // question-mark: not-a-search — the reach on each nappe; the section needs both.
-        match decide(SectionPoseRead::ConeTorusReach, Margin::of(reach), band)
-            .map_err(|e| SectionError::Escalated(e.erased()))?
-        {
+        let touch = decide_reported(SectionPoseRead::ConeTorusReach, Margin::of(reach), band)
+            .map_err(|e| SectionError::Escalated(e.erased()))?;
+        match touch.sign {
             Sign::Positive => {
                 let root = (reach * (r + d)).sqrt();
                 for lambda in [foot + root, foot - root] {
@@ -4185,12 +4214,13 @@ fn coaxial_cone_torus<T: Decide>(
             Sign::Zero => {
                 if on_ray(foot)? {
                     section.tangent.push(circle(s, foot)?);
+                    touched_on.push(on.margin.jointly(along.margin).jointly(touch.margin));
                 }
             }
             Sign::Negative => {}
         }
     }
-    Ok(section)
+    Ok((section, touched_on))
 }
 
 /// The classified cone×cylinder section — the one exact-degenerate

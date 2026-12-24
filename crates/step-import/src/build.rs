@@ -16,7 +16,7 @@
 //! 2. **Carriers.** Each description's carrier is constructed at the run's
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
 //!    the pair section for the pairs it serves), the tangent locus
-//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`]),
+//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circles`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim ([`description_gap`]): certified by locus where an arm
@@ -1110,8 +1110,15 @@ fn tangent(
         // pose: from above. A plane the file read tangent along a parallel
         // stands normal to that axis, where the row is Positive at any
         // extent past the band, so no import's outcome turns on the bound.
-        let coaxial = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band) {
-            Ok(circle) => Ok(circle),
+        //
+        // The edge is the circle its printed middle stands nearest: a torus
+        // can touch both nappes of a cone.
+        let mid = spec.carrier.mid_point(spec.t0, spec.t1);
+        let coaxial = |band| match geom_brep::coaxial_tangent_circles(sa, sb, extent.above(), band)
+        {
+            Ok(circles) => Ok(circles
+                .into_iter()
+                .min_by(|a, b| gap_to(a, mid).total_cmp(&gap_to(b, mid)))),
             Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
             Err(e) => Err(Ok(e)),
         };
