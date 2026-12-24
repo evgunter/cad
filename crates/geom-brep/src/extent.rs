@@ -2626,7 +2626,7 @@ pub fn wound_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
         Curve3::Line(_) => None,
         Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => centre_line(carrier),
         Curve3::Nurbs(_) | Curve3::Periodic(_) => {
-            let at: Vec<Point3<T>> = span_cuts(whole_span(carrier)?)
+            let at: Vec<Point3<T>> = span_cuts(carrier, whole_span(carrier)?)
                 .into_iter()
                 .map(|(t, _)| carrier.eval(t))
                 .collect();
@@ -2699,7 +2699,7 @@ pub type SpanPiece<T> = ((T, T), Option<Cover<T>>);
 /// **A carrier over `span` in `2^` [`LOCUS_HALVINGS`] equal pieces**:
 /// each piece's span and its cover, `None` for a piece with none.
 pub fn span_pieces<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<SpanPiece<T>> {
-    span_cuts(span)
+    span_cuts(carrier, span)
         .into_iter()
         .map(|(t0, t1)| ((t0, t1), carrier.cover_over(ParamWindow::new(t0, t1)).ok()))
         .collect()
@@ -2708,7 +2708,7 @@ pub fn span_pieces<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<Span
 /// **[`span_pieces`] read piece by piece** ([`Pieced`]): each piece's
 /// span, and the pieces as one reader of many sites or directions.
 pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T, T)>, Pieced<T>) {
-    let spans = span_cuts(span);
+    let spans = span_cuts(carrier, span);
     let windows: Vec<ParamWindow<T>> = spans
         .iter()
         .map(|&(t0, t1)| ParamWindow::new(t0, t1))
@@ -2718,8 +2718,23 @@ pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T,
 }
 
 /// `span` halved [`LOCUS_HALVINGS`] times: the pieces' spans, in order.
-fn span_cuts<T: Real>(span: (T, T)) -> Vec<(T, T)> {
-    halved(span, LOCUS_HALVINGS, geom::mid_param)
+///
+/// A spline is cut at single points wherever the span's ends are single
+/// points: its cover over a window whose end is no single point is its
+/// whole net's ([`Curve3::cover_over`]), so at an enclosing scalar, where a
+/// middle comes out a rounding wide, every piece would read as the whole
+/// curve. A cut is a place chosen here, and the pieces meet at it whatever
+/// it is, so it enters as the constant it is.
+fn span_cuts<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<(T, T)> {
+    let spline = matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
+    halved(span, LOCUS_HALVINGS, |a, b| {
+        match a.point_value().zip(b.point_value()).filter(|_| spline) {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a spline's cut between two point ends, chosen here
+            Some((a, b)) => T::from_f64(geom::mid_param(a, b)),
+            None => geom::mid_param(a, b),
+        }
+    })
 }
 
 /// `span` in `2^halvings` pieces, each cut at `middle` of its ends.

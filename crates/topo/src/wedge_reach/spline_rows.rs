@@ -95,8 +95,10 @@ fn turned(to: Vec3<f64>) -> impl Fn(P) -> P {
 /// **A cap's run from the fitted section that bounds it is near the
 /// section's distance from its line, and never past it**: the section held
 /// periodic, held clamped and closed on one vertex, and cut in two edges
-/// that lie on the one carrier. Red where a spline has no line, or where
-/// the clearance is read past the curve.
+/// that lie on the one carrier; and the periodic one's edge begun off its
+/// carrier's base turn, whose cuts are no round numbers. Red where a spline
+/// has no line, where the clearance is read past the curve, or where a cut
+/// a rounding wide reads a piece as the whole curve.
 #[test]
 fn a_cap_runs_from_its_fitted_section() {
     let points = turn(24, section);
@@ -108,6 +110,11 @@ fn a_cap_runs_from_its_fitted_section() {
         assert!((0.4..0.5).contains(&truth), "{what}: {truth}");
         let mid = 0.5 * (span.0 + span.1);
         let whole = once(&[(c.clone(), span)]);
+        if what == "periodic" {
+            let by = 0.1 * (span.1 - span.0);
+            let begun = once(&[(c.clone(), (span.0 + by, span.1 + by))]);
+            assert_eq!(run(&begun, 0), run(&whole, 0), "begun off its base turn");
+        }
         let cut = once(&[(c.clone(), (span.0, mid)), (c.clone(), (mid, span.1))]);
         for (edges, k) in [(&whole, 0), (&cut, 0), (&cut, 1)] {
             let got = run(edges, k).expect("the cap spans its section");
