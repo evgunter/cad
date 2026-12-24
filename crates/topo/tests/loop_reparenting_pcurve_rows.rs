@@ -3060,3 +3060,45 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+/// The shared arc listed while both its faces keep their chart (no
+/// face moves): restated, both rows stand and certify
+/// as they are; given a curve, both go.
+#[test]
+fn a_listed_edge_between_two_kept_charts_keeps_or_loses_both_rows() {
+    use topo::construction::{Rechart, Redescription};
+    let run = |own: bool| {
+        let mut s = sheet();
+        let cyl = s.body.get_face(s.low).unwrap().surface;
+        let low_edges: Vec<_> = outer_cycle(&s.body, s.low)
+            .into_iter()
+            .map(|he| s.body.get_half_edge(he).unwrap().edge)
+            .collect();
+        let shared = outer_cycle(&s.body, s.up)
+            .into_iter()
+            .map(|he| s.body.get_half_edge(he).unwrap().edge)
+            .find(|e| low_edges.contains(e))
+            .expect("the panels share an arc");
+        let charts = Vec::<Rechart<f64>>::new();
+        let mut specs = Vec::new();
+        specs.push((
+            shared,
+            if own {
+                Redescription::Own(rim_back(VM, cyl))
+            } else {
+                Redescription::Restated(EdgeDescriptionSpec::chart(cyl))
+            },
+        ));
+        s.body
+            .set_face_surfaces_describing(charts, &specs, tol())
+            .unwrap();
+        s
+    };
+    let s = run(false);
+    assert_eq!(rows_of(&s.body, s.low), (4, 0), "restated: low");
+    assert_eq!(rows_of(&s.body, s.up), (4, 0), "restated: up");
+    assert_eq!(validate_pcurves(&s.body, band()), vec![], "restated: as kept");
+    let s = run(true);
+    assert_eq!(rows_of(&s.body, s.low), (3, 1), "own: low");
+    assert_eq!(rows_of(&s.body, s.up), (3, 1), "own: up");
+}
