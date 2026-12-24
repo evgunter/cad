@@ -173,14 +173,14 @@ fn member_ray(top: f64, radius: f64, aim: [f64; 3], normal: [f64; 3]) -> String 
 /// (`geom::CarrierRead::Gap`), and reads no side.
 ///
 /// **Red under either of two mutants**, at ε 1e-9, 1e-6 and 1e-12.
-/// With the curved arm alone reading a carrier's escalation as the edge
-/// met (`curved_edges::passes` handing the door a forged
-/// `Ok(MarginDiag::value(0.0))` for a carrier that refused), the rim stands in for its faces' crossings and
+/// With the curved arm alone reading a carrier's refusal as the edge met
+/// (`curved_edges::passes` answering it with `Gap::ON_CARRIER`), the rim
+/// stands in for its faces' crossings and
 /// each of the four rays is set aside further on, where the wall's root
 /// is read against the passage (`topo::SideAtInfinityRead::MetEdgeReaches`);
-/// none reads a wrong side. With `Reach::escalated` sorting every
-/// escalation within the band (`solid_contain::edge_gap`, the door every
-/// arm reads through), the two rays over the boxed height read `Side(Out)`:
+/// none reads a wrong side. With an undecided length read as within
+/// the band (`edge_gap::Reach::of` answering its `Err` with
+/// `Within(Gap::ON_CARRIER)`, the door every arm reads through), the two rays over the boxed height read `Side(Out)`:
 /// the side every member has, read through a rim no reading placed.
 #[test]
 fn a_ray_beside_a_moving_rim_is_set_aside_at_the_rim() {
@@ -236,9 +236,9 @@ fn a_ray_beside_a_moving_rim_is_set_aside_at_the_rim() {
 /// only sets more rays aside leaves it green.
 ///
 /// **It has no power over the rim's reading today.** It stays green
-/// with a carrier's escalation read as the edge met
-/// (`edge_gap::Reach::escalated` sorting every escalation within the
-/// band), and with `reaches_root_in_band` opened as well: each cap of
+/// with an undecided length read as within the band
+/// (`edge_gap::Reach::of` answering its `Err` with
+/// `Within(Gap::ON_CARRIER)`), and with `reaches_root_in_band` opened as well: each cap of
 /// this body closes on one whole-turn circle, which the cap's in-face
 /// walk refuses over a box (`CorruptLoop`;
 /// `work/inside/a-whole-turn-circle-cap-refuses-corrupt-loop-over-a-box-where-f64-answers.md`),

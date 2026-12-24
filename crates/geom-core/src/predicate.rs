@@ -499,7 +499,7 @@ enum Asked {
     /// member is short of `escalate` the classifier answers
     /// [`Sign::Zero`], *not past the band*, wherever in it they lie, so
     /// only an enclosure across the band's edge is open.
-    Reach,
+    Past,
 }
 
 impl From<Band> for Against {
@@ -523,10 +523,10 @@ impl Against {
 
     /// Whether the margin lies past `band`
     /// ([`decide_past`](crate::k_stats::decide_past)'s).
-    pub(crate) const fn a_reach(band: Band) -> Self {
+    pub(crate) const fn past(band: Band) -> Self {
         Self {
             band,
-            asked: Asked::Reach,
+            asked: Asked::Past,
         }
     }
 
@@ -535,19 +535,26 @@ impl Against {
         self.band
     }
 
+    /// Whether this asks if the margin lies past the band.
+    #[cfg(feature = "probe")]
+    pub(crate) fn asks_past(self) -> bool {
+        self.asked == Asked::Past
+    }
+
     /// **Whether a margin whose members run from `lo` to `hi`, its sign
     /// open, answers what this asks** with [`Sign::Zero`].
     pub(crate) fn answered_over(self, lo: f64, hi: f64) -> bool {
         match self.asked {
             Asked::Sign => false,
             Asked::Claim => lo >= -self.band.zero,
-            Asked::Reach => -self.band.escalate < lo && hi < self.band.escalate,
+            Asked::Past => -self.band.escalate < lo && hi < self.band.escalate,
         }
     }
 }
 
 /// **A width the run's tolerance fixes**: a band's zero or its
-/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
+/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the box
+/// it scales ([`Band::stored_extent_width`]), the
 /// run's ε ([`BandWidth::of_eps`]), or a combination of those with
 /// numbers the source wrote. The door a band enters a scalar by
 /// (the crate README, DL5.2). By type it is made only of a [`Band`]
@@ -927,6 +934,17 @@ impl Band {
     #[must_use]
     pub fn escalate_width(self) -> BandWidth {
         BandWidth(self.escalate)
+    }
+
+    /// **The half-extent of the box a carrier's stored extent is asked
+    /// against** at this band's `(ε, K)`
+    /// ([`crate::tolerance::stored_extent_bound`], the one formula), as a
+    /// width: a length the band alone fixes, so a margin against it is a
+    /// function of the extent alone at every scalar ([`BandWidth::at`]),
+    /// as one against the session box is ([`Lever::session_box`]).
+    #[must_use]
+    pub fn stored_extent_width(self) -> BandWidth {
+        BandWidth(crate::tolerance::stored_extent_bound(self.zero, self.k()))
     }
 
     /// **The band read about a point known only within `pad` metres** of
@@ -1493,8 +1511,8 @@ impl<T: crate::real::Real> Margin<T> {
     /// Door: an oriented/certified **measure over the lever that
     /// scales it down to a length** — computes `measure / lever`. The
     /// dimensional argument: an area (m²) over the boundary length or
-    /// lever that scales it — a ring run's Newell area over its
-    /// perimeter (`2A/P`, the run's mean width), a chart-orientation
+    /// lever that scales it — a ring run's area in a curved face's chart
+    /// over its perimeter (`2A/P`, the run's mean width), a chart-orientation
     /// area `a×b·n̂` over its radius, a crossing determinant over its
     /// straddle height — is the point
     /// displacement the measure subtends at that lever. Exactly zero
@@ -2839,24 +2857,6 @@ impl MarginDiag {
         }
     }
 
-    /// Whether this reading, decided not past `band`, is a Zero of its
-    /// sign: proven so, or wholly within the zero band.
-    pub(crate) fn zero_within(self, band: Band) -> bool {
-        self.proven() || self.placement(band) == Placement::ZeroBand
-    }
-
-    /// **The escalation of this reading's sign**, a reading decided not
-    /// past `band` and no Zero ([`Self::zero_within`]): final where it
-    /// encloses nothing outside one sliver band, as the classifier flags it.
-    pub(crate) fn sign_left_open(self, band: Band) -> Indeterminate {
-        Indeterminate {
-            margin: self.with_zero(None),
-            band,
-            predicate: None,
-            terminal_sliver: matches!(self.0, Reading::Enclosure { lo, hi, .. } if band.one_sliver_holds(lo, hi)),
-        }
-    }
-
     /// The sign the classifier decided, where this reading is a gate's
     /// rejection of it; `None` for every other reading (in band,
     /// straddling, poisoned). A verdict, read as a sign — never the
@@ -3827,6 +3827,17 @@ impl Indeterminate {
     #[must_use]
     pub fn edge_reach(&self) -> EdgeReach {
         self.margin.edge_reach(self.band)
+    }
+
+    /// **Whether some value the reading holds may lie in the band's zero**.
+    /// A point margin the classifier left undecided lies past it, as does an
+    /// enclosure with both its ends on one side of it, whether or not it
+    /// reaches the escalation. A poisoned reading holds nothing, and may be
+    /// zero.
+    #[must_use]
+    pub fn may_be_zero(&self) -> bool {
+        let nearest = self.margin.magnitudes().map(|(near, _)| near);
+        nearest.is_none_or(|near| near <= self.band.zero)
     }
 
     /// **Whether the reading lies in the band**: a point margin the

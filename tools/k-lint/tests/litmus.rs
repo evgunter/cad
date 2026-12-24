@@ -241,3 +241,45 @@ fn a_claim_held_on_its_allowed_side_is_no_finding_and_no_use_of_eps() {
     assert_eq!(lint(-0.5 * zero), (vec![], Some(0.5)));
     assert_eq!(lint(-3.0 * zero), (vec![Reason::InBand], None));
 }
+
+/// **A length read within the band answers to K at the band's far edge**:
+/// close below K·ε it is flagged, as a definite margin close above is, and
+/// not as a refusal. Up to ε it is a use of ε, tallied as any zero is.
+#[test]
+fn a_length_short_of_the_bands_edge_is_flagged_as_one_past_it_is() {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let (zero, escalate) = (band.zero(), band.escalate());
+    let lint = |length: f64| {
+        k_stats::start_recording();
+        let _ = k_stats::decide_past(
+            geom_core::test_support::StandIn::Reading,
+            geom_core::Margin::of(Probe(length)),
+            band,
+        );
+        let samples = k_stats::take_samples();
+        let [s] = &samples[..] else {
+            panic!("one sample for one length: {samples:?}");
+        };
+        let token = s.outcome.token();
+        let reasons = lint_sample(
+            s.predicate.name(),
+            s.margin,
+            s.band_zero,
+            s.band_escalate,
+            token,
+        );
+        (reasons, zero_arm_usage(s.margin, s.band_zero, token))
+    };
+    for length in [zero.next_up(), 3.0 * zero, 0.999 * escalate, escalate.next_down()] {
+        assert_eq!(
+            lint(length),
+            (vec![Reason::NearBandBelow], None),
+            "{length:e}"
+        );
+    }
+    for past in [escalate, 1.001 * escalate] {
+        assert!(lint(past).0.contains(&Reason::NearBandAbove), "{past:e}");
+    }
+    assert_eq!(lint(zero), (vec![], Some(1.0)));
+    assert_eq!(lint(0.0), (vec![], None));
+}

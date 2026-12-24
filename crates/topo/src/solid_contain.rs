@@ -1503,7 +1503,7 @@ fn boundary_point<T: Decide>(
             crate::live::AreaMiss::NoOutline(no) => no_outline(no),
             crate::live::AreaMiss::Torn(_) => corrupt,
         })?;
-    let Some(first) = area.outer().edges().first().map(|m| m.point) else {
+    let Some(first) = area.outer().cycle_loop().edges().first().map(|m| m.point) else {
         unreachable!("a cycle loop has a member")
     };
     Ok(first)
@@ -1598,10 +1598,10 @@ pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
         .face(face)
         .ok_or(PointInSolidError::CorruptFace { face })?;
     let area = f.area_loops().map_err(no_outline)?;
-    // A lone ring vertex bounds no area and is a point of the boundary:
-    // a hit on it, or in its band, is a graze.
-    for lone in area.lone_rings() {
-        if !matches!(crate::contain::one_vertex_at(p, lone.point, band), Ok(None)) {
+    // A point ring bounds no area and is a point of the boundary: a hit
+    // on it, or in its band, is a graze.
+    for ring in area.point_rings() {
+        if !matches!(crate::contain::one_vertex_at(p, ring.point, band), Ok(None)) {
             return Ok(None);
         }
     }
@@ -1623,8 +1623,8 @@ pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
     Ok(Some(true))
 }
 
-/// **A face with no outline, refused** ([`crate::NoOutline`]): its outer
-/// loop is a lone vertex, which the loop walk refuses as
+/// **A face with no outline, refused** ([`crate::NoOutline`]): the loop
+/// that leaves it none has no extent, which the loop walk refuses as
 /// [`PointInLoopError::LoneLoop`], the crate's one lone-loop standing.
 pub(crate) fn no_outline(no: crate::NoOutline) -> PointInSolidError {
     PointInSolidError::Loop(PointInLoopError::LoneLoop { r#loop: no.r#loop })
@@ -2480,7 +2480,7 @@ pub(crate) const fn side_before(outward: Sign) -> Strict {
 
 /// **One crossing of a ray**: a face it crosses, or an edge it meets,
 /// half a crossing for each face the edge bounds (D10, Booleans).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct RayHit<T> {
     /// `+1` leaving material, `−1` entering it, `0` an edge whose two
     /// faces the ray crosses opposite ways (a fold it passes by or
@@ -2508,21 +2508,19 @@ pub(crate) struct RayHit<T> {
 }
 
 /// What a ray meets that it reads nothing at ([`RayHit::mark`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum Mark {
     /// A mark in band of the ray, of its kind, `gap` its margin
-    /// ([`crate::side_reader::MarkKind`], the one list of them): a vertex
-    /// within the band of the ray, its distance; a wedge ([`Self::Wedge`])
-    /// whose edge's carrier read the gap; or a face met at an edge whose
-    /// two crossings the passage could not order, the reading
-    /// ([`curved_edges`]'s nearest crossing).
+    /// ([`crate::side_reader::MarkKind`]): a vertex within the band of the
+    /// ray, its distance; or a face met at an edge whose two crossings the
+    /// passage could not order, the reading ([`curved_edges`]'s nearest
+    /// crossing).
     SetAside(crate::side_reader::MarkKind, Indeterminate),
     /// A wedge: a face the ray passes within the band of at two of its
-    /// edges, narrower than the band there, and one edge's distance, no
-    /// Zero. The ray met each edge by its distance, and it stops on this
-    /// one's sign only where its count reaches the mark
-    /// ([`RayHit::unread`]).
-    Wedge(geom_core::k_stats::WithinBand),
+    /// edges, narrower than the band there, and the open sign of one edge's
+    /// distance, which the ray rests on only where its count reaches the
+    /// mark ([`RayHit::unread`]).
+    Wedge(geom_core::k_stats::InBandSign),
     /// A vertex on the ray, a wedge whose edges it passes through, or a
     /// crossing no reading here places.
     Graze,
@@ -2654,8 +2652,9 @@ impl<T: Copy> RayHit<T> {
             let faces = [h.face, h.other.unwrap_or(h.face)];
             match h.mark {
                 Some(Mark::SetAside(kind, gap)) => Some((kind, faces, gap)),
-                Some(Mark::Wedge(gap)) => gap
-                    .rests_on_its_sign()
+                Some(Mark::Wedge(ref sign)) => sign
+                    .clone()
+                    .escalate()
                     .map(|gap| (crate::side_reader::MarkKind::Wedge, faces, gap)),
                 Some(Mark::Graze | Mark::Unplaced) | None => None,
             }
@@ -2742,7 +2741,7 @@ struct EdgeMeets<T: geom_core::Real> {
 /// edge, its faces, the advance where the ray passes it, the span its
 /// passage lies in along the ray, which carrier crossing of each face it
 /// stands for, and how far the ray passes it.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Met<T> {
     edge: crate::entity::EdgeKey,
     faces: [FaceKey; 2],
@@ -2968,10 +2967,10 @@ impl<T: Decide> EdgeMeets<T> {
             .met
             .iter()
             .find(|w| w.faces.iter().any(|f| met.faces.contains(f)))
-            .copied()
+            .cloned()
         {
-            let mark = met.gap.mark(other.gap);
-            self.mark(met.faces, met.at, mark);
+            let mark = met.gap.mark(&other.gap);
+            self.mark(met.faces, met.at, mark.clone());
             self.mark(other.faces, other.at, mark);
         }
         self.met.push(met);
@@ -3853,24 +3852,72 @@ fn reach_margin<T: Decide>(
 ) -> Result<T, RayFault<PointInSolidError>> {
     let geom::Line { origin: q, dir: d } = ray.line();
     let surface = body.proven_face(face).expect_described();
-    let (at, passage) = (q + d.get() * root, q + d.get() * m.at);
-    let off = (m.span.0 - root).max(root - m.span.1).max(T::zero());
+    let at = q + d.get() * root;
     let n = chart_normal(body, face, at)?;
-    let tilt = geom_brep::implicit_residual(surface, at).abs()
-        / geom_brep::min_radius_of_curvature(surface, at);
+    let reach = reach_reading(surface, (q, d.get()), n, (root, m.at, m.span));
+    // Lengths all.
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let incidence = d.get().dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
+    Ok(reach.rise - reach.clearance + geom_core::rounding_charge(reach.terms))
+}
+
+/// **What [`reach_margin`] reads off the ray and the carrier**, the chart
+/// normal `n` at the root given: the ray's incidence on the carrier there
+/// (`|d·n| / |n|`, a pure number, with the carrier's tilt), the rise over
+/// the root's distance `off` past the met span at that incidence, the
+/// passage's clearance off the carrier, and the lengths the margin's
+/// arithmetic is read at.
+pub(crate) struct ReachReading<T> {
+    /// Read by the admission floor's family rows; the margin reads the
+    /// rise it sets.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) incidence: T,
+    pub(crate) rise: T,
+    pub(crate) clearance: T,
+    pub(crate) terms: T,
+}
+
+/// [`ReachReading`] of the ray `q + t·d` against `surface`, for a root at
+/// advance `root` past a met edge read at advance `at` over `span`. The
+/// admission floor's family rows read it at `f64` and at `Interval`.
+pub(crate) fn reach_reading<T: Decide>(
+    surface: &geom::Surface<T>,
+    (q, d): (Point3<T>, geom_core::Vec3<T>),
+    n: geom_core::Vec3<T>,
+    (root, at, span): (T, T, (T, T)),
+) -> ReachReading<T> {
+    let (root_at, passage) = (q + d * root, q + d * at);
+    let off = (span.0 - root).max(root - span.1).max(T::zero());
+    let tilt = geom_brep::implicit_residual(surface, root_at).abs()
+        / geom_brep::min_radius_of_curvature(surface, root_at);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let incidence = d.dot(n).abs() / n.norm() + tilt + geom_core::rounding_charge(T::one());
     let rise = Margin::metered_sup(off, geom_core::SupSpeed::new(incidence)).value();
     let clearance = geom_brep::implicit_residual(surface, passage).abs();
     let origin = Point3::origin();
-    let terms = m.at.abs()
+    let terms = at.abs()
         + off
         + (passage - origin).norm()
-        + (at - origin).norm()
+        + (root_at - origin).norm()
         + geom_brep::curvature_lever_arm(surface, passage).length();
-    // Lengths all.
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    Ok(rise - clearance + geom_core::rounding_charge(terms))
+    ReachReading {
+        incidence,
+        rise,
+        clearance,
+        terms,
+    }
+}
+
+/// **Whether a crossing lies near the passage of a met edge**, `off` along
+/// the ray from it: within the band. One that no reading places is not
+/// near: the crossing then stands only where the face holds it, the
+/// reading that asks more.
+fn near_passage<N: geom_core::decision::Names, T: Decide>(
+    off: T,
+    band: Band,
+    rows: RayRows<N>,
+) -> bool {
+    let read = geom_core::k_stats::decide_past(rows.represents(), Margin::of(off), band);
+    Reach::of(read.map_err(N::erase)).within()
 }
 
 /// **Whether the ray reaches a root of `face`'s carrier at advance
@@ -4219,14 +4266,7 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             // carrier past that edge, outside the face.
             if stands && !every_edge_read(body, f, &meets.lines) {
                 let off = (span.0 - t).max(t - span.1).max(zero);
-                // Near where the offset is within the band. One that is
-                // unread is not near: the crossing then stands only
-                // where the face holds it, the reading that asks more.
-                let near = Reach::of(
-                    geom_core::k_stats::decide_past(rows.represents(), Margin::of(off), band)
-                        .map_err(N::erase),
-                )
-                .within();
+                let near = near_passage(off, band, rows);
                 let held = match (c, plane) {
                     _ if near => Ok(Some(true)),
                     (Cross::Plane, Some(p)) => {
@@ -4319,19 +4359,17 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
         }
     }
     for m in meets.marks {
-        offer(m, (m.at, m.at), true)?;
+        let at = m.at;
+        offer(m, (at, at), true)?;
     }
     // A curved face's crossing at `t`, `outward` its sign there, or what
     // the ray reads nothing at there.
     let mut offer_root =
         |face: FaceKey, (t, slack): (Value<T>, Value<T>), outward: Sign, mark: Option<Mark>| {
+            let sideless = mark.is_some() || outward == Sign::Zero;
             let mut hit = RayHit::crossing(face, t, slack, count(outward));
             hit.mark = mark;
-            offer(
-                hit,
-                (t - slack, t + slack),
-                mark.is_some() || outward == Sign::Zero,
-            )
+            offer(hit, (t - slack, t + slack), sideless)
         };
     // ---- Each root of a trimmed curved face no edge stands for, tested
     // against the face's own region: a root outside it is no crossing of
@@ -4771,7 +4809,11 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             let fault = match kept.ranked() {
-                geom_core::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
+                // A fault has no kind for a reached cap, and `Blocked` is
+                // the one that keeps it ahead of a reading in band.
+                geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
+                    RayFault::Blocked(e)
+                }
                 geom_core::ladder::Ranked::InBand(e) | geom_core::ladder::Ranked::Unsettled(e) => {
                     // reader_door: refusal — the ranked fault is returned
                     RayFault::InBand(e)

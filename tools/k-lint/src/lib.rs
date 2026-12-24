@@ -25,8 +25,11 @@
 //!    below the coincidence threshold (`|m| > ε / 10²`). **The zero
 //!    arm is a tally, not a finding** ([`zero_arm_usage`]): the CLI
 //!    prints how much of ε each such predicate uses, per file, and
-//!    fails nothing on it; a zero past ε answers a question that is not
-//!    the margin's sign, and is not tallied. The definite arm gates.
+//!    fails nothing on it; a zero past ε is a claim held on its allowed
+//!    side, and is not tallied. The definite arm gates, and so does its
+//!    mirror: a length read short of `Kε` and not of `ε`, within
+//!    [`PROXIMITY_FACTOR`] below the escalation threshold it was read
+//!    against (outcome `within`).
 //! 3. **Below the baseline floor** — a definite non-zero margin
 //!    smaller than [`BASELINE_FLOOR_MARGIN`], the bottom edge of the
 //!    committed baseline's ε-INDEPENDENT distribution (see "Threshold
@@ -489,6 +492,10 @@ pub enum Reason {
     Invalid,
     /// Definite margin within [`PROXIMITY_FACTOR`] of `band_escalate`.
     NearBandAbove,
+    /// A length read `within` the band, past `band_zero` and within
+    /// [`PROXIMITY_FACTOR`] below `band_escalate`, the one threshold it was
+    /// read against: another K reads it past the band.
+    NearBandBelow,
     /// Definite margin below [`BASELINE_FLOOR_MARGIN`].
     BelowBaselineFloor,
     /// An [`EPS_COUPLED_PREDICATES`] margin below
@@ -517,17 +524,18 @@ impl Reason {
     pub fn rule(self) -> u8 {
         match self {
             Self::InBand | Self::Invalid => 1,
-            Self::NearBandAbove => 2,
+            Self::NearBandAbove | Self::NearBandBelow => 2,
             Self::BelowBaselineFloor | Self::BelowEpsCoupledFloor => 3,
         }
     }
 
     /// Every reason, for tallying — so a per-rule count cannot silently
     /// omit a variant the enum grows.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::InBand,
         Self::Invalid,
         Self::NearBandAbove,
+        Self::NearBandBelow,
         Self::BelowBaselineFloor,
         Self::BelowEpsCoupledFloor,
     ];
@@ -539,6 +547,7 @@ impl core::fmt::Display for Reason {
             Reason::InBand => "IN the ambiguity band (indeterminate outcome)",
             Reason::Invalid => "invalid (poisoned) margin",
             Reason::NearBandAbove => "definite within 10^2 of the escalation threshold",
+            Reason::NearBandBelow => "read within the band, 10^2 or less below its escalation",
             Reason::BelowBaselineFloor => "definite below the baseline distribution's floor (4e-5)",
             Reason::BelowEpsCoupledFloor => {
                 "ε-coupled headroom below the ε-relative floor (1.5e2·ε)"
@@ -558,17 +567,19 @@ impl core::fmt::Display for Reason {
 /// the ε row, so the CLI prints it ([`Scan::zero_arm`]) and fails
 /// nothing on it. Rule (2)'s definite arm is a [`Reason`] and gates.
 ///
-/// **A zero past `band_zero` is no reading of ε**, and is left out. Two
-/// doors of `geom_core` make one, and neither asks there for a sign: a
-/// claim on a bound (`decide_bound`), whose band stands on the failing
-/// side alone, so a margin between ε and K·ε on the allowed side holds it,
-/// and a length asked whether it is past the band (`decide_past`), which
-/// is within it from 0 to K·ε. Every other zero is `|m| ≤ band_zero`
+/// A length read `within` the band (`geom_core`'s `decide_past`) is one of
+/// these up to ε, and past it a finding ([`Reason::NearBandBelow`]).
+///
+/// **A zero past `band_zero` is no reading of ε**, and is left out. Only
+/// a claim on a bound makes one (`geom_core`'s `decide_bound`): a margin
+/// between ε and K·ε on the allowed side holds its claim, and a claim's
+/// band stands on the failing side alone, so nothing was near a threshold
+/// there and no K moves the answer. Every other zero is `|m| ≤ band_zero`
 /// by the classifier. The row still counts in [`Scan::scanned`].
 #[must_use]
 pub fn zero_arm_usage(margin: f64, band_zero: f64, outcome: &str) -> Option<f64> {
     let m = margin.abs();
-    (outcome == "zero"
+    (matches!(outcome, "zero" | "within")
         && band_zero >= AMBIENT_BAND_MIN
         && m > band_zero / PROXIMITY_FACTOR
         && m <= band_zero)
@@ -671,10 +682,11 @@ const EXPECTED_HEADER: &str = "shape,predicate,margin,band_zero,band_escalate,ou
 /// `tests::the_accepted_outcomes_are_exactly_the_recorders` pins this
 /// list against `SampleOutcome::ALL` variant by variant, so the next
 /// variant reds a test here instead of silently disarming a gate.
-pub const ACCEPTED_OUTCOMES: [&str; 6] = [
+pub const ACCEPTED_OUTCOMES: [&str; 7] = [
     "zero",
     "positive",
     "negative",
+    "within",
     "indeterminate",
     "invalid",
     "symbolic",
@@ -828,6 +840,16 @@ pub fn lint_sample_under(
         // Rule (2)'s zero arm reads these, as a tally and for every
         // family alike: `zero_arm_usage`.
         "zero" => {}
+        // Read against the escalation alone. Up to ε it is a zero as any
+        // other, and the zero arm's.
+        "within" => {
+            if band_zero >= AMBIENT_BAND_MIN
+                && m > band_zero
+                && m > band_escalate / PROXIMITY_FACTOR
+            {
+                reasons.push(Reason::NearBandBelow);
+            }
+        }
         // **Never a rule sample, and not because it is uninteresting.**
         // A `symbolic` row is a decision the symbolic identity tier
         // answered (ERROR-DESIGN E12): the margin's expression is zero
@@ -1554,7 +1576,7 @@ mod tests {
         for r in Reason::ALL {
             assert!(seen.insert(format!("{r:?}")), "{r:?} listed twice in ALL");
         }
-        assert_eq!(seen.len(), 5, "Reason::ALL must list every variant");
+        assert_eq!(seen.len(), 6, "Reason::ALL must list every variant");
     }
 
     /// An `indeterminate` row is rule 1 and a merely-near-threshold row

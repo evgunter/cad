@@ -889,8 +889,8 @@ fn record_verdict(verdict: Verdict) {
 /// the requirement a predicate puts on an answer the funnel gave
 /// definitely; [`straddle`], for two decided bounds on one quantity
 /// that straddle the band; and [`read_in_turn`], for a question no
-/// attempt answered; and [`WithinBand::rests_on_its_sign`], for a length
-/// read within the band whose reader stops on its sign.
+/// attempt answered; and [`InBandSign::escalate`], for a length read
+/// within the band whose reader stops on its sign.
 ///
 /// It is not the only place the channel is WRITTEN: [`splice`] extends
 /// it with a [`detached`] run's escalations, which this function minted
@@ -1799,45 +1799,39 @@ fn classify_bound<T: Decide>(
     })
 }
 
-/// **Where a length lies against the band's far edge** ([`decide_past`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Placed {
+/// **Which side of the band's far edge a length lies on** ([`decide_past`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum BandSide {
     /// At the band's escalation or more: definitely there.
     Past,
-    /// Short of it.
-    Within(WithinBand),
+    /// Short of it, and the length's sign with it, which the reading did
+    /// not ask for.
+    Within(InBandSign),
 }
 
-/// **A length read short of the band's escalation** ([`decide_past`]),
-/// wherever in the band it lies: a decided reading, made by that door
-/// alone.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WithinBand {
-    margin: MarginDiag,
-    band: Band,
-    predicate: Predicate,
-}
+/// **The sign of a length read within the band** ([`decide_past`]), as
+/// [`decide`] reads it and off the record: a zero, or open. The reading
+/// that it comes with does not rest on it.
+///
+/// A reader that stops on an open sign has only [`Self::escalate`] to
+/// refuse with: nothing else here hands out the reading, and that puts it
+/// on the record.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InBandSign(Option<Indeterminate>);
 
-impl WithinBand {
-    /// Whether the length is a decided zero, as [`decide`] would read it.
+impl InBandSign {
+    /// Whether the length is a decided zero.
     #[must_use]
-    pub fn is_zero(self) -> bool {
-        self.margin.zero_within(self.band)
+    pub const fn is_zero(&self) -> bool {
+        self.0.is_none()
     }
 
-    /// **The reader stops on this length's sign, which the band leaves
-    /// open**: the escalation [`decide`] would have given, on this thread's
-    /// open frame and handed back; `None` where the length is a decided
-    /// zero. For a reader that met the length as within the band, and then
-    /// found that it cannot answer beside one.
-    pub fn rests_on_its_sign(self) -> Option<Indeterminate> {
-        (!self.is_zero()).then(|| {
-            record_escalation(
-                self.margin
-                    .sign_left_open(self.band)
-                    .with_predicate(self.predicate),
-            )
-        })
+    /// **Escalates on the open sign**: its escalation goes on this thread's
+    /// open frame and is handed back, for a reader that met the length as
+    /// within the band and then cannot answer beside one. `None` for a
+    /// zero, which leaves none.
+    pub fn escalate(self) -> Option<Indeterminate> {
+        self.0.map(record_escalation)
     }
 }
 
@@ -1857,10 +1851,15 @@ impl WithinBand {
 /// length is a magnitude, on [`decide_magnitude`]'s precondition.
 ///
 /// **What it leaves** is one verdict or one escalation under `name`:
-/// [`Sign::Positive`] past the band and [`Sign::Zero`] within it. A probe
-/// sample is [`decide_bound`]'s kind: a length between `zero` and
-/// `escalate` is `Definite(Sign::Zero)` at its own margin, which is no
-/// evidence about K.
+/// [`Sign::Positive`] past the band and [`Sign::Zero`] within it. A length
+/// within it is classified once more, for the sign it carries
+/// ([`InBandSign`]), which leaves nothing on the record and no sample.
+///
+/// **Its sample is evidence about K**, unlike a claim's
+/// ([`decide_bound`]): K·ε is the one threshold it is read against, and
+/// another K moves a length near it to the other answer. So a length
+/// within the band is a `SampleOutcome::Within`, which `tools/k-lint`
+/// flags in the sliver band as it flags a definite margin close above.
 ///
 /// # Errors
 ///
@@ -1870,22 +1869,27 @@ impl WithinBand {
 /// # Panics
 ///
 /// On a definite `Negative`, which the precondition rules out.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the sign of a length that was read for its side of the band"
+)]
 pub fn decide_past<T: Decide, N: Names>(
     name: N,
     length: Margin<T>,
     band: Band,
-) -> Result<Placed, N::Escalation> {
+) -> Result<BandSide, N::Escalation> {
     let predicate = name.predicate();
     let Decided { sign, margin } =
-        classify_quoting(predicate, length, Against::a_reach(band), |source| source)
+        classify_quoting(predicate, length, Against::past(band), |source| source)
             .map_err(|e| name.escalation(e, Mint(())))?;
     match sign {
-        Sign::Positive => Ok(Placed::Past),
-        Sign::Zero => Ok(Placed::Within(WithinBand {
-            margin,
-            band,
-            predicate,
-        })),
+        Sign::Positive => Ok(BandSide::Past),
+        Sign::Zero => {
+            let (sign, _) = detached(|| length.sign_within(band));
+            Ok(BandSide::Within(InBandSign(
+                sign.err().map(|open| open.with_predicate(predicate)),
+            )))
+        }
         Sign::Negative => unreachable!(
             "`{predicate}` decided a length Negative (margin {margin:e}, band ({:e}, {:e}))",
             band.zero(),
@@ -3232,6 +3236,11 @@ fn open_frames() -> usize {
 pub enum SampleOutcome {
     /// A definite sign.
     Definite(Sign),
+    /// **Short of the band's escalation**, asked for nothing else
+    /// ([`decide_past`]): a zero, or in the sliver band, where the length
+    /// answers and its sign would not. The threshold it was read against is
+    /// the escalation, so it is evidence about K.
+    Within,
     /// The margin landed in the ambiguity band.
     Indeterminate,
     /// The margin was poisoned (NaN).
@@ -3259,10 +3268,11 @@ impl SampleOutcome {
     /// prove the list is complete, so adding one without listing it
     /// here reds a test rather than leaving a silent hole in whatever
     /// derives from it.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Definite(Sign::Negative),
         Self::Definite(Sign::Zero),
         Self::Definite(Sign::Positive),
+        Self::Within,
         Self::Indeterminate,
         Self::Invalid,
         Self::Symbolic,
@@ -3286,6 +3296,7 @@ impl SampleOutcome {
             Self::Definite(Sign::Negative) => "negative",
             Self::Definite(Sign::Zero) => "zero",
             Self::Definite(Sign::Positive) => "positive",
+            Self::Within => "within",
             Self::Indeterminate => "indeterminate",
             Self::Invalid => "invalid",
             Self::Symbolic => "symbolic",
@@ -3611,6 +3622,34 @@ impl Real for Probe {
         }
     }
 
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let f = |p: [Self; 3]| p.map(|x| x.0);
+        let foot = f64::cone_foot(f(at), f(by), f(apex), f(k), half_angle.0);
+        crate::ConeFoot {
+            radial: foot.radial.map(Self),
+            height: Self(foot.height),
+            offset: Self(foot.offset),
+        }
+    }
+
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let f = |p: [Self; 3]| p.map(|x| x.0);
+        Self(f64::tube_stand(rho.0, f(at), f(o), f(k), major.0, minor.0))
+    }
+
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
         Self(f64::harmonic_belly(
             curve.map(|x| x.0),
@@ -3642,6 +3681,10 @@ impl Real for Probe {
     fn sin_cos(self) -> (Self, Self) {
         let (s, c) = Real::sin_cos(self.0);
         (Self(s), Self(c))
+    }
+
+    fn left_out(self) -> Self {
+        Self(Real::left_out(self.0))
     }
 
     fn less_sin(self) -> Self {
@@ -3781,6 +3824,9 @@ impl Decide for Probe {
         let against = against.into();
         let outcome = self.0.sign_within(against);
         let sample = match &outcome {
+            Ok(decided) if against.asks_past() && decided.sign == Sign::Zero => {
+                SampleOutcome::Within
+            }
             Ok(decided) => SampleOutcome::Definite(decided.sign),
             Err(e) if e.margin.is_invalid() => SampleOutcome::Invalid,
             Err(_) => SampleOutcome::Indeterminate,

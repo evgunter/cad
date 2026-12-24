@@ -4,7 +4,7 @@
 //! reading leaves on the record.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::k_stats::{Bracket, Placed, decide, decide_past};
+use geom_core::k_stats::{BandSide, Bracket, decide, decide_past};
 use geom_core::sym::{ParamSymbol, with_session};
 use geom_core::{Band, Dual, Interval, Margin, Real, Sign, Sym, Tol};
 
@@ -20,10 +20,11 @@ fn band() -> Band {
 }
 
 /// The lengths that matter: zero, each band edge and its neighbours, the
-/// sliver band's middle, and lengths far past it.
+/// sliver band's middle, lengths far past it, and one an enclosure rounds
+/// below zero.
 fn ends(band: Band) -> Vec<f64> {
     let (z, k) = (band.zero(), band.escalate());
-    let mut out = vec![0.0, 0.5 * z, 3.0 * z, 4.0 * k, 1.0, f64::INFINITY];
+    let mut out = vec![-3.0 * z, 0.0, 0.5 * z, 3.0 * z, 4.0 * k, 1.0, f64::INFINITY];
     for edge in [z, k] {
         out.extend([edge.next_down(), edge, edge.next_up()]);
     }
@@ -32,8 +33,8 @@ fn ends(band: Band) -> Vec<f64> {
 }
 
 /// `Some(true)` past the band, `Some(false)` within it, `None` undecided.
-fn says<E>(read: Result<Placed, E>) -> Option<bool> {
-    read.ok().map(|placed| placed == Placed::Past)
+fn says<E>(read: Result<BandSide, E>) -> Option<bool> {
+    read.ok().map(|placed| placed == BandSide::Past)
 }
 
 fn rule((lo, hi): (f64, f64), band: Band) -> Option<bool> {
@@ -121,7 +122,7 @@ fn a_length_within_the_band_leaves_its_signs_escalation_only_where_a_reader_rest
         let at = format!("{lo} ε to {hi} ε");
         let length = Interval::from_bounds(lo * z, hi * z);
         let frame = Bracket::open();
-        let Ok(Placed::Within(within)) = decide_past(Asked::Length, Margin::of(length), band)
+        let Ok(BandSide::Within(within)) = decide_past(Asked::Length, Margin::of(length), band)
         else {
             panic!("{at}: within the band");
         };
@@ -137,7 +138,7 @@ fn a_length_within_the_band_leaves_its_signs_escalation_only_where_a_reader_rest
         let sign = decide(Asked::Length, Margin::of(length), band);
         assert_eq!(within.is_zero(), sign.is_ok(), "{at}");
         let frame = Bracket::open();
-        let left = within.rests_on_its_sign();
+        let left = within.escalate();
         let logged: Vec<_> = frame
             .finish()
             .escalations
@@ -148,9 +149,9 @@ fn a_length_within_the_band_leaves_its_signs_escalation_only_where_a_reader_rest
         assert_eq!(logged, Vec::from_iter(left), "{at}");
     }
     let point = decide_past(Asked::Length, Margin::of(3.0 * z), band);
-    let Ok(Placed::Within(within)) = point else {
+    let Ok(BandSide::Within(within)) = point else {
         panic!("3 ε at f64 is within the band");
     };
     let sign = decide(Asked::Length, Margin::of(3.0 * z), band).unwrap_err();
-    assert_eq!(within.rests_on_its_sign(), Some(sign.erased()));
+    assert_eq!(within.escalate(), Some(sign.erased()));
 }

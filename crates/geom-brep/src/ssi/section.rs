@@ -39,7 +39,7 @@ use geom::NurbsCurve3;
 use geom_core::Bounds;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
-use geom_core::interval::max_bound;
+use geom_core::interval::{max_bound, middle_of};
 use geom_core::k_stats::decide;
 use geom_core::spline::compose::{CurveCertData, canonical_composite};
 use geom_core::spline::weight_scale::unit_scale_exact;
@@ -47,6 +47,7 @@ use geom_core::spline::{RingRefinement, restrict_segment};
 use geom_core::{Band, Decide, Ends, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
 
 use super::SsiError;
+use super::enclose::{ChartPhi, NurbsBoxes, UvWindow};
 use super::exhaust::{ParamSpan, SweepFloor, isolate_section};
 use super::residual::ImplicitForm;
 use crate::dihedral::decide_reported;
@@ -902,6 +903,49 @@ pub(crate) fn settle_implicit_root(
         bracket,
         tol,
     )
+}
+
+/// **A settled root `t` placed as finely as the surfaces' numbers read
+/// it**: Newton on the wall's point at `uv(t)` and the partner's form past
+/// an `f64`'s resolution ([`ChartPhi::at_point`]), inside `bracket`, while
+/// each step leaves a smaller `|φ|`. It decides nothing: the point is held
+/// to the settling tolerance after, and the arc that ends there to its
+/// certificate. `t` itself where the wall's numbers are not read so.
+pub(crate) fn place_implicit_root(
+    (wall, curve): (&geom::NurbsSurface<f64>, &NurbsCurve3<f64>),
+    form: &ImplicitForm,
+    bracket: (f64, f64),
+    uv: &impl Fn(f64) -> (f64, f64),
+    t: f64,
+) -> f64 {
+    let boxes = NurbsBoxes::new(wall);
+    // `NaN` where nothing is known: no step from it is inside the bracket,
+    // and none to it is smaller.
+    let mid = middle_of;
+    let phi = |t: f64| {
+        let (u, v) = uv(t);
+        let w = UvWindow::new(u, u, v, v)?;
+        ChartPhi(form).at_point(&boxes, w).map(mid)
+    };
+    let rate = |t: f64| {
+        let g = form.gradient(form.framed_point(curve.eval(t))).map(mid);
+        g.dot(curve.deriv(t))
+    };
+    let Some(mut f) = phi(t) else {
+        return t;
+    };
+    let mut t = t;
+    for _ in 0..SECTION_SETTLE_ITERS {
+        let next = t - f / rate(t);
+        if !(next >= bracket.0 && next <= bracket.1) {
+            return t;
+        }
+        match phi(next) {
+            Some(g) if g.abs() < f.abs() => (t, f) = (next, g),
+            _ => return t,
+        }
+    }
+    t
 }
 
 /// [`settle_implicit_root`]'s safeguarded Newton on `phi`, its rate `dphi`.

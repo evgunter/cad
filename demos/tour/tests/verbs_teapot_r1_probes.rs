@@ -174,6 +174,7 @@ fn p1_shell_open_is_a_disjoint_ring_on_my_own_revolve() {
         t,
         &mouth,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the opened arm returns a body on my vase too")
     .body;
@@ -350,6 +351,7 @@ fn p2_the_oblique_class_hollows_outside_the_enumeration() {
                 .expect("a finished operand"),
             t,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -418,6 +420,7 @@ fn p2b_an_all_square_plus_prism_still_hollows() {
             .expect("a finished operand"),
         0.02,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("an all-square nonconvex prism is inside the surviving class")
     .body;
@@ -477,6 +480,7 @@ fn p3_wall1_hollows_to_its_closed_form() {
             .expect("a finished operand"),
         t,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the bellied pot hollows now — wall 1 retired")
     .body;
