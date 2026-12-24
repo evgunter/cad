@@ -133,6 +133,7 @@ pub mod loft;
 pub mod path_sweep;
 pub mod revolve;
 pub mod skin;
+pub mod strut;
 // The lowering the sweep verbs share (its own docs say what is in it
 // and what deliberately is not); crate-internal, so not `pub`.
 mod swept;
@@ -187,6 +188,7 @@ pub use skin::{
     sweep_geometry, sweep_places,
 };
 
+pub use strut::{Rim, Round, StrutEnd, Struts};
 pub use swept::CosurfaceRead;
 
 pub mod blend;
