@@ -311,4 +311,3 @@ fn the_filleted_dome_matches_its_closed_form_volume_with_no_quadrature_pad() {
         props.enclosure.volume
     );
 }
-
