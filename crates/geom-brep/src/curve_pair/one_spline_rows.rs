@@ -755,3 +755,143 @@ fn a_loop_near_a_narrow_bands_edge_is_no_contradiction() {
     let n = faults.len();
     assert!(faults.is_empty(), "{n} loops abort: {faults:?}");
 }
+
+/// `c` run back: its net reversed on its negated knots, so that its point
+/// at `t` is `c`'s at `−t`.
+fn run_back(c: &Curve3<f64>) -> Curve3<f64> {
+    let Curve3::Nurbs(net) = c else {
+        panic!("a spline")
+    };
+    Curve3::Nurbs(Arc::new(crate::nurbs_iso::reversed_column(net)))
+}
+
+/// A cubic of six control points on uneven knots, so that neither its net
+/// nor its knots read alike from both ends.
+fn uneven() -> Curve3<f64> {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.45, 1.0, 1.0, 1.0, 1.0];
+    let control = [
+        [0.0, 0.0, 0.0],
+        [0.2, 0.5, 0.1],
+        [0.6, 0.4, 0.0],
+        [0.9, -0.3, 0.2],
+        [1.4, 0.1, 0.3],
+        [2.0, 0.0, 0.0],
+    ];
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(knots, 3).unwrap()),
+            control.into_iter().map(at).collect(),
+            vec![1.0; 6],
+        )
+        .unwrap(),
+    ))
+}
+
+/// **A copy run back is read as the copy is, run the other way**: two
+/// halves of a cut hold its edge on one net, each running its own way.
+/// Whatever a spline and its copy read, the spline and that copy run back
+/// read too, meeting for meeting: the run [`Sense::Opposite`], each
+/// parameter on the copy negated, each end of it the other one. Over the
+/// whole edge, over parts that overlap, and, on the cubic that crosses
+/// itself, beside the run and at its ends. Either order.
+#[test]
+fn a_copy_run_back_reads_as_the_copy_does_the_other_way() {
+    let cubic = loop_of(0.0);
+    let r = 0.1875_f64.sqrt();
+    let (e, l) = (0.5 - r, 0.5 + r);
+    let turned = |hit: Hit<f64>| match hit {
+        Hit::On { t, margin } => Hit::On { t: -t, margin },
+        Hit::End(SpanEnd::Start) => Hit::End(SpanEnd::Stop),
+        Hit::End(SpanEnd::Stop) => Hit::End(SpanEnd::Start),
+    };
+    let (mut ends, mut places) = (0, 0);
+    for (c, s, t) in [
+        (&uneven(), (0.0, 1.0), (0.0, 1.0)),
+        (&uneven(), (0.0, 0.7), (0.2, 1.0)),
+        (&cubic, (0.0, 0.6), (0.4, 1.0)),
+        (&cubic, (0.0, 1.0), (0.5, 1.0)),
+        (&cubic, (e, 1.0), (l, 1.0)),
+        (&cubic, (0.0, l), (0.0, e)),
+    ] {
+        for (s, t) in [(s, t), (t, s)] {
+            let label = format!("{s:?} against {t:?}");
+            let back = run_back(c);
+            let a = Span::new(c, s);
+            let copy = meet(&a, &Span::new(c, t), band()).unwrap();
+            let met = meet(&a, &Span::new(&back, (-t.1, -t.0)), band())
+                .unwrap_or_else(|r| panic!("{label}: read as the copy is: {r:?}"));
+            assert_eq!(copy.shared, Some(Sense::Same), "{label}: the copy");
+            assert_eq!(met.shared, Some(Sense::Opposite), "{label}: one curve");
+            for (got, want) in [
+                (&met.points[..], &copy.points[..]),
+                (&met.beside[..], &copy.beside[..]),
+            ] {
+                assert_eq!(got.len(), want.len(), "{label}: {got:?} for {want:?}");
+                for (m, w) in got.iter().zip(want) {
+                    assert!(
+                        (m.point - w.point).norm() < 1e-9,
+                        "{label}: {m:?} for {w:?}"
+                    );
+                    for (hit, want) in [(m.on_a, w.on_a), (m.on_b, turned(w.on_b))] {
+                        match (hit, want) {
+                            (Hit::End(x), Hit::End(y)) => {
+                                assert_eq!(x, y, "{label}: {m:?} for {w:?}");
+                                ends += 1;
+                            }
+                            (Hit::On { t: x, .. }, Hit::On { t: y, .. }) => {
+                                assert!((x - y).abs() < 1e-8, "{label}: {m:?} for {w:?}");
+                                places += 1;
+                            }
+                            _ => panic!("{label}: {m:?} for {w:?}"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        ends > 0 && places > 0,
+        "both kinds: {ends} ends, {places} places"
+    );
+}
+
+/// **A copy run back with one control point moved off is no run**: past
+/// the escalation it is read piece by piece, and in the band's gap the
+/// pair escalates on the net's own reading.
+#[test]
+fn a_copy_run_back_on_another_net_is_no_run() {
+    let forward = uneven();
+    let moved = |by: f64| {
+        let Curve3::Nurbs(net) = run_back(&forward) else {
+            unreachable!("a spline run back")
+        };
+        let mut control = net.control().to_vec();
+        control[2].z += by;
+        Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(net.knot_values().clone(), control, net.weights().to_vec()).unwrap(),
+        ))
+    };
+    let read = |by: f64| {
+        let back = moved(by);
+        let met = meet(
+            &Span::new(&forward, (0.0, 1.0)),
+            &Span::new(&back, (-1.0, 0.0)),
+            band(),
+        );
+        met.map(|m| m.shared).map_err(|r| r.fault)
+    };
+    assert_eq!(
+        read(0.5e-9).unwrap(),
+        Some(Sense::Opposite),
+        "within the zero"
+    );
+    let Err(MeetFault::Escalated(diag)) = read(4e-9) else {
+        panic!("in the gap: {:?}", read(4e-9))
+    };
+    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.key()));
+    assert!(
+        !matches!(read(0.3), Ok(Some(_))),
+        "moved clear: {:?}",
+        read(0.3)
+    );
+}

@@ -767,6 +767,22 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
+    /// **The same span on its carrier run back**: `back` is a carrier whose
+    /// point at `t` is this one's at `−t`. A span's parameters rise, so its
+    /// start there is this span's stop, and its stop this span's start; the
+    /// rate bounds are this span's own.
+    pub(super) fn run_back<'c>(&self, back: &'c Curve3<T>) -> Span<'c, T> {
+        Span {
+            carrier: back,
+            t0: T::zero() - self.t1,
+            t1: T::zero() - self.t0,
+            ends: (self.ends.1, self.ends.0),
+            ended: self.ended,
+            lo: self.lo,
+            hi: self.hi,
+        }
+    }
+
     /// The same span with no ends: a closed edge whose start is no vertex
     /// of its own, so its end point is its interior too.
     #[must_use]

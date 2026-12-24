@@ -1912,6 +1912,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                         own_sec, which, sheet, touch, band,
                     )? {
                         super::sectors::Departed::Touch(read) => Some(read.code),
+                        super::sectors::Departed::Rides(tie) => {
+                            on[k] = Some(super::sectors::SheetRead::Tie(tie));
+                            given.push((k, Sign::Zero));
+                            continue;
+                        }
                         super::sectors::Departed::Curve(departure) => departure,
                         // The glued touch does not decide the bound: the
                         // sheet is handed nothing and is no parity
