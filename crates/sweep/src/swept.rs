@@ -1298,6 +1298,7 @@ pub(crate) fn merge_reads(refusal: &topo::MergeCoplanarError) -> bool {
         E::Escalated { .. }
         | E::Join { .. }
         | E::ClassUnheld { .. }
+        | E::NeighbourNetsUndecided { .. }
         | E::OneRecordUncertified { .. }
         | E::Pcurve { .. }
         | E::KeptBoundaryUndescribed { .. }
