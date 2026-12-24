@@ -6928,19 +6928,16 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 loops = None;
             }
             if let Some(rows) = rows {
-                let lifted = || {
-                    lifted_rows(
-                        &rows,
-                        lift,
-                        |he| starts.get(&he).copied(),
-                        |p: &LiftedImage<T>, t| {
-                            let q = p.eval(t);
-                            [lift.of(q.x), lift.of(q.y)]
-                        },
-                    )
-                    .into_iter()
-                };
-                let hull = chart.and_then(|(_, meet)| extent_of(meet, lifted()));
+                let lifted = lifted_rows(
+                    &rows,
+                    lift,
+                    |he| starts.get(&he).copied(),
+                    |p: &LiftedImage<T>, t| {
+                        let q = p.eval(t);
+                        [lift.of(q.x), lift.of(q.y)]
+                    },
+                );
+                let hull = chart.and_then(|(_, meet)| extent_of(meet, lifted.iter().copied()));
                 // Read on an axis with no period, on a chart with no
                 // singular set, only (`face_extent`), where a met corner
                 // is one chart point: so the met hull is read.
@@ -6950,23 +6947,28 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 let ends = image_ends(&rows, |x| lift.of(x));
                 if role.is_outer() {
                     let (_, meet) = chart?;
-                    let hull = hulls_of(meet, lifted(), |(i, end), (axis, line), vertex| {
-                        let row = rows.iter().nth(i)?;
-                        let (ek, _) = halves.iter().find(|(_, h)| h.contains(&row.half_edge))?;
-                        let curve = body.proven_edge(*ek).certified()?;
-                        let (t0, t1) = row.params();
-                        let (image, span) =
-                            row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift)?;
-                        let (entry, exit) = row.entry_exit();
-                        let t = lift.of(if end == 0 { entry } else { exit }).ends()?;
-                        past_line(
-                            &image,
-                            &lift.brackets(curve.carrier()),
-                            (span, t.hi() >= span.1),
-                            (axis, line),
-                            vertex,
-                        )
-                    });
+                    let hull = hulls_of(
+                        meet,
+                        lifted.iter().copied(),
+                        |(i, end), (axis, line), vertex| {
+                            let row = rows.iter().nth(i)?;
+                            let (ek, _) =
+                                halves.iter().find(|(_, h)| h.contains(&row.half_edge))?;
+                            let curve = body.proven_edge(*ek).certified()?;
+                            let (t0, t1) = row.params();
+                            let (image, span) =
+                                row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift)?;
+                            let (entry, exit) = row.entry_exit();
+                            let t = lift.of(if end == 0 { entry } else { exit }).ends()?;
+                            past_line(
+                                &image,
+                                &lift.brackets(curve.carrier()),
+                                (span, t.hi() >= span.1),
+                                (axis, line),
+                                vertex,
+                            )
+                        },
+                    );
                     out.extent = hull.as_ref().map(|h| h.met);
                     out.unmet = hull.as_ref().map(|h| injective::Hulls {
                         own: h.unmet,
@@ -7191,7 +7193,7 @@ enum AxisRead {
     /// At its two ends: the row moves monotonically on the axis
     /// ([`monotone_axes`]), so its extremes there are its ends.
     Ends,
-    /// By its chart box over its whole span on the axis, which holds it.
+    /// By an enclosure of it over its whole span on the axis ([`box_of`]).
     Box(Interval),
 }
 
@@ -7210,111 +7212,92 @@ struct Row {
     meets: bool,
 }
 
-/// How many stretches [`box_of`] reads a row in toward each end, each a
-/// quarter of the one before: the last a thousandth of the span.
-const STRETCHES: i32 = 5;
+/// Where [`box_of`] cuts a row's span, as shares of it.
+const CUTS: [f64; 4] = [0.0, 0.25, 0.75, 1.0];
 
-/// **A row's box over its span, read by its rate where the row does not turn**:
-/// in stretches that close on each of its ends. Over a stretch where the
+/// **A row's enclosure `[u, v]` over its span, read by its rate where the row
+/// does not turn.** The span is cut at [`CUTS`]. Over a stretch where the
 /// row's rate on an axis has one decided sign, the row lies on that axis
-/// between its values at the stretch's two ends, so those two hold it; the
-/// half between the stretches, and a stretch whose rate is not decided, is
-/// read by its box.
+/// between its values at the stretch's two ends, so those two hold it; a
+/// stretch whose rate is not decided there, or has no enclosure, is read by its
+/// box.
 ///
 /// **Nothing is conceded**: it is a second enclosure of the row over the same
 /// span, and what is read is where it and [`geom_brep::Pcurve::chart_box`]
-/// agree. It is wanted at the ends, where a row meets the line of its next
-/// edge. A projected row's box is loose by its curve's bend over a piece, so
-/// it runs past that line though the row does not, and a cell just past it
-/// is then read as meeting the face.
-fn box_of(
-    row: &Pcurve<Interval>,
-    (t0, t1): (Interval, Interval),
-) -> geom_brep::ChartWindow<Interval> {
-    let own = row.chart_box(t0, t1);
-    let read = |k: usize, (lo, hi): (Interval, Interval)| {
-        read_at_its_ends(row, (t0, t1), k)
-            .zip(injective::bounds(lo, hi))
-            .and_then(|(x, y)| overlap(x, y)?.ends())
-            .map_or((lo, hi), |x| {
-                (
-                    Interval::from_bounds(x.lo(), x.lo()),
-                    Interval::from_bounds(x.hi(), x.hi()),
-                )
-            })
-    };
-    let (u, v) = (
-        read(0, (own.u_min, own.u_max)),
-        read(1, (own.v_min, own.v_max)),
-    );
-    geom_brep::ChartWindow {
-        u_min: u.0,
-        u_max: u.1,
-        v_min: v.0,
-        v_max: v.1,
-    }
+/// agree. It is the row that is held, and not its edge's carrier, which lies off
+/// it by the row's own envelope. It is wanted at the ends, where a row meets the
+/// line of its next edge. A projected row's box is loose by its curve's bend
+/// over a piece, so it runs past that line though the row does not, and a cell
+/// just past it is then read as meeting the face. More cuts toward an end would
+/// read closer a row that turns within its last quarter; no body is known to
+/// want one.
+///
+/// It stands here and not beside `chart_box`, as one reader's: it takes the box
+/// and the rate of any image. A projected image's own finer box (`sweep_box` in
+/// `geom_brep`) is of parts of its pieces, each loose by its own bend.
+///
+/// `None` where the row's box over the whole span does not certify.
+fn box_of(row: &Pcurve<Interval>, (t0, t1): (Interval, Interval)) -> Option<[Interval; 2]> {
+    let own = window_axes(row.chart_box(t0, t1))?;
+    Some(read_by_rate(row, (t0, t1)).map_or(own, |read| {
+        [0, 1].map(|k| overlap(own[k], read[k]).unwrap_or(own[k]))
+    }))
 }
 
-/// [`box_of`]'s second enclosure of the row on the axis `k`; `None` where a
-/// box of a part of it does not certify.
-fn read_at_its_ends(
-    row: &Pcurve<Interval>,
-    (t0, t1): (Interval, Interval),
-    k: usize,
-) -> Option<Interval> {
+/// A chart window's two axes, each from its low end to its high; `None` where
+/// either does not certify.
+fn window_axes(w: geom_brep::ChartWindow<Interval>) -> Option<[Interval; 2]> {
+    Some([
+        injective::bounds(w.u_min, w.u_max)?,
+        injective::bounds(w.v_min, w.v_max)?,
+    ])
+}
+
+/// [`box_of`]'s second enclosure of the row; `None` where a box of a part of
+/// it does not certify.
+fn read_by_rate(row: &Pcurve<Interval>, (t0, t1): (Interval, Interval)) -> Option<[Interval; 2]> {
     let (a, b) = (t0.ends()?.lo(), t1.ends()?.hi());
-    // From `a` in to a quarter of the span, and out from the last to `b`.
-    let share = |n: i32| (b - a) * 0.25_f64.powi(n);
-    let low = (1..=STRETCHES).rev().map(|n| a + share(n));
-    let high = (1..=STRETCHES).map(|n| b - share(n));
-    let cuts: Vec<f64> = core::iter::once(a)
-        .chain(low)
-        .chain(high)
-        .chain([b])
-        .collect();
+    let cuts = CUTS.map(|s| if s < 1.0 { a + (b - a) * s } else { b });
     if !cuts.is_sorted_by(|x, y| x < y) {
         return None;
     }
-    let side = |w: geom_brep::ChartWindow<Interval>| match k {
-        0 => injective::bounds(w.u_min, w.u_max),
-        _ => injective::bounds(w.v_min, w.v_max),
+    let point = |t: f64| Interval::from_bounds(t, t);
+    let hull = |x: [Interval; 2], y: [Interval; 2]| {
+        [0, 1].map(|k| geom_core::SpanLocate::enclosure_hull(x[k], y[k]))
     };
-    let at = |x: f64, y: f64| {
-        side(row.chart_box(Interval::from_bounds(x, x), Interval::from_bounds(y, y)))
-    };
-    let hull = |x: Interval, y: Interval| {
-        let (x, y) = (x.ends()?, y.ends()?);
-        Some(Interval::from_bounds(
-            x.lo().min(y.lo()),
-            x.hi().max(y.hi()),
-        ))
-    };
-    let stretch = |x: f64, y: f64| {
-        let rate = row.rate_box(Interval::from_bounds(x, x), Interval::from_bounds(y, y));
-        let turnless = rate
-            .ok()
-            .and_then(side)
-            .and_then(Bounds::ends)
-            .is_some_and(|r| r.lo() > 0.0 || r.hi() < 0.0);
-        if turnless {
-            hull(at(x, x)?, at(y, y)?)
-        } else {
-            at(x, y)
+    let mut ends = Vec::with_capacity(cuts.len());
+    for t in cuts {
+        ends.push(window_axes(row.chart_box(point(t), point(t)))?);
+    }
+    let mut all = ends[0];
+    for (t, end) in cuts.windows(2).zip(ends.windows(2)) {
+        let (from, to) = (point(t[0]), point(t[1]));
+        let rate = row.rate_box(from, to).ok().and_then(window_axes);
+        let turnless = |k: usize| {
+            rate.and_then(|r| r[k].ends())
+                .is_some_and(|r| r.lo() > 0.0 || r.hi() < 0.0)
+        };
+        let mut read = hull(end[0], end[1]);
+        if !(turnless(0) && turnless(1)) {
+            let boxed = window_axes(row.chart_box(from, to))?;
+            for k in 0..2 {
+                if !turnless(k) {
+                    read[k] = boxed[k];
+                }
+            }
         }
-    };
-    let mut read = cuts.windows(2).map(|w| stretch(w[0], w[1]));
-    let first = read.next()??;
-    read.try_fold(first, |all, part| hull(all, part?))
+        all = hull(all, read);
+    }
+    Some(all)
 }
 
 /// **A row read for [`extent_of`]**, its `ends` in chain order. On an
 /// axis the row is not monotone on, its extreme can lie between its ends
 /// (a harmonic channel's anywhere, a focal image's slant at the section's
 /// far or near vertex, a projected or spline image's wherever it turns),
-/// so that axis is read by [`geom_brep::Pcurve::chart_box`] over the
-/// whole span, the row crossed by `lift` and read at the interval scalar,
-/// so the box holds the row for every member of its numbers and of `t0`,
-/// `t1`. `None` where that box does not certify.
+/// so that axis is read by [`box_of`], the row crossed by `lift` and read at
+/// the interval scalar, so what is read holds the row for every member of its
+/// numbers and of `t0`, `t1`. `None` where that does not certify.
 fn row_of<T: CertifiedBounds>(
     image: &LiftedImage<T>,
     (t0, t1): (Interval, Interval),
@@ -7326,10 +7309,10 @@ fn row_of<T: CertifiedBounds>(
     let axes = if monotone == [true, true] {
         [AxisRead::Ends; 2]
     } else {
-        let w = match image {
-            LiftedImage::Placed(pcurve) => box_of(&bracketed(pcurve, lift)?, (t0, t1)),
+        let boxed = match image {
+            LiftedImage::Placed(pcurve) => box_of(&bracketed(pcurve, lift)?, (t0, t1))?,
             LiftedImage::Beside { stored, by } => {
-                let w = box_of(&bracketed(stored, lift)?, (t0, t1));
+                let [u, v] = box_of(&bracketed(stored, lift)?, (t0, t1))?;
                 let (du, dv) = (lift.of(by.x), lift.of(by.y));
                 #[cfg(test)]
                 let (du, dv) = if crate::fit_mutants::clearance_beside_unmoved() {
@@ -7337,18 +7320,9 @@ fn row_of<T: CertifiedBounds>(
                 } else {
                     (du, dv)
                 };
-                geom_brep::ChartWindow {
-                    u_min: w.u_min + du,
-                    u_max: w.u_max + du,
-                    v_min: w.v_min + dv,
-                    v_max: w.v_max + dv,
-                }
+                [u + du, v + dv]
             }
         };
-        let boxed = [
-            injective::bounds(w.u_min, w.u_max)?,
-            injective::bounds(w.v_min, w.v_max)?,
-        ];
         [0, 1].map(|k| {
             if monotone[k] {
                 AxisRead::Ends
@@ -11366,7 +11340,8 @@ mod extent_rows {
         let sides = |w: geom_brep::ChartWindow<Interval>| {
             [(w.u_min.lo(), w.u_max.hi()), (w.v_min.lo(), w.v_max.hi())]
         };
-        let read = sides(super::box_of(row, (one(t0), one(t1))));
+        let read = super::box_of(row, (one(t0), one(t1))).expect("a box");
+        let read = read.map(|x| (x.lo(), x.hi()));
         let own = sides(row.chart_box(one(t0), one(t1)));
         for k in 0..2 {
             assert!(own[k].0 <= read[k].0 && read[k].1 <= own[k].1, "no wider");
@@ -11398,8 +11373,8 @@ mod extent_rows {
     /// more than `1e-6`, over its last thousandth alone too. One rises
     /// throughout and one falls first, so that its rate has no one sign over
     /// the span. The box read ends within `1e-12` of the row's own end, at either
-    /// end of its parameter, and holds the row. Red if a stretch is read by
-    /// its box alone, or if the last stretch is the only one.
+    /// end of its parameter, and holds the row. Red if every stretch is read by
+    /// its box, or the span is not cut.
     #[test]
     fn a_projected_rows_box_ends_where_the_row_does() {
         // On the torus at the control points, so at the ends; within a few
@@ -11473,8 +11448,7 @@ mod extent_rows {
     /// past it, turning back within their last ten-thousandth to end on it; that
     /// do so earlier; and that start on it and leave past it by that much, as
     /// the next edge of a corner a little reflex does. Each either way round.
-    /// Red if a stretch whose rate has no one sign is read at its ends, or if
-    /// a part of the span is not read.
+    /// Red if a stretch whose rate has no one sign is read at its ends.
     #[test]
     fn a_row_that_runs_past_its_ends_line_keeps_that_in_its_box() {
         let eps = geom_core::Tol::witness().eps();
@@ -11509,6 +11483,86 @@ mod extent_rows {
                 }
             }
         }
+    }
+
+    /// **What a row does inside a stretch stays in its box** ([`super::box_of`]):
+    /// a row that rises throughout but for one stretch, in whose middle it goes
+    /// up past every other point of it, down past them, and on up, so that its
+    /// rate is positive at the stretch's two ends and at every cut. One for each
+    /// stretch, on either axis, each way round. Red if a stretch is dropped, or
+    /// if a rate is read at a stretch's ends for the whole of it.
+    #[test]
+    fn a_row_that_turns_twice_in_a_stretch_keeps_both_turns_in_its_box() {
+        // Forty knot spans; a control point stands over the middle of each.
+        const N: u32 = 40;
+        let inner: Vec<f64> = (1..N).map(|k| f64::from(k) / f64::from(N)).collect();
+        for w in super::CUTS.windows(2) {
+            let middle = 0.5 * (w[0] + w[1]) * f64::from(N);
+            for (flip, turned) in [(false, false), (false, true), (true, false), (true, true)] {
+                let mut points: Vec<[f64; 2]> = (0..N + 2)
+                    .map(|k| {
+                        let s = (f64::from(k) - 0.5).clamp(0.0, f64::from(N));
+                        let bump = match s - middle {
+                            d if (-1.5..-0.4).contains(&d) => 1.0,
+                            d if (0.4..1.5).contains(&d) => -1.0,
+                            _ => 0.0,
+                        };
+                        let p = [0.01 * s + bump, 0.02 * s];
+                        if flip { [p[1], p[0]] } else { p }
+                    })
+                    .collect();
+                if turned {
+                    points.reverse();
+                }
+                let row = chart_net(2, &inner, &points);
+                let k = usize::from(flip);
+                for t in super::CUTS {
+                    let at = Interval::from_f64(t);
+                    let rate = row.rate_box(at, at).expect("a rate");
+                    let rate = [(rate.u_min, rate.u_max), (rate.v_min, rate.v_max)][k];
+                    let (lo, hi) = if turned {
+                        (-rate.1.hi(), -rate.0.lo())
+                    } else {
+                        (rate.0.lo(), rate.1.hi())
+                    };
+                    assert!(0.0 < lo && lo <= hi, "rising at the cut {t}: {lo} to {hi}");
+                }
+                let read = boxed_at_its_ends(&row, (0.0, 1.0))[k];
+                assert!(
+                    read.0 < -0.3 && 0.7 < read.1,
+                    "a bulge in {w:?}, on axis {k}, turned {turned}: {read:?}"
+                );
+            }
+        }
+    }
+
+    /// **A row with no rate enclosure is read by its box** ([`super::box_of`]):
+    /// a spiric wall of a plane past the torus's inner equator, whose rate is
+    /// refused though its chart box is not. Over the outer equator it turns, and
+    /// its two ends are one azimuth. Red if a refused rate is read as one of a
+    /// sign.
+    #[test]
+    fn a_row_with_no_rate_is_read_by_its_box() {
+        let one = Interval::from_f64;
+        let row = Pcurve::Spiric {
+            major: one(2.0),
+            minor: one(0.5),
+            offset: one(1.9),
+            image: geom_brep::SpiricImage::Wall {
+                u0: one(0.0),
+                v0: one(0.0),
+                sense: one(1.0),
+                torus: geom_brep::WallTorus::Own,
+            },
+        };
+        assert!(row.rate_box(one(-0.1), one(0.1)).is_err(), "no rate");
+        let [(_, hi), _] = boxed_at_its_ends(&row, (-0.4, 0.4));
+        let azimuth = |t: f64| {
+            let rho = 2.0 + 0.5 * t.cos();
+            (rho * rho - 1.9 * 1.9).sqrt().atan2(1.9)
+        };
+        assert!(azimuth(0.4) + 1e-3 < azimuth(0.0), "it turns");
+        assert!(azimuth(0.0) <= hi, "{hi} for {}", azimuth(0.0));
     }
 
     /// **A fit read beside its deck element is read on the lift's sheet**
