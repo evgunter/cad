@@ -155,12 +155,12 @@ fn a_thin_ellipses_foot_reads_the_distance_not_its_unit_image() {
     );
 }
 
-/// **A foot's record holds the admission of the foot that is kept, and of
-/// no other** ([`Curve3::foot_within`]): points beside the seam of an
-/// interval of a whole turn, each searched from its seed and from both
-/// ends. Red where a search that lost leaves its admission.
+/// **A foot's record holds none of its searches' admissions**, the kept
+/// one's or a lost one's ([`Curve3::foot_within`]): points beside the seam
+/// of an interval of a whole turn, each searched from its seed and from both
+/// ends.
 #[test]
-fn a_kept_foots_record_holds_one_admission() {
+fn a_foot_searched_from_its_ends_records_no_admission() {
     let c = ellipse(3.0, 0.5);
     let mut held = 0;
     for start in (0..60).map(|i| 0.05 + 0.1 * f64::from(i)) {
@@ -169,11 +169,7 @@ fn a_kept_foots_record_holds_one_admission() {
         let (foot, verdicts, escalations) =
             recorded(|| c.foot_within(q, span, start + 1.0, band()));
         let admitted = matches!(foot.held, super::Held::Admitted(_));
-        assert_eq!(
-            verdicts.len(),
-            usize::from(admitted),
-            "{start}: {verdicts:?}"
-        );
+        assert!(verdicts.is_empty(), "{start}: {verdicts:?}");
         assert!(escalations.is_empty(), "{start}: {escalations:?}");
         held += usize::from(admitted);
     }
@@ -1872,6 +1868,115 @@ fn the_search_for_a_foot_leaves_nothing_on_the_record() {
             let seed = Interval::from_bounds(t + 0.01, t + 0.01);
             let (_, boxed, _) = recorded(|| ci.on_carrier(boxed(q, 0.0), seed, band()));
             assert_eq!(boxed, want, "{:?}, {bands} zeros, a box", c.kind());
+        }
+    }
+}
+
+/// **What a foot's search leaves on the record is what its caller asked
+/// for**. A foot sought as a place ([`Curve3::foot`],
+/// [`Curve3::foot_within`], [`Curve3::seek_foot`]) leaves nothing, and one
+/// asked for as the answer ([`Curve3::settle_foot`]) that a foot was found,
+/// once: on an ellipse, a spiric oval and a spline, at `f64` and over a box
+/// of no width, and where the span's end is the foot as where a foot inside
+/// it is. Red where an admission or a held end's proof is on the record.
+#[test]
+fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found() {
+    use geom_core::Interval;
+    fn at<T: crate::StoresFoot>(c: &Curve3<f64>, t: f64, what: &str) {
+        let ct: Curve3<T> = c.fixture_at(geom_core::lift::Embed);
+        let f = T::from_f64;
+        let q = c.eval(t).map(f);
+        let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let nothing = (vec![], vec![]);
+        let found = (
+            vec![(FootRead::Found.erased(), geom_core::Sign::Zero)],
+            vec![],
+        );
+        let log = |work: &dyn Fn()| {
+            let ((), verdicts, escalations) = recorded(work);
+            (verdicts, escalations)
+        };
+        // The foot stands inside the first span, and past the second's stop.
+        for (span, end) in [((t - 0.2, t + 0.2), false), ((t - 0.2, t - 0.1), true)] {
+            let label = format!("{what}, at {t} over {span:?}");
+            let (lo, hi) = (f(span.0), f(span.1));
+            let near = f(0.5 * (span.0 + span.1));
+            let whole = log(&|| {
+                let _ = ct.foot(q, near, band());
+            });
+            assert_eq!(whole, nothing, "{label}: the whole carrier's");
+            let held = log(&|| {
+                let _ = ct.foot_within(q, (lo, hi), near, band());
+            });
+            assert_eq!(held, nothing, "{label}: held to the span");
+            let hold = Some((lo, hi));
+            let sought = log(&|| {
+                let foot = ct.seek_foot(q, near, hold, band(), reach);
+                assert!(foot.is_ok(), "{label}: {foot:?}");
+            });
+            assert_eq!(sought, nothing, "{label}: sought");
+            let settled = log(&|| {
+                let foot = ct.settle_foot(q, near, hold, band(), reach);
+                let at_end = matches!(foot, Ok(crate::one_foot::Settled::End(_)));
+                assert!(foot.is_ok() && at_end == end, "{label}: {foot:?}");
+            });
+            assert_eq!(settled, found, "{label}: settled");
+        }
+    }
+    for (c, t) in [(ellipse(3.0, 1.0), 1.2), (spiric(), 0.8), (spline(), 0.35)] {
+        at::<f64>(&c, t, &format!("{:?} at f64", c.kind()));
+        at::<Interval>(&c, t, &format!("{:?} over a box", c.kind()));
+    }
+}
+
+/// **A gap is an upper bound on the distance, and the walk says from below**
+/// ([`super::Foot::gap`], [`Curve3::clear_by_or`]). A point just off an
+/// ellipse's centre along its major axis is searched to a farthest point,
+/// whose gap is twice the distance; asked of a ball a tenth short of the
+/// distance the ellipse is clear, and a tenth past it a parameter comes back
+/// where the ellipse is in the ball, or within the band's escalation of it.
+/// A line and a circle answer in closed
+/// form alike. A settled foot refused at the farthest point leaves nothing
+/// on the record. Red where a closed form's distance is not read.
+#[test]
+fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
+    let c = ellipse(2.0, 1.0);
+    let q = c.eval(0.0) + Vec3::unit_x() * (0.01 - 2.0);
+    let far = c.foot(q, 0.0, band());
+    assert!(far.unsettled().is_some() && far.gap() > 1.9, "{far:?}");
+    let (refused, verdicts, escalations) = recorded(|| {
+        c.settle_foot(
+            q,
+            0.0,
+            None,
+            band(),
+            geom_core::tolerance::SESSION_BOX_EXTENT,
+        )
+    });
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(
+        verdicts.is_empty() && escalations.is_empty(),
+        "{verdicts:?}"
+    );
+    let line = Curve3::line(q + Vec3::unit_y(), crate::stated_direction(Vec3::unit_x()));
+    let round = Curve3::circle(
+        q + Vec3::unit_z() * 0.8,
+        Vec3::unit_z(),
+        geom_core::Size::fixture(0.6),
+        Vec3::unit_x(),
+    );
+    for (c, near) in [(c, true), (line, false), (round, false)] {
+        let read = |radius: f64| c.clear_by_or(q, None, radius, band(), |t| t).unwrap();
+        assert_eq!(read(0.9), (super::Clearance::Clear, None), "{:?}", c.kind());
+        let (past, kept) = read(1.1);
+        assert!(
+            matches!(past, super::Clearance::Near(_)),
+            "{:?}: {past:?}",
+            c.kind()
+        );
+        assert_eq!(kept.is_some(), near, "{:?}", c.kind());
+        if let Some(t) = kept {
+            assert!((c.eval(t) - q).norm() < 1.1 + 12.0 * ZERO, "{t}");
         }
     }
 }
