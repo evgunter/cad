@@ -2,9 +2,10 @@
 id: a-straight-edge-along-part-of-a-loft-walls-side-is-not-handed-to-the-guard
 kind: issue
 title: A straight edge along part of a loft wall's side is not handed to the guard, so a boss there refuses
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
+closed: 2026-12-24
 ---
 
 A union whose spline walls share a straight stretch that is only part of one

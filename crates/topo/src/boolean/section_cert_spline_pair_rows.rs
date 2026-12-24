@@ -195,6 +195,7 @@ fn shared_rim(f: &Surface<f64>, g: &Surface<f64>) -> KnownPair<f64> {
     KnownPair {
         rows: vec![geom_brep::KnownRow { images }],
         corners: Vec::new(),
+        stands: Vec::new(),
     }
 }
 
@@ -265,6 +266,7 @@ fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses() {
     let corner = |b: ChartCorner| KnownPair {
         rows: Vec::new(),
         corners: vec![PairCorner([low, b])],
+        stands: Vec::new(),
     };
     let at_corner = ChartCorner {
         u: ChartEnd::High,

@@ -96,6 +96,8 @@ geom_core::decisions! {
         OnPartner,
         /// A box beside what two walls share holds the section only there.
         ApartReach,
+        /// A shared row ends where its side does.
+        RowEnd,
     }
 }
 

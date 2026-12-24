@@ -7,8 +7,11 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Tol};
 
 use crate::Pcurve;
-use crate::ssi::pair::{PairReading, PairRegion, PairRow, Section, line_row};
-use crate::ssi::{ChartCorner, ChartEnd, PairCorner, SsiDomain, SsiError};
+use crate::ssi::pair::{PairKnown, PairReading, PairRegion, PairRow, Section, line_row};
+use crate::ssi::{
+    BoundaryChart, ChartAxis, ChartCorner, ChartEnd, ChartSide, PairCorner, PairStand, SsiDomain,
+    SsiError,
+};
 
 fn eps() -> f64 {
     Tol::witness().eps()
@@ -79,9 +82,20 @@ fn row_at(
     line_row(images, span, y, band())
 }
 
+/// Rows and corners alone.
+impl From<(Vec<PairRow>, Vec<PairCorner>)> for PairKnown {
+    fn from((rows, corners): (Vec<PairRow>, Vec<PairCorner>)) -> Self {
+        Self {
+            rows,
+            corners,
+            stands: Vec::new(),
+        }
+    }
+}
+
 fn section<'a>(
     (a, b): (&'a NurbsSurface<f64>, &'a NurbsSurface<f64>),
-    known: (Vec<PairRow>, Vec<PairCorner>),
+    known: impl Into<PairKnown>,
 ) -> Result<Section<'a>, SsiError> {
     let domain = SsiDomain {
         center: Point3::new(0.5, 0.0, 0.0),
@@ -89,12 +103,12 @@ fn section<'a>(
         extent: 16.0,
         floor_scale: 1.0,
     };
-    Section::of_known(a, b, domain, band(), known)
+    Section::of_known(a, b, domain, band(), known.into())
 }
 
 fn read(
     pair: (&NurbsSurface<f64>, &NurbsSurface<f64>),
-    known: (Vec<PairRow>, Vec<PairCorner>),
+    known: impl Into<PairKnown>,
 ) -> Result<PairReading, SsiError> {
     section(pair, known)?.read_all()
 }
@@ -291,6 +305,30 @@ fn a_sides_cover_reaches_the_rows_end() {
         let cells = section.row_cells().unwrap();
         let reach = cells.iter().flatten().map(|c| c.0[0].1);
         assert!(reach.fold(0.0, f64::max) >= end, "from {t0}");
+    }
+}
+
+/// **A row that ends short of its side to ε covers to the side's end, and is
+/// charged what it is short**: the sides overlap by `gap`, and the row ends
+/// `short` before both do. The two together clear to ε, and a row short past
+/// ε leaves the rest unread.
+#[test]
+fn a_row_that_ends_short_is_charged_what_it_is_short() {
+    for (gap, short, clears) in [
+        (0.0, 0.9, true),
+        (0.5, 0.4, true),
+        (0.7, 0.0, true),
+        (0.7, 0.7, false),
+        (0.0, 1.01, false),
+    ] {
+        let (e, d) = (gap * eps(), short * eps());
+        let a = wall(height(&[((0, 2), 0.1)]), FULL, (0.0, -1.0));
+        let b = wall(height(&[((0, 2), -0.3)]), FULL, (-e, 1.0));
+        for (order, x, y) in [("ab", &a, &b), ("ba", &b, &a)] {
+            let shared = row([(x, FULL), (y, FULL)], (0.0, 1.0 - d), -0.5 * e).unwrap();
+            let got = read((x, y), (vec![shared], Vec::new()));
+            assert_eq!(alone(&got, 1), clears, "{gap} {short} {order}: {got:?}");
+        }
     }
 }
 
@@ -514,5 +552,80 @@ fn walls_that_overlap_at_a_corner_clear_to_eps_alone() {
         let b = wall(c, (e, -1.0), (e, -1.0));
         let got = read((&a, &b), (Vec::new(), vec![ORIGIN]));
         assert_eq!(alone(&got, 1), clears, "{bands}: {got:?}");
+    }
+}
+
+/// `b`'s corner at `u = 0`, `v = 0` standing on `a`'s `v = 0` side at `at`,
+/// in the order `(a, b)` and, `turned`, `(b, a)`.
+fn stand(at: f64, turned: bool) -> PairKnown {
+    let of = if turned {
+        BoundaryChart::First
+    } else {
+        BoundaryChart::Second
+    };
+    PairKnown {
+        stands: vec![PairStand {
+            of,
+            corner: ORIGIN.0[0],
+            side: ChartSide {
+                fixed: ChartAxis::V,
+                end: ChartEnd::Low,
+            },
+            at,
+        }],
+        ..PairKnown::default()
+    }
+}
+
+/// `a` toward `y < 0` with its side on the `x` axis, and `b` toward `y > 0`
+/// with its corner at `(0.4, y₀, 0)`, rising off the axis as `z(u)`.
+fn standing(z: &[((usize, usize), f64)], y0: f64) -> [NurbsSurface<f64>; 2] {
+    [
+        wall(height(&[((0, 2), 0.1)]), FULL, (0.0, -1.0)),
+        wall(height(z), (0.4, 0.3), (y0, 1.0)),
+    ]
+}
+
+/// **A corner that stands inside a side of the other wall is all the two
+/// share**, in either order, and is listed as itself.
+#[test]
+fn a_corner_that_stands_on_a_side_is_all_they_share() {
+    let [a, b] = standing(&[((1, 0), 0.5), ((0, 1), 0.3)], 0.0);
+    for (turned, x, y) in [(false, &a, &b), (true, &b, &a)] {
+        let got = read((x, y), stand(0.4, turned));
+        assert!(alone(&got, 1), "{turned}: {got:?}");
+        assert!(
+            matches!(&got, Ok(r) if matches!(r.regions[0], PairRegion::Stand(_))),
+            "{turned}: {got:?}"
+        );
+    }
+}
+
+/// **Walls that meet again along the side are not cleared by the corner that
+/// stands on it**: `b`'s own side returns to the `x` axis at `u = 1/2`.
+#[test]
+fn walls_that_meet_again_past_a_standing_corner_are_not_cleared() {
+    let [a, b] = standing(&[((1, 0), 0.5), ((2, 0), -1.0), ((0, 1), 0.3)], 0.0);
+    for (turned, x, y) in [(false, &a, &b), (true, &b, &a)] {
+        let got = read((x, y), stand(0.4, turned));
+        assert!(!alone(&got, 1), "{turned}: {got:?}");
+    }
+}
+
+/// **What the corner stands off the side is charged**: `b` starts `e` inside
+/// `a` across the side, or the place it is read at is `e` along from it. The
+/// corner is the section to ε, and is not cleared past it.
+#[test]
+fn a_corner_off_the_side_clears_to_eps_alone() {
+    let z = [((1, 0), 0.5), ((0, 1), 0.3)];
+    for (bands, clears) in [(0.3, true), (1.01, false), (9.9, false)] {
+        let e = bands * eps();
+        for (what, y0, at) in [("across", -e, 0.4), ("along", 0.0, 0.4 + e)] {
+            let [a, b] = standing(&z, y0);
+            for (turned, x, y) in [(false, &a, &b), (true, &b, &a)] {
+                let got = read((x, y), stand(at, turned));
+                assert_eq!(alone(&got, 1), clears, "{what} {bands} {turned}: {got:?}");
+            }
+        }
     }
 }

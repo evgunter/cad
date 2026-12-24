@@ -1396,6 +1396,18 @@ pub(crate) struct EdgeSplit {
     pub(crate) by: Cell,
 }
 
+/// **A vertex of one operand decided inside an edge of the other**
+/// ([`Mints::landed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Landed {
+    /// The operand whose edge it is.
+    pub(crate) edge_of: Operand,
+    /// The other operand's vertex.
+    pub(crate) vertex: VertexKey,
+    /// The edge, `edge_of`'s own.
+    pub(crate) edge: crate::entity::EdgeKey,
+}
+
 /// **Where a Boolean reduction minted each vertex off its operands'
 /// cells**, each operand's: on an edge it split ([`EdgeSplit`]), or
 /// inside a face where a held pierce stands
@@ -1471,6 +1483,27 @@ impl Mints {
             .iter()
             .zip(&self.vertices[side])
             .map(|(&(child, parent), &(vertex, _))| (parent, vertex, child))
+    }
+
+    /// **Every vertex of an operand that an edge of the other was split
+    /// at**, both operands', each with the other's input edge: the landings
+    /// the sweep decided.
+    pub(crate) fn landed(&self) -> Vec<Landed> {
+        [Operand::A, Operand::B]
+            .into_iter()
+            .flat_map(|edge_of| {
+                self.of(edge_of)
+                    .zip(&self.vertices[edge_of.index()])
+                    .filter_map(move |((parent, ..), &(_, by))| match by {
+                        Cell::Vertex(vertex) => Some(Landed {
+                            edge_of,
+                            vertex,
+                            edge: self.root(edge_of, parent),
+                        }),
+                        Cell::Edge(_) | Cell::Face(_) => None,
+                    })
+            })
+            .collect()
     }
 
     /// The edge of `operand`'s input the piece `edge` of its clone lies

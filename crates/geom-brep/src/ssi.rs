@@ -165,7 +165,9 @@ pub use march::{
     SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettlingRefusal, StepBound, StepCap, StepFault,
     StepperMode,
 };
-pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Section};
+pub use pair::{
+    PairCorner, PairKnown, PairReading, PairRegion, PairRow, PairRowRefusal, PairStand, Section,
+};
 pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
