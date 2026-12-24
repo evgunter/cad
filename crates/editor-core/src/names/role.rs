@@ -2034,7 +2034,7 @@ pub(crate) use name_free_seg;
 /// concern" IS the identity: the union's citing moves member edges and
 /// nothing else, the step collection reads locators and moves nothing.
 /// A rewrite that descends into a carried name says so from its own
-/// [`SegRewrite::name`] ([`Carry::Descend`]); the walk then rewrites
+/// [`SegRewrite::carried`] ([`Carry::Descend`]); the walk then rewrites
 /// that name's path through the same rewriter and hands the result to
 /// [`SegRewrite::descended`]. A rewriter that must not descend (the
 /// union's: a member's own name is final in the member) simply does

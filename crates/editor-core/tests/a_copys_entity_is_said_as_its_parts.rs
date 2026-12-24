@@ -902,7 +902,7 @@ fn a_name_written_for_the_copy_strands_nothing() {
     let (host, inner, own) = filleted("written-host");
     assert_eq!(own, result, "the premise: one id in both");
     let (host, _) = deleted(host, own);
-    let (host, other) = with_copy(host, part.clone(), "another copy");
+    let (host, other) = with_copy(host, part, "another copy");
     let (host, copy) = with_copy(host, part, "copy");
     let aside = |x| editor_core::Frame::translation([x, 0.0, 0.0]);
     let (host, stood) = fixture::in_world(host, inner, &aside(4.0));

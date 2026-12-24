@@ -7,9 +7,9 @@ priority: P2
 opened: 2026-12-24
 ---
 
-Found by the random comparison of PR 10367 (seed 61 of
-`crates/editor-core/tests/review_a_10367_differential.rs`, with
-`STEPS=10`). It is there on main before that PR.
+Found by the random comparison of PR 10367: seed 61, with `STEPS=10`, of
+`crates/editor-core/tests/review_a_10367_differential.rs` on the branch
+`ux/review-copys-names-tests-a`. It is there on main before that PR.
 
 A boolean over an assembled operand runs on each piece
 (`crates/editor-core/src/eval/wire/distribute.rs`), and names each
@@ -25,9 +25,10 @@ where 28 and 17 are both the part's. The instance is not in the name.
 
 - Where the host minted a variable 28 too, the level reads as one read at
   the host's own node (`ReadIn::within` in `src/doc.rs`), and the cap as
-  the host's. By reading, and not run: the doors then hold it to the host's log, so a delete or a
-  reshape of the host's node 17 can be reported to strand it, and an inline
-  of the instance does not land it.
+  the host's. What follows is by reading, and was not run: the doors hold
+  the cap to the host's log, so a delete or a reshape of the host's node 17
+  can be reported to strand it, and an inline of the instance does not
+  land it.
 - An assembly of the host's that reads the host's own variable 28 gives
   the same spelling for its own cap. So the spelling alone cannot say
   which it is, and no reader can put this right: the name has to hold the

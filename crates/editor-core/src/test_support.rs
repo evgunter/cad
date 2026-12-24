@@ -2094,6 +2094,42 @@ pub fn derivations(ask: impl FnOnce()) -> usize {
     crate::kept::derivations() - before
 }
 
+// --- names ----------------------------------------------------------
+
+/// The nodes a name's derivation passes through: its minting node,
+/// every embedded operand name's nodes (recursively) and every
+/// discriminator partner's nodes, whoever spelled each — the localization set of N7 ("an edit
+/// renames nothing outside derivation paths that actually pass through
+/// the edited node").
+///
+/// A read a segment carries ([`crate::names::RoleSeg::From`]) is a
+/// variable, not a node: [`derivation_reads`] lists those.
+pub fn derivation_nodes(name: &crate::StableName) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut nodes = std::collections::BTreeSet::from([name.node]);
+    crate::resolve::for_each_inner(name, &mut |inner| {
+        nodes.insert(inner.node);
+    });
+    nodes
+}
+
+/// **The reads a name's derivation passes through**: every read a
+/// segment of the name, or of a name it embeds, carries in its own
+/// right ([`crate::names::RoleSeg::From`]). The entity derives from the
+/// input each names, and a read is an id rather than a name, so a walk
+/// that only visits embedded names would leave it out of every id check
+/// built on [`derivation_nodes`].
+pub fn derivation_reads(name: &crate::StableName) -> std::collections::BTreeSet<crate::VarId> {
+    let mut reads: std::collections::BTreeSet<crate::VarId> = name
+        .path
+        .iter()
+        .filter_map(crate::names::read_edge)
+        .collect();
+    crate::resolve::for_each_inner(name, &mut |inner| {
+        reads.extend(inner.path.iter().filter_map(crate::names::read_edge));
+    });
+    reads
+}
+
 #[cfg(test)]
 mod tests {
     use super::{axes_at, moves_at};
@@ -2134,41 +2170,4 @@ mod tests {
             ],
         );
     }
-}
-
-// --- names ----------------------------------------------------------
-
-/// The nodes a name's derivation passes through: its minting node,
-/// every embedded operand name's nodes (recursively) and every
-/// discriminator partner's nodes, whoever spelled each — the localization set of N7 ("an edit
-/// renames nothing outside derivation paths that actually pass through
-/// the edited node").
-///
-/// A read a segment carries ([`crate::names::RoleSeg::From`]) is a
-/// variable, not a node: [`derivation_reads`] lists those, and the load
-/// door holds them to the mint log beside these.
-pub fn derivation_nodes(name: &crate::StableName) -> std::collections::BTreeSet<RecipeNodeId> {
-    let mut nodes = std::collections::BTreeSet::from([name.node]);
-    crate::resolve::for_each_inner(name, &mut |inner| {
-        nodes.insert(inner.node);
-    });
-    nodes
-}
-
-/// **The reads a name's derivation passes through**: every read a
-/// segment of the name, or of a name it embeds, carries in its own
-/// right ([`crate::names::RoleSeg::From`]). The entity derives from the
-/// input each names, and a read is an id rather than a name, so a walk
-/// that only visits embedded names would leave it out of every id check
-/// built on [`derivation_nodes`].
-pub fn derivation_reads(name: &crate::StableName) -> std::collections::BTreeSet<crate::VarId> {
-    let mut reads: std::collections::BTreeSet<crate::VarId> = name
-        .path
-        .iter()
-        .filter_map(crate::names::read_edge)
-        .collect();
-    crate::resolve::for_each_inner(name, &mut |inner| {
-        reads.extend(inner.path.iter().filter_map(crate::names::read_edge));
-    });
-    reads
 }

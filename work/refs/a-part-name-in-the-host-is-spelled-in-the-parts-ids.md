@@ -149,17 +149,23 @@ each name there.
 ## One home for the question (2026-12-24, `ux/copys-names-on-delete`)
 
 `ReadIn` (`crates/editor-core/src/doc.rs`) is where a name is read, and
-answers for the name and for each level it carries whether it is a part's,
-by `Doc::spelled_at`. `Doc::part_spelled` is gone. The mint log is asked
-only where the read does not say. The doors that ask it: a delete's and a
-reshaping's strands, a re-point's reach, the edit doors' liveness and step
-checks, `Rebind`, the load door, the resolver, the appearance pass, split,
-inline, the delete by continuation and the takeover.
+answers whose the name is, and whose each level it carries is. The rule is
+"Whose a name is" in `crates/editor-core/README.md`. `Doc::part_spelled`
+is gone. The doors that ask it: a delete's and a reshaping's strands, a
+re-point's reach, the edit doors' liveness and step checks, `Rebind`, the
+load door, the resolver, the appearance pass, split, inline, the delete by
+continuation, the takeover, the words of a name read at a node, and in
+the viewer the marks, the node panel, the selection and the datum tool.
 
 What it leaves:
 
-- `Doc::spoken_name` still says a name by the mint log (the section
-  above), so a refusal can say a copy's face as the host's.
+- `Doc::spoken_name` is still given no read (the section above), so a
+  refusal can say a copy's face as the host's.
+- A boolean over a copy of an assembled part spells the part's read in
+  the host's own level, so no reader can tell whose it is
+  (`work/refs/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
+- A part that holds an older version of itself is not refused, and in one
+  case of it the rule is wrong (`Doc::spelled_at` says which).
 - A split still records no crossing whose outer side is a part's name
   (the coverage cost above).
 - The offers beside a vanished name (`resolve/mod.rs`, `merge_offers`,
