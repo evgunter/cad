@@ -88,8 +88,9 @@
 //!
 //! # Why the body that comes back does not cross itself
 //!
-//! The gate every finished body passes does not ask it, so the draft does.
-//! Every face it changes is flat, and four readings together answer:
+//! The gate every finished body passes asks how a face's loops stand to
+//! each other and nothing further, so the draft asks the rest. Every face
+//! it changes is flat, and four readings together answer:
 //!
 //! 1. **each changed face's boundary is simple**, and its loops stand
 //!    apart: no loop meets itself away from the vertices its edges share,
@@ -395,6 +396,14 @@ pub enum DraftError<T: Real> {
         /// The clearance engine's refusal.
         refusal: crate::clearance::EngineRefusal,
     },
+    /// Whether two edges of one changed face's boundary meet could not be
+    /// read.
+    BoundaryUnread {
+        /// The face, drafted or changed by a wall beside it.
+        face: FaceKey,
+        /// Why the reading of the two edges' meetings did not finish.
+        why: geom_brep::curve_pair::MeetUnread,
+    },
     /// Whether a wall passed a whole feature could not be read.
     PassUnread {
         /// A face of the feature.
@@ -583,6 +592,13 @@ impl<T: Real> DraftError<T> {
                     crate::shell::embedding_refusal_ending(refusal, Q::Interference.lever())
                 )
             }
+            Self::BoundaryUnread { face, why } => write!(
+                f,
+                "whether the edges of face {face} meet at the draft angle could not be decided: \
+                 {}. Recourse: {}",
+                crate::validate::meeting_words(*why),
+                Q::Interference.lever()
+            ),
             Self::PassUnread { feature, error } => write!(
                 f,
                 "whether a drafted wall has moved past the feature face {feature} bounds could \
@@ -1524,6 +1540,9 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
                             question: DraftQuestion::Interference,
                             source,
                         });
+                    }
+                    RingOuterVerdict::Unread(why) => {
+                        return Err(DraftError::BoundaryUnread { face, why });
                     }
                 }
             }

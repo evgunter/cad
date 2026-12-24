@@ -5207,7 +5207,7 @@ fn classify_contact_lane(e: &ContactRefusal) -> (Cow<'static, str>, &'static str
 /// [`CensusUnsupportedCause::Meeting`]'s words: the meeting reading,
 /// and the reason's own sentence: a pose it has no closed form for, or
 /// what kept it from settling.
-fn meeting_words(why: geom_brep::curve_pair::MeetUnread) -> String {
+pub(crate) fn meeting_words(why: geom_brep::curve_pair::MeetUnread) -> String {
     match why.pose() {
         Some(pose) => format!("the meeting reading of two edges has no closed form for {pose}"),
         None => format!(
@@ -11240,9 +11240,8 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
 /// edge folded back along the other; two straight edges that share a
 /// vertex meet in no second point.
 ///
-/// Like the reading it is made of, it says nothing of an edge on an
-/// `Ellipse`, `Spiric` or `Nurbs` carrier, nor of a second meeting of a
-/// line and an arc that share a vertex.
+/// It says nothing of an edge on a carrier [`reads_carrier`] leaves out,
+/// nor of a second meeting of a line and a curve that share a vertex.
 pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     r#loop: LoopKey,
@@ -11267,39 +11266,30 @@ pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
         })
         .collect();
     let straight = |he| matches!(meet_segment(body, he), Some((_, MeetSegment::Line { .. })));
-    // A meeting anywhere wins over an escalation elsewhere.
-    let mut unsure = None;
-    for (i, &(ha, ea, va)) in edges.iter().enumerate() {
-        for &(hb, eb, vb) in &edges[i + 1..] {
-            if ea == eb || !(moved(ea) || moved(eb)) {
-                continue;
-            }
-            let apart = |of: [VertexKey; 2], from: [VertexKey; 2]| -> Vec<VertexKey> {
-                of.into_iter().filter(|v| !from.contains(v)).collect()
-            };
-            let (own, other) = (apart(va, vb), apart(vb, va));
-            if own.is_empty() && other.is_empty() && straight(ha) && straight(hb) {
-                return RingOuterVerdict::Contact(RingContact::Edge {
-                    ring_edge: ea,
-                    outer_edge: eb,
-                });
-            }
-            let read = strokes_contact(body, (&own, &[ha]), (&other, &[hb]), band);
-            let read = match read {
-                None if own.len() == 2 && other.len() == 2 => {
-                    segments_contact(body, normal, &[ha], &[hb], band)
-                }
-                None => RingOuterVerdict::Disjoint,
-                Some(read) => read,
-            };
-            match read {
-                RingOuterVerdict::Disjoint => {}
-                RingOuterVerdict::Contact(contact) => return RingOuterVerdict::Contact(contact),
-                RingOuterVerdict::Escalated(source) => unsure = unsure.or(Some(source)),
-            }
+    let pairs = edges
+        .iter()
+        .enumerate()
+        .flat_map(|(i, a)| edges[i + 1..].iter().map(move |b| (a, b)))
+        .filter(|((_, ea, _), (_, eb, _))| ea != eb && (moved(*ea) || moved(*eb)));
+    RingOuterVerdict::of_pairs(pairs.map(|(&(ha, ea, va), &(hb, eb, vb))| {
+        let apart = |of: [VertexKey; 2], from: [VertexKey; 2]| -> Vec<VertexKey> {
+            of.into_iter().filter(|v| !from.contains(v)).collect()
+        };
+        let (own, other) = (apart(va, vb), apart(vb, va));
+        if own.is_empty() && other.is_empty() && straight(ha) && straight(hb) {
+            return RingOuterVerdict::Contact(RingContact::Edge {
+                ring_edge: ea,
+                outer_edge: eb,
+            });
         }
-    }
-    unsure.map_or(RingOuterVerdict::Disjoint, RingOuterVerdict::Escalated)
+        strokes_contact(body, (&own, &[ha]), (&other, &[hb]), band).unwrap_or_else(|| {
+            if own.len() == 2 && other.len() == 2 {
+                segments_contact(body, normal, &[ha], &[hb], band)
+            } else {
+                RingOuterVerdict::Disjoint
+            }
+        })
+    }))
 }
 
 /// Arms 1 to 3 of [`ring_outer_contact`] between two sets of vertices and
@@ -11623,7 +11613,8 @@ fn ring_outer_meeting<T: geom::StoresFoot>(
     segments_contact(body, normal, ring_cycle, outer_cycle, band)
 }
 
-/// Arm 5 of [`ring_outer_meeting`]: an edge pair meeting at a point.
+/// Arms 5 and 6 of [`ring_outer_meeting`]: an edge pair meeting at a
+/// point.
 fn segments_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     normal: geom_core::Vec3<T>,
