@@ -2,8 +2,9 @@
 id: main-red-the-far-corner-a-band-short-tongue-rows-cost-3-6-s-in-the-fast-set-since-pr-10274
 kind: issue
 title: Main red (fast set): topo's the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded costs 3.6 s at each scalar since PR 10274
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 cost: E
 refs: [10274]
@@ -30,3 +31,5 @@ Each test alone, three runs, wall clock with the process's start, local debug bu
 The two merges between `99f141d992` and `cc6f6e928e`'s first parent change no file of `topo`, `geom-brep`, `geom` or `geom-core`. So the step is PR 10274 (`embedgate/depth-floor`), which lets the injectivity question split past the depth floor (`crates/topo/src/clearance.rs`). EMBEDGATE is its likely owner.
 
 **What done is.** The row under the bar again at the same assertions, or in the slow set of `.config/nextest.toml`.
+
+**Closed by PR 10388**, which lists the row at both scalars in the slow set of `.config/nextest.toml`. (EMBEDGATE's PR 10429, which split it in two and kept the embedded half fast, came second and was closed.)
