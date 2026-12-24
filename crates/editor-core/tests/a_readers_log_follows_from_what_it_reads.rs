@@ -298,14 +298,14 @@ fn readers_that_race_each_hold_the_counting_once() {
     race::<Interval>("Interval");
 }
 
-/// **Two cuts of one assembly hold, in a pool of two, what they hold one
-/// after another**, ten runs of ten.
+/// **Two cuts of one assembly each hold what they hold evaluated alone**,
+/// one after another and in a pool of two, ten runs of ten.
 ///
-/// Red where the counting is logged by those that run it alone, on a
-/// machine where the two cuts overlap: both then run it and both log it,
-/// where one after another the first alone does.
+/// Red where the counting is logged by those that run it alone: one after
+/// another the second cut then lacks it, and in the pool a cut lacks it or
+/// not by whether the two overlap.
 #[test]
-fn two_cuts_of_one_assembly_in_a_pool_of_two_hold_the_serial_logs() {
+fn two_cuts_of_one_assembly_hold_their_logs_in_a_pool_of_two() {
     let (doc, _, _) = read_twice(Door::Join);
     let join = *doc
         .ids()
@@ -334,19 +334,24 @@ fn two_cuts_of_one_assembly_in_a_pool_of_two_hold_the_serial_logs() {
         let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
         cuts.iter().map(|&cut| left(&ev, cut)).collect::<Vec<_>>()
     };
-    let serial = run(false);
-    for _ in 0..10 {
-        let parallel = on_pool(2, || run(true));
-        for (k, (now, serial)) in parallel.iter().zip(&serial).enumerate() {
+    let alone: Vec<_> = (cuts.iter())
+        .map(|&cut| left(&asked::<f64>(None, &doc, &[cut], None), cut))
+        .collect();
+    let hold = |how: &str, ran: &[Left]| {
+        for (k, (now, alone)) in ran.iter().zip(&alone).enumerate() {
             assert!(
-                now == serial,
-                "cut {k}: {} against {} one after another{}",
+                now == alone,
+                "{how}, cut {k}: {} against {} alone{}",
                 now.said(),
-                serial.said(),
-                now.parts_from(serial)
+                alone.said(),
+                now.parts_from(alone)
             );
         }
+    };
+    for _ in 0..10 {
+        hold("in a pool of two", &on_pool(2, || run(true)));
     }
+    hold("one after another", &run(false));
 }
 
 /// **A second landing of one evaluation logs what the first did**: the
