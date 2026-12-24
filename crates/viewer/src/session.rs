@@ -5797,10 +5797,11 @@ impl DocSession {
     /// one body reading the member at the indices of the binder the
     /// family is yielded from, and every output it defines added to
     /// that binder's yields ([`DocEdit::yielding_more`], as the pattern
-    /// tool's pattern of a pattern). A split or a subtract of every member
-    /// reads the family whole, so its results take the family over where
-    /// a list shows it ([`Takeover`]). A mirror's image is a body beside
-    /// the one it is of, so it takes nothing over.
+    /// tool's pattern of a pattern). A subtract takes each member over
+    /// where a list shows it ([`Takeover`]). A mirror's image is a body
+    /// beside the one it is of, so it takes nothing over; nor does a split,
+    /// whose halves the viewport cannot draw
+    /// (`work/doors/a-split-of-each-member-is-not-drawn.md`).
     fn each_member(&self, each: EachMember) -> Result<Creating, Refusal> {
         let doc = self.committed_doc();
         let family = as_body(doc, each.family().clone());
@@ -5828,7 +5829,7 @@ impl DocSession {
                     target: member,
                     tool: self.committed_plane(&plane)?,
                 },
-                self.takeover_of(&[family_read.into()], Makes::EachMember)?,
+                Takeover::nothing(),
             ),
             EachMember::Mirror { plane, .. } => (
                 Node::Mirror {
@@ -6385,13 +6386,21 @@ impl DocSession {
             },
             ..Takeover::of(doc, reads, makes)
         };
-        if let Some(crate::lists::Held { read, list, built }) = takeover.plan.held
+        if let Some(crate::lists::Held { read, list, why }) = takeover.plan.held
             && let Some(held) = doc.operation_of(read)
         {
+            use crate::lists::Why;
+            let spoken = |node| Box::new(doc.spoken(node));
             return Err(Refusal::ListedInOperand {
                 held: doc.spoken(held),
-                list: Box::new(doc.spoken(list)),
-                built: built.map(|built| Box::new(doc.spoken(built))),
+                list: spoken(list),
+                why: match why {
+                    Why::Built(built) => refuse::Listed::Built(spoken(built)),
+                    Why::Cuts => refuse::Listed::Cuts,
+                    Why::ReadBy(reader) => refuse::Listed::ReadBy(spoken(reader)),
+                    Why::ReadByTheProduct => refuse::Listed::ReadByTheProduct,
+                    Why::Emptied => refuse::Listed::Emptied,
+                },
             });
         }
         takeover.stranded_pick(doc)?;

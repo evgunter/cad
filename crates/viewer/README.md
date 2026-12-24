@@ -1508,10 +1508,16 @@ when it goes, nothing is said, unless a person has moved the part since.
     the first operand that any list shows. The other operands' entries go,
     since their material is in the result or is only the tool. So the
     result is in the product once, and no press takes material out of the
-    product without showing the result there.
-  - **An operation on each member** puts each result in the place of its
-    own member, and brings in none that the list did not show. A mirror's
-    images are bodies beside the family's, and take no place.
+    product without showing the result there. The product shows what its
+    value holds, through a feature of a list as well.
+  - **A list that is itself an operand gives up the others that it shows**,
+    and only where nothing else reads it. Where something does, the press
+    is refused and names the reader, which would lose the body too.
+  - **An operation on each member** puts each result in its own member's
+    place. A list that shows none of the members it leaves alone, the
+    tool's entry included. A mirror's images are bodies beside the
+    family's, and take no place. *Not yet* for a split, whose halves are
+    not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

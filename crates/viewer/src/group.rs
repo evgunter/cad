@@ -1195,7 +1195,9 @@ fn takers(
                 .into_iter()
                 .filter(|&(at, _)| at == node)
                 .filter_map(move |(_, covers)| match covers {
-                    covers if split => covers.covers(u32::from(port)).then_some((id, None)),
+                    covers if split => {
+                        crate::world::covers_half(&covers, port).then_some((id, None))
+                    }
                     Covers::Only(members) if family => Some((id, Some(members))),
                     _ => Some((id, None)),
                 })
