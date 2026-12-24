@@ -139,7 +139,7 @@ pub enum BooleanDecision {
     /// [`Coincide::VertexOnFace`] asks of the vertex, whose words and lever
     /// it takes, and which is asked again of the curve because a vertex
     /// stands within the tolerance of its edges and not on them.
-    EdgeEnd(EdgeEnd),
+    EdgeEnd(EndAtFace),
     /// A reading the result's gate took of a pair the operation recorded
     /// (`[topology.tiers]`'s confirmation, [`crate::CensusEscalation`]):
     /// the census's own decision. Asked of the result, after every
@@ -346,7 +346,7 @@ pub enum BooleanDecision {
 /// **An edge's end, by the vertex it stands at, against a face**
 /// ([`BooleanDecision::EdgeEnd`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EdgeEnd {
+pub struct EndAtFace {
     /// The solid the edge is of.
     pub operand: super::Operand,
     /// The vertex at that end of the edge.
@@ -1988,7 +1988,7 @@ pub(in crate::boolean) mod tests {
                     .map(BooleanDecision::Crossing)
                     .collect(),
                 BooleanDecisionKind::EdgeEnd => {
-                    vec![BooleanDecision::EdgeEnd(super::EdgeEnd {
+                    vec![BooleanDecision::EdgeEnd(super::EndAtFace {
                         operand: Operand::A,
                         vertex: VertexKey::default(),
                         face: crate::entity::FaceKey::default(),

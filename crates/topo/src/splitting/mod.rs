@@ -79,6 +79,9 @@ pub use levers::SplitLeverRead;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod gap_end_rows;
 mod order;
 pub mod parallel_face;
 #[cfg(test)]

@@ -402,6 +402,11 @@ mod node_lens;
     reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
 )]
 mod test_support_fixtures;
+// A corner stood in the band's gap of a face, shared by the split's rows
+// and the Boolean's.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod gap_end_fixtures;
 // The holes-meeting-at-a-vertex fixture geometry and its corner check,
 // shared with editor-core's rows over the same bodies.
 #[cfg(any(test, feature = "test-support"))]
@@ -1565,11 +1570,12 @@ pub mod test_support {
     }
 
     /// A decision's [`offer_key`]: a coincidence's drops what its door
-    /// read of the declaration.
+    /// read of the declaration, and an edge end's which end it is.
     fn decision_key(d: crate::BooleanDecision) -> String {
+        type D = crate::BooleanDecision;
         match d {
-            crate::BooleanDecision::Coincidence(which, _) => format!("Coincidence({which:?})"),
-            crate::BooleanDecision::EdgeEnd(_) => "EdgeEnd".to_owned(),
+            D::Coincidence(which, _) => format!("Coincidence({which:?})"),
+            D::EdgeEnd(_) => "EdgeEnd".to_owned(),
             other => format!("{other:?}"),
         }
     }
@@ -1781,8 +1787,8 @@ pub use boolean::{
     BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp, BooleanReduction,
     BooleanResult, BooleanResultKind, CarriedRecord, CarryRefusal, Cell, Coincide,
     CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords, DeclarationRead,
-    DiscardRow, EdgeCarrierSite, EdgeEnd, EdgeInBand, EdgeInFaceGap, EdgeJoin, EdgePieceClass,
-    EeContact, EfContact, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldRefusal,
+    DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin, EdgePieceClass, EeContact,
+    EfContact, EndAtFace, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldRefusal,
     Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow,
     JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace, NaryEnd, NaryJudgement,
     NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep,

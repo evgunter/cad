@@ -17,43 +17,18 @@
 use super::curved_lane_spline_rows::{spline_sheet, wall};
 use super::planar_lane_carrier_rows::{sweep_a, sweep_under};
 use super::{EdgeEnds, factored_crossing};
-use crate::boolean::{BooleanDecision, BooleanError, EdgeEnd, Operand};
+use crate::boolean::{BooleanDecision, BooleanError, EndAtFace, Operand};
 use crate::entity::{EntityId, FaceKey, VertexKey};
+use crate::gap_end_fixtures::{
+    GAP, Seat, assert_the_ends_own, band, ends_at, flattened_cube, stood_off,
+};
 use crate::test_support_fixtures::{
-    CylFrame, arc_cap, brick, cyl_wall_sheet, face_facing, mapped_cube, set_sheet_sense,
+    CylFrame, arc_cap, brick, cyl_wall_sheet, face_facing, set_sheet_sense,
 };
 use crate::{Body, CurveGeom};
 use geom_brep::curve_face::{CrossWhy, Door};
 use geom_brep::curve_pair::SpanEnd;
-use geom_core::{Band, Decide, Indeterminate, Point3, Tol, Vec3};
-
-/// The edges' ends off the face, in zero bands: in the gap.
-const GAP: f64 = 1.8;
-
-/// The vertex off its edges' ends, towards the face, in zero bands: within
-/// the band of them, and of the face.
-const OFF: f64 = 0.9;
-
-fn band() -> Band {
-    Band::linear(Tol::witness()).unwrap()
-}
-
-/// A place on a face of `B`: a point on it, its outward normal and two
-/// tangents, right-handed as `(t1, t2, normal)`.
-#[derive(Clone, Copy)]
-struct Seat {
-    at: Point3<f64>,
-    tangents: [Vec3<f64>; 2],
-    normal: Vec3<f64>,
-}
-
-impl Seat {
-    /// The point `(x, y)` along the tangents and `h` out.
-    fn point(self, x: f64, y: f64, h: f64) -> Point3<f64> {
-        let [t1, t2] = self.tangents;
-        self.at + t1 * x + t2 * y + self.normal * h
-    }
-}
+use geom_core::{Decide, Point3, Tol, Vec3};
 
 /// The two faces of `B` the rows stand a corner over: a brick's top, and a
 /// cylinder's wall from outside.
@@ -94,29 +69,6 @@ fn first_face(sheet: &Body<f64>) -> FaceKey {
     face
 }
 
-/// `body` with the vertex within `1e-6` of `corner` moved [`OFF`] of the
-/// zero band along `towards`, its edges as they stand; the vertex.
-fn stood_off(body: &mut Body<f64>, corner: Point3<f64>, towards: Vec3<f64>) -> VertexKey {
-    let (vertex, p) = body
-        .vertex_points()
-        .find(|(_, p)| (*p - corner).norm() < 1e-6)
-        .expect("a vertex at the corner");
-    let at = body.vertices[vertex].point;
-    body.points[at] = p + towards * (OFF * band().zero());
-    vertex
-}
-
-/// Which end of its edges `vertex` is, in the order the sweep reads them.
-fn ends_at(body: &Body<f64>, vertex: VertexKey) -> Vec<SpanEnd> {
-    body.edges()
-        .flat_map(|(_, e)| {
-            [(e.he_plus, SpanEnd::Start), (e.he_minus, SpanEnd::Stop)]
-                .map(|(he, end)| (body.get_half_edge(he).unwrap().start, end))
-        })
-        .filter_map(|(v, end)| (v == vertex).then_some(end))
-        .collect()
-}
-
 /// The sweep of `a` against `b` refuses on `vertex` against `face`: that
 /// decision, its words, and the vertex and the face cited.
 fn assert_the_vertexs(what: &str, a: &Body<f64>, (b, face): (&Body<f64>, FaceKey), v: VertexKey) {
@@ -124,17 +76,6 @@ fn assert_the_vertexs(what: &str, a: &Body<f64>, (b, face): (&Body<f64>, FaceKey
         panic!("{what}: an end in the gap refuses");
     };
     assert_refused(what, &err, (Operand::A, v), face);
-}
-
-/// The reading refused on is the end's own distance from the face,
-/// [`GAP`].
-fn assert_the_ends_own(what: &str, diag: &Indeterminate) {
-    let off = diag.margin.diagnostic_f64_for_error_text().value();
-    let zero = band().zero();
-    assert!(
-        off.is_some_and(|m| (m.abs() - GAP * zero).abs() < 0.05 * zero),
-        "{what}: the end's distance, got {off:?}"
-    );
 }
 
 /// As [`assert_the_vertexs`], of a refusal in hand.
@@ -149,7 +90,7 @@ fn assert_refused(
     else {
         panic!("{what}: an escalation: {err:?}");
     };
-    let end = EdgeEnd {
+    let end = EndAtFace {
         operand,
         vertex,
         face,
@@ -173,26 +114,6 @@ fn assert_refused(
     ] {
         assert!(cited.contains(&cite), "{what}: {cite:?} in {cited:?}");
     }
-}
-
-/// A cube flattened along a diagonal, its corner `corner` nearest the face
-/// at `seat` and [`GAP`] off it, and that corner's vertex.
-fn flattened_cube(corner: u8, seat: Seat) -> (Body<f64>, VertexKey) {
-    let c = [0, 1, 2].map(|i| f64::from((corner >> i) & 1));
-    // Inward along the diagonal from the corner, and two square to it.
-    let n = Vec3::new(1.0 - 2.0 * c[0], 1.0 - 2.0 * c[1], 1.0 - 2.0 * c[2]) / 3f64.sqrt();
-    let r1 = n.cross(Vec3::new(0.3, 0.5, -0.8)).normalize();
-    let r2 = n.cross(r1);
-    let gap = GAP * band().zero();
-    let mut a = mapped_cube::<f64>(
-        |x, y, z| {
-            let d = Vec3::new(x - c[0], y - c[1], z - c[2]);
-            seat.point(0.3 * d.dot(r1), 0.3 * d.dot(r2), gap + 0.04 * d.dot(n))
-        },
-        Tol::witness(),
-    );
-    let v = stood_off(&mut a, seat.point(0.0, 0.0, gap), -seat.normal);
-    (a, v)
 }
 
 /// **Straight edges**, on the planar lane and the curved: a cube flattened
@@ -378,7 +299,7 @@ fn a_windowed_end_names_no_vertex() {
         }
     };
     let named = |vertex| {
-        BooleanDecision::EdgeEnd(EdgeEnd {
+        BooleanDecision::EdgeEnd(EndAtFace {
             operand: Operand::A,
             vertex,
             face,
@@ -392,45 +313,5 @@ fn a_windowed_end_names_no_vertex() {
     ] {
         let got = [SpanEnd::Start, SpanEnd::Stop].map(|end| read(windowed, end));
         assert_eq!(got, want);
-    }
-}
-
-/// **The split refuses the same end as its vertex's question**
-/// ([`crate::SplitReduceError::SliverVertex`]): the flattened cube over the
-/// split plane, each corner in turn. Red where the refusal is a crossing's,
-/// or names the edge's other vertex.
-#[test]
-fn a_gap_end_off_the_split_plane_is_its_vertexs() {
-    let [(_, _, _, seat), _] = seats();
-    let plane = crate::test_support_fixtures::split_plane(seat.at, seat.normal, Tol::witness());
-    let mut read = Vec::new();
-    for corner in 0..8 {
-        let (a, v) = flattened_cube(corner, seat);
-        read.push(ends_at(&a, v)[0]);
-        let a = crate::finish(crate::Built::of(a), Tol::witness())
-            .expect("a vertex within the band is valid");
-        let err = crate::split(&a, &plane, Tol::witness()).expect_err("an end in the gap refuses");
-        let crate::SplitError::Reduce(err @ crate::SplitReduceError::SliverVertex { vertex, diag }) =
-            &err
-        else {
-            panic!("corner {corner}: the vertex's refusal: {err:?}");
-        };
-        assert_eq!(*vertex, v, "corner {corner}");
-        assert_the_ends_own(&format!("corner {corner}"), diag);
-        assert_eq!(
-            err.render(geom_brep::recourse::Reading::Build),
-            format!(
-                "whether a vertex lies on the split plane is undecided: {}. Recourse: {}",
-                diag.payload(),
-                geom_core::SPLIT_PLANE_RECOURSE
-            ),
-            "corner {corner}"
-        );
-    }
-    for end in [SpanEnd::Start, SpanEnd::Stop] {
-        assert!(
-            read.contains(&end),
-            "a corner read at its {end:?}: {read:?}"
-        );
     }
 }

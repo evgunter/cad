@@ -259,7 +259,7 @@ pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
 use refusal_routes::loop_turn_refused;
 pub use refusal_routes::{
-    BooleanDecision, Coincide, CrossingDecision, DeclarationRead, EdgeEnd, LeverArm, SectorRung,
+    BooleanDecision, Coincide, CrossingDecision, DeclarationRead, EndAtFace, LeverArm, SectorRung,
     SelfCheck, Settling, SphereQuestion, WallRung,
 };
 pub(crate) mod sectors;

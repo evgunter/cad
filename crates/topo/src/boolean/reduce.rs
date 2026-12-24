@@ -7018,7 +7018,7 @@ impl EdgeEnds {
             SpanEnd::Start => start,
             SpanEnd::Stop => stop,
         }?;
-        Some(BooleanDecision::EdgeEnd(super::EdgeEnd {
+        Some(BooleanDecision::EdgeEnd(super::EndAtFace {
             operand: self.operand,
             vertex,
             face: self.face,
