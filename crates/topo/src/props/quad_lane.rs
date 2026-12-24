@@ -4031,7 +4031,7 @@ mod collapsed_step_rows {
     /// Red against: a side read collapsed by its length, a step's charge
     /// dropped, and either end of the step left unread.
     #[test]
-    fn a_step_is_walked_only_along_a_side_that_is_one_stored_point() {
+    fn a_step_is_walked_only_along_a_collapsed_side() {
         let zero = geom_core::Band::linear(geom_core::Tol::witness())
             .unwrap()
             .zero();
