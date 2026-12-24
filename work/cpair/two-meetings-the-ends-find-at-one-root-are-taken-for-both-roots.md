@@ -89,3 +89,26 @@ one too many costs a reading. Both callers, `line_conic` and
 
 **Closes when** the row above is in `found_meeting_rows.rs` and green, with
 its circle pair and the line that starts inside the arc.
+
+## What the cure found
+
+**The two roots are told apart by the residual's crest**, one to each side of
+it. On a side the residual is monotone, so its points within the zero are one
+arc, and hold that side's root. So `unfound` (`pose.rs`) reads which side each
+found meeting stands on. Both sides are both roots. One side leaves the other's
+root owed, and it is solved for. The row's own rule (another found angle nearer
+the mirror than the root) is the same test in the plane. What it would offer is
+not: a mirror stands as far off the other root as the found end does off its
+own, 11 to 20 ε at these gaps, and the arc's two ends would offer two of them in
+one stretch, which refuses.
+
+**Where an extreme of the residual is within the zero**, the two sides are one
+stretch, and nothing is owed.
+
+**What now refuses that used to answer.** On 27,000 random near-closed arcs at
+`f64`, main left a crossing unsaid in about 2,200 of one order's reads, and the
+cure in none. 353 of 11,112 reads that were right now refuse: in each the two
+curves are nowhere more than about 12 ε apart between the roots, so the two
+meetings are one stretch (C5). At `Interval` and ε 1e-12 some shallow roots
+refuse too
+(`an-owed-roots-enclosure-is-as-wide-as-the-band-at-the-tightest-one`).
