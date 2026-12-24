@@ -17,17 +17,43 @@ A plane's section with an elliptic cylinder is a section value
   (`crates/step-import/tests/an_elliptic_cylinder_crosses_the_wire.rs`).
 - `splitting/classify.rs`'s carrier gate refuses a cutting plane.
 
-Behind them, these arms read a round cylinder alone and answer `None` or
-refuse for the kind, and each is to be decided as the roster opens:
-`boolean/join.rs` (a closed conic that winds round a cylinder),
-`boolean/slit.rs`'s `bend_across`, `boolean/sectors.rs`'s sector rows,
-`link.rs`'s `Round::of` and `RuledChord`, `ring_path.rs`'s `Quadric`,
-`chord_join.rs`'s `section_reach` and `wall_chart`, `glue.rs`'s `ruled` (a
-tangency glued along a ruling), and `offset_axial.rs`'s `surface_residual`,
-which answers poison for the kind.
+Behind them, these arms of `crates/topo/src` read a round cylinder alone.
+Each answers `None`, `false` or a default for the kind, and is quiet only
+because the rosters keep the wall away. Opening one owes each a decision, an
+arm or a typed refusal:
+
+- `boolean/join.rs`: `kind_arm` (no arm), `cylinder_read` and `folds_back`
+  (not a wall), `one_site_segments` (a closed conic that winds round it).
+- `boolean/mod.rs`, `tangency_certifies_side`: a tangency along a rim gives no
+  side.
+- `boolean/node.rs`: `is_wall`, the pair kind's `of`, `bisector_datum`.
+- `boolean/reduce.rs`: `one_approach_a_meeting`, and `curved_face_arm`'s
+  factored crossing and its uncovered arc.
+- `boolean/sectors.rs`: the lever's `of`, `same_construction`.
+- `boolean/slit.rs`: `bend_across`, `disc_loop`, `conic_or_line_on`.
+- `boolean/glue.rs`, `ruled`: a tangency glued along a ruling.
+- `boolean/point_touch.rs`, `read`: no lane.
+- `boolean/ops/interior_cuts.rs`: `cut_ins`, `cut_in`, `closing_meridians`.
+- `chord_join.rs`: `section_reach` (unmeasured), `section_case`,
+  `wall_section`, `wall_chart`.
+- `ring_path.rs`, `Quadric::of`: no path, so `chord_join.rs`'s `rehome_rings`
+  refuses.
+- `link.rs`: `Round::of`, `RuledChord`'s `chord`, `on_carrier`.
+- `cover.rs`, `face_ends`: no ends.
+- `offset_axial.rs`, `surface_residual`: poison.
+
+**A touch of two walls, one of them elliptic, is no cover.** Two ovals can
+touch along one ruling and cross along others, and `geom_brep::tangent_locus`
+answers the touch alone. Its contract, that each carrier lies wholly on one
+side of the other, does not hold for that arm, and says so. `reduce.rs`'s
+declared-cover rung takes a verified tangency along a line for exactly that
+(`GluedPairs::index`), so with the roster open it would drop the crossings.
+The cover has to be refused for the pair, or the locus has to say whether the
+sections meet again.
 
 ## Done when
 
 A box subtracted from, united with and intersected with an elliptic post
 across its wall matches its closed-form volume, as does the post split by a
-square, a leaning and an axial plane.
+square, a leaning and an axial plane. So do two oval posts that touch along one
+ruling and cross along two.

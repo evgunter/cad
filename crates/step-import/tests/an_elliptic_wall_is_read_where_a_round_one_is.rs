@@ -168,25 +168,41 @@ fn plugged(bore: &str, plug: &str, x: f64) -> Vec<ValidationError> {
 /// imports as the same body.
 #[test]
 fn a_slot_with_oval_ends_imports_and_round_trips() {
+    round_trips([("round", file!("slot_round")), ("oval", file!("slot_oval"))]);
+}
+
+/// **Two arcs that bend opposite ways join smoothly at import**, each a
+/// half ellipse as each a half circle: a bar bent to an S, its edges along
+/// the joint the line the two walls touch along.
+#[test]
+fn a_bar_bent_to_an_s_of_oval_arcs_imports_and_round_trips() {
+    round_trips([
+        ("round", file!("s_curve_round")),
+        ("oval", file!("s_curve_oval")),
+    ]);
+}
+
+/// Each body imports, and its own export imports as the same body.
+fn round_trips(bodies: [(&str, &str); 2]) {
     let tol = Tol::witness();
-    let volume = |body: &AtRestBody<f64>| {
+    let volume = |of: &AtRestBody<f64>| {
         let at = topo::test_support::pinned_resolution(tol);
-        let read = topo::mass_properties(body, tol, at).expect("a measured slot");
+        let read = topo::mass_properties(of, tol, at).expect("a measured body");
         read.enclosure.volume
     };
-    for (what, text) in [("round", file!("slot_round")), ("oval", file!("slot_oval"))] {
-        let slot = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
-        let written = step_export::step_string(&slot, &step_export::StepOptions::default(), tol)
+    for (what, text) in bodies {
+        let body = import(text).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let written = step_export::step_string(&body, &step_export::StepOptions::default(), tol)
             .unwrap_or_else(|e| panic!("{what}: exports: {e}"));
         let back = import(&written).unwrap_or_else(|e| panic!("{what}: comes back: {e}"));
-        let kinds = |body: &AtRestBody<f64>| {
-            let kind = |(_, f): (_, &topo::Face)| body.get_surface(f.surface).unwrap().kind();
-            let mut kinds: Vec<_> = body.faces().map(kind).collect();
+        let kinds = |of: &AtRestBody<f64>| {
+            let kind = |(_, f): (_, &topo::Face)| of.get_surface(f.surface).unwrap().kind();
+            let mut kinds: Vec<_> = of.faces().map(kind).collect();
             kinds.sort_by_key(|k| k.name());
             kinds
         };
-        assert_eq!(kinds(&back), kinds(&slot), "{what}");
-        let (one, two) = (volume(&slot), volume(&back));
+        assert_eq!(kinds(&back), kinds(&body), "{what}");
+        let (one, two) = (volume(&body), volume(&back));
         assert!(
             (one / two - 1.0).abs() < 1e-12,
             "{what}: {one} against {two}"

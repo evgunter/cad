@@ -13,6 +13,14 @@
 //! least `(s − 1)·min(a, b)`, since the factor turns no faster than
 //! `1/min(a, b)` per metre.
 //!
+//! Those two agree only near round. On a flat section the ray leaves the
+//! wall almost along it, and `(s − 1)·max(a, b)` overshoots a miss across
+//! the flat side by up to the ratio of the semi-axes. So each range is cut
+//! to the carrier's distance from one curve of the wall, a ruling or a
+//! section wound with it, taken on the image ([`RoundWall`]) and mapped
+//! back: the miss a chart image is certified by, and the miss itself to
+//! first order. That curve is on the wall, so both bounds hold.
+//!
 //! A plane cuts the wall in an ellipse, a circle where the two semi-axes
 //! of that ellipse read equal, or its rulings ([`plane_elliptic_section`]).
 //! No reading here divides by the difference of a section's semi-axes.
@@ -82,7 +90,58 @@ impl<S: Real> Wall<S> {
     /// **A range holding the signed distance of every point of a line over
     /// a span from the wall**.
     pub(crate) fn line_range(&self, line: (Point3<S>, Vec3<S>), span: (S, S)) -> (S, S) {
-        self.distances(self.line_form(line, span))
+        let range = self.distances(self.line_form(line, span));
+        cut_to(range, self.line_miss(line, span))
+    }
+
+    /// At least the distance of every point of a line over a span from the
+    /// ruling nearest its middle: the middle's own, and what the line drifts
+    /// off the rulings' direction either way.
+    fn line_miss(&self, (origin, dir): (Point3<S>, Vec3<S>), (t0, t1): (S, S)) -> S {
+        let half = (t1 - t0).abs() / S::from_f64(2.0);
+        let q = origin + dir * geom::mid_param(t0, t1) - self.origin;
+        let [a, b] = self.semi_axes;
+        let radius = a.max(b);
+        let image = Image {
+            along: (radius / a, radius / b),
+            radius,
+        };
+        let w = (
+            q.dot(self.axes[0]) * image.along.0,
+            q.dot(self.axes[1]) * image.along.1,
+        );
+        let drift = (dir.dot(self.axes[0]).powi(2) + dir.dot(self.axes[1]).powi(2)).sqrt();
+        image.ruling_miss(w) + drift * half
+    }
+}
+
+/// A range of signed distances, none of them longer than `miss`.
+fn cut_to<S: Real>((lo, hi): (S, S), miss: S) -> (S, S) {
+    (lo.max(-miss), hi.min(miss))
+}
+
+/// The section's image: the factors it grows by along its two axes, and the
+/// radius of the circle it grows to.
+struct Image<S> {
+    along: (S, S),
+    radius: S,
+}
+
+impl<S: Real> Image<S> {
+    /// [`RoundWall::toward_foot`], in the image's two coordinates.
+    fn toward_foot(&self, (x, y): (S, S)) -> (S, S) {
+        let (p, q) = (self.along.0.powi(2), self.along.1.powi(2));
+        let form = x.powi(2) + y.powi(2) - self.radius.powi(2);
+        let slope = x.powi(2) * p + y.powi(2) * q;
+        let step = form / (slope + slope);
+        (x - x * (p * step), y - y * (q * step))
+    }
+
+    /// [`RoundWall::ruling_miss`], in the image's two coordinates.
+    fn ruling_miss(&self, (x, y): (S, S)) -> S {
+        let foot = self.toward_foot((x, y));
+        let foot = geom_core::Vec2::new(foot.0, foot.1).normalize() * self.radius;
+        geom_core::Vec2::new((x - foot.x) / self.along.0, (y - foot.y) / self.along.1).norm()
     }
 }
 
@@ -107,7 +166,12 @@ pub(crate) fn distance_range<T: Real>(
             .divided(wall.semi_axes[i])
             .square()
     });
-    Some(wall.distances(x.sum(&y).shifted(-T::one()).range_over_turn()))
+    let range = wall.distances(x.sum(&y).shifted(-T::one()).range_over_turn());
+    let round = RoundWall::elliptic(*frame, section);
+    Some(cut_to(
+        range,
+        crate::pcurve_cache::conic_miss(carrier, &round)?,
+    ))
 }
 
 /// **What a plane cuts from an elliptic cylinder**.
@@ -379,20 +443,23 @@ impl<T: Real> RoundWall<T> {
                 stretch: None,
                 size: radius,
             }),
-            Surface::EllipticCylinder { frame, section } => {
-                let size = section.greatest_radius();
-                let radius = size.get();
-                Some(Self {
-                    frame: Frame::of_motion(&geom_core::RigidMotion::world()),
-                    radius,
-                    stretch: Some(Stretch {
-                        own: frame,
-                        along: (radius / section.semi_u(), radius / section.semi_v()),
-                    }),
-                    size,
-                })
-            }
+            Surface::EllipticCylinder { frame, section } => Some(Self::elliptic(frame, section)),
             _ => None,
+        }
+    }
+
+    /// An elliptic cylinder's.
+    fn elliptic(own: Frame<T>, section: SectionAxes<T>) -> Self {
+        let size = section.greatest_radius();
+        let radius = size.get();
+        Self {
+            frame: Frame::of_motion(&geom_core::RigidMotion::world()),
+            radius,
+            stretch: Some(Stretch {
+                own,
+                along: (radius / section.semi_u(), radius / section.semi_v()),
+            }),
+            size,
         }
     }
 
@@ -444,21 +511,29 @@ impl<T: Real> RoundWall<T> {
     /// y²/b² − 1` the foot is `p − ∇Q·Q/|∇Q|²`, read here in the image's
     /// coordinates.
     pub(crate) fn toward_foot(&self, w: Vec3<T>) -> Vec3<T> {
-        let Some(Stretch { along, .. }) = self.stretch else {
+        let Some(image) = self.image() else {
             return w;
         };
-        let (p, q) = (along.0.powi(2), along.1.powi(2));
-        let form = w.x.powi(2) + w.y.powi(2) - self.radius.powi(2);
-        let slope = w.x.powi(2) * p + w.y.powi(2) * q;
-        let step = form / (slope + slope);
-        w - Vec3::new(w.x * (p * step), w.y * (q * step), T::zero())
+        let (x, y) = image.toward_foot((w.x, w.y));
+        Vec3::new(x, y, w.z)
     }
 
     /// How far a ruling's image at `w` off the axis stands from the wall's
     /// ruling at [`Self::toward_foot`], on the wall.
     pub(crate) fn ruling_miss(&self, w: Vec3<T>) -> T {
-        let foot = self.toward_foot(w).normalize() * self.radius;
-        self.own_radial(w - foot).norm()
+        match self.image() {
+            Some(image) => image.ruling_miss((w.x, w.y)),
+            None => (w - w.normalize() * self.radius).norm(),
+        }
+    }
+
+    /// The section's image, `None` on a circular cylinder.
+    fn image(&self) -> Option<Image<T>> {
+        let along = self.stretch?.along;
+        Some(Image {
+            along,
+            radius: self.radius,
+        })
     }
 
     /// The point whose image is `p`.

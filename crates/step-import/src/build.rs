@@ -1038,6 +1038,9 @@ fn analytic_pair(
                         let crossing = normals.0.cross(normals.1).norm() * extent.below().length();
                         Err(file.refused(id, file.touching(Reading::PlanesCross, crossing)))
                     }
+                    V::Unclassified { .. } if touches_there(id, spec, (sa, sb), region, file)? => {
+                        tangent(id, spec, (sa, sb), region, extent, (file, eps_band))
+                    }
                     verdict => Err(unbuilt(
                         file,
                         id,
@@ -1050,6 +1053,45 @@ fn analytic_pair(
                 }
             },
         ),
+    }
+}
+
+/// **Whether the printed edge is the line two walls touch along**, both
+/// read at the file's band, for a pair whose section the kernel does not
+/// build and whose tangency it does ([`geom_brep::tangent_locus`]: two
+/// cylinders on parallel axes, one of them elliptic). An edge clear of the
+/// touch is another meeting of the two, which only a section answers.
+fn touches_there(
+    id: u64,
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    region: &geom_brep::Reach<f64>,
+    file: FileBand,
+) -> Result<bool, StepImportError> {
+    if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) != geom_brep::LocusKinds::ClosedForm {
+        return Ok(false);
+    }
+    let line = match geom_brep::tangent_locus(sa, sb, region.ball(), file.band()) {
+        Ok(geom_brep::TangentLocus::Line { line, .. }) => Curve3::Line(line),
+        // The file's statements do not decide the tangency at their own
+        // precision.
+        Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+            return Err(ambiguous(id, &margin.reading(), file));
+        }
+        Err(
+            geom_brep::TangentLocusError::NotTangent { .. }
+            | geom_brep::TangentLocusError::NoMeeting
+            | geom_brep::TangentLocusError::Unsupported { .. }
+            | geom_brep::TangentLocusError::Unread { .. },
+        ) => return Ok(false),
+    };
+    match file.agree_at(id, Reading::EdgeOnDescription, description_gap(spec, &line)) {
+        Ok(()) => Ok(true),
+        Err(StepImportError::Interpretation {
+            refusal: crate::interpret::Refusal::EvidenceMiss { .. },
+            ..
+        }) => Ok(false),
+        Err(undecided) => Err(undecided),
     }
 }
 

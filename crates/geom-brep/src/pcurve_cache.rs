@@ -9464,8 +9464,7 @@ fn cylinder_incidence<T: Decide>(
             if wall.stretch.is_none() {
                 class_circle(terms, beta, rho, (a_r, b_r), axis, false, None);
             } else {
-                let (cos_part, sin_part) = turned_off(beta, rho, (a_r, b_r), axis);
-                terms.add(Radius, harmonic_sup(own(cos_part), own(sin_part)));
+                terms.add(Radius, turned_miss(wall, beta, (a_r, b_r)));
             }
         }
         // Only a line reaches the meridian with a linear part:
@@ -9484,9 +9483,31 @@ fn cylinder_incidence<T: Decide>(
     }
 }
 
+/// **At least the distance of every point of a conic from an elliptic
+/// wall**: from the wall's section wound with it, whichever way is nearer,
+/// as check 4 meters a rim ([`cylinder_incidence`]): how far the centre
+/// stands off the axis, and the pair off the section's. `None` for a
+/// carrier with no harmonic form.
+pub(crate) fn conic_miss<T: Real>(carrier: &Curve3<T>, wall: &RoundWall<T>) -> Option<T> {
+    let Harmonic3 { c, a, b, .. } = mapped_form(wall, carrier_harmonic(carrier)?);
+    let axis = wall.frame.axis();
+    let radial = |v: Vec3<T>| v - axis * v.dot(axis);
+    let centre = wall.own_radial(radial(c - wall.frame.origin())).norm();
+    let off = |beta| turned_miss(wall, beta, (radial(a), radial(b)));
+    Some(centre + off(1).min(off(-1)))
+}
+
+/// How far a conic's radial pair on the image stands from the section
+/// circle turned `beta` with it, read on the wall.
+fn turned_miss<T: Real>(wall: &RoundWall<T>, beta: i32, pair: (Vec3<T>, Vec3<T>)) -> T {
+    let rho = (wall.radius, wall.radius.powi(2));
+    let (cos_part, sin_part) = turned_off(beta, rho, pair, wall.frame.axis());
+    harmonic_sup(wall.own_radial(cos_part), wall.own_radial(sin_part))
+}
+
 /// The class circle's image off the carrier's radial pair `(a_r, b_r)`,
 /// coefficient by coefficient ([`class_circle`]), at a winding that turns.
-fn turned_off<T: Decide>(
+fn turned_off<T: Real>(
     beta: i32,
     (rho, rho_sq): (T, T),
     (a_r, b_r): (Vec3<T>, Vec3<T>),

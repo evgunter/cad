@@ -16,8 +16,11 @@ Found by `importgate/build` (PR 7128).
 
 An imported tangent edge's carrier is built as the pair's tangent locus:
 `geom_brep::tangent_locus` (a plane and a cylinder, or two parallel
-cylinders, each round or elliptic) or `geom_brep::coaxial_tangent_circle` (the parallel of a
-coaxial pair). A tangency of any other pose or pair, and a tangency
+cylinders, each round or elliptic) or `geom_brep::coaxial_tangent_circle` (the
+parallel of a coaxial pair). Two parallel cylinders of which one is elliptic
+are read where they touch along one line. Where they touch along two, as the
+two halves of an egg do (a half circle and a half ellipse on one axis), the
+edge refuses, and its refusal names the row of the missing section. A tangency of any other pose or pair, and a tangency
 against a spline wall (which the file band reads from the section's
 `Tangent` verdict), has no construction, and refuses
 `StepImportError::NotYetSupported` naming this row (`TANGENT_LANE` in

@@ -660,6 +660,59 @@ fn an_edge_within_the_tolerance_is_on_the_wall_at_any_aspect() {
     }
 }
 
+/// **And it certifies as an edge there**: a rim, a ruling two planes and
+/// the wall share, and the joint a flat wall makes with it, each `0.9 ε`
+/// off; `3 ε` off none does.
+///
+/// Mutant: the ray's step from the axis taken for the distance
+/// (`Wall::distances` alone), longer by up to the ratio of the semi-axes.
+#[test]
+fn an_edge_within_the_tolerance_certifies_at_any_aspect() {
+    for (a, b) in [
+        (1.5, 1.25),
+        (3.0, 1.0),
+        (1.0, 30.0),
+        (1.0, 0.03),
+        (1.0, 0.001),
+    ] {
+        let w = wall::<f64>(a, b);
+        let cap = plane(0.0, 0.0, 0.0);
+        let rim = |d: f64| {
+            let grown = SectionAxes::fixture(a + d, b + d, Tol::witness());
+            certified(
+                (&cap, &w),
+                Curve3::Ellipse(grown.ellipse(&frame())),
+                (0.2, 3.0),
+                false,
+            )
+        };
+        for d in [0.9 * eps(), -0.9 * eps()] {
+            rim(d).unwrap_or_else(|e| panic!("({a}, {b}) a rim {d:e} off: {e}"));
+        }
+        assert!(rim(3.0 * eps()).is_err(), "({a}, {b}) a rim 3 ε off");
+        for i in 0..9 {
+            let u = f64::from(i) * TAU / 9.0;
+            let (at, n) = (w.eval(u, 0.0), w.normal(u, 0.0));
+            let line = |d: f64| Curve3::line(at + n * d, frame().axis_unit());
+            // Square to the wall, holding every line off it along `n`.
+            let across = Surface::Plane {
+                frame: geom::Frame::new(at, frame().axis().cross(n), frame().axis()),
+            };
+            let ruled = |d| certified((&across, &w), line(d), (0.0, 1.0), false);
+            for d in [0.9 * eps(), -0.9 * eps()] {
+                ruled(d).unwrap_or_else(|e| panic!("({a}, {b}) at {u}, {d:e} off: {e}"));
+                // The wall that touches it along the line.
+                let flat = Surface::Plane {
+                    frame: geom::Frame::new(at + n * d, n, frame().axis()),
+                };
+                certified((&flat, &w), line(d), (0.0, 1.0), true)
+                    .unwrap_or_else(|e| panic!("({a}, {b}) at {u}, a joint {d:e} off: {e}"));
+            }
+            assert!(ruled(3.0 * eps()).is_err(), "({a}, {b}) at {u}: 3 ε off");
+        }
+    }
+}
+
 /// **A line that dips inside the wall between two points of it is off it**:
 /// the read takes the depth where it is greatest, not at the ends alone.
 ///

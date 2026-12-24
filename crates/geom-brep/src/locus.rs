@@ -164,6 +164,17 @@ pub enum TangentLocusError {
 /// crosses the partner surface. A new arm may NOT land here without
 /// restating its own residual-sign story.
 ///
+/// **Two walls on parallel axes, one of them elliptic, do not keep it.**
+/// Their sections may touch at one point and cross at two others, and the
+/// arm answers the touch: beside the line each carrier is on one side of
+/// the other, and away from it neither need be. So a locus of this arm is
+/// no evidence for the declared-cover rung, which must read the crossings
+/// itself before it takes the pair. No Boolean reaches it: the roster
+/// admits no cut of an elliptic wall
+/// (`work/lathe/a-boolean-cuts-no-elliptic-cylinder-wall.md`). A plane
+/// that touches an elliptic cylinder does keep it, the section being
+/// convex.
+///
 /// **A coaxial pair's circle is read elsewhere**
 /// ([`crate::coaxial_tangent`]: a cylinder and a sphere, a sphere, a
 /// cylinder or a plane and a torus, from the pose rows the section
@@ -517,6 +528,9 @@ impl<T: Decide> EllipticTouch<T> {
 /// curve-pair reader finds ([`crate::curve_pair::meet`]), and each is told a
 /// touch from a crossing by the angle of the two walls there, levered at the
 /// tighter bend.
+///
+/// A touch is answered though the two cross elsewhere, so this arm gives no
+/// separation of the carriers (the contract on [`tangent_locus`]).
 fn elliptic_walls_locus<T: geom::StoresFoot>(
     a: &geom::Surface<T>,
     b: &geom::Surface<T>,

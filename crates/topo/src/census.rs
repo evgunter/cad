@@ -5294,6 +5294,38 @@ mod variety_reading_rows {
         ));
     }
 
+    /// **An elliptic cylinder's rulings are read as a round one's are**: a
+    /// line along the wall lies on it, one off it or a chord between two of
+    /// its points does not, and one half off the band is undecided.
+    #[test]
+    fn a_line_is_read_on_an_elliptic_cylinder() {
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            section: geom::SectionAxes::fixture(2.0, 0.5, Tol::witness()),
+        };
+        let read = |p: Point3<f64>, q: Point3<f64>| {
+            let name = geom_core::test_support::StandIn::Reading;
+            match super::line_on_quadric_carrier(&wall, p, q, name, band()) {
+                LineOnCarrier::Read(read) => read.ok(),
+                other => panic!("{other:?}"),
+            }
+        };
+        for u in [0.0, 0.7, 1.5, 4.0] {
+            let up = Vec3::unit_z();
+            let (p, n) = (wall.eval(u, 0.0), wall.normal(u, 0.0));
+            assert_eq!(read(p, p + up), Some(true), "at {u}: a ruling");
+            let off = p + n * 0.1;
+            assert_eq!(read(off, off + up), Some(false), "at {u}: off it");
+            assert_eq!(
+                read(p, wall.eval(u + 1.0, 0.0)),
+                Some(false),
+                "at {u}: a chord"
+            );
+            let near = p + n * in_band();
+            assert_eq!(read(near, near + up), None, "at {u}: in band");
+        }
+    }
+
     #[test]
     fn a_conics_samples_in_band_then_off_are_not_on_the_sphere() {
         let sphere = geom::Surface::Sphere {
@@ -6215,6 +6247,40 @@ mod second_meeting_rows {
             frame: geom::Frame::new(Point3::new(at.0, at.1, 0.0), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(r, Tol::witness()),
         }
+    }
+
+    /// **The further meetings are found at every scalar**: two ovals of one
+    /// size crossed square, which meet in four places, stepped past at the
+    /// three that are not the edge's own.
+    #[test]
+    fn a_walls_further_meetings_are_found_at_every_scalar() {
+        fn found<T: crate::props::AtRestPolicy>() {
+            let f = T::from_f64;
+            let zero = T::zero();
+            let band = Band::linear(Tol::witness()).unwrap();
+            let oval = |u_ref| Surface::EllipticCylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
+                section: geom::SectionAxes::fixture(f(2.0), f(1.0), Tol::witness()),
+            };
+            let (face, wall) = (oval(Vec3::unit_x()), oval(Vec3::unit_y()));
+            // `x²/4 + y² = 1` and its mirror image in `x = y`.
+            let at = f(2.0) / f(5.0).sqrt();
+            let p = Point3::new(at, at, zero);
+            let unit = |s: &Surface<T>| geom_brep::implicit_gradient(s, p).normalize();
+            let sheet = Vec3::unit_z().cross(unit(&wall)).normalize();
+            let steps = second_meetings(
+                (&wall, sheet),
+                (&face, unit(&face)),
+                (geom_core::UnitVec3::exact_z(), p),
+                f(band.escalate() * 2.0),
+                band,
+            )
+            .unwrap_or_else(|_| panic!("{}: unread", T::NAME));
+            assert_eq!(steps.len(), 6, "{}", T::NAME);
+        }
+        found::<f64>();
+        found::<geom_core::Interval>();
+        found::<geom_core::Dual<f64>>();
     }
 
     /// The section of `wall` at `z = 0`, walked densely: a plane's line

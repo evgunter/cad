@@ -6060,10 +6060,10 @@ mod latitude_radius_rows {
         )
     }
 
-    /// **How far a point stands off a spheroid is not read**, neither as
-    /// zero, which is on it, nor as a sphere's distance.
+    /// **How far a point stands off a spheroid or an elliptic cylinder is not
+    /// read**, neither as zero, which is on it, nor as a round one's distance.
     #[test]
-    fn a_spheroid_has_no_radial_residual() {
+    fn a_spheroid_and_an_elliptic_wall_have_no_radial_residual() {
         let frame = Frame {
             axis: geom::Line {
                 origin: Point3::origin(),
@@ -6074,11 +6074,18 @@ mod latitude_radius_rows {
                 vertices: Vec::new(),
             },
         };
-        let s: Surface<f64> = Surface::Spheroid {
-            frame: geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+        let at = geom::Frame::of_motion(&geom_core::RigidMotion::world());
+        let spheroid: Surface<f64> = Surface::Spheroid {
+            frame: at,
             radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
         };
-        assert!(surface_residual(&s, Point3::new(1.0, 0.0, 3.0), &frame).is_nan());
+        let wall = Surface::EllipticCylinder {
+            frame: at,
+            section: geom::SectionAxes::fixture(2.0, 0.5, Tol::witness()),
+        };
+        for s in [spheroid, wall] {
+            assert!(surface_residual(&s, Point3::new(1.0, 0.0, 3.0), &frame).is_nan());
+        }
     }
 
     /// **A latitude past the float range refuses as one, typed**: its
