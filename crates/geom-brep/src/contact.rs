@@ -1205,7 +1205,7 @@ fn factors<'r, T: Decide>(
 /// **A sine's magnitude decided within the band at the touch's reach**:
 /// at its bound from below, and a Zero there again at its bound from above
 /// ([`crate::decide_at_reach`]), as a station's touch is.
-fn touch<T: Decide>(
+pub(crate) fn touch<T: Decide>(
     magnitude: T,
     touching: crate::ReachBounds<'_, T>,
     band: Band,
@@ -2862,6 +2862,7 @@ fn wall<'a, T: Real>(
 ///
 /// Two means also answer `None` where they decide nothing, so the turn
 /// bound still carries what it can: a spline carrier's, and an arc row's.
+/// An edge of a screw's wall is read off its section ([`crate::screw_contact`]).
 /// A spline carrier between two analytic faces is a fit, on them within
 /// its tolerance and not by construction, so a touch along one is no
 /// proof (C7) and is `None` too: only its crossings are read. A reading
@@ -2877,6 +2878,9 @@ pub(crate) fn contact_over<T: Decide>(
     arms: ContactArms<T>,
     band: Band,
 ) -> Option<Result<Contact<T>, Indeterminate>> {
+    if let Some(read) = crate::screw_contact::contact(faces, arms.touching, band) {
+        return Some(read);
+    }
     let fitted =
         matches!(carrier, Curve3::Nurbs(_)) && conic_reaches([faces[0].0, faces[1].0], carrier);
     let arc = faces

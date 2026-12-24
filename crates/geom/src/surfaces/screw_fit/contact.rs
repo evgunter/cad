@@ -26,6 +26,17 @@ const PARTS: u32 = 8;
 
 type V = Vec3<Interval>;
 
+/// How two walls of one screw cross along the strut that they share, over
+/// the whole of it ([`ScrewNet::along_strut`]).
+#[derive(Clone, Copy, Debug)]
+pub struct StrutCrossing {
+    /// `(n × n')·S_s`, with `n` and `n'` the two charts' normals: its sign
+    /// is the crossing's.
+    pub turned: Interval,
+    /// The most that the sine between the normals is.
+    pub sine_sup: f64,
+}
+
 fn grown(x: V, by: f64) -> V {
     let pad = Interval::from_bounds(-by, by);
     Vec3::new(x.x + pad, x.y + pad, x.z + pad)
@@ -64,8 +75,12 @@ impl ScrewNet {
     /// `S_u` at a point of the section where the spline's derivative is `d`.
     fn along_section(&self, turn: &FirstSpan, d: C<Interval>) -> V {
         let a = scale(d, turn.square_range.sqrt());
-        let by = self.slack().0 + self.skew() * size(a);
-        grown(Vec3::new(a.0, a.1, Interval::zero()), by)
+        grown(Vec3::new(a.0, a.1, Interval::zero()), self.section_slack(a))
+    }
+
+    /// How far the net's `S_u` is from `a`, the product's.
+    fn section_slack(&self, a: C<Interval>) -> f64 {
+        self.slack().0 + self.skew() * size(a)
     }
 
     /// `S_s` where the section is `q`.
@@ -74,9 +89,12 @@ impl ScrewNet {
             mul(q, turn.turning_range),
             Interval::one() / turn.square_range.sqrt(),
         );
-        let climb = self.climb();
-        let by = self.slack().1 + self.skew() * (size(a) + certified_hi(climb.abs()));
-        grown(Vec3::new(a.0, a.1, climb), by)
+        grown(Vec3::new(a.0, a.1, self.climb()), self.screw_slack(a))
+    }
+
+    /// How far the net's `S_s` is from `a` and the climb, the product's.
+    fn screw_slack(&self, a: C<Interval>) -> f64 {
+        self.slack().1 + self.skew() * (size(a) + certified_hi(self.climb().abs()))
     }
 
     /// Whether `other` is the same screw's, turned by the same spline.
@@ -109,12 +127,10 @@ impl ScrewNet {
 
     /// **The crossing of two walls of one screw along the strut that they
     /// share**, this wall's column `u.0` and `other`'s `u.1`, each an end
-    /// of its chart: an enclosure of `(n × n')·S_s`, with `n` and `n'` the
-    /// two charts' normals, over the whole column. Its sign is the walls'
-    /// crossing. `None` where the two are not one screw's by one spline, or
+    /// of its chart, over the whole column. `None` where the two are not one screw's by one spline, or
     /// a column is inside its chart.
     #[must_use]
-    pub fn along_strut(&self, other: &Self, u: (f64, f64)) -> Option<Interval> {
+    pub fn along_strut(&self, other: &Self, u: (f64, f64)) -> Option<StrutCrossing> {
         if !self.one_turn_with(other) {
             return None;
         }
@@ -123,7 +139,43 @@ impl ScrewNet {
         let (s, t) = (self.along_screw(&turn, q), other.along_screw(&turn, p));
         let n = self.along_section(&turn, d).cross(s);
         let m = other.along_section(&turn, c).cross(t);
-        Some(n.cross(m).dot(s))
+        let turned = n.cross(m).dot(s);
+        Some(StrutCrossing {
+            turned,
+            sine_sup: self.strut_sine(other, &turn, ((q, d), (p, c)), (n, m, s)),
+        })
+    }
+
+    /// The most that the sine between two walls' normals is along a strut.
+    ///
+    /// With one `S_s` for both, and the product's `S_u`, `a` and `b`, the
+    /// normals are `a×s` and `b×s`, and `|n × m| = |s|·|s·(a×b)|`. Both `a`
+    /// and `b` lie square to the axis and are turned alike, so `s·(a×b)` is
+    /// the climb and the two sections' own product, which is nothing where
+    /// they run smoothly on: it is taken before anything is ranged over
+    /// the span. A sine of a sum is at most the sines' sum, so to that is
+    /// added what each true normal leans from its own: `|α×s|/|n|` for `α`
+    /// the slack of its `S_u`, and `|b×δ|/|m|` for `δ` how far the other
+    /// wall's `S_s` is off this one's.
+    fn strut_sine(
+        &self,
+        other: &Self,
+        turn: &FirstSpan,
+        ((q, d), (p, c)): ((C<Interval>, C<Interval>), (C<Interval>, C<Interval>)),
+        (n, m, s): (V, V, V),
+    ) -> f64 {
+        let root = turn.square_range.sqrt();
+        let (a, b) = (scale(d, root), scale(c, root));
+        let up = Interval::from_f64;
+        let (ga, gb) = (up(self.section_slack(a)), up(other.section_slack(b)));
+        let own = (d.0 * c.1 - d.1 * c.0).abs() * turn.square_range * self.climb().abs();
+        let along = |q| scale(mul(q, turn.turning_range), Interval::one() / root);
+        let apart = up(size(along(sub(p, q))))
+            + up(self.screw_slack(along(q)))
+            + up(other.screw_slack(along(p)));
+        let sine =
+            s.norm_squared() * product / (n.norm() * m.norm()) + (sb + gb) * apart / m.norm();
+        certified_hi(sine)
     }
 
     /// **The crossing of the wall with a plane of normal `n` along any of

@@ -884,13 +884,6 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 cause,
             )))
         };
-        if !tangency {
-            let on = [0, 1].map(|k: usize| self.images[k].as_ref().and_then(|i| i.on_carrier()));
-            let walls = [(self.plus.surface, on[0]), (self.minus.surface, on[1])];
-            if let Some(sign) = crate::screw_contact::crossing(walls) {
-                return Ok(Some(Crossed::everywhere(sign)));
-            }
-        }
         let cell = core::cell::OnceCell::new();
         let read_arm = || self.crossing_arm(reach);
         let arms = crate::contact::ContactArms {

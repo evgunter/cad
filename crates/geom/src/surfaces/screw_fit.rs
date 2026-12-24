@@ -60,6 +60,7 @@ mod span;
 
 use std::sync::OnceLock;
 
+pub use contact::StrutCrossing;
 pub use span::WallStretch;
 
 use crate::NurbsSurface;
@@ -551,9 +552,16 @@ fn section_poles<T: Real>(
         })
         .collect::<Result<Vec<_>, ScrewFitError>>()?;
     let mut poles = clamped(&even);
+    // The fit starts and ends on the flat section and along it, so two
+    // walls whose curves run smoothly on meet smoothly: a fit's own error
+    // would lean them apart by more than the band.
     let last = poles.len() - 1;
-    poles[0] = flat_series(s, a, 1)?[0];
-    poles[last] = flat_series(s, b, 1)?[0];
+    let step = along / T::from_f64(int(DEGREE));
+    let ends = [flat_series(s, a, 2)?, flat_series(s, b, 2)?];
+    poles[0] = ends[0][0];
+    poles[1] = add(ends[0][0], scale(ends[0][1], step));
+    poles[last] = ends[1][0];
+    poles[last - 1] = sub(ends[1][0], scale(ends[1][1], step));
     let mut knots = vec![0.0; DEGREE + 1];
     knots.extend((1..spans).map(|k| int(k) / int(spans)));
     knots.extend(core::iter::repeat_n(1.0, DEGREE + 1));
@@ -697,13 +705,16 @@ impl<T: Real> FlatFit<T> {
         [self.poles[0], self.poles[self.poles.len() - 1]]
     }
 
-    /// The same fit with its ends at `ends`: the points that the walls
-    /// beside it hold.
+    /// The same fit with its ends at `ends`, the points that the walls
+    /// beside it hold, each with the pole that it leaves towards.
     #[must_use]
     pub fn between(mut self, ends: [(T, T); 2]) -> Self {
         let last = self.poles.len() - 1;
-        self.poles[0] = ends[0];
-        self.poles[last] = ends[1];
+        for (at, beside, end) in [(0, 1, ends[0]), (last, last - 1, ends[1])] {
+            let by = sub(end, self.poles[at]);
+            self.poles[at] = end;
+            self.poles[beside] = add(self.poles[beside], by);
+        }
         self
     }
 }
@@ -1377,7 +1388,7 @@ mod tests {
             let end = crest.knots_v_f64_interim().domain().1;
             // Fitted apart, the two take their own counts of spans.
             if a.spans().0 == b.spans().0 {
-                let held = a.along_strut(b, (1.0, 0.0)).expect("one screw");
+                let held = a.along_strut(b, (1.0, 0.0)).expect("one screw").turned;
                 for v in [0.0, 0.37 * end, end] {
                     let ((m, jet), (n, _)) = (normal(crest, 1.0, v), normal(flank, 0.0, v));
                     let width = a.spans().1;
@@ -1418,6 +1429,46 @@ mod tests {
                 Vec3::new(2.0, 1.0, -2.0).map(Interval::from_f64) / Interval::from_f64(3.0),
             );
             assert!(beside.is_none_or(|x| x.ends().is_none_or(|e| e.lo() < 0.0 && e.hi() > 0.0)));
+        }
+    }
+
+    /// **Two walls whose curves run smoothly on touch along their strut**,
+    /// to rounding and not to the fits' error, and two that lean by a
+    /// thousandth do not.
+    #[test]
+    fn walls_whose_sections_run_on_touch() {
+        for (name, s) in cases() {
+            let ((a, b), mid) = (s.span, 0.5 * (s.span.0 + s.span.1));
+            let s = SweptByScrew {
+                rise: s.screw.climb.abs() * 0.6,
+                ..s
+            };
+            let half = |span| SweptByScrew { span, ..s.clone() };
+            let read = |s: &SweptByScrew<f64>, far: f64| {
+                let section = fit_section(s, tol()).expect("fits");
+                let spans = turn_spans(&s.screw, s.rise, far, tol()).expect("turns");
+                let fit = wall(s, &section, spans).expect("stands").fit;
+                ScrewNet::read(s, &fit).expect("a screw's net")
+            };
+            let far = fit_section(&s, tol()).expect("fits").reach();
+            let (one, two) = (read(&half((a, mid)), far), read(&half((mid, b)), far));
+            let strut = one.along_strut(&two, (1.0, 0.0)).expect("one screw");
+            assert!(strut.sine_sup < 1e-9, "{name}: {strut:?}");
+            if let Curve3::Line(line) = &s.curve {
+                let d = line.dir.get();
+                let out = d.cross(s.screw.frame.axis().cross(d));
+                let corner = line.origin + d * mid;
+                let leant = d + out * (1.0e-3 / long(out));
+                let leant = SweptByScrew {
+                    curve: Curve3::line(corner, UnitVec3::squared(leant)),
+                    span: (0.0, b - mid),
+                    ..s.clone()
+                };
+                let strut = one
+                    .along_strut(&read(&leant, far), (1.0, 0.0))
+                    .expect("one screw");
+                assert!(strut.sine_sup > 1e-4, "{name}: {strut:?}");
+            }
         }
     }
 }

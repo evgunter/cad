@@ -334,7 +334,7 @@ fn a_section_of_arcs_is_swept() {
         axis: axis(0.0),
     };
     let swept = screw_sweep(section, 2.0e-3, 1.0, tol()).unwrap();
-    assert_eq!(swept.walls[0][0].len(), 2, "one circle, two walls");
+    assert_eq!(swept.walls[0].concat().len(), 2, "one circle, two walls");
     stages("round wire", &swept, PI * 0.25 * P * P * TAU * 5.0e-3);
 
     let chain = rounded_root();
