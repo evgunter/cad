@@ -1405,9 +1405,10 @@ impl Facts {
     /// and `vertices`.
     ///
     /// **A face that spans the curve one of its edges lies on** (a disc
-    /// on its rim, a cap, a tilted cut) has its stations on that curve,
+    /// on its rim, a cap, a tilted cut, the cap of a fitted section) has
+    /// its stations on that curve,
     /// so tier 3's run from them is a rounding; its run is then at least
-    /// the curve's distance from its own centre line, and the greater of
+    /// the curve's distance from a line it goes round, and the greater of
     /// the two lower bounds is kept ([`Self::raised`], the one place that
     /// raise is made): in tier 3 it would be decided at the body's
     /// scalar, where a symbolic scalar's checks freeze
@@ -1495,13 +1496,15 @@ impl Facts {
 
     /// The stations' `run` from the edge on `carrier`, or the spanned
     /// bound where the face whose whole boundary is `rim` spans that
-    /// curve ([`crate::wedge_reach::spanned`]) and it is the greater.
+    /// curve ([`crate::wedge_reach::spanned`]) and it is the greater. An
+    /// open edge is asked as a closed one is: a closed curve cut in two
+    /// leaves two edges on one carrier, each with every station on it.
     fn raised(
         run: Lever<Interval>,
         rim: Option<&crate::wedge_reach::RimPieces<'_, Interval>>,
         carrier: &Curve3<Interval>,
     ) -> Lever<Interval> {
-        rim.and_then(|rim| crate::wedge_reach::spanned(rim, carrier))
+        rim.and_then(|rim| crate::wedge_reach::spanned(rim, carrier, run))
             .map_or(run, |least| run.max(least))
     }
 }
@@ -72006,7 +72009,8 @@ mod margin_reach_rows {
     fn spanned(edges: &[Rim], shared: &Rim) -> Option<Lever<Interval>> {
         let (carrier, _) = shared.over()?;
         let rim = Boundary::rim(edges)?;
-        crate::wedge_reach::spanned(&crate::wedge_reach::RimPieces::of(&rim), carrier)
+        let none = geom_brep::ExtentBall::point(geom_core::Point3::origin()).lever();
+        crate::wedge_reach::spanned(&crate::wedge_reach::RimPieces::of(&rim), carrier, none)
     }
 
     /// [`crate::wedge_reach::RimPieces::crossings`] over a fixture's rims.

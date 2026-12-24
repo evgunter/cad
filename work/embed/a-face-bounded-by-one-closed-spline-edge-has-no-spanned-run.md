@@ -2,10 +2,13 @@
 id: a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run
 kind: issue
 title: A face bounded by one closed spline edge reads no run from it
-status: open
+status: closed
 opened: 2026-11-23
-priority: P2
+closed: 2026-12-24
+priority: P1
 cost: M
+pr: 10477
+branch: embedgate/closed-section-run
 ---
 
 
@@ -121,3 +124,25 @@ with the switch.
 last column stands in for: a switch on `embedgate/budget-runs-measure`
 (`PROTO_NOLEVER`) that skips `parts`' test, not a run of those branches. The
 rod's test pins today's refusal of that pose, and turns with them.
+
+## Closed (PR 10477, 2026-12-24)
+
+The spanned bound stands in for a spline with a line chosen for it
+(`geom_brep::wound_line`): through the middle of its points, along the
+normal of the area they go round. The parity and the clearance are read as
+for a conic, and neither asks for a centre. `wedge_reach::spanned`'s docs
+hold the argument.
+
+A ball through a drum's wall, ∩ and both differences, as built and turned,
+is embedded in 247 to 546 splits (`sweep`'s
+`a_fitted_sections_cap_is_embedded`).
+
+The table above names bodies that wait on this. Two that BALL-WALL's list
+holds beside them have another cause and still refuse on the gate with this
+in: `spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta`
+(`mesh`), at the decision budget, and
+`cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim`
+(`sweep`), at `Departure`.
+
+The second body measured above, the sector of a thin rod, is not this row's
+shape and is not changed here: PRs 8537 and 8634 hold it.

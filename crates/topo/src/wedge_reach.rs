@@ -833,8 +833,9 @@ impl<'e, T: Decide> RimPieces<'e, T> {
     /// [`Self::crossings`] of the half-plane whose plane's normal is the line's
     /// direction crossed with a fixed vector no modelling direction is
     /// likely to be along. Any half-plane reads the one parity; this one is
-    /// seldom one an edge lies in. The vector is the world's, so a curve
-    /// whose centre line lies along it has no such half-plane and reads no
+    /// seldom one an edge lies in. The vector is the world's, so a line
+    /// along it, a curve's centre line or one chosen for a spline
+    /// ([`geom_brep::wound_line`]), has no such half-plane and reads no
     /// count in that one pose: a bound withheld, never one granted.
     pub(crate) fn crosses_oddly(&self, line: &geom::Line<T>) -> Option<bool> {
         self.crossings(line, world_off())
@@ -851,23 +852,61 @@ fn world_off<T: Decide>() -> Vec3<T> {
 }
 
 /// **The least run of a face from an edge on `carrier`, where the face
-/// spans that curve** (`injective::Facts::of`): where `carrier` is a closed curve with a centre
-/// and the face's boundary, `edges`, crosses a half-plane bounded by
-/// that curve's centre line an odd number of times, the face meets the
-/// line ([`RimPieces::crosses_oddly`]), and runs from the curve at least as far as
-/// the line stands from it ([`geom_brep::centre_line`], which argues
-/// it). `None` for any other face.
-pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) -> Option<Lever<T>> {
-    let line = geom_brep::centre_line(carrier)?;
-    if !rim.crosses_oddly(&line)? {
+/// spans that curve** (`injective::Facts::of`): where the face's boundary,
+/// `edges`, crosses a half-plane bounded by a line the closed curve is
+/// taken to go round ([`geom_brep::wound_line`]) an odd number of times,
+/// the face meets the line ([`RimPieces::crosses_oddly`]), and so runs from
+/// the curve at least as far as the line stands from it
+/// ([`geom_brep::line_clearance`]). `None` for any other face.
+///
+/// **Any line will do.** The parity asks nothing of the line but that the
+/// boundary is off it: it is an argument about a face and a line, whichever
+/// line that is and whatever chose it. If the face meets it, at a point
+/// `p`, then `p` is a point of the face, and its distance from the curve is
+/// at least the line's, since `p` is on the line. The run is the farthest
+/// any point of the face stands from the curve, so it is no less. A curve's
+/// centre enters neither half. A line the curve does not go round reads an
+/// even count, or an odd one another loop of the boundary makes, and the
+/// bound holds then too; a line the curve touches or passes through is
+/// decided on neither side of it, and reads no count.
+///
+/// **The stored curves are the boundary only to ε.** An edge's curve may
+/// lie off the face's surface by up to ε, its certified error where it is
+/// fitted. So what the count shows to meet the line is the face with a
+/// collar joining it to its stored edges, no wider than ε: a point of the
+/// face lies within ε of the line, and the face's run is short of the
+/// clearance by ε at most. That is not taken off here, as it is not off
+/// any run read at the stations: each is a point of a stored edge, as far
+/// off the face. It changes no certificate's claim. A pair is certified
+/// where its two sines, summed to at most 2, times the run are past
+/// `K·ε`, and a run ε shorter takes at most `2ε` off that product, which
+/// leaves it positive, `K` being above 2 ([`geom_core::tolerance::K_FLOOR`]).
+///
+/// `run` is what the face is already known to run. The line stands no
+/// farther from the curve than from any one of its points, so where `run`
+/// is past that point's distance there is no more to read, and nothing is
+/// cut: most faces beside a spline have another edge well off it.
+pub(crate) fn spanned<T: Decide>(
+    rim: &RimPieces<'_, T>,
+    carrier: &Curve3<T>,
+    run: Lever<T>,
+) -> Option<Lever<T>> {
+    let (line, on) = geom_brep::wound_line(carrier)?;
+    if enclosure_side(line.distance(on) - run.length()) != Some(Sign::Positive)
+        || !rim.crosses_oddly(&line)?
+    {
         return None;
     }
-    geom_brep::oval_clearance(carrier, line)
+    geom_brep::line_clearance(carrier, line)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rim_fuzz;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod spline_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

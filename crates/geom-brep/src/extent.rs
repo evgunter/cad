@@ -2470,7 +2470,7 @@ impl<T: Real> Reach<T> {
 ///   face's boundary, so of the face, and its distance from the locus
 ///   read from below (`Locus::distance_below`) is a distance the face
 ///   reaches;
-/// - **the spanned curve** ([`centre_line`], [`oval_clearance`]), for a
+/// - **the spanned curve** ([`wound_line`], [`line_clearance`]), for a
 ///   face whose stations all lie on the shared closed curve.
 ///
 /// The door takes the boundary's geometry (each edge's carrier and
@@ -2590,19 +2590,7 @@ pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 /// square to the curve's plane through a point inside it (a conic's
 /// centre; on a spiric oval, between its two crossings of its axis of
 /// symmetry).
-///
-/// **What it is for.** A face that meets this line runs from the curve
-/// at least as far as the line stands from it ([`oval_clearance`]):
-/// every point of the line is at least that far from every point of the
-/// curve. That is a lower bound of the face's run from an edge on the
-/// curve, for a face whose stations, all on the curve, read none: a
-/// disc on its rim, a cap, a tilted cut. Whether the face meets the
-/// line is the caller's to show.
-///
-/// The face's run from the edge's middle, which reads a disc at its
-/// diameter, is past the disc's true run, its radius, and so is no bound
-/// from below.
-pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
+fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
     if !is_centred_oval(carrier) {
         return None;
     }
@@ -2620,17 +2608,96 @@ fn oval_middle<T: SpanLocate>(carrier: &Curve3<T>) -> Point3<T> {
     carrier.eval(T::zero()).mid(carrier.eval(T::pi()))
 }
 
-/// **How far a closed curve stands from `line`**, from below: the
-/// nearest any cover of its whole turn, in pieces ([`span_pieces`]),
-/// stands to the line. A cover holds its piece, so that is never past
-/// the curve's own distance. `None` for a carrier that is no closed
-/// curve of one turn ([`centre_line`]'s kinds), or where a piece has no
-/// cover.
-pub fn oval_clearance<T: SpanLocate>(carrier: &Curve3<T>, line: Line<T>) -> Option<Lever<T>> {
-    if !is_centred_oval(carrier) {
-        return None;
+/// **A line for a closed carrier to go round, and a point of the curve**:
+/// a curve with a centre's own line ([`centre_line`]); for a spline, the
+/// line through the middle of its points along the normal of the area they
+/// go round. The line stands no farther from the curve than from the point.
+/// `None` for a line, and for a spline whose points go round no area that
+/// reads off zero, as a straight one's do.
+///
+/// **What it is for.** A face that meets this line runs from the curve
+/// at least as far as the line stands from it ([`line_clearance`]):
+/// every point of the line is at least that far from every point of the
+/// curve. That is a lower bound of the face's run from an edge on the
+/// curve, for a face whose stations, all on the curve, read none: a
+/// disc on its rim, a cap, a tilted cut, the cap a fitted section
+/// bounds. Whether the face meets the line is the caller's to show.
+///
+/// **The line is a choice, and claims nothing**: neither that the curve
+/// goes round it nor that it is the farthest one from the curve. Both
+/// halves of the bound are shown of the line in hand, so a poor choice
+/// (on a loop bent like a `C` the middle lies outside it) loses the
+/// bound and never grants one.
+///
+/// The spline is taken as the polygon through its pieces' starts
+/// ([`span_cuts`] of [`whole_span`]), and its line is [`polygon_line`]'s.
+///
+/// The face's run from the edge's middle, which reads a disc at its
+/// diameter, is past the disc's true run, its radius, and so is no bound
+/// from below.
+pub fn wound_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<(Line<T>, Point3<T>)> {
+    match carrier {
+        Curve3::Line(_) => None,
+        Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+            Some((centre_line(carrier)?, carrier.eval(T::zero())))
+        }
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => {
+            let starts: Vec<Point3<T>> = span_cuts(carrier, whole_span(carrier)?)
+                .into_iter()
+                .map(|(t, _)| carrier.eval(t))
+                .collect();
+            Some((polygon_line(&starts)?, *starts.first()?))
+        }
     }
-    span_pieced(carrier, one_turn())
+}
+
+/// **The line through the middle of the closed polygon on `points`, along
+/// the normal of the area it goes round.** The middle is its sides'
+/// middles, each weighed by its side's length, so that points crowded
+/// along one stretch do not draw it there. The normal is Newell's sum
+/// about that middle. `None` where that sum does not read off zero.
+fn polygon_line<T: SpanLocate>(points: &[Point3<T>]) -> Option<Line<T>> {
+    let sides = || points.iter().zip(points.iter().cycle().skip(1));
+    let first = *points.first()?;
+    let (sum, length) = sides().fold(
+        (geom_core::Vec3::zero(), T::zero()),
+        |(sum, length), (&p, &q)| {
+            let side = (q - p).norm();
+            (sum + (p.mid(q) - first) * side, length + side)
+        },
+    );
+    let origin = first + sum / length;
+    let area = sides().fold(geom_core::Vec3::zero(), |area, (&p, &q)| {
+        area + (p - origin).cross(q - origin)
+    });
+    geom::cover::is_direction(area).then(|| Line {
+        origin,
+        dir: geom_core::UnitVec3::chord(area).0,
+    })
+}
+
+/// **The span of its parameter over which a carrier is whole, once**: a
+/// conic's or a spiric oval's one turn, a clamped spline's domain as
+/// held, and a periodic one's base turn, whose ends are held points: any
+/// one period is the whole loop. `None` for a line, which has no end.
+fn whole_span<T: SpanLocate>(carrier: &Curve3<T>) -> Option<(T, T)> {
+    match carrier {
+        Curve3::Line(_) => None,
+        Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => Some(one_turn()),
+        Curve3::Nurbs(spline) => Some(spline.knot_values().domain()),
+        Curve3::Periodic(spline) => Some(spline.base_span_in()),
+    }
+}
+
+/// **How far a carrier, whole, stands from `line`**, from below: the
+/// nearest any cover of it over [`whole_span`], in pieces
+/// ([`span_pieces`]), stands to the line. A cover holds its piece, so
+/// that is never past the curve's own distance, and nothing here samples
+/// the curve. The carrier is read whole, as a run's locus is
+/// (`Locus::of`), so an edge on part of it is bounded too. `None` for a
+/// line, or where a piece has no cover.
+pub fn line_clearance<T: SpanLocate>(carrier: &Curve3<T>, line: Line<T>) -> Option<Lever<T>> {
+    span_pieced(carrier, whole_span(carrier)?)
         .1
         .nearest_from(&Site::Line(line))
         .into_iter()
@@ -2657,7 +2724,7 @@ pub type SpanPiece<T> = ((T, T), Option<Cover<T>>);
 /// **A carrier over `span` in `2^` [`LOCUS_HALVINGS`] equal pieces**:
 /// each piece's span and its cover, `None` for a piece with none.
 pub fn span_pieces<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<SpanPiece<T>> {
-    span_cuts(span)
+    span_cuts(carrier, span)
         .into_iter()
         .map(|(t0, t1)| ((t0, t1), carrier.cover_over(ParamWindow::new(t0, t1)).ok()))
         .collect()
@@ -2666,7 +2733,7 @@ pub fn span_pieces<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<Span
 /// **[`span_pieces`] read piece by piece** ([`Pieced`]): each piece's
 /// span, and the pieces as one reader of many sites or directions.
 pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T, T)>, Pieced<T>) {
-    let spans = span_cuts(span);
+    let spans = span_cuts(carrier, span);
     let windows: Vec<ParamWindow<T>> = spans
         .iter()
         .map(|&(t0, t1)| ParamWindow::new(t0, t1))
@@ -2676,8 +2743,27 @@ pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T,
 }
 
 /// `span` halved [`LOCUS_HALVINGS`] times: the pieces' spans, in order.
-fn span_cuts<T: Real>(span: (T, T)) -> Vec<(T, T)> {
-    halved(span, LOCUS_HALVINGS, geom::mid_param)
+///
+/// A spline is cut at single points wherever the span's ends are single
+/// points: its cover over a window whose end is no single point is its
+/// whole net's ([`Curve3::cover_over`]), so at an enclosing scalar, where a
+/// middle comes out a rounding wide, every piece would read as the whole
+/// curve. A cut is a place chosen here, so it enters as the constant it is.
+///
+/// **The pieces leave nothing of the span unread**: each cut is made once
+/// ([`halved`]), and is the one value that ends the piece before it and
+/// starts the piece after, so where it was rounded to moves a point from
+/// one piece to its neighbour and drops none.
+fn span_cuts<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<(T, T)> {
+    let spline = matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
+    halved(span, LOCUS_HALVINGS, |a, b| {
+        match a.point_value().zip(b.point_value()).filter(|_| spline) {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a spline's cut between two point ends, chosen here
+            Some((a, b)) => T::from_f64(geom::mid_param(a, b)),
+            None => geom::mid_param(a, b),
+        }
+    })
 }
 
 /// `span` in `2^halvings` pieces, each cut at `middle` of its ends.
@@ -2756,32 +2842,29 @@ impl<T: SpanLocate> Locus<T> {
     /// measured and checked by nothing here.
     ///
     /// A line and a circle are read about themselves, exactly, and an
-    /// ellipse against itself, from below. A spiric oval is pieced over
-    /// one turn of its parameter, a clamped spline over its domain as
-    /// held, and a periodic one over its base turn, whose ends are held
-    /// points: any one period is the whole loop.
+    /// ellipse against itself, from below. A spiric oval and a spline are
+    /// pieced over their whole span ([`whole_span`]).
     fn of(carrier: &Curve3<T>) -> Self {
-        let pieced = |over: (T, T)| Self::Pieces {
-            over,
-            pieces: span_pieced(carrier, over).1,
+        let pieced = || {
+            // A line, which has no whole span, is read in its own arm.
+            let over = whole_span(carrier).unwrap_or_else(one_turn);
+            Self::Pieces {
+                over,
+                pieces: span_pieced(carrier, over).1,
+            }
         };
         match carrier {
             Curve3::Line(line) => Self::About(Around::Line(*line)),
             // A circle's axis is read off its own points, as any closed
             // curve's centre line is, and not off its stored frame.
-            Curve3::Circle(circle) => centre_line(carrier).map_or_else(
-                || pieced(one_turn()),
-                |axis| {
-                    Self::About(Around::Circle(Core {
-                        axis,
-                        radius: circle.radius(),
-                    }))
-                },
-            ),
+            Curve3::Circle(circle) => centre_line(carrier).map_or_else(pieced, |axis| {
+                Self::About(Around::Circle(Core {
+                    axis,
+                    radius: circle.radius(),
+                }))
+            }),
             Curve3::Ellipse(ellipse) => Self::Ellipse(*ellipse),
-            Curve3::Spiric { .. } => pieced(one_turn()),
-            Curve3::Nurbs(spline) => pieced(spline.knot_values().domain()),
-            Curve3::Periodic(spline) => pieced(spline.base_span_in()),
+            Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => pieced(),
         }
     }
 
@@ -3949,7 +4032,7 @@ mod tests {
         let run = stations(&rim).run_from_edge(&rim[0].0, rim[0].1).length();
         assert!(run < 1e-12, "a disc's stations lie on its rim: {run}");
         let clearance = |c: &Curve3<f64>| {
-            oval_clearance(c, centre_line(c).expect("a centre line"))
+            line_clearance(c, centre_line(c).expect("a centre line"))
                 .expect("a clearance")
                 .length()
         };
@@ -4004,10 +4087,49 @@ mod tests {
         let (line, _) = segment(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0));
         assert!(centre_line(&line).is_none(), "a line has no centre line");
         assert!(
-            oval_clearance(&line, axis).is_none(),
+            line_clearance(&line, axis).is_none(),
             "a line is no closed curve"
         );
         assert_eq!(span_pieces(&circle(1.0), (0.0, TAU)).len(), 64);
+    }
+
+    /// **A spline's pieces meet at one float each and run from end to end
+    /// of its span**, over spans no halving of which is exact: at `f64` and
+    /// at `Interval`, where each cut is a single point too, so a piece is
+    /// read as itself and not as the whole curve. Red where two pieces are
+    /// cut at different floats, or a cut comes out a rounding wide.
+    #[test]
+    fn a_splines_pieces_meet_at_the_same_float() {
+        fn meets<T: SpanLocate + core::fmt::Debug>(carrier: &Curve3<T>, ends: (f64, f64)) {
+            let at = |t: T| t.point_value().expect("a cut is a single point");
+            let span = (T::from_f64(ends.0), T::from_f64(ends.1));
+            let (spans, _) = span_pieced(carrier, span);
+            assert_eq!(spans.len(), 64);
+            let mut from = ends.0;
+            for &(t0, t1) in &spans {
+                assert_eq!(at(t0).to_bits(), from.to_bits(), "a gap before {t0:?}");
+                from = at(t1);
+            }
+            assert_eq!(from.to_bits(), ends.1.to_bits(), "short of the span's end");
+        }
+        let points: Vec<Point3<f64>> = (0..17)
+            .map(|i| {
+                let a = core::f64::consts::TAU * f64::from(i) / 17.0;
+                p(2.0 * a.cos(), a.sin(), 0.3 * (2.0 * a).sin())
+            })
+            .collect();
+        let loop_ = geom::PeriodicNurbs3::interpolate(&points).unwrap();
+        let (a, b) = (loop_.base_span().0 + 0.1, loop_.base_span().1 + 0.1);
+        let carrier = Curve3::Periodic(std::sync::Arc::new(loop_));
+        let lifted = carrier.fixture_at(geom_core::lift::Stated(geom_core::Interval::from_f64));
+        for ends in [
+            (a, b),
+            (a / 3.0, b / 7.0),
+            (0.026_006_468_792_637_81, 1.026_006_468_792_637_8),
+        ] {
+            meets(&carrier, ends);
+            meets(&lifted, ends);
+        }
     }
 
     /// A carrier over a span.
