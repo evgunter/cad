@@ -626,14 +626,14 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
 }
 
 /// **Whether the whole of `edge` runs along the edges `others`**: whether
-/// no stretch of it stands off all of them. Read at its own two ends, at
-/// each place where a run along one of `others` starts or stops on it
-/// ([`run_ends`]), and at the middle between each two of those next to each
-/// other: at every one, some edge of `others` is there. An edge that lies
-/// along `edge` for part of such a stretch does so for all of it, so its
-/// middle speaks for the stretch; the places are read too since two lines
-/// may lean apart from there. A reading that escalates or refuses is a
-/// place not known to be covered, and `false`.
+/// no stretch of it stands off all of them. The places where a run along
+/// one of `others` starts or stops on it ([`run_ends`]), and its own two
+/// ends, cut it into stretches, and an edge that lies along part of a
+/// stretch lies along all of it. So some edge of `others` is asked for at
+/// the middle of each. That an edge leans no farther off than a movement
+/// is the ends' to say: one that stands in band there does not read. A
+/// reading that escalates or refuses is a stretch not known to be covered,
+/// and `false`.
 pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -668,10 +668,9 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
             matches!(on.contact(own.curve.eval(t), near, band), Ok(Some(_)))
         })
     };
-    places.iter().all(|&t| covered(t))
-        && places
-            .windows(2)
-            .all(|w| covered(geom::mid_param(w[0], w[1])))
+    places
+        .windows(2)
+        .all(|w| covered(geom::mid_param(w[0], w[1])))
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one

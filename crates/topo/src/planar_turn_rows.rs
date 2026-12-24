@@ -577,21 +577,6 @@ fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
     assert!(errors.iter().any(tips), "{errors:?}");
 }
 
-/// The touches that hand on every two of `edges` as overlapping.
-fn all_overlapping(edges: &[EdgeKey]) -> Coincidences {
-    let mut handed = Coincidences::default();
-    for (i, &x) in edges.iter().enumerate() {
-        for &y in &edges[i + 1..] {
-            let (a, b) = (x.min(y), x.max(y));
-            handed.hand_on(SelfTouch {
-                contact: CensusContact::EdgeEdgeOverlap { a, b },
-                witness: String::new(),
-            });
-        }
-    }
-    handed
-}
-
 /// The half-edges of `l`, in order.
 fn cycle<T: Scalar>(body: &Body<T>, l: crate::LoopKey) -> Vec<crate::HalfEdgeKey> {
     body.area_cycle(l).unwrap().cycle_loop().cycle()
@@ -623,8 +608,8 @@ fn a_slit_with_a_strut_is_the_gates<T: Scalar>() {
 }
 
 /// **Two edges in one place that run one way are no slit**: a loop round
-/// one thin triangle twice, from one corner, every two of its edges handed
-/// on as overlapping. The first edges of the two rounds share that corner,
+/// one thin triangle twice, from one corner, each edge handed on as
+/// overlapping its own of the other round. The first edges of the two rounds share that corner,
 /// where nothing but the slit's own reading asks which way they run. Red
 /// where it does not.
 fn two_edges_that_run_one_way_are_no_slit<T: Scalar>() {
@@ -657,12 +642,17 @@ fn two_edges_that_run_one_way_are_no_slit<T: Scalar>() {
     let edge = |he| body.get_half_edge(he).unwrap().edge;
     let edges: Vec<_> = (cycle(&body, twice).into_iter()).map(edge).collect();
     let band = geom_core::Band::linear(tol()).unwrap();
-    // Each edge lies along the other round's own.
+    // Each edge lies along the other round's own, and along no other.
+    let mut handed = Coincidences::default();
     for (i, &e) in edges.iter().enumerate() {
-        let along = [edges[(i + 3) % 6]];
-        assert!(crate::census::runs_along_whole(&body, e, &along, band));
+        let o = edges[(i + 3) % 6];
+        assert!(crate::census::runs_along_whole(&body, e, &[o], band));
+        let (a, b) = (e.min(o), e.max(o));
+        handed.hand_on(SelfTouch {
+            contact: CensusContact::EdgeEdgeOverlap { a, b },
+            witness: String::new(),
+        });
     }
-    let handed = all_overlapping(&edges);
     assert!(!crate::validate::is_slit(&body, twice, &handed, band));
 }
 
@@ -672,7 +662,8 @@ fn two_edges_that_run_one_way_are_no_slit<T: Scalar>() {
 /// Nor is an edge covered beside another whose run stops on it in band, nor
 /// one that another leans off, from 0.5 ε to 1.4 ε.
 /// Red where the runs' ends are not asked for, where one that is not read
-/// is passed over, and where only the middles are read.
+/// is passed over, where the middles are not read, and where the places are
+/// not put in order.
 fn a_run_covers_an_edge_in_every_place<T: Scalar>() {
     let band = geom_core::Band::linear(tol()).unwrap();
     let eps = tol().eps();
@@ -695,6 +686,18 @@ fn a_run_covers_an_edge_in_every_place<T: Scalar>() {
     ];
     assert!(!covered(&comb, 0, &[1, 5, 9]));
     assert!(covered(&comb, 5, &[0]));
+    // Every two places that the runs name one after the other have a covered
+    // middle, and the gap is between two that they do not.
+    let gap = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (6.5, 0.0),
+        (6.5, 1.0),
+        (5.0, 1.0),
+        (5.0, 0.0),
+    ];
+    assert!(!covered(&gap, 0, &[1, 5]));
+    assert!(!covered(&gap, 0, &[5, 1]));
     let folded = [
         (0.0, 0.0),
         (4.0, 0.0),
