@@ -52,11 +52,18 @@ it:
   on, where a parting used to stand in for it. It is argued at
   `Cone::reads_tied`, and `boolean::cone_fuzz` holds every reference of each
   drawn cone against its exact oracle.
-- **A question no reference answers, where only the enclosure lost the
-  crossing, leaves an escalation** (`LinkRead::MeetStraddle`). Ten of the 18
-  documents looked at one by one hold a leaf where `cone_classes` reads nothing and the build goes
-  on with the vertex unread. With nothing on the record such a leaf parts,
-  which is final. It is now split.
+- **A question that no reference answers always leaves an escalation**, on a
+  margin or on none. Ten of the 18 documents looked at one by one hold a leaf
+  where `cone_classes` reads nothing and the build goes on with the vertex
+  unread. With nothing on the record such a leaf parts, which is final. It is
+  now split. `k_stats::unanswered` would not do: it is a verdict, so a leaf
+  and a witness that both left it would certify over a member that reads.
+
+**What the first rests on**: that no two corners of an operand share
+material. The rule is `[topology.tiers]`'s, and the gate does not ask it yet
+(`the-at-rest-gate-certifies-embedding`). Up to 3 ε of overlap every reference
+was found to read one class. At 9 ε along a shared face they disagree, and the
+`f64` reading is wrong there too, with or without this.
 
 ## Left out
 

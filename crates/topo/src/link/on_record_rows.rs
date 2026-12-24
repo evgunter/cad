@@ -171,23 +171,23 @@ fn a_box_no_reference_reads_over_escalates_and_a_narrower_one_reads() {
         let leaning = Point3::new(c(0.5) - t, c(1.0), c(0.0));
         let far = [point([1.0, 0.0, 0.0]), leaning, point([0.0, 0.0, 1.0])];
         let (cone, at) = corner(Point3::origin(), far, point([0.0, 0.0, -1.0]));
-        let unmet = matches!(
+        let unplaced = matches!(
             cone.reads_given(at, &[], ConeReading::ByApexes(band())),
             Err(Unread::Arc {
-                why: Unsettled::Unmet(_),
+                why: Unsettled::Unplaced,
                 ..
             })
         );
         let (side, log) = logged(|| cone.side_tied(at, &[], band()));
-        (unmet, side.ok(), log)
+        (unplaced, side.ok(), log)
     }
     let outside = vec![(LinkRead::Material.erased(), Sign::Positive)];
     for t in [-0.3, 0.0, 0.3] {
         let (_, side, log) = read(t);
         assert_eq!((side, said(&log)), (Some(Sign::Positive), outside.clone()));
     }
-    let (unmet, side, log) = over("on_record_lean", 0.3, read);
-    assert!(unmet, "the premise: no margin refuses");
+    let (unplaced, side, log) = over("on_record_lean", 0.3, read);
+    assert!(unplaced, "the premise: no margin refuses");
     assert_eq!((side, said(&log)), (None, Vec::new()));
     let [left] = &log.escalations[..] else {
         panic!("one escalation: {:?}", log.escalations);
@@ -234,4 +234,54 @@ fn a_box_of_a_cone_whose_references_disagree_turns_the_recorded_sign() {
         (side, said(&log)),
         (Some(Sign::Positive), record(Sign::Positive))
     );
+}
+
+/// **Corners that share less than the band read one class by every
+/// reference**, and so does a box of them. Two corners stand either side of
+/// one plane, the second past it by a share of ε at its rays' reach, as an
+/// embedded solid's may be. Its free edge leans with the box. The last depth
+/// is the control: at 9 ε, which no embedded solid holds, they disagree.
+#[test]
+fn corners_that_share_less_than_the_band_read_one_class_by_every_reference() {
+    fn posed<T: Decide>(t: T, depth: f64, at: [f64; 3]) -> (Cone<T, Dir<T>>, Dir<T>) {
+        let c = geom_core::test_support::fixture::<T>;
+        let past = c(depth * band().zero());
+        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(point);
+        let other = [
+            Point3::new(past, c(1.0), c(0.25)),
+            Point3::new(c(-1.0), t, c(0.0)),
+            Point3::new(past, c(0.25), c(1.0)),
+        ];
+        corners(Point3::origin(), &[axes, other], point(at))
+    }
+    fn read<T: Decide>(t: T, depth: f64, at: [f64; 3]) -> (Option<Sign>, Recorded) {
+        let (cone, at) = posed(t, depth, at);
+        let (side, log) = logged(|| cone.side_tied(at, &[], band()));
+        (side.ok(), log)
+    }
+    let ends = [-1.0, 0.0, 1.0];
+    let directions: Vec<[f64; 3]> = ends
+        .into_iter()
+        .flat_map(|x| ends.map(|y| (x, y)))
+        .flat_map(|(x, y)| ends.map(|z| [x, y, z]))
+        .filter(|&at| at != [0.0; 3])
+        .collect();
+    let agree = |depth: f64| {
+        directions.iter().all(|&at| {
+            let (side, _) = read(0.0_f64, depth, at);
+            let (cone, at) = posed(0.0_f64, depth, at);
+            let later = cone.by_later_references(at, &[], band());
+            later.iter().all(|m| Some(m.side()) == side)
+        })
+    };
+    for depth in [-3.0, 0.0, 0.95, 3.0] {
+        assert!(agree(depth), "{depth} ε");
+        let at = [1.0, 1.0, 1.0];
+        let (member, _) = read(0.0_f64, depth, at);
+        assert_eq!(member, Some(Sign::Negative), "{depth} ε: inside the first");
+        let (side, log) = over("on_record_shares", 0.02, |t| read(t, depth, at));
+        let splits = !log.escalations.is_empty();
+        assert!(side == member || splits, "{depth} ε: {side:?}");
+    }
+    assert!(!agree(9.0), "the control: past the band they disagree");
 }

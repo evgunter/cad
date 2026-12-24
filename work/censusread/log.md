@@ -29,7 +29,7 @@
   `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing`,
   a wrong verdict on main: a cone less a rod tangent to its side touches
   itself, and tier 3′ calls it a crossing.
-- 2026-12-24 (from ATTEMPTS, `attempts/link-readings`): `Cone::reads_tied` and the new `Cone::side_tied`, the Boolean's reading of a gathered cone, are one question of the reader door (`LinkRead::Material`), and none of its steps is on the record. `Unsettled` gains `Unmet`, a crossing that an enclosure alone places nowhere on its arc: a caller's words for it are `Unplaced`'s. No verdict of the touch analysis changes: `Cone::reads_over`, `Cone::winds` and `Cone::closes` read and record as they did.
+- 2026-12-24 (from ATTEMPTS, `attempts/link-readings`): `Cone::reads_tied` and the new `Cone::side_tied`, the Boolean's reading of a gathered cone, are one question of the reader door (`LinkRead::Material`), and none of its steps is on the record. No verdict of the touch analysis changes: `Cone::reads_over`, `Cone::winds` and `Cone::closes` read and record as they did.
 - 2026-12-24 (from EMBEDGATE, `embedgate/a-mouth-on-each-sheet`): filed the P1
   `a-thorn-inside-a-voids-gap-is-called-a-crossing`, a wrong verdict on main,
   which a body put together by hand reaches.
