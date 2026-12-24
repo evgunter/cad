@@ -2720,8 +2720,15 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                     carrier: &carrier,
                     interval: (s1, s2),
                     // The section face is not minted yet, so the wedge
-                    // reads the face the ruling divides.
-                    reach: crate::wedge_reach(body, [face; 2], &carrier, (s1, s2), band).bounds(),
+                    // reads the face the ruling divides. The operator that
+                    // stores the chord certifies it at the faces' extent.
+                    // Neither is read apart from the other: the ruling is
+                    // where the plane's normal from the axis meets the
+                    // wall, so the two normals along it are apart by the
+                    // axis's tilt to the plane alone, which the section
+                    // decided Zero over the whole region.
+                    reach: crate::wedge_reach::chord_reach(body, face, &carrier, (s1, s2), band)
+                        .bounds(),
                     witness,
                 },
                 band,

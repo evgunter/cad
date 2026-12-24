@@ -1,22 +1,21 @@
-//! **A wall–arc join the profile reads tangent refuses its revolved
-//! sliver** (#5377's fix pass, review finding F5). A line 0.05 long
-//! runs into an arc of radius 1 sweeping 0.05 rad whose start heading
-//! is turned `φ` off the line's. The profile reads the joint's turn at
-//! the shorter leg's arm, 0.05, so at `φ = 5ε` and `10ε` it records a
-//! tangent joint. Revolved 20 m off the axis, the latitude join reads
-//! the walls' dihedral at the faces' reach, which runs about the rim
-//! and exceeds the profile's arm: there the walls part by `φ·1`, in
-//! band, and the join refuses `SliverJoin` naming the profile's joint,
-//! full and partial, at `f64` and at `Interval`. Past `φ = 20ε` the
-//! profile's pair pass escalates the line's clearance from the arc's
-//! carrier, so no larger turn reaches the revolve as a tangent joint.
+//! **A wall–arc join the profile reads tangent sweeps as a tangent
+//! join.** A line 0.05 long runs into an arc of radius 1 sweeping 0.05
+//! rad whose start heading is turned `φ` off the line's. The profile
+//! reads the joint's turn at the shorter leg's arm, 0.05, so up to
+//! `φ = 19ε` it records a tangent joint. The walls the joint sweeps part
+//! by `φ·0.05` over the narrower one's width, whatever the depth or the
+//! turn that lengthens them along their edge, so the join is smooth and
+//! certified as a tangency. Past `φ = 20ε` the profile's pair pass
+//! escalates the line's clearance from the arc's carrier, so no larger
+//! turn reaches the sweeps as a tangent joint.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::predicate::ErrorTextReading;
-use geom_core::{Arc2, Interval, Point2, Real, Tol, Vec2};
+use geom_brep::EdgeDescription;
+use geom_core::{Arc2, CertifiedBounds, Decide, Interval, Point2, Real, Tol, Vec2};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
-use sweep::{Revolution, RevolveAxis, RevolveError, revolve};
+use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
+use topo::{Body, CertifiedPolicy, validate_geometric};
 
 /// The loop, `x0` off the y axis: up the line, round the arc, and two
 /// lines home.
@@ -66,66 +65,100 @@ fn axis<T: Real>() -> RevolveAxis<T> {
     }
 }
 
-/// The join's margin in meters, or the panic naming what came back.
-fn sliver_margin(what: &str, got: Result<(), RevolveError>) -> f64 {
-    match got {
-        Err(RevolveError::SliverJoin {
-            loop_index: 0,
-            vertex_index: 1,
-            escalation,
-            ..
-        }) => match escalation.diag().margin.diagnostic_f64_for_error_text() {
-            ErrorTextReading::Value(m) => m,
-            ErrorTextReading::Enclosure { lo, hi } => 0.5 * (lo + hi),
-            ErrorTextReading::Invalid => panic!("{what}: a poisoned margin"),
-        },
-        other => panic!("{what}: the join must refuse its sliver, got {other:?}"),
+/// What a sweep of the profile stores at the joint: every edge between
+/// two walls that part by no more than the turn, one at least, holds a
+/// tangency, and tier 3 finds nothing.
+fn tangent_join<T: Decide + CertifiedPolicy + CertifiedBounds>(
+    what: &str,
+    body: &Body<T>,
+    tol: Tol,
+) {
+    let joins = body
+        .curves()
+        .filter_map(|(_, curve)| curve.certified())
+        .filter(|curve| {
+            matches!(
+                curve.description(),
+                EdgeDescription::TangentIntersection { .. }
+            )
+        })
+        .count();
+    assert!(joins > 0, "{what}: the join is stored as a tangency");
+    if let Err(errors) = validate_geometric(body, tol) {
+        panic!("{what}: {errors:?}");
     }
 }
 
+fn sweeps<T: Decide + CertifiedPolicy + CertifiedBounds>(
+    phi: f64,
+    v: &ValidatedProfile<T>,
+    tol: Tol,
+) {
+    let at = |x: f64| T::from_f64(x);
+    for depth in [1.0, 4.0, 40.0] {
+        let what = format!("φ = {phi}ε, {depth} deep");
+        let along = Extrusion::Distance {
+            depth: at(depth),
+            side: ExtrudeSide::Along,
+        };
+        let got = extrude(v, along, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        tangent_join(&what, &got.body, tol);
+    }
+    let what = format!("φ = {phi}ε, a radian round");
+    let got = revolve(v, axis(), Revolution::Partial(at(1.0)), tol)
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    tangent_join(&what, &got.body, tol);
+    let what = format!("φ = {phi}ε, all the way round");
+    let got = revolve(v, axis(), Revolution::Full, tol);
+    let got = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    tangent_join(&what, &got.body, tol);
+}
+
 #[test]
-fn a_join_the_profile_reads_tangent_refuses_its_revolved_sliver() {
+fn a_join_the_profile_reads_tangent_is_swept_tangent() {
     let tol = Tol::witness();
-    let eps = tol.eps();
-    for m in [5.0, 10.0] {
-        let (v, lifted) = validated(&wall_arc(20.0, m * eps));
+    for phi in [5.0, 10.0, 15.0] {
+        let (v, lifted) = validated(&wall_arc(20.0, phi * tol.eps()));
         assert_eq!(
             v.loops()[0].tangent_joints(),
             &[1],
-            "φ = {m}ε: the profile reads the joint tangent at the 0.05 arm"
+            "φ = {phi}ε: the profile reads the joint tangent at the 0.05 arm"
         );
-        let rows = [
-            (
-                "full, f64",
-                revolve(&v, axis(), Revolution::Full, tol).map(|_| ()),
-            ),
-            (
-                "partial, f64",
-                revolve(&v, axis(), Revolution::Partial(1.0), tol).map(|_| ()),
-            ),
-            (
-                "full, Interval",
-                revolve(&lifted, axis(), Revolution::Full, tol).map(|_| ()),
-            ),
-            (
-                "partial, Interval",
-                revolve(
-                    &lifted,
-                    axis(),
-                    Revolution::Partial(Interval::from_f64(1.0)),
-                    tol,
-                )
-                .map(|_| ()),
-            ),
-        ];
-        for (lane, got) in rows {
-            let margin = sliver_margin(&format!("φ = {m}ε, {lane}"), got);
-            assert!(
-                (margin / (m * eps) - 1.0).abs() < 1e-3,
-                "φ = {m}ε, {lane}: the walls part by φ at the unit reach, \
-                 past the profile's 0.05 arm; got {:e}ε",
-                margin / eps
-            );
-        }
+        sweeps(phi, &v, tol);
+        sweeps(phi, &lifted, tol);
     }
+}
+
+/// At `φ = 19ε` the walls part by `0.95ε` over the narrow face, at the
+/// band's edge: the extrusions and the partial revolution are proved
+/// tangent and stand at rest, and the full turn, whose touch is not
+/// proved, is refused at the join. Which refusal is not pinned: a decided
+/// crossing there is read past the narrower face's run
+/// (`work/restfront/the-contact-reader-decides-a-crossing-at-the-folded-arm-where-the-stations-read-the-parting.md`).
+#[test]
+fn a_join_at_the_bands_edge_is_a_tangency_or_refused() {
+    let tol = Tol::witness();
+    let (v, _) = validated(&wall_arc(20.0, 19.0 * tol.eps()));
+    assert_eq!(v.loops()[0].tangent_joints(), &[1]);
+    for depth in [1.0, 4.0, 40.0] {
+        let along = Extrusion::Distance {
+            depth,
+            side: ExtrudeSide::Along,
+        };
+        let got = extrude(&v, along, tol).unwrap_or_else(|e| panic!("{depth} deep: {e:?}"));
+        tangent_join(&format!("{depth} deep"), &got.body, tol);
+    }
+    let got = revolve(&v, axis(), Revolution::Partial(1.0), tol)
+        .unwrap_or_else(|e| panic!("a radian round: {e:?}"));
+    tangent_join("a radian round", &got.body, tol);
+    let refused = revolve(&v, axis(), Revolution::Full, tol)
+        .map(|_| ())
+        .expect_err("the full turn is refused at the join");
+    assert!(
+        matches!(
+            refused,
+            sweep::RevolveError::SliverJoin { .. } | sweep::RevolveError::SmoothJoinRefuted { .. }
+        ),
+        "{refused:?}"
+    );
 }

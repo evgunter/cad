@@ -37,6 +37,7 @@ use crate::dihedral::{
     Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
     decide_nonzero_reported, interior_stations, material_kappa_rel, second_order_walk,
 };
+use crate::parting::Aim;
 
 /// Whether two faces that meet smoothly along an edge separate at second
 /// order along the whole edge: the surfaces determine the locus.
@@ -200,14 +201,30 @@ pub(crate) enum ContactRefusal {
 }
 
 impl ContactRefusal {
-    /// The refusal as the wedge reads it. A contrary class is a decided
-    /// disagreement, the reader's class against the stations', so it is
-    /// [`MixedStations::Contrary`], not an edge nothing reads.
-    pub(crate) fn wedge(self) -> WedgeRefusal {
+    /// The refusal as the wedge reads it. A crossing, or nothing decided,
+    /// read against stations whose faces part within the band and are not
+    /// parallel is a sliver ([`sliver_of`]): the angle is one a tangency's
+    /// description does not hold, and the bend closes it. Any other contrary
+    /// class is a decided disagreement, the reader's class against the
+    /// stations', so it is [`MixedStations::Contrary`], not an edge
+    /// nothing reads.
+    pub(crate) fn wedge<T: Decide>(
+        self,
+        stations: &[StationRead<'_, T>],
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> WedgeRefusal {
         match self {
+            Self::Wedge(WedgeRefusal::InBand(cause)) => {
+                WedgeRefusal::InBand(sliver_of(stations, reach, band).unwrap_or(cause))
+            }
             Self::Wedge(refusal) => refusal,
-            Self::Contrary { crossing } => {
-                WedgeRefusal::Mixed(MixedStations::Contrary { crossing })
+            Self::Contrary { crossing: true } => sliver_of(stations, reach, band).map_or(
+                WedgeRefusal::Mixed(MixedStations::Contrary { crossing: true }),
+                WedgeRefusal::InBand,
+            ),
+            Self::Contrary { crossing: false } => {
+                WedgeRefusal::Mixed(MixedStations::Contrary { crossing: false })
             }
         }
     }
@@ -506,13 +523,20 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     /// a tangency the fold could not settle, its pairing or end in band
     /// or mixed between stations, is refused like any other.
     ///
+    /// An intrinsic tangency claims the faces' normals parallel at their
+    /// arm. Where a station's faces part within the band and their normals
+    /// are not read parallel ([`sliver_of`]), no description holds, and the
+    /// walk is refused.
+    ///
     /// # Errors
     ///
-    /// [`WedgeRefusal`] on an in-band or mixed verdict.
+    /// [`WedgeRefusal`] on an in-band or mixed verdict, or a sliver.
     pub fn description(
         &self,
         class: WedgeClass,
         pair: crate::SurfacePair,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
     ) -> Result<crate::MustCarryDescription<T>, WedgeRefusal> {
         use crate::dihedral::Settled;
         let bend = match class {
@@ -526,6 +550,12 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         let settled = bend.map_or(Settled::Corner, |bend| {
             Settled::tangency(bend, self.carrier, self.plus.surface, self.minus.surface)
         });
+        if matches!(settled, Settled::Tangency { demanded: true }) {
+            let stations = read_stations(self, reach, band).map_err(WedgeRefusal::InBand)?;
+            if let Some(sliver) = sliver_of(&stations, reach, band) {
+                return Err(WedgeRefusal::InBand(sliver));
+            }
+        }
         let (t0, t1) = self.span;
         Ok(settled.description(pair, self.carrier.mid_point(t0, t1)))
     }
@@ -795,7 +825,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         };
         match self
             .contact_class(tangency, stations, reach, band)
-            .map_err(ContactRefusal::wedge)
+            .map_err(|refusal| refusal.wedge(stations, reach, band))
         {
             Ok(None) => verdict,
             Ok(Some(crossed)) => match verdict {
@@ -865,7 +895,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let read_arm = || self.crossing_arm(reach);
         let arms = crate::contact::ContactArms {
             crossing: crate::contact::LazyArm::new(&cell, &read_arm),
-            touching: reach,
+            touching: reach.narrower(),
         };
         let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_carrier);
         let read = crate::contact::contact_over(
@@ -1104,6 +1134,33 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 }
 
+/// **The first station two faces touch at by their parting and not by
+/// their angle** ([`crate::parting::sliver_at`]): neither a corner's
+/// description nor a tangency's holds there, so it is refused at the
+/// wedge. The angle is levered no farther than the narrower face runs
+/// there, as certification levers a tangency's. `None` where no station
+/// reads so.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a station is a sliver is asked beside a class's own reading, and only ever refuses; its run is superseded"
+)]
+pub(crate) fn sliver_of<T: Decide>(
+    stations: &[StationRead<'_, T>],
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Option<WedgeEscalation> {
+    let (read, log) = geom_core::k_stats::detached(|| {
+        stations.iter().find_map(|(sample, station, faces)| {
+            crate::parting::sliver_at(*faces, station, reach.narrower_at(station), band)
+                .err()
+                .map(|cause| (*sample, cause))
+        })
+    });
+    geom_core::k_stats::splice_superseded(log);
+    let (sample, diag) = read?;
+    Some(WedgeEscalation::from(crate::LeverEscalation::reading(diag)).at_station(sample))
+}
+
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
 const SPAN_HALVINGS: u8 = 6;
 
@@ -1314,7 +1371,7 @@ pub(crate) fn class_pass<'f, T: Decide>(
 ) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::LeverEscalation)> {
     stations
         .map(|(sample, station, [f1, f2])| {
-            classify_faces(f1, f2, station.point(), reach, band)
+            classify_faces([f1, f2], station.point(), Aim::At(station), reach, band)
                 .map(|(dihedral, margin)| ClassRead {
                     sample,
                     station,
@@ -3271,12 +3328,13 @@ mod cone_ruling_rows {
         }
     }
 
-    /// What D1 reads at each of `ts`: `S` smooth, `T` a corner, `E` an
-    /// escalation.
+    /// What the parting reads at each of `ts`, across the carrier: `S`
+    /// smooth, `T` a corner, `E` an escalation.
     fn d1(s1: &Surface<f64>, s2: &Surface<f64>, carrier: &geom::Curve3<f64>, ts: &[f64]) -> String {
         ts.iter()
             .map(|&t| {
-                match crate::dihedral::classify_dihedral(s1, s2, carrier.eval(t), reach(), band()) {
+                let station = crate::Station::on(carrier, t);
+                match crate::classify_dihedral_at(s1, s2, station, reach(), band()) {
                     Ok(crate::Dihedral::Tangent(_)) => 'S',
                     Ok(crate::Dihedral::Corner(_)) => 'T',
                     Err(_) => 'E',
@@ -3319,7 +3377,7 @@ mod cone_ruling_rows {
         for theta in [tilt(1e-7), tilt(3.3e-7)] {
             let plane = plane(theta);
             let stations = d1(&cone, &plane, &carrier, &[1e-4, 5.5e-4, 1e-3]);
-            assert_eq!(stations, "SSS", "D1 at θ = {theta}");
+            assert_eq!(stations, "SSS", "the parting at θ = {theta}");
             let [touch, crease] = reader(&cone, &plane, &carrier, span);
             assert!(
                 matches!(touch, Ok(None)),
@@ -3341,10 +3399,12 @@ mod cone_ruling_rows {
         }
     }
 
-    /// **P3: a ruling whose margin leaves the band along it is no one
-    /// class.** At `θ = 3.3e-7` over `(1e-3, 1)` the margin is within ε
-    /// below `t ≈ 6e-3` and past the escalation band above `t ≈ 0.06`:
-    /// D1 reads smooth at the start and a corner at the end. The reader
+    /// **P3: a ruling whose sine leaves the band along it at the cone's
+    /// radius is no one class to the reader.** At `θ = 3.3e-7` over
+    /// `(1e-3, 1)` `sin θ` times that radius is within ε below
+    /// `t ≈ 6e-3` and past the escalation band above `t ≈ 0.06`. The
+    /// parting is within ε everywhere, `θ²·ρ/2` under `3e-14`: the cone
+    /// bends back off the plane, so every station reads smooth. The reader
     /// finds the contact turning, or leaves it unread; it never carries
     /// one crease over the whole edge. Red where the ruling is levered at
     /// the reach, and where the end at `1e-3`, which is not the apex, is
@@ -3354,7 +3414,7 @@ mod cone_ruling_rows {
         let (cone, carrier, plane) = (cone(), ruling(), plane(tilt(3.3e-7)));
         let span = (1e-3, 1.0);
         let stations = d1(&cone, &plane, &carrier, &[1e-3, 3e-3, 0.5, 1.0]);
-        assert_eq!(stations, "SSTT", "D1 along the ruling");
+        assert_eq!(stations, "SSSS", "the parting along the ruling");
         let [_, crease] = reader(&cone, &plane, &carrier, span);
         assert!(
             matches!(

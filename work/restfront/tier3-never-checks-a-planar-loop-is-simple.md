@@ -90,7 +90,7 @@ face": "Its cycles are simple and disjoint") and this row's acceptance
   - `a_face_inside_an_edges_wedge_refuses_at_tier_3_prime::the_keel_in_the_floor_refuses_at_tier_3_prime`;
   - `review_m3_pr6::r5_straddle_*`;
   - `review_s6_probe::probe_census_pair_e2e`;
-  - `a_doubled_line_does_not_revert::a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle`;
+  - `a_doubled_line_does_not_revert::a_sliver_corner_refuses_at_its_wall_edges_wedge`;
 - ε-thin planar faces the clearance door was asked about (restated in
   the PR):
   - `narrow_faces_rows`, `share_nothing_rows`' slit ring, the tongue's

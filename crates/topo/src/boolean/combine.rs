@@ -838,6 +838,7 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
     // against the destination lookup (bitwise-identical carrier,
     // parameters, witness, and surface values ⇒ deterministic — D9);
     // a refusal here is loud, never a dangling reference. ----
+    let wedges = crate::WedgeReach::for_runs(src);
     for (k, &dk) in curves.iter() {
         // `curves` holds exactly the source arena's keys.
         let CurveGeom::Certified(curve) = proven(&src.curves, k, GeomRef::Curve) else {
@@ -931,14 +932,13 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
         let band = geom_core::Band::linear(tol)?;
         // The graft copies the source's geometry verbatim, so the wedge's
         // reach is the source's, read before `dst`'s curves are all in.
-        let reach_read = crate::wedge_reach::wedge_reach_unfinished(
-            src,
-            crate::edge_faces(src, src_edge_key),
-            curve.carrier(),
-            curve.params(),
-            band,
-        );
-        let reach = reach_read.bounds();
+        let reach = wedges
+            .unfinished(
+                crate::edge_faces(src, src_edge_key),
+                curve.carrier(),
+                curve.params(),
+            )
+            .bounds();
         let surfaces = |sk| dst.resolve_surface(sk);
         let recert = door(
             spec,

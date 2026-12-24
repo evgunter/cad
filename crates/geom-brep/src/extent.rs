@@ -612,6 +612,27 @@ pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
     Lever::of_consumed_extent(run)
 }
 
+/// **How far a face runs off one of its own edges, as a lever**: a
+/// distance read off the face's boundary from below, or off its cover from
+/// above ([`crate::ReadAcross`]), a consumed extent of the face.
+#[must_use]
+pub fn face_run_lever<T: Real>(run: T) -> Lever<T> {
+    Lever::of_consumed_extent(run)
+}
+
+/// **The part `kept` of a face's run `run` that a sine off its edge is
+/// metered over**, where the faces' bend takes the rest of it off their
+/// parting ([`crate::parting`]).
+pub(crate) fn bent_run_lever<T: Real>(run: Lever<T>, kept: T) -> Lever<T> {
+    Lever::of_consumed_extent(run.length() * kept)
+}
+
+/// **Farther than any two points of a model stand apart**: four of the
+/// session box's extents, past its corners' `2√3`.
+pub(crate) fn across_the_session_box<T: Real>() -> Lever<T> {
+    Lever::of_consumed_extent(Lever::<T>::session_box().length() * T::integer(4))
+}
+
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
 /// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
 /// poison where the carrier has no cover over the span.

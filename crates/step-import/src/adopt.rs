@@ -354,13 +354,8 @@ fn adopt_edges(
                         )
                     })
                 };
-                let reach_read = topo::wedge_reach(
-                    body,
-                    [sides.plus.face, sides.minus.face],
-                    &edge.carrier,
-                    interval,
-                    band,
-                );
+                let reach_read =
+                    topo::edge_wedge_reach_over(body, edge_key, &edge.carrier, interval, band);
                 let reach = reach_read.bounds();
                 match must_carry_rung(
                     [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))],

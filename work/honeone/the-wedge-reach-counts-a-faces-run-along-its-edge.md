@@ -2,10 +2,11 @@
 id: the-wedge-reach-counts-a-faces-run-along-its-edge
 kind: issue
 title: The wedge reach is measured from the edge's middle, so a face's run along the edge counts as lever
-status: open
+status: closed
 opened: 2026-10-16
 priority: P2
 cost: M
+closed: 2026-12-23
 ---
 
 `topo::wedge_reach` (`crates/topo/src/wedge_reach.rs`, `WedgeReach::reach`) measures each face's boundary vertices from the edge carrier's middle. Two planes meeting along a line separate only with distance FROM the line, so a face that is long along the edge's direction and narrow across it reads its length as the lever: a strip `L` long and `w` wide at dihedral `θ` to its neighbour opens `w·sin θ` but reads `(L/2)·sin θ`. That over-states, the unsafe direction for a lever.
@@ -85,3 +86,5 @@ is ONEROUND's open fork (`oneround/turn-lever`, PR 7262).
 
 `analysis/oneround/turn-lever/g2.md` on `oneround/turn-lever` (`7b62af0248`): with every levered decision read against both bounds and the wedge levered from the edge's line, the bound from below reading each boundary edge's farthest point from that line, the extrude case above reads its true lever (about 0.05) and the declared tangency reads smooth; the sharp edge tier 3 passed at 15 ε and 19 ε is gone. The body then refuses at certification's normal-parallelism check, levered at an arm the reach never caps: `a-declared-tangencys-parallelism-check-is-levered-at-a-curvature-arm-the-reach-never-caps`. This row closes only with both.
 - 2026-12-14 — **From EMBED (lane `embed/near-run`, PR 8408): beside what two faces share, the embedding question no longer levers at a run.** It asks each part of either face's boundary that does not meet what they share its distance to the other face, and a face with no such part for one point past the band (`topo::clearance::part_distance`; `docs/DESIGN.md` `[topology.tiers]`). It reads no near run from the shared edge and no far run, so neither counts a face's run along a spline edge; tier 3's own wedge reach, which this row is about, is unchanged by it.
+
+**Closed 2026-12-23.** An edge's class is read over the narrower face's run across it, at rest and at the doors, but for three doors that write an edge onto faces not yet finished: the Boolean's graft, the rebased run and `set_face_surfaces_certifying` (`work/lever/two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face.md`). The table's extrusions and revolutions build a tangency at 5ε, 10ε and 15ε; at 19ε all but the full turn do (`crates/sweep/tests/a_revolved_wall_arc_join_reads_its_reach.rs`).

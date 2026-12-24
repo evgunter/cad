@@ -119,6 +119,11 @@ pub const TUBE_OUTER_TOP: usize = 2;
 
 /// `lp` revolved a full turn about the `y` axis.
 fn revolved_full(lp: ProfileLoop<f64>) -> Body<f64> {
+    try_revolved_full(lp).expect("the meridian revolves")
+}
+
+/// [`revolved_full`], or the revolve's refusal.
+fn try_revolved_full(lp: ProfileLoop<f64>) -> Result<Body<f64>, sweep::RevolveError> {
     let tol = Tol::witness();
     let profile = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol)
@@ -127,10 +132,7 @@ fn revolved_full(lp: ProfileLoop<f64>) -> Body<f64> {
         origin: Point2::new(0.0, 0.0),
         dir: Vec2::new(0.0, 1.0),
     };
-    sweep::revolve(&profile, axis, Revolution::Full, tol)
-        .expect("the meridian revolves")
-        .body
-        .into_body()
+    sweep::revolve(&profile, axis, Revolution::Full, tol).map(|t| t.body.into_body())
 }
 
 /// **The capped vessel**: a cylinder of radius `r` and height `h`
@@ -192,8 +194,12 @@ pub fn domed_vessel(r: f64, h: f64) -> Body<f64> {
 /// of radius `r + gap`, so it meets the wall at `asin(r / (r + gap))`,
 /// short of tangent by `gap`; while the crossing angle is within the
 /// profile's tolerance, validation decides the joint tangent. Returns
-/// the body, the sphere's radius and its centre height.
-pub fn nearly_domed_vessel(r: f64, h: f64, gap: f64) -> (Body<f64>, f64, f64) {
+/// what the revolve gives, the sphere's radius and its centre height.
+pub fn nearly_domed_vessel(
+    r: f64,
+    h: f64,
+    gap: f64,
+) -> (Result<Body<f64>, sweep::RevolveError>, f64, f64) {
     let rho = r + gap;
     let polar = (r / rho).asin();
     let rise = rho * (1.0 - polar.cos());
@@ -203,7 +209,7 @@ pub fn nearly_domed_vessel(r: f64, h: f64, gap: f64) -> (Body<f64>, f64, f64) {
         (Point2::new(r, h), (polar / 4.0).tan()),
         (Point2::new(0.0, h + rise), 0.0),
     ]);
-    (revolved_full(meridian), rho, h + rise - rho)
+    (try_revolved_full(meridian), rho, h + rise - rho)
 }
 
 /// **The cone-tipped vessel**: a cylinder of radius `r` and height `h`

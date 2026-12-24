@@ -140,25 +140,23 @@ fn holds<T: AtRestPolicy + geom_core::CertifiedBounds>(
 }
 
 /// The sliver with the section's edge re-carried on the rational
-/// quadratic spline that is that ellipse, over `[0, 1]`.
+/// quadratic spline that is that ellipse, over `[0, 1]`. The curve is
+/// written straight into its slot: the spline is creased at its double
+/// knots, which `set_edge_curve` and tier 3 both refuse, and the rests read
+/// the carrier alone.
 fn on_a_spline(body: &Body<f64>) -> Body<f64> {
     use geom::Curve3;
     use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
     let mut body = body.clone();
-    let (edge, he, (carrier, (t0, t1))) = body
+    let (stored, (carrier, (t0, t1))) = body
         .edges()
         .find_map(|(k, e)| {
             let curve = body.proven_edge(k).certified()?;
-            matches!(curve.carrier(), Curve3::Ellipse(_)).then(|| {
-                (
-                    k,
-                    [e.he_plus, e.he_minus],
-                    (curve.carrier().clone(), curve.params()),
-                )
-            })
+            matches!(curve.carrier(), Curve3::Ellipse(_))
+                .then(|| (e.clone(), (curve.carrier().clone(), curve.params())))
         })
         .expect("the section's ellipse");
-    let [a, b] = he.map(|he| {
+    let [a, b] = [stored.he_plus, stored.he_minus].map(|he| {
         let f = body.face_of_half_edge(he).unwrap();
         body.get_face(f).unwrap().surface
     });
@@ -171,7 +169,18 @@ fn on_a_spline(body: &Body<f64>) -> Body<f64> {
         param_start: 0.0,
         param_end: 1.0,
     };
-    body.set_edge_curve(edge, spec, Tol::witness()).unwrap();
+    let vertex = carrier.eval(t0);
+    let curve = geom_brep::EdgeCurve::certify(
+        spec,
+        vertex,
+        vertex,
+        |key| body.resolve_surface(key),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(2.0 * RADIUS)),
+        band(),
+        geom_brep::NurbsLane::certified(),
+    )
+    .expect("the ellipse certifies on its spline over the section's width");
+    *body.curves.get_mut(stored.curve).unwrap() = crate::null::CurveGeom::Certified(curve);
     body
 }
 

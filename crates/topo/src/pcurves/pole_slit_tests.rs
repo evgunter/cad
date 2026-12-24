@@ -38,7 +38,8 @@ pub(crate) fn slit_cap_below(
 /// [`slit_cap_below`], and with `doubled` the slit as TWO edges: a
 /// second edge down the same meridian from the pole to the rim, so
 /// the cap's loop runs up one and down the other, and the sliver
-/// between them is a face of no width, left unminted.
+/// between them is a zero-area ring of the face below the rim, left
+/// unminted.
 fn slit_cap_with(
     periods: f64,
     doubled: bool,
@@ -179,6 +180,19 @@ fn slit_cap_with(
             tol,
         )
         .unwrap();
+        // The sliver between the two is a ring of the face below the
+        // rim, as a parted rider's is, so each edge has a face with a
+        // width on both sides.
+        let loop_of = |he| body.get_half_edge(he).unwrap().parent_loop;
+        let face_of = |r#loop| body.get_loop(r#loop).unwrap().face;
+        let cap_loop = loop_of(first_arc.he_plus);
+        let between = [strut.he_plus, strut.he_minus]
+            .map(loop_of)
+            .into_iter()
+            .find(|&r#loop| r#loop != cap_loop)
+            .expect("the strut parts the cap from the sliver");
+        let (below, sliver) = (face_of(loop_of(first_arc.he_minus)), face_of(between));
+        body.kfmrh(below, sliver).unwrap();
     }
     let cap_loop = body.get_half_edge(first_arc.he_plus).unwrap().parent_loop;
     let cap = body.get_loop(cap_loop).unwrap().face;

@@ -91,6 +91,7 @@ mod exact_dyadic;
 mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
+mod parting;
 pub mod reach;
 pub mod stopped_foot;
 
@@ -194,10 +195,11 @@ pub use dihedral::{
     MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations, MustCarryDescription,
     MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus,
     SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, TANGENT_SECOND_ORDER, Tangency,
-    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
-    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
-    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
-    rest_locus, tangent_second_order,
+    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_across,
+    classify_dihedral_at, classify_dihedral_reported, classify_seam, folded_lever,
+    folded_lever_arm, gradient_alignment, material_kappa_rel, must_carry_description,
+    must_carry_over_edge, must_carry_reads, reask_chart, reask_pair, rest_locus,
+    tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
@@ -231,9 +233,9 @@ pub use extent::{
     NotAPoint, Placed, PlacedReach, Reach, RunFrom, RunPart, SideLength, SpanGap, SpanPiece,
     Spread, anchored_at, centre_line, cover_diameter, decide_at_lever, decide_at_lever_off,
     decide_at_levers, edge_coordinate_along_below, edge_extent_inf, edge_extent_sup,
-    edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
-    settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced, span_pieces,
-    span_reach_bounds, surface_anchored_at,
+    edge_reach_bounds, edges_extent_inf, face_run_lever, oval_clearance, points_diameter,
+    points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced,
+    span_pieces, span_reach_bounds, surface_anchored_at,
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
@@ -335,7 +337,7 @@ pub use props::{
 };
 pub use reach::{
     Acts, EverySign, Levered, Order, REACH_FOLD_BINDS, ReachBounds, ReachRows, ReadAbove,
-    TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
+    ReadAcross, TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};

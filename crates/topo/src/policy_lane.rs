@@ -127,7 +127,7 @@ impl Origin {
 /// [`EdgeCurve::attach`] with a chart image the body already holds for
 /// the edge on one of its surfaces and the certificates of edges whose
 /// carrier, interval and surfaces the door keeps, the wedge levered at
-/// `reach` ([`fn@crate::wedge_reach`]).
+/// `reach` ([`mod@crate::wedge_reach`]).
 #[allow(clippy::too_many_arguments)] // the door's inputs, plus the stated image and kept certificates
 pub(crate) fn attach<T: Decide>(
     origin: Origin,
@@ -145,7 +145,7 @@ pub(crate) fn attach<T: Decide>(
 }
 
 /// [`EdgeCurve::reattach`] with the chart image the body stores for the
-/// edge, the wedge levered at `reach` ([`fn@crate::wedge_reach`]).
+/// edge, the wedge levered at `reach` ([`mod@crate::wedge_reach`]).
 #[allow(clippy::too_many_arguments)] // the door's inputs, plus whose data it is
 pub(crate) fn reattach<T: Decide>(
     origin: Origin,

@@ -402,6 +402,10 @@ displacement is what is held against the tolerance.
   and a pure number belongs to the reading.
 - **How long it is**: no shorter than the region governed, and no longer
   than the site's own measure of it.
+- **What it is known to**: from below and from above, the region and the
+  measure. A verdict is served only where it holds at every length
+  between the two; where they disagree the reading is in band, and is
+  refused as one.
 - **What it proves**: a tilt times a lever is a width. It is a value at
   a point only where the consumed extent says so (below).
 
@@ -475,6 +479,17 @@ is stand-off.
   carrier. That is so straight out of a corner, against another
   direction out of it, and in a plane face, against a plane through a
   line edge of it.
+- *A known line.* A definite sign of a datum that turns about a known
+  line is levered from that line, and so is its Zero. Today: a dihedral
+  along an edge, over the narrower face's run (`crates/topo/README.md`,
+  tier 3). *Not yet*: a Boolean certifies the edges that it copies from
+  its second operand at the faces' whole extent, so a union or a
+  difference of ordinary bodies can refuse by the order of its operands
+  (`work/lever/two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face.md`).
+  *Not yet*: a door that makes a face narrower or wider reads again the
+  edges of it that it does not write. It leaves their stored class, and
+  where rest reads another, the body refuses
+  (`work/lever/a-door-that-changes-a-faces-width-leaves-the-class-of-edges-it-never-touches-stale.md`).
 - *A record* holds a lever in place of its region, read from below and
   from above, only where its verdicts all read from one site over one
   extent. Any other holds the region.
@@ -723,8 +738,8 @@ private to the crate.
 
 - What a dihedral along a curved edge holds each face against (the other
   face's tangent plane at a station, or its carrier), and the site and
-  region of the joint turn at a pole. Both are levered from the span's
-  middle, which proves only claims about every point.
+  region of the joint turn at a pole. The joint turn is levered from the
+  span's middle, which proves only claims about every point.
 - What a section's class holds its reach against, where a tilt's
   definite arm decides the class (a plane and a cylinder's rulings or
   conic, two cylinders' parallel or crossing axes, a plane through a

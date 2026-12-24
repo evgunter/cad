@@ -296,12 +296,12 @@ fn dual_lane_decisions_match_f64_bit_for_bit() {
 
 #[test]
 fn near_tangent_intersection_attachment_escalates() {
-    // ε-parameterized sliver: two planes at angle 3ε (in-band at lever
-    // arm 1 for every CI ε row) — an Intersection description across
+    // ε-parameterized sliver: two planes at angle 6ε (in band over the
+    // half unit both faces run) — an Intersection description across
     // them is refused as a sliver escalation, typed, at the upgrade
     // path. Built standalone (plane × plane through one line).
     let eps = Tol::witness().get().eps;
-    let theta = 3.0 * eps;
+    let theta = 6.0 * eps;
     let mut body = Body::<f64>::new();
     let seed = body
         .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
@@ -335,6 +335,7 @@ fn near_tangent_intersection_attachment_escalates() {
             Tol::witness(),
         )
         .unwrap();
+    topo::test_support::widen_pillow(&mut body, split.edge, Tol::witness());
     // The old face gets the near-tangent plane through the same line.
     let tilted = body
         .set_face_surface(

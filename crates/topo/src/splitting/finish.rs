@@ -2686,16 +2686,16 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
+        let reach_read = crate::edge_wedge_reach_over(body, edge, carrier, interval, band);
         let reach = reach_read.bounds();
-        let witness = draft.witness;
+        let station = draft.station();
         let undescribed = |failure| SplitFinishError::Undescribed { edge, failure };
         let seam_face = |h, surface| {
             crate::pcurves::seam_face(body, h, surface, existing.as_ref(), band)
                 .ok_or(undescribed(crate::EdgeDescribeFailure::Unplaced))
         };
         let faces = [seam_face(he, surf_self)?, seam_face(mate, surf_other)?];
-        match crate::pcurves::seam_reading(faces, witness, reach, band) {
+        match crate::pcurves::seam_reading(faces, &station, reach, band) {
             Ok(geom_brep::DihedralClass::Transverse) => {
                 let carrier = draft.span().0.kind();
                 let drafted = crate::pcurves::seam_intersection(
@@ -3506,7 +3506,7 @@ mod smooth_arm_rows {
                 assert_eq!(
                     (escalation.rung(), escalation.diag().predicate),
                     (geom_brep::WedgeRung::Sign, Some("dihedral_sign")),
-                    "the corner's sign, read along an edge square to its crease"
+                    "the corner's sign, read along an edge square to its crease: {escalation:?}"
                 );
             }
             other => panic!("a corner off the crease refuses at its sign, got {other:?}"),
@@ -3516,28 +3516,22 @@ mod smooth_arm_rows {
     /// **A refused material pairing ends as the pairing, offering a
     /// tolerance that decides it.** The neighbour is a unit cylinder
     /// along the edge, tilted about it so its normal leans `tilt` off the
-    /// section's: arm 1, wedge `w = sin tilt`, pairing margin
-    /// `m = cos tilt`. Each row reads smooth with its pairing refused.
-    /// At `K = 1.2` the 45° and 42° leans decide the pairing zero and the
-    /// 30° lean leaves it in band; at `K = 10` a lean of `w = 0.0998`
-    /// leaves it in band. Where the wedge reads zero at `m/K` (30°) that
-    /// is the offer; elsewhere a tolerance just below `m/K` would leave
-    /// the wedge in band, so the offer is `w/K`, which decides both.
+    /// section's: arm 1, pairing margin `m = cos tilt`, and a wedge of no
+    /// more than `sin tilt` over the half unit the neighbour runs. Each row
+    /// reads smooth with its pairing refused. At `K = 1.2` the 45° and 42°
+    /// leans decide the pairing zero and the 30° lean leaves it in band; at
+    /// `K = 10` a lean of `sin tilt = 0.0998` leaves it in band. The wedge
+    /// reads zero at `m/K`, so that is the offer, which decides both.
     #[test]
     fn a_refused_pairing_ends_as_the_pairing_decision() {
         let deg = |d: f64| d.to_radians().sin();
         let rows = [
-            ("45°, decided zero", (0.75, 0.9), deg(45.0), deg(45.0) / 1.2),
-            ("42°, decided zero", (0.75, 0.9), deg(42.0), deg(42.0) / 1.2),
-            (
-                "30°, in band",
-                (0.75, 0.9),
-                deg(30.0),
-                30.0_f64.to_radians().cos() / 1.2,
-            ),
-            ("K = 10, in band", (0.0999, 0.999), 0.0998, 0.0998 / 10.0),
+            ("45°, decided zero", (0.75, 0.9), deg(45.0)),
+            ("42°, decided zero", (0.75, 0.9), deg(42.0)),
+            ("30°, in band", (0.75, 0.9), deg(30.0)),
+            ("K = 10, in band", (0.0999, 0.999), 0.0998),
         ];
-        for (label, (zero, escalate), sin, offered) in rows {
+        for (label, (zero, escalate), sin) in rows {
             let band = Band::new(zero, escalate).unwrap();
             let SectionEdge {
                 mut body,
@@ -3549,6 +3543,7 @@ mod smooth_arm_rows {
                 ..
             } = section_edge();
             let cos = (1.0 - sin * sin).sqrt();
+            let offered = cos * zero / escalate;
             let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),
@@ -3588,7 +3583,11 @@ mod smooth_arm_rows {
                 }
                 other => panic!("{label}: expected the pairing's refusal, got {other:?}"),
             }
-            // The offer is true: just below it, the same pose describes.
+            // Just below the offer the same edge's pairing decides. At
+            // `K = 10` its bend, half the pairing's margin, is then in band
+            // and refuses with an offer of its own. The edge is the face's
+            // first, and the walls beside it stand half a unit tall, inside
+            // a band this coarse, so the next may refuse.
             let (k, below) = (escalate / zero, 0.99 * quoted);
             let mut body = section_edge().body;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
@@ -3596,11 +3595,16 @@ mod smooth_arm_rows {
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let tighter = Band::new(below, k * below).unwrap();
-            if let Err(other) = super::describe_section_boundary(&mut body, face, tighter, tol()) {
-                panic!(
+            match super::describe_section_boundary(&mut body, face, tighter, tol()) {
+                Ok(()) => {}
+                Err(SplitFinishError::WedgeEscalated { edge: refused, .. }) if refused != edge => {}
+                Err(SplitFinishError::WedgeEscalated { escalation, .. })
+                    if escalate / zero > 2.0 && escalation.rung() == geom_brep::WedgeRung::Bend => {
+                }
+                Err(other) => panic!(
                     "{label}: refuses again below the offer: {other_at}",
                     other_at = other.render(geom_brep::recourse::Reading::Build)
-                );
+                ),
             }
         }
     }

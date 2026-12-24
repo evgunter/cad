@@ -247,14 +247,14 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         let plus = is_plus(body, half_edge);
         let faces = crate::wedge_reach::edge_faces(body, half_edge_record(body, half_edge).edge);
         let first_reach = || {
-            Some(super::decision::TurnReach::of(&wedges.reach(
+            Some(super::decision::TurnReach::of(&wedges.extent(
                 faces,
                 &carrier,
                 (t0, t),
             )))
         };
         let second_reach = || {
-            Some(super::decision::TurnReach::of(&wedges.reach(
+            Some(super::decision::TurnReach::of(&wedges.extent(
                 faces,
                 &carrier,
                 (t, t1),

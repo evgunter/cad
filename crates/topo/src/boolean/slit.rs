@@ -1089,7 +1089,7 @@ impl Sliver {
 ///
 /// Where `face`, a face of `body` both callers enumerate, or a record on
 /// the walk of its outline does not resolve ([`crate::live::FaceView::edges`]).
-pub(super) fn sliver_halves<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<[HalfEdgeKey; 2]> {
+pub(crate) fn sliver_halves<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<[HalfEdgeKey; 2]> {
     if !proven(&body.faces, face, EntityId::Face).rings.is_empty() {
         return None;
     }
@@ -2744,7 +2744,9 @@ mod torus_rows {
 /// midpoint, each face's direction into itself off the line (its
 /// outward normal crossed with its half's tangent: a face lies to the
 /// left of its half) against `f`'s outward normal there, levered at the
-/// edge's chord. `Some` where both go in, with whether either face is
+/// narrower of the face's and `f`'s runs from the line
+/// ([`crate::wedge_reach::rider_reach`]). A face that parts nowhere from
+/// `f` over that run goes where it bends. `Some` where both go in, with whether either face is
 /// tangent to `f` along the line; `None`
 /// where both go out (the edge touches `f` from outside its wedge).
 ///
@@ -2775,7 +2777,8 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
     let curve = edge.certified().ok_or_else(desync)?;
     let (t0, t1) = curve.params();
     let mid = curve.mid_point();
-    let tangent = curve.carrier().deriv(geom::mid_param(t0, t1)).normalize();
+    let station = geom_brep::Station::on(curve.carrier(), geom::mid_param(t0, t1));
+    let tangent = station.tangent().normalize();
     let normal = |read| {
         normal_read(
             read,
@@ -2833,12 +2836,14 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
         let normal = normal_at(wall)?;
         let into = normal.cross(dir).map(Real::without_tangent);
         let normal = normal.map(Real::without_tangent);
-        // How far the wall leaves the floor grows across the line: the
-        // lever is the wall's own reach from the line's middle, as a
-        // seam's dihedral reads it ([`crate::wedge_reach`]).
-        let arm_read = crate::wedge_reach(body, [wall, wall], curve.carrier(), (t0, t1), band);
+        // How far the wall leaves the floor grows across the line, over
+        // the narrower one's run from it, as a seam's dihedral reads it
+        // ([`crate::wedge_reach`]).
+        let reach_read =
+            crate::wedge_reach::rider_reach(body, e, [wall, f], band).ok_or_else(desync)?;
+        let reach = reach_read.bounds();
         // Read on the value channel, as the side's coefficient is.
-        let arm_free = geom_brep::TangentFree::of(arm_read.bounds());
+        let arm_free = geom_brep::TangentFree::of(reach.narrower_at(&station));
         let arm = arm_free.bounds();
         let sectors =
             |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
@@ -2857,16 +2862,32 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
             .map_err(sectors)
         };
         let surface = |face: FaceKey| body.proven_face(face).expect_described();
-        let side = into.dot(floor);
-        inside[k] = match geom_brep::decide_at_reach(
-            RIDER_WALL_SIDE_ROWS,
-            geom_brep::Levered::first(side),
-            arm,
-            band,
-        )
-        .map_err(sectors)?
-        .sign
-        {
+        // Whether the wall parts from the floor at all is the wedge's
+        // question ([`geom_brep::classify_dihedral_at`]): a wall whose
+        // bend turns it back inside the band parts nowhere, and its side
+        // is its bend's. A spline has no implicit form to read a bend
+        // off, and its side is its angle's alone.
+        let (sheet, ground) = (surface(wall), surface(f));
+        let implicit = [sheet, ground].iter().all(|s| s.spline_chart().is_none());
+        let parts = !implicit
+            || match geom_brep::classify_dihedral_at(sheet, ground, station, reach, band) {
+                Ok(geom_brep::Dihedral::Corner(_)) => true,
+                Ok(geom_brep::Dihedral::Tangent(_)) => false,
+                Err(escalation) => return Err(sectors(escalation.diag())),
+            };
+        let side = if parts {
+            geom_brep::decide_at_reach(
+                RIDER_WALL_SIDE_ROWS,
+                geom_brep::Levered::first(into.dot(floor)),
+                arm,
+                band,
+            )
+            .map_err(sectors)?
+            .sign
+        } else {
+            Sign::Zero
+        };
+        inside[k] = match side {
             Sign::Negative => true,
             Sign::Positive => false,
             // Tangent to the face along a straight line: the wall leaves
@@ -3481,7 +3502,8 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     );
     // The axis's tilt off the face, levered at the cover's reach from
     // above; none bounding it, the side is not read.
-    let reach_read = crate::wedge_reach(body, [face, face], curve.carrier(), (t0, t1), band);
+    let reach_read =
+        crate::wedge_reach::extent_reach(body, [face, face], curve.carrier(), (t0, t1), band);
     let tilt = |x: T| {
         reach_read
             .bounds()
@@ -6536,6 +6558,83 @@ mod line_backing_rows {
             got,
             LineBacking::Structure,
             "both ends loop vertices, no record"
+        );
+    }
+}
+
+/// A wall that bends beside the floor's plane, read by [`walls_inside`]:
+/// a prism whose edge at the origin lies in the plane `y = 0` of its floor,
+/// the profile's segment from `(2, 0)` to `(3, 0)`, material above. One wall
+/// of the edge leaves below the floor; the other is a unit cylinder's,
+/// bending down off the floor's plane from a tangent turned up by `tilt`,
+/// `along` far round it.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod bent_wall_rows {
+    use super::{BooleanError, EdgeInFaceGap, walls_inside};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn read(tilt: f64, along: f64) -> Result<Option<bool>, BooleanError> {
+        let tol = Tol::witness();
+        let (sin, cos) = tilt.sin_cos();
+        let end = (sin + (along - tilt).sin(), (along - tilt).cos() - cos);
+        let profile = [
+            (0.0, 0.0),
+            end,
+            (1.0, -1.0),
+            (2.0, -1.0),
+            (2.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 2.0),
+            (-1.0, 2.0),
+            (-1.0, -1.0),
+        ];
+        let fx = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol);
+        let (mut body, wall, floor) = (fx.body, fx.side_faces[0], fx.side_faces[4]);
+        let edge = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                [a, b] == [fx.bottom[0], fx.top[0]] || [b, a] == [fx.bottom[0], fx.top[0]]
+            })
+            .expect("the edge at the origin");
+        let slot = body.faces[wall].surface;
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(sin, -cos, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        assert!(body.describe_slot_for_tests(slot, cylinder), "a live slot");
+        let sense = body.faces[wall].sense;
+        body.faces[wall].sense = !sense;
+        walls_inside(&body, edge, floor, Band::linear(tol).unwrap())
+    }
+
+    /// Turned up by less than its bend turns it back inside the band, the
+    /// wall parts nowhere from the floor above it: its side is its bend's,
+    /// below. Red if its angle alone reads its side, past the band over its
+    /// half unit's run.
+    #[test]
+    fn a_wall_its_bend_turns_back_is_on_the_side_it_bends_to() {
+        let tilt = (0.1 * Tol::witness().eps()).sqrt();
+        assert!(matches!(read(tilt, 0.5), Ok(None)), "{:?}", read(tilt, 0.5));
+    }
+
+    /// Too narrow for its bend to leave the band, the wall lies on the
+    /// floor's own sheet and faces as it does. Red if the bend is read over
+    /// the floor's run, where it is metres clear.
+    #[test]
+    fn a_wall_too_narrow_to_bend_off_the_floor_lies_on_its_sheet() {
+        let got = read(0.0, Tol::witness().eps().sqrt());
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::EdgeInFace {
+                    gap: EdgeInFaceGap::Tangent,
+                    ..
+                })
+            ),
+            "{got:?}"
         );
     }
 }

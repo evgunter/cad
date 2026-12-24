@@ -62,6 +62,13 @@ pub(crate) fn chart_jet_arm<T: Real>(jet: &geom::SurfaceJet<T>, extent: Lever<T>
     extent.within_curvature(crate::shape_operator::max_principal_curvature(jet))
 }
 
+/// **The arm a tangency's angle is levered at**, `1/|κ_rel|`: how far
+/// off the locus the normals part by it (`crates/geom-core/README.md`,
+/// "Levers and extents"), no longer than the session box.
+pub(crate) fn tangency_arm<T: Real>(kappa_rel: T) -> Lever<T> {
+    Lever::session_box().within_curvature(kappa_rel.abs())
+}
+
 /// **The principal radius [`curvature_lever_arm`] levers at, as a
 /// length**: a cone's parallel radius at `p` ([`parallel_radius`]), any
 /// other surface's uniform radius ([`uniform_radius`]).

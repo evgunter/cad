@@ -6763,13 +6763,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         // in band of one is the surgery contradicting its own routing,
         // as below.
         let rest = topo::rest_locus([s1, s2]);
-        let reach = topo::wedge_reach(
-            body,
-            [sides.plus.face, sides.minus.face],
-            &curve,
-            (t0, t1),
-            band,
-        );
+        let reach = topo::edge_wedge_reach_over(body, edge, &curve, (t0, t1), band);
         must_carry_description(
             SmoothJoin {
                 surfaces: [(s1, surf1), (s2, surf2)],

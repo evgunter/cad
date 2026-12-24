@@ -2,13 +2,14 @@
 id: a-declared-tangencys-parallelism-check-is-levered-at-a-curvature-arm-the-reach-never-caps
 kind: issue
 title: Certification's tangent_normal_parallel is levered at 1/|κ_rel|, an arm the faces' reach never caps, so it refuses a declared tangency the wall join reads smooth
-status: dispatched
+status: closed
 opened: 2026-11-23
 priority: P2
 cost: M
 refs: [the-wedge-reach-counts-a-faces-run-along-its-edge]
 parent: a-dihedral-along-a-line-edge-is-levered-from-the-edges-line
 branch: lever/line-hinge
+closed: 2026-12-23
 ---
 
 
@@ -35,3 +36,5 @@ Measure first: at runs below about 4.5e-6 m certification refused
 (`restfront/check4-tangent-measure`), so the cap may change no verdict
 there. RESTFRONT's `restfront/check4-meter` unit builds the run and
 the meter check 4 reads; take R from it.
+
+**Closed 2026-12-23.** The parallelism is levered at the lesser of the curvature arm and the narrower face's run (`crates/geom-brep/src/certify.rs`, `NORMAL_PARALLEL_ROWS`).

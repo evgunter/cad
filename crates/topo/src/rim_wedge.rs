@@ -1441,7 +1441,7 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 /// with no endpoint to exclude, so every sample is interior to it.
 ///
 /// `reach` is the lever arm the wedge's margins are metered at — the
-/// two faces' extent ([`fn@crate::wedge_reach`]), as every reader of the
+/// two faces' extent ([`mod@crate::wedge_reach`]), as every reader of the
 /// wedge between an edge's faces levers it. `plus` and `minus` carry the
 /// two faces' `Face::sense` BITS, which the fold turns the normals by
 /// itself.

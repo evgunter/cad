@@ -2,12 +2,13 @@
 id: a-dihedral-along-a-line-edge-is-levered-from-the-edges-line
 kind: unit
 title: A definite sign of a datum that turns about a known line is levered from that line: the line site with the curve read, and PR 7619's text
-status: dispatched
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: H
 refs: [7619, 7262, 8239]
 branch: lever/line-hinge
+closed: 2026-12-23
 ---
 
 
@@ -62,3 +63,5 @@ one meter, curved edges included:
 Not here: a joint turn at a pole or apex, `rim_routing`, the slit's
 closed disc, and the two doors in
 `two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`.
+
+**Closed 2026-12-23.** Built over the narrower face's run and not the farther's (PR 9727), at the doors that write an edge or ask whether two faces part along one, curved edges included. Three doors that write an edge onto faces not yet finished still read the faces' whole extent: the Boolean's graft (`boolean/combine.rs`, `graft_solids_impl`), the rebased run (`euler.rs`, `certify_rebased_run`) and `attach.rs`'s `set_face_surfaces_certifying`. They are `two-doors-read-a-bound-from-below-off-a-boundary-that-is-not-yet-on-its-face`. Three more readings stay at the plain reach: the joint turn at a pole or an apex, `rim_routing`, and the slit's closed disc. The README's text landed with it.

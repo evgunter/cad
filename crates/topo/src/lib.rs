@@ -756,7 +756,7 @@ pub mod test_support {
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
         mapped_cube, mef_unit_circle, plane, plane_every_face, plant_disc_face, plant_ring_face,
         prism, prism_ops, prism_z, set_sheet_sense, split_plane, straddle_seat,
-        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top,
+        tool_on_a_block_corner, turned_brick, unit_circle_from, wedge_on_a_block_top, widen_pillow,
     };
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
@@ -1652,8 +1652,9 @@ mod rest_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use rest_facts::KeptRun;
 pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
+mod section_run;
 mod wedge_reach;
-pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
+pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, edge_wedge_reach_over};
 pub(crate) mod vertex_section;
 
 pub use body::Body;

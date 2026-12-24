@@ -47,6 +47,22 @@ pub trait ReadAbove<T: Real> {
     fn above(&self) -> Option<Lever<T>>;
 }
 
+/// **Reads the narrower face's run across an edge** ([`crate::parting`]):
+/// how far, off a station, both faces go before one of them ends. Each
+/// length is the lesser of the two faces'.
+pub trait ReadAcross<T: Real> {
+    /// The run from below at every station alike: the farthest a point of
+    /// each face stands from the edge's carrier, whole.
+    fn run(&self) -> Lever<T>;
+    /// The run from below at `station`: each face's the greater of its
+    /// run above and how far it goes along its section by the plane
+    /// through the station square to the edge. Asked only where [`Self::run`] does not settle a crease.
+    fn run_at(&self, station: &crate::Station<T>) -> Lever<T>;
+    /// The run from above at every station alike, or `None` where nothing
+    /// bounds it.
+    fn above(&self) -> Option<Lever<T>>;
+}
+
 /// **A reach** (module docs): the bound from below its points read, the
 /// curvature arm a fold caps it with, and how its bound from above is
 /// read.
@@ -55,27 +71,36 @@ pub struct ReachBounds<'r, T: Real> {
     points: Lever<T>,
     cap: Option<Lever<T>>,
     above: Above<'r, T>,
+    across: Option<&'r dyn ReadAcross<T>>,
 }
 
 #[derive(Clone, Copy)]
 enum Above<'r, T: Real> {
     Exact,
     Lazy(&'r dyn ReadAbove<T>),
+    Across(&'r dyn ReadAcross<T>),
     Missing,
 }
 
 impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self { points, cap, above } = self;
+        let Self {
+            points,
+            cap,
+            above,
+            across,
+        } = self;
         let above = match above {
             Above::Exact => "exact",
             Above::Lazy(_) => "lazy",
+            Above::Across(_) => "across",
             Above::Missing => "missing",
         };
         f.debug_struct("ReachBounds")
             .field("points", points)
             .field("cap", cap)
             .field("above", &above)
+            .field("across", &across.is_some())
             .finish()
     }
 }
@@ -93,6 +118,7 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             points: length,
             cap: None,
             above: Above::Exact,
+            across: None,
         }
     }
 
@@ -103,6 +129,7 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             points: below,
             cap: None,
             above: Above::Lazy(read),
+            across: None,
         }
     }
 
@@ -114,7 +141,89 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             points: below,
             cap: None,
             above: Above::Missing,
+            across: None,
         }
+    }
+
+    /// The reach with the narrower face's run across the edge read
+    /// through `read`: what an edge's class is metered over
+    /// ([`crate::parting`]). A reach handed none is its own run: a
+    /// fixture's stated scale, or an edge not yet in its faces'
+    /// boundaries, whose run is no more than the reach.
+    #[must_use]
+    pub fn with_across(self, read: &'r dyn ReadAcross<T>) -> Self {
+        Self {
+            across: Some(read),
+            ..self
+        }
+    }
+
+    /// The reach with no run across the edge read.
+    #[must_use]
+    pub(crate) fn alone(self) -> Self {
+        Self {
+            across: None,
+            ..self
+        }
+    }
+
+    /// The narrower face's run as a reach of its own, at every station
+    /// alike: what a touch over the whole edge is decided at
+    /// (`crate::contact`). The reach itself where no run is read.
+    #[must_use]
+    pub(crate) fn narrower(self) -> Self {
+        match self.across {
+            None => self,
+            Some(read) => Self {
+                points: read.run(),
+                above: Above::Across(read),
+                across: None,
+                ..self
+            },
+        }
+    }
+
+    /// **The narrower face's run at one station as a reach of its own**:
+    /// from below the run there, from above the run at every station
+    /// alike. What a reading of how far two sheets part over that run is
+    /// decided at, where the reading is not the class itself. The reach
+    /// itself where no run is read.
+    #[must_use]
+    pub fn narrower_at(self, station: &crate::Station<T>) -> Self {
+        let narrower = self.narrower();
+        match self.run_at(station) {
+            None => narrower,
+            Some(points) => Self { points, ..narrower },
+        }
+    }
+
+    /// The narrower face's run from below, at every station alike.
+    pub(crate) fn run(self) -> Lever<T> {
+        self.across.map_or(self.points, ReadAcross::run)
+    }
+
+    /// The narrower face's run from below at one station
+    /// ([`ReadAcross::run_at`]); `None` where no run is read, and
+    /// [`Self::run`] is all there is.
+    pub(crate) fn run_at(self, station: &crate::Station<T>) -> Option<Lever<T>> {
+        self.across.map(|read| read.run_at(station))
+    }
+
+    /// The narrower face's run from above: the faces' own; for a reach
+    /// handed none, the reach's, or where nothing bounds that, the fold's
+    /// arm, the reach such a door is levered at. No two points of a model
+    /// stand farther apart than the session box's corners, which bound it
+    /// where nothing else does, or where a cover's bound is not finite.
+    pub(crate) fn run_above(self) -> Lever<T> {
+        let read = match (self.across, self.above) {
+            (Some(read), _) | (None, Above::Across(read)) => read.above(),
+            (None, Above::Exact) => Some(self.points),
+            (None, Above::Lazy(read)) => read.above(),
+            (None, Above::Missing) => self.cap,
+        };
+        let most = crate::extent::across_the_session_box();
+        read.filter(|run| run.length().is_bounded())
+            .map_or(most, |run| run.min(most))
     }
 
     /// The reach folded with an arm the reading also levers at (a
@@ -176,9 +285,11 @@ impl<'r, T: Real> TangentFree<'r, T> {
                 .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
             above: match self.reach.above {
                 Above::Exact => Above::Exact,
-                Above::Lazy(_) => Above::Lazy(self),
+                Above::Lazy(_) | Above::Across(_) => Above::Lazy(self),
                 Above::Missing => Above::Missing,
             },
+            // The run at a station is read at the reach's own scalar.
+            across: None,
         }
     }
 }
@@ -187,6 +298,9 @@ impl<T: Real> ReadAbove<T::Value> for TangentFree<'_, T> {
     fn above(&self) -> Option<Lever<T::Value>> {
         match self.reach.above {
             Above::Lazy(read) => read
+                .above()
+                .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
+            Above::Across(read) => read
                 .above()
                 .map(|x| geom_core::scalar_map::MapScalar::projected(&x)),
             Above::Exact | Above::Missing => None,
@@ -209,6 +323,7 @@ impl<T: Decide> ReachBounds<'_, T> {
         let cover = |above| match above {
             Above::Exact => Some(self.points),
             Above::Lazy(read) => read.above(),
+            Above::Across(read) => read.above(),
             Above::Missing => None,
         };
         let Some(cap) = self.cap else {

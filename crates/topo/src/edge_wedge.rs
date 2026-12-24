@@ -246,12 +246,13 @@ pub(crate) fn edge_wedge_read<T: crate::props::AtRestPolicy>(
     geom_brep::WedgeClass,
     Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>,
 )> {
-    let (read, verdict) = levered(body, edge, band, |read, reach| {
-        verdict_of(body, read, reach, band, geom_core::k_stats::Role::Check)
-    })?;
-    let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
-    let class = geom_brep::WedgeClass::from(verdict);
-    Some((class, read.walk.description(class, pair)))
+    levered(body, edge, band, |read, reach| {
+        let verdict = verdict_of(body, read, reach, band, geom_core::k_stats::Role::Check);
+        let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
+        let class = geom_brep::WedgeClass::from(verdict);
+        (class, read.walk.description(class, pair, reach, band))
+    })
+    .map(|(_, read_over)| read_over)
 }
 
 #[cfg(test)]
@@ -269,8 +270,10 @@ mod tests {
     /// up its closing column, both halves on the one face: one surface
     /// record, one sense. The identity seam would read it a smooth
     /// `Seam`; the fold reads its two sides on the chart, where they meet
-    /// at the corner the chart closes at, and the chart's normal bound
-    /// carries that crease over every span.
+    /// at the corner the chart closes at. The wall has no other boundary
+    /// here, so nothing bounds how far it runs off the column: the corner
+    /// reads apart from below, at no run, and from above, a crease, and the
+    /// fold refuses it in band.
     #[test]
     fn a_spline_wrap_edge_reaches_the_fold() {
         let tol = Tol::witness();
@@ -335,8 +338,12 @@ mod tests {
         );
         let verdict = super::edge_wedge(&body, edge, band).expect("the edge is read");
         assert!(
-            matches!(verdict, geom_brep::WedgeVerdict::Crease { .. }),
-            "the fold reads the wrap edge's corner: {verdict:?}"
+            matches!(
+                verdict,
+                geom_brep::WedgeVerdict::InBand(refusal)
+                    if refusal.diag().predicate == Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle)
+            ),
+            "the fold reads the wrap edge's corner, over no run: {verdict:?}"
         );
     }
 }
