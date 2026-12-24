@@ -37,7 +37,8 @@ The user who does as told gets a kernel fault, and the miss has grown. I
 also worked the pose from its stated input in 50-digit arithmetic. The
 kernel's vertex is right to 8e-14. The carried chord's end is off the true
 point by exactly the two misses above (1.5361e-8 and 1.0877e-9), and it lies
-within 2e-10 of both the cone and the rod: it is off along the curve. So the
+within 2e-10 of both the cone and the rod. (Corrected in the fix-pass read
+below: it is off ACROSS the curve, not along it.) So the
 input is well placed and the chord's end is not. This settles the question
 that the PR body leaves open.
 
@@ -477,3 +478,111 @@ fn the_rim_poses_refusals_as_printed() {
     }
 }
 ```
+
+# Read of the fix pass: the cure of MAJOR 1
+
+Head read: `fdb323fd3e7ae95b895ea4bb4d21bcba163b7271`, with the PR text at
+`31c5e60f22`. Only the cure of MAJOR 1 was read, and what it touches. The
+MINORs were not.
+
+## VERDICT: TAKEN
+
+MAJOR 1 is cured. No new MAJOR or MINOR; 4 NOTEs. The rod by the cone's rim
+still refuses, now as the kernel's fault, which is what it is.
+
+**A correction to my report.** I wrote that the chord's end is off along the
+curve. That was wrong. From the logged ends at 1e-9, the miss of 1.5361e-8 has
+a part of 8e-14 along the section, and the miss of 1.0877e-9 has 2e-16. The
+two walls cross there at a sine of 6.06e-3. The lane's account is right: the
+marched curve stands off the section, across itself.
+
+## The four claims
+
+1. **Stands (read, executed).** `resolution` has a bound for a line and the
+   conics alone, so a marched carrier (`Nurbs`, `Periodic`) and a spiric keep
+   the gate's refusal, in band and past it. A closed form in band stands by
+   its margin, or is `SectionUnresolved` past its rounding's share.
+2. **Stands for an end pin (executed), with one other door noted.** A rod by
+   the cone's rim, in both orders and all three operations, at offsets from
+   5·10⁻³ inside to 10⁻² past it (two radii past it): the end pin refuses at
+   1e-9, 3e-10, 1e-10 and 1e-11, each time as a fault and never as a margin.
+   At 1e-8, 1e-7 and 1.37e-12 the poses that I ran stop earlier or build. A site read against
+   the marched curve is read at a band widened by the march's own pad
+   (`CarriedComponent::witness`), so the march's miss does not reach that
+   reading as the input's (read). NOTE 8 is the other door.
+3. **Stands (executed).** See the table below: no cell changes its class. No
+   input fault was found that is now called the kernel's; NOTE 9 is the edge.
+4. **Stands (executed).** Both poses are rows and pass in both orders at 1e-9,
+   1e-6 and 1.37e-12. The unit row goes red under the mutant.
+
+| Family, against the head I reviewed | cells per ε | 1e-9 | 1e-6 |
+|---|---|---|---|
+| rods at 90° | 2,184 | same class in every cell | the same |
+| rods at 63° and 126° | 4,368 | the same | the same |
+| rods turned off every frame | 4,368 | the same | the same |
+
+At 1.37e-12, the least ε now, there is no such comparison, as my earlier runs
+were at 1e-12. The volumes agree across each pose's operations. The faults are
+48 at 90° (`JoinDesync`, both caps), none oblique, and 6 turned, all of kinds
+that this cure does not touch.
+
+## Mutants
+
+| Mutant | `chord_join` rows (95) | rim row, 1e-9 and 1e-6 | cone row, 1e-9 |
+|---|---|---|---|
+| a marched miss in band blamed on the input | red: the unit row alone | green | **red** |
+| no carried chord's pin blamed on the input | red: the unit row alone | **red** at both | not run |
+
+So each half of the cure is held twice, by the unit row and by a Boolean.
+
+## New findings
+
+**NOTE 8. Another door refuses these poses by a margin, and the march's box is
+part of why.** `crates/geom-brep/src/pair_section.rs`, `CarriedSection::site`,
+`SectionSiteRead::SiteAtNode`. DEMONSTRATED for the behaviour; unsure whether
+it owes anything. With the rod 5·10⁻⁴ inside the rim, every run at 1e-9
+refuses `Escalated { Coincidence(Section) }` with a margin of 1.434e-3 m,
+"past the ambiguity band — a decided sign this decision cannot use". At 3e-10
+and 1e-10 the same bodies are the march's fault at an end pin. At 1e-8 it
+refuses so out to 2·10⁻³ inside, and at 1e-7 out to 5·10⁻³. The margin is the
+vertex's true distance from the node, and what cannot tell them apart is the
+reach of the node's box on the marched curve. So it ranks as the user's margin
+though the size is decided. The head I reviewed gives the same answer, digit
+for digit, in the pose 5·10⁻⁴ past the rim. It is not this unit's. I found no
+tracker row that names it, by a search of `work/` for its words.
+
+**NOTE 9. On a marched curve an end pin's miss holds the vertex's own distance
+too.** `section_pin_refusal`'s doc. Read, confidence: unsure. A vertex that
+was glued to a wall up to ε off it would show in the pin beside the march's
+miss, and the whole is called the kernel's. That is the safer side, and it was
+so at the base. I tried to reach it with unequal rods whose rim vertex stands
+0.3 to 1.5 zeros off the partner's wall (432 cells at each of three ε). All
+refuse earlier, and no pin is read.
+
+**NOTE 10. The past-the-band arm is new for a carried closed form, and nothing
+reaches it.** `ResidualExceeded` at an end pin of a carried conic can now read
+`SectionUnresolved`, where it was a fault. In the 48 pins that my rod families
+reach at three ε, each is an escalated start pin. The unit row tries a past
+miss on the fitted carrier only. Confidence: sure of the count, likely that a
+row is owed.
+
+**NOTE 11. Two lines of the doc run on.** `chord_join.rs`,
+`section_pin_refusal`: the sentence on the marched carrier is put inside a list
+that then goes on after a semicolon ("…off each surface; a margin nobody could
+read"), so it reads as if the margin were part of the march's case. Style,
+confidence: likely.
+
+## What I executed, and what I only read
+
+- `chord_join` rows of `topo`: 95 passed, and again under two mutants.
+- The cone row by the base rim: 1e-9, 1e-6, 1.37e-12, and one mutant.
+- The rim row under both mutants at 1e-9 and 1e-6.
+- The three families above, 10,920 cells at each of three ε.
+- The rim scans. In my first one the poses inside the rim refuse earlier
+  (`CurvedPierceUnsupported`, the cone's seam in the way), so what I say of the
+  inside rests on the unit's own pose, and at 1e-11 that scan ran out of time.
+- `scripts/work.py lint`: 0 problems.
+
+Only read: the site and foot readings, the tracker text on the cause, and the
+PR text's claims on this cure. Not run: `topo`'s whole fast set at this head,
+my mirrored, block and cone families, `Interval`, and clippy.
