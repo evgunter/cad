@@ -794,8 +794,9 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
             let Some(&first) = points.first() else {
                 return Ok(None);
             };
+            let nought = Vec3::new(S::zero(), S::zero(), S::zero());
             let from: Vec<Vec3<S>> = points.iter().map(|&p| p - spot.point).collect();
-            let sum = from.iter().fold(first - first, |s, &v| s + v);
+            let sum = from.iter().fold(nought, |s, &v| s + v);
             let along = |way: Vec3<S>| -> Option<S> {
                 let length = way.norm();
                 if !length.structure_positive() {
@@ -896,7 +897,7 @@ impl<'a, S: Decide<Value = S>> Sheet<'a, S> {
                 deepest = deepest.max(f.clear);
             }
             let mut shown = |f: &Found<Place>| -> Result<bool, SideUnread> {
-                if !(f.clear > self.eps) {
+                if f.clear.is_nan() || f.clear <= self.eps {
                     return Ok(false);
                 }
                 match self.stands_clear(&self.spot(f.at.at), band, &mut spent) {
@@ -1111,7 +1112,7 @@ impl<S: Decide<Value = S>> Field for Sheet<'_, S> {
         })
     }
 
-    fn from_touch(&self, at: &Grown, q: &Place) -> f64 {
+    fn off_touch(&self, at: &Grown, q: &Place) -> f64 {
         stands(at.touches - q.point, q.normal, self.eps)
     }
 

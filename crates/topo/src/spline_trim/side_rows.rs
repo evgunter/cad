@@ -109,6 +109,9 @@ fn plane(lo: f64, hi: f64) -> NurbsSurface<f64> {
     surface((&[lo, hi], 1), (&[lo, hi], 1), &grid)
 }
 
+/// A loop's pieces, and the edges that its rows are.
+type Stated<S> = (Vec<Piece<S>>, Vec<Row<S>>);
+
 /// Loops on a chart, stated in the chart's own coordinates.
 struct On<'a> {
     chart: &'a NurbsSurface<f64>,
@@ -130,7 +133,7 @@ impl<'a> On<'a> {
     fn read<S: Decide<Value = S>>(
         &self,
         start: P,
-        loops: &[(Vec<Piece<f64>>, Vec<Row<f64>>)],
+        loops: &[Stated<f64>],
         band: Band,
         lift: impl Fn(f64) -> S + Copy,
     ) -> Result<Sign, SideUnread> {
@@ -141,14 +144,14 @@ impl<'a> On<'a> {
     fn read_at<S: Decide<Value = S>>(
         &self,
         start: P,
-        loops: &[(Vec<Piece<f64>>, Vec<Row<f64>>)],
+        loops: &[Stated<f64>],
         band: Band,
         lift: impl Fn(f64) -> S + Copy,
     ) -> Result<(Sign, P), SideUnread> {
         let stated = geom_core::lift::Stated(lift);
         let chart: NurbsSurface<S> = self.chart.fixture_at(lift);
         let point = |p: Point3<f64>| p.map(lift);
-        let loops: Vec<(Vec<Piece<S>>, Vec<Row<S>>)> = loops
+        let loops: Vec<Stated<S>> = loops
             .iter()
             .map(|(pieces, rows)| {
                 let piece = |p: &Piece<f64>| Piece {
@@ -157,7 +160,7 @@ impl<'a> On<'a> {
                 let row = |r: &Row<f64>| Row {
                     pieces: r.pieces.clone(),
                     edge: Edge {
-                        carrier: r.edge.carrier.fixture_at(&stated),
+                        carrier: r.edge.carrier.fixture_at(stated),
                         span: (lift(r.edge.span.0), lift(r.edge.span.1)),
                         ends: r.edge.ends.map(point),
                     },
@@ -777,7 +780,10 @@ fn a_loop_past_a_closed_channels_seam_reads_its_side() {
         ..On::open(&sheet)
     };
     let chain = polygon(&[[0.5, 0.0], [1.3, 0.0], [1.3, 1.0], [0.5, 1.0]]);
-    assert_eq!(on.side(&[chain.clone()], band(0.4)), Ok(Sign::Positive));
+    assert_eq!(
+        on.side(core::slice::from_ref(&chain), band(0.4)),
+        Ok(Sign::Positive)
+    );
     thin(on.side(&[chain], band(0.6)));
 }
 
@@ -1393,7 +1399,12 @@ fn no_movement_within_eps_carries_an_edge_over_the_point_read_at() {
         }
         let off = rng.range(-1.0, 1.0) * e;
         let face = sheet.face(&p, off);
-        let got = On::open(&sheet.sheet).read_at([0.0; 2], &[face.clone()], witness(), |x| x);
+        let got = On::open(&sheet.sheet).read_at(
+            [0.0; 2],
+            core::slice::from_ref(&face),
+            witness(),
+            |x| x,
+        );
         let Ok((side, at)) = got else {
             refused += 1;
             continue;

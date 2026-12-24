@@ -94,7 +94,7 @@ pub(crate) trait Field {
     /// other side for a radius under zero; `None` off the surface.
     fn centre(&self, at: &Self::Grown, r: f64) -> Option<Self::Place>;
     /// How far that centre stands from the place it touches.
-    fn from_touch(&self, at: &Self::Grown, q: &Self::Place) -> f64;
+    fn off_touch(&self, at: &Self::Grown, q: &Self::Place) -> f64;
     /// How far the touch stands from what is not beside it on its edge.
     fn room(&self, at: &Self::Grown) -> f64;
     /// How far `q` stands from the nearest edge.
@@ -156,7 +156,7 @@ fn widest<F: Field>(field: &F, touch: Touch, least: f64) -> Option<Found<F::Plac
         let q = field.centre(&at, r)?;
         let winds = field.winds(&q).filter(|&w| w != 0)?;
         let clear = field.clear(&q);
-        (clear >= SLACK * field.from_touch(&at, &q)).then_some(Found {
+        (clear >= SLACK * field.off_touch(&at, &q)).then_some(Found {
             clear,
             winds,
             at: q,
@@ -165,7 +165,7 @@ fn widest<F: Field>(field: &F, touch: Touch, least: f64) -> Option<Found<F::Plac
     let (mut narrow, mut wide) = (0.25 * least, field.widest());
     let mut best = inside(narrow)?;
     for _ in 0..BISECTED {
-        if !(wide > narrow * NEAR_ENOUGH) {
+        if wide.is_nan() || wide <= narrow * NEAR_ENOUGH {
             break;
         }
         let r = (narrow * wide).sqrt();

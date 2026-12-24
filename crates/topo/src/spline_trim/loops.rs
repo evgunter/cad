@@ -96,12 +96,7 @@ pub(crate) fn loops_bound_a_region<T: Decide>(
         edges.push(TrimChart::edges(body, of, &chain.rows).map_err(unread)?);
         chains.push(chain);
     }
-    chains_bound_a_region(
-        &sheet,
-        (&chart.value_view(), &cells),
-        (&chains, &edges),
-        band,
-    )?;
+    chains_bound_a_region(&sheet, (&chart.value_view(), &cells), &chains, &edges, band)?;
     Ok(lift)
 }
 
@@ -111,7 +106,8 @@ pub(crate) fn loops_bound_a_region<T: Decide>(
 fn chains_bound_a_region<T: Decide>(
     sheet: &TrimChart<T>,
     (chart, cells): (&NurbsSurface<T::Value>, &[Patch<T::Value>]),
-    (chains, edges): (&[Chain<T::Value>], &[Vec<Row<T::Value>>]),
+    chains: &[Chain<T::Value>],
+    edges: &[Vec<Row<T::Value>>],
     band: Band,
 ) -> Result<(), LoopsUnread> {
     const NO_BOX: LoopsUnread = LoopsUnread::Chain(SplineTrimGap::NoBox);
