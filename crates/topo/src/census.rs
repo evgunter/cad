@@ -10934,7 +10934,7 @@ mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
 pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacked};
-pub(crate) use curved::{EdgeSpan, edge_span};
+pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
@@ -15862,16 +15862,6 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
         }
     }
     interiors_meet(&ea, &eb, band, &mut errors).ok_or_else(|| escalation_pushed(errors))
-}
-
-/// The point of `a`'s line nearest `b`'s, for two segments whose lines
-/// are not parallel: where they cross, once they are decided to meet
-/// ([`ee_cross_point`]).
-pub(crate) fn segment_cross_point<T: Real>(
-    a: (Point3<T>, Point3<T>),
-    b: (Point3<T>, Point3<T>),
-) -> Point3<T> {
-    ee_cross_point(&segment(a), &segment(b))
 }
 
 /// **Door 1 of a recorded face pair at rest**: carrier identity and
