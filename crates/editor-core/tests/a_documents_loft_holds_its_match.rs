@@ -151,7 +151,10 @@ fn strut_ids(doc: &ProfileDoc, loft: RecipeNodeId) -> Vec<StrutId> {
 }
 
 fn names(doc: &ProfileDoc, loft: RecipeNodeId) -> BTreeSet<StableName> {
-    let ev = run(doc, &EvalOptions::default());
+    names_in(&run(doc, &EvalOptions::default()), loft)
+}
+
+fn names_in(ev: &editor_core::Evaluation<f64>, loft: RecipeNodeId) -> BTreeSet<StableName> {
     let table = ev
         .table_at(loft)
         .unwrap_or_else(|| panic!("the loft evaluates: {:?}", ev.node_error(loft)));
@@ -184,12 +187,10 @@ fn body(ev: &editor_core::Evaluation<f64>, loft: RecipeNodeId) -> topo::Body<f64
 }
 
 /// The volume of `loft`'s body, with its quadrature pad.
-fn volume(doc: &ProfileDoc, loft: RecipeNodeId) -> (f64, f64) {
+fn volume(ev: &editor_core::Evaluation<f64>, loft: RecipeNodeId) -> (f64, f64) {
     let tol = Tol::witness();
-    let ev = run(doc, &EvalOptions::default());
-    let body = body(&ev, loft);
     let m = topo::mass_properties(
-        &topo::test_support::finished("a loft", body, tol),
+        &topo::test_support::finished("a loft", body(ev, loft), tol),
         tol,
         topo::test_support::pinned_resolution(tol),
     )
@@ -221,16 +222,18 @@ fn a_rectangle_lofts_to_a_circle_and_follows_it() {
         [along(r, 3, 0.5), vertex(c, 1)],
     ]);
     let (doc, loft) = insert(doc, lofted(a, b, 10.0, matching));
+    // The body's volume against its definition, and the loft's names.
     let holds = |doc: &ProfileDoc, radius: f64| {
+        let ev = run(doc, &EvalOptions::default());
         let want = sweep::test_support::square_to_round_volume(radius, 10.0);
-        let (volume, pad) = volume(doc, loft);
+        let (volume, pad) = volume(&ev, loft);
         assert!(
             (volume - want).abs() <= pad + 1e-9 * want,
             "radius {radius}: volume {volume} ± {pad} against {want}"
         );
+        names_in(&ev, loft)
     };
-    holds(&doc, 5.0);
-    let before = names(&doc, loft);
+    let before = holds(&doc, 5.0);
     let struts_ = strut_ids(&doc, loft);
     for id in &struts_ {
         assert_eq!(
@@ -252,8 +255,7 @@ fn a_rectangle_lofts_to_a_circle_and_follows_it() {
         },
     )
     .0;
-    holds(&smaller, 4.0);
-    assert_eq!(names(&smaller, loft), before, "the edit renames nothing");
+    assert_eq!(holds(&smaller, 4.0), before, "the edit renames nothing");
 }
 
 /// **Struts that share a point build the convex hull from a document**,
