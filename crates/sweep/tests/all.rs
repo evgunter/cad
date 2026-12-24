@@ -793,6 +793,8 @@ mod blend_margin_payload_interval;
 mod blend_operand_gate;
 #[path = "blend_partial_revolve_rims.rs"]
 mod blend_partial_revolve_rims;
+#[path = "blend_partial_revolve_rims_review.rs"]
+mod blend_partial_revolve_rims_review;
 #[path = "blend_seam_split_rim.rs"]
 mod blend_seam_split_rim;
 #[path = "blend_tworims.rs"]
