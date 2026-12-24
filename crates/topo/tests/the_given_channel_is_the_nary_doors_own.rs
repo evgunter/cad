@@ -33,8 +33,9 @@ fn face_at_z(body: &Body<f64>, z: f64) -> FaceKey {
 /// A brick resting on a cube's top, beside a block far from both: the
 /// one judgement's one verdict is the touch it decided, and the step
 /// that joins the brick glues that pair as given, records its row as
-/// deciding it does, restating the judgement's, and decides no face pair
-/// of its own.
+/// deciding it does, restating the judgement's, and decides nothing of
+/// its own: a corner of the glued bottom is on the top by the touch.
+/// Red where a glued face's corner is measured against its partner.
 #[test]
 fn a_rest_touch_is_the_unions_one_verdict_and_glues_as_given() {
     let a = finished(
@@ -100,12 +101,8 @@ fn a_rest_touch_is_the_unions_one_verdict_and_glues_as_given() {
     );
     let step = &built.steps[0];
     // The step records the given touch's row, which restates the
-    // judgement's, and still decides the brick's four bottom corners on
-    // the cube's top, by value.
-    let top = topo::RowCell::Input {
-        input: topo::Operand::A,
-        cell: topo::Cell::Face(face_at_z(&a, 1.0)),
-    };
+    // judgement's, and no other: the brick's four bottom corners are on the
+    // cube's top by that touch, and none is measured there.
     let judged_row = topo::JudgedRow {
         judgement: 0,
         row: judged
@@ -126,15 +123,8 @@ fn a_rest_touch_is_the_unions_one_verdict_and_glues_as_given() {
         "the handed touch records the row deciding it does"
     );
     assert!(
-        step.member == 1
-            && step.body.coincidences.len() == 5
-            && step.body.coincidences[1..].iter().all(|c| c.site == topo::DecisionSite::VertexFusion
-                && matches!(
-                    c.cells,
-                    [topo::RowCell::Input { input: topo::Operand::B, cell: topo::Cell::Vertex(_) }, t]
-                        if t == top
-                )),
-        "a given step decides no pair of its own, only the corners on the top: {:?}",
+        step.member == 1 && step.body.coincidences.len() == 1,
+        "a given step decides no pair of its own: {:?}",
         step.body.coincidences
     );
     let volume = |out: &topo::BooleanBody<f64>| {

@@ -352,8 +352,11 @@ pub(crate) struct PendingRow {
     /// What was decided between them.
     pub(crate) relation: crate::Relation,
     /// The margin decided Zero, or `None` for a landing no margin put
-    /// on the other cell (a transverse pierce strictly inside a face),
-    /// which backs no touch.
+    /// on the other cell, which backs no touch: a transverse pierce
+    /// strictly inside a face, or a corner of a face glued one carrier
+    /// with this one, on it by the glue's record. That face lies about the
+    /// corner and divides the partner there, so where both are left the
+    /// corner bounds what is left of the partner and is structure.
     pub(crate) margin: Option<MarginDiag>,
     /// What put the first cell's vertex, minted by a split, strictly
     /// inside the second cell, a face; `None` for every other row.

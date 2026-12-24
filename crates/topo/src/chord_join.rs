@@ -8037,8 +8037,9 @@ mod pending_ring_tests {
     /// **A pierce point half a band past the zero band off its carrier is
     /// read, not a premise broken** ([`super::strut_in_run`]): the contact
     /// that decided a pierce bounds its point, and decides no residual of
-    /// it. A planar face places the point by its trim alone; a cylinder's
-    /// chart door reads the carrier first, and escalates.
+    /// it. A planar face and a cylinder alike place the point by the trim
+    /// alone: a second reading of the carrier would refuse what the contact
+    /// settled.
     ///
     /// Red (a panic in `Held::check`) where the point is held as
     /// constructed on the carrier.
@@ -8062,14 +8063,19 @@ mod pending_ring_tests {
                 tol(),
             )
         });
-        let (r, u) = (1.0 + off, 0.8f64);
-        let p = Point3::new(r * u.cos(), r * u.sin(), 0.5);
-        let (ring, _) = pierce_ring(&mut body, holder, p, 1);
-        let got = super::strut_in_run(&body, ring, sheet, band);
-        assert!(
-            matches!(got, Err(JoinError::Escalated { face, .. }) if face == sheet),
-            "on the cylinder: {got:?}"
-        );
+        // The sheet's loop as its sense has it: the face is the window.
+        let sense = geom_brep::FaceSense::ALONG;
+        crate::test_support_fixtures::set_sheet_sense(&mut body, sheet, sense, tol());
+        for (u, want) in [(0.8f64, true), (1.8, false)] {
+            let r = 1.0 + off;
+            let p = Point3::new(r * u.cos(), r * u.sin(), 0.5);
+            let (ring, _) = pierce_ring(&mut body, holder, p, 1);
+            let got = super::strut_in_run(&body, ring, sheet, band);
+            assert!(
+                matches!(got, Ok(Some(g)) if g == want),
+                "on the cylinder at {u}: {got:?}"
+            );
+        }
     }
 
     /// **A pending ring is moved only by its own join**: a later

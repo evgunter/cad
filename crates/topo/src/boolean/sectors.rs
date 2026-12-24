@@ -4657,6 +4657,31 @@ mod tests {
         b: &[BoolSector<f64>],
         band: Band,
     ) -> Result<Vec<PairRecord>, BooleanError> {
+        search_under(a, b, |_, _| None, band)
+    }
+
+    /// [`search`] over sectors of faces the glue door glued one carrier,
+    /// which is a claim that they are coplanar: read, and not measured.
+    fn search_glued(
+        a: &[BoolSector<f64>],
+        b: &[BoolSector<f64>],
+        band: Band,
+    ) -> Result<Vec<PairRecord>, BooleanError> {
+        let glued = |fa, fb| {
+            Some(super::super::CarrierUse::fixture_between(
+                geom_brep::CarrierRelation::SameOpposite,
+                [fa, fb],
+            ))
+        };
+        search_under(a, b, glued, band)
+    }
+
+    fn search_under(
+        a: &[BoolSector<f64>],
+        b: &[BoolSector<f64>],
+        glued: impl Fn(FaceKey, FaceKey) -> Option<super::super::CarrierUse>,
+        band: Band,
+    ) -> Result<Vec<PairRecord>, BooleanError> {
         let body = Body::new();
         let contacts = super::super::ReductionContacts::default();
         let vertex = crate::entity::VertexKey::default();
@@ -4664,12 +4689,7 @@ mod tests {
             ([&body, &body], [vertex, vertex]),
             [a, b],
             &contacts,
-            |fa, fb| {
-                Some(super::super::CarrierUse::fixture_between(
-                    geom_brep::CarrierRelation::SameOpposite,
-                    [fa, fb],
-                ))
-            },
+            glued,
             |_, _| None,
             band,
         )
@@ -6625,7 +6645,7 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(10.0),
             ..sector([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
         };
-        let recs = search(&[tilted], &[top], band()).unwrap();
+        let recs = search_glued(&[tilted], &[top], band()).unwrap();
         assert_eq!(recs.len(), 1, "the sectors overlap");
         let on = (SideCode::On, SideCode::On);
         assert_eq!((recs[0].sa, recs[0].sb), (on, on), "a coincidence record");

@@ -5139,7 +5139,8 @@ fn tagged(d: &ReductionContacts) -> Vec<Tagged<'_>> {
 /// not (D10 `[coincidence.door]`): emitted in decision order after the
 /// op's own coincidences, the records renumbered onto them, each
 /// spelled in its inputs' cells ([`spell`]). A decision
-/// with no margin (a transverse pierce's landing) placed topology and
+/// with no margin (a transverse pierce's landing, or a glued face's corner
+/// on its partner, which the glue's own row states) placed topology and
 /// is not a coincidence (D1); a surviving record whose decisions all
 /// decided no margin is a touch without a decision, which the op
 /// refuses rather than ship.
