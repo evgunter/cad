@@ -1983,12 +1983,12 @@ fn runs_over<T: Real>(breaks: &[T], speeds: &[T], (u0, u1): (T, T)) -> Vec<T> {
 
 /// **Whether a stretch `x` metres long at an end of the edge is read for
 /// itself**: everywhere but where it is shown within the band. A choice
-/// ([`geom_core::k_stats::choose`], ledger row F66), since both answers are
+/// ([`geom_core::k_stats::choose`], ledger row F68), since both answers are
 /// sound where it is ([`spans_within`]); a tie reads it.
 fn kept<T: Decide>(x: T, band: Band) -> bool {
     use geom_core::k_stats::Pick;
     let over = Margin::of(x - band.zero_width().at());
-    match geom_core::k_stats::choose(ContactRead::RowSpanKept, over, "F66") {
+    match geom_core::k_stats::choose(ContactRead::RowSpanKept, over, "F68") {
         Pick::Positive | Pick::Tie => true,
         Pick::Negative => false,
     }
@@ -3007,7 +3007,9 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+    use crate::pcurve_cache::projected::{Locus, Meters};
     use core::fmt::Debug;
+    use geom_core::canonical_form::CanonicalSurface;
     use geom_core::{Interval, Point3, Tol};
 
     fn band() -> Band {
@@ -3410,6 +3412,24 @@ mod tests {
                 assert!(
                     a.dot(b) > 0.0,
                     "{what} at {x}: the gradient turned: {a:?} against {b:?}"
+                );
+                // The canonical form's, turned to the world, times the
+                // weight's power and the half that this one leaves out.
+                let frame = face.frame().unwrap();
+                let axes = [frame.u_ref(), frame.v_ref(), frame.axis()];
+                let [lx, ly, lz] = axes.map(|e| (point - frame.origin()).dot(e));
+                let form = Meters::of(face, Locus::Carrier, |x| x).unwrap().form();
+                let home = form.gradient(Vec3::new(lx, ly, lz));
+                let home = axes[0] * home.x + axes[1] * home.y + axes[2] * home.z;
+                let factor = match form {
+                    CanonicalSurface::Plane => 1.0,
+                    CanonicalSurface::Torus { .. } => q.powi(3),
+                    _ => 0.5 * q,
+                };
+                let miss = (field - home * factor).norm();
+                assert!(
+                    miss < 1e-12 * field.norm().max(1.0),
+                    "{what} at {x}: {field:?} against {factor}·{home:?}"
                 );
             }
         }
