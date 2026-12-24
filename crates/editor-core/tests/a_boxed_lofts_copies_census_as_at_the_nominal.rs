@@ -55,22 +55,6 @@ fn a_boxed_lofts_copies_census_as_at_the_nominal() {
         Tol::witness(),
     );
     let (kinds, runs) = census(&doc, &nominal);
-    if true {
-        let (d, l) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
-        let (d, _) = crate::fixture::place(d, l);
-        let (d, _) = crate::fixture::place(d, l);
-        let e: Evaluation<f64> = evaluate(
-            &d,
-            None,
-            &CancelToken::new(),
-            &EvalOptions::default(),
-            Tol::witness(),
-        );
-        let pr = product_recorded(&d, &e, Tol::witness()).unwrap();
-        for c in &pr.census {
-            println!("TEMPCENSUS {c:?}");
-        }
-    } // TEMP
     assert_eq!(runs.len(), 4, "each rail lies along its copy: {runs:?}");
 
     let half = 0.01;
