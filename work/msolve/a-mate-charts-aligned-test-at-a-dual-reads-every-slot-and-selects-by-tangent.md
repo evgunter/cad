@@ -8,6 +8,7 @@ closed: 2026-12-24
 priority: P1
 cost: M
 branch: msolve/aligned-by-value
+pr: 10857
 ---
 
 Found by the dual review of PR 8532 (BOXFINISH, `a-duals-tangent-holds-a-compiled-count-of-slots`), filed by its implementer. Not changed there.
@@ -50,17 +51,17 @@ value there, so nothing is forfeited. By reader:
 - **`mate::turn::across`** has one spelling, `e − n(n·e)`, and the
   selection picks `e` alone. In value that is the axis; it leans as `n`
   does.
-- **`Chart::slide_direction`, `Chart::seated` and the settle's
-  frames-lane translation** read `Chart::mated_axis`, the carried axis
-  with its part along `d` taken off (`S·e_a − d·n_a`, and `d` in `n`'s
-  sense for the axis itself). In value that is the carried axis exactly,
-  `n_a` being zero. The carried axis alone is right where the mate holds
-  no translation (`Seat::Free`), and is kept there.
+- **`Chart::slide_direction` and the settle's frames-lane translation**
+  read `Chart::mated_axis`, the carried axis with its part along `d`
+  taken off (`S·e_a − d·n_a`, and `d` in `n`'s sense for the axis
+  itself). In value that is the carried axis, `n_a` being zero. The
+  carried axis alone is right where the mate holds no translation
+  (`Seat::Free`), and is kept there.
+- **`Chart::seated`** is unchanged: it dots the carried axis with a
+  vector across `d`, so the two axes read the same to first order.
 - **`Chart::span`** (this row's `spans`) and `slides_left_along` answer a
   selection and build nothing.
-- **`Chart::charted`'s identity shortcut** chooses whether to
-  renormalize; the least turn is computed either way and carries its
-  derivative.
+- **`Chart::charted`'s identity shortcut** is gone from main.
 
 Two siblings by `SolveScalar::exactly_zero`, live at `Dual<Interval>`
 over a point box, where a coordinate is `[0, 0]` and moves:
