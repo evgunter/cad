@@ -16841,18 +16841,44 @@ fn line_edge(r: &Rim) -> bool {
     r.over().is_some_and(|(k, _)| !k.is_curved())
 }
 
-/// **Whether a curve beside a straight edge on `surface`'s chart is one a
-/// line corner reads**: its chart curve harmonic, or its chart path read by
-/// its enclosures there ([`ChartCurve::enclosed_on`]: a spiric's cap among
-/// them, and a section ellipse's focal image on its cone). Not a harmonic
-/// curve on a torus, which no line reading argues ([`reading_in`]), and no
-/// wall's image. The one admission of a plane's line reading
-/// ([`plane_line`]) and of the quadrant at a vertex alone
-/// ([`vertex_corner_in`]): [`after_quadrant`] asks the quadrant first and
-/// the line after, which on a plane rests on the two admitting the same
-/// curves.
+#[cfg(test)]
+impl Presented<'_> {
+    /// How far the chart point stands outside this rectangle, in the frame of its
+    /// affine map, none where it is in it; its nearest copy by whole turns, where
+    /// `turns`. Without bound where the map is no affine one.
+    fn past_affine(&self, (u, v): (f64, f64), turns: bool) -> f64 {
+        let Map::Affine { o, a, b } = self.map else {
+            return f64::INFINITY;
+        };
+        let mid = |x: Interval| 0.5 * (certified_lo(x) + certified_hi(x));
+        let (o, a, b) = (o.map(mid), a.map(mid), b.map(mid));
+        let near = |x: f64| {
+            x - if turns {
+                TURN * (x / TURN).round()
+            } else {
+                0.0
+            }
+        };
+        let (w, det) = ([near(u - o[0]), near(v - o[1])], a[0] * b[1] - a[1] * b[0]);
+        let (x, y) = (
+            (w[0] * b[1] - w[1] * b[0]) / det,
+            (a[0] * w[1] - a[1] * w[0]) / det,
+        );
+        [self.x.0 - x, x - self.x.1, self.y.0 - y, y - self.y.1]
+            .into_iter()
+            .fold(0.0, f64::max)
+    }
+}
+
+/// **Whether a curve beside a straight edge on `surface`'s chart is one the
+/// line's readings take**: read by its enclosures there
+/// ([`ChartCurve::enclosed_on`]), a harmonic one off a torus, which no line
+/// reading argues, or a wall's image on one. Asked by a plane's line reading
+/// ([`plane_line`]) and by the quadrant at a vertex alone ([`vertex_corner_in`]);
+/// [`after_quadrant`] rests on the two admitting the same curves of a plane.
 fn beside_a_line(surface: &Surface<Interval>, h: &ChartCurve) -> bool {
-    h.enclosed_on(surface) || (h.harmonic().is_some() && !matches!(surface, Surface::Torus { .. }))
+    let torus = matches!(surface, Surface::Torus { .. });
+    h.enclosed_on(surface) || (h.harmonic().is_some() && !torus) || (torus && h.wall().is_some())
 }
 
 /// **The reading of a [`Corner::lens`]**: on a cylinder, a parallel and
@@ -18874,6 +18900,19 @@ fn vertex_corner_in(
 /// `Q`'s two sides only their common corner `V` is on the shared cell.
 /// A curve leaving into the edge's other side is a reflex corner, which
 /// this reads at no depth: `Structural`.
+///
+/// **What the argument asks of the curve** is an enclosure of its chart point
+/// and of its rate on each axis, over any part of its own span: every step
+/// above is decided on those. That it runs one way is not assumed. A torus's
+/// wall gives both (`geom_brep::SpiricImage::Wall`): a minted row's image is its
+/// carrier's own closed form, and a stored one is held to its carrier at the
+/// band, as any row is. On `v` its rate is `±1`, so it never turns back there. On
+/// `u` the rate is `∓r·d·sin t/(ρ·f)`: it changes sign at the two equators, where
+/// the wall turns back, and a cell that reaches over the turn is left to be
+/// split. **What the reading rests on is where that rate is given**: for `|d| <
+/// R − r` alone, where the plane passes inside the inner equator, `f` has no zero
+/// and the wall is nowhere tangent to a parallel. Past it the chart point is still
+/// boxed, and the rate refuses.
 ///
 /// **A horn's side `B` reads across the line by a rounding alone**:
 /// where tier 3 tied the corner's own two ends at `V`
@@ -60654,11 +60693,10 @@ mod presentation_rows {
     /// **A torus's straight corner at a vertex alone is refused at once, and
     /// so is one beside a curve no line reads there** ([`vertex_corner_in`],
     /// [`beside_a_line`]): a section's row leaving along the line's own ray or
-    /// along its continuation, in cells of every size; and a parallel beside a
-    /// wall's image, the oval a plane along the axis cuts, on either side of
-    /// it. A harmonic row, read beside a cylinder's line, is not beside a
-    /// torus's. Red, `Local`, if the first is left to a smaller cell, or if
-    /// every curve is taken beside a line.
+    /// along its continuation, in cells of every size. A harmonic row, read
+    /// beside a cylinder's line, is not beside a torus's. A wall's image is read
+    /// (`wall_corner_alone_rows`). Red, `Local`, if the first is left to a
+    /// smaller cell, or if every curve is taken beside a line.
     #[test]
     fn a_toruss_corner_no_quadrant_holds_is_refused_in_every_cell() {
         let s = ring(2.0);
@@ -60690,14 +60728,6 @@ mod presentation_rows {
                         );
                     }
                 }
-            }
-            for (du, plus) in [(-0.5, false), (0.5, false), (-0.5, true), (0.5, true)] {
-                let b = wall_corner(du, plus, 1.0);
-                assert_eq!(
-                    read(&b, (g(1.0), 1.0), size),
-                    structural,
-                    "beside a wall's image, {du}, along {plus}, a cell {size} about it"
-                );
             }
         }
         let slanted = harmonic_rim(
@@ -68082,6 +68112,8 @@ mod presentation_rows {
     mod to_vertex_rows;
     #[cfg(test)]
     mod visit_rows;
+    #[cfg(test)]
+    mod wall_corner_alone_rows;
 }
 
 #[cfg(test)]
@@ -73341,11 +73373,6 @@ mod focal_rows {
                 continue;
             };
             read += 1;
-            let Map::Affine { o, a, b: bv } = q.map else {
-                panic!("a quadrant's map is affine");
-            };
-            let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
-            let det = a[0] * bv[1] - a[1] * bv[0];
             let arc_at = |u: f64| stored(&image, anomaly_of(&image, u - at.u0)).1;
             let on_face = |(u, v): (f64, f64)| {
                 // From the corner along the line's way, and off it to the
@@ -73383,18 +73410,10 @@ mod focal_rows {
                     continue;
                 }
                 held += 1;
-                let w = [u - o[0], v - o[1]];
-                let (x, y) = (
-                    (w[0] * bv[1] - w[1] * bv[0]) / det,
-                    (a[0] * w[1] - a[1] * w[0]) / det,
-                );
-                let slack = 1e-9 * (1.0 + q.x.1.abs().max(q.y.1.abs()));
+                let past = q.past_affine((u, v), false);
                 assert!(
-                    x >= q.x.0 - slack
-                        && x <= q.x.1 + slack
-                        && y >= q.y.0 - slack
-                        && y <= q.y.1 + slack,
-                    "case {case} {at:?}, step {step:?}: the face's ({u}, {v}) reads ({x}, {y}) \
+                    past <= 1e-9 * (1.0 + q.x.1.abs().max(q.y.1.abs())),
+                    "case {case} {at:?}, step {step:?}: the face's ({u}, {v}) stands {past} \
                      off {:?} x {:?} ({})",
                     q.x,
                     q.y,

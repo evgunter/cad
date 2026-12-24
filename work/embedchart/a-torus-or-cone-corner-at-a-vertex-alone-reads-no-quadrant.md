@@ -1,7 +1,7 @@
 ---
 id: a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant
 kind: issue
-title: At a vertex the pair shares alone, a torus's corner of a parallel and a wall image, a sphere's corner, and any corner of two curves off a plane or a cylinder still read Structural
+title: At a vertex the pair shares alone, a sphere's corner, and any corner of two curves off a plane or a cylinder still read Structural
 status: open
 opened: 2026-11-17
 priority: P2
@@ -116,3 +116,17 @@ landing gate was the cone's corner, and `two_cones_through_one_apex_…` and
 - a sphere's corner on main; the landing gate's branch reads it with a line;
 - a reflex corner on a cone or a torus, and one straight to the band,
   neither of which a quadrant holds.
+
+## 2026-12-24 — a torus's parallel or meridian beside a wall image is read
+
+`beside_a_line` admits a wall's image on a torus, so that corner is the
+quadrant a section row's is. The quadrant asks no mapped curve: it asks the
+curve's chart point and its rate on each axis, enclosed over a part of its
+span, and combines the two rates in the leaned frame. The equator donut joined
+with its box, and less it (`germ_coplanar_conic`), stopped there: every torus and
+plane pair of theirs that shares a vertex alone is `Embedded`. Neither body is
+whole yet. Each has another pair, across a section's edge, that waits for
+PR 10438.
+
+Left of the finding: a sphere's corner, and any corner of two curves off a
+plane or a cylinder.
