@@ -259,8 +259,8 @@ pub enum BooleanDecision {
     /// result at the result gate of every op, of the part ∖ reverts
     /// with nothing joined afterwards (the solid whole, or a cavity), of a
     /// sliver's line before its two edges are merged
-    /// (`slit::merge_slivers`), and of the dropped faces' edges in the part
-    /// each operand keeps (`fate::border_fates`).
+    /// (`slit::merge_slivers`), and of two edges of one operand that bound
+    /// the kept part over a dropped face (`fate::border_fates`).
     /// Every definite verdict passes the reading, on
     /// sets that differ by rung, so the lever alone is named; and it
     /// names only the move that builds, the edges clearly apart, since
