@@ -271,9 +271,12 @@ enum Second {
 /// **A grown pair that takes in a second thing the faces share is not
 /// asked**: two faces with vertex 1 in common and, `apart` along their
 /// planes' common line, vertex 6, vertex 6 tied, or the edge from there to
-/// vertex 9; and each its own corner between, in cells beside the two. Red
-/// where a grown pair that holds both is taken as parted at one; asked, it
-/// is presented by neither face.
+/// vertex 9; and each a slit between the two, in cells beside them. Beside
+/// vertex 1 alone the two faces part, so a pair asked there with the rest
+/// unread is certified over the second. Red where what growing takes in is
+/// not read afresh, each grown piece's boundary kept to vertex 1's own
+/// edges; the edge's leg where that and [`to_vertex`]'s own check, that the
+/// faces share no edge, are both gone.
 #[test]
 fn a_grown_pair_that_takes_in_a_second_shared_thing_is_not_asked() {
     for second in [Second::Vertex, Second::Tied, Second::Edge] {
@@ -282,13 +285,13 @@ fn a_grown_pair_that_takes_in_a_second_shared_thing_is_not_asked() {
             let mut f = Face::fan(0.0, about, (-0.7, 0.6), [2, 3, 20]);
             let mut g = Face::fan(-0.3, about, (-0.5, 0.8), [4, 5, 40]);
             // The chart's first axis is the common line; the faces lie on
-            // its right, and run back to vertex 1 past the last corner.
+            // its right, and run back to vertex 1 round the slit's end.
             for (face, own, deep) in [(&mut f, 7, 0.3), (&mut g, 8, 0.4)] {
                 if let Second::Edge = second {
                     face.corners.push((9, (2.0 * apart, 0.0)));
                 }
                 face.corners.push((6, (apart, 0.0)));
-                face.corners.push((own, (0.5 * apart, -deep * apart)));
+                face.corners.push((own, (0.5 * apart, -deep)));
                 if let Second::Tied = second {
                     face.tied = Some(6);
                 }
