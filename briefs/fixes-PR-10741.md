@@ -44,3 +44,8 @@ Yours to judge, all of it, with the starred ones done unless you say why not. **
 The slow rows first, as in my message of 21:20Z: 2,196 of them on the fixed head, at 1e-9. Then the fast sets of the five crates at the three ε, the gates, and `sweep`'s five rows at 1e-6 and 1e-12. A's body survey at 1e-9 is worth one run at the end, against its table: nothing right may become refused.
 
 Report in at most 100 lines: each number above with what you did, and what you found that neither review saw.
+
+## Added
+
+20. `three_pieces_near_tied_read_their_differences_derivative` is red on the clean head at seed 0x9905 (A-N2). Say whether the base is red there too. A seed that finds a counterexample is pinned beside its fix, or filed where it belongs.
+21. `range`'s `ahead` check (`claim/edge.rs`) is held by no row, A's oracles included (A, claim 14). A row, or the reason that it cannot matter.
