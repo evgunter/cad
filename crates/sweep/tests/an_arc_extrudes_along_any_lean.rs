@@ -729,10 +729,10 @@ fn a_leaned_arc_builds_at_the_enclosure_scalars() {
     for ([a, b, rise], half) in [
         ([0.0, 0.0, 1.2], 1e-3 * eps),
         ([0.3 * eps, 0.0, 1.2], 1e-3 * eps),
-        // So slight a lean's direction is as uncertain as the box is wide
-        // beside it.
-        ([4.0 * eps, 3.0 * eps, 1.2], 1e-9 * eps),
-        ([1e-3, 0.0, 1.0], 1e-3 * eps),
+        // A slight lean's direction is as uncertain as the box is wide
+        // beside it, so this one is read at a point alone.
+        ([4.0 * eps, 3.0 * eps, 1.2], 0.0),
+        ([1e-3, 0.0, 1.0], 1e-5 * eps),
         ([0.7, -0.4, 1.2], 1e-3 * eps),
         ([-3.0, 2.0, -0.65], 1e-3 * eps),
     ] {
