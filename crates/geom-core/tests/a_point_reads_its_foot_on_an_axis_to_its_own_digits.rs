@@ -10,7 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::real::plain_axis_foot;
-use geom_core::test_support::RawEnds;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{AxisFoot, Dual, Interval, Real, Sym};
 use num_bigint::BigInt;
 use num_traits::{Signed, ToPrimitive, Zero};
@@ -19,7 +19,7 @@ use num_traits::{Signed, ToPrimitive, Zero};
 type Question = ([f64; 3], [f64; 3], [f64; 3], [f64; 3], f64);
 
 /// `x` as the integer `X` with `x = X · 2^-1074`.
-pub(crate) fn big(x: f64) -> BigInt {
+fn big(x: f64) -> BigInt {
     if x == 0.0 {
         return BigInt::zero();
     }
@@ -49,7 +49,7 @@ fn ldexp(mut x: f64, mut k: i64) -> f64 {
 }
 
 /// `n / d · 2^shift` to within an ulp (`d > 0`).
-pub(crate) fn ratio(n: &BigInt, d: &BigInt, shift: i64) -> f64 {
+fn ratio(n: &BigInt, d: &BigInt, shift: i64) -> f64 {
     if n.is_zero() {
         return 0.0;
     }
