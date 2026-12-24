@@ -1209,6 +1209,10 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             member_budget: charged,
             // Inherited: one call, one allowance.
             allowance: self.allowance,
+            // The size that builds is offered on a slot of the part's own
+            // document, where that is open; here the refusal is the
+            // instance's, and no lever of this document edits it.
+            remedies: false,
         };
         let binding = record.map(|tree| super::RecordBinding::of_part(doc, tree, tol));
         let part_records: PartRecords = reached

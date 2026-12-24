@@ -51,7 +51,7 @@ Each module's header has its own rules and what it does not do yet.
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
-| The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_reach.rs` |
+| The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
 | A cell of a chart against a face | `cell_region.rs`, `pcurves/tier3.rs` |
@@ -560,9 +560,12 @@ promises. Here is how each is checked.
   parameters, are decided to lie within ε of each other at every control
   point; none does where each face has a point decided to be past the
   band from the other's whole patch. Any other pair is undecided. *Not
-  yet*, nor nets that a knot must be inserted in, or a degree raised, to
-  compare
+  yet*: refusing an undecided pair, which passes today as two faces; and
+  comparing nets that a knot must first be inserted in, or a degree
+  raised, or whose weights differ by one common factor
   (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
+  A spline face beside one on an analytic surface is not read either
+  (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).
 - **A pole or an apex in a face is a vertex of it**, so that a reader in
   the chart meets a singular point only at a vertex. One function reads
   whether a vertex is there
@@ -926,8 +929,8 @@ comes from structure is one record already.
   The reading mints a token (`one_record::mint`), and there is no other
   way to get one. Where no bound is found, it refuses. *Today's means*
   for a spline record is the distance between the control nets, for a
-  face on a net of the same basis. *Not yet*
-  (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
+  face on a net of the same basis, and to it is added how far each cell
+  was from its own record, which its certificate holds.
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a
@@ -938,7 +941,10 @@ comes from structure is one record already.
   as the input's fault (`ClassUnheld`). It names the worst cell and the
   two ways out: a smaller tolerance, or other geometry. Leaving out one
   link would be a guess at which. Every record is tried, so the order
-  does not decide *whether* the class glues.
+  does not decide *whether* the class glues. *Not yet*: a spline
+  record is chosen by the nets' gap alone, and a cell that then fails by
+  its certificate refuses the class with no later record tried
+  (`work/sectarms/a-class-refused-by-a-certificate-does-not-try-its-next-record.md`).
 - **`[topo.one-record.act]` One act moves the faces**
   (`Body::one_record`), and only with a token. Each sense is restated so
   that the material stays on its side, stranded edges are restated, and

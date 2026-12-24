@@ -2810,6 +2810,8 @@ NOT_BOUND = {
     "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
     "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
     "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
+    "SpaceOf": f"{GAP}: B-READS what stands in a space, and which of those that read alike it is",
+    "SpaceIndex": f"{GAP}: B-READS every space by what stands in it",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",

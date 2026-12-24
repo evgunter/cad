@@ -391,7 +391,7 @@ enum RegionAnswer {
     Station(Option<FaceContainment>),
     Part(PartGap),
     Path(bool),
-    Free(bool),
+    Free(Option<crate::cell_region::ClearedBy>),
 }
 
 /// **A [`RegionAsk`] of window `w`, `index` of its side, answered**
@@ -496,11 +496,15 @@ impl Regions<'_> {
 
     /// Whether the set `near` of the face `of`'s carrier lies on one side of
     /// the trim ([`RegionMemo::free`]).
-    fn free(&mut self, of: &FaceRead<'_>, near: crate::cell_region::Near) -> bool {
-        matches!(
-            (self.read)(of, RegionAsk::Free(Box::new(near))),
-            RegionAnswer::Free(true)
-        )
+    fn free(
+        &mut self,
+        of: &FaceRead<'_>,
+        near: crate::cell_region::Near,
+    ) -> Option<crate::cell_region::ClearedBy> {
+        match (self.read)(of, RegionAsk::Free(Box::new(near))) {
+            RegionAnswer::Free(by) => by,
+            _ => None,
+        }
     }
 
     /// Which side of the trim the face `of`'s station `uv` lies on, in a
@@ -6008,12 +6012,12 @@ impl RegionMemo {
         index: usize,
         w: &Window<'_, T>,
         near: &crate::cell_region::Near,
-    ) -> bool {
+    ) -> Option<crate::cell_region::ClearedBy> {
         if w.placed.is_some() {
-            return false;
+            return None;
         }
         match w.region {
-            Region::Whole => true,
+            Region::Whole => Some(crate::cell_region::ClearedBy::Held),
             Region::Trimmed => {
                 let boundary = self
                     .lifted

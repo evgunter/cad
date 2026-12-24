@@ -3331,6 +3331,7 @@ pub(crate) fn evaluate(
         computing_twist: defaults.computing_twist,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
         allowance: work_factor.map_or(defaults.allowance, pncad::geom_core::WorkAllowance::times),
+        remedies: defaults.remedies,
     };
     let token = cancel.map_or_else(d::CancelToken::new, CancelToken::token);
     let recipe = &doc.inner;
