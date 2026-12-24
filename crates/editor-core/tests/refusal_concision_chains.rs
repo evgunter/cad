@@ -1179,6 +1179,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 }
                 E::Match(source) => levels.push(level("MatchError", source)),
                 E::TooFewSections { .. }
+                | E::StrutsShareASlab { .. }
+                | E::CornerRimDegree { .. }
                 | E::PlacementCount { .. }
                 | E::NotCompatible { .. }
                 | E::DomainNotUnit { .. }

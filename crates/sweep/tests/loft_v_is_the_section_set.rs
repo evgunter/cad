@@ -185,7 +185,14 @@ fn tilted_irregular_loft(start: usize, reversed: bool) -> Lofted<f64> {
         let scaled = pts.map(|(x, y)| (k * x, k * y));
         vec![poly(&scaled, start, reversed)]
     });
-    loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("the loft builds")
+    loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the loft builds")
 }
 
 #[test]
