@@ -2,8 +2,10 @@
 id: main-red-the-thin-faces-corners-rows-read-departure-uncertified-since-pr-8333
 kind: issue
 title: Main red (slow set): a_thin_faces_middle_is_read_as_its_strip's corners row refuses on an uncertified departure since PR 8333
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-24
+pr: 10395
 priority: P2
 cost: M
 ---
@@ -45,3 +47,11 @@ second instance.
 ## Reproduce
 
 `cargo nextest run --profile ci -p topo --ignore-default-filter -E 'test(the_corners_bodies_read_their_thin_faces_middles)'`
+
+## Closed (2026-12-24, PR 10395)
+
+The two unions read `Embedded`, and the row pins that. The block's top and the
+tool's share the vertex `21v1` alone, `1e-7` rad apart, beside a 1 mm edge: the
+cells beside the vertex are now read grown to it (`injective::to_vertex`). The
+bodies are valid: read in 40-digit arithmetic, every two faces meet on what
+they share alone, and no other corner is within the band.

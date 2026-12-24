@@ -5,8 +5,8 @@
 //! - **An edge's class** ([`EdgeClass`]): what check 4's whole-edge fold
 //!   read there, beside a spline face as beside an analytic one.
 //! - **Where a crease closes** ([`geom_brep::contact::CreaseCloses`]): the
-//!   ends of its edge its two faces close at, and the order each was read
-//!   at, as the same fold decided it.
+//!   ends of its edge its two faces close at, as the same fold decided
+//!   them.
 //! - **A face's run from each edge and vertex of its boundary**
 //!   ([`geom_brep::BoundaryStations`]): how far the face runs from that
 //!   cell, measured across it and from below. Two faces that share the

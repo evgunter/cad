@@ -9,8 +9,17 @@ use geom_core::spline::KnotVector;
 use geom_core::{Point3, Sign};
 
 use super::cone_islands::band;
-use super::spline_wall::{SplineWall, WallPath};
+use super::spline_wall::{IsoPiece, SplineWall, WallPath};
 use super::{Carrier, CarrierPath, LoopArc, PathRefusal, SplineArc};
+
+/// The piece's ends, in its order of travel.
+fn ends(piece: &IsoPiece<f64>) -> (Point3<f64>, Point3<f64>) {
+    let (lo, hi) = (
+        piece.curve.eval(piece.span.0),
+        piece.curve.eval(piece.span.1),
+    );
+    if piece.forward { (lo, hi) } else { (hi, lo) }
+}
 
 /// A wall path's parity across `arcs`, as a carrier's path reads it.
 fn path_parity(
@@ -551,7 +560,7 @@ fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
             span,
             forward,
         };
-        let (start, stop) = piece.ends();
+        let (start, stop) = ends(&piece);
         let arm = piece.travel().0.length();
         assert!(
             start.distance(stop) < 0.5,
@@ -609,7 +618,7 @@ fn an_iso_pieces_lean_is_levered_at_its_reach_from_its_stop() {
         span: (0.0, 1.0),
         forward: true,
     };
-    let (start, stop) = piece.ends();
+    let (start, stop) = ends(&piece);
     assert!(
         stop.distance(Point3::new(0.3, 0.0, 0.0)) < 1e-15 && start.distance(stop) < 1.05,
         "the piece runs {start:?} → {stop:?}"
