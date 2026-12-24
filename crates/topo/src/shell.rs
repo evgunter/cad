@@ -50,7 +50,7 @@
 //! `shell(body, t)` is `body − offset_inward(body, t)` BY DEFINITION,
 //! and that definition is boolean-family. Its EXECUTION is not: when
 //! every face's offset certifies, the two boundaries provably do not
-//! cross, so SSI, the crossing census and the classification walk have
+//! cross, so the crossing census and the classification walk have
 //! nothing to do — and worse, the general path's containment
 //! examination is extent-box coarse, so routing through it would refuse
 //! bodies the construction has already proven nested. The sealed shell
@@ -97,16 +97,14 @@
 //! `S` thickens EVERY boundary, outer inward and each void outward, with
 //! no void-specific sign anywhere in the construction.
 //!
-//! Cost is offset mint + certification + one structural insertion. No
-//! SSI runs, and that is pinned structurally rather than asserted in
-//! prose (`shell_runs_no_intersection_machinery`). **What the pin
-//! actually covers**: it reads the verdict log for `bool_`-prefixed
-//! predicates, which is the crossing pipeline's own vocabulary — it
-//! does NOT cover the `ssi_*` or `tangent_locus_*` families, which
-//! carry their own prefixes. The pin's claim is "the boolean's
-//! machinery did not run", and the marching stack is reached only
-//! through that machinery, so the coverage is by composition rather
-//! than by the filter.
+//! Cost is offset mint + certification + one structural insertion. The
+//! boolean's machinery does not run, and that is pinned structurally
+//! rather than asserted in prose (`shell_runs_no_intersection_machinery`,
+//! which reads the verdict log for the crossing pipeline's own
+//! vocabulary). **The section march does run** where two moved walls meet
+//! in no closed form, as two crossing cylinders do: the edge between them
+//! is their section, and [`crate::offset_surfaces_together`] marches it.
+//! It is one edge's carrier, never a crossing of the two boundaries.
 //!
 //! # The evidence, and where it comes from
 //!
@@ -969,6 +967,11 @@ pub(crate) fn embedding_refusal_said(
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
         }
+        R::Floor { .. } => {
+            "the search could cut no finer, at the resolution of a coordinate, with a pair of \
+             walls still undecided"
+                .into()
+        }
         R::BracketBudget { near: Some(_), .. } => {
             "a part of a wall's boundary may stand within the ambiguity band's width of a wall \
              it meets, undecided when the search for its distance spent its budget"
@@ -1020,10 +1023,9 @@ pub(crate) fn embedding_refusal_said(
 
 /// The ending of a refusal of an op's embedding question over
 /// faces it moved (the cavity's here, a drafted wall's in
-/// [`crate::draft`]):
-/// a refinement the band or a budget stopped is ended by the op's
-/// own `lever`, a
-/// carrier or touching pair no certificate reads yet is not yet built,
+/// [`crate::draft`]): a refinement the band, a budget or the `f64` grid
+/// stopped is ended by the op's own `lever`, a carrier or touching pair no
+/// certificate reads yet is not yet built,
 /// and a scope with no face or a chart that did not evaluate is the
 /// op's defect, since the op built every chart it hands the engine.
 pub(crate) fn embedding_refusal_ending(
@@ -1036,6 +1038,7 @@ pub(crate) fn embedding_refusal_ending(
         | R::BandGap { .. }
         | R::BracketBudget { .. }
         | R::Budget { .. }
+        | R::Floor { .. }
         | R::WitnessUnverified { .. }
         | R::TangentContact { .. } => format!("Recourse: {lever}").into(),
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
@@ -1093,6 +1096,28 @@ impl<T: Real> AsShelled<'_, T> {
                  which would leave that edge no length. Recourse: use a wall thinner than that \
                  edge is long",
                 geom_core::prose::computed(&offset.abs(), geom_core::Dimension::Length)
+            ),
+            R::MovedEdgesMeet { .. } => write!(
+                f,
+                "a wall this thick carries an edge of a face into another edge of that face, \
+                 where the two share no corner, and the shell adds none. Recourse: \
+                 {THINNER_WALL}, or turn a round wall so that its seam stands clear of the \
+                 other edge"
+            ),
+            R::MovedCornersPass { .. } => write!(
+                f,
+                "a wall this thick carries two corners of a face past each other along the edge \
+                 between them. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
+                 stands farther from the other corner"
+            ),
+            R::CornerSection {
+                verdict: verdict @ crate::offset_derive::CornerVerdict::NoRoot,
+                ..
+            } => write!(
+                f,
+                "a wall this thick leaves a corner of a face no place on an edge beside it: \
+                 {verdict}. Recourse: {THINNER_WALL}, or turn a round wall so that its seam \
+                 stands clear of the corner"
             ),
             R::ApexWindow { .. } => write!(
                 f,
@@ -4718,6 +4743,9 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
         | ReplaceFaceError::MovedEdgeOffRegion { edge, .. }
+        | ReplaceFaceError::MovedEdgesMeet { edge, .. }
+        | ReplaceFaceError::MovedEdgesUnread { edge, .. }
+        | ReplaceFaceError::MovedCornersPass { edge }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
