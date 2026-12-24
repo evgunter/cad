@@ -2093,3 +2093,83 @@ fn a_walks_record_is_its_answer_and_none_of_its_pieces() {
         "the piece the walk stopped at, and no other"
     );
 }
+
+/// **A walk that runs out over a span known only to a width leaves what it
+/// ran out on**: its pieces' reach never narrows below the ends' width, so
+/// no piece is shown clear or within the band, and a narrower box reads it.
+#[test]
+fn a_walk_that_ran_out_on_undecided_pieces_leaves_one() {
+    use geom_core::{Interval, k_stats::detached};
+    let c = ellipse(2.0, 1.0);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let q = c.eval(0.7);
+    for w in [1e-9, 1e-8, 1e-7, 1e-6, 1e-3] {
+        let end = |t: f64| Interval::from_bounds(t - w, t + w);
+        let (got, rec) = detached(|| ci.clear_of(boxed(q, 0.0), (end(0.1), end(1.5)), band()));
+        let r = rec.recorded();
+        assert!(
+            got.is_ok() || !r.escalations.is_empty(),
+            "±{w}: {got:?}, and nothing undecided on the record"
+        );
+    }
+}
+
+/// Fuzz: a box's `Clear` is every member's, with one record.
+#[test]
+fn a_boxs_clearance_is_every_members() {
+    use geom_core::{Interval, k_stats::detached};
+    let mut s = 0x1234_5678_9abc_def1u64;
+    let mut unit = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let on = |x: f64| Interval::from_bounds(x, x);
+    let mut clear = 0;
+    for c in [ellipse(2.0, 1.0), spline(), spiric()] {
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        for _ in 0..150 {
+            let (a, b) = (unit() * 0.5, 0.5 + unit() * 0.5);
+            let t = unit();
+            let by = [2e-9, 9e-9, 1.2e-8, 5e-8, 1e-3][(unit() * 5.0) as usize] * (0.5 + unit());
+            let q = c.eval(t) + normal(&c, t) * by;
+            let r = by * [0.01, 0.3, 1.0][(unit() * 3.0) as usize];
+            let radius = by * unit() * 0.9;
+            let ball = unit() < 0.5;
+            let (over, rec) = detached(|| {
+                let span = (on(a), on(b));
+                if ball {
+                    ci.clear_by(boxed(q, r), span, on(radius), band())
+                } else {
+                    ci.clear_of(boxed(q, r), span, band())
+                }
+            });
+            for _ in 0..4 {
+                let mut d = || (2.0 * unit() - 1.0) * r;
+                let p = q + Vec3::new(d(), d(), d());
+                let (own, at) = detached(|| {
+                    if ball {
+                        c.clear_by(p, (a, b), radius, band())
+                    } else {
+                        c.clear_of(p, (a, b), band())
+                    }
+                });
+                if rec.recorded() == at.recorded() {
+                    let same = matches!(
+                        (&over, &own),
+                        (Ok(super::Clearance::Clear), Ok(super::Clearance::Clear))
+                            | (Ok(super::Clearance::Near(_)), Ok(super::Clearance::Near(_)))
+                    );
+                    assert!(same, "{over:?} against {own:?}");
+                }
+                if matches!(over, Ok(super::Clearance::Clear)) {
+                    clear += 1;
+                    assert!(matches!(own, Ok(super::Clearance::Clear)), "{own:?}");
+                    assert_eq!(rec.recorded(), at.recorded());
+                }
+            }
+        }
+    }
+    assert!(clear > 100, "{clear}");
+}

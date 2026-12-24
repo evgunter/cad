@@ -6935,3 +6935,103 @@ mod spline_crossing_rows {
         );
     }
 }
+
+/// **A box of query points that records as its middle does answers as each
+/// of its points does** ([`point_in_solid`]), over solids whose rays pass
+/// edges, corners, thin wedges and a wall's rims, the box wide enough that
+/// its rays' crossings are not in order and its passes not placed. The
+/// counts are the same with every one-sided test logged, so this holds the
+/// answers and does not tell the two doors apart.
+#[cfg(test)]
+mod boxed_query_rows {
+    use super::{SolidContainment, point_in_solid};
+    use crate::Body;
+    use geom_core::k_stats::{Bracket, Recorded};
+    use geom_core::{Band, Interval, Point3, Tol};
+
+    fn ask<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        body: &Body<T>,
+        q: Point3<T>,
+    ) -> (Option<SolidContainment>, Recorded) {
+        let tol = Tol::witness();
+        let frame = Bracket::open();
+        let got = point_in_solid(body, q, Band::linear(tol).unwrap(), tol).ok();
+        (got, frame.finish())
+    }
+
+    fn row(name: &str, real: &Body<f64>, boxed: &Body<Interval>, size: [f64; 3], seed: u64) {
+        let mut s = seed;
+        let mut unit = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let (mut certified, mut wrong) = (0, 0);
+        for _ in 0..60 {
+            let c = size.map(|w| w * (1.4 * unit() - 0.2));
+            let r = [1e-8, 1e-6, 1e-4, 1e-2, 5e-2][(unit() * 5.0) as usize];
+            let [x, y, z] = c.map(|x| Interval::from_bounds(x - r, x + r));
+            let (over, rec) = ask(boxed, Point3::new(x, y, z));
+            let (own, at) = ask(real, Point3::new(c[0], c[1], c[2]));
+            if over.is_none() || rec != at {
+                continue;
+            }
+            certified += 1;
+            wrong += usize::from(own != over);
+            for _ in 0..4 {
+                let m = c.map(|x| x + (2.0 * unit() - 1.0) * r);
+                let got = ask(real, Point3::new(m[0], m[1], m[2])).0;
+                wrong += usize::from(got.is_some() && got != over);
+            }
+        }
+        assert_eq!(wrong, 0, "{name}");
+        assert!(certified > 0, "{name}");
+    }
+
+    fn prisms(name: &str, profile: &[(f64, f64)], h: f64, size: [f64; 3], seed: u64) {
+        let tol = Tol::witness();
+        let real = crate::test_support::prism::<f64>(profile, h, tol).body;
+        let boxed = crate::test_support::prism::<Interval>(profile, h, tol).body;
+        row(name, &real, &boxed, size, seed);
+    }
+
+    #[test]
+    fn a_boxed_query_of_a_notched_prism_answers_as_its_points() {
+        let l = [
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 1.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+        ];
+        prisms("notched", &l, 1.0, [2.0, 2.0, 1.0], 0x1111_2222_3333_4444);
+    }
+
+    #[test]
+    fn a_boxed_query_of_a_thin_wedge_answers_as_its_points() {
+        let w = [(0.0, 0.0), (1.0, 0.0), (1.0, 1e-3)];
+        prisms("wedge", &w, 1.0, [1.0, 1e-3, 1.0], 0x5555_6666_7777_8888);
+    }
+
+    #[test]
+    fn a_boxed_query_of_a_thin_slab_answers_as_its_points() {
+        let w = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        prisms("slab", &w, 1e-6, [1.0, 1.0, 1e-6], 0x9999_aaaa_bbbb_cccc);
+    }
+
+    #[test]
+    fn a_boxed_query_of_a_drum_answers_as_its_points() {
+        let tol = Tol::witness();
+        let real = crate::test_support::seamless_drum::<f64>(1.0, 1.0, tol);
+        let boxed = crate::test_support::seamless_drum::<Interval>(1.0, 1.0, tol);
+        row(
+            "drum",
+            &real,
+            &boxed,
+            [1.0, 1.0, 1.0],
+            0xdddd_eeee_ffff_1111,
+        );
+    }
+}
