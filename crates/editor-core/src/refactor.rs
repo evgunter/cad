@@ -2614,8 +2614,8 @@ impl SegRewrite for Remapping<'_> {
 struct Landing<'a> {
     lands: CrossesAs<'a>,
     reads: &'a ReadMap,
-    /// The instance that goes, with the copy that takes its copy's place:
-    /// a name that holds its mark lands as its part's node spells it.
+    /// The instance that goes: a name that holds its mark lands as its
+    /// part's node spells it.
     gone: crate::names::PlacedPart,
 }
 
@@ -5427,7 +5427,6 @@ pub fn inline(
         .and_then(|(inner, _)| {
             Some(crate::names::PlacedPart {
                 instance: *node_map.get(&inner.instance)?,
-                copy: *read_map.get(&inner.copy)?,
             })
         });
     // A name the host holds, read at `read`: each level that is this
@@ -5455,10 +5454,7 @@ pub fn inline(
         if read.parts(name) {
             return land(read, name);
         }
-        let gone = crate::names::PlacedPart {
-            instance,
-            copy: placed,
-        };
+        let gone = crate::names::PlacedPart { instance };
         let walked = name.clone().rewrite_path(&mut Landing {
             lands: &|level| {
                 read.parts_level(level)

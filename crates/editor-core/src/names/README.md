@@ -120,8 +120,8 @@ tells apart only what that variable holds.
     family names it, `Member { at, of }`.
   - A placed part's names are in the part's own ids, which this document
     can have minted too. The first operation that continues the copy marks
-    each with the instance, `From { read, of }` at the instance over its
-    copy (`names::PlacedPart`), and never with itself. So an operation put
+    each with the instance, `Copy(of)` at the instance's node
+    (`names::PlacedPart`), and never with itself. So an operation put
     in just after the part, or taken out, renames nothing above it. The
     copy itself, and what only passes it on, hold the names bare (ASSEMBLY
     A3), and a selection moves between the two spellings with the edit

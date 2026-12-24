@@ -224,8 +224,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     assert_eq!(*from, lateral_face, "the part's name, moved");
     assert_eq!(to.node, inst, "onto the name that the fillet marks");
     assert!(
-        matches!(to.path.as_slice(), [RoleSeg::From { read, of }]
-            if *read == inst_out && *of.name() == lateral_face),
+        matches!(to.path.as_slice(), [RoleSeg::Copy(of)] if *of.name() == lateral_face),
         "{to:?}"
     );
     // The shell's selection holds the fillet's name, which the copy's

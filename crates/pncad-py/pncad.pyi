@@ -5676,15 +5676,17 @@ class SegTag:
     Member: Final[SegTag]
     HostFoot: Final[SegTag]
     ConventionalVertex: Final[SegTag]
+    Copy: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
 
-    `Shared` groups `OutputBody` and `From`, an entity carried in
-    through a read: a union's, intersect's or subtract's operand
-    entities, a blend's surviving supports, a shell's outer walls. The
-    tag names the shape, and which op carried it is the minting node's
-    business. `Shell` groups the hollowing verb's cavity twins and rims
+    `Shared` groups `OutputBody`; `From`, an entity carried in through
+    a read (a union's or intersect's operand entities, a subtract's
+    tools'); `ConventionalVertex`; and `Copy`, a placed part's entity.
+    What a subtract, a blend or a shell keeps of its body has the name
+    that it had there. The tag names the shape, and which op carried it
+    is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
     (`Inner`, `Rim`, `HoleRim`), and `Repetition` a family's `Member`.
     """
 

@@ -168,6 +168,7 @@ pub(crate) enum SegTag {
     HostFoot,
     // Any op, appended
     ConventionalVertex,
+    Copy,
 }
 
 impl SegTag {
@@ -226,6 +227,7 @@ impl SegTag {
             Self::HoleRim => s::SegTag::HoleRim,
             Self::Member => s::SegTag::Member,
             Self::ConventionalVertex => s::SegTag::ConventionalVertex,
+            Self::Copy => s::SegTag::Copy,
         }
     }
 }
@@ -1054,6 +1056,7 @@ mod growth_tripwire {
             s::SegTag::HoleRim => SegTag::HoleRim,
             s::SegTag::Member => SegTag::Member,
             s::SegTag::ConventionalVertex => SegTag::ConventionalVertex,
+            s::SegTag::Copy => SegTag::Copy,
         }
     }
 

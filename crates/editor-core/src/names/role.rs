@@ -620,7 +620,8 @@ macro_rules! wrapped_edge_of {
         match $seg {
             RoleSeg::From { of: n, .. }
             | RoleSeg::SplitFragment { parent: n, .. }
-            | RoleSeg::Member { of: n, .. } => Some(n),
+            | RoleSeg::Member { of: n, .. }
+            | RoleSeg::Copy(n) => Some(n),
             _ => None,
         }
     };
@@ -1686,6 +1687,14 @@ pub enum RoleSeg {
     /// (`names/README.md`, "A conventional vertex"), so its name cites
     /// no member, position or fold step, and it resolves to the edge.
     ConventionalVertex(NameRef),
+    /// **An entity of the copy that this node makes**, by its name in
+    /// what is copied ([`crate::names::PlacedPart`]). The mark says which
+    /// copy, and nothing of where the copy went since.
+    ///
+    /// *Not yet:* a cut, a blend or a shell writes it for the instance
+    /// whose copy it continues, as the instance's own table holds its
+    /// part's names bare; and a placement and a mirror write none.
+    Copy(NameRef),
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1810,7 +1819,8 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::Rim(_)
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
-        | RoleSeg::ConventionalVertex(_) => None,
+        | RoleSeg::ConventionalVertex(_)
+        | RoleSeg::Copy(_) => None,
     }
 }
 
@@ -2500,6 +2510,7 @@ impl RoleSeg {
             },
             R::BlendFace(n) => R::BlendFace(rewrite_ref(n, w)?),
             R::ConventionalVertex(n) => R::ConventionalVertex(rewrite_ref(n, w)?),
+            R::Copy(n) => R::Copy(rewrite_ref(n, w)?),
             R::CornerFace(n) => R::CornerFace(rewrite_ref(n, w)?),
             R::TrimEdge { edge, support } => R::TrimEdge {
                 edge: rewrite_ref(edge, w)?,
@@ -2785,7 +2796,8 @@ impl RoleSeg {
             | R::Rim(_)
             | R::HoleRim { .. }
             | R::Member { .. }
-            | R::ConventionalVertex(_) => Vec::new(),
+            | R::ConventionalVertex(_)
+            | R::Copy(_) => Vec::new(),
         }
     }
 }
@@ -2862,6 +2874,7 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::Rim(_)
             | $crate::names::RoleSeg::HoleRim { .. }
             | $crate::names::RoleSeg::Member { .. }
+            | $crate::names::RoleSeg::Copy(_)
     };
 }
 

@@ -896,7 +896,7 @@ where
         } => {
             // The copy before placement is what its mates' `on` poses
             // read: the part's product where the part put it.
-            let unplaced = wire_instantiate_part(doc, id, doc_ref, interface, None, env, tol)?;
+            let unplaced = wire_instantiate_part(id, doc_ref, interface, None, env, tol)?;
             let reach = payload_reach(
                 &unplaced.payload,
                 id,
@@ -917,7 +917,7 @@ where
                 tol,
             )?
             .motion;
-            let out = wire_instantiate_part(doc, id, doc_ref, interface, placed, env, tol)?;
+            let out = wire_instantiate_part(id, doc_ref, interface, placed, env, tol)?;
             Ok(out.moved(placed))
         }
     }
@@ -1370,7 +1370,6 @@ struct FoldOut<T: geom_core::Real> {
 // header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
 // bound of its own
 fn wire_instantiate_part<T>(
-    doc: &crate::doc::Doc<ProfileProgram>,
     id: RecipeNodeId,
     doc_ref: &crate::ident::DocRef,
     interface: &crate::node::InterfaceRecord,
@@ -1424,10 +1423,7 @@ where
     // ([`crate::checks::at_rest::PartRow::through`]). The part's census
     // decided the meetings inside its product: no door here holds them.
     let bare = names::Bare {
-        part: names::PlacedPart {
-            instance: id,
-            copy: own_read(doc, id),
-        },
+        part: names::PlacedPart { instance: id },
         since: Vec::new(),
     };
     copy_of(

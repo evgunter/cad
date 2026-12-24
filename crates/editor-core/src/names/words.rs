@@ -688,6 +688,9 @@ fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
             CarriedAs::ToolCopy => Some(Step::Wrap(Wrap::ToolCopy)),
             CarriedAs::Member(at) => Some(Step::Wrap(Wrap::Member(at))),
             CarriedAs::Cut => Some(Step::Wrap(Wrap::Cut)),
+            // A part's name read at its instance says the copy itself.
+            CarriedAs::Copy => (!matches!(by.placed(of.node), Placed::Part(_)))
+                .then_some(Step::Wrap(Wrap::Instance(at.node, level))),
         });
         at = of;
     }
@@ -870,11 +873,9 @@ pub(crate) fn carried(name: &StableName) -> Vec<(RecipeNodeId, crate::VarId)> {
 
 /// The words a join says after the name it carried: what the carrying
 /// node made of the read. An entity of a body that an operation continues
-/// is not carried in, and its name says no such node (N1). A placed part's
-/// mark joins nothing: the name inside it is said as the copy's.
+/// is not carried in, and its name says no such node (N1).
 fn join_words(Join { at, read }: Join, by: Speaker<'_>) -> Sentence {
     match by.carry(at) {
-        Some(Carry::Copy) => Sentence::new(),
         Some(Carry::Subtract) => sentence!(", cut in at ", by.node_as_kind(at, "Subtract")),
         Some(Carry::Union) => sentence!(
             ", joined at ",
@@ -1359,6 +1360,7 @@ fn role<'n, 's>(
             ]
         }
         RoleSeg::BandCut(of) => vec![text("the surviving part of "), cites.one(of)],
+        RoleSeg::Copy(of) => vec![text("the copy of "), cites.one(of)],
         RoleSeg::Fragment(q) => {
             let (word, names) = match q {
                 Qualifier::Borders(walls) => ("the part bordering ", walls),

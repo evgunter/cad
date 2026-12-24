@@ -1669,8 +1669,6 @@ impl<P> Doc<P> {
         use crate::names::{PlacedPart, VerbatimEdge, verbatim_edge};
         let way = self.passing_reads(site);
         let &(_, instance) = way.last()?;
-        // Not the last read, which can be a pick of the copy.
-        let copy = self.output(instance, 0)?;
         matches!(self.node(instance), Some(Node::InstantiatePart { .. })).then(|| {
             let marked = way.iter().any(|&(_, op)| {
                 !gone(op)
@@ -1679,7 +1677,7 @@ impl<P> Doc<P> {
                         Some(VerbatimEdge::Continued { .. })
                     )
             });
-            (PlacedPart { instance, copy }, marked)
+            (PlacedPart { instance }, marked)
         })
     }
 

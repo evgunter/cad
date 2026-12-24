@@ -4077,7 +4077,8 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
-        | RoleSeg::ConventionalVertex(x) => vec![x.as_ref()],
+        | RoleSeg::ConventionalVertex(x)
+        | RoleSeg::Copy(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
         | RoleSeg::TrimEdge {
             edge: x,

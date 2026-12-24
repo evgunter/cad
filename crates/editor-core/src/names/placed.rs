@@ -5,26 +5,26 @@
 //! (ASSEMBLY A3), in ids that this document can have minted too. A
 //! placement, a mirror, a draft and a split carry them on so. The first
 //! operation that continues such a body ([`super::VerbatimEdge::Continued`])
-//! puts the instance's mark on each: `From { read, of }` at the instance,
-//! `read` the instance's own copy. The mark says which copy the entity is
-//! of and nothing of the operation that wrote it, so an operation put in
-//! below that one, or taken away, leaves every name above as it was.
+//! puts the instance's mark on each: [`RoleSeg::Copy`] at the instance. The
+//! mark says which copy the entity is of and nothing of the operation that
+//! wrote it, so an operation put in below that one, or taken away, leaves
+//! every name above as it was.
+//!
+//! *Not yet:* the instance writes the mark itself, on every name of its
+//! copy (N1). Until then [`Bare`] says whose names a table holds bare.
 
 use std::sync::Arc;
 
 use super::emit::NamingError;
 use super::role::{EntityKind, NameRef, RoleSeg, StableName};
 use super::table::NameTable;
-use crate::VarId;
 use crate::node::RecipeNodeId;
 
-/// **An instance and its copy**: whose mark a placed part's names take.
+/// **An instance**: whose mark a placed part's names take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlacedPart {
     /// The instance.
     pub instance: RecipeNodeId,
-    /// Its output, the copy.
-    pub copy: VarId,
 }
 
 impl PlacedPart {
@@ -33,10 +33,7 @@ impl PlacedPart {
         StableName {
             kind: name.kind,
             node: self.instance,
-            path: vec![RoleSeg::From {
-                read: self.copy,
-                of: name,
-            }],
+            path: vec![RoleSeg::Copy(name)],
         }
     }
 
@@ -45,9 +42,7 @@ impl PlacedPart {
     /// instance's.
     pub(crate) fn unmarked(&self, name: &StableName) -> Option<StableName> {
         match name.path.split_first() {
-            Some((RoleSeg::From { read, of }, tail))
-                if name.node == self.instance && *read == self.copy =>
-            {
+            Some((RoleSeg::Copy(of), tail)) if name.node == self.instance => {
                 let mut bare = of.name().clone();
                 if tail.is_empty() {
                     return Some(bare);

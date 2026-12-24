@@ -292,7 +292,7 @@ fn wrong_maker(
         return None;
     }
     let unmarked = matches!(doc.node(at), Some(Node::InstantiatePart { .. }))
-        .then(|| in_the_part(doc, at, name))
+        .then(|| in_the_part(at, name))
         .flatten();
     let (whole, name) = (name, unmarked.as_ref().unwrap_or(name));
     let head = name
@@ -327,11 +327,9 @@ fn wrong_maker(
 }
 
 /// The name in the part of what `name` marks as `copy`'s.
-fn in_the_part(doc: &ProfileDoc, copy: RecipeNodeId, name: &StableName) -> Option<StableName> {
+fn in_the_part(copy: RecipeNodeId, name: &StableName) -> Option<StableName> {
     match name.path.split_first() {
-        Some((RoleSeg::From { read, of }, tail))
-            if name.node == copy && *read == out(doc, copy) =>
-        {
+        Some((RoleSeg::Copy(of), tail)) if name.node == copy => {
             let mut bare = StableName::clone(of);
             bare.path.extend(tail.iter().cloned());
             Some(bare)
@@ -703,7 +701,7 @@ fn a_placed_parts_names_are_the_copys() {
                 name.node, own,
                 "{name} is neither the part's nor the plate's"
             );
-            if let Some(bare) = in_the_part(&run.doc, run.plate, name) {
+            if let Some(bare) = in_the_part(run.plate, name) {
                 let whole = |n: &StableName| {
                     let head = |n: &StableName| {
                         let is_piece = |s: &RoleSeg| matches!(s, RoleSeg::Fragment(_));
@@ -868,10 +866,7 @@ fn a_split_of_a_placed_part_keeps_its_own_names() {
         "the section face"
     );
     assert!(names.iter().any(|n| n.node == run.plate), "the part's");
-    for name in names
-        .iter()
-        .filter_map(|n| in_the_part(&run.doc, run.plate, n))
-    {
+    for name in names.iter().filter_map(|n| in_the_part(run.plate, n)) {
         assert_ne!(name.node, split, "{name} is the split's");
     }
 }

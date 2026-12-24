@@ -1013,7 +1013,6 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
             Node::Union { .. } => Carry::Union,
             Node::Intersect { .. } => Carry::Intersect,
             Node::Subtract { .. } => Carry::Subtract,
-            Node::InstantiatePart { .. } => Carry::Copy,
             _ => return None,
         })
     }
@@ -1169,9 +1168,6 @@ pub(crate) enum Carry {
     Intersect,
     /// A tool's, cut in.
     Subtract,
-    /// A placed part's, marked as this copy's
-    /// ([`crate::names::PlacedPart`]).
-    Copy,
 }
 
 /// **The operation and port defining a variable**, the port named where
