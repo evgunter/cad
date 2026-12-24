@@ -13103,6 +13103,49 @@ fn a_thin_tube_whose_halves_share_both_seams_is_embedded() {
     }
 }
 
+/// **A thin tube in an inner half and an outer is embedded cheaply**, as
+/// built and turned: a ring of 1 and tubes of `1e-3` and `1e-4`, the two
+/// halves sharing the tube's top circle and its bottom one. No plane holds
+/// both the circles, as the equators' does for an upper half and a lower. A
+/// cell a quarter round the tube has both in its reach, and the two halves'
+/// cells along one of them are parted by that circle's graph
+/// (`topo::injective`'s `one_side_edge`). Red where a pair with two shared
+/// edges in reach is offered none: the walk then cuts the tube along its
+/// length until its cells are about as long as the tube is round, 21,587
+/// splits at `1e-3`, and out of pairs at `1e-4`.
+#[test]
+fn a_thin_tube_in_an_inner_and_an_outer_half_is_embedded_cheaply() {
+    use sweep::test_support::{finished, revolved_about_y};
+    for tube in [1e-3, 1e-4] {
+        let ring = revolved_about_y(
+            vec![
+                (Point2::new(1.0, -tube), 1.0),
+                (Point2::new(1.0, tube), 1.0),
+            ],
+            Revolution::Full,
+            tol(),
+        );
+        let ring = finished("the ring", ring, tol());
+        for (pose, body) in [
+            ("as built", ring.clone()),
+            ("turned", moved(&ring, &generic_turn())),
+        ] {
+            let report = embedding_of_finished(&body);
+            println!(
+                "[halved tube] {tube:e} {pose}: {:?} {:?}",
+                report.verdict, report.receipt
+            );
+            assert!(
+                matches!(report.verdict, topo::clearance::Embedding::Embedded)
+                    && report.receipt.splits < 8_000,
+                "the tube of {tube:e}, {pose}: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
+        }
+    }
+}
+
 /// A rod of radius `r` and length 1 along `z` whose circle is two arcs
 /// meeting at azimuths `phi` and `phi + theta`: a `theta` sector and its
 /// complement, two cylinder faces sharing both seam lines.
@@ -13142,12 +13185,12 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// lift to directions a rounding wide, get a plane through them
 /// (`topo::injective`'s `stated_parallel`, and `Banded` at `Interval`).
 /// Red where they get none: at `1e-4` the walls then spend the pair
-/// budget. Below ε `1e-9`, at `Interval`, the turned and mirrored rods
-/// of radius `1e-4` and under still refuse `Budget(Pairs)` between their
-/// two walls
-/// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`),
-/// pinned here so a move is seen. So is the 100° rod of radius `1e-6` a
-/// hundred units out, which refuses a cap against a wall: it spends the
+/// budget. Below ε `1e-9`, at `Interval`, that plane parts few cells, and
+/// the walls are parted along one seam by its graph (`topo::injective`'s
+/// `one_side_edge`): red there, `Budget(Pairs)` between the two walls at
+/// `1e-4` and under, where a cell holding both seams is offered no graph.
+/// The 100° rod of radius `1e-6` a hundred units out refuses a cap against
+/// a wall, pinned here so a move is seen: it spends the
 /// pair budget there at both scalars, the cap's and the wall's cells
 /// each going to their own depth floor (`topo::clearance`'s
 /// `at_floor`; measured at the default ε and `1e-12`). Under the
@@ -13185,20 +13228,17 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     "[sector rod] {degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                     report.verdict, report.receipt
                 );
-                let refuses = posed && r <= 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
                 let far = pose == "a hundred units out" && r <= 1e-6;
                 let read = match report.verdict {
-                    Embedding::Embedded => !refuses && !far,
+                    Embedding::Embedded => !far,
                     Embedding::Refused(EngineRefusal::Budget {
                         stop: CellBudget::Pairs { .. },
                         a,
                         b,
                     }) => {
                         let kinds = [a, b].map(|f| surface(&body, f));
-                        (refuses && kinds.iter().all(|s| matches!(s, Surface::Cylinder { .. })))
-                            || (far
-                                && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
-                                && kinds.iter().any(|s| matches!(s, Surface::Cylinder { .. })))
+                        far && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
+                            && kinds.iter().any(|s| matches!(s, Surface::Cylinder { .. }))
                     }
                     _ => false,
                 };
@@ -13273,9 +13313,8 @@ fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
 /// halvings. Below ε `1e-9` a tube a thousand ε round, turned, need not
 /// finish: at `1e-12` the torus's volume does not decide its
 /// orientation, and that alone is stood down by name. There the
-/// turned rod refuses, pinned so a move is seen: at `f64` on a departure
-/// between a cap and its wall, at `Interval` on the pair budget between
-/// its walls
+/// turned rod refuses, pinned so a move is seen: at both scalars on a
+/// departure between a cap and its wall
 /// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`).
 #[test]
 fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
@@ -13318,11 +13357,7 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
                 topo::clearance::Embedding::Refused(EngineRefusal::Uncertified {
                     arm: topo::clearance::CertificateArm::Departure,
                     ..
-                }) => refuses && scalar == "f64",
-                topo::clearance::Embedding::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::Pairs { .. },
-                    ..
-                }) => refuses && scalar == "Interval",
+                }) => refuses,
                 _ => false,
             };
             if !read {

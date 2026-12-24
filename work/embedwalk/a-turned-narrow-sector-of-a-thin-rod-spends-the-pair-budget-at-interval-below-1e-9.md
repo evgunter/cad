@@ -1,7 +1,7 @@
 ---
 id: a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9
 kind: issue
-title: Turned thin rods still refuse at ε 1e-12 — a 20° sector of radius 1e-4 spends Budget(Pairs) at Interval (f64 certifies it in 9 splits), and the whole rod a thousand ε round refuses on a cap-to-wall departure at f64 and the pair budget at Interval
+title: A whole rod a thousand ε round, turned, refuses at ε 1e-12 on a departure between a cap and its wall, at f64 and at Interval
 status: open
 opened: 2026-12-10
 priority: P2
@@ -70,3 +70,25 @@ against its length, the same pair of walls. At the default ε every one
 of these is `Embedded` in 7 splits (run 48691251561). The 100° sector
 at `1e-6` is pinned beside the 20° one in
 `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`.
+
+## 2026-12-24: the sectors hold, and the whole rod refuses alike at both scalars
+
+`embedgate/side-names-its-graph`. Where both walls are read by a side along
+one and the same of the two seams, that seam's graph is offered
+(`injective.rs`, `one_side_edge`), and no plane through both is needed. At
+ε 1e-12:
+
+| rod | pose, scalar | before | now |
+|---|---|---|---|
+| 20° sector, `1e-4` | turned, `Interval` | `Budget(Pairs)`, 65,527 splits | `Embedded`, 8 |
+| 20° sector, `1e-4` | mirrored, `Interval` | `Budget(Pairs)`, 65,527 | `Embedded`, 8 |
+| 100° sector, `1e-6` | turned and mirrored, `Interval` | `Budget(Pairs)`, 65,527 | `Embedded`, 7 |
+| whole, `1e-9` | turned, `Interval` | `Budget(Pairs)`, wall and wall | `Departure`, 5,641 |
+| whole, `1e-9` | turned, `f64` | `Departure`, 5,641 | the same |
+
+**What is left** is the whole rod turned, radius `1e-9`: `Uncertified { a: 1v1,
+b: 3v1, shared: Edge(5v1), arm: Departure }`, a cap against its wall at their
+rim, the same pair with the same receipt at both scalars. At `Interval` the
+walls' budget stood in front of it. A turned rod of `1e-8` and a 1 rad sector of
+`1e-8` and `1e-9` refuse with the same arm (their pair was not read). At
+`1e-6` both are `Embedded`. The cause is not traced.
