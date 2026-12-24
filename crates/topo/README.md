@@ -103,7 +103,9 @@ section:
 
 **In a boolean, zero glues and the band refuses** (D10). A margin
 decided zero is a coincidence, and is recorded where the two faces meet,
-for the document's lint. No flag, mode or setting changes what glues.
+for the document's lint. A point where an edge passes through a face is
+not one: the crossing puts it there, and no margin decides it. No flag,
+mode or setting changes what glues.
 
 **At rest, records and touches must match.** A record with no touch is
 `StaleContactDeclaration`. A touch between two solids that one operation
@@ -781,7 +783,10 @@ it.
 - The rest is what the lower orders leave, which are zero only as well
   as the stored data is. The most by which it can win is one distance,
   and is conceded within ε. At second order that is the **depth**: (the
-  first derivative left over)² ÷ (2 × the least second derivative).
+  first derivative left over)² ÷ (2 × the least second derivative). Only
+  a first derivative that runs against the second can win. Between two
+  spline faces it is read so, and elsewhere by its size, which is no
+  less.
 - The error of the shared vertex or edge itself is held within ε
   separately.
 - Orders one and two are read. *Not yet*: a contact of order three
