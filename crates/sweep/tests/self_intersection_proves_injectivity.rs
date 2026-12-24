@@ -13138,7 +13138,7 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// of that radius there does
 /// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`).
 #[test]
-fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
+fn probe_a_narrow_sector_of_a_thin_rod() {
     use topo::clearance::Embedding;
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
         for (degrees, r) in [(20f64, 1e-3), (20.0, 1e-4), (100.0, 1e-6), (170.0, 1e-3)] {
