@@ -749,15 +749,7 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
     let chart = values.spline_chart().ok_or(SplineNormalError::NotSpline)?;
     let p = p.map(Real::without_tangent);
     placed_normal(chart, p, band, |reach| {
-        geom_brep::chart_point_normal_at(
-            chart,
-            sense,
-            uv,
-            p,
-            reach,
-            FaceNormalRead::OnSpline.key(),
-            band,
-        )
+        geom_brep::chart_point_normal_at(chart, sense, uv, p, reach, FaceNormalRead::OnSpline, band)
     })
 }
 
@@ -916,7 +908,7 @@ mod tests {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let samples = [
@@ -962,7 +954,7 @@ mod tests {
         let in_band = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: band(),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         let apex = NormalAtError::AtConeApex { band: band() };

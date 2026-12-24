@@ -1446,9 +1446,11 @@ pub fn read_output(
         Operand::Output { node, port } => Some((*node, Some(*port))),
         Operand::Var(var) => defined(*var),
         Operand::Name(name) => defined(doc.var_named(name.as_str())?),
-        Operand::Select { .. } | Operand::Pose(_) | Operand::Pick { .. } | Operand::Source(_) => {
-            None
-        }
+        Operand::Select { .. }
+        | Operand::Pose(_)
+        | Operand::Pose2(_)
+        | Operand::Pick { .. }
+        | Operand::Source(_) => None,
     }
 }
 
@@ -1469,9 +1471,11 @@ pub fn read_var(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<VarId> {
         Operand::Output { node, port } => doc.output(*node, *port),
         Operand::Var(var) => Some(*var),
         Operand::Name(name) => doc.var_named(name.as_str()),
-        Operand::Select { .. } | Operand::Pose(_) | Operand::Pick { .. } | Operand::Source(_) => {
-            None
-        }
+        Operand::Select { .. }
+        | Operand::Pose(_)
+        | Operand::Pose2(_)
+        | Operand::Pick { .. }
+        | Operand::Source(_) => None,
     }
 }
 
@@ -1879,7 +1883,7 @@ pub fn datum_space(
         Ok(space) => Ok(space),
         Err(DrawnSpaceFault::NoSpace) => Ok(doc
             .node(node)
-            .filter(|held| crate::graph::is_new_space(held))
+            .filter(|held| held.is_new_space())
             .and_then(|_| doc.outputs(node).first().copied())
             .unwrap_or(VarId::WORLD)),
         Err(DrawnSpaceFault::InSpaces(in_spaces)) => Err(in_spaces),

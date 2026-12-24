@@ -5,6 +5,7 @@ title: on_canonical_sheet reads a pole sliver's boxes past the pole through char
 status: open
 opened: 2026-12-15
 priority: P2
+cost: M
 ---
 
 
