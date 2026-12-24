@@ -56,6 +56,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 #[cfg(test)]
 mod admission_family_rows;
+mod aperture;
 pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
@@ -364,7 +365,7 @@ pub use pcurve_cache::{
     chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
     read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
-    reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
+    reads_singular_ends, ruling_miss, span_piece, spline_net_closes, spline_net_opens,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,

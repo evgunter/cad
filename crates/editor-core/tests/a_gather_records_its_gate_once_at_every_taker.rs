@@ -217,11 +217,9 @@ fn census_queries(marks: &[geom_core::k_stats::Mark]) -> usize {
 /// Before, the first taker at a box lane held the census twice (its own
 /// gate run and the census verdict read's) and the second once.
 ///
-/// What the census verdict read asks of its own (the graft's
-/// session-box ask, [`editor_core`]'s `Framed::graft_into`) is still
-/// logged by whichever taker reads it first, at every lane: borders'
-/// `a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`.
-/// So the takers are held to the witness's taker by taker.
+/// What the census verdict read asks of its own (the graft's session-box
+/// ask, [`editor_core`]'s `Framed::graft_into`) every taker logs too, so
+/// the two takers hold one log.
 #[test]
 fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     let tol = Tol::witness();
@@ -241,10 +239,12 @@ fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     }
     let expected = held!(&witness);
     assert!(
-        expected[0].1 > 0 && expected[0].1 == expected[1].1,
-        "f64: each taker holds the gather's census once: {} and {} queries",
-        expected[0].1,
-        expected[1].1
+        expected[0].1 > 0,
+        "f64: the first taker holds the gather's census"
+    );
+    assert_eq!(
+        expected[0], expected[1],
+        "f64: the second taker holds what the first does"
     );
     let interval: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
     let budget = DriveConfig::default().symbolic.budget();
@@ -266,14 +266,44 @@ fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     }
 }
 
+/// **Four takers of one gather hold one log, one after another and side by
+/// side**, at both plain scalars: each logs what counting the gather asked,
+/// whichever of them asked first.
+///
+/// Red where the counting is logged by its first asker alone: one after
+/// another the first of the four then holds one verdict more than the rest,
+/// and side by side as many of them do as asked before one had answered.
+#[test]
+fn four_takers_of_one_gather_hold_one_log_whoever_asks_first() {
+    fn alike<T: editor_core::eval::OwnRecord>(lane: &str) {
+        let (doc, _, takers) = gathered(touching, 0.01, 4);
+        let run = |parallel| {
+            let opts = EvalOptions {
+                parallel,
+                ..EvalOptions::default()
+            };
+            let ev: Evaluation<T> =
+                evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+            takers.iter().map(|&t| record(&ev, t)).collect::<Vec<_>>()
+        };
+        let serial = run(false);
+        for (how, takers) in [("one after another", &serial), ("side by side", &run(true))] {
+            for (k, log) in takers.iter().enumerate() {
+                assert_eq!(log, &serial[0], "{lane}, {how}: taker {k}");
+            }
+        }
+    }
+    alike::<f64>("f64");
+    alike::<Interval>("Interval");
+}
+
 /// **A read of a gather's census verdict asks its gate nothing of its
 /// own**, at every lane: it logs at the box scalars what it logs at
 /// `f64`, none of the gate's decisions, and there the gate runs once for
 /// the read and the taker after it together, the taker relogging that
 /// run's record whole (borders'
 /// `a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`,
-/// for a `⊔`'s gate; the read's own session-box ask is still its first
-/// reader's).
+/// for a `⊔`'s gate; what the read asks of its own every reader logs).
 ///
 /// The gate runs are counted on this thread (`topo::gates_on_this_thread`,
 /// a per-thread instrument). That is every run here: the evaluation is
