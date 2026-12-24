@@ -500,7 +500,8 @@ fn moved(rng: &mut Rng, radius: f64, poly: &[P], e: f64, worst: bool) -> Vec<P> 
 
 /// An island with parts between a tenth of ε and thirty ε across, on a wall
 /// of three ε to a metre, along the axis or round it: `None` where it would
-/// go round the wall, or an edge of it is no section to be stated.
+/// go round the wall or cross itself, or an edge of it is no section to be
+/// stated.
 fn thin_island(rng: &mut Rng, e: f64) -> Option<Island> {
     let radius = [1.0, rng.log_uniform(3.0 * e, 1000.0 * e)][rng.below(2)];
     let mut corners: Vec<P> = thin_loop(rng, e).0.iter().map(|c| c.0).collect();
@@ -534,7 +535,21 @@ fn thin_island(rng: &mut Rng, e: f64) -> Option<Island> {
         Edge::Tilted(Section { c, a, b }) => (c.abs() + a.abs() + b.abs()) * 1e-16 < 1e-3 * e,
         Edge::Ruling | Edge::Rim => true,
     });
-    held.then_some(island)
+    (held && is_simple(&island.sampled(24))).then_some(island)
+}
+
+/// Whether no two edges of `poly` cross: a loop that does bounds no region,
+/// and has no one turn.
+fn is_simple(poly: &[P]) -> bool {
+    let n = poly.len();
+    let side = |[a, b]: [P; 2], p: P| area(&[a, b, p]) > 0.0;
+    let edge = |i: usize| [poly[i], poly[(i + 1) % n]];
+    (0..n).all(|i| {
+        (i + 2..n).filter(|&k| (k + 1) % n != i).all(|k| {
+            let (e, f) = (edge(i), edge(k));
+            side(e, f[0]) == side(e, f[1]) || side(f, e[0]) == side(f, e[1])
+        })
+    })
 }
 
 /// **The promise on a wall: no movement in space by less than ε turns over
@@ -558,14 +573,18 @@ fn no_movement_within_eps_turns_over_an_island_that_is_read() {
             refused += 1;
             continue;
         };
-        let ccw = turn == NonzeroSign::Positive;
-        assert_eq!(ccw, still_turns(&stood), "{island:?}: {}", fuzz::replay());
+        assert_eq!(
+            turn,
+            NonzeroSign::Positive,
+            "{island:?}: {}",
+            fuzz::replay()
+        );
         read += 1;
         narrow += usize::from(island.radius < 20.0 * e);
         for k in 0..6 {
             let to = moved(&mut rng, island.radius, &stood, e, k == 0);
             assert!(
-                !ccw || still_turns(&to),
+                still_turns(&to),
                 "ε {e:e}: {island:?} turned over by {to:?}: {}",
                 fuzz::replay()
             );
