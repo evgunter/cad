@@ -78,26 +78,35 @@ fn sheet<T: AtRestPolicy>(outline: &[(f64, f64)], turned: bool) -> Sheet<T> {
     }
 }
 
-/// Every finding of tier 3 on `body`, its volume not asked, and the touches
-/// it hands on.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn tier_3<T: geom_core::Bounds + AtRestPolicy>(
-    body: &Body<T>,
-) -> (Vec<ValidationError>, Vec<CensusContact>) {
-    let mut handed = Coincidences::default();
-    let (errors, _) = crate::validate::tier3_local_checks_marked(
-        body,
-        &mut slotmap::SecondaryMap::new(),
-        &mut crate::Tier3Facts::default(),
-        &mut handed,
-        tol(),
-        crate::validate::PlusVCheck::NotMade,
-        <T as AtRestPolicy>::offset_fit_lane(),
-    );
-    let touches = handed.into_touches().into_iter();
-    (errors, touches.map(|t: SelfTouch| t.contact).collect())
+/// A scalar that the rows run at.
+trait Scalar: AtRestPolicy {
+    /// Every finding of tier 3 on `body`, its volume not asked, and the
+    /// touches it hands on.
+    fn tier_3(body: &Body<Self>) -> (Vec<ValidationError>, Vec<CensusContact>);
 }
+
+macro_rules! scalars {
+    ($($scalar:ty),*) => {$(
+        impl Scalar for $scalar {
+            fn tier_3(body: &Body<Self>) -> (Vec<ValidationError>, Vec<CensusContact>) {
+                let mut handed = Coincidences::default();
+                let (errors, _) = crate::validate::tier3_local_checks_marked(
+                    body,
+                    &mut slotmap::SecondaryMap::new(),
+                    &mut crate::Tier3Facts::default(),
+                    &mut handed,
+                    tol(),
+                    crate::validate::PlusVCheck::NotMade,
+                    <Self as AtRestPolicy>::offset_fit_lane(),
+                );
+                let touches = handed.into_touches().into_iter();
+                (errors, touches.map(|t: SelfTouch| t.contact).collect())
+            }
+        }
+    )*};
+}
+
+scalars!(f64, Interval, Dual64);
 
 /// Check 6's planar findings among `errors`.
 fn of_the_turn(errors: Vec<ValidationError>) -> Vec<ValidationError> {
@@ -149,20 +158,21 @@ at_each_scalar! {
     a_slit_parts_from_itself_by_less_than_a_movement => parts_f64, parts_interval, parts_dual;
     a_slit_on_an_ellipse_is_the_gates => ellipse_slit_f64, ellipse_slit_interval, ellipse_slit_dual;
     a_slit_on_a_spline_is_refused_at_its_tips_too => spline_slit_f64, spline_slit_interval, spline_slit_dual;
+    a_slit_with_a_strut_is_the_gates => strut_f64, strut_interval, strut_dual;
+    two_edges_that_run_one_way_are_no_slit => one_way_f64, one_way_interval, one_way_dual;
+    a_run_covers_an_edge_in_every_place => covers_f64, covers_interval, covers_dual;
     a_loop_that_encloses_nothing_refuses => nothing_f64, nothing_interval, nothing_dual;
 }
 
 /// **A face 1.5 ε wide refuses, naming the two edges that come together**,
 /// whichever way its sense says: a movement of its corners by less than ε
 /// turns it over. Red where an unread turn passes.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_face_thinner_than_a_movement_refuses<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_face_thinner_than_a_movement_refuses<T: Scalar>() {
     for turned in [false, true] {
         let Sheet {
             body, faces, edges, ..
         } = sheet::<T>(&thin(1.5), turned);
-        let found = of_the_turn(tier_3(&body).0);
+        let found = of_the_turn(T::tier_3(&body).0);
         let refused: Vec<_> = found
             .iter()
             .map(|e| match e {
@@ -186,13 +196,11 @@ fn a_face_thinner_than_a_movement_refuses<T: geom_core::Bounds + AtRestPolicy>()
 /// **A face 2.5 ε wide is read**: it passes, and turned over it is
 /// inverted. Red where a sound thin face is refused, and where one that is
 /// inside-out passes.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_face_wider_than_a_movement_is_read<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_face_wider_than_a_movement_is_read<T: Scalar>() {
     let sound = sheet::<T>(&thin(2.5), false).body;
-    assert_eq!(of_the_turn(tier_3(&sound).0), []);
+    assert_eq!(of_the_turn(T::tier_3(&sound).0), []);
     let Sheet { body, faces, .. } = sheet::<T>(&thin(2.5), true);
-    let found = of_the_turn(tier_3(&body).0);
+    let found = of_the_turn(T::tier_3(&body).0);
     assert!(
         matches!(found[..], [ValidationError::LoopRoleInverted { face, .. }] if face == faces[1]),
         "{found:?}"
@@ -201,11 +209,9 @@ fn a_face_wider_than_a_movement_is_read<T: geom_core::Bounds + AtRestPolicy>() {
 
 /// **A figure of eight refuses as crossing itself**, on both its faces. Red
 /// where the finding loses its reason.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_figure_of_eight_crosses_itself<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_figure_of_eight_crosses_itself<T: Scalar>() {
     let eight = [(-1.0, -1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0)];
-    let found = of_the_turn(tier_3(&sheet::<T>(&eight, false).body).0);
+    let found = of_the_turn(T::tier_3(&sheet::<T>(&eight, false).body).0);
     let crosses = |e: &ValidationError| {
         matches!(
             e,
@@ -219,9 +225,7 @@ fn a_figure_of_eight_crosses_itself<T: geom_core::Bounds + AtRestPolicy>() {
 /// touch goes to the gate: a slab with an arm whose tip stands on the
 /// middle of the slab's top. Red where two edges in one place are enough
 /// to refuse.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_touch_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_touch_is_the_gates<T: Scalar>() {
     let arm = [
         (0.0, 0.0),
         (8.0, 0.0),
@@ -239,7 +243,7 @@ fn a_touch_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
         edges,
         ..
     } = sheet::<T>(&arm, false);
-    let (errors, touches) = tier_3(&body);
+    let (errors, touches) = T::tier_3(&body);
     assert_eq!(of_the_turn(errors), []);
     let (vertex, edge) = (corners[4], edges[7]);
     assert!(
@@ -254,13 +258,11 @@ fn a_touch_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
 /// a slit for a tail is not one, and refuses. Red where a slit refuses
 /// here, where it passes with nothing handed on, and where one touch takes
 /// the whole loop for a slit.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_slit_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_slit_is_the_gates<T: Scalar>() {
     let bent = [(0.0, 0.0), (2.0, 0.0), (2.0, 3.0), (2.0, 0.0)];
     for (outline, runs) in [(&bent[..2], vec![[0, 1]]), (&bent, vec![[0, 3], [1, 2]])] {
         let Sheet { body, edges, .. } = sheet::<T>(outline, false);
-        let (errors, touches) = tier_3(&body);
+        let (errors, touches) = T::tier_3(&body);
         assert_eq!(of_the_turn(errors), [], "{} edges", outline.len());
         for run in runs {
             let [a, b] = run.map(|i: usize| edges[i]);
@@ -273,7 +275,7 @@ fn a_slit_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
     }
     let [a, b, apex] = thin(1.5);
     let tailed = sheet::<T>(&[a, b, (3.0, 0.0), b, apex], false).body;
-    let found = of_the_turn(tier_3(&tailed).0);
+    let found = of_the_turn(T::tier_3(&tailed).0);
     let undecided = |e: &ValidationError| matches!(e, ValidationError::LoopTurnUndecided { .. });
     assert!(found.len() == 2 && found.iter().all(undecided), "{found:?}");
 }
@@ -282,9 +284,7 @@ fn a_slit_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
 /// one quarter circle, out and back, on one edge and on two on the way
 /// back. Red where a curved run is not handed on, and where its whole
 /// length is not read as run along.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_slit_on_an_arc_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_slit_on_an_arc_is_the_gates<T: Scalar>() {
     use core::f64::consts::FRAC_PI_4;
     let at = |k: u32| {
         let (y, x) = (f64::from(k) * FRAC_PI_4).sin_cos();
@@ -325,7 +325,7 @@ fn a_slit_on_an_arc_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
             )
             .unwrap();
         }
-        let (errors, touches) = tier_3(&body);
+        let (errors, touches) = T::tier_3(&body);
         assert_eq!(of_the_turn(errors), [], "{stops:?}");
         for &back in &edges[1..] {
             let (a, b) = (edges[0].min(back), edges[0].max(back));
@@ -343,9 +343,7 @@ fn a_slit_on_an_arc_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
 /// loop whose edges overlap edges of other loops. Red where a touch along
 /// any length exempts an edge, and where whose edge it touches is not
 /// asked.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_loop_along_itself_in_part_is_no_slit<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_loop_along_itself_in_part_is_no_slit<T: Scalar>() {
     let eps = tol().eps();
     let wedge = [
         (0.0, 0.0),
@@ -354,7 +352,7 @@ fn a_loop_along_itself_in_part_is_no_slit<T: geom_core::Bounds + AtRestPolicy>()
         (2.0, 1.9 * eps),
     ];
     let Sheet { body, edges, .. } = sheet::<T>(&wedge, false);
-    let (errors, touches) = tier_3(&body);
+    let (errors, touches) = T::tier_3(&body);
     for run in [[0, 1], [2, 3]] {
         let [a, b] = run.map(|i: usize| edges[i]);
         let (a, b) = (a.min(b), a.max(b));
@@ -391,9 +389,7 @@ fn a_loop_along_itself_in_part_is_no_slit<T: geom_core::Bounds + AtRestPolicy>()
 /// hollows, run clockwise, is inverted on both its faces: its chords turn
 /// one way and the arc's bulge the other. Red where a dual has no turn for
 /// such a loop, and where it reads the bulge without the chords.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn an_enclosed_edge_is_read<T: geom_core::Bounds + AtRestPolicy>() {
+fn an_enclosed_edge_is_read<T: Scalar>() {
     let on_the_arc = |apex, turned| {
         let Sheet {
             mut body,
@@ -414,7 +410,7 @@ fn an_enclosed_edge_is_read<T: geom_core::Bounds + AtRestPolicy>() {
             tol(),
         )
         .unwrap();
-        let found = of_the_turn(tier_3(&body).0);
+        let found = of_the_turn(T::tier_3(&body).0);
         let over = |e: &ValidationError| match e {
             ValidationError::LoopRoleInverted { face, .. } => {
                 faces.iter().position(|f| f == face).unwrap()
@@ -433,9 +429,7 @@ fn an_enclosed_edge_is_read<T: geom_core::Bounds + AtRestPolicy>() {
 
 /// **A loop that runs every edge both ways refuses**: a face bounded by one
 /// strut, out and back. Red where it passes.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_loop_that_encloses_nothing_refuses<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_loop_that_encloses_nothing_refuses<T: Scalar>() {
     let f = T::from_f64;
     let mut body = Body::<T>::new();
     let at = |x| Point3::new(f(x), f(0.0), f(0.0));
@@ -444,11 +438,11 @@ fn a_loop_that_encloses_nothing_refuses<T: geom_core::Bounds + AtRestPolicy>() {
     body.set_face_surface(seed.face, FaceSurface::New { surface, sense })
         .unwrap();
     // One point: tier 2's.
-    assert_eq!(of_the_turn(tier_3(&body).0), []);
+    assert_eq!(of_the_turn(T::tier_3(&body).0), []);
     let r#loop = seed.r#loop;
     body.mev_line(crate::euler::MevSite::Lone { r#loop }, at(1.0), tol())
         .unwrap();
-    let found = of_the_turn(tier_3(&body).0);
+    let found = of_the_turn(T::tier_3(&body).0);
     let face = seed.face;
     assert_eq!(
         found,
@@ -464,16 +458,17 @@ fn a_loop_that_encloses_nothing_refuses<T: geom_core::Bounds + AtRestPolicy>() {
 #[test]
 fn an_edge_with_no_enclosure_is_not_yet_read() {
     use crate::loop_winding::{LoopWinding, Unwound};
-    let (face, r#loop) = (FaceKey::default(), crate::LoopKey::default());
-    let refused = |why| {
+    use crate::validate::{SaidOfTurn, said_of_turn};
+    let Sheet { body, faces, .. } = sheet::<f64>(&thin(2.5), false);
+    let (face, r#loop) = (faces[0], body.get_face(faces[0]).unwrap().outer);
+    let said = |why| {
         let read = LoopWinding::Unsupported(why);
-        crate::validate::refused_turn((face, r#loop), read, geom_core::NonzeroSign::Negative)
+        let wrong = geom_core::NonzeroSign::Negative;
+        said_of_turn(&body, (face, r#loop), read, wrong)
     };
-    assert_eq!(
-        refused(Unwound::Uncertified),
-        Some(ValidationError::LoopTurnUncertified { face, r#loop })
-    );
-    assert_eq!(refused(Unwound::Undescribed), None);
+    let refused = ValidationError::LoopTurnUncertified { face, r#loop };
+    assert_eq!(said(Unwound::Uncertified), SaidOfTurn::Refused(refused));
+    assert_eq!(said(Unwound::Undescribed), SaidOfTurn::Passes);
 }
 
 /// Edge `i` of `sheet` set on `carrier` over its span.
@@ -498,10 +493,8 @@ fn set_on<T: AtRestPolicy>(
 
 /// How many of `sheet`'s two faces refuse as undecided, and how many
 /// overlaps are handed on.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn undecided_and_overlaps<T: geom_core::Bounds + AtRestPolicy>(sheet: &Sheet<T>) -> (usize, usize) {
-    let (errors, touches) = tier_3(&sheet.body);
+fn undecided_and_overlaps<T: Scalar>(sheet: &Sheet<T>) -> (usize, usize) {
+    let (errors, touches) = T::tier_3(&sheet.body);
     let found = of_the_turn(errors);
     let undecided = |e: &ValidationError| matches!(e, ValidationError::LoopTurnUndecided { .. });
     assert!(found.iter().all(undecided), "{found:?}");
@@ -512,9 +505,7 @@ fn undecided_and_overlaps<T: geom_core::Bounds + AtRestPolicy>(sheet: &Sheet<T>)
 /// **One long edge may run along three short ones**, the middle one meeting
 /// neither of its ends. Red where the partners are asked one at a time to
 /// cover the whole.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_slit_may_run_along_several_edges<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_slit_may_run_along_several_edges<T: Scalar>() {
     let outline = [(0.0, 0.0), (4.0, 0.0), (3.0, 0.0), (1.5, 0.0)];
     let found = undecided_and_overlaps(&sheet::<T>(&outline, false));
     assert_eq!(found, (0, 3));
@@ -524,9 +515,7 @@ fn a_slit_may_run_along_several_edges<T: geom_core::Bounds + AtRestPolicy>() {
 /// ε**: each parts from the other twice, by 0.9 ε, and meets it between. At
 /// 1.5 ε no stretch between two meetings is covered, and it refuses. Red
 /// where the meetings are taken for the whole.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_slit_parts_from_itself_by_less_than_a_movement<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_slit_parts_from_itself_by_less_than_a_movement<T: Scalar>() {
     for (apart, refused) in [(0.9, 0), (1.5, 2)] {
         let y = 0.5 * apart * tol().eps();
         let outline = [
@@ -546,9 +535,7 @@ fn a_slit_parts_from_itself_by_less_than_a_movement<T: geom_core::Bounds + AtRes
 
 /// **A slit on an ellipse is the gate's**, over a quarter of it and over
 /// more than half.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_slit_on_an_ellipse_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_slit_on_an_ellipse_is_the_gates<T: Scalar>() {
     let at = |t: f64| (3.0 * t.cos(), 2.0 * t.sin());
     for stop in [1.4, 4.4] {
         let mut slit = sheet::<T>(&[at(0.2), at(stop)], false);
@@ -573,9 +560,7 @@ fn a_slit_on_an_ellipse_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
 /// [`ValidationError::TiedVertexUnread`] does not tell apart. Red where
 /// either is lost; the second is what refuses such a face with check 6
 /// aside.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
-// at f64, Interval and a dual, calling the arm at its own bound
-fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: geom_core::Bounds + AtRestPolicy>() {
+fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: Scalar>() {
     use geom_core::spline::{KnotVector, Knots};
     let mut slit = sheet::<T>(&[(0.0, 0.0), (2.0, 0.0)], false);
     for (i, ends) in [(0, [0.0, 2.0]), (1, [2.0, 0.0])] {
@@ -587,7 +572,139 @@ fn a_slit_on_a_spline_is_refused_at_its_tips_too<T: geom_core::Bounds + AtRestPo
         set_on(&mut slit, i, &curve, (0.0, 1.0));
     }
     assert_eq!(undecided_and_overlaps(&slit), (2, 0));
-    let (errors, _) = tier_3(&slit.body);
+    let (errors, _) = T::tier_3(&slit.body);
     let tips = |e: &ValidationError| matches!(e, ValidationError::TiedVertexUnread { .. });
     assert!(errors.iter().any(tips), "{errors:?}");
+}
+
+/// The touches that hand on every two of `edges` as overlapping.
+fn all_overlapping(edges: &[EdgeKey]) -> Coincidences {
+    let mut handed = Coincidences::default();
+    for (i, &x) in edges.iter().enumerate() {
+        for &y in &edges[i + 1..] {
+            let (a, b) = (x.min(y), x.max(y));
+            handed.hand_on(SelfTouch {
+                contact: CensusContact::EdgeEdgeOverlap { a, b },
+                witness: String::new(),
+            });
+        }
+    }
+    handed
+}
+
+/// The half-edges of `l`, in order.
+fn cycle<T: Scalar>(body: &Body<T>, l: crate::LoopKey) -> Vec<crate::HalfEdgeKey> {
+    body.area_cycle(l).unwrap().cycle_loop().cycle()
+}
+
+/// The half-edge on `face`'s outer loop that starts at `vertex`.
+fn leaving<T: Scalar>(body: &Body<T>, face: FaceKey, vertex: VertexKey) -> crate::HalfEdgeKey {
+    let outer = body.get_face(face).unwrap().outer;
+    let start = |&he: &crate::HalfEdgeKey| body.get_half_edge(he).unwrap().start == vertex;
+    cycle(body, outer).into_iter().find(start).unwrap()
+}
+
+/// **A slit with a strut on it is still a slit**: the strut, run out and
+/// back, bounds nothing. Red where an edge run both ways is asked for an
+/// overlap.
+fn a_slit_with_a_strut_is_the_gates<T: Scalar>() {
+    let Sheet {
+        mut body,
+        faces,
+        corners,
+        ..
+    } = sheet::<T>(&[(0.0, 0.0), (2.0, 0.0)], false);
+    let he = leaving(&body, faces[0], corners[1]);
+    let f = T::from_f64;
+    let tip = Point3::new(f(2.0), f(-1.0), f(0.0));
+    let site = crate::euler::MevSite::Fan { he1: he, he2: he };
+    body.mev_line(site, tip, tol()).unwrap();
+    assert_eq!(of_the_turn(T::tier_3(&body).0), []);
+}
+
+/// **Two edges in one place that run one way are no slit**: a loop round
+/// one thin triangle twice, from one corner, every two of its edges handed
+/// on as overlapping. The first edges of the two rounds share that corner,
+/// where nothing but the slit's own reading asks which way they run. Red
+/// where it does not.
+fn two_edges_that_run_one_way_are_no_slit<T: Scalar>() {
+    let [a, b, apex] = thin(1.5);
+    let Sheet {
+        mut body,
+        faces,
+        corners,
+        ..
+    } = sheet::<T>(&[a, b, apex], false);
+    let f = T::from_f64;
+    let p = |(x, y): (f64, f64)| Point3::new(f(x), f(y), f(0.0));
+    // Round the outside of the first triangle, so that both lie in one loop.
+    let he = leaving(&body, faces[1], corners[0]);
+    let site = crate::euler::MevSite::Fan { he1: he, he2: he };
+    let first = body.mev_line(site, p(b), tol()).unwrap();
+    let he = first.he_minus;
+    let site = crate::euler::MevSite::Fan { he1: he, he2: he };
+    let second = body.mev_line(site, p(apex), tol()).unwrap();
+    let site = crate::euler::MefSite::Chords {
+        he1: second.he_minus,
+        he2: first.he_plus,
+    };
+    body.mef_chord(site, tol()).unwrap();
+    let twice = body
+        .loops
+        .keys()
+        .find(|&l| cycle(&body, l).len() == 6)
+        .unwrap();
+    let edge = |he| body.get_half_edge(he).unwrap().edge;
+    let edges: Vec<_> = (cycle(&body, twice).into_iter()).map(edge).collect();
+    let band = geom_core::Band::linear(tol()).unwrap();
+    // Each edge lies along the other round's own.
+    for (i, &e) in edges.iter().enumerate() {
+        let along = [edges[(i + 3) % 6]];
+        assert!(crate::census::runs_along_whole(&body, e, &along, band));
+    }
+    let handed = all_overlapping(&edges);
+    assert!(!crate::validate::is_slit(&body, twice, &handed, band));
+}
+
+/// **An edge is run along where it is in every place**, of a comb whose
+/// long edge has three short ones on it, at its ends and its middle, with
+/// two gaps between, the long one is not covered, and a short one is by it.
+/// Nor is an edge covered beside another whose run stops on it in band, nor
+/// one that another leans off, from 0.5 ε to 1.4 ε.
+/// Red where the runs' ends are not asked for, where one that is not read
+/// is passed over, and where only the middles are read.
+fn a_run_covers_an_edge_in_every_place<T: Scalar>() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let eps = tol().eps();
+    let covered = |outline: &[(f64, f64)], edge: usize, others: &[usize]| {
+        let Sheet { body, edges, .. } = sheet::<T>(outline, false);
+        let others: Vec<_> = others.iter().map(|&i| edges[i]).collect();
+        crate::census::runs_along_whole(&body, edges[edge], &others, band)
+    };
+    let comb = [
+        (0.0, 0.0),
+        (8.0, 0.0),
+        (7.0, 0.0),
+        (7.0, 1.0),
+        (5.0, 1.0),
+        (5.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 0.0),
+    ];
+    assert!(!covered(&comb, 0, &[1, 5, 9]));
+    assert!(covered(&comb, 5, &[0]));
+    let folded = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (0.0, 0.0),
+        (3.0, 5.0 * eps),
+        (1.0, 0.0),
+    ];
+    assert!(covered(&folded, 0, &[1]));
+    assert!(!covered(&folded, 0, &[1, 3]));
+    let leaning = |from: f64, to: f64| [(0.0, 0.0), (2.0, 0.0), (2.0, to * eps), (0.0, from * eps)];
+    assert!(covered(&leaning(0.5, 0.9), 0, &[2]));
+    assert!(!covered(&leaning(0.5, 1.4), 0, &[2]));
 }

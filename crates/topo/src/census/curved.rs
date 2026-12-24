@@ -626,39 +626,41 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
 }
 
 /// **Whether the whole of `edge` runs along the edges `others`**: whether
-/// no stretch of it stands off all of them. Where a run along one of them
-/// starts or stops on `edge` ([`run_ends`]), and at the middle of every two
-/// such places, its own two ends among them, some edge of `others` is read
-/// as there. The run of a line or an arc along another is one stretch, so
-/// the middle between two places next to each other stands on one only where
-/// all of the stretch between them does. A reading that escalates or
-/// refuses is a stretch not known to run along any, and `false`.
+/// no stretch of it stands off all of them. Read at its own two ends, at
+/// each place where a run along one of `others` starts or stops on it
+/// ([`run_ends`]), and at the middle between each two of those next to each
+/// other: at every one, some edge of `others` is there. An edge that lies
+/// along `edge` for part of such a stretch does so for all of it, so its
+/// middle speaks for the stretch; the places are read too since two lines
+/// may lean apart from there. A reading that escalates or refuses is a
+/// place not known to be covered, and `false`.
 pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
     body: &Body<T>,
     edge: EdgeKey,
     others: &[EdgeKey],
     band: Band,
 ) -> bool {
+    use crate::{LoopTurnRead, loop_winding::CHOICES};
+    use geom_core::k_stats::{Pick, choose};
     let read = |e| read(body, e, band, &mut Vec::new());
     let Some(own) = read(edge) else {
         return false;
     };
-    let Some(along) = others
-        .iter()
-        .map(|&o| read(o))
-        .collect::<Option<Vec<Read<T>>>>()
-    else {
+    let along: Option<Vec<Read<T>>> = others.iter().map(|&o| read(o)).collect();
+    let runs = others.iter().flat_map(|&o| run_ends(body, edge, o, band));
+    let runs: Result<Vec<T>, _> = runs.map(|end| end.map(|(_, (t, _))| t)).collect();
+    let (Some(along), Ok(mut places)) = (along, runs) else {
         return false;
     };
-    let mut places = vec![own.span.0, own.span.1];
-    for &o in others {
-        for end in run_ends(body, edge, o, band) {
-            let Ok((_, (t, _))) = end else {
-                return false;
-            };
-            places.push(t);
-        }
-    }
+    places.extend([own.span.0, own.span.1]);
+    let speed = geom::carrier_speed::speed_inf_between(&own.curve, own.span.0, own.span.1);
+    let after = |&a: &T, &b: &T| {
+        let past = Margin::metered(a - b, speed);
+        Ok::<_, core::convert::Infallible>(
+            choose(LoopTurnRead::Along, past, CHOICES) == Pick::Positive,
+        )
+    };
+    let Ok(()) = geom_brep::order::insertion_sort_by(&mut places, after);
     let covered = |t: T| {
         along.iter().any(|r| {
             let (_, on) = joined((span(body, &own), own.ends), (span(body, r), r.ends), band);
@@ -666,10 +668,10 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
             matches!(on.contact(own.curve.eval(t), near, band), Ok(Some(_)))
         })
     };
-    places
-        .iter()
-        .enumerate()
-        .all(|(i, &s)| places[i..].iter().all(|&t| covered(geom::mid_param(s, t))))
+    places.iter().all(|&t| covered(t))
+        && places
+            .windows(2)
+            .all(|w| covered(geom::mid_param(w[0], w[1])))
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one

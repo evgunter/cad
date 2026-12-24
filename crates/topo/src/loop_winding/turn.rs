@@ -96,12 +96,14 @@ geom_core::decisions! {
         Nearer,
         /// Whether a coarser enclosure of the area settles it.
         EnclosureRefine,
+        /// Which of two places comes first along an edge of a slit.
+        Along,
     }
 }
 
 /// The ledger row of the reader's choices, on which no answer rests
 /// (`docs/predicate-dimension-audit.md`).
-const CHOICES: &str = "F65";
+pub(crate) const CHOICES: &str = "F65";
 
 /// How far, in shares of ε, the pieces of a curved edge are cut before
 /// a point beside it is given up: a piece this short that does not stand

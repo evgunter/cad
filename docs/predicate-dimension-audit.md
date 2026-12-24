@@ -2902,21 +2902,26 @@ Flagged, NOT fixed here (dispositions):
   site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `one_net::rows::a_points_clearance_is_under_its_distance`.
 - **F65** (added by SCALAR's planar loop reader)
-  `topo/src/loop_winding/turn.rs`, four choices of the reader of a
+  `topo/src/loop_winding/turn.rs`, five choices of the reader of a
   loop's turn, each for its sign alone: where the search for a point goes,
   and which of the points found are held to the reading
   (`LoopTurnRead::Search`, the difference of two distances, or an angle
   less half a turn), whether a piece of a curved edge
   is cut again (`LoopTurnRead::Piece`, a clearance less ε or a length less a
   share of it), which pair of edges a refusal names (`LoopTurnRead::Nearer`,
-  the difference of two distances), and which piece count an area is
-  read at (`LoopTurnRead::EnclosureRefine`, an area less an area). What
+  the difference of two distances), which piece count an area is
+  read at (`LoopTurnRead::EnclosureRefine`, an area less an area), and in
+  `census/curved.rs` `runs_along_whole`, which of two places comes first
+  along a slit's edge (`LoopTurnRead::Along`, their parameters' difference
+  metered at the edge's least speed). What
   keeps them off the logged doors is that no answer rests on one. A
   point found is read by `LoopTurnRead::Clearance` and
   `LoopTurnRead::Winding`, however it was found. The pieces kept are held
   to ε together by `LoopTurnRead::Clearance`; every count's enclosure
   holds the one area, which `LoopTurnRead::Area` decides; and any pair is
-  a true pair, whose distance `LoopTurnRead::Gap` reads.
+  a true pair, whose distance `LoopTurnRead::Gap` reads. Two places whose
+  order is not told stand within a rounding of each other, and so does all
+  of the stretch between them.
   Logged, a wide piece would leave an escalation beside a turn that its
   halves read. **Carried as `k_stats::choose(.., "F65")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:

@@ -109,9 +109,9 @@ fn a_polynomial_arcs_bulge_is_its_closed_form_area() {
     }
 }
 
-/// **A rational arc's bulge is enclosed, and decided at every scalar**: the quarter circle of radius 2 over `(t0, t1)` cuts
-/// `R²(Δ − sin Δ)/2` off its chord, `Δ` the angle between its ends. The
-/// enclosure holds twice that at the first piece count, under `1e-5` m²
+/// **A rational arc's bulge is enclosed, and decided at every scalar**: the
+/// quarter circle of radius 2 over `(t0, t1)` cuts `R²(Δ − sin Δ)/2` off its
+/// chord, `Δ` the angle between its ends. The enclosure holds twice that at the first piece count, under `1e-5` m²
 /// wide, and at the second, under `1e-9`; the run it closes with its
 /// chord winds with the arc's traversal at `f64`, and at a dual, which
 /// holds no certified lane and is read on its values.

@@ -9898,14 +9898,10 @@ pub(crate) fn tier3_local_checks_marked<
                 NonzeroSign::Positive
             };
             let read = body.planar_loop_winding(l, outward, band);
-            match refused_turn((face_key, l), read, wrong) {
-                Some(unread @ ValidationError::LoopTurnUndecided { .. }) => {
-                    turns_unread.push((l, unread));
-                }
-                // One point: tier 2's (banner).
-                Some(ValidationError::LoopEnclosesNothing { .. })
-                    if lone_vertex(body, l).is_some() => {}
-                refused => errors.extend(refused),
+            match said_of_turn(body, (face_key, l), read, wrong) {
+                SaidOfTurn::Passes => {}
+                SaidOfTurn::Refused(finding) => errors.push(finding),
+                SaidOfTurn::RefusedUnlessSlit(finding) => turns_unread.push((l, finding)),
             }
         }
     }
@@ -10923,44 +10919,65 @@ fn lone_rings_contact<T: geom::StoresFoot>(
     }
 }
 
+/// What check 6 says of a planar loop ([`said_of_turn`]).
+#[derive(Debug, PartialEq)]
+pub(crate) enum SaidOfTurn {
+    /// It turns as its role says, or tier 2 refuses it.
+    Passes,
+    /// It refuses.
+    Refused(ValidationError),
+    /// Its turn is not read. It refuses unless it is a slit ([`is_slit`]),
+    /// which is told once tier 3 has found the touches it hands on.
+    RefusedUnlessSlit(ValidationError),
+}
+
 /// **What check 6 says of a planar loop that `read` so**, `wrong` the turn
-/// that its role denies it: `None` where it turns as its role says, and
-/// where it holds a self-loop with no curve yet, which tier 2 refuses.
-pub(crate) fn refused_turn(
+/// that its role denies it. Tier 2 refuses a loop that is one point, and
+/// one that holds a self-loop with no curve yet, so both pass here.
+pub(crate) fn said_of_turn<T: Real>(
+    body: &Body<T>,
     (face, r#loop): (FaceKey, LoopKey),
     read: crate::loop_winding::LoopWinding,
     wrong: NonzeroSign,
-) -> Option<ValidationError> {
+) -> SaidOfTurn {
     use crate::loop_winding::{LoopWinding, Unwound};
     match read {
-        LoopWinding::Wound(Ok(turn)) => {
-            (turn == wrong).then_some(ValidationError::LoopRoleInverted { face, r#loop })
+        LoopWinding::Wound(Ok(turn)) if turn == wrong => {
+            SaidOfTurn::Refused(ValidationError::LoopRoleInverted { face, r#loop })
         }
-        LoopWinding::Wound(Err(unread)) => Some(ValidationError::LoopTurnUndecided {
-            face,
-            r#loop,
-            unread,
-        }),
+        LoopWinding::Wound(Err(unread)) => {
+            SaidOfTurn::RefusedUnlessSlit(ValidationError::LoopTurnUndecided {
+                face,
+                r#loop,
+                unread,
+            })
+        }
         LoopWinding::Unsupported(Unwound::Uncertified) => {
-            Some(ValidationError::LoopTurnUncertified { face, r#loop })
+            SaidOfTurn::Refused(ValidationError::LoopTurnUncertified { face, r#loop })
         }
-        LoopWinding::EnclosesNothing => Some(ValidationError::LoopEnclosesNothing { face, r#loop }),
-        LoopWinding::Unsupported(Unwound::Undescribed) => None,
+        LoopWinding::EnclosesNothing if lone_vertex(body, r#loop).is_none() => {
+            SaidOfTurn::Refused(ValidationError::LoopEnclosesNothing { face, r#loop })
+        }
+        LoopWinding::Wound(Ok(_))
+        | LoopWinding::EnclosesNothing
+        | LoopWinding::Unsupported(Unwound::Undescribed) => SaidOfTurn::Passes,
     }
 }
 
 /// **Whether loop `l` runs back along itself all the way**: every edge
 /// that it runs once lies, over its whole length, along others of its own
-/// edges, each in a touch that tier 3 `handed` on, which the at-rest gate
-/// then asks a record for.
+/// edges that it runs the other way, each in a touch that tier 3 `handed`
+/// on, which the at-rest gate then asks a record for.
 ///
-/// An overlap alone does not say so. Its run is read over the length that
+/// An overlap alone says neither. Its run is read over the length that
 /// the two have beside each other, which is all of the shorter at most, and
 /// at the place where they stand nearest: a wedge 1.9 ε thick whose end is
 /// folded in from two short edges has an overlap on every edge, and nearly
 /// all of its two long ones stands off everything
-/// ([`crate::census::runs_along_whole`]). And a touch says that the two run
-/// opposite ways, for two that run one way cross (`crate::loop_crossing`).
+/// ([`crate::census::runs_along_whole`]). And two that run one way cross
+/// wherever `crate::loop_crossing` reads them. It leaves two straight edges
+/// that share a vertex to `crate::tied_vertex`, which asks no direction, so
+/// theirs is read here ([`one_way_from_a_corner`]).
 pub(crate) fn is_slit<T: geom::StoresFoot>(
     body: &Body<T>,
     l: LoopKey,
@@ -10970,15 +10987,38 @@ pub(crate) fn is_slit<T: geom::StoresFoot>(
     let Ok(area) = body.area_cycle(l) else {
         return false;
     };
-    let edge_of = |he| crate::live::proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-    let edges: Vec<EdgeKey> = area.cycle_loop().cycle().into_iter().map(edge_of).collect();
-    edges.iter().all(|&e| {
-        let along: Vec<EdgeKey> = (edges.iter().copied())
-            .filter(|&o| handed.overlap(e, o))
+    let sides: Vec<(HalfEdgeKey, EdgeKey)> = (area.cycle_loop().cycle().into_iter())
+        .map(|he| {
+            let side = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge);
+            (he, side.edge)
+        })
+        .collect();
+    sides.iter().all(|&(he, e)| {
+        let back: Vec<EdgeKey> = (sides.iter())
+            .filter(|&&(o_he, o)| handed.overlap(e, o) && !one_way_from_a_corner(body, he, o_he))
+            .map(|&(_, o)| o)
             .collect();
-        edges.iter().filter(|&&o| o == e).count() > 1
-            || (!along.is_empty() && crate::census::runs_along_whole(body, e, &along, band))
+        sides.iter().filter(|&&(_, o)| o == e).count() > 1
+            || (!back.is_empty() && crate::census::runs_along_whole(body, e, &back, band))
     })
+}
+
+/// Whether half-edges `a` and `b`, on two straight edges that overlap, run
+/// the same way from a vertex that they share, or to one: two lines that
+/// overlap leave such a vertex alike.
+fn one_way_from_a_corner<T: Real>(body: &Body<T>, a: HalfEdgeKey, b: HalfEdgeKey) -> bool {
+    let straight = |he| {
+        let side = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge);
+        (body.proven_edge(side.edge).certified())
+            .is_some_and(|c| c.carrier().kind() == geom::CurveKind::Line)
+    };
+    let ends = |he| {
+        let side = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge);
+        let next = crate::live::proven(&body.half_edges, side.next, EntityId::HalfEdge);
+        (side.start, next.start)
+    };
+    let ((a0, a1), (b0, b1)) = (ends(a), ends(b));
+    straight(a) && straight(b) && (a0 == b0 || a1 == b1)
 }
 
 /// **The faces check 6 refused for their orientation**

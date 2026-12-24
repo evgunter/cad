@@ -4934,11 +4934,11 @@ mod measure_door_rows {
     /// ε across, whose volume a move changes by 2.645·ε·A, and the regular
     /// one 10ε wide, by 1.246·ε·A. The at-rest gate keeps the second, and
     /// refuses the first, whose faces a move could turn over, so both are
-    /// asked with no gate. The factor
-    /// `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
+    /// asked with no gate. The factor `1 + 2/K + 4/(3K²)`, 1.213, bounds neither, and a claim within that
     /// many ε·A is undetermined on both.
     ///
-    /// Red where an edge adds nothing to the change.
+    /// Red where an edge adds nothing to the change, and where the gate
+    /// keeps the hair or refuses the other.
     #[test]
     fn a_hair_is_not_held_within_a_multiple_of_its_area() {
         let tol = Tol::witness();
@@ -4953,7 +4953,7 @@ mod measure_door_rows {
             [ring * c, ring * s, -tall]
         });
         // How far the volume does change, over ε·A.
-        for (what, base, changes) in [
+        for (what, base, changes, kept) in [
             (
                 "the hair",
                 [
@@ -4975,8 +4975,9 @@ mod measure_door_rows {
                 ]
                 .map(|corner| corner.map(|x| x * eps)),
                 2.645,
+                false,
             ),
-            ("the regular one", round, 1.246),
+            ("the regular one", round, 1.246, true),
         ] {
             use crate::test_support_meeting as fixture;
             let body: Body<f64> = fixture::posed_pyramid_ungated(
@@ -4999,6 +5000,13 @@ mod measure_door_rows {
             );
             assert!(change >= changes * 0.999 * ea, "{what}: {}", change / ea);
             assert_eq!(ask(1.001 * change), HOLDS, "{what}: within the bound");
+            let findings = crate::validate::validate_geometric(&body, tol).err();
+            let unread =
+                |e: &ValidationError| matches!(e, ValidationError::LoopTurnUndecided { .. });
+            let turned = findings.iter().flatten().any(unread);
+            assert_eq!(turned, !kept, "{what}: {findings:?}");
+            let gated = <f64 as AtRestPolicy>::finish(crate::Built::of(body), tol);
+            assert_eq!(gated.is_ok(), kept, "{what}: {:?}", gated.err());
         }
     }
 

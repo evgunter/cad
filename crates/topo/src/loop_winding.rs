@@ -126,6 +126,7 @@ use crate::null::EdgeExtent;
 
 pub(crate) mod turn;
 
+pub(crate) use turn::CHOICES;
 use turn::{LoopTurnEdge, LoopTurnUnread, Region, Side};
 
 geom_core::decisions! {
@@ -169,12 +170,11 @@ pub(crate) enum LoopWinding {
 pub(crate) enum Unwound {
     /// An edge read by its enclosure alone (a spiric, a rational
     /// spline, a non-rational one past the exact rule's degrees) that
-    /// has none: where the enclosure does not
-    /// build (`SegmentQ::of`'s `None`), or over a span it does
-    /// not read at any piece count (`SegmentQ::term`'s refusal: a spiric's
-    /// descending span, or one with a piece whose `f` is not certified
-    /// positive). Its bulge is read only through the certified
-    /// enclosure, never as its chord.
+    /// has none: where the enclosure does not build (`SegmentQ::of`'s
+    /// `None`), or over a span it does not read at any piece count
+    /// (`SegmentQ::term`'s refusal: a spiric's descending span, or one with
+    /// a piece whose `f` is not certified positive). Its bulge is read only
+    /// through the certified enclosure, never as its chord.
     Uncertified,
     /// An edge is a self-loop whose curve has not arrived: it will bound
     /// area, so its zero-length chord is no reading of it.
@@ -370,8 +370,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         if sides.is_empty() {
             return LoopWinding::EnclosesNothing;
         }
-        if T::quad_lane().is_none()
-            && sides.iter().any(Side::is_enclosed)
+        if sides.iter().any(Side::is_enclosed)
             && let Some(crate::lane_seal::BaseTurn(read)) = T::turn_at_base(
                 crate::lane_seal::Token(()),
                 crate::lane_seal::BaseLoop(&sides, dropped, normal),
