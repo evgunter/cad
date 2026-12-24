@@ -1368,7 +1368,9 @@ suits the slot. How variables are stored is
     solid the section sweeps, carried rigidly along the path without
     turning about it: a line leg is an extrude, an arc leg a revolve,
     and a corner is an arc of radius zero. So a section that reaches
-    across a corner's axis does not build. The path's start frame stands
+    across a corner's axis does not build. *Not yet*: a sweep along an
+    ellipse arc leg refuses (`PathSweepRefusal::EllipseLeg`;
+    `work/pydoor/a-path-sweep-refuses-an-ellipse-arc-leg.md`). The path's start frame stands
     on the profile: its start at the profile's origin, its start tangent
     along the profile's +z, and its left along the direction `heading`
     names in the profile's plane.
