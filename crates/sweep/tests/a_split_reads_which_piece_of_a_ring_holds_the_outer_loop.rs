@@ -7,8 +7,9 @@
 //! joined. The four-lobed plate goes red where nothing reads it
 //! (`ChordJoiner::new` for `ChordJoiner::reading_sides`) and the pairs are
 //! not joined along the section (in the null edges' record order, or every
-//! other pair first). The other rows stay green there: they hold their
-//! volumes, and the chevron the order by coordinates its own docs name.
+//! other pair first). The other plates and the drum stay green there: they
+//! hold their volumes, and the chevron the order by coordinates its own
+//! docs name. The spline wall was not tried there.
 //! The side read alone is held by topo's `a_band_cut_at_its_hole_alone`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -271,6 +272,54 @@ fn a_walls_ring_crossed_four_times_splits_wherever_it_lies() {
             let [above, below] = halves(&label, &body, o, normal);
             let (sum, whole) = (volume(&above) + volume(&below), volume(&body));
             assert!((sum - whole).abs() < 1e-7, "{label}: {sum} against {whole}");
+        }
+    }
+}
+
+/// **A spline wall crossed four times on one ring**: lofts of three squares
+/// with a U-shaped pocket through one wall, its arms across the cut. A
+/// spline wall's pairs come from the reduction's reading of its section,
+/// in the order its null edges are recorded and not along the section.
+#[test]
+fn a_spline_walls_ring_crossed_four_times_splits() {
+    let square = |r: f64| {
+        let corners = [(-r, -r), (r, -r), (r, r), (-r, r)];
+        vec![profile::test_support::bulge_loop(
+            corners.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+        )]
+    };
+    let read = |body: &AtRestBody<f64>| {
+        let at = topo::test_support::pinned_resolution(tol());
+        let m = topo::mass_properties(body, tol(), at).unwrap().enclosure;
+        (m.volume, m.volume_pad)
+    };
+    for radii in [[1.0, 1.4, 1.0], [1.4, 1.0, 1.4], [1.0, 1.1, 1.4]] {
+        let planes = sweep::test_support::stacked_at(&[-1.0, 0.0, 1.0]);
+        let loft = sweep::loft_body::<f64>(&radii.map(square), &planes, 2, tol()).unwrap();
+        let mut body = finished("the loft", loft.body.into_body(), tol());
+        for (y, z) in [
+            ((-0.4, -0.2), (-0.3, 0.3)),
+            ((0.2, 0.4), (-0.3, 0.3)),
+            ((-0.3, 0.3), (-0.3, -0.15)),
+        ] {
+            let bar = sweep::test_support::brick::<f64>((0.5, 3.0), y, z, tol());
+            body = topo::subtract(&body, &finished("a bar", bar, tol()), tol())
+                .unwrap()
+                .body()
+                .expect("the pocketed loft holds material")
+                .body
+                .clone();
+        }
+        let whole = read(&body);
+        let up = Vec3::unit_z();
+        for normal in [up, up * -1.0, Vec3::new(0.1, 0.05, 1.0)] {
+            let label = format!("squares {radii:?}, across {normal:?}");
+            let [above, below] = halves(&label, &body, Point3::new(0.0, 0.0, 0.07), normal);
+            let (a, b) = (read(&above), read(&below));
+            assert!(
+                (a.0 + b.0 - whole.0).abs() <= a.1 + b.1 + whole.1 + 1e-12,
+                "{label}: {a:?} and {b:?} against {whole:?}"
+            );
         }
     }
 }
