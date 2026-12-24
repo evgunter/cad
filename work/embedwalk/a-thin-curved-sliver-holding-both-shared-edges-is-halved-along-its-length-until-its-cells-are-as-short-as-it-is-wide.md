@@ -2,11 +2,13 @@
 id: a-thin-curved-sliver-holding-both-shared-edges-is-halved-along-its-length-until-its-cells-are-as-short-as-it-is-wide
 kind: issue
 title: A thin curved sliver whose two faces share both its long edges is halved along its length until its cells are as short as it is wide, then across a departure that vanishes at its middle, and spends the pair budget
-status: open
+status: closed
 opened: 2026-12-16
+closed: 2026-12-24
 priority: P2
 cost: M
 design: true
+branch: embedgate/sliver-between-shared-edges
 refs: [curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented, a-strip-sharing-both-long-sides-with-one-partner-is-read-by-no-presentation, a-straddling-rate-names-the-axis-to-halve-under-a-bound-the-walk-keeps, a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip]
 ---
 
@@ -187,3 +189,33 @@ Each candidate is a reading or a split rule, so the row carries
   Its cells reach `3e-6`, three bands, so that pose is the band's
   question (PR 9474's section).
 - Whether a probe of candidate 3 alone moves any verdict.
+
+## Closed (2026-12-24, EMBEDGATE, `embedgate/sliver-between-shared-edges`)
+
+Candidate 1's second step is built, `injective`'s `bows_off`: each face is read
+across its whole width between the two edges it shares, and `ψ`, zero on both,
+is signed between them by one strict sign of its second derivative. Nothing is
+presented for it, so the first step is not needed. The bar is DESIGN's
+principle as `crates/topo/README.md` has it ("A side is read at the order of
+contact"): a coefficient of one sign times a factor for each order. No length
+is asked. A plane tangent to the cylinder along a shared ruling has no reading
+there, since the wall leaves to the side it bends to, and a sliver wholly within
+the band is still refused, by the ask that one face get clear of the other.
+
+Measured with the reading and without it, `f64`, 65,536 pairs:
+
+| body | without | with |
+|---|---|---|
+| `review_curved`'s lens, `r=0.05 c=-0.05 θ=1e-3`, both boss lengths | `Budget(Pairs)`, 65,527 splits | embedded, 2 splits |
+| the torus cap against its plane, `δ` 5e-7 | `Budget(Pairs)`, 65,530 (this row's runs) | 0 splits |
+
+All 24 poses of `review_curved`, four operations each, gain no refusal from it
+at the default ε, and at 1e-12 none is refused.
+
+The cap was asked pair by pair, as one torus face against the disc and in a
+second pose of the bar; the seamed cap, two torus faces each sharing one
+circle, was not asked again. Its top circle is an unshared edge clear of the
+plane on the bend's side, which the reading takes.
+
+Left to other rows: the length is still halved where a flat end cap meets the
+cut (`embedgate/a-slivers-flat-end-cap-and-its-cut-share-a-chord-and-split-thousands-of-times-to-part`).

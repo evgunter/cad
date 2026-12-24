@@ -23161,7 +23161,9 @@ enum Ways {
 /// be a vertex the two share, as any singular point of the face has.
 ///
 /// The side is held to tier 3's turn at every shared crease, as the carrier
-/// arm holds it.
+/// arm holds it. Past one end every shared edge has to be one: a face tangent
+/// to the other along the whole of a shared edge bows off it as well, and that
+/// tangency is the body's, tier 3's to decide and not this reading's.
 fn bows_off(
     psi: &Psi,
     sep: &Piece<'_>,
@@ -23299,11 +23301,15 @@ fn bows_off(
             }
         }
     }
+    let crossed = |class: &Option<crate::EdgeClass>| match class {
+        Some(crate::EdgeClass::Crease(_)) => true,
+        // Zero at two ends, the bend leaves `ψ` a slope at each.
+        None => ways == Ways::Both,
+        Some(_) => false,
+    };
     // A line that leaves by none of them is a boundary with an edge missing.
     (decided || !classes.is_empty())
-        && classes
-            .iter()
-            .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))))
+        && classes.iter().all(|(_, class)| crossed(class))
         && held_to_turns(&classes, |_| true, psi, sep, side).is_ok()
 }
 
@@ -49992,7 +49998,21 @@ mod presentation_rows {
             .expect("the cut's ellipse"),
             (iv0(0.0), iv0((1.0 - s / c).acos())),
         ));
-        wall
+        creased(
+            wall,
+            Some(crate::EdgeClass::Crease(geom_brep::Convexity::Convex)),
+        )
+    }
+
+    /// `wall` with tier 3's class along its shared edge, edge 1.
+    fn creased(wall: Boundary, class: Option<crate::EdgeClass>) -> Boundary {
+        Boundary {
+            facts: Some(Facts {
+                classes: class.map(|c| (edge(1), c)).into_iter().collect(),
+                ..Facts::default()
+            }),
+            ..wall
+        }
     }
 
     /// Whether `wall` stands off the tilted cut in `cell` but on the arc the
@@ -50007,6 +50027,7 @@ mod presentation_rows {
             ),
         };
         let held = Boundary {
+            sense: geom_brep::FaceSense::ALONG,
             edges: vec![ruling_at(1, [1, 4], 0.0, (0.0, 1.0))],
             ..Boundary::default()
         };
@@ -50031,6 +50052,9 @@ mod presentation_rows {
     /// - Past a quarter turn the wall's bend off the cut changes sign: not
     ///   signed there, though the wall stands clear, and a cell from the tip
     ///   that far is asked again smaller.
+    /// - The side is held to tier 3's class of the arc: not signed where it
+    ///   turns the other way, where the wall is tangent to the cut along it, or
+    ///   where tier 3 read none.
     /// - An unshared edge across the wall between the arc and the cell is a
     ///   way out that nothing holds to the cut: not signed over its heights,
     ///   signed clear of them.
@@ -50062,6 +50086,14 @@ mod presentation_rows {
             ] {
                 assert_eq!(from(x, off, cell), Bowed::Unread, "{how}, {what}");
             }
+        }
+        for class in [
+            Some(crate::EdgeClass::Crease(geom_brep::Convexity::Concave)),
+            Some(crate::EdgeClass::Seam),
+            None,
+        ] {
+            let wall = creased(horned_wall((0.0, 1.0), 0.0, vec![]), class);
+            assert_eq!(horn_read(&wall, tip), Bowed::Unread, "the arc {class:?}");
         }
         let round = horned_wall((0.0, 2.5), 0.0, vec![]);
         assert_eq!(horn_read(&round, tip), Bowed::Off, "the longer wall's tip");
