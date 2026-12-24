@@ -2727,8 +2727,12 @@ pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T,
 /// points: its cover over a window whose end is no single point is its
 /// whole net's ([`Curve3::cover_over`]), so at an enclosing scalar, where a
 /// middle comes out a rounding wide, every piece would read as the whole
-/// curve. A cut is a place chosen here, and the pieces meet at it whatever
-/// it is, so it enters as the constant it is.
+/// curve. A cut is a place chosen here, so it enters as the constant it is.
+///
+/// **The pieces leave nothing of the span unread**: each cut is made once
+/// ([`halved`]), and is the one value that ends the piece before it and
+/// starts the piece after, so where it was rounded to moves a point from
+/// one piece to its neighbour and drops none.
 fn span_cuts<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> Vec<(T, T)> {
     let spline = matches!(carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
     halved(span, LOCUS_HALVINGS, |a, b| {
@@ -4066,6 +4070,45 @@ mod tests {
             "a line is no closed curve"
         );
         assert_eq!(span_pieces(&circle(1.0), (0.0, TAU)).len(), 64);
+    }
+
+    /// **A spline's pieces meet at one float each and run from end to end
+    /// of its span**, over spans no halving of which is exact: at `f64` and
+    /// at `Interval`, where each cut is a single point too, so a piece is
+    /// read as itself and not as the whole curve. Red where two pieces are
+    /// cut at different floats, or a cut comes out a rounding wide.
+    #[test]
+    fn a_splines_pieces_meet_at_the_same_float() {
+        fn meets<T: SpanLocate + core::fmt::Debug>(carrier: &Curve3<T>, ends: (f64, f64)) {
+            let at = |t: T| t.point_value().expect("a cut is a single point");
+            let span = (T::from_f64(ends.0), T::from_f64(ends.1));
+            let (spans, _) = span_pieced(carrier, span);
+            assert_eq!(spans.len(), 64);
+            let mut from = ends.0;
+            for &(t0, t1) in &spans {
+                assert_eq!(at(t0).to_bits(), from.to_bits(), "a gap before {t0:?}");
+                from = at(t1);
+            }
+            assert_eq!(from.to_bits(), ends.1.to_bits(), "short of the span's end");
+        }
+        let points: Vec<Point3<f64>> = (0..17)
+            .map(|i| {
+                let a = core::f64::consts::TAU * f64::from(i) / 17.0;
+                p(2.0 * a.cos(), a.sin(), 0.3 * (2.0 * a).sin())
+            })
+            .collect();
+        let loop_ = geom::PeriodicNurbs3::interpolate(&points).unwrap();
+        let (a, b) = (loop_.base_span().0 + 0.1, loop_.base_span().1 + 0.1);
+        let carrier = Curve3::Periodic(std::sync::Arc::new(loop_));
+        let lifted = carrier.fixture_at(geom_core::lift::Stated(geom_core::Interval::from_f64));
+        for ends in [
+            (a, b),
+            (a / 3.0, b / 7.0),
+            (0.026_006_468_792_637_81, 1.026_006_468_792_637_8),
+        ] {
+            meets(&carrier, ends);
+            meets(&lifted, ends);
+        }
     }
 
     /// A carrier over a span.
