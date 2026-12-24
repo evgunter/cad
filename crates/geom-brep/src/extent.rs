@@ -678,7 +678,7 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
             let (big, r) = (major_radius.abs(), minor_radius.abs());
             geom::curves::spiric_rate_bounds(r, *offset, (big - r, big + r), T::one()).0
         }
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::speed_range(carrier).1.get(),
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::speed_sup(carrier).get(),
     }
 }
 
@@ -1394,7 +1394,7 @@ impl<T: geom_core::Decide> SideLength<T> {
         names: (N, N),
         x: T,
         band: geom_core::Band,
-    ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+    ) -> Result<geom_core::Sign, N::Escalation> {
         decide_at_lever_off(
             names,
             self.bounds,
@@ -1422,7 +1422,7 @@ impl<T: geom_core::Decide> SideLength<T> {
         names: (N, N),
         x: T,
         band: geom_core::Band,
-    ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+    ) -> Result<geom_core::Sign, N::Escalation> {
         decide_at_levers(
             names,
             (a.bounds, b.bounds),
@@ -1544,7 +1544,7 @@ pub fn decide_at_lever<N: geom_core::Names, T: geom_core::Decide>(
     lever: LeverBounds<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     decide_at_lever_off(names, lever, None, margin, band)
 }
 
@@ -1565,11 +1565,12 @@ pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
     gap: Option<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    settle_at_bounds(
+) -> Result<geom_core::Decided, N::Escalation> {
+    both_sides(
         names.1,
-        lever,
-        |l| read_off(names, margin(l), gap, band),
+        &[lever],
+        |side| read_off(names, margin(lever.at(side)), gap, band),
+        |straddle| straddle,
         band,
     )
 }
@@ -1764,16 +1765,35 @@ pub fn settle_at_sides<
     settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, E> {
+    both_sides(
+        straddle_name,
+        of,
+        settle,
+        |straddle| E::from(N::erase(straddle)),
+        band,
+    )
+}
+
+/// The body of the both-bounds doors: `settle` once where every length is
+/// exact, else at both sides and [`agreed`], a disagreement refused as
+/// `refuse` makes it of the straddle.
+fn both_sides<N: geom_core::decision::Names, B: Bounded, E>(
+    straddle_name: N,
+    of: &[B],
+    settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
+    refuse: impl FnOnce(N::Escalation) -> E,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, E> {
     if of.iter().all(Bounded::is_exact) {
         return settle(LeverSide::Below);
     }
-    Ok(agreed(
+    agreed(
         straddle_name,
         settle(LeverSide::Below)?,
         settle(LeverSide::Above)?,
         band,
     )
-    .map_err(N::erase)?)
+    .map_err(refuse)
 }
 
 /// One reading `m`, read across `± gap` where the caller carries one
@@ -1784,13 +1804,11 @@ fn read_off<N: geom_core::Names, T: geom_core::Decide>(
     m: geom_core::Margin<T>,
     gap: Option<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     use geom_core::k_stats::{decide_across_served, decide_reported};
     match gap {
-        None => decide_reported(names.0, m, band).map_err(N::erase),
-        Some(gap) => {
-            decide_across_served([names.0, names.1], m.value(), gap, band).map_err(N::erase)
-        }
+        None => decide_reported(names.0, m, band),
+        Some(gap) => decide_across_served([names.0, names.1], m.value(), gap, band),
     }
 }
 
@@ -1809,7 +1827,7 @@ pub fn decide_at_levers<N: geom_core::Names, T: geom_core::Decide>(
     gap: Option<T>,
     margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     let read = |m| read_off(names, m, gap, band);
     match (a, b) {
         (LeverBounds::Exact(a), LeverBounds::Exact(b)) => read(margin(a, b)),
@@ -1818,8 +1836,7 @@ pub fn decide_at_levers<N: geom_core::Names, T: geom_core::Decide>(
             read(margin(a.below(), b.below()))?,
             read(margin(a.above(), b.above()))?,
             band,
-        )
-        .map_err(N::erase),
+        ),
     }
 }
 
@@ -1837,15 +1854,14 @@ pub fn decide_between<N: geom_core::Names, T: geom_core::Decide>(
     lower: geom_core::Margin<T>,
     upper: geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     use geom_core::k_stats::decide_reported;
     agreed(
         names.1,
-        decide_reported(names.0, lower, band).map_err(N::erase)?,
-        decide_reported(names.0, upper, band).map_err(N::erase)?,
+        decide_reported(names.0, lower, band)?,
+        decide_reported(names.0, upper, band)?,
         band,
     )
-    .map_err(N::erase)
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may
