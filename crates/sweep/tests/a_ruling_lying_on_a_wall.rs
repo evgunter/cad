@@ -752,12 +752,13 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
         };
         for d in [0.05, -0.05] {
             let mut moved = bb.body.clone().into_body();
-            topo::replace_face_offset(&mut moved, flat, d, tol).unwrap_or_else(|e| {
-                panic!(
-                    "{op}, d = {d}: the flat face moves: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+            topo::replace_face_offset(&mut moved, flat, d, tol, geom_core::WorkAllowance::ONE)
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "{op}, d = {d}: the flat face moves: {e_at}",
+                        e_at = e.render(geom_brep::recourse::Reading::Build)
+                    )
+                });
             let moved = topo::finish(topo::Built::of(moved), tol)
                 .unwrap_or_else(|e| panic!("{op}, d = {d}: the moved body is finished: {e:?}"));
             topo::validate_geometric(&moved, tol)
@@ -913,7 +914,7 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                     ),
                     // At ε 1e-12 the coplanar walk reads a's rim at a point
                     // 1.5525e-12 from b's, clear inside the band: in band.
-                    (80, false) if tol.eps() == 1e-12 => {
+                    (80, false) if tol.eps() == test_utils::least_eps() => {
                         meeting(&res, geom_brep::EdgePairPose::CoplanarSubSide.erased());
                     }
                     // The walk's clear reading decides zero there: main's frontier.
