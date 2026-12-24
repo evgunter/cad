@@ -1243,7 +1243,7 @@ pub(crate) mod jp {
                 .map(str::to_owned)
                 .collect()
         });
-        on.iter().any(|x| x == what || (x == "door" && what != "spline" && what != "onedges" && what != "undergraph" && what != "linecorner"))
+        on.iter().any(|x| x == what || (x == "door" && what != "spline" && what != "onedges" && what != "undergraph" && what != "linecorner" && what != "noruncollapse"))
     }
     fn log() -> Option<&'static str> {
         static LOG: OnceLock<Option<String>> = OnceLock::new();
@@ -8943,9 +8943,6 @@ fn run_on(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip]) -> Option<Vec<I
     let held = c.side.axis();
     let periodic = lines.periodic[held.other().index()];
     let mut out = line_ranges(b, lines, &c.edges, held)?;
-    if jp::on("norun") {
-        return Some(out);
-    }
     // The end `k` of the edge `ei`, run on to `d`'s line's far bound.
     let mut run = |ei: usize, k: usize, d: &Clip| -> Option<()> {
         let e = b.edges.get(ei)?;
@@ -8978,9 +8975,15 @@ fn run_on(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip]) -> Option<Vec<I
         if d.collapsed.is_some() {
             // An edge that ends on the collapsed side, by its end vertex's
             // key ([`ends_on_collapse`]).
+            if jp::on("noruncollapse") {
+                continue;
+            }
             for &(ei, k) in d.ends_here.iter().filter(|(ei, _)| c.edges.contains(ei)) {
                 run(ei, k, d)?;
             }
+            continue;
+        }
+        if jp::on("norun") {
             continue;
         }
         let at = corners(b, c, d);
