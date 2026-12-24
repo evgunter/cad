@@ -1069,7 +1069,7 @@ fn resized(scene: &mut Scene, body: usize, origin: [f64; 2], w: f64, h: f64) {
         panic!("a profile")
     };
     let base = viewer::sketch::written_program(doc, program);
-    let op = SessionOp::EditProfile {
+    let op = SessionOp::EditSteps {
         node: profile,
         ids: base.kept_in_place(),
         base,

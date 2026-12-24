@@ -121,18 +121,29 @@ pub struct Assembled<T: AtRestPolicy> {
 }
 
 /// **What a `⊔` knows of its arrivals, about its body**: which arrival
-/// each solid came by, and each arrival's kept tier-3 verdict in the body's keys and frame. An
-/// [`Assembled`] holds it beside the graft it is about; a `⊔`'s replay
-/// ([`Replay`]) holds it, unread, for its taker's gate
+/// each solid came by, and what tier 3 kept of them, in the body's keys
+/// and frame. An [`Assembled`] holds it beside the graft it is about; a
+/// `⊔`'s replay ([`Replay`]) holds it, unread, for its taker's gate
 /// ([`Replay::assembled`]), and moves it with its body
 /// ([`Self::moved`]).
 #[derive(Clone)]
 pub(crate) struct Arrivals<T: AtRestPolicy> {
     pub(crate) by_solid: Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
-    /// Each arrival's tier-3 verdict, moved with it and re-keyed into the
-    /// graft, while every arrival so far came finished; `None` from the
-    /// first that did not ([`Self::carries`]).
-    pub(crate) kept: Option<Vec<KeptArrival<T>>>,
+    pub(crate) kept: KeptArrivals<T>,
+}
+
+/// **What tier 3 kept of a graft's arrivals** ([`Assembled::keep`]).
+#[derive(Clone)]
+pub(crate) enum KeptArrivals<T: AtRestPolicy> {
+    /// No arrival yet.
+    Empty,
+    /// Every arrival so far came finished: their verdicts, each moved
+    /// through its arrival's motion and re-keyed through its graft's key
+    /// bridge, as one verdict of the graft. Its certificate holds the runs
+    /// in the order the arrivals came, which the gate puts in arena order.
+    Kept(KeptTier3<T>),
+    /// An arrival came that holds no verdict, so the gate derives.
+    Derived,
 }
 
 impl<T: AtRestPolicy> Arrivals<T> {
@@ -144,26 +155,28 @@ impl<T: AtRestPolicy> Arrivals<T> {
     /// and the gate (`AtRestBody::validate_assembled`, through
     /// [`Self::into_parts`]) read it.
     pub(crate) fn carries(&self) -> bool {
-        self.kept.as_ref().is_some_and(|kept| !kept.is_empty())
+        matches!(self.kept, KeptArrivals::Kept(_))
     }
 
-    /// **These given up to the gate**: the arrival map, and the
-    /// arrivals' kept verdicts where [`Self::carries`] holds (`None` where
-    /// the gate derives).
-    #[allow(clippy::type_complexity)] // two parts the gate reads apart
+    /// **These given up to the gate**: the arrival map, and the graft's
+    /// verdict where [`Self::carries`] holds (`None` where the gate
+    /// derives).
     pub(crate) fn into_parts(
         self,
     ) -> (
         Arc<std::collections::BTreeMap<crate::SolidKey, u32>>,
-        Option<Vec<KeptArrival<T>>>,
+        Option<KeptTier3<T>>,
     ) {
-        let carried = if self.carries() { self.kept } else { None };
+        let carried = match self.kept {
+            KeptArrivals::Kept(kept) => Some(kept),
+            KeptArrivals::Empty | KeptArrivals::Derived => None,
+        };
         (self.by_solid, carried)
     }
 
     /// **These, about `source`'s image under `iso`**: the arrival map is
-    /// keys, which a move keeps; each kept
-    /// verdict moves with the body ([`KeptArrival::moved`]).
+    /// keys, which a move keeps; the kept verdict moves with the body
+    /// ([`moved_kept`]).
     ///
     /// # Errors
     ///
@@ -176,14 +189,11 @@ impl<T: AtRestPolicy> Arrivals<T> {
         let Self { by_solid, kept } = self;
         Ok(Self {
             by_solid: Arc::clone(by_solid),
-            kept: kept
-                .as_ref()
-                .map(|kept| {
-                    kept.iter()
-                        .map(|arrival| arrival.moved(source, iso))
-                        .collect()
-                })
-                .transpose()?,
+            kept: match kept {
+                KeptArrivals::Empty => KeptArrivals::Empty,
+                KeptArrivals::Kept(kept) => KeptArrivals::Kept(moved_kept(kept, source, iso)?),
+                KeptArrivals::Derived => KeptArrivals::Derived,
+            },
         })
     }
 }
@@ -198,26 +208,20 @@ impl<T: AtRestPolicy> fmt::Debug for Arrivals<T> {
     }
 }
 
-/// **A finished arrival's tier-3 verdict, in the graft's keys**
-/// ([`Assembled::graft_finished`]): check 7's kept certificate and tier
-/// 3's per-entity facts, moved through the arrival's motion and re-keyed
-/// through the graft's key bridge.
+/// **What tier 3 kept about one body**, in its keys and frame: check 7's
+/// certificate and the per-entity facts. A clone shares both.
 #[derive(Clone)]
-pub(crate) struct KeptArrival<T: AtRestPolicy> {
-    pub(crate) sign: crate::props::KeptSign<T>,
-    pub(crate) facts: crate::Tier3Facts<T>,
+pub(crate) struct KeptTier3<T: AtRestPolicy> {
+    pub(crate) sign: Arc<crate::props::KeptSign<T>>,
+    pub(crate) facts: Arc<crate::Tier3Facts<T>>,
 }
 
-impl<T: AtRestPolicy> KeptArrival<T> {
-    /// **This verdict on its body's image under `iso`** ([`moved_kept`]),
-    /// `source` the body it is kept about, in its keys.
-    pub(crate) fn moved(
-        &self,
-        source: &Body<T>,
-        iso: &crate::Isometry<T>,
-    ) -> Result<Self, crate::TransformError> {
-        let (sign, facts) = moved_kept(&self.sign, &self.facts, source, iso)?;
-        Ok(Self { sign, facts })
+impl<T: AtRestPolicy> KeptTier3<T> {
+    pub(crate) fn new(sign: crate::props::KeptSign<T>, facts: crate::Tier3Facts<T>) -> Self {
+        Self {
+            sign: Arc::new(sign),
+            facts: Arc::new(facts),
+        }
     }
 }
 
@@ -238,16 +242,18 @@ impl<T: AtRestPolicy> KeptArrival<T> {
 /// tie's side has no mate on `source`: a stored contradiction. A proper
 /// motion reads no mate and cannot refuse ([`moved_kept_by_motion`]).
 pub(crate) fn moved_kept<T: AtRestPolicy>(
-    sign: &crate::props::KeptSign<T>,
-    facts: &crate::Tier3Facts<T>,
+    kept: &KeptTier3<T>,
     source: &Body<T>,
     iso: &crate::Isometry<T>,
-) -> Result<(crate::props::KeptSign<T>, crate::Tier3Facts<T>), crate::TransformError> {
+) -> Result<KeptTier3<T>, crate::TransformError> {
     match iso {
-        crate::Isometry::Proper(motion) => Ok(moved_kept_by_motion(sign, facts, motion)),
+        crate::Isometry::Proper(motion) => Ok(moved_kept_by_motion(kept, motion)),
         crate::Isometry::Improper(_) => {
             let map = iso.to_affine();
-            Ok((sign.moved(&map), facts.moved(source, &map, true)?))
+            Ok(KeptTier3::new(
+                kept.sign.moved(&map),
+                kept.facts.moved(source, &map, true)?,
+            ))
         }
     }
 }
@@ -257,18 +263,11 @@ pub(crate) fn moved_kept<T: AtRestPolicy>(
 /// that can be handed no reflection (a `⊔` arrival is grafted at a
 /// [`geom_core::RigidMotion`]).
 pub(crate) fn moved_kept_by_motion<T: AtRestPolicy>(
-    sign: &crate::props::KeptSign<T>,
-    facts: &crate::Tier3Facts<T>,
+    kept: &KeptTier3<T>,
     motion: &geom_core::RigidMotion<T>,
-) -> (crate::props::KeptSign<T>, crate::Tier3Facts<T>) {
+) -> KeptTier3<T> {
     let map = crate::Isometry::Proper(*motion).to_affine();
-    (sign.moved(&map), facts.turned(&map))
-}
-
-impl<T: AtRestPolicy> fmt::Debug for KeptArrival<T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("KeptArrival").finish_non_exhaustive()
-    }
+    KeptTier3::new(kept.sign.moved(&map), kept.facts.turned(&map))
 }
 
 /// **A finished body's tier-3 verdict, as the kernel reads it**
@@ -278,14 +277,12 @@ impl<T: AtRestPolicy> fmt::Debug for KeptArrival<T> {
 ///
 /// ```compile_fail,E0451
 /// let _ = topo::KeptVerdict::<f64> {
-///     sign: todo!(),
-///     facts: todo!(),
+///     kept: todo!(),
 ///     held: None,
 /// };
 /// ```
 pub struct KeptVerdict<T: AtRestPolicy> {
-    pub(crate) sign: Arc<crate::props::KeptSign<T>>,
-    pub(crate) facts: Arc<crate::Tier3Facts<T>>,
+    pub(crate) kept: KeptTier3<T>,
     pub(crate) held: Option<Arc<geom_core::k_stats::Recorded>>,
 }
 
@@ -342,7 +339,7 @@ impl<T: AtRestPolicy> Assembled<T> {
             carried: ContactRecords::default(),
             arrivals: Arrivals {
                 by_solid: Arc::default(),
-                kept: Some(Vec::new()),
+                kept: KeptArrivals::Empty,
             },
         }
     }
@@ -357,7 +354,7 @@ impl<T: AtRestPolicy> Assembled<T> {
             carried: ContactRecords::default(),
             arrivals: Arrivals {
                 by_solid: Arc::new(arrivals),
-                kept: None,
+                kept: KeptArrivals::Derived,
             },
         }
     }
@@ -472,9 +469,9 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         Ok(keys)
     }
 
-    /// The arrival's verdict kept beside the others, moved through
-    /// `motion` and re-keyed through `keys`; or none kept from here on,
-    /// where it holds none.
+    /// The arrival's verdict, moved through `motion` and re-keyed through
+    /// `keys`, kept into the graft's; or none kept from here on, where it
+    /// holds none.
     fn keep(
         &mut self,
         arrival: &Body<T>,
@@ -482,18 +479,29 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         motion: Option<geom_core::RigidMotion<T>>,
         keys: &crate::GraftKeys,
     ) {
-        let (Some(kept), Some(verdict)) = (self.arrivals.kept.as_mut(), verdict) else {
-            self.arrivals.kept = None;
+        // Taken out, so that whatever keeps no verdict below leaves none.
+        let graft = match std::mem::replace(&mut self.arrivals.kept, KeptArrivals::Derived) {
+            KeptArrivals::Empty => None,
+            KeptArrivals::Kept(graft) => Some(graft),
+            KeptArrivals::Derived => return,
+        };
+        let Some(KeptVerdict { kept, held: _ }) = verdict else {
             return;
         };
-        let (sign, facts) = match motion {
-            None => ((*verdict.sign).clone(), (*verdict.facts).clone()),
-            Some(motion) => moved_kept_by_motion(&verdict.sign, &verdict.facts, &motion),
+        let joining = motion.map_or_else(
+            || kept.clone(),
+            |motion| moved_kept_by_motion(&kept, &motion),
+        );
+        let runs = joining.sign.grafted(keys);
+        let mut graft = match graft {
+            None => KeptTier3::new(runs, crate::Tier3Facts::default()),
+            Some(mut graft) => {
+                Arc::make_mut(&mut graft.sign).join(runs);
+                graft
+            }
         };
-        kept.push(KeptArrival {
-            sign: sign.grafted(keys),
-            facts: facts.grafted_into(arrival, &self.body, keys),
-        });
+        Arc::make_mut(&mut graft.facts).graft_in(&joining.facts, arrival, &self.body, keys);
+        self.arrivals.kept = KeptArrivals::Kept(graft);
     }
 
     /// `body`, an arrival where it stands (its placed image, or the
@@ -1371,9 +1379,8 @@ impl<T: AtRestPolicy> Replay<T> {
     /// ([`asked_after_isometry`]), the session box: a move asks the box
     /// whatever it moves. Its tier 2 is topology, which no map moves; what
     /// a `⊔`'s replay holds of its arrivals is moved with the body
-    /// ([`Arrivals::moved`]: the arrival map as it is,
-    /// each kept verdict through [`moved_kept`], a reflection's side swap
-    /// included).
+    /// ([`Arrivals::moved`]: the arrival map as it is, the kept verdict
+    /// through [`moved_kept`], a reflection's side swap included).
     ///
     /// **Two logs, and which one this ask reaches.** A node's VERDICT log
     /// (`geom_core::k_stats`' record of the decisions a node made, which a
@@ -2003,7 +2010,13 @@ impl NotFinished {
     /// 1. any definite finding aborts, whatever stands beside it;
     /// 2. else any finding unbuilt or at a limit makes the refusal a limit:
     ///    no tolerance clears it, so none is offered for the rest;
-    /// 3. else, where any finding is in band, the refusal offers a
+    /// 3. else any finding whose allowed work ran out makes it a reached
+    ///    cap: more work changes nothing in the body or the tolerance, so
+    ///    it is offered before a lever that does. It stands behind a limit
+    ///    here, where a ladder ranks it ahead: a ladder needs one reading
+    ///    to answer, and a gate needs every finding cleared, which more
+    ///    work cannot do beside a limit;
+    /// 4. else, where any finding is in band, the refusal offers a
     ///    tolerance only where every finding left (in band, or at the
     ///    kernel's limit) offers one, and then the binding one, the
     ///    smallest, which decides every other margin too. Where any offers
@@ -2013,7 +2026,7 @@ impl NotFinished {
     ///    the kernel's limit no tolerance clears both, since tightening
     ///    does not settle that limit and loosening, its last resort, widens
     ///    the band the margins sit in;
-    /// 4. else the kernel's limit ([`Refusal::Unsettled`]).
+    /// 5. else the kernel's limit ([`Refusal::Unsettled`]).
     ///
     /// The ladder's [`geom_core::ladder::Evidence`] keeps the first reading
     /// of each kind, which is a climb's order; a gate's findings are in
@@ -2035,6 +2048,9 @@ impl NotFinished {
         if standings.contains(&Refusal::Limit) {
             return Ok(Refusal::Limit);
         }
+        if let Some(capped) = standings.iter().find(|s| matches!(s, Refusal::Capped(_))) {
+            return Ok(*capped);
+        }
         if !standings
             .iter()
             .any(|s| matches!(s, Refusal::Margin(_) | Refusal::InBand))
@@ -2045,7 +2061,7 @@ impl NotFinished {
             .iter()
             .map(|s| match s {
                 Refusal::Margin(cause) => cause.offered_band().map(|band| (*cause, band.zero())),
-                Refusal::InBand | Refusal::Limit | Refusal::Unsettled => None,
+                Refusal::InBand | Refusal::Limit | Refusal::Unsettled | Refusal::Capped(_) => None,
             })
             .collect();
         Ok(offers
@@ -2063,6 +2079,16 @@ impl NotFinished {
                 })
             })
             .map_or(Refusal::InBand, |(binding, _)| Refusal::Margin(binding)))
+    }
+
+    /// **The cap the findings reached**, or `None` where more work is not
+    /// what they lack ([`Self::refusal`]).
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self.refusal() {
+            Ok(geom_core::ladder::Refusal::Capped(capped)) => Some(capped),
+            _ => None,
+        }
     }
 }
 
@@ -2490,11 +2516,13 @@ impl ValidationError {
             // box's finding, read at its first door: whether the edge
             // stands in the box is no fact of the shape up to isometry.
             Self::OutsideSessionBox { .. }
+            | Self::PastRoundingReach { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::SessionBoxUncovered { .. }
             | Self::EdgeCertification {
                 error:
                     geom_brep::CertifyError::OutsideSessionBox { .. }
+                    | geom_brep::CertifyError::PastRoundingReach { .. }
                     | geom_brep::CertifyError::SessionBoxUnshown { .. }
                     | geom_brep::CertifyError::SessionBoxUncovered { .. },
                 ..
@@ -2794,6 +2822,7 @@ mod tests {
             let is_boxed = matches!(
                 error,
                 C::OutsideSessionBox { .. }
+                    | C::PastRoundingReach { .. }
                     | C::SessionBoxUnshown { .. }
                     | C::SessionBoxUncovered { .. }
             );
@@ -2806,7 +2835,7 @@ mod tests {
             assert_eq!(finding.family(), want, "{label}");
             assert_eq!(finding.family().up_to_isometry(), !is_boxed, "{label}");
         }
-        assert_eq!(boxed, 5, "the samples hold each box refusal and cause");
+        assert_eq!(boxed, 6, "the samples hold each box refusal and cause");
     }
 
     /// **Only the session box is asked again of a moved body**.
@@ -3210,6 +3239,10 @@ pub(crate) mod standing_tests {
             "a cover the session box cannot show; the geometry moves inward",
         ),
         (
+            "PastRoundingReach",
+            "a stored extent past what the kernel reads at ε; the geometry moves inward",
+        ),
+        (
             "SheetApexReached",
             "no lane reads a spindle face's side at an apex; end the face there",
         ),
@@ -3318,14 +3351,15 @@ pub(crate) mod standing_tests {
     /// **The class of ending a standing offers**: an abort a defect, and
     /// a typed standing the ending its own recourse names
     /// ([`Refusal::recourse`]): a margin a sized tolerance, in band a
-    /// move, unsettled the last resort, a limit "not yet".
+    /// move, unsettled the last resort, a limit "not yet", a cap reached
+    /// a lever.
     fn standing_ends(standing: Result<Refusal, Aborts>) -> Ends {
         use geom_core::ladder::Ending;
         match standing {
             Err(Aborts) => Ends::Defect,
             Ok(refusal) => match refusal.recourse() {
                 Ending::Sized(_) => Ends::Sized,
-                Ending::Move => Ends::Lever,
+                Ending::Move | Ending::MoreWork(_) => Ends::Lever,
                 Ending::KernelLimit => Ends::KernelLimit,
                 Ending::NotYet => Ends::NotYet,
             },

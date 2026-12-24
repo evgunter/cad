@@ -19,7 +19,7 @@
 //! reopened session starts with them empty. DI5
 //! (`crates/editor-core/IDENTITY.md`) states the rule over pictures:
 //! a free-move moves one picture — a shown space other than the world,
-//! or a free profile ([`crate::world::is_free_profile`]) — its release
+//! or a free profile ([`crate::world::is_free_outline`]) — its release
 //! writes nothing to the document, and the frame is keyed by that
 //! picture ([`FrameKey`]: the space's `Space` variable, or the profile
 //! node) and dropped by [`DisplayState::prune`] once the key stops
@@ -609,7 +609,7 @@ impl DisplayFault {
             ),
             Self::OutlineUnread => write!(
                 f,
-                "the free-move cannot read a profile drawn in the picture, so whether it would \
+                "the free-move cannot read an outline drawn in the picture, so whether it would \
                  stay in the session box is not known"
             ),
             Self::NoFreeMove => write!(f, "no free-move is in progress"),
@@ -746,9 +746,9 @@ pub fn drawn_deriving_from(
 
 /// **What a free-move frame is keyed by**: the picture it was drawn for
 /// (DI5) — a shown space other than the world, by its `Space` variable,
-/// or a free profile ([`crate::world::is_free_profile`]), by its node.
+/// or a free outline ([`crate::world::is_free_outline`]), by its node.
 ///
-/// A free profile stands in no space: each construction that reads it
+/// A free outline stands in no space: each construction that reads it
 /// lifts it into coordinates of its own, so it is one picture drawn on
 /// its own, and a frame of it moves that drawing and no body. Every
 /// held frame, a gesture in flight and a saved one are keyed by this,
@@ -757,8 +757,8 @@ pub fn drawn_deriving_from(
 pub enum FrameKey {
     /// A shown space's picture.
     Space(VarId),
-    /// A free profile's picture.
-    Profile(RecipeNodeId),
+    /// A free outline's picture.
+    Outline(RecipeNodeId),
 }
 
 /// A space's key: what every reader holding a space asks by.
@@ -774,15 +774,15 @@ impl FrameKey {
     /// space's, or, where it is drawn in no space — which only a free
     /// profile is — `node`'s own.
     pub fn drawn(space: Option<VarId>, node: RecipeNodeId) -> Self {
-        space.map_or(Self::Profile(node), Self::Space)
+        space.map_or(Self::Outline(node), Self::Space)
     }
 
-    /// The space this keys, `None` for a free profile's picture, which
+    /// The space this keys, `None` for a free outline's picture, which
     /// is in none.
     pub fn space(self) -> Option<VarId> {
         match self {
             Self::Space(space) => Some(space),
-            Self::Profile(_) => None,
+            Self::Outline(_) => None,
         }
     }
 }
@@ -892,7 +892,7 @@ fn held_check(
                 space: Box::new(doc.spoken_space(space)),
             },
             // A profile's frame is held on the profile itself.
-            (Unstanding::Gone | Unstanding::NotShown, FrameKey::Profile(profile)) => {
+            (Unstanding::Gone | Unstanding::NotShown, FrameKey::Outline(profile)) => {
                 AdmissionFault::NoSuchNode {
                     node: crate::nodes::Named::of(doc, profile),
                 }
@@ -910,7 +910,7 @@ fn held_check(
 /// at a restore ([`DisplayState::restore`]) and of a gesture in flight
 /// ([`gesture_check`]) (DI5): a space's while it is in `doc` and among
 /// the spaces `shown`; a free profile's while the node is live and still
-/// drawn on no frame ([`crate::world::is_free_profile`]) — one drawn on a
+/// drawn on no frame ([`crate::world::is_free_outline`]) — one drawn on a
 /// frame is part of its frame's space's picture.
 fn frame_standing(
     doc: &Doc<ProfileProgram>,
@@ -921,9 +921,9 @@ fn frame_standing(
         FrameKey::Space(space) if doc.var(space).is_none() => Err(Unstanding::Gone),
         FrameKey::Space(space) if shown.contains(&space) => Ok(()),
         FrameKey::Space(_) => Err(Unstanding::NotShown),
-        FrameKey::Profile(node) if doc.node(node).is_none() => Err(Unstanding::Gone),
-        FrameKey::Profile(node) if crate::world::is_free_profile(doc, node) => Ok(()),
-        FrameKey::Profile(node) => Err(Unstanding::Framed(doc.node_space(node))),
+        FrameKey::Outline(node) if doc.node(node).is_none() => Err(Unstanding::Gone),
+        FrameKey::Outline(node) if crate::world::is_free_outline(doc, node) => Ok(()),
+        FrameKey::Outline(node) => Err(Unstanding::Framed(doc.node_space(node))),
     }
 }
 
@@ -960,7 +960,7 @@ pub enum Unheld {
         into: Option<String>,
     },
     /// The node is no profile of the opened document.
-    NotAProfile,
+    NotAnOutline,
 }
 
 impl Unheld {
@@ -995,7 +995,7 @@ impl core::fmt::Display for Unrestored {
         let Self { key, said, why } = self;
         let what = match key {
             FrameKey::Space(_) => "space",
-            FrameKey::Profile(_) => "profile",
+            FrameKey::Outline(_) => "outline",
         };
         match why {
             Unheld::Gone => write!(
@@ -1023,10 +1023,10 @@ impl core::fmt::Display for Unrestored {
                 "the saved placement of {said} was not restored: the opened document draws it \
                  on a frame"
             ),
-            Unheld::NotAProfile => write!(
+            Unheld::NotAnOutline => write!(
                 f,
                 "the saved placement of {said} was not restored: the opened document holds it \
-                 as no profile"
+                 as no outline"
             ),
         }
     }
@@ -1064,7 +1064,7 @@ fn gesture_check(
         // `ProfileProgram::on`, which no edit writes), so only a
         // gesture opened on a free profile finds a profile's key, and it
         // is that gesture's own key, matched above.
-        Ok(FrameKey::Profile(_)) => Ok(()),
+        Ok(FrameKey::Outline(_)) => Ok(()),
         Err(Unplaced::World) => Err(AdmissionFault::MovedSpace {
             node: crate::nodes::Named::of(doc, node),
             into: Box::new(doc.spoken_space(VarId::WORLD)),
@@ -1115,7 +1115,7 @@ enum Unplaced {
 /// ([`Doc::node_space`]; a copy is the handle on the space it shows a
 /// body in), an outline's the one space it is drawn in
 /// ([`crate::world::drawn_spaces`]), which is its own where the picture
-/// shows that, and a free profile's its own ([`FrameKey::Profile`]).
+/// shows that, and a free profile's its own ([`FrameKey::Outline`]).
 fn handle_key(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
@@ -1129,8 +1129,8 @@ fn handle_key(
     }
     match crate::world::drawn_space(doc, &crate::world::shown_spaces(doc, standing), node) {
         Ok(space) => Ok(FrameKey::Space(space)),
-        Err(crate::world::DrawnSpaceFault::NoSpace) if crate::world::is_free_profile(doc, node) => {
-            Ok(FrameKey::Profile(node))
+        Err(crate::world::DrawnSpaceFault::NoSpace) if crate::world::is_free_outline(doc, node) => {
+            Ok(FrameKey::Outline(node))
         }
         Err(crate::world::DrawnSpaceFault::NoSpace) => Err(Unplaced::Nowhere),
         Err(crate::world::DrawnSpaceFault::InSpaces(in_spaces)) => Err(Unplaced::Copies(in_spaces)),
@@ -1287,19 +1287,22 @@ fn box_check(
 /// ([`crate::sketch::StandIn::arcs`]).
 fn outline_reach_points(
     eval: &Evaluation<f64>,
-    drawing: &crate::sketch::CommittedProfile,
+    drawing: &crate::sketch::CommittedOutline,
     map: &Affine3<f64>,
 ) -> Result<Vec<pncad::geom_core::Point3<f64>>, BoxRefusal> {
     use crate::sketch::OutlineDrawing;
     use pncad::geom_core::{Point3, Vec3};
-    let arcs: Vec<pncad::geom_core::Arc2<f64>> = match &drawing.kind {
+    // Each arc's circle, or a circle that holds it: its centre and radius.
+    let circles: Vec<(pncad::geom_core::Point2<f64>, f64)> = match &drawing.kind {
         // A datum's square is sized on screen, not in the document
         // ([`crate::sketch::ShownDatum`]): only its origin is a place.
         OutlineDrawing::Datum => {
             return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
         }
-        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.arcs.clone(),
-        OutlineDrawing::Path => {
+        OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => (mark.arcs.iter())
+            .map(|arc| (arc.centre, arc.radius))
+            .collect(),
+        OutlineDrawing::Whole(crate::sketch::ReadAs::Path) => {
             let Some(pncad::document::ValuePayload::Path(chain)) =
                 eval.value(drawing.node).map(|value| &value.payload)
             else {
@@ -1307,12 +1310,14 @@ fn outline_reach_points(
             };
             (chain.legs())
                 .filter_map(|leg| match leg.segment {
-                    pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
+                    pncad::profile::ConstructedSegment::Arc { arc, .. } => {
+                        Some((arc.centre, arc.radius))
+                    }
                     pncad::profile::ConstructedSegment::Line { .. } => None,
                 })
                 .collect()
         }
-        OutlineDrawing::Profile => {
+        OutlineDrawing::Whole(crate::sketch::ReadAs::Loops) => {
             let Some(pncad::document::ValuePayload::Profile(profile)) =
                 eval.value(drawing.node).map(|value| &value.payload)
             else {
@@ -1321,7 +1326,10 @@ fn outline_reach_points(
             (profile.validated.loops().iter())
                 .flat_map(|lp| lp.segments())
                 .filter_map(|segment| match segment.kind {
-                    pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                    pncad::profile::SegmentKind::Arc { arc, .. } => Some((arc.centre, arc.radius)),
+                    pncad::profile::SegmentKind::Ellipse { ellipse, .. } => {
+                        Some((ellipse.centre, ellipse.semi_max()))
+                    }
                     pncad::profile::SegmentKind::Line { .. } => None,
                 })
                 .collect()
@@ -1329,7 +1337,7 @@ fn outline_reach_points(
     };
     let lit = match &drawing.kind {
         OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => mark.points().collect(),
-        OutlineDrawing::Profile | OutlineDrawing::Path | OutlineDrawing::Datum => Vec::new(),
+        OutlineDrawing::Whole(_) | OutlineDrawing::Datum => Vec::new(),
     };
     let mut points: Vec<Point3<f64>> = (drawing.loops.iter())
         .flat_map(|lp| lp.drawn_on(&drawing.plane))
@@ -1340,13 +1348,9 @@ fn outline_reach_points(
         .map(|p| map.transform_point(p))
         .collect();
     let plane = drawing.plane.frame();
-    for arc in arcs {
-        let centre = map.transform_point(plane.transform_point(Point3::new(
-            arc.centre.x,
-            arc.centre.y,
-            0.0,
-        )));
-        let r = arc.radius;
+    for (centre, r) in circles {
+        let centre =
+            map.transform_point(plane.transform_point(Point3::new(centre.x, centre.y, 0.0)));
         for axis in [
             Vec3::new(r, 0.0, 0.0),
             Vec3::new(0.0, r, 0.0),
@@ -1609,7 +1613,7 @@ impl DisplayView {
     ) -> Option<std::borrow::Cow<'a, [Vec<pncad::geom_core::Point3<f64>>]>> {
         let hidden_space = match key {
             FrameKey::Space(space) => self.hidden_spaces.contains(&space),
-            FrameKey::Profile(_) => false,
+            FrameKey::Outline(_) => false,
         };
         if self.hidden_outlines.contains(&node) || hidden_space {
             return None;
@@ -1627,12 +1631,12 @@ impl DisplayView {
 
     /// **The display map an outline drawn in the picture `key` is
     /// carried by** — `key` a committed drawing's
-    /// ([`crate::sketch::CommittedProfile::frame`]) or an edit preview's
+    /// ([`crate::sketch::CommittedOutline::frame`]) or an edit preview's
     /// ([`crate::sketch::edited_frame`]): the map `copy`'s body is
     /// carried by ([`DisplayView::display_map`]: the placement editor's
     /// carry of the copy, then the frame of the space it is drawn in)
     /// where a copy carries the drawing
-    /// ([`crate::sketch::CommittedProfile::copy`]), else `key`'s display
+    /// ([`crate::sketch::CommittedOutline::copy`]), else `key`'s display
     /// frame. `None` where it is under neither.
     pub fn outline_map(&self, key: FrameKey, copy: Option<RecipeNodeId>) -> Option<Affine3<f64>> {
         let previewed = copy.and_then(|copy| self.previewed(copy));
@@ -2253,8 +2257,8 @@ impl DisplayState {
                             said,
                         )
                     }
-                    FrameKey::Profile(node) => {
-                        (SavedKey::Profile(node), crate::nodes::name_of(doc, node))
+                    FrameKey::Outline(node) => {
+                        (SavedKey::Outline(node), crate::nodes::name_of(doc, node))
                     }
                 };
                 SavedFrame {
@@ -2277,7 +2281,7 @@ impl DisplayState {
     /// adds is not a second rule about belonging but the check that the
     /// key names the picture the frame was drawn for: a space's witness
     /// still stands in it ([`Unheld::Replaced`]), and a profile's node is
-    /// a profile ([`Unheld::NotAProfile`]; its id needs no witness, DI1).
+    /// a profile ([`Unheld::NotAnOutline`]; its id needs no witness, DI1).
     /// Both stand beside the one rule rather than in it because only a
     /// key read from a file can fail them: the session keys a frame by
     /// what [`free_move_check`] read off the document it holds, which is
@@ -2301,7 +2305,7 @@ impl DisplayState {
                 })
             };
             let held = match &saved.key {
-                SavedKey::Profile(node) if !is_profile(*node) => Err(Unheld::NotAProfile),
+                SavedKey::Outline(node) if !is_profile(*node) => Err(Unheld::NotAnOutline),
                 _ => Ok(()),
             }
             .and_then(|()| frame_standing(doc, &shown, key).map_err(|why| Unheld::of(doc, why)))
@@ -2319,7 +2323,7 @@ impl DisplayState {
                         })
                     }
                 }
-                SavedKey::Profile(node) => Ok(*node),
+                SavedKey::Outline(node) => Ok(*node),
             });
             match held {
                 Ok(node) => {

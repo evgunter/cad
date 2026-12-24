@@ -301,6 +301,9 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     #[cfg(any(test, feature = "test-support"))]
     pub twist: Option<super::ComputingTwist>,
     pub boolean_sweep: topo::SweepStrategy,
+    /// What the run lets each question spend
+    /// ([`super::EvalOptions::allowance`]).
+    pub allowance: geom_core::WorkAllowance,
     /// What stops a refused op's search for what builds in its place;
     /// `None` where the run asks for none
     /// ([`super::EvalOptions::remedies`]).
@@ -679,6 +682,7 @@ where
                 (doc, results),
                 vals,
                 tol,
+                env.allowance,
             )
         }
         Node::Split { target, tool } => {
@@ -2013,7 +2017,7 @@ pub(crate) fn prepare_profile(
     resolved: &crate::ResolvedProgram<f64>,
     ids: &[Vec<crate::node::StepId>],
     tol: Tol,
-) -> Result<ProfilePre, Box<ProfileRefused>> {
+) -> Result<ProfilePre, Box<StepsRefused>> {
     let plane = profile::SketchPlane::xy();
     let (elaborated, recording) = geom_core::k_stats::detached(|| {
         // The first loop that is wrong, and the first only unfinished,
@@ -2057,7 +2061,7 @@ pub(crate) fn prepare_profile(
             });
             return match validated {
                 Ok((validated_f64, canonical)) => Ok((records, emitted, validated_f64, canonical)),
-                Err(kind) => Err(Box::new(ProfileRefused {
+                Err(kind) => Err(Box::new(StepsRefused {
                     kind,
                     stop: None,
                     loops: (replayed.into_parts().1.into_iter())
@@ -2090,7 +2094,7 @@ pub(crate) fn prepare_profile(
             ),
             (None, Ok(_), _) => unreachable!("the loop at {stop} is one that did not close"),
         };
-        Err(Box::new(ProfileRefused {
+        Err(Box::new(StepsRefused {
             kind,
             stop,
             loops: (read.into_iter().zip(&resolved.loops))
@@ -2119,7 +2123,7 @@ pub(crate) fn prepare_profile(
 
 /// **A profile's or a path's program refused by its f64 pass**
 /// ([`prepare_profile`], [`prepare_path`]).
-pub(crate) struct ProfileRefused {
+pub(crate) struct StepsRefused {
     /// The refusal.
     pub kind: NodeErrorKind,
     /// The kernel loop a replay's refusal is about.
@@ -2128,10 +2132,10 @@ pub(crate) struct ProfileRefused {
     loops: Vec<super::WrittenLoop>,
 }
 
-impl ProfileRefused {
+impl StepsRefused {
     /// **A program some loop of which did not resolve**, `kind`: each
     /// loop of `loops` read on its own, one that did not resolve (`Err`)
-    /// as no leg at the place it names as far as that resolves
+    /// as the steps before the one that stops it draw
     /// ([`super::WrittenLoop::Unresolved`]). Read aside, since the
     /// refusal decided none of them.
     #[expect(
@@ -2147,7 +2151,15 @@ impl ProfileRefused {
             (loops.into_iter())
                 .map(|steps| match steps {
                     Ok(steps) => super::WrittenLoop::of(read_loop(&steps, tol), &steps),
-                    Err(anchor) => super::WrittenLoop::Unresolved { anchor },
+                    Err(short) => super::WrittenLoop::Unresolved {
+                        drawn: profile::path::prefix::drawable_prefix(
+                            &short.steps,
+                            short.steps.len(),
+                            tol,
+                        )
+                        .prefix,
+                        anchor: short.anchor,
+                    },
                 })
                 .collect()
         });
@@ -2227,11 +2239,11 @@ fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
         super::WrittenLoop::Closed(lp) => {
             of(lp.vertices(), profile::path::prefix::leaving_arcs(lp))
         }
-        super::WrittenLoop::Cut { drawn, anchor } => (drawn.iter())
+        super::WrittenLoop::Cut { drawn, anchor }
+        | super::WrittenLoop::Unresolved { drawn, anchor } => (drawn.iter())
             .map(|p| of(&p.drawn.vertices(), p.drawn.arcs()))
             .chain(anchor.map(point))
             .fold(0.0, f64::max),
-        super::WrittenLoop::Unresolved { anchor } => anchor.map_or(0.0, point),
     };
     loops.iter().map(reach).fold(0.0, f64::max)
 }
@@ -2315,14 +2327,14 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
 pub(crate) fn prepare_path(
     resolved: &crate::ResolvedProgram<f64>,
     tol: Tol,
-) -> Result<PathPre, Box<ProfileRefused>> {
+) -> Result<PathPre, Box<StepsRefused>> {
     let steps = one_chain(&resolved.loops);
     let [written] = resolved.written.loops() else {
         unreachable!("a path's one chain lowers to one kernel loop")
     };
     let (replayed, recording) = geom_core::k_stats::detached(|| {
         read_path(steps, tol).map_err(|short| {
-            Box::new(ProfileRefused {
+            Box::new(StepsRefused {
                 kind: NodeErrorKind::ProfileReplay {
                     loop_: 0,
                     member: Box::default(),
@@ -2989,6 +3001,7 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     vals: &SlotValues<T>,
     tol: Tol,
+    allowance: geom_core::WorkAllowance,
 ) -> OpResult<T> {
     let (target_read, target) = (open.read, open.at);
     // It computes in its operand's frame.
@@ -3010,7 +3023,9 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // rather than at an unvalidated hollow.
     let door = <T as topo::AtRestPolicy>::shell_door()
         .ok_or(NodeErrorKind::ShellLaneUnsupported { scalar: T::NAME })?;
-    let out = built.run_shell(&body, tol, door).map_err(verb_refused)?;
+    let out = built
+        .run_shell(&body, tol, allowance, door)
+        .map_err(verb_refused)?;
     let body = out.body;
     let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
@@ -3063,21 +3078,22 @@ mod ladder {
     /// so no door can read a table — and so raise a refusal ABOUT the
     /// tables — before the `NodeGone` check. Carrying the name means the
     /// table is read for the same name.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub(super) struct Live<'n>(&'n StableName);
+    pub(super) struct Live<'n, P> {
+        name: &'n StableName,
+        /// Where the name is read.
+        read: crate::doc::ReadIn<'n, P>,
+    }
 
     /// Rung 1: `NodeGone` with the deleted-vs-foreign split, taken
     /// from the one home that mints it ([`ResolveError::node_gone`]).
     pub(super) fn live<'n, P: crate::program::ProfilePayload>(
         name: &'n StableName,
-        doc: &crate::doc::Doc<P>,
+        doc: &'n crate::doc::Doc<P>,
         read: crate::VarId,
-    ) -> Result<Live<'n>, Box<ResolveError>> {
-        if ResolveError::part_name(name, read, doc) {
-            return Ok(Live(name));
-        }
-        match ResolveError::node_gone(name, doc) {
-            None => Ok(Live(name)),
+    ) -> Result<Live<'n, P>, Box<ResolveError>> {
+        let read = doc.read_in(read);
+        match ResolveError::node_gone(name, doc, read) {
+            None => Ok(Live { name, read }),
             Some(gone) => Err(Box::new(gone)),
         }
     }
@@ -3100,7 +3116,7 @@ mod ladder {
         refuse: impl Fn(Box<ResolveError>) -> super::NodeErrorKind,
     ) -> Result<(u32, K), super::NodeErrorKind> {
         let live = live(name, doc, read).map_err(&refuse)?;
-        key_in::<K>(table, live.0).map_err(|refusal| match refusal {
+        key_in::<K>(table, live.name).map_err(|refusal| match refusal {
             TableRefusal::NoSuchName => refuse(vanished(&live)),
             TableRefusal::Ambiguous { candidates } => refuse(tied(&live, candidates)),
             TableRefusal::Kind { found } => unreachable!(
@@ -3116,13 +3132,19 @@ mod ladder {
     }
 
     /// Rung 2's payload: the tie row is the name itself.
-    fn tied(live: &Live<'_>, width: usize) -> Box<ResolveError> {
-        Box::new(ResolveError::ambiguous(live.0, live.0.node, width))
+    fn tied<P: crate::program::ProfilePayload>(
+        live: &Live<'_, P>,
+        width: usize,
+    ) -> Box<ResolveError> {
+        let node = live.read.came_in(live.name);
+        Box::new(ResolveError::ambiguous(live.name, node, width))
     }
 
     /// Rung 3's payload, from the one home that mints it.
-    pub(super) fn vanished(live: &Live<'_>) -> Box<ResolveError> {
-        Box::new(ResolveError::vanished_fallback(live.0))
+    pub(super) fn vanished<P: crate::program::ProfilePayload>(
+        live: &Live<'_, P>,
+    ) -> Box<ResolveError> {
+        Box::new(ResolveError::vanished_fallback(live.name, live.read))
     }
 }
 
@@ -6832,7 +6854,7 @@ mod loop_coordinates_tests {
 mod written_loops_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{NodeErrorKind, ProfileRefused};
+    use super::{NodeErrorKind, StepsRefused};
     use geom_core::{Point2, RigidMotion, Tol, k_stats::Bracket};
     use profile::{Step, Target};
 
@@ -6863,7 +6885,7 @@ mod written_loops_tests {
         );
         let frame = Bracket::open();
         let kind = NodeErrorKind::Profile(profile::ProfileError::PlaneNotFinite);
-        let refused = ProfileRefused::unresolved(kind, vec![Ok(square(0.0)), Ok(square(0.5))], tol);
+        let refused = StepsRefused::unresolved(kind, vec![Ok(square(0.0)), Ok(square(0.5))], tol);
         let (_, kept) = refused.written::<f64>(None, tol, |m: &RigidMotion<f64>| Some(*m));
         let recorded = frame.finish();
         assert_eq!(kept.map(|k| k.loops.len()), Some(2), "both loops are kept");

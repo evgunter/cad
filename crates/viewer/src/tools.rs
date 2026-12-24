@@ -426,7 +426,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::AddProfile { .. }
         | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
@@ -555,7 +555,7 @@ vocabulary! {
         /// The New tube buttons.
         Tube,
         /// The profile editor.
-        EditProfile,
+        EditSteps,
         /// A node's label field, on a create form or in the properties
         /// pane.
         Label,
@@ -572,7 +572,7 @@ impl FormKind {
             Self::Extrude => "extrude",
             Self::Revolve => "revolve",
             Self::Tube => "tube",
-            Self::EditProfile => "edit profile",
+            Self::EditSteps => "edit profile",
             Self::Label => "label",
         }
     }

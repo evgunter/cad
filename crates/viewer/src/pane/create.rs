@@ -1505,8 +1505,9 @@ const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by t
 
 /// What the sweep panel says of its picks.
 const SWEEP_PICKS: &str = "pick a profile, and the path that carries it, by their outlines or in \
-     the recipe graph, in either order. New path, in the Add menu, makes a path. It starts at the \
-     profile's own origin, square to it, wherever it is drawn";
+     the recipe graph, in either order. The body starts at the profile's own origin, square to \
+     it, wherever the path is drawn. No path yet? New path, in the Add menu, makes one and closes \
+     this tool: it opens again, holding the path, from the path's Sweep… button";
 
 /// What the shell panel says of its picks.
 const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
@@ -1558,10 +1559,10 @@ pub(crate) const ASSEMBLE_PARTS: &str = "Assemble";
 pub(crate) const REQUIREMENTS: &str = "Require";
 
 /// What Extrude and Revolve wait for while no profile is selected.
-pub(crate) const SWEEP_WAITS: &str = "select a profile with a loop";
+pub(crate) const WAITS_FOR_A_PROFILE: &str = "select a profile with a loop";
 
 /// What Extrude and Revolve wait for on a profile with no loop.
-pub(crate) const SWEEP_NO_LOOP: &str = "the profile has no loop yet: add one in its editor";
+pub(crate) const PROFILE_HAS_NO_LOOP: &str = "the profile has no loop yet: add one in its editor";
 
 /// **The chooser's answer, drawn**: the directory it read, then the
 /// parts on offer or what it has to say instead — and the entry that
@@ -1639,23 +1640,36 @@ fn formed<'a>(op: Result<SessionOp, impl Into<CommitFault>>) -> Result<ClickWork
 
 /// **The profile's extent**, `[min, max]` in metres in its own
 /// coordinates, from its value: each loop's vertices and each arc's
-/// whole circle, so the bound is never narrower than the profile. `None`
-/// for a value that is no profile's, or a profile with no loops.
+/// whole circle or ellipse, so the bound is never narrower than the
+/// profile. `None` for a value that is no profile's, or a profile with no
+/// loops.
 fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Option<[[f64; 2]; 2]> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return None;
     };
     crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
         let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
-        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
-            pncad::profile::SegmentKind::Line { .. } => None,
-            pncad::profile::SegmentKind::Arc { arc, .. } => {
-                let (c, r) = (arc.centre, arc.radius);
-                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
-            }
-        });
+        let arcs = (lp.segments().iter()).filter_map(|s| carrier_extent(s.kind));
         vertices.chain(arcs).collect::<Vec<_>>()
     }))
+}
+
+/// The box of a segment's whole circle or ellipse, `[min, max]` in
+/// metres; `None` for a line, whose carrier has none.
+fn carrier_extent(kind: pncad::profile::SegmentKind<f64>) -> Option<[[f64; 2]; 2]> {
+    let (c, x, y) = match kind {
+        pncad::profile::SegmentKind::Line { .. } => return None,
+        pncad::profile::SegmentKind::Arc { arc, .. } => (arc.centre, arc.radius, arc.radius),
+        pncad::profile::SegmentKind::Ellipse { ellipse: e, .. } => {
+            let u = e.principal.get();
+            (
+                e.centre,
+                libm::hypot(e.semi_u * u.x, e.semi_v * u.y),
+                libm::hypot(e.semi_u * u.y, e.semi_v * u.x),
+            )
+        }
+    };
+    Some([[c.x - x, c.y - y], [c.x + x, c.y + y]])
 }
 
 /// **The depth an extrude is inserted at**: a quarter
@@ -1758,7 +1772,7 @@ impl ViewerBehavior<'_> {
     /// or form in it behind its own button, so the pane at rest is the
     /// headers. A form whose op takes the selection is not here: it is
     /// drawn beside the selection while its op admits it
-    /// ([`Self::sweep_ui`]). Each form is minimal — its few required
+    /// ([`Self::outline_acts_ui`]). Each form is minimal — its few required
     /// fields with sensible defaults — and emits exactly one creation
     /// op; the property panel is the editor for everything after the
     /// insert — for a profile, through this section's own path editor
@@ -1769,7 +1783,7 @@ impl ViewerBehavior<'_> {
                 self.new_profile_ui(ui);
                 self.tool_door(ui, ToolKind::ProfileOnFace);
                 self.new_path_ui(ui);
-                self.sweep_buttons(ui);
+                self.extrude_revolve_buttons(ui);
                 ui.separator();
                 self.new_datum_ui(ui);
                 self.new_tube_ui(ui);
@@ -2994,13 +3008,14 @@ impl ViewerBehavior<'_> {
         kind: pncad::document::VarKind,
         face: &crate::session::FaceSelection,
     ) -> bool {
-        let Some((_, ev)) = self.session.landed_pair() else {
+        let Some((doc, ev)) = self.session.landed_pair() else {
             return false;
         };
-        // Read where it is drawn (an instance's face is its part's name),
-        // else where it was minted.
-        [face.node, face.name.node]
-            .into_iter()
+        // Read where it is drawn, else where it was minted, where that is a
+        // node of this document's.
+        let ours = doc.read_at(face.node).whose(&face.name) == pncad::select::Whose::Here;
+        core::iter::once(face.node)
+            .chain(ours.then_some(face.name.node))
             // standing-read: admitted — `datum_reads` asks only whether a selected face is one a
             // new datum's first mate row reads, to feed it; a face that does not read is not fed,
             // and the editor opens empty, as it did before
@@ -3336,11 +3351,12 @@ impl ViewerBehavior<'_> {
         );
     }
 
-    /// **The sweeps of the selected profile**: an extrude button and a
-    /// revolve button, drawn while the selection is a profile, and the
-    /// door of the sweep tool, which opens holding the profile or the path
-    /// that is selected ([`crate::sketch::steps_of`], over the committed
-    /// document), beside the selection and outside the collapsed creation sections ([`Self::create_bar_ui`]).
+    /// **What the selected outline is made into**: for a profile, an
+    /// extrude button, a revolve button and the sweep tool's door; for a
+    /// path, that door alone, which opens holding what is selected. Read
+    /// off the committed document ([`crate::sketch::steps_of`]), and drawn
+    /// beside the selection, outside the collapsed creation sections
+    /// ([`Self::create_bar_ui`]).
     ///
     /// Extrude inserts its node at a default depth, labelled `Kind N`
     /// ([`nodes::proposed_label`]), as one undo step, and the node is
@@ -3349,13 +3365,13 @@ impl ViewerBehavior<'_> {
     /// opens the pick of the line it turns about, since no default is one
     /// a person would keep, and the click in the picture inserts it the
     /// same way ([`Self::axis_clicked`]).
-    pub(crate) fn sweep_ui(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn outline_acts_ui(&mut self, ui: &mut egui::Ui) {
         let doc = self.session.committed_doc();
         let selected = self.session.selection().node(self.session.doc());
         match selected.and_then(|node| crate::sketch::steps_of(doc, node)) {
             Some((crate::sketch::ReadAs::Loops, _)) => {
                 crate::widgets::row(ui, |ui| {
-                    self.sweep_buttons(ui);
+                    self.extrude_revolve_buttons(ui);
                     self.tool_door_as(ui, ToolKind::Sweep, SWEEP);
                 });
             }
@@ -3370,21 +3386,21 @@ impl ViewerBehavior<'_> {
     /// profile, where the document gives it a loop, else what they wait
     /// for — the one admission the create bar's entries and the
     /// inspector's acts both read, so they cannot disagree.
-    fn sweep_admission(&self) -> Result<RecipeNodeId, String> {
+    fn extrude_revolve_admission(&self) -> Result<RecipeNodeId, String> {
         let doc = self.session.committed_doc();
         let profile = self
             .session
             .selection()
             .node(doc)
             .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
-            .ok_or_else(|| SWEEP_WAITS.to_owned())?;
+            .ok_or_else(|| WAITS_FOR_A_PROFILE.to_owned())?;
         // The editor open on the profile governs, asked first: loops
         // written that do not close are no loop to sweep, and it says
         // which, in its own words — before the document, which holds
         // no loop until a closed one is written.
         let edited = self
             .drafts
-            .profile_edit
+            .steps_edit
             .as_ref()
             .is_some_and(|edit| edit.node == profile);
         match self.profile_previews.edit.as_ref().filter(|_| edited) {
@@ -3398,14 +3414,14 @@ impl ViewerBehavior<'_> {
         }
         match doc.node(profile) {
             Some(Node::Profile(program)) if !program.loops.is_empty() => Ok(profile),
-            _ => Err(SWEEP_NO_LOOP.to_owned()),
+            _ => Err(PROFILE_HAS_NO_LOOP.to_owned()),
         }
     }
 
     /// **The Extrude and Revolve buttons**, each enabled only while it
-    /// would produce something ([`Self::sweep_admission`]).
-    fn sweep_buttons(&mut self, ui: &mut egui::Ui) {
-        let admitted = self.sweep_admission();
+    /// would produce something ([`Self::extrude_revolve_admission`]).
+    fn extrude_revolve_buttons(&mut self, ui: &mut egui::Ui) {
+        let admitted = self.extrude_revolve_admission();
         let notation = *self.notation;
         // Of the document as it stands, so none while its run is awaited.
         let extent = (admitted.as_ref().ok())
@@ -5399,6 +5415,42 @@ mod extrude_default_depth {
             (lo - 0.015).abs() < 1e-12 && (hi - 0.025).abs() < 1e-12,
             "the circle's whole width, not its seam's: {lo}..{hi}"
         );
+    }
+
+    #[test]
+    fn an_ellipses_extent_touches_it_on_every_side() {
+        use pncad::geom_core::{Ellipse2, Point2, UnitVec2};
+        for angle in [0.0, 0.3, 1.2, 2.5] {
+            let e = Ellipse2 {
+                centre: Point2::new(0.25, -0.5),
+                principal: UnitVec2::of_angle(angle),
+                semi_u: 3.0,
+                semi_v: 1.0,
+                sweep: core::f64::consts::TAU,
+            };
+            let start = UnitVec2::of_angle(0.0);
+            let kind = pncad::profile::SegmentKind::Ellipse {
+                ellipse: e,
+                turn: pncad::geom_core::ArcSweep::Ccw,
+                phases: [start, start],
+            };
+            let [min, max] = super::carrier_extent(kind).expect("an ellipse has an extent");
+            let drawn = (0..100_000).map(|k| {
+                let at = core::f64::consts::TAU * f64::from(k) / 100_000.0;
+                e.on_phase(UnitVec2::of_angle(at)).to_array()
+            });
+            let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+            for p in drawn {
+                for i in 0..2 {
+                    lo[i] = lo[i].min(p[i]);
+                    hi[i] = hi[i].max(p[i]);
+                }
+            }
+            for i in 0..2 {
+                assert!((lo[i] - min[i]).abs() < 1e-8, "{angle}: min {lo:?} {min:?}");
+                assert!((hi[i] - max[i]).abs() < 1e-8, "{angle}: max {hi:?} {max:?}");
+            }
+        }
     }
 
     #[test]

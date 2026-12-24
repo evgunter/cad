@@ -761,7 +761,8 @@ fn an_arc_whose_radius_is_not_a_number_refuses_at_the_preview() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 0
+                vertex: 0,
+                ..
             }
         ),
         "{refusal}",
@@ -859,6 +860,7 @@ fn an_undrawable_arcs_refusal_says_which_vertex_and_why() {
     let refusal = PreviewError::Unflattenable {
         loop_: 2,
         vertex: 7,
+        read: sketch::ReadAs::Loops,
     };
     let sentence = refusal.to_string();
     assert!(sentence.contains("loop 2"), "{sentence}");
@@ -902,7 +904,8 @@ fn a_vertex_past_the_exponent_range_refuses_at_the_preview() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 1
+                vertex: 1,
+                ..
             }
         ),
         "{refusal}",
@@ -1043,7 +1046,8 @@ fn a_vertexs_second_coordinate_is_asked_the_question_too() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 1
+                vertex: 1,
+                ..
             }
         ),
         "{refusal}",

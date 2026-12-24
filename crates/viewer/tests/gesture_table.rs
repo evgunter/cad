@@ -382,7 +382,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::AcceptPartVersion {
             id: DocumentId::derive("view1b-no-such-part"),
         },
-        SessionOp::EditProfile {
+        SessionOp::EditSteps {
             node,
             base: pncad::document::ProfileProgram {
                 loops: vec![],
@@ -649,7 +649,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddFillet { .. } => (38, false),
         SessionOp::AddChamfer { .. } => (39, false),
         SessionOp::AddInstance { .. } => (40, false),
-        SessionOp::EditProfile { .. } => (41, false),
+        SessionOp::EditSteps { .. } => (41, false),
         // The variable row's other two doors, both document edits
         // and both fenced for `SetVariable`'s reason.
         SessionOp::SetVariableUnit { .. } => (42, false),
@@ -1257,7 +1257,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddProfile { .. }
         | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }

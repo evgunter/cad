@@ -1,7 +1,7 @@
 //! **The profile editor's edit door, headlessly**: a committed
 //! profile held as it is written (`sketch::held_loops`), edited
 //! through each step's view at plain numbers, and committed through
-//! `SessionOp::EditProfile`.
+//! `SessionOp::EditSteps`.
 //!
 //! The rows claim four things the one-editor design rests on:
 //! every loop the editor's templates and step list write loads back and
@@ -233,7 +233,7 @@ fn edit_of(
     loops: Vec<LoopProgram<Formula>>,
 ) -> SessionOp {
     let base = sketch::written_program(session.committed_doc(), program(session, node));
-    SessionOp::EditProfile {
+    SessionOp::EditSteps {
         node,
         ids: base.kept_in_place(),
         base,
@@ -465,7 +465,7 @@ fn a_reshaped_program_lands_as_one_edit_and_its_names_follow() {
         ("a hole added", two),
     ] {
         let state = session.history().current();
-        let out = session.perform(SessionOp::EditProfile {
+        let out = session.perform(SessionOp::EditSteps {
             node: profile,
             base: base.clone(),
             loops: lowered(&loops),
@@ -874,7 +874,7 @@ fn a_move_whose_first_argument_alone_crosses_still_lands() {
 fn editing_a_non_profile_refuses_wrong_kind() {
     let mut session = session(Tol::witness());
     let block = common::xy_box_in(&mut session, [0.01, 0.01, 0.01]);
-    let out = session.perform(SessionOp::EditProfile {
+    let out = session.perform(SessionOp::EditSteps {
         node: block,
         base: ProfileProgram {
             loops: Vec::new(),
@@ -894,7 +894,7 @@ fn editing_a_non_profile_refuses_wrong_kind() {
 /// **Numbers loaded from a program the document no longer holds are
 /// not written over it.** The editor loads, an undo-like change lands
 /// underneath (here, the same edit from elsewhere), and the stale
-/// numbers refuse `ProfileEditStale` rather than landing on top.
+/// numbers refuse `StepsEditStale` rather than landing on top.
 #[test]
 fn numbers_loaded_from_a_program_since_replaced_refuse_stale() {
     let (mut session, profile) = with_profile(&[square(0.0, 0.01)], Notation::CANONICAL);
@@ -919,14 +919,14 @@ fn numbers_loaded_from_a_program_since_replaced_refuse_stale() {
     let between = session.committed_doc().clone();
     let moved_to = Step::LineTo(Target::Point(Point2::new(0.015, 0.0)));
     set(&mut held, (0, 1), moved_to, Notation::CANONICAL);
-    let out = session.perform(SessionOp::EditProfile {
+    let out = session.perform(SessionOp::EditSteps {
         node: profile,
         ids: loaded.kept_in_place(),
         base: loaded,
         loops: lowered(&held),
     });
     assert!(
-        matches!(&out.refusal, Some(Refusal::ProfileEditStale { node }) if node.id() == profile
+        matches!(&out.refusal, Some(Refusal::StepsEditStale { node }) if node.id() == profile
             && editor_core::test_support::node_text(node).starts_with("\"outline\" (")),
         "{:?}",
         out.refusal

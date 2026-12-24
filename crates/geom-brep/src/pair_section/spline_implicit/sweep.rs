@@ -101,7 +101,7 @@ use geom_core::{Band, Interval, Margin, Sign, SizedPass, Vec3};
 
 use crate::ssi::SsiError;
 use crate::ssi::enclose::{ChartPhi, NurbsBoxes};
-use crate::ssi::exhaust::{SweepFloor, UvRect, sweep_chart_regular};
+use crate::ssi::exhaust::{REGULARITY_CELLS, SweepFloor, UvRect, sweep_chart_regular};
 use crate::ssi::residual::ImplicitForm;
 
 mod critical;
@@ -169,7 +169,8 @@ pub(super) enum Declined {
     ///
     /// [`SingularPointRead::AtApex`]: crate::ssi::residual::SingularPointRead::AtApex
     Apex,
-    /// The shared recursion's cell budget ran out.
+    /// The sweep's cells ran out ([`REGULARITY_CELLS`]), which is part of
+    /// the construction: the pair is read whole.
     Budget,
     /// A cell that is not regular, excluded on one side, and joined to
     /// the rectangle's boundary through no cell excluded on that side: a
@@ -377,54 +378,50 @@ pub(super) fn sweep(
             if along_u { cuts } else { &[] },
             if along_u { &[] } else { cuts },
         );
-        let walked = bisect_within(
-            roots,
-            &mut Budget::new(crate::ssi::exhaust::SSI_MAX_CELLS),
-            |piece| {
-                let open = |(a, b): (f64, f64)| {
-                    let a = if cuts.contains(&a) { a.next_up() } else { a };
-                    let b = if cuts.contains(&b) { b.next_down() } else { b };
-                    Interval::from_bounds(a, b.max(a))
-                };
-                let at = if along_u {
-                    (open(piece.u), iv(piece.v))
-                } else {
-                    (iv(piece.u), open(piece.v))
-                };
-                let (metres, slope) = critical::along_line(boxes, phi, at, along_u);
-                // A reading that does not certify is halved as an undecided
-                // one is, down to the floor.
-                let read = metres.is_certified() && slope.is_certified();
-                let along = read && off_as(CellRead::Regular, Margin::levered(slope, extent));
-                if let Some(above) = side(piece, metres).filter(|_| read) {
-                    excluded.borrow_mut().push(Excluded {
-                        cell: piece,
-                        above,
-                        regular: along,
-                    });
-                    return Step::Settled;
-                }
-                if along {
-                    return Step::Settled;
-                }
-                let (a, b) = if along_u { piece.u } else { piece.v };
-                if b - a <= floor.width() {
-                    return Step::Stop(Sweep::Declined(Declined::Floor(
-                        (
-                            geom::mid_param(piece.u.0, piece.u.1),
-                            geom::mid_param(piece.v.0, piece.v.1),
-                        ),
-                        metres.is_certified().then(|| in_band(metres)).flatten(),
-                    )));
-                }
-                let m = geom::mid_param(a, b);
-                Step::Halve(if along_u {
-                    [UvRect { u: (a, m), ..piece }, UvRect { u: (m, b), ..piece }]
-                } else {
-                    [UvRect { v: (a, m), ..piece }, UvRect { v: (m, b), ..piece }]
-                })
-            },
-        );
+        let walked = bisect_within(roots, &mut Budget::new(REGULARITY_CELLS), |piece| {
+            let open = |(a, b): (f64, f64)| {
+                let a = if cuts.contains(&a) { a.next_up() } else { a };
+                let b = if cuts.contains(&b) { b.next_down() } else { b };
+                Interval::from_bounds(a, b.max(a))
+            };
+            let at = if along_u {
+                (open(piece.u), iv(piece.v))
+            } else {
+                (iv(piece.u), open(piece.v))
+            };
+            let (metres, slope) = critical::along_line(boxes, phi, at, along_u);
+            // A reading that does not certify is halved as an undecided
+            // one is, down to the floor.
+            let read = metres.is_certified() && slope.is_certified();
+            let along = read && off_as(CellRead::Regular, Margin::levered(slope, extent));
+            if let Some(above) = side(piece, metres).filter(|_| read) {
+                excluded.borrow_mut().push(Excluded {
+                    cell: piece,
+                    above,
+                    regular: along,
+                });
+                return Step::Settled;
+            }
+            if along {
+                return Step::Settled;
+            }
+            let (a, b) = if along_u { piece.u } else { piece.v };
+            if b - a <= floor.width() {
+                return Step::Stop(Sweep::Declined(Declined::Floor(
+                    (
+                        geom::mid_param(piece.u.0, piece.u.1),
+                        geom::mid_param(piece.v.0, piece.v.1),
+                    ),
+                    metres.is_certified().then(|| in_band(metres)).flatten(),
+                )));
+            }
+            let m = geom::mid_param(a, b);
+            Step::Halve(if along_u {
+                [UvRect { u: (a, m), ..piece }, UvRect { u: (m, b), ..piece }]
+            } else {
+                [UvRect { v: (a, m), ..piece }, UvRect { v: (m, b), ..piece }]
+            })
+        });
         match walked {
             Ok(None) => {}
             Ok(Some(declined)) => return declined,

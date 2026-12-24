@@ -67,7 +67,7 @@ fn write(session: &mut DocSession, path: RecipeNodeId, steps: &[Step<f64>]) {
     let ids = (0..steps.len())
         .map(|at| kept[0].get(at).copied().flatten())
         .collect();
-    let out = session.perform(SessionOp::EditProfile {
+    let out = session.perform(SessionOp::EditSteps {
         node: path,
         base,
         loops: vec![common::shape(steps)],
@@ -255,6 +255,34 @@ fn a_path_is_drawn_swept_edited_and_undone_on_a_moved_copy() {
     as_made(&mut session, "as it was made");
 }
 
+/// **A path is asked of the bodies made along it what copy it is built
+/// on**, as a profile is of its own: one swept to a body whose copy is
+/// chamfered is built on that copy.
+#[test]
+fn a_path_is_built_on_the_copy_its_sweep_is_read_through() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let path = drawn_path(&mut session, &bend(0.04));
+    let profile = common::rectangle_in(&mut session, SECTION[0], SECTION[1]);
+    let sweep = swept(&mut session, profile, path);
+    let copy = common::moved_to(&mut session, sweep, [0.1, 0.0, 0.0]);
+    let on = |session: &DocSession, node| {
+        viewer::world::built_on_copy(session.committed_doc(), node).map(|(copy, _)| copy)
+    };
+    assert_eq!(on(&session, path), None, "nothing is made of the copy yet");
+    let edge = pncad::select::all_edges(session.evaluation().expect("landed"), copy).remove(0);
+    session_insert(
+        &mut session,
+        SessionOp::AddChamfer {
+            target: copy,
+            distance: common::len(0.001),
+            selection: vec![edge],
+        },
+    );
+    assert_eq!(on(&session, path), Some(copy));
+    assert_eq!(on(&session, profile), Some(copy), "as its profile is");
+}
+
 /// **The sweep tool takes its two picks in either order**, routes each to
 /// the seat whose kind it is, and withholds its commit by the seat still
 /// open; opened on a selected path or profile, it holds that.
@@ -327,7 +355,7 @@ fn a_sweep_the_path_cannot_carry_refuses_in_the_kernels_words() {
         error
             .kind
             .to_string()
-            .contains("round the corner with fillet(r)"),
+            .contains("\"continue smoothly\" and \"tangent arc to\""),
         "{}",
         error.kind
     );
@@ -439,7 +467,7 @@ fn the_path_and_sweep_doors_refuse_by_kind_and_in_the_kernels_words() {
         ids: Vec::new(),
         on: None,
     };
-    let out = session.perform(SessionOp::EditProfile {
+    let out = session.perform(SessionOp::EditSteps {
         node: block,
         base,
         loops: Vec::new(),
@@ -472,7 +500,10 @@ fn a_paths_outline_is_its_legs_and_no_line_back() {
         one
     };
     let whole = outline(&session, path);
-    assert!(matches!(whole.kind, sketch::OutlineDrawing::Path));
+    assert!(matches!(
+        whole.kind,
+        sketch::OutlineDrawing::Whole(sketch::ReadAs::Path)
+    ));
     let [legs] = &whole.loops[..] else {
         panic!("one chain")
     };
@@ -506,6 +537,19 @@ fn a_paths_outline_is_its_legs_and_no_line_back() {
     let cut = outline(&session, path);
     assert!(matches!(cut.kind, sketch::OutlineDrawing::StandIn(_)));
     assert_eq!(cut.loops[0].points, legs.points);
+    // The editor's preview refuses it too, and names no loop.
+    let (preview, _) = sketch::drawn(
+        (sketch::profile_plane(), sketch::ReadAs::Path),
+        std::slice::from_ref(&broken),
+        tol,
+        1.0e-4,
+    );
+    let preview = preview.expect("its legs draw");
+    let said = preview.hold().expect("refused").to_string();
+    assert!(
+        said.starts_with("the path ") && !said.contains("loop 0"),
+        "{said}"
+    );
 }
 
 test_utils::loud_skip_marker!(
@@ -591,7 +635,7 @@ mod driven {
         click(&mut d, "Add step");
         type_in(&mut d, "0.04");
         click(&mut d, "Add step");
-        nth(&mut d, "line to", 1);
+        click(&mut d, "continue straight to");
         for closes in [
             "circle",
             "split circle",
@@ -612,7 +656,7 @@ mod driven {
         nth(&mut d, "0.04 m", 1);
         type_in(&mut d, "0.06");
         click(&mut d, "Add step");
-        nth(&mut d, "line to", 1);
+        click(&mut d, "continue straight to");
         click(&mut d, "line of length");
         assert!(d.shows("3 leg(s), drawn in the viewport"), "{}", d.dump());
         assert!(!d.shows("unfinished"), "{}", d.dump());
@@ -647,6 +691,60 @@ mod driven {
         built(&d);
         let after = common::drawn::bounds(&points(&d, sweep));
         assert_ne!(before, after, "the edited leg moves the body");
+    }
+
+    /// **Three presses of Add step, a rectangle and Sweep, each at the
+    /// values it opens with, build a body**: the first pipe a person
+    /// draws. A path goes straight on until its author turns it.
+    ///
+    /// Red where a path's next step turns a corner, as a polygon's does.
+    #[test]
+    fn a_path_of_three_presses_is_swept() {
+        let mut d = empty("three-presses");
+        click(&mut d, "Add");
+        click(&mut d, "New path");
+        for _ in 0..3 {
+            click(&mut d, "Add step");
+        }
+        assert!(d.shows("3 leg(s), drawn in the viewport"), "{}", d.dump());
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Add rectangle loop");
+        click(&mut d, "Sweep…");
+        click(&mut d, "Path 1");
+        click(&mut d, &ToolKind::Sweep.commit());
+        let sweep = the_one(&d, |node| matches!(node, Node::Sweep { .. }));
+        let run = d.session().evaluation().expect("landed");
+        assert!(run.value(sweep).is_some(), "{:?}", run.node_error(sweep));
+    }
+
+    /// **A number that does not evaluate keeps the legs before it, and is
+    /// said of a step of the path**: a path has no loops, whoever says
+    /// what is wrong with it. The verbs that carry it on say nothing of
+    /// closing one either.
+    #[test]
+    fn a_paths_bad_number_keeps_its_legs_and_names_no_loop() {
+        let mut d = empty("bad-number");
+        click(&mut d, "Add");
+        click(&mut d, "New path");
+        for _ in 0..3 {
+            click(&mut d, "Add step");
+        }
+        let path = the_one(&d, |node| matches!(node, Node::Path(_)));
+        let legs = |d: &Driver| {
+            let (doc, run) = d.session().landed_pair().expect("landed");
+            let drawn = viewer::sketch::committed(doc, run, 1.0e-4, None).drawn;
+            let one = drawn.into_iter().find(|one| one.node == path);
+            one.map_or(0, |one| one.loops[0].vertices.len() - 1)
+        };
+        assert_eq!(legs(&d), 3);
+        // The last step's x, which has the keyboard.
+        type_in(&mut d, "0.03 m/0");
+        assert!(d.shows("Path 1 failed"), "{}", d.dump());
+        assert_eq!(legs(&d), 2, "{}", d.dump());
+        let said = d.dump();
+        assert!(said.contains("step 3 · target x"), "{said}");
+        assert!(!said.contains("loop"), "{said}");
     }
 
     fn points(d: &Driver, node: RecipeNodeId) -> Vec<[f64; 3]> {

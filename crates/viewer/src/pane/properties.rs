@@ -193,7 +193,7 @@ impl ViewerBehavior<'_> {
         // the product's door, the steps a placed copy offers. The
         // product's and the copy's each draw their sentence and their
         // act as blocks apart.
-        super::hold::block(ui, "sweep", |ui| self.sweep_ui(ui));
+        super::hold::block(ui, "outline_acts", |ui| self.outline_acts_ui(ui));
         self.product_ui(ui);
         self.placement_ui(ui);
         match selection {

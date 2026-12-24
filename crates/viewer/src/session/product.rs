@@ -19,6 +19,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
+use pncad::select::{Level, ReadIn};
 
 use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, Relation, SessionOp, Takeover, retarget,
@@ -372,7 +373,7 @@ impl Bench {
                     retarget(run, *placement, &PlaceTarget::NewSpace).map_err(refused)
                 })
             }
-            SessionOp::EditProfile {
+            SessionOp::EditSteps {
                 node,
                 base,
                 loops,
@@ -869,7 +870,7 @@ impl DocSession {
         Bench {
             standing: self.run_standing(),
             evaluation: self.memo(),
-            gather: run.and_then(|run| run.gather.as_ref().err().map(|e| e.kind())),
+            gather: run.and_then(|run| Some(run.product_fault()?.kind())),
             options: self.eval_options(),
             tol: self.tol,
             minted,
@@ -940,7 +941,9 @@ impl DocSession {
     /// has answered** of the document and run at hand.
     pub(super) fn try_acts(&mut self) {
         self.keep_answers();
-        if self.trials.busy() || self.current().is_none() {
+        // An act is judged by the failures it adds to the landed ones,
+        // the product's among them, so it is tried once those are in.
+        if self.trials.busy() || self.current().is_none() || self.checking() {
             return;
         }
         let moment = self.moment();
@@ -1351,18 +1354,35 @@ fn piece_picked(
         VarDef::Select(select) => select
             .names
             .iter()
-            .any(|name| of_a_piece(name, lists, is_it))
+            .any(|name| of_a_piece(doc.read_in(select.body.read), name, lists, is_it))
             .then_some(var),
         _ => None,
     })
 }
 
 /// Whether `name` is an entity of a piece one of the `⊔`s `lists` holds by
-/// a read `is_it` answers to, under whatever `⊔` lists that one.
-fn of_a_piece(name: &StableName, lists: &[RecipeNodeId], is_it: &dyn Fn(VarId) -> bool) -> bool {
+/// a read `is_it` answers to, under whatever `⊔` lists that one. `read` is
+/// where the name is read: a part's own `⊔`, brought in by an instance's
+/// copy, is none of this document's.
+fn of_a_piece(
+    read: ReadIn<'_, ProfileProgram>,
+    name: &StableName,
+    lists: &[RecipeNodeId],
+    is_it: &dyn Fn(VarId) -> bool,
+) -> bool {
+    if read.parts(name) {
+        return false;
+    }
     let list = lists.contains(&name.node);
     name.path.iter().any(|seg| match seg {
-        RoleSeg::From { read, of } => (list && is_it(*read)) || of_a_piece(of, lists, is_it),
+        RoleSeg::From { read: member, of } => {
+            let within = read.within(Level {
+                at: name.node,
+                read: Some(*member),
+                name: of,
+            });
+            (list && is_it(*member)) || of_a_piece(within, of, lists, is_it)
+        }
         _ => false,
     })
 }

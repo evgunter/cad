@@ -689,7 +689,7 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         "the right side's middle: {anchor:?}"
     );
     let (doc, _) = session.landed_pair().expect("landed");
-    let said = viewer::marks::site_said(&mark, doc, Some(&Hovered::Profile(profile)))
+    let said = viewer::marks::site_said(&mark, doc, Some(&Hovered::Outline(profile)))
         .expect("a hover on the outline says where it failed");
     assert!(said.contains("failed"), "{said}");
 

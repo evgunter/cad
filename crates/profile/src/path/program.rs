@@ -591,7 +591,7 @@ macro_rules! transition_table {
                 $({ $($(#[doc = $fdoc:literal])* $f:ident : $ft:ty),* $(,)? })?
                 $(( $($tt:ty),* ))?
                 = $said:literal
-            means $means:literal
+            means $means:literal $(closing $closes:literal)?
             bind $bind:tt
             rows {
                 $(
@@ -626,7 +626,7 @@ macro_rules! transition_table {
         /// binders the typed surface calls).
         #[derive(Clone, Copy, Debug)]
         pub enum Step<T: Real> {
-            $( #[doc = $means] #[doc = ""] $(#[doc = $doc])* $name $({ $($(#[doc = $fdoc])* $f : $ft),* })? $(( $($tt),* ))? ),*
+            $( #[doc = concat!($means $(, $closes)?)] #[doc = ""] $(#[doc = $doc])* $name $({ $($(#[doc = $fdoc])* $f : $ft),* })? $(( $($tt),* ))? ),*
         }
 
         tag_projections! {
@@ -725,8 +725,22 @@ macro_rules! transition_table {
             #[must_use]
             pub fn meaning(self) -> &'static str {
                 match self {
-                    $( Verb::$name => $means ),*
+                    $( Verb::$name => concat!($means $(, $closes)?) ),*
                 }
+            }
+
+            /// **[`Self::meaning`] to a person writing `read`'s steps**:
+            /// a path is told nothing of closing a loop, which its steps
+            /// do not do.
+            #[must_use]
+            pub fn meaning_as(self, read: super::words::ReadAs) -> String {
+                let open = match read {
+                    super::words::ReadAs::Loops => self.meaning(),
+                    super::words::ReadAs::Path => match self {
+                        $( Verb::$name => $means ),*
+                    },
+                };
+                format!("{}.", open.trim_end_matches('.'))
             }
 
             /// **The lattice states this verb has a row at**, in
@@ -858,7 +872,7 @@ transition_table! {
 
     #[doc = " Spelled `.angle(θ)`, in radians."]
     verb Angle(T) = "angle"
-        means "Binds the direction the path runs along at the tip, as an angle: the one the next leg departs along, or the one a fillet side or an arc arrives along, closing the loop where that arrival is at the start."
+        means "Binds the direction the path runs along at the tip, as an angle: the one the next leg departs along, or the one a fillet side or an arc arrives along" closing ", closing the loop where that arrival is at the start."
         bind (theta) rows {
         row {
             /// Binds the entry direction first: `Open → Angle` (radians, in
@@ -981,7 +995,7 @@ transition_table! {
         #[doc = " y component."]
         dy: T,
     } = "toward"
-        means "Binds the direction the path runs along at the tip, as exact x and y components: the one the next leg departs along, or the one a fillet side or an arc arrives along, closing the loop where that arrival is at the start."
+        means "Binds the direction the path runs along at the tip, as exact x and y components: the one the next leg departs along, or the one a fillet side or an arc arrives along" closing ", closing the loop where that arrival is at the start."
         bind { dx, dy } rows {
         row {
             /// Binds the entry direction first as exact COMPONENTS
@@ -1267,7 +1281,7 @@ transition_table! {
 
     #[doc = " Spelled `line_to(target)`."]
     verb LineTo(Target<T>) = "line_to"
-        means "Draws a straight leg to a point, or to the start to close the loop."
+        means "Draws a straight leg to a point" closing ", or to the start to close the loop."
         bind (target) rows {
         row {
             /// `.angle(toward target).line(distance)` in one call
@@ -1291,7 +1305,7 @@ transition_table! {
     #[doc = " Spelled `continue_to(target)`: the continuation is DECLARED,"]
     #[doc = " not read off where the target lies; `Start` is the structural closer."]
     verb ContinueTo(Target<T>) = "continue_to"
-        means "Carries the arriving leg straight on to a point on its line, or to the start to close the loop."
+        means "Carries the arriving leg straight on to a point on its line" closing ", or to the start to close the loop."
         bind (target) rows {
         row {
             /// **The declared point-target continuation** (`directed point →
@@ -2462,6 +2476,17 @@ pub enum Vocabulary {
     /// A path's program: a chain's steps, ending open at a leg end
     /// rather than at a step that closes the loop ([`crate::replay_open`]).
     Path,
+}
+
+impl Vocabulary {
+    /// What the steps the reader writes are read as.
+    #[must_use]
+    pub fn read_as(self) -> super::words::ReadAs {
+        match self {
+            Self::Program | Self::Chain => super::words::ReadAs::Loops,
+            Self::Path => super::words::ReadAs::Path,
+        }
+    }
 }
 
 /// **The one sentence for a step order the lattice refuses** — the
@@ -4185,7 +4210,8 @@ impl<T: geom_core::Decide> ConstructedLoop<T> {
     /// # Panics
     ///
     /// Where a side lies along an axis and which way is undecided over
-    /// the box: the mint's refusal, which a fixture does not carry.
+    /// the box: the mint's refusal, which a fixture does not carry; or a
+    /// side is an ellipse arc, which no constructed loop holds yet.
     #[must_use]
     #[expect(
         clippy::panic,
@@ -4207,6 +4233,9 @@ impl<T: geom_core::Decide> ConstructedLoop<T> {
                     ConstructedSegment::Line { stride }
                 }
                 crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
+                crate::Segment::Ellipse(_) => {
+                    panic!("the fixture's side {k} is an ellipse arc, which no door constructs")
+                }
             })
             .collect();
         Self {

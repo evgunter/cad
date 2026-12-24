@@ -59,7 +59,7 @@ use pncad::document::{
     StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceSense, ValuePayload, WrittenLoop,
     WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
-use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
+use pncad::geom_core::{Arc2, Ellipse2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Drawn, Short, leaving_arcs};
 use pncad::profile::path::program::{
     FilletConstruction, replay_drawn_recording, replay_open_drawn_recording,
@@ -68,49 +68,26 @@ use pncad::profile::path::words::Order;
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, PathErrorKind, PathNoCornerReason,
     ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, SketchPlane, SpecForms, Step,
-    Target, TargetKind, TipState, Verb, Vocabulary, arc_specs_at, replay, replay_open,
-    replay_recording,
+    Target, TargetKind, TipState, Verb, arc_specs_at, replay, replay_open, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
 use crate::frame::Tone;
 use crate::props::{Notation, WorkingNotation as _};
 
-/// **What a node's steps are read as**: a profile's closed loops, or a
-/// path's one open chain. The two are written in the same steps, held by
-/// the same editor and drawn by the same preview; what differs is where
-/// a chain may end.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ReadAs {
-    /// A profile's loops ([`Node::Profile`]), any number, each closed.
-    #[default]
-    Loops,
-    /// A path's chain ([`Node::Path`]): one, ending open.
-    Path,
-}
-
-impl ReadAs {
-    /// What the node is called: a profile, or a path.
-    #[must_use]
-    pub fn noun(self) -> &'static str {
-        match self {
-            Self::Loops => "profile",
-            Self::Path => "path",
-        }
-    }
-}
+pub use pncad::profile::ReadAs;
 
 /// **The steps `node` is written in**, and what they are read as; `None`
-/// for a node that is written in none. The one place that says which
+/// for a node that is written in none ([`Node::read_as`]): which
 /// nodes the step editor holds.
 #[must_use]
 pub fn steps_of(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
 ) -> Option<(ReadAs, &ProfileProgram)> {
-    match doc.node(node)? {
-        Node::Profile(program) => Some((ReadAs::Loops, program)),
-        Node::Path(program) => Some((ReadAs::Path, program)),
+    let held = doc.node(node)?;
+    match held {
+        Node::Profile(program) | Node::Path(program) => Some((held.read_as()?, program)),
         _ => None,
     }
 }
@@ -947,7 +924,7 @@ pub fn declare_cusp(
         steps.insert(step, ProgramStep::Cusp);
         ids_of.insert(step, None);
     }
-    Some(crate::session::SessionOp::EditProfile {
+    Some(crate::session::SessionOp::EditSteps {
         node: profile,
         base,
         loops,
@@ -1116,7 +1093,7 @@ impl core::error::Error for HeldRefusal {}
 /// kernel's own mint ([`SketchPlane::xy`]). A free profile stands in no
 /// space, so where it is drawn is the picture's alone: here, under a
 /// display frame of its own, the identity until it is free-moved
-/// ([`crate::display::FrameKey::Profile`]).
+/// ([`crate::display::FrameKey::Outline`]).
 pub fn profile_plane() -> SketchPlane<f64> {
     SketchPlane::xy()
 }
@@ -1520,11 +1497,7 @@ impl Tell for PreviewHold<'_> {
 /// step that cannot follow.
 fn step_order(f: &mut core::fmt::Formatter<'_>, loop_: usize, order: Order) -> core::fmt::Result {
     let recourse = pncad::geom_core::Recourse(order.recourse());
-    if order.path {
-        write!(f, "the path{order}. {recourse}")
-    } else {
-        write!(f, "loop {loop_}{order}. {recourse}")
-    }
+    write!(f, "{}{order}. {recourse}", order.read.chain_at(loop_))
 }
 
 /// Why a preview, or one loop of it, could not be drawn in full.
@@ -1548,6 +1521,8 @@ pub enum PreviewError {
         slot: SlotId,
         /// The evaluator's own refusal.
         source: pncad::document::EvalError,
+        /// What the steps are read as.
+        read: ReadAs,
     },
     /// The verbs are not a legal walk of the lattice — the tip was in
     /// `state` and `verb` is not well-typed there (`None` for a chain
@@ -1586,6 +1561,8 @@ pub enum PreviewError {
         /// contribute several and the flattener walks what replay
         /// produced.
         vertex: usize,
+        /// What the steps are read as.
+        read: ReadAs,
     },
     /// A leg's geometry refused — the driver's own refusal, always of a
     /// step the author wrote.
@@ -1618,14 +1595,14 @@ impl Tell for PreviewError {
             Self::Lowering(error) => write!(f, "{error}"),
             // The evaluator's refusal as the viewer writes a sentence:
             // its variables never by id (G4).
-            Self::Resolve { slot, source } => {
+            Self::Resolve { slot, source, read } => {
                 let source = crate::nodes::said(
                     // docless-speaker: admitted — a preview's resolve refusal: its numbers are
                     // variables of a scratch document of the resolver's own, which names none, so
                     // no document says them
                     &pncad::document::Said(source, pncad::document::Speaker::TAG).sentence(),
                 );
-                write!(f, "{}: {source}", slot.label())
+                write!(f, "{}: {source}", slot.label_as(*read))
             }
             Self::Transition {
                 loop_,
@@ -1642,14 +1619,19 @@ impl Tell for PreviewError {
                     state: *state,
                     verb: *verb,
                     after: *after,
-                    path: *read == ReadAs::Path,
+                    read: *read,
                 },
             ),
-            Self::Unflattenable { loop_, vertex } => write!(
+            Self::Unflattenable {
+                loop_,
+                vertex,
+                read,
+            } => write!(
                 f,
-                "loop {loop_} vertex {vertex}: nothing there can be drawn — its \
+                "{} vertex {vertex}: nothing there can be drawn — its \
                  position, or the radius, sweep, centre or points of the arc \
-                 leaving it, is not a number"
+                 leaving it, is not a number",
+                read.chain_at(loop_)
             ),
             Self::Geometry {
                 loop_,
@@ -1658,10 +1640,7 @@ impl Tell for PreviewError {
                 rendered,
                 ..
             } => {
-                let of = match read {
-                    ReadAs::Loops => format!("loop {loop_}"),
-                    ReadAs::Path => "the path".to_owned(),
-                };
+                let of = read.chain_at(loop_);
                 // A refusal about an earlier step than the one raising
                 // it opens on the step it names, so it is not named twice.
                 let names_its_step = rendered
@@ -1817,7 +1796,7 @@ pub fn drawn(
     tol: Tol,
     chord: f64,
 ) -> (Result<ProfilePreview, PreviewError>, Construction) {
-    let resolved = match written_steps(loops, tol) {
+    let resolved = match written_steps((loops, read), tol) {
         Ok(resolved) => resolved,
         Err(refused) => return (Err(refused), Construction::none(plane)),
     };
@@ -1896,7 +1875,10 @@ impl Construction {
 
 /// The loops written, lowered and resolved — the first half of
 /// [`preview`]'s ladder.
-fn written_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Result<Vec<Vec<Step<f64>>>, PreviewError> {
+fn written_steps(
+    (loops, read): (&[Vec<Step<f64>>], ReadAs),
+    tol: Tol,
+) -> Result<Vec<Vec<Step<f64>>>, PreviewError> {
     let mut programs = Vec::with_capacity(loops.len());
     for steps in loops {
         programs.push(canonical(steps).map_err(PreviewError::Lowering)?);
@@ -1906,7 +1888,7 @@ fn written_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Result<Vec<Vec<Step<f64>
     // number is a variable minted for it in a scratch document of the
     // resolver's own.
     resolve_written_loops(&programs, tol).map_err(|fault| match fault {
-        WrittenLoopFault::Resolve { slot, source } => PreviewError::Resolve { slot, source },
+        WrittenLoopFault::Resolve { slot, source } => PreviewError::Resolve { slot, source, read },
         // Steps at plain numbers read no name, and no trace.
         WrittenLoopFault::Refused(refusal) => {
             unreachable!("steps at plain numbers read no name, yet {refusal}")
@@ -2002,12 +1984,16 @@ fn preview_replayed(
         .zip(ends)
         .enumerate()
         .map(|(loop_, (lp, end))| {
-            let (points, vertices) =
-                flatten(&lp.vertices(), lp.arcs(), chord).map_err(|vertex| {
+            let (points, vertices) = flatten(&lp.vertices(), Curved::arcs(lp.arcs()), chord)
+                .map_err(|vertex| {
                     refusals
                         .first()
                         .cloned()
-                        .unwrap_or(PreviewError::Unflattenable { loop_, vertex })
+                        .unwrap_or(PreviewError::Unflattenable {
+                            loop_,
+                            vertex,
+                            read,
+                        })
                 })?;
             let drawn_legs = if end.closes() {
                 vertices.len()
@@ -2137,7 +2123,7 @@ pub fn step_points(steps: &[Step<f64>], drawn: &PreviewLoop) -> Vec<(usize, [f64
 /// datum's square (D10 `[placement.datums]`) — the node it is, the
 /// plane it is drawn on where the picture shows it, and its loops.
 #[derive(Clone, Debug)]
-pub struct CommittedProfile {
+pub struct CommittedOutline {
     /// The profile or datum node this draws.
     pub node: RecipeNodeId,
     /// The plane the landed value is on — the VALUE's, not a second
@@ -2170,13 +2156,12 @@ pub struct CommittedProfile {
     pub copy: Option<RecipeNodeId>,
 }
 
-/// **What a committed outline draws** ([`CommittedProfile::kind`]).
+/// **What a committed outline draws** ([`CommittedOutline::kind`]).
 #[derive(Clone, Debug)]
 pub enum OutlineDrawing {
-    /// A profile's validated loops.
-    Profile,
-    /// A path's legs, from its value.
-    Path,
+    /// The node's value whole: a profile's validated loops, or a path's
+    /// legs.
+    Whole(ReadAs),
     /// A failed profile or path, standing in as the loops it wrote ([`StandIn`]).
     StandIn(StandIn),
     /// A profile only unfinished (`Evaluation::unfinished`), drawn as
@@ -2198,7 +2183,7 @@ pub enum OutlineDrawing {
 #[derive(Clone, Debug, Default)]
 pub struct CommittedProfiles {
     /// One per profile node drawn, in document order.
-    pub drawn: Vec<CommittedProfile>,
+    pub drawn: Vec<CommittedOutline>,
     /// The profile nodes whose validated value, or whose kept loops
     /// where it failed, have a point the flattener cannot draw
     /// ([`PreviewError::Unflattenable`]'s case), in document order. Drawn not at all rather than with that leg
@@ -2263,7 +2248,7 @@ pub fn committed(
             let Ok(frame) = placing.compose(drawn.plane.frame()) else {
                 continue;
             };
-            out.drawn.push(CommittedProfile {
+            out.drawn.push(CommittedOutline {
                 plane: SketchPlane::from_frame(frame),
                 frame: crate::display::FrameKey::drawn(space, node),
                 copy,
@@ -2356,7 +2341,7 @@ fn datum_drawing(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     node: RecipeNodeId,
-) -> Option<CommittedProfile> {
+) -> Option<CommittedOutline> {
     let pncad::document::ValuePayload::Datum(datum) = &evaluation.value(node)?.payload else {
         return None;
     };
@@ -2371,7 +2356,7 @@ fn datum_drawing(
         vec![0, 1, 2, 3],
         LoopEnd::Closed,
     );
-    Some(CommittedProfile {
+    Some(CommittedOutline {
         node,
         plane: SketchPlane::from_frame(*frame),
         loops: vec![
@@ -2419,9 +2404,9 @@ impl ShownDatum {
 
 /// **A datum's drawing as `display` shows it** ([`ShownDatum`]), or
 /// `None` where `display` hides it. `drawing` is a datum's
-/// [`CommittedProfile`]; its z axis is drawn twice its half side.
+/// [`CommittedOutline`]; its z axis is drawn twice its half side.
 pub fn shown_datum(
-    drawing: &CommittedProfile,
+    drawing: &CommittedOutline,
     display: &crate::display::DisplayView,
 ) -> Option<ShownDatum> {
     let frame = drawing.plane.frame();
@@ -2673,7 +2658,7 @@ fn revolve_axis(
 /// drawn beside `drawn`**: the span of its points along the line, and a
 /// margin past each end. `None` for a drawing with no points.
 fn beside(
-    drawn: &CommittedProfile,
+    drawn: &CommittedOutline,
     foot: Point3<f64>,
     dir: pncad::geom_core::Vec3<f64>,
 ) -> Option<[Point3<f64>; 2]> {
@@ -2707,7 +2692,7 @@ pub fn profile_lines(
     let Some(Ok(drawn)) = drawing(doc, evaluation, chord, profile) else {
         return Vec::new();
     };
-    if !matches!(drawn.kind, OutlineDrawing::Profile) {
+    if !matches!(drawn.kind, OutlineDrawing::Whole(ReadAs::Loops)) {
         return Vec::new();
     }
     let mut lines: Vec<Vec<Point3<f64>>> = drawn
@@ -2805,7 +2790,7 @@ pub fn drawn_plane(
     match (value, written) {
         (Some(profile), _) => on_its_frame(profile).ok(),
         (None, Some(written)) => written_plane(written).ok(),
-        (None, None) => crate::world::is_free_profile(doc, node).then(profile_plane),
+        (None, None) => crate::world::is_free_outline(doc, node).then(profile_plane),
     }
 }
 
@@ -2829,7 +2814,7 @@ fn drawing(
     evaluation: &Evaluation<f64>,
     chord: f64,
     node: RecipeNodeId,
-) -> Option<Result<CommittedProfile, ()>> {
+) -> Option<Result<CommittedOutline, ()>> {
     let Some(value) = evaluation.value(node) else {
         let written = evaluation.written(node)?;
         let drawn = stand_in_drawing(doc, node, written, chord);
@@ -2839,7 +2824,7 @@ fn drawing(
             OutlineDrawing::StandIn
         };
         return drawn.map(|drawn| {
-            drawn.map(|(drawn, mark)| CommittedProfile {
+            drawn.map(|(drawn, mark)| CommittedOutline {
                 kind: kind(mark),
                 ..drawn
             })
@@ -2849,13 +2834,13 @@ fn drawing(
         ValuePayload::Profile(profile) => profile,
         ValuePayload::Path(chain) => {
             let path = Drawn::Path((**chain).clone());
-            let flat = flatten(&path.vertices(), path.arcs(), chord);
+            let flat = flatten(&path.vertices(), Curved::arcs(path.arcs()), chord);
             return Some(match flat {
-                Ok((points, vertices)) => Ok(CommittedProfile {
+                Ok((points, vertices)) => Ok(CommittedOutline {
                     node,
                     plane: profile_plane(),
                     loops: vec![PreviewLoop::unmapped(points, vertices, LoopEnd::Open)],
-                    kind: OutlineDrawing::Path,
+                    kind: OutlineDrawing::Whole(ReadAs::Path),
                     frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
                     copy: None,
                 }),
@@ -2874,7 +2859,10 @@ fn drawing(
         .map(|lp| {
             let arcs = lp.segments().iter().map(|s| match s.kind {
                 pncad::profile::SegmentKind::Line { .. } => None,
-                pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                pncad::profile::SegmentKind::Arc { arc, .. } => Some(Curved::Arc(arc)),
+                pncad::profile::SegmentKind::Ellipse { ellipse, .. } => {
+                    Some(Curved::Ellipse(ellipse))
+                }
             });
             flatten(lp.vertices(), arcs, chord)
                 .map(|(points, vertices)| PreviewLoop::unmapped(points, vertices, LoopEnd::Closed))
@@ -2882,11 +2870,11 @@ fn drawing(
         .collect::<Result<Vec<_>, usize>>();
     Some(
         loops
-            .map(|loops| CommittedProfile {
+            .map(|loops| CommittedOutline {
                 node,
                 plane,
                 loops,
-                kind: OutlineDrawing::Profile,
+                kind: OutlineDrawing::Whole(ReadAs::Loops),
                 frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
                 copy: None,
             })
@@ -2964,7 +2952,7 @@ fn stand_in_drawing(
     node: RecipeNodeId,
     written: &WrittenLoops,
     chord: f64,
-) -> Option<Result<(CommittedProfile, StandIn), ()>> {
+) -> Option<Result<(CommittedOutline, StandIn), ()>> {
     let (loops, mark) = match stand_in_loops(written, chord) {
         Ok(drawn) => drawn,
         Err(()) => return Some(Err(())),
@@ -2978,11 +2966,11 @@ fn stand_in_drawing(
     let Ok(plane) = written_plane(written) else {
         return Some(Err(()));
     };
-    let drawn = CommittedProfile {
+    let drawn = CommittedOutline {
         node,
         plane,
         loops,
-        kind: OutlineDrawing::Profile,
+        kind: OutlineDrawing::Whole(ReadAs::Loops),
         frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
         copy: None,
     };
@@ -3008,6 +2996,10 @@ fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<(Vec<PreviewLoop
             WrittenLoop::Cut {
                 drawn: Some(prefix),
                 anchor,
+            }
+            | WrittenLoop::Unresolved {
+                drawn: Some(prefix),
+                anchor,
             } => (
                 prefix.drawn.vertices(),
                 prefix.drawn.arcs(),
@@ -3022,12 +3014,14 @@ fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<(Vec<PreviewLoop
                 drawn: None,
                 anchor,
             }
-            | WrittenLoop::Unresolved { anchor } => {
-                (Vec::new(), Vec::new(), LoopEnd::Unfinished(None), *anchor)
-            }
+            | WrittenLoop::Unresolved {
+                drawn: None,
+                anchor,
+            } => (Vec::new(), Vec::new(), LoopEnd::Unfinished(None), *anchor),
         };
         arcs.extend(segments.iter().flatten());
-        let (points, vertices) = flatten(&vertices, segments, chord).map_err(|_| ())?;
+        let (points, vertices) =
+            flatten(&vertices, Curved::arcs(segments), chord).map_err(|_| ())?;
         anchors.push(anchor.filter(|_| points.is_empty()));
         loops.push(PreviewLoop::unmapped(points, vertices, end));
     }
@@ -3117,7 +3111,7 @@ pub fn tip_state_words(state: TipState) -> &'static str {
         TipState::ArcOntoStart => {
             "after an arc onto the start, with no heading to arrive along yet"
         }
-        TipState::Closed => "after the step that closes the loop",
+        TipState::Closed => "after the step that ends on the start",
     }
 }
 
@@ -3197,22 +3191,22 @@ pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
     }
 }
 
-/// **A verb on hover**: what it does ([`Verb::meaning`]), then which
+/// **A verb on hover**: what it does ([`Verb::meaning_as`]), then which
 /// tips it follows ([`verb_follows`]) — one line each, the same two
 /// lines wherever a verb is offered.
-pub fn verb_hover(verb: Verb) -> String {
-    format!("{}\n{}", verb.meaning(), verb_follows(verb))
+pub fn verb_hover(verb: Verb, read: ReadAs) -> String {
+    format!("{}\n{}", verb.meaning_as(read), verb_follows(verb))
 }
 
 /// **A verb the tip refuses, on hover**: the refusal
 /// ([`not_here`]), then the verb's own two lines
 /// ([`verb_hover`]), so a greyed-out choice still says what it is
 /// and what would take it.
-pub fn refused_verb_hover(verb: Verb, state: TipState) -> String {
+pub fn refused_verb_hover(verb: Verb, state: TipState, read: ReadAs) -> String {
     format!(
         "{}\n{}",
         not_here(verb.phrase_at(Some(state)), state),
-        verb_hover(verb)
+        verb_hover(verb, read)
     )
 }
 
@@ -4332,10 +4326,7 @@ pub fn fresh_arc_in(mode: ArcMode, forms: &SpecForms) -> ArcData<f64> {
 /// One replay refusal as this module's own, naming the loop it came
 /// from.
 pub(crate) fn replay_refusal(loop_: usize, error: &ReplayError<f64>) -> PreviewError {
-    let read = match error.vocabulary() {
-        Vocabulary::Path => ReadAs::Path,
-        Vocabulary::Program | Vocabulary::Chain => ReadAs::Loops,
-    };
+    let read = error.vocabulary().read_as();
     match error.kind {
         ReplayErrorKind::Transition { state, verb } => PreviewError::Transition {
             loop_,
@@ -4399,6 +4390,50 @@ fn drawable(point: [f64; 2]) -> bool {
     point[0].is_finite() && point[1].is_finite()
 }
 
+/// A segment that is no line, as [`flatten`] draws it.
+#[derive(Clone, Copy, Debug)]
+enum Curved {
+    /// A circular arc.
+    Arc(Arc2<f64>),
+    /// An ellipse arc.
+    Ellipse(Ellipse2<f64>),
+}
+
+impl Curved {
+    /// The legs of a loop no ellipse arc is drawn in.
+    fn arcs(legs: Vec<Option<Arc2<f64>>>) -> impl Iterator<Item = Option<Self>> {
+        legs.into_iter().map(|leg| leg.map(Self::Arc))
+    }
+
+    /// The carrier's centre.
+    fn centre(self) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.centre,
+            Self::Ellipse(ellipse) => ellipse.centre,
+        }
+    }
+
+    /// The chords it takes to sag less than `chord` ([`arc_points`]). An
+    /// ellipse arc is a unit circle's arc stretched, and a stretch
+    /// carries a chord to a chord and lengthens no sagitta past its
+    /// greater factor, so an ellipse arc is asked for at its greater
+    /// semi-axis.
+    fn count(self, chord: f64) -> Option<usize> {
+        match self {
+            Self::Arc(arc) => arc_points(arc.radius, arc.sweep, chord),
+            Self::Ellipse(e) => arc_points(e.semi_max(), e.sweep, chord),
+        }
+    }
+
+    /// The point at fraction `s` of it from its start `from`.
+    fn point_from(self, from: Point2<f64>, s: f64) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.point_from(from, s),
+            Self::Ellipse(ellipse) => ellipse.point_from(from, s),
+        }
+    }
+}
+
 /// One loop, or an open path, as a polyline: every vertex, with each
 /// arc segment subdivided finely enough that it sags less than `chord`.
 ///
@@ -4406,8 +4441,8 @@ fn drawable(point: [f64; 2]) -> bool {
 /// vertex's the closing one, or none at an open path's tip — `None` for
 /// a line, the stored carrier and sweep for an arc — so this reads the
 /// loop exactly as the kernel stores it, and every point along an arc is
-/// the kernel's own evaluation of it ([`Arc2::point_from`] from the
-/// segment's start vertex).
+/// the kernel's own evaluation of it ([`Arc2::point_from`],
+/// [`Ellipse2::point_from`], from the segment's start vertex).
 ///
 /// # Errors
 ///
@@ -4420,7 +4455,7 @@ fn drawable(point: [f64; 2]) -> bool {
 /// along.
 fn flatten(
     vertices: &[Point2<f64>],
-    arcs: impl IntoIterator<Item = Option<Arc2<f64>>>,
+    arcs: impl IntoIterator<Item = Option<Curved>>,
     chord: f64,
 ) -> Result<(Vec<[f64; 2]>, Vec<usize>), usize> {
     let mut out: Vec<[f64; 2]> = Vec::with_capacity(vertices.len());
@@ -4458,9 +4493,7 @@ fn flatten(
         // orders of magnitude from the origin and a radius to match sum
         // past the top of the range on the far side of the arc, with
         // every value here finite.
-        let Some(count) =
-            arc_points(arc.radius, arc.sweep, chord).filter(|_| drawable(arc.centre.to_array()))
-        else {
+        let Some(count) = (arc.count(chord)).filter(|_| drawable(arc.centre().to_array())) else {
             return Err(index);
         };
         for ordinal in 1..count {
@@ -5400,7 +5433,7 @@ mod tests {
     #[test]
     fn every_verb_hovers_as_its_meaning_then_the_states_it_follows() {
         for &verb in Verb::ALL {
-            let hover = super::verb_hover(verb);
+            let hover = super::verb_hover(verb, super::ReadAs::Loops);
             let lines: Vec<&str> = hover.lines().collect();
             assert_eq!(
                 lines.first().copied(),
@@ -5521,6 +5554,56 @@ mod tests {
         // All three pairs. A set of three has three of them, and
         // checking the two adjacent ones leaves this one unread.
         assert_ne!(floor, cap, "the floor and the cap");
+    }
+
+    /// **An ellipse arc is drawn along itself**: a leg of the loop that
+    /// starts at its vertex and is met by the next one, each chord
+    /// sagging less than asked at the sharp end as at the flat, in either
+    /// sense, and a whole one closing on its one vertex.
+    ///
+    /// Red where the arc is drawn as its chord, on the circle of a
+    /// semi-axis, or at the lesser semi-axis's count.
+    #[test]
+    fn an_ellipse_arc_is_drawn_along_itself() {
+        use super::{Curved, flatten};
+        use core::f64::consts::TAU;
+        use pncad::geom_core::{Ellipse2, UnitVec2};
+        let chord = 1.0e-3;
+        for (from, sweep) in [(0.4, 2.0), (0.4, -2.0), (1.0, TAU), (1.0, -TAU)] {
+            let e = Ellipse2 {
+                centre: Point2::new(0.5, -2.0),
+                principal: UnitVec2::of_angle(0.3),
+                semi_u: 0.1,
+                semi_v: 1.0,
+                sweep,
+            };
+            let at = |anomaly: f64| e.on_phase(UnitVec2::of_angle(anomaly));
+            let (a, b) = (at(from), at(from + sweep));
+            let whole = sweep.abs() == TAU;
+            let (vertices, legs) = if whole {
+                (vec![a], vec![Some(Curved::Ellipse(e))])
+            } else {
+                (vec![a, b], vec![Some(Curved::Ellipse(e)), None])
+            };
+            let (points, marks) = flatten(&vertices, legs, chord).expect("an ellipse arc draws");
+            let last = if whole { points.len() } else { marks[1] };
+            let mut drawn = points[..last].to_vec();
+            drawn.push(b.to_array());
+            let steps = drawn.len() - 1;
+            assert!((8..200).contains(&steps), "sweep {sweep}: {steps} chords");
+            for (k, pair) in drawn.windows(2).enumerate() {
+                #[allow(clippy::cast_precision_loss)]
+                let on = |s: f64| at(from + sweep * (k as f64 + s) / steps as f64);
+                let ([x0, y0], [x1, y1]) = (pair[0], pair[1]);
+                let miss = (on(0.0) - Point2::new(x0, y0)).norm();
+                assert!(miss < 1e-13, "sweep {sweep}, point {k}: {miss:e} off");
+                let along = pncad::geom_core::Vec2::new(x1 - x0, y1 - y0);
+                for s in [0.25, 0.5, 0.75] {
+                    let sag = (on(s) - Point2::new(x0, y0)).perp_dot(along).abs() / along.norm();
+                    assert!(sag < chord, "sweep {sweep}, chord {k}: sags {sag:e}");
+                }
+            }
+        }
     }
 
     /// **The cap is reached at an ordinary δ, and what it costs is
@@ -5646,6 +5729,7 @@ mod tests {
                 PreviewError::Resolve {
                     slot: SlotId::Distance,
                     source: EvalError::CountExprInContinuousEval,
+                    read: super::ReadAs::Loops,
                 },
                 Tone::Actionable,
             ),
@@ -5653,6 +5737,7 @@ mod tests {
                 PreviewError::Unflattenable {
                     loop_: 0,
                     vertex: 1,
+                    read: super::ReadAs::Loops,
                 },
                 Tone::Actionable,
             ),

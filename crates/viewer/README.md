@@ -235,16 +235,19 @@ number that would cover a label is left out, but the lit step's never is.
 open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which
 is of no account: a sweep reads its legs and its turns, and not where it
-is drawn. So **Add step** is the first thing to press. It is unfinished
-until a step ends a leg. A step or an end that would close it is greyed.
+is drawn. So **Add step** is the first thing to press. Pressed again, it
+goes straight on: a path turns only where its author turns it, since a
+section about its own origin is refused at a sharp corner. It is
+unfinished until a step ends a leg. A step or an end that would close it
+is greyed.
 
 **Sweep…**, beside a selected profile or path, and **Sweep tool…** in
 **Add** open one tool. It holds what is selected and takes the other, in
 either order, by its outline or in the graph. The path starts at the
 profile's own origin, square to it, and its left is the profile's `x`.
 **heading**, the sweep's one value, turns that. A section has to lie
-outside every corner: where one is refused, the reason names the fillet
-that would clear it, and the path is edited where it stands, as a
+outside every corner: where one is refused, the reason names the steps
+that would clear it, as the editor's menu does, and the path is edited where it stands, as a
 profile is.
 
 **Extrude** inserts its node at a default depth and selects it, so its
@@ -549,6 +552,7 @@ changes the rule above.
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
+| `app::drawn` | what is drawn, as one value: the index, the run it is of, and what that run's checks said |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
@@ -724,10 +728,55 @@ compile until its empty value is written there.
 
 `LandedRun` is the same rule for one run: the evaluation, the document
 that it answers, and all that was gathered from the pair. As one value
-they cannot come from two runs. What is certified later settles into it
+they cannot come from two runs. What is answered later settles into it
 by its generation, and an answer for a run since replaced is dropped. It
 keeps the gathered body, so that the display fit need not gather it
 again.
+
+**The picture lands when it is worked out, and its checks follow it.** A
+picture reads the evaluation and nothing of the checks, so a run lands
+and is drawn, and its product is gathered and checked at rest by a worker
+of its own (`evalseam::CheckService`), beside the run that comes next.
+The next landing stops that job. While landings come faster than their
+checks, as in a drag beside an overlap, no checks are finished, and the
+last landing's are. Until they are in, the report reads every check
+pending, as it reads the coincidence door that follows them, and a reader
+of the product says nothing of it (`DocSession::checking`) or, where it
+cannot do without, gathers for itself.
+
+**A worker takes the newest request the moment it is free**
+(`evalseam`'s `Coalescing`). The window puts requests and never starts
+one, so a move that comes while a run is busy costs that run and none
+after it.
+
+**What is drawn is one value** (`app::drawn::Drawn`): the index that the
+picture is made of, the run that it is of, and what that run's checks
+said. The picture, its marks, the placement preview, the badges and the
+words of the Checks window all read it, so they are of one run however
+far the landed one is ahead. What acts and what is picked reads the
+landed run, and only while that is the run drawn. It keeps one earlier
+evaluation alive while its picture is up, and those whose index is still
+being built, at most two.
+
+- An index that a newer run overtakes is drawn where it is newer than the
+  picture, so a drag whose runs land faster than their indexes are built
+  draws at the pace of the index. It answers no pick: the cache holds an
+  index only of the landed run.
+- An undo, a redo or a gesture given up goes back to a document there
+  was. An index of a run asked for before that is no step on the way
+  (`DocSession::forward_from`), and is not drawn.
+- What the checks said of the run before stands until the new run's are
+  in: the badges, and the Checks window's rows, whose acts stand in their
+  place and cannot be pressed, with a line that says they are of the
+  picture before.
+- The checks badge counts what the window lists, so the two are taken
+  together, as soon as the checks are in. Where the coincidence door is
+  still out by then, the badge says that more is pending only once that
+  has taken long; it says so at once where nothing is found and it
+  counted something before.
+- **A mark of work under way comes once the work has taken long**, today
+  a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
+  "pending" from then on, and no sooner.
 
 Three things are not in it, since each is about something else:
 
@@ -743,7 +792,9 @@ Three things are not in it, since each is about something else:
 The panes ask their questions again on every frame, so **a question of
 one node is one the document answers without walking itself**: it keeps
 the table (`editor-core`'s `src/kept.rs`), and no pane keeps one of its
-own to be cleared. `tests/frame_steps.rs` holds that a frame of a
+own to be cleared. That holds for what a thing is called too:
+`spaces::name_of` reads `Doc::space_index`, and `props::variable_label`
+`Doc::first_reader`. `tests/frame_steps.rs` holds that a frame of a
 document already drawn builds none of those tables and binds no
 environment of the variables. It does not see a plain loop over the
 nodes or the variables for each row.
@@ -1277,8 +1328,7 @@ member's frame.
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
 family's own binder. *Not yet*: a combine cannot read one member of a
-family that something copies, because what that does to the copy is not
-decided
+family that a list shows whole or that something copies
 (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
 
 ## The picture
@@ -1513,6 +1563,12 @@ world on someone's behalf. An inserted part gets a new space of its own.
 It is drawn clear of the rest by a display frame, which is nobody's work:
 when it goes, nothing is said, unless a person has moved the part since.
 
+- **A feature takes the place of exactly the bodies it reads, in the
+  lists that show them.** A list is a `⊔` or the product. An entry whose
+  bodies were all read gives way to the result, and a family of which one
+  member was read stays, less that member, beside the result. *Not yet*
+  for one member of a family that a list shows whole
+  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.

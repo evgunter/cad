@@ -226,7 +226,7 @@ crate::vocab::vocabulary! {
         /// A vertex of a drawn body.
         Vertex,
         /// A committed profile or path, by its outline.
-        Profile,
+        Outline,
         /// A datum, by its drawn square (D10 `[placement.datums]`): a
         /// mate's far side of any kind but a direction, and a mirror's or
         /// a split's plane, read it through a role of its frame.
@@ -260,20 +260,20 @@ impl PickKinds {
     pub fn admits(self, kind: PickedKind) -> bool {
         use PickedKind as K;
         match (self, kind) {
-            (Self::Any, K::Face | K::Edge | K::Profile | K::Datum)
+            (Self::Any, K::Face | K::Edge | K::Outline | K::Datum)
             | (Self::FacesAndEdges, K::Face | K::Edge | K::Datum)
             | (Self::FacesOnly, K::Face)
             | (Self::FacesAndDatums, K::Face | K::Datum)
             | (Self::EdgesOnly, K::Edge)
-            | (Self::OutlinesOnly, K::Profile)
+            | (Self::OutlinesOnly, K::Outline)
             | (Self::WithVertices, K::Face | K::Edge | K::Vertex | K::Datum) => true,
             (Self::Any, K::Vertex)
-            | (Self::FacesAndEdges, K::Vertex | K::Profile)
-            | (Self::FacesOnly, K::Edge | K::Vertex | K::Profile | K::Datum)
-            | (Self::FacesAndDatums, K::Edge | K::Vertex | K::Profile)
-            | (Self::EdgesOnly, K::Face | K::Vertex | K::Profile | K::Datum)
+            | (Self::FacesAndEdges, K::Vertex | K::Outline)
+            | (Self::FacesOnly, K::Edge | K::Vertex | K::Outline | K::Datum)
+            | (Self::FacesAndDatums, K::Edge | K::Vertex | K::Outline)
+            | (Self::EdgesOnly, K::Face | K::Vertex | K::Outline | K::Datum)
             | (Self::OutlinesOnly, K::Face | K::Edge | K::Vertex | K::Datum)
-            | (Self::WithVertices, K::Profile) => false,
+            | (Self::WithVertices, K::Outline) => false,
         }
     }
 
@@ -1057,6 +1057,15 @@ impl<K: DrawnKind> PartWindows<K> {
         self.names[flat] = Err(error);
     }
 
+    /// **A layout that disagrees with its part, planted**: the first
+    /// window is one entity short.
+    #[cfg(test)]
+    fn cut_short(&mut self) {
+        for window in self.windows.iter_mut().take(1) {
+            window.len -= 1;
+        }
+    }
+
     /// Every entity a name is drawn as, across every part.
     fn of_name(&self, name: &StableName) -> &[K::Id] {
         self.by_name.get(name).map_or(&[], Vec::as_slice)
@@ -1219,12 +1228,12 @@ struct Outline {
     /// A datum's drawing ([`PickedKind::Datum`]), which is sized on
     /// screen where it is measured ([`crate::sketch::ShownDatum`]);
     /// `None` for a profile's outline.
-    datum: Option<crate::sketch::CommittedProfile>,
+    datum: Option<crate::sketch::CommittedOutline>,
     /// The picture it is drawn in
-    /// ([`crate::sketch::CommittedProfile::frame`]).
+    /// ([`crate::sketch::CommittedOutline::frame`]).
     frame: crate::display::FrameKey,
     /// The copy carrying it there
-    /// ([`crate::sketch::CommittedProfile::copy`]).
+    /// ([`crate::sketch::CommittedOutline::copy`]).
     copy: Option<RecipeNodeId>,
     /// Where a failed profile's failing place is, in its space
     /// ([`crate::sketch::StandIn::site_on`]); `None` for an outline
@@ -1233,15 +1242,15 @@ struct Outline {
 }
 
 impl Outline {
-    fn of(profile: crate::sketch::CommittedProfile) -> Self {
+    fn of(profile: crate::sketch::CommittedOutline) -> Self {
         use crate::sketch::OutlineDrawing;
-        let drawn = |profile: &crate::sketch::CommittedProfile| {
+        let drawn = |profile: &crate::sketch::CommittedOutline| {
             (profile.loops.iter())
                 .map(|lp| lp.drawn_on(&profile.plane))
                 .collect()
         };
         let (loops, site) = match &profile.kind {
-            OutlineDrawing::Profile | OutlineDrawing::Path => (drawn(&profile), None),
+            OutlineDrawing::Whole(_) => (drawn(&profile), None),
             // A stand-in is picked where it is drawn, and its failure's
             // callout stands on the place its refusal names.
             // A lit point is picked as a segment of no length, which
@@ -1298,7 +1307,7 @@ enum Line {
 /// The line a cursor walk answers with.
 enum Near {
     Edge(EdgePick),
-    Profile(ProfilePick),
+    Outline(OutlinePick),
     Datum(RecipeNodeId),
 }
 
@@ -1370,6 +1379,14 @@ impl PictureKey {
     #[must_use]
     pub fn shown(&self) -> &Shown {
         &self.shown
+    }
+
+    /// Whether this is the picture `later` is, of an earlier run: the same
+    /// tessellation and shows.
+    #[must_use]
+    pub fn is_before(&self, later: &Self) -> bool {
+        self.generation < later.generation
+            && Self::of(later.generation, self.delta, self.shown.clone()) == *later
     }
 
     /// The run half — what the index was built from.
@@ -2423,6 +2440,13 @@ impl PickIndex {
         self.patches.unname(node, body, patch, error);
     }
 
+    /// **An index that no scene can be made of, planted**: a part draws a
+    /// patch that has no id.
+    #[cfg(test)]
+    pub(crate) fn cut_a_patch(&mut self) {
+        self.patches.cut_short();
+    }
+
     /// The drawn edges an edge selection denotes: the edges of its own
     /// (node, body) whose name is its name.
     ///
@@ -2582,7 +2606,7 @@ impl PickIndex {
         Ok(
             match self.near(eval, camera, viewport, cursor, display, edges)? {
                 Some(Near::Edge(edge)) => Some(edge),
-                Some(Near::Profile(_) | Near::Datum(_)) | None => None,
+                Some(Near::Outline(_) | Near::Datum(_)) | None => None,
             },
         )
     }
@@ -2605,8 +2629,8 @@ impl PickIndex {
         cursor: [f64; 2],
         display: &DisplayView,
         kinds: PickKinds,
-    ) -> Result<Option<ProfilePick>, PickError> {
-        if !kinds.admits(PickedKind::Profile) {
+    ) -> Result<Option<OutlinePick>, PickError> {
+        if !kinds.admits(PickedKind::Outline) {
             return Ok(None);
         }
         let front = self.seed(eval, camera, viewport, cursor, display)?;
@@ -2618,7 +2642,7 @@ impl PickIndex {
         };
         Ok(
             match self.near(eval, camera, viewport, cursor, display, lines)? {
-                Some(Near::Profile(pick)) => Some(pick),
+                Some(Near::Outline(pick)) => Some(pick),
                 Some(Near::Edge(_) | Near::Datum(_)) | None => None,
             },
         )
@@ -2782,7 +2806,7 @@ impl PickIndex {
         let lines = Lines {
             front: &front,
             edges: kinds.admits(PickedKind::Edge),
-            outlines: kinds.admits(PickedKind::Profile),
+            outlines: kinds.admits(PickedKind::Outline),
             datums: kinds.admits(PickedKind::Datum),
         };
         let near = if front.is_empty() && !lines.outlines && !lines.datums {
@@ -2819,7 +2843,7 @@ impl PickIndex {
                 }
                 return Ok(Some(Hovered::Edge(edge.selection())));
             }
-            Some(Near::Profile(pick)) => return Ok(Some(Hovered::Profile(pick.node))),
+            Some(Near::Outline(pick)) => return Ok(Some(Hovered::Outline(pick.node))),
             Some(Near::Datum(node)) => return Ok(Some(Hovered::Datum(node))),
             None => {}
         }
@@ -3205,7 +3229,7 @@ impl PickIndex {
             return Ok(Some(match line {
                 Line::Outline(rank) => match &outlines[rank] {
                     (node, true, _) => Near::Datum(*node),
-                    (node, false, _) => Near::Profile(ProfilePick {
+                    (node, false, _) => Near::Outline(OutlinePick {
                         node: *node,
                         loop_: candidate.boundary,
                         segment: candidate.segment,
@@ -3413,7 +3437,7 @@ const PARALLEL_REL: f64 = 1.0e-12;
 /// polyline the cursor was nearest (its index in
 /// [`crate::sketch::PreviewLoop::points`], the segment starting there).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ProfilePick {
+pub struct OutlinePick {
     /// The profile node.
     pub node: RecipeNodeId,
     /// The loop, in the order its drawing lists them.

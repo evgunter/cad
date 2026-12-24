@@ -1177,9 +1177,10 @@ pub(crate) fn has_a_use(
                     pncad::document::VarKind::Body | pncad::document::VarKind::Bodies
                 )
             }),
-        NodeKindWanted::Instances | NodeKindWanted::Profile | NodeKindWanted::Path => {
-            admits(doc, node, wanted)
-        }
+        NodeKindWanted::Instances
+        | NodeKindWanted::Profile
+        | NodeKindWanted::Path
+        | NodeKindWanted::Steps => admits(doc, node, wanted),
     })
 }
 

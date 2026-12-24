@@ -240,17 +240,13 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 /// reader of an outline asks ([`draws_an_outline`]), so a new kind of
 /// outline added here is drawn, toggled, listed and free-moved at
 /// once. It is drawn whatever reads it: from its value where that
-/// landed, and for a profile that failed, as the loops it wrote
+/// landed, and for a profile or path that failed, as far as it was written
 /// (`crate::sketch::StandIn`).
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
     } else {
-        use crate::session::refuse::NodeKindWanted as Wanted;
-        match crate::session::refuse::seat_kind(node)? {
-            Wanted::Profile | Wanted::Path => Some(OutlineKind::Steps),
-            Wanted::Body | Wanted::Instances => None,
-        }
+        node.read_as().map(|_| OutlineKind::Steps)
     }
 }
 
@@ -276,11 +272,11 @@ pub fn draws_an_outline(node: &Node<ProfileProgram>) -> bool {
 /// `[variables.kinds]`), each construction that reads it lifting it into
 /// coordinates of its own, so it stands in no space. Its picture is its
 /// own: DI5 keys a free-move frame by it
-/// ([`crate::display::FrameKey::Profile`]). A profile drawn on a frame is
+/// ([`crate::display::FrameKey::Outline`]). A profile drawn on a frame is
 /// not one, even where its frame reaches no space (its read stranded):
 /// that profile is in no picture a free-move moves. A path is drawn on
 /// no frame ever, and is one.
-pub fn is_free_profile(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
+pub fn is_free_outline(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> bool {
     crate::sketch::steps_of(doc, node).is_some_and(|(_, program)| program.on.is_none())
 }
 
@@ -1759,7 +1755,7 @@ pub struct Showing {
 /// each once: its own where the picture shows it, else the spaces of
 /// the copies that show it. The key an outline's toggle row, its
 /// space's hide and frame, and a free-move opened on it all read
-/// ([`crate::sketch::CommittedProfile::frame`] is read off one of these).
+/// ([`crate::sketch::CommittedOutline::frame`] is read off one of these).
 pub fn drawn_spaces(
     doc: &Doc<ProfileProgram>,
     shown: &BTreeSet<VarId>,
