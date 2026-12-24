@@ -254,7 +254,10 @@ impl Recording<'_, ProfileProgram> {
                 doc.selection(var).is_some_and(|select| {
                     bodies.contains_key(&select.body.read)
                         || taken.sources.contains_key(&select.body.read)
-                }) || crate::resolve::derivation_reads(name)
+                }) || doc
+                    .read_of(carrier)
+                    .spells(name)
+                    .reads
                     .iter()
                     .any(|r| bodies.contains_key(r))
             }

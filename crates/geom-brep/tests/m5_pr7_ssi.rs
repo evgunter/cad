@@ -4798,12 +4798,12 @@ fn a_seed_settled_off_the_walls_chart_is_no_branch() {
         {
             panic!("{at}: a carrier off the wall's chart: {r:?}");
         }
-        let pinned = match eps() {
-            1.0e-6 | 1.0e-9 | 1.0e-12 => matches!(r, Ok(ref o) if o.branches.len() == 1),
+        let pinned = match test_utils::eps_row(eps()).as_str() {
+            "1e-6" | "1e-9" | "least" => matches!(r, Ok(ref o) if o.branches.len() == 1),
             _ => {
                 vacuity::stood_down(
                     &at,
-                    "the cut's remaining refusal is measured at ε 1e-6, 1e-9 and 1e-12 only, \
+                    "the cut's remaining refusal is measured at ε 1e-6, 1e-9 and the least only, \
                      so which cause refuses it here is not pinned",
                 );
                 true
@@ -4885,17 +4885,17 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         };
         let at = format!("d = {d}, ε {:e}", eps());
         let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, b);
-        let samples = match (d == 1.0, eps()) {
-            (true, 1.0e-6) => 180..190,
-            (true, 1.0e-9) => 1000..1060,
-            (true, 1.0e-12) => 5700..5900,
-            (false, 1.0e-6) => 195..205,
-            (false, 1.0e-9) => 1100..1165,
-            (false, 1.0e-12) => 6250..6500,
+        let samples = match (d == 1.0, test_utils::eps_row(eps()).as_str()) {
+            (true, "1e-6") => 180..190,
+            (true, "1e-9") => 1000..1060,
+            (true, "least") => 5190..5510,
+            (false, "1e-6") => 195..205,
+            (false, "1e-9") => 1100..1165,
+            (false, "least") => 5730..6090,
             _ => {
                 vacuity::stood_down(
                     &at,
-                    "the loop's sample count is measured at ε 1e-6, 1e-9 and 1e-12 only",
+                    "the loop's sample count is measured at ε 1e-6, 1e-9 and the least only",
                 );
                 return;
             }
@@ -4937,14 +4937,14 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     };
     let at = format!("ε {:e}", eps());
     let r = ssi::plane_nurbs_ssi(&oblique, &dome_wall(d), dom, band());
-    let samples = match eps() {
-        1.0e-6 => 47..56,
-        1.0e-9 => 255..276,
-        1.0e-12 => 1400..1470,
+    let samples = match test_utils::eps_row(eps()).as_str() {
+        "1e-6" => 47..56,
+        "1e-9" => 255..276,
+        "least" => 1280..1360,
         _ => {
             vacuity::stood_down(
                 &at,
-                "the arc's sample count is measured at ε 1e-6, 1e-9 and 1e-12 only",
+                "the arc's sample count is measured at ε 1e-6, 1e-9 and the least only",
             );
             return;
         }
@@ -5084,7 +5084,8 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
 /// thousand spans that closes on itself, read as
 /// [`a_traced_arcs_certificate_is_rests_bit_for_bit`] reads an arc. The
 /// image the trace certified is the image the mint derives from the
-/// carrier alone, and rest reads the trace's three limbs to the bit.
+/// carrier alone, read as an edge on a loop is, through its clamped view
+/// (C11), and rest reads the trace's three limbs to the bit.
 ///
 /// Red against: as the arc's row, on a carrier whose image starts and
 /// ends at one point of the wall.
@@ -5105,10 +5106,11 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
         let [branch] = out.branches.as_slice() else {
             panic!("d = {d}: expected one branch, got {}", out.branches.len());
         };
+        let carrier = geom::Curve3::Nurbs(branch.net());
         let traced = branch.pcurve_b.as_ref().expect("the wall's image");
         let minted = geom_brep::FittedLane::<f64>::certified()
             .general_image(
-                branch.carrier(),
+                &carrier,
                 branch.params(),
                 &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
                 band(),
@@ -5135,7 +5137,7 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
             minted.control().len()
         );
         let rest = geom_brep::plane_nurbs_limbs(
-            branch.carrier(),
+            &carrier,
             branch.params(),
             &level,
             &wall,
@@ -5164,11 +5166,12 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
     }
 }
 
-/// The samples a marched carrier was fitted through: its net's control
-/// points, one per sample.
+/// The samples a marched carrier was fitted through: a clamped net's
+/// control points, one per sample, and a loop's knots over one turn.
 fn marched_samples(carrier: &geom::Curve3<f64>) -> usize {
     match carrier {
         geom::Curve3::Nurbs(net) => net.control().len(),
+        geom::Curve3::Periodic(turn) => turn.knot_count(),
         _ => 0,
     }
 }
@@ -5220,11 +5223,11 @@ fn rounds_at_the_wall(
 /// **A loop past the step budget refuses typed at the wall.** At ε 8.2e-15
 /// the dome's level loop takes about 19 230 marched samples, inside the
 /// branch's 20 000 steps, and limb 2 reads it in band at about 8.6e-15 m.
-/// One refinement round fits the budget, to about 19 560 samples, and its
-/// refused residual does not fall (8.611e-15 to 8.607e-15 m), so the
-/// wall refuses before the next round, naming the two refused rounds and
-/// the stall. At 8.5e-15 the loop certifies, so 8.2e-15 is
-/// where this row's subject is. A branch never grows past the wall, and
+/// Three refinement rounds fit the budget, to about 19 910 samples. The
+/// refused residual falls once and then wanders at the rounding of the
+/// wall's point (8.555e-15, 8.425e-15, 8.495e-15 and 8.476e-15 m), so the
+/// wall refuses before the next round, naming the last two refused rounds
+/// and the stall. A branch never grows past the wall, and
 /// the refusal is the resource limit, not a verdict on the carrier. (The
 /// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
 /// first-order alone, marched about 19 350 samples, but its first round
@@ -5255,7 +5258,7 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
         (19_400..20_000).contains(&samples),
         "one round's samples: {samples}"
     );
-    assert_eq!(rounds.len(), 2, "two refused rounds: {rounds:?}");
+    assert_eq!(rounds.len(), 4, "four refused rounds: {rounds:?}");
     assert!(
         (19_100..19_600).contains(&rounds[0].samples),
         "the march's samples: {rounds:?}"
