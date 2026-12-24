@@ -43,19 +43,14 @@ with a slow stretch) does not finish for another reason: tier 3 meters
 the same view (`a-window-on-a-span-with-no-least-speed-is-dropped`). No
 boolean of a loft was driven for this row.
 
-## Beside it
-
-A closed cubic whose loop bound is decided below zero does not certify,
-and the reason given is false: `IntervalNotForward` with a negative
-margin, as if its edge ran backwards. The loop interpolated through
-`(-0.45, 0.4)`, `(0.9, -0.6)`, `(-0.65, -0.25)`, `(-0.5, -0.9)` and
-`(1, 0.15)` has a bound of -0.14 and a sampled least speed of 0.18; its
-arc over `[0.1, 3]` is refused so. This is older than 10377.
-
 ## Fix
 
-A least speed per stretch of the carrier, read in `geom` beside
-`accel_upper_bound_over`, and a window widened stretch by stretch: each
-crossed at its own speed, and one with no least speed taken whole. The
-census wants the same reader
+A window widened stretch by stretch: each crossed at its own least speed,
+and one that has none taken whole. PR 10418 brings the reader for knot
+spans (`NurbsCurve3::speed_spans`). The pose above is one knot span, so
+it also needs the pieces inside a span, which that reader computes and
+folds into one bound. The census wants the same reader
 (`work/cpair/the-census-spline-speed-floor-refuses-whole-arcs.md`).
+
+A closed cubic with no floor meets another refusal first
+(`a-closed-cubic-with-no-floor-is-refused-as-running-backwards`).
