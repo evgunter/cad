@@ -22,7 +22,8 @@ mod tests {
             &CancelToken::new(),
             &EvalOptions::default(),
             tol,
-        ).expect("nothing stops the run");
+        )
+        .expect("nothing stops the run");
         let product = pncad::document::product(&doc, &evaluation, tol).expect("gathers");
         let mass = mass_properties(
             &demo_tour::booleans::at_rest(&product, tol),

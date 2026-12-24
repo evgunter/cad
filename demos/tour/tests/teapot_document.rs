@@ -154,7 +154,8 @@ fn sharp_lid_in(
 }
 
 fn eval(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stops the run")
+    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+        .expect("nothing stops the run")
 }
 
 fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId) -> Body<f64> {
@@ -645,7 +646,8 @@ fn the_interval_lane_mints_the_f64_names() {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    ).expect("nothing stops the run");
+    )
+    .expect("nothing stops the run");
     let nf: Vec<StableName> = ef
         .table_at(rolled)
         .unwrap()

@@ -189,7 +189,8 @@ fn recipe_elbow(tol: Tol) -> pncad::topo::AtRestBody<f64> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    ).expect("nothing stops the run");
+    )
+    .expect("nothing stops the run");
     let value = ev
         .value(placed.placement)
         .expect("the placed hollow tube evaluated");

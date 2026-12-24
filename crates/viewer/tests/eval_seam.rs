@@ -357,7 +357,7 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
         seed: None,
     });
     let done = seam.poll().expect("the next run answers");
-    assert!(done.completed());
+    assert!(done.ran.is_ok());
 }
 
 #[test]
@@ -580,7 +580,7 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
 
     let done = drained(&mut seam, 1).pop().expect("the edit is answered");
     assert_eq!(done.generation, next);
-    assert!(done.completed());
+    assert!(done.ran.is_ok());
     assert_eq!(
         done.evaluation().expect("it finished").part_evaluations,
         1,
@@ -645,7 +645,7 @@ fn the_threaded_seam_answers_the_same_generations() {
     assert_eq!(results.len(), 1, "one submit is answered once");
     let done = results.remove(0);
     assert_eq!(done.generation, Generation::FIRST);
-    assert!(done.completed());
+    assert!(done.ran.is_ok());
     assert!(!seam.busy());
 }
 
@@ -736,7 +736,7 @@ fn a_cancel_reaches_a_threaded_seams_waiting_job() {
             "only the newest request is ever answered"
         );
         assert!(
-            !done.completed(),
+            done.ran.is_err(),
             "a canceled job must not answer as a completed run"
         );
     }

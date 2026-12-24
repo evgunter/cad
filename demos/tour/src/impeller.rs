@@ -378,7 +378,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         )
         .expect("the blade count edits");
         doc = applied.doc;
-        let ev = evaluate::<f64>(&doc, Some(&evs[prior].1), &cancel, &opts, tol).expect("nothing stops the run");
+        let ev = evaluate::<f64>(&doc, Some(&evs[prior].1), &cancel, &opts, tol)
+            .expect("nothing stops the run");
         let caption = format!(
             "blades -> {n} in ONE parameter edit: recomputed {} node(s), reused {}",
             ev.recomputed, ev.reused

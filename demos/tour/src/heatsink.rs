@@ -135,11 +135,12 @@ fn insert(doc: &mut Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> Recipe
 fn eval(doc: &Doc<ProfileProgram>, prior: Option<&Evaluation<f64>>, tol: Tol) -> Evaluation<f64> {
     evaluate::<f64>(
         doc,
-        prior,
+        prior.map(|ev| ev as _),
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    ).expect("nothing stops the run")
+    )
+    .expect("nothing stops the run")
 }
 
 /// The fin-count edit, the one the tour's story is about: the index
@@ -358,7 +359,8 @@ pub(crate) fn probe_solids(tol: Tol) -> Vec<pncad::topo::Body<Probe>> {
     let mut prior = ev5;
     for n in [7usize, 9] {
         doc = set_count(&doc, r.fins, n, tol);
-        let ev = evaluate::<Probe>(&doc, Some(&prior), &cancel, &opts, tol).expect("nothing stops the run");
+        let ev = evaluate::<Probe>(&doc, Some(&prior), &cancel, &opts, tol)
+            .expect("nothing stops the run");
         out.push(solidify(&r, &ev, n, tol));
         prior = ev;
     }

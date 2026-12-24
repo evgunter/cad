@@ -1262,7 +1262,8 @@ fn poses(
             &CancelToken::new(),
             &with_store(ws),
             tol,
-        ).expect("nothing stops the run");
+        )
+        .expect("nothing stops the run");
         let counters = format!(
             "swing -> {degrees} deg: recomputed {} node(s), reused {}",
             ev.recomputed, ev.reused

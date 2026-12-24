@@ -123,7 +123,8 @@ fn insert(doc: &mut Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> Recipe
 }
 
 fn eval(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stops the run")
+    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+        .expect("nothing stops the run")
 }
 
 /// The bracket's recipe and its extrude node.
@@ -283,7 +284,8 @@ pub(crate) fn probe_body(tol: Tol) -> Body<pncad::geom_core::k_stats::Probe> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    ).expect("nothing stops the run");
+    )
+    .expect("nothing stops the run");
     body_at(&ev, body, tol)
 }
 

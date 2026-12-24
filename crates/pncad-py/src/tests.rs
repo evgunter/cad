@@ -8382,8 +8382,9 @@ mod product_memo_rows {
         let (doc, _, _) = box_doc("memo-paired");
         let (other, _, _) = box_doc("memo-paired-other");
         let ev = evaluated(&doc);
-        assert!(ProductMemo::paired(&ev, doc.id()).is_ok());
-        let mispaired = ProductMemo::paired(&ev, other.id()).expect_err("a foreign document");
+        assert!(ProductMemo::paired(ev.document, doc.id()).is_ok());
+        let mispaired =
+            ProductMemo::paired(ev.document, other.id()).expect_err("a foreign document");
         assert_eq!(mispaired.expected, other.id());
         assert_eq!(mispaired.found, doc.id());
     }

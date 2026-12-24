@@ -217,7 +217,8 @@ mod tests {
                 &CancelToken::new(),
                 &EvalOptions::default(),
                 tol,
-            ).expect("nothing stops the run");
+            )
+            .expect("nothing stops the run");
             assert_eq!(
                 world_placements(&shape.doc, &evaluation).len(),
                 shape.placements,
@@ -344,7 +345,8 @@ mod tests {
             &CancelToken::new(),
             &EvalOptions::default(),
             tol,
-        ).expect("nothing stops the run");
+        )
+        .expect("nothing stops the run");
         let [placement] = world_placements(&cut.doc, &evaluation)[..] else {
             panic!(
                 "the cut plate places one body in the world, the cut part: {:?}",
@@ -423,7 +425,8 @@ mod tests {
             &CancelToken::new(),
             &EvalOptions::default(),
             tol,
-        ).expect("nothing stops the run");
+        )
+        .expect("nothing stops the run");
         let product =
             pncad::document::product(&doc, &evaluation, tol).expect("the die document gathers");
         assert_eq!(

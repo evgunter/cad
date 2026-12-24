@@ -141,7 +141,8 @@ pub fn sym_leaf(links: usize, doc: &ProfileDoc) -> Row {
     let (bad, counts) =
         pncad::geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
             let ev: Evaluation<Sym<Interval>> =
-                evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness()).expect("nothing stops the run");
+                evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness())
+                    .expect("nothing stops the run");
             failures(&ev)
         });
     let cost = t0.elapsed();
@@ -357,7 +358,8 @@ pub fn certified_pin_boxes(links: usize, tol: Tol) -> Vec<(f64, f64)> {
     let (boxes, _) =
         pncad::geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
             let ev: Evaluation<Sym<Interval>> =
-                evaluate(&built.doc, None, &CancelToken::new(), &opts, Tol::witness()).expect("nothing stops the run");
+                evaluate(&built.doc, None, &CancelToken::new(), &opts, Tol::witness())
+                    .expect("nothing stops the run");
             // **The premise, checked here and not assumed by the caller.**
             // An enclosure read off a leaf that refused is not an
             // enclosure; the pins below would panic on a node that never

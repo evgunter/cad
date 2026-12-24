@@ -1073,7 +1073,8 @@ fn wall_one_pot(tol: Tol) -> Body<f64> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    ).expect("nothing stops the run");
+    )
+    .expect("nothing stops the run");
     body_at(&ev, hollow, tol)
 }
 
@@ -1687,7 +1688,8 @@ fn per_rim_answers(tol: Tol) -> Vec<(&'static str, String, Option<Census>)> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    ).expect("nothing stops the run");
+    )
+    .expect("nothing stops the run");
     asked
         .into_iter()
         .map(|(what, node)| {
@@ -1849,7 +1851,8 @@ pub fn wall3_reversed_probe(tol: Tol) {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    ).expect("nothing stops the run");
+    )
+    .expect("nothing stops the run");
     wall3_probe(
         "join the vessel to the CANAL (union, the spout first)",
         &ev,
@@ -1911,7 +1914,8 @@ pub fn evaluated(tol: Tol) -> (Recipe, Evaluation<f64>) {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    ).expect("nothing stops the run");
+    )
+    .expect("nothing stops the run");
     (r, ev)
 }
 
