@@ -7547,6 +7547,138 @@ fn vacuous(
     })
 }
 
+/// **Whether a cell at a vertex its chart collapses to holds none of the
+/// face, by a line it stands off**: the cell's part `rect` of the face's
+/// sheet, widened in the chart to a line it lies outside of, touches that
+/// line, and [`vacuous`] reads the widened rectangle. So a cell in the
+/// notch between two rulings of a cone's face, at the apex.
+///
+/// **Why it is asked there alone.** The lines that end at such a vertex are
+/// near its cells at every size, and a cell between two of them that touches
+/// neither is halved for ever: across them into two such cells, along them
+/// into one that still reaches the vertex. Anywhere else a smaller cell is
+/// clear of the lines, or touches one.
+///
+/// **Why the widened rectangle is empty.** [`vacuous`] asks that no boundary
+/// lie in the interior of what it reads. The cell's near edges answer that
+/// of the cell and not of a wider rectangle, so EVERY edge of the face is
+/// asked again of the widened one: it is clear of that rectangle's ball, as
+/// a cell's far edges are ([`Local::of`]), or it lies on a coordinate line
+/// decided off the rectangle by more than the touch ([`off_the_touch`], on
+/// either hand), or stops short of it along that line by as much, or it is
+/// on the touched line with the face on the same side. An edge on no
+/// coordinate line, one the face uses twice, one not placed and one not
+/// decided leaves the cell unread, as it is without this. The widened
+/// rectangle is then wholly in the face or wholly out, as a cell is, and is
+/// out beside the touched line along an edge that covers its whole side. The
+/// cell is part of it. It stops at the line, so it drops no strip of the
+/// face past the touch.
+///
+/// **A null edge runs along the collapsed side**, a bound of the chart that
+/// `rect` lies within, so none crosses it.
+///
+/// **What of the vertex itself.** The cell's image holds it, and it is the
+/// face's: it is a vertex of the boundary, which no cell off the face holds
+/// more of. It goes unread here and is read in the face's own cells, for a
+/// line ends there with the face on its other side, whose cells reach the
+/// collapsed side along it. A partner through the vertex that does not share
+/// it is told so against them
+/// (`a_face_through_the_apex_is_read_beside_an_empty_cell_there`).
+fn empty_out_to_a_line(
+    piece: &Piece<'_>,
+    sheet: [Sheet; 2],
+    rect: ChartRect,
+    outside: &[(Side, Interval, usize)],
+    band: Band,
+) -> bool {
+    let b = piece.boundary;
+    if !b.collapsed().into_iter().any(|v| piece.holds(v)) {
+        return false;
+    }
+    outside.iter().any(|&(side, line, _)| {
+        let (mut x, mut y) = rect;
+        let (lo, hi) = side.axis().of(rect);
+        let wide = if side.low() {
+            (lo, certified_lo(line))
+        } else {
+            (certified_hi(line), hi)
+        };
+        // Under a turn, so the copy of a line nearest its middle is the only
+        // one that can meet it ([`placed`]).
+        if !(wide.0 < wide.1 && wide.1 - wide.0 < TURN) {
+            return false;
+        }
+        match side.axis() {
+            Axis::U => x = wide,
+            Axis::V => y = wide,
+        }
+        lines_beside(piece, sheet, (x, y), side, band)
+            .is_some_and(|on| vacuous(b, piece.surface, (x, y), &on, &[], &[], false))
+    })
+}
+
+/// **The lines a rectangle touches on `side`, where no other edge of the
+/// face meets it** ([`empty_out_to_a_line`]), as [`vacuous`] reads them;
+/// `None` where one does or is not decided.
+fn lines_beside(
+    piece: &Piece<'_>,
+    sheet: [Sheet; 2],
+    rect: ChartRect,
+    side: Side,
+    band: Band,
+) -> Option<Vec<(Side, Interval, usize)>> {
+    let b = piece.boundary;
+    let ball = chart_ball(piece.surface, rect.0, rect.1);
+    let mut on = Vec::new();
+    for ei in Local::of(b, ball, band).edges {
+        let e = b.edges.get(ei)?;
+        if e.arc.is_none() {
+            continue;
+        }
+        let [u] = e.uses.as_slice() else {
+            return None;
+        };
+        let iso = u.iso?;
+        let span = iso.held.of(rect);
+        let (sigma, line) =
+            placed_line(piece.surface, u, iso, b.orientation(), sheet, span).ok()?;
+        let clear = |axis: Axis, r: Interval| {
+            [true, false]
+                .into_iter()
+                .any(|low| off_the_touch((Side::of(axis, low), r), rect))
+        };
+        if clear(iso.held, line) {
+            continue;
+        }
+        let faces = Side::of(iso.held, sigma > 0.0);
+        let (at, out) = if side.low() {
+            (span.1, 1.0)
+        } else {
+            (span.0, -1.0)
+        };
+        if faces == side && within_touch(line, at, out, (few_ulps(at), few_ulps(at))) {
+            on.push((side, line, ei));
+            continue;
+        }
+        // It meets the rectangle's span, so its edge must stop short.
+        let along = iso.held.other();
+        let near = {
+            let (lo, hi) = along.of(rect);
+            geom::mid_param(lo, hi)
+        };
+        let short = !iso.full
+            && edge_ranges(b, &[ei], iso.held)?.into_iter().all(|r| {
+                r.is_certified()
+                    && turned_copies(r, near, periodic(piece.surface, along))
+                        .all(|r| clear(along, r))
+            });
+        if !short {
+            return None;
+        }
+    }
+    Some(on)
+}
+
 /// **Whether the line `far`, the cell `rect` on its face side, lies past a
 /// touched line on `touched`, the cell on its non-face side**: both held on
 /// one axis, the face between them, and `far` off the cell by more than the
@@ -8324,6 +8456,9 @@ fn present_chart_in<'a>(
     }
     if !outside.is_empty() {
         if vacuous(b, piece.surface, (x, y), &outside, &beside, &facing, posed) {
+            return Ok(Presentation::Vacuous);
+        }
+        if clips.is_empty() && !posed && empty_out_to_a_line(piece, sheet, (x, y), &outside, band) {
             return Ok(Presentation::Vacuous);
         }
         if !inside {
@@ -71667,6 +71802,271 @@ mod focal_rows {
         let (_, across) = in_the_gap(&b, (-1.1, cut), v);
         let (_, high) = across.expect("the cell across is presented");
         assert!(high >= -1.0, "its rectangle reaches the ruling: {high}");
+    }
+
+    /// The gap of [`twice_through_the_apex`] with its rulings run from the apex
+    /// to `reach`, the vertex 1 placed on the chart's apex, and more edges.
+    fn notch_at_the_apex(reach: [f64; 2], more: Vec<Rim>) -> Boundary {
+        let mut b = twice_through_the_apex(1.0);
+        b.edges[0] = line_rim(10, [1, 2], Axis::U, (-1.0, 0.0), (-1.0, reach[0]));
+        b.edges[2] = line_rim(12, [3, 1], Axis::U, (1.0, reach[1]), (1.0, 0.0));
+        b.edges.extend(more);
+        b.with_singular(&[vertex(1)])
+    }
+
+    /// The sector `u ∈ [from, to]` of the face inside the notch, from the
+    /// apex up: its two rulings.
+    fn sliver(from: f64, to: f64) -> Vec<Rim> {
+        vec![
+            line_rim(20, [6, 1], Axis::U, (from, 1.0), (from, 0.0)),
+            line_rim(21, [1, 7], Axis::U, (to, 0.0), (to, 1.0)),
+        ]
+    }
+
+    /// Whether [`present_chart`] reads `b`'s cell `u × v` empty, with edges 0
+    /// and 2, the notch's rulings, all it is near, and the apex where the cell
+    /// reaches it.
+    fn empty_in_the_notch(b: &Boundary, u: (f64, f64), v: (f64, f64)) -> bool {
+        let s = cone();
+        let local = Local {
+            edges: vec![0, 2],
+            vertices: if v.0 <= 0.0 { vec![vertex(1)] } else { vec![] },
+        };
+        let piece = Piece {
+            toward: None,
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        matches!(
+            present_chart(&piece, &[], &[], band()),
+            Ok(Presentation::Vacuous)
+        )
+    }
+
+    /// **A cell at the apex in the notch between two rulings, touching
+    /// neither, holds none of the face** ([`empty_out_to_a_line`]): at any
+    /// width and height, on the stored sheet and a turn round. The cells say
+    /// that they are near the notch's rulings alone; the face's other edges are
+    /// found by the reading. It must not be read so where the face may be in
+    /// the way to every ruling:
+    ///
+    /// - both rulings end short of the cell's height, so that the face comes
+    ///   round them, or one does and a sector of the face stands before the
+    ///   other, though the cell is not near it;
+    /// - that sector is a rounding wide, or its line is not decided off the
+    ///   way;
+    /// - an edge on no coordinate line reaches the apex, or a seam does;
+    /// - the cell is the sector's own, the face's beside the notch, or clear
+    ///   of the apex, where halving ends it.
+    ///
+    /// Red if the widened rectangle is asked of the cell's near edges alone, a
+    /// line in it is passed over, or its side need not be covered.
+    #[test]
+    fn a_cell_in_a_notch_at_the_apex_touching_neither_ruling_is_empty() {
+        let tall = [1.0, 1.0];
+        let low_short = [0.05, 1.0];
+        let open = notch_at_the_apex(tall, vec![]);
+        let one = notch_at_the_apex(low_short, vec![]);
+        let none = notch_at_the_apex([0.05, 0.05], vec![]);
+        let sector = |from, to| notch_at_the_apex(low_short, sliver(from, to));
+        let (wide, thin) = (sector(0.0, 0.3), sector(0.2, 0.2 + 2.0 * f64::EPSILON));
+        let mut loose = wide.clone();
+        for r in &mut loose.edges[6..] {
+            let iso = r.uses[0].iso.as_mut().expect("a ruling");
+            iso.at = Interval::from_bounds(-0.55, 0.3);
+        }
+        let mut curved = notch_at_the_apex(low_short, sliver(0.0, 0.3));
+        curved.edges.truncate(7);
+        curved.edges[6].uses[0].iso = None;
+        let mut seam = notch_at_the_apex(low_short, sliver(0.0, 0.3));
+        seam.edges.truncate(7);
+        let mut back = seam.edges[6].uses[0].clone();
+        back.plus = !back.plus;
+        seam.edges[6].uses.push(back);
+        let (mid, up) = ((-0.6, -0.5), (0.0, 0.1));
+        for turn in [0.0, TURN, -TURN] {
+            for (b, u, v, empty, what) in [
+                (&open, mid, up, true, "between the two"),
+                (&open, (0.5, 0.6), up, true, "nearer the high one"),
+                (&open, (-0.9, 0.9), up, true, "most of the notch"),
+                (&open, (-0.1, 0.1), (0.0, 1e-7), true, "small"),
+                (&one, mid, up, true, "one ruling covers it"),
+                (&open, mid, (0.4, 0.5), false, "clear of the apex"),
+                (&open, (-1.4, -1.3), up, false, "the face's own"),
+                (&none, mid, up, false, "both rulings end short"),
+                (&wide, mid, up, false, "a sector in the way"),
+                (&wide, (0.1, 0.2), up, false, "in the sector"),
+                (&wide, (0.4, 0.5), up, true, "past the sector"),
+                (&thin, mid, up, false, "a sector a rounding wide"),
+                (&loose, mid, up, false, "a line not decided"),
+                (&curved, mid, up, false, "an edge on no line"),
+                (&seam, mid, up, false, "a seam in the way"),
+            ] {
+                let got = empty_in_the_notch(b, (u.0 + turn, u.1 + turn), v);
+                assert_eq!(got, empty, "{what}, turned {turn}");
+            }
+        }
+    }
+
+    /// **A notch no wider than the touch frees no cell of the face**
+    /// ([`empty_out_to_a_line`]): its two rulings a rounding apart, a cell on
+    /// either side of them and one across them.
+    #[test]
+    fn a_notch_a_rounding_wide_at_the_apex_empties_no_cell_of_the_face() {
+        let hair = -1.0 + 4.0 * f64::EPSILON;
+        let mut b = notch_at_the_apex([1.0, 1.0], vec![]);
+        b.edges[2] = line_rim(12, [3, 1], Axis::U, (hair, 1.0), (hair, 0.0));
+        for u in [
+            (-1.2, -1.1),
+            (-1.1, -0.9),
+            (-0.9, -0.8),
+            (-1.1, -1.0),
+            (hair, -0.9),
+        ] {
+            assert!(!empty_in_the_notch(&b, u, (0.0, 0.1)), "over {u:?}");
+        }
+    }
+
+    /// **A face through the apex that does not share it is told so beside an
+    /// empty cell there** ([`empty_out_to_a_line`]): the plane `z = 0` meets
+    /// the cone at its apex alone, inside its own face, and the two name no
+    /// vertex in common there, as two faces that share a cell elsewhere may.
+    /// The notch's cell holds none of the cone's face and
+    /// certifies; the cells of the face beside the notch, which hold the apex,
+    /// certify against the plane in no size. Red if those are read empty too.
+    #[test]
+    fn a_face_through_the_apex_is_read_beside_an_empty_cell_there() {
+        let s = cone();
+        let b = notch_at_the_apex([1.0, 1.0], vec![]);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let bare = Boundary {
+            facts: Some(Facts::default()),
+            ..Boundary::default()
+        };
+        let nothing = Local::default();
+        for size in [0.1, 1e-3, 1e-6] {
+            let at_apex = Local {
+                edges: vec![0, 2, 3, 5],
+                vertices: vec![vertex(1)],
+            };
+            let of = |n: u64, surface, boundary, u, v, local| Piece {
+                toward: None,
+                face: slotmap::KeyData::from_ffi((1u64 << 32) | n).into(),
+                surface,
+                whole: false,
+                boundary,
+                u,
+                v,
+                local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let flat = of(2, &plane, &bare, (-size, size), (-size, size), &nothing);
+            let read = |u| {
+                let x = of(1, &s, &b, u, (0.0, size), &at_apex);
+                let near = Near::default();
+                [
+                    certify_pair(&x, &flat, &near, band()),
+                    certify_pair(&flat, &x, &near, band()),
+                ]
+                .map(|o| matches!(o, Outcome::Certified { .. }))
+            };
+            assert_eq!(read((-0.6, -0.5)), [true; 2], "in the notch, {size}");
+            for u in [(-1.1, -1.0), (1.0, 1.1), (-1.5, -1.4)] {
+                assert_eq!(read(u), [false; 2], "the face's own over {u:?}, {size}");
+            }
+        }
+    }
+
+    /// **The same notch at a sphere's pole** ([`empty_out_to_a_line`]): the
+    /// face over `u ∈ [-2, -1]` and `[1, 2]` from latitude `0.5` up to the
+    /// pole, its meridians great circles. A cell at the pole between the two
+    /// is empty, and is not where both meridians end short of its height.
+    #[test]
+    fn a_cell_in_a_notch_at_a_spheres_pole_is_empty() {
+        let pole = core::f64::consts::FRAC_PI_2;
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let on = |u: f64, v: f64| {
+            Point3::new(iv0(v.cos() * u.cos()), iv0(v.cos() * u.sin()), iv0(v.sin()))
+        };
+        let meridian = |n: u64, ends: [u64; 2], u: f64, (a, b): (f64, f64)| {
+            let mut r = line_rim(n, ends, Axis::U, (u, a), (u, b));
+            let out = Vec3::new(iv0(u.cos()), iv0(u.sin()), iv0(0.0));
+            let axis = Vec3::new(iv0(u.sin()), iv0(-u.cos()), iv0(0.0));
+            let one = geom_core::Size::fixture(iv0(1.0));
+            r.arc = Some((
+                Curve3::circle(origin(), axis, one, out),
+                (iv0(a.min(b)), iv0(a.max(b))),
+            ));
+            r
+        };
+        let face = |from: f64| {
+            let edges = vec![
+                meridian(10, [2, 1], -1.0, (from, pole)),
+                meridian(12, [1, 3], 1.0, (pole, from)),
+                meridian(13, [4, 1], 2.0, (0.5, pole)),
+                meridian(15, [1, 5], -2.0, (pole, 0.5)),
+            ];
+            Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges,
+                vertices: BTreeMap::from([
+                    (vertex(1), on(0.0, pole)),
+                    (vertex(2), on(-1.0, from)),
+                    (vertex(3), on(1.0, from)),
+                    (vertex(4), on(2.0, 0.5)),
+                    (vertex(5), on(-2.0, 0.5)),
+                ]),
+                extent: Some([(-2.0, 2.0), (0.5, pole)]),
+                ..Boundary::default()
+            }
+            .with_singular(&[vertex(1)])
+        };
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        for (from, empty) in [(0.5, true), (pole - 0.05, false)] {
+            let b = face(from);
+            for u in [(-0.6, -0.5), (0.5, 0.6)] {
+                let piece = Piece {
+                    toward: None,
+                    face: FaceKey::default(),
+                    surface: &sphere,
+                    whole: false,
+                    boundary: &b,
+                    u,
+                    v: (pole - 0.1, pole),
+                    local: &local,
+                    ball: Ball::holding(origin(), origin()),
+                };
+                let got = present_chart(&piece, &[], &[], band());
+                assert_eq!(
+                    matches!(got, Ok(Presentation::Vacuous)),
+                    empty,
+                    "over {u:?}, the meridians from {from}: {:?}",
+                    got.err()
+                );
+            }
+        }
     }
 }
 
