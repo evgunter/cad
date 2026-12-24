@@ -15,3 +15,5 @@ C, first report (2026-12-24, 21:18Z): Opus 5.6 as served; 366,386 tokens as the 
 A, first report (2026-12-24, 21:19Z): Opus 5.6 as served; 300,681 tokens as the harness reports, 1,845 s. By message: input 46, output 37,052, cache write 511,232, cache read 4,499,865.
 
 Round 2, sent after all three first reports were committed: each is shown the others' first reports, by label, and `undecided-faces/round-2-prompt.md`. Agreed so far: in band, the pair stays two and nothing refuses for it. Open: an unheld set, what links a set, when the question is asked, whether one pass is enough.
+
+B, round 2 (2026-12-24): moved on 1 (an unheld set stays whole), 3 (asked once; records compared at rest) and the unit of 2 (sets by Zero links).
