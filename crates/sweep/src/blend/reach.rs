@@ -96,7 +96,7 @@
 mod grown;
 
 #[cfg(any(test, feature = "test-support"))]
-pub use grown::{GrownBand, grown_reach};
+pub use grown::{GrownBand, grown_reach, region_reach};
 
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
@@ -2293,14 +2293,32 @@ impl<T: Bounds> Least<T> {
         }
     }
 
-    /// The same for a grown region of `pieces`, with room to go down once
-    /// to each: a growth is cut finely where its supports are close,
-    /// whatever stands beside it.
+    /// The same, with a budget of its own.
     #[cfg(any(test, feature = "test-support"))]
-    fn beside(pieces: usize) -> Self {
+    fn within(budget: usize) -> Self {
         Self {
-            budget: CELL_BUDGET + 2 * pieces,
+            budget,
             ..Self::new()
+        }
+    }
+
+    /// Read `all`, and the halves of every cell that is to be halved: `read`
+    /// gives a cell's readings as [`Self::read`] takes them.
+    fn search<C>(
+        &mut self,
+        all: C,
+        read: impl Fn(&C) -> (T, Option<T>, bool),
+        halves: impl Fn(&C) -> [C; 2],
+        band: Band,
+    ) {
+        // Breadth first, so that when the budget runs out every cell left is
+        // as small as the ones already read.
+        let mut queue = VecDeque::from([all]);
+        while let Some(cell) = queue.pop_front() {
+            let (inner, off, small) = read(&cell);
+            if self.read(inner, off, small, band) {
+                queue.extend(halves(&cell));
+            }
         }
     }
 
@@ -2340,15 +2358,11 @@ impl<T: Bounds> Least<T> {
 fn face_bound<T: Decide + Bounds>(
     reach: &Stretch<T>,
     surface: &Surface<T>,
-    (lo, hi): ([f64; 3], [f64; 3]),
+    all: ([f64; 3], [f64; 3]),
     extra: &dyn Fn(&Cell<T>) -> Option<T>,
     band: Band,
 ) -> T {
-    // Breadth first, so that when the budget runs out every cell left is
-    // as small as the ones already read.
-    let mut queue = VecDeque::from([(lo, hi)]);
-    let mut least = Least::new();
-    while let Some((lo, hi)) = queue.pop_front() {
+    let read = |&(lo, hi): &([f64; 3], [f64; 3])| {
         let cell = Cell::<T>::new(lo, hi);
         let inner = reach
             .bounds
@@ -2361,10 +2375,10 @@ fn face_bound<T: Decide + Bounds>(
             (Some(a), Some(b)) => Some(a.max(b)),
             (a, b) => a.or(b),
         };
-        if least.read(inner, off, small, band) {
-            queue.extend(halves(lo, hi));
-        }
-    }
+        (inner, off, small)
+    };
+    let mut least = Least::new();
+    least.search(all, read, |&(lo, hi)| halves(lo, hi), band);
     least.done(band)
 }
 

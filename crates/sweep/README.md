@@ -331,22 +331,19 @@ nothing up to the final one, and the region is the union of the short arcs
 between their two contacts. So it is held in boxes, each about a range of
 stations, of radii and of places along the arc, and a box is cut until a
 bound of its distance clears the face. What is not shown clear refuses as a
-bound, never as a crossing. Today's means is `grown_reach`
-(`blend/reach/grown.rs`).
-
-- **Every face is read that is not on a support's surface.** The region is
-  on the ball's side of the whole of that surface and touches it in the
-  strip and nowhere else, so it reaches a face there through the strip or
-  not at all. A cone's far nappe is the exception, so beside a cone only
-  the supports themselves are left out.
-- **The strip is read against every edge of the supports but the band's
-  own**, which is what shows that it stays on them. A wall seam that ends
-  on the band's edge crosses the strip by construction, and is read from
-  where it leaves the trim.
+bound, never as a crossing. The supports are the one thing that the region
+touches, in the strip its contacts sweep, so what is read there is whether
+the strip stays on them. **A band is of the edges its growth went over**, and
+one put together from any others is refused. Today's means is `grown_reach`,
+and the head of `blend/reach/grown.rs` lists what it reads and what it leaves
+out.
 
 *Not yet:* no blend asks for it, since none is carved from a growth. A
 chamfer's region is not kept
-(`work/canal/a-grown-chamfers-region-is-not-kept.md`). Nor is a band read
+(`work/canal/a-grown-chamfers-region-is-not-kept.md`). A band with a closed
+form is not read against a grown one of the same request
+(`work/canal/a-grown-band-is-not-read-against-one-with-a-closed-form.md`).
+Nor is a band read
 against a far part of itself
 (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
 

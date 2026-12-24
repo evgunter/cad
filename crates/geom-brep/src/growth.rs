@@ -305,6 +305,11 @@ pub fn grow<T: CertifiedBounds>(
         extent,
         size,
         band,
+        along: region::Along {
+            from,
+            toward: support::vector(edge.toward),
+            to: edge.to.map(support::position),
+        },
     };
     match grown {
         Grown::Ball => run.ball(track, &mut work),
@@ -319,6 +324,7 @@ struct Run {
     extent: f64,
     size: Interval,
     band: Band,
+    along: region::Along,
 }
 
 impl Run {
@@ -438,6 +444,8 @@ impl Run {
                 pair: self.pair,
                 cells,
                 size: self.size,
+                along: self.along,
+                slender: self.extent / greatest(self.size),
             }),
         })
     }

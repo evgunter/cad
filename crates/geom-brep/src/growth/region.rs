@@ -34,13 +34,16 @@
 //!   both. What they do not hold is a band that goes on past those two
 //!   sections, in a face that leans out ([`Region::pieces`]).
 
+use geom::Surface;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
 use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
 
-use super::support::{length, position};
+use super::ask::Stretch;
+use super::support::{Support, length, one_box, position, vector};
 use super::tube::{Cell, Pair, jets};
 use super::{V3, boxed, greatest, least};
+use crate::SurfaceSide;
 
 /// The cells of every layer up to the final radius, with the supports they
 /// were proved of.
@@ -49,6 +52,16 @@ pub struct Region {
     pub(super) pair: Pair,
     pub(super) cells: Vec<Cell>,
     pub(super) size: Interval,
+    pub(super) along: Along,
+    pub(super) slender: f64,
+}
+
+/// The stretch the growth was asked to go along, as it was asked.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Along {
+    pub(super) from: V3,
+    pub(super) toward: V3,
+    pub(super) to: Option<V3>,
 }
 
 /// **A piece of the region**: a range of stations, of radii and of places
@@ -77,6 +90,40 @@ fn halved(x: Interval) -> [Interval; 2] {
 }
 
 impl Region {
+    /// **Whether this is the region of a growth over `edge`** between
+    /// `supports`, on `sides` of them, and in that order: of one asked for
+    /// with the same surfaces and the same places, to the last bit. A closed
+    /// edge is gone round whichever way it is told, so its way along is not
+    /// compared.
+    #[must_use]
+    pub fn went_over<T: CertifiedBounds>(
+        &self,
+        supports: [&Surface<T>; 2],
+        sides: [SurfaceSide; 2],
+        edge: Stretch<T>,
+    ) -> bool {
+        let from = position(edge.from);
+        let on = |i: usize| {
+            Support::of(supports[i], sides[i], from).is_some_and(|s| s.is(&self.pair[i]))
+        };
+        let along = &self.along;
+        let ends = match (along.to, edge.to) {
+            (None, None) => true,
+            (Some(mine), Some(to)) => {
+                one_box(mine, position(to)) && least(along.toward.dot(vector(edge.toward))) > 0.0
+            }
+            _ => false,
+        };
+        ends && one_box(along.from, from) && on(0) && on(1)
+    }
+
+    /// About how many times its size the edge is long: what cutting the
+    /// region costs goes with it. A proposal, which no enclosure rests on.
+    #[must_use]
+    pub fn slenderness(&self) -> f64 {
+        self.slender
+    }
+
     /// Pieces that cover the region. An open edge's goes from the section at
     /// its start to the section at its end, each in the plane square to the
     /// edge, and the pieces run on past both by part of a cell. A band that

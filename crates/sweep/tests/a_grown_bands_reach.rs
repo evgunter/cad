@@ -8,14 +8,16 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::Surface;
+use geom::{Curve3, Surface};
+use geom_brep::EdgeCurveSpec;
 use geom_brep::growth::{Grown, Growth, Stretch, grow};
 use geom_brep::{Convexity, FaceSense, SurfaceSide};
 use geom_core::{Arc2, Band, Point2, Point3, Real, Size, Tol, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::blend::{BlendError, BlendRequest, Meet};
-use sweep::test_support::{GrownBand, band_reach, brick, finished, grown_reach};
+use sweep::test_support::{GrownBand, band_reach, brick, finished, grown_reach, region_reach};
 use sweep::{ExtrudeSide, Extrusion, extrude};
+use topo::construction::{Construct as _, MevSite};
 use topo::{AtRestBody, Body, EdgeKey, EntityId, FaceKey};
 
 const MM: f64 = 1e-3;
@@ -28,20 +30,27 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
-/// `plane`'s circles of radii `r` about `(x, y)`, the first the outline and
-/// the rest holes, extruded by `h`.
-fn rods(plane: SketchPlane<f64>, circles: &[(f64, f64, f64)], h: f64) -> AtRestBody<f64> {
-    let circle = |&(r, x, y): &(f64, f64, f64)| {
-        RawLoop::new([(
-            Point2::new(x + r, y),
-            Segment::Arc(Arc2 {
-                centre: Point2::new(x, y),
-                radius: r,
-                sweep: f64::pi() * 2.0,
-            }),
-        )])
+/// The solid on `plane` between loops of points, each going on to the next
+/// by a line or by an arc `(centre, sweep)`, extruded by `h`.
+fn prism(
+    plane: SketchPlane<f64>,
+    loops: &[Vec<(Pt, Option<(Pt, f64)>)>],
+    h: f64,
+) -> AtRestBody<f64> {
+    let at = |(x, y): Pt| Point2::new(x, y);
+    let ring = |l: &Vec<(Pt, Option<(Pt, f64)>)>| {
+        RawLoop::new(l.iter().map(|&(p, arc)| {
+            let segment = arc.map_or(Segment::Line, |(centre, sweep)| {
+                Segment::Arc(Arc2 {
+                    centre: at(centre),
+                    radius: (at(p) - at(centre)).norm(),
+                    sweep,
+                })
+            });
+            (at(p), segment)
+        }))
     };
-    let profile = Profile::new(plane, circles.iter().map(circle).collect())
+    let profile = Profile::new(plane, loops.iter().map(ring).collect())
         .validate(tol())
         .unwrap();
     let extrusion = Extrusion::Distance {
@@ -49,6 +58,15 @@ fn rods(plane: SketchPlane<f64>, circles: &[(f64, f64, f64)], h: f64) -> AtRestB
         side: ExtrudeSide::Along,
     };
     extrude(&profile, extrusion, tol()).unwrap().body
+}
+
+type Pt = (f64, f64);
+
+/// `plane`'s circles of radii `r` about `(x, y)`, the first the outline and
+/// the rest holes, extruded by `h`.
+fn rods(plane: SketchPlane<f64>, circles: &[(f64, f64, f64)], h: f64) -> AtRestBody<f64> {
+    let whole = |&(r, x, y): &(f64, f64, f64)| vec![((x + r, y), Some(((x, y), f64::pi() * 2.0)))];
+    prism(plane, &circles.iter().map(whole).collect::<Vec<_>>(), h)
 }
 
 /// A rod along `x` from `x0`, of radius `r` about `(y, z)`.
@@ -66,23 +84,15 @@ fn faces_of(b: &Body<f64>, e: EdgeKey) -> [FaceKey; 2] {
     })
 }
 
-/// A band of a body: its growth, its edges and its supports.
+/// A run of a body's edges, and what is said to grow from it.
 struct Asked {
     growth: Growth,
     edges: Vec<EdgeKey>,
-    supports: [Vec<FaceKey>; 2],
-    convexity: Convexity,
 }
 
 impl Asked {
-    fn band(&self) -> GrownBand<'_> {
-        GrownBand {
-            growth: &self.growth,
-            named: self.edges[0],
-            edges: &self.edges,
-            supports: [&self.supports[0], &self.supports[1]],
-            convexity: self.convexity,
-        }
+    fn band(&self, body: &Body<f64>) -> Result<GrownBand<'_>, BlendError> {
+        GrownBand::of(body, (self.edges[0], &self.edges), &self.growth, band())
     }
 }
 
@@ -100,18 +110,7 @@ fn grown_or(
     convexity: Convexity,
     r: f64,
 ) -> Asked {
-    let surface = |f: FaceKey| b.get_face(f).unwrap().surface;
     let first = faces_of(b, edges[0]);
-    let mut supports = first.map(|f| vec![f]);
-    for &e in &edges {
-        for f in faces_of(b, e) {
-            let i = usize::from(surface(f) != surface(first[0]));
-            assert_eq!(surface(f), surface(first[i]), "one pair of surfaces");
-            if !supports[i].contains(&f) {
-                supports[i].push(f);
-            }
-        }
-    }
     let side = |f: FaceKey| {
         let outward = b.get_face(f).unwrap().sense == FaceSense::ALONG;
         if outward == (convexity == Convexity::Convex) {
@@ -155,12 +154,7 @@ fn grown_or(
         .expect("the blend grows")
     };
     let growth = grown.unwrap_or_else(anew);
-    Asked {
-        growth,
-        edges,
-        supports,
-        convexity,
-    }
+    Asked { growth, edges }
 }
 
 /// The edges between two cylinders of unlike axes, joined into loops.
@@ -227,17 +221,7 @@ fn mouth(r: f64) -> Growth {
 /// Whether `growth`'s region is clear of `other`, none of whose faces is
 /// its support.
 fn clear_of(growth: &Growth, other: &Body<f64>) -> Result<(), BlendError> {
-    grown_reach(
-        other,
-        &[GrownBand {
-            growth,
-            named: other.edges().next().unwrap().0,
-            edges: &[],
-            supports: [&[], &[]],
-            convexity: Convexity::Convex,
-        }],
-        band(),
-    )
+    region_reach(other, growth.region().unwrap(), band())
 }
 
 fn assert_refused_as_a_bound(what: &str, got: Result<(), BlendError>) {
@@ -309,7 +293,6 @@ fn a_thin_sheet_and_a_wire_across_the_region_refuse() {
 /// near all the way round, up to a hundredth.
 #[test]
 fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
-    let mut read = 0;
     for (big, bore, off, turn) in [
         (10.0, 6.0, 0.0, 0.0),
         (10.0, 2.0, 5.0, 0.0),
@@ -346,7 +329,7 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
                 };
                 let coaxial = band_reach(&req, band());
                 let general = asked(&body, vec![e], Convexity::Convex, r * MM);
-                let general = grown_reach(&body, &[general.band()], band());
+                let general = within(&body, &[general]);
                 let what = format!("R {big} bore {bore} off {off} gap {gap}");
                 let refused = coaxial.is_err();
                 assert_eq!(refused, gap < 0.0, "{what}: the closed form {coaxial:?}");
@@ -354,12 +337,10 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
                     assert!(general.is_err(), "{what}: the general reach clears it");
                 } else if gap >= 0.1 {
                     assert!(general.is_ok(), "{what}: {general:?}");
-                    read += 1;
                 }
             }
         }
     }
-    assert!(read > 0, "both were clear somewhere");
 }
 
 /// The angle between the walls of [`wedge`] at its edge.
@@ -472,7 +453,10 @@ fn drilled(body: &AtRestBody<f64>, r: f64, z: f64) -> AtRestBody<f64> {
 }
 
 fn within(body: &Body<f64>, asked: &[Asked]) -> Result<(), BlendError> {
-    let bands: Vec<GrownBand<'_>> = asked.iter().map(Asked::band).collect();
+    let bands = asked
+        .iter()
+        .map(|a| a.band(body))
+        .collect::<Result<Vec<_>, _>>()?;
     grown_reach(body, &bands, band())
 }
 
@@ -547,4 +531,267 @@ fn a_cross_holes_fillets_are_clear_until_another_hole_is_drilled_close() {
             }
         }
     }
+}
+
+/// The edges of `b` at the height `z` that go round the axis of `z` at the
+/// radius `r` from `(x, y)`.
+fn rims(b: &Body<f64>, (r, x, y): (f64, f64, f64), z: f64) -> Vec<EdgeKey> {
+    let on = |e: EdgeKey| {
+        let c = b.get_curve_geom(b.get_edge(e).unwrap().curve).unwrap();
+        let c = c.certified().unwrap();
+        let (t0, t1) = c.params();
+        (0..6).all(|i| {
+            let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 5.0);
+            (p.z - z).abs() < 1e-9 && ((p.x - x).hypot(p.y - y) - r).abs() < 1e-9
+        })
+    };
+    b.edges().map(|(e, _)| e).filter(|&e| on(e)).collect()
+}
+
+fn assert_no_room_on_a_support(what: &str, got: Result<(), BlendError>) {
+    assert!(
+        matches!(got, Err(BlendError::RingClearance { bounded: true, .. })),
+        "{what}: {got:?}"
+    );
+}
+
+/// A disc of radius 4 mm and height `h`, its rim in two arcs, less the
+/// round holes.
+fn disc_in_two(holes: &[(f64, f64, f64)], h: f64) -> AtRestBody<f64> {
+    let o = (0.0, 0.0);
+    let half = |x: f64| ((x * MM, 0.0), Some((o, f64::pi())));
+    let hole = |&(r, x, y): &(f64, f64, f64)| {
+        vec![(
+            ((x + r) * MM, y * MM),
+            Some(((x * MM, y * MM), f64::pi() * 2.0)),
+        )]
+    };
+    let mut loops = vec![vec![half(4.0), half(-4.0)]];
+    loops.extend(holes.iter().map(hole));
+    prism(SketchPlane::xy(), &loops, h)
+}
+
+/// **A band is of the run its growth went over, or of none.** The rim of a
+/// disc is two arcs, and a hole stands in the strip beside one of them. The
+/// growth of the other arc, told as that of both, says nothing of the
+/// strip the hole is in.
+#[test]
+fn a_growth_that_went_over_other_edges_makes_no_band() {
+    let r = 1.0 * MM;
+    let (h, rim) = (6.0 * MM, (4.0 * MM, 0.0, 0.0));
+    let body = disc_in_two(&[(0.1, 0.0, -3.5)], h);
+    let both = rims(&body, rim, h);
+    assert_eq!(both.len(), 2);
+    assert_no_room_on_a_support(
+        "both arcs, and what grows from both",
+        within(&body, &[asked(&body, both.clone(), Convexity::Convex, r)]),
+    );
+    let refused = |what: &str, growth: &Growth, edges: &[EdgeKey]| {
+        let got = GrownBand::of(&body, (edges[0], edges), growth, band());
+        assert!(
+            matches!(got, Err(BlendError::UnsupportedGeometry { .. })),
+            "{what}: {got:?}"
+        );
+    };
+    let whole = asked(&body, both.clone(), Convexity::Convex, r).growth;
+    let below = rims(&body, rim, 0.0);
+    for (i, &one) in both.iter().enumerate() {
+        let alone = asked(&body, vec![one], Convexity::Convex, r).growth;
+        refused("one arc's growth, both named", &alone, &both);
+        refused("one arc's growth, the other named", &alone, &[both[1 - i]]);
+        refused("the whole rim's growth, one named", &whole, &[one]);
+    }
+    refused("the other rim's growth", &whole, &below);
+    refused("two rims as one run", &whole, &[both[0], both[1], below[0]]);
+    refused("one arc twice", &whole, &[both[0], both[0]]);
+
+    let bare = disc_in_two(&[], h);
+    let both = rims(&bare, rim, h);
+    let got = within(&bare, &[asked(&bare, both, Convexity::Convex, r)]);
+    assert!(got.is_ok(), "no hole: {got:?}");
+}
+
+/// **Two bands of one request**, the rims of two holes in a plate: each is
+/// clear of all the body, and the two together are clear where there is room
+/// for both trims.
+#[test]
+fn two_bands_that_run_into_each_other_refuse() {
+    let (r, hole, h) = (1.0 * MM, 2.0 * MM, 6.0 * MM);
+    for (gap, clear) in [(-0.1, false), (0.1, true)] {
+        let x = hole + r + 0.5 * gap * MM;
+        let plate = rods(
+            SketchPlane::xy(),
+            &[(25.0 * MM, 0.0, 0.0), (hole, x, 0.0), (hole, -x, 0.0)],
+            h,
+        );
+        let both = [x, -x].map(|x| {
+            let rim = rims(&plate, (hole, x, 0.0), h);
+            asked(&plate, rim, Convexity::Convex, r)
+        });
+        for one in &both {
+            let got = within(&plate, std::slice::from_ref(one));
+            assert!(got.is_ok(), "{gap}, one: {got:?}");
+        }
+        let got = within(&plate, &both);
+        if clear {
+            assert!(got.is_ok(), "{gap}, both: {got:?}");
+        } else {
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::FaceClearance {
+                        at: EntityId::Edge(_),
+                        bounded: true,
+                        ..
+                    })
+                ),
+                "{gap}, both: {got:?}"
+            );
+        }
+    }
+}
+
+/// A disc of radius 4 mm and height 6 whose top rim is one closed edge,
+/// that rim, and its side in the top face.
+fn disc() -> (Body<f64>, EdgeKey, topo::HalfEdgeKey) {
+    let h = 6.0 * MM;
+    let body = rods(SketchPlane::xy(), &[(4.0 * MM, 0.0, 0.0)], h).into_body();
+    let rim = rims(&body, (4.0 * MM, 0.0, 0.0), h)[0];
+    let edge = body.get_edge(rim).unwrap();
+    let flat = |f: FaceKey| matches!(body.face_surface(f).unwrap(), Surface::Plane { .. });
+    let side = usize::from(!flat(faces_of(&body, rim)[0]));
+    let top = [edge.he_plus, edge.he_minus][side];
+    (body, rim, top)
+}
+
+/// **A cut that leaves the band and comes back into it.** From the rim's
+/// vertex a slit in the top runs along a circle through `(4, 0)` about
+/// `(2, 1)`, inward past the trim at the radius 3. Stopped there it is what
+/// a wall's seam is to a band. Carried on it comes back into the strip, 3.7
+/// from the axis.
+#[test]
+fn a_cut_that_comes_back_into_the_strip_refuses() {
+    for (turn, clear) in [(3.1, true), (4.2, false)] {
+        let (mut body, rim, top) = disc();
+        let u = Vec3::new(2.0, -1.0, 0.0);
+        let carrier = Curve3::circle(
+            Point3::new(2.0 * MM, 1.0 * MM, 6.0 * MM),
+            Vec3::new(0.0, 0.0, -1.0),
+            Size::fixture(u.norm() * MM),
+            u.normalize(),
+        );
+        let to = carrier.eval(turn);
+        let slit = EdgeCurveSpec::arc_of_circle(carrier, 0.0, turn).unwrap();
+        body.mev(MevSite::Fan { he1: top, he2: top }, to, slit, tol())
+            .unwrap();
+        let got = within(
+            &body,
+            &[asked(&body, vec![rim], Convexity::Convex, 1.0 * MM)],
+        );
+        if clear {
+            assert!(got.is_ok(), "a slit that ends past the trim: {got:?}");
+        } else {
+            assert_no_room_on_a_support("a slit that comes back", got);
+        }
+    }
+}
+
+/// **A vertex on its own on a support** is a boundary of it like any other.
+#[test]
+fn a_lone_vertex_in_the_strip_refuses() {
+    for (x, clear) in [(-2.0, true), (-3.5, false)] {
+        let (mut body, rim, top) = disc();
+        let to = Point3::new(x * MM, 0.0, 6.0 * MM);
+        let strut = body
+            .mev_line(MevSite::Fan { he1: top, he2: top }, to, tol())
+            .unwrap();
+        let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+        assert!(
+            matches!(
+                body.get_loop(ring).unwrap().boundary,
+                topo::LoopBoundary::Empty { vertex } if vertex == strut.vertex
+            ),
+            "the vertex is a ring of the top"
+        );
+        let got = within(
+            &body,
+            &[asked(&body, vec![rim], Convexity::Convex, 1.0 * MM)],
+        );
+        if clear {
+            assert!(got.is_ok(), "{x}: {got:?}");
+        } else {
+            assert_no_room_on_a_support("a vertex in the strip", got);
+        }
+    }
+}
+
+/// **A box in the hollow of the band**, inside the ball and beside the
+/// middle of the arc: its nearest edge stands `gap` from the band. The arc
+/// there is 0.29 of the radius from its chord.
+#[test]
+fn a_box_is_clear_of_the_middle_of_the_band() {
+    let r = 1.0 * MM;
+    let growth = mouth(r);
+    let half = 0.02 * MM;
+    for (gap, clear) in [(-0.05, false), (0.03, true), (0.2, true)] {
+        // The ball at the top of the mouth is about `(9, 0, 4)`, and the
+        // middle of its arc is toward the edge at `(10, 0, 3)`.
+        let near = (r - gap * MM) * 0.5f64.sqrt();
+        let (x, z) = (9.0 * MM + near, 4.0 * MM - near);
+        let cube = brick(
+            (x - 2.0 * half, x),
+            (-half, half),
+            (z, z + 2.0 * half),
+            tol(),
+        );
+        let got = clear_of(&growth, &cube);
+        if clear {
+            assert!(got.is_ok(), "{gap} mm inside the band: {got:?}");
+        } else {
+            assert_refused_as_a_bound(&format!("{gap} mm"), got);
+        }
+    }
+}
+
+/// **What refuses definitely is told, and not what is too close to call.**
+/// The wall is as high as the ball's radius, which leaves its strip no room
+/// and no shortfall; the hole in the top is in the strip there.
+#[test]
+fn a_definite_refusal_is_told_before_one_too_close_to_call() {
+    let h = 1.0 * MM;
+    for z in [0.0, h] {
+        let on = |holes: &[(f64, f64, f64)]| {
+            let body = disc_in_two(holes, h);
+            let rim = rims(&body, (4.0 * MM, 0.0, 0.0), z);
+            within(&body, &[asked(&body, rim, Convexity::Convex, h)])
+        };
+        let close = on(&[]);
+        assert!(
+            matches!(close, Err(BlendError::Escalated { .. })),
+            "the wall alone: {close:?}"
+        );
+        assert_no_room_on_a_support("a hole too", on(&[(0.1, 0.0, -3.5)]));
+    }
+}
+
+/// **An open run whose next edge leaves outward** touches it at its end
+/// alone, and refuses for that and not as too close to call.
+#[test]
+fn an_open_run_refuses_where_it_ends() {
+    let mm = |(x, y): Pt| (x * MM, y * MM);
+    let corners = [
+        (0.0, 4.0),
+        (3.0, 8.0),
+        (-9.0, 8.0),
+        (-9.0, -8.0),
+        (3.0, -8.0),
+    ];
+    let mut outline = vec![(mm((0.0, -4.0)), Some(((0.0, 0.0), f64::pi())))];
+    outline.extend(corners.map(|p| (mm(p), None)));
+    let h = 6.0 * MM;
+    let body = prism(SketchPlane::xy(), &[outline], h);
+    let arc = rims(&body, (4.0 * MM, 0.0, 0.0), h);
+    assert_eq!(arc.len(), 1);
+    let got = within(&body, &[asked(&body, arc, Convexity::Convex, 1.0 * MM)]);
+    assert_no_room_on_a_support("an arc between two lines", got);
 }

@@ -2,12 +2,14 @@
 id: a-general-bands-reach-has-no-axis-to-be-read-in
 kind: issue
 title: The reach and the strip clearance of a band about a general spine: they are read today in one meridian sheet about an axis
-status: parked
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: M
 parent: a-fillet-along-two-crossing-cylinders-refuses
-blocked_on: [a-blends-validity-is-read-over-its-growth]
+closed: 2026-12-24
+pr: 10488
+branch: canal/reach
 ---
 
 

@@ -21,11 +21,11 @@ use super::{
 };
 
 /// One edge of a run, its two supports in the run's order.
-struct Part {
-    edge: EdgeKey,
-    faces: [FaceKey; 2],
+pub(super) struct Part {
+    pub(super) edge: EdgeKey,
+    pub(super) faces: [FaceKey; 2],
     /// Its ends in the way the run goes.
-    ends: [VertexKey; 2],
+    pub(super) ends: [VertexKey; 2],
     /// Whether the run goes along it as its carrier does.
     forward: bool,
 }
@@ -33,10 +33,10 @@ struct Part {
 /// What two edges share where the ball rolls on from one to the next: the
 /// supports, the material's side of each, and the side the ball is on.
 #[derive(Clone, Copy, PartialEq)]
-struct Footing {
-    supports: [SurfaceKey; 2],
-    senses: [FaceSense; 2],
-    convexity: Convexity,
+pub(super) struct Footing {
+    pub(super) supports: [SurfaceKey; 2],
+    pub(super) senses: [FaceSense; 2],
+    pub(super) convexity: Convexity,
 }
 
 /// `edge`'s footing and its faces, in the order of `like` where that
@@ -198,6 +198,19 @@ fn stops_short<T: topo::AtRestPolicy + Bounds>(
     Ok(None)
 }
 
+/// Where a run enters `part`, or leaves it `at_end`, and the way it goes
+/// there.
+pub(super) fn end_of<T: Decide>(
+    body: &Body<T>,
+    part: &Part,
+    at_end: bool,
+) -> Option<(Point3<T>, geom_core::Vec3<T>)> {
+    let (carrier, t0, t1) = carrier_of(body, part.edge).ok()?;
+    let t = if at_end == part.forward { t1 } else { t0 };
+    let (p, d) = carrier.ders1(t);
+    Some((p, if part.forward { d } else { -d }))
+}
+
 /// The run's blend at its final size, `None` where the reading does not
 /// apply: a run that ends where its supports touch, or a support with no
 /// distance in closed form.
@@ -213,14 +226,8 @@ fn judged<T: topo::AtRestPolicy + Bounds>(
     let (sa, sb) = (sa?.value_view(), sb?.value_view());
     let sides = footing.senses.map(|s| ball_side(footing.convexity, s));
     let (first, last) = (run.first()?, run.last()?);
-    let end_of = |part: &Part, at_end: bool| {
-        let (carrier, t0, t1) = carrier_of(body, part.edge).ok()?;
-        let t = if at_end == part.forward { t1 } else { t0 };
-        let (p, d) = carrier.ders1(t);
-        Some((p, if part.forward { d } else { -d }))
-    };
-    let (from, toward) = end_of(first, false)?;
-    let (to, _) = end_of(last, true)?;
+    let (from, toward) = end_of(body, first, false)?;
+    let (to, _) = end_of(body, last, true)?;
     let place = |p: Point3<T>| {
         Point3::new(
             p.x.without_tangent(),
@@ -362,7 +369,7 @@ fn judged<T: topo::AtRestPolicy + Bounds>(
 /// where the last ends where the first starts.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads no
 // bracket, and carries the bound to the wedge fold that does
-fn run<T: topo::AtRestPolicy + Bounds>(
+pub(super) fn run<T: topo::AtRestPolicy + Bounds>(
     body: &Body<T>,
     meets: &[Meet],
     edge: EdgeKey,
