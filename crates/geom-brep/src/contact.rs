@@ -1910,9 +1910,10 @@ pub(crate) fn net_cover<T: Decide>(
     }
     // PROTOTYPE: along a helix two walls of one screw share, every knot
     // span's pieces are one span's.
-    let congruent = plus.screw().is_some()
-        && plus.screw() == minus.screw()
-        && matches!(*image_plus, crate::Pcurve::IsoLine { line, .. } if line.axis == crate::ssi::ChartAxis::U);
+    let congruent = plus.screw().filter(|_| {
+        plus.screw() == minus.screw()
+            && matches!(*image_plus, crate::Pcurve::IsoLine { line, .. } if line.axis == crate::ssi::ChartAxis::U)
+    });
     Some(net_pieces(
         &posed_plus,
         Partner::Row(&posed_minus),
@@ -1973,7 +1974,7 @@ pub(crate) fn plane_cover<T: Decide>(
         },
         (at0, rate),
         span,
-        false,
+        None,
         band,
     ))
 }
@@ -2067,7 +2068,7 @@ fn net_pieces<T: Decide>(
     partner: Partner<'_, T>,
     (at0, rate): (T, T),
     (t0, t1): (T, T),
-    congruent: bool,
+    congruent: Option<geom::surfaces::Screw>,
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
     let knots = plus.chart.knot_values_u();
@@ -2084,8 +2085,17 @@ fn net_pieces<T: Decide>(
         })
         .collect();
     let plus_rows = [plus.row(0), plus.row(1)];
-    let speeds = plus
-        .row_speeds()
+    // PROTOTYPE: a helix climbs at one speed, its radius' and its rate's.
+    let helix = congruent.and_then(|k| {
+        let q = plus.chart.control().first()?;
+        let r = (q.x.point_value()? - k.axis.0).hypot(q.y.point_value()? - k.axis.1) + k.err;
+        let (a, b) = plus.chart.knots_u_f64_interim().domain();
+        let speed = (k.z.1 - k.z.0) / (b - a) * (1.0 + (k.rate * r).powi(2)).sqrt();
+        Some(vec![T::from_f64(speed * (1.0 + 1e-6)); breaks.len() - 1])
+    });
+    let congruent = congruent.is_some();
+    let speeds = helix
+        .or_else(|| plus.row_speeds())
         .ok_or_else(|| crate::dihedral_side::unread(CONTACT_ROW_WAY, band))?;
     // Which way the edge runs along the row, read as the length it runs.
     let ends = (at0 + rate * t0, at0 + rate * t1);

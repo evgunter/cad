@@ -1087,6 +1087,29 @@ pub struct Measure {
     pub overlaps: usize,
 }
 
+/// PROTOTYPE. The least distance from the axis a screw's flat section
+/// keeps, from below: on each span of `u`, how far its poles' hull stands
+/// off along its poles' mean direction.
+fn screw_near<T: Decide>(chart: &NurbsSurface<T>) -> Option<f64> {
+    let k = chart.screw()?;
+    let (_, nv) = chart.control_counts();
+    let ku = chart.knots_u_f64_interim();
+    let p = ku.degree();
+    let mut near = f64::INFINITY;
+    for i in (0..ku.knots().len() - 1).filter(|&i| ku.knots()[i] < ku.knots()[i + 1]) {
+        let mut poles = Vec::new();
+        for j in i - p..=i {
+            let c = &chart.control()[j * nv];
+            poles.push((c.x.point_value()? - k.axis.0, c.y.point_value()? - k.axis.1));
+        }
+        let m = poles.iter().fold((0.0, 0.0), |m, c| (m.0 + c.0, m.1 + c.1));
+        let l = m.0.hypot(m.1);
+        let hull = poles.iter().map(|c| (c.0 * m.0 + c.1 * m.1) / l).fold(f64::INFINITY, f64::min);
+        near = near.min(hull);
+    }
+    Some(((near - k.err) * (1.0 - 1e-9) - 1e-9).max(0.0))
+}
+
 /// PROTOTYPE. **The spans of a screw a line can meet**: those at the
 /// heights where the line runs nearer the axis than the flat section
 /// reaches, and one more at each end. `None` for no screw, and for a line
@@ -1111,18 +1134,26 @@ fn screw_cut<T: Decide>(
         }
         spans.truncate(1);
     } else {
+        // The parts of the line between the wall's least and greatest
+        // distances from the axis: two where it dips below the least.
         let b = ox * dx + oy * dy;
-        let disc = b * b - a * (ox * ox + oy * oy - far * far);
-        // A line past the radius meets nothing: one span stands for that.
-        let half = disc.max(0.0).sqrt();
+        let half = |r: f64| (b * b - a * (ox * ox + oy * oy - r * r)).max(0.0).sqrt();
+        let (outer, inner) = (half(far), half(screw_near(chart)?));
         let z = |t: f64| k.param(kv.domain(), oz + t * dz);
-        let (p, q) = (z((-b - half) / a), z((-b + half) / a));
-        let (p, q) = (p.min(q), p.max(q));
-        let first = spans.partition_point(|s| s.1 < p).saturating_sub(1);
-        let last = (spans.partition_point(|s| s.0 <= q) + 1).min(spans.len());
-        spans = spans[first..last.max(first + 1).min(spans.len())].to_vec();
+        let mut keep = vec![false; spans.len()];
+        for (s, e) in [(-b - outer, -b - inner), (-b + inner, -b + outer)] {
+            let (p, q) = (z(s / a), z(e / a));
+            let (p, q) = (p.min(q), p.max(q));
+            let first = spans.partition_point(|s| s.1 < p).saturating_sub(1);
+            let last = (spans.partition_point(|s| s.0 <= q) + 1).min(spans.len());
+            keep[first..last].fill(true);
+        }
+        spans = spans.into_iter().zip(keep).filter_map(|(s, k)| k.then_some(s)).collect();
     }
     let mut out: Option<Cut<T>> = None;
+    if spans.is_empty() {
+        spans.push(kv.domain());
+    }
     for (a, b) in spans {
         let cut = Cut::<T>::of(&chart.screw_span_at(0.5 * (a + b))?, about)?;
         match &mut out {
