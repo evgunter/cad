@@ -49,7 +49,7 @@ use crate::cover::{
     torus_face_normals,
 };
 use crate::entity::FaceKey;
-use crate::live::{BoundaryMember, FaceView};
+use crate::live::FaceView;
 
 /// How many equal pieces of its parameter a boundary edge is read over
 /// for the greatest sine on it.
@@ -433,15 +433,13 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
         };
         let mut curves = Vec::new();
         let mut keys = Vec::new();
-        for member in view.boundary() {
-            let BoundaryMember::Edge { edge, .. } = member else {
-                continue;
-            };
+        for member in view.edges() {
             // A closed face's seam bounds it twice, and is one edge.
-            if keys.contains(&edge.key()) {
+            if keys.contains(&member.edge) {
                 continue;
             }
-            keys.push(edge.key());
+            keys.push(member.edge);
+            let edge = body.proven_edge(member.edge);
             // cover-reader: refuses — an edge's cover bounds how near the
             // edge comes, and a looser one leaves more undecided.
             let (Some(curve), Ok(cover)) = (edge.certified(), edge_cover(body, edge.key())) else {
@@ -594,15 +592,15 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
                     })
                 };
                 let ways = [reach(ruling), reach(-ruling)];
-                let bent = |bends: fn(&Ruled<T>, T, T) -> Option<(T, T)>| {
-                    // `turning` of the way, the line goes round the axis.
-                    ways.map(|long| {
-                        bends(ruled, off, long).map_or((T::zero(), T::zero()), |(long, most)| {
-                            (long, turning * most)
-                        })
+                // `turning` of the way, the line goes round the axis.
+                let bent = |arm: Option<(T, T)>| {
+                    arm.map_or((T::zero(), T::zero()), |(long, most)| {
+                        (long, turning * most)
                     })
                 };
-                both_ways(sine, bent(Ruled::whole)).max(both_ways(sine, bent(Ruled::short)))
+                let whole = ways.map(|long| bent(ruled.whole(off, long)));
+                let short = ways.map(|long| bent(ruled.short(off, long)));
+                both_ways(sine, whole).max(both_ways(sine, short))
             }
             _ => both_ways(sine, [(clear, spot.bends); 2]),
         }
@@ -773,7 +771,7 @@ fn greatest<T: geom_brep::ScalarLanes>(
         Shape::Ruled(ruled) => {
             let whole =
                 off_axis(ruled.axis, e).norm() * ruled.cos + e.dot(ruled.axis).abs() * ruled.sin;
-            greatest_on_edges(view, ruled, e).map_or(whole, |sine| least(whole, [Some(sine)]))
+            greatest_on_edges(body, view, ruled, e).map_or(whole, |sine| least(whole, [Some(sine)]))
         }
         Shape::Ball { centre, radius } => {
             // cover-reader: refuses — the face's support bounds the sine
@@ -796,6 +794,7 @@ fn greatest<T: geom_brep::ScalarLanes>(
 /// The greatest sine against `e` on the edges of a face on a cylinder or a
 /// cone, from above. `None` where an edge is not bounded.
 fn greatest_on_edges<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
     view: FaceView<'_, T>,
     ruled: &Ruled<T>,
     e: Vec3<T>,
@@ -810,10 +809,8 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
         most = Some(most.map_or(sine, |most| most.max(sine)));
         is_finite_length(sine)
     };
-    for member in view.boundary() {
-        let BoundaryMember::Edge { edge, .. } = member else {
-            continue;
-        };
+    for edge in view.edge_set() {
+        let edge = body.proven_edge(edge);
         let curve = edge.certified()?;
         let (t0, t1) = curve.params();
         let at = |k: u32, of: u32| T::station(t0, t1, k, of);
@@ -847,6 +844,7 @@ fn greatest_on_edges<T: geom_brep::ScalarLanes>(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
