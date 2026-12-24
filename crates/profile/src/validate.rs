@@ -3017,3 +3017,172 @@ mod ray_table_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_precision_loss
+)]
+mod review_box_rows {
+    use super::*;
+    use crate::Segment;
+    use geom_core::Interval;
+    /// What one run returned (as text) and left on the record: its
+    /// verdicts, and whether each escalation is final.
+    type Ran = (String, Vec<(String, geom_core::Sign)>, Vec<(String, bool)>);
+
+    fn ran<R: core::fmt::Debug>(read: impl FnOnce() -> R) -> Ran {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = read();
+        let log = bracket.finish();
+        (
+            format!("{got:?}"),
+            log.verdicts
+                .iter()
+                .map(|v| (v.predicate.to_string(), v.sign))
+                .collect(),
+            log.escalations
+                .iter()
+                .map(|e| (e.predicate().to_string(), e.source.terminal_sliver))
+                .collect(),
+        )
+    }
+
+    /// xorshift, a draw in `[0, 1)`.
+    #[allow(dead_code)]
+    fn draw(s: &mut u64) -> f64 {
+        *s ^= *s << 13;
+        *s ^= *s >> 7;
+        *s ^= *s << 17;
+        (*s >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// A loop through `at`, an arc bulging out by a half turn where
+    /// `round` says so.
+    fn segs<T: Decide>(at: &[(f64, f64)], round: &[bool], band: Band) -> Vec<Seg<T>> {
+        let p = |(x, y): (f64, f64)| Point2::new(T::from_f64(x), T::from_f64(y));
+        (0..at.len())
+            .map(|k| {
+                let (a, b) = (at[k], at[(k + 1) % at.len()]);
+                let s = if round[k] {
+                    let (cx, cy) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+                    Segment::Arc(Arc2 {
+                        centre: p((cx, cy)),
+                        radius: T::from_f64((a.0 - cx).hypot(a.1 - cy)),
+                        sweep: T::pi(),
+                    })
+                } else {
+                    Segment::Line
+                };
+                seg::build_seg(p(a), p(b), s, seg::Consistency::Decide, band)
+                    .unwrap_or_else(|e| panic!("{a:?} {b:?}: {}", e.gate().erased()))
+            })
+            .collect()
+    }
+
+    fn inside<T: Decide>(p: Point2<T>, segs: &[Seg<T>], band: Band) -> Ran {
+        ran(|| point_in_loop(p, segs, band, 0, 1).map_err(|e| e.to_string()))
+    }
+
+    /// **Any ray that answers over a box reads the side every member
+    /// reads**, whichever ray each member answers on.
+    #[test]
+    fn a_box_reads_the_side_every_member_reads() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mut s = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut clean = 0;
+        for _ in 0..6000 {
+            let n = 3 + (draw(&mut s) * 6.0) as usize;
+            let at: Vec<_> = (0..n)
+                .map(|k| {
+                    let a = core::f64::consts::TAU * (k as f64 + 0.6 * draw(&mut s)) / n as f64;
+                    let r = 0.3 + draw(&mut s);
+                    (r * a.cos(), r * a.sin())
+                })
+                .collect();
+            let round: Vec<_> = (0..n).map(|_| draw(&mut s) < 0.3).collect();
+            let (x, y) = (3.0 * draw(&mut s) - 1.5, 3.0 * draw(&mut s) - 1.5);
+            let w = 10f64.powf(-9.0 + 8.0 * draw(&mut s));
+            let over = inside(
+                Point2::new(
+                    Interval::from_bounds(x - w, x + w),
+                    Interval::from_bounds(y - w, y + w),
+                ),
+                &segs::<Interval>(&at, &round, band),
+                band,
+            );
+            if !over.2.is_empty() || over.0.starts_with("Err") {
+                continue;
+            }
+            clean += 1;
+            for _ in 0..4 {
+                let q = Point2::new(
+                    x + w * (2.0 * draw(&mut s) - 1.0),
+                    y + w * (2.0 * draw(&mut s) - 1.0),
+                );
+                let member = inside(q, &segs::<f64>(&at, &round, band), band);
+                assert_eq!(
+                    (&member.0, &member.1),
+                    (&over.0, &over.1),
+                    "{at:?} {round:?} {x} {y} {w}"
+                );
+            }
+        }
+        assert!(clean > 1000);
+    }
+
+    /// A loop with a corner on every ray's line, `off` beside it.
+    fn every_ray_at_a_corner(off: impl Fn(usize) -> f64) -> Vec<(f64, f64)> {
+        let mut at: Vec<(f64, f64)> = RAYS
+            .iter()
+            .enumerate()
+            .map(|(k, &(c, s))| {
+                let (c, s): (f64, f64) = (Real::lit(c), Real::lit(s));
+                (c - off(k) * s, s + off(k) * c)
+            })
+            .collect();
+        at.sort_by(|a, b| a.1.atan2(a.0).total_cmp(&b.1.atan2(b.0)));
+        at
+    }
+
+    /// **Where every ray is set aside**, a decided graze at each records
+    /// nothing, a sliver at each is final, and one ray a split may decide
+    /// leaves the question open.
+    #[test]
+    fn a_loop_no_ray_reads_leaves_the_ending_its_rays_do() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let flat = [false; 16];
+        let sliver = |_| 4e-9;
+        let grazes = every_ray_at_a_corner(|_| 0.0);
+        let slivers = every_ray_at_a_corner(sliver);
+        let one = every_ray_at_a_corner(|k| if k == 15 { 1e-7 } else { 4e-9 });
+        let o = Point2::new(0.0, 0.0);
+        let tight = Point2::new(Interval::from_f64(0.0), Interval::from_f64(0.0));
+        let wide = Point2::new(
+            Interval::from_bounds(-1e-6, 1e-6),
+            Interval::from_bounds(-1e-6, 1e-6),
+        );
+        let left = |ran: Ran| {
+            assert!(
+                ran.0.contains("every candidate ray grazed") && ran.1.is_empty(),
+                "{ran:?}"
+            );
+            ran.2.iter().map(|&(_, last)| last).collect::<Vec<_>>()
+        };
+        let none: [bool; 0] = [];
+        assert_eq!(left(inside(o, &segs(&grazes, &flat, band), band)), none);
+        assert_eq!(left(inside(tight, &segs(&grazes, &flat, band), band)), none);
+        assert_eq!(
+            left(inside(tight, &segs(&slivers, &flat, band), band)),
+            [true]
+        );
+        assert_eq!(
+            left(inside(wide, &segs(&slivers, &flat, band), band)),
+            [false]
+        );
+        let (got, said, left) = inside(o, &segs(&one, &flat, band), band);
+        assert_eq!((got.as_str(), said.len(), left.len()), ("Ok(true)", 1, 0));
+    }
+}

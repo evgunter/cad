@@ -918,3 +918,99 @@ mod slow_middle {
         assert!(matches!(read, Ok(true)), "{read:?}, {:?}", kept.refusal());
     }
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_precision_loss
+)]
+mod review_box_rows {
+    use super::*;
+    use geom_core::{Interval, Tol};
+    /// What one run returned (as text) and left on the record: its
+    /// verdicts, and whether each escalation is final.
+    type Ran = (String, Vec<(String, geom_core::Sign)>, Vec<(String, bool)>);
+
+    fn ran<R: core::fmt::Debug>(read: impl FnOnce() -> R) -> Ran {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = read();
+        let log = bracket.finish();
+        (
+            format!("{got:?}"),
+            log.verdicts
+                .iter()
+                .map(|v| (v.predicate.to_string(), v.sign))
+                .collect(),
+            log.escalations
+                .iter()
+                .map(|e| (e.predicate().to_string(), e.source.terminal_sliver))
+                .collect(),
+        )
+    }
+
+    /// xorshift, a draw in `[0, 1)`.
+    #[allow(dead_code)]
+    fn draw(s: &mut u64) -> f64 {
+        *s ^= *s << 13;
+        *s ^= *s >> 7;
+        *s ^= *s << 17;
+        (*s >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// Each corner meets where both its margins read past the band, the
+    /// second asked past the first, as a corner's bounds are.
+    fn read<T: Decide>(corners: &[[T; 2]]) -> Ran {
+        let band = Band::linear(Tol::witness()).unwrap();
+        ran(|| {
+            any_corner_meets(corners.iter().copied(), |margins| {
+                for m in margins {
+                    let read = geom_core::k_stats::decide(OverlapRead::Senses, Margin::of(m), band)
+                        .map_err(|e| {
+                            OverlapRefusal::Meeting(BoundaryRefusal::Escalated(e.erased()))
+                        })?;
+                    if read != Sign::Positive {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            })
+            .map_err(|_| "refused")
+        })
+    }
+
+    /// **A piece's corners record over a box what its member records**,
+    /// though the box keeps the first corner undecided.
+    #[test]
+    fn a_box_that_keeps_a_corner_records_the_meeting_as_its_member_does() {
+        let member = read(&[[1.0, 1e-3], [1.0, 1.0]]);
+        let one = <Interval as geom_core::Real>::from_f64(1.0);
+        let over = read(&[[one, Interval::from_bounds(-1e-3, 2e-3)], [one, one]]);
+        assert_eq!(over, member);
+    }
+
+    /// **Red.** A question that refuses silently leaves a record that no
+    /// answer does (`k_stats::asked`), where its caller goes on from the
+    /// refusal as `edge_witness` does.
+    #[test]
+    #[ignore = "red: the refusal leaves nothing, and a later piece's answer stands in its place"]
+    fn a_piece_passed_over_silently_is_told_from_one_that_answered() {
+        let limit = || Err(OverlapRefusal::Unread(OverlapUnread::AlongOneRay));
+        let search = |pieces: Vec<Vec<Result<bool, OverlapRefusal>>>| {
+            ran(|| {
+                let mut kept = Evidence::default();
+                for piece in pieces {
+                    if let Err(r) = any_corner_meets(piece, |r| r) {
+                        keep_piece_refusal(&mut kept, r).ok();
+                    }
+                }
+                kept.refusal().is_some()
+            })
+        };
+        let passed_over = search(vec![vec![limit()], vec![Ok(false)]]);
+        let answered = search(vec![vec![Ok(false)]]);
+        assert_ne!(passed_over.0, answered.0, "one refuses, one answers");
+        assert_ne!(passed_over.1, answered.1, "and the record tells them apart");
+    }
+}

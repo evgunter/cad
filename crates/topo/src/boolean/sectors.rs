@@ -8170,3 +8170,161 @@ mod edge_on_carrier_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_precision_loss
+)]
+mod review_box_rows {
+    use super::*;
+    use geom_core::{Interval, Tol};
+    /// What one run returned (as text) and left on the record: its
+    /// verdicts, and whether each escalation is final.
+    type Ran = (String, Vec<(String, geom_core::Sign)>, Vec<(String, bool)>);
+
+    fn ran<R: core::fmt::Debug>(read: impl FnOnce() -> R) -> Ran {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = read();
+        let log = bracket.finish();
+        (
+            format!("{got:?}"),
+            log.verdicts
+                .iter()
+                .map(|v| (v.predicate.to_string(), v.sign))
+                .collect(),
+            log.escalations
+                .iter()
+                .map(|e| (e.predicate().to_string(), e.source.terminal_sliver))
+                .collect(),
+        )
+    }
+
+    /// xorshift, a draw in `[0, 1)`.
+    #[allow(dead_code)]
+    fn draw(s: &mut u64) -> f64 {
+        *s ^= *s << 13;
+        *s ^= *s >> 7;
+        *s ^= *s << 17;
+        (*s >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    fn v<T: Decide>(a: [f64; 3]) -> Vec3<T> {
+        Vec3::new(T::from_f64(a[0]), T::from_f64(a[1]), T::from_f64(a[2]))
+    }
+
+    fn sector<T: Decide>(start: [f64; 3], end: [f64; 3]) -> BoolSector<T> {
+        let one = || geom_core::test_support::fixture_lever(T::one());
+        BoolSector {
+            carried: None,
+            he: HalfEdgeKey::default(),
+            start: v(start),
+            end: v(end),
+            start_reach: BoundSupport::Extent(one()),
+            end_reach: BoundSupport::Extent(one()),
+            face: FaceKey::default(),
+            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(
+                v([0.0, 0.0, 1.0]),
+                geom_brep::FaceSense::ALONG,
+            )),
+            arm: one(),
+            bend: crate::bound_side::FaceBend::Plane,
+        }
+    }
+
+    fn read<T: geom_brep::ScalarLanes>(m: Vec3<T>, sectors: &[BoolSector<T>]) -> Ran {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let refs: Vec<_> = sectors.iter().collect();
+        ran(|| {
+            rays_within(Leaned::of_line(m), &refs, DeclarationRead::Moot, band)
+                .map_err(|e| e.render(geom_brep::recourse::Reading::Build))
+        })
+    }
+
+    /// **The rays within a pair of sectors record over a box what its
+    /// member records**, though the box keeps the first sector undecided.
+    #[test]
+    fn a_box_that_keeps_a_sector_records_the_rays_as_its_member_does() {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        fn both<T: Decide>(h: f64) -> [BoolSector<T>; 2] {
+            [
+                sector([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]),
+                sector([0.0, 1.0, 0.0], [-h, h, 0.0]),
+            ]
+        }
+        let member = read(Vec3::new(1.0, 1e-7, 0.0), &both::<f64>(h));
+        let over = read(
+            Vec3::new(
+                <Interval as geom_core::Real>::from_f64(1.0),
+                Interval::from_bounds(-2e-7, 2e-7),
+                <Interval as geom_core::Real>::from_f64(0.0),
+            ),
+            &both::<Interval>(h),
+        );
+        assert_eq!(over, member);
+    }
+
+    /// Boxes drawn at random: one with no escalation answers and records
+    /// as every member that decides does.
+    #[test]
+    fn no_box_records_as_a_member_that_answers_otherwise() {
+        let mut s = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut clean = 0;
+        for _ in 0..300 {
+            let turn = |s: &mut u64| draw(s) * 8.0;
+            let ends: Vec<_> = (0..2)
+                .map(|_| {
+                    let a = turn(&mut s);
+                    (a, a + 0.1 + 2.9 * draw(&mut s))
+                })
+                .collect();
+            // The line near some bound, at a width about the band's.
+            let bound = [ends[0].0, ends[0].1, ends[1].0, ends[1].1][(draw(&mut s) * 4.0) as usize];
+            let wide = 10f64.powf(-10.0 + 4.0 * draw(&mut s));
+            let at = (draw(&mut s) - 0.5) * 2.0 * wide;
+            let (n, t) = ([-bound.sin(), bound.cos()], [bound.cos(), bound.sin()]);
+            let line = |off: f64| [t[0] + n[0] * off, t[1] + n[1] * off, 0.0];
+            let dir = |a: f64| [a.cos(), a.sin(), 0.0];
+            fn all<T: Decide>(
+                e: &[(f64, f64)],
+                dir: impl Fn(f64) -> [f64; 3],
+            ) -> Vec<BoolSector<T>> {
+                e.iter().map(|&(a, b)| sector(dir(a), dir(b))).collect()
+            }
+            let (lo, hi) = (line(at - wide), line(at + wide));
+            let i = |k: usize| Interval::from_bounds(lo[k].min(hi[k]), lo[k].max(hi[k]));
+            let over = read(
+                Vec3::new(i(0), i(1), <Interval as geom_core::Real>::from_f64(0.0)),
+                &all::<Interval>(&ends, dir),
+            );
+            if !over.2.is_empty() {
+                continue;
+            }
+            clean += 1;
+            for k in 0..5 {
+                let member = read(
+                    v::<f64>(line(at + wide * (f64::from(k) / 2.0 - 1.0))),
+                    &all::<f64>(&ends, dir),
+                );
+                if member.2.is_empty() {
+                    assert_eq!(member, over, "{ends:?} {at} {wide}");
+                }
+            }
+        }
+        assert!(clean > 50);
+    }
+
+    /// **Red.** A flip report states what the rays' question decides, as
+    /// it did under the reading's name.
+    #[test]
+    #[ignore = "red: RayWithin has no words, so a flip names an unnamed decision"]
+    fn the_rays_question_has_the_words_its_reading_had() {
+        let words = |r: ApexSectorRead| crate::boolean::decision_words(r.erased());
+        assert_eq!(
+            words(ApexSectorRead::RayWithin),
+            words(ApexSectorRead::Within)
+        );
+    }
+}

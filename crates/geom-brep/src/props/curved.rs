@@ -8831,3 +8831,144 @@ mod ruling_on_wall_rows {
         assert_eq!(read, 3 * 4 * 6, "every row of the table read");
     }
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_precision_loss
+)]
+mod review_box_rows {
+    use super::*;
+    use geom_core::Interval;
+    /// What one run returned (as text) and left on the record: its
+    /// verdicts, and whether each escalation is final.
+    type Ran = (String, Vec<(String, geom_core::Sign)>, Vec<(String, bool)>);
+
+    fn ran<R: core::fmt::Debug>(read: impl FnOnce() -> R) -> Ran {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = read();
+        let log = bracket.finish();
+        (
+            format!("{got:?}"),
+            log.verdicts
+                .iter()
+                .map(|v| (v.predicate.to_string(), v.sign))
+                .collect(),
+            log.escalations
+                .iter()
+                .map(|e| (e.predicate().to_string(), e.source.terminal_sliver))
+                .collect(),
+        )
+    }
+
+    /// xorshift, a draw in `[0, 1)`.
+    #[allow(dead_code)]
+    fn draw(s: &mut u64) -> f64 {
+        *s ^= *s << 13;
+        *s ^= *s >> 7;
+        *s ^= *s << 17;
+        (*s >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    fn arc<T: Decide>(
+        centre: Point3<T>,
+        axis: Vec3<T>,
+        start: Point3<T>,
+        extent: f64,
+        forward: bool,
+    ) -> SphereArc<T> {
+        let radius = (start - centre).norm();
+        let tangent = axis.cross(start - centre).normalize();
+        let circle = || {
+            geom::Circle::new(
+                geom::Frame::new(centre, axis, (start - centre) / radius),
+                geom_core::Size::fixture(radius),
+            )
+        };
+        let one = geom_core::test_support::fixture_lever(T::one());
+        SphereArc {
+            centre,
+            axis,
+            radius,
+            arm: crate::circle_curvature_arm(&circle()),
+            start,
+            extent: Extent::between(T::zero(), T::from_f64(extent)),
+            forward,
+            from: start,
+            depart: tangent,
+            at: start,
+            arrive: tangent,
+            reach_from: one,
+            reach_at: one,
+            carrier: geom::Curve3::Circle(circle()),
+            span: (T::zero(), T::from_f64(extent)),
+        }
+    }
+
+    /// The circle of angular radius 0.3 whose edge passes `off` from the
+    /// north pole, over the pole's foot; then, with `through`, the great
+    /// circle through the pole.
+    fn read<T: Decide>(off: T, through: bool, extent: f64) -> Ran {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let o = Point3::new(T::zero(), T::zero(), T::zero());
+        let z = Vec3::new(T::zero(), T::zero(), T::one());
+        let beta = T::from_f64(0.3);
+        let alpha = beta - off;
+        let axis = Vec3::new(alpha.sin(), T::zero(), alpha.cos());
+        let centre = o + axis * beta.cos();
+        let mut arcs = vec![arc(
+            centre,
+            axis,
+            centre + Vec3::new(T::zero(), beta.sin(), T::zero()),
+            extent,
+            true,
+        )];
+        if through {
+            arcs.push(arc(
+                o,
+                Vec3::new(T::zero(), T::one(), T::zero()),
+                Point3::new(-T::one(), T::zero(), T::zero()),
+                core::f64::consts::PI,
+                true,
+            ));
+        }
+        let lp = SphereLoop {
+            arcs,
+            curvature: T::zero(),
+            corners: T::zero(),
+            vector_area: Vec3::new(T::zero(), T::zero(), T::zero()),
+        };
+        ran(|| {
+            pole_side(
+                o,
+                T::one(),
+                geom_core::test_support::fixture_lever(T::one()),
+                z,
+                &lp,
+                band,
+            )
+        })
+    }
+
+    /// **A pole's side over a box records what its member records**, though
+    /// the box keeps an arc undecided that the member decides.
+    #[test]
+    fn a_box_that_keeps_an_arc_records_the_poles_side_as_its_member_does() {
+        let member = read(1e-7_f64, true, 2.0);
+        let over = read(Interval::from_bounds(-2e-7, 2e-7), true, 2.0);
+        assert_eq!(over, member);
+    }
+
+    /// **Red.** An answering attempt holds no escalation (ERROR-DESIGN
+    /// E6). A pole in band of an arc's circle and clear of the arc is read
+    /// past the circle, whose escalation stands beside the pole's side.
+    #[test]
+    #[ignore = "red: pole_against_arc reads past an undecided circle and keeps its escalation"]
+    fn a_pole_read_past_an_arcs_circle_leaves_no_escalation() {
+        let (got, said, left) = read(3e-9_f64, false, 1.0);
+        assert!(got.starts_with("Ok("), "{got}");
+        assert_eq!((said.len(), left.len()), (1, 0), "{said:?} {left:?}");
+    }
+}

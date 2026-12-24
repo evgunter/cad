@@ -7057,3 +7057,200 @@ mod vtxfac_review_rows;
 #[cfg(test)]
 #[path = "vtxfac_held_carrier_rows.rs"]
 mod vtxfac_held_carrier_rows;
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_precision_loss
+)]
+mod review_box_rows {
+    use super::super::sectors::{BoolSector, BoundSupport, NO_CURVATURE, PierceLever};
+    use super::*;
+    use geom_brep::OutwardNormal;
+    use geom_core::{Interval, Real, Tol, Vec3};
+    /// What one run returned (as text) and left on the record: its
+    /// verdicts, and whether each escalation is final.
+    type Ran = (String, Vec<(String, geom_core::Sign)>, Vec<(String, bool)>);
+
+    fn ran<R: core::fmt::Debug>(read: impl FnOnce() -> R) -> Ran {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = read();
+        let log = bracket.finish();
+        (
+            format!("{got:?}"),
+            log.verdicts
+                .iter()
+                .map(|v| (v.predicate.to_string(), v.sign))
+                .collect(),
+            log.escalations
+                .iter()
+                .map(|e| (e.predicate().to_string(), e.source.terminal_sliver))
+                .collect(),
+        )
+    }
+
+    /// xorshift, a draw in `[0, 1)`.
+    #[allow(dead_code)]
+    fn draw(s: &mut u64) -> f64 {
+        *s ^= *s << 13;
+        *s ^= *s >> 7;
+        *s ^= *s << 17;
+        (*s >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// A partner whose cone's rays are `rays`, against the plane `z = 0`,
+    /// or a unit cylinder along `x` where `curved`.
+    fn read<T: Decide + Real<Value = T>>(rays: &[[T; 3]], curved: bool, flush: bool) -> Ran {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let o = Point3::new(T::zero(), T::zero(), T::zero());
+        let up = Vec3::new(T::zero(), T::zero(), T::one());
+        let normal = OutwardNormal::from_chart(up, geom_brep::FaceSense::ALONG);
+        let sectors = (0..rays.len())
+            .map(|k| {
+                let [a, b] =
+                    [rays[k], rays[(k + 1) % rays.len()]].map(|r| Vec3::new(r[0], r[1], r[2]));
+                BoolSector {
+                    carried: None,
+                    he: HalfEdgeKey::default(),
+                    start: b,
+                    end: a,
+                    start_reach: BoundSupport::Chord {
+                        base: o,
+                        far: o + b,
+                    },
+                    end_reach: BoundSupport::Chord {
+                        base: o,
+                        far: o + a,
+                    },
+                    face: crate::entity::FaceKey::default(),
+                    at_vertex: crate::star::StarFace::Tangent(normal),
+                    arm: geom_core::test_support::fixture_lever(T::one()),
+                    bend: crate::bound_side::FaceBend::Plane,
+                }
+            })
+            .collect();
+        let datum = PierceDatum {
+            normal,
+            bend: if curved {
+                crate::bound_side::FaceBend::Implicit {
+                    gradient: up,
+                    hessian: geom_core::Mat3::from_cols(
+                        Vec3::new(T::zero(), T::zero(), T::zero()),
+                        Vec3::new(T::zero(), T::one(), T::zero()),
+                        Vec3::new(T::zero(), T::zero(), T::one()),
+                    ),
+                    radius: T::one(),
+                    round: None,
+                }
+            } else {
+                crate::bound_side::FaceBend::Plane
+            },
+            lever: PierceLever::Everywhere(NO_CURVATURE()),
+        };
+        let at = Partner {
+            vertex: VertexKey::default(),
+            at: o,
+            sectors,
+        };
+        ran(|| {
+            partner_side(&at, o, datum, flush, band)
+                .map_err(|e| e.render(geom_brep::recourse::Reading::Build))
+        })
+    }
+
+    fn at<T: Decide>(r: &[[f64; 3]]) -> Vec<[T; 3]> {
+        r.iter().map(|r| r.map(T::from_f64)).collect()
+    }
+
+    /// **A partner across the face records over a box what its member
+    /// records**, though the box keeps a bound undecided.
+    #[test]
+    fn a_box_that_keeps_a_bound_records_the_partners_side_as_its_member_does() {
+        let rays = [[1.0, 0.0, 1e-6], [0.0, 1.0, 1.0], [-1.0, -1.0, -1.0]];
+        let member = read(&at::<f64>(&rays), false, false);
+        let mut over = at::<Interval>(&rays);
+        over[0][2] = Interval::from_bounds(-2e-6, 2e-6);
+        let over = read(&over, false, false);
+        assert_eq!(over, member);
+    }
+
+    /// **A bound that comes to lie on the face is a turn on the record**
+    /// (`k_stats::Answer`: a change of the thing read differs by the sign
+    /// under one name): the first step at which the two records differ is
+    /// one decision answered with two signs, which is what a drive reads
+    /// as a flip and not as a parting.
+    ///
+    /// **Red.**
+    #[test]
+    #[ignore = "red: PartnerAlong comes and goes, so the change parts and does not turn"]
+    fn a_bound_that_comes_to_lie_on_the_face_is_a_turn() {
+        let off = [[1.0, 0.0, 1e-3], [0.0, 1.0, 1.0], [0.0, -1.0, 1.0]];
+        let on = [[1.0, 0.0, 0.0], [0.0, 1.0, 1.0], [0.0, -1.0, 1.0]];
+        let (a, b) = (
+            read(&at::<f64>(&off), false, false),
+            read(&at::<f64>(&on), false, false),
+        );
+        let first = (0..a.1.len().max(b.1.len()))
+            .map(|k| (a.1.get(k), b.1.get(k)))
+            .find(|(x, y)| x != y);
+        assert!(
+            matches!(first, Some((Some((x, _)), Some((y, _)))) if x == y),
+            "{first:?}"
+        );
+    }
+
+    /// Boxes drawn at random: one with no escalation answers and records
+    /// as every member that decides does.
+    #[test]
+    fn no_box_records_as_a_member_that_answers_otherwise() {
+        let mut s = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut clean = std::collections::BTreeMap::<String, usize>::new();
+        for _ in 0..300 {
+            let n = 2 + (draw(&mut s) * 3.0) as usize;
+            let (curved, flush) = (draw(&mut s) < 0.4, draw(&mut s) < 0.4);
+            let only_up = draw(&mut s) < 0.5;
+            let mut lo = Vec::new();
+            let mut hi = Vec::new();
+            for k in 0..n {
+                let a = core::f64::consts::TAU * (k as f64 + 0.8 * draw(&mut s)) / n as f64;
+                let a = if k == 0 && draw(&mut s) < 0.5 { 0.0 } else { a };
+                let (z, w) = if draw(&mut s) < 0.5 {
+                    let w = 10f64.powf(-10.5 + 4.0 * draw(&mut s));
+                    ((draw(&mut s) - 0.5) * 3.0 * w, w)
+                } else {
+                    let up = only_up || draw(&mut s) < 0.5;
+                    (if up { 1.0 } else { -1.0 }, 0.0)
+                };
+                lo.push([a.cos(), a.sin(), z - w]);
+                hi.push([a.cos(), a.sin(), z + w]);
+            }
+            let boxed: Vec<[Interval; 3]> = lo
+                .iter()
+                .zip(&hi)
+                .map(|(l, h)| core::array::from_fn(|k| Interval::from_bounds(l[k], h[k])))
+                .collect();
+            let over = read(&boxed, curved, flush);
+            if !over.2.is_empty() {
+                continue;
+            }
+            *clean.entry(over.0.clone()).or_default() += 1;
+            for _ in 0..4 {
+                let m: Vec<[f64; 3]> = lo
+                    .iter()
+                    .zip(&hi)
+                    .map(|(l, h)| {
+                        let f = draw(&mut s);
+                        [l[0], l[1], l[2] + (h[2] - l[2]) * f]
+                    })
+                    .collect();
+                let member = read(&at::<f64>(&m), curved, flush);
+                if member.2.is_empty() {
+                    assert_eq!(member, over, "{m:?}");
+                }
+            }
+        }
+        assert!(clean.len() > 3);
+    }
+}

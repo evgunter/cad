@@ -2578,3 +2578,71 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod review_climb_rows {
+    use super::{Aborts, Answering, Climb, Refusal, Rung, climb, climb_any, climb_every};
+    use crate::test_support::StandIn;
+
+    /// What an item reads: whether it holds, or a refusal of a standing.
+    type Read = Result<bool, (usize, &'static str)>;
+
+    fn standing(e: &(usize, &'static str)) -> Result<Refusal, Aborts> {
+        match e.1 {
+            "in band" => Ok(Refusal::InBand),
+            "limit" => Ok(Refusal::Limit),
+            "unsettled" => Ok(Refusal::Unsettled),
+            _ => Err(Aborts),
+        }
+    }
+
+    /// **Over every run of up to five items, the two ladders give the
+    /// outcome and the refusal of the climbs they stand for**, and read
+    /// as many items: which refusal is told by where it was read.
+    #[test]
+    fn the_questions_answer_as_the_climbs_they_replaced() {
+        let kinds = [
+            Ok(true),
+            Ok(false),
+            Err("in band"),
+            Err("limit"),
+            Err("unsettled"),
+            Err("abort"),
+        ];
+        for n in 0..=5_u32 {
+            for run in 0..6_usize.pow(n) {
+                let items: Vec<Read> = (0..n)
+                    .map(|k| kinds[run / 6_usize.pow(k) % 6].map_err(|e| (k as usize, e)))
+                    .collect();
+                for every in [false, true] {
+                    let (mut old_read, mut new_read) = (0, 0);
+                    let climbed = climb(Answering::Any, items.iter().copied(), |item| {
+                        old_read += 1;
+                        Rung::holds(item.map(|held| held != every), (), standing)
+                    });
+                    let old = match climbed {
+                        Climb::Answered { answer, .. } => answer.map(|()| !every),
+                        Climb::Passed => Ok(every),
+                        Climb::Undecided(e) => Err(e),
+                    };
+                    let reading = |item: Read| {
+                        new_read += 1;
+                        item
+                    };
+                    let items = items.iter().copied();
+                    let new = if every {
+                        climb_every(StandIn::Reading, items, reading, standing)
+                    } else {
+                        climb_any(StandIn::Reading, items, reading, standing)
+                    };
+                    assert_eq!(
+                        (new, new_read),
+                        (old, old_read),
+                        "run {run} of {n}, every {every}"
+                    );
+                }
+            }
+        }
+    }
+}

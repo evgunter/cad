@@ -12915,3 +12915,186 @@ mod spline_blame_rows;
 #[cfg(test)]
 #[path = "crossing_review_a.rs"]
 mod crossing_review_a;
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::cast_precision_loss
+)]
+mod review_box_rows {
+    use super::*;
+    use crate::boolean::{Cell, VvContact};
+    use geom_core::{Interval, Tol};
+    /// What one run returned (as text) and left on the record: its
+    /// verdicts, and whether each escalation is final.
+    type Ran = (String, Vec<(String, geom_core::Sign)>, Vec<(String, bool)>);
+
+    fn ran<R: core::fmt::Debug>(read: impl FnOnce() -> R) -> Ran {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = read();
+        let log = bracket.finish();
+        (
+            format!("{got:?}"),
+            log.verdicts
+                .iter()
+                .map(|v| (v.predicate.to_string(), v.sign))
+                .collect(),
+            log.escalations
+                .iter()
+                .map(|e| (e.predicate().to_string(), e.source.terminal_sliver))
+                .collect(),
+        )
+    }
+
+    /// xorshift, a draw in `[0, 1)`.
+    #[allow(dead_code)]
+    fn draw(s: &mut u64) -> f64 {
+        *s ^= *s << 13;
+        *s ^= *s >> 7;
+        *s ^= *s << 17;
+        (*s >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// A line piece in a face of `z = 0`, a unit square or, where `reflex`,
+    /// an L whose reflex corner is at the origin, leaving that corner at `angle` for `long` metres, its ends tied to the
+    /// corner and to nothing: whether the settling asks to record it (the
+    /// far end's missing record is then the fault), and its record.
+    fn read<T: crate::props::AtRestPolicy>(long: T, angle: f64, reflex: bool) -> Ran {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let outline: &[(f64, f64)] = if reflex {
+            &[
+                (-1.0, -1.0),
+                (1.0, -1.0),
+                (1.0, 0.0),
+                (0.0, 0.0),
+                (0.0, 1.0),
+                (-1.0, 1.0),
+            ]
+        } else {
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+        };
+        let y = crate::test_support_fixtures::prism_z::<T>(outline, -1.0, 0.0, tol).body;
+        let near = |p: Point3<T>, q: [f64; 3]| {
+            let d = p - Point3::new(T::from_f64(q[0]), T::from_f64(q[1]), T::from_f64(q[2]));
+            matches!(
+                geom_core::k_stats::decide(ReduceRead::VertexFaceSide, Margin::norm3(d), band),
+                Ok(Sign::Zero)
+            )
+        };
+        let corner = y
+            .vertex_points()
+            .find(|&(_, p)| near(p, [0.0; 3]))
+            .unwrap()
+            .0;
+        let across = y
+            .vertex_points()
+            .find(|&(_, p)| {
+                near(
+                    p,
+                    if reflex {
+                        [-1.0, -1.0, 0.0]
+                    } else {
+                        [1.0, 1.0, 0.0]
+                    },
+                )
+            })
+            .unwrap()
+            .0;
+        let face = y
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| {
+                let on = face_vertices(&y, k);
+                on.contains(&corner) && on.contains(&across)
+            })
+            .unwrap();
+        let mut x = Body::<T>::new();
+        let o = Point3::new(T::zero(), T::zero(), T::zero());
+        let to = o + Vec3::new(
+            T::from_f64(angle).cos() * long,
+            T::from_f64(angle).sin() * long,
+            T::zero(),
+        );
+        let seed = x.mvfs(o, geom_brep::FaceSense::ALONG).unwrap();
+        let line = x
+            .mev_line(
+                crate::construction::MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                to,
+                tol,
+            )
+            .unwrap();
+        let mut acc = ContactAcc::default();
+        let on = Some(MarginDiag::value(0.0));
+        let cells = [
+            (Operand::A, Cell::Vertex(seed.vertex)),
+            (Operand::B, Cell::Vertex(corner)),
+        ];
+        acc.vv(
+            VvContact {
+                a: seed.vertex,
+                b: corner,
+            },
+            PendingRow::on(cells[0], cells[1], on),
+        );
+        let mark = acc.splits.mark(Operand::A);
+        acc.in_face.push(InFace {
+            x_is: Operand::A,
+            fragment: line.edge,
+            mark,
+            face,
+        });
+        ran(|| {
+            settle_in_face([&x, &y], &mut acc, band).map_err(|e| match e {
+                BooleanError::ClassificationInvariant { what } => what.to_string(),
+                e => e.render(geom_brep::recourse::Reading::Build).to_string(),
+            })
+        })
+    }
+
+    /// **A piece at a corner records over a box what its member records**,
+    /// though the box reads it at the corner and the member at its
+    /// midpoint.
+    #[test]
+    fn a_box_that_reads_the_corner_records_the_piece_as_its_member_does() {
+        // Along an axis, so a midpoint a band from the corner stands on
+        // one side line's zero and past the band from the other's.
+        let (left, down) = (core::f64::consts::PI, 1.5 * core::f64::consts::PI);
+        for (angle, reflex) in [(down, false), (left, false), (down, true), (left, true)] {
+            let member = read(2.005e-8_f64, angle, reflex);
+            let over = read(Interval::from_bounds(1.99e-8, 2.01e-8), angle, reflex);
+            assert_eq!(over, member, "at {angle}, reflex {reflex}");
+        }
+    }
+
+    /// Boxes drawn at random: one with no escalation settles the piece and
+    /// records as every member that decides does.
+    #[test]
+    fn no_box_records_as_a_member_that_settles_otherwise() {
+        let mut s = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut clean = std::collections::BTreeMap::<String, usize>::new();
+        for _ in 0..12 {
+            let base = core::f64::consts::FRAC_PI_2 * (draw(&mut s) * 4.0).floor();
+            let angle = base + (draw(&mut s) - 0.5) * 10f64.powf(-2.5 * draw(&mut s));
+            let l = 10f64.powf(-7.9 + 0.9 * draw(&mut s));
+            let h = l + 2e-10 * draw(&mut s);
+            let reflex = draw(&mut s) < 0.5;
+            let over = read(Interval::from_bounds(l, h), angle, reflex);
+            if !over.2.is_empty() {
+                continue;
+            }
+            *clean.entry(over.0.clone()).or_default() += 1;
+            for k in 0..4 {
+                let member = read(l + (h - l) * f64::from(k) / 3.0, angle, reflex);
+                if member.2.is_empty() {
+                    assert_eq!(member, over, "{angle} {l} {h}");
+                }
+            }
+        }
+        assert!(clean.len() > 1, "{clean:?}");
+    }
+}
