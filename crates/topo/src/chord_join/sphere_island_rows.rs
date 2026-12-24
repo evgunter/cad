@@ -673,7 +673,8 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
 /// the band of both its arcs: every path from it reads in the band, and
 /// re-homing escalates with the first escalated path's diagnostic. Where
 /// the lune is wide enough for the ring to be read, it goes into the
-/// lune's face.
+/// lune's face; where it is under the band's zero wide, the ring is on
+/// the run and is refused as that.
 #[test]
 fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     let s = Sph {
@@ -683,7 +684,7 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     let surface = s.surface();
     let quadric = Quadric::of(&surface).unwrap();
     let (mut asserted, mut distinct) = (0, false);
-    let (mut placed, mut by_door) = (0, 0);
+    let (mut placed, mut by_door, mut on_the_run) = (0, 0, 0);
     for delta in thin_offsets() {
         let (island, _) = thin_lune(s, delta);
         let p = s.polar(0.3 + 0.5 * delta, 0.5 * PI);
@@ -732,6 +733,11 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
                 placed += 1;
                 continue;
             }
+            Err(JoinError::RingHomingAmbiguous { ring }) => {
+                assert_eq!(ring, bystander, "offset {delta:e}: the ring on the run");
+                on_the_run += 1;
+                continue;
+            }
             Err(e) => panic!("offset {delta:e}: {e:?}"),
         };
         let cycle = outer_cycle(&body, made.face).unwrap().unwrap();
@@ -777,7 +783,9 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         asserted > 0 && distinct,
         "asserted {asserted}, distinct readings {distinct}"
     );
-    println!("[measured] asserted {asserted}, placed {placed}, escalated by the door {by_door}");
+    println!(
+        "[measured] asserted {asserted}, placed {placed}, escalated by the door {by_door}, on the run {on_the_run}"
+    );
 }
 
 /// **A rowless ring the chord join re-homes onto a minted face is

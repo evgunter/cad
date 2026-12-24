@@ -1144,11 +1144,16 @@ fn a_cut_near_a_cones_axis_builds_as_one_far_from_it_does() {
 }
 
 /// **A parabola turning close under the apex builds**
-/// ([`near_apex_parabola`]). Red where one span turns through more than a
-/// right angle: its middle control then reaches the apex's height.
+/// ([`near_apex_parabola`]), its vertex from 25 mm to 1 mm under it on a
+/// cone a metre high. Red where one span turns through more than a right
+/// angle: its middle control then reaches the apex's height. The nearer
+/// two are red where an image's envelope is read in even parts alone: one
+/// of them holds the cone's axis in its box.
 #[test]
 fn a_parabola_near_the_apex_builds() {
-    builds_its_closed_form(&near_apex_parabola(0.05), Meshes::Yes);
+    for w in [0.05, 0.01, 0.002] {
+        builds_its_closed_form(&near_apex_parabola(w), Meshes::Yes);
+    }
 }
 
 /// **An open conic's cut builds wherever it stands**: each pose with both
