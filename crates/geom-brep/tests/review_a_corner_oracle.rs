@@ -392,3 +392,116 @@ fn corners_from_any_seat_at_a_micron() {
 fn corners_from_any_seat_at_a_picometre() {
     search("review_a_corner_1e12", 1e-12, 400);
 }
+
+/// A line's or a circle's run out of the origin, in the plane through the
+/// x axis that stands `lean` off `z = 0`: the x axis turned by `turn` there.
+fn leaning(lean: f64, turn: f64, bend: Option<f64>, length: f64) -> Edge {
+    let up = Vec3::new(0.0, lean.cos(), lean.sin());
+    let along = Vec3::unit_x() * turn.cos() + up * turn.sin();
+    let left = up * turn.cos() - Vec3::unit_x() * turn.sin();
+    let (carrier, end) = match bend {
+        None => (
+            Curve3::line(Point3::origin(), UnitVec3::squared(along)),
+            length,
+        ),
+        Some(r) => (
+            Curve3::circle(
+                Point3::origin() + left * r,
+                along.cross(left),
+                Size::fixture(r),
+                -left,
+            ),
+            length / r,
+        ),
+    };
+    EdgeRun {
+        carrier,
+        params: (0.0, end),
+        from: SpanEnd::Start,
+    }
+}
+
+fn flat(
+    first: &Edge,
+    second: &Edge,
+) -> Result<geom_brep::claim::edge::EdgeSide<f64>, EdgeSideRefusal> {
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let surface = Surface::Plane { frame };
+    let face = FaceAt {
+        surface: &surface,
+        normal: Vec3::unit_z(),
+    };
+    geom_brep::claim::edge::edge_side(first, second, face, Band::new(1e-9, 1e-8).unwrap())
+}
+
+/// **Two edges of one steep plane are beside each other, and not over**: in
+/// a plane 70° off the face, a line that leaves a circle by 0.2 radians
+/// stands to its left by a third of what it stands off it.
+#[test]
+fn an_edge_beside_another_up_a_steep_plane_is_not_over_it() {
+    use geom_brep::claim::edge::EdgeSide;
+    for lean in [65.0_f64, 70.0, 80.0, 85.0] {
+        let lean = lean.to_radians();
+        for turn in [0.2, -0.2] {
+            let line = leaning(lean, turn, None, 0.5);
+            let circle = leaning(lean, 0.0, Some(3.0), 1.0);
+            for (a, b) in [(&line, &circle), (&circle, &line)] {
+                let read = flat(a, b);
+                assert!(
+                    !matches!(read, Ok(EdgeSide::Over(_) | EdgeSide::Together(_))),
+                    "{read:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A side answered is the side of the other edge's tangent line the
+/// point stands on seen along the normal**, for a line that climbs off the
+/// face against a circle in a plane that leans under it.
+#[test]
+fn an_edge_that_climbs_is_never_answered_on_its_other_side() {
+    use geom_brep::claim::edge::EdgeSide;
+    use geom_core::NonzeroSign;
+    let mut run = fuzz::start("review_a_climbs");
+    let (mut wrong, mut read) = (Vec::new(), [0; 3]);
+    for _ in 0..fuzz::scaled(3000) {
+        let lean = run.range(-1.5, 1.5);
+        let circle = leaning(lean, 0.0, Some(run.log_uniform(0.5, 50.0)), 1.0);
+        // Up a plane of its own, about the same tangent.
+        let line = leaning(run.range(0.0, PI), run.range(0.02, 1.0), None, 0.3);
+        for (a, b, unit) in [(&line, &circle, 1.0), (&circle, &line, -1.0)] {
+            match flat(a, b) {
+                Ok(EdgeSide::Clear(clear)) => {
+                    // The known point beside its foot, by a dense sample.
+                    let q = clear.known().point().point();
+                    let on_line =
+                        (q - Point3::origin()).cross(line.carrier.deriv(0.0)).norm() < 1e-9;
+                    let other = if on_line { &circle } else { &line };
+                    let m = 20_000;
+                    let at = |k: usize| other.params.1 * k as f64 / m as f64;
+                    let gap = |k: &usize| (other.carrier.eval(at(*k)) - q).norm();
+                    let k = (0..=m).min_by(|a, b| gap(a).total_cmp(&gap(b))).unwrap();
+                    let heading = other.carrier.deriv(at(k)).normalize();
+                    let beside = (q - other.carrier.eval(at(k))).dot(Vec3::unit_z().cross(heading));
+                    let left = if on_line { beside } else { -beside } * unit;
+                    let side = clear.side() == NonzeroSign::Positive;
+                    read[0] += 1;
+                    if left.abs() > 1e-6 && side != (left > 0.0) {
+                        wrong.push(format!("{side} but {left:e}: {line:?} {circle:?}"));
+                    }
+                }
+                Ok(EdgeSide::Over(_)) => read[1] += 1,
+                _ => read[2] += 1,
+            }
+        }
+    }
+    eprintln!("clear, over, neither: {read:?}");
+    assert!(
+        wrong.is_empty(),
+        "{} wrong\n{}\n{}",
+        wrong.len(),
+        wrong[..wrong.len().min(4)].join("\n"),
+        fuzz::replay()
+    );
+}
