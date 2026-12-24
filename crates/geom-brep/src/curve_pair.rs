@@ -514,11 +514,12 @@ fn closed<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
-    for c in pose::end_candidates(a, b, band) {
+    let ends = pose::end_candidates(a, b, band);
+    for &c in &ends {
         found.read(a, b, c, band);
     }
     let known: Vec<_> = found.points.iter().map(|m| candidate(a, b, m)).collect();
-    let pose = pose::closed(arm, a, b, &known, band).map_err(|fault| MeetRefusal {
+    let pose = pose::closed(arm, a, b, (&known, &ends), band).map_err(|fault| MeetRefusal {
         fault,
         found: found.points.clone(),
         shared: None,

@@ -433,11 +433,14 @@ it, and answers where they meet.
   band of touching at a place that neither arc holds, and that says
   nothing about the arcs. The proof is a lower bound on the distance
   between the spans, and it counts only where it is certainly past the
-  band. Today the pose of two closed-form curves reads it
+  band. Today the pose of a conic with a line or a conic reads it
   (`EdgePairPose::SpanClear`), from each span's cover: how far it stands
   from the other's curve, and how far the two part along a direction.
   *Not yet*: a cover reads no distance from an ellipse
-  (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`).
+  (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`), and two
+  spans that share an end, as consecutive edges do, still escalate on a
+  near touch that neither holds
+  (`work/planar/two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds.md`).
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it

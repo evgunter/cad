@@ -17,13 +17,16 @@ test_utils::gated_to![
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::{Conic, Curve3, StoresFoot};
+use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::lift::Stated;
 use geom_core::test_support::RawEnds;
-use geom_core::{Interval, Point3, Real, Size, Vec3};
+use geom_core::{Interval, Point3, Predicate, Real, Size, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::meet_rows::{ZERO, band, circle, ellipse, line};
-use super::pose::{EdgePairPose, some_apart_bound};
+use super::pose::{
+    EdgePairPose, Pose, apart_bounds, apart_charge, end_candidates, pose, spans_apart,
+};
 use super::{MeetFault, Meetings, Span, meet};
 
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
@@ -35,7 +38,7 @@ const IN_GAP: f64 = 5.5 * ZERO;
 type Side = (Curve3<f64>, (f64, f64));
 
 /// The row a refusal escalated on, or the meetings' shape.
-type Read = Result<(usize, bool), &'static str>;
+type Read = Result<(usize, bool), Predicate>;
 
 fn read<T: StoresFoot>(
     a: (&Curve3<T>, (T, T)),
@@ -45,7 +48,7 @@ fn read<T: StoresFoot>(
     let shape = |m: Meetings<T>| (m.points.len(), m.shared.is_some());
     let got = meet(&Span::new(a.0, a.1), &Span::new(b.0, b.1), band());
     let got = got.map(shape).map_err(|r| match r.fault {
-        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.unwrap_or("unnamed"),
+        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.unwrap_or_default(),
         other => panic!("{order}: {other:?}"),
     });
     (order.to_owned(), got)
@@ -135,8 +138,8 @@ fn spans_apart_on_carriers_in_the_gap_have_no_meeting() {
 #[test]
 fn spans_in_the_gap_escalate_on_the_carrier_readings_row() {
     let unit = || circle([0.0; 3], UP, 1.0);
-    let extreme = EdgePairPose::Extreme.key();
-    let pairs: [(&str, Side, Side, &str); 5] = [
+    let extreme = EdgePairPose::Extreme.erased();
+    let pairs: [(&str, Side, Side, Predicate); 5] = [
         (
             "a line over a circle's top",
             (line([0.0, 1.0 + IN_GAP, 0.0], [1.0, 0.0, 0.0]), (-0.5, 0.5)),
@@ -162,17 +165,17 @@ fn spans_in_the_gap_escalate_on_the_carrier_readings_row() {
             "overlapping arcs of nearly one circle, its centre moved",
             (unit(), (0.0, 1.0)),
             (circle([IN_GAP, 0.0, 0.0], UP, 1.0), (0.5, 1.5)),
-            EdgePairPose::OneCurve.key(),
+            EdgePairPose::OneCurve.erased(),
         ),
         (
             "overlapping arcs of nearly one circle, its radius moved",
             (unit(), (0.0, 1.0)),
             (circle([0.0; 3], UP, 1.0 + 5.0 * ZERO), (0.5, 1.5)),
-            EdgePairPose::OneCurve.key(),
+            EdgePairPose::OneCurve.erased(),
         ),
     ];
     for (label, a, b, row) in &pairs {
-        all_read(label, a, b, Err(row));
+        all_read(label, a, b, Err(*row));
     }
 }
 
@@ -194,7 +197,7 @@ fn the_stage_answers_from_the_escalation_up() {
         "just inside the gap",
         &near(0.98 * e),
         &arc,
-        Err(EdgePairPose::Extreme.key()),
+        Err(EdgePairPose::Extreme.erased()),
     );
     all_read("just past it", &near(1.02 * e), &arc, Ok((0, false)));
 }
@@ -227,13 +230,13 @@ fn spans_apart_on_one_curve_are_read_on_one_curve() {
     }
 }
 
-/// **A pair whose ends met is not read apart**: a line out of an arc, from
+/// **Every bound is short where an end met**: a line out of an arc, from
 /// its end and from its middle, and two arcs that touch at an end of each.
 /// The meeting is returned, and every bound the stage would read of the
-/// pair is short of the escalation, so it would not answer if it were
-/// asked.
+/// pair is short of the escalation, so skipping the stage there drops no
+/// answer.
 #[test]
-fn a_pair_whose_ends_met_is_not_read_apart() {
+fn every_bound_is_short_where_an_end_met() {
     let one = circle([0.0; 3], UP, 1.0);
     let (sin, cos) = 1.0_f64.sin_cos();
     let line_out = line([cos, sin, 0.0], [cos, sin, 0.0]);
@@ -266,21 +269,39 @@ fn a_pair_whose_ends_met_is_not_read_apart() {
     }
 }
 
+/// A span with the normal of its own plane, a line's the other's.
+type Posed<'s, 'c, T> = (&'s Span<'c, T>, Vec3<T>);
+
+/// Two spans as the stage takes them.
+fn posed<'s, 'c, T: StoresFoot>(
+    a: &'s Span<'c, T>,
+    b: &'s Span<'c, T>,
+) -> (Posed<'s, 'c, T>, Posed<'s, 'c, T>) {
+    let axis = |s: &Span<'_, T>| s.carrier().conic().map(Conic::axis);
+    let (na, nb) = (axis(a), axis(b));
+    ((a, na.or(nb).unwrap()), (b, nb.or(na).unwrap()))
+}
+
 /// Every bound the stage reads of a pair, in the order it reads them.
 fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Vec<T> {
-    let axis = |c: &Curve3<T>| c.conic().map(Conic::axis);
-    let (na, nb) = (axis(a.0), axis(b.0));
-    let mut out = Vec::new();
-    some_apart_bound(
-        (&Span::new(a.0, a.1), na.or(nb).unwrap()),
-        (&Span::new(b.0, b.1), nb.or(na).unwrap()),
-        band(),
-        |gap| {
-            out.push(gap);
-            false
-        },
-    );
-    out
+    let (sa, sb) = (Span::new(a.0, a.1), Span::new(b.0, b.1));
+    let (pa, pb) = posed(&sa, &sb);
+    apart_bounds(pa, pb, &end_candidates(&sa, &sb, band()))
+}
+
+/// Whether the stage reads a pair apart, and what its reading left on the
+/// log.
+fn staged<T: StoresFoot>(
+    a: (&Curve3<T>, (T, T)),
+    b: (&Curve3<T>, (T, T)),
+    band: geom_core::Band,
+) -> (bool, Recorded) {
+    let (sa, sb) = (Span::new(a.0, a.1), Span::new(b.0, b.1));
+    let (pa, pb) = posed(&sa, &sb);
+    let ends = end_candidates(&sa, &sb, band);
+    let bracket = Bracket::open();
+    let apart = spans_apart(pa, pb, &ends, band);
+    (apart, bracket.finish())
 }
 
 /// Whether the stage leaves a pair to the readings after it at `band`:
@@ -291,9 +312,90 @@ pub(super) fn left_by_the_stage(
     b: (&Curve3<f64>, (f64, f64)),
     band: geom_core::Band,
 ) -> bool {
-    bounds(a, b)
-        .into_iter()
-        .all(|gap| gap.is_nan() || gap < band.escalate())
+    !staged(a, b, band).0
+}
+
+/// **The stage's record is its one answer**: silent, it leaves nothing on
+/// the log, an ellipse's foot reading included; answering, one definite
+/// `SpanClear`. In [`meet`] the one-curve reading it is asked after is on
+/// the log once where it is the answer, and not at all where the stage
+/// answers in its place.
+#[test]
+fn the_stage_leaves_its_answer_on_the_log_and_nothing_else() {
+    fn at<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T)), want: bool) {
+        let (apart, log) = staged(a, b, band());
+        assert_eq!(apart, want);
+        let read: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        let answer = (EdgePairPose::SpanClear.erased(), geom_core::Sign::Positive);
+        assert_eq!(read, vec![answer; usize::from(want)]);
+        assert!(log.escalations.is_empty(), "{:?}", log.escalations.len());
+    }
+    let i = <Interval as Real>::from_f64;
+    let egg = || ellipse([0.0; 3], UP, [1.0, 0.0, 0.0], 2.0, 1.0);
+    let up_y = |x: f64| line([x, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    for (a, b, want) in [
+        ((egg(), (1.0, 2.0)), (up_y(0.0), (0.5, 1.5)), false),
+        ((egg(), (1.0, 2.0)), (up_y(0.0), (-1.5, -0.5)), true),
+    ] {
+        at((&a.0, a.1), (&b.0, b.1), want);
+        let up = |s: &Side| (s.0.fixture_at(Stated(i)), (i(s.1.0), i(s.1.1)));
+        let (ai, bi) = (up(&a), up(&b));
+        at((&ai.0, ai.1), (&bi.0, bi.1), want);
+    }
+    let unit = circle([0.0; 3], UP, 1.0);
+    let near = circle([IN_GAP, 0.0, 0.0], UP, 1.0);
+    for (other, one_curve, apart) in [(&unit, 1, 0), (&near, 0, 1)] {
+        let bracket = Bracket::open();
+        meet(
+            &Span::new(&unit, (0.0, 1.0)),
+            &Span::new(other, (3.0, 4.0)),
+            band(),
+        )
+        .unwrap();
+        let log = bracket.finish();
+        let count = |row: EdgePairPose| {
+            let read = log.verdicts.iter().map(|v| v.predicate);
+            let open = log.escalations.iter().map(|e| e.predicate());
+            read.chain(open).filter(|p| *p == row.erased()).count()
+        };
+        assert_eq!(count(EdgePairPose::OneCurve), one_curve);
+        assert_eq!(count(EdgePairPose::SpanClear), apart);
+    }
+}
+
+/// **Past the size at which the one-curve gap's rounding fills the band, two
+/// arcs of one stored circle name no shared curve** (`pose`'s module docs,
+/// "Two spans apart", the limit): never a meeting, and the enclosure's
+/// reading gives out a little before the point scalar's.
+#[test]
+fn far_arcs_of_one_huge_circle_have_no_meeting_and_may_name_no_curve() {
+    let i = <Interval as Real>::from_f64;
+    for (radius, at_f, at_i) in [
+        (1e5, true, true),
+        (2.66e5, true, false),
+        (3e5, false, false),
+    ] {
+        let c = circle([1.0, 2.0, 3.0], [0.3, -0.5, 0.8], radius);
+        let ci = c.fixture_at(Stated(i));
+        let (_, got) = read((&c, (0.0, 1.0)), (&c, (3.0, 4.0)), "f64");
+        assert_eq!(got, Ok((0, at_f)), "radius {radius:e} at f64");
+        let (_, got) = read((&ci, (i(0.0), i(1.0))), (&ci, (i(3.0), i(4.0))), "Interval");
+        assert_eq!(got, Ok((0, at_i)), "radius {radius:e} at Interval");
+    }
+}
+
+/// **Two circles on one centre are still read apart by their radii where
+/// the stage's rounding charge leaves them**: radii parted by the
+/// escalation and half that charge.
+#[test]
+fn circles_on_one_centre_the_stage_leaves_are_apart_by_their_radii() {
+    let whole = (0.0, TAU);
+    let a = circle([0.0; 3], UP, 1e3);
+    let charge = apart_charge(&Span::new(&a, whole), &Span::new(&a, whole));
+    let b = circle([0.0; 3], UP, 1e3 + band().escalate() + 0.5 * charge);
+    assert!(left_by_the_stage((&a, whole), (&b, whole), band()));
+    let got = pose(&Span::new(&a, whole), &Span::new(&b, whole), band());
+    assert!(matches!(got, Ok(Pose::Apart)), "{got:?}");
 }
 
 /// A unit vector, uniform on the sphere.
@@ -411,7 +513,7 @@ fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
             );
         }
     }
-    assert!(read > 0 && near > 0, "{near} of {read} bounds near");
+    assert!(read > 0 && 20 * near > read, "{near} of {read} bounds near");
 }
 
 /// **No pair that shares a point is read apart**: two carriers drawn
@@ -452,7 +554,50 @@ fn no_pair_that_shares_a_point_is_read_apart() {
             );
         }
     }
-    assert!(met > 0, "no pair answered a meeting");
+    assert!(
+        met >= fuzz::scaled(60),
+        "{met} of {} reads answered a meeting",
+        2 * fuzz::scaled(60)
+    );
+}
+
+/// **Either span of a pair can be the one that parts it**, in either
+/// order: a whole circle inside a wide arc, with the arc's cover alone off
+/// the other's curve; and a segment that runs out through the opening of a
+/// long arc, each on the other's curve, with the arc's chord alone between
+/// them.
+#[test]
+fn one_span_parts_a_pair_in_either_order() {
+    let whole: Side = (circle([0.0; 3], UP, 1.0), (0.0, TAU));
+    let wide: Side = (circle([-2.0 - IN_GAP, 0.0, 0.0], UP, 3.0), (1.0, 5.5));
+    let long: Side = (circle([0.0; 3], UP, 1.0), (0.0, 4.5));
+    let (sin, cos) = 5.25_f64.sin_cos();
+    let out: Side = (line([0.0; 3], [cos, sin, 0.0]), (0.75, 1.2));
+    for (a, b) in [(&whole, &wide), (&long, &out)] {
+        assert!(staged((&a.0, a.1), (&b.0, b.1), band()).0);
+        assert!(staged((&b.0, b.1), (&a.0, a.1), band()).0);
+    }
+}
+
+/// **An end's foot is held to the other span**: a centimetre of line 4 cm
+/// off an ellipse's arc, over a part of the ellipse the arc does not hold.
+/// The line from its end to the arc's nearer end parts the two, and the one
+/// to its foot on the whole ellipse does not.
+#[test]
+fn an_ends_foot_is_held_to_the_other_span() {
+    let segment = line(
+        [-1.0728, -1.8537, -0.0003],
+        [-0.209_07, -0.970_18, -0.122_68],
+    );
+    let arc = ellipse(
+        [-11.3745, -5.4170, -43.3870],
+        [-0.694_72, -0.688_08, 0.209_56],
+        [0.224_40, 0.069_47, 0.972_02],
+        45.2281,
+        3.1444,
+    );
+    let (a, b) = ((&segment, (0.0, 0.0129)), (&arc, (-0.3139, 0.1699)));
+    assert!(staged(a, b, band()).0);
 }
 
 /// A circle whose frame is exactly these numbers.
@@ -607,11 +752,14 @@ fn a_bound_is_charged_what_its_carriers_terms_round_by() {
         ),
     ];
     for (a, b, distance) in &pairs {
+        // Stated here and not taken from the stage, whose terms it holds.
         let terms = |s: &Side| match s.0.conic() {
             Some(k) => k.speed_hi(),
             None => s.1.0.abs() + s.1.1.abs(),
         };
         let charge = geom_core::rounding_charge(terms(a) + terms(b));
+        let read = apart_charge(&Span::new(&a.0, a.1), &Span::new(&b.0, b.1));
+        assert_eq!(read.to_bits(), charge.to_bits());
         let got = bounds((&a.0, a.1), (&b.0, b.1));
         let most = got.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         assert!(most <= *distance, "{most:e} of {distance:e}");
