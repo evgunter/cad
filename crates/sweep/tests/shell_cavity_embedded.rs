@@ -40,6 +40,7 @@ use topo::clearance::{
 use topo::{Body, FaceKey, ShellError, Shelled};
 
 use crate::common::shell_operands::{tube_at, vessel_at};
+use crate::self_intersection_proves_injectivity::one_face_torus_cut;
 use sweep::test_support::revolved_about_y_at;
 
 fn tol() -> Tol {
@@ -50,7 +51,12 @@ fn shell<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
     body: Body<T>,
     t: f64,
 ) -> Result<Shelled<T>, ShellError<T>> {
-    topo::shell(&finished("the operand", body, tol()), T::from_f64(t), tol())
+    topo::shell(
+        &finished("the operand", body, tol()),
+        T::from_f64(t),
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
 }
 
 /// **The planar dumbbell** (`offd2_r1_probes`): two 2×2 blobs joined
@@ -256,6 +262,7 @@ fn a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first() {
                     &joined.body,
                     <Interval as geom_core::Real>::from_f64(0.1),
                     tol(),
+                    geom_core::WorkAllowance::ONE,
                 ),
             );
             let carried = |f: FaceKey| keys.face(f).expect("a vessel face is grafted");
@@ -526,76 +533,48 @@ fn valid_bodies_shell_at_both_certifying_scalars() {
     shells("the klein elbow", klein_elbow::<Sym<Interval>>(), 0.05);
 }
 
-/// **The one-face torus cut** (`self_intersection_proves_injectivity`'s
-/// `one_face_torus_cut`): the torus `(2, 0.5)` about `y`, its profile one
-/// circle from angle 0.3, less the half-space `x < 0.3`.
-fn one_face_torus_cut() -> topo::AtRestBody<Interval> {
-    use core::f64::consts::{FRAC_PI_2, TAU};
-    use geom_core::{Affine3, Vec3};
-    let at = <Interval as geom_core::Real>::from_f64;
-    let phase = 0.3f64;
-    let lp: profile::ProfileLoop<Interval> = profile::RawLoop::new([(
-        Point2::new(2.0 + 0.5 * phase.cos(), 0.5 * phase.sin()).map(at),
-        profile::Segment::Arc(geom_core::Arc2 {
-            centre: Point2::new(2.0, 0.0).map(at),
-            radius: at(0.5),
-            sweep: at(TAU),
-        }),
-    )]);
-    let profile = Profile::new(SketchPlane::<Interval>::xy(), vec![lp])
-        .validate(tol())
-        .expect("the circle validates");
-    let axis = RevolveAxis {
-        origin: Point2::new(0.0, 0.0).map(at),
-        dir: Vec2::new(0.0, 1.0).map(at),
-    };
-    let ring = revolve(&profile, axis, Revolution::Full, tol())
-        .expect("the circle revolves")
-        .body;
-    let ring = finished("the one-face torus", ring, tol());
-    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
-    let rigid = geom_core::test_support::rigid(&turn.map(at), tol());
-    let slab = finished(
-        "the slab",
-        brick::<Interval>((-50.0, 50.0), (-50.0, 50.0), (-100.0, 0.3), tol()),
+/// **A one-face torus cut's cavity holds at `Interval`**
+/// ([`one_face_torus_cut`]): its two torus faces meet along the whole
+/// meridian, each closed on itself round the tube. Red if a face whose
+/// loop goes round the tube has an unknown sheet; it holds with the ring
+/// left free, so it does not say that the loop bounds it.
+#[test]
+fn a_one_face_torus_cuts_cavity_holds_across_its_meridian() {
+    topo::shell(
+        &one_face_torus_cut::<Interval>(),
+        Interval::from_bounds(0.1, 0.1),
         tol(),
-    );
-    let slab = finished(
-        "the turned slab",
-        topo::transform_rigid(&slab, &rigid).expect("a rigid turn"),
-        tol(),
-    );
-    match topo::subtract(&ring, &slab, tol()) {
-        Ok(topo::BooleanResult::Body(b)) => b.body,
-        other => panic!("the cut builds: {other:?}"),
-    }
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the cavity shells at Interval");
 }
 
 /// **A cavity the engine cannot certify refuses `CavityUncertified`**,
-/// never Ok: the one-face torus cut's cavity keeps its two torus faces
-/// meeting along the full meridian, and the departure certificate does
-/// not discharge that pair, the refusal the operand itself has at both
-/// scalars. The row waits on
-/// `work/embed/one-face-torus-cut-refuses-across-its-meridian.md`; when
-/// that row is fixed this cavity certifies and the row moves to a body
-/// the engine still refuses.
+/// never Ok and never with a witness: a cube of side 2 holding a ball of
+/// radius 0.3 whose centre is 0.6 off the middle, dilated until the ball
+/// stands off the eroded wall, at one point, by the middle of the run's
+/// band. The gap is in the band whatever the certificate learns to read.
+/// Red if a cavity left undecided is inserted.
 #[test]
 fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
-    match topo::shell(
-        &one_face_torus_cut(),
-        Interval::from_bounds(0.1, 0.1),
-        tol(),
-    ) {
-        Err(ShellError::CavityUncertified {
-            refusal:
-                topo::clearance::EngineRefusal::Uncertified {
-                    arm: topo::clearance::CertificateArm::Departure,
-                    ..
-                },
-        }) => {}
-        other => panic!(
-            "the one-face torus cut's cavity refuses uncertified at Interval: {:?}",
-            other.map(|_| ())
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    let gap = 0.5 * (band.zero() + band.escalate());
+    let at = |x: f64| Interval::from_bounds(x, x);
+    let centre = geom_core::Vec3::new(at(0.1), at(0.07), at(0.6));
+    let ball = sweep::test_support::ball_poled_y(at(0.3), centre, tol());
+    let side = (-1.0, 1.0);
+    let got = shell(
+        with_void(brick(side, side, side, tol()), ball),
+        0.5 * (0.1 - gap),
+    );
+    assert!(
+        matches!(
+            got,
+            Err(ShellError::CavityUncertified {
+                refusal: topo::clearance::EngineRefusal::BandGap { .. },
+            })
         ),
-    }
+        "a gap of {gap:e} m, in the band: {:?}",
+        got.map(|_| ())
+    );
 }

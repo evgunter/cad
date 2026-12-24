@@ -11,11 +11,11 @@
     scripts/ci-busy.py nightly                 the nightly's alarm on a mode left on
     scripts/ci-busy.py --selftest
 
-What programs do in each mode is in `memories/orchestration-model.md`, "CI's
-mode". Of the workflows only `closure.yml` reads it: in busy mode it runs
-nothing. The switch is one word in the `if:` of its test job, because GitHub
-decides that `if:` before the job has a runner: a file of its own could only
-be read by a job that had already waited for one. A `pull_request` run takes
+What programs do in each mode is in `docs/prompts/ci-and-merging.md`, "Runners".
+Of the workflows only `closure.yml` reads it: in busy mode it runs nothing.
+The switch is one word in the `if:` of its test job, because GitHub decides
+that `if:` before the job has a runner: a file of its own could only be read
+by a job that had already waited for one. A `pull_request` run takes
 the workflow from the PR's merge with its base, so a flip on main reaches
 every run created after it, with no merge of main into the branch. A run
 created before the flip reads main's word again once it has a runner, and

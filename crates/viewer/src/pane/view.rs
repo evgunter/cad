@@ -7,7 +7,7 @@
 use eframe::egui;
 use pncad::quantity::{LengthUnit, UnitDef};
 
-use pncad::document::{Doc, ProfileProgram, RecipeNodeId, VarId};
+use pncad::document::{Doc, ProfileProgram, RecipeNodeId};
 
 use crate::app::ViewerBehavior;
 use crate::camera::Camera;
@@ -124,7 +124,13 @@ fn toggles_ui(
         match group.space {
             Some(space) => {
                 let mut on = group.on;
-                if ui.checkbox(&mut on, space_label(doc, space)).changed() {
+                let name = crate::spaces::Stands::at(doc, space).heading();
+                let mut toggle = ui.checkbox(&mut on, &name);
+                // What tells two spaces apart can be at the name's end.
+                if toggle.rect.right() > ui.clip_rect().right() {
+                    toggle = toggle.on_hover_text(name);
+                }
+                if toggle.changed() {
                     ops.push(SessionOp::SetSpaceHidden { space, hidden: !on });
                 }
             }
@@ -162,11 +168,6 @@ fn toggles_ui(
         }
     }
     ops
-}
-
-/// A space as its toggle names it: as a sentence does, capitalised.
-fn space_label(doc: &Doc<ProfileProgram>, space: VarId) -> String {
-    crate::tools::capitalised(&crate::spaces::Stands::at(doc, space).name())
 }
 
 /// The camera's state as the View pane's two lines, read in the working

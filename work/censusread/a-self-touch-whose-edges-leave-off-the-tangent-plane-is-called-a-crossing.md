@@ -8,10 +8,13 @@ priority: P1
 cost: M
 ---
 
+**It was P0 (2026-12-24)**: a whole body that crosses itself passed tier 3′. That
+is fixed, with the false `Crossing` between faces that cross. What is left is a
+valid body refused as undecided: "What is left" below.
+
 Found on the at-rest gate by its speed lane and traced by EMBEDGATE,
-2026-12-24, on plain main `21523eaf21`, default ε. It was a wrong verdict: a
-valid body was told that its boundary crosses itself, and a body that crosses
-itself passed.
+2026-12-24, on plain main `21523eaf21`, default ε. A wrong verdict, not a
+refusal: a valid body is told that its boundary crosses itself.
 
 ## The body
 
@@ -84,11 +87,46 @@ rad off its true one, the size of `cone ∖ rod`'s:
 
 - At 2e-6 rad and an arm of 1 m, the crossing that rests is 2e-6 m deep, 200
   times where the band escalates.
-- These are links, not bodies. Bodies are below.
+- These are links. The next section has the body.
 - Measured on PR 10301's head, whose `first_order` and `sectors_material` are
   main's.
 
-## It reaches bodies
+## A body that passes
+
+One solid, one shell: the block [−1, 1]² × [0, 1] with a blind pocket from its
+top. The pocket's floor is a V whose keel is one edge from (−0.25, 0, 0) to
+(0.25, 0, 0). Both ends are tied to the block's bottom face by vertex–face
+records. Between them the keel sags below z = 0, so the pocket breaks out
+through the bottom. The two floors are cylinders of radius 1.8e5 m (at 2e-6
+rad) that cross the bottom at 45°. The keel is a cubic spline whose end slopes
+are off by a stated angle over its first and last 5e-4 m. The kernel certifies
+it, so it lies within ε of both floors.
+
+`validate_pseudomanifold` at the default ε:
+
+| the keel's true angle at its ends | depth outside | end slope off by | the reading at both ends | tier 3′ |
+|---|---|---|---|---|
+| 2e-6, sagging | 2.5e-7 m | nothing, or −4.4e-6 | `Crossing` | refuses |
+| 2e-6, sagging | 2.5e-7 m | +4.4e-6, +1e-5 | rests | **`Ok(())`** |
+| 1e-6, sagging | 1.25e-7 m | +4.4e-6 | rests | **`Ok(())`** |
+| 5e-6, sagging | 6.25e-7 m | +4.4e-6 | `Crossing` | refuses |
+| 5e-6, sagging | 6.25e-7 m | +1e-5 | in band | refuses |
+| 2e-6, arching (a touch) | none | nothing, +4.4e-6, +1e-5 | rests | `Ok(())` |
+| 2e-6, arching (a touch) | none | −4.4e-6 | `Crossing` | **refuses** |
+
+- 2.5e-7 m is 250 ε, and 25 times where the band escalates.
+- With exact slopes the reading is right in every case.
+- **No other check sees it.** Check 10 (which side a shell stands on) is skipped
+  for a solid of one shell, and no edge pierces the bottom: the floors cross it
+  from one tied point to the other. The same crossing between two solids, or
+  with the pocket closed into a cavity, is refused, each by one check that
+  finds a vertex on the wrong side.
+- **No operation is known to make this body.** It was built by hand, with Euler
+  operators and a test door that re-charts the floors. `cone ∖ rod` shows that
+  operations make end slopes this far off.
+- Measured on PR 10301's head.
+
+## Why any slope is certified, and what else would stop the body
 
 The certificate bounds where a spline lies and says nothing of its slope. A
 spline that leaves at an extra slope `s` and is back on its curve a length `h`
@@ -96,15 +134,10 @@ on strays `4/27·s·h` at most, so any slope up to `2.7·ε/h` is certified: 4.5
 over 0.6 nm at ε = 1e-9. No bound on the slope could come from the
 certificate.
 
-`crates/topo/src/census/fitted_slope_rows.rs` has the bodies: a block with a
-blind pocket whose keel touches the block's bottom at its two ends.
+`crates/topo/src/census/fitted_slope_rows.rs` holds the body, sagging and
+arching, at three slopes and in two poses.
 
-- **It sags through the bottom**, 250 ε deep at 1e-9. With its keel's fitted
-  slope off by 2.2 times the keel's angle, tier 3′ passed it, at three ε and in
-  two poses.
-- **It arches inside.** With the slope off the other way, tier 3′ called it a
-  crossing. At 1e-12 its true slope read undecided.
-- **What else would stop the first.** On the at-rest gate
+- **What else would stop the sagging one.** On the at-rest gate
   (`embedgate/gate`, `finish` at 1e-9), tier 3′ reads its two points `Rest` as
   well. The embedding question alone stops this body: it refuses the block's
   bottom `2v1` against one pocket floor `9v1` with `WitnessUnverified` ("a

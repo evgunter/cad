@@ -77,6 +77,7 @@ fn shown_at() -> pncad::geom_brep::recourse::ReadAt {
     pncad::geom_brep::recourse::Reading::AtRest.into()
 }
 
+pub mod axispick;
 pub mod blend;
 pub mod camera;
 pub mod combine;

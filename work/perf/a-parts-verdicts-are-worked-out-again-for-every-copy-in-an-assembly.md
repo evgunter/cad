@@ -2,11 +2,12 @@
 id: a-parts-verdicts-are-worked-out-again-for-every-copy-in-an-assembly
 kind: issue
 title: An assembly works out a part's own verdicts again for every copy of it, and again when one copy moves
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: H
 design: true
+branch: perf/census-once-per-part
 ---
 
 Measured on `newverbs/thread-scale-probe` (`probes/thread-scale`, 2026-12-24;
@@ -28,5 +29,6 @@ What a part's own cells say of each other is the same wherever the part
 stands, so it can be asked once and carried to its copies. The carry of a
 finished operand's facts is EMBEDGATE's
 (`a-finish-carries-the-embedding-facts-of-unchanged-face-pairs`) and is
-the nearest thing to copy. The connectedness half may simply go:
-`connectedness-counts-outer-shells-where-it-could-count-solids`.
+the nearest thing to copy. The connectedness half is gone: the check
+counts solids and decides nothing (PR 10517, 2026-12-24), so the first
+line of the table no longer holds. The census is left.

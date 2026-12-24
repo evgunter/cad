@@ -139,6 +139,15 @@ re-measure is owed on `embedgate/gate`'s current tip, together with the
 landing census. Fixes in a curved face's presentation stay inside
 EMBEDCHART's territory in `crates/topo/src/injective.rs`.
 
+## The Cylinder/Sphere bucket's reading, on small bodies (2026-12-24)
+
+The edge Cylinder/Sphere bucket (9) was left untraced: a section spline shared,
+both faces presented by it, no graph offered, neither carrier signing. Rods with
+cross holes, tees and donuts with a rod refuse the same way at 2 to 20 mm, in 3
+to 80 s, and are traced to the search for the graph's piece:
+`embedchart/a-section-a-picometre-off-its-faces-misses-their-cells-boxes-so-its-pair-has-no-graph`.
+The bucket's own test was not asked again.
+
 ## One more body: an arching keel on a flat face (2026-12-24)
 
 A block with a blind pocket whose V-shaped floor has one keel, which arches

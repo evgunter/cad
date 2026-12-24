@@ -55,10 +55,11 @@ use crate::fixture;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, VerdictVector, certifying_vector, drive};
 use editor_core::report::{MassBasis, MassBudget};
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, ClearanceBounds, Dimension, Distribution,
     DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc,
-    ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
+    ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName,
 };
 use geom_core::Tol;
 
@@ -98,9 +99,9 @@ const ACCOUNTING_GOLDENS: &[(&str, &str, &str)] = &[
         "tests/golden/m10_6_accounting_1e-9.txt",
     ),
     (
-        "1e-12",
-        include_str!("golden/m10_6_accounting_1e-12.txt"),
-        "tests/golden/m10_6_accounting_1e-12.txt",
+        "least",
+        include_str!("golden/m10_6_accounting_least.txt"),
+        "tests/golden/m10_6_accounting_least.txt",
     ),
 ];
 
@@ -623,7 +624,7 @@ fn every_assertion_carrying_corpus_document_has_a_budget() {
 /// PR body rather than absorbed in passing.
 #[test]
 fn the_margin_thin_accounting_is_goldened_bit_exact() {
-    let eps = format!("{:e}", Tol::witness().eps());
+    let eps = test_utils::eps_row(Tol::witness().eps());
     let Some(&(_, golden, path)) = ACCOUNTING_GOLDENS.iter().find(|(row, _, _)| *row == eps) else {
         // **An unblessed ε FAILS** (M10-6's fix pass; R2's MINOR-11).
         //
@@ -886,13 +887,19 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// name each row was decided under, and no verdict moves with it. PR
 /// 9538 renamed geom-core's rows, so the neck's keys moved, its
 /// placement being checked rigid; `plain_distance` decides none of them.
+///
+/// All four keys hold the asks of each stored carrier's extent against
+/// the rounding reach (`geom_brep::SessionBoxRead::StoredReach`), 122
+/// rows on the neck and 24 on `plain_distance`, every one of them kept by
+/// the filter: the vectors less those rows alone key as they did before
+/// the ask was made.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
     let plain = plain_distance_doc();
     let mut text = String::new();
     for (label, d) in [("min_clearance_neck", &doc), ("plain_distance", &plain)] {
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             d,
             None,
             &CancelToken::new(),

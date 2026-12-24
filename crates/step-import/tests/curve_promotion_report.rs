@@ -41,7 +41,7 @@ fn fixture() -> String {
 /// metres and inside the file's own ε_in.
 #[test]
 fn a_certifying_carrier_is_reported_as_data() {
-    let import = import_step(&fixture(), &ImportOptions::default(), Tol::witness())
+    let import = import_step(fixture(), &ImportOptions::default(), Tol::witness())
         .expect("the curve set imports");
     let eps_in = import.eps_in();
     let promotions = import.curve_promotions();
@@ -71,7 +71,7 @@ fn a_certifying_carrier_is_reported_as_data() {
 /// wireframe lane promoted silently — it had no report field at all.)
 #[test]
 fn the_reported_promotion_is_the_carrier_that_ships() {
-    let import = import_step(&fixture(), &ImportOptions::default(), Tol::witness())
+    let import = import_step(fixture(), &ImportOptions::default(), Tol::witness())
         .expect("the curve set imports");
     let StepImport::Wireframe { ref curves, .. } = import else {
         panic!("a GEOMETRIC_CURVE_SET file is a wireframe");

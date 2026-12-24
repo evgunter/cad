@@ -73,7 +73,7 @@ pub(super) fn sweep_a(
         &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )?;
-    Ok((x, acc.finish().0))
+    Ok((x, acc.finish()?.0))
 }
 
 /// The arc's closed form at `t`.

@@ -54,6 +54,8 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+#[cfg(test)]
+mod admission_family_rows;
 pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
@@ -71,7 +73,6 @@ pub mod contact;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
-pub mod descent;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -135,6 +136,7 @@ pub mod offset;
 pub mod offset_fit;
 pub mod offset_fit_lane;
 pub mod offset_meters;
+pub mod one_net;
 pub mod order;
 pub mod outline_apart;
 pub mod pair_section;
@@ -153,6 +155,7 @@ pub mod recourse;
 pub mod roots;
 pub mod row_contact;
 pub mod rows;
+pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
@@ -177,10 +180,10 @@ pub use carrier_pose::{
 };
 pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf,
+    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
     RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
-    WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row, sample_param,
-    schedule_param,
+    StraightEdge, WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row,
+    line_through, sample_param, schedule_param,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
@@ -291,7 +294,9 @@ pub use locus::{
     tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
-pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
+pub use mapped::{
+    ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange, placed_ellipse,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, NewellRead, newell_plane};
 pub use nurbs_iso::IsoRow;
@@ -302,8 +307,8 @@ pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
 };
 pub use offset_fit::{
-    BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetFitWall, OffsetLimb,
-    certify_minted, certify_offset, certify_offset_at, certify_offset_over, certify_offset_over_at,
+    BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetLimb, certify_minted,
+    certify_offset, certify_offset_at, certify_offset_over, certify_offset_over_at,
     classified_at_run, fit_offset, fit_offset_at, fit_offset_spec, recertify_approx,
     recertify_approx_at, run_classification,
 };
@@ -319,14 +324,15 @@ pub use pair_section::{
     CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,
     CoaxialTangent, Coincident, ComponentEnds, ComponentShape, Components, ConeTorusPose,
     ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
-    CylinderTorusPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance,
-    LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose,
-    PairSection, PairSide, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut,
-    PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
-    SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
-    SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
-    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
-    TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding,
+    CylinderTorusPose, DoorForm, DoorPose, DoorReach, FaceEnds, FacesDeclined, FacesRead,
+    FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance, LoopTubeRefusal, NoCarrier,
+    NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose, PairSection, PairSide,
+    PieceUncovered, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch,
+    PtStance, RaySense, Reached, RegionPlacement, Ring, RingAngles, SectionComponent,
+    SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal,
+    SpanEnd, SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf,
+    StStance, TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement,
+    TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding,
     WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle,
     coaxial_tangent_kinds, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
     square_part, tori_coincide,
@@ -351,12 +357,12 @@ pub use pcurve_cache::{
     NoChartSup, NoSecondRate, NoSpeedBound, OffMargin, Pcurve, PcurveCache, PcurveCertificate,
     PcurveCertifyError, PcurveCheck, PcurveKind, Period, PoleEnd, ProjectedChart, ProjectedImage,
     RowAtRest, RowCertificate, RowImage, RowStretch, Ruling, SectorChannel, SingularEnds,
-    SpeedReader, SpiricImage, Unstretched, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
-    chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
-    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of,
-    harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
-    read_edge_incidence, read_edge_incidence_held, read_incidence, read_point_incidence,
-    read_point_incidence_held, reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
+    SpiricImage, Unstretched, WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family,
+    chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
+    chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
+    incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
+    read_edge_incidence_held, read_incidence, read_point_incidence, read_point_incidence_held,
+    reads_singular_ends, ruling_miss, span_piece, spline_net_closes,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,
@@ -382,6 +388,9 @@ pub use reach::{
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use section_circle::{
+    CrossingCircle, SectionCircleRead, crossing_section_circles, shared_section_circle,
+};
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
 pub use shared_run::SharedRunRead;
@@ -407,7 +416,8 @@ pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLim
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
 pub use tangent::TangentRead;
 pub use tangent::{
-    TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet, tangent_span_bounds,
+    TangentJet, TangentSpanBounds, curve_touch_kappa, tangent_certificate_lane, tangent_jet,
+    tangent_span_bounds,
 };
 pub use within_band::WithinBandRead;
 pub use within_band::{

@@ -200,7 +200,14 @@ fn opening_nappe_small_d_passes_the_apex_predicate() {
     for d in [-0.05_f64, 0.05] {
         let mut body = cone_up_tube();
         let face = cone_face(&body);
-        topo::replace_face_offset(&mut body, face, d, Tol::witness()).unwrap_or_else(|e| {
+        topo::replace_face_offset(
+            &mut body,
+            face,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| {
             panic!(
                 "d = {d}: the cone moves between its cylinders, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -227,8 +234,14 @@ fn opening_nappe_small_d_passes_the_apex_predicate() {
 fn opening_nappe_apex_crossing_refuses_typed() {
     let mut body = cone_up_tube();
     let face = cone_face(&body);
-    let e = topo::replace_face_offset(&mut body, face, -1.0, Tol::witness())
-        .expect_err("the shifted window crosses the apex");
+    let e = topo::replace_face_offset(
+        &mut body,
+        face,
+        -1.0,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("the shifted window crosses the apex");
     assert!(
         matches!(e, ReplaceFaceError::ApexWindow { face: f, .. } if f == face),
         "expected ApexWindow ahead of the route gate, got {e_at}",
@@ -246,7 +259,14 @@ fn opening_nappe_apex_crossing_refuses_typed() {
 fn a_large_d_away_from_the_apex_is_not_an_apex_crossing() {
     let mut body = cone_up_tube();
     let face = cone_face(&body);
-    topo::replace_face_offset(&mut body, face, 5.0, Tol::witness()).unwrap_or_else(|e| {
+    topo::replace_face_offset(
+        &mut body,
+        face,
+        5.0,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| {
         panic!(
             "a shift away from the apex is no crossing; got {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -311,8 +331,14 @@ fn a_large_d_away_from_the_apex_is_not_an_apex_crossing() {
 fn the_routed_opening_cone_reaches_past_c5_and_its_rims_stay_on_the_caps() {
     let mut body = frustum_opening();
     let face = cone_face(&body);
-    topo::replace_face_offset(&mut body, face, 0.01, Tol::witness())
-        .expect("the cone moves between its caps");
+    topo::replace_face_offset(
+        &mut body,
+        face,
+        0.01,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the cone moves between its caps");
     assert_rims_on_caps(&body, face);
 }
 
@@ -325,8 +351,14 @@ fn the_routed_opening_cone_reaches_past_c5_and_its_rims_stay_on_the_caps() {
 fn the_routed_mirror_cone_reaches_past_c5_and_its_rims_stay_on_the_caps() {
     let mut body = frustum_mirror();
     let face = cone_face(&body);
-    topo::replace_face_offset(&mut body, face, 0.01, Tol::witness())
-        .expect("the cone moves between its caps");
+    topo::replace_face_offset(
+        &mut body,
+        face,
+        0.01,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the cone moves between its caps");
     assert_rims_on_caps(&body, face);
 }
 
@@ -355,8 +387,14 @@ fn every_err_path_leaves_the_body_bit_untouched() {
     ];
     for (mut body, face, d) in cases {
         let before = dump(&body);
-        let e = topo::replace_face_offset(&mut body, face, d, Tol::witness())
-            .expect_err("a planted red");
+        let e = topo::replace_face_offset(
+            &mut body,
+            face,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect_err("a planted red");
         assert_eq!(
             dump(&body),
             before,
@@ -373,8 +411,14 @@ fn every_err_path_leaves_the_body_bit_untouched() {
             .map(|(k, _)| k)
             .unwrap();
         let before = dump(&body);
-        let e = topo::replace_face_offset(&mut body, wall, d, Tol::witness())
-            .expect_err("the fitted boundary refuses");
+        let e = topo::replace_face_offset(
+            &mut body,
+            wall,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect_err("the fitted boundary refuses");
         common::approx::assert_seam_verdict("planar prism", false, d, &e);
         assert_eq!(
             dump(&body),
@@ -414,8 +458,14 @@ fn a_side_wall_replacement_re_anchors_the_rim_arcs() {
         unreachable!("the side wall is a plane")
     };
     let (origin, normal) = (frame.origin(), frame.axis());
-    topo::replace_face_offset(&mut body, side, 0.05, Tol::witness())
-        .expect("the side wall moves and the rim arcs follow it");
+    topo::replace_face_offset(
+        &mut body,
+        side,
+        0.05,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the side wall moves and the rim arcs follow it");
     for (he, _) in body.half_edges() {
         if body.face_of_half_edge(he) == Some(side) {
             let p = body.half_edge_start_point(he).expect("a corner");
@@ -487,8 +537,14 @@ fn fitted_obstruction_holds(name: &str, mut body: Body<f64>, curved: bool) {
         .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Nurbs(_))))
         .map(|(k, _)| k)
         .unwrap_or_else(|| panic!("{name}: no spline wall"));
-    let e = topo::replace_face_offset(&mut body, wall, 5e-10, Tol::witness())
-        .expect_err("the fitted boundary refuses");
+    let e = topo::replace_face_offset(
+        &mut body,
+        wall,
+        5e-10,
+        Tol::witness(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("the fitted boundary refuses");
     match e {
         ref e if !curved => common::approx::assert_seam_verdict(name, false, 5e-10, e),
         ReplaceFaceError::EdgeSection {
@@ -532,6 +588,7 @@ fn moved_together_outward_every_edge_leaves_the_fits_windows() {
             &moves,
             common::approx::band(),
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         )
         .expect_err("a moved cap leaves the fits' windows");
         let ReplaceFaceError::EdgeSection {
@@ -591,6 +648,7 @@ fn moving_every_chart_mints_each_spline_walls_chart_once() {
             &moves,
             common::approx::band(),
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         );
         let minted = geom_brep::charted_nurbs_mints() - before;
         assert_eq!(
@@ -644,6 +702,7 @@ fn moving_two_opposite_walls_mints_each_held_walls_chart_once() {
             &moves,
             common::approx::band(),
             Tol::witness(),
+            geom_core::WorkAllowance::ONE,
         );
         let minted = geom_brep::charted_nurbs_mints() - before;
         assert_eq!(
@@ -673,8 +732,14 @@ fn an_offset_as_deep_as_the_walls_collapses_their_seams() {
             })
             .map(|(k, _)| k)
             .unwrap();
-        let e = topo::replace_face_offset(&mut body, top, d, Tol::witness())
-            .expect_err("a seam of no length refuses");
+        let e = topo::replace_face_offset(
+            &mut body,
+            top,
+            d,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect_err("a seam of no length refuses");
         assert!(
             matches!(e, ReplaceFaceError::ReanchorCollapse { offset, .. } if offset == d),
             "{d}: {e:?}"
@@ -705,8 +770,14 @@ fn a_derived_rim_past_the_moved_apex_refuses_the_apex_window() {
         let mut body = revolved(&pts);
         let face = cone_face(&body);
         let before = dump(&body);
-        let e = topo::replace_face_offset(&mut body, face, -0.39, Tol::witness())
-            .expect_err("the moved apex lies between the caps");
+        let e = topo::replace_face_offset(
+            &mut body,
+            face,
+            -0.39,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect_err("the moved apex lies between the caps");
         let ReplaceFaceError::ApexWindow {
             v_min,
             v_max,
@@ -786,7 +857,8 @@ fn a_hex_prisms_side_moves_with_its_corners_on_its_oblique_neighbours() {
         .find(|(_, _, n)| n.z.abs() < 1e-9)
         .expect("a side face");
     let d = -0.05;
-    topo::replace_face_offset(&mut body, side, d, tol).expect("the side face moves");
+    topo::replace_face_offset(&mut body, side, d, tol, geom_core::WorkAllowance::ONE)
+        .expect("the side face moves");
     for (he, _) in body.half_edges() {
         if body.face_of_half_edge(he) != Some(side) {
             continue;
@@ -838,8 +910,13 @@ fn a_fitted_walls_rims_answer_for_themselves_behind_its_seams() {
             .map(|(k, _)| k)
             .unwrap_or_else(|| panic!("{name}: no spline wall"));
         let (mut rims, mut seams) = (Vec::new(), Vec::new());
-        for (edge, verdict) in topo::offset_edge_plans_for_tests(&body, wall, 5e-10, Tol::witness())
-        {
+        for (edge, verdict) in topo::offset_edge_plans_for_tests(
+            &body,
+            wall,
+            5e-10,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        ) {
             let c = body
                 .get_curve_geom(body.get_edge(edge).unwrap().curve)
                 .and_then(topo::CurveGeom::certified)

@@ -61,6 +61,10 @@ mod wire;
 
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
+#[path = "a_blends_remedy_is_one_that_works.rs"]
+mod a_blends_remedy_is_one_that_works;
+#[path = "a_blends_remedy_reviewed.rs"]
+mod a_blends_remedy_reviewed;
 #[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
 mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
 #[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
@@ -69,6 +73,8 @@ mod a_boxed_lofts_copies_census_as_at_the_nominal;
 mod a_bridges_minted_edges_meeting_is_quiet;
 #[path = "a_buried_body_violates_a_clearance_interval.rs"]
 mod a_buried_body_violates_a_clearance_interval;
+#[path = "a_capped_node_is_asked_again.rs"]
+mod a_capped_node_is_asked_again;
 #[path = "a_census_row_is_among_the_values_coincidences.rs"]
 mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
@@ -89,6 +95,8 @@ mod a_dual_stores_a_searched_crossing_as_its_record_does;
 mod a_failure_is_one_value;
 #[path = "a_flush_pair_unions_over_a_box_interval.rs"]
 mod a_flush_pair_unions_over_a_box_interval;
+#[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]
+mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -103,6 +111,8 @@ mod a_path_node;
 mod a_pipes_end_loops_revolve_into_an_elbow;
 #[path = "a_rerun_asks_again_only_what_changed.rs"]
 mod a_rerun_asks_again_only_what_changed;
+#[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
+mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
@@ -375,10 +385,14 @@ mod revalue_corpus;
 mod review_10171;
 #[path = "review_10194.rs"]
 mod review_10194;
+#[path = "review_10277_b_scenes.rs"]
+mod review_10277_b_scenes;
 #[path = "review_9816.rs"]
 mod review_9816;
 #[path = "review_9816_delta.rs"]
 mod review_9816_delta;
+#[path = "review_a_10367.rs"]
+mod review_a_10367;
 #[path = "review_gather_taker_census.rs"]
 mod review_gather_taker_census;
 #[path = "review_replay_switch_rows.rs"]
@@ -870,6 +884,8 @@ mod kstats_bracket_rows;
 #[path = "m10_9_r1_probes_interval.rs"]
 mod m10_9_r1_probes_interval;
 
+#[path = "a_draft_is_a_document_node.rs"]
+mod a_draft_is_a_document_node;
 #[path = "a_drive_serves_a_node_result_once.rs"]
 mod a_drive_serves_a_node_result_once;
 #[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
@@ -922,12 +938,16 @@ mod witness_premises_rows;
 
 #[path = "a_copys_entity_is_said_as_its_parts.rs"]
 mod a_copys_entity_is_said_as_its_parts;
+#[path = "a_cut_is_no_coincidence_with_itself.rs"]
+mod a_cut_is_no_coincidence_with_itself;
 #[path = "a_cut_of_an_instances_copy_runs_its_checks.rs"]
 mod a_cut_of_an_instances_copy_runs_its_checks;
 #[path = "a_cut_through_a_conventional_vertex_reads_its_edge.rs"]
 mod a_cut_through_a_conventional_vertex_reads_its_edge;
 #[path = "a_datum_is_a_placed_frame.rs"]
 mod a_datum_is_a_placed_frame;
+#[path = "a_face_leans_against_a_pull.rs"]
+mod a_face_leans_against_a_pull;
 #[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
 #[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]
@@ -1117,6 +1137,8 @@ mod vessel_cavity_interval;
 
 #[path = "a_claim_is_in_doubt_only_past_its_bound_interval.rs"]
 mod a_claim_is_in_doubt_only_past_its_bound_interval;
+#[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]
+mod a_pick_is_placed_by_every_copy_it_stands_in;
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
 #[path = "range_over_a_boolean_stack.rs"]
@@ -1125,9 +1147,14 @@ mod range_over_a_boolean_stack;
 mod review_10254_unread;
 #[path = "review_10323.rs"]
 mod review_10323;
+#[path = "review_10479.rs"]
+mod review_10479;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
 mod review_delta_dump;
 #[path = "review_gather_records.rs"]
 mod review_gather_records;
+
+#[path = "crossing_review_a.rs"]
+mod crossing_review_a;

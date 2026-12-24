@@ -96,11 +96,11 @@ fn a_cut_barrels_halves_hold_its_volume_and_their_union_refuses() {
 /// face inside a face of their own.** Two of its cut edges are splines lying
 /// in that plane. United with the brick across the plane it holds both
 /// volumes. Less that brick, and in common with the one on its own side, it
-/// is itself: the cut edges have to be drawn on the brick's face, where the
-/// edge door reads no image of a spline
-/// (`work/splice/a-fate-cut-along-a-spline-edge-has-no-description-the-door-certifies.md`),
-/// and both refuse there, typed. Red where either builds: hold it to the
-/// half's volume then.
+/// is itself: the cut edges are drawn on the brick's face, their images
+/// there derived from the splines and bounded over each span. Red against
+/// an edge door that derives no image of a spline: the first three
+/// operations refuse `Euler(DescriptionUncertified)`, and the union with
+/// the brick that holds the half refuses `OneRecordUncertified`.
 #[test]
 fn a_cut_half_against_a_brick_flush_with_its_cut() {
     let tol = Tol::witness();
@@ -116,21 +116,62 @@ fn a_cut_half_against_a_brick_flush_with_its_cut() {
     holds(&half, in_half, tol);
     let united = built(topo::union(&half, &other, tol));
     holds(&united, 4.87 * 100.0 + in_half, tol);
-    for refused in [
+    for itself in [
         topo::subtract(&half, &other, tol),
         topo::intersect(&half, &own, tol),
     ] {
-        assert!(
-            matches!(
-                refused,
-                Err(BooleanError::Euler(
-                    topo::EulerOpError::DescriptionUncertified {
-                        error: geom_brep::CertifyError::Unimplemented,
-                        ..
-                    }
-                ))
-            ),
-            "{refused:?}"
-        );
+        holds(&built(itself), in_half, tol);
+    }
+    // The brick on the half's own side holds it, and is the union: the two
+    // coplanar faces merge, their spline edges restated on the plane.
+    let held = built(topo::union(&half, &own, tol));
+    holds(&held, 5.13 * 100.0, tol);
+}
+
+/// **A round loft cut level at the knot of its own walls** is cut into two
+/// mirror halves, each half its volume. The circles have radii
+/// 1, 1.4, 1.4 and 1 at `z` 0 to 3, so the walls, of degree 2, have a knot
+/// at `z = 1.5`, and the cut's edges run along it to within their rounding.
+///
+/// *Breaks if* a trim edge along a knot is bounded over its whole column:
+/// each half then reads its volume to about 2.
+#[test]
+fn a_round_loft_cut_at_its_walls_knot_holds_its_halves() {
+    let tol = Tol::witness();
+    let third = std::f64::consts::TAU / 3.0;
+    let sections: Vec<_> = [1.0, 1.4, 1.4, 1.0]
+        .into_iter()
+        .map(|r: f64| {
+            let corner = |k: f64| {
+                let (y, x) = (k * third).sin_cos();
+                (Point2::new(r * x, r * y), (0.25 * third).tan())
+            };
+            vec![profile::test_support::bulge_loop(vec![
+                corner(0.0),
+                corner(1.0),
+                corner(2.0),
+            ])]
+        })
+        .collect();
+    let at = stacked_at(&[0.0, 1.0, 2.0, 3.0]);
+    let loft = sweep::loft_body::<f64>(&sections, &at, 2, tol).unwrap();
+    let loft = finished("the loft", loft.body.into_body(), tol);
+    let far = 5.0;
+    let above = brick::<f64>((-far, far), (-far, far), (1.5, far), tol);
+    let above = finished("the half space", above, tol);
+    let bar = 1e-5 + 3e4 * tol.eps();
+    let read = |what: &str, body: &AtRestBody<f64>| {
+        let read = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+            .unwrap()
+            .enclosure;
+        assert!(read.volume_pad < bar, "{what}: {read:?} past {bar:e}");
+        (read.volume, read.volume_pad)
+    };
+    let (whole, pad) = read("the loft", &loft);
+    let (below, own_below) = read("below", &built(topo::subtract(&loft, &above, tol)));
+    let (over, own_over) = read("above", &built(topo::intersect(&loft, &above, tol)));
+    for (what, half, own) in [("below", below, own_below), ("above", over, own_over)] {
+        let off = (half - 0.5 * whole).abs();
+        assert!(off <= own + 0.5 * pad, "{what}: {half} of {whole}");
     }
 }
