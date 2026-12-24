@@ -4669,7 +4669,7 @@ mod tests {
                 "ellipse",
                 vec![Step::Ellipse {
                     centre: p(0.0, 0.0),
-                    along: Vec2::new(3.0, 4.0),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
                     a: 0.02,
                     b: 0.01,
                 }],
@@ -4875,7 +4875,7 @@ mod tests {
                 "ellipse",
                 vec![Step::Ellipse {
                     centre: p(0.0, 0.0),
-                    along: Vec2::new(3.0, 4.0),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
                     a: 0.02,
                     b: 0.01,
                 }],

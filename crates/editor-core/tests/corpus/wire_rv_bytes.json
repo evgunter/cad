@@ -3156,6 +3156,56 @@
           }
         }
       }
+    },
+    {
+      "Ellipse": {
+        "centre": [
+          {
+            "Quantity": {
+              "value": 3.0,
+              "dim": "Length",
+              "unit": "m"
+            }
+          },
+          {
+            "Quantity": {
+              "value": 3.0,
+              "dim": "Length",
+              "unit": "m"
+            }
+          }
+        ],
+        "along": [
+          {
+            "Quantity": {
+              "value": 3.0,
+              "dim": "Scalar",
+              "unit": ""
+            }
+          },
+          {
+            "Quantity": {
+              "value": 4.0,
+              "dim": "Scalar",
+              "unit": ""
+            }
+          }
+        ],
+        "a": {
+          "Quantity": {
+            "value": 0.25,
+            "dim": "Length",
+            "unit": "m"
+          }
+        },
+        "b": {
+          "Quantity": {
+            "value": 0.75,
+            "dim": "Length",
+            "unit": "m"
+          }
+        }
+      }
     }
   ],
   "ids": []
