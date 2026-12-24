@@ -383,7 +383,7 @@ impl<T: Decide> Surface<T> {
             let across = leaned(across, lean.y);
             let frame = leaned(
                 axes(across, (1, true), (0, false)),
-                lean.x / (one + lean.y * lean.y).sqrt(),
+                lean.x / (one + lean.y.powi(2)).sqrt(),
             );
             return Self::round_wall(Frame::of_motion(&frame), radius + along, role, band);
         }

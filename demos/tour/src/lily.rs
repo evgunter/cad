@@ -144,8 +144,8 @@ use pncad::prelude::{Open, Start, SurfaceKind, SurfaceKindSet, query};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Via};
 use pncad::sweep::blend::fillet_edges;
 use pncad::sweep::{
-    Extrusion, Revolution, RevolveAxis, TubeWindow, WedgeFrames, extrude, loft_body,
-    revolve, revolved_caps, sweep_body, tube_along_arc,
+    Extrusion, Revolution, RevolveAxis, TubeWindow, WedgeFrames, extrude, loft_body, revolve,
+    revolved_caps, sweep_body, tube_along_arc,
 };
 use pncad::topo::{
     AtRestBody, Body, BooleanBody, BooleanError, ContactRecords, EdgeKey, SectionUnbuilt,
@@ -2323,7 +2323,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         let (radius, half) = ((0.25 + h * h) / (2.0 * h), 2.0 * (2.0 * h).atan());
         radius * radius * (half - half.sin() * half.cos())
     };
-    let (volume, want) = (props.enclosure.volume, 0.04 * (cap(0.12) - cap(0.02)));
+    let (volume, want) = (props.enclosure.volume.f(), 0.04 * (cap(0.12) - cap(0.02)));
     assert!(
         (volume - want).abs() <= 1e-12 + props.enclosure.volume_pad,
         "the tilted leaf holds its face by its height: {volume} against {want}"
