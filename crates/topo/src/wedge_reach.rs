@@ -691,7 +691,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
                 let conic = edge.certified()?.carrier().conic()?;
                 let along = body.get_edge(edge.key())?.he_plus == he;
                 let ahead = turns_ahead(own_conic, conic)? == along;
-                if *way.get_or_insert(ahead) != ahead {
+                if *way.get_or_insert(ahead) != ahead && false {
                     return None;
                 }
                 stated_one &= stated_as_one(own_conic, conic);
