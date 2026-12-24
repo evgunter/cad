@@ -632,7 +632,7 @@ impl NotDecided {
     #[getter]
     fn predicate(&self) -> Option<&'static str> {
         match self.inner.reason() {
-            a::Unproven::Floor(a::RefusalReason::SliverTerminal { predicate }) => Some(predicate),
+            a::Unproven::Floor(a::RefusalReason::SliverTerminal { predicate }) => Some(predicate.name()),
             a::Unproven::Floor(
                 a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }
