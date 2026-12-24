@@ -61,8 +61,22 @@ decides and an enclosure about zero does not.
   `a-weight-of-exactly-zero-keeps-its-spread-at-f64-and-has-none-over-a-box`, which this
   document drives.
 
-With the last two forced by a throwaway patch, all four unions build at `Interval` over
-that box, so nothing else stands behind them there. A leaf of a driven document has not
-been tried.
+PR 10819 cures the last two. **With it merged in, all four unions build** at `Interval`,
+in a box of no width. A leaf of a driven document has not been tried.
+
+## What a union that builds still leaves open
+
+**Measured** on that merge, the readings each union leaves open in the box and not at
+`f64`, alike in both orders. None is a reading of the rim (`RimWedgeRead`). Whether each is
+superseded by an answer, or left live for the drive to split on, is not traced.
+
+| | the half ball | the bell |
+|---|---|---|
+| `StretchReadingRead::Order` (`crates/topo/src/boolean/stretch_reading.rs`) | 202 | |
+| `StretchRead::Order` (`crates/geom-brep/src/curve_face/stretch.rs`) | 10 | |
+| `PairWindowRead::Recedes` (`crates/geom-brep/src/curve_pair/pose/window.rs`) | 4 | |
+| `EdgeFacePose::Clearance` | 4 more than the 7 at `f64` | 10 |
+| `EndRootRead::Spread` | | 23 |
+| `EndRootRead::Run` | | 1 |
 
 **Closes when** the document above certifies a leaf of positive width.
