@@ -595,7 +595,7 @@ pub(crate) fn decide_levered<N: geom_core::Names, T: Decide>(
     x: T,
     lever: geom_brep::LeverBounds<T>,
     band: Band,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     geom_brep::decide_at_lever(names, lever, |arm| Margin::levered(x, arm), band).map(|d| d.sign)
 }
 
@@ -11540,6 +11540,7 @@ impl<T: Decide> WedgeSide<T> {
                 SideLength::decide_middle((a, b), chord, other.origin(), names, x, band)
             }
         }
+        .map_err(N::erase)
     }
 }
 

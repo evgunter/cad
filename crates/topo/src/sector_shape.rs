@@ -178,7 +178,7 @@ fn ruling_chord<T: Decide>(
     angle: T,
     arm: CornerArm<T>,
     band: Band,
-) -> Result<Decided, geom_core::Indeterminate> {
+) -> Result<Decided, geom_core::Escalation<ApexSectorRead>> {
     let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
     arm.decide_levered_reading(
         (ApexSectorRead::Window, ApexSectorRead::WindowStraddle),
@@ -222,8 +222,7 @@ fn apex_shape<T: Decide>(
                     width,
                     band,
                     SizedPass::Positive,
-                )
-                .erased(),
+                ),
             ));
         }
         w
@@ -234,10 +233,10 @@ fn apex_shape<T: Decide>(
     })
 }
 
-fn straight(full_circle: bool, diag: geom_core::Indeterminate) -> SectorFault {
+fn straight(full_circle: bool, raised: geom_core::Escalation<ApexSectorRead>) -> SectorFault {
     SectorFault::Rung {
         rung: SectorRung::Straight { full_circle },
-        diag,
+        diag: raised.erased(),
     }
 }
 
@@ -375,14 +374,14 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
 ///
 /// # Errors
 ///
-/// A reading in the band, its diagnostics as read.
+/// A reading in the band, as read.
 pub(crate) fn tangent_extrema_inside<T: Decide>(
     n: Vec3<T>,
     (start, end): (Vec3<T>, Vec3<T>),
     partner: &crate::sector_face::ConeApex<T>,
     arm: CornerArm<T>,
     band: Band,
-) -> Result<Option<Vec3<T>>, geom_core::Indeterminate> {
+) -> Result<Option<Vec3<T>>, geom_core::Escalation<ApexSectorRead>> {
     let tilt = partner.axis().get() - n * partner.axis().get().dot(n);
     if arm.decide_levered(
         (
