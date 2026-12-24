@@ -5800,8 +5800,8 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
         let cover = crate::cover::face_cover(body, f, band).ok()?;
         let above = geom_brep::extent::cover_run_from(&cover, p, dir);
         // cover-reader: namesake — points of the face's own boundary, read off its edges and not its cover: a run it has, from below
-        let below = crate::cover::boundary_support_below(body, f, dir)?;
-        Some((below - dir.dot(p - Point3::origin()), above))
+        let below = crate::cover::boundary_support_below(body, f, p, dir)?;
+        Some((below, above))
     };
     type Run<T> = (T, geom_core::Lever<T>);
     let lesser = |a: Run<T>, b: Run<T>| (a.0.min(b.0), a.1.min(b.1));
@@ -7026,12 +7026,13 @@ fn meetings<T: geom::StoresFoot>(
         }
         None => (segment, boundary),
     };
-    let met = curved::meet_unlogged(&segment, &boundary, band).map_err(|r| {
-        cross_refused(
-            r.fault,
-            format_args!("edge {:?} against boundary edge {:?}", e.key, side.key),
-        )
-    })?;
+    let met =
+        curved::meet_unlogged(&segment, &boundary, MeetingAsked::Whether, band).map_err(|r| {
+            cross_refused(
+                r.fault,
+                format_args!("edge {:?} against boundary edge {:?}", e.key, side.key),
+            )
+        })?;
     // The segment is a line, which meets no curve beside a run of itself
     // ([`geom_brep::curve_pair::Meetings::beside`]).
     if met.shared.is_some() {
@@ -9158,11 +9159,8 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
     // does not read as one carrier, so dropping it loses nothing.
     let axial = |f, origin: Point3<T>, axis: Vec3<T>| {
         // cover-reader: refuses — each cylinder face's cover's range along the first's axis is its axial span: a looser span overlaps where the faces are apart and sends the pair to Door 1
-        let (lo, hi) = crate::cover::face_cover(body, f, band)
-            .ok()?
-            .range_along(axis);
-        let base = (origin - Point3::origin()).dot(axis);
-        Some((lo - base, hi - base))
+        let cover = crate::cover::face_cover(body, f, band).ok()?;
+        Some(cover.range_along(origin, axis))
     };
     let mut out = CurvedSameSide::default();
     let mut balls = FaceBalls::of(body, band);
@@ -10130,8 +10128,8 @@ pub(crate) fn face_reach_in<T: geom_brep::ScalarLanes>(
         .map(|cover| cover.box_in(frame))
 }
 
-/// **How far a face reaches along `aim`**: bounds on `x·â` over the
-/// face, its cover met with its own range along the aim
+/// **How far a face reaches from `at` along `aim`**: bounds on
+/// `(x − at)·â` over the face, its cover met with its own range along the aim
 /// ([`crate::cover::face_cover_toward`]). `None` for a face with no
 /// cover.
 ///
@@ -10141,13 +10139,14 @@ pub(crate) fn face_reach_in<T: geom_brep::ScalarLanes>(
 pub(crate) fn face_reach_toward<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     f: crate::entity::FaceKey,
-    band: Band,
+    at: Point3<T>,
     aim: geom_core::UnitVec3<T>,
+    band: Band,
 ) -> Option<(T, T)> {
     // cover-reader: refuses — the face's aimed cover's range along its aim, which the split gate reads against its plane: a looser range reaches the plane and refuses the cut by kind, never a wrong clear
     crate::cover::face_cover_toward(body, f, band, aim)
         .ok()
-        .map(|cover| cover.range_along(aim.get()))
+        .map(|cover| cover.range_along(at, aim.get()))
 }
 
 /// The touch lane's recourse for a designed contact it cannot read yet.
@@ -10646,7 +10645,7 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
-pub(crate) use curved::{meet_unlogged, meet_unlogged_past, meeting_unread};
+pub(crate) use curved::{MeetingAsked, meet_unlogged, meet_unlogged_past, meeting_unread};
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
@@ -14984,7 +14983,8 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::EdgeEdge { a, b },
     };
-    match edges_meet(body, geo, (a, b), band) {
+    // Whether the interiors meet is all a record claims.
+    match edges_meet(body, geo, (a, b), MeetingAsked::Whether, band) {
         Ok(read) => match read.meeting {
             EdgesMeeting::Nowhere => errors.push(stale),
             // The run's sides, whatever lies beside it: a crossing there is
@@ -15236,7 +15236,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         read_of(errors)
     }
 
-    /// How edges `a` and `b` meet ([`edges_meet`]).
+    /// How edges `a` and `b` meet, all of it ([`edges_meet`]).
     ///
     /// # Errors
     ///
@@ -15246,7 +15246,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         a: EdgeKey,
         b: EdgeKey,
     ) -> Result<EdgePairReading<T>, EdgesUnread> {
-        edges_meet(self.body, &self.geo, (a, b), self.band)
+        edges_meet(self.body, &self.geo, (a, b), MeetingAsked::Whole, self.band)
     }
 }
 
@@ -15267,12 +15267,14 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 /// [`EdgesUnread::Finding`] for a decision that escalated or an edge the
 /// lanes do not read; [`EdgesUnread::NotOne`] where the interiors share no
 /// run and meet at more than one point, or at points the reading did not
-/// settle are all of them. A run with a meeting beside it is
-/// [`EdgesMeeting::Along`], not `alone`.
+/// settle are all of them. A run with a meeting beside it, or an end left
+/// undecided there, is [`EdgesMeeting::Along`], not `alone`: its escalation
+/// is on the log where the caller asks for the whole ([`MeetingAsked`]).
 fn edges_meet<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
+    asked: MeetingAsked,
     band: Band,
 ) -> Result<EdgePairReading<T>, EdgesUnread> {
     let [x, y] = ordered(a, b);
@@ -15311,12 +15313,12 @@ fn edges_meet<T: geom::StoresFoot>(
             None => Err(finding(errors)),
         };
     }
-    match curved::interior_meetings(body, x, y, band, &mut errors) {
+    match curved::interior_meetings(body, (x, y), asked, band, &mut errors) {
         None => Err(finding(errors)),
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
-            // The run is listed first, by each of its witnesses, and what
-            // lies beside it after.
+            // The run is listed first, by each point read inside both, and
+            // what lies beside it after.
             Some(m) if m.overlap => {
                 let alone = settled && all.iter().all(|m| m.overlap);
                 read(EdgesMeeting::Along {
@@ -16339,7 +16341,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
     for (i, (_, x)) in sa.iter().enumerate() {
         for (j, (_, y)) in sb.iter().enumerate() {
             let (x, y) = x.joined_with(y, band);
-            match curved::meet_unlogged(&x, &y, band) {
+            match curved::meet_unlogged(&x, &y, MeetingAsked::Whether, band) {
                 Ok(met) => {
                     let (on_x, on_y) = cuts_of(&met, &x, &y);
                     cuts_a[i].extend(on_x);
@@ -16603,7 +16605,9 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
         return None;
     }
     let before = read.len();
-    let Some((met, settled)) = curved::interior_meetings(body, ea, eb, band, read) else {
+    let Some((met, settled)) =
+        curved::interior_meetings(body, (ea, eb), MeetingAsked::Whole, band, read)
+    else {
         return Some(Err(escalated_since(read, before)));
     };
     let round = body
@@ -22499,10 +22503,13 @@ mod tests {
         /// [`curved_overlaps`]: crate::census::curved_overlaps
         #[test]
         fn two_spline_edges_along_one_curve_are_an_overlap_to_every_reader() {
-            use crate::census::{EdgesMeeting, curved_overlap, curved_overlaps, edges_meet};
+            use crate::census::{
+                EdgesMeeting, MeetingAsked, curved_overlap, curved_overlaps, edges_meet,
+            };
             let (body, [a, b]) =
                 crate::test_support_fixtures::two_cubes_on_one_spline_edge(Tol::witness());
-            let read = edges_meet(&body, &snapshot(&body), (a, b), band()).unwrap();
+            let read =
+                edges_meet(&body, &snapshot(&body), (a, b), MeetingAsked::Whole, band()).unwrap();
             assert!(
                 matches!(read.meeting, EdgesMeeting::Along { alone: true, .. }),
                 "the pair's"
@@ -27385,7 +27392,13 @@ mod arc_interiors {
         let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
         let fb = add_piece(&mut body, c + v * 1.4, 0.4, (PI, 2.0 * PI));
         let edges = (arc_of(&body, fa), arc_of(&body, fb));
-        let read = curved::interior_meetings(&body, edges.0, edges.1, band(), &mut Vec::new());
+        let read = curved::interior_meetings(
+            &body,
+            edges,
+            super::MeetingAsked::Whole,
+            band(),
+            &mut Vec::new(),
+        );
         let (mut met, _) = read.unwrap();
         // An end at a round number, so that a point can be at it exactly.
         let MeetingKind::Touch { parting } = &mut met[0].kind else {
@@ -29056,7 +29069,10 @@ mod departure_feed_rows {
 mod edges_meet_rows {
     use geom_core::{Band, Decide, Point3, Tol, Vec3};
 
-    use super::{EdgesMeeting, EdgesUnread, Meeting, edges_meet, ee_meeting, segment, snapshot};
+    use super::{
+        EdgePairReading, EdgesMeeting, EdgesUnread, Meeting, MeetingAsked, edges_meet, ee_meeting,
+        segment, snapshot,
+    };
     use crate::EdgeCurveSpec;
     use crate::body::Body;
     use crate::construction::MevSite;
@@ -29156,7 +29172,7 @@ mod edges_meet_rows {
                 [short, long]
             };
             [(long, short), (short, long)].map(|pair| {
-                let read = edges_meet(&body, &geo, pair, band());
+                let read = edges_meet(&body, &geo, pair, MeetingAsked::Whole, band());
                 if let Ok(read) = &read {
                     assert_eq!(read.edges, key_order, "the pair is named lesser key first");
                 }
@@ -29248,7 +29264,13 @@ mod edges_meet_rows {
             let mut body = Body::<f64>::new();
             let arc = lone(&mut body, &circle, (0.0, core::f64::consts::PI));
             let chord = lone(&mut body, &line::<f64>(o, d), (0.0, len));
-            let read = edges_meet(&body, &snapshot(&body), (arc, chord), band());
+            let read = edges_meet(
+                &body,
+                &snapshot(&body),
+                (arc, chord),
+                MeetingAsked::Whole,
+                band(),
+            );
             (body, arc, chord, read)
         };
         // From (0, 0.5) straight up, out past the arc at (0, 1).
@@ -29274,6 +29296,52 @@ mod edges_meet_rows {
         );
     }
 
+    /// **A run beside an end left undecided is not alone**: a unit circle's
+    /// arcs `(0, 4)` and `(3, 2π)` share the run `(3, 4)` and touch at the
+    /// circle's start. With the second's stop five zeros short of there,
+    /// whether they touch is undecided. The reading of the whole pair says
+    /// so, its escalation on the log. The reading that asks only whether
+    /// they meet leaves nothing there, since the run answers it. Red where
+    /// the undecided end is dropped, and where every reader logs it.
+    #[test]
+    fn a_run_beside_an_undecided_end_is_not_alone() {
+        fn read<T: Decide + crate::props::AtRestPolicy>(short: f64) {
+            let circle = geom::Curve3::<T>::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(T::one()),
+                Vec3::unit_x(),
+            );
+            let mut body = Body::<T>::new();
+            let one = lone(&mut body, &circle, (0.0, 4.0));
+            let far = core::f64::consts::TAU - short * band().zero();
+            let two = lone(&mut body, &circle, (3.0, far));
+            let undecided = short > 0.0;
+            for asked in [MeetingAsked::Whole, MeetingAsked::Whether] {
+                let (read, log) = geom_core::k_stats::detached(|| {
+                    edges_meet(&body, &snapshot(&body), (one, two), asked, band())
+                });
+                let Ok(EdgePairReading {
+                    meeting: EdgesMeeting::Along { alone, .. },
+                    ..
+                }) = read
+                else {
+                    panic!("the arcs share a run: {short} zeros short, {asked:?}")
+                };
+                assert_eq!(alone, !undecided, "{short} zeros short, {asked:?}");
+                assert_eq!(
+                    log.recorded().escalations.is_empty(),
+                    !undecided || asked == MeetingAsked::Whether,
+                    "{short} zeros short, {asked:?}"
+                );
+            }
+        }
+        for short in [0.0, 5.0] {
+            read::<f64>(short);
+            read::<geom_core::Interval>(short);
+        }
+    }
+
     /// **A meeting the walk did not settle is not the one point.** A unit
     /// arc over `(0, π − asin ½ + 3ε)` against the line `y = ½`: the
     /// first crossing is well inside the arc, and the second is `3ε` from
@@ -29296,7 +29364,13 @@ mod edges_meet_rows {
             &line::<f64>([-1.5, 0.5, 0.0], [1.0, 0.0, 0.0]),
             (0.0, 3.0),
         );
-        let read = edges_meet(&body, &snapshot(&body), (arc, chord), band());
+        let read = edges_meet(
+            &body,
+            &snapshot(&body),
+            (arc, chord),
+            MeetingAsked::Whole,
+            band(),
+        );
         assert!(
             !matches!(&read, Ok(r) if matches!(r.meeting, EdgesMeeting::Point(_))),
             "an unsettled meeting names no point: {}",

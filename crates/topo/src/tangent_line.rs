@@ -106,10 +106,9 @@ fn window<T: Decide>(
     let dir = line.dir.get();
     // cover-reader: examines — an edge cover's range along a glued tangent line, widened by its ball's radius, bounds the stretch of the line its meetings with the edge are read over: a bigger cover reads more of the line, where the edge has no point, and finds the same meetings
     let cover = crate::cover::edge_cover_linked(x, view).ok()?;
-    let (lo, hi) = cover.range_along(dir);
+    let (lo, hi) = cover.range_along(line.origin, dir);
     let (_, radius) = cover.ball();
-    let at = (line.origin - Point3::origin()).dot(dir);
-    Some((lo - at - radius, hi - at + radius))
+    Some((lo - radius, hi + radius))
 }
 
 /// The pad a face's reach along a direction or a witness line is widened
@@ -121,8 +120,8 @@ pub(crate) fn witness_pad<T: Real>(band: Band) -> T {
 /// **The line two faces' carriers are tangent along**, `fa` on `a` and
 /// `fb` on `b`, their surfaces given, the carriers read across `reach`
 /// ([`geom_brep::tangent_locus_of_faces`]). Each face's padded reach is
-/// read in the frame the reading aims, so a face that does not reach the
-/// locus settles an in-band reading of the carriers.
+/// read along a direction from a point of the locus, so a face that does
+/// not reach the locus settles an in-band reading of the carriers.
 ///
 /// # Errors
 ///
@@ -134,11 +133,12 @@ pub(crate) fn of_faces<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<geom_brep::TangentLocus<T>, geom_brep::TangentLocusError> {
     let pad = witness_pad::<T>(band);
-    let extents = |across| {
-        let frame = geom::cover::BoxAxes::aimed(across);
+    let extents = |at, across: geom_core::UnitVec3<T>| {
         [(a, fa), (b, fb)].map(|(body, face)| {
-            crate::census::face_reach_in(body, face, band, &frame)
-                .map(|(lo, hi)| (lo.x - pad, hi.x + pad))
+            // cover-reader: refuses — each face's cover's range across the locus reads a face clear of it only where it stands off: a looser range reaches the locus and leaves the carriers' escalation standing
+            crate::cover::face_range_along(body, face, at, across.get(), band)
+                .ok()
+                .map(|(lo, hi)| (lo - pad, hi + pad))
         })
     };
     geom_brep::tangent_locus_of_faces(sa, sb, reach, band, extents)

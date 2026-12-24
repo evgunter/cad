@@ -12405,7 +12405,11 @@ fn spans_meet<T: geom::StoresFoot>(
     o: &RingEdge<'_, T>,
     band: Band,
 ) -> RingOuterVerdict {
-    met_contact(r, o, crate::census::meet_unlogged(&r.span, &o.span, band))
+    met_contact(
+        r,
+        o,
+        crate::census::meet_unlogged(&r.span, &o.span, crate::census::MeetingAsked::Whether, band),
+    )
 }
 
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
@@ -12422,6 +12426,7 @@ fn met_contact<T: geom::StoresFoot>(
                 shared: refusal.shared,
                 points: refusal.found,
                 beside: refusal.beside,
+                undecided: Some(refusal.fault),
             };
             (met, Some(refusal.fault))
         }
@@ -20345,6 +20350,7 @@ mod tests {
                     shared: run,
                     points: Vec::new(),
                     beside: beside(),
+                    undecided: None,
                 }),
             ),
         ] {

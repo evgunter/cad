@@ -221,8 +221,9 @@ pub struct Meetings<T: geom_core::Real> {
     /// run and no farther, where two lines are within the zero of each
     /// other all along their overlap ([`Pose::Run`]) or the walk read two
     /// spans of one spline sharing parameters. The spans' meeting is then
-    /// the shared run of that curve. `points` are the run's witnesses that
-    /// read on both spans. Where the spans share no run of the curve
+    /// the shared run of that curve. `points` are the ends that meet, where
+    /// the whole spans are one curve, and then the run's witnesses that read
+    /// on both spans. Where the spans share no run of the curve
     /// ([`Self::shares_a_run`]) they are the ends that meet, or none.
     pub shared: Option<Sense>,
     /// The meetings at a point, each read on both spans and each the one
@@ -236,6 +237,16 @@ pub struct Meetings<T: geom_core::Real> {
     /// `points`), and for a line and a conic, which never meet themselves.
     /// A reader of `shared` that reads meetings reads these too.
     pub beside: Box<[Meeting<T>]>,
+    /// **Why the run is not known to be all of their meeting**: the first
+    /// of the spans' ends left undecided beside a shared run, where no
+    /// meeting listed answers for it. They share the run whichever way
+    /// that end is read. Whether they also meet at it is a second question,
+    /// and open: a reader that answers for the whole of their meeting
+    /// refuses on this. Two lines meet nowhere but on their run, and there
+    /// it says only that one of the run's two ends is open. `None` where
+    /// all four ends are decided, and where there is no run, which such an
+    /// end refuses ([`MeetRefusal`]).
+    pub undecided: Option<MeetFault>,
 }
 
 /// Why [`meet`] gave no answer.
@@ -524,11 +535,11 @@ pub fn meet<T: geom::StoresFoot>(
 /// divides the roots they found out of its equation ([`pose::closed`]);
 /// a pair read as one curve meets along its shared run, which takes the
 /// ends' meetings with it. **With no run, spans of one curve share only
-/// points**: the ends' meetings, and then the witnesses' ([`Found::join`]).
-/// The ends stay first: a witness that reads as an overlap's end may stand
-/// inside it, where the end's own meeting does not. The seam of a closed span
-/// is an end that does stand inside, so the order alone does not keep one
-/// meeting from standing for both ends of an overlap, and
+/// points**, the ends' meetings and then the witnesses'. The ends are read
+/// first: a witness that reads as an overlap's end may stand inside it,
+/// where the end's own meeting does not. The seam of a closed span is an
+/// end that does stand inside, so the order alone does not keep one meeting
+/// from standing for both ends of an overlap, and
 /// [`one_meeting_holds_one_end`] asks.
 fn closed<T: geom::StoresFoot>(
     arm: Arm,
@@ -557,22 +568,31 @@ fn closed<T: geom::StoresFoot>(
                 margin,
             };
             let sides = (at.point, on(a, at.ta), on(b, at.tb));
+            let middle = tangent::meeting((a, b), at.root, sides, band);
+            found.points.push(middle);
             Ok(Meetings {
                 shared: Some(sense),
-                points: vec![tangent::meeting((a, b), at.root, sides, band)],
+                points: vec![middle],
                 beside: Box::default(),
+                undecided: first_unanswered(&found.held, &found.points, band),
             })
         }
         Pose::Coincident { sense, witnesses } => {
-            let mut run = Found::default();
+            // The witnesses are read past the ends that meet, whose rings
+            // answer for a point beside one. An end left undecided refuses
+            // where no run is found; a run is one whatever that end is, and
+            // says that it is left ([`Meetings::undecided`]).
+            let ends = core::mem::take(&mut found.held);
             for c in witnesses {
-                run.read(a, b, c, band);
+                found.read(a, b, c, band);
             }
-            if a_run(Some(sense), &run.points) {
-                return run.finish(a, b, Some(sense), band);
+            if !a_run(Some(sense), &found.points) {
+                found.held.extend(ends);
+                return found.finish(a, b, Some(sense), band);
             }
-            found.join((a, b), run, band);
-            found.finish(a, b, Some(sense), band)
+            let undecided = first_unanswered(&ends, &found.points, band);
+            let run = found.finish(a, b, Some(sense), band)?;
+            Ok(Meetings { undecided, ..run })
         }
         Pose::Tangent(c) => {
             posed(&mut found, a, b, c, band);
@@ -800,6 +820,25 @@ pub(crate) fn ringed_by<T: Decide>(
 /// The points of `found`.
 fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = Point3<T>> + '_ {
     found.iter().map(|m| m.point)
+}
+
+/// The first refusal of `held` that no meeting of `points` answers for: one
+/// at a point in no meeting's ring, or in one left open, which stands.
+fn first_unanswered<T: Decide>(
+    held: &[(Point3<T>, MeetFault)],
+    points: &[Meeting<T>],
+    band: Band,
+) -> Option<MeetFault> {
+    held.iter()
+        .find(|(q, _)| match ring(points_of(points), *q, band) {
+            Ring::In(_) => false,
+            Ring::Out => true,
+            Ring::Open(open) => {
+                open.stands();
+                true
+            }
+        })
+        .map(|&(_, fault)| fault)
 }
 
 /// **Whether a pair read as one curve shares a run of positive length**: a
@@ -1176,28 +1215,11 @@ impl<T: Decide> Found<T> {
         }
     }
 
-    /// **The witnesses' reading joined to the ends'**, where it found no
-    /// run. Every overlap of two spans of one curve ends at ends of theirs, so
-    /// the ends list both ends of one too short to be read inside, where the
-    /// witnesses may name one of them alone. A witness read first could stand
-    /// up to the zero inside an overlap, and its ring reach the far end of one
-    /// longer than the escalation. One left undecided is held here.
-    fn join(&mut self, (a, b): (&Span<'_, T>, &Span<'_, T>), witnesses: Self, band: Band)
-    where
-        T: geom::StoresFoot,
-    {
-        self.held.extend(witnesses.held);
-        for m in witnesses.points {
-            // Read as meetings already, tangents and all.
-            let own = (m.point, Root::Own);
-            let sides = || Ok::<_, MeetFault>(Some((m.on_a, m.on_b)));
-            self.offer((a, b), own, sides, band);
-        }
-    }
-
     /// **The answer**: a refusal held at a point in no meeting's ring, or
     /// in one left open, refuses, carrying the meetings; and, but along a
-    /// shared run, two meetings in one stretch escalate (`stretches`).
+    /// shared run, two meetings in one stretch escalate (`stretches`). An
+    /// end left undecided beside a run is not held here: [`closed`] says it
+    /// on the answer.
     ///
     /// **On one curve that is what reads a short overlap** (C5), but of two
     /// lines, whose pose decides the run by the overlap's own length
@@ -1230,18 +1252,7 @@ impl<T: Decide> Found<T> {
             .filter(|&(k, (_, &of))| k == of)
             .map(|(_, (m, _))| *m)
             .collect();
-        let held = held
-            .iter()
-            .find(|(q, _)| match ring(points_of(&points), *q, band) {
-                Ring::In(_) => false,
-                Ring::Out => true,
-                Ring::Open(open) => {
-                    open.stands();
-                    true
-                }
-            })
-            .map(|&(_, fault)| fault);
-        let fault = match held {
+        let fault = match first_unanswered(&held, &points, band) {
             Some(fault) => Some(fault),
             None if a_run(shared, &points) => None,
             None => shared
@@ -1258,6 +1269,7 @@ impl<T: Decide> Found<T> {
                 shared,
                 points,
                 beside: Box::default(),
+                undecided: None,
             }),
             Some(fault) => Err(MeetRefusal {
                 fault,
@@ -1707,3 +1719,5 @@ mod stand_rows;
 mod thin_far_rows;
 #[cfg(test)]
 mod touch_spread_rows;
+#[cfg(test)]
+mod two_arc_rows;
