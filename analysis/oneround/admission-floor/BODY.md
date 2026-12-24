@@ -358,6 +358,7 @@ function; the rest on `c11e6f26e8`.
 | cone apex asked | `a_cones_apex_is_not_asked` |
 | arc-held ellipse asked its radii | `a_carrier_held_about_a_point_of_its_piece_is_asked_that_point_alone` |
 | eps_admitting_extent wrong | `the_eps_an_extent_names_is_the_one_whose_bound_holds_it` |
+| the refusal names its ε from the margin's nearer end; from its opposite sign | `the_eps_a_refusal_names_reads_the_whole_extent` |
 | certify classes it definite | `a_finding_stands_as_its_ending_reads` |
 | validation classes it definite | `a_finding_stands_as_its_ending_reads` |
 | recourse loosens without the last resort | `the_refusal_is_a_kernel_limit_naming_a_looser_eps_last` |

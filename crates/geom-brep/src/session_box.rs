@@ -1323,6 +1323,40 @@ mod tests {
         );
     }
 
+    /// **The ε a refusal names reads what it refused**, by the farthest its
+    /// enclosure reaches: a sphere at the origin of radius twice the bound,
+    /// at `f64`, and at `Interval` a radius enclosing the bound out to
+    /// three times it, whose nearest end is inside the box already. Each is
+    /// refused, admitted at the ε it names, and refused at nine tenths of
+    /// it. *Breaks if* the refusal reads its margin's sign or its nearer end
+    /// for the farther.
+    #[test]
+    fn the_eps_a_refusal_names_reads_the_whole_extent() {
+        let at = |eps: f64| Band::new(eps, band().k() * eps).unwrap();
+        let r = bound();
+        let sphere = |radius: f64| geom::Surface::Sphere {
+            frame: frame(Point3::origin()),
+            radius: geom::Radius::fixture(radius, Tol::witness()),
+        };
+        let refused = |stored: &dyn Fn(Band) -> Option<PastReach>, want: f64| {
+            let named = stored(band()).unwrap().admitted_from;
+            assert_eq!(stored(at(1.001 * named)), None, "admitted at {named:e}");
+            assert!(
+                stored(at(0.9 * named)).is_some(),
+                "refused below {named:e}, the ε whose box holds {want:e}"
+            );
+        };
+        let twice = sphere(2.0 * r);
+        refused(&|b| stored_past_reach(twice.stored_extent(), b), 2.0 * r);
+        let wide = |x: f64| {
+            let near = if x == 3.0 * r { 0.5 * r } else { x };
+            geom_core::Interval::from_bounds(near, x)
+        };
+        let lifted: geom::Surface<geom_core::Interval> =
+            sphere(3.0 * r).fixture_at(geom_core::lift::Stated(wide));
+        refused(&|b| stored_past_reach(lifted.stored_extent(), b), 3.0 * r);
+    }
+
     /// **The refusal is a limit of the kernel, by the recourse of one**
     /// (DESIGN `[tolerance.recourse]`): it says which stored point and by
     /// how much, names the looser ε that would read it only as the last

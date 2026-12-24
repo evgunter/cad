@@ -123,6 +123,18 @@ M = [
         "    (extent * ADMISSION_FLOOR / ((k - 1.0) * SESSION_BOX_DIAGONAL)).max(eps_min(k))",
     ),
     (
+        "E4 the named eps reads the margin's nearer end",
+        SB,
+        "map_or(f64::NAN, |(_, far)| far)",
+        "map_or(f64::NAN, |(near, _)| near)",
+    ),
+    (
+        "E5 the named eps reads the margin's sign the other way",
+        SB,
+        "eps_admitting_extent(bound + far, k)",
+        "eps_admitting_extent(bound - far, k)",
+    ),
+    (
         "K1 certify classes it definite",
         CE,
         """            Self::PastRoundingReach { past } => Some(f(crate::recourse::End::Text(
