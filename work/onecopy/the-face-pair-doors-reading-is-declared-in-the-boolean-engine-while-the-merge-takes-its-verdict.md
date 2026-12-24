@@ -26,6 +26,14 @@ says what a root reader needs belongs at the root or below, and
 `names-boolean` sites, raised from 23 to 28 by PR 8935 on this row's
 citation.
 
+The census also takes the pair's `Tangent` table through the engine:
+`boolean::tangent_table_at_rest` for a face pair's line, and
+`boolean::tangent_table_along` for a line edge lying in a face. Both read
+`boolean/contact_verify.rs`'s table over `touch_reach_of`, which the glue
+door reads too, so they move with the pair's reading or not at all. The
+line's runs through the faces, which that reach reads, are at the root
+already (`crates/topo/src/line_runs.rs`).
+
 ## What has to stay in the engine
 
 The glue's use of the verdict is the engine's own: `SameCarrier::used_on`

@@ -31,7 +31,7 @@ fn rectangle_validates_at_interval() {
     );
     // The canonical start's enclosure is the exact point (0, 0).
     let v0 = vp.loops()[0].vertices()[0];
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     assert_eq!((v0.x.lo(), v0.x.hi()), (0.0, 0.0));
     assert_eq!((v0.y.lo(), v0.y.hi()), (0.0, 0.0));
 }
@@ -342,7 +342,7 @@ fn exact_fit_arc_fillet_decides_its_fit_at_interval() {
 /// emitted bounds.
 #[test]
 fn vesica_near_pick_agrees_with_the_f64_lane_at_interval() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let s3 = 3.0f64.sqrt();
     let iv = profile::Open
         .arc_fillet_arc(

@@ -14,10 +14,10 @@
 //! SUM, never the two terms one at a time (each just inside the band
 //! would sum to nearly twice it). The section rows that serve a verdict
 //! beside such a datum read that sum on each verdict's own side
-//! (`decide_across` in `geom_core::k_stats`): `pc_parallel_gap`,
-//! `cc_coaxial`, `cc_parallel_gap`, `tangent_locus_internal_gap`,
-//! `coc_coaxial`, `geom::SpiricSite::PlaneTorusTwoOvals` (`geom::spiric_regime`), `pt_cap_gap` and
-//! `pn_apex_section`. The tightest lever reads the position
+//! (`decide_across` in `geom_core::k_stats`): `SectionPoseRead::PlaneCylinderGap`,
+//! `CcDecision::Coaxial`, `CcDecision::ParallelGap`, `LocusRead::InternalGap`,
+//! `SectionPoseRead::ConeCylinderCoaxial`, `geom::SpiricSite::PlaneTorusTwoOvals` (`geom::spiric_regime`), `SectionPoseRead::PlaneTorusCap` and
+//! `SectionPoseRead::PlaneConeApexSection`. The tightest lever reads the position
 //! datum at the pivot nearest the ball's centre ([`ExtentBall::foot_on`]
 //! for an axis), where the lever is little more than the ball's radius.
 //!
@@ -69,7 +69,7 @@ use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncov
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
+use geom_core::{CertifiedBounds, Ends, Lever, Point3, Real, Vec3, is_finite_length, poison};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
@@ -177,7 +177,7 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
 /// ```
 #[derive(Clone, Copy)]
 pub struct AnchorPlace<T> {
-    bracket: fn(T) -> Option<(f64, f64)>,
+    bracket: fn(T) -> Option<Ends>,
     step: fn(f64) -> T,
 }
 
@@ -238,8 +238,12 @@ pub fn surface_anchored_at<T: Real>(
     let at = match place {
         None => at,
         Some(place) => at.map(|x| match (place.bracket)(x) {
-            Some((lo, hi)) if lo.is_finite() && hi.is_finite() && lo.to_bits() != hi.to_bits() => {
-                (place.step)(geom_core::mid_param(lo, hi))
+            Some(e)
+                if e.lo().is_finite()
+                    && e.hi().is_finite()
+                    && e.lo().to_bits() != e.hi().to_bits() =>
+            {
+                (place.step)(geom_core::mid_param(e.lo(), e.hi()))
             }
             _ => x,
         }),
@@ -1385,10 +1389,10 @@ impl<T: geom_core::Decide> SideLength<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`].
-    pub fn decide_levered(
+    pub fn decide_levered<N: geom_core::Names>(
         self,
         other: Self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: geom_core::Band,
     ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
@@ -1412,11 +1416,11 @@ impl<T: geom_core::Decide> SideLength<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`].
-    pub fn decide_middle(
+    pub fn decide_middle<N: geom_core::Names>(
         (a, b): (Self, Self),
         chord: T,
         other: Self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: geom_core::Band,
     ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
@@ -1536,8 +1540,8 @@ impl<T: SpanLocate> EdgeReach<T> {
 /// Either reading's escalation, or the straddle.
 ///
 /// [`Decided`]: geom_core::Decided
-pub fn decide_at_lever<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_at_lever<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     lever: LeverBounds<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
@@ -1556,8 +1560,8 @@ pub fn decide_at_lever<T: geom_core::Decide>(
 /// # Errors
 ///
 /// As [`decide_at_lever`].
-pub fn decide_at_lever_off<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     lever: LeverBounds<T>,
     gap: Option<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
@@ -1586,8 +1590,12 @@ pub fn decide_at_lever_off<T: geom_core::Decide>(
 /// # Errors
 ///
 /// Either bound's refusal, or the straddle.
-pub fn settle_at_bounds<T: geom_core::Real, E: From<geom_core::Indeterminate>>(
-    straddle_name: &'static str,
+pub fn settle_at_bounds<
+    N: geom_core::decision::Names,
+    T: geom_core::Real,
+    E: From<geom_core::Indeterminate>,
+>(
+    straddle_name: N,
     lever: LeverBounds<T>,
     settle: impl Fn(Lever<T>) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
@@ -1747,8 +1755,12 @@ pub enum LeverSide {
 /// # Errors
 ///
 /// Either side's refusal, or the straddle.
-pub fn settle_at_sides<B: Bounded, E: From<geom_core::Indeterminate>>(
-    straddle_name: &'static str,
+pub fn settle_at_sides<
+    N: geom_core::decision::Names,
+    B: Bounded,
+    E: From<geom_core::Indeterminate>,
+>(
+    straddle_name: N,
     of: &[B],
     settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
@@ -1761,22 +1773,25 @@ pub fn settle_at_sides<B: Bounded, E: From<geom_core::Indeterminate>>(
         settle(LeverSide::Below)?,
         settle(LeverSide::Above)?,
         band,
-    )?)
+    )
+    .map_err(N::erase)?)
 }
 
 /// One reading `m`, read across `± gap` where the caller carries one
 /// ([`geom_core::k_stats::decide_across`]); alone for a lever with no
 /// second point, and for a corner whose two sides leave one.
-fn read_off<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+fn read_off<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     m: geom_core::Margin<T>,
     gap: Option<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
     use geom_core::k_stats::{decide_across_served, decide_reported};
     match gap {
-        None => decide_reported(names.0, m, band),
-        Some(gap) => decide_across_served([names.0, names.1], m.value(), gap, band),
+        None => decide_reported(names.0, m, band).map_err(N::erase),
+        Some(gap) => {
+            decide_across_served([names.0, names.1], m.value(), gap, band).map_err(N::erase)
+        }
     }
 }
 
@@ -1789,8 +1804,8 @@ fn read_off<T: geom_core::Decide>(
 /// # Errors
 ///
 /// As [`decide_at_lever`].
-pub fn decide_at_levers<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_at_levers<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     (a, b): (LeverBounds<T>, LeverBounds<T>),
     gap: Option<T>,
     margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
@@ -1804,7 +1819,8 @@ pub fn decide_at_levers<T: geom_core::Decide>(
             read(margin(a.below(), b.below()))?,
             read(margin(a.above(), b.above()))?,
             band,
-        ),
+        )
+        .map_err(N::erase),
     }
 }
 
@@ -1817,8 +1833,8 @@ pub fn decide_at_levers<T: geom_core::Decide>(
 /// # Errors
 ///
 /// Either reading's escalation, or the straddle.
-pub fn decide_between<T: geom_core::Decide>(
-    names: (&'static str, &'static str),
+pub fn decide_between<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
     lower: geom_core::Margin<T>,
     upper: geom_core::Margin<T>,
     band: geom_core::Band,
@@ -1826,22 +1842,23 @@ pub fn decide_between<T: geom_core::Decide>(
     use geom_core::k_stats::decide_reported;
     agreed(
         names.1,
-        decide_reported(names.0, lower, band)?,
-        decide_reported(names.0, upper, band)?,
+        decide_reported(names.0, lower, band).map_err(N::erase)?,
+        decide_reported(names.0, upper, band).map_err(N::erase)?,
         band,
     )
+    .map_err(N::erase)
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may
 /// be (a length's bound from below) and `upper` at the greater: the agreed
 /// verdict, a definite sign's reading the one from below and a Zero's the
 /// one from above, or their straddle under `straddle_name`.
-fn agreed(
-    straddle_name: &'static str,
+fn agreed<N: geom_core::decision::Names>(
+    straddle_name: N,
     lower: geom_core::Decided,
     upper: geom_core::Decided,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     if lower.sign == upper.sign {
         return Ok(if lower.sign == geom_core::Sign::Zero {
             upper
@@ -2100,6 +2117,15 @@ pub fn cover_range_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T
     let base = (pivot - Point3::origin()).dot(dir);
     let (lo, hi) = cover.range_along(dir);
     (lo - base, hi - base)
+}
+
+/// **How far the region `cover` holds runs from `pivot` along `dir`**,
+/// `dir` unit, from above: the far end of its range there
+/// ([`cover_range_from`]). The lever of a reading that tilts along `dir`
+/// about `pivot`.
+#[must_use]
+pub fn cover_run_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> Lever<T> {
+    Lever::of_consumed_extent(cover_range_from(cover, pivot, dir).1)
 }
 
 /// **A face's window along `dir`, read from the point it was measured
@@ -2536,7 +2562,7 @@ impl<T: SpanLocate> BoundaryStations<T> {
 mod near_run;
 #[cfg(any(test, feature = "test-support"))]
 pub use near_run::with_near_run_start;
-pub use near_run::{NearRun, RunFrom, RunPart};
+pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 
 /// **The line a closed planar curve with a centre winds once about**:
 /// through the centre of a circle, an ellipse or a spiric oval, square
@@ -2813,7 +2839,8 @@ mod tests {
                 "a corner {corner:?} outside the ball {ball:?}"
             );
         }
-        use geom_core::Bounds;
+
+        use geom_core::test_support::RawEnds as _;
         let (meet, square) = crossing::<geom_core::Interval>();
         let ball = ExtentBall::of_cover_boxed(&meet);
         assert!(
@@ -3833,7 +3860,8 @@ mod tests {
     /// building one-point covers only, and by no row.
     #[test]
     fn a_wide_stations_run_holds_its_near_side() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_f64;
         let origin = Point3::new(iv(0.0), iv(0.0), iv(0.0));
         let dir = geom_core::UnitVec3::exact_x();
@@ -4036,7 +4064,8 @@ mod tests {
     /// the covers support.
     #[test]
     fn a_pieced_locus_reads_each_stations_distance_as_its_covers_do() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         // An enclosure's two ends, each `f64`'s bits, and whether it
         // certifies.
         let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
@@ -4090,7 +4119,8 @@ mod tests {
     #[test]
     fn a_run_from_an_ellipse_stays_under_the_faces_true_run() {
         use core::f64::consts::PI;
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let ellipse = |a: f64, b: f64| {
             Curve3::ellipse(
                 p(0.0, 0.0, 0.0),
@@ -4239,7 +4269,8 @@ mod tests {
     /// hundredths of it (each reads 0.997 to 0.998).
     #[test]
     fn a_station_in_a_splines_plane_reads_its_distance_from_the_whole_curve() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let sampled = |c: &Curve3<f64>, (t0, t1): (f64, f64), at: Point3<f64>| {
             (0..=20_000)
                 .map(|k| (c.eval(t0 + (t1 - t0) * f64::from(k) / 20_000.0) - at).norm())
@@ -4402,7 +4433,8 @@ mod tests {
     /// `run_from_edge` of the face bounded by `edges` from `edges[from]`
     /// at `f64`, and its enclosure's ends at `Interval`.
     fn run_both(edges: &[(Curve3<f64>, (f64, f64))], from: usize) -> (f64, (f64, f64)) {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let float = stations(edges)
             .run_from_edge(&edges[from].0, edges[from].1)
             .length();
@@ -4556,7 +4588,8 @@ mod tests {
 mod anchor_rows {
     use super::*;
     use geom::Surface;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     /// The widest coordinate of a point enclosure.
     fn width(p: Point3<Interval>) -> f64 {

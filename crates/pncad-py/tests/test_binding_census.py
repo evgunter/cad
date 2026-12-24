@@ -716,6 +716,10 @@ BOUND_AS = {
     # outcome up in place, answering its `Measured`.
     "measure": "Doc.measure",
     "MeasureOutcome": "Doc.measure",
+    # A measure of two entities asked with no node of its own: Python
+    # writes the measure and reads its output, and the number is the
+    # same one, since the two ask the kernel by one door.
+    "entity_measure": ("Doc.measure", "Evaluation.reading"),
     # A measured value outside an assertion is read through
     # `Evaluation.reading`, which raises the refusal rather than
     # answering it.
@@ -1063,6 +1067,10 @@ BOUND_AS = {
     # exclusions — ellipse, helix, open arcs — each land here when
     # their follow-up does.
     "PromotedCurveKind": "CurvePromotion.kind",
+    # `ReadbackError::NoCanonicalFrame`'s payload, at the same rule: the
+    # kind of the carrier that stores no frame, as text ("nurbs
+    # surface") at the exception's `carrier`, `None` on every other arm.
+    "CarrierKind": "ReadbackError.carrier",
     # THE OP FAMILIES' REFUSALS, at the same spelling and under the
     # same rule, applied at the carrier that holds the most of them.
     # `EvaluationError.kind` says WHICH DOOR refused (`revolve`,
@@ -2650,6 +2658,13 @@ NOT_BOUND = {
     "faces_apart": SHAPE,
     "HeldNodes": SHAPE,
     "held_by": SHAPE,
+    # Whose ids a name is in, from the node it was read at, and what a
+    # sentence keeps to go on saying it: the speaker's own reading, which
+    # every spoken message has made already.
+    "held_within": SHAPE,
+    "PassedOn": SHAPE,
+    "SiteSpeaker": SHAPE,
+    "Spelled": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
@@ -3095,6 +3110,7 @@ NOT_BOUND = {
     # itself behind a door.
     "Reached": INTERIOR,
     "MemberEnv": INTERIOR,
+    "KeptMember": INTERIOR,
     # A document's binders read once (D10 `[repetition]`), the memo a
     # pass that spells many list entries reads (`Binders::spell`): no
     # value a Python caller holds.
@@ -4162,6 +4178,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::Pcurve": "ValidationFinding.variant",
     "ValidationError::RingMeetsOuter": "ValidationFinding.variant",
     "ValidationError::RingContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingContactUnread": "ValidationFinding.variant",
     "ValidationError::RingOutsideOuter": "ValidationFinding.variant",
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
@@ -4169,6 +4186,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingPairContactUnread": "ValidationFinding.variant",
     "ValidationError::RingInsideRing": "ValidationFinding.variant",
     "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",

@@ -413,31 +413,31 @@ fn ellipse_stretched(c: &Cone, d: f64) -> Spec {
 
 const PERTURBED: [Perturbed; 7] = [
     Perturbed {
-        name: "props_rim_fit",
+        name: geom_brep::RimRead::Fit.key(),
         build: rim_too_wide,
     },
     Perturbed {
-        name: "props_cone_circle_tilt",
+        name: geom_brep::ConeFaceRead::CircleTilt.key(),
         build: rim_tilted,
     },
     Perturbed {
-        name: "props_cone_circle_off_axis",
+        name: geom_brep::ConeFaceRead::CircleOffAxis.key(),
         build: rim_off_axis,
     },
     Perturbed {
-        name: "props_meridian_on_surface",
+        name: geom_brep::MeridianRead::OnSurface.key(),
         build: generator_turned,
     },
     Perturbed {
-        name: "props_meridian_on_surface",
+        name: geom_brep::MeridianRead::OnSurface.key(),
         build: generator_turned_far,
     },
     Perturbed {
-        name: "props_meridian_on_surface",
+        name: geom_brep::MeridianRead::OnSurface.key(),
         build: generator_off_apex,
     },
     Perturbed {
-        name: "props_cone_ellipse_on_cone",
+        name: geom_brep::ConeFaceRead::EllipseOnCone.key(),
         build: ellipse_stretched,
     },
 ];
@@ -488,7 +488,7 @@ fn every_cone_incidence_decide_meters_the_true_distance() {
 /// difference `|dir·axis| − cos α` sees a generator `δ` off as
 /// `sin α·δ`, so the generator stated `2·escalate` off at its far end
 /// would read as on the cone, and the loop be refused only at the joint
-/// it opens (`props_loop_closed`).
+/// it opens (`geom_brep::SphereFaceRead::LoopClosed`).
 #[test]
 fn the_needle_generator_refuses_by_its_own_name() {
     let b = band();
@@ -498,7 +498,7 @@ fn the_needle_generator_refuses_by_its_own_name() {
             assert_eq!(
                 got,
                 Err(PropsError::OffSurface {
-                    what: "props_meridian_on_surface"
+                    what: geom_brep::MeridianRead::OnSurface.key()
                 }),
                 "{c:?} {lane}"
             );
@@ -555,7 +555,7 @@ fn an_ellipse_arc_past_a_period_refuses_by_name() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: "props_cone_ellipse_span_winding"
+                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
                 }),
                 "{c:?} {lane}"
             );
@@ -593,7 +593,7 @@ fn an_ellipse_span_is_metered_at_its_smaller_semi_axis() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: "props_cone_ellipse_span_winding"
+                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
                 }),
                 "{c:?} {lane}: an overrun past the bound"
             );
@@ -800,8 +800,8 @@ mod between_samples {
     /// refusal or escalation naming the nappe or the on-cone bound.
     fn incidence_passed(r: &Result<(), PropsError>) -> bool {
         let named = format!("{r:?}");
-        !(named.contains("props_cone_ellipse_on_cone")
-            || named.contains("props_cone_ellipse_nappe"))
+        !(named.contains(geom_brep::ConeFaceRead::EllipseOnCone.key())
+            || named.contains(geom_brep::ConeFaceRead::EllipseNappe.key()))
     }
 
     #[test]
@@ -820,7 +820,7 @@ mod between_samples {
                     "ratio {ratio} from {t0}: the fixture is only {off:e} off the cone"
                 );
                 let want = Err(PropsError::OffSurface {
-                    what: "props_cone_ellipse_on_cone",
+                    what: geom_brep::ConeFaceRead::EllipseOnCone.key(),
                 });
                 assert_eq!(
                     verdict::<f64>(&p, t0, t1),
@@ -906,7 +906,7 @@ mod between_samples {
     #[test]
     fn an_ellipse_through_the_apex_plane_refuses_as_off_its_nappe() {
         let want = Err(PropsError::OffSurface {
-            what: "props_cone_ellipse_nappe",
+            what: geom_brep::ConeFaceRead::EllipseNappe.key(),
         });
         for e in [
             El {

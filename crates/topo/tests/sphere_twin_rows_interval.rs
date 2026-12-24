@@ -3,7 +3,7 @@
 //! met by the loop walk through the sphere's twin `(u + π, π − v)`
 //! (`topo::pcurves::sphere_twin`, the joint's element), and check 4's fidelity reads it
 //! against the twin's branch (`geom_brep::Period::decide`, decided as
-//! `pcurve_fidelity_twin`). An exact twin's azimuth offset is π, which
+//! `geom_brep::EnvelopeRead::FidelityTwin`). An exact twin's azimuth offset is π, which
 //! is the centred fold's jump: a selection read off that fold encloses
 //! both signs over a box and kept the derivation's own name, so the cap
 //! minted at f64 and refused at `Interval` (PR 3812's review R1,
@@ -13,6 +13,7 @@
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::spline::SpanLocate;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
