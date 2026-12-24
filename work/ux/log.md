@@ -4711,3 +4711,17 @@ full review, and my own read of the fixes).
 - **Class: a wanted change of words that left an expectation behind.** A slow
   row of `range_reading` was red on main since the day before. A change of a
   sentence searches the slow rows for it too.
+
+**2026-12-24 05:31Z. An edit beside a slow boolean costs what it changes** (PR 10305, a dual
+review, and my own read of the fixes and of the one conflict with PR 10160).
+
+- **Class: a memo that keeps a value and not what is read off it.** The boolean
+  was served from the memo; its gather and its pieces' count were made again at
+  each landing. Both are kept with the value now.
+- **Class: an answer kept under a scalar that logs as it decides.** A gather
+  handed over writes no receipt, so under a symbolic session each is made where
+  it is read. borders'
+  `a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first` holds
+  the rest of the class.
+- Next: `ux/checks-off-the-window` (the checks leave the window's thread). The
+  two other P1 rows that this PR opens want a design first.
