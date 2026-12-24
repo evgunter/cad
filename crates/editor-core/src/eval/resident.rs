@@ -58,9 +58,13 @@ enum Made<T: topo::AtRestPolicy + Decide> {
 
 type Results<T> = Kept<Place, Keys, Made<T>>;
 
-/// How much a store holds besides what never goes, in faces, edges and
-/// vertices of the bodies held, and one for each result.
-const MOST: usize = 2_000_000;
+/// How many bytes a store holds, unless what never goes is more: about as
+/// [`Made::holds`] weighs them.
+const MOST: usize = 1 << 30;
+
+/// About how many bytes one face, edge or vertex of a held body comes to,
+/// with its name.
+const CELL: usize = 2048;
 
 struct Store<T: topo::AtRestPolicy + Decide> {
     /// What its first run was of.
@@ -327,33 +331,53 @@ impl<T: topo::AtRestPolicy + Decide> Claim<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Made<T> {
-    /// What it holds, and how much ([`MOST`]).
+    /// What it holds, and about how many bytes each is ([`MOST`]): the logs
+    /// of its decisions, which for a boolean outgrow the body, as they go
+    /// by the pairs it compared; and its bodies, by their cells.
     fn holds(&self) -> Vec<(usize, usize)> {
-        let mut holds = vec![(std::ptr::from_ref(self).addr(), 1)];
+        fn log<V>(log: &Arc<Vec<V>>) -> (usize, usize) {
+            (Arc::as_ptr(log).addr(), size_of_val(log.as_slice()))
+        }
+        let mut holds = vec![(std::ptr::from_ref(self).addr(), size_of::<Self>())];
         let mut body = |body: &super::Framed<T>| {
             let body = body.body();
-            let size = body.faces().count() + body.edges().count() + body.vertices().count();
-            holds.push((std::ptr::from_ref(body).addr(), size));
+            let cells = body.faces().count() + body.edges().count() + body.vertices().count();
+            holds.push((std::ptr::from_ref(body).addr(), cells * CELL));
         };
         match self {
             Self::Part(row) => body(&row.body),
             Self::Node {
                 result: NodeResult::Ok(value),
                 ..
-            } => match &value.payload {
-                ValuePayload::Split { .. } => {
-                    for half in 0..2 {
-                        if let Ok(half) = value.payload.output_body(half) {
-                            body(half);
+            } => {
+                match &value.payload {
+                    ValuePayload::Split { .. } => {
+                        for half in 0..2 {
+                            if let Ok(half) = value.payload.output_body(half) {
+                                body(half);
+                            }
+                        }
+                    }
+                    payload => {
+                        if let Some(Some(one)) = payload.one_body() {
+                            body(one);
                         }
                     }
                 }
-                payload => {
-                    if let Some(Some(one)) = payload.one_body() {
-                        body(one);
-                    }
-                }
-            },
+                holds.extend([
+                    log(&value.verdicts),
+                    log(&value.escalations),
+                    log(&value.marks),
+                ]);
+            }
+            Self::Node {
+                result: NodeResult::Failed(error),
+                ..
+            } => holds.extend([
+                log(&error.verdicts),
+                log(&error.escalations),
+                log(&error.marks),
+            ]),
             // A family's members are each a result of their own.
             Self::Node { .. } => {}
         }

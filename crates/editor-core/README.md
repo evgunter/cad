@@ -244,8 +244,10 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
 - **A run that is given up finishes what it has running and places it**
   (`Place`, `InstantiatePart`), so that a window has a body to draw, and
   begins nothing else. What it finished is kept.
-- **What is kept has a bound**, counted in the faces, edges and vertices of
-  the bodies held (`MOST`). Two states are outside it: what the newest run
+- **What is kept has a bound**, in bytes (`MOST`, about 1 GB): the logs of
+  its decisions as they are, and its bodies by their cells. The logs weigh
+  most in a boolean, since they go by the pairs that it compared. Two
+  states are outside the bound: what the newest run
   used, and what the last run of a committed state before it used, so an
   undo to the state before is served whole. Past the bound the results of
   previews go first, then those of committed states, the oldest first.
