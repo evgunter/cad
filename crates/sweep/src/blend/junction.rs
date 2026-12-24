@@ -1193,11 +1193,8 @@ mod tests {
         let cuts: Vec<_> = verdict
             .end_faces
             .iter()
-            .map(|(v, section)| {
-                let o = *opens
-                    .iter()
-                    .find(|o| o.link().start() == *v || o.link().end() == *v)
-                    .unwrap();
+            .map(|(e, v, section)| {
+                let o = *opens.iter().find(|o| o.edge() == *e).unwrap();
                 let c = cut_off_plan(
                     &body,
                     o,

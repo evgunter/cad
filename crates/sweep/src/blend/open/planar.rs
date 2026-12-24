@@ -61,8 +61,8 @@ use crate::blend::admit::{
     RequestedBoundary, StationKind,
 };
 use crate::blend::arms::{
-    BallSection, BandRecord, chamfer_corner_patch, corner_ball, frame_about, frame_along,
-    line_meet, perp_unit,
+    BallSection, BandRecord, RimStation, chamfer_corner_patch, corner_ball, frame_about,
+    frame_along, line_meet, perp_unit,
 };
 use crate::blend::band_end::{EndSection, MixedVertex, Overrun, Turn, TurnRunOut};
 use crate::blend::battery::signed;
@@ -709,28 +709,25 @@ pub(in crate::blend) fn mixed_link_plans<T: Decide>(
                 )
             })
     };
+    // A lone link meets no junction: its host is `face_a`, and its chart
+    // is read at none.
+    let lone = open.junctions().is_empty();
     let mut plans = Vec::new();
-    if open.junctions().is_empty() {
-        for run in open.runs() {
-            let links = run.map(AdmittedOpen::link);
-            let l = *links.first();
-            plans.push(MixedLinkPlan {
-                edge: l.edge(),
-                host: l.face_a,
-                mate: l.face_b,
-                trims: junction::mixed_trims(body, l, l.face_a)?,
-                surface: junction::band_chart(body, &links, None, band)?,
-            });
-        }
-        return Ok(plans);
-    }
     for run in open.runs() {
         let links = run.map(AdmittedOpen::link);
-        let (first, _) = met(links.first())?;
-        let surface = junction::band_chart(body, &links, Some(&first.reading), band)?;
+        let reading = if lone {
+            None
+        } else {
+            Some(&met(links.first())?.0.reading)
+        };
+        let surface = junction::band_chart(body, &links, reading, band)?;
         for &l in links.iter() {
-            let (jp, mate) = met(l)?;
-            let host = jp.junction.host();
+            let (host, mate) = if lone {
+                (l.face_a, l.face_b)
+            } else {
+                let (jp, mate) = met(l)?;
+                (jp.junction.host(), mate)
+            };
             plans.push(MixedLinkPlan {
                 edge: l.edge(),
                 host,
@@ -851,25 +848,23 @@ pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
             .and_then(|h| body.get_half_edge(h))
             .is_some_and(|h| h.start == vertex);
         let q_a = trim_a.foot(p, starts_on_a);
-        let axis = l.blend.surface.axis_line().ok_or_else(|| {
-            disagrees(
-                EntityId::Edge(l.edge()),
-                "a band about a circular rim has no axis",
-            )
-        })?;
-        let spine = match (
-            l.blend.record.band,
-            BallSection::of(&l.blend.record.band, p),
-        ) {
+        let RimStation { tangent, ball } =
+            RimStation::of(&l.blend.record.band, p).ok_or_else(|| {
+                disagrees(
+                    EntityId::Edge(l.edge()),
+                    "a band about a circular rim has no axis",
+                )
+            })?;
+        let spine = match (l.blend.record.band, ball) {
             (BandRecord::Torus { tube, .. }, Some(ball)) => Some(SpineAt {
                 point: ball.centre,
                 radius: tube,
                 toward_a: q_a - ball.centre,
+                across: Some(ball.normal),
             }),
             _ => None,
         };
-        let tangent = axis.dir.get().cross(p - axis.origin).normalize();
-        ((q_a, trim_b.foot(p, !starts_on_a)), tangent, spine)
+        ((q_a, trim_b.foot(p, !starts_on_a)), tangent.get(), spine)
     } else {
         let geom::Line {
             origin: q_a,

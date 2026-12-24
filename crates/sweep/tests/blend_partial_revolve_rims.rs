@@ -11,7 +11,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{PI, TAU};
+use core::f64::consts::{PI, SQRT_2, TAU};
 
 use crate::band_closed_mixed_chain_shapes::Tightest;
 use crate::band_open_mixed_chain::{
@@ -562,33 +562,49 @@ fn a_run_ending_on_an_arc_is_cut_off_through_the_arcs_axis() {
     );
 }
 
-/// **Whether an end face holds the axis is decided at the section's own
-/// reach**: a quarter disc's arc ends at a wall turned `h` off its axis,
-/// whose section stands within `0.25` of the turning vertex. A turn that
-/// moves the section by less than the tolerance builds, one in band
-/// escalates naming the reading, and one past the band refuses.
+/// **An end face off the axis is decided once, by how far it moves the
+/// section**: a quarter disc's arc ends at a wall turned about the arc's
+/// end. A turn that moves the section by less than the tolerance builds a
+/// body that finishes, however far the arc's axis stands from the wall;
+/// one in band escalates naming the reading, and one past the band
+/// refuses. The rows cross the band's zero edge, where the wall misses
+/// the axis by many tolerances and the section stands within one.
 #[test]
 fn a_wall_a_hair_off_the_axis_decides_by_what_it_moves() {
     use sweep::blend::BlendDecision;
     let eps = tol().eps();
-    // The fillet's reach is `0.1·(√2 + 1)` and the chamfer's `0.1·√2`. The
-    // turn that builds also reads zero to the volume, which levers it at
-    // the arc's own radius, and escalates there where it does not.
-    for (moved, verdict) in [(0.1, "builds"), (4.0, "escalates"), (100.0, "refuses")] {
-        let h = moved * eps / 0.241;
-        let body = outline::<f64>(
-            &[
-                (1.0, 0.0, (PI / 8.0).tan()),
-                (0.0, 1.0, 0.0),
-                (0.0, -h, 0.0),
-            ],
-            0.0,
-            0.5,
-        );
-        let arc = edges_at(&body, 0.5, |x, y| x > 0.1 && y > 0.1);
-        assert_eq!(arc.len(), 1, "the quarter disc's arc");
-        for verb in [Verb::Fillet, Verb::Chamfer] {
-            let got = blend(verb, &body, &arc, 0.1);
+    let rows = [
+        (0.1, "builds"),
+        (0.5, "builds"),
+        (0.95, "builds"),
+        (1.05, "escalates"),
+        (4.0, "escalates"),
+        (100.0, "refuses"),
+    ];
+    let mut wrong = Vec::new();
+    for (verb, r) in [Verb::Fillet, Verb::Chamfer]
+        .into_iter()
+        .flat_map(|v| [0.1, 0.01].map(|r| (v, r)))
+    {
+        // How far the section reaches from the arc's end.
+        let reach = match verb {
+            Verb::Fillet => r * (SQRT_2 + 1.0),
+            Verb::Chamfer => r * SQRT_2,
+        };
+        for (moved, verdict) in rows.into_iter().flat_map(|(m, v)| [(m, v), (-m, v)]) {
+            let h = moved * eps / reach;
+            let body = outline::<f64>(
+                &[
+                    (1.0, 0.0, (PI / 8.0).tan()),
+                    (0.0, 1.0, 0.0),
+                    (0.0, -h, 0.0),
+                ],
+                0.0,
+                0.5,
+            );
+            let arc = edges_at(&body, 0.5, |x, y| x > 0.1 && y > 0.1);
+            assert_eq!(arc.len(), 1, "the quarter disc's arc");
+            let got = blend(verb, &body, &arc, r);
             let read = match &got {
                 Ok(_) => "builds",
                 Err(BlendError::Escalated {
@@ -598,7 +614,46 @@ fn a_wall_a_hair_off_the_axis_decides_by_what_it_moves() {
                 Err(BlendError::UnbuiltEnd(UnbuiltEnd::ObliqueEndFace { .. })) => "refuses",
                 Err(_) => "another refusal",
             };
-            assert_eq!(read, verdict, "{verb:?}, {moved} eps: got {got:?}");
+            if read != verdict {
+                wrong.push(format!("{verb:?} {r}, {moved} eps: {got:?}\n"));
+            }
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.concat());
+}
+
+/// **A straight edge's end face too**: a slip of plate far shorter than
+/// the band is wide, one end leaning by a hair.
+#[test]
+fn a_short_edges_leaning_end_finishes_wherever_the_blend_builds() {
+    use sweep::blend::BlendDecision;
+    let eps = tol().eps();
+    let mut read = Vec::new();
+    for verb in [Verb::Fillet, Verb::Chamfer] {
+        for moved in [0.1, 0.9, 1.1, 5.0, 12.0, 100.0] {
+            let long = 0.01;
+            let lean = moved * eps / long;
+            let body = outline::<f64>(
+                &[
+                    (0.0, 0.0, 0.0),
+                    (long, 0.0, 0.0),
+                    (long + lean, 1.0, 0.0),
+                    (0.0, 1.0, 0.0),
+                ],
+                0.0,
+                0.5,
+            );
+            let edge = edges_at(&body, 0.5, |_, y| y < 0.1);
+            assert_eq!(edge.len(), 1, "the short edge");
+            let got = blend(verb, &body, &edge, 0.1);
+            read.push(format!(
+                "{verb:?} {moved}: {}\n",
+                match &got {
+                    Ok(_) => "builds".to_owned(),
+                    Err(e) => format!("{e:?}"),
+                }
+            ));
+        }
+    }
+    println!("{}", read.concat());
 }

@@ -1565,7 +1565,7 @@ fn arc_cap<T: Decide + Bounds>(
 /// turn, every bound a function of the torus's own meridian sheet — or,
 /// for a link read over its own arc ([`ArcWindow`]), one reach per piece
 /// of the arc, each over its own wedge
-/// ([`super::surgery::arc_pieces`]), whose union is the arc's window.
+/// ([`super::surgery::arc_wedges`]), whose union is the arc's window.
 ///
 /// Where the arc is cut off, the wedge ends in the end face's own plane,
 /// and that piece skips the face: the face lies on the piece's boundary.
@@ -1712,19 +1712,15 @@ fn circular_reach<T: Decide + Bounds>(
         let (from, to) = body
             .edge_vertices(link.edge())
             .ok_or_else(|| unresolved(EntityId::Edge(link.edge()), "a circular link's edge"))?;
-        if let (Some(circle), Some(pieces)) = (c.as_circle(), super::surgery::arc_pieces(t0, t1)) {
-            let o = circle.frame().origin();
+        if let Some(pieces) = super::surgery::arc_wedges(&c, (t0, t1)) {
             let last = pieces.len().saturating_sub(1);
-            for (k, (ta, tb)) in pieces.into_iter().enumerate() {
-                let mid = c.eval(geom::mid_param(ta, tb));
+            for (k, piece) in pieces.into_iter().enumerate() {
                 let mut wedge = Vec::with_capacity(2);
                 let mut caps = Vec::new();
-                for (t, end) in [
-                    (ta, (k == 0).then_some(from)),
-                    (tb, (k == last).then_some(to)),
-                ] {
+                let ends = [(k == 0).then_some(from), (k == last).then_some(to)];
+                for ((o, into), end) in piece.sides.into_iter().zip(ends) {
                     let cap = match end {
-                        Some(v) => arc_cap(body, link, arc.cut, v, mid)?,
+                        Some(v) => arc_cap(body, link, arc.cut, v, piece.mid)?,
                         None => None,
                     };
                     wedge.push(match cap {
@@ -1732,7 +1728,7 @@ fn circular_reach<T: Decide + Bounds>(
                             caps.push(face);
                             bound
                         }
-                        None => half_space(o, c.deriv(t), mid),
+                        None => half_space(o, into, piece.mid),
                     });
                 }
                 wedges.push((wedge, caps));

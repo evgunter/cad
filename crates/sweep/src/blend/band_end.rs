@@ -11,7 +11,7 @@
 
 use geom::Curve3;
 use geom_core::{Point3, Real, Vec3};
-use topo::{FaceKey, VertexKey};
+use topo::{EdgeKey, FaceKey, VertexKey};
 
 use super::trihedron::Trihedron;
 
@@ -40,6 +40,37 @@ pub enum EndSection<T: Real> {
     /// cosine of the tilt, along the tilt's trace. The plan carries it
     /// to the spine's crossing.
     Ellipse(Curve3<T>),
+}
+
+/// **The ends predicate 6 cut off**, each the end at one vertex of one
+/// link. A vertex may end several links and cut off only some of them (a
+/// ruled link meets its cap at a corner whose rims are requested too), so
+/// an end is read by its link and its vertex together.
+#[derive(Clone, Debug)]
+pub struct CutOffs<T: Real>(Vec<(EdgeKey, VertexKey, EndSection<T>)>);
+
+impl<T: Real> CutOffs<T> {
+    pub(super) fn none() -> Self {
+        Self(Vec::new())
+    }
+
+    pub(super) fn push(&mut self, link: EdgeKey, vertex: VertexKey, section: EndSection<T>) {
+        self.0.push((link, vertex, section));
+    }
+
+    /// The section the end of `link` at `vertex` is cut off in, `None`
+    /// where that end is no cut-off.
+    pub fn at(&self, link: EdgeKey, vertex: VertexKey) -> Option<&EndSection<T>> {
+        self.0
+            .iter()
+            .find(|(e, v, _)| (*e, *v) == (link, vertex))
+            .map(|(_, _, section)| section)
+    }
+
+    /// Every cut-off end, its link's edge first.
+    pub fn iter(&self) -> impl Iterator<Item = &(EdgeKey, VertexKey, EndSection<T>)> {
+        self.0.iter()
+    }
 }
 
 /// **A turn predicate 6 admitted**: two of a trivalent vertex's three

@@ -71,6 +71,13 @@ pub(in crate::blend) struct SpineAt<T: Real> {
     pub(in crate::blend) point: Point3<T>,
     pub(in crate::blend) radius: Size<T>,
     pub(in crate::blend) toward_a: Vec3<T>,
+    /// The normal of the plane the section lies in, where that is the
+    /// band's own and not the end face's: a band about a circular rim is
+    /// cut in the plane through its axis, which the end face was decided
+    /// to be over the section's own reach. The torus is read against that
+    /// plane at the whole distance from its axis, where a tilt the
+    /// section does not feel would be a distance.
+    pub(in crate::blend) across: Option<UnitVec3<T>>,
 }
 
 impl<T: Real> SpineAt<T> {
@@ -84,6 +91,7 @@ impl<T: Real> SpineAt<T> {
             point: frame.origin(),
             radius: radius.size(),
             toward_a: frame.u_ref(),
+            across: None,
         })
     }
 }
@@ -205,7 +213,10 @@ impl<T: Decide + Bounds> EndCut<T> {
         let curve = match (section, spine) {
             (EndSection::Chord, _) => EndCurve::Chord,
             (EndSection::Circle(square), Some(spine)) => {
-                let center = carry(spine.point);
+                let (center, n) = match spine.across {
+                    Some(across) => (spine.point, across.get()),
+                    None => (carry(spine.point), n),
+                };
                 let frame = frame_along(center, n, spine.toward_a, tolerance).map_err(
                     carrier_frame_refused(BlendSite::Joint { vertex }, EntityId::Vertex(vertex)),
                 )?;

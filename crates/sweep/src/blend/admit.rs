@@ -42,7 +42,7 @@ use geom_core::{Decide, Point3, Real};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use super::BlendError;
-use super::band_end::EndSection;
+use super::band_end::CutOffs;
 use super::build::{fan_at, outward_of};
 use super::chain::{Chain, Link};
 use super::junction::{self, Passage};
@@ -219,7 +219,7 @@ impl<'a, T: Decide> OpenBand<'a, T> {
     pub(super) fn admit(
         body: &Body<T>,
         chain: &'a Chain<T>,
-        end_faces: &[(VertexKey, EndSection<T>)],
+        end_faces: &CutOffs<T>,
     ) -> Result<Self, BlendError> {
         // Three open links are built: the plane–plane link, terminating
         // in trivalent corners, cut-offs or turns; the RULED link — a
@@ -243,8 +243,8 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         let junctions: Vec<HostJunction> =
             junctions.into_iter().map(HostJunction::admitted).collect();
         let at_junction = |v: VertexKey| junctions.iter().any(|j| j.vertex == v);
-        let built = |v: VertexKey| at_junction(v) || end_faces.iter().any(|(e, _)| *e == v);
         for link in chain.links() {
+            let built = |v| at_junction(v) || end_faces.at(link.edge(), v).is_some();
             open_link(link, built(link.start()) && built(link.end()))?;
         }
         let first = AdmittedOpen::admitted(chain.first());

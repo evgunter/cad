@@ -670,7 +670,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             if is_junction(v) {
                 continue;
             }
-            if let Some((_, section)) = verdict.end_faces.iter().find(|(e, _)| *e == v) {
+            if let Some(section) = verdict.end_faces.at(o.edge(), v) {
                 cut_offs.push(cut_off_plan(source, *o, v, section.clone(), band)?);
                 continue;
             }
@@ -3296,8 +3296,10 @@ fn ring_clearance_pass<T: Decide + Bounds>(
             // The edges at the link's two ends, each a vertex of three
             // edges, are the other requested links and the edge the carve
             // splits there: between two mates at a junction, a cut-off's
-            // rim. On a junction's host there is none.
-            let replaced = |edge: EdgeKey, _: bool| {
+            // rim. On a junction's host there is none. No ring is pinched
+            // to such a vertex, so an edge there is replaced on a ring as
+            // on the outer cycle.
+            let replaced = |edge: EdgeKey, _outer: bool| {
                 opens.iter().any(|op| op.edge() == edge)
                     || ends.iter().any(|&v| edge_touches(body, edge, v))
             };
@@ -3713,7 +3715,7 @@ fn cycles_clearance<T: Decide + Bounds>(
 /// for selection only.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only where ring_clearance and the piece meters do, as selections (DL5(b))
-pub(super) fn arc_pieces<T: Decide + Bounds>(t0: T, t1: T) -> Option<Vec<(T, T)>> {
+fn arc_pieces<T: Decide + Bounds>(t0: T, t1: T) -> Option<Vec<(T, T)>> {
     let sweep = t1 - t0;
     let turned = sweep.ends().filter(|turned| turned.lo() > 0.0)?;
     let half_turns = 0.5 * (turned.lo() + turned.hi()) / core::f64::consts::PI;
@@ -3732,6 +3734,40 @@ pub(super) fn arc_pieces<T: Decide + Bounds>(t0: T, t1: T) -> Option<Vec<(T, T)>
         ta = tb;
     }
     Some(pieces)
+}
+
+/// **The wedge one piece of an arc sweeps about its circle's centre**:
+/// the half-spaces through the axis ahead of the piece's start and behind
+/// its end, each a point and the unit normal into the wedge, and the
+/// piece's middle point.
+pub(super) struct ArcWedge<T: Real> {
+    pub(super) mid: Point3<T>,
+    pub(super) sides: [(Point3<T>, Vec3<T>); 2],
+}
+
+/// **The wedges of an arc's pieces** ([`arc_pieces`]), in its own run,
+/// whose union is the arc's angular extent. `None` for a carrier that is
+/// no circle, and where the pieces do not read; a reader then takes the
+/// whole circle.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+pub(super) fn arc_wedges<T: Decide + Bounds>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+) -> Option<Vec<ArcWedge<T>>> {
+    let o = carrier.as_circle()?.frame().origin();
+    let wedge = |(ta, tb): (T, T)| ArcWedge {
+        mid: carrier.eval(geom::mid_param(ta, tb)),
+        sides: [
+            (o, carrier.deriv(ta).normalize()),
+            (o, -carrier.deriv(tb).normalize()),
+        ],
+    };
+    Some(arc_pieces(t0, t1)?.into_iter().map(wedge).collect())
 }
 
 /// **The strip one band takes off one support, as a level function**
@@ -3808,24 +3844,13 @@ impl<T: Decide + Bounds> StripLevel<T> {
         }
         let mut window = Vec::new();
         if windowed {
-            let (a, b) = (rim_carrier.eval(t0), rim_carrier.eval(t1));
             match rim_carrier.as_circle() {
-                // An arc's window is the union of the wedges of its
-                // pieces, each sweeping less than a half turn: ahead of
-                // the piece's start tangent, behind its end tangent, about
-                // the centre. An arc of a half turn or more is cut into
-                // as many equal pieces as keep each below it; a piece not
-                // read certainly below takes the whole circle.
-                Some(c) => {
-                    let o = c.frame().origin();
-                    for (ta, tb) in arc_pieces(t0, t1).unwrap_or_default() {
-                        window.push(vec![
-                            (o, rim_carrier.deriv(ta).normalize()),
-                            (o, -rim_carrier.deriv(tb).normalize()),
-                        ]);
-                    }
+                Some(_) => {
+                    let wedges = arc_wedges(&rim_carrier, (t0, t1)).unwrap_or_default();
+                    window.extend(wedges.iter().map(|w| w.sides.to_vec()));
                 }
                 None => {
+                    let (a, b) = (rim_carrier.eval(t0), rim_carrier.eval(t1));
                     let tau = (b - a).normalize();
                     window.push(vec![(a, tau), (b, -tau)]);
                 }

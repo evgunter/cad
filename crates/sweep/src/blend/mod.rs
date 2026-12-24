@@ -165,7 +165,7 @@ use geom_core::{
 use topo::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 pub use arms::{BlendArm, CornerBall, EdgeBlend, RimBlend};
-pub use band_end::{EndSection, Overrun, Turn, TurnMeet, TurnRunOut};
+pub use band_end::{CutOffs, EndSection, Overrun, Turn, TurnMeet, TurnRunOut};
 pub use battery::{
     BatteryVerdict, BlendRequest, CHAIN_SAMPLES, arm_roster, ball_side, blend_sense,
     cap_transverse, chain_g1, corner_independence, face_clearance, radius_headroom, run_battery,

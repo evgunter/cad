@@ -77,11 +77,13 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, SolidKey, SurfaceKey, VertexKey};
 
 use super::arms::{
     ArmRecord, BallSection, BandRecord, Banded, BlendArm, Branch, Meridian, RegularSpine,
-    Regulated, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted, Unregulated,
-    chamfer_feet, chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet,
-    offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
+    Regulated, RimStation, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted,
+    Unregulated, chamfer_feet, chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit,
+    line_meet, offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
 };
-use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
+use super::band_end::{
+    BandEnd, CutOffs, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut,
+};
 use super::build::fan_at;
 use super::chain::{
     Chain, ChainClosure, ContactLink, EdgeSite, Link, LinkAt, LinkSite, Meet, break_at_turns,
@@ -476,13 +478,12 @@ pub struct BatteryVerdict<T: Real> {
     /// The open-chain ends predicate 6 cut off ([`BandEnd::CutOff`]) —
     /// every end of every RULED link, and
     /// every plane–plane end where the request names the link's edge
-    /// alone — each with the section its end face cuts, sorted by
-    /// vertex and deduplicated. The open bands' plans read a link's
+    /// alone — each with the section its end face cuts. The open bands' plans read a link's
     /// cut-off ends and their kinds off this list rather than
     /// re-deciding them;
     /// an end missing from it is a verdict the body disagrees with. The
     /// corners the patch carves are not listed ([`corner_at`]).
-    pub end_faces: Vec<(VertexKey, EndSection<T>)>,
+    pub end_faces: CutOffs<T>,
     /// The junctions predicate 4 decided tangent, so one band runs
     /// through each: a [`topo::Relation::Tangent`] row between the two
     /// links' edges, in walk order.
@@ -2492,7 +2493,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     // --- 6. corner configuration at every OPEN chain's two ends. Each
     // end is judged beside the link that reaches it and against the
     // request, whose count of the vertex's edges decides the end.
-    let mut end_faces = Vec::new();
+    let mut end_faces = CutOffs::none();
     let mut turns: Vec<Turn<T>> = Vec::new();
     let mut mixed: Vec<MixedVertex> = Vec::new();
     for chain in &chains {
@@ -2500,7 +2501,7 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
             let last = chain.rest().last().unwrap_or(chain.first());
             for (v, link) in [(head, chain.first()), (tail, last)] {
                 match corner_at(body, v, link, (&blended, &turns), size, band, kind)? {
-                    Some(BandEnd::CutOff(section)) => end_faces.push((v, section)),
+                    Some(BandEnd::CutOff(section)) => end_faces.push(link.edge(), v, section),
                     // Both chains a turn ends reach it; it is one turn,
                     // decided once.
                     Some(BandEnd::Turn(turn)) if !turns.iter().any(|t| t.vertex == v) => {
@@ -2517,8 +2518,6 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     for link in contacts.iter().flatten() {
         contact_caps_square(body, link, band)?;
     }
-    end_faces.sort_by_key(|(v, _)| *v);
-    end_faces.dedup_by_key(|(v, _)| *v);
     turns.sort_by_key(|t| t.vertex);
     mixed.sort_by_key(|m| m.vertex);
 
@@ -3792,15 +3791,13 @@ fn revolved_section<T: Decide, B: Banded<T>>(
     kind: BlendKind,
     band: Band,
 ) -> Result<EndSection<T>, BlendError> {
-    let record = link.band();
-    let (BandRecord::Torus { frame, .. } | BandRecord::Frustum { frame, .. }) = record else {
+    let Some(RimStation { tangent, ball }) = RimStation::of(&link.band(), p) else {
         return Err(invariant_broken(
             EntityId::Edge(link.edge()),
             "a band about a circular rim is neither a torus nor a frustum",
         ));
     };
-    let tangent = frame.axis().cross(p - frame.origin()).normalize();
-    let reached = match BallSection::of(&record, p) {
+    let reached = match ball {
         Some(ball) => {
             let away = ball.centre - p;
             vec![p, ball.centre + away.normalize() * ball.radius]
@@ -3815,7 +3812,7 @@ fn revolved_section<T: Decide, B: Banded<T>>(
         }
     };
     let lever = geom_brep::points_diameter(&reached);
-    let departure = cap_departure(vertex, tangent.cross(normal.normalize()), lever, band)?;
+    let departure = cap_departure(vertex, tangent.get().cross(normal.normalize()), lever, band)?;
     match departure.sign {
         Sign::Zero => Ok(match kind {
             BlendKind::Fillet => EndSection::Circle(departure.margin),
