@@ -160,8 +160,7 @@ fn a_line_touches_a_torus_inside_itself() {
 /// arm refuses typed. With the circle kept, on a patch of the torus that
 /// stops short of the second touch, the line reads by its ends.
 ///
-/// Mutants: a stretch nothing accounts for passed over, red; a touch off
-/// the face taken for one on it, red.
+/// Mutant: a stretch nothing accounts for passed over, red.
 #[test]
 fn a_touch_nothing_places_refuses_and_one_off_the_face_is_none() {
     let (x, parent, edge) = plate(0.5);
@@ -243,37 +242,79 @@ fn moved_ball(
     (ball, [cap, flat], edge)
 }
 
-/// **A circle on a sphere touches a cone at each meeting with the tangent
-/// circle.** A unit sphere rests in a cone of half angle `π/6`, and a
-/// circle of the sphere runs through two points of the circle they are
-/// tangent along, a quarter turn apart. An edge of it starts at the
-/// first, and the arm splits it at the second.
-///
-/// So it does with the sphere turned about the second point by `0.3·√ε`
-/// either way: the edge starts off the tangent circle, inside the band's
-/// strip about it, so its end is on the carrier by the band, and a first
-/// touch inside the edge is that end's.
-///
-/// Mutants: the ends placed with nothing asked of the inside, red; the
-/// touch in an end's own stretch split off it, red at a turned start.
-#[test]
-fn a_circle_touches_a_cone_inside_itself() {
+/// A unit sphere resting in a cone of half angle `π/6` from the origin,
+/// and an edge of a circle on it that runs through two points of the
+/// circle they are tangent along, a quarter turn apart.
+struct BallInCone {
+    ball: Body<f64>,
+    cap: FaceKey,
+    /// The edge, from the first point (or `off` radians beside it) past
+    /// the second.
+    edge: EdgeKey,
+    second: Point3<f64>,
+    locus: geom::Circle<f64>,
+}
+
+/// [`BallInCone`], the sphere turned by `off` about its second point.
+fn ball_in_cone(off: f64) -> BallInCone {
     let origin = Point3::origin();
     // The sphere's centre is `1/sin` up the cone's axis, and the circle
     // they are tangent along `sin` below it.
     let (sin, r) = (FRAC_PI_6.sin(), FRAC_PI_6.cos());
     let centre = Vec3::new(0.0, 0.0, 1.0 / sin);
     let (t0, t1) = (Vec3::new(r, 0.0, -sin), Vec3::new(0.0, r, -sin));
-    let rotation = turn(rim(0.0), rim(apart((t1 - t0).norm())), t0, t1);
+    let rotation = Affine3::rotation_about_axis(origin, t1, off)
+        * turn(rim(0.0), rim(apart((t1 - t0).norm())), t0, t1);
+    let start = rotation.transform_point(origin + rim(0.0)) + centre;
+    let (ball, [cap, _], edge) = moved_ball(rotation, centre, start);
+    BallInCone {
+        ball,
+        cap,
+        edge,
+        second: origin + centre + t1,
+        locus: about_z(r, 1.0 / sin - sin),
+    }
+}
+
+/// **A circle on a sphere touches a cone at each meeting with the tangent
+/// circle.** The arm splits the edge of [`ball_in_cone`] at its second
+/// touch.
+///
+/// So it does with the sphere turned by `0.3·√ε` either way: the edge
+/// starts off the tangent circle, inside the band's strip about it, so
+/// its end is on the carrier by the band, and a first touch inside the
+/// edge is that end's. The piece of the edge short of the second touch
+/// therefore reads by its ends.
+///
+/// Mutants: the ends placed with nothing asked of the inside, red; the
+/// touch in an end's own stretch split off it, red at a turned start.
+#[test]
+fn a_circle_touches_a_cone_inside_itself() {
     let (y, face) = cone_cap(FRAC_PI_6, 3.0, Tol::witness());
-    let locus = about_z(r, 1.0 / sin - sin);
     let off = 0.3 * band().zero().sqrt();
     for off in [0.0, off, -off] {
-        let rotation = Affine3::rotation_about_axis(origin, t1, off) * rotation;
-        let start = rotation.transform_point(origin + rim(0.0)) + centre;
-        let (x, [cap, _], edge) = moved_ball(rotation, centre, start);
-        let got = arm((&x, cap, edge), (&y, face), Sign::Negative, Some(locus));
-        splits_at(&format!("turned by {off:e}"), &got, origin + centre + t1);
+        let mut x = ball_in_cone(off);
+        let run = |x: &BallInCone| {
+            let of = (&x.ball, x.cap, x.edge);
+            arm(of, (&y, face), Sign::Negative, Some(x.locus))
+        };
+        splits_at(&format!("turned by {off:e}"), &run(&x), x.second);
+        let (start, _) = crate::query::edge_ends(&x.ball, x.edge);
+        x.ball.split_edge(x.edge, 0.7, Tol::witness()).unwrap();
+        x.edge = x
+            .ball
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&k| crate::query::edge_ends(&x.ball, k).0 == start)
+            .unwrap();
+        let got = run(&x);
+        assert!(
+            matches!(
+                got,
+                Ok(CurvedEvent::Lies { recorded: true, .. } | CurvedEvent::Recorded)
+            ),
+            "turned by {off:e}: short of the second touch the end is the one touch: {got:?}"
+        );
     }
 }
 
@@ -304,15 +345,11 @@ fn a_circle_in_a_tangent_plane_of_a_torus_refuses() {
     );
 }
 
-/// **An ellipse touches a sphere at each meeting with the tangent
-/// circle.** The unit cylinder about `z`, tangent to the unit sphere along
-/// its equator, cut by a tilted plane that meets the equator at azimuth
-/// `±0.6`; the ellipse's edge is split at the first, and the piece past
-/// it touches the sphere again inside itself.
-///
-/// Mutant: the ends placed with nothing asked of the inside, red.
-#[test]
-fn an_ellipse_touches_a_sphere_inside_itself() {
+/// The unit cylinder about `z`, tangent to the unit sphere along its
+/// equator, cut by a tilted plane that meets the equator at azimuth
+/// `±0.6`: the cylinder's sheet, its wall, the ellipse's edge from the
+/// first of those points past the second, and the second.
+fn ellipse_on_the_equator() -> (Body<f64>, FaceKey, EdgeKey, Point3<f64>) {
     let tol = Tol::witness();
     let (tilt, half, at) = (0.4, 1.2_f64, 0.6_f64);
     let mut x = Body::<f64>::new();
@@ -339,7 +376,6 @@ fn an_ellipse_touches_a_sphere_inside_itself() {
     // The ellipse's parameter is the azimuth from the window's middle,
     // plus `π`.
     let split = x.split_edge(ellipse, PI - at, tol).unwrap().vertex;
-    let second = Point3::new(at.cos(), at.sin(), 0.0);
     let edge = x
         .edges()
         .map(|(k, _)| k)
@@ -349,12 +385,69 @@ fn an_ellipse_touches_a_sphere_inside_itself() {
         })
         .unwrap();
     assert!((point(&x, split) - Point3::new(at.cos(), -at.sin(), 0.0)).norm() < 1e-9);
-    let (y, face) = sphere_cap(0.6, tol);
-    let got = arm(
-        (&x, wall, edge),
-        (&y, face),
-        Sign::Positive,
-        Some(about_z(1.0, 0.0)),
-    );
+    (x, wall, edge, Point3::new(at.cos(), at.sin(), 0.0))
+}
+
+/// **An ellipse touches a sphere at each meeting with the tangent
+/// circle**: the arm splits the edge of [`ellipse_on_the_equator`] at its
+/// second touch.
+///
+/// Mutant: the ends placed with nothing asked of the inside, red.
+#[test]
+fn an_ellipse_touches_a_sphere_inside_itself() {
+    let (x, wall, edge, second) = ellipse_on_the_equator();
+    let (y, face) = sphere_cap(0.6, Tol::witness());
+    let equator = Some(about_z(1.0, 0.0));
+    let got = arm((&x, wall, edge), (&y, face), Sign::Positive, equator);
     splits_at("the sphere", &got, second);
+}
+
+/// **A stretch off the face is no touch of it.** The same edge with no
+/// tangent circle kept comes within the band of the sphere at both
+/// points, and nothing places them. Against a cap of the sphere that
+/// holds the equator the reading refuses typed; against one that ends
+/// below it, both stretches are off the face and the ends are the whole
+/// answer.
+///
+/// Mutants: a stretch nothing accounts for passed over, red; one refused
+/// without asking the face, red.
+#[test]
+fn a_stretch_off_the_face_is_no_touch() {
+    let (x, wall, edge, _) = ellipse_on_the_equator();
+    let run = |z| {
+        let (y, face) = sphere_cap(z, Tol::witness());
+        let surface = y.face_surface(face).unwrap().clone();
+        let mut declared = GluedPairs::<f64>::default();
+        declared.one_sided.insert(
+            (tagged(Operand::A, wall), tagged(Operand::B, face)),
+            CoverSide::Off(Sign::Positive),
+        );
+        let curve = super::certified(x.proven_edge(edge)).unwrap();
+        let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
+        super::touch_inside(
+            (&x, Operand::A, edge),
+            (&y, face, &surface),
+            [true, false],
+            &geom_brep::curve_face::cross(&span, &surface, band()),
+            &declared,
+            band(),
+            || BooleanError::CurvedPierceUnsupported {
+                operand: Operand::A,
+                face,
+                edge,
+                band: band(),
+                trim: None,
+            },
+        )
+    };
+    let held = run(0.6);
+    assert!(
+        matches!(held, Err(BooleanError::CurvedPierceUnsupported { .. })),
+        "in the face, nothing places the touches: {held:?}"
+    );
+    let beyond = run(-0.3);
+    assert!(
+        matches!(beyond, Ok(None)),
+        "the edge meets the sphere beyond the face: {beyond:?}"
+    );
 }

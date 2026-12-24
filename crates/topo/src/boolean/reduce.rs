@@ -2628,29 +2628,35 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
             (MeetingKind::Cross, OnSpan::Inside) => return Err(frontier()),
         }
     }
-    // A parameter is outside a stretch where it is decided past an end of
-    // it: the stretch is a reading of that very touch, so an order the
-    // scalar cannot tell is the touch at the stretch's edge.
-    let past = |s: T, t: T| {
-        geom_core::k_stats::param_order("bool_touch_in_stretch", s, t) == Ok(Sign::Positive)
+    // Whether the stretch holds the parameter: an order the scalar cannot
+    // tell places nothing.
+    let holds = |(lo, hi): (T, T), t: T| -> Result<bool, BooleanError> {
+        let past = |s: T, t: T| {
+            geom_core::k_stats::param_order("bool_touch_in_stretch", s, t)
+                .map(|sign| sign == Sign::Positive)
+                .map_err(|_| frontier())
+        };
+        Ok(!past(lo, t)? && !past(t, hi)?)
     };
-    for (lo, hi) in stretches {
-        let holds = |t: T| !past(lo, t) && !past(t, hi);
-        let whole = holds(t0) && holds(t1);
-        let placed = read && !(whole && curve.carrier().is_curved());
-        let mut accounted = false;
-        for (i, t) in [t0, t1].into_iter().enumerate() {
-            if !(placed && on[i] && holds(t)) {
+    for stretch in stretches {
+        let ends = [holds(stretch, t0)?, holds(stretch, t1)?];
+        let mut own = Vec::new();
+        for (k, &(t, _)) in touches.iter().enumerate() {
+            if holds(stretch, t)? {
+                own.push(k);
+            }
+        }
+        let placed = read && !(ends == [true; 2] && curve.carrier().is_curved());
+        let theirs = [0, 1].map(|i| placed && on[i] && ends[i]);
+        if theirs == [false; 2] && !(placed && !own.is_empty()) {
+            if super::face_reading::window_off_face(y, face, surface, &span, stretch, band)? {
                 continue;
             }
-            accounted = true;
-            if met[i] {
-                continue;
-            }
-            // The end stands off the locus: the stretch's meeting is its.
-            let own: Vec<usize> = (0..touches.len())
-                .filter(|&k| holds(touches[k].0))
-                .collect();
+            return Err(frontier());
+        }
+        // An end on the carrier that stands off the locus: the stretch's
+        // one meeting is that end's.
+        if (0..2).any(|i| theirs[i] && !met[i]) {
             match own[..] {
                 [] => {}
                 [k] => {
@@ -2658,13 +2664,6 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 }
                 _ => return Err(frontier()),
             }
-        }
-        if !(accounted || placed && touches.iter().any(|&(t, _)| holds(t)))
-            // question-mark: not-a-search — touch_inside: every stretch is accounted for, or
-            // the pair refuses.
-            && !super::face_reading::window_off_face(y, face, surface, &span, (lo, hi), band)?
-        {
-            return Err(frontier());
         }
     }
     match first_landing((y, face), touches, band)? {
@@ -2711,8 +2710,6 @@ fn touch_locus<T: Decide + crate::props::AtRestPolicy>(
             continue;
         }
         let read = edge_face_read(x, x_is, edge, face, declared, Coincide::Rim);
-        // question-mark: not-a-search — touch_locus: a rim in band is the pair's own question,
-        // which another parent's rim does not answer.
         let rim = crate::rim_wedge::shared_rim(x, f, y, face, band)
             .map_err(|diag| BooleanError::coincidence(Coincide::Rim, read, diag))?;
         if let Some((rim, _)) = rim {
