@@ -116,8 +116,12 @@ together.
 the at-rest census (DESIGN `[operations.operators]`, `[assertions]`).
 
 **A list is a `Bodies`**, a family a binder yields or reads written out,
-and a family is spliced into a written one as `[a, …xs]`. Every reader
-of a `Bodies` takes either. A list of one builds that body, and an empty
+and a family is spliced into a written one as `[a, …xs]`, or as
+`[a, …xs less xs[k]]` for all of it but a member. A left-out key is read
+as a member's is: one outside the family's range is unresolved and typed,
+and the members that stay keep their own keys and names. Every reader
+of a `Bodies` takes any of these. *Not yet:* a family less a member
+(`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`). A list of one builds that body, and an empty
 one builds the typed empty body, so a family whose count reaches 1 or 0
 still builds. *Not yet:* naming a written-out list so that several
 readers share it
@@ -213,8 +217,9 @@ changed in place, in its space, carrying its entities:
 
 Nothing else does (a placement, a mirror image, a split's half, a
 pattern, a construction), and its readers go with it. A source is a
-reader like any other. A name the node carried returns to what it
-carried; a name it minted is stranded.
+reader like any other. A member handed back to a list that shows its
+family less that member rejoins the family. A name the node carried
+returns to what it carried; a name it minted is stranded.
 
 ## DM7 — A stranded name is reported by the edit that strands it
 

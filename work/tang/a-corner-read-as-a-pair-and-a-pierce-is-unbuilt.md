@@ -58,3 +58,24 @@ without either undoing the other.
   `memories/orchestration-model.md`.
 - Then the arm. Each witness above builds sound in every op, slot and
   member order, or refuses typed where the design says it must.
+
+## 2026-12-24: the refusal turns on member order (from BORDERS)
+
+Measured by a designer of BORDERS' joined-edge fork, in all 120 orders of one
+union: 40 refuse `FoldStep` with this error, one read a `Pierce` and the other a
+`Pair`, and 80 build. DESIGN `[operations.operators]` calls an order that refuses
+where another builds a kernel defect.
+
+The shape, in the terms of `stepped_plate_and` (`editor-core`
+`tests/emit_union_borders.rs`): the stepped plate, with
+
+- `m1` = `b((-0.5, 0.7), (1.0, 1.6), (0.5, 2.2))` and
+  `m2` = `b((0.6, 1.3), (1.0, 1.6), (0.5, 2.2))`;
+- `t` = `b((0.2, 0.4), (-1.0, 3.0), (0.5, 2.5))`;
+- a prism from `z = 0.47`, 0.56 deep, over
+  `(1.15,0.8) (1.0,1.0) (0.85,0.8) (1.0,0.6)`, whose corner stands on the plate's
+  own corner at `(1, 1, 1)`.
+
+The order `m1, m2, t`, prism, plate refuses. The count is the same with the
+fold's edge joins switched off, so what a join removes is not the cause. The probe
+is `C-probe/` on `analysis/design-fork/borders-joined-edge`.

@@ -390,7 +390,14 @@ fn part(rng: &mut Rng) -> Option<Done> {
 
 /// A draft, and some of the walls its neutral plane crosses.
 fn asked(rng: &mut Rng, part: &Polyhedron) -> (Vec<FaceKey>, Draft<f64>) {
-    let unit = |v: Vec3<f64>| UnitVec3::new(v, "a draw", Band::linear(tol()).unwrap()).unwrap();
+    let unit = |v: Vec3<f64>| {
+        UnitVec3::new(
+            v,
+            geom_core::test_support::StandIn::Reading,
+            Band::linear(tol()).unwrap(),
+        )
+        .unwrap()
+    };
     let mut tilted = || {
         if rng.below(2) == 0 {
             UnitVec3::exact_z()

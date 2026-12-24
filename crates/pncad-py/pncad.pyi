@@ -8513,10 +8513,16 @@ def subject_body(
     through its value, and a declared boolean's own certified seam is
     not reported here as an unrecorded contact."""
 
-def import_step(text: str, *, eps_in: Optional[Length] = None) -> ImportReport:
-    """Parse a STEP text with the kernel's importer and adopt its
+def import_step(
+    file: Union[bytes, str], *, eps_in: Optional[Length] = None
+) -> ImportReport:
+    """Parse a STEP file with the kernel's importer and adopt its
     solid, answering the whole report: `.body`, the gate's own
     `.enclosure` of it, and what the adoption changed.
+
+    Read a file from disk as bytes (`Path.read_bytes`), since a STEP file
+    need not be UTF-8. A `str` is for text already in hand, such as
+    `Evaluation.step_string` answers.
 
     Reading `.enclosure` measures the import once — the gate already
     ran that quadrature. Raises StepImportError, typed.

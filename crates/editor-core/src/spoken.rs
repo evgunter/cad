@@ -71,7 +71,7 @@ use crate::DocumentId;
 use crate::doc::Doc;
 use crate::label::Label;
 use crate::names::words::Detail;
-use crate::names::{NameTable, Spelled, StableName};
+use crate::names::{NameTable, StableName, Whose};
 use crate::node::{MintId, Node, RecipeNodeId, SectionId, SlotId, StepId};
 use crate::program::ProfilePayload;
 
@@ -610,8 +610,7 @@ impl Say for SpokenName {
 impl<P: ProfilePayload> Doc<P> {
     /// The name `name` as a sentence speaks it ([`SpokenName`]): every
     /// node and step its words say, read off this document now. It is read
-    /// nowhere: an edit door says it, by the mint log, as the door judges
-    /// it ([`Doc::part_spelled`]).
+    /// nowhere: what the mint log does not hold is said by its kind.
     #[must_use]
     pub fn spoken_name(&self, name: &StableName) -> SpokenName {
         let recording = Recording {
@@ -725,12 +724,12 @@ enum Site {
     Lost,
     /// Nowhere.
     Unread,
-    /// Nowhere yet: a door judges the name by the mint log
-    /// ([`Doc::part_spelled`]).
+    /// Nowhere yet: a door says the name by the mint log.
     Minted,
 }
 
-/// **Whose ids a name is in, where it was read** ([`Doc::spelled_at`]).
+/// **Whose ids a name is in, where it was read**
+/// ([`crate::doc::ReadIn::whose`]).
 /// The three are three answers: a name nothing places is not the
 /// document's own, and is said by its kind alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -828,7 +827,7 @@ trait HoldsNodes {
     /// ([`Carry`]), `None` where it carries none, or is not held here.
     fn carry(&self, id: RecipeNodeId) -> Option<Carry>;
     /// Whose a name spelled at `minter` and read at the node `read` is
-    /// ([`Doc::spelled_at`]); by the mint log, for one read at none.
+    /// ([`crate::doc::ReadIn::whose`]).
     fn placed(&self, read: Option<RecipeNodeId>, minter: RecipeNodeId) -> Placed;
     /// Whether a part's names can be read in this document.
     fn holds_part(&self) -> bool {
@@ -1006,23 +1005,17 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
     }
 
     fn placed(&self, read: Option<RecipeNodeId>, minter: RecipeNodeId) -> Placed {
-        let Some(site) = read else {
-            return if self.holds_instance() && !self.has_minted(minter) {
-                Placed::Unknown
-            } else {
-                Placed::Here
-            };
-        };
-        match self.spelled_at(site, minter) {
-            Some(Spelled::Here) => Placed::Here,
-            Some(Spelled::Part(instance)) => match self.node(instance) {
+        let read = read.map_or_else(|| self.read_nowhere(), |site| self.read_at(site));
+        match read.whose_at(minter) {
+            Whose::Here => Placed::Here,
+            Whose::Part(Some(instance)) => match self.node(instance) {
                 Some(Node::InstantiatePart { doc_ref, .. }) => Placed::Part(Entry {
                     instance,
                     part: *doc_ref,
                 }),
                 _ => Placed::Unknown,
             },
-            None => Placed::Unknown,
+            Whose::Part(None) | Whose::Unknown => Placed::Unknown,
         }
     }
 

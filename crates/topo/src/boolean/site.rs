@@ -110,6 +110,14 @@ macro_rules! each_cited {
             | BooleanError::SpheresMeet { operand, face, .. }
             | BooleanError::SlitFaceGlued { operand, face, .. }
             | BooleanError::CrossingNotStored { operand, face, .. } => $c!(*operand, Face, *face),
+            BooleanError::RecordedEdgeUngluedFace {
+                operand,
+                face,
+                other,
+            } => {
+                $c!(*operand, Face, *face);
+                $c!(operand.other(), Face, *other);
+            }
             BooleanError::JunctionEndUnread {
                 operand,
                 face,

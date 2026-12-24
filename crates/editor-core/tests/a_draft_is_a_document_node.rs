@@ -478,7 +478,12 @@ fn the_draft_door_drops_repeats_and_says_its_slots() {
     let walls = sides(&doc, block);
     let (a, b) = (walls[0].clone(), walls[1].clone());
     let node = from_level(&doc, block, vec![b.clone(), a.clone(), b.clone()], 1.0, TWO);
-    assert_eq!(node.selected_names(), vec![&b, &a]);
+    let names: Vec<_> = node
+        .selected_names()
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
+    assert_eq!(names, vec![&b, &a]);
     assert_eq!(node.own_slots(), vec![SlotId::DraftAngle]);
     assert_eq!(SlotId::DraftAngle.label(), "draft angle");
     assert_eq!(

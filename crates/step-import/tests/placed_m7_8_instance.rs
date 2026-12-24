@@ -32,7 +32,7 @@ fn a_placed_m7_8_instance_imports() {
         "/tests/fixtures/m7-8-cube/m7_8_cube.step"
     ))
     .expect("the committed fixture reads");
-    let placed = match import_step(&place(&text), &ImportOptions::default(), Tol::witness()) {
+    let placed = match import_step(place(&text), &ImportOptions::default(), Tol::witness()) {
         Ok(StepImport::Solid { body, .. }) => body,
         Ok(StepImport::Wireframe { .. }) => panic!("expected a solid"),
         Err(e) => panic!("placed import refused: {e:?}"),

@@ -59,7 +59,7 @@ use pncad::document::{
     StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceSense, ValuePayload, WrittenLoop,
     WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
-use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
+use pncad::geom_core::{Arc2, Ellipse2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Drawn, Short, leaving_arcs};
 use pncad::profile::path::program::{FilletConstruction, replay_drawn_recording};
 use pncad::profile::path::words::Order;
@@ -1921,8 +1921,8 @@ fn preview_replayed(
         .zip(ends)
         .enumerate()
         .map(|(loop_, (lp, end))| {
-            let (points, vertices) =
-                flatten(&lp.vertices(), lp.arcs(), chord).map_err(|vertex| {
+            let (points, vertices) = flatten(&lp.vertices(), Curved::arcs(lp.arcs()), chord)
+                .map_err(|vertex| {
                     refusals
                         .first()
                         .cloned()
@@ -2557,20 +2557,9 @@ fn revolve_axis(
     // The axis and the drawing both stand in the profile's space, the
     // drawing on the frame the profile is drawn on ([`drawn_plane`]).
     let (foot, dir) = (line.foot(), line.dir().get());
-    // The span of the profile's points along the axis, and a margin.
-    let (lo, hi) = drawn
-        .loops
-        .iter()
-        .flat_map(|lp| lp.points.iter().copied())
-        .map(|[x, y]| (drawn.plane.to_world(Point2::new(x, y)) - foot).dot(dir))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
-            (lo.min(t), hi.max(t))
-        });
-    if lo > hi {
+    let Some([tail, head]) = beside(&drawn, foot, dir) else {
         return Vec::new();
-    }
-    let margin = 0.15 * (hi - lo);
-    let [tail, head] = [foot + dir * (lo - margin), foot + dir * (hi + margin)];
+    };
     // The tail, the head, and the tail stood off along the plane's
     // normal: three points each drawing carries as it carries the
     // profile's outline, the normal read back off the carried pair.
@@ -2598,10 +2587,82 @@ fn revolve_axis(
         .collect()
 }
 
+/// **The stretch of the line through `foot` along the unit `dir` that is
+/// drawn beside `drawn`**: the span of its points along the line, and a
+/// margin past each end. `None` for a drawing with no points.
+fn beside(
+    drawn: &CommittedProfile,
+    foot: Point3<f64>,
+    dir: pncad::geom_core::Vec3<f64>,
+) -> Option<[Point3<f64>; 2]> {
+    let (lo, hi) = drawn
+        .loops
+        .iter()
+        .flat_map(|lp| lp.points.iter().copied())
+        .map(|[x, y]| (drawn.plane.to_world(Point2::new(x, y)) - foot).dot(dir))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+            (lo.min(t), hi.max(t))
+        });
+    let margin = 0.15 * (hi - lo);
+    (lo <= hi).then(|| [foot + dir * (lo - margin), foot + dir * (hi + margin)])
+}
+
+/// **The lines of `profile` as an axis pick draws them**: at each place
+/// the picture shows the profile, a polyline a line, in the order
+/// [`crate::axispick::candidates`] lists them — each piece of the
+/// validated value, then its x and its y axis, drawn beside it
+/// ([`beside`]). Carried as the outline is, and drawn though the profile
+/// or its space is hidden: they are what is being picked. Empty for a
+/// profile with no value.
+#[must_use]
+pub fn profile_lines(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    profile: RecipeNodeId,
+    display: &crate::display::DisplayView,
+    chord: f64,
+) -> Vec<Vec<Vec<Point3<f64>>>> {
+    let Some(Ok(drawn)) = drawing(doc, evaluation, chord, profile) else {
+        return Vec::new();
+    };
+    if !matches!(drawn.kind, OutlineDrawing::Profile) {
+        return Vec::new();
+    }
+    let mut lines: Vec<Vec<Point3<f64>>> = drawn
+        .loops
+        .iter()
+        .flat_map(|lp| (0..lp.vertices.len()).map(|leg| leg_points(lp, leg)))
+        .map(|leg| {
+            leg.into_iter()
+                .map(|[x, y]| drawn.plane.to_world(Point2::new(x, y)))
+                .collect()
+        })
+        .collect();
+    let frame = drawn.plane.frame();
+    for dir in [frame.u(), frame.v()] {
+        lines.push(beside(&drawn, frame.origin(), dir.get()).map_or_else(Vec::new, Vec::from));
+    }
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
+    shown_placings(doc, evaluation, &shown, doc.node_space(profile))
+        .into_iter()
+        .map(|(space, copy, placing)| {
+            let map = display.outline_map(crate::display::FrameKey::drawn(space, profile), copy);
+            let carry = |p: Point3<f64>| {
+                let p = placing.transform_point(p);
+                map.map_or(p, |map| map.transform_point(p))
+            };
+            lines
+                .iter()
+                .map(|line| line.iter().map(|&p| carry(p)).collect())
+                .collect()
+        })
+        .collect()
+}
+
 /// **A revolve's angle as it evaluates** under the document's
 /// variables ([`crate::props::formula_row`]), radians; `None` where it
 /// has no one value.
-fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
+pub(crate) fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
     let expr = doc.slot_expansion(revolve, SlotId::RevolveAngle)?;
     let row = crate::props::formula_row(
         doc,
@@ -2715,7 +2776,10 @@ fn drawing(
         .map(|lp| {
             let arcs = lp.segments().iter().map(|s| match s.kind {
                 pncad::profile::SegmentKind::Line { .. } => None,
-                pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                pncad::profile::SegmentKind::Arc { arc, .. } => Some(Curved::Arc(arc)),
+                pncad::profile::SegmentKind::Ellipse { ellipse, .. } => {
+                    Some(Curved::Ellipse(ellipse))
+                }
             });
             flatten(lp.vertices(), arcs, chord)
                 .map(|(points, vertices)| PreviewLoop::unmapped(points, vertices, LoopEnd::Closed))
@@ -2868,7 +2932,8 @@ fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<(Vec<PreviewLoop
             }
         };
         arcs.extend(segments.iter().flatten());
-        let (points, vertices) = flatten(&vertices, segments, chord).map_err(|_| ())?;
+        let (points, vertices) =
+            flatten(&vertices, Curved::arcs(segments), chord).map_err(|_| ())?;
         anchors.push(anchor.filter(|_| points.is_empty()));
         loops.push(PreviewLoop::unmapped(points, vertices, end));
     }
@@ -4234,6 +4299,50 @@ fn drawable(point: [f64; 2]) -> bool {
     point[0].is_finite() && point[1].is_finite()
 }
 
+/// A segment that is no line, as [`flatten`] draws it.
+#[derive(Clone, Copy, Debug)]
+enum Curved {
+    /// A circular arc.
+    Arc(Arc2<f64>),
+    /// An ellipse arc.
+    Ellipse(Ellipse2<f64>),
+}
+
+impl Curved {
+    /// The legs of a loop no ellipse arc is drawn in.
+    fn arcs(legs: Vec<Option<Arc2<f64>>>) -> impl Iterator<Item = Option<Self>> {
+        legs.into_iter().map(|leg| leg.map(Self::Arc))
+    }
+
+    /// The carrier's centre.
+    fn centre(self) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.centre,
+            Self::Ellipse(ellipse) => ellipse.centre,
+        }
+    }
+
+    /// The chords it takes to sag less than `chord` ([`arc_points`]). An
+    /// ellipse arc is a unit circle's arc stretched, and a stretch
+    /// carries a chord to a chord and lengthens no sagitta past its
+    /// greater factor, so an ellipse arc is asked for at its greater
+    /// semi-axis.
+    fn count(self, chord: f64) -> Option<usize> {
+        match self {
+            Self::Arc(arc) => arc_points(arc.radius, arc.sweep, chord),
+            Self::Ellipse(e) => arc_points(e.semi_max(), e.sweep, chord),
+        }
+    }
+
+    /// The point at fraction `s` of it from its start `from`.
+    fn point_from(self, from: Point2<f64>, s: f64) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.point_from(from, s),
+            Self::Ellipse(ellipse) => ellipse.point_from(from, s),
+        }
+    }
+}
+
 /// One loop, or an open path, as a polyline: every vertex, with each
 /// arc segment subdivided finely enough that it sags less than `chord`.
 ///
@@ -4241,8 +4350,8 @@ fn drawable(point: [f64; 2]) -> bool {
 /// vertex's the closing one, or none at an open path's tip — `None` for
 /// a line, the stored carrier and sweep for an arc — so this reads the
 /// loop exactly as the kernel stores it, and every point along an arc is
-/// the kernel's own evaluation of it ([`Arc2::point_from`] from the
-/// segment's start vertex).
+/// the kernel's own evaluation of it ([`Arc2::point_from`],
+/// [`Ellipse2::point_from`], from the segment's start vertex).
 ///
 /// # Errors
 ///
@@ -4255,7 +4364,7 @@ fn drawable(point: [f64; 2]) -> bool {
 /// along.
 fn flatten(
     vertices: &[Point2<f64>],
-    arcs: impl IntoIterator<Item = Option<Arc2<f64>>>,
+    arcs: impl IntoIterator<Item = Option<Curved>>,
     chord: f64,
 ) -> Result<(Vec<[f64; 2]>, Vec<usize>), usize> {
     let mut out: Vec<[f64; 2]> = Vec::with_capacity(vertices.len());
@@ -4293,9 +4402,7 @@ fn flatten(
         // orders of magnitude from the origin and a radius to match sum
         // past the top of the range on the far side of the arc, with
         // every value here finite.
-        let Some(count) =
-            arc_points(arc.radius, arc.sweep, chord).filter(|_| drawable(arc.centre.to_array()))
-        else {
+        let Some(count) = (arc.count(chord)).filter(|_| drawable(arc.centre().to_array())) else {
             return Err(index);
         };
         for ordinal in 1..count {
@@ -5356,6 +5463,56 @@ mod tests {
         // All three pairs. A set of three has three of them, and
         // checking the two adjacent ones leaves this one unread.
         assert_ne!(floor, cap, "the floor and the cap");
+    }
+
+    /// **An ellipse arc is drawn along itself**: a leg of the loop that
+    /// starts at its vertex and is met by the next one, each chord
+    /// sagging less than asked at the sharp end as at the flat, in either
+    /// sense, and a whole one closing on its one vertex.
+    ///
+    /// Red where the arc is drawn as its chord, on the circle of a
+    /// semi-axis, or at the lesser semi-axis's count.
+    #[test]
+    fn an_ellipse_arc_is_drawn_along_itself() {
+        use super::{Curved, flatten};
+        use core::f64::consts::TAU;
+        use pncad::geom_core::{Ellipse2, UnitVec2};
+        let chord = 1.0e-3;
+        for (from, sweep) in [(0.4, 2.0), (0.4, -2.0), (1.0, TAU), (1.0, -TAU)] {
+            let e = Ellipse2 {
+                centre: Point2::new(0.5, -2.0),
+                principal: UnitVec2::of_angle(0.3),
+                semi_u: 0.1,
+                semi_v: 1.0,
+                sweep,
+            };
+            let at = |anomaly: f64| e.on_phase(UnitVec2::of_angle(anomaly));
+            let (a, b) = (at(from), at(from + sweep));
+            let whole = sweep.abs() == TAU;
+            let (vertices, legs) = if whole {
+                (vec![a], vec![Some(Curved::Ellipse(e))])
+            } else {
+                (vec![a, b], vec![Some(Curved::Ellipse(e)), None])
+            };
+            let (points, marks) = flatten(&vertices, legs, chord).expect("an ellipse arc draws");
+            let last = if whole { points.len() } else { marks[1] };
+            let mut drawn = points[..last].to_vec();
+            drawn.push(b.to_array());
+            let steps = drawn.len() - 1;
+            assert!((8..200).contains(&steps), "sweep {sweep}: {steps} chords");
+            for (k, pair) in drawn.windows(2).enumerate() {
+                #[allow(clippy::cast_precision_loss)]
+                let on = |s: f64| at(from + sweep * (k as f64 + s) / steps as f64);
+                let ([x0, y0], [x1, y1]) = (pair[0], pair[1]);
+                let miss = (on(0.0) - Point2::new(x0, y0)).norm();
+                assert!(miss < 1e-13, "sweep {sweep}, point {k}: {miss:e} off");
+                let along = pncad::geom_core::Vec2::new(x1 - x0, y1 - y0);
+                for s in [0.25, 0.5, 0.75] {
+                    let sag = (on(s) - Point2::new(x0, y0)).perp_dot(along).abs() / along.norm();
+                    assert!(sag < chord, "sweep {sweep}, chord {k}: sags {sag:e}");
+                }
+            }
+        }
     }
 
     /// **The cap is reached at an ordinary δ, and what it costs is
