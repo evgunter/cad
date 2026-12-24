@@ -5,14 +5,16 @@
 //! A section divides by `sin α` or by `cos α`, so each is decided
 //! before any pose is read, as the length it is across that extent. A
 //! cone holds its convention exactly from its mint ([`HalfAngle`]), so
-//! both are positive, and what is decided is whether either is zero *at
-//! the tolerance*: the cone is then a line or a plane to that reader,
-//! and a tighter band may part it.
+//! the sine and cosine of the angle it states are positive, and an
+//! enclosure of either has a positive upper end, though it may reach
+//! below zero. What is decided is whether either is zero *at the
+//! tolerance*: the cone is then a line or a plane to that reader, and a
+//! tighter band may part it.
 
 use geom::HalfAngle;
 use geom_core::decision::{Decision, Escalation};
-use geom_core::k_stats::decide;
-use geom_core::{Band, Decide, Lever, Margin, Sign};
+use geom_core::k_stats::{Magnitude, decide_magnitude};
+use geom_core::{Band, Decide, Lever, Margin};
 
 /// **Why a cone's aperture is not decided open** ([`decided_open`]).
 pub(crate) enum ApertureRefusal<D> {
@@ -51,13 +53,13 @@ pub(crate) fn decided_open<D: Decision, T: Decide>(
             "the cone's half-angle is a right angle within the tolerance",
         ),
     ] {
-        match decide(decision, Margin::levered(value, lever), band)
+        // A magnitude: neither can decide negative (the module docs), and
+        // one that did would be a broken mint, which panics.
+        match decide_magnitude(decision, Margin::levered(value, lever), band)
             .map_err(ApertureRefusal::Undecided)?
         {
-            Sign::Positive => {}
-            // Never `Negative`: every point a half-angle holds has a
-            // positive sine and cosine.
-            Sign::Zero | Sign::Negative => return Err(ApertureRefusal::AtTheBand { what }),
+            Magnitude::Positive => {}
+            Magnitude::Zero => return Err(ApertureRefusal::AtTheBand { what }),
         }
     }
     Ok((sin, cos))

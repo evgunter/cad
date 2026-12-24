@@ -1691,7 +1691,7 @@ pub(super) fn of_pair_section<T: Decide>(
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
         &Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
-        // A cone's aperture or seam guard decided `Zero` over the region:
+        // A cone's aperture guard decided `Zero` over the region:
         // a margin in the band's zero, which a tighter band may part.
         Err(SectionError::ConeAtTheBand { .. }) => {
             return Section::Tangent(SectionCertRead::ConeAtTheBand.erased());

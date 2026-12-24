@@ -385,13 +385,18 @@ fn the_aperture_guard_is_levered_by_extent() {
 }
 
 /// **Every section that divides by a cone's aperture decides it under its
-/// own two names, and refuses its ends alike.** A cone whose sine, or
-/// cosine, is `3ε` over the site's lever escalates on that site's sine,
-/// or cosine; one an ulp inside either end stands at the band, and the
-/// refusal says which end.
+/// own two names, across its own lever, and refuses its ends alike.** A
+/// cone whose sine, or cosine, is `3ε` over the site's lever escalates
+/// on that site's sine, or cosine, with a margin of `3ε`: the region's
+/// centre and the torus's stand off the apex, so a lever read from
+/// either centre is another number. A cone of `1e-300` rad, and one an
+/// ulp short of a right angle, stand at the band, and the refusal says
+/// which end.
 ///
 /// Mutants: a site handing its two decisions over in the other order, or
-/// another site's; the home reading one clause for both.
+/// another site's; the home reading one clause for both; a site's lever
+/// read from its ball's centre (`region.lever()` in `cones::carrier`,
+/// `ball.lever()` in `ConeTorusPose::decide`).
 #[test]
 fn every_cone_section_decides_the_aperture_under_its_own_names() {
     use geom_brep::pair_section::{ConeDecision, ConeRuledPose, ConeTorusPose};
@@ -401,7 +406,9 @@ fn every_cone_section_decides_the_aperture_under_its_own_names() {
     };
     type Read = Box<dyn Fn(&Surface<f64>) -> Result<(), SectionError>>;
     let apex = Point3::new(0.0, 0.0, 1.0);
-    let ball = ExtentBall::fixture(apex, 1.0);
+    // One metre off the apex, one in radius: two metres of lever.
+    let ball = ExtentBall::fixture(Point3::new(0.0, 0.0, 2.0), 1.0);
+    let from_apex = 2.0;
     let normal = plane(Point3::new(0.0, 0.0, 1.5), Vec3::unit_z());
     let wall = cyl(apex, Vec3::unit_z(), 0.5);
     let globe = sphere(apex, 0.5);
@@ -410,21 +417,28 @@ fn every_cone_section_decides_the_aperture_under_its_own_names() {
         ring: geom::RingTorus::fixture(0.5, 0.1, geom_core::Tol::witness()),
     };
     let [wall_2, tube_2] = [wall.clone(), tube.clone()];
-    let sites: [(&str, _, Read); 6] = [
+    // The torus's ball is `R + r = 0.6` about its centre, half a metre
+    // off the apex, and its lever is doubled.
+    let from_torus = 2.0 * (0.5 + 0.6);
+    let passed = ExtentBall::fixture(apex, 1.5).lever();
+    let sites: [(&str, _, f64, Read); 6] = [
         (
             "plane",
             [Pose::PlaneConeSin.erased(), Pose::PlaneConeCos.erased()],
-            Box::new(move |c| plane_cone_section(&normal, c, &at_apex(1.0), band()).map(drop)),
+            from_apex,
+            Box::new(move |c| plane_cone_section(&normal, c, &Reach::Ball(ball), band()).map(drop)),
         ),
         (
             "sphere",
             [Pose::ConeSphereSin.erased(), Pose::ConeSphereCos.erased()],
-            Box::new(move |c| cone_sphere_section(c, &globe, ball.lever(), band()).map(drop)),
+            1.5,
+            Box::new(move |c| cone_sphere_section(c, &globe, passed, band()).map(drop)),
         ),
         (
             "torus",
             [Pose::ConeTorusSin.erased(), Pose::ConeTorusCos.erased()],
-            Box::new(move |c| cone_torus_section(c, &tube, ball.lever(), band()).map(drop)),
+            1.5,
+            Box::new(move |c| cone_torus_section(c, &tube, passed, band()).map(drop)),
         ),
         (
             "cylinder",
@@ -432,6 +446,7 @@ fn every_cone_section_decides_the_aperture_under_its_own_names() {
                 Pose::ConeCylinderSin.erased(),
                 Pose::ConeCylinderCos.erased(),
             ],
+            from_apex,
             Box::new(move |c| cone_cylinder_section(c, &wall, ball, band()).map(drop)),
         ),
         (
@@ -440,6 +455,7 @@ fn every_cone_section_decides_the_aperture_under_its_own_names() {
                 ConeDecision::ApertureSin.erased(),
                 ConeDecision::ApertureCos.erased(),
             ],
+            from_apex,
             Box::new(move |c| {
                 ConeRuledPose::decide(c, &wall_2, ball, band())
                     .expect("a cone and a cylinder")
@@ -452,6 +468,7 @@ fn every_cone_section_decides_the_aperture_under_its_own_names() {
                 ConeTorusRead::ApertureSin.erased(),
                 ConeTorusRead::ApertureCos.erased(),
             ],
+            from_torus,
             Box::new(move |c| {
                 ConeTorusPose::decide(c, &tube_2, band())
                     .expect("a cone and a torus")
@@ -460,14 +477,19 @@ fn every_cone_section_decides_the_aperture_under_its_own_names() {
             }),
         ),
     ];
-    let s = 3.0 * eps();
     let ulp_inside = f64::from_bits(PI_2.to_bits() - 1);
-    for (site, names, read) in sites {
+    for (site, names, lever, read) in sites {
+        let s = 3.0 * eps() / lever;
         for (angle, name) in [s.asin(), s.acos()].into_iter().zip(names) {
             let Err(SectionError::Escalated(diag)) = read(&cone_z(angle)) else {
                 panic!("{site}: an in-band aperture escalates");
             };
             assert_eq!(diag.predicate, Some(name), "{site}");
+            let margin = geom_core::test_support::upper(diag.reading().margin);
+            assert!(
+                (margin / (3.0 * eps()) - 1.0).abs() < 1e-3,
+                "{site}: {name:?} read {margin:e}, not 3ε, over {lever}"
+            );
         }
         for (angle, end) in [(1e-300, "zero"), (ulp_inside, "a right angle")] {
             let got = read(&cone_z(angle));

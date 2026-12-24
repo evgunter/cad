@@ -1513,7 +1513,7 @@ impl SsiError {
     }
 
     /// The march's refusal of a cone × torus pose that was not decided
-    /// ([`crate::ConeTorusRefusal`]): a cone outside its convention, a
+    /// ([`crate::ConeTorusRefusal`]): a cone at an end of its convention, a
     /// ruling in the torus's tangent plane at the apex, or a pose question
     /// in the band.
     #[must_use]
@@ -1536,7 +1536,7 @@ impl SsiError {
 
     /// The march's refusal of a cone pair's pose or section
     /// ([`crate::pair_section::ConeRuledPose`]) that was not built: a question in the
-    /// band, an operand outside its convention, a pose pinched at the apex
+    /// band, a cone at an end of its convention, a pose pinched at the apex
     /// or along a generator, or readings of the sweep that disagree.
     #[must_use]
     pub fn of_cone_section(refusal: crate::SectionError) -> Self {
@@ -3954,7 +3954,7 @@ pub fn march_torus_torus(
 /// # Errors
 ///
 /// As [`sphere_torus_ssi`], the pair's tangency being
-/// [`TangentPair::ConeTorus`]'s; a cone outside its convention refuses
+/// [`TangentPair::ConeTorus`]'s; a cone at an end of its convention refuses
 /// [`SsiError::DegenerateCone`]; [`march_cone_torus`]'s for the poses it
 /// does not march.
 pub fn cone_torus_ssi(
@@ -4038,8 +4038,8 @@ fn march_decided_cone_torus(
 /// [`TangentPair::ConeRuled`]'s; a coaxial or common-apex pose, the
 /// closed forms', is [`SsiError::WrongLane`]; an apex on the partner (a
 /// node or a touch) or a pose pinched there or along a generator,
-/// [`SsiError::UnsupportedCertificate`]; an operand outside its
-/// convention, [`SsiError::DegenerateCone`].
+/// [`SsiError::UnsupportedCertificate`]; a cone at an end
+/// of its convention, [`SsiError::DegenerateCone`].
 pub fn cone_ruled_ssi(
     a: &Surface<f64>,
     b: &Surface<f64>,

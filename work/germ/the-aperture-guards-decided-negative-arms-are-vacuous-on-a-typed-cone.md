@@ -1,7 +1,7 @@
 ---
 id: the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone
 kind: issue
-title: The aperture guards' decided-negative arms are unreachable once a cone holds a HalfAngle
+title: Two producers of a cone hold refusal arms its mint never reaches
 status: open
 opened: 2026-12-02
 priority: P3
@@ -17,17 +17,17 @@ point of a held half-angle has `sin α > 0` and `cos α > 0`, so a sign
 decision on either can read `Positive`, `Zero` at the band, or
 undecided, and never `Negative`.
 
-The section guards' share is spent: they read the aperture through one
-home (`crates/geom-brep/src/aperture.rs`, `decided_open`), which has no
-negative arm and no words for one, and `SectionError::DegenerateOperand`
-no longer speaks for a cone. What is left is the producers' half, below.
+The section guards, which the row is named for, have no such arm: they
+read the aperture through one home
+(`crates/geom-brep/src/aperture.rs`, `decided_open`), as a magnitude.
+What is left is the producers' refusals, below.
 
 ## The producers' refusal arms no input reaches but `Right`
 
 Two producers map the whole of `HalfAngle::new`'s refusal into one
 typed error, and only its `Right` half is reached; the `Zero` (and
-`Negative`, `NaN`, `Unbounded`) halves are listed here with the guards'
-negative arms rather than typed as invariants:
+`Negative`, `NaN`, `Unbounded`) halves are unreached, and are not typed
+as invariants:
 
 - revolve's `RevolveError::WallHalfAngle`
   (`crates/sweep/src/revolve/axis.rs`, `classify_segment`'s oblique
@@ -47,6 +47,5 @@ negative arms rather than typed as invariants:
 
 ## Owed
 
-Whoever answers the lever question, or S7's sweep of second places,
-types the producers' unreached halves as the invariants they are, or
-says why one keeps its typed error.
+Type the two producers' unreached halves as the invariants they are, or
+say at each why it keeps its typed error.

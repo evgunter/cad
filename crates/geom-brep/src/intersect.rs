@@ -26,8 +26,9 @@
 //!   `sin α` or `cos α`, or by a product carrying one, takes the two
 //!   from it, decided positive across the arm's lever under the arm's
 //!   own two decisions (`SectionPoseRead`'s `PlaneConeSin`,
-//!   `PlaneConeCos` and their kin), and refuses
-//!   [`SectionError::ConeAtTheBand`] otherwise.
+//!   `PlaneConeCos` and their kin). A clause decided zero refuses
+//!   [`SectionError::ConeAtTheBand`], and one in band or poisoned
+//!   escalates.
 //!   This is the file's BAND posture on an operand convention — the one
 //!   `geom::RadiusMint::TorusTube` takes on the torus — and it is a posture, not a
 //!   numerical necessity: `sin α` of a stored `α` is relatively exact,
@@ -594,7 +595,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// declines — has still said the pose is its own, and `implemented`
 /// stands; what it would not mint is that arm's refusal to give, not
 /// this question's. An arm that refuses BEFORE its pose trileans run —
-/// an operand guard ([`SectionError::DegenerateOperand`]) — has
+/// a cone's aperture guard ([`SectionError::ConeAtTheBand`]), or a
+/// spline's operand ([`SectionError::DegenerateOperand`]) — has
 /// classified nothing, and the pose is not served: a gate must not
 /// admit what it cannot classify. `note` is then the guard's own text,
 /// or this function's statement where the arm's refusal carries none.
@@ -866,17 +868,13 @@ pub enum SectionError {
         /// The pair, for the message.
         pair: &'static str,
     },
-    /// An operand violates the surface convention its arm is written
-    /// against. Asked per QUESTION rather than through a relation
-    /// between two quantities: a relation-only guard admits `r = 0` and
-    /// `r = R = 0` and mints a radius-zero locus from them. `what`
-    /// carries the whole finding — which clause failed and what it was
-    /// measured on — because the clauses are not all about radii.
+    /// An operand of a spline's section is not one its form reads.
+    /// `what` carries the whole finding.
     ///
     /// Mixed, so it aborts ([`Self::refusal`]): a poisoned height beside
     /// a partner the form does not read.
     DegenerateOperand {
-        /// Which clause of the convention failed, and on what.
+        /// What is wrong with the operand.
         what: &'static str,
     },
     /// A cone's aperture guard decided `Zero`: at this band the cone
@@ -1006,9 +1004,8 @@ impl SectionError {
     ///
     /// **A cause that mixes classes stands as an abort**, since a ladder
     /// must never read past what may be a fault or an in-band
-    /// coincidence: [`Self::DegenerateOperand`] (a guard decided
-    /// negative beside a radius decided `Zero`, a poisoned height, a
-    /// partner the form does not read), [`Self::Pinched`] (a tangency decided `Zero`
+    /// coincidence: [`Self::DegenerateOperand`] (a poisoned height beside
+    /// a partner the form does not read), [`Self::Pinched`] (a tangency decided `Zero`
     /// beside readings that drop an undecided margin) and
     /// [`Self::Unaccounted`] (an accounting that did not close beside a
     /// branch that did not certify).
@@ -1107,8 +1104,8 @@ impl SectionError {
                 f,
                 "a section's cone stands on the edge of its convention at this \
                  tolerance: {what}. Recourse: open the cone clearly off its axis and \
-                 clearly short of a right angle, with its seam clearly off its axis, or \
-                 run the operation at a smaller tolerance"
+                 clearly short of a right angle, or run the operation at a smaller \
+                 tolerance"
             ),
             // Raised by the cylinder×cylinder and sphere×sphere tables
             // only. The chord join reads plane-inclusive pairs and never
@@ -4355,8 +4352,8 @@ pub enum ConeCylinderSection<T: Real> {
 ///    `α ∈ (0, π/2)`, asked as separate questions. **Neither is the admission
 ///    criterion**: `sin α` is decided because the station DIVIDES by
 ///    it, and `cos α` because `cot α`'s sign is what puts each circle on
-///    the nappe its place in the list says. Both refuse
-///    [`SectionError::DegenerateOperand`].
+///    the nappe its place in the list says. Either decided zero refuses
+///    [`SectionError::ConeAtTheBand`].
 /// 2. `SectionPoseRead::ConeCylinderParallel` — margin `‖a×b‖·extent` (the axes' angle
 ///    off parallel, metered at the operand extent): definite ⇒ the
 ///    general-rung refusal, a tilted cylinder cutting a quartic. Zero
