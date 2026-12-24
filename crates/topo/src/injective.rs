@@ -72460,7 +72460,7 @@ mod focal_rows {
             let out = Vec3::new(iv0(u.cos()), iv0(u.sin()), iv0(0.0));
             let axis = Vec3::new(iv0(u.sin()), iv0(-u.cos()), iv0(0.0));
             let one = geom_core::Size::fixture(iv0(1.0));
-            r.arc = Some((
+            r.arc = Some(RunEdge::new(
                 Curve3::circle(origin(), axis, one, out),
                 (iv0(a.min(b)), iv0(a.max(b))),
             ));
