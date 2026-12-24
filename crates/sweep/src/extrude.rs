@@ -1,7 +1,7 @@
 //! The extrude operation: a validated profile swept into a closed solid
 //! along an extrusion vector `w`: the sketch plane's normal exactly on
-//! the `Distance` door, and on the `Vector` door any direction that
-//! leaves the plane where every segment is a line, or one within a tilt
+//! the `Distance` door, and on the `Vector` and `Slid` doors any
+//! direction that leaves the plane where every segment is a line, or one within a tilt
 //! of `1/K` of the normal where the profile holds an arc.
 //!
 //! Algorithm (Mäntylä §12.3's translational sweep, re-derived under our
@@ -716,8 +716,8 @@ enum Course<T: Real> {
         /// Against the normal ([`ExtrudeSide::Against`]).
         reversed: bool,
     },
-    /// [`Extrusion::Vector`]: along the signed sketch normal leaned by
-    /// `lean`.
+    /// [`Extrusion::Vector`] and [`Extrusion::Slid`]: along the signed
+    /// sketch normal leaned by `lean`.
     Vector {
         /// The vector's unit direction: the signed normal plus `lean`,
         /// normalized once.

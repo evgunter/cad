@@ -1061,8 +1061,10 @@ mod inspector_doors {
     }
 
     /// **A used `range…` door's state, arriving on its row, moves none
-    /// of the row's doors**, in a wide window and a narrow one: the `…`
-    /// the person opened it from stands where it stood.
+    /// of the row's doors along it**, in a wide window and a narrow one,
+    /// and none of them down it where the pointer was not left on a row
+    /// below: the closed menu leaves it on `slide x`, and where the pane
+    /// can scroll that is the row that stays (`pane/hold.rs`).
     #[test]
     fn a_range_state_arriving_on_its_row_moves_no_door() {
         let mut report = Vec::new();
@@ -1072,6 +1074,7 @@ mod inspector_doors {
             d.click("Extrude", 0).expect("extrude");
             d.settle().expect("settles");
             let before = doors_on(&d, "distance");
+            let below = doors_on(&d, "slide x");
             let dump_before = d.dump();
             d.click_at(
                 before,
@@ -1089,7 +1092,9 @@ mod inspector_doors {
                 "width {width}: … {before:?} -> {after:?}\nBEFORE\n{dump_before}\nAFTER\n{}",
                 d.dump()
             ));
-            if (after.x - before.x).abs() > 1.0 || (after.y - before.y).abs() > 1.0 {
+            let still = |at: egui::Pos2, was: egui::Pos2| (at.y - was.y).abs() <= 1.0;
+            let held = still(after, before) || still(doors_on(&d, "slide x"), below);
+            if (after.x - before.x).abs() > 1.0 || !held {
                 panic!("the doors moved:\n{}", report.join("\n"));
             }
         }

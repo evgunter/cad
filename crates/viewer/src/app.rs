@@ -8751,10 +8751,10 @@ mod properties_pane_tests {
             );
         }
         eprintln!("before {before:?}\n{ys:?}");
+        // The depth's row is the first of the extrude's three.
         assert!(
             ys.iter()
-                .flatten()
-                .filter(|(run, _)| run == crate::widgets::DOORS)
+                .filter_map(|frame| frame.iter().find(|(run, _)| run == crate::widgets::DOORS))
                 .all(|(_, y)| (y - before.y).abs() < 1.0),
             "{ys:?}"
         );

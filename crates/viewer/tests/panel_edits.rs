@@ -1022,7 +1022,12 @@ fn the_tree_selects_a_node_and_the_property_panel_follows() {
 
     assert!(session.slot_rows().is_empty(), "nothing selected yet");
     session.perform(SessionOp::Select(Selection::Node(extrude)));
-    assert_eq!(session.slot_rows().len(), 1);
+    let labels: Vec<String> = session
+        .slot_rows()
+        .iter()
+        .map(|r| r.label.clone())
+        .collect();
+    assert_eq!(labels, ["distance", "slide x", "slide y"]);
     session.perform(SessionOp::Select(Selection::Node(profile)));
     assert!(
         session

@@ -2,8 +2,9 @@
 id: a-document-cannot-extrude-along-a-tilted-direction
 kind: issue
 title: A document's extrude takes a depth along the sketch normal and no direction, so a leaning extrusion cannot be authored in the GUI or in Python
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: M
 refs: [an-extrusion-along-a-tilted-direction-refuses, 10342]
@@ -51,3 +52,17 @@ splines, it reads the outline twice, and a profile drawn on a face cannot.
 - A tilt toward a drawn side of the profile, and a line read off a body, are
   the slants that no slide can state, since a formula reads neither. A tilt
   whose heading is a number is a formula over the slides.
+
+## Closed
+
+An extrude holds `slide`, its far end's two slides, beside its depth, and
+every reader takes the translation they come to from one function
+(`extrude_translation`, `crates/editor-core/src/eval/slots.rs`). The
+kernel has a form for it, `sweep::Extrusion::Slid`, and a zero slide there
+is the depth's own body, bit for bit. The viewer edits the slides on their
+rows and draws the line of a selected leaning extrude, and Python writes
+`Node.extrude(profile, depth, slide=(dx, dy))`. An arc profile with a
+definite slide refuses, which is
+`an-extrusion-along-a-tilted-direction-refuses`'s to change. The line of an
+extrude that reads an index is
+`work/ux/a-leaning-extrude-of-a-family-draws-no-line.md`.

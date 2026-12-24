@@ -1578,8 +1578,8 @@ fn strand_the_distance_drag(session: &mut DocSession, extrude: RecipeNodeId) {
     session.perform(SessionOp::Select(Selection::Face(face)));
     assert!(session.standing().live(), "the picked face resolves");
     assert_eq!(
-        session.slot_rows().len(),
-        1,
+        session.slot_rows().first().map(|row| row.slot),
+        Some(SlotId::Distance),
         "and the extrude's distance row — the field the drag opens on — is drawn"
     );
 

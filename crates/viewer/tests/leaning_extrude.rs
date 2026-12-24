@@ -137,11 +137,11 @@ mod driven {
             assert!(d.shows(row), "{row}: {}", d.dump());
         }
         assert_eq!(by(&d), ([0.0, 0.0, 30.0], [true, true]), "straight");
-        tab_to(&mut d, "0");
-        type_over(&mut d, "12");
+        tab_to(&mut d, "0 mm");
+        type_over(&mut d, "12 mm");
         assert_eq!(by(&d), ([12.0, 0.0, 30.0], [false, true]), "along x");
-        tab_to(&mut d, "0");
-        type_over(&mut d, "-4");
+        tab_to(&mut d, "0 mm");
+        type_over(&mut d, "-4 mm");
         assert_eq!(by(&d), ([12.0, -4.0, 30.0], [false, false]), "and y");
     }
 }

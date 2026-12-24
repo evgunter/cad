@@ -112,16 +112,26 @@ fn a_vectors_three_components_are_one_panel_row() {
     assert_eq!(flattened, original, "grouping is a layout, not a filter");
 }
 
-/// A node with no vector slots groups into scalars, one apiece — the
-/// arm that says grouping does not fire where there is nothing to
-/// group.
+/// An extrude's depth and its two slides are a row apiece — the arm that
+/// says grouping does not fire where there is no whole vector to group: a
+/// slide has no `z`.
 #[test]
 fn scalar_slots_stay_one_row_each() {
     let tol = Tol::witness();
     let (doc, _profile, extrude) = common::parametric_plate(tol);
     let groups = props::slot_groups(&doc, extrude);
-    assert_eq!(groups.len(), 1);
-    assert!(matches!(groups[0], SlotGroup::Scalar(_)));
+    let slots: Vec<Option<SlotId>> = groups
+        .iter()
+        .map(|group| match group {
+            SlotGroup::Scalar(row) => Some(row.slot),
+            _ => None,
+        })
+        .collect();
+    let slide = |axis| Some(SlotId::Slide(axis));
+    assert_eq!(
+        slots,
+        [Some(SlotId::Distance), slide(Axis3::X), slide(Axis3::Y)]
+    );
 }
 
 /// **A family missing a component degrades to scalars rather than
