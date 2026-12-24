@@ -612,6 +612,8 @@ mod tube_rim_touch_rows;
 mod two_rims_review_probes;
 #[path = "two_rods_one_tilted_union.rs"]
 mod two_rods_one_tilted_union;
+#[path = "two_torus_walls_apart_whose_tori_nearly_touch.rs"]
+mod two_torus_walls_apart_whose_tori_nearly_touch;
 #[path = "two_tubes_in_the_zero_band.rs"]
 mod two_tubes_in_the_zero_band;
 #[path = "two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length.rs"]
