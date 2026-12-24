@@ -962,6 +962,10 @@ fn contains<T: geom_brep::ScalarLanes>(
         CurvedPlacement::OffCarrier => Err(RimUnread::Fault(
             "rim wedge: a piece's midpoint on the locus read definitely off its face's carrier",
         )),
+        CurvedPlacement::Trim(Some(FaceContainment::OnEdge(_))) if rv_mut("onedge") => Ok(Some(true)),
+        CurvedPlacement::Trim(Some(FaceContainment::OnVertex(_))) if rv_mut("onvertex") => {
+            Ok(Some(true))
+        }
         CurvedPlacement::Trim(Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_))) => {
             Ok(None)
         }
@@ -1125,12 +1129,27 @@ fn crossings<T: geom::StoresFoot>(
     rim: Rim<T>,
     band: Band,
 ) -> Result<Option<Vec<Point3<T>>>, RimUnread> {
+    crossings_on(curve.carrier(), curve.params(), rim, band)
+}
+
+/// [`crossings`] of a carrier's span, split out for the reviewer's draws.
+fn crossings_on<T: geom::StoresFoot>(
+    carrier: &geom::Curve3<T>,
+    params: (T, T),
+    rim: Rim<T>,
+    band: Band,
+) -> Result<Option<Vec<Point3<T>>>, RimUnread> {
     use geom_brep::curve_pair::{Hit, MeetKind, Meeting, Span};
+    if rv_mut("noconic")
+        && !matches!(carrier, geom::Curve3::Line(_) | geom::Curve3::Circle(_))
+    {
+        return Ok(None);
+    }
     let whole = rim.circle();
     let (met, unread) = crate::census::meet_unlogged_past(
-        &Span::new(curve.carrier(), curve.params()),
+        &Span::new(carrier, params),
         &Span::new(&whole, Locus::<T>::period()),
-        Some((&[], rim.axis().get())),
+        if rv_mut("noapart") { None } else { Some((&[], rim.axis().get())) },
         crate::census::MeetingAsked::Whole,
         band,
     );
@@ -1151,7 +1170,10 @@ fn crossings<T: geom::StoresFoot>(
         return Ok(Some(Vec::new()));
     };
     let inside = |m: &Meeting<T>| match m.on_a {
+        _ if rv_mut("nocut") => None,
+        _ if rv_mut("noseam") && matches!(m.on_b, Hit::End(_)) => None,
         Hit::On { .. } => Some(m.point),
+        Hit::End(_) if rv_mut("endcut") => Some(m.point),
         Hit::End(_) => None,
     };
     let all = met.points.iter().chain(&*met.beside);
@@ -2405,4 +2427,19 @@ mod unplaced_rows {
             );
         }
     }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "rim_wedge_rv_draws.rs"]
+mod rv_draws;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "rim_wedge_rv_hug.rs"]
+mod rv_hug;
+
+/// The reviewer's mutants, by `RV_MUT`.
+fn rv_mut(which: &str) -> bool {
+    std::env::var("RV_MUT").is_ok_and(|v| v == which)
 }
