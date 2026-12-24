@@ -2042,3 +2042,9 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 10:16Z **PR 10411's first review is in** (no crossing certified in some 8,300 pairs); held until the second is in and both are coded.
 
 2026-12-24 10:20Z **PR 10539 merged** (tracker: main's slow test of the blend's try, with UX).
+
+2026-12-24 10:21Z **Rulings:**
+- **Splines, cause 3's eight rows:** repins approved. Each corner was drawn point by point apart from the reading, at 1e-9 and 1e-12, and all eight are rightly read. The two rows that guard soundness keep their old assertion over the stored axis, and one gets a must-refuse row with the wall at four distances.
+- **Correction: two spline walls across a smooth seam isn't a fork as it stands.** The lane's body has a straight ruling there, for which a plane exists; it's traced before anything else is said of it.
+- **Merge 5, eighth ruling:** a row of main's records the two ends of an edge that lies on a face, and the gate refuses it for the edge. The row adds the edge's record and pins the refusal without it. **P1 to file:** tier 3 should ask for the edge, not its two ends; the body builds on main today.
+- Three re-valuation rows that passed on merge 4 are red; run on plain main before any pin.
