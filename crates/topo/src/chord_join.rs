@@ -660,6 +660,8 @@ pub enum JoinError {
         face: FaceKey,
         /// The reading's diagnostic.
         diag: Indeterminate,
+        /// The cap of the kernel's that ran out, where one did.
+        spent: Option<geom_core::work::RanOut>,
     },
     /// A station of the must-carry rule read the tangent ruling a
     /// corner ([`geom_brep::MustCarryRefusal::Refuted`]), against the
@@ -762,8 +764,10 @@ impl JoinError {
             | Self::OpenConicChord { .. }
             | Self::RunEdgeCarrierUnsupported { .. }
             | Self::SectionArcTangent { .. }
-            | Self::SingleSiteSectionLoop { .. }
-            | Self::TangentChordUnspanned { .. } => Ok(Refusal::Limit),
+            | Self::SingleSiteSectionLoop { .. } => Ok(Refusal::Limit),
+            Self::TangentChordUnspanned { spent, .. } => {
+                Ok(geom_brep::recourse::span_standing(*spent))
+            }
             // A kernel fault, a corruption, two readings that disagree.
             Self::SectionLoopMixed { .. }
             | Self::CutInvariant { .. }
@@ -1193,13 +1197,16 @@ impl JoinError {
                     diag.ending(JOIN_RECOURSE)
                 )
             ),
-            Self::TangentChordUnspanned { diag, .. } => write!(
+            Self::TangentChordUnspanned { diag, spent, .. } => write!(
                 f,
                 "{}",
                 diag.undecided(
                     "whether a cut is tangent to a curved face along all of a ruling, between \
                      the points it is read at",
-                    geom_core::NOT_YET_ENDING
+                    match spent {
+                        Some(_) => geom_core::KERNEL_LIMIT_RECOURSE,
+                        None => geom_core::NOT_YET_ENDING,
+                    }
                 )
             ),
             Self::TangentChordBendEscalated { diag, .. } => write!(
@@ -2797,9 +2804,11 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                         geom_brep::MustCarryRung::Arm | geom_brep::MustCarryRung::Wedge => {
                             JoinError::TangentChordEscalated { face, diag }
                         }
-                        geom_brep::MustCarryRung::Span => {
-                            JoinError::TangentChordUnspanned { face, diag }
-                        }
+                        geom_brep::MustCarryRung::Span => JoinError::TangentChordUnspanned {
+                            face,
+                            diag,
+                            spent: escalation.ran_out(),
+                        },
                     }
                 },
                 |mixed| JoinError::TangentChordRefuted { face, mixed },

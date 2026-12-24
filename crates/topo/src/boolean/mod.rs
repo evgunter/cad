@@ -5544,6 +5544,8 @@ pub enum BooleanError {
     SeamUnspanned {
         /// The reading's diagnostic.
         diag: Indeterminate,
+        /// The cap of the kernel's that ran out, where one did.
+        spent: Option<geom_core::work::RanOut>,
     },
     /// One distributed component carries section faces of both sides
     /// (kernel bug, loudly).
@@ -6532,8 +6534,8 @@ impl BooleanError {
             | Self::SlitFaceClosesMidSlit { .. }
             | Self::LineWedges { .. }
             | Self::TouchesItself { .. }
-            | Self::ToolSeatUnread { .. }
-            | Self::SeamUnspanned { .. } => Ok(Refusal::Limit),
+            | Self::ToolSeatUnread { .. } => Ok(Refusal::Limit),
+            Self::SeamUnspanned { spent, .. } => Ok(geom_brep::recourse::span_standing(*spent)),
             Self::Band(_)
             | Self::NonManifoldResult { .. }
             | Self::UnrepresentableResult
@@ -6595,9 +6597,9 @@ impl From<EulerOpError> for BooleanError {
 
 /// What the spline arm could not settle, as a clause for
 /// [`BooleanError::SplineCrossingUnsettled`]'s sentence.
-fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
+fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> std::borrow::Cow<'static, str> {
     use geom_brep::roots::Unsettled as U;
-    match why {
+    std::borrow::Cow::Borrowed(match why {
         U::Tangency => {
             "it comes within the tolerance of the face without a crossing the Boolean can \
              tell apart: it touches the face, runs along it, or crosses it more than once \
@@ -6612,6 +6614,11 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
             "a crossing it located cannot be placed on the face, or inside the edge, to \
              within the tolerance"
         }
+        U::Spent(cap) => {
+            return std::borrow::Cow::Owned(format!(
+                "its crossings could not all be read, since {cap}"
+            ));
+        }
         U::Exhausted => "its crossings could not be counted within the walk's budget",
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
@@ -6625,7 +6632,7 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
         U::KernelLimit => {
             "the kernel cannot read whether it lies on the face to within the tolerance"
         }
-    }
+    })
 }
 
 /// Which of the Boolean's surgeries a [`BooleanError::Carve`] refused in.
@@ -7604,16 +7611,13 @@ impl BooleanError {
                  station along it. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
             ),
-            Self::SeamUnspanned { diag } => write!(
+            Self::SeamUnspanned { diag, spent } => write!(
                 f,
                 "{}",
                 geom_brep::recourse::undecided_at(
                     diag,
                     "whether a seam of the result stays smooth between the points it is read at",
-                    at.map(|at| geom_brep::recourse::not_yet(
-                        geom_brep::recourse::RefusedArm::Undecided(diag),
-                        at,
-                    )),
+                    at.map(|at| geom_brep::recourse::span_ending(diag, *spent, at)),
                 )
             ),
             Self::TornComponent { operand, shell } => write!(
@@ -13701,6 +13705,7 @@ mod tests {
                     predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
                     terminal_sliver: false,
                 },
+                spent: None,
             },
             mixed_seam(geom_brep::MixedStations::Contrary { crossing: true }),
             BooleanError::TornComponent {

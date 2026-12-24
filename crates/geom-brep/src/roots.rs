@@ -146,6 +146,10 @@ pub enum Unsettled {
     },
     /// The walk ran past [`geom_core::bisect::PIECE_BUDGET`].
     Exhausted,
+    /// A cap of the walk's ran out with a piece still wider than its floor,
+    /// which it could still cut: the kernel's limit, and no reading of the
+    /// piece. A walk that met its floor too says [`Self::Floor`].
+    Spent(geom_core::work::RanOut),
     /// A piece at the walk's floor whose enclosure the band cannot decide:
     /// an enclosure wider than the band, not a reading in it.
     Floor,
@@ -199,6 +203,7 @@ impl Unsettled {
             Self::Tangency => "a double root",
             Self::Meter { .. } => "a residual the band cannot meter",
             Self::Exhausted => "the walk ran past its piece budget",
+            Self::Spent(_) => "the walk ran out of the pieces or the halvings it may read",
             Self::Floor => "a piece at the walk's floor the band does not read past",
             Self::Resolvent => "a resolvent with no positive root",
             Self::CountDisagrees { .. } => "the built roots disagree with the certified count",
@@ -240,6 +245,7 @@ impl Unsettled {
             Self::Tangency
             | Self::Meter { .. }
             | Self::Exhausted
+            | Self::Spent(_)
             | Self::Floor
             | Self::Reach
             | Self::Resolvent

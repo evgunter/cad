@@ -40,8 +40,7 @@
 //! carrier by samples refined against its
 //! certified speed bound, whose every span is cleared of the point past
 //! the band or read to the sample nearest it ([`Unread::Carrier`] where
-//! neither settles within the refinement's budget, or no speed bound is
-//! stated).
+//! neither settles, with why: [`CarrierUnread`]).
 //!
 //! **Inside the face.** Off the boundary, the point is in the face where
 //! it lies on the face's side of every loop. A loop's side is read from
@@ -80,6 +79,7 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, decide_nonzero};
 use geom_core::predicate::Band;
+use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, SizedPass, Vec3};
 
 use crate::curve_pair::{GapMeter, Span, SpanEnd};
@@ -482,6 +482,21 @@ pub enum CuspKind {
     Tangent,
 }
 
+/// **Why a sampled carrier was not settled against a point**
+/// ([`Unread::Carrier`]). A refinement that met its floor and its cap both
+/// says the floor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CarrierUnread {
+    /// The carrier states no speed bound to refine against.
+    NoSpeedBound,
+    /// A span at the refinement's floor stays unclear, while the interior
+    /// sample nearest the point decides clear of it.
+    Floor,
+    /// The refinement's bisections ran out with a span it could still cut:
+    /// the kernel's limit.
+    Spent(RanOut),
+}
+
 /// A reading that does not place the point ([`locate`]).
 #[derive(Clone, Debug)]
 pub enum Unread<T> {
@@ -504,8 +519,7 @@ pub enum Unread<T> {
     },
     /// `loops[r#loop][edge]` rides a carrier read by samples that
     /// neither clear the point past the band nor bring it within reach of
-    /// one of them inside the refinement's budget, or a carrier with no
-    /// stated speed bound to refine against. No other edge places the
+    /// one of them, for the reason `why` ([`CarrierUnread`]). No other edge places the
     /// point on the boundary, and none is undecided. UNSETTLED
     /// ([`Refusal::Unsettled`]): it moves with the band (a coarser one
     /// can settle the edge on the point) and carries no margin to rank
@@ -516,6 +530,8 @@ pub enum Unread<T> {
         r#loop: usize,
         /// The edge.
         edge: usize,
+        /// Why.
+        why: CarrierUnread,
     },
     /// Every point of `loops[r#loop][edge]`, a circle about whose axis
     /// the point lies (its one distance, [`geom::Nearest::Every`]), is
@@ -856,7 +872,12 @@ pub fn place_on_boundary<T: Decide>(
                 t,
             }),
             Near::InBand { cause, distance } => Unread::Boundary { cause, distance }.rung(),
-            Near::Unsettled => Unread::Carrier { r#loop: l, edge: k }.rung(),
+            Near::Unsettled(why) => Unread::Carrier {
+                r#loop: l,
+                edge: k,
+                why,
+            }
+            .rung(),
             Near::EveryPoint => Unread::EveryPoint { r#loop: l, edge: k }.rung(),
         }
     })
@@ -871,8 +892,8 @@ enum Near<T> {
     On { t: T },
     /// The distance to its nearest interior point is in band.
     InBand { cause: Indeterminate, distance: T },
-    /// A sampled carrier whose refinement settles neither.
-    Unsettled,
+    /// A sampled carrier whose refinement settles neither, and why.
+    Unsettled(CarrierUnread),
     /// Every point of a circle edge is within the band's zero of the
     /// point, its vertices among them ([`nearest_on_edge`]).
     EveryPoint,
@@ -919,7 +940,7 @@ fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near
                 },
             };
         }
-        Nearest::Unread => return sampled_near(e, x, band),
+        Nearest::Unread => return sampled_near(e, x, band, Allowed::fixed(SAMPLED_CUTS)),
     };
     let span = Span::new(&e.carrier, (t0, t1));
     let inside = |end| strictly_inside(span.end_gap(t, end, GapMeter::Clear));
@@ -974,12 +995,18 @@ fn below<T: Decide>(a: T, b: T) -> bool {
     )
 }
 
-/// The spans a sampled carrier starts from, and the refinement's
-/// budget of bisections.
+/// The spans a sampled carrier starts from.
 const SAMPLED_SPANS: u32 = 64;
-const SAMPLED_BUDGET: usize = 1 << 14;
-/// The depth past which a span is read at its samples: its parameter
-/// step is then below every carrier's resolution.
+/// The bisections one carrier's refinement may make.
+const SAMPLED_CUTS: Cap = Cap::new(
+    &Counted {
+        name: "sampled_carrier_cuts",
+        unit: "bisections of a carrier",
+    },
+    1 << 14,
+);
+/// The depth past which a span is read at its samples: a floor, and no
+/// cap, since its parameter step is then below every carrier's resolution.
 const SAMPLED_DEPTH: u32 = 60;
 
 /// **A sampled carrier's point nearest `x`**, certified by the
@@ -995,12 +1022,15 @@ const SAMPLED_DEPTH: u32 = 60;
 /// zero is resolved at its samples, which lie within that of its every
 /// point; then the interior sample nearest `x` is decided
 /// ([`on_boundary`]): in band, or — where it decides clear while a span
-/// stays unclear — unsettled, as is a carrier with no finite speed bound
-/// or a refinement past its budget.
-fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T> {
+/// stays unclear — unsettled at the floor, as is a carrier with no finite
+/// speed bound or a refinement that spent the bisections `allowed`
+/// ([`CarrierUnread`]). Where any were wanted past those, the samples are
+/// not all of the walk's, so none is decided, and a span at the floor is
+/// said first.
+fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band, allowed: Allowed) -> Near<T> {
     let (t0, t1) = (e.t0, e.t1);
     let Some(speed) = speed_bound(&e.carrier) else {
-        return Near::Unsettled;
+        return Near::Unsettled(CarrierUnread::NoSpeedBound);
     };
     let n = T::integer(SAMPLED_SPANS);
     // Each sample with whether it is interior to the edge (its ends are
@@ -1018,13 +1048,13 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
     // refusal the walk reports where neither holds (in band, or unsettled), so a nearer sample the
     // walk did not keep could move the refusal's kind, never the answer.
     let mut best: Option<(T, T)> = None;
-    let mut budget = SAMPLED_BUDGET;
+    let mut cuts = Counter::new(allowed);
     let mut unclear = false;
     let mut over_budget = false;
     let resolved = band.zero_width().times(geom_core::lit!(0.5)).at::<T>();
     // Past its halvings the walk degrades rather than refusing: each
     // piece it would halve is settled unread, and `over_budget` says so.
-    let mut reads = Budget::implied_by_halvings(SAMPLED_SPANS as usize, SAMPLED_BUDGET);
+    let mut reads = Budget::implied_by_halvings(SAMPLED_SPANS as usize, allowed.limit());
     let walked = bisect_within(
         roots,
         &mut reads,
@@ -1058,11 +1088,11 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
                 unclear = true;
                 return Step::Settled;
             }
-            if budget == 0 {
+            if !cuts.admits(1) {
                 over_budget = true;
                 return Step::Settled;
             }
-            budget -= 1;
+            cuts.spend(1);
             let tm = geom::mid_param(a, b);
             let m = (tm, e.carrier.eval(tm), true);
             Step::Halve([(m, (b, pb, ib), depth + 1), ((a, pa, ia), m, depth + 1)])
@@ -1074,17 +1104,21 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
         Err(Exhausted) => unreachable!("a sampled walk spends its halvings before its reads"),
     }
     if over_budget {
-        return Near::Unsettled;
+        return Near::Unsettled(if unclear {
+            CarrierUnread::Floor
+        } else {
+            CarrierUnread::Spent(cuts.ran_out())
+        });
     }
     if !unclear {
         return Near::Off;
     }
     match best {
         Some((t, d)) => match decide_near(t, d, band) {
-            Near::Off => Near::Unsettled,
+            Near::Off => Near::Unsettled(CarrierUnread::Floor),
             near => near,
         },
-        None => Near::Unsettled,
+        None => Near::Unsettled(CarrierUnread::Floor),
     }
 }
 
@@ -1911,7 +1945,7 @@ pub fn spline_collapsed_row<T: Real>(
 mod refusal_rows {
     use geom_core::{Band, Indeterminate, MarginDiag};
 
-    use super::{SideUnread, Unread};
+    use super::{CarrierUnread, SideUnread, Unread};
     use geom_core::ladder::{Answering, Climb, Refusal, climb};
 
     fn cause(margin: MarginDiag) -> Indeterminate {
@@ -1965,7 +1999,11 @@ mod refusal_rows {
         );
         assert_eq!(r(Unread::Loop { r#loop: 0 }), Refusal::Limit);
         assert_eq!(
-            r(Unread::Carrier { r#loop: 0, edge: 0 }),
+            r(Unread::Carrier {
+                r#loop: 0,
+                edge: 0,
+                why: CarrierUnread::Floor
+            }),
             Refusal::Unsettled
         );
     }
@@ -1989,7 +2027,11 @@ mod refusal_rows {
             matches!(got, Climb::Undecided(Unread::Side { r#loop: 1, .. })),
             "{got:?}"
         );
-        let carrier = Unread::Carrier { r#loop: 0, edge: 0 };
+        let carrier = Unread::Carrier {
+            r#loop: 0,
+            edge: 0,
+            why: CarrierUnread::Floor,
+        };
         let got = rank(vec![
             carrier.clone(),
             Unread::Boundary {
@@ -2107,7 +2149,7 @@ mod axis_rows {
             Near::Off => "off",
             Near::On { .. } => "on",
             Near::InBand { .. } => "in band",
-            Near::Unsettled => "unsettled",
+            Near::Unsettled(_) => "unsettled",
             Near::EveryPoint => "every point",
         };
         let logged = rec

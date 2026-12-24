@@ -41,12 +41,13 @@
 use geom::cover::Cover;
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
+use geom_core::work::RanOut;
 use geom_core::{
     Band, Circles, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Real, Sign, Vec2,
     Vec3, rounding_charge,
 };
 
-use super::gap::{Core, Gap, GapRows, Spine, critical_gap};
+use super::gap::{Core, Gap, GapRefusal, GapRows, Spine, critical_gap};
 use super::torus_arms::{self, ArmRefusal, Pinch, SphereMeridian, SphereParts, SquareWall};
 use super::torus_coincidence::{TorusCoincidence, TorusData, tori_coincide};
 use super::{
@@ -79,9 +80,6 @@ geom_core::decisions! {
         /// The narrowest cell's two bounds on the wall and the tube's
         /// gap disagree.
         CylinderGapStraddle,
-        /// The sweep's cells are spent before any cell of the wall and the tube's gap
-        /// is at the narrowest.
-        CylinderGapBudget,
         /// The gap between the two tubes closes.
         ToriGap,
         /// A cell of the two tubes' gap stands past the band.
@@ -93,9 +91,6 @@ geom_core::decisions! {
         /// The narrowest cell's two bounds on the two tubes' gap
         /// disagree.
         ToriGapStraddle,
-        /// The sweep's cells are spent before any cell of the two tubes' gap
-        /// is at the narrowest.
-        ToriGapBudget,
         /// The sphere touches the tube.
         SphereGap,
         /// The sphere stands off a touch, past the rounding.
@@ -265,6 +260,9 @@ pub enum TorusPoseRefusal {
         /// Its diagnostics.
         diag: Indeterminate,
     },
+    /// The critical gap's sweep spent the cells it may read with one still
+    /// open that it could halve: the kernel's limit, and no reading.
+    Spent(RanOut),
 }
 
 impl From<TorusPoseRefusal> for SectionError {
@@ -272,6 +270,7 @@ impl From<TorusPoseRefusal> for SectionError {
         match refusal {
             TorusPoseRefusal::Coincident => Self::CoincidentSurfaces,
             TorusPoseRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
+            TorusPoseRefusal::Spent(cap) => Self::Spent(cap),
         }
     }
 }
@@ -401,10 +400,8 @@ pub(super) fn swept<N: geom_core::decision::Names, T: Decide>(
             margin,
             at: None,
         }),
-        Err(diag) => Err(TorusPoseRefusal::Undecided {
-            question: TorusQuestion::Gap,
-            diag,
-        }),
+        Err(GapRefusal::Undecided(diag)) => Err(undecided_gap(diag)),
+        Err(GapRefusal::Spent(cap)) => Err(TorusPoseRefusal::Spent(cap)),
     }
 }
 
@@ -1392,8 +1389,14 @@ fn floor_of(row: TorusPairRead) -> TorusPairRead {
 /// first sweep decides finds what the other order's sweeps find, one of
 /// them deciding.
 fn torus_gap<T: Decide>([a, b]: [Ring<T>; 2], band: Band) -> Result<TorusGap<T>, TorusPoseRefusal> {
-    swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band)
-        .or_else(|first| swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|_| first))
+    swept(a, circle(b), [a.r(), b.r()], &TT_GAP, band).or_else(|first| {
+        // Two walks of one question: one that met its floor says why
+        // before one that spent its cells.
+        swept(b, circle(a), [b.r(), a.r()], &TT_GAP, band).map_err(|second| match first {
+            TorusPoseRefusal::Spent(_) => second,
+            first => first,
+        })
+    })
 }
 
 fn circle<T: Real>(ring: Ring<T>) -> Spine<T> {

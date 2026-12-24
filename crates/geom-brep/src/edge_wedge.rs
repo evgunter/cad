@@ -32,13 +32,15 @@ use core::ops::ControlFlow;
 
 use geom_core::NonzeroSign;
 use geom_core::k_stats::{Role, recorded_as};
+use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Margin, Real};
 
 use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
-    Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
-    decide_nonzero_reported, interior_stations, material_kappa_rel, second_order_walk,
+    SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
+    classify_faces, decide_nonzero_reported, interior_stations, material_kappa_rel,
+    second_order_walk,
 };
 
 /// Whether two faces that meet smoothly along an edge separate at second
@@ -1077,11 +1079,17 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// up to [`SPAN_HALVINGS`] times and [`SPAN_STATIONS`] new stations
     /// over the walk.
     ///
+    /// **Both are caps, and the walk has no floor.** A shorter span turns
+    /// less, so its bound rises to its station's own sine, which is read
+    /// definite: no width is one below which a cut could not carry it.
+    ///
     /// # Errors
     ///
-    /// [`WedgeRung::Span`] at the station of the first span not carried,
-    /// with its margin, or unread where a face has no bound over it; a
-    /// middle station's own escalation where its faces are not read.
+    /// [`WedgeRung::Span`] at the station of the first span not carried:
+    /// with its margin and the cap that ran out
+    /// ([`WedgeEscalation::spent`]), or unread where a face has no bound
+    /// over it, which no cut is known to give; a middle station's own
+    /// escalation where its faces are not read.
     fn covers(
         &self,
         stations: &[StationRead<'_, T>],
@@ -1095,7 +1103,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 .map(|&(_, station, faces)| sine_reading(&station, faces, reach))
                 .reduce(SineReading::least)
         };
-        let mut budget = SPAN_STATIONS;
+        let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
         for span in &self.spans() {
             let reads = span.read.map(|i| i.and_then(at));
             let Some(sample) = span.read.iter().flatten().next().copied() else {
@@ -1111,14 +1119,14 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 
     /// [`Self::covers`] over one span `ends`, its ends read `reads` (an
-    /// edge's own end unread), halved at most `SPAN_HALVINGS − depth`
-    /// times more.
+    /// edge's own end unread), `depth` halvings into its span, under
+    /// [`SPAN_HALVINGS`] and the walk's `budget` of [`SPAN_STATIONS`].
     fn carry(
         &self,
         ends: [Station<T>; 2],
         reads: [Option<SineReading<T>>; 2],
-        depth: u8,
-        budget: &mut usize,
+        depth: usize,
+        budget: &mut Counter,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<(), WedgeEscalation> {
@@ -1173,10 +1181,20 @@ impl<T: Decide> WedgeWalk<'_, T> {
             Climb::Undecided(cause) => cause,
             Climb::Passed => unread(),
         };
-        if depth >= SPAN_HALVINGS || *budget == 0 {
-            return Err(WedgeEscalation::at(WedgeRung::Span, cause));
+        let ran_out = if depth >= Allowed::fixed(SPAN_HALVINGS).limit() {
+            Some(SpanCap::Halvings)
+        } else {
+            (!budget.admits(1)).then_some(SpanCap::Stations)
+        };
+        if let Some(out) = ran_out {
+            // A turn never bounded is no margin that a cut narrows.
+            return Err(if cause.margin.is_invalid() {
+                WedgeEscalation::at(WedgeRung::Span, cause)
+            } else {
+                WedgeEscalation::spent(cause, out)
+            });
         }
-        *budget -= 1;
+        budget.spend(1);
         let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
         let faces = self
             .faces_at(&middle, reach.below().length(), band)
@@ -1214,10 +1232,22 @@ impl<T: Decide> WedgeWalk<'_, T> {
 }
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
-const SPAN_HALVINGS: u8 = 6;
+pub(crate) const SPAN_HALVINGS: Cap = Cap::new(
+    &Counted {
+        name: "wedge_span_halvings",
+        unit: "halvings",
+    },
+    6,
+);
 
 /// How many middle stations [`WedgeWalk::covers`] reads over one walk.
-const SPAN_STATIONS: usize = 64;
+pub(crate) const SPAN_STATIONS: Cap = Cap::new(
+    &Counted {
+        name: "wedge_span_stations",
+        unit: "stations",
+    },
+    64,
+);
 
 /// **A station's first-order reading for the turn bound**
 /// ([`WedgeWalk::covers`]): the sine `about` the edge that the station's
@@ -3670,6 +3700,59 @@ mod tests {
         Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap(),
         ))
+    }
+
+    /// Two walls sharing a quarter of the unit circle, both turning with it,
+    /// at the sine `lean` all along: the unit cylinder, and a spline wall
+    /// leaning off it.
+    fn turning_together(lean: f64) -> (Surface<f64>, Surface<f64>, geom::Curve3<f64>) {
+        let row = |r: f64, z: f64| [(r, 0.0), (r, r), (0.0, r)].map(|(x, y)| Point3::new(x, y, z));
+        let w = [1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0];
+        let ku = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()
+        };
+        let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let (foot, top) = (row(1.0, 0.0), row(1.0 + lean, (1.0 - lean * lean).sqrt()));
+        let control = (0..3).flat_map(|i| [foot[i], top[i]]).collect();
+        let weights = w.iter().flat_map(|&w| [w, w]).collect();
+        let wall = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(ku(), kv, control, weights).unwrap(),
+        ));
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let edge = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(ku(), foot.to_vec(), w.to_vec()).unwrap(),
+        ));
+        (cylinder, wall, edge)
+    }
+
+    #[test]
+    fn explore_the_span_caps() {
+        for lean in [
+            0.5, 0.1, 0.05, 0.03, 0.02, 0.015, 0.01, 0.007, 0.005, 0.003, 0.001,
+        ] {
+            let (cylinder, wall, edge) = turning_together(lean);
+            let walk = WedgeWalk::along_edge(
+                face(&wall, crate::FaceSense::ALONG),
+                face(&cylinder, crate::FaceSense::ALONG),
+                &edge,
+                0.0,
+                1.0,
+            )
+            .on_rows(
+                Some(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0))),
+                None,
+            )
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+            println!(
+                "{lean} {:?} {:?}",
+                crease(stations_over(&walk)),
+                edge_wedge_over(&walk, reach, band())
+            );
+        }
     }
 
     /// **A span whose carrier turns past the dihedral's sign is not

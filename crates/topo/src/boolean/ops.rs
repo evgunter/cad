@@ -4298,7 +4298,10 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
     match escalation.rung() {
         geom_brep::MustCarryRung::Arm => lever(geom_brep::LeverRung::Arm),
         geom_brep::MustCarryRung::Wedge => lever(geom_brep::LeverRung::Reading),
-        geom_brep::MustCarryRung::Span => BooleanError::SeamUnspanned { diag },
+        geom_brep::MustCarryRung::Span => BooleanError::SeamUnspanned {
+            diag,
+            spent: escalation.ran_out(),
+        },
         geom_brep::MustCarryRung::Bend => BooleanError::Escalated {
             decision: BooleanDecision::SeamJet,
             diag,
@@ -13660,5 +13663,71 @@ mod meridian_arc_rows {
             meridian_arc(center, w, near, band()).is_err(),
             "on a small sphere the raw offset, not its direction, is decided"
         );
+    }
+}
+
+/// The refusals that tell an edge's class not carried between its stations.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod span_ending_rows {
+    use geom_brep::recourse::Reading;
+    use geom_brep::{MustCarryEscalation, SpanCap, WedgeEscalation, WedgeRung};
+    use geom_core::ladder::Refusal;
+    use geom_core::{Band, Indeterminate, KERNEL_LIMIT_RECOURSE, MarginDiag, NOT_YET_ENDING};
+
+    use super::seam_refusal;
+    use crate::chord_join::JoinError;
+    use crate::entity::{EdgeKey, FaceKey};
+    use crate::euler::EulerOpError;
+    use crate::merge_faces::MergeCoplanarError;
+    use crate::splitting::SplitFinishError;
+
+    /// **A span whose cap ran out is told as the kernel's limit, and one no
+    /// bound reads as no way through yet**, by every refusal that holds one,
+    /// and the two that state a standing state each its own. Mutant: the
+    /// spent arm taken out of any one of them.
+    #[test]
+    fn a_spent_span_is_told_as_the_kernels_limit() {
+        let (edge, face) = (EdgeKey::default(), FaceKey::default());
+        let diag = Indeterminate {
+            margin: MarginDiag::value(-0.5),
+            band: Band::new(1e-9, 1e-8).unwrap(),
+            predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
+            terminal_sliver: false,
+        };
+        for (escalation, ending, standing) in [
+            (
+                WedgeEscalation::spent(diag, SpanCap::Halvings),
+                KERNEL_LIMIT_RECOURSE,
+                Refusal::Unsettled,
+            ),
+            (
+                WedgeEscalation::at(WedgeRung::Span, diag),
+                NOT_YET_ENDING,
+                Refusal::Limit,
+            ),
+        ] {
+            let spent = escalation.ran_out();
+            let carried = MustCarryEscalation::over_span(escalation);
+            assert_eq!(carried.ran_out(), spent);
+            let seam = seam_refusal(carried);
+            let join = JoinError::TangentChordUnspanned { face, diag, spent };
+            assert_eq!(seam.refusal(), Ok(standing), "{seam:?}");
+            assert_eq!(join.refusal(), Ok(standing), "{join:?}");
+            for text in [
+                SplitFinishError::WedgeEscalated { edge, escalation }.render(Reading::Build),
+                EulerOpError::SplitSmoothUnspanned { edge, diag, spent }.render(Reading::Build),
+                MergeCoplanarError::KeptBoundaryUndecided {
+                    face,
+                    edge,
+                    escalation: carried,
+                }
+                .render(Reading::Build),
+                seam.render(Reading::Build),
+                join.to_string(),
+            ] {
+                assert!(text.ends_with(ending), "{spent:?}: {text}");
+            }
+        }
     }
 }

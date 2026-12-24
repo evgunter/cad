@@ -82,8 +82,10 @@
 //!   near cell is grown first, and is a stretch only where its growth
 //!   reads nothing.
 //! - **Anything else** is halved, down to the floor (a cell no wider than
-//!   half the band's zero, or [`CELL_DEPTH`] halvings), where it is a
-//!   stretch.
+//!   half the band's zero), where it is a stretch. A cell still wider after
+//!   [`CELL_DEPTH`] halvings is a stretch too, on that cap
+//!   ([`Unsettled::Spent`]): the floor is asked first, so one that met both
+//!   says the floor.
 //!
 //! A crossing found is **narrowed**, part by part (a half, then the other
 //! way, then at three eighths; across a grown region's knot lines, a
@@ -115,8 +117,9 @@
 //!
 //! Nothing in a stretch is counted. A decision in the gap of a residual
 //! is the stretch's diagnostics; a cell whose weights are not shown
-//! positive is a refusal of the whole reading, and so is a walk past its
-//! budget. Every test on the way is one-sided and leaves nothing
+//! positive is a refusal of the whole reading, and so is a walk past the
+//! cells it may visit ([`CELL_VISITS`]), whatever stretches it had: the
+//! cells it left unread are why the rest of the line is not read. Every test on the way is one-sided and leaves nothing
 //! ([`geom_core::k_stats::one_sided`]); a refusal leaves what sent the walk
 //! to it, so one that leaves nothing undecided holds at every member of a
 //! box.
@@ -136,6 +139,7 @@ use geom::NurbsSurface;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
 use geom_core::spline::pieces::binomial;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
@@ -162,7 +166,10 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a cell is halved at most. The chart's cell walks'
+/// How many times a cell is halved at most: a cap, since a chart's
+/// parameters are told apart some twenty halvings further each way, so a
+/// patch more than about 2³² floors across comes here with its cells still
+/// narrowing. The chart's cell walks'
 /// knobs differ by what each walk asks: this one halves until a crossing
 /// reads or a region is within the band, and narrows a found one to the
 /// band's escalation, about forty halvings below a metre-sized cell at
@@ -172,13 +179,30 @@ geom_core::decisions! {
 /// two halvings.
 pub const CELL_DEPTH: usize = 64;
 /// How many times a found crossing's cell is halved at most, on proved
-/// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
-/// way, so the scalar's own resolution stops it first.
+/// signs (the walk's `closed`): a floor, and no cap, since it is past an
+/// `f64`'s resolution of a cell each way, and the scalar's own resolution
+/// stops it first.
 const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
 /// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
 pub const CELL_VISITS: usize = 1 << 14;
+/// [`CELL_DEPTH`], as the refusal that spends it holds it.
+const DEPTH_CAP: Cap = Cap::new(
+    &Counted {
+        name: "patch_halvings",
+        unit: "halvings of a patch's cell",
+    },
+    CELL_DEPTH,
+);
+/// [`CELL_VISITS`], as the refusal that spends it holds it.
+const VISITS_CAP: Cap = Cap::new(
+    &Counted {
+        name: "patch_cells",
+        unit: "cells of a patch",
+    },
+    CELL_VISITS,
+);
 /// The cuts a found crossing's cell is narrowed by, in the order tried:
 /// across its longer way at the middle, across its shorter way, then the
 /// same at three eighths.
@@ -1142,7 +1166,8 @@ pub enum Closing {
     /// The scalar no longer tells the region's two ends apart along the
     /// line: the bracket is as short as the scalar states one.
     Spread,
-    /// The depth cap, with the ends still apart.
+    /// The closing's last halving ([`CLOSE_DEPTH`]), with the ends still
+    /// apart: a part any smaller is no place of its own.
     Depth,
     /// No cut of the region read one part holding the crossing and
     /// every other clear, with the first decision in the gap among them
@@ -1236,9 +1261,9 @@ pub fn read_measured<T: Decide>(
         measure.depth = measure.depth.max(cell.depth);
         if visits > CELL_VISITS {
             let _ = cut_for.rests();
-            return Err(PatchRefusal::Whole(MeetFault::Unsettled(
-                Unsettled::Exhausted,
-            )));
+            return Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(
+                Allowed::fixed(VISITS_CAP).ran_out(CELL_VISITS),
+            ))));
         }
         // A cell inside a claim holds no crossing but its claim's.
         if claims.iter().any(|c| inside(cell.rect, *c)) {
@@ -1350,9 +1375,18 @@ fn unhulled<T>(pending: Pending) -> PatchRefusal<T> {
     })
 }
 
-/// An undecided cell (module docs): within the band, a stretch; at the
-/// floor (a cell no wider than half the band's zero, or [`CELL_DEPTH`]
-/// halvings), a stretch; else halved onto the stack.
+/// **Why a cell is cut no further**, or `None` where it is halved: the
+/// floor, asked first, where it is not `wide` (no wider than half the band's
+/// zero), then the halvings it may make ([`CELL_DEPTH`]).
+fn stopped(wide: bool, depth: usize) -> Option<Unsettled> {
+    if !wide {
+        return Some(Unsettled::Floor);
+    }
+    (depth >= CELL_DEPTH).then(|| Unsettled::Spent(Allowed::fixed(DEPTH_CAP).ran_out(depth)))
+}
+
+/// An undecided cell (module docs): within the band, a stretch; cut no
+/// further ([`stopped`]), a stretch; else halved onto the stack.
 fn undecided<T: Decide>(
     walk: &Walk<T>,
     stack: &mut Vec<(Cell<T>, Wanting)>,
@@ -1380,8 +1414,8 @@ fn undecided<T: Decide>(
         floor.partial_cmp(&(0.5 * walk.band.zero())),
         Some(core::cmp::Ordering::Greater | core::cmp::Ordering::Equal)
     );
-    if cell.depth >= CELL_DEPTH || !wide {
-        unread.push(stretch(walk, &Region::of(cell), pending, Unsettled::Floor));
+    if let Some(why) = stopped(wide, cell.depth) {
+        unread.push(stretch(walk, &Region::of(cell), pending, why));
         return;
     }
     let (a, b) = walk.halves(&cell, Fraction::Half, false);
@@ -1424,6 +1458,8 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 
 /// An unread region's stretch, and what it rests on, on the record: its
 /// diagnostics where one of its sides fell in the gap, else the limit `why`.
+/// A cap is told only of a region with no side there: one with a side in the
+/// gap may be undecided at any size.
 /// What sent the walk here ([`Pending::before`], [`Pending::route`]) goes
 /// with either where a narrower box may decide it, so a stretch that leaves
 /// nothing undecided is one at every member.
@@ -1767,6 +1803,50 @@ mod rows {
         let d = (n + Vec3::new(tilt[0], tilt[1], tilt[2])).normalize();
         let o = jet.point - d * 0.5;
         line([o.x, o.y, o.z], [d.x, d.y, d.z])
+    }
+
+    /// **A cell's floor is asked before its halvings**: each stop says
+    /// itself, and a cell that met both says the floor. Mutant: the halvings
+    /// asked first.
+    #[test]
+    fn a_cell_at_its_floor_and_its_last_halving_says_the_floor() {
+        assert_eq!(stopped(true, CELL_DEPTH - 1), None);
+        assert_eq!(stopped(false, 3), Some(Unsettled::Floor));
+        assert_eq!(stopped(false, CELL_DEPTH), Some(Unsettled::Floor));
+        let Some(Unsettled::Spent(cap)) = stopped(true, CELL_DEPTH) else {
+            panic!("a wide cell at its last halving is out of halvings")
+        };
+        assert_eq!(
+            (cap.cap().name(), cap.spent()),
+            ("patch_halvings", CELL_DEPTH)
+        );
+    }
+
+    /// A square pyramid's flank pinched at its tip, `size` across: one cell,
+    /// its side `u = 1` one point.
+    fn pinched(size: f64) -> NurbsSurface<f64> {
+        let control = [
+            [-0.5, -0.5, 0.0],
+            [0.5, -0.5, 0.0],
+            [0.0, 0.0, 0.7],
+            [0.0, 0.0, 0.7],
+        ]
+        .map(|[x, y, z]| Point3::new(x * size, y * size, z * size))
+        .to_vec();
+        NurbsSurface::new(knots(1), knots(1), control, vec![1.0; 4]).unwrap()
+    }
+
+    #[test]
+    fn explore_the_stops() {
+        for size in [1.0, 1e2, 1e4, 1e6] {
+            for off in [0.0, 1e-7, 3e-7] {
+                let o = [off, -size, 0.7 * size];
+                let l = line(o, [0.0, 1.0, 0.0]);
+                let mut m = Measure::default();
+                let got = read_measured(&l, (0.0, 2.0 * size), &pinched(size), band(), &mut m);
+                println!("{size:e} {off:e} {m:?} {got:?}");
+            }
+        }
     }
 
     #[test]

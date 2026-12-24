@@ -1777,12 +1777,7 @@ impl SplitFinishError {
                     return geom_brep::recourse::undecided_at(
                         &diag,
                         format_args!("{question}{at_station}"),
-                        at.map(|at| {
-                            geom_brep::recourse::not_yet(
-                                geom_brep::recourse::RefusedArm::Undecided(&diag),
-                                at,
-                            )
-                        }),
+                        at.and_then(|at| escalation.limit_ending(at)),
                     )
                     .fmt(f);
                 }

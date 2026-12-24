@@ -111,6 +111,7 @@ pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
 use geom_core::scalar_map::MapScalar as _;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
@@ -1581,6 +1582,13 @@ fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain
     }
 }
 
+/// What a whole reading's search counts ([`crate::ssi::SSI_MAX_CELLS`] of
+/// them at the most).
+const SEARCH_CELLS: Counted = Counted {
+    name: "section_search_cells",
+    unit: "cells of the section's search",
+};
+
 /// **A whole reading's refusal as the section value's**, for both spline
 /// lanes (spline × implicit, two spline walls): a tangency the reading
 /// reports ([`SsiError::tangency`]: the march's transversality, a graze
@@ -1593,9 +1601,11 @@ fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain
 /// instead is a defect `side_region` asserts against, and is
 /// [`SectionError::Unaccounted`] by name; a cap of the kernel's that ran
 /// out ([`SsiError::ran_out`]: an arc's image on a wall) is that cap
-/// ([`SectionError::Spent`]); and any other refusal, the reading's
-/// incapacity among them, is [`SectionError::Unaccounted`], carrying its
-/// cause.
+/// ([`SectionError::Spent`]), and so are the search's cells
+/// ([`SsiError::CellBudget`]), whose lever is the domain a caller of the
+/// SSI door names and no reader of a section holds; and any other refusal,
+/// the reading's incapacity among them, is [`SectionError::Unaccounted`],
+/// carrying its cause.
 pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
     if let Some(predicate) = e.tangency() {
         return SectionError::Pinched { predicate };
@@ -1604,6 +1614,9 @@ pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
         return SectionError::Spent(cap);
     }
     match e {
+        SsiError::CellBudget { budget } => {
+            SectionError::Spent(Allowed::fixed(Cap::new(&SEARCH_CELLS, budget)).ran_out(budget))
+        }
         SsiError::Escalated { cause, .. } | SsiError::CertificateEscalated { cause, .. } => {
             SectionError::undecided_on(cause)
         }
@@ -7723,6 +7736,17 @@ mod whole_reading_rows {
                 assert_eq!(CarryError::Refused(held).ran_out(), Some(out));
             }
         }
+        // The search's cells are the kernel's to a reader of a section,
+        // and a caller's lever to one who names the domain.
+        let cells = SsiError::CellBudget { budget: 7 };
+        assert_eq!(cells.ran_out(), None);
+        let SectionError::Spent(got) = whole_reading_refused(cells) else {
+            panic!("the search's cells spent are a cap")
+        };
+        assert_eq!(
+            (got.cap().name(), got.allowed()),
+            ("section_search_cells", 7)
+        );
         let off = SsiError::WallImage(WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 });
         assert_eq!(off.ran_out(), None);
         assert!(matches!(

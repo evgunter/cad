@@ -1606,13 +1606,15 @@ impl MergeCoplanarError {
                         "whether the faces at it cross or meet smoothly",
                         Some(CROSS_OR_SMOOTH.to_owned()),
                     ),
-                    // No bound carries the stations' class across the edge:
-                    // a limit of the kernel, which no move of the faces
+                    // The stations' class not carried across the edge: a
+                    // limit of the kernel, which no move of the faces
                     // reaches.
                     geom_brep::MustCarryRung::Span => (
                         "whether the faces at it meet along all of it as they meet where it is \
                          read",
-                        at.map(|at| geom_brep::recourse::not_yet(RefusedArm::Undecided(diag), at)),
+                        at.map(|at| {
+                            geom_brep::recourse::span_ending(diag, escalation.ran_out(), at)
+                        }),
                     ),
                     geom_brep::MustCarryRung::Bend => (
                         "whether the faces at it bend apart",
