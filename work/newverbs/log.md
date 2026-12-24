@@ -335,3 +335,10 @@ Nothing dispatched.
   takes 39 to 46 s on six turns today; and the mesh of a helix is 25,000
   triangles a turn, because no direction of its lattice runs along the
   flank. PR 10203 asks question 2 now, and I recommend yes.
+- 2026-12-24 — **Question 2 is with Ev** on PR 10203, with the timings.
+- 2026-12-24 — **The review rules changed on main** (Ev, `1a8bbd36424`).
+  Units whose reviews are out (10205, 10206, 10295, 10322) finish them as
+  drawn and record no row, so 10295's pair needs no blind coding. From now
+  a single review runs on Opus with no draw, and a dual unit draws its
+  second reviewer by `docs/OPUS-FIRST-PROTOCOL.md`: regions (10225, H) is
+  the first.
