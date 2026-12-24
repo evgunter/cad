@@ -532,6 +532,7 @@ changes the rule above.
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
+| `app::drawn` | what is drawn, as one value: the index, the run it is of, and what that run's checks said |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |

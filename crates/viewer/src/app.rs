@@ -33510,7 +33510,12 @@ mod properties_pane_tests {
             use crate::forms::PatternLayoutChoice;
             use crate::tools::ToolKind;
             let why = crate::generation::Waits::Run.words();
-            let mut driven = Driven::with(Vec::new());
+            // Inline, so the run is cancelled before it begins: a worker may
+            // be done with the plate by then.
+            let mut driven = Driven::with_seams(Vec::new(), |app| {
+                let doc = app.session.committed_doc().clone();
+                app.session = crate::session::DocSession::inline(doc, pncad::tolerance::witness());
+            });
             driven.settle();
             driven.app.tools.open(ToolKind::Pattern);
             driven.app.drafts.pattern_kind = PatternLayoutChoice::Linear;

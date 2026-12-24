@@ -2613,9 +2613,12 @@ mod threaded {
             goes: std::sync::mpsc::Receiver<()>,
         }
 
+        /// A seam that answers each job with whether it was stopped.
+        type Stopped = Cancelling<u32, (u32, bool)>;
+
         /// A seam like the evaluator's whose jobs the row holds.
         fn held() -> (
-            Cancelling<u32, (u32, bool)>,
+            Stopped,
             std::sync::mpsc::Receiver<u32>,
             std::sync::mpsc::Sender<()>,
         ) {

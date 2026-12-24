@@ -420,13 +420,13 @@ impl PickCache {
             tol,
         });
         if let Some(replaced) = replaced {
-            self.built(replaced.generation());
+            self.answered(replaced.generation());
         }
         CacheStep::Submitted
     }
 
     /// The seam holds one request less for `run`'s index.
-    fn built(&mut self, run: Generation) {
+    fn answered(&mut self, run: Generation) {
         if let Some(at) = self.building.iter().position(|&of| of == run) {
             self.building.swap_remove(at);
         }
@@ -523,7 +523,7 @@ impl PickCache {
     /// a wrong generation is, because the document is right and only
     /// the tessellation is not.
     pub fn land(&mut self, done: IndexDone) -> IndexLanding {
-        self.built(done.key.generation());
+        self.answered(done.key.generation());
         let wanted = self.attempt.as_ref().map(Attempt::key).cloned();
         if wanted.as_ref() != Some(&done.key) {
             return match (done.index, wanted) {
