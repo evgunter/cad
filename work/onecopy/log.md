@@ -516,3 +516,5 @@ Both new programs are `ready`, with nobody on them.
   - **Two stacked PRs.** The second holds `ssi/residual.rs`, `implicit_composite` and the conic forms, whose files PRs 10279 and 10328 are changing.
   - **Left apart, with the reason in the file:** `implicit_residual` (a residual in metres, a factor of the form) and the line's quadratics about its closest approach. The comparison row holds them to the one form.
   - **Alternatives, and why not:** sharing the coefficients alone leaves five expressions free to drift, and making `canonical_composite` generic puts lines and conics in the wrong basis.
+- 2026-12-24 — `walk-touch-spread`, `census-line-pairs` and `one-composite` have containers. `point-loops` never got one, so it runs on the orchestrator's machine, and its cloud session is archived.
+- 2026-12-24 — The dual unit, `walk-touch-spread`, is reviewed under `docs/OPUS-FIRST-PROTOCOL.md`, which replaced the reviewer comparison today. Its letter and tier stand as the table has them, and no draw has been taken. The single reviews run on Opus with no draw.
