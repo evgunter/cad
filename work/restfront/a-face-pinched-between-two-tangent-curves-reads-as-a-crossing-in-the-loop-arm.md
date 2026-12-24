@@ -2,9 +2,11 @@
 id: a-face-pinched-between-two-tangent-curves-reads-as-a-crossing-in-the-loop-arm
 kind: issue
 title: the loop-crossing arm (unmerged) reads a face pinched between two tangent curves as a crossing: it compares half-discs, and the face's parts there are two horns that lie apart
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-24
 priority: P1
+pr: 9830
 ---
 
 Filed by EMBEDGATE against the unfinished branch `restfront/loop-crossing`
@@ -61,3 +63,21 @@ either curve. This is derived and not tested.
   and EMBEDGATE will use this reading rather than write a second.
 - EMBEDGATE's tangent tie also needs `tied_vertex::leaving_inside`, which
   is only on this branch. Landing it ahead of the arm would unblock that.
+
+## Closed (2026-12-24)
+
+PR 9830 reads two voids that lie apart as a touch
+(`loop_crossing.rs`, `two_cross`), so the strip between two bites passes
+tier 3 and the bridged rods finish with their records
+(`loop_crossing_rows::two_interiors_tangent`, `sweep`'s `face_face_touch`).
+
+**The winding is not read, and need not be.** The table above is right that
+two lobes overlapping in the horns give the same two curves at the point.
+But if every self-meeting of a loop is a touch, the loop can be moved by as
+little as one likes to one that does not meet itself, and that one winds 0
+or 1 times round every point. A loop that covers a region twice therefore
+crosses itself at some other meeting, and is refused there. That holds
+where every meeting is read, so it leans on the arm's residue being closed.
+
+`tied_vertex::leaving_inside`, which EMBEDGATE asked for, is in main with
+this PR.
