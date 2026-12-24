@@ -6,7 +6,10 @@ Tube 3:79341be9053f8022
 Tube 5:f838f026d47950ae
 HollowTube 6:bd3e05f7869f2b5c
 Loft 3:ba42bc9696626c88
-Sweep 2:adde787cfcbc7d7e
+Sweep 2:5401ea672b413e9b
+Sweep 7:21442dd79ba5d3f1
+Sweep 7:b8507400f97892e9
+Sweep 5:b8bc9d4adc4490f0
 Fillet 3:0e2ded6ce073357a
 Chamfer 3:5acb8221e82f6652
 Shell 3:f5f9ee44d7ae3357

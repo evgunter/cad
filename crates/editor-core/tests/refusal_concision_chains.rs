@@ -538,6 +538,7 @@ const DRIVER_CARRIED: &[&str] = &[
     "Extrude/Op",
     "Loft/Euler",
     "Revolve/Op",
+    "ScrewSweep/Op",
     "Shell/Face/Op",
     "Shell/Face/Op(rechart)",
     "Shell/Partition",
@@ -731,6 +732,7 @@ mod kernel {
     use sweep::LoftError;
     use sweep::ProfileRefusal;
     use sweep::RevolveError;
+    use sweep::ScrewSweepError;
     use sweep::SegmentError;
     use sweep::SkinError;
     use sweep::TubeError;
@@ -766,6 +768,15 @@ mod kernel {
             NonManifoldAxisContact, AxisGapEscalated, HoleTouchesAxis, VoidInsertion,
             CosurfaceEscalated, SliverJoin, SliverRim, SmoothJoinRefuted,
             PinnedRunStation, MergeUndecided, Op, NotFinished,
+        ];
+    }
+
+    test_utils::f6_variants! {
+        /// `ScrewSweepError`'s arms, for the `ScrewSweep/` rows.
+        pub(super) const SCREW_SWEEP_ERROR: ScrewSweepError = [
+            Band, EmptyProfile, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, MeetsAxis,
+            OutlineOpen, DegenerateArc, Undecided, TurnsMeet, TurnsUndecided, TurnsFault, Wall,
+            Turn, SeamStructure, NotFinished, Op,
         ];
     }
 
@@ -1015,6 +1026,7 @@ const ROSTERS: &[(&str, &[&str])] = {
         ),
         ("ExtrudeError", EXTRUDE_ERROR.identifiers()),
         ("RevolveError", REVOLVE_ERROR.identifiers()),
+        ("ScrewSweepError", SCREW_SWEEP_ERROR.identifiers()),
         ("TubeError", TUBE_ERROR.identifiers()),
         ("SkinError", SKIN_ERROR.identifiers()),
         ("ProfileRefusal", PROFILE_REFUSAL.identifiers()),
@@ -1644,6 +1656,7 @@ fn node_refusals() -> Vec<(String, NodeErrorKind)> {
     let mut rows = own_arms();
     rows.extend(extrude());
     rows.extend(revolve());
+    rows.extend(screw_sweep());
     rows.extend(tube());
     rows.extend(split());
     rows.extend(transform());
@@ -1739,26 +1752,6 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                 place: Some(editor_core::PathPlace::Leg { leg: 1 }),
                 source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
             }),
-        ),
-        row(
-            "ScrewSweep/TurnsMeet",
-            NodeErrorKind::ScrewSweep(Box::new(editor_core::ScrewSweepRefusal {
-                source: sweep::ScrewSweepError::TurnsMeet {
-                    turns: 1,
-                    segments: [
-                        sweep::LoopSegment {
-                            loop_index: 0,
-                            segment: 0,
-                        },
-                        sweep::LoopSegment {
-                            loop_index: 0,
-                            segment: 2,
-                        },
-                    ],
-                },
-                section: RecipeNodeId::new(0, tagged(3)),
-                segments: Vec::new(),
-            })),
         ),
         row(
             "MissingInput",
@@ -2421,6 +2414,115 @@ fn revolve() -> Vec<(String, NodeErrorKind)> {
         .into_iter()
         .map(|(n, e)| row(&format!("Revolve/{n}"), NodeErrorKind::Revolve(e)))
         .collect()
+}
+
+/// Every arm of a screw's refusal, its segments said as the kernel counts
+/// them: `a_document_sweeps_along_a_screw` holds them said as steps.
+fn screw_sweep() -> Vec<(String, NodeErrorKind)> {
+    use payloads::*;
+    use sweep::ScrewSweepError as E;
+    let at = |segment| sweep::LoopSegment {
+        loop_index: 0,
+        segment,
+    };
+    let segments = [at(0), at(2)];
+    [
+        ("Band", E::Band(band_error())),
+        ("EmptyProfile", E::EmptyProfile),
+        ("EllipseUnbuilt", E::EllipseUnbuilt { segment: at(3) }),
+        ("NotCertifying", E::NotCertifying),
+        (
+            "Axis",
+            E::Axis {
+                source: Box::new(sweep::RevolveError::NonFiniteAxis),
+            },
+        ),
+        ("NoClimb", E::NoClimb),
+        ("NoRise", E::NoRise),
+        ("MeetsAxis", E::MeetsAxis),
+        ("OutlineOpen", E::OutlineOpen),
+        ("DegenerateArc", E::DegenerateArc { segment: 1 }),
+        (
+            "Undecided",
+            E::Undecided {
+                read: sweep::ScrewRead::AxisClearance,
+                source: named(sweep::ScrewRead::AxisClearance.erased()),
+            },
+        ),
+        ("TurnsMeet", E::TurnsMeet { turns: 1, segments }),
+        (
+            "TurnsUndecided",
+            E::TurnsUndecided {
+                turns: 1,
+                segments,
+                source: Some(diag()),
+            },
+        ),
+        (
+            "TurnsUndecided(no margin)",
+            E::TurnsUndecided {
+                turns: 1,
+                segments,
+                source: None,
+            },
+        ),
+        (
+            "TurnsFault",
+            E::TurnsFault {
+                segments,
+                readings: "one reading has them cross and the other clear",
+            },
+        ),
+        (
+            "Wall",
+            E::Wall {
+                segment: at(1),
+                source: geom_brep::ScrewFitError::Strays {
+                    bound: 2.0e-6,
+                    tolerance: 1.0e-9,
+                },
+            },
+        ),
+        (
+            "Turn",
+            E::Turn(geom_brep::ScrewFitError::TooManySpans { target: 1.0e-12 }),
+        ),
+        (
+            "SeamStructure",
+            E::SeamStructure {
+                source: geom_core::spline::Built::new(
+                    geom_core::spline::SplineError::NonPositiveWeight {
+                        index: 0,
+                        weight: -1.0,
+                    },
+                ),
+            },
+        ),
+        (
+            "NotFinished",
+            E::NotFinished {
+                findings: topo::NotFinished::for_tests(vec![
+                    topo::ValidationError::NegativeVolume {
+                        solid: topo::SolidKey::default(),
+                    },
+                ]),
+            },
+        ),
+        ("Op", E::Op { source: euler() }),
+    ]
+    .into_iter()
+    .map(|(n, source)| {
+        let refusal = editor_core::ScrewSweepRefusal {
+            source,
+            section: RecipeNodeId::new(0, tagged(3)),
+            segments: Vec::new(),
+        };
+        row(
+            &format!("ScrewSweep/{n}"),
+            NodeErrorKind::ScrewSweep(Box::new(refusal)),
+        )
+    })
+    .collect()
 }
 
 fn tube() -> Vec<(String, NodeErrorKind)> {

@@ -358,10 +358,68 @@ fn an_edit_of_the_outline_builds_the_rod_again() {
     let height = SlotId::Profile {
         loop_: 0,
         step: 1,
-        arg: StepArg::PointY,
+        arg: StepArg::TargetY,
     };
     let after = set(&s.doc, s.section, height, len(0.15 * P));
     rebuilt("the crest", &prior, &after, s.screw);
+}
+
+/// **A screw turns about a line drawn beside its section**: a leg of a path
+/// on the wire's frame. An edit of that path alone, which is no number and
+/// no operand of the screw's own, builds the screw again; and an outline's
+/// own leg is no axis, since the outline would lie on it.
+#[test]
+fn an_axis_along_a_drawn_leg_follows_it() {
+    let drawn_on = |frame, points: &[(f64, f64)], closed| ProfileProgram {
+        on: Some(editor_core::DrawnOn {
+            frame: Operand::Var(frame),
+            faces: Vec::new(),
+        }),
+        ..program(points, closed)
+    };
+    let doc = empty();
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let world = Operand::Var(editor_core::VarId::WORLD);
+    let (doc, datum) = insert(doc, Node::datum(world, bundle));
+    let frame = fixture::out(&doc, datum);
+    let (a, b, h) = (4.5e-3, 5.5e-3, 0.5e-3);
+    let square = drawn_on(frame, &[(a, -h), (b, -h), (b, h), (a, h)], true);
+    let (doc, section) = insert(doc, Node::Profile(square));
+    let up = drawn_on(frame, &[(0.0, 0.0), (0.0, 1.0e-3)], false);
+    let (doc, line) = insert(doc, Node::Path(up));
+    let leg = |doc: &ProfileDoc, of, at: usize| {
+        let Some(Node::Path(p)) = doc.node(of) else {
+            panic!("a path");
+        };
+        Pose2Def::along(editor_core::DrawnPiece {
+            step: p.ids[0][at],
+            role: PieceRole::Leg,
+            member: Vec::new(),
+        })
+    };
+    let axis = leg(&doc, line, 1).into();
+    let beside = ScrewStance::Beside { axis };
+    let (doc, at) = insert(doc, screw(section, beside, 2.0 * P, 0.25));
+    let prior = eval(&doc);
+    holds("about the leg", &prior, at, P * P * TAU * 5.0e-3 * 0.25);
+    let mut moved = doc.clone();
+    for (step, arg) in [(0, StepArg::PointX), (1, StepArg::TargetX)] {
+        let slot = SlotId::Profile {
+            loop_: 0,
+            step,
+            arg,
+        };
+        moved = set(&moved, line, slot, len(1.0e-3));
+    }
+    rebuilt("the line moved", &prior, &moved, at);
+    holds("moved", &eval(&moved), at, P * P * TAU * 4.0e-3 * 0.25);
+
+    let s = rod(0.25);
+    let axis = leg(&s.doc, s.section, 1).into();
+    let around = ScrewStance::Around { axis };
+    let (doc, at) = insert(s.doc.clone(), screw(s.section, around, P, 0.25));
+    let (e, _) = refused(&doc, at);
+    assert!(matches!(e, ScrewSweepError::MeetsAxis), "{e:?}");
 }
 
 /// **How the section stands is in the key**: the one square beside an axis
@@ -536,26 +594,33 @@ fn a_refusal_says_what_was_wrong_in_the_documents_words() {
     assert!(matches!(e, ScrewSweepError::OutlineOpen), "{e:?}");
 }
 
-/// **A segment a refusal names is the step that draws it**, where the
-/// kernel counts the profile's segments the other way round: a clockwise
-/// wire whose slot is narrower than its climb.
+/// **A segment a refusal names is the step that draws it**, whichever way
+/// the profile runs, where the kernel counts one way round: a wire with a
+/// ridge up its top, which alone reaches the bottom of the next turn. So
+/// the refusal names the bottom and a side of the ridge.
 #[test]
 fn a_refused_segment_is_said_by_its_step_whichever_way_the_profile_runs() {
-    let (a, b, h) = (4.5e-3, 5.5e-3, 0.5e-3);
-    let ccw = [(a, -h), (b, -h), (b, h), (a, h)];
+    let mm = |x: f64| x * 1.0e-3;
+    let ccw = [(4.5, -0.5), (5.5, -0.5), (5.5, 0.2), (5.0, 0.5), (4.5, 0.2)];
+    let ccw = ccw.map(|(x, y)| (mm(x), mm(y)));
     let mut cw = ccw;
     cw.reverse();
-    // The two level sides: from (a, -h) or onto it, and across from it.
-    for (points, sides) in [(ccw, [1, 3]), (cw, [1, 3])] {
+    // Step k draws from corner k - 1 on.
+    for (points, bottom, ridge) in [(ccw, 1, [3, 4]), (cw, 4, [1, 2])] {
         let (doc, section) = insert(empty(), Node::Profile(program(&points, true)));
         let axis = upright(0.0).into();
         let beside = ScrewStance::Beside { axis };
-        let (doc, at) = insert(doc, screw(section, beside, P, 2.0));
+        let (doc, at) = insert(doc, screw(section, beside, mm(0.9), 2.0));
         let (_, said) = refused(&doc, at);
         let named: BTreeSet<usize> = (0..6)
-            .filter(|k| said.contains(&format!("step {k}")))
+            .filter(|k| said.contains(&format!("loop 0 step {k}")))
             .collect();
-        assert_eq!(named, BTreeSet::from(sides), "{said}");
+        assert!(
+            ridge
+                .iter()
+                .any(|&side| named == BTreeSet::from([bottom, side])),
+            "{said}"
+        );
     }
 }
 
@@ -576,17 +641,6 @@ fn the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls() {
         input: fixture::out(&doc, node),
         name,
     };
-    let proof = |relation, site, cells: [NamedCell; 2]| {
-        let row = NamedCoincidence {
-            cells: cells.to_vec(),
-            origin: editor_core::RowOrigin::Node,
-            relation,
-            site,
-            margin: geom_core::MarginDiag::value(0.0),
-            discharge: topo::Discharge::Numeric,
-        };
-        crate::coincidence_door::proof(&doc, s.screw, &row)
-    };
     let corner = |end, at: usize| {
         let seg = RoleSeg::CapVertex(end, piece(&s, at).start());
         cell(s.screw, fixture::vname(s.screw, seg))
@@ -596,21 +650,50 @@ fn the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls() {
         cell(node, fixture::fname(node, seg))
     };
     let cap = |end| cell(s.screw, fixture::fname(s.screw, RoleSeg::Cap(end)));
-    let (on, fused) = (Relation::OnCarrier, DecisionSite::VertexFusion);
-    let holds = |p: Proof| matches!(p, Proof::Structural(_));
-    for end in [CapEnd::Start, CapEnd::End] {
-        assert!(
-            holds(proof(on, fused, [corner(end, 2), cap(end)])),
-            "{end:?}"
-        );
-        assert!(!holds(proof(on, fused, [corner(end, 2), wall(s.screw, 2)])));
-        assert!(!holds(proof(on, fused, [corner(end, 2), wall(s.screw, 4)])));
+    let on = (Relation::OnCarrier, DecisionSite::VertexFusion);
+    let same = (Relation::SameOriented, DecisionSite::PlaneLadder);
+    let (low, high) = (CapEnd::Start, CapEnd::End);
+    let asked = [
+        ("its own cap", on, [corner(low, 2), cap(low)], true),
+        ("its own far cap", on, [corner(high, 2), cap(high)], true),
+        ("the other cap", on, [corner(low, 2), cap(high)], false),
+        (
+            "a wall it is on",
+            on,
+            [corner(low, 2), wall(s.screw, 2)],
+            false,
+        ),
+        (
+            "the wall's end",
+            on,
+            [corner(high, 2), wall(s.screw, 2)],
+            false,
+        ),
+        (
+            "a wall it is off",
+            on,
+            [corner(low, 2), wall(s.screw, 4)],
+            false,
+        ),
+        ("two screws", same, [wall(s.screw, 2), wall(twin, 2)], false),
+    ];
+    let rows: Vec<NamedCoincidence> = asked
+        .iter()
+        .map(|(_, (relation, site), cells, _)| NamedCoincidence {
+            cells: cells.to_vec(),
+            origin: editor_core::RowOrigin::Node,
+            relation: *relation,
+            site: *site,
+            margin: geom_core::MarginDiag::value(0.0),
+            discharge: topo::Discharge::Numeric,
+        })
+        .collect();
+    let proofs = crate::coincidence_door::proofs(&doc, s.screw, &rows);
+    assert_eq!(proofs.len(), asked.len());
+    for ((what, .., proved), proof) in asked.iter().zip(&proofs) {
+        let structural = matches!(proof, Proof::Structural(_));
+        assert_eq!(structural, *proved, "{what}: {proof:?}");
     }
-    let across = [corner(CapEnd::Start, 2), cap(CapEnd::End)];
-    assert!(!holds(proof(on, fused, across)), "the other cap");
-    let (same, ladder) = (Relation::SameOriented, DecisionSite::PlaneLadder);
-    let twins = [wall(s.screw, 2), wall(twin, 2)];
-    assert!(!holds(proof(same, ladder, twins)), "two screws");
 }
 
 /// **The section is of the kind its stance reads**: a path beside an axis

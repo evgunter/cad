@@ -2534,6 +2534,36 @@ pub struct ScrewSweepRefusal {
     pub segments: Vec<(sweep::LoopSegment, crate::names::ProfileEdgeRef)>,
 }
 
+impl ScrewSweepRefusal {
+    /// The kernel's text with each segment it names written as the piece
+    /// it is. The kernel writes text alone, so each stands there as its
+    /// index in `segments` between two marks, and is written in its place.
+    fn say_source(
+        &self,
+        f: &mut crate::Sentence,
+        by: crate::spoken::Speaker<'_>,
+    ) -> core::fmt::Result {
+        const MARK: char = '\0';
+        let label = |at: sweep::LoopSegment| {
+            self.segments
+                .iter()
+                .position(|(named, _)| *named == at)
+                .map_or_else(|| at.to_string(), |k| format!("{MARK}{k}{MARK}"))
+        };
+        // reads-at: build — a node's refusal is read at the build that ran it
+        let at = Some(geom_brep::recourse::Reading::Build.into());
+        let text = core::fmt::from_fn(|f| self.source.write_labelled(f, at, &label)).to_string();
+        for (i, part) in text.split(MARK).enumerate() {
+            let named = (i % 2 == 1).then(|| part.parse::<usize>().ok()).flatten();
+            match named.and_then(|k| self.segments.get(k)) {
+                Some((_, piece)) => f.append(crate::names::words::piece(piece, self.section, by)),
+                None => f.write_str(part)?,
+            }
+        }
+        Ok(())
+    }
+}
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -3558,25 +3588,8 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ScrewSweep(refusal) => {
-                let label = |at: sweep::LoopSegment| {
-                    refusal
-                        .segments
-                        .iter()
-                        .find(|(named, _)| *named == at)
-                        .map_or_else(
-                            || at.to_string(),
-                            |(_, piece)| {
-                                crate::names::words::piece(piece, refusal.section, by).to_string()
-                            },
-                        )
-                };
-                // reads-at: build — a node's refusal is read at the build that ran it
-                let at = Some(geom_brep::recourse::Reading::Build.into());
-                write!(
-                    f,
-                    "the screw sweep refused: {}",
-                    core::fmt::from_fn(|f| refusal.source.write_labelled(f, at, &label))
-                )
+                f.write_str("the screw sweep refused: ")?;
+                refusal.say_source(f, by)
             }
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
