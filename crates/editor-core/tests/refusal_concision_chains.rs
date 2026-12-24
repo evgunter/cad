@@ -4681,7 +4681,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::MeetingUndecided {
                 first: a,
                 second: b,
-                source: named("curve_pair_pose_extreme"),
+                source: named(geom_brep::EdgePairPose::CoplanarSubSide.erased()),
             },
         ),
         (
