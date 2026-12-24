@@ -5011,12 +5011,12 @@ mod tests {
             let err = direction_sense(u, u, geom_core::test_support::fixture_lever(arm), b)
                 .expect_err("a short arm refuses");
             let log = bracket.finish();
-            let BooleanError::Escalated(diag) = err else {
+            let BooleanError::Escalated(asked) = err else {
                 panic!("{arm:e}: an escalation: {err:?}");
             };
             assert_eq!(
                 log.escalations.iter().map(|e| e.source).collect::<Vec<_>>(),
-                vec![diag],
+                vec![asked.reading()],
                 "{arm:e}: the refusal is the log's escalation"
             );
             assert_eq!(

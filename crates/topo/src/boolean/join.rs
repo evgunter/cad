@@ -2119,7 +2119,7 @@ fn along_sign<T: Decide>(
 /// straddling the band's edge), which stops it.
 fn kept(e: BooleanError) -> Undecided<Box<BooleanError>> {
     match &e {
-        BooleanError::Escalated(diag) => Undecided::of(*diag).map(|_| Box::new(e)),
+        BooleanError::Escalated(asked) => Undecided::of(asked.reading()).map(|_| Box::new(e)),
         _ => Undecided::Aborts(Box::new(e)),
     }
 }
