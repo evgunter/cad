@@ -46,3 +46,21 @@ not the arc's own length. That is the form it is stored in
 | `geom_brep::extent::near_run::rows::an_edge_is_parted_from_its_own_curve_run_on_however_far_out` | the range read from the origin; a piece run back by its own length |
 
 **Review tier: single, full, letter M** (EMBED orchestrator, before the build).
+
+**Measured (2026-12-24).**
+
+- `Chord::curved`, against PR 10420's reading: the row's 24 cases take the same
+  cuts. Of 2,898 random pairs, half of them an edge against its own curve run on
+  past a gap, 2,893 take the same cuts, 2 fewer and 1 one more, and 2 fall short
+  of PR 10420's low end, ten thousand units out with the edges under a nanometre
+  apart. The rate test stays: without it 301 fall short.
+- A run of 40 cuts between two splines of 400 spans: 65.5 ms, against 91.9 with
+  PR 10420's reach and 65.5 before it. Of 60 spans, 17.9, 21.5 and 17.9.
+- The tour's 84 bodies: the same verdict on each. Four take up to five more
+  splits in some 1,900. The questions' time in all is 303 s against 330, on a
+  shared box.
+- Two rows moved, neither on a bound that got looser. A rim held in the band is
+  refused by name or at its bracket's budget by the bracket's last digits
+  (`a-pair-in-the-band-is-refused-at-the-band-or-at-its-budget-by-the-brackets-last-digits`).
+  `step-import`'s leaning top stood 0.99999999999992 ε off by its own numbers and
+  was read as 1.0000000002: the fixture now stands off the edge.
