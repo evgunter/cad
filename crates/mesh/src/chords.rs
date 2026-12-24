@@ -392,6 +392,7 @@ fn nurbs_chord_count(
 /// # Errors
 ///
 /// [`TessellateError::UnsupportedCurve`] — a bound that does not certify:
+/// a degree whose products pass the greatest `f64`, or
 /// a weight spread wide enough at a high enough degree lets the weight
 /// power's coefficient enclosures reach zero
 /// (`geom_core::spline::derivative`'s module docs, "Binomials, and what
@@ -409,8 +410,9 @@ fn rational_carrier_m_bound(
         .ok_or(TessellateError::UnsupportedCurve {
             edge: ek,
             note: "rational B-spline carrier whose second-derivative bound does not certify: \
-                   at high degree a wide weight spread lets the weight power reach zero \
-                   within its rounding — outside the certified chord inventory",
+                   its degree takes the bound's terms past the range of the numbers, or at \
+                   high degree a wide weight spread lets the weight power reach zero within \
+                   its rounding — outside the certified chord inventory",
         })
 }
 

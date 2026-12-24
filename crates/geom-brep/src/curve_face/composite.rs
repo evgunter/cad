@@ -69,8 +69,10 @@ pub enum CompositeRefusal {
     /// its inputs.
     FaceDegenerate(&'static str),
     /// The composite could not be formed: the face has no canonical form
-    /// (a spline face), a weight of the carrier is not shown positive, or the
-    /// carrier does not cut to its Bézier pieces.
+    /// (a spline face), a weight of the carrier is not shown positive, the
+    /// carrier does not cut to its Bézier pieces, or the composite's degree
+    /// takes a coefficient past the scalar's range: at `f64` a slope row of
+    /// degree above 1029, which a carrier of degree 129 has against a torus.
     Unread(&'static str),
     /// The walk's readings contradict each other: with both span ends read
     /// past the band, the crossings it located do not have the parity of
@@ -99,8 +101,9 @@ impl CompositeRefusal {
     ///   blame on the operand whose face it is;
     /// - [`Self::Unread`] is a composite the arm could not form (a weight
     ///   not shown positive, a carrier that does not cut to Bézier
-    ///   pieces): [`MeetFault::Unsupported`](crate::curve_pair::MeetFault::Unsupported),
-    ///   a limit, and no word against the face;
+    ///   pieces, a degree that takes its rows past the range): [`MeetFault::Unsupported`](crate::curve_pair::MeetFault::Unsupported),
+    ///   a limit, and no word against the face, nor against a carrier,
+    ///   which a sound spline of a very high degree reaches;
     /// - [`Self::Contradiction`] is the walk contradicting itself:
     ///   [`MeetFault::Contradiction`](crate::curve_pair::MeetFault::Contradiction),
     ///   a kernel fault every reader fails loud on (a classification

@@ -583,15 +583,16 @@ fn a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate() {
     }
 }
 
-/// **The composite arm answers at every carrier degree.** The straight
+/// **The composite arm answers past the exact binomials.** The straight
 /// segment of the ring row (10 m by 1 m, sine `10⁻²`) as a Bézier
 /// carrier of rising degree: against a torus the composite has four
 /// times the carrier's degree and its slope row `N′D − ND′` twice that
-/// less one, so an `f64` holds its binomials through carrier degree 7.
-/// Degrees 7, 8, 9 and 20 describe the one segment, and each crosses
-/// once inside the span, at the one place.
+/// less one, so an `f64` holds its binomials exactly through carrier
+/// degree 7. Degrees 7, 8, 9 and 20 describe the one segment, and each
+/// crosses once inside the span, at the one place. What ends the answers
+/// is [`a_composite_past_the_range_is_refused_and_never_clear`].
 #[test]
-fn the_composite_arm_answers_at_every_carrier_degree() {
+fn the_composite_arm_answers_past_the_exact_binomials() {
     let (ring, cubic, _) = leaving_the_equator(10.0, 1.0, 1e-2);
     let (a, b) = (cubic.eval(0.0), cubic.eval(1.0));
     let mut at = None;
@@ -611,6 +612,36 @@ fn the_composite_arm_answers_at_every_carrier_degree() {
         assert!(
             here.distance(first) < 1e-9,
             "degree {degree}: {here:?}, {first:?}"
+        );
+    }
+}
+
+/// **A composite whose rows pass the range is refused, typed, and never
+/// read as clear.** The segment through a ring, raised: from carrier
+/// degree 129 the slope row's degree is past 1029, whose binomials no
+/// `f64` holds; at 254 the composite's own coefficients overflow, and an
+/// infinite one reads as past any band, though the segment crosses. Each
+/// is the arm's limit ([`MeetFault::Unsupported`]) over the whole span,
+/// and no answer of no meeting.
+#[test]
+fn a_composite_past_the_range_is_refused_and_never_clear() {
+    let (ring, cubic, _) = leaving_the_equator(100.0, 0.1, 1e-2);
+    let (a, b) = (cubic.eval(0.0), cubic.eval(1.0));
+    for degree in [129, 200, 254, 300] {
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(segment(degree, a, b)));
+        let refused = cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band())
+            .map(|found| found.meetings)
+            .expect_err("a composite past the range answers nothing");
+        assert!(
+            refused.windows.iter().all(|w| matches!(
+                w.why,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsupported { .. },
+                    ..
+                }
+            )) && !refused.windows.is_empty(),
+            "degree {degree}: {:?}",
+            refused.windows
         );
     }
 }

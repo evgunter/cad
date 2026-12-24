@@ -39,6 +39,14 @@ impl Q {
         }
     }
 
+    /// The integer `n`.
+    pub(crate) fn whole(n: BigInt) -> Self {
+        Self {
+            n,
+            d: BigInt::from(1),
+        }
+    }
+
     pub(crate) fn add(&self, o: &Self) -> Self {
         Self {
             n: &self.n * &o.d + &o.n * &self.d,

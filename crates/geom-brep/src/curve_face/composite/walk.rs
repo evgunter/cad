@@ -317,9 +317,13 @@ fn read<T: crate::ScalarLanes>(
             if clear(&piece, &read) {
                 return Ok(Step::Settled);
             }
-            let Some(slope) =
-                slope_row(&piece.num, &piece.den).filter(|row| one_signed(row).is_some())
-            else {
+            let slope = slope_row(&piece.num, &piece.den);
+            // No cut brings a row back into the range: its degree is every
+            // part's.
+            if slope.as_deref().is_some_and(|row| !finite(row)) {
+                return Err(CompositeRefusal::Unread(PAST_THE_RANGE));
+            }
+            let Some(slope) = slope.filter(|row| one_signed(row).is_some()) else {
                 return cut(piece, floor, &read).map(Step::Halve);
             };
             // The monotone verdict is read only where its own pose holds.
@@ -570,6 +574,9 @@ fn pieces<T: Decide>(
         let geom_core::spline::canonical_rows::PieceRows { num, den, terms } = form
             .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
             .ok_or(unread("a row of the carrier holds no coefficient"))?;
+        if !finite(num.iter().chain(&den).chain([&terms])) {
+            return Err(unread(PAST_THE_RANGE));
+        }
         out.push(Piece {
             a,
             b,
@@ -631,8 +638,21 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
     }
 }
 
+/// Why a composite is not read where a coefficient of its rows, or of its
+/// slope's, is no finite number: a high degree's binomials, or their
+/// products with the coefficients, pass the scalar's range.
+const PAST_THE_RANGE: &str =
+    "the composite's rows pass the range of the numbers at the carrier's degree";
+
+/// Whether every value is finite. An overflowed coefficient is no bound on
+/// its row at a point scalar: it reads as definitely past any band, on a
+/// side its real value may not be on, so no verdict is read off one.
+fn finite<'a, T: Decide + 'a>(values: impl IntoIterator<Item = &'a T>) -> bool {
+    values.into_iter().all(|&v| geom_core::is_finite_length(v))
+}
+
 /// Whether every coefficient ratio of the piece is decided past the band
-/// on one side.
+/// on one side. The rows are finite ([`pieces`]).
 fn clear<T: Decide>(piece: &Piece<T>, read: &impl Fn(T) -> Reading) -> bool {
     let mut side = None;
     for (&n, &d) in piece.num.iter().zip(&piece.den) {
@@ -646,8 +666,12 @@ fn clear<T: Decide>(piece: &Piece<T>, read: &impl Fn(T) -> Reading) -> bool {
 
 /// The sign every coefficient of the slope row `row` (`N′D − ND′`) is
 /// proved to hold (`CompositeRead::Slope`): `None` where one is not
-/// proved strictly signed, or they differ, or there is none.
+/// proved strictly signed, or they differ, or there is none, or one is not
+/// [`finite`].
 fn one_signed<T: Decide>(row: &[T]) -> Option<Sign> {
+    if !finite(row) {
+        return None;
+    }
     let mut sign = None;
     for &v in row {
         let s = slope_sign(v)?;

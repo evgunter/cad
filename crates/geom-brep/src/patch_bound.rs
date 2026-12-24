@@ -74,10 +74,11 @@
 //! failures are refusals, and a refused hull fails every `≤ ε`
 //! comparison it reaches.
 //!
-//! **No degree refuses.** Every quotient here is an exact Bernstein
-//! product or an enclosure of one (`geom_core::spline::derivative`'s
-//! module docs, "Binomials"): what a high degree costs is time and
-//! width.
+//! **No table of binomials refuses a degree.** Every quotient here is an
+//! exact Bernstein product or an enclosure of one
+//! (`geom_core::spline::derivative`'s module docs, "Binomials"). A high
+//! degree costs time and width, and a product whose binomials pass the
+//! greatest `f64` (degree 1030) is poison, which refuses.
 //!
 //! **A wide weight spread at a high degree can refuse.** The
 //! weight power's coefficients are interval enclosures, and a spread

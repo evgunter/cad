@@ -1073,7 +1073,7 @@ mod tests {
             let over_span = alpha_beta(&h.alpha, ia.enclosure_hull(ib) - shift, terms);
             let reach = am.enclosure_hull(bm).powi(7);
             let w = ib - ia;
-            let binom = geom_core::spline::pieces::binomial;
+            let binom = geom_core::spline::pieces::binomial_rounded;
             let chan = |p0: Interval, u: Interval, v: Interval, x: &Series, y: &Series| {
                 let mut out = x.clone();
                 for k in 0..out.len() {
@@ -1178,7 +1178,7 @@ mod tests {
                     let ctl = &net.coords[d][k * p..=k * p + p];
                     let si = Interval::from_f64(s);
                     let one = Interval::one();
-                    let binom = |i: usize| geom_core::spline::pieces::binomial(p, i);
+                    let binom = |i: usize| geom_core::spline::pieces::binomial_rounded(p, i);
                     let val = ctl
                         .iter()
                         .enumerate()
@@ -1322,7 +1322,9 @@ mod tests {
                                     .fold(Interval::zero(), |acc, (i, c)| {
                                         acc + *c
                                             * Interval::from_f64(
-                                                geom_core::spline::pieces::binomial(order, i),
+                                                geom_core::spline::pieces::binomial_rounded(
+                                                    order, i,
+                                                ),
                                             )
                                             * si.powi(i32::try_from(i).unwrap())
                                             * (one - si).powi(i32::try_from(order - i).unwrap())
@@ -1751,7 +1753,11 @@ mod stored_curve_rows {
                                             Interval::zero(),
                                             |acc, (i, bz)| {
                                                 acc + *bz
-                                                    * fi(geom_core::spline::pieces::binomial(p, i))
+                                                    * fi(
+                                                        geom_core::spline::pieces::binomial_rounded(
+                                                            p, i,
+                                                        ),
+                                                    )
                                                     * si.powi(i32::try_from(i).unwrap())
                                                     * (Interval::one() - si)
                                                         .powi(i32::try_from(p - i).unwrap())

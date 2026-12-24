@@ -1,6 +1,6 @@
 //! **A span's Bernstein row**, at any scalar: read off its B-spline
 //! coefficients by the blossom ([`span_row`]), with the binomials the
-//! Bernstein products read ([`binomial`], [`binomial_at`]). A span's
+//! Bernstein products read ([`binomial_at`], [`binomial_pairs`]). A span's
 //! pieces are cut from the products of these rows by de Casteljau
 //! halving (`super::derivative`), not from the row here.
 
@@ -128,7 +128,9 @@ impl BinomialRow {
     /// **Entry `k` at `T`, `k ≤ n`**: the exact integer where an `f64`
     /// holds it. Where none does, the exact parts are summed at `T`: an
     /// enclosure of the integer at an enclosure scalar, the integer
-    /// itself at [`crate::Sym`], the rounded integer at `f64`. Never a
+    /// itself at [`crate::Sym`] while its form holds one (to about 256
+    /// bits, past which a decision on it stays undecided), the rounded
+    /// integer at `f64`. Never a
     /// rounded number standing as a point.
     pub(super) fn at<T: Real>(self, k: usize) -> T {
         // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
@@ -164,12 +166,32 @@ pub fn binomial_at<T: Real>(n: usize, k: usize) -> T {
     BinomialRow::of(n).at(k)
 }
 
-/// `C(n, k)` as an `f64`, `0` for `k > n`: [`binomial_at`] at `f64`, so
-/// exact for every `n ≤ 56`, the integer rounded past that, and NaN past
-/// `n = 1029`. A rounded binomial is no point enclosure: a certified
-/// reader takes [`binomial_at`].
+/// **Every product `C(m, i)·C(n, k)` at `T`**, row-major in `i` over
+/// `n + 1` columns: the weights of a product of two Bernstein rows, each
+/// formed at `T` from the exact integers, so an enclosure of its integer
+/// at an enclosure scalar. Two binomials multiplied at `f64` round past
+/// row 56, and the rounded number standing as a point is no enclosure.
 #[must_use]
-pub fn binomial(n: usize, k: usize) -> f64 {
+pub fn binomial_pairs<T: Real>(m: usize, n: usize) -> Vec<T> {
+    let (a, b): (Vec<T>, Vec<T>) = (binomials(m), binomials(n));
+    a.iter()
+        .flat_map(|x| b.iter().map(move |y| *x * *y))
+        .collect()
+}
+
+/// The row `C(n, 0) ..= C(n, n)` at `T`, each as [`binomial_at`] reads it.
+#[must_use]
+pub fn binomials<T: Real>(n: usize) -> Vec<T> {
+    let row = BinomialRow::of(n);
+    (0..=n).map(|k| row.at(k)).collect()
+}
+
+/// `C(n, k)` rounded to an `f64`, `0` for `k > n`: [`binomial_at`] at
+/// `f64`, so exact for every `n ≤ 56`, and NaN past `n = 1029`. For a
+/// reader of `f64` numbers alone: standing as a point it encloses nothing
+/// past row 56, and a certified reader takes [`binomial_at`].
+#[must_use]
+pub fn binomial_rounded(n: usize, k: usize) -> f64 {
     binomial_at(n, k)
 }
 
@@ -204,8 +226,17 @@ pub fn blossom<T: Real, V: Copy + Add<Output = V> + Sub<Output = V> + Mul<T, Out
     d.last().copied()
 }
 
+/// The greatest degree [`span_row`] steps by differences. A step
+/// `x + (y − x)·ratio` reads `x` twice, so an enclosure widens about
+/// threefold per level: `3¹¹` ulps at this degree, under a part in
+/// `10¹⁰`, and a third of the value at 33. Through this degree the
+/// difference form's cost and bits stand.
+const DIFFERENCE_STEP_MAX: usize = 11;
+
 /// The span's Bernstein row of degree `active.len() − 1` on
-/// `[u0, u1]`: entry `k` is the [`blossom`] at `(u0^{n−k}, u1^k)`.
+/// `[u0, u1]`: entry `k` is the [`blossom`] at `(u0^{n−k}, u1^k)`. Past
+/// [`DIFFERENCE_STEP_MAX`] it is [`convex_row`]'s, the same row in exact
+/// arithmetic.
 pub fn span_row<T: Real, V: Copy + Add<Output = V> + Sub<Output = V> + Mul<T, Output = V>>(
     active: &[V],
     knots: &[T],
@@ -213,19 +244,66 @@ pub fn span_row<T: Real, V: Copy + Add<Output = V> + Sub<Output = V> + Mul<T, Ou
     (u0, u1): (T, T),
 ) -> Option<Vec<V>> {
     let n = active.len().checked_sub(1)?;
+    if n > DIFFERENCE_STEP_MAX {
+        return convex_row(active, knots, first, (u0, u1));
+    }
     (0..=n)
         .map(|k| blossom(active, knots, first, |r| if r <= n - k { u0 } else { u1 }))
         .collect()
 }
 
+/// [`span_row`] by convex steps `x·(1 − α) + y·α`, `α ∈ [0, 1]`, which
+/// read each operand once: an enclosure's width grows by a rounding per
+/// step and not by a factor, and on a Bézier span, whose every `α` is 0
+/// or 1, a coefficient passes through. Its work is the degree's square.
+///
+/// With `f` the blossom and `τ_j = knots[first + j]`, the piece's span
+/// `[τ_n, τ_{n+1}]` holding `[u0, u1]`, two triangles of steps:
+/// - de Boor's at `u0`, whose last entry of level `n − k` is
+///   `c_k = f(u0^{n−k}, τ_{n+1}, …, τ_{n+k})`, the piece's coefficients
+///   on `u0` repeated `n` times;
+/// - the raising of `u1` in them: `f(u0^{n−k}, u1^s, τ_{n+1}, …, τ_{n+k−s})`
+///   is `f`, affine in each argument, at `u1` between `u0` and
+///   `τ_{n+1+k−s}`, so `α = (u1 − u0)/(τ_{n+1+k−s} − u0)` of the way from
+///   entry `k − 1` to entry `k` of the step before. Entry `k` after `k`
+///   steps is the row's.
+pub(super) fn convex_row<T: Real, V: Copy + Add<Output = V> + Mul<T, Output = V>>(
+    active: &[V],
+    knots: &[T],
+    first: usize,
+    (u0, u1): (T, T),
+) -> Option<Vec<V>> {
+    let n = active.len().checked_sub(1)?;
+    let knot = |j: usize| knots.get(first + j).copied();
+    let step = |x: V, y: V, alpha: T| x * (T::one() - alpha) + y * alpha;
+    let mut d = active.to_vec();
+    let mut row = vec![d[n]; n + 1];
+    for r in 1..=n {
+        for j in (r..=n).rev() {
+            let (lo, hi) = (knot(j)?, knot(j + n + 1 - r)?);
+            d[j] = step(d[j - 1], d[j], (u0 - lo) / (hi - lo));
+        }
+        row[n - r] = d[n];
+    }
+    for s in 1..=n {
+        for k in (s..=n).rev() {
+            row[k] = step(row[k - 1], row[k], (u1 - u0) / (knot(n + 1 + k - s)? - u0));
+        }
+    }
+    Some(row)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{BINOMIAL_EXACT_MAX, BINOMIAL_FINITE_MAX, binomial, binomial_at, binomial_row};
+    use super::{
+        BINOMIAL_EXACT_MAX, BINOMIAL_FINITE_MAX, binomial_at, binomial_pairs, binomial_rounded,
+        binomial_row,
+    };
     use crate::interval::Interval;
     use crate::test_support::RawEnds as _;
 
-    /// `binomial` is Pascal's triangle in integers, bit for bit, on both
+    /// `binomial_rounded` is Pascal's triangle in integers, bit for bit, on both
     /// sides of the table's last row and to the last row a `u128` holds;
     /// the rows the table holds are exact integers, and the next one is
     /// not. **At `Interval` every entry encloses its integer**, a point
@@ -237,9 +315,9 @@ mod tests {
         for n in 0..=130 {
             #[allow(clippy::cast_precision_loss)]
             let want: Vec<u64> = row.iter().map(|&c| (c as f64).to_bits()).collect();
-            let got: Vec<u64> = (0..=n).map(|k| binomial(n, k).to_bits()).collect();
+            let got: Vec<u64> = (0..=n).map(|k| binomial_rounded(n, k).to_bits()).collect();
             assert_eq!(got, want, "row {n}");
-            assert_eq!(binomial(n, n + 1), 0.0, "past the end of row {n}");
+            assert_eq!(binomial_rounded(n, n + 1), 0.0, "past the end of row {n}");
             let held = binomial_row(n).map(|r| r.iter().map(|c| c.to_bits()).collect());
             assert_eq!(held, (n <= BINOMIAL_EXACT_MAX).then_some(want), "held {n}");
             #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -267,6 +345,88 @@ mod tests {
         }
     }
 
+    /// **The two spellings of a span's row are one row**, on a span of a
+    /// clamped vector with simple, double and uneven knots, each span in
+    /// turn, whole and cut inside, at degrees up to the switch.
+    #[test]
+    fn a_convex_row_is_the_difference_row() {
+        for n in 1..=super::DIFFERENCE_STEP_MAX {
+            let mut knots = vec![0.0; n + 1];
+            knots.extend([0.5, 1.25, 1.25, 1.5, 3.0]);
+            knots.extend(vec![4.0; n + 1]);
+            #[allow(clippy::cast_precision_loss)]
+            let coeffs: Vec<f64> = (0..n + 6)
+                .map(|i| ((i * i * 7 + 3 * i) % 11) as f64 - 5.0)
+                .collect();
+            for s in n..n + 6 {
+                let (a, b) = (knots[s], knots[s + 1]);
+                if a >= b {
+                    continue;
+                }
+                for ends in [(a, b), (a + 0.25 * (b - a), a + 0.75 * (b - a))] {
+                    let active = &coeffs[s - n..=s];
+                    let want = super::span_row(active, &knots, s - n, ends).unwrap();
+                    let got = super::convex_row(active, &knots, s - n, ends).unwrap();
+                    for (k, (g, w)) in got.iter().zip(&want).enumerate() {
+                        assert!((g - w).abs() < 1e-9, "{n} {s} {k}: {g} {w}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A row's enclosure does not widen with the degree.** On a Bézier
+    /// span it is the coefficients themselves; on a span between uneven
+    /// knots it is wider by a rounding a step, at degrees where a step by
+    /// differences would leave nothing: `3⁴⁰` ulps pass the value.
+    #[test]
+    fn a_high_degree_row_is_as_tight_as_its_coefficients() {
+        let point = |x: f64| Interval::from_bounds(x, x);
+        for n in [12, 28, 40, 100] {
+            #[allow(clippy::cast_precision_loss)]
+            let active: Vec<Interval> = (0..=n).map(|i| point(0.1 + (i % 3) as f64)).collect();
+            let bezier: Vec<Interval> = [vec![point(0.0); n + 1], vec![point(1.0); n + 1]].concat();
+            let ends = (point(0.0), point(1.0));
+            let row = super::span_row(&active, &bezier, 0, ends).unwrap();
+            for (x, a) in row.iter().zip(&active) {
+                assert!(x.lo() <= a.lo() && a.hi() <= x.hi(), "{n}: {x:?} {a:?}");
+                assert!(x.hi() - x.lo() < 1e-12, "{n}: {x:?}");
+            }
+            // One interior knot on each side of the span read.
+            let mut knots = vec![point(0.0); n + 1];
+            knots.extend([point(0.3), point(1.7)]);
+            knots.extend(vec![point(2.9); n + 1]);
+            let ends = (point(0.3), point(1.7));
+            let row = super::span_row(&active, &knots, 1, ends).unwrap();
+            for x in &row {
+                assert!(x.hi() - x.lo() < 1e-11, "{n}: {x:?}");
+            }
+        }
+    }
+
+    /// **A product of two binomials encloses its integer**
+    /// ([`binomial_pairs`]): against `i128` products, at degree pairs whose
+    /// products an `f64` holds and does not. Red where the two are
+    /// multiplied at `f64` and the rounded product stands as a point.
+    #[test]
+    fn a_pair_of_binomials_encloses_its_integer() {
+        let choose = |n: u128, k: u128| (0..k).fold(1_u128, |c, j| c * (n - j) / (j + 1));
+        for (m, n) in [(5, 7), (28, 28), (30, 29), (57, 3), (40, 41)] {
+            let pairs = binomial_pairs::<Interval>(m, n);
+            assert_eq!(pairs.len(), (m + 1) * (n + 1));
+            for (at, x) in pairs.iter().enumerate() {
+                let (i, k) = (at / (n + 1), at % (n + 1));
+                let exact = choose(m as u128, i as u128) * choose(n as u128, k as u128);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let (lo, hi) = (x.lo() as u128, x.hi() as u128);
+                assert!(
+                    lo <= exact && exact <= hi,
+                    "C({m}, {i})·C({n}, {k}) = {exact} is not in {x:?}"
+                );
+            }
+        }
+    }
+
     /// **Every row to the last an `f64` can hold is finite, and the next
     /// is poison**: `C(1029, 514)` is within the range, `C(1030, 515)`
     /// past it. A degree past the range refuses, and never panics or
@@ -274,7 +434,7 @@ mod tests {
     #[test]
     fn the_last_finite_row_is_served_and_the_next_is_poison() {
         let n = BINOMIAL_FINITE_MAX;
-        let middle = binomial(n, n / 2);
+        let middle = binomial_rounded(n, n / 2);
         assert!(
             middle.is_finite() && middle * 2.0 == f64::INFINITY,
             "{middle}"
@@ -284,10 +444,10 @@ mod tests {
             x.lo() <= middle && middle <= x.hi() && x.hi().is_finite(),
             "{x:?}"
         );
-        assert!(binomial(n + 1, 3).is_nan());
+        assert!(binomial_rounded(n + 1, 3).is_nan());
         assert!(!binomial_at::<Interval>(n + 1, 3).is_certified());
         assert_eq!(
-            binomial(usize::MAX, usize::MAX - 1).to_bits(),
+            binomial_rounded(usize::MAX, usize::MAX - 1).to_bits(),
             f64::NAN.to_bits()
         );
     }

@@ -1931,8 +1931,7 @@ fn restricted_jet(
 /// coefficient, so the width converges on `S_d`'s range as the meet
 /// shrinks.
 ///
-/// `[S_u, S_v]`, each `None` where the statement refuses (a degree past
-/// its ceiling), a span's knots are not points, or one of that axis's
+/// `[S_u, S_v]`, each `None` where the statement refuses, a span's knots are not points, or one of that axis's
 /// ratios is not a certified finite enclosure over a certainly positive
 /// weight-power coefficient: the caller keeps its own enclosure there.
 /// The two axes stand or fall apart.

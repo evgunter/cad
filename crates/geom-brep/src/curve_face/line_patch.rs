@@ -129,7 +129,7 @@ use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
-use geom_core::spline::pieces::binomial_at;
+use geom_core::spline::pieces::{binomial_pairs, binomials};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
@@ -408,19 +408,14 @@ impl<T: Real> Form<T> {
     /// The product's coefficients, of the degrees' sums: each the sum of
     /// the factors' products weighted by binomials, over the product's.
     /// Each binomial enters as the integer or its enclosure
-    /// ([`binomial_at`]), so at an enclosure scalar the coefficients
+    /// ([`binomial_pairs`]), so at an enclosure scalar the coefficients
     /// enclose the exact ones at every degree.
     fn times(&self, other: &Self) -> Self {
         let (du, dv) = (self.du + other.du, self.dv + other.dv);
-        let row = |n: usize| -> Vec<T> { (0..=n).map(|k| binomial_at(n, k)).collect() };
-        // `C(m, i)·C(n, k)`, row-major in `i`.
-        let pairs = |m: usize, n: usize| -> Vec<T> {
-            let (a, b) = (row(m), row(n));
-            a.iter()
-                .flat_map(|x| b.iter().map(move |y| *x * *y))
-                .collect()
-        };
-        let (wu, wv) = (pairs(self.du, other.du), pairs(self.dv, other.dv));
+        let (wu, wv): (Vec<T>, Vec<T>) = (
+            binomial_pairs(self.du, other.du),
+            binomial_pairs(self.dv, other.dv),
+        );
         let mut c = vec![T::zero(); (du + 1) * (dv + 1)];
         for i in 0..=self.du {
             for j in 0..=self.dv {
@@ -433,7 +428,7 @@ impl<T: Real> Form<T> {
                 }
             }
         }
-        let (ou, ov) = (row(du), row(dv));
+        let (ou, ov): (Vec<T>, Vec<T>) = (binomials(du), binomials(dv));
         for (line, u) in c.chunks_exact_mut(dv + 1).zip(&ou) {
             for (x, v) in line.iter_mut().zip(&ov) {
                 *x = *x / (*u * *v);
@@ -1465,30 +1460,57 @@ mod rows {
     }
 
     /// **A form's product encloses the exact one past the binomials an
-    /// `f64` holds.** Forms of ones, whose product's coefficients are one,
-    /// at the degrees a patch of degree 14, 16, 30 and 64 both ways reads
-    /// its gradient at: every coefficient holds one at `Interval`, to
-    /// rounding, and reads it at `f64`.
+    /// `f64` holds.** Two terms that nearly cancel: `u`-rows with a one at
+    /// `i` and `i + 1`, and with a one at `k − i` and a minus one at
+    /// `k − i − 1`, whose product's coefficient `k` is
+    /// `(C(m, i)·C(n, k−i) − C(m, i+1)·C(n, k−i−1))/C(m+n, k)`. The
+    /// subtraction rounds nothing away, so what a rounded binomial leaves
+    /// out of its weight shows whole. Every coefficient is held against
+    /// the exact one, at the degrees a patch of degree 30 and of 64 reads
+    /// its gradient at.
     #[test]
     fn a_forms_product_encloses_at_every_degree() {
+        use crate::exact_q::Q;
         use geom_core::Interval;
         use geom_core::test_support::RawEnds as _;
-        fn ones<T: Real>(du: usize, dv: usize) -> Form<T> {
-            Form {
-                du,
-                dv,
-                c: vec![T::one(); (du + 1) * (dv + 1)],
+        // Pascal's rows in exact integers.
+        let row = |n: usize| -> Vec<Q> {
+            let one = || num_bigint::BigInt::from(1);
+            let mut row = vec![one()];
+            for _ in 0..n {
+                let mut next = vec![one()];
+                next.extend(row.windows(2).map(|w| &w[0] + &w[1]));
+                next.push(one());
+                row = next;
             }
-        }
-        for (p, q) in [(14, 14), (16, 16), (30, 2), (64, 1)] {
-            let held = ones::<Interval>(p, q).times(&ones(p - 1, q));
-            assert_eq!((held.du, held.dv), (2 * p - 1, 2 * q));
-            for x in &held.c {
-                assert!(x.lo() <= 1.0 && 1.0 <= x.hi(), "({p}, {q}): {x:?}");
-                assert!(x.hi() - x.lo() < 1e-12, "({p}, {q}): {x:?}");
+            row.into_iter().map(Q::whole).collect()
+        };
+        let bump = |n: usize, at: usize, second: f64| Form::<Interval> {
+            du: n,
+            dv: 0,
+            c: (0..=n)
+                .map(|i| match i {
+                    _ if i == at => 1.0,
+                    _ if i == at + 1 => second,
+                    _ => 0.0,
+                })
+                .map(Real::from_f64) // from_f64: the row's own exact coefficients, -1, 0 and 1
+                .collect(),
+        };
+        for (m, n) in [(30, 29), (57, 6), (64, 63)] {
+            let (a, b, over) = (row(m), row(n), row(m + n));
+            for i in 0..m {
+                for j in 0..n {
+                    let held = bump(m, i, 1.0).times(&bump(n, j, -1.0));
+                    let k = i + j + 1;
+                    let exact = a[i + 1].mul(&b[j]).sub(&a[i].mul(&b[j + 1])).div(&over[k]);
+                    let x = held.c[k];
+                    assert!(
+                        exact.within(x.lo(), x.hi()),
+                        "({m}, {n}) at ({i}, {j}): {x:?}"
+                    );
+                }
             }
-            let read = ones::<f64>(p, q).times(&ones(p - 1, q));
-            assert!(read.c.iter().all(|x| (x - 1.0).abs() < 1e-12), "({p}, {q})");
         }
     }
 

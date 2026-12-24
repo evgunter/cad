@@ -6713,7 +6713,7 @@ mod budget_tests {
     /// The Bernstein coefficients on `[0, 1]` of degree `n` of the
     /// polynomial `Σ c[k]·tᵏ`, of at most that degree.
     fn bernstein(c: &[f64], n: usize) -> Vec<f64> {
-        let binom = geom_core::spline::pieces::binomial;
+        let binom = geom_core::spline::pieces::binomial_rounded;
         (0..=n)
             .map(|i| {
                 (0..=i.min(c.len() - 1))

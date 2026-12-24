@@ -2199,7 +2199,7 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
         let mut acc = a[k];
         for i in (1..=k).rev() {
             let term = c[k - i] * w[i];
-            let binom = spline::pieces::binomial(k, i);
+            let binom = spline::pieces::binomial_rounded(k, i);
             acc = acc
                 - if binom == 1.0 {
                     term

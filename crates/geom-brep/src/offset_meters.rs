@@ -1147,8 +1147,7 @@ impl FinerCells {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartArmRefusal {
     /// The patch bound refuses the chart as a whole: an integral chart
-    /// with a C⁰ crease anywhere, a degree-0 direction, a rational degree
-    /// past its ceiling.
+    /// with a C⁰ crease anywhere, or a degree-0 direction.
     PatchBound,
     /// A rational chart's C⁰ crease bounds a cell within the reach of the
     /// point, at its longest where it is known to a bracket: no curvature is

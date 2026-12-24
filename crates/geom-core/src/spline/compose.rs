@@ -460,12 +460,11 @@ fn piece_rows<const N: usize>(
 /// The binomial row `C(n, 0..=n)` in certification arithmetic: each
 /// entry the point an `f64` holds where one does (every entry of every
 /// row through 56), and the enclosure of the integer where none does
-/// ([`super::pieces::BinomialRow`]). So a composite's weights enclose
+/// ([`super::pieces::binomial_at`]). So a composite's weights enclose
 /// the exact ones at every degree, and no rounded weight stands as a
 /// point.
 fn binom_row(n: usize) -> Vec<Interval> {
-    let row = super::pieces::BinomialRow::of(n);
-    (0..=n).map(|k| row.at(k)).collect()
+    super::pieces::binomials(n)
 }
 
 /// Bernstein product of two coefficient rows (degrees from lengths):
@@ -553,8 +552,7 @@ impl BernWeights {
 /// table a type moves no arithmetic — `lo(k)` is the same
 /// `k.saturating_sub(db)` the loop spelled, read from one place now.
 fn build_bern_weights(da: usize, db: usize) -> BernWeights {
-    let bin_a = binom_row(da);
-    let bin_b = binom_row(db);
+    let pairs: Vec<Interval> = super::pieces::binomial_pairs(da, db);
     let bin_ab = binom_row(da + db);
     let mut out = BernWeights {
         da,
@@ -563,7 +561,7 @@ fn build_bern_weights(da: usize, db: usize) -> BernWeights {
     };
     for (k, den) in bin_ab.iter().enumerate() {
         let row = (out.lo(k)..=k.min(da))
-            .map(|i| bin_a[i] * bin_b[k - i] / *den)
+            .map(|i| pairs[i * (db + 1) + k - i] / *den)
             .collect();
         out.rows.push(row);
     }
@@ -2554,6 +2552,37 @@ mod tests {
                     same_bits(*g, *w),
                     "memoized product ({da}, {db}) coefficient {k}: {g:?} vs {w:?}"
                 );
+            }
+        }
+    }
+
+    /// **Every weight of the table encloses its exact rational**
+    /// `C(da, i)·C(db, k−i)/C(da+db, k)`, below the binomials an `f64`
+    /// holds and past them, against Pascal's rows in exact integers.
+    #[test]
+    fn every_product_weight_encloses_its_exact_rational() {
+        let row = |n: usize| {
+            let mut row = vec![BigInt::from(1)];
+            for _ in 0..n {
+                let mut next = vec![BigInt::from(1)];
+                next.extend(row.windows(2).map(|w| &w[0] + &w[1]));
+                next.push(BigInt::from(1));
+                row = next;
+            }
+            row
+        };
+        for (da, db) in [(5, 4), (28, 28), (30, 29), (57, 3), (64, 63), (90, 90)] {
+            let (a, b, over) = (row(da), row(db), row(da + db));
+            let table = bern_weights(da, db);
+            for (k, den) in over.iter().enumerate() {
+                for (t, w) in table.row(k).iter().enumerate() {
+                    let i = table.lo(k) + t;
+                    let exact = Q::new(&a[i] * &b[k - i], den.clone());
+                    assert!(
+                        exact.cmp_f64(w.lo()).is_ge() && exact.cmp_f64(w.hi()).is_le(),
+                        "({da}, {db}) at k = {k}, i = {i}: {w:?}"
+                    );
+                }
             }
         }
     }

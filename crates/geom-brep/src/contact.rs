@@ -1163,8 +1163,8 @@ fn factors<'r, T: Decide>(
             touching: crate::ReachBounds::exact(r.arm),
             closes: Closes::Apex(r.apex),
         },
-        // Past the product's degree cap the sine stands at the arm's
-        // bound from above, which decides no crossing.
+        // A product with an empty row, which no form holds: the sine at
+        // the arm's bound from above decides no crossing.
         None => Factor {
             form: p.sine.clone(),
             crossing: CrossingArm::Unread,

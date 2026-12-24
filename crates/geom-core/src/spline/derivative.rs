@@ -194,7 +194,7 @@ use crate::real::Real;
 
 use super::knot_values::Knots;
 use super::knots::Span;
-use super::pieces::{BinomialRow, binomial_row, span_row};
+use super::pieces::{binomial_pairs, binomial_row, binomials, span_row};
 
 /// `p / (hi − lo)` in `T`, for the pair whose knot difference runs from
 /// `lo = u_{i+1}` to `hi = u_{i+p+1}`.
@@ -774,7 +774,7 @@ enum AxisWeights<T> {
     },
     /// Past it: the pairs `C(m, i)·C(n, k)`, row-major in `i` over
     /// `n + 1` columns, and the divisors, each formed at `T` from the
-    /// exact integers ([`BinomialRow::at`]).
+    /// exact integers ([`super::pieces::binomial_at`]).
     Formed {
         columns: usize,
         pairs: Vec<T>,
@@ -791,18 +791,10 @@ impl<T: Real> AxisWeights<T> {
         {
             return Self::Exact { a, b, over };
         }
-        let row = |n: usize| -> Vec<T> {
-            let held = BinomialRow::of(n);
-            (0..=n).map(|k| held.at(k)).collect()
-        };
-        let (a, b) = (row(m), row(n));
         Self::Formed {
             columns: n + 1,
-            pairs: a
-                .iter()
-                .flat_map(|x| b.iter().map(move |y| *x * *y))
-                .collect(),
-            over: row(m + n),
+            pairs: binomial_pairs(m, n),
+            over: binomials(m + n),
         }
     }
 
@@ -2910,7 +2902,7 @@ mod tests {
             if i > n {
                 return 0.0;
             }
-            let binom = super::super::pieces::binomial(n, i);
+            let binom = super::super::pieces::binomial_rounded(n, i);
             binom * t.powi(i as i32) * (1.0 - t).powi((n - i) as i32)
         }
         fn dbern(n: usize, i: usize, t: f64) -> f64 {
@@ -3028,7 +3020,7 @@ mod tests {
                 return 0.0;
             }
             if k == 0 {
-                let binom = super::super::pieces::binomial(n, i);
+                let binom = super::super::pieces::binomial_rounded(n, i);
                 return binom * t.powi(i as i32) * (1.0 - t).powi((n - i) as i32);
             }
             if n == 0 {
@@ -3248,7 +3240,7 @@ mod tests {
         b: &super::Grid<T, B>,
         mul: impl Fn([T; A], [T; B]) -> [T; C],
     ) -> Option<super::Grid<T, C>> {
-        use super::super::pieces::binomial;
+        use super::super::pieces::binomial_rounded as binomial;
         use super::Vector;
         let ((ma, na), (mb, nb)) = (a.degree(), b.degree());
         let (mu, mv) = (ma + mb, na + nb);
