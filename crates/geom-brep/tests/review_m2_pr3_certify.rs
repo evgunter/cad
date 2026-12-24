@@ -647,9 +647,9 @@ fn fixed_sub_epsilon_cone_arm_escalates() {
 fn sub_eps_arm_quotes() -> &'static str {
     let b = band();
     if b.offer_deciding(0.5 * eps()).is_some() {
-        "dihedral_arm_wedge"
+        geom_brep::WedgeRead::ArmWedge.key()
     } else {
-        "dihedral_arm"
+        geom_brep::WedgeRead::Arm.key()
     }
 }
 
@@ -697,7 +697,10 @@ fn fixed_sub_epsilon_extent_true_corner_escalates() {
     .unwrap_err();
     assert_eq!(
         (err.rung(), err.diag().predicate),
-        (geom_brep::WedgeRung::Arm, Some("dihedral_arm")),
+        (
+            geom_brep::WedgeRung::Arm,
+            Some(geom_brep::WedgeRead::Arm.key())
+        ),
         "zero extent"
     );
 }

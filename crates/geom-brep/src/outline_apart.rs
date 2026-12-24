@@ -46,13 +46,13 @@
 //! # How a pair of edges is placed
 //!
 //! By which side of each edge's line the other's ends stand
-//! (`outline_side`). Two ends decided on one side meet nothing, and that is
+//! (`OutlineRead::Side`). Two ends decided on one side meet nothing, and that is
 //! asked of either edge before anything else, so two edges far apart are
 //! never asked whether they are parallel. Two whose sides are undecided meet
 //! nothing either where one lies decidedly past the other's end. Both ends
 //! on the line is a shared run where the two reach along it together; one
 //! end on it is a touch where it stands between the edge's ends
-//! (`outline_along`).
+//! (`OutlineRead::Along`).
 //!
 //! **A pair that no reading places leaves the rule undecided**, a crossing
 //! elsewhere notwithstanding, so over a box a pair that some member crosses
@@ -66,13 +66,22 @@
 
 use geom_core::k_stats::decide;
 use geom_core::scope::{detached, splice, splice_superseded};
-use geom_core::{Band, Decide, Indeterminate, Line2, Margin, Point2, Sign};
+use geom_core::{Band, Decide, Escalation, Indeterminate, Line2, Margin, Point2, Sign};
 
-/// The signed distance of an edge's end from the other edge's line.
-const OUTLINE_SIDE: &str = "outline_side";
-/// A distance along an edge: a point from an end or a cut, the length two
-/// edges run together, or one run's signed length.
-const OUTLINE_ALONG: &str = "outline_along";
+geom_core::decisions! {
+    /// Where two outlines' edges stand to each other.
+    pub enum OutlineRead {
+        /// An edge's end is off the other edge's line.
+        ///
+        /// The signed distance of the end from that line.
+        Side,
+        /// A point is along an edge.
+        ///
+        /// A distance along the edge: a point from an end or a cut, the
+        /// length two edges run together, or one run's signed length.
+        Along,
+    }
+}
 
 /// What [`interiors`] reads of two outlines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,7 +171,7 @@ impl<T: Decide> Edge<T> {
     /// Places `height` along the edge, cutting it there where that is
     /// decided between two stops. One decided on a stop is that stop.
     fn cut(&mut self, height: T, band: Band) -> Result<Along, Indeterminate> {
-        let read = |m| decide(OUTLINE_ALONG, Margin::of(m), band);
+        let read = |m| decide(OutlineRead::Along, Margin::of(m), band).map_err(Escalation::erased);
         match read(height)? {
             Sign::Negative => return Ok(Along::Before),
             Sign::Zero => return Ok(Along::Stop(0)),
@@ -244,8 +253,9 @@ fn read_past<R>(read: impl FnOnce() -> Result<R, Indeterminate>) -> Result<R, In
 fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<EdgePair, Indeterminate> {
     use Sign::{Negative, Positive, Zero};
     let sides = |of: &Edge<T>, to: &Edge<T>| {
-        of.ends
-            .map(|p| decide(OUTLINE_SIDE, Margin::of(to.line.side(p)), band))
+        of.ends.map(|p| {
+            decide(OutlineRead::Side, Margin::of(to.line.side(p)), band).map_err(Escalation::erased)
+        })
     };
     let clear = |s: &[Result<Sign, Indeterminate>; 2]| {
         matches!(
@@ -274,7 +284,10 @@ fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<EdgePair, In
             Ok(ends) => ends,
             Err(unplaced) => {
                 let gap = gap_along(a, b).max(gap_along(b, a));
-                return if decide(OUTLINE_ALONG, Margin::of(gap), band)? == Positive {
+                return if decide(OutlineRead::Along, Margin::of(gap), band)
+                    .map_err(Escalation::erased)?
+                    == Positive
+                {
                     Ok(EdgePair::Clear)
                 } else {
                     Err(unplaced)
@@ -320,10 +333,14 @@ fn run<T: Decide>(
 ) -> Result<EdgeMeet, Indeterminate> {
     let [s0, s1] = other.ends.map(|p| on.line.height(p));
     let lap = s0.max(s1).min(on.length) - s0.min(s1).max(T::zero());
-    if decide(OUTLINE_ALONG, Margin::of(lap), band)? != Sign::Positive {
+    if decide(OutlineRead::Along, Margin::of(lap), band).map_err(Escalation::erased)?
+        != Sign::Positive
+    {
         return Ok(EdgeMeet::Clear);
     }
-    if decide(OUTLINE_ALONG, Margin::of(s1 - s0), band)? != Sign::Negative {
+    if decide(OutlineRead::Along, Margin::of(s1 - s0), band).map_err(Escalation::erased)?
+        != Sign::Negative
+    {
         return Ok(EdgeMeet::Alike);
     }
     // Walked opposite ways, so `on`'s start is the far one along `other`.
@@ -656,7 +673,9 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let square = points(&SQUARE);
         let clear: Vec<_> = square.iter().map(|p| Point2::new(p.x + 9.0, p.y)).collect();
-        let undecided = decide(OUTLINE_SIDE, Margin::of(3.0 * band.zero()), band).unwrap_err();
+        let undecided = decide(OutlineRead::Side, Margin::of(3.0 * band.zero()), band)
+            .unwrap_err()
+            .erased();
         let read = |said: &[Result<Middle, Indeterminate>]| {
             let asked = core::cell::Cell::new(0);
             let middle = |_: &[Point2<f64>], _: Point2<f64>| {

@@ -485,8 +485,7 @@ fn the_all_edges_door_loads_a_pattern_members_edges() {
         "one member's twelve edges"
     );
     // The fillet of them is re-picked from them: the member it reads, and
-    // the entities by the names the family has for that member's. The
-    // commit is `work/ux/a-pattern-members-edges-cannot-be-re-picked-since-the-old-index-is-left-unread.md`.
+    // the entities by the names the family has for that member's.
     let held = blend(&tools).held_edges().expect("held").names.clone();
     let op = blend(&tools).fillet_op(len(BLEND)).expect("commits");
     let fillet = commit(&mut session, &mut tools, op);
@@ -502,6 +501,42 @@ fn the_all_edges_door_loads_a_pattern_members_edges() {
     let opened = tool.edges().and_then(BlendTool::held_edges).expect("held");
     assert_eq!((opened.node, opened.body), (pattern, 1), "the member");
     assert_eq!(opened.names, &held, "and its edges");
+    // One edge let go of, the rest are committed.
+    let mut rest = held.clone();
+    let edge = EdgeSelection {
+        name: rest.pop_first().expect("an edge"),
+        node: pattern,
+        body: 1,
+    };
+    tools.open_repick(tool);
+    let said = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Edge(edge))],
+    );
+    assert!(said.is_empty(), "{said:?}");
+    let tool = tools.repick().expect("open");
+    let op = tool
+        .op(session.committed_doc(), session.evaluation())
+        .expect("eleven edges are held");
+    let steps = session.history().len();
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert_eq!(session.history().len(), steps + 1, "one step");
+    session.pump();
+    let reads = viewer::combine::RepickTool::aimed(
+        session.committed_doc(),
+        fillet,
+        pncad::document::OperandSlot::Selection,
+        tol,
+    )
+    .expect("a fillet's edges re-pick")
+    .reading(session.committed_doc(), session.evaluation());
+    let reads = reads.edges().and_then(BlendTool::held_edges).expect("held");
+    assert_eq!((reads.node, reads.body, reads.names), (pattern, 1, &rest));
+    // The fillet deleted, what it read goes with it.
+    let outcome = session.perform(SessionOp::DeleteNode { node: fillet });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
 }
 
 /// **A pattern target's stale picks drop, as one body's do.** A member's

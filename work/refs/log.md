@@ -304,3 +304,8 @@
 
 - 2026-11-30 — **From VGEOM (`vgeom/node-failure-site`), a crossing on your ground.** `NodeErrorKind::Boolean` is now a struct arm, `Boolean { error: Box<BooleanError>, site: Box<Site> }`, and `Blend`'s `edge` is replaced by `site: Box<Site>` (`crates/editor-core/src/eval/site.rs`): a refusal carries where it stands in its operands' names, read from `topo::BooleanError::site`/`NaryRefusal::site`, with `NodeErrorKind::site()` the uniform reader. `nary_refused` (`eval/wire.rs`) now keeps a judgement's and a box read's member places (`Site::at`) and builds the fold step's `FoldStep` itself; `verb_refused`'s blend and boolean arms are `unreachable!` (their callers site them), and `GraftIn` converts through `GraftIn::refused` rather than `From`. A pattern `Boolean(e)` is now `Boolean { error, .. }` with `**error` to match the kernel arm; Display and the Python tags are unchanged. Patterns on your files were re-spelled in place. (VGEOM lane)
 - 2026-12-12 — (DOCTAIL orchestrator) Opened `a-verdicts-other-nodes-are-said-by-tag-once-deleted` (P3, priced M): it was parked on DOCTAIL's `no-docedit-splices-a-deleted-node`, now closed under DM6 as narrowed on PR 6353, and the viewer's delete already splices by continuation, so its case is reachable. Its Reachability section's cascade bullet predates that.
+
+**2026-12-23, from ux.** `a-part-name-in-the-host-is-spelled-in-the-parts-ids` is raised to
+P1 on new evidence: with a part whose ids the host shares, deleting the host's own
+feature strands the copy's names, and a fillet on the copy fails once the file is
+opened in a new process. ux works that part of the row, after PR 10107 lands.

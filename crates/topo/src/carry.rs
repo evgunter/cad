@@ -21,7 +21,10 @@
 //! **Two things are called a tie.** A *kept tie* is a tier-3 fact: two
 //! edges leaving one vertex along one ray ([`crate::TiedVertex`]); a face
 //! with one is not matched, nor one at whose vertex an edge leaves along a
-//! face ([`crate::EdgeAlongFace`]). A *record tie* is a contact a record states
+//! face ([`crate::EdgeAlongFace`]). Two such edges may also leave two vertices
+//! that a contact record makes one: that kept tie is the record's
+//! ([`crate::rest_facts::RecordTies`]), and a face with one is not matched
+//! either. A *record tie* is a contact a record states
 //! between two cells of one solid, which the question reads as one shared
 //! cell ([`crate::rest_facts::RecordTies`]). A face the operand's question
 //! read under a record tie matches none either
@@ -770,7 +773,7 @@ mod tests {
 
     /// Asserts that the leaf door's refusal of `body`, which crosses
     /// itself, logs the gate's one logged reading of the crossing
-    /// ([`crate::clearance::SELF_INTERSECTION_GAP`]) as a check: the log a
+    /// ([`crate::clearance::ClearanceRead::SelfGap`]) as a check: the log a
     /// refused node keeps, which a verdict diff walks. Red where the
     /// question runs outside `scope::checking`, whose log would name a
     /// turn that built something.
@@ -781,7 +784,7 @@ mod tests {
         assert!(leaf.is_err(), "a body that crosses itself is no leaf");
         let log = bracket.finish();
         let roles: Vec<_> = (log.verdicts.iter())
-            .filter(|v| v.predicate == crate::clearance::SELF_INTERSECTION_GAP)
+            .filter(|v| v.predicate == crate::clearance::ClearanceRead::SelfGap.key())
             .map(|v| v.role)
             .collect();
         assert!(!roles.is_empty(), "the crossing is read again, logged");

@@ -2,10 +2,12 @@
 id: an-end-past-an-arcs-gap-is-joined-to-the-meeting-before-the-gap
 kind: issue
 title: A line from an arc's start back over its gap meets its stop too, and the second meeting is dropped: the end rule's run is read on the carrier
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-23
+branch: boxfinish/a-joined-run-lies-on-the-other-span
 ---
 
 
@@ -43,12 +45,26 @@ fn an_end_across_a_gap_is_a_second_meeting() {
 
 It is the one place where the review found a box and its member to disagree.
 
-## Owed
+## Closed
 
-The run is asked for on the other *span*. By reading, a short change:
-`run_on_curve` stays, and the join also needs the run's middle read on the
-other span (`Span::contact`), as `stretches` reads it. A middle in the gap of
-both of the arc's ends is undecided, so nothing is joined, and `stretches`
-then refuses.
+`run_joins` asks two things of a run, from the meeting at its end to each that
+it reaches: that the run lies on the other span's carrier, and that the other span
+goes from the one meeting to the other along it. Along it, the point of the
+other span halfway between the two is nearer the run's halfway point than they
+are to each other; where the span goes round the other way it is across the
+curve. An arc whose two ends the band cannot tell apart leaves no gap.
 
-**Closes when** the row above is in and green.
+`joined_to_ends` reads each end's run over all the meetings found and combines
+the joins after, so no pass reads a list that another has taken from.
+`stretches` then asks between the stretches' own edges.
+
+Asking instead whether the run's middle reads on the other span, as this row
+first had it, loses the short arcs that lie along the line: on one 10 to 20 ε
+long the middle is in the gap of both its ends.
+
+Rows, in `end_rule_rows`: `a_run_over_the_other_spans_gap_joins_nothing`,
+`a_run_from_the_runners_start_over_a_gap_joins_nothing`,
+`two_arcs_over_each_others_gaps_meet_three_times`,
+`a_run_over_a_gap_short_of_the_escalation_is_one_meeting`,
+`a_gap_is_read_over_a_box_and_an_open_one_joins_nothing` and, against a
+distance oracle, `each_stretch_about_a_gap_has_its_meeting`.

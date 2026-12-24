@@ -54,8 +54,8 @@ use geom_brep::{
 };
 use geom_core::decision::{Escalation, Names};
 use geom_core::{
-    Affine3, Arc2, ArcSweep, Band, Decide, Indeterminate, Margin, Point2, Point3, Real,
-    RigidMotion, RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Real,
+    RigidMotion, RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec3, scalar_map::resting_on,
 };
 use profile::SegmentKind;
 use topo::construction::Construct;
@@ -227,8 +227,8 @@ impl<T: Real> Placing<T> {
 /// `geom_brep::Tangency::pairing` and — since FILLET-H6 hoisted the
 /// must-carry rule out of two hand-rolled spellings here —
 /// `geom_brep::tangent_second_order` each reach the recorder that way,
-/// so `dihedral_arm`, `dihedral_wedge`, `material_wedge_side` and
-/// `tangent_second_order` appear in this crate's K stream with no
+/// so `geom_brep::WedgeRead::Arm`, `geom_brep::WedgeRead::Wedge`, `geom_brep::WedgeRead::MaterialSide` and
+/// `geom_brep::WedgeRead::SecondOrder` appear in this crate's K stream with no
 /// `k_stats::decide` anywhere in `crates/sweep/src` to grep for. That
 /// is the intended shape (one home per predicate, wherever the
 /// predicate lives), not a leak — but a reader counting this crate's
@@ -532,6 +532,25 @@ impl<T: Real> Traversed<T> {
         })
     }
 
+    /// This traversal, its carrier one only where `zero` holds
+    /// ([`Decide::resting_on`]): a line's director and length, an arc's
+    /// circle and sweep. The radials are the vertices' own.
+    fn resting_on(self, zero: MarginDiag) -> Self
+    where
+        T: Decide,
+    {
+        Self(match self.0 {
+            SegmentKind::Line { stride } => SegmentKind::Line {
+                stride: stride.resting_on(zero),
+            },
+            SegmentKind::Arc { arc, turn, radials } => SegmentKind::Arc {
+                arc: resting_on(&arc, zero),
+                turn,
+                radials,
+            },
+        })
+    }
+
     /// The carrier class, in this traversal's orientation.
     pub(crate) fn get(self) -> SegmentKind<T> {
         self.0
@@ -555,6 +574,11 @@ pub(crate) trait SweptChord<T: Real> {
     fn b(&self) -> Point2<T>;
     /// The carrier class in swept traversal order.
     fn kind(&self) -> Traversed<T>;
+    /// This chord with its traversal rewritten by `f`: every chord holds
+    /// one [`SweptSeg`].
+    fn with_seg(self, f: impl FnOnce(SweptSeg<T>) -> SweptSeg<T>) -> Self;
+    /// The traversal record.
+    fn seg(&self) -> &SweptSeg<T>;
 }
 
 /// One segment of a swept loop in swept traversal order, with the
@@ -596,6 +620,12 @@ impl<T: Real> SweptChord<T> for SweptSeg<T> {
     }
     fn kind(&self) -> Traversed<T> {
         self.kind
+    }
+    fn with_seg(self, f: impl FnOnce(Self) -> Self) -> Self {
+        f(self)
+    }
+    fn seg(&self) -> &Self {
+        self
     }
 }
 
@@ -1268,10 +1298,25 @@ pub(crate) fn describe_wrap_edge_fresh<T: Decide + topo::AtRestPolicy>(
     Ok(())
 }
 
-/// Decides whether two consecutive segments sweep the
-/// identical-by-construction surface (crate docs, cosurface sharing):
-/// collinear lines share one surface, same-carrier same-turn arcs
-/// share one. The sweep's own surface family does not enter — swept
+/// **What makes a swept segment's carrier the one before it's**.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum OneCarrier {
+    /// The two carriers read one within the band ([`cosurface`]): one
+    /// only while this Zero holds, so whatever states the pair's one
+    /// carrier rests on it ([`collapse_runs`]).
+    Zero(MarginDiag),
+    /// Both segments lie on a revolve's axis: they sweep nothing and
+    /// state no carrier.
+    Axis,
+}
+
+/// **The Zero two consecutive segments sweep one surface on** (crate
+/// docs, cosurface sharing), `None` where they sweep two: collinear
+/// lines share one surface, same-carrier same-turn arcs share one. The
+/// two surfaces are one while that margin is zero and not by
+/// construction, two arcs of radii typed apart being two cylinders at
+/// other values; so the answer is the Zero, which the run's carrier
+/// rests on. The sweep's own surface family does not enter — swept
 /// surfaces of identical generators under one motion coincide, so the
 /// margins are the sketch-level ones for every verb. Mixed kinds never
 /// share (structurally); arcs with opposite turns never share
@@ -1282,18 +1327,17 @@ pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
     next: &S,
     rows: CosurfaceRows,
     band: Band,
-) -> Result<bool, Indeterminate> {
-    match (prev.kind().get(), next.kind().get()) {
-        (SegmentKind::Line { stride }, SegmentKind::Line { .. }) => {
-            // Margin: perpendicular distance of the next chord's far
-            // endpoint from the previous line's carrier, its start along
-            // its recorded director (meters, direct displacement).
-            let margin = stride.director().get().perp_dot(next.b() - prev.a());
-            Ok(matches!(
-                decide(rows.lines, Margin::of(margin), band).map_err(Escalation::erased)?,
-                Sign::Zero
-            ))
-        }
+) -> Result<Option<MarginDiag>, Indeterminate> {
+    let (row, margin) = match (prev.kind().get(), next.kind().get()) {
+        // Margin: perpendicular distance of the next chord's far
+        // endpoint from the previous line's carrier, its start along
+        // its recorded director (meters, direct displacement).
+        (SegmentKind::Line { stride }, SegmentKind::Line { .. }) => (
+            rows.lines,
+            stride.director().get().perp_dot(next.b() - prev.a()),
+        ),
+        // Margin: center distance plus radius difference (meters,
+        // direct — the profile crate's carrier-identity pattern).
         (
             SegmentKind::Arc {
                 arc: a1, turn: t1, ..
@@ -1301,20 +1345,15 @@ pub(crate) fn cosurface<T: Decide, S: SweptChord<T>>(
             SegmentKind::Arc {
                 arc: a2, turn: t2, ..
             },
-        ) => {
-            if t1 != t2 {
-                return Ok(false);
-            }
-            // Margin: center distance plus radius difference (meters,
-            // direct — the profile crate's carrier-identity pattern).
-            let margin = a1.centre.distance(a2.centre) + (a1.radius - a2.radius).abs();
-            Ok(matches!(
-                decide(rows.arcs, Margin::of(margin), band).map_err(Escalation::erased)?,
-                Sign::Zero
-            ))
-        }
-        _ => Ok(false),
-    }
+        ) if t1 == t2 => (
+            rows.arcs,
+            a1.centre.distance(a2.centre) + (a1.radius - a2.radius).abs(),
+        ),
+        _ => return Ok(None),
+    };
+    decide_reported(row, Margin::of(margin), band)
+        .map(|decided| decided.at_zero())
+        .map_err(Escalation::erased)
 }
 
 /// One wall's run of a swept loop (crate README, "Walls: one per
@@ -1352,13 +1391,13 @@ pub(crate) enum Join {
 }
 
 /// A loop's [`Join`]s, read off its cosurface verdicts `pair`
-/// ([`cosurface_pairs`], which is false across a side that sweeps no
+/// ([`cosurface_pairs`], which is `None` across a side that sweeps no
 /// wall): a one-carrier join is a [`Join::Run`]. A loop whose every
 /// join continues one carrier is a circle cut into arcs — collinear
 /// lines cannot close a simple loop — and it keeps its canonical cut
 /// (C12.5): every join a `Cut`.
-pub(crate) fn joins<T: Real, S: SweptChord<T>>(segs: &[S], pair: &[bool]) -> Vec<Join> {
-    if pair.iter().all(|&p| p) {
+fn joins<T: Real, S: SweptChord<T>>(segs: &[S], pair: &[Option<OneCarrier>]) -> Vec<Join> {
+    if pair.iter().all(Option::is_some) {
         // A cosurface pair never mixes kinds, so the loop is all lines
         // or all arcs.
         if matches!(segs[0].kind().get(), SegmentKind::Line { .. }) {
@@ -1369,7 +1408,10 @@ pub(crate) fn joins<T: Real, S: SweptChord<T>>(segs: &[S], pair: &[bool]) -> Vec
         return vec![Join::Cut; pair.len()];
     }
     pair.iter()
-        .map(|&p| if p { Join::Run } else { Join::Corner })
+        .map(|p| match p {
+            Some(_) => Join::Run,
+            None => Join::Corner,
+        })
         .collect()
 }
 
@@ -1411,9 +1453,9 @@ pub(crate) fn wall_runs(joins: &[Join]) -> Vec<Run> {
 
 /// A loop's cosurface verdicts, decided UP FRONT from the segments
 /// alone (deterministic — no body state) and before any wall is minted:
-/// `pair[j]` says whether segment `j` continues segment `j − 1 mod n`'s
+/// `pair[j]` is what makes segment `j` continue segment `j − 1 mod n`'s
 /// carrier, so `pair[0]` is the wrap join. A pair across an unwalled
-/// segment (`walled`) is structurally false. Deciding all n first is
+/// segment (`walled`) is structurally `None`. Deciding all n first is
 /// what lets a run crossing the canonical start vertex resolve to ONE
 /// wall. `escalated(j, source)` is the verb's typed refusal for an
 /// in-band verdict at vertex `j`.
@@ -1423,15 +1465,17 @@ pub(crate) fn cosurface_pairs<T: Decide, S: SweptChord<T>, E>(
     rows: CosurfaceRows,
     band: Band,
     escalated: impl Fn(usize, Indeterminate) -> E,
-) -> Result<Vec<bool>, E> {
+) -> Result<Vec<Option<OneCarrier>>, E> {
     let n = segs.len();
     (0..n)
         .map(|j| {
             let p = (j + n - 1) % n;
             if !(walled(p) && walled(j)) {
-                return Ok(false);
+                return Ok(None);
             }
-            cosurface(&segs[p], &segs[j], rows, band).map_err(|source| escalated(j, source))
+            cosurface(&segs[p], &segs[j], rows, band)
+                .map(|zero| zero.map(OneCarrier::Zero))
+                .map_err(|source| escalated(j, source))
         })
         .collect()
 }
@@ -1452,36 +1496,83 @@ pub(crate) struct Collapsed<S> {
     /// [`Collapsed::members`], each swept position read as its
     /// canonical segment.
     pub(crate) canonical: Vec<Vec<usize>>,
+    /// Per collapsed segment, the Zeros its carrier is one on, as one
+    /// margin: its segment's own numbers rest on them, and a caller that
+    /// read a carrier off an uncollapsed segment marks it with this.
+    pub(crate) one_on: Vec<Option<MarginDiag>>,
+}
+
+impl<S> Collapsed<S> {
+    /// A loop of one segment: no joint to read, and no run.
+    pub(crate) fn whole<T: Real>(seg: S) -> Self
+    where
+        S: SweptChord<T>,
+    {
+        Self {
+            canonical: vec![vec![seg.seg().canonical_segment]],
+            segs: vec![seg],
+            joins: vec![Join::Corner],
+            members: vec![vec![0]],
+            one_on: vec![None],
+        }
+    }
 }
 
 /// Collapses a swept loop's wall runs ([`Collapsed`]), from its
-/// [`Join`]s. `continued(seg, next)` is `seg` continued into `next` on
-/// one carrier ([`SweptSeg::continued`]); the cosurface verdict made
-/// the run one carrier, so nothing is re-decided. `canonical(seg)` is a
-/// segment's canonical index.
-pub(crate) fn collapse_runs<S: Copy>(
+/// cosurface verdicts ([`cosurface_pairs`]): each run is its first
+/// segment continued to its end on one carrier ([`SweptSeg::continued`]).
+/// The verdicts made the run one carrier, so nothing is re-decided, and
+/// that carrier rests on every Zero that did. The walls of a circle's
+/// canonical cut share one, so each of its arcs rests on every joint's.
+pub(crate) fn collapse_runs<T: Decide, S: SweptChord<T> + Copy>(
     segs: &[S],
-    joins: &[Join],
-    continued: impl Fn(S, &S) -> S,
-    canonical: impl Fn(&S) -> usize,
+    pair: &[Option<OneCarrier>],
 ) -> Collapsed<S> {
     let n = segs.len();
-    let runs = wall_runs(joins);
+    let joins = joins(segs, pair);
+    let runs = wall_runs(&joins);
+    let jointly = |at: &mut dyn Iterator<Item = usize>| {
+        at.filter_map(|j| match pair[j] {
+            Some(OneCarrier::Zero(zero)) => Some(zero),
+            Some(OneCarrier::Axis) | None => None,
+        })
+        .reduce(MarginDiag::jointly)
+    };
+    let one_on: Vec<Option<MarginDiag>> = runs
+        .iter()
+        .map(|run| match joins[run.first] {
+            Join::Cut => jointly(&mut (0..n)),
+            Join::Corner | Join::Run => jointly(&mut run.segments(n).skip(1)),
+        })
+        .collect();
     Collapsed {
         segs: runs
             .iter()
-            .map(|run| {
-                run.segments(n)
-                    .skip(1)
-                    .fold(segs[run.first], |seg, s| continued(seg, &segs[s]))
+            .zip(&one_on)
+            .map(|(run, one_on)| {
+                let run = run.segments(n).skip(1).fold(segs[run.first], |seg, s| {
+                    seg.with_seg(|seg| seg.continued(segs[s].seg()))
+                });
+                match *one_on {
+                    Some(zero) => run.with_seg(|seg| SweptSeg {
+                        kind: seg.kind.resting_on(zero),
+                        ..seg
+                    }),
+                    None => run,
+                }
             })
             .collect(),
         joins: runs.iter().map(|run| joins[run.first]).collect(),
         members: runs.iter().map(|run| run.segments(n).collect()).collect(),
         canonical: runs
             .iter()
-            .map(|run| run.segments(n).map(|s| canonical(&segs[s])).collect())
+            .map(|run| {
+                run.segments(n)
+                    .map(|s| segs[s].seg().canonical_segment)
+                    .collect()
+            })
             .collect(),
+        one_on,
     }
 }
 
@@ -3100,7 +3191,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(in_band()),
                 band: band(),
-                predicate: Some("tangent_second_order"),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
                 terminal_sliver: false,
             },
         )
@@ -3114,7 +3205,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(-0.5),
                 band: band(),
-                predicate: Some("wedge_chart_span"),
+                predicate: Some(geom_brep::WedgeChartRead::Span.key()),
                 terminal_sliver: false,
             },
         )
@@ -3271,6 +3362,9 @@ mod carried_directions {
             .clone()
     }
 
+    /// A stated join.
+    const ONE: OneCarrier = OneCarrier::Zero(geom_core::MarginDiag::value(0.0));
+
     #[test]
     fn a_traversal_carries_directions_that_agree_with_its_ends_forward_backward_and_collapsed() {
         let lp = d_loop();
@@ -3284,21 +3378,17 @@ mod carried_directions {
             // both are of one kind (the D's runs are exact, so no
             // cosurface verdict is needed to say so).
             let n = segs.len();
-            let pair: Vec<bool> = (0..n)
+            let pair: Vec<Option<OneCarrier>> = (0..n)
                 .map(|j| {
                     matches!(
                         (segs[(j + n - 1) % n].kind.get(), segs[j].kind.get()),
                         (SegmentKind::Line { .. }, SegmentKind::Line { .. })
                             | (SegmentKind::Arc { .. }, SegmentKind::Arc { .. })
                     )
+                    .then_some(ONE)
                 })
                 .collect();
-            let collapsed = collapse_runs(
-                &segs,
-                &joins(&segs, &pair),
-                |s, next| s.continued(next),
-                |s| s.canonical_segment,
-            );
+            let collapsed = collapse_runs(&segs, &pair);
             assert_eq!(collapsed.segs.len(), 2, "reverse {reverse}: two runs");
             for (j, s) in collapsed.segs.iter().enumerate() {
                 agree(&format!("reverse {reverse}, run {j}"), s);
@@ -3341,13 +3431,10 @@ mod carried_directions {
         assert_ne!(bits(d0), bits(d1), "the two members' directors differ");
         // Join exactly the bent bottom edge, as a cosurface verdict
         // within the band would.
-        let pair: Vec<bool> = (0..segs.len()).map(|j| j == second).collect();
-        let collapsed = collapse_runs(
-            &segs,
-            &joins(&segs, &pair),
-            |s, next| s.continued(next),
-            |s| s.canonical_segment,
-        );
+        let pair: Vec<_> = (0..segs.len())
+            .map(|j| (j == second).then_some(ONE))
+            .collect();
+        let collapsed = collapse_runs(&segs, &pair);
         let run = collapsed
             .segs
             .iter()

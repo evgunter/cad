@@ -126,8 +126,11 @@ fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
     let SsiError::CertificateEscalated { ref cause, .. } = err else {
         panic!("the door must refuse through its escalation arm: {err:?}");
     };
-    let (what, margin) = (cause.predicate.unwrap_or("<unnamed>"), Some(cause.margin));
-    assert_eq!(what, "ssi_hull_sup");
+    let (what, margin) = (
+        cause.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE),
+        Some(cause.margin),
+    );
+    assert_eq!(what, geom_brep::SectionLimbRead::HullSup.erased());
     let Some(geom_core::ErrorTextReading::Enclosure { lo, hi }) =
         margin.map(geom_core::MarginDiag::diagnostic_f64_for_error_text)
     else {
@@ -158,7 +161,7 @@ fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
     );
 }
 
-/// PROBE 3 (claim C3): `ssi_hull_sup` bounds the carrier's incidence
+/// PROBE 3 (claim C3): `geom_brep::SectionLimbRead::HullSup` bounds the carrier's incidence
 /// with the sphere, whose true value is exactly zero since the circle
 /// lies on the sphere. Read off the described carrier, every arc from a
 /// half turn (`div = 0.5`) down to 1/64 of a quarter certifies at the
@@ -179,7 +182,7 @@ fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
 ///
 /// The full turn is not in the list: over a rung-3 chain carrier its
 /// map residual at the interval scalar reaches the 1e-12 band (sample
-/// 6, `pcurve_map_residual`) before the hull limb is read, so it
+/// 6, `geom_brep::EnvelopeRead::MapResidual`) before the hull limb is read, so it
 /// measures that check rather than this one.
 #[test]
 fn the_interval_route_certifies_every_arc_at_a_1e_12_band() {
@@ -203,7 +206,7 @@ fn a_structural_tube_refusal_reports_an_honest_typed_shape() {
     // extent ≈ the arc's control-net diameter; the ladder is empty once
     // `extent/8 < 8·ε`, i.e. extent < 64·ε = 6.4e-5 m here. The radius
     // also has to keep the arc's METRE span above ε, or the earlier
-    // `pcurve_interval_meter` check answers first — 1e-5 m clears both.
+    // `geom_brep::PcurveInterval::Meter` check answers first — 1e-5 m clears both.
     let err = certify_at::<f64>(1.0e-5, ARC, loose_band())
         .expect_err("a 10-micron arc has no certifiable uniqueness tube at a 1e-6 band");
     assert!(
@@ -259,7 +262,10 @@ fn the_interval_escalation_carries_an_enclosure() {
     let SsiError::CertificateEscalated { ref cause, .. } = err else {
         panic!("the door must refuse through its escalation arm: {err:?}");
     };
-    assert_eq!(cause.predicate, Some("ssi_hull_sup"));
+    assert_eq!(
+        cause.predicate,
+        Some(geom_brep::SectionLimbRead::HullSup.erased())
+    );
     let ErrorTextReading::Enclosure { lo, hi } =
         MarginDiag::diagnostic_f64_for_error_text(cause.margin)
     else {

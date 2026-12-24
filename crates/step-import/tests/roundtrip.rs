@@ -192,22 +192,10 @@ fn fixed_point() {
             arena_census(&body2),
             "{name}: census identical across the adoption pass"
         );
-        let v1 = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", body1.clone(), Tol::witness()),
-            Tol::witness(),
-        )
-        .volume;
-        let v2 = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                body2.clone().into_body(),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
+        let v1 =
+            topo::test_support::pinned_volume("the measured body", &body1, Tol::witness()).volume;
+        let v2 =
+            topo::test_support::pinned_volume("the measured body", &body2, Tol::witness()).volume;
         assert_eq!(
             v1.to_bits(),
             v2.to_bits(),
@@ -239,16 +227,8 @@ fn fixed_point() {
             arena_census(&body3),
             "{name}: census identical across the second adoption pass"
         );
-        let v3 = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                body3.clone().into_body(),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
+        let v3 =
+            topo::test_support::pinned_volume("the measured body", &body3, Tol::witness()).volume;
         assert_eq!(
             v2.to_bits(),
             v3.to_bits(),
