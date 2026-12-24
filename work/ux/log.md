@@ -4645,3 +4645,27 @@ words** (PR 10107, three reviews, and my own read of the last fixes).
   in place of guessing the host.
 - The same mistake at a *delete* loses work, on main as well: refs'
   `a-part-name-in-the-host-is-spelled-in-the-parts-ids` (P1), worked next.
+
+**2026-12-24 01:50Z. Eight things said wrongly, or not said, are said** (PR 10235, one
+full review, and my own read of its fixes).
+
+- **Class: refused text kept beside its field, and not by what it is typed
+  at.** Each editor kept its own copy and its own way of letting go, so a text
+  was lost without a word, or stood at another count. One store holds it now
+  (`Refused` in `drafts.rs`), keyed by what the text is of, and says it as it
+  goes.
+- `a_fitted_picture_says_every_stand_in_it_shows` overflows a 2 MiB stack on
+  main itself (5c6ea8357fb, run here), and so on every viewer PR's hosted run,
+  until `a-coincidence-proof-takes-two-megabytes-of-stack` is closed.
+
+**2026-12-24 02:39Z. A proof fits its stack** (PR 10313, my own read: the diff is one type
+behind a box).
+
+- An edge's chart image is 156 scalars, and every call that mints an edge kept
+  several by value. No shipped build overflowed; a developer's did, and so
+  `viewer app feature` was red on main for a day.
+- **Class: a build's own setting read off another job's.** The lane first
+  measured the row at `opt-level` 1, where main passes as well, and had to take
+  back "it passes here". What a job builds is read in the job.
+- What still grows with the document is a chain of poses, held by doctail's
+  `a-pose-chain-written-deeper-than-the-load-doors-envelope-does-not-load`.
