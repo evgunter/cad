@@ -38,29 +38,14 @@ const KNOWN: plane::Known = &[
         plane::Shows::These(&["SegEscalates"]),
     ),
     (
-        "a_loop_returning_to_a_vertex_along_a_straight_continuation_touches",
-        plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::Offset"]),
-    ),
-    (
-        "a_run_end_in_band_of_a_carrier_past_its_segment_is_no_contact",
-        plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::Offset"]),
-    ),
-    (
-        "a_short_segment_continuing_a_long_one_straight_within_eps_is_simple",
-        plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::Offset"]),
+        "a_pair_sharing_no_vertex_still_escalates_on_an_in_band_side",
+        plane::Shows::These(&["SegEscalates"]),
     ),
     (
         "a_tangent_cusps_far_end_draws_its_line",
         plane::Shows::These(&[
             "InstanceRefuses geom::CarrierRead::Gap",
             "InstanceRefuses geom_brep::MeetRead::Stretch",
-        ]),
-    ),
-    (
-        "an_adjacent_pair_through_a_joint_straight_within_the_band_escalates_only_at_its_joint",
-        plane::Shows::These(&[
-            "InstanceRefuses geom_brep::EdgePairPose::Offset",
-            "InstanceRefuses geom_brep::EdgePairPose::Tilt",
         ]),
     ),
     (

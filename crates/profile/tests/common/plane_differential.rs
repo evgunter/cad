@@ -21,10 +21,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom::StoresFoot;
 use geom_brep::SketchLine;
-use geom_brep::curve_pair::{InOnePlane, MeetFault, SketchSpan, SpanEnd};
+use geom_brep::curve_pair::{InOnePlane, MeetFault, MeetingKind, SketchSpan, SpanEnd};
 use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol, UnitVec2};
 use profile::test_support::{
-    CarrierAsRead, PairAsRead, RayAsRead, SegmentAsRead, pairs_and_rays_as_read,
+    CarrierAsRead, ContactAsRead, PairAsRead, RayAsRead, SegmentAsRead, pairs_and_rays_as_read,
 };
 use profile::{ConstructedLoop, ConstructedProfile, Profile, SketchPlane};
 
@@ -75,6 +75,22 @@ pub fn in_session<R>(f: impl FnOnce() -> R) -> R {
 /// **Where the two readers differ, and who is right.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Difference {
+    /// One meeting, and the instance leaves open whether the two cross there,
+    /// where `seg` reads a crossing: the other root of a shallow chord, one
+    /// end of which is a joint. `seg` is right, and its pass refuses either
+    /// way (`work/ovoid/the-other-root-of-a-shallow-chord-has-no-kind.md`).
+    KindLeftOpen,
+    /// One meeting, an end's as the instance has it, and `seg` reads a
+    /// crossing or a tangency inside both segments. The instance is right: an
+    /// end is within the band's zero of the other segment there, so it owns
+    /// the stretch (C5's end rule).
+    AnEndOwnsTheMeeting,
+    /// One meeting, a crossing as the instance has it, and `seg` reads a
+    /// touch at an end. The instance is right: no end is within the band's zero
+    /// of the other segment all the way to it. `seg`'s margin along an arc near a
+    /// full turn takes a place well inside the arc for its end, as for
+    /// [`Self::SegTouchesPastAnArcsEnd`].
+    SegCallsACrossingATouch,
     /// `seg` escalates and the instance answers, as the referee has it. The
     /// instance is right: it reads a question that `seg` left in the band.
     SegEscalates,
@@ -108,11 +124,6 @@ pub enum Difference {
     /// points, at a band finer than that. The instance is right, and
     /// `seg`'s pass refuses either way.
     SegPlacesItOffTheSegments,
-    /// `seg` reads a crossing that the instance leaves out: two ends lie at
-    /// the segments' other crossing, one either side of it, and are taken
-    /// for both. `seg` is right
-    /// (`work/cpair/two-meetings-the-ends-find-at-one-root-are-taken-for-both-roots.md`).
-    OneRootTakenForBoth,
     /// The instance reads a meeting that `seg` leaves out beside the one it
     /// gives: an arc's far end, come round to the other arc near their joint.
     /// The instance is right. `seg`'s pass can read such a joint clear, and
@@ -131,10 +142,45 @@ impl Difference {
     }
 }
 
+/// What a reader says that two segments do where they meet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// One of them ends there.
+    AtEnd,
+    /// They cross.
+    Crossing,
+    /// They touch, inside both.
+    Touch,
+    /// It is left open.
+    Open,
+}
+
+impl From<ContactAsRead> for Kind {
+    fn from(read: ContactAsRead) -> Self {
+        match read {
+            ContactAsRead::Touch | ContactAsRead::SharedVertex => Self::AtEnd,
+            ContactAsRead::Crossing => Self::Crossing,
+            ContactAsRead::Tangency => Self::Touch,
+        }
+    }
+}
+
+impl<T: Lane> From<MeetingKind<T>> for Kind {
+    fn from(read: MeetingKind<T>) -> Self {
+        match read {
+            MeetingKind::AtEnd => Self::AtEnd,
+            MeetingKind::Crossing => Self::Crossing,
+            MeetingKind::Touch { .. } => Self::Touch,
+            MeetingKind::Undecided => Self::Open,
+            MeetingKind::Along => unreachable!("a point of a run, and the pair shares none"),
+        }
+    }
+}
+
 /// What one reader says of a pair.
 enum Said {
     /// They meet at these points, none if they are apart.
-    Points(Vec<P>),
+    Points(Vec<(P, Kind)>),
     /// They share a run of positive length.
     Run,
     /// It refuses.
@@ -178,7 +224,7 @@ fn by_the_instance<T: Lane>(
         Ok(met) => Said::Points(
             met.points
                 .iter()
-                .map(|m| (m.point.x.mid(), m.point.y.mid()))
+                .map(|m| ((m.point.x.mid(), m.point.y.mid()), m.kind.into()))
                 .collect(),
         ),
     }
@@ -375,25 +421,64 @@ fn stays_within(s: Shape, o: Shape, [p, q]: [P; 2], reach: f64) -> bool {
     })
 }
 
-/// Whether two of the segments' ends, each within `zero` of the other
-/// segment, stand beside one of the meetings `m`, some way from each other.
-fn two_ends_at_one(s: Shape, o: Shape, m: &[P], zero: f64) -> bool {
-    let found = |s: Shape, o: Shape| {
-        s.ends()
-            .into_iter()
-            .filter(move |&e| far(e, o.foot(e)) <= zero)
-    };
-    let ends: Vec<P> = found(s, o).chain(found(o, s)).collect();
-    m.iter().any(|&m| {
-        let beside: Vec<P> = ends
-            .iter()
-            .copied()
-            .filter(|&e| far(e, m) <= 2e3 * zero)
-            .collect();
-        beside
-            .iter()
-            .any(|&p| beside.iter().any(|&q| far(p, q) > zero))
-    })
+/// **How far apart two segments can be where `seg` reads a touch**, in the
+/// band's zero `z`: `(apart − z)·kept` is at most this many of it.
+///
+/// `seg` reads a point `q` within an arc of sweep `θ` where
+/// `|q − apex| − |end − apex| ≤ z` (`arc_span`). The chord from the apex to
+/// the end leaves the circle at the angle `θ/4`, so `q` a length `t` past the
+/// end along the circle, and `r` inside it, reads `t·cos(θ/4) − r·sin(θ/4)`,
+/// and `cos(θ/4)` is what [`kept`] gives. A touch is read at one of two:
+///
+/// - **an end of the other segment**, within `z` of the circle. At `r = z`
+///   it reads as in the arc up to `t·kept = z·(1 + sin(θ/4)) ≤ 2z`, and it
+///   is `t + z` from the arc at most: `(apart − z)·kept ≤ 2z`;
+/// - **a place on both carriers**, past the end of both: `z/kept` past each,
+///   so `apart·kept ≤ 2z`.
+///
+/// So where `kept` is one, two segments three zeros apart at most. The
+/// thousandth is the second order of the two lengths.
+const SEG_REACHES: f64 = 2.002;
+
+/// How much of a distance past an arc's end `seg`'s span margin keeps.
+fn kept(s: Shape) -> f64 {
+    match s {
+        Shape::Line(..) => 1.0,
+        Shape::Arc { sweep, .. } => (sweep / 4.0).cos().abs(),
+    }
+}
+
+/// **Who is right about one meeting at `m`** that `seg` reads as `read` and
+/// the instance as `kind`, which is none of them. `None` where the segments
+/// themselves bear out neither [`Difference`] of a kind.
+fn judge_kind(
+    [s, o]: [Shape; 2],
+    m: P,
+    (read, kind): (&[Kind], Kind),
+    (zero, slack): (f64, f64),
+) -> Option<Difference> {
+    let mut ends = [(s, o), (o, s)]
+        .into_iter()
+        .flat_map(|(s, o)| s.ends().map(|e| (s, o, e)));
+    match kind {
+        // An end stands there, within the zero of the other segment.
+        Kind::AtEnd => ends
+            .any(|(_, o, e)| far(e, m) <= slack && far(e, o.foot(e)) <= zero + slack)
+            .then_some(Difference::AnEndOwnsTheMeeting),
+        // By `seg`'s margin along the arc an end is there. None is within the
+        // zero of the other segment all the way from here, as one that owned
+        // the meeting would be.
+        Kind::Crossing | Kind::Open if read == [Kind::AtEnd] => {
+            let mut near = ends
+                .filter(|&(s, _, e)| far(e, m) * kept(s) <= zero * 1.001 + slack)
+                .peekable();
+            let owned = |(s, o, e)| stays_within(s, o, [e, m], zero - slack);
+            (near.peek().is_some() && !near.any(owned))
+                .then_some(Difference::SegCallsACrossingATouch)
+        }
+        Kind::Open if read.contains(&Kind::Crossing) => Some(Difference::KindLeftOpen),
+        Kind::Crossing | Kind::Open | Kind::Touch => None,
+    }
 }
 
 /// **How the two readers' answers on one pair compare**: `None` where they
@@ -418,7 +503,9 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
     let seg = match &p.read {
         Err(why) => Said::Undecided(*why),
         Ok(None) => Said::Run,
-        Ok(Some(contacts)) => Said::Points(contacts.iter().map(|&(c, _)| at(c)).collect()),
+        Ok(Some(contacts)) => {
+            Said::Points(contacts.iter().map(|&(c, k)| (at(c), k.into())).collect())
+        }
     };
     // About how finely the points are stored where they stand.
     let stored_to = p
@@ -435,15 +522,10 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
             T::NAME
         ))
     };
-    // How much of a distance past an arc's end `seg`'s span margin keeps.
-    let kept = |s| match s {
-        Shape::Line(..) => 1.0,
-        Shape::Arc { sweep, .. } => (sweep / 4.0).cos().abs(),
-    };
     let kept = kept(s).min(kept(o));
-    let points = |list: Vec<P>| {
-        list.into_iter()
-            .map(|p| less(p, origin))
+    let points = |list: &[(P, Kind)]| {
+        list.iter()
+            .map(|&(p, _)| less(p, origin))
             .collect::<Vec<_>>()
     };
     match (seg, met) {
@@ -466,7 +548,7 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
         (Said::Run, Said::Run) => Ok(None),
         (Said::Run, Said::Points(m)) if !m.is_empty() => Ok(Some(Difference::StretchAsAPoint)),
         (Said::Run, Said::Points(_)) => wrong("seg reads an overlap and the instance none"),
-        (Said::Points(c), Said::Run) => match points(c)[..] {
+        (Said::Points(c), Said::Run) => match points(&c)[..] {
             [] => wrong("the instance reads a run and seg reads the two apart"),
             [p, q] if far(p, q) > escalate && stays_within(s, o, [p, q], zero + slack) => {
                 Ok(Some(Difference::SegTouchesAtBothEndsOfARun))
@@ -479,10 +561,7 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
             (true, false) if stored_to > zero => Ok(Some(Difference::MeetsPastAFineBand)),
             (true, false) => wrong("seg reads two that meet apart"),
             (false, true) => {
-                // Three times the band's zero: past the arc's end, off its
-                // circle inward, which the margin reads as less far past the
-                // end, and past the other's end.
-                if clear && (apart - zero) * kept <= 2.0 * zero * 1.001 + slack {
+                if clear && (apart - zero) * kept <= SEG_REACHES * zero + slack {
                     Ok(Some(Difference::SegTouchesPastAnArcsEnd))
                 } else {
                     wrong("the instance reads two that meet apart")
@@ -490,12 +569,24 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
             }
             (false, false) if !near => wrong("both read two that are apart as meeting"),
             (false, false) => {
-                let (c, m) = (points(c), points(m));
+                let mut differ = None;
+                for (at, kind) in m.iter().map(|&(p, kind)| (less(p, origin), kind)) {
+                    let near =
+                        |&&(q, _): &&(P, Kind)| far(at, less(q, origin)) <= 2.0 * escalate + slack;
+                    let read: Vec<Kind> = c.iter().filter(near).map(|&(_, kind)| kind).collect();
+                    if read.is_empty() || read.contains(&kind) {
+                        continue;
+                    }
+                    match judge_kind([s, o], at, (&read, kind), (zero, slack)) {
+                        Some(found) => differ = differ.max(Some(found)),
+                        None => return wrong(&format!("seg reads {read:?} at {at:?}, a {kind:?}")),
+                    }
+                }
+                let (c, m) = (points(&c), points(&m));
                 let held = |p: P, q: P| stays_within(s, o, [p, q], escalate + slack);
                 // A place `seg` reads past an arc's end by its margin there.
                 let off = |p: P| far(p, s.foot(p)).max(far(p, o.foot(p)));
                 let past = |p| off(p) > zero - slack && off(p) * kept <= escalate + slack;
-                let mut differ = None;
                 for (one, other, seg_alone) in [(&m, &c, false), (&c, &m, true)] {
                     for &p in one {
                         let to = |q: &P| far(p, *q);
@@ -510,8 +601,6 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                             Difference::SegTouchesPastAnArcsEnd
                         } else if seg_alone && stored_to > zero && off(p) > escalate + slack {
                             Difference::SegPlacesItOffTheSegments
-                        } else if seg_alone && two_ends_at_one(s, o, &m, zero + slack) {
-                            Difference::OneRootTakenForBoth
                         } else if !seg_alone && off(p) <= zero + slack {
                             Difference::SegLeavesAMeetingOut
                         } else {
