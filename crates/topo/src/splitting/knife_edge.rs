@@ -32,7 +32,7 @@
 //! side of that line only: the side on which the plane goes under the
 //! face, into its material. On the other the plane is out in the open,
 //! and the wedge is the rest of the straight angle. So the face's run is
-//! read on that side ([`crate::wedge_reach::run_on_side`]), and a sector
+//! read on that side (`Cut::run_on`), and a sector
 //! that does not extend to it leaves no such wedge.
 //!
 //! A tangency is acted on, so it is read from above, over the farthest
@@ -63,6 +63,9 @@ use crate::validate::decide;
 
 /// The row a sector's bound is read on the thin wedge's side on.
 const SIDE: &str = "split_knife_edge_side";
+
+/// The row a point known on the face is read on the thin wedge's side on.
+const POINT: &str = "split_knife_edge_point";
 
 /// The row a wedge refuses on that reads a tangency at the points known
 /// on the face and a corner at the face's reach.
@@ -127,7 +130,7 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
                     let on = (ruling.get(), across);
                     crate::face_reach::inside_on_ruling(body, face, star.vertex, on, band)
                 };
-                // question-mark: not-a-search — a ruling's own refusal
+                // A ruling's own refusal
                 // stands whatever the other ruling reads: each is an edge
                 // the cut would leave.
                 if cut.leaves_a_knife_along(normal, || ruling, far, known)? {
@@ -182,8 +185,8 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
             return Ok(false);
         }
         let at = known.ok_or(SectorReading::KnifeEdgeUnread)?;
-        let points = self.reach.region().known().iter().map(|p| p.point());
-        let run = crate::wedge_reach::run_on_side(points, at, along(), side)
+        let run = self
+            .run_on(side, at, along())
             .ok_or(SectorReading::KnifeEdgeUnread)?;
         let (dihedral, below) = self.wedge(at, run)?;
         match dihedral {
@@ -198,6 +201,27 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
                 )))
             }
         }
+    }
+
+    /// **How far the face runs on `side` of the edge through `at` along
+    /// `along`**, from below, over the points known on the face: the run
+    /// tier 3 reads of an edge ([`crate::wedge_reach::WedgeReach::run_from_edge`]),
+    /// for one that is not there yet.
+    ///
+    /// A point the band reads level with the edge counts for both sides.
+    /// On a wall that closes round, such a point is the one across from
+    /// the edge, and the wall reaches it either way. A point in band is
+    /// passed over: the run is a bound from below, and one point fewer
+    /// only makes it less. `None` where no point off the edge is known on
+    /// that side.
+    fn run_on(&self, side: UnitVec3<T>, at: Point3<T>, along: UnitVec3<T>) -> Option<Lever<T>> {
+        self.reach.region().known_run_from_line(at, along, |p| {
+            let past = Margin::of((p - at).dot(side.get()));
+            matches!(
+                decide(POINT, past, self.band),
+                Ok(Sign::Positive | Sign::Zero)
+            )
+        })
     }
 
     /// Whether the sector extends to `side` of the edge the cut leaves in

@@ -2309,6 +2309,35 @@ impl<T: Real> Reach<T> {
     }
 }
 
+impl<T: SpanLocate> Reach<T> {
+    /// **How far the region runs from the line through `at` along
+    /// `along`**, from below, over the points known on it that `counts`:
+    /// the farthest of them from the line. `None` where none that counts
+    /// stands off the line: the run is then not read, and zero would be a
+    /// reading.
+    #[must_use]
+    pub fn known_run_from_line(
+        &self,
+        at: Point3<T>,
+        along: UnitVec3<T>,
+        counts: impl Fn(Point3<T>) -> bool,
+    ) -> Option<Lever<T>> {
+        let across = self
+            .known()
+            .iter()
+            .map(|p| p.point())
+            .filter(|&p| counts(p));
+        let run = points_lever_from(
+            at,
+            across.map(|p| p - along.get() * (p - at).dot(along.get())),
+        );
+        run.length()
+            .structure_bracket()
+            .is_some_and(|(lo, _)| lo > 0.0)
+            .then_some(run)
+    }
+}
+
 /// The predicate under which a point decided inside a face is asked
 /// whether it stands past the band off its face's cover
 /// ([`Reach::with_inside`]): the gap from the cover to the point.

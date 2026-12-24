@@ -187,6 +187,9 @@ pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
     let far = T::from_f64(f64::MAX);
     let mut nearest = far;
     for member in body.proven_face(face).boundary() {
+        // loop-discard: audited — a lone vertex bounds no stretch of the ruling, since the face
+        // goes on past it; a candidate on it is on the boundary, and the placement door below,
+        // whose boundary pass reads the lone vertices too, does not decide it in
         let BoundaryMember::Edge { he, half, edge } = member else {
             continue;
         };
