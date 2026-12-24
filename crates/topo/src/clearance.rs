@@ -4270,9 +4270,7 @@ where
         // split, because a split narrows the cells and never the box.
         // That is what keeps it an exhibit rather than a sample.
         let floor = walk.budgets.max_cell_depth;
-        let probe_here = pair.fresh
-            || pair.depth == floor
-            || has_cell_at_floor(&pair, x, y, floor);
+        let probe_here = pair.fresh || pair.depth == floor || has_cell_at_floor(&pair, x, y, floor);
         let mut split = Open {
             below: false,
             above: false,
@@ -17646,13 +17644,11 @@ mod floor_rows {
     }
 
     /// **A better direction is searched for only at a cell's own floor**:
-    /// the two crossing walls of
-    /// [`the_walk_probes_a_pair_with_a_cell_at_the_floor`], asked for few
-    /// enough pairs that the walk stops with every cell above a floor of
-    /// ten halvings, though pairs have been split ten times and more.
-    /// Nothing is searched for there, and at a floor of three, which the
-    /// cells reach, the search is made. Red where it goes by the pair's
-    /// count of splits.
+    /// two crossing walls, asked for 512 pairs. At a floor of 14 halvings
+    /// the walk runs out of pairs with every cell above it, though pairs
+    /// have been split more than 14 times, and nothing is searched for; at
+    /// 13 it reaches the floor first, and the search is made. Red where it
+    /// goes by the pair's count of splits.
     #[test]
     fn a_direction_is_searched_for_only_at_a_cells_own_floor() {
         let (body, faces) = crossing_walls();
@@ -17667,23 +17663,15 @@ mod floor_rows {
                     max_cell_pairs: 512,
                 },
             };
-            let mut deepest = [0; 2];
             let before = super::SEARCHES.with(std::cell::Cell::get);
-            let report = sweep.run(&windows, &windows, true, |c| {
-                let of = [
-                    halvings(&c.ca, (c.x.u, c.x.v)),
-                    halvings(&c.cb, (c.y.u, c.y.v)),
-                ];
-                deepest = [0, 1].map(|k| deepest[k].max(of[k]));
-                Err::<(), _>(String::new())
-            });
+            let report = sweep.run(&windows, &windows, true, |_| Err::<(), _>(String::new()));
             let made = super::SEARCHES.with(std::cell::Cell::get) - before;
-            println!("dial {max_cell_depth}: {made} searches, {} deep, offered {deepest:?}, {:?}", report.widths.deepest, report.receipt);
             (made, report.widths.deepest)
         };
-        for d in 1..=14 {
-            asked(d);
-        }
+        let (made, deepest) = asked(14);
+        assert!(deepest > 14, "pairs split past the floor: {deepest}");
+        assert_eq!(made, 0, "no cell at its floor");
+        assert!(asked(13).0 > 0, "cells at their floor");
     }
 
     /// Two walls on cylinders of one radius, their axes a tenth apart, that
