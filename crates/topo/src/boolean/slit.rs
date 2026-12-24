@@ -6451,7 +6451,7 @@ mod parting_order_rows {
             )
             .unwrap(),
         ));
-        let floor = geom::carrier_speed::speed_range(&c).0.get();
+        let floor = geom::carrier_speed::speed_inf(&c).get();
         assert!(
             !geom_core::structure_ascends(0.0, floor),
             "the premise: floor {floor}"

@@ -376,7 +376,7 @@ fn a_negative_speed_floor_bounds_no_curvature() {
     );
     let c = geom::Curve3::Nurbs(std::sync::Arc::new(n.clone()));
     assert!(
-        geom::carrier_speed::speed_range(&c).0.get() < 0.0,
+        geom::carrier_speed::speed_inf(&c).get() < 0.0,
         "the speed floor certifies nothing"
     );
     let sampled = (0..=20_000)

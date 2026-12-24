@@ -2190,7 +2190,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             Place::Past => None,
         };
         if let Some(reach) = reach {
-            let (arm, sup) = span.speeds();
+            let (arm, sup) = (span.speed_inf(), span.speed_sup());
             let turn = geom::conic_period::<T>().length();
             let round = |end: T| {
                 let d = (t - end).abs();
