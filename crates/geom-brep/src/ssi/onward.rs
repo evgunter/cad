@@ -539,7 +539,8 @@ pub(crate) fn backs_up(run: Run<'_, '_>, enough: f64, halvings: usize) -> Fall {
 /// a choice that no bound rests on. `None` where the heading is no cone and
 /// the move not of one sign along it.
 fn run(s: &Channels<3>, heading: &Heading, part: (f64, f64)) -> Option<f64> {
-    let d = less(&s.at(part.1)?, &s.at(part.0)?);
+    let points = s.points(part)?;
+    let d = less(points.last()?, points.first()?);
     let along = middle(geom_core::interval::dot(&d, &heading.axis));
     if heading.reads() {
         return Some(along);
