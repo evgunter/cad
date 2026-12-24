@@ -240,10 +240,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         (u, v): (f64, f64),
         across: [bool; 2],
     ) -> (SurfaceProjectionRun<T>, [i32; 2]) {
-        let domains = [
-            self.knots_u_f64_interim().domain(),
-            self.knots_v_f64_interim().domain(),
-        ];
+        let domains = self.rectangle();
         let mut run = self.project_from_seed(p, u, v);
         let mut carried = [0; 2];
         for axis in 0..2 {
@@ -285,6 +282,14 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         (run, carried)
     }
 
+    /// The knot rectangle Newton's steps are clamped to, `u` then `v`.
+    fn rectangle(&self) -> [(f64, f64); 2] {
+        [
+            self.knots_u_f64_interim().domain(),
+            self.knots_v_f64_interim().domain(),
+        ]
+    }
+
     /// Newton on the two orthogonality conditions from an explicit seed
     /// — the raw entry behind [`Self::project`] (module docs). A bad
     /// seed ends wherever it ends; the run's best iterate carries its
@@ -306,8 +311,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 Point3::origin(),
             )
         };
-        let du_dom = self.knots_u_f64_interim().domain();
-        let dv_dom = self.knots_v_f64_interim().domain();
+        let [du_dom, dv_dom] = self.rectangle();
         let (ulo, uhi) = du_dom;
         let (vlo, vhi) = dv_dom;
         // +1 where a coordinate at `at` sits on the high end, −1 on the
