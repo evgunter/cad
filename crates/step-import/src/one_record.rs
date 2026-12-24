@@ -418,7 +418,7 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
             turns: true,
             half_angles: None,
         },
-        (&Surface::Cone { half_angle: h1, .. }, &Surface::Cone { half_angle: h2, .. }) => Datums {
+        (&Surface::Cone { slope: h1, .. }, &Surface::Cone { slope: h2, .. }) => Datums {
             radii: 0.0,
             on_axis: false,
             turns: true,

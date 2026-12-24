@@ -1754,7 +1754,7 @@ fn classify<T: Decide>(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
@@ -3902,7 +3902,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
         // double-cone reading is symmetric in it).
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let apex = carrier_frame.origin();

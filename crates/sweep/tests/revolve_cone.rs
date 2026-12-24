@@ -49,10 +49,7 @@ fn cone_full_revolve_has_an_apex_and_certifies() {
         Ok(Surface::Plane { .. })
     ));
     let slant = t.walls()[0][1].expect("slant wall");
-    let Ok(&Surface::Cone {
-        frame, half_angle, ..
-    }) = t.body.face_surface(slant)
-    else {
+    let Ok(&Surface::Cone { frame, slope, .. }) = t.body.face_surface(slant) else {
         panic!("slant wall is a cone");
     };
     let apex = frame.origin();

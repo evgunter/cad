@@ -294,10 +294,7 @@ fn survives_wire_four_segment_dome_one_band_structure() {
         kind_of(t.walls()[0][1].unwrap()),
         Surface::Cylinder { .. }
     ));
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = kind_of(t.walls()[0][2].unwrap())
-    else {
+    let Surface::Cone { frame, slope, .. } = kind_of(t.walls()[0][2].unwrap()) else {
         panic!("cone wall");
     };
     let apex = frame.origin();

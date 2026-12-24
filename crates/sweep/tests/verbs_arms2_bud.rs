@@ -389,9 +389,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
     let (cone_face, apex, half_angle) = source
         .faces()
         .find_map(|(k, _)| match *source.face_surface(k).ok()? {
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let apex = frame.origin();
                 Some((k, apex, half_angle))
             }
@@ -410,7 +408,7 @@ fn a_curved_pair_that_misses_the_shared_axis_refuses_spine_unsupported() {
                         Vec3::new(tilt.sin(), tilt.cos(), 0.0),
                         Vec3::new(tilt.cos(), -tilt.sin(), 0.0),
                     ),
-                    half_angle,
+                    slope,
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },

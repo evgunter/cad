@@ -65,7 +65,7 @@ impl Ruled {
             },
             Self::Cone => Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(ALPHA),
+                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
             },
         };
         s.fixture_at(geom_core::lift::Embed)

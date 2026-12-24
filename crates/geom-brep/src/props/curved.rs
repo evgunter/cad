@@ -419,11 +419,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_material_sign(origin, axis, radius.get(), loops, band)
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            cone_material_sign(surface, apex, axis, half_angle.get(), loops, band)
+            cone_material_sign(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
             let (center, axis) = (frame.origin(), frame.axis());
@@ -639,11 +637,9 @@ pub fn iso_rectangle_sides<T: Decide>(
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let b = cone_boundary(apex, axis, sin_a, cos_a, outer, band)?;
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
@@ -842,11 +838,11 @@ impl<T: Real> IsoChart<T> {
             Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder(
                 CylinderRecord::stored(frame.origin(), frame.axis_unit(), radius.get()),
             ))),
-            Surface::Cone { frame, half_angle } => Some(Self::Ruled(RuledChart::Cone {
+            Surface::Cone { frame, slope } => Some(Self::Ruled(RuledChart::Cone {
                 apex: frame.origin(),
                 axis: frame.axis(),
-                sin_a: half_angle.sin(),
-                cos_a: half_angle.cos(),
+                sin_a: slope.sin(),
+                cos_a: slope.cos(),
             })),
             Surface::Sphere { frame, radius } => Some(Self::Round(RoundChart::Sphere {
                 center: frame.origin(),
@@ -2617,11 +2613,9 @@ fn curved_face_read<T: Decide>(
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             cylinder_face_about(origin, axis, radius.get(), loops, band, about)
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            cone_face_contribution(surface, apex, axis, half_angle.get(), loops, band)
+            cone_face_contribution(surface, apex, axis, slope, loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
             let (center, axis) = (frame.origin(), frame.axis());
@@ -3091,11 +3085,11 @@ pub fn cone_face_contribution<T: Decide>(
     cone: &Surface<T>,
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
-    let (read, turns) = cone_face_read(cone, apex, axis, half_angle, loops, band)?;
+    let (read, turns) = cone_face_read(cone, apex, axis, slope, loops, band)?;
     let edges = loops.iter().flat_map(|lp| lp.iter());
     assert_eq!(
         edges.clone().count(),
@@ -3105,7 +3099,7 @@ pub fn cone_face_contribution<T: Decide>(
     let measured = cone_shape::shape_and_area(&cone_shape::ConeFace {
         apex,
         axis: axis.get(),
-        half_angle,
+        slope,
         nappe: read.nappe,
         anchor: read.anchor,
         edges: edges.zip(turns.edges).collect(),
@@ -3163,7 +3157,7 @@ fn cone_face_read<T: Decide>(
     cone: &Surface<T>,
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<(ConeLoops<T>, ConeTurns<T>), PropsError> {
@@ -3172,7 +3166,7 @@ fn cone_face_read<T: Decide>(
             what: "curved face with an empty boundary",
         });
     };
-    let read = cone_loops(apex, axis, half_angle, loops, band)?;
+    let read = cone_loops(apex, axis, slope, loops, band)?;
     let w = cone_loop_winding(cone, apex, axis, outer, AtApex::AlongGenerator, band)?;
     let rings = rings
         .iter()
@@ -3283,11 +3277,11 @@ struct ConeLoops<T: Real> {
 fn cone_loops<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<ConeLoops<T>, PropsError> {
-    let (sin_a, cos_a) = half_angle.sin_cos();
+    let (sin_a, cos_a) = slope.sin_cos();
     let slant = |p: Point3<T>| (p - apex).dot(axis.get()) / cos_a;
     for &edges in loops {
         for e in edges {
@@ -3363,7 +3357,7 @@ fn cone_nappe<T: Decide>(ends: &[T], band: Band) -> Result<T, PropsError> {
 
 /// **The gates a cone cap passes before the cap quadrature reads it**
 /// (`topo`'s curved-rim lane, for a cone face a spiric or a spline
-/// bounds), on the cone of `apex`, `axis` and `half_angle`, the closed
+/// bounds), on the cone of `apex`, `axis` and `slope`, the closed
 /// form's (`cone_loops`) where they apply to the
 /// carrier:
 /// a line, a circle or an ellipse lies on the cone (`require_on_cone`)
@@ -3379,11 +3373,11 @@ fn cone_nappe<T: Decide>(ends: &[T], band: Band) -> Result<T, PropsError> {
 /// [`PropsError::NappeSpanning`], [`PropsError::DegenerateFace`],
 /// `require_on_cone`'s and `require_cone_conic_spans`'s refusals.
 pub fn require_cone_cap<T: Decide>(
-    (apex, axis, half_angle): (Point3<T>, UnitVec3<T>, T),
+    (apex, axis, slope): (Point3<T>, UnitVec3<T>, geom::ConeSlope<T>),
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<(), PropsError> {
-    let (sin_a, cos_a) = half_angle.sin_cos();
+    let (sin_a, cos_a) = slope.sin_cos();
     let mut ends = Vec::new();
     for &edges in loops {
         for e in edges {
@@ -3834,14 +3828,12 @@ fn cone_material_sign<T: Decide>(
     cone: &Surface<T>,
     apex: Point3<T>,
     axis: UnitVec3<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<MaterialSign, PropsError> {
     Ok(MaterialSign::Encoded(
-        cone_face_read(cone, apex, axis, half_angle, loops, band)?
-            .0
-            .side,
+        cone_face_read(cone, apex, axis, slope, loops, band)?.0.side,
     ))
 }
 

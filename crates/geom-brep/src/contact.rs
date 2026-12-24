@@ -2219,10 +2219,8 @@ fn gradient<T: Decide>(surface: &Surface<T>, h: &Homogeneous<T>) -> Option<BVec<
         Surface::Plane { frame, .. } => bvec_const(frame.axis()),
         Surface::Sphere { frame, .. } => rel(frame.origin()),
         Surface::Cylinder { frame, .. } => radial(&rel(frame.origin()), frame.axis()).0,
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (s_a, c_a) = half_angle.sin_cos();
+        Surface::Cone { frame, slope, .. } => {
+            let (s_a, c_a) = slope.sin_cos();
             let axis = frame.axis();
             let (w, height) = radial(&rel(frame.origin()), axis);
             bvec_minus(
@@ -3072,7 +3070,7 @@ mod tests {
     fn cone<T: Decide>(apex: [f64; 3], half: f64) -> Surface<T> {
         Surface::Cone {
             frame: frame(apex, [0.0, 0.0, 1.0]),
-            half_angle: geom::HalfAngle::fixture(c(half)),
+            slope: geom::ConeSlope::fixture_half_angle(c(half)),
         }
     }
 

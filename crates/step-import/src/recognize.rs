@@ -656,7 +656,7 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Sur
         return Ok(None);
     };
     match geom::HalfAngle::new(geom_core::Real::atan(slope)) {
-        Ok(half_angle) => Ok(Some(Surface::Cone { frame, half_angle })),
+        Ok(half_angle) => Ok(Some(Surface::Cone { frame, slope })),
         Err(_) => Err(rise),
     }
 }
@@ -1929,9 +1929,7 @@ mod review_probes {
             }
             let (surface, _) = promoted(&cone, eps_in, "the exact cone frustum");
             match surface {
-                Surface::Cone {
-                    frame, half_angle, ..
-                } => {
+                Surface::Cone { frame, slope, .. } => {
                     let (apex, axis) = (frame.origin(), frame.axis());
                     assert!(
                         (half_angle.get() - core::f64::consts::FRAC_PI_4).abs() < 1e-12,

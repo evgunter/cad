@@ -102,7 +102,7 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             let want = geom_brep::offset_surface(&old, nappe.turn(-d), band()).expect("the mint");
             let Surface::Cone {
                 frame: carrier_frame,
-                half_angle: hb,
+                slope: hb,
                 ..
             } = &want
             else {
@@ -130,7 +130,7 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             });
             let Surface::Cone {
                 frame: carrier_frame,
-                half_angle: ha,
+                slope: ha,
                 ..
             } = cone_of(&work, cone_faces(&work)[0])
             else {
@@ -442,10 +442,7 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
         ("widening upward", opening_frustum(), Nappe::Opening),
     ] {
         let face = cone_faces(&body)[0];
-        let Surface::Cone {
-            frame, half_angle, ..
-        } = cone_of(&body, face)
-        else {
+        let Surface::Cone { frame, slope, .. } = cone_of(&body, face) else {
             panic!("a frustum's wall is a cone");
         };
         let (apex, axis) = (frame.origin(), frame.axis());

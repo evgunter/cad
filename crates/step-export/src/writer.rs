@@ -820,7 +820,7 @@ impl<'a> Writer<'a> {
             // (When pcurves land, the cos α factor is the thing to
             // carry.) `semi_angle` is the kernel `half_angle`
             // verbatim, both in (0, π/2) radians.
-            Surface::Cone { half_angle, .. } => {
+            Surface::Cone { slope, .. } => {
                 let placement =
                     self.axis2_placement(&frame()?, ["cone apex", "cone axis", "cone u_ref"])?;
                 let angle = fmt_real(half_angle.get(), "cone half-angle")?;

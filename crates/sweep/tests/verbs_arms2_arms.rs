@@ -65,9 +65,7 @@ fn signed_dist(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             (p - center).norm() - radius.get()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let d = p - apex;
             let v = d.dot(axis);
@@ -98,7 +96,7 @@ fn cone(apex_y: f64, half_angle: f64) -> Surface<f64> {
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     }
 }
 

@@ -116,7 +116,7 @@ fn cone_patch_report(body: &Body<f64>, mesh: &mesh::Mesh) -> (usize, f64) {
     let mut max_dev = 0.0_f64;
     for patch in &mesh.patches {
         let Surface::Cone {
-            frame, half_angle, ..
+            frame, slope, ..
         } = *body.face_surface(patch.face).unwrap()
         else {
             continue;
@@ -206,7 +206,7 @@ fn r2_overflow_edge_needle_cone() {
     let half_angle = needle
         .faces()
         .find_map(|(fk, _)| match *needle.face_surface(fk).unwrap() {
-            Surface::Cone { half_angle, .. } => Some(half_angle),
+            Surface::Cone { slope, .. } => Some(half_angle),
             _ => None,
         })
         .expect("the revolve minted a cone face");
@@ -289,7 +289,7 @@ fn r2_cone_shape_sweep() {
         let (rho_rim, half_angle) = body
             .faces()
             .find_map(|(fk, _)| match *body.face_surface(fk).unwrap() {
-                Surface::Cone { half_angle, .. } => Some((poly[1].x, half_angle)),
+                Surface::Cone { slope, .. } => Some((poly[1].x, half_angle)),
                 _ => None,
             })
             .expect("cone face");

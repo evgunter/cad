@@ -1562,7 +1562,7 @@ pub(crate) mod tests {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Cone { half_angle, .. }) => (
+                    (Reads::ChartRows { .. }, geom::Surface::Cone { slope, .. }) => (
                         turn_step(cone_grid_step(
                             delta,
                             half_angle.get(),

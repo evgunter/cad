@@ -135,7 +135,7 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     /// its axis the cone's ([`Self::apex`], [`Self::axis`]).
     pub frame: geom::Frame<T>,
     /// The half-angle between a ruling and the axis.
-    pub half_angle: geom::HalfAngle<T>,
+    pub half_angle: geom::ConeSlope<T>,
     /// The face's `sense` bit.
     pub sense: geom_brep::FaceSense,
 }
@@ -165,7 +165,7 @@ impl<T: geom_core::Real> ConeApex<T> {
     ) -> Self {
         Self {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            half_angle: geom::ConeSlope::fixture_half_angle(half_angle),
             sense,
         }
     }
@@ -176,7 +176,7 @@ impl<T: Decide> ConeApex<T> {
     pub(crate) fn surface(&self) -> geom::Surface<T> {
         geom::Surface::Cone {
             frame: self.frame,
-            half_angle: self.half_angle,
+            slope: self.half_angle,
         }
     }
 
@@ -434,7 +434,7 @@ pub(crate) fn resolve<T: Decide>(
         // A cone's implicit gradient IS its chart normal, nappe sign
         // included, everywhere off its axis. On the axis it is `0/0`, and
         // the axis point of the surface is the apex, read as its rulings.
-        s @ &geom::Surface::Cone { frame, half_angle } => {
+        s @ &geom::Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             let p = point();
             match crate::face_normal::cone_point(
@@ -708,7 +708,7 @@ pub(crate) mod tests {
                             Vec3::new(0.0, 0.0, 1.0),
                             Vec3::new(1.0, 0.0, 0.0),
                         ),
-                        half_angle: geom::HalfAngle::fixture(alpha),
+                        slope: geom::ConeSlope::fixture_half_angle(alpha),
                     },
                     sense: geom_brep::FaceSense::ALONG,
                 },

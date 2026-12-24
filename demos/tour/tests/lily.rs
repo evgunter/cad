@@ -1560,7 +1560,7 @@ mod verbs_gate_r1_probes {
         for (k, _) in lant.faces() {
             match lant.face_surface(k) {
                 Ok(&Surface::Cone {
-                    frame, half_angle, ..
+                    frame, slope, ..
                 }) if pucker.contains(&k) => {
                     let (apex, axis) = (frame.origin(), frame.axis());
                     let mut v_lo = f64::INFINITY;
@@ -1908,7 +1908,7 @@ mod verbs_gate_r1_probes {
                 continue;
             }
             let Ok(&Surface::Cone {
-                frame, half_angle, ..
+                frame, slope, ..
             }) = lant.face_surface(k)
             else {
                 continue;

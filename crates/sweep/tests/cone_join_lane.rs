@@ -141,12 +141,12 @@ fn same_cone(s: &Surface<f64>, cone: &Surface<f64>) -> bool {
         (
             Surface::Cone {
                 frame: cone_frame_2,
-                half_angle,
+                slope,
                 ..
             },
             Surface::Cone {
                 frame: cone_frame,
-                half_angle: h2,
+                slope: h2,
                 ..
             },
         ) => {
@@ -212,7 +212,7 @@ fn section(
 ) -> (Point3<f64>, Vec3<f64>, f64, f64) {
     let &Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = cone
     else {
@@ -407,10 +407,7 @@ fn ellipse_param(e: &Curve3<f64>, p: Point3<f64>) -> f64 {
 /// the axis side of the wall: off the axis and against it by the
 /// half-angle.
 fn cone_outward(cone: &Surface<f64>, p: Point3<f64>) -> Vec3<f64> {
-    let &Surface::Cone {
-        frame, half_angle, ..
-    } = cone
-    else {
+    let &Surface::Cone { frame, slope, .. } = cone else {
         panic!("a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis());

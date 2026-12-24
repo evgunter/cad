@@ -494,12 +494,9 @@ impl<T: Decide> WallClass<T> {
             WallKind::Cylinder { radius } => WallKind::Cylinder {
                 radius: resting_on(&radius, zero),
             },
-            WallKind::Cone {
-                apex_axial,
-                half_angle,
-            } => WallKind::Cone {
+            WallKind::Cone { apex_axial, slope } => WallKind::Cone {
                 apex_axial: apex_axial.resting_on(zero),
-                half_angle: resting_on(&half_angle, zero),
+                slope: resting_on(&half_angle, zero),
             },
             WallKind::Sphere { center_sk, radius } => WallKind::Sphere {
                 center_sk: resting_on(&center_sk, zero),
@@ -560,7 +557,7 @@ pub(super) enum WallKind<T: Real> {
         /// construction ([`AxisFrame::foot3_at`]).
         apex_axial: T,
         /// Half-angle α ∈ (0, π/2) between axis and generator.
-        half_angle: geom::HalfAngle<T>,
+        half_angle: geom::ConeSlope<T>,
     },
     /// Arc centered on the axis: a sphere (endpoints on the axis are
     /// poles), its centre and radius resting on the centre's radial
@@ -824,10 +821,7 @@ pub(super) fn classify_segment<T: Decide>(
                     }
                 })?;
             Ok(WallClass::Wall {
-                kind: WallKind::Cone {
-                    apex_axial,
-                    half_angle,
-                },
+                kind: WallKind::Cone { apex_axial, slope },
                 sense: geom_brep::FaceSense::of_same_sense(!matches!(
                     canonical(sz.sign),
                     Sign::Negative

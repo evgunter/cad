@@ -1518,9 +1518,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
                 .into_iter()
                 .collect()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let origin = frame.origin();
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
@@ -4210,7 +4208,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(1e-5),
+            slope: geom::ConeSlope::fixture_half_angle(1e-5),
         };
         let p = Point3::new(0.0, 10.0, 0.0);
         let rulings = generators_through(&cone, p);

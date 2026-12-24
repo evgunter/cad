@@ -6629,9 +6629,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 .map_or(full_turn(), |u| within_turn(u.turn));
             superset(u, along(origin, axis))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             // `slant` encloses `v` over the boundary. The face's `v`
             // peaks on its boundary or at the apex, so `slant` widened
@@ -13216,7 +13214,7 @@ mod rational_window {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         };
         let carrier = Curve3::Nurbs(Arc::new(arc.clone()));
         let (body, face) = crate::boxes::tests::conic_sector(
@@ -13302,7 +13300,7 @@ mod rational_window {
             },
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(ALPHA),
+                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
             },
             carrier.clone(),
             (0.0, 0.5),
@@ -13893,7 +13891,7 @@ mod support_rows {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
+                    slope: geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
                 },
                 (1.0, 1.1),
             ),

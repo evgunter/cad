@@ -124,14 +124,12 @@ mod tests {
                 let r = Q::of(radius.get());
                 (dd.sub(&r.mul(&r)), (p - center).norm() + radius.get())
             }
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 // ρ⊥²·cos²α − h²·sin²α = (ρ⊥ cos α − h sin α)(ρ⊥ cos α + h sin α),
                 // its first factor the distance to the nappe.
                 let (dd, hh) = split(p, apex, axis);
-                let (s, c) = half_angle.sin_cos();
+                let (s, c) = slope.sin_cos();
                 let (cc, ss) = (Q::of(c).mul(&Q::of(c)), Q::of(s).mul(&Q::of(s)));
                 let perp = (p - apex).cross(axis).norm() / axis.norm();
                 let h = (p - apex).dot(axis) / axis.norm();
@@ -304,7 +302,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::unit_x(),
             ),
-            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
+            slope: geom::ConeSlope::fixture_half_angle(0.5_f64.atan()),
         };
         let mut w = 0.0_f64;
         let parabolic = core::f64::consts::FRAC_PI_2 - 0.5_f64.atan();
@@ -489,7 +487,7 @@ mod tests {
         let apex = Point3::new(0.2, 0.1, 2.0);
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, axis, Vec3::new(1.0, 0.0, 0.1)),
-            half_angle: geom::HalfAngle::fixture(half),
+            slope: geom::ConeSlope::fixture_half_angle(half),
         };
         let parabolic = core::f64::consts::FRAC_PI_2 - half;
         for off in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {

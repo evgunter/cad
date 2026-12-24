@@ -6913,7 +6913,7 @@ mod crossing_cube_tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),

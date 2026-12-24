@@ -87,7 +87,7 @@ pub(super) enum Posed {
     /// [`Real::axis_foot`]'s standing off the cylinder.
     AxisOffset = 9,
     /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
-    /// `by`, `apex`, `k` and `half_angle` (thirteen operands).
+    /// `by`, `apex`, `k` and `slope` (thirteen operands).
     ConeRadialX = 14,
     /// [`Real::cone_foot`]'s offset along the second axis.
     ConeRadialY = 15,
@@ -618,10 +618,10 @@ impl<T: Real> Sym<T> {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
-        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
-        let operands = foot_operands(at, by, apex, k, half_angle);
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, slope);
+        let operands = foot_operands(at, by, apex, k, slope);
         let values = cone_foot(&operands.map(|x| x.value));
         let read = |posed: Posed, plain: Self, value: T| {
             Self::minted(

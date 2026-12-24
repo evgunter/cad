@@ -3167,7 +3167,7 @@ fn certified_arms<T: Decide + Bounds>(
                 minor_radius,
             )
         }
-        Surface::Cone { half_angle, .. } => {
+        Surface::Cone { slope, .. } => {
             // Branch-free `min |v|` over the window, zero exactly when
             // the window straddles the apex.
             let v_inf = v_lo.max(T::zero() - v_hi).max(T::zero());
@@ -6418,7 +6418,7 @@ mod inf_arms {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         }
     }
 

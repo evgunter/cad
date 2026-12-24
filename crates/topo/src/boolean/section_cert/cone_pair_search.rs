@@ -199,9 +199,7 @@ fn slop_of(carrier: &Surface<f64>) -> Slop {
 /// magnitudes.
 fn along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>, slop: Slop) -> ([f64; 3], [f64; 3]) {
     let (w0, n, k, r2) = match *partner {
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             (b - apex, axis.normalize(), half_angle.cos().powi(2), 0.0)
         }
@@ -775,9 +773,7 @@ fn traceable(k: &Frame, partner: &Surface<f64>) -> bool {
             let axis = frame.axis();
             (axis.dot(k.a).abs().acos() - k.alpha).abs() > 0.05
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             if !clear(&k.surface(), apex) {
                 return false;
@@ -874,9 +870,7 @@ fn clear_of(k: &Frame, partner: &Surface<f64>) -> f64 {
             let aperture = (d.dot(k.a).abs().acos() - k.alpha).abs() * lever;
             apex.min(aperture)
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let a2 = axis.normalize();
             let apexes = off_cone(k.apex, k.a, k.alpha, apex).min(off_cone(
@@ -968,7 +962,7 @@ fn partner_of(surface: &Surface<f64>, scale: f64) -> Partner {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
@@ -990,7 +984,7 @@ pub(super) fn traced_mismatches(
 ) -> Vec<String> {
     let &Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = cone
     else {
@@ -1289,9 +1283,7 @@ fn json_vec(v: Vec3<f64>) -> String {
 
 fn json_surface(s: &Surface<f64>) -> String {
     match *s {
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             format!(
                 r#"{{"kind": "cone", "apex": {}, "axis": {}, "half_angle": {:e}}}"#,

@@ -177,7 +177,7 @@ impl Fnv {
                 self.s(radius.get());
                 self.v3(&u_ref);
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(62);
                 self.p3(&apex);

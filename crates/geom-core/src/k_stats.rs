@@ -3714,10 +3714,10 @@ impl Real for Probe {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
         let f = |p: [Self; 3]| p.map(|x| x.0);
-        let foot = f64::cone_foot(f(at), f(by), f(apex), f(k), half_angle.0);
+        let foot = f64::cone_foot(f(at), f(by), f(apex), f(k), slope.0);
         crate::ConeFoot {
             radial: foot.radial.map(Self),
             height: Self(foot.height),

@@ -320,13 +320,13 @@ fn carrier<T: Decide>(
     region: ExtentBall<T>,
     band: Band,
 ) -> Result<Option<Carrier<T>>, SectionError> {
-    let &Surface::Cone { frame, half_angle } = s else {
+    let &Surface::Cone { frame, slope } = s else {
         return Ok(None);
     };
     let apex = frame.origin();
     let sc = decided_open(
         [ConeDecision::ApertureSin, ConeDecision::ApertureCos],
-        half_angle,
+        slope,
         region.lever_from(apex),
         band,
     )?;

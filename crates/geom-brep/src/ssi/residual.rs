@@ -971,7 +971,7 @@ mod tests {
                 (
                     Surface::Cone {
                         frame,
-                        half_angle: geom::HalfAngle::fixture(half),
+                        slope: geom::ConeSlope::fixture_half_angle(half),
                     },
                     round(tube, small / half.tan()),
                 ),
@@ -1097,7 +1097,7 @@ mod tests {
         );
         let cone = ImplicitForm::of(&Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.15),
+            slope: geom::ConeSlope::fixture_half_angle(0.15),
         })
         .expect("a cone");
         let rod = ImplicitForm::of(&Surface::Cylinder {
@@ -1162,7 +1162,7 @@ mod tests {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(half),
+                slope: geom::ConeSlope::fixture_half_angle(half),
             };
             let form = ImplicitForm::of(&cone).expect("a cone is a partner");
             let (sin, cos) = half.sin_cos();

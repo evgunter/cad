@@ -43,7 +43,7 @@ use geom_core::interval::{certified_hi, certified_lo, dot, norm_sq};
 use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3};
 
-use super::enclose::{Box3, cone_angle, constv, implicit_enclosure};
+use super::enclose::{Box3, cone_sin_cos, constv, implicit_enclosure};
 use super::node::{KRAWCZYK_ROUNDS, range};
 use crate::krawczyk::{inverse, midpoint, midpoints};
 
@@ -82,10 +82,8 @@ impl Quadric {
             Interval::point(2.0),
         );
         match *surface {
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
-                let (sin, cos) = cone_angle(half_angle.get());
+            Surface::Cone { frame, slope, .. } => {
+                let (sin, cos) = cone_sin_cos(slope);
                 let a = constv(frame.axis());
                 let c = cos.sqr();
                 Some(Self {
@@ -456,7 +454,7 @@ mod tests {
     fn cone() -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         }
     }
 
@@ -658,7 +656,7 @@ mod tests {
         let surfaces = [
             Surface::Cone {
                 frame: geom::Frame::new(origin, axis, axis.orthonormal_basis().0),
-                half_angle: geom::HalfAngle::fixture(0.4),
+                slope: geom::ConeSlope::fixture_half_angle(0.4),
             },
             rod(origin, axis, 0.6),
             Surface::Sphere {

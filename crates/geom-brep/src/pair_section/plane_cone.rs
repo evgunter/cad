@@ -325,10 +325,7 @@ fn apex_node<T: Decide>(
     let region = pose.region;
     let apex = pose.apex();
     let normal = pose.normal();
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = pose.cone
-    else {
+    let geom::Surface::Cone { frame, slope, .. } = pose.cone else {
         unreachable!("a plane × cone pose holds its cone")
     };
     let line = |c: &Curve3<T>| match *c {
@@ -343,8 +340,8 @@ fn apex_node<T: Decide>(
     // (`SectionNode::above`, read as a cone pair's apex node is).
     let axis = frame.axis().normalize();
     let w = raw[0] + second;
-    let cos = half_angle.get().cos();
-    let inside = axis.dot(w).powi(2) - cos.powi(2) * w.norm_squared();
+    let (_, cos2) = slope.squares();
+    let inside = axis.dot(w).powi(2) - cos2 * w.norm_squared();
     let cone_side = pose.ordered([super::PairSide::First, super::PairSide::Second])[1];
     // NO-DECISION: a label for the sectors, as the cone pairs' apex node reads it.
     let above = super::cones::above_where(inside.sign_within(band), cone_side);

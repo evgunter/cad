@@ -225,7 +225,7 @@ enum Ruled<T: geom_core::Real> {
     Cone {
         apex: Point3<T>,
         axis: Vec3<T>,
-        half_angle: T,
+        slope: T,
         u_ref: Vec3<T>,
         /// The frame the fields are read from, held as stored.
         frame: geom::Frame<T>,
@@ -275,12 +275,12 @@ impl<T: Decide> Ruled<T> {
                     frame,
                 }
             }
-            geom::Surface::Cone { frame, half_angle } => {
+            geom::Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 Self::Cone {
                     apex,
                     axis,
-                    half_angle: half_angle.get(),
+                    slope: half_angle.get(),
                     u_ref,
                     frame,
                 }
@@ -597,7 +597,7 @@ impl<T: Decide> RuledFaceRegion<T> {
         let dir = radial / rho.select_le_zero(T::one(), rho) + self.surface.u_ref() * on_axis;
         let at = match self.surface {
             Ruled::Cylinder { radius, .. } => radius,
-            Ruled::Cone { half_angle, .. } => h.abs() * half_angle.tan(),
+            Ruled::Cone { slope, .. } => h.abs() * half_angle.tan(),
         };
         Some(base + axis * h + dir * at)
     }

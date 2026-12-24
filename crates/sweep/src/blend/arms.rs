@@ -670,7 +670,7 @@ impl<T: Real> Regulated<T> {
             RegularBand::Strip { frame } => Surface::Plane { frame },
             RegularBand::Frustum { frame, half_angle } => Surface::Cone {
                 frame,
-                half_angle: geom::HalfAngle::new(half_angle).map_err(Unminted::HalfAngle)?,
+                slope: geom::HalfAngle::new(half_angle).map_err(Unminted::HalfAngle)?,
             },
         };
         let trim = |t: TrimRecord<T>| t.curve.mint().map(|c| (c, t.setback));
@@ -1798,9 +1798,7 @@ impl<T: Real> Meridian<T> {
             // ω — which nappe the rim sits on, read off the apex by sign
             // alone (a sign the apex's own placement round-off cannot
             // move).
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            Surface::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis());
                 let (sin_a, cos_a) = half_angle.sin_cos();
                 let nappe =
@@ -2325,7 +2323,7 @@ pub fn chamfer_frustum<T: Real>(
 pub fn frustum_rim_side<T: Real>(blend: &EdgeBlend<T>, rim: Point3<T>) -> Option<T> {
     let Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = blend.surface
     else {

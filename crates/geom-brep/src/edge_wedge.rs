@@ -1225,10 +1225,8 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (_, c_a) = half_angle.sin_cos();
+        Surface::Cone { frame, slope, .. } => {
+            let (_, c_a) = slope.sin_cos();
             let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
@@ -2434,7 +2432,7 @@ mod tests {
         );
         let cone = Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
@@ -3513,7 +3511,7 @@ mod cone_ruling_rows {
     fn cone() -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         }
     }
 

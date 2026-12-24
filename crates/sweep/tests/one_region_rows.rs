@@ -97,7 +97,7 @@ struct Frame {
 #[derive(Clone, Copy)]
 enum Kind {
     Cylinder { radius: f64 },
-    Cone { half_angle: f64 },
+    Cone { slope: f64 },
     Sphere { radius: f64 },
     Torus { major: f64, minor: f64 },
 }
@@ -116,14 +116,14 @@ impl Frame {
                     },
                 )
             }
-            Surface::Cone { frame, half_angle } => {
+            Surface::Cone { frame, slope } => {
                 let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 (
                     apex,
                     axis,
                     u_ref,
                     Kind::Cone {
-                        half_angle: half_angle.get(),
+                        slope: half_angle.get(),
                     },
                 )
             }
@@ -173,7 +173,7 @@ impl Frame {
         let s = s + self.shift;
         match self.kind {
             Kind::Cylinder { radius } => (s, radius),
-            Kind::Cone { half_angle } => (s * half_angle.cos(), s * half_angle.sin()),
+            Kind::Cone { slope } => (s * half_angle.cos(), s * half_angle.sin()),
             Kind::Sphere { radius } => (-radius * s.cos(), radius * s.sin()),
             Kind::Torus { major, minor } => (minor * s.sin(), major + minor * s.cos()),
         }

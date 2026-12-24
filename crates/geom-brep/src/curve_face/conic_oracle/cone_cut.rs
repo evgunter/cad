@@ -12,7 +12,7 @@
 
 use geom_core::exact::Dd;
 
-use super::exact::root;
+use super::exact::{root, slope_sin_cos};
 
 /// `sin x` and `cos x` for `|x| ≤ π/2`, by their Taylor series.
 fn sin_cos(x: f64) -> (Dd, Dd) {
@@ -116,7 +116,7 @@ pub struct ConeCut {
 impl ConeCut {
     /// The cut, read from the stored `f64`s.
     #[must_use]
-    pub fn new(apex: P3, axis: P3, alpha: f64, (origin, normal): (P3, P3)) -> Self {
+    pub fn new(apex: P3, axis: P3, slope: f64, (origin, normal): (P3, P3)) -> Self {
         let apex = v(apex);
         let a = unit(v(axis));
         let n = unit(v(normal));
@@ -124,7 +124,7 @@ impl ConeCut {
         let perp = sub(n, scale(a, c));
         let s = norm(perp);
         let e1 = scale(perp, Dd::of(1.0) / s);
-        let (sin, cos) = sin_cos(alpha);
+        let (sin, cos) = slope_sin_cos(slope);
         Self {
             apex,
             a,

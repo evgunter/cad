@@ -855,7 +855,7 @@ impl<'a> Resolver<'a> {
                 // as adopted, not squared again.
                 Ok(Surface::Cone {
                     frame: carrier_frame.with_origin(apex),
-                    half_angle,
+                    slope,
                 })
             }
             "SPHERICAL_SURFACE" => {

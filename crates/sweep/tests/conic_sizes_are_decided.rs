@@ -293,7 +293,7 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
 ///
 /// Mutant (M12): the frustum arm of `Regulated::mint` clamping its
 /// angle into the range before the mint holds a cone at both poses, and
-/// both reads fail. (A mint through `HalfAngle::fixture` panics here
+/// both reads fail. (A mint through `ConeSlope::fixture_half_angle` panics here
 /// instead; one that skips the mint does not compile, the surface
 /// holding the type.)
 #[test]

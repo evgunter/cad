@@ -2399,8 +2399,8 @@ pub(crate) fn chart_at<T: Decide>(
                 major: major_radius,
             }
         }
-        Surface::Cone { half_angle, .. } => {
-            let (sin, cos) = half_angle.sin_cos();
+        Surface::Cone { slope, .. } => {
+            let (sin, cos) = slope.sin_cos();
             let nappe = nappe_of(mid(), band)?;
             ProjectedChart::Cone { sin, cos, nappe }
         }
@@ -2501,8 +2501,8 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
                 radius: radius.get(),
             }))
         }
-        (Curve3::Line(_), &Surface::Cone { half_angle, .. }) => {
-            let (sin, cos) = half_angle.sin_cos();
+        (Curve3::Line(_), &Surface::Cone { slope, .. }) => {
+            let (sin, cos) = slope.sin_cos();
             Some(Lane::Line(LineChart::Cone { sin, cos }))
         }
         _ => None,
@@ -3610,8 +3610,8 @@ impl<S: Real> Meters<S> {
             Surface::Sphere { radius, .. } => Self::Sphere {
                 radius: cross(radius.get()),
             },
-            Surface::Cone { half_angle, .. } => {
-                let (sin, cos) = crate::implicit::cone_sin_cos(half_angle.get(), cross);
+            Surface::Cone { slope, .. } => {
+                let (sin, cos) = crate::implicit::cone_sin_cos(slope, cross);
                 Self::Cone { sin, cos, locus }
             }
             Surface::Torus { ring, .. } => {
@@ -4990,8 +4990,8 @@ pub(super) fn projected_envelope<T: Decide>(
         // An image with an apex end reads its fidelity part by part
         // ([`apex_reading`]).
         Surface::Cone { .. } if apex_ratio.is_some() => T::zero(),
-        Surface::Cone { half_angle, .. } => {
-            T::one() + (boxed.v_reach() + d) * half_angle.sin().abs() / reach(rho_floor)?
+        Surface::Cone { slope, .. } => {
+            T::one() + (boxed.v_reach() + d) * slope.sin().abs() / reach(rho_floor)?
         }
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
@@ -5066,8 +5066,8 @@ pub(super) fn projected_envelope<T: Decide>(
         v_arm.to_meters(v_off + (image.v_sign - sign).abs() * v_reach),
     );
     match (image.chart, surface) {
-        (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { half_angle, .. }) => {
-            let (s, c) = half_angle.sin_cos();
+        (ProjectedChart::Cone { sin, cos, .. }, Surface::Cone { slope, .. }) => {
+            let (s, c) = slope.sin_cos();
             // The slant direction's radial and axial components moved.
             let drift = harmonic_sup_scalar(sin - s, cos - c);
             #[cfg(test)]

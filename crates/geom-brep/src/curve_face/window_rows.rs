@@ -180,7 +180,7 @@ fn a_graze_in_band_on_each_rung_is_a_window_over_its_reach() {
         // on a cone).
         let cone = Surface::Cone {
             frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let c = Curve3::circle(
             Point3::new(0.3, 0.0, 1.0),
@@ -251,7 +251,7 @@ fn a_line_by_a_cones_apex_in_band_is_a_window_over_its_spread() {
     let b = band(eps);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let l = Curve3::Line(geom::Line {
         origin: Point3::new(-3.0, 3.0 * eps, 0.0),
@@ -985,7 +985,7 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
     let b = band(1e-12);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let r = 0.5_f64.tan();
     let y = r - 1e-6;
@@ -1026,7 +1026,7 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
 fn a_line_lying_near_a_cone_by_its_apex_is_refused_over_all_it_lies_near() {
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let span = (-10.0, 10.0);
     for (eps, tilts) in [(1e-9, &[1e-12][..]), (1e-6, &[1e-12, 1e-10, 1e-8][..])] {
@@ -1406,7 +1406,7 @@ fn each_window_source_holds_what_the_band_cannot_read() {
     let b = band(1e-9);
     let cone = Surface::Cone {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let sphere = Surface::Sphere {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),

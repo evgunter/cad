@@ -303,9 +303,7 @@ pub fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             ((p - center).norm() - radius.get()).abs()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let w = p - apex;
             let h = w.dot(axis);

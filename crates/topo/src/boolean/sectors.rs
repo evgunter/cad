@@ -7092,7 +7092,7 @@ mod tests {
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Cone {
                     frame: geom::Frame::new(apex, axis, edge.normalize()),
-                    half_angle: geom::HalfAngle::fixture(0.5),
+                    slope: geom::ConeSlope::fixture_half_angle(0.5),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },
@@ -7130,7 +7130,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());

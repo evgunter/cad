@@ -366,10 +366,10 @@ fn map_surface<T: Real>(
         },
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => Surface::Cone {
             frame: mapped(&carrier_frame, false),
-            half_angle,
+            slope,
         },
         Surface::Sphere {
             frame: carrier_frame,
@@ -1319,7 +1319,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, a, u_ref),
-                    half_angle: geom::HalfAngle::fixture(0.4),
+                    slope: geom::ConeSlope::fixture_half_angle(0.4),
                 },
                 -1.0,
             ),

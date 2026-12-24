@@ -126,7 +126,7 @@ fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             ((p - center).norm() - radius.get()).abs()
         }
         Surface::Cone {
-            frame, half_angle, ..
+            frame, slope, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             dist_to_cone(apex, axis, half_angle.get(), p)
@@ -305,7 +305,7 @@ fn mesh5_cone_wedge_sweep() {
         let mut max_dev = 0.0_f64;
         for patch in &mesh.patches {
             let Surface::Cone {
-                frame, half_angle, ..
+                frame, slope, ..
             } = *body.face_surface(patch.face).unwrap()
             else {
                 continue;

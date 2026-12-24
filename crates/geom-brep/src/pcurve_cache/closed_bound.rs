@@ -483,9 +483,9 @@ fn focal_residual<T: Decide>(
     let e_reach = (t_m - image.t0).abs() + h;
     let mut slack = (image.sense - s).abs() * (e_reach + T::pi()) * arm;
     let mapped = match *surface {
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let slant = Trig::free(image.second.coefficients(), t_m);
             Trig3::constant(apex - origin)
                 .times(&q2)
@@ -616,9 +616,9 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&Trig::constant(radius.get())))
                 .plus(&Trig3::along(&free(&v)?, axis))
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             let slant = free(&v)?;
             Trig3::constant(apex - geom_core::Point3::origin())
                 .plus(&Trig3::along(&slant.scaled(cos_a), axis))

@@ -39,7 +39,7 @@ fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, half: f64) -> Surface<f64> {
     };
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, seam),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     }
 }
 

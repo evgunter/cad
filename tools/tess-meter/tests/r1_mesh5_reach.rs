@@ -83,7 +83,7 @@ fn cone_faces(body: &Body<f64>) -> Vec<(f64, f64, f64)> {
     let mut out = Vec::new();
     for (_fk, _) in body.faces() {
         if let Ok(&Surface::Cone {
-            frame, half_angle, ..
+            frame, slope, ..
         }) = body.face_surface(_fk)
         {
             let (apex, axis) = (frame.origin(), frame.axis());

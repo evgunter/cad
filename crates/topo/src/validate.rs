@@ -15142,7 +15142,7 @@ mod tests {
         };
         let cone = |half_angle: f64| Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
         };
         let half_pi = core::f64::consts::FRAC_PI_2;
         // A normal that is not a number poisons the seam squared against
@@ -15207,7 +15207,7 @@ mod tests {
                     Vec3::unit_z(),
                     Vec3::unit_x(),
                 ),
-                half_angle: geom::HalfAngle::fixture(Interval::from_bounds(lo, hi)),
+                slope: geom::ConeSlope::fixture_half_angle(Interval::from_bounds(lo, hi)),
             };
             assert_eq!(
                 surface_datum_errors(face, &wide),
@@ -16764,7 +16764,7 @@ mod tests {
         let wall = plane(Vec3::unit_x(), Vec3::unit_y());
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_6),
+            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_6),
         };
         let theta = 3.0 * Tol::witness().get().eps;
         let tilted = plane(Vec3::new(theta.sin(), 0.0, theta.cos()), Vec3::unit_y());
@@ -17727,7 +17727,7 @@ mod tests {
                                 geom_core::Vec3::new(1.0, 0.0, 0.0),
                                 geom_core::Vec3::new(0.0, 0.0, -1.0),
                             ),
-                            half_angle: geom::HalfAngle::fixture(alpha),
+                            slope: geom::ConeSlope::fixture_half_angle(alpha),
                         },
                         sense: geom_brep::FaceSense::ALONG,
                     },

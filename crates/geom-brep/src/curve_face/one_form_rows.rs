@@ -58,7 +58,7 @@ fn surfaces() -> [Surface<f64>; 5] {
         },
         Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         },
         Surface::Torus {
             frame,
@@ -94,8 +94,8 @@ fn from_the_residuals(s: &Surface<f64>, p: Point3<f64>) -> [f64; 2] {
     let factor = match *s {
         Surface::Plane { .. } => 1.0,
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => 2.0 * radius.get(),
-        Surface::Cone { half_angle, .. } => {
-            let (sin, cos) = half_angle.get().sin_cos();
+        Surface::Cone { slope, .. } => {
+            let (sin, cos) = slope.sin_cos();
             rho * cos + h.abs() * sin
         }
         Surface::Torus { ring, .. } => {
@@ -302,8 +302,8 @@ fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, run: (f64, f64), t: f64) -
             (axis.origin, radius.get()),
         ))),
         // The door's cone is negated.
-        Surface::Cone { half_angle, .. } => Some(-quadratic(
-            line_quadric::line_cone_quadratic(line, axis, half_angle.get(), run).0,
+        Surface::Cone { slope, .. } => Some(-quadratic(
+            line_quadric::line_cone_quadratic(line, axis, slope, run).0,
         )),
         Surface::Torus { ring, .. } => {
             let q = LineTorusQuartic::of(line, axis, ring.major_radius(), ring.minor_radius());
@@ -333,10 +333,8 @@ fn on_a_conic(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<f64> {
             axis.origin,
             radius.get(),
         ))),
-        Surface::Cone { half_angle, .. } => Some(quadric(crate::implicit::conic_cone_form(
-            &conic,
-            axis,
-            half_angle.get(),
+        Surface::Cone { slope, .. } => Some(quadric(crate::implicit::conic_cone_form(
+            &conic, axis, slope,
         ))),
         Surface::Torus { ring, .. } => Some(
             crate::implicit::conic_torus_form(

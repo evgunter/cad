@@ -182,7 +182,7 @@ pub fn cone_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     );
     let cone = || Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
-        half_angle: geom::HalfAngle::fixture(f(alpha)),
+        slope: geom::ConeSlope::fixture_half_angle(f(alpha)),
     };
     let r = z * geom_core::Real::tan(alpha);
     let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
@@ -327,7 +327,7 @@ pub fn seamless_cone_band_on(
                         geom_core::UnitVec3::held(Vec3::unit_z()),
                         Vec3::unit_x(),
                     )),
-                    half_angle: geom::HalfAngle::fixture(geom_core::Real::atan(k)),
+                    slope: geom::ConeSlope::fixture_half_angle(geom_core::Real::atan(k)),
                 },
                 sense: geom_brep::FaceSense::ALONG,
             },

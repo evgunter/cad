@@ -314,7 +314,7 @@ pub(crate) mod metric {
         /// the spread of the centre's.
         pub(crate) fn circle_off(
             axis: UnitVec3<T>,
-            half: geom::HalfAngle<T>,
+            half: geom::ConeSlope<T>,
             n: UnitVec3<T>,
             arm: geom_core::Lever<T>,
         ) -> [Self; 2] {

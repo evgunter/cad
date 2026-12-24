@@ -2498,7 +2498,7 @@ pub(crate) mod margin_rows {
             Shape::Cone(a) => (
                 Surface::Cone {
                     frame: along(-h / a.sin()),
-                    half_angle: geom::HalfAngle::fixture(a),
+                    slope: geom::ConeSlope::fixture_half_angle(a),
                 },
                 Box::new(move |rho, z| rho * a.cos() - z * a.sin()),
             ),

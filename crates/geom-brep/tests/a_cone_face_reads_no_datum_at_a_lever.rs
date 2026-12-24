@@ -302,7 +302,7 @@ fn record(face: Face, placed: bool) -> (Surface<f64>, Vec<Vec<LoopEdge<f64>>>) {
     let stored = if face.lower { -k } else { k };
     let surface = Surface::Cone {
         frame: geom::Frame::new(apex, stored, x),
-        half_angle: geom::HalfAngle::fixture(face.alpha),
+        slope: geom::ConeSlope::fixture_half_angle(face.alpha),
     };
     let half = 0.5 * face.width;
     let whole = face.width == TAU;
@@ -508,7 +508,7 @@ fn dump_for_the_mpmath_oracle() {
     for (i, face) in FACES.iter().enumerate() {
         for placed in [false, true] {
             let (surface, loops) = record(*face, placed);
-            let Surface::Cone { frame, half_angle } = &surface else {
+            let Surface::Cone { frame, slope } = &surface else {
                 unreachable!("a cone")
             };
             let edges: Vec<Vec<String>> = loops
@@ -555,11 +555,11 @@ fn dump_for_the_mpmath_oracle() {
             let (shape, flux, area) = read(&surface, &loops);
             let i_read = interval_read(&surface, &loops);
             println!(
-                "CONEDUMP {{\"case\":{i},\"name\":{:?},\"placed\":{placed},\"apex\":{},\"k\":{},\"alpha\":{:?},\"loops\":[{}],\"lever\":{},\"offset\":{},\"flux\":{flux:?},\"area\":{area:?},\"shape\":{shape:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
+                "CONEDUMP {{\"case\":{i},\"name\":{:?},\"placed\":{placed},\"apex\":{},\"k\":{},\"slope\":{:?},\"loops\":[{}],\"lever\":{},\"offset\":{},\"flux\":{flux:?},\"area\":{area:?},\"shape\":{shape:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
                 format!("{face:?}"),
                 v(frame.origin() - o),
                 v(frame.axis()),
-                half_angle.get(),
+                slope.get(),
                 loops_json.join(","),
                 v(anchor.lever - o),
                 v(anchor.offset),

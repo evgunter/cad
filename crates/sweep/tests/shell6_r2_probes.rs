@@ -177,10 +177,7 @@ fn r2p5_the_rebaselined_row_asks_the_question_the_old_one_meant() {
     let tol = Tol::witness();
     let body = coned_tube();
     let face = cone_faces(&body)[0];
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = cone_of(&body, face)
-    else {
+    let Surface::Cone { frame, slope, .. } = cone_of(&body, face) else {
         panic!("the tube's outer wall is a cone");
     };
     let (apex, axis) = (frame.origin(), frame.axis());

@@ -1195,9 +1195,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                 ),
             }
         }
-        &Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        &Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             match ruled_face_region(body, face)? {
                 Some(region) => Ok(FaceGeo::Cone {
@@ -1205,7 +1203,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                         origin: apex,
                         dir: axis,
                     },
-                    half_angle: half_angle.get(),
+                    slope: half_angle.get(),
                     region,
                     sense: f.sense(),
                 }),
@@ -2019,7 +2017,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // is on the carrier, and the region puts it off the face.
         FaceGeo::Cone {
             axis: cone,
-            half_angle,
+            slope,
             ref region,
             ..
         } => {
@@ -3592,7 +3590,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                 },
                 FaceGeo::Cone {
                     axis: cone,
-                    half_angle,
+                    slope,
                     ref region,
                     ..
                 } => {
@@ -6505,7 +6503,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Cone => Surface::Cone {
                         frame: geom::Frame::new(o, z, x),
-                        half_angle: geom::HalfAngle::fixture(0.5),
+                        slope: geom::ConeSlope::fixture_half_angle(0.5),
                     },
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),

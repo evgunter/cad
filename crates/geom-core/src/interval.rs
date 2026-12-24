@@ -1027,7 +1027,7 @@ impl Real for Interval {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
         let points = |v: [Self; 3]| -> Option<[f64; 3]> {
             Some([
@@ -1038,19 +1038,12 @@ impl Real for Interval {
         };
         let stated = || {
             let pts = [points(at)?, points(by)?, points(apex)?, points(k)?];
-            let alpha = stated_point(half_angle)?;
-            crate::real::cone_foot_in_range(pts, alpha)
-                .then(|| {
-                    crate::exact::cone_foot(
-                        pts,
-                        (alpha, half_angle),
-                        &|e| enclose_expansion(e, 0.0),
-                        &|b| Self::from_bounds(-b, b),
-                    )
-                })
+            let slope = stated_point(slope)?;
+            crate::real::cone_foot_in_range(pts, slope)
+                .then(|| crate::exact::cone_foot(pts, slope, &|e| enclose_expansion(e, 0.0)))
                 .flatten()
         };
-        stated().unwrap_or_else(|| crate::real::plain_cone_foot(at, by, apex, k, half_angle))
+        stated().unwrap_or_else(|| crate::real::plain_cone_foot(at, by, apex, k, slope))
     }
 
     /// The exact expansions enclosed, and divided in interval arithmetic,

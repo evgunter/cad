@@ -1115,7 +1115,7 @@ mod tests {
     fn a_searchs_certificate_against_a_cone_covers_no_edge() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let (c, spline, span) = (cylinder(1.0), net(), (0.0, 1.0));
         let limbs = SsiCertificate {

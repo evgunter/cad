@@ -115,10 +115,7 @@ fn moved_cone(body: &Body<f64>, face: FaceKey) -> geom::Surface<f64> {
 /// `p` lies on the cone (`apex`, `axis`, `α`): its distance from the
 /// axis is its axial height from the apex times `tan α`.
 fn on_cone(cone: &geom::Surface<f64>, p: geom_core::Point3<f64>) -> bool {
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = *cone
-    else {
+    let geom::Surface::Cone { frame, slope, .. } = *cone else {
         panic!("the moved face is a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis());
@@ -272,10 +269,7 @@ fn a_large_d_away_from_the_apex_is_not_an_apex_crossing() {
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = moved_cone(&body, face)
-    else {
+    let geom::Surface::Cone { frame, slope, .. } = moved_cone(&body, face) else {
         panic!("the moved face is a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis());

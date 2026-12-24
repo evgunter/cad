@@ -139,7 +139,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
 fn probe_cone_and_torus_arms_are_inf_side_and_refuse_at_the_degeneracy() {
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.4),
+        slope: geom::ConeSlope::fixture_half_angle(0.4),
     };
     // Clear of the apex: the inf arm is `v_inf·sin α`, strictly under
     // the sup arm `v_sup·sin α` that the escape lane would quote.

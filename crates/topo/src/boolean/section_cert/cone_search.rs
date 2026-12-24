@@ -208,7 +208,7 @@ impl Frame {
     pub(super) fn surface(&self) -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(self.apex, self.a, self.e1),
-            half_angle: geom::HalfAngle::fixture(self.alpha),
+            slope: geom::ConeSlope::fixture_half_angle(self.alpha),
         }
     }
 }
@@ -384,7 +384,7 @@ fn coaxial_cone_pose(rng: &mut Rng, k: &Frame) -> Option<Pose> {
                 if rng.unit() < 0.5 { k.a } else { -k.a },
                 k.e1,
             ),
-            half_angle: geom::HalfAngle::fixture(alpha2),
+            slope: geom::ConeSlope::fixture_half_angle(alpha2),
         },
         window: 1.3 * far,
         count: Count::Parallels(&[2]),
@@ -748,7 +748,7 @@ fn near_axis_balls_agree_with_the_closed_form() {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, a, b1),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         let ball = Surface::Sphere {
             frame: geom::Frame::new(centre, a, b1),

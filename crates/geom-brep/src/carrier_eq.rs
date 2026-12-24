@@ -330,7 +330,7 @@ pub enum CarrierDesc<T: geom_core::Real> {
         /// pipe wall) rather than into it (a toroidal cavity).
         outward: bool,
     },
-    /// A cone, by apex, the unit axis direction, and the half-angle. The
+    /// A cone, by apex, the unit axis direction, and the slope. The
     /// carrier is the DOUBLE cone: a face's chart may place it on either
     /// nappe, so the axis is a LINE and its direction sign carries no
     /// material information. Angular data are metered from the apex,
@@ -340,8 +340,8 @@ pub enum CarrierDesc<T: geom_core::Real> {
         apex: Point3<T>,
         /// The unit axis direction.
         axis: UnitVec3<T>,
-        /// The half-angle between the axis and the generators, radians.
-        half_angle: T,
+        /// The slope of the generators off the axis.
+        slope: geom::ConeSlope<T>,
         /// Whether the face's outward normal points AWAY from the axis
         /// (a spike) rather than toward it (a countersink). The chart
         /// normal points away from the axis on both nappes.
@@ -594,13 +594,13 @@ fn ladder_reading<T: Decide>(
             CarrierDesc::Cone {
                 apex: p1,
                 axis: a1,
-                half_angle: t1,
+                slope: t1,
                 outward: w1,
             },
             CarrierDesc::Cone {
                 apex: p2,
                 axis: a2,
-                half_angle: t2,
+                slope: t2,
                 outward: w2,
             },
         ) => data_rungs(
@@ -794,11 +794,11 @@ pub fn cylinder_data_at<T: Decide>(
 }
 
 /// The cone's data: the apexes' separation, and the axis lines'
-/// parallelism and the half-angles' difference, each levered at `arm`,
-/// the reach from the apex.
+/// parallelism and the half-angles' difference, each by its sine
+/// levered at `arm`, the reach from the apex.
 fn cone_data<T: Decide>(
-    (p1, a1, t1): (Point3<T>, Vec3<T>, T),
-    (p2, a2, t2): (Point3<T>, Vec3<T>, T),
+    (p1, a1, t1): (Point3<T>, Vec3<T>, geom::ConeSlope<T>),
+    (p2, a2, t2): (Point3<T>, Vec3<T>, geom::ConeSlope<T>),
     arm: geom_core::Lever<T>,
 ) -> Vec<Datum<T>> {
     vec![
@@ -807,7 +807,10 @@ fn cone_data<T: Decide>(
             CarrierEqRead::ConeAxisParallel,
             Margin::levered(a1.cross(a2).norm(), arm),
         ),
-        (CarrierEqRead::ConeHalfAngle, Margin::levered(t1 - t2, arm)),
+        (
+            CarrierEqRead::ConeHalfAngle,
+            Margin::levered(t1.sine_from(t2), arm),
+        ),
     ]
 }
 
@@ -1062,20 +1065,21 @@ fn reading<T: Decide>(
             CarrierDesc::Cone {
                 apex: p1,
                 axis: a1,
-                half_angle: t1,
+                slope: t1,
                 ..
             },
             CarrierDesc::Cone {
                 apex: p2,
                 axis: a2,
-                half_angle: t2,
+                slope: t2,
                 ..
             },
         ) => {
             let apart = (p1 - p2).norm();
             let arm = reach.lever_from_either(p1, p2);
             let core = apart
-                + Margin::levered(line_tilt(a1.get(), a2.get()) + (t1 - t2).abs(), arm).value();
+                + Margin::levered(line_tilt(a1.get(), a2.get()) + t1.sine_from(t2).abs(), arm)
+                    .value();
             (CONE_REACH, core)
         }
         _ => return None,
@@ -1250,7 +1254,7 @@ pub mod fixtures {
         CarrierDesc::Cone {
             apex: Point3::from_array(apex),
             axis: geom_core::UnitVec3::squared(Vec3::from_array(a)),
-            half_angle,
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
             outward,
         }
     }

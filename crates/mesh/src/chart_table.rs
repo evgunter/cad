@@ -104,7 +104,7 @@ pub(crate) enum Analytic {
     Cylinder { radius: f64 },
     /// A cone: `v` slant metres from the apex, ruled in `v`, with the
     /// face's largest radius.
-    Cone { half_angle: f64, rho_max: f64 },
+    Cone { slope: f64, rho_max: f64 },
     /// A sphere: `v` latitude, with the cosine of the face's latitude
     /// nearest the equator.
     Sphere { radius: f64, widest: f64 },
@@ -234,7 +234,7 @@ impl<'a> AnalyticRow<'a> {
                     what: "an analytic chart row for a plane or a spline surface",
                 });
             }
-            Surface::Cone { half_angle, .. } => {
+            Surface::Cone { slope, .. } => {
                 crate::sizing::cone_face_rho_max(body, fk, half_angle.get())?
             }
             Surface::Sphere { .. } => crate::sizing::sphere_face_widest_cos(body, fk, surface)?,
@@ -296,8 +296,8 @@ impl<'a> AnalyticRow<'a> {
             Surface::Cylinder { radius, .. } => Analytic::Cylinder {
                 radius: radius.get(),
             },
-            Surface::Cone { half_angle, .. } => Analytic::Cone {
-                half_angle: half_angle.get(),
+            Surface::Cone { slope, .. } => Analytic::Cone {
+                slope: half_angle.get(),
                 rho_max: self.window,
             },
             Surface::Sphere { radius, .. } => Analytic::Sphere {
@@ -329,10 +329,9 @@ impl<'a> AnalyticRow<'a> {
     pub(crate) fn steps(&self, target: f64) -> (f64, f64) {
         match self.kind() {
             Analytic::Cylinder { radius } => (sagitta_step(target, radius), f64::INFINITY),
-            Analytic::Cone {
-                half_angle,
-                rho_max,
-            } => (cone_grid_step(target, half_angle, rho_max), f64::INFINITY),
+            Analytic::Cone { slope, rho_max } => {
+                (cone_grid_step(target, half_angle, rho_max), f64::INFINITY)
+            }
             Analytic::Sphere { radius, widest } => sphere_grid_steps(target, radius, widest),
             Analytic::Torus { major, minor } | Analytic::Spindle { major, minor } => {
                 torus_grid_steps(target, major, minor)
@@ -474,7 +473,7 @@ impl<'a> AnalyticRow<'a> {
         let lerp = |a: f64, b: f64, j: usize, n: usize| a + (b - a) * (j as f64 / n as f64);
         match self.kind() {
             Analytic::Cone {
-                half_angle,
+                slope,
                 rho_max: lever,
             } => {
                 let hv = lever * hu;
@@ -592,7 +591,7 @@ impl<'a> AnalyticRow<'a> {
             Surface::Sphere { frame, radius, .. } => {
                 cert::cert_sphere(frame.origin(), radius.get(), tri)
             }
-            Surface::Cone { half_angle, .. } => cert::cert_cone(half_angle.get(), uv, singular),
+            Surface::Cone { slope, .. } => cert::cert_cone(half_angle.get(), uv, singular),
             Surface::Torus { ring, .. } => {
                 cert::cert_torus(ring.major_radius(), ring.minor_radius(), uv)
             }
@@ -694,7 +693,7 @@ impl<'a> AnalyticRow<'a> {
     /// none of them, nor the spline row, answers.
     pub(crate) fn development(&self) -> Option<f64> {
         match self.kind() {
-            Analytic::Cone { half_angle, .. } => Some(<f64 as geom_core::Real>::sin(half_angle)),
+            Analytic::Cone { slope, .. } => Some(<f64 as geom_core::Real>::sin(half_angle)),
             Analytic::Cylinder { .. }
             | Analytic::Sphere { .. }
             | Analytic::Torus { .. }
@@ -756,7 +755,7 @@ mod tests {
                 "cone",
                 Surface::Cone {
                     frame: frame(),
-                    half_angle: geom::HalfAngle::fixture(0.4),
+                    slope: geom::ConeSlope::fixture_half_angle(0.4),
                 },
                 (8, 1),
             ),
@@ -815,7 +814,7 @@ mod tests {
         let u_ref = Vec3::new(2.0, -1.0, 0.0) * (1.0 / 5f64.sqrt());
         let cone = Surface::Cone {
             frame: geom::Frame::new(origin, axis, u_ref),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         };
         let torus = Surface::Torus {
             frame: geom::Frame::new(origin, axis, u_ref),
@@ -827,7 +826,7 @@ mod tests {
                 (h, (w - axis * h).norm())
             };
             match *surface {
-                Surface::Cone { half_angle, .. } => {
+                Surface::Cone { slope, .. } => {
                     let (h, rho) = split(p - origin);
                     let (s, c) = (half_angle.sin(), half_angle.cos());
                     [1.0, -1.0]
@@ -959,7 +958,7 @@ mod tests {
         for half_angle in [0.002, 0.4, core::f64::consts::FRAC_PI_4, 1.4] {
             let cone = Surface::Cone {
                 frame: geom::Frame::new(frame.0, frame.1, frame.2),
-                half_angle: geom::HalfAngle::fixture(half_angle),
+                slope: geom::ConeSlope::fixture_half_angle(half_angle),
             };
             for (widest, low, target) in [
                 (2.0_f64, 1.0, 1e-3),

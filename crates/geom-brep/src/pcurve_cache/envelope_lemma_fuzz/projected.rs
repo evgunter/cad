@@ -54,7 +54,7 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
         },
         Chart::Cone => Surface::Cone {
             frame: geom::Frame::new(o, axis, u_ref),
-            half_angle: geom::HalfAngle::fixture(s.range(0.2, 1.3)),
+            slope: geom::ConeSlope::fixture_half_angle(s.range(0.2, 1.3)),
         },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
@@ -148,12 +148,12 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 segment(p + axis * h, p + axis * (h + span))
             }
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             let sign = if s.below(2) == 0 { 1.0 } else { -1.0 };
             let v = sign * s.range(0.4, 2.0);
             if s.below(2) == 0 {
-                let (sa, ca) = half_angle.sin_cos();
+                let (sa, ca) = slope.sin_cos();
                 arc(
                     apex + axis * (v * ca),
                     u_ref,
@@ -163,9 +163,8 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                     span,
                 )
             } else {
-                let g = |w: f64| {
-                    apex + (axis * half_angle.cos() + rad(axis, u_ref, a) * half_angle.sin()) * w
-                };
+                let g =
+                    |w: f64| apex + (axis * slope.cos() + rad(axis, u_ref, a) * slope.sin()) * w;
                 segment(g(v), g(v + sign * span))
             }
         }
@@ -1386,7 +1385,7 @@ fn wrong_nappe_refusal() -> PcurveCertifyError {
     let b = band();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     };
     let rim = arc(
         Point3::new(0.0, 0.0, 0.5_f64.cos()),
@@ -1896,7 +1895,7 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
             (
                 Surface::Cone {
                     frame: geom::Frame::new(Point3::origin(), z, x),
-                    half_angle: geom::HalfAngle::fixture(alpha),
+                    slope: geom::ConeSlope::fixture_half_angle(alpha),
                 },
                 arc(
                     Point3::new(0.0, 0.0, z0),
@@ -2024,7 +2023,7 @@ fn each_conversion_reads_its_stated_floors() {
     let alpha = 0.6_f64;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let (inc, floor) = net_incidence(
         &hull(1.0, (0.5, 2.0)),
@@ -2431,7 +2430,7 @@ fn a_cone_carrier_leaving_the_apex_is_dominated() {
     let alpha = 0.6_f64;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     };
     let generator = Vec3::new(alpha.sin(), 0.0, alpha.cos());
     let normal = Vec3::new(alpha.cos(), 0.0, -alpha.sin());
@@ -2717,7 +2716,7 @@ fn a_spline_net_the_projected_lane_cannot_partition_ends_not_yet() {
     let half_angle = 0.5_f64;
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     // The beside-the-pole arc's plane is turned `mid` off the axis, so its
     // nearest approach to the pole is `mid`.

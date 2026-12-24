@@ -10128,9 +10128,7 @@ fn affine_coordinates(surface: &Surface<f64>, p: Point3<f64>) -> [Option<f64>; 2
             let a = frame.axis();
             [None, Some((p - frame.origin()).dot(a) / a.norm_squared())]
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => [
+        Surface::Cone { frame, slope, .. } => [
             None,
             Some((p - frame.origin()).dot(frame.axis()) / half_angle.cos()),
         ],

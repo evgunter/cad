@@ -74,7 +74,7 @@ fn cone(alpha: f64) -> geom::Surface<f64> {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -97,8 +97,8 @@ fn reach(c: &geom::Curve3<f64>, s: &geom::Surface<f64>) -> (f64, f64) {
         .map(|k| {
             let p = c.eval(TAU * f64::from(k) / 4096.0);
             match *s {
-                geom::Surface::Cone { half_angle, .. } => {
-                    p.x.hypot(p.y) * half_angle.cos() - p.z.abs() * half_angle.sin()
+                geom::Surface::Cone { slope, .. } => {
+                    p.x.hypot(p.y) * slope.cos() - p.z.abs() * slope.sin()
                 }
                 geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
                     let d = crate::curve_face::conic_oracle::distance(s, p);

@@ -1816,7 +1816,7 @@ fn cone_station_circles<S: Scalar>(
     for (k, _) in body.faces() {
         let Ok(&pncad::geom::Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         }) = body.face_surface(k)
         else {

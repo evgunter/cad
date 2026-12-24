@@ -405,7 +405,7 @@ fn mint_band(
     let gen_id = mint();
     let turned = seam_frame(frame, u_seam);
     let carrier = match surface {
-        Surface::Cone { half_angle, .. } => crate::signed_zero::plus_zero_curve(
+        Surface::Cone { slope, .. } => crate::signed_zero::plus_zero_curve(
             geom::pole_form::cone_generator(turned.motion(), half_angle.get()),
         ),
         // The meridian's parameter starts at the pole its axis points to, so
@@ -958,7 +958,7 @@ mod tests {
                         Vec3::new(0.0, 0.0, -1.0),
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
-                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+                    slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
                 },
             )]),
             band_seams: Default::default(),

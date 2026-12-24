@@ -76,7 +76,7 @@ enum Piece<T: Real> {
     },
     Cone {
         frame: geom::Frame<T>,
-        half_angle: T,
+        slope: T,
         heights: (T, T),
     },
     Wall {
@@ -129,7 +129,7 @@ fn cover_of<T: Real>(piece: Piece<T>) -> Cover<T> {
         ),
         Piece::Cone {
             frame,
-            half_angle,
+            slope,
             heights: (lo, hi),
         } => {
             let a = frame.axis().normalize();
@@ -361,11 +361,11 @@ fn lift_piece(piece: Piece<f64>) -> Piece<Interval> {
         },
         Piece::Cone {
             frame,
-            half_angle,
+            slope,
             heights: (lo, hi),
         } => Piece::Cone {
             frame: lift_frame(frame),
-            half_angle: iv(half_angle),
+            slope: iv(half_angle),
             heights: (iv(lo), iv(hi)),
         },
         Piece::Wall {
@@ -502,7 +502,7 @@ fn carrier(
         (
             Piece::Cone {
                 frame,
-                half_angle,
+                slope,
                 heights,
             },
             samples,

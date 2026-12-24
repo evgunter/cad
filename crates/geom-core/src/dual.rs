@@ -985,17 +985,11 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
-        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, slope);
         let value = |p: [Self; 3]| p.map(|x| x.value);
-        let posed = T::cone_foot(
-            value(at),
-            value(by),
-            value(apex),
-            value(k),
-            half_angle.value,
-        );
+        let posed = T::cone_foot(value(at), value(by), value(apex), value(k), slope.value);
         let read = |value: T, plain: Self| Self { value, ..plain };
         crate::ConeFoot {
             radial: core::array::from_fn(|i| read(posed.radial[i], plain.radial[i])),

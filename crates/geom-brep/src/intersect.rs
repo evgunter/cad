@@ -2597,9 +2597,9 @@ struct ApexFan<T: Real> {
 
 impl<T: Real> ApexFan<T> {
     /// The fan of `cone`'s rulings on the nappe of its axis.
-    fn of(frame: &Frame<T>, half_angle: T) -> Self {
+    fn of(frame: &Frame<T>, slope: geom::ConeSlope<T>) -> Self {
         let (a, u) = (frame.axis(), frame.u_ref());
-        let (sin_a, cos_a) = half_angle.sin_cos();
+        let (sin_a, cos_a) = slope.sin_cos();
         Self {
             a,
             u,
@@ -2650,10 +2650,10 @@ pub fn plane_cone_apex_extrema<T: Real>(
     cone: &Surface<T>,
     normal: Vec3<T>,
 ) -> Option<[Vec3<T>; 2]> {
-    let &Surface::Cone { half_angle, .. } = cone else {
+    let &Surface::Cone { slope, .. } = cone else {
         return None;
     };
-    let fan = ApexFan::of(&cone.frame()?, half_angle.get());
+    let fan = ApexFan::of(&cone.frame()?, slope);
     let phi = fan.azimuth(normal);
     Some([fan.ruling(phi).get(), fan.ruling(phi + T::pi()).get()])
 }
@@ -2744,7 +2744,7 @@ impl<T: Real> ApartAxes<T> {
 }
 
 /// **How far a ruling `d` misses two cones through one apex**, each an
-/// axis (unit to its rounding) and a half-angle, read with error-free
+/// axis (unit to its rounding) and a slope, read with error-free
 /// products and sums so the reading does not degrade as the axes close:
 /// `[‖d‖ − 1, d·s − (cos α₁‖a₁‖ + cos α₂‖a₂‖), (d·δ − (cos α₁‖a₁‖ −
 /// cos α₂‖a₂‖))/‖δ‖]`, `s = a₁ + a₂`, `δ = a₁ − a₂`. The last fixes the
@@ -2755,8 +2755,8 @@ impl<T: Real> ApartAxes<T> {
 #[must_use]
 pub fn apex_ruling_miss(
     d: Vec3<f64>,
-    (a1, alpha1): (Vec3<f64>, f64),
-    (a2, alpha2): (Vec3<f64>, f64),
+    (a1, k1): (Vec3<f64>, geom::ConeSlope<f64>),
+    (a2, k2): (Vec3<f64>, geom::ConeSlope<f64>),
 ) -> [f64; 3] {
     // `Dot2` (Ogita–Rump–Oishi): `f64`'s `difference_dot` from the origin.
     fn exact_dot(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
@@ -2764,13 +2764,11 @@ pub fn apex_ruling_miss(
     }
     let (sum, diff) = (a1 + a2, a1 - a2);
     let (n1, n2) = (a1.norm(), a2.norm());
-    let (sin, cos) = (<f64 as Real>::sin, <f64 as Real>::cos);
-    let cos_diff = 2.0 * sin((alpha1 + alpha2) / 2.0) * sin((alpha2 - alpha1) / 2.0);
     let norms_diff = exact_dot(sum, diff) / (n1 + n2);
-    let on_diff = cos_diff * n1 + cos(alpha2) * norms_diff;
+    let on_diff = k1.cosine_less(k2) * n1 + k2.cos() * norms_diff;
     [
         d.norm() - 1.0,
-        exact_dot(d, sum) - (cos(alpha1) * n1 + cos(alpha2) * n2),
+        exact_dot(d, sum) - (k1.cos() * n1 + k2.cos() * n2),
         (exact_dot(d, diff) - on_diff) / diff.norm(),
     ]
 }
@@ -2795,7 +2793,7 @@ impl<T: Real> ApartAxes<T> {
 
 /// **Where two cones' fans of rulings meet at a shared apex**, each fan
 /// its axis turned toward the nappe it holds ([`ApartAxes`]) and its
-/// half-angle: a
+/// slope, `tan αᵢ`: a
 /// ruling of both is a unit `d` with `d·aᵢ = cos αᵢ·‖aᵢ‖`, the cone
 /// about the direction its stored axis states, two planes meeting the
 /// unit sphere at most twice. The line of the two planes is
@@ -2811,8 +2809,8 @@ impl<T: Real> ApartAxes<T> {
 /// which is `‖a₁‖² − ‖a₂‖²`, so the axes' norms enter where the planes
 /// do and the system stays exact for axes a rounding off unit; `a₁ × a₂`
 /// as `δ × a₁` or `a₁ × s`, whichever factor is the shorter, so no
-/// product of unit size cancels; and `cos α₁ − cos α₂` as
-/// `2·sin((α₁ + α₂)/2)·sin((α₂ − α₁)/2)`. So the rulings carry no
+/// product of unit size cancels; and `cos α₁ − cos α₂` off the slopes'
+/// difference ([`geom::ConeSlope::cosine_less`]). So the rulings carry no
 /// quotient of a rounding by `‖a₁ × a₂‖`, and the formula is exact at
 /// `f64` wherever its pose is decided.
 ///
@@ -2824,14 +2822,13 @@ impl<T: Real> ApartAxes<T> {
 #[must_use]
 pub fn cone_cone_apex_meeting<T: Real>(
     ApartAxes { a1, a2 }: ApartAxes<T>,
-    (alpha1, alpha2): (T, T),
+    (k1, k2): (geom::ConeSlope<T>, geom::ConeSlope<T>),
 ) -> ApexFansMeeting<T> {
-    let two = T::from_f64(2.0);
     let (sum, diff) = (a1 + a2, a1 - a2);
     let (sum2, diff2, apart) = (sum.dot(sum), diff.dot(diff), sum.dot(diff));
     let (n1, n2) = (a1.norm(), a2.norm());
-    let (c1, c2) = (alpha1.cos(), alpha2.cos());
-    let cos_diff = two * ((alpha1 + alpha2) / two).sin() * ((alpha2 - alpha1) / two).sin();
+    let (c1, c2) = (k1.cos(), k2.cos());
+    let cos_diff = k1.cosine_less(k2);
     let on_sum = c1 * n1 + c2 * n2;
     let on_diff = cos_diff * n1 + c2 * apart / (n1 + n2);
     let det = sum2 * diff2 - apart.powi(2);
@@ -3012,7 +3009,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
     let (
         &Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         },
         Some(frame),
@@ -3030,7 +3027,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
     // `route_pose` reads it as unserved.
     let (sin_a, cos_a) = decided_open(
         [SectionPoseRead::PlaneConeSin, SectionPoseRead::PlaneConeCos],
-        half_angle,
+        slope,
         extent,
         band,
     )?;
@@ -3076,7 +3073,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                 SectionPoseRead::PlaneConeApexPair,
                 pair_bound(
                     reach,
-                    (apex, frame.axis_unit(), half_angle.get()),
+                    (apex, frame.axis_unit(), slope),
                     (discr, steep, s),
                     (apex_gap, c),
                 ),
@@ -3174,7 +3171,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
     // The circle is built where the axis meets the plane, at
     // `t = −δ/c` from the apex (`c` is ±1 within the band here).
     let t = (T::zero() - apex_gap) / c;
-    let rim_r = t.abs() * (sin_a / cos_a);
+    let rim_r = t.abs() * slope.get();
     // A circle with no cover (the plane along the axis puts it at no
     // finite point) is no candidate section, and adds no reach.
     let arm = geom::cover::Cover::circle(geom::cover::Core {
@@ -3346,7 +3343,9 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
 ///    column); the difference is uncharged rounding of the stored frame,
 ///    as at every reader. Owed a re-posing with this step's charge.
 ///    `ĉ` is `3u` off and `s` `4u` off, each a further `u` for the axis,
-///    so `cos γ` is `4u·cot α/s + (5u/s + 6u)·|cos γ|` off; `acos` turns
+///    so `cos γ` is `4u·cot α/s + (5u/s + 6u)·|cos γ|` off (the sine is
+///    the slope times the cosine, so the cosine's own rounding, common
+///    to both, drops out of their quotient); `acos` turns
 ///    that by `s/σ` (`sin γ = σ/s`) and adds `2u`. `φ`, the `atan2` of
 ///    the normal's two components across the axis, each `3u` off and
 ///    together `s` long, is `5u/s` off, and the frame's lean off the
@@ -3378,7 +3377,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
 #[allow(clippy::many_single_char_names)] // the derivation's own symbols
 fn pair_bound<T: geom_core::spline::SpanLocate>(
     reach: &Reach<T>,
-    (apex, a, half_angle): (Point3<T>, UnitVec3<T>, T),
+    (apex, a, slope): (Point3<T>, UnitVec3<T>, geom::ConeSlope<T>),
     (d, m, s): (T, T, T),
     (gap, c): (T, T),
 ) -> Margin<T> {
@@ -3396,7 +3395,7 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
             // The cone's frame axis, its witness.
             dir: a,
         },
-        half_angle,
+        slope,
     );
     let rho = lo.max(zero - hi).max(zero) / cos_a;
     // `δ·c < 0` puts the near start on `+a` (step 4).
@@ -3940,7 +3939,7 @@ pub fn cone_sphere_section<T: Decide>(
     band: Band,
 ) -> Result<ConeSphereSection<T>, SectionError> {
     let (
-        &Surface::Cone { half_angle, .. },
+        &Surface::Cone { slope, .. },
         Some(frame),
         &Surface::Sphere {
             frame: sphere_frame,
@@ -3955,7 +3954,7 @@ pub fn cone_sphere_section<T: Decide>(
     };
     let center = sphere_frame.origin();
     coaxial_cone_sphere(
-        (frame, half_angle),
+        (frame, slope),
         (center, radius.get()),
         lever.into().below(),
         band,
@@ -3994,7 +3993,7 @@ pub(crate) fn cone_sphere_section_read<T: Decide>(
     band: Band,
 ) -> Result<(ConeSphereSection<T>, CoaxialConeRows), SectionError> {
     let (
-        &Surface::Cone { half_angle, .. },
+        &Surface::Cone { slope, .. },
         Some(frame),
         &Surface::Sphere {
             frame: sphere_frame,
@@ -4008,7 +4007,7 @@ pub(crate) fn cone_sphere_section_read<T: Decide>(
         });
     };
     coaxial_cone_sphere(
-        (frame, half_angle),
+        (frame, slope),
         (sphere_frame.origin(), radius.get()),
         lever.into().below(),
         band,
@@ -4020,7 +4019,7 @@ pub(crate) fn cone_sphere_section_read<T: Decide>(
 /// on), the sphere by its centre and
 /// radius, `below` the lever's lower bound.
 fn coaxial_cone_sphere<T: Decide>(
-    (frame, half_angle): (Frame<T>, geom::HalfAngle<T>),
+    (frame, slope): (Frame<T>, geom::ConeSlope<T>),
     (center, radius): (Point3<T>, T),
     below: geom_core::Lever<T>,
     band: Band,
@@ -4031,7 +4030,7 @@ fn coaxial_cone_sphere<T: Decide>(
             SectionPoseRead::ConeSphereSin,
             SectionPoseRead::ConeSphereCos,
         ],
-        half_angle,
+        slope,
         below,
         band,
     )?;
@@ -4061,7 +4060,7 @@ fn coaxial_cone_sphere<T: Decide>(
     // The cone's own frame at each circle's centre: held. The radius is
     // the station's magnitude times the aperture rows' decided tangent.
     let circle = |h: T| {
-        let radius = section_size(h.abs() * (sin_a / cos_a), "circle's radius")?;
+        let radius = section_size(h.abs() * slope.get(), "circle's radius")?;
         let circle = Curve3::Circle(geom::Circle::new(frame.with_origin(apex + a * h), radius));
         Ok::<_, SectionError>(resting_on(&circle, coaxial.margin))
     };
@@ -4147,7 +4146,7 @@ pub fn cone_torus_section<T: Decide>(
     band: Band,
 ) -> Result<ConeTorusSection<T>, SectionError> {
     let (
-        &Surface::Cone { half_angle, .. },
+        &Surface::Cone { slope, .. },
         Some(frame),
         &Surface::Torus {
             frame: torus_frame,
@@ -4162,7 +4161,7 @@ pub fn cone_torus_section<T: Decide>(
     };
     let (center, axis) = (torus_frame.origin(), torus_frame.axis());
     coaxial_cone_torus(
-        (frame, half_angle),
+        (frame, slope),
         (center, axis, ring),
         lever.into().below(),
         band,
@@ -4184,7 +4183,7 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
     band: Band,
 ) -> Result<(ConeTorusSection<T>, CoaxialConeRows), SectionError> {
     let (
-        &Surface::Cone { half_angle, .. },
+        &Surface::Cone { slope, .. },
         Some(frame),
         &Surface::Torus {
             frame: torus_frame,
@@ -4198,7 +4197,7 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
         });
     };
     coaxial_cone_torus(
-        (frame, half_angle),
+        (frame, slope),
         (torus_frame.origin(), torus_frame.axis(), ring),
         lever.into().below(),
         band,
@@ -4210,7 +4209,7 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
 /// torus by its centre, axis and ring,
 /// `below` the lever's lower bound.
 fn coaxial_cone_torus<T: Decide>(
-    (frame, half_angle): (Frame<T>, geom::HalfAngle<T>),
+    (frame, slope): (Frame<T>, geom::ConeSlope<T>),
     (center, torus_axis, ring): (Point3<T>, Vec3<T>, geom::RingTorus<T>),
     below: geom_core::Lever<T>,
     band: Band,
@@ -4219,7 +4218,7 @@ fn coaxial_cone_torus<T: Decide>(
     let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (sin_a, cos_a) = decided_open(
         [SectionPoseRead::ConeTorusSin, SectionPoseRead::ConeTorusCos],
-        half_angle,
+        slope,
         below,
         band,
     )?;
@@ -4407,7 +4406,7 @@ pub fn cone_cylinder_section<T: Decide>(
     let (
         &Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         },
         Some(frame),
@@ -4438,7 +4437,7 @@ pub fn cone_cylinder_section<T: Decide>(
             SectionPoseRead::ConeCylinderSin,
             SectionPoseRead::ConeCylinderCos,
         ],
-        half_angle,
+        slope,
         extent,
         band,
     )?;
@@ -4483,7 +4482,7 @@ pub fn cone_cylinder_section<T: Decide>(
     // the circle of radius `R` sits at `v = ±R/sin α`, i.e. at station
     // `±R·cot α` along the axis. `sin α` is definitely positive by the
     // guard above, so the division is decided.
-    let cot = cos_a / sin_a;
+    let cot = T::one() / slope.get();
     let station = big_r.get() * cot;
     let (lo, hi) = region.range_along(apex, a);
     let spans = cot * band.zero_width().at::<T>();
@@ -4560,7 +4559,7 @@ mod apex_fan_rows {
                 axis,
                 (u - axis * u.dot(axis)).normalize(),
             ),
-            half_angle: geom::HalfAngle::fixture(half),
+            slope: geom::ConeSlope::fixture_half_angle(half),
         }
     }
 
@@ -4581,6 +4580,11 @@ mod apex_fan_rows {
             assert!(d.dot(axis) <= hi.dot(axis) + 1e-15, "{k}°");
             assert!(d.dot(axis) >= lo.dot(axis) - 1e-15, "{k}°");
         }
+    }
+
+    /// The slope of the half-angle `alpha`.
+    fn slope(alpha: f64) -> geom::ConeSlope<f64> {
+        geom::ConeSlope::fixture_half_angle(alpha)
     }
 
     /// **Near-coaxial fans place their rulings to their own rounding, in
@@ -4607,11 +4611,13 @@ mod apex_fan_rows {
             let delta = a1.cross(a2).norm();
             let axes = ApartAxes::fixture(a1, a2);
             for (h1, h2) in [(0.6, 0.6), (0.6, 0.6 + 0.5 * delta)] {
-                let m = cone_cone_apex_meeting(axes, (h1, h2));
+                let slopes = (slope(h1), slope(h2));
+                let m = cone_cone_apex_meeting(axes, slopes);
                 assert!(m.disc > 0.0, "tilt {tilt}, {h2}: {m:?}");
                 for d in m.rulings() {
                     let what = format!("tilt {tilt:e}, apertures {h1} and {h2}: {d:?}");
-                    let [unit, on_sum, on_diff] = apex_ruling_miss(d, (a1, h1), (a2, h2));
+                    let [unit, on_sum, on_diff] =
+                        apex_ruling_miss(d, (a1, slopes.0), (a2, slopes.1));
                     assert!(unit.abs() <= floor, "{what}: off unit by {unit:e}");
                     assert!(
                         on_sum.abs() <= floor,
@@ -4623,7 +4629,7 @@ mod apex_fan_rows {
                     );
                 }
             }
-            let wider = cone_cone_apex_meeting(axes, (0.6, 0.61));
+            let wider = cone_cone_apex_meeting(axes, (slope(0.6), slope(0.61)));
             assert!(wider.disc < -1.0, "tilt {tilt}: {wider:?}");
         }
     }
@@ -4652,10 +4658,14 @@ mod apex_fan_rows {
             let a2 = (a1 * tilt.cos() + off * tilt.sin()).normalize();
             let delta = a1.cross(a2).norm();
             for (h1, h2) in [(0.6, 0.6), (0.6, 0.6 + 0.5 * delta)] {
-                let point = cone_cone_apex_meeting(ApartAxes::fixture(a1, a2), (h1, h2));
+                let point =
+                    cone_cone_apex_meeting(ApartAxes::fixture(a1, a2), (slope(h1), slope(h2)));
                 let lane = cone_cone_apex_meeting(
                     ApartAxes::fixture(lift(a1), lift(a2)),
-                    (Interval::from_f64(h1), Interval::from_f64(h2)),
+                    (
+                        geom::ConeSlope::fixture_half_angle_at(h1),
+                        geom::ConeSlope::fixture_half_angle_at(h2),
+                    ),
                 );
                 for (d, e) in point.rulings().into_iter().zip(lane.rulings()) {
                     for (x, y) in [(d.x, e.x), (d.y, e.y), (d.z, e.z)] {
@@ -4680,7 +4690,7 @@ mod apex_fan_rows {
         let tilt = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.0);
         let (h1, h2) = (0.5f64, 0.3f64);
         // Crossing: axes 0.6 apart, under h1 + h2 = 0.8.
-        let m = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.6)), (h1, h2));
+        let m = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.6)), (slope(h1), slope(h2)));
         assert!(m.disc > 0.0, "{m:?}");
         for d in m.rulings() {
             assert!((d.norm() - 1.0).abs() < 1e-14, "{d:?}");
@@ -4691,9 +4701,13 @@ mod apex_fan_rows {
             );
         }
         // Apart: axes 1.0 apart, past 0.8.
-        assert!(cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(1.0)), (h1, h2)).disc < 0.0);
+        assert!(
+            cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(1.0)), (slope(h1), slope(h2))).disc
+                < 0.0
+        );
         // Touching: axes exactly 0.8 apart.
-        let touch = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.8)), (h1, h2));
+        let touch =
+            cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.8)), (slope(h1), slope(h2)));
         assert!(touch.disc.abs() < 1e-14, "{touch:?}");
     }
 }

@@ -1231,9 +1231,7 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
         // nappe), because that is the surface the face's carrier states:
         // a point on the mirror nappe is ON the carrier, and the face's
         // region puts it outside the face.
-        geom::Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        geom::Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             let elevation = geom_brep::cone_elevation(
                 geom::Line {

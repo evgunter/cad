@@ -314,9 +314,7 @@ fn outward(
             let (origin, axis) = (frame.origin(), frame.axis());
             radial(p - origin, axis)
         }
-        S::Cone {
-            frame, half_angle, ..
-        } => {
+        S::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let w = p - apex;
             let r = radial(w, axis);
@@ -359,9 +357,7 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
             let (origin, axis) = (frame.origin(), frame.axis());
             (split(p - origin, axis).1 - radius.get()).abs()
         }
-        S::Cone {
-            frame, half_angle, ..
-        } => {
+        S::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (h, rho) = split(p - apex, axis);
             let (s, c) = (half_angle.sin(), half_angle.cos());

@@ -45,7 +45,7 @@ use bvh::Aabb;
 use geom_core::{Bounds, Ends, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::curves::boxes::ArcWindow;
-use crate::{Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
+use crate::{ConeSlope, Conic, CurveKind, Ellipse, Frame, Line, SurfaceKind};
 
 mod carrier;
 #[cfg(test)]
@@ -961,28 +961,28 @@ impl<T: Real> Cover<T> {
 
     /// **A cone's surface over the heights `within` spans**: the points
     /// `apex + v·(cos α·axis + sin α·ρ(u))` of the cone on `frame`
-    /// (`apex` its origin), for any frame and either sign of `α`, whose
+    /// (`apex` its origin), for any frame, whose
     /// height along the unit axis lies in `within`'s range along it
     /// ([`Cover::range_along`]), as the frustum ([`Cover::frustum`]) it
     /// lies in. A point `v` along a generator stands
     /// `t = v·(cos α·|axis| + sin α·ρ(u)·â)` high and `|v·sin α|·|ρ(u)|`
     /// off the axis at most, so its offset is within `|t|·tan` with
-    /// `tan = |sin α|·ρ_off / (cos α·|axis| − |sin α|·tilt)` (Gram bounds),
-    /// `|tan α|` for a unit orthogonal frame. The frustum is measured
+    /// `tan = k·ρ_off / (|axis| − k·tilt)` (Gram bounds), `k = tan α` the
+    /// slope, which it is for a unit orthogonal frame. The frustum is measured
     /// about the axis ([`Cover::about`]) and lies at no level about it.
     /// `None` for a datum, or a bound of `within`, that is not a finite
     /// number, an axis of zero length among them, or where the
     /// generators are not decided to climb (a denominator not decided
     /// positive).
-    pub fn cone(frame: &Frame<T>, half_angle: T, within: &Self) -> Option<Self> {
+    pub fn cone(frame: &Frame<T>, slope: ConeSlope<T>, within: &Self) -> Option<Self> {
         let unit = UnitVec3::squared(frame.axis());
         let axis = unit.get();
         let (lo, hi) = within.range_along(frame.origin(), axis);
         let window = ParamWindow::new(lo, hi);
         let radial = OffAxis::of(frame, axis);
-        let (sin, cos) = half_angle.sin_cos();
-        let climb = cos * frame.axis().norm() - sin.abs() * radial.tilt;
-        let tan = climb.select_le_zero(geom_core::poison(), sin.abs() * radial.off.1 / climb);
+        let slope = slope.get();
+        let climb = frame.axis().norm() - slope * radial.tilt;
+        let tan = climb.select_le_zero(geom_core::poison(), slope * radial.off.1 / climb);
         (finite_frame(frame) && finite_vec(axis) && finite(&[tan]) && window.finite()).then(|| {
             Self::piece(Piece::Frustum(Frustum {
                 axis: Line {
@@ -996,28 +996,26 @@ impl<T: Real> Cover<T> {
     }
 
     /// The cone frustum: every point `apex + t·axis + w` with `w ⊥ axis`,
-    /// `|w| ≤ |t·tan_half_angle|` and `t` in `window`. `None` for a datum
+    /// `|w| ≤ |t·slope|` and `t` in `window`. `None` for a datum
     /// that is not a finite number.
     pub fn frustum(
         apex: Point3<T>,
         axis: UnitVec3<T>,
-        tan_half_angle: T,
+        slope: T,
         window: ParamWindow<T>,
     ) -> Option<Self> {
-        (finite_point(apex)
-            && finite_vec(axis.get())
-            && finite(&[tan_half_angle])
-            && window.finite())
-        .then(|| {
-            Self::piece(Piece::Frustum(Frustum {
-                axis: Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                tan: tan_half_angle.abs(),
-                window,
-            }))
-        })
+        (finite_point(apex) && finite_vec(axis.get()) && finite(&[slope]) && window.finite()).then(
+            || {
+                Self::piece(Piece::Frustum(Frustum {
+                    axis: Line {
+                        origin: apex,
+                        dir: axis,
+                    },
+                    tan: slope.abs(),
+                    window,
+                }))
+            },
+        )
     }
 
     /// **A torus's chart rectangle `u × v`**, its latitude zone where

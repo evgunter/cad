@@ -1045,13 +1045,7 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
             marched,
         );
     };
-    let (
-        &geom::Surface::Cone {
-            frame, half_angle, ..
-        },
-        ring,
-    ) = (pose.cone(), pose.ring())
-    else {
+    let (&geom::Surface::Cone { frame, slope, .. }, ring) = (pose.cone(), pose.ring()) else {
         unreachable!("a cone × torus pose holds its cone as a cone")
     };
     let [big_r, r] = ring.radii();
@@ -1175,11 +1169,11 @@ fn ruled_second<T: Decide>(f: &geom::Surface<T>, g: &geom::Surface<T>) -> bool {
     let (
         &geom::Surface::Cone {
             frame: one,
-            half_angle: alpha_one,
+            slope: alpha_one,
         },
         &geom::Surface::Cone {
             frame: two,
-            half_angle: alpha_two,
+            slope: alpha_two,
         },
     ) = (f, g)
     else {
@@ -1207,7 +1201,7 @@ fn cone_pair<T: Decide>(
 ) -> Section<T> {
     let &geom::Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
     } = k
     else {
         return Section::Intractable;
@@ -1225,7 +1219,7 @@ fn cone_pair<T: Decide>(
         }
         geom::Surface::Cone {
             frame,
-            half_angle: half_angle2,
+            slope: half_angle2,
         } => {
             let (apex2, d) = (frame.origin(), frame.axis());
             match axis_pose(
