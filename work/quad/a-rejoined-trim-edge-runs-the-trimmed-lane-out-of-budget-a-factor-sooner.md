@@ -31,6 +31,11 @@ A lofted cylinder ∩ a torus (the unit's sweep, seed 2, pose 1, turn
 | Chords stored cut | 4 | 9 (4096 an image) | 16 385 | 8.0e-9 | 2.7e-9 | `Met` |
 | Chords stored whole | 1 | 10 (8192 an image) | 8 193 | 2.6e-8 | 8.5e-9 | `Wall` |
 
+A loft ∪ a cone (seed 2, pose 0, turn 1.710) does the same: 3 images
+become 2, both end at round 8, on 6148 and 4100 cells with lune pads of
+3.7e-7 and 1.3e-6, and the volume's pad goes 1.2e-7 to 4.3e-7. Three of
+the sweep's 750 results change their stop this way, all at ε = 1e-11.
+
 The lune is what is left at both: the wall's image bends, and the pad
 falls by four a round.
 
