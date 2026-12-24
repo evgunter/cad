@@ -3680,6 +3680,7 @@ fn rim_pieces<T: Decide>(
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
+    if true { panic!("ZZ-RIM read {} at {}", if matches!(partner, RimPartner::Row(_)) { "walls" } else { "plane" }, T::NAME); }
     let knots = plus.chart.knot_values_u();
     let unread = || crate::dihedral_side::unread(ContactRead::Crossing, band);
     let plus_rows = [plus.row(0), plus.row(1)];
