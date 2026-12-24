@@ -3785,8 +3785,10 @@ mod tests {
             let circle = conic(1.0, 1.0, (0.3, 1.4));
             let wide = conic(1.5, 0.5, (-0.5, 0.5));
             let tall = conic(0.5, 1.5, (1.0, 2.2));
-            // The wide arc, on its ellipse held at the point of anomaly 0.4.
-            let phase = 0.4_f64;
+            // The wide arc, on its ellipse held at the point of anomaly 2, so
+            // far round that the same parameters from the vertex are
+            // another arc: red where the arc is read without its phase.
+            let phase = 2.0_f64;
             let (sin, cos) = phase.sin_cos();
             let held = ConicArc {
                 carrier: geom::Curve3::Ellipse(geom::Ellipse::anchored_at(
