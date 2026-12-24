@@ -64,3 +64,12 @@ Ladders part 1: one of the pair's two reports is in. The findings go to the lane
 ## 2026-12-24 12:46 UTC — a ray can read a curved edge as met far outside the band, on main
 
 Found by the band-reading lane while it looked for the next unit's document, and older than any of this program's PRs. `Foot::on_carrier` refuses with the carrier's LOWER bound where that lies in the sliver, though the gap at the foot is decided past the band, and the ray's reader takes "in band" for "met". On an ellipse of semi-axes 1 and 3.2e-6, a ray 1000 ε away reads the edge as met at f64. I checked it against `Unread::then` and `curved_edges::passes`. No wrong side of a solid has been shown. The f64 fix goes first, by itself, from main (`attempts/lower-bound-met`); the rest of the unit waits for one-sided.
+
+## 2026-12-24 12:59 UTC — the ladders' first part is reviewed
+
+PR 10501, both reviews on 01346653df: APPROVE-WITH-FIXES, no MAJOR, no wrong certificate over tens of thousands of boxes. The five sites that were not measured part at the base and agree at head. One adjudicated list went to the lane. What outlives the unit:
+
+- **A door that refuses in silence tells no one that it refused.** Asked twice in a run, a question that refused and then answered records as one that answered. The door will record it, so `Span::asked` and `asked` become one.
+- **An answer that adds or drops a name reads as a parting where it should read as a turn.** Every `impl Answer` states the same names in every answer.
+- **A sliver beside a poisoned reading is not final.** Decided by me: "final" is a claim about every smaller box, and a poison can go on one. The other choice, final at once as before, refuses sooner, but claims what nobody showed. The cost is leaves bisected to the budget; the lane compares leaf counts.
+- Part 2 waits for these three, and each site it moves gets a row that compares a box with its members.
