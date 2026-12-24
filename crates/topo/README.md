@@ -103,7 +103,9 @@ section:
 
 **In a boolean, zero glues and the band refuses** (D10). A margin
 decided zero is a coincidence, and is recorded where the two faces meet,
-for the document's lint. No flag, mode or setting changes what glues.
+for the document's lint. A point where an edge passes through a face is
+not one: the crossing puts it there, and no margin decides it. No flag,
+mode or setting changes what glues.
 
 **At rest, records and touches must match.** A record with no touch is
 `StaleContactDeclaration`. A touch between two solids that one operation

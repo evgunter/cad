@@ -9,7 +9,8 @@
 //!
 //! The output stage closes the cut again (`topo::boolean::slit`, closing
 //! a cut), so every op builds, and the circle keeps one vertex with no
-//! identity of its own, named for the circle.
+//! identity of its own, named for the circle. The points where the circle
+//! crosses the cut are the op's own, and no row states them.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::blocks::{failure, run};
