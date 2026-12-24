@@ -47,7 +47,6 @@
 
 use crate::intersect::SectionPoseRead;
 use geom::{Curve3, Surface};
-use geom_core::k_stats::Pick;
 use geom_core::{Band, Decide, MarginDiag, Point3, Real, Vec3};
 
 use super::cylinders::{Occupant, RegionPlacement, closed_form_ball, placement, region_span};
