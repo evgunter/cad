@@ -820,9 +820,10 @@ pub(crate) struct BandSchedule {
 }
 
 /// **The lattice metric** a face's trimmed CDT runs in: the power of
-/// two nearest (in `log₂`) the geometric mean of the extreme band
-/// aspects, `√(min a_b · max a_b)`, `a_b = s_u/s_v` realized by each
-/// band's own schedule.
+/// two nearest (in `log₂`) the geometric mean of the extreme aspects of
+/// the bands [`NurbsCellGrid::band_schedule`] hands it,
+/// `√(min a_b · max a_b)`, `a_b = s_u/s_v` realized by each band's own
+/// schedule.
 ///
 /// Delaunay is not stretch-invariant. In raw UV, a band whose columns
 /// are far narrower than its rows (a ruled wall's strip: `a_b ≈ 0.03`
@@ -1157,6 +1158,15 @@ impl NurbsCellGrid {
     /// measurement); on uneven-station lofts it saves triangles
     /// (`work/instr/uneven-station-lofts-cost-triangles-without-the-column-snap`).
     ///
+    /// **A band no taller than the budget has no say in the metric.** A
+    /// trim that ends just past a knot leaves a band as short as an ulp
+    /// of `v`, whose one row makes any columns look wide without limit.
+    /// Its height, at most `mv1·(vb − va)`, is within the deviation the
+    /// lattice is sized on, so its aspect is the trim's and no shape the
+    /// triangulation has to keep; taken with the others it would move the
+    /// metric off every band that has one, and raise their rows with it. A
+    /// face of such bands alone is metred by them.
+    ///
     /// **Rows for narrow-column bands.** One face-wide metric cannot
     /// square bands whose aspects spread far apart (an uneven-station
     /// loft's thin first knot span beside thick ones: 166:1). A band
@@ -1192,6 +1202,7 @@ impl NurbsCellGrid {
         edges.extend(self.v_cuts.iter().copied().filter(|c| *c > v.0 && *c < v.1));
         edges.push(v.1);
         let mut bands = Vec::with_capacity(edges.len().saturating_sub(1));
+        let mut tall = Vec::with_capacity(bands.capacity());
         for w in edges.windows(2) {
             let (va, vb) = (w[0], w[1]);
             // The band is found by the slab midpoint — strictly inside
@@ -1200,6 +1211,7 @@ impl NurbsCellGrid {
             let steps = bound.split_steps(budget);
             let nuc = crate::sizing::ceil_count(du, steps.hu)?;
             let nvc = crate::sizing::ceil_count(vb - va, steps.hv)?;
+            tall.push(bound.mv1 * (vb - va) > budget);
             bands.push(BandCounts {
                 va,
                 vb,
@@ -1208,7 +1220,14 @@ impl NurbsCellGrid {
                 cap: steps.cap,
             });
         }
-        let metric = lattice_metric(bands.iter().map(|b| b.aspect(du)));
+        let any = tall.contains(&true);
+        let metric = lattice_metric(
+            bands
+                .iter()
+                .zip(&tall)
+                .filter(|&(_, &tall)| tall || !any)
+                .map(|(b, _)| b.aspect(du)),
+        );
         // Rows for a band whose columns are too narrow for its rows over
         // the metric (doc: **Rows for narrow-column bands**). The metric
         // stays the one taken from the bands' own counts.
@@ -2748,6 +2767,51 @@ pub(crate) mod tests {
             bands.iter().all(|b| !b.cap),
             "no cap activity in this fixture: {bands:?}"
         );
+    }
+
+    /// **A trim that ends just past a knot is scheduled as one that ends at
+    /// it.** The band past the knot, an ulp of `v` tall or up to the
+    /// budget, moves neither the metric nor the other band's rows; one
+    /// taller than the budget has its say. Red where every band has one:
+    /// at an ulp the other band's rows pass the count's cap.
+    #[test]
+    fn a_trim_just_past_a_knot_is_scheduled_as_at_it() {
+        let cell = |v| CellBound {
+            u: (0.0, 1.0),
+            v,
+            bound: NurbsFaceBound {
+                muu: 1.0,
+                muv: 0.0,
+                mvv: 1.0,
+                mu1: 1.0,
+                mv1: 1.0,
+            },
+        };
+        let grid =
+            NurbsCellGrid::from_cells(&[cell((0.0, 0.5)), cell((0.5, 1.0))], (vec![], vec![]));
+        let budget = 2e-3;
+        let schedule = |from: f64| {
+            grid.band_schedule((0.0, 1.0), (from, 1.0), budget)
+                .unwrap_or_else(|e| panic!("from {from}: {e:?}"))
+        };
+        let at = schedule(0.5);
+        let [whole] = at.bands[..] else {
+            panic!("one band above the knot: {at:?}")
+        };
+        for past in [0.5 - 0.5_f64.next_down(), 1e-9, 0.9 * budget] {
+            let got = schedule(0.5 - past);
+            assert_eq!(got.metric, at.metric, "{past:e} past the knot: {got:?}");
+            let [short, tall] = got.bands[..] else {
+                panic!("{past:e} past the knot: {got:?}")
+            };
+            assert_eq!(short.nvc, 1, "{past:e} past the knot: {got:?}");
+            assert_eq!(
+                (tall.nuc, tall.nvc),
+                (whole.nuc, whole.nvc),
+                "{past:e} past the knot: {got:?}"
+            );
+        }
+        assert_ne!(schedule(0.5 - 1.1 * budget).metric, at.metric);
     }
 
     /// **The lattice metric** is the power of two nearest the geometric
