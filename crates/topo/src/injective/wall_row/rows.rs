@@ -327,25 +327,58 @@ fn a_normal_of_any_length_reads_the_same_distance() {
     }
 }
 
-/// **A closed edge is not read over its join** ([`super::CarrierLaps`]): one
-/// whose ends are one vertex, over its own span and over one that runs a tenth
-/// past it. Red if a stretch over the join is read as if the curve went on.
+/// **A closed edge is not read over its join** ([`super::CarrierLaps`]): a
+/// flat wall in the plane, trimmed by a square whose join is inside one side,
+/// so nothing bends there. The stored curve starts 3 ε off the plane and ends
+/// in it. Beside the join its last lap is read, and its first is read off.
+/// Red if a stretch over the join is read as if the curve went on: the
+/// stretch's middle is in the plane, and no derivative holds the step.
 #[test]
 fn a_closed_edge_is_not_read_over_its_join() {
-    let asked = Asked::of(0.0);
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 0.125, 0.375, 0.625, 0.875, 1.0, 1.0], 1);
+    let knots = Knots::from(knots.unwrap()).fixture_at(Interval::from_f64);
+    let square = [
+        [0.5, 0.25],
+        [0.75, 0.25],
+        [0.75, 0.75],
+        [0.25, 0.75],
+        [0.25, 0.25],
+        [0.5, 0.25],
+    ];
+    let image = square.map(|[u, v]| geom_core::Point2::new(at(u), at(v)));
+    let mut stored = square.map(|[x, y]| Point3::new(at(x), at(y), at(0.0)));
+    stored[0].z = at(3.0 * band().zero());
+    let ones = vec![at(1.0); square.len()];
+    let image = geom::NurbsCurve2::new(knots.clone(), image.to_vec(), ones.clone()).unwrap();
+    let stored = geom::NurbsCurve3::new(knots, stored.to_vec(), ones).unwrap();
+
+    let asked = Asked {
+        wall: [[0.0; 4]; 4],
+        ..Asked::of(0.0)
+    };
     let (surface, mut boundary, plane) = asked.built(&Affine3::identity());
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(stored));
+    boundary.edges[0].arc = Some(run_edge((carrier, (at(0.0), at(1.0)))));
     boundary.edges[0].ends = [key(1); 2];
+    let row = geom_brep::Pcurve::General(std::sync::Arc::new(image));
+    let chart = ChartCurve::of(row, (0.0, 1.0), true).expect("a chart curve");
     let held = |t| {
         let mut p = asked.presented(&surface);
         let Zero::Curve(_, c) = &mut p.zero else {
             panic!("a curved side");
         };
+        c.form = Form::of(&surface, chart.clone()).expect("a form");
         c.t = t;
         let row = super::WallRow::of(&plane, &p).expect("a row");
         super::held(&plane, &row, &boundary.edges[0], band())
     };
-    assert_eq!(held((0.0, 1.0)), Some(true), "its own span");
-    assert_eq!(held((0.5, 1.1)), None, "over the join");
+    assert_eq!(held((0.9, 1.0)), Some(true), "short of the join");
+    assert_eq!(
+        held((0.0, 0.1)),
+        Some(false),
+        "past the join, on its own lap"
+    );
+    assert_eq!(held((0.9, 1.0025)), None, "over the join");
 }
 
 /// **A wall that crosses the plane again beside the edge is read only short
