@@ -67,6 +67,9 @@ failure-output = "immediate-final"
 #  190   s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses
 #   22.8 s  sweep::all a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut
+# A loft's wall clipped to two edges, and cut twice (this box, opt 1, four at
+# a time; at ε 1e-12 several times that):
+#   10 to 200 s  sweep::all a_lofts_wall_clipped_or_cut_twice_has_a_volume (ten rows)
 # A disc turned on another, united over a box (the hosted gate, alone, scaled
 # to the median runner):
 #   4.1 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn
@@ -865,7 +868,7 @@ failure-output = "immediate-final"
 # Two unit rows of topo over every valid fixture and forty moves (hosted
 # runner):
 #    0.79 s  topo review_d18::valid_fixtures_never_refuse_a_kill_anchor
-#    0.34 s  topo transform::chain_rows::a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices
+#    0.34 s  topo transform::chain_rows::a_brick_moved_many_times_keeps_its_lines_unit_and_on_their_vertices
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -3228,6 +3231,16 @@ failure-output = "immediate-final"
 # Parts read to their thousandth piece by their feet (local, opt 1, alone, the fastest of three runs):
 #    1.28 s  topo clearance::part_distance::feet_rows::a_part_of_a_thousand_pieces_is_read_to_its_end
 #    1.31 s  topo clearance::part_distance::feet_rows::a_part_over_the_face_is_read_to_its_end_at_one_price
+# Census and lens rows over 0.25 s (PR 10731's hosted kernel job, alone):
+#    0.996 s topo lens_cut_short::at_interval::rows::a_lens_cut_short_past_the_band_is_embedded
+#    0.561 s topo lens_cut_short::at_interval::rows::a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs
+#    0.590 s topo census::shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided
+#    0.291 s topo census::segment_fuzz::overlaps_within_the_zero_never_read_apart
+#    0.261 s topo census::own_pairs_rows::a_contact_between_two_copies_is_found_and_recorded
+# Rays nearly along a line edge (local, opt 0, alone, ε 1e-9):
+#    8.5 s   topo solid_contain::near_parallel_rows::a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side
+#    0.8 s   topo solid_contain::near_parallel_rows::the_points_a_lower_bound_misread_are_outside_over_a_box
+#    0.54 s  topo boolean::near_parallel_block_rows::a_block_beside_a_prism_is_not_lost_from_their_boolean
 # Three region rows of a cone face between splines (PR 9891; local, opt 1,
 # beside other runs), and the rows that PR's run read over 0.25 s in files
 # it edits (hosted):
@@ -3531,6 +3544,8 @@ not (
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded))) |
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
   (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
+  (binary_id(topo) & (test(=census::shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided) | test(=census::segment_fuzz::overlaps_within_the_zero_never_read_apart) | test(=census::own_pairs_rows::a_contact_between_two_copies_is_found_and_recorded) | test(=lens_cut_short::at_interval::rows::a_lens_cut_short_past_the_band_is_embedded) | test(=lens_cut_short::at_interval::rows::a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs))) |
+  (binary_id(topo) & (test(=solid_contain::near_parallel_rows::a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side) | test(=solid_contain::near_parallel_rows::the_points_a_lower_bound_misread_are_outside_over_a_box) | test(=boolean::near_parallel_block_rows::a_block_beside_a_prism_is_not_lost_from_their_boolean) | test(=solid_contain::review_rows::a_point_beside_a_long_bars_edge_reads_its_side_inside_and_out) | test(=solid_contain::review_rows::a_ray_in_the_band_of_an_edge_it_runs_nearly_along_reads_outside))) |
   (binary_id(sweep::all) & (test(=small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded) | test(=small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded))) |
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=rest_rows::at_interval::rows::an_edge_that_comes_back_into_the_band_refuses_its_pair_by_name) | test(=near_run_bodies::at_f64::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name) | test(=near_run_bodies::at_interval::rows::an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name))) |
   (binary_id(geom-brep) & test(=admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal)) |
@@ -4309,7 +4324,7 @@ not (
   (binary_id(geom-brep::all) & test(=m5_pr7_ssi::a_traced_arcs_certificate_is_rests_bit_for_bit)) |
   (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::a_traced_loops_certificate_is_rests_bit_for_bit) | test(=nurbs_nurbs_section::a_traced_pair_branchs_certificate_is_rests_bit_for_bit))) |
   (binary_id(geom-brep) & (test(=pcurve_cache::carrier_image_rows::a_crossing_at_any_fraction_stands_on_the_line) | test(=pcurve_cache::carrier_image_rows::the_image_at_each_scalar_is_one_curve_to_the_band))) |
-  (binary_id(geom-brep) & (test(=pcurve_cache::carrier_image_rows::a_carrier_off_a_fold_tip_is_refused_at_the_walls_distance) | test(=pcurve_cache::carrier_image_rows::a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_band))) |
+  (binary_id(geom-brep) & (test(=pcurve_cache::carrier_image_rows::a_carrier_off_a_fold_tip_is_refused_at_the_walls_distance) | test(=pcurve_cache::carrier_image_rows::a_path_with_more_corners_than_the_image_holds_knots_is_out_of_knots))) |
   (binary_id(geom::all) & (test(=surfaces_inversion::a_wall_far_longer_than_the_radius_is_answered) | test(=surfaces_inversion::feet_a_little_apart_in_the_chart_are_each_an_answer))) |
   (binary_id(geom-brep) & (test(=ssi::certify::tests::every_rung_reads_the_operands_one_build_of_each_cell) | test(=ssi::certify::tests::a_limb_three_refusal_on_the_chart_lane_is_not_located) | test(=ssi::pair::tests::a_section_of_charts_minted_once_reads_as_fresh_mints))) |
   (binary_id(geom-brep::all) & test(=r1_pxn_probes::an_off_plane_wiggle_must_refuse_via_the_plane_envelope)) |
@@ -4459,6 +4474,7 @@ not (
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::across_seam_rows::a_curve_across_either_seam_of_a_doubly_closed_net_certifies) | test(=pcurve_cache::across_seam_rows::an_edge_across_a_seam_certifies_beside_a_plane) | test(=pcurve_cache::across_seam_rows::an_edge_across_a_seam_certifies_on_two_nets) | test(=pcurve_cache::across_seam_rows::an_image_is_placed_by_its_edge) | test(=pcurve_cache::across_seam_rows::a_tube_across_a_seam_has_the_least_angle_of_its_pieces) | test(=pcurve_cache::closed_seam_rows::a_curve_on_a_wall_across_its_seam_certifies) | test(=pcurve_cache::closed_seam_rows::a_lifted_copy_on_a_closed_wall_is_refused) | test(=pcurve_cache::closed_seam_rows::a_fit_off_its_placed_copy_is_refused_and_not_moved) | test(=pcurve_cache::closed_seam_rows::a_seam_of_an_inexact_domain_is_crossed) | test(=pcurve_cache::closed_seam_rows::a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused))) |
   (binary_id(mesh::all) & (test(=a_face_across_its_walls_seam_meshes::a_barrel_meshes_wherever_its_wall_is_cut) | test(=a_face_across_its_walls_seam_meshes::a_face_of_iso_rows_across_the_seam_meshes_on_the_wall))) |
+  (binary_id(sweep::all) & (test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::each_loft_weighs_its_sections) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_cut_clips_a_barrels_belly) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_cut_clips_a_round_loft_across_its_seam) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_cut_clips_a_hollow_lofts_bore) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_loft_is_cut_twice) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_clipped_belly_is_cut_again) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_clipped_belly_holds_a_knot) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_knotted_barrel_is_clipped_at_every_depth) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_nearly_symmetric_knotted_barrel_is_clipped) | test(=a_lofts_wall_clipped_or_cut_twice_has_a_volume::a_clipped_belly_thins_to_nothing))) |
   (binary_id(sweep::all) & (test(=a_closed_spline_wall_cut_across_its_seam::a_half_space_beside_the_seam_leaves_its_closed_form) | test(=a_closed_spline_wall_cut_across_its_seam::a_notch_across_the_seam_leaves_its_volume))) |
   (binary_id(geom-core::all) & (test(=m5_pr7b_tensor_compose::the_bound_dominates_a_dense_scan_in_the_cover) | test(=m5_pr7b_tensor_compose::the_bound_holds_both_sides_of_a_seam_an_image_is_on))) |
   (binary_id(topo::all) & (test(=a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_has_its_volume) | test(=a_face_across_its_walls_seam_at_rest::a_face_of_iso_rows_across_its_walls_seam_has_its_volume) | test(=a_face_across_its_walls_seam_at_rest::a_split_across_the_seam_places_each_childs_row) | test(=a_face_across_its_walls_seam_at_rest::a_rim_across_the_seam_reads_the_crease_it_makes) | test(=a_face_across_its_walls_seam_at_rest::a_seam_with_a_gap_and_a_period_that_rounds_are_measured))) |
@@ -4469,7 +4485,7 @@ not (
   (binary_id(geom-brep) & (test(=pcurve_cache::speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn) | test(=pcurve_cache::speed_net_rows::a_net_round_the_axis_reads_each_parts_own_lever))) |
   (binary_id(geom-brep) & test(=contact::tests::a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms)) |
   (binary_id(geom) & test(=curves::nurbs::speeds::tests::a_short_ask_of_a_long_net_cuts_its_own_spans_once)) |
-  (binary_id(topo) & (test(=review_d18::valid_fixtures_never_refuse_a_kill_anchor) | test(=transform::chain_rows::a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices))) |
+  (binary_id(topo) & test(=review_d18::valid_fixtures_never_refuse_a_kill_anchor)) |
   (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
   (binary_id(sweep::all) & (test(=a_sliver_is_halved_across_before_its_length::a_pinched_elbow_is_embedded_however_its_rims_are_cut))) |
   (binary_id(sweep::all) & (test(=near_circular_sections::a_near_square_split_of_a_rod_validates_its_halves) | test(=pi_seam_and_kiss_through_the_boolean::a_cap_abutting_on_the_rim_glues_a_seam_or_a_continuation_undeclared) | test(=pi_seam_and_kiss_through_the_boolean::a_tube_through_the_domes_base_builds_every_op_undeclared) | test(=pi_seam_and_kiss_through_the_boolean::a_lens_of_two_domes_builds))) |
