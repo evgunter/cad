@@ -1557,8 +1557,11 @@ pub(crate) struct SectionCtx<T: Real> {
 pub(crate) enum JoinLane<'a, T: Real> {
     /// Straight chords only.
     Planar,
-    /// The split lane / boolean wall-side conic lane.
-    Split(&'a mut SectionCtx<T>),
+    /// The split lane / boolean wall-side conic lane: with the section
+    /// the split's pairing read of this face, where it read one, whose
+    /// statement the chord's arc is then of ([`chord_spec`] reads it
+    /// otherwise).
+    Split(&'a mut SectionCtx<T>, Option<&'a WallSection<T>>),
     /// The boolean planar-side chord of a curved germ pair.
     BoolPlanar {
         /// The partner wall surface (value; from the other operand).
@@ -1772,6 +1775,7 @@ impl<T: Real> SectionCurve<T> {
 /// mints a tangent chord along the ruling, the boolean join refuses a
 /// tangent germ pair as a touching frontier — and that difference is
 /// the whole of what the two lanes do not share.
+#[derive(Clone)]
 pub(crate) enum SectionCase<T: Real> {
     /// A conic to select an arc of.
     Conic(SectionConic<T>),
@@ -2652,7 +2656,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                 u2,
                 leave,
             ),
-            JoinLane::Planar | JoinLane::Split(_) => Ok(None),
+            JoinLane::Planar | JoinLane::Split(..) => Ok(None),
             // A plane against a spline wall: its chord is an arc of the
             // carried component, as the wall's is.
             JoinLane::Carried(ctx) => {
@@ -2664,8 +2668,8 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             }),
         };
     }
-    let ctx = match lane {
-        JoinLane::Split(ctx) => ctx,
+    let (ctx, read) = match lane {
+        JoinLane::Split(ctx, read) => (ctx, read.cloned()),
         JoinLane::Carried(ctx) => {
             return carried_chord_spec(body, band, face, ctx, (u1, u2), leave).map(Some);
         }
@@ -2677,9 +2681,11 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             });
         }
     };
-    let Some(WallSection { wall, case }) =
-        wall_section(body, band, ctx.origin, ctx.normal, face, u1)?
-    else {
+    let section = match read {
+        Some(read) => Some(read),
+        None => wall_section(body, band, ctx.origin, ctx.normal, face, u1)?,
+    };
+    let Some(WallSection { wall, case }) = section else {
         return Err(JoinError::SectionInvariant {
             face,
             what: "a face read planar by its key reads curved by its section",
@@ -3153,6 +3159,7 @@ pub(crate) enum ApexRulingFault {
 }
 
 /// [`wall_section`]'s answer.
+#[derive(Clone)]
 pub(crate) struct WallSection<T: Real> {
     /// The face's wall surface.
     pub(crate) wall: geom::Surface<T>,
@@ -7295,7 +7302,7 @@ mod tests {
         let got = chord_spec(
             &mut body,
             band,
-            JoinLane::Split(&mut ctx),
+            JoinLane::Split(&mut ctx, None),
             face,
             corner,
             other,
@@ -7551,7 +7558,7 @@ mod tests {
         chord_spec(
             &mut body,
             band,
-            JoinLane::Split(&mut ctx),
+            JoinLane::Split(&mut ctx, None),
             face,
             u1,
             u2,

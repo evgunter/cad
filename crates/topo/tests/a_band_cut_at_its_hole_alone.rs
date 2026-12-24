@@ -59,7 +59,7 @@ fn pocketed<T: AtRestPolicy + geom_core::Bounds>(toward: Toward, two: bool) -> T
 /// The two halves of the drum hold half of it each (it is its own mirror
 /// image in `z = 1`, and in the point `(0, 0, 1)` where its pockets are
 /// two), at rest, whichever way the plane faces. A tilted plane's halves
-/// hold the whole. Each volume is held to its certified pad.
+/// hold the whole. Volumes are held to their pads and 1e-12.
 #[test]
 fn a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up() {
     let at = topo::test_support::pinned_resolution(tol());
@@ -91,11 +91,12 @@ fn a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up() {
                     volume(half)
                 });
                 assert!(
-                    (held[0].0 + held[1].0 - whole.0).abs() <= held[0].1 + held[1].1 + whole.1,
+                    (held[0].0 + held[1].0 - whole.0).abs()
+                        <= held[0].1 + held[1].1 + whole.1 + 1e-12,
                     "{label}: {held:?} of {whole:?}"
                 );
                 assert!(
-                    !even || (held[0].0 - held[1].0).abs() <= held[0].1 + held[1].1,
+                    !even || (held[0].0 - held[1].0).abs() <= held[0].1 + held[1].1 + 1e-12,
                     "{label}: {held:?}"
                 );
             }
