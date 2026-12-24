@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the fonts of this directory. Each letter is one case.
 
-    python3 make.py        needs fontTools (4.69.1 wrote what is here)
+python3 make.py        needs fontTools (4.69.1 wrote what is here)
 """
 
 import sys
@@ -138,7 +138,7 @@ def rules():
     chain = [f"z{n}" for n in range(20)]
     cases |= {
         name: drawn(parts=[(part, (TWICE, 0, 0, TWICE, 0, 0))])
-        for name, part in zip([*chain, "z"], ["a", *chain])
+        for name, part in zip([*chain, "z"], ["a", *chain], strict=True)
     }
     glyphs = {".notdef": drawn(box()), **cases, **RESULTS}
     font = FontBuilder(1000, isTTF=True)

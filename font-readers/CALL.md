@@ -151,7 +151,7 @@ to the left too:
 | 5 | the font does not have a character, the first such in the text | `character: u32`, `at: u32` |
 | 6 | the font has a glyph for these letters, and no outline that can be read | `glyph: u32`, `start: u32`, `end: u32` |
 | 7 | the font has no shape for letters that should show | `start: u32`, `end: u32` |
-| 8 | a glyph has a number too large for the record, or finer than 2^-32 of a unit | `glyph: u32`, `start: u32`, `end: u32` |
+| 8 | a glyph has a number too large for the record | `glyph: u32`, `start: u32`, `end: u32` |
 | 9 | the text holds a line break: U+000A to U+000D, U+001C to U+001E, U+0085, U+2028 or U+2029 | `at: u32` |
 | 10 | the text runs both ways | `at: u32`, where the way first changes |
 | 11 | the font asks for more work or nesting than its library allows | |

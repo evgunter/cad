@@ -41,7 +41,10 @@ def outline(font, glyph):
     pen = hb.DrawFuncs()
     pen.set_move_to_func(lambda x, y, out: out.append([x, y]))
     pen.set_line_to_func(lambda x, y, out: out[-1].extend([x, y]))
-    curve = lambda *points: points[-1][-1].extend(points[:-1])
+
+    def curve(*points):
+        points[-1][-1].extend(points[:-1])
+
     pen.set_quadratic_to_func(curve)
     pen.set_cubic_to_func(curve)
     pen.set_close_path_func(lambda out: None)
@@ -60,9 +63,11 @@ def main():
                 buffer.add_utf8(text.encode())
                 buffer.guess_segment_properties()
                 hb.shape(font, buffer)
+                infos, positions = buffer.glyph_infos, buffer.glyph_positions
+                placed = zip(infos, positions, strict=True)
                 x = y = 0
                 glyphs = []
-                for info, at in zip(buffer.glyph_infos, buffer.glyph_positions):
+                for info, at in placed:
                     place = [x + at.x_offset, y + at.y_offset]
                     glyph = [info.codepoint, info.cluster, *place]
                     glyph += [at.x_advance, at.y_advance]
