@@ -2135,7 +2135,7 @@ pub(crate) struct ProfileRefused {
 impl ProfileRefused {
     /// **A program some loop of which did not resolve**, `kind`: each
     /// loop of `loops` read on its own, one that did not resolve (`Err`)
-    /// as no leg at the place it names as far as that resolves
+    /// as the steps before the one that stops it draw
     /// ([`super::WrittenLoop::Unresolved`]). Read aside, since the
     /// refusal decided none of them.
     #[expect(
@@ -2151,7 +2151,15 @@ impl ProfileRefused {
             (loops.into_iter())
                 .map(|steps| match steps {
                     Ok(steps) => super::WrittenLoop::of(read_loop(&steps, tol), &steps),
-                    Err(anchor) => super::WrittenLoop::Unresolved { anchor },
+                    Err(short) => super::WrittenLoop::Unresolved {
+                        drawn: profile::path::prefix::drawable_prefix(
+                            &short.steps,
+                            short.steps.len(),
+                            tol,
+                        )
+                        .prefix,
+                        anchor: short.anchor,
+                    },
                 })
                 .collect()
         });
@@ -2231,11 +2239,11 @@ fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
         super::WrittenLoop::Closed(lp) => {
             of(lp.vertices(), profile::path::prefix::leaving_arcs(lp))
         }
-        super::WrittenLoop::Cut { drawn, anchor } => (drawn.iter())
+        super::WrittenLoop::Cut { drawn, anchor }
+        | super::WrittenLoop::Unresolved { drawn, anchor } => (drawn.iter())
             .map(|p| of(&p.drawn.vertices(), p.drawn.arcs()))
             .chain(anchor.map(point))
             .fold(0.0, f64::max),
-        super::WrittenLoop::Unresolved { anchor } => anchor.map_or(0.0, point),
     };
     loops.iter().map(reach).fold(0.0, f64::max)
 }

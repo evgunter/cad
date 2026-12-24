@@ -2270,11 +2270,15 @@ pub enum WrittenLoop {
         /// Where the loop starts.
         anchor: Option<geom_core::Point2<f64>>,
     },
-    /// A written loop whose expressions did not resolve, so it draws no
-    /// leg: `anchor` is where it is as far as it resolves (a whole
-    /// loop's centre, a chain's start), `None` where that place itself
-    /// did not resolve.
+    /// A written loop some expression of which did not resolve. `drawn`
+    /// is what a chain's steps before the first such draw, as
+    /// [`Self::Cut`]'s, `None` where they draw no leg and for a whole
+    /// loop; `anchor` is where the loop is as far as it resolves (a whole
+    /// loop's centre, a chain's start), `None` where that place itself did
+    /// not.
     Unresolved {
+        /// The prefix drawn.
+        drawn: Option<profile::path::prefix::Prefix>,
         /// Where the loop is.
         anchor: Option<geom_core::Point2<f64>>,
     },

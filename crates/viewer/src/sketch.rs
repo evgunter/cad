@@ -3011,6 +3011,10 @@ fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<(Vec<PreviewLoop
             WrittenLoop::Cut {
                 drawn: Some(prefix),
                 anchor,
+            }
+            | WrittenLoop::Unresolved {
+                drawn: Some(prefix),
+                anchor,
             } => (
                 prefix.drawn.vertices(),
                 prefix.drawn.arcs(),
@@ -3025,9 +3029,10 @@ fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<(Vec<PreviewLoop
                 drawn: None,
                 anchor,
             }
-            | WrittenLoop::Unresolved { anchor } => {
-                (Vec::new(), Vec::new(), LoopEnd::Unfinished(None), *anchor)
-            }
+            | WrittenLoop::Unresolved {
+                drawn: None,
+                anchor,
+            } => (Vec::new(), Vec::new(), LoopEnd::Unfinished(None), *anchor),
         };
         arcs.extend(segments.iter().flatten());
         let (points, vertices) =
