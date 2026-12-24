@@ -2334,6 +2334,11 @@ failure-output = "immediate-final"
 #    0.26 s  topo injective::focal_rows::a_cones_corner_at_a_vertex_alone_is_its_quadrant_where_convex
 #    0.43 s  topo injective::presentation_rows::a_toruss_row_tangent_to_the_line_or_back_across_it_is_not_read
 #    0.33 s  topo injective::presentation_rows::a_toruss_line_whose_far_end_is_a_turn_back_in_the_cell_is_not_read
+# A torus's corner of a line and a spiric at a vertex alone (this box, a debug build, beside other work):
+#   15 s     sweep::all germ_coplanar_conic::a_torus_and_a_plane_at_a_spirics_end_on_the_equator_are_embedded
+#    5.1 s  topo injective::presentation_rows::wall_corner_alone_rows::a_wall_corners_quadrant_holds_the_faces_part_of_its_cell
+#    1.9 s  topo injective::presentation_rows::wall_corner_alone_rows::a_line_and_a_wall_at_a_vertex_alone_are_a_quadrant_where_convex
+#    1.3 s  topo injective::presentation_rows::wall_corner_alone_rows::two_wall_corners_at_a_vertex_alone_certify_only_where_apart
 # A loft's cap moved, a rim split and the body finished (this box, dev, alone):
 #    0.5 s  sweep::all a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso
 # The gather-records review rows (one door's census asked in both
@@ -3437,6 +3442,8 @@ not (
   (binary_id(topo) & (test(=injective::presentation_rows::a_cell_across_the_line_from_an_obtuse_corner_is_parted) | test(=injective::presentation_rows::an_obtuse_corner_on_a_parallel_is_parted_from_a_partner_running_straight_on) | test(=injective::presentation_rows::a_second_reading_never_certifies_a_partner_crossing_just_past_the_vertex))) |
   (binary_id(topo) & (test(=injective::presentation_rows::a_toruss_line_beside_a_sections_row_is_read_where_convex_and_never_where_reflex) | test(=injective::presentation_rows::a_toruss_thin_tip_parts_from_a_partner_what_two_lines_do) | test(=injective::presentation_rows::two_torus_faces_crossing_beside_the_shared_line_are_never_certified) | test(=injective::presentation_rows::a_toruss_row_winding_back_into_the_corners_cell_is_not_read) | test(=injective::presentation_rows::a_toruss_row_tangent_to_the_line_or_back_across_it_is_not_read) | test(=injective::presentation_rows::a_toruss_line_whose_far_end_is_a_turn_back_in_the_cell_is_not_read))) |
   (binary_id(sweep::all) & (test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_hold_whole))) |
+  (binary_id(topo) & (test(=injective::presentation_rows::wall_corner_alone_rows::a_wall_corners_quadrant_holds_the_faces_part_of_its_cell) | test(=injective::presentation_rows::wall_corner_alone_rows::a_line_and_a_wall_at_a_vertex_alone_are_a_quadrant_where_convex) | test(=injective::presentation_rows::wall_corner_alone_rows::two_wall_corners_at_a_vertex_alone_certify_only_where_apart))) |
+  (binary_id(sweep::all) & test(=germ_coplanar_conic::a_torus_and_a_plane_at_a_spirics_end_on_the_equator_are_embedded)) |
   (binary_id(topo) & (test(=injective::presentation_rows::a_toruss_corner_at_a_vertex_alone_is_its_quadrant_where_convex) | test(=injective::presentation_rows::a_toruss_corner_no_quadrant_holds_is_refused_in_every_cell) | test(=injective::focal_rows::a_cones_corner_at_a_vertex_alone_is_its_quadrant_where_convex) | test(=injective::focal_rows::a_cones_quadrant_holds_the_faces_part_of_its_cell) | test(=injective::focal_rows::two_cone_corners_at_a_vertex_alone_certify_only_where_apart))) |
   (binary_id(sweep::all) & (test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64) | test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval))) |
   (binary_id(geom-brep) & test(=curve_face::ellipse_torus::torus_rows::a_large_ellipse_beside_its_stored_point_is_answered_truly)) |

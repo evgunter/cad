@@ -16403,15 +16403,18 @@ fn line_edge(r: &Rim) -> bool {
 /// **Whether a curve beside a straight edge on `surface`'s chart is one a
 /// line corner reads**: its chart curve harmonic, or its chart path read by
 /// its enclosures there ([`ChartCurve::enclosed_on`]: a spiric's cap among
-/// them, and a section ellipse's focal image on its cone). Not a harmonic
-/// curve on a torus, which no line reading argues ([`reading_in`]), and no
-/// wall's image. The one admission of a plane's line reading
+/// them, and a section ellipse's focal image on its cone), or, on a torus, a
+/// wall's image, which the quadrant alone asks after: the corner of a line and
+/// a wall with an edge shared is read off the wall or as one run
+/// ([`reading_in`]). Not a harmonic curve on a torus, which no line reading
+/// argues. The one admission of a plane's line reading
 /// ([`plane_line`]) and of the quadrant at a vertex alone
 /// ([`vertex_corner_in`]): [`after_quadrant`] asks the quadrant first and
 /// the line after, which on a plane rests on the two admitting the same
 /// curves.
 fn beside_a_line(surface: &Surface<Interval>, h: &ChartCurve) -> bool {
-    h.enclosed_on(surface) || (h.harmonic().is_some() && !matches!(surface, Surface::Torus { .. }))
+    let torus = matches!(surface, Surface::Torus { .. });
+    h.enclosed_on(surface) || (h.harmonic().is_some() && !torus) || (torus && h.wall().is_some())
 }
 
 /// **The reading of a [`Corner::lens`]**: on a cylinder, a parallel and
@@ -18436,6 +18439,17 @@ fn vertex_corner_in(
 /// `Q`'s two sides only their common corner `V` is on the shared cell.
 /// A curve leaving into the edge's other side is a reflex corner, which
 /// this reads at no depth: `Structural`.
+///
+/// **What the argument asks of the curve** is an enclosure of its chart point
+/// and of its rate on each axis, over any part of its own span: every step
+/// above is decided on those. That it runs one way is not assumed. A torus's
+/// wall gives both (`geom_brep::SpiricImage::Wall`), exactly on its carrier. On
+/// `v` its rate is `±1`, so it never turns back there. On `u` the rate is
+/// `∓r·d·sin t/(ρ·f)`: it changes sign at the two equators, where the wall turns
+/// back, and a cell that reaches over the turn is left to be split. It is
+/// bounded, so the wall is nowhere tangent to a parallel: the image is defined
+/// for `|d| < R − r` alone, where the plane passes inside the inner equator and
+/// `f` has no zero, and past that no rate is read.
 ///
 /// **A horn's side `B` reads across the line by a rounding alone**:
 /// where tier 3 tied the corner's own two ends at `V`
@@ -60000,10 +60014,9 @@ mod presentation_rows {
     /// **A torus's straight corner at a vertex alone is refused at once, and
     /// so is one beside a curve no line reads there** ([`vertex_corner_in`],
     /// [`beside_a_line`]): a section's row leaving along the line's own ray or
-    /// along its continuation, in cells of every size; and a parallel beside a
-    /// wall's image, the oval a plane along the axis cuts, on either side of
-    /// it. A harmonic row, read beside a cylinder's line, is not beside a
-    /// torus's. Red, `Local`, if the first is left to a smaller cell, or if
+    /// along its continuation, in cells of every size. A harmonic row, read
+    /// beside a cylinder's line, is not beside a torus's. A wall's image is read
+    /// (`wall_corner_alone_rows`). Red, `Local`, if the first is left to a smaller cell, or if
     /// every curve is taken beside a line.
     #[test]
     fn a_toruss_corner_no_quadrant_holds_is_refused_in_every_cell() {
@@ -60036,14 +60049,6 @@ mod presentation_rows {
                         );
                     }
                 }
-            }
-            for (du, plus) in [(-0.5, false), (0.5, false), (-0.5, true), (0.5, true)] {
-                let b = wall_corner(du, plus, 1.0);
-                assert_eq!(
-                    read(&b, (g(1.0), 1.0), size),
-                    structural,
-                    "beside a wall's image, {du}, along {plus}, a cell {size} about it"
-                );
             }
         }
         let slanted = harmonic_rim(
@@ -67455,6 +67460,8 @@ mod presentation_rows {
     mod sphere_run_rows;
     #[cfg(test)]
     mod to_vertex_rows;
+    #[cfg(test)]
+    mod wall_corner_alone_rows;
 }
 
 #[cfg(test)]
