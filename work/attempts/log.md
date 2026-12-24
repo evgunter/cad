@@ -296,3 +296,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10859's review, stopped part-way, bears the change of road out**: not mergeable as it stood. A box of a thin ellipse against a line answers no to a question that a member answers yes to (`EndsAnswer`), probably since a foot found by a search over a box need not enclose its members' feet; and the cure at an extreme refuses dozens of poses a band that main answers. Both fail safe, and main parts on the first one too. The instrument is on `attempts/review-found-roads`, for the unit that replaces the PR.
 - Open from it: with nothing escalated, 22 of about 47,600 `f64` answers of main count other meetings than the review's oracle does, 18 of them at the least ε. Either may be wrong. The new unit's lane traces them.
+
+2026-12-24, 23:46Z
+
+- **Ladders part 2's first group is up: PR 10891**, fifteen sites, each with a row that reads a box against its members. The rows found a leaf that would have certified past a member that refuses, in the lane's own move of `group_nappe`, and it is cured there. Review: single, full, since a wrong answer at any site certifies. The lane goes on, on a new branch, with the readers of `climb_agreeing` and `climb_differing`, and asks the same of main's code first: a yes there is a P0 with a PR of its own.
+- PR 10504 is held: its own fixture is red at three ε since main brought PRs 10731 and 10501. I have read its delta and accept it, and the lane looks for the cause.
+- PR 10525's fast sets have no result yet: the run lacked `--profile ci`. Whether it can land ahead of PR 10503 waits on the tilted-cut rows on plain main.
