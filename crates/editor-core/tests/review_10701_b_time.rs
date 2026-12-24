@@ -5,7 +5,7 @@
 //! nothing about a clock.
 //!
 //! What it stands beside counts, and needs no clock:
-//! [`a_run_reads_each_nodes_seats_once`].
+//! [`a_run_walks_no_document_once_for_each_node`].
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -120,25 +120,18 @@ fn review_10701_b_time_of_cheap_documents() {
     }
 }
 
-/// **A run reads each node's seats once before it starts**
-/// (`EvalCounters::seats_read`), on documents whose nodes read many others.
-/// Red if it walks the document again for each node, which made a plate
-/// with 66 posts take twice as long.
-#[cfg(debug_assertions)]
+/// **A run walks its document as often for a large one as for a small**
+/// (`test_support::derivations`). Red if it walks the document again for
+/// each node, which made a plate with 66 posts take twice as long.
 #[test]
-fn a_run_reads_each_nodes_seats_once() {
-    use editor_core::eval::EvalCounters;
-    for doc in [plate_with_posts(6), stacks(2, 8), wide(10)] {
-        // Loaded, so that nothing is held of what its edits read.
-        let text = editor_core::persist::save(&doc, Tol::witness()).unwrap();
-        let doc = editor_core::persist::load(&text, Tol::witness()).unwrap();
-        let before = EvalCounters::on_this_thread();
+fn a_run_walks_no_document_once_for_each_node() {
+    let walks = |doc: &ProfileDoc| {
         let opts = EvalOptions::default();
-        let ran =
-            editor_core::evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
-        assert!(ran.is_ok());
-        let read = EvalCounters::on_this_thread().since(before).seats_read;
-        let nodes = doc.ids().len() as u64;
-        assert!(read <= nodes, "{read} reads of {nodes} nodes' seats");
-    }
+        let cancel = CancelToken::new();
+        editor_core::test_support::derivations(|| {
+            let ran = editor_core::evaluate::<f64>(doc, None, &cancel, &opts, Tol::witness());
+            assert!(ran.is_ok());
+        })
+    };
+    assert_eq!(walks(&plate_with_posts(4)), walks(&plate_with_posts(2)));
 }

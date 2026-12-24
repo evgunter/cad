@@ -22,7 +22,7 @@
 mod anchor;
 mod carry;
 pub(crate) mod class;
-pub(crate) mod counters;
+mod counters;
 mod crew;
 mod failure;
 mod framed;

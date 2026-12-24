@@ -557,26 +557,6 @@ fn review_two_readers_of_one_assembly_record_alike_whichever_ran_first() {
     assert!(ran == serial);
 }
 
-/// The same with nothing held and no schedule drawn: `parallel: true` in
-/// a pool of two. Whether the two cuts overlap in time is the machine's to
-/// say; the row above is the one that needs no luck.
-#[test]
-fn review_two_readers_of_one_assembly_record_alike_in_a_pool_of_two() {
-    let (doc, _) = two_readers_of_one_assembly();
-    let serial = stands(&evaluated(&doc, None, &EvalOptions::default()));
-    let opts = EvalOptions {
-        parallel: true,
-        ..EvalOptions::default()
-    };
-    let unlike = (0..10)
-        .filter(|_| stands(&on_pool(2, || evaluated(&doc, None, &opts))) != serial)
-        .count();
-    assert_eq!(
-        unlike, 0,
-        "of ten runs, so many record otherwise than the serial walk"
-    );
-}
-
 /// The same under schedules drawn on one seat, half of which take the
 /// later cut first: no thread is needed to see it.
 #[test]

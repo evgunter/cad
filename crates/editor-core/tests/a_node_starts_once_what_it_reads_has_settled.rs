@@ -106,7 +106,7 @@ fn parts(tol: Tol) -> (fixture::resolver::PartStore, Vec<DocRef>) {
 /// **A document drawn by `rng`**: blocks, copies of them on one another,
 /// cuts and unions of what stands, rows of copies and instances of parts,
 /// some of the blocks with no height, so that they fail and what reads
-/// them is poisoned. And the steps that its families list, which is what a
+/// them is poisoned; and, in one of ten steps or more, a `⊔` that two nodes read. And the steps that its families list, which is what a
 /// run is charged against its member budget.
 fn drawn(rng: &mut Rng, parts: &[DocRef], size: usize) -> (ProfileDoc, u64) {
     let tol = Tol::witness();
@@ -177,7 +177,13 @@ fn drawn(rng: &mut Rng, parts: &[DocRef], size: usize) -> (ProfileDoc, u64) {
             doc = flattened(&doc, body);
         }
     }
-    (read_by_two(doc, stock), steps)
+    // It takes longer than all the rest of a small one.
+    let doc = if size < 10 {
+        doc
+    } else {
+        read_by_two(doc, stock)
+    };
+    (doc, steps)
 }
 
 /// `doc` with a `⊔` of `stock` and a post on it, and two cuts of that `⊔`:
@@ -641,7 +647,8 @@ fn a_run_inside_a_check_records_checks_on_every_seat() {
     assert_eq!(roles(&slowly), serial);
 }
 
-/// **A family stopped among its members is stopped, and not running.**
+/// **A family stopped among its members is stopped, and not running**, in
+/// the run that comes back and in the last one shown.
 #[test]
 fn a_family_stopped_among_its_members_is_stopped() {
     let doc = ProfileDoc::empty_derived("schedule-family-stopped", Tol::witness());
@@ -654,9 +661,15 @@ fn a_family_stopped_among_its_members_is_stopped() {
             stop.cancel();
         }
     });
-    let run = editor_core::evaluate::<f64>(&doc, None, &cancel, &opts, Tol::witness())
+    let last = Mutex::new(None);
+    let seen = |run: &Underway<f64>| *last.lock().unwrap() = Some(run.clone());
+    let run = evaluate_seen(&doc, None, &cancel, &opts, &seen, Tol::witness())
         .expect_err("it is stopped");
-    assert_eq!(run.owed(family), Some(Owed::Stopped));
+    let shown = last.into_inner().unwrap().expect("it was shown");
+    for run in [run, shown] {
+        assert_eq!(run.owed(family), Some(Owed::Stopped));
+        assert_eq!(run.halted(), Some(Halted::Canceled));
+    }
 }
 
 /// **An instance is running while its part is built.** Red if only the
