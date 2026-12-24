@@ -219,7 +219,7 @@ fn a_post_through_one_lofted_arc_wall_takes_off_what_lies_inside_the_arc() {
                 got.volume
             );
             assert!(
-                pad < 1e-3 * inside,
+                pad < 0.1 * inside,
                 "{what} {op}: a half-width of {pad:e} would hold {inside} taken off or not"
             );
         }

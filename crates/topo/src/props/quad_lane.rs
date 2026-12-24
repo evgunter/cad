@@ -1446,7 +1446,9 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// The sides of `payload`'s chart that are one point of the surface, each
 /// held at its domain end's exact value.
-fn collapsed_sides<T: Decide + geom_core::CertifiedBounds>(
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn collapsed_sides<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
 ) -> Vec<(geom_brep::ChartSide, f64)> {
     geom_brep::chart_singularity::collapsed_sides(payload)
