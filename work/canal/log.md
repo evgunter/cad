@@ -259,3 +259,10 @@ reviewer puts them to its head before it merges.
 PR 10442 (the band's fit) is frozen at cb28e7d467a after its fix pass, with
 main merged; its hosted gate runs while both reviewers confirm. Eight terms
 of the certificate are argued and held by no row, and the PR says which.
+
+PR 10369's third review round (96103d665db) found a fifth hole of one class,
+main's as well: the window at an end that leans strongly is padded by the
+ball's distance from the edge, and the section runs up to twice as far. A
+fillet over a loose bar built and passed tier 3 and the mesh check. Back to
+the author, who is also to put every bound that still rests on an argument
+alone through the script that checked the others.
