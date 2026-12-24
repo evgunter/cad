@@ -2027,3 +2027,8 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 10:08Z **PR 10294: all hosted kernel tests pass, but the job is red on the cost bar:** one test it doesn't touch, in `census.rs`, costs 0.259 s against 0.25 s (the bar is by file). The lane splits it in two with all its cases, one push. **PR 10376's second review:** 65 min, 09:00 to 10:05Z.
 
 2026-12-24 10:12Z **PR 10384's hosted run is red, all its tests passing:** rustdoc links to `FaceSector::tangent`, now test-only (its own); two costs over the bar (one split by PR 10294, one main's from PR 10309, filed in PR 10539); and main's red rim near a node, selected because the PR edits its file (being fixed in `oneround/rim-near-a-node`). One push after 10294 lands. **If main's red row is the only one left, it's merged over, and said on the PR.** From now on a lane runs the doc gate before it offers a head.
+
+2026-12-24 10:12Z **Three lanes:**
+- **Torus line:** PR 10383's seven points done, its runs going; the spiric corner written (M, main; its bodies need 10438 too); rods and doors on 10438 + 10151 + 10383: doors whole, 158 rods `Embedded`, four refused, to be traced; THIN-BORE handed over, diagnosis first.
+- **Torus meridian, part C approved (H, dual, off main):** main refuses whole valid tori whose tube is 1e-4 of the ring, on the budget; with C 4,739 to 6,629 splits.
+- **Splines:** causes 1 and 3 free none of the four gate tests run so far. What stays is a wall's corner past a straight or a fitted edge, and two spline walls across a smooth seam, which has no separator: a fork for designers once its reach is counted.
