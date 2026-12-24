@@ -139,6 +139,7 @@ for r in R:
     if r[1]=='HOLE-RIM' and not s: c='JUNCTION'
     if 'the_notched_half_donut_is_embedded_at_f64' in r[3]: c='SINGLE'
     c=next((k for k,v in SHAPE.items() if any(x in r[3] for x in v)),c)
+    if r[1] in('PINCHED-FACE','SPLINE-WALL-CORNER'): c=r[1]
     if c=='JUNCTION' and (D.get(r[3]) or [[0,0,'']])[0][2].endswith('/Vertex'): c='CAP-CORNER'
     C[c].append((r,'exit' if D.get(r[3]) else 'kinds or subject'))
 def xsig(e): # (kinds, arm, exit) without counts
