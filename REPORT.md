@@ -1,8 +1,8 @@
 # Review of PR 10381, head 042c89c69 (reviewer r2)
 
 **Verdict: NOT-MERGEABLE-AS-IS**, for one finding (MAJOR-1). It is a safe but
-false refusal, it hits about a quarter of ordinary tees, and the PR does not
-disclose it. A small change to the containment reading removed it in every pose
+false refusal, it hits 38 of the 132 thin-wall tees I tried and the plainest
+tee's +1 mm offset, and the PR does not disclose it. A small change to the containment reading removed it in every pose
 I re-ran. I found no wrong body: about 340 shells and offsets built, each valid
 at rest and within 1e-6 of a reference volume. For tees that reference is my own
 integral. For cones, balls, box cuts and the manifold it is the kernel's
