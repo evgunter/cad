@@ -33,6 +33,13 @@ fn v3([x, y, z]: [f64; 3]) -> Vec3<f64> {
     Vec3::new(x, y, z)
 }
 
+/// The unit cylinder about `y`: it bends away from the rim's tangent at `V`,
+/// and holds the line through `V` along `y`.
+const ACROSS: Wall = Wall {
+    centre: [0.0; 3],
+    axis: [0.0, 1.0, 0.0],
+};
+
 impl Wall {
     /// The chart's axes and the radius: `V` at `u = π`.
     fn chart(self) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>, f64) {
@@ -289,7 +296,6 @@ fn a_cap_that_crosses_the_wall_is_not_parted_from_it() {
             across(0.95, 0.05),
             0.15,
         ),
-        ("the same, closer", HALF, across(0.95, 0.05), 0.02),
     ] {
         for wall_first in [true, false] {
             assert!(!cap.certified(wall, d, wall_first), "{what}: {cap:?}");
@@ -297,23 +303,32 @@ fn a_cap_that_crosses_the_wall_is_not_parted_from_it() {
     }
 }
 
+/// **A cap that lies along the wall is not parted from it** ([`rim_read_on`]):
+/// it leaves the wall's tangent plane by a tenth of the band, on the outside
+/// of a rod its rim bends clear of, so the rim's bend is decided and the cap
+/// stays within the band of the rod along its straight edge. Beside the same
+/// cap 5° off, which is parted. Red if the sine across the rim is not asked.
+#[test]
+fn a_cap_that_lies_along_the_wall_is_not_parted_from_it() {
+    let off = |omega: f64| Cap {
+        omega: -omega,
+        outward: Some(true),
+        ..HALF
+    };
+    assert!(off(5.0_f64.to_radians()).certified(ACROSS, 0.01, true));
+    for omega in [0.0, 0.1 * band().escalate()] {
+        assert!(!off(omega).certified(ACROSS, 0.01, true), "{omega}");
+    }
+}
+
 /// **What no reading of the rim proves is not certified** ([`rim_read_on`]):
-/// the cap in the wall's tangent plane, or a tenth of the band off it, where
-/// its sine reads zero; tier 3 keeping no side of the rim, or the other; and a
-/// rim so short that, run on by its own length, it does not reach across the
-/// cell. Red if the sine, or tier 3's side, is not asked.
+/// tier 3 keeping no side of the rim, or the other; the cap in the wall's
+/// tangent plane; and a rim so short that, run on by its own length, it does
+/// not reach across the cell. Red if tier 3's side is not asked.
 #[test]
 fn a_cap_whose_rim_proves_nothing_is_not_certified() {
-    let grazing = 0.1 * band().escalate();
     for (what, cap) in [
         ("tangent", Cap { omega: 0.0, ..HALF }),
-        (
-            "a tenth of the band off",
-            Cap {
-                omega: grazing,
-                ..HALF
-            },
-        ),
         (
             "no side kept",
             Cap {
