@@ -357,6 +357,12 @@ fn the_general_reach_refuses_whatever_the_coaxial_one_does() {
     }
 }
 
+/// What [`wedge`] is measured in: a millimetre, or more at a tolerance so
+/// coarse that the ball of a twentieth of one would be near it.
+fn unit() -> f64 {
+    MM.max(1e3 * band().escalate())
+}
+
 /// The angle between the walls of [`wedge`] at its edge.
 const WEDGE: f64 = 0.3;
 
@@ -387,7 +393,8 @@ fn wedge(top: f64, hollow: bool) -> AtRestBody<f64> {
     ];
     let block = [(1.0, 0.0), (6.0, 0.0), (6.0, 3.0), (1.0, 3.0)].map(|p| (p, 0.0));
     let ring = |l: &[((f64, f64), f64)]| {
-        let at = |&((x, y), bulge): &((f64, f64), f64)| (Point2::new(x * MM, y * MM), bulge);
+        let at =
+            |&((x, y), bulge): &((f64, f64), f64)| (Point2::new(x * unit(), y * unit()), bulge);
         profile::test_support::bulge_loop(l.iter().map(at).collect())
     };
     let loops = if hollow {
@@ -426,7 +433,7 @@ fn a_rib_into_the_band_in_a_thin_curved_wedge_refuses() {
                 .find(|&e| {
                     let (v, w) = body.edge_vertices(e).unwrap();
                     let (_, p) = body.vertex_points().find(|(k, _)| *k == v).unwrap();
-                    v == w && (p.y - 2.0 * MM).abs() < 1e-9 && p.x.hypot(p.z) > 3.9 * MM
+                    v == w && (p.y - 2.0 * unit()).abs() < 1e-9 && p.x.hypot(p.z) > 3.9 * unit()
                 })
                 .unwrap();
             let convexity = if hollow {
@@ -434,7 +441,13 @@ fn a_rib_into_the_band_in_a_thin_curved_wedge_refuses() {
             } else {
                 Convexity::Convex
             };
-            let band = [grown_or(grown.take(), &body, vec![edge], convexity, r * MM)];
+            let band = [grown_or(
+                grown.take(),
+                &body,
+                vec![edge],
+                convexity,
+                r * unit(),
+            )];
             let got = within(&body, &band);
             grown = band.into_iter().next().map(|b| b.growth);
             if clear {
