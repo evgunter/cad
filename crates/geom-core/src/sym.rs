@@ -6076,6 +6076,13 @@ mod tests {
     use crate::predicate::Margin;
     use crate::tolerance::Tol;
 
+    crate::decisions! {
+        /// What this module's rows decide.
+        enum SymAsked {
+            SymTest,
+        }
+    }
+
     /// **The SHIPPED budget**, so these rows exercise the dials a drive
     /// actually runs at. They used to use `max_degree: 16` while the
     /// shipped value was 128 — a unit test that never touched the
@@ -6097,7 +6104,7 @@ mod tests {
     }
 
     fn decides_zero(m: Sym<f64>) -> bool {
-        crate::k_stats::decide("sym_test", Margin::of(m), band()) == Ok(Sign::Zero)
+        crate::k_stats::decide(SymAsked::SymTest, Margin::of(m), band()) == Ok(Sign::Zero)
     }
 
     /// **Sine, cosine and tangent of a rational multiple of π fold where
@@ -8558,6 +8565,13 @@ mod reading_rows {
         }
     }
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum SymReadAsked {
+            SymTest,
+        }
+    }
+
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness tolerance has a linear band")
     }
@@ -8566,7 +8580,7 @@ mod reading_rows {
     /// moves.
     fn proven_zero(m: Sym<f64>) -> bool {
         let before = session_counts().expect("a session").symbolic;
-        let _ = crate::k_stats::decide("sym_test", Margin::of(m), band());
+        let _ = crate::k_stats::decide(SymReadAsked::SymTest, Margin::of(m), band());
         session_counts().expect("a session").symbolic > before
     }
 
