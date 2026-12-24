@@ -182,6 +182,20 @@ fn a_spline_is_on_a_pair_where_it_is_on_both_surfaces_over_the_span() {
     }
 }
 
+/// **A spline lying in a face's plane certifies on that plane's chart
+/// alone, no image stated, run either way**: how a fate cut and a merge
+/// restate an edge.
+#[test]
+fn a_spline_certifies_on_a_planes_chart_with_no_stated_image_run_either_way() {
+    let forward = bulged(16, 0.0);
+    for (what, carrier) in [("run back", forward.reversed()), ("forward", forward)] {
+        let on_chart = certify_as(&carrier, [plane(), cylinder_z()], |[k, _]| {
+            EdgeDescriptionSpec::chart(k)
+        });
+        assert!(on_chart.is_ok(), "{what}: {on_chart:?}");
+    }
+}
+
 /// The import door's words on a measured miss of a fitted carrier that
 /// lies within the file's `eps_in`.
 fn in_file_words(eps_in: f64) -> String {
