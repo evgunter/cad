@@ -375,7 +375,7 @@ fn on_interior_at<T: geom::StoresFoot>(
 /// reading that did not run to an answer, or `Err` with the cause of one
 /// in band. A kernel fault is the census's ([`super::meet_fault`],
 /// reported `on` the pair).
-fn meeting_unread(
+pub(crate) fn meeting_unread(
     fault: MeetFault,
     on: core::fmt::Arguments<'_>,
 ) -> Result<MeetUnread, geom_core::Indeterminate> {
@@ -618,7 +618,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     matches!(met, Some(Some(Interior { overlap: true, .. })))
 }
 
-/// **Two spans' meetings as the census reads them**, the census's one
+/// **Two spans' meetings as the census and check 9 read them**, topo's one
 /// door to [`geom_brep::curve_pair::meet`]: its verdicts held off the
 /// node's verdict log and its escalations forwarded to it (ledger row
 /// F54 in `docs/predicate-dimension-audit.md`). The meeting's walk and
@@ -631,7 +631,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
 )]
-pub(super) fn meet_unlogged<T: geom::StoresFoot>(
+pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
@@ -1656,7 +1656,7 @@ mod tests {
                 && matches!(
                     errors.as_slice(),
                     [ValidationError::CensusEscalated { cause }]
-                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.key())
+                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.erased())
                 ),
             "the triple contact escalates: {errors:?}"
         );
@@ -1830,10 +1830,10 @@ mod tests {
     /// take one route, so a logged route would not part them here.
     #[test]
     fn the_census_reads_a_curved_meeting_off_the_log() {
-        fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<&'static str> {
+        fn curve_pair(log: &geom_core::k_stats::Detached) -> Vec<geom_core::Predicate> {
             let verdicts = log.recorded().verdicts.iter().map(|v| v.predicate);
             verdicts
-                .filter(|p| geom_brep::curve_pair::decided_by_curve_pair(p))
+                .filter(|&p| geom_brep::curve_pair::decided_by_curve_pair(p))
                 .collect()
         }
         fn read<T: geom_core::Decide + crate::props::AtRestPolicy>(tol: Tol) -> Option<bool> {
@@ -1843,11 +1843,8 @@ mod tests {
                 super::interiors_meeting(&body, a, b, band(), &mut errors)
             });
             assert!(errors.is_empty(), "no reading escalates: {errors:?}");
-            assert_eq!(
-                curve_pair(&log),
-                Vec::<&str>::new(),
-                "the census's reading logged"
-            );
+            let logged = curve_pair(&log);
+            assert!(logged.is_empty(), "the census's reading logged {logged:?}");
             let (ra, rb) = (
                 super::read(&body, a, band(), &mut errors).unwrap(),
                 super::read(&body, b, band(), &mut errors).unwrap(),

@@ -84,7 +84,7 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     let log = bracket.finish().verdicts;
     let caps: Vec<_> = log
         .iter()
-        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.key())
+        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.erased())
         .collect();
     assert_eq!(
         caps.len(),
@@ -200,7 +200,7 @@ fn cap_transverse_trio_at_the_certified_scalar() {
     let radius = iv(0.1);
     let circle = cap_transverse(v, v3(0.0, 0.0, -1.0), tau, radius, lever, band)
         .expect("a perpendicular cap is Zero");
-    assert!(matches!(circle, EndSection::Circle), "{circle:?}");
+    assert!(matches!(circle, EndSection::Circle(_)), "{circle:?}");
     // Oblique: a definite departure picks the ellipse, its major axis
     // enclosing `r / cos φ`. The normal is the f64 twin's, derived from
     // the tilt.
@@ -224,7 +224,7 @@ fn cap_transverse_trio_at_the_certified_scalar() {
         BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::CapTransverse.key())
+                Some(sweep::blend::BlendDecision::CapTransverse.erased())
             );
         }
         other => panic!("the in-band row must escalate, got {other:?}"),

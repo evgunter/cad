@@ -2658,6 +2658,13 @@ NOT_BOUND = {
     "faces_apart": SHAPE,
     "HeldNodes": SHAPE,
     "held_by": SHAPE,
+    # Whose ids a name is in, from the node it was read at, and what a
+    # sentence keeps to go on saying it: the speaker's own reading, which
+    # every spoken message has made already.
+    "held_within": SHAPE,
+    "PassedOn": SHAPE,
+    "SiteSpeaker": SHAPE,
+    "Spelled": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
@@ -3054,6 +3061,10 @@ NOT_BOUND = {
     "write_step": SHAPE,
     # --- behind-a-door --------------------------------------------
     "Band": INTERIOR,
+    # The macro a Rust program declares its own decisions with, to hand a
+    # deciding door. Each door Python calls declares the one it asks
+    # (`Settle`'s constructors: `pncad_py::PyMeasureRead`).
+    "decisions": INTERIOR,
     "BlendKind": INTERIOR,
     # The blend refusal's payload vocabulary, curated at LIB-CUR4 so a
     # prelude-carried `BlendError` is matchable THROUGH the prelude.
@@ -4171,6 +4182,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::Pcurve": "ValidationFinding.variant",
     "ValidationError::RingMeetsOuter": "ValidationFinding.variant",
     "ValidationError::RingContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingContactUnread": "ValidationFinding.variant",
     "ValidationError::RingOutsideOuter": "ValidationFinding.variant",
     "ValidationError::RingNestingUndecided": "ValidationFinding.variant",
     "ValidationError::CycleOffFaceSide": "ValidationFinding.variant",
@@ -4178,6 +4190,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::EssentialCyclesUnpaired": "ValidationFinding.variant",
     "ValidationError::RingMeetsRing": "ValidationFinding.variant",
     "ValidationError::RingPairContactEscalated": "ValidationFinding.variant",
+    "ValidationError::RingPairContactUnread": "ValidationFinding.variant",
     "ValidationError::RingInsideRing": "ValidationFinding.variant",
     "ValidationError::RingPairNestingUndecided": "ValidationFinding.variant",
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
