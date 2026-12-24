@@ -16743,9 +16743,11 @@ fn in_columns<'a>(
         return Err(Declined::Here);
     }
     // The next edge's end at `V`, which is the shared edge's own. The gap is
-    // read on the chart and not in the frame: a corner near a straight angle
-    // shears the frame, so a gap a few roundings wide there encloses to more
-    // than the band, in a cell of any size.
+    // read along the chart's axes and not the frame's, in metres: each axis's
+    // part weighed by the surface's own partial along it over the footprint
+    // ([`on_vertex`]). A corner near a straight angle shears the frame, so a
+    // gap a few roundings wide encloses there to more than the band, in a cell
+    // of any size.
     let raw = next.chart.at(next.t_v);
     let own = shifted(raw, turns_to(periodic, raw, vc));
     let on_chart = Presented::corner_rect(surface, Map::Chart, footprint);
@@ -60862,6 +60864,41 @@ mod presentation_rows {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /// **The next edge's end is held to the vertex in metres and not in the
+    /// chart's parameters** ([`along_the_next_edge`]): on the outer equator of
+    /// [`ring`]`(2)` a radian of azimuth is 2.5 m and one of the tube 0.5 m. A
+    /// line whose end is off the shared row's by 0.8 of the band, as a number
+    /// of radians, is off by 0.4 of it across a parallel, where the corner is
+    /// read, and by twice it across a meridian, where it is not. Red if the
+    /// gap is measured in parameters, or by the other axis's speed.
+    #[test]
+    fn a_toruss_corner_holds_its_ends_together_in_metres() {
+        let at = ROW_CORNERS[0];
+        let off = 0.8 * band().zero();
+        let s = ring(2.0);
+        for (kept, read) in [(Kept::Parallel, true), (Kept::Meridian, false)] {
+            for (by, read) in [(0.0, true), (off, read)] {
+                let way = leaving_at(kept, at, 90.0, 0.2);
+                let mut b = row_corner(kept, at, (way, 4), geom_brep::FaceSense::ALONG);
+                let line = &mut b.edges[0].uses[0];
+                let moved = |p: Point2<Interval>| match kept {
+                    Kept::Parallel => Point2::new(p.x, p.y + iv0(by)),
+                    Kept::Meridian => Point2::new(p.x + iv0(by), p.y),
+                };
+                line.image = line.image.map(|ends| ends.map(moved));
+                let local = at_the_corner();
+                let piece = Piece {
+                    u: (at.0 - 1e-3, at.0 + 1e-3),
+                    v: (at.1 - 2e-3, at.1 + 2e-3),
+                    ..piece_on(&s, &b, &local, 1)
+                };
+                let got = along_the_next_edge(&piece, 1, 0, vertex(1), band()).map(|_| ());
+                let want = if read { Ok(()) } else { Err(Declined::Always) };
+                assert_eq!(got, want, "{kept:?}, off by {by:e}");
             }
         }
     }
