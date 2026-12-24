@@ -386,11 +386,13 @@ it, and answers where they meet.
   it escalates, since between two meetings in one stretch the curves are
   never clearly apart, and they might as well be one run.
 - **A touch is an arc and not a point.** Two curves that touch stay
-  within the band for a while. The answer gives a point and the arc, and
-  says on which side of each curve the other runs. A
-  question that the arc could straddle is asked at its ends. Whether the
-  curves cross there is decided once, with the meeting, or the meeting
-  says that it is not decided.
+  within the band for a while. The answer gives a point and the arc.
+  Whether the curves cross there, and on which side of each the other
+  runs, is decided once, with the meeting. A question that the arc could
+  straddle is answered by that, and never by the directions at the point.
+  The curves stand clear at the arc's ends, so those say whether a point
+  is within it. Where no reading decides whether they cross, the meeting
+  says so.
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that

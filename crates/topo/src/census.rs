@@ -16044,8 +16044,13 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
                 let before = read.len();
                 match curved::interiors_meeting(body, ea, eb, band, &mut read) {
                     // A touch is no witness here. Two faces that share
-                    // material beside one share it up to a crossing or a
-                    // vertex too, which is a probe of its own.
+                    // material beside one share it up to a crossing too, or
+                    // else one boundary lies in the other's closed face,
+                    // where its vertices and midpoints witness: each is a
+                    // probe of its own. A crossing is found by the first
+                    // meeting alone because `meet` lists the crossings of
+                    // two curves before their touches (held by
+                    // `curve_pair::kind_rows`).
                     Some(Some(m)) if matches!(m.kind, MeetingKind::Crossing) => {
                         let pair = [
                             (fa, FaceContainment::OnEdge(ea)),
@@ -16436,8 +16441,35 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
         .proven_edge(ea)
         .certified()
         .and_then(|curve| curve.carrier().period());
+    match touch_holding(&met, settled, t, round) {
+        Ok(Some(m)) => {
+            let spot = Spot::of_edges((ea, eb), m);
+            let share = materials_meet(body, geo, pair, spot, axis, facing, band, read);
+            Some(share.map_err(InteriorsUnread::from))
+        }
+        Ok(None) => None,
+        Err(why) => Some(Err(why)),
+    }
+}
+
+/// **The touch whose arc holds the first edge's parameter `t`**, of `met`,
+/// the meetings of two edges, `settled` where they are all of them, and
+/// `round` the first edge's period ([`touch_answers`]). `None` where `t` is
+/// decided out of every touch's arc.
+///
+/// # Errors
+///
+/// [`InteriorsUnread::Undecided`] where no arc is decided to hold `t` and
+/// one may: the list is cut short, a meeting is undecided, or a box of `t`
+/// lies over an arc's end.
+fn touch_holding<T: Decide>(
+    met: &[curved::Interior<T>],
+    settled: bool,
+    t: T,
+    round: Option<geom_core::period::Period<T>>,
+) -> Result<Option<&curved::Interior<T>>, InteriorsUnread> {
     let mut unread = !settled;
-    for m in &met {
+    for m in met {
         match m.kind {
             MeetingKind::Touch { parting } => {
                 let inside = parting.inside_first_by(t, round);
@@ -16450,9 +16482,7 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
                     )
                 };
                 if proved(inside) {
-                    let spot = Spot::of_edges((ea, eb), m);
-                    let share = materials_meet(body, geo, pair, spot, axis, facing, band, read);
-                    return Some(share.map_err(InteriorsUnread::from));
+                    return Ok(Some(m));
                 }
                 unread |= !proved(-inside);
             }
@@ -16460,7 +16490,11 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
             MeetingKind::Crossing | MeetingKind::Along | MeetingKind::AtEnd => {}
         }
     }
-    unread.then_some(Err(InteriorsUnread::Undecided))
+    if unread {
+        Err(InteriorsUnread::Undecided)
+    } else {
+        Ok(None)
+    }
 }
 
 /// **The two solids a finding decides interfere**, never one solid
@@ -27147,6 +27181,80 @@ mod arc_interiors {
         let on = ((tip, arc_of(&body, tip)), (fa, chord_of(&body, fa)));
         let unread = Some(Err(InteriorsUnread::Undecided));
         assert_eq!(asked(&body, on.0, on.1, 0.0), unread, "at the tip");
+    }
+
+    /// **A point that a touch's arc may hold is unread** ([`touch_holding`]):
+    /// a kiss alone holds its own parameter and not one a tenth off. The
+    /// second is unread where the list of meetings is cut short, since the
+    /// touch that holds it may be missing, and one at an arc's very end is
+    /// unread, since neither side is proved. An arc that holds the point
+    /// answers whatever else is missing. Red where either refusal goes.
+    #[test]
+    fn a_point_that_an_arc_may_hold_is_unread() {
+        let (c, _, _, v) = frame();
+        let mut body = Body::<f64>::new();
+        let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+        let fb = add_piece(&mut body, c + v * 1.4, 0.4, (PI, 2.0 * PI));
+        let edges = (arc_of(&body, fa), arc_of(&body, fb));
+        let read = curved::interior_meetings(&body, edges.0, edges.1, band(), &mut Vec::new());
+        let (mut met, _) = read.unwrap();
+        // An end at a round number, so that a point can be at it exactly.
+        let MeetingKind::Touch { parting } = &mut met[0].kind else {
+            unreachable!("a kiss is one touch")
+        };
+        parting.ends[1].0 = 1.75;
+        let at = met[0].params.0;
+        let holds =
+            |t: f64, settled: bool| touch_holding(&met, settled, t, None).map(|m| m.is_some());
+        let unread = Err(InteriorsUnread::Undecided);
+        assert_eq!([holds(at, true), holds(at, false)], [Ok(true); 2]);
+        assert_eq!([holds(2.0, true), holds(2.0, false)], [Ok(false), unread]);
+        assert_eq!(holds(1.75, true), unread, "at the arc's end");
+    }
+
+    /// **A chord's midpoint by the touch of a slanted ellipse answers as the
+    /// touch**: a unit half disc, and an ellipse of `1342ε` by `34ε` that
+    /// kisses its diameter from below near the tip, turned either way, the
+    /// diameter's middle `0.05ε` to `0.9ε` off it on either side. The faces
+    /// share nothing, in both orders. The ellipse stands clear of the line
+    /// first at places whose feet are both past the touch, so red where the
+    /// line's part of the arc is read off the ellipse's.
+    #[test]
+    fn a_chords_midpoint_by_a_slanted_ellipse_answers_as_the_touch() {
+        let (c, n, u, v) = frame();
+        let eps = Tol::witness().eps();
+        let (a, b) = (1342.0 * eps, 34.0 * eps);
+        let size = geom_core::Size::fixture;
+        for angle in [0.02_f64, 0.1, 0.4, -0.02, -0.1, -0.4] {
+            // The touch at the angle `angle`; its outward normal is turned to
+            // `v` and its tangent to `-u`.
+            let (sin, cos) = angle.sin_cos();
+            let along = Vec3::new(a * cos, b * sin, 0.0);
+            let normal = Vec3::new(cos / a, sin / b, 0.0).normalize();
+            let major = v * normal.x + u * normal.y;
+            let minor = n.cross(major);
+            let speed = (a * sin).hypot(b * cos);
+            let bend = a * b / speed.powi(3);
+            for (z, side) in [
+                (0.05, 1.0),
+                (0.4, -1.0),
+                (0.4, 1.0),
+                (0.9, -1.0),
+                (0.9, 1.0),
+            ] {
+                let off = side * (2.0 * z * eps / bend).sqrt();
+                let center = c + u * off - (major * along.x + minor * along.y);
+                let ellipse = Curve3::ellipse(center, n, size(a), size(b), major).unwrap();
+                let mut body = Body::<f64>::new();
+                let fa = add_piece(&mut body, c, 1.0, (0.0, PI));
+                let fb = add_piece_on(&mut body, ellipse, None, (angle - 1.0, angle + 1.9));
+                let geo = snapshot(&body);
+                for (x, y) in [(fa, fb), (fb, fa)] {
+                    let read = face_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                    assert_eq!(read, Ok(false), "a touch at {angle}, {z}ε, side {side}");
+                }
+            }
+        }
     }
 
     /// **Pass 5′ hands a meeting on with what it is**: the tip of a thin

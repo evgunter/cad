@@ -1770,6 +1770,31 @@ fn line_line<T: Decide>(
     }
 }
 
+/// **Where a line that touches a conic stands `clear` of it at least**: how
+/// far along the unit direction `u` from `at`, a point of the line, before
+/// the touch and after it.
+///
+/// They are where the line leaves the conic scaled about its centre by
+/// `1 + clear/b`, `b` the smaller semi-axis. That holds every point within
+/// `clear` of the conic: the scaling moves its tangent in each direction out
+/// by `clear/b` of that tangent's distance from the centre, which is `b` at
+/// least. On a circle, and about the side of an ellipse, the line stands
+/// `clear` away there to first order, and about a tip further. The conic
+/// bounds a convex region, so the line is within `clear` of it over one
+/// stretch, which these two hold.
+fn line_clear_of<T: Decide>(k: &impl Conic<T>, (at, u): (Point3<T>, Vec3<T>), clear: T) -> [T; 2] {
+    let (a, b) = k.semi_axes();
+    let grown = clear / a.abs().min(b.abs());
+    let past = grown * (T::from_f64(2.0) + grown);
+    // The conic's level along the line, `level + 2·half·x + bend·x²`.
+    let (level, (gx, gy)) = k.level_at(at);
+    let (wx, wy) = k.unit_of(u);
+    let bend = wx.powi(2) + wy.powi(2);
+    let half = (gx * wx * a + gy * wy * b) / T::from_f64(2.0);
+    let reach = (half.powi(2) + bend * (past - level)).sqrt();
+    [(-half - reach) / bend, (reach - half) / bend]
+}
+
 /// A line `a` and a conic `b` (module docs).
 fn line_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
@@ -1926,15 +1951,22 @@ fn line_conic<T: geom::StoresFoot>(
                 Extreme::Trough => (Flank::Left, Flank::Right),
                 Extreme::Crest => (Flank::Right, Flank::Right),
             };
-            let [before, after] = extreme
-                .about(big_r.roots(extreme.clear_level(band)))
-                .map(|end| (line.param(k.point_at(end)), end));
+            // Each curve's ends are its own: where a slanted ellipse stands
+            // clear of the line, its feet can both lie past the touch.
+            let [before, after] = extreme.about(big_r.roots(extreme.clear_level(band)));
+            let foot = o + u.get() * unit.param(k.point_at(theta));
+            let [enters, leaves] = line_clear_of(
+                &k,
+                (foot, u.get()),
+                crate::half_angle::clear_of_a_touch(band),
+            )
+            .map(|x| line.param(foot + u.get() * x));
             // In the order the line runs, which is the conic's where the
             // two run alike.
             let ends = if of_first == of_second {
-                [after, before]
+                [(enters, after), (leaves, before)]
             } else {
-                [before, after]
+                [(enters, before), (leaves, after)]
             };
             let touches = Root::Contact(Parting {
                 normal: n,

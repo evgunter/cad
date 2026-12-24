@@ -96,14 +96,17 @@ fn iso_line() -> PieceSpan<f64> {
     .spanned()
 }
 
-/// `piece`, met at the origin by the spline at three sines: at `0.5` and
-/// `0.2` it is one crossing; at `0.01` the cubic turns within the band's
-/// reach of the meeting as a touch does, no reading decides it a crossing,
-/// and the path says nothing.
+/// `piece`, met at the origin by the spline at four sines: at `0.5` and
+/// `0.025` it is one crossing. At `0.018` and `0.01` the cubic turns within
+/// the band's reach of the meeting as a touch does, no reading decides it a
+/// crossing, and the path says nothing. The two in the middle are a fifth
+/// either side of where the proof stops, so a looser one or a stricter one
+/// is seen.
 fn counts_what_is_decided(what: &str, piece: fn() -> PieceSpan<f64>) {
     for (s, want) in [
         (0.5, "Ok(Some(1))"),
-        (0.2, "Ok(Some(1))"),
+        (0.025, "Ok(Some(1))"),
+        (0.018, "Ok(None)"),
         (0.01, "Ok(None)"),
     ] {
         let got = crossings(piece(), &across_the_axis(s));
