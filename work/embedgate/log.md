@@ -1844,3 +1844,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 07:48Z **PR 10463 opened** (a cone's apex in the notch between two lines; draft, 999c474161, stacked on PR 10452). **Letter H, tier dual**, before any byte; drawn once 10452's new head is merged in and its sweep run is done. Its two bodies also need PR 10264, and at 1e-12 the line's closed form.
 
 2026-12-24 07:50Z **PR 10464 opened (V: two flat faces on one shared edge, parted at one's vertices), H, dual; drawn, queued on the host.** On the gate it frees both contact9 tests and the notch test at 1e-9 and 1e-6; the notch at 1e-12 is still refused (a third vertex on the shared edge's line). **PR 10335 closed**, replaced by it. The poked crowns' row takes 3,497 s against main's 4,908.
+
+2026-12-24 07:54Z **PR 10436 reviewed** (single, on the host): APPROVE-WITH-FIXES, 0 MAJOR, 2 MINOR, ratings 5/4/3; the override is right at both bases. List of 8 sent, docs and tests but for a poisoned value's tangent.
