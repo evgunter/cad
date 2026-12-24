@@ -250,6 +250,14 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
 - A run in a symbolic session or under a shape report takes and leaves
   nothing.
 
+**A drive's store is a different thing** (`src/eval/store.rs`). It holds
+the results of one document over many boxes, so its key holds the box; it
+keeps every box's result until the drive ends, where this one keeps two
+states; and its leaves never wait for each other, since they share one
+pool, where a run here has threads of its own and may. *Kept apart from
+both*: a part's own nodes, which are worked out inside the part's build
+(`work/ux/an-edit-throws-away-a-parts-finished-work-when-it-stops-the-run.md`).
+
 ## Whose a name is
 
 An instance's copy carries its part's names as the part spells them, in

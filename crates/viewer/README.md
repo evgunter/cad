@@ -727,7 +727,9 @@ cannot do without, gathers for itself.
 **A worker takes the newest request the moment it is free**
 (`evalseam`'s `Coalescing`). The window puts requests and never starts
 one, so a move that comes while a run is busy costs that run and none
-after it.
+after it. The evaluator is the exception: it starts the newest request
+at once, beside a run that it gave up, and the two share what they work
+out (`crates/editor-core/README.md`, "Results that outlive a run").
 
 **What is drawn is one value** (`app::drawn::Drawn`): the index that the
 picture is made of, the run that it is of, and what that run's checks
@@ -795,7 +797,9 @@ wanted.
 
 - *Evaluation*: the worker's. The session's own record says something
   else, whether the picture is older. After a cancel, or a run that went
-  over its budget, the picture is old and nothing is running.
+  over its budget, the picture is old and nothing is wanted of the
+  worker, though a step that a cancelled run had begun may still be
+  ending.
 - *The pick index*: the cache's record, since the worker may still be
   finishing a build that nobody wants. The display fit's is read with
   it, because the index waits for the fit (`PickCache::index_seam`).
