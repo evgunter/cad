@@ -2978,7 +2978,36 @@ Flagged, NOT fixed here (dispositions):
   stretch. Its K samples reach the sink under `contact_row_span_kept`. Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-- **F69** (added by ONEROUND's cone run) `EndRunRead::Apex` —
+- **F69** (added by PERF's own-pairs unit)
+  `topo/src/census.rs` `OwnPairs`: the pair sweeps (`sweep_pairs`) over
+  the pairs of cells inside one arrival of a `⊔`. Every row keeps its own
+  dimension. What this row argues is why the search is off the log:
+  - How many arrivals it reads is the scalar's. `f64` reads a part once
+    for all its copies, and a box scalar reads every copy
+    (`finish::Parts::shared`), so on the log the two lanes would part and
+    the drive would refuse good leaves.
+  - What it holds off is only definite verdicts that found nothing. An
+    arrival with a pair that found something or escalated is not clean,
+    and the sweeps read its pairs in place, on the log, at every copy. So
+    a box leaf that cannot decide an own pair still hands the driver its
+    escalation, and a lane that called clean what the other did not still
+    parts from it.
+  - A box scalar's definite verdict holds at every point of its box, the
+    witness's among them, so where both lanes call an arrival clean they
+    decided its pairs alike. This is up to the rounding of a placement:
+    the first copy is the one read, and a gap within an ulp or so of a
+    band's edge can be decided differently where another copy stands.
+
+  **Carried by two things.** Each pair's decisions are held off by the
+  bracket that `census/pair_reads.rs` `PairReads::pair` opens for it. The
+  candidates that the box queries mark between pairs are held off by
+  `k_stats::unlogged("F69", ..)` around the whole search. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `census::own_pairs_rows::the_gates_log_is_one_at_f64_and_interval`,
+  its twin at `Sym`, and
+  `editor-core/tests/onehome_switch_parity_interval.rs`.
+
+- **F70** (added by ONEROUND's cone run) `EndRunRead::Apex` —
   `geom-brep/src/curve_face/carrier_distance.rs` `ConeLine::run`: the
   height of a run's end over the plane through a cone's apex square to
   its axis, in metres. It chooses how a line's run on the cone is read:
@@ -2998,7 +3027,7 @@ Flagged, NOT fixed here (dispositions):
   - Logged, an undecided height would leave an escalation on every run
     from a cone's apex, where the split then decides the run.
 
-  **Carried as `k_stats::choose_at(.., "F69", band)`**. Not a
+  **Carried as `k_stats::choose_at(.., "F70", band)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `geom-brep` `curve_face::cone_run_rows`,
   `a_run_through_the_apex_is_read_on_both_nappes`,
