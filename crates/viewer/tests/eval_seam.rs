@@ -483,8 +483,9 @@ fn a_stopped_runs_nodes_prime_the_next() {
     );
 }
 
-/// Two parts, and a stop at the second: the first time it is asked for,
-/// it says so and waits to be let go.
+/// Two parts, and a stop at the second: a run reads each once to price
+/// it and again to build it, in order, and the second time the second is
+/// asked for, this says so and waits to be let go.
 #[cfg(not(target_family = "wasm"))]
 #[derive(Debug)]
 struct StopsAtTheSecond {
@@ -503,8 +504,8 @@ impl pncad::document::PartResolver for StopsAtTheSecond {
         _: Tol,
     ) -> Result<pncad::document::ProfileDoc, pncad::document::ResolveFailure> {
         let at = usize::from(self.parts[1].0 == *doc_ref);
-        self.read[at].fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        if at == 1
+        let before = self.read[at].fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if (at, before) == (1, 1)
             && let Some(go) = self.go.lock().expect("one reader").take()
         {
             self.reached.send(()).expect("the test listens");
@@ -563,7 +564,7 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
     seam.submit(request(Generation::FIRST, &host));
     at_the_second
         .recv()
-        .expect("the run reaches the second part");
+        .expect("the run comes to build the second part");
     let next = Generation::FIRST.next();
     seam.submit(request(next, &edited));
     let first_read = store.read[0].load(Ordering::SeqCst);
