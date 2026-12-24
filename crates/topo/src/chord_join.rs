@@ -901,7 +901,10 @@ impl OrderDecision {
 impl From<(FaceKey, geom_brep::SiteRefusal)> for JoinError {
     fn from((face, refused): (FaceKey, geom_brep::SiteRefusal)) -> Self {
         match refused {
-            geom_brep::SiteRefusal::Escalated(diag) => Self::Escalated { face, diag },
+            geom_brep::SiteRefusal::Escalated(margin) => Self::Escalated {
+                face,
+                diag: margin.reading(),
+            },
             geom_brep::SiteRefusal::Desync(what) => Self::SectionInvariant { face, what },
             geom_brep::SiteRefusal::Unwalked(why) => Self::SectionUnwalked(why),
         }
@@ -1948,7 +1951,10 @@ fn plane_wall_case<T: Decide>(
 ) -> Result<SectionCase<T>, JoinError> {
     let invariant = |what: &'static str| JoinError::SectionInvariant { face, what };
     let table = |e: geom_brep::SectionError| match e {
-        geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
+        geom_brep::SectionError::Escalated(margin) => JoinError::Escalated {
+            face,
+            diag: margin.reading(),
+        },
         other => JoinError::Section {
             face,
             source: other,
@@ -2891,7 +2897,10 @@ pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
     };
     let plane_s = geom_brep::PlaneSite::new(origin, normal);
     geom_brep::plane_cone_section(&plane_s, &wall, &reach, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
+        geom_brep::SectionError::Escalated(margin) => JoinError::Escalated {
+            face,
+            diag: margin.reading(),
+        },
         other => JoinError::Section {
             face,
             source: other,
