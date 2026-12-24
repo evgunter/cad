@@ -1413,7 +1413,16 @@ impl geom_core::k_stats::Answer for ClosesAt {
 /// sign. Order one, then two, each positive and then negative: one question
 /// (`ContactRead::EndOrder`), asked through the reader door, so the record
 /// holds the answer once ([`ClosesAt`]) and nothing of an order or a sign
-/// tried before it.
+/// decided against before it.
+///
+/// **Order one left open stays on the record beside order two's answer.**
+/// The slope is conceded at the greatest norm and arm, and its sign is
+/// read at the least, but the quotient's first coefficient is the form's
+/// times its degree `n`: with the slope conceded, order one's margin still
+/// reaches `n` times the band's inner edge, past its outer edge at a high
+/// degree. There a member may answer at order one where its box answers at
+/// two, so the box's leaf is one to divide.
+///
 /// In Bernstein form the quotient is exact:
 /// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. `None` where the
 /// lower orders are not conceded or the quotient is not decided by order
@@ -1478,7 +1487,19 @@ fn end_read_factor<T: Decide>(
     let read = read_in_turn_with(ContactRead::EndOrder, tried, |at, _| {
         let ended = |ending| Err(Ended { ending, report: () });
         Ok::<_, core::convert::Infallible>(match leaves(at) {
-            Ok(true) => Ok(Answered::<_, ()>::bare(at)),
+            Ok(true) => {
+                if at.order == CloseOrder::Second {
+                    // Order one's readings again, in this attempt's frame: a
+                    // sign decided against leaves nothing there, and one left
+                    // open leaves its escalation, which the door then keeps
+                    // beside the answer.
+                    for sign in [NonzeroSign::Positive, NonzeroSign::Negative] {
+                        let order = CloseOrder::First;
+                        let _left_open = leaves(ClosesAt { sign, order });
+                    }
+                }
+                Ok(Answered::<_, ()>::bare(at))
+            }
             Ok(false) => ended(AttemptEnd::Unread),
             Err(open) => ended(open.into()),
         })
@@ -3975,6 +3996,59 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+
+    /// **An order one left open stays on the record of order two's answer.**
+    /// A form of degree 12 whose slope at the start lies in `[0, 0.95]` of
+    /// the band's inner edge: conceded over the whole box, and read twelve
+    /// times over by order one, whose margin then spans the band. The box
+    /// answers at order two, and its member at the top of the slope decides
+    /// order one, so the box holds an escalation and the member none. Red
+    /// where the open order one is dropped with the orders decided against.
+    #[test]
+    fn an_order_one_left_open_stays_beside_order_twos_answer() {
+        fn read<T: Decide>(slope: T) -> (Option<ClosesAt>, Vec<Option<geom_core::Predicate>>) {
+            let arm = geom_core::test_support::fixture_lever(T::one());
+            let reach = crate::ReachBounds::exact(arm);
+            let mut form = vec![T::one(); 13];
+            (form[0], form[1]) = (T::zero(), slope);
+            let factor = Factor {
+                form: Bern(form),
+                crossing: CrossingArm::Folded(LazyArm::known(arm), None),
+                touching: reach,
+                closes: Closes::EitherEnd,
+            };
+            let unit = Norms {
+                least: T::one(),
+                most: T::one(),
+            };
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = end_read_factor(&factor, reach, unit, End::Start, band());
+            let log = bracket.finish();
+            (
+                got,
+                log.escalations.iter().map(|e| e.source.predicate).collect(),
+            )
+        }
+        let at = |order| {
+            let sign = NonzeroSign::Positive;
+            Some(ClosesAt { sign, order })
+        };
+        let top = 0.95 * band().zero();
+        assert_eq!(read(top), (at(CloseOrder::First), vec![]));
+        assert_eq!(
+            read(Interval::from_bounds(top, top)),
+            (at(CloseOrder::First), vec![])
+        );
+        let (got, left) = read(Interval::from_bounds(0.0, top));
+        assert_eq!(got, at(CloseOrder::Second));
+        assert_eq!(left, [Some(ContactRead::EndOrder.key())]);
+        // The slope exactly zero: order one is decided against.
+        assert_eq!(read(0.0), (at(CloseOrder::Second), vec![]));
+        assert_eq!(
+            read(Interval::from_bounds(0.0, 0.0)),
+            (at(CloseOrder::Second), vec![])
+        );
     }
 
     /// **A crease that closes at its second order logs its answer alone.**
