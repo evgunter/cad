@@ -1466,8 +1466,8 @@ impl<T: crate::real::Real> Margin<T> {
     /// Door: an oriented/certified **measure over the lever that
     /// scales it down to a length** — computes `measure / lever`. The
     /// dimensional argument: an area (m²) over the boundary length or
-    /// lever that scales it — a ring run's Newell area over its
-    /// perimeter (`2A/P`, the run's mean width), a chart-orientation
+    /// lever that scales it — a ring run's area in a curved face's chart
+    /// over its perimeter (`2A/P`, the run's mean width), a chart-orientation
     /// area `a×b·n̂` over its radius, a crossing determinant over its
     /// straddle height — is the point
     /// displacement the measure subtends at that lever. Exactly zero
@@ -3782,6 +3782,17 @@ impl Indeterminate {
     #[must_use]
     pub fn edge_reach(&self) -> EdgeReach {
         self.margin.edge_reach(self.band)
+    }
+
+    /// **Whether some value the reading holds may lie in the band's zero**.
+    /// A point margin the classifier left undecided lies past it, as does an
+    /// enclosure with both its ends on one side of it, whether or not it
+    /// reaches the escalation. A poisoned reading holds nothing, and may be
+    /// zero.
+    #[must_use]
+    pub fn may_be_zero(&self) -> bool {
+        let nearest = self.margin.magnitudes().map(|(near, _)| near);
+        nearest.is_none_or(|near| near <= self.band.zero)
     }
 
     /// **Whether the reading lies in the band**: a point margin the

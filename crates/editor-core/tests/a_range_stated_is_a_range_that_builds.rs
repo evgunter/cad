@@ -7,10 +7,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
     LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, Speaker, StableName, apply, evaluate,
+    RecipeNodeId, Speaker, StableName, apply,
 };
 use geom_core::{Notation, Tol};
 
@@ -566,8 +567,8 @@ fn a_point_builds_as_told_on_ringed_bodies() {
 }
 
 /// Claim 2, the number itself: a point is the size the door tried, three
-/// figures of a metre, so told in millimetres it reads at three figures
-/// and types back to the double tried.
+/// figures of the unit the size is written in, so told in it, here
+/// millimetres, it reads at three figures and types back to the double tried.
 #[test]
 fn a_point_told_is_three_figures_and_types_back_to_the_size_tried() {
     let s = solid(

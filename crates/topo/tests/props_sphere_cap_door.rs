@@ -574,8 +574,8 @@ fn a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars() {
 /// turned the one below it: every one of a spread of its points lies in
 /// the face's cover, by its distance and along its support, and the
 /// cover's range along the chart's axis is the face's own latitudes where
-/// the rim is a parallel, and past them by no more than its rim's boxes
-/// where it is not.
+/// the rim is a parallel, and past them by no more than its rim's window
+/// is read to where it is not.
 fn cap_cover_holds<T>(what: &str, (z, tilt, below): (f64, f64, bool))
 where
     T: geom_core::Decide + geom_brep::ScalarLanes + topo::AtRestPolicy,
@@ -652,22 +652,16 @@ where
     let (lo, hi) = match (south, north) {
         (false, true) => (far.min(near), 1.0),
         (true, false) => (-1.0, far.max(near)),
-        _ => (-1.0, 1.0),
+        (false, false) => (far.min(near), far.max(near)),
+        (true, true) => (-1.0, 1.0),
     };
-    let (below, above) = cover.range_along(axis.map(T::from_f64));
+    let (below, above) = cover.range_along(Point3::origin(), axis.map(T::from_f64));
     let slack = 1e-12 + 8.0 * Tol::witness().eps();
     let (below, above) = (ends(below).0, ends(above).1);
-    // A rim that is no parallel of the chart has a projected image, read in
-    // boxes over sixteenths of each half turn. Every point of such a piece
-    // is within the chord `m` of its middle, so each coordinate's range is
-    // within `m` of the middle's, and the box's `(ρ, z)` within `√3·m`: a
-    // latitude within `asin(√3·m)` of the middle's on the unit circle.
-    let m = 2.0 * alpha.sin() * (core::f64::consts::PI / 64.0).sin();
-    let past = if tilt == 0.0 {
-        0.0
-    } else {
-        (3f64.sqrt() * m).asin()
-    };
+    // A rim that is no parallel of the chart has a projected image, whose
+    // stretches are halved until each reads within a 64th of a radian of
+    // the image's own places, or eight times over: these rims all get there.
+    let past = if tilt == 0.0 { 0.0 } else { 1.0 / 64.0 };
     let half = core::f64::consts::FRAC_PI_2;
     let least = (lo.asin() - past).max(-half).sin() - slack;
     let most = (hi.asin() + past).min(half).sin() + slack;
