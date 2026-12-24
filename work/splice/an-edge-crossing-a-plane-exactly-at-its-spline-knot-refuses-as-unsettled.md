@@ -37,8 +37,10 @@ By `subtract` and `intersect`, each with the brick on either side of the cut.
 |---|---|---|
 | round, 4 stations as above, sections of 2, 4, 5, 6 or 8 arcs, first corner on +x; 4 arcs turned 0.3 rad | level, `z = 1.5`, ε 1e-9 | `Floor` |
 | the same, 4 arcs | the same, ε 1e-6 | `Floor` |
-| the same, 3 arcs | level, `z = 1.5`, ε 1e-9 | builds |
-| the same, 4 arcs | ε/100, ε/2 and 2ε above the knot | builds |
+| the same, 3 arcs | level, at the knot and one ulp above, ε 1e-9 | builds |
+| the same, 3 arcs | one ulp below | `Floor` |
+| the same, 3 arcs | 0.3 ε above or below | `Tangency` |
+| the same, 4 arcs | some 10, 500 and 2000 ε above the knot, ε 1e-9 | builds |
 | the same, 4 arcs | one ulp above or below | `Floor` |
 | the same, 4 arcs | tilted, normal (0.3, 0, 1), through the knot, ε 1e-9 | `Floor` |
 | square, 4 stations | level, at the knot, ε 1e-6 | `Floor` |
