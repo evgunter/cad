@@ -78,7 +78,9 @@ its question. Or an argument at the site why both lanes admit alike.
 
 - 2026-12-24 — **Built** (PR 10502). The foot has two doors, and which one a
   caller asks through says what it wants. `Curve3::foot`, `foot_within` and
-  `seek_foot` give a place and record nothing (ledger row F55).
+  `seek_foot` give a place and record nothing (ledger row F55), and what
+  `seek_foot` gives is a type of its own, whose parameter is had only inside
+  a reading.
   `Curve3::settle_foot` gives the foot as the answer, one question
   (`FootRead::Found`). What reading each reader showed of the sort above:
   - **Moved to the means: `pair_section`'s `polished`.** It keeps the witness
@@ -86,12 +88,17 @@ its question. Or an argument at the site why both lanes admit alike.
     so neither the search nor the choice is a reading (F65).
   - **No reader any more: `stored_beside`.** It takes the member's parameter
     and searches for nothing.
-  - **Kept an answer, and would have been unsound as a means:
-    `offset_derive`'s `nearest`.** A gap at a seed no search admitted is only
-    an upper bound on the distance, so ranking by it can pick another branch
-    than the witness did with nothing on the record. It ranks by
-    `Foot::distance`, which is there only where a foot was found, and
-    refuses (`SectionVerdict::BranchUnfound`) otherwise.
+  - **`offset_derive`'s `nearest` rests on no far foot.** A gap at a seed no
+    search admitted is only an upper bound on the distance, so a ranking of
+    gaps can pick the wrong branch. A leaf and a witness that pick
+    differently do show on the record, which holds each pair's sign; what
+    does not show is another member of the box, whose own nearest branch is
+    neither's pick. It ranks by what is shown at every member: the nearer
+    branch is known to come within a distance that the other's whole run
+    stays past (`Curve3::clear_by_or`). A first build refused where no foot
+    of the far branch was found, which the review showed refuses ordinary
+    bodies: an oval's far twin, asked from their common axis of symmetry, is
+    searched to its farthest point.
   - **Safe by the foot's own type: `one_carrier` and `witness`.** A `Foot`
     holds whether it was admitted, and `Foot::on_carrier` answers On at an
     admitted one alone.

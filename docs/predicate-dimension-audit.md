@@ -846,8 +846,8 @@ which is what actually moves the number.
 | `geom` curves/on_carrier.rs (`Foot::on_carrier`) | CarrierRead::On / CarrierRead::OnRestarted / CarrierRead::Unwalked | the reader door's question (`geom_core::k_stats::read_in_turn_with`): whether a point lies on a carrier, answered by its foot's gap or by a lower bound on its distance from the whole carrier; `CarrierRead::On` Zero on it, Positive off it, `CarrierRead::OnRestarted` where the foot is the one settled from the walk's kept piece, and `CarrierRead::Unwalked` Zero where neither reading answers and no escalation says so (a walk that cannot run); no margin, the readings' own rows are the attempts' | — | OK |
 | `geom` curves/on_carrier.rs (`Curve3::settle_foot`) | FootRead::Found | the reader door's question (`geom_core::k_stats::ask`): whether a point's foot on a carrier is found, Zero yes; no margin, the search's and the admission's rows are the attempt's (F55) | — | OK |
 | curve_pair/walk.rs (`return_in`) | PairWalkRead::Return / PairWalkRead::ReturnEnd / PairWalkRead::ReturnApart | the reader door's question (`geom_core::k_stats::ask`): whether a run of a part comes back to the point the part was cut at, `PairWalkRead::Return` Zero yes, with `PairWalkRead::ReturnEnd` at which of the part's ends (Negative the start, Positive the stop, Zero inside the run); no margin of their own. `PairWalkRead::ReturnApart` is a refusal's straddle, the run's distance between its pieces' floor and the foot's gap | m | OK |
-| offset_derive.rs (`nearest`) | OffsetDeriveRead::SectionNearer / OffsetDeriveRead::SectionBranch | the reader door's question (`geom_core::k_stats::ask`): which of two branches of a section passes nearer the old edge's middle; its one reading, `OffsetDeriveRead::SectionBranch`, is the difference of the two distances at their feet, at every candidate within the feet's reach | m | OK |
-| boolean/edge_join.rs (`joined_spec`) | EdgeJoinRead::FarShortOfATurn | the arc left from the joined edge's far parameter to a whole turn on, metered at the speed floor a span on the carrier is certified at (`carrier_speed::speed_floor`), less how far another candidate for that parameter could lie | m | OK |
+| offset_derive.rs (`nearest`) | OffsetDeriveRead::SectionNearer / OffsetDeriveRead::SectionBranch | the reader door's question (`geom_core::k_stats::ask`): which of two branches of a section passes nearer the old edge's middle: the one known to come within a distance that the other's whole run stays past (`CarrierRead::PieceClearBy`). Its own reading, `OffsetDeriveRead::SectionBranch`, is the difference of the two distances they are known to come within | m | OK |
+| boolean/edge_join.rs (`joined_spec`) | EdgeJoinRead::FarShortOfATurn | the arc left from the joined edge's far parameter to a whole turn on, metered at the least speed over that arc (`carrier_speed::speed_inf_between`), less how far another candidate for that parameter could lie | m | OK |
 | `geom` curves/on_carrier.rs (`Curve3::one_way`) | CarrierRead::OneWay | a quarter of the carrier's speed at the kept piece's middle less the most `C′` can move over the stretch from that piece's start to the foot settled from it (`carrier_speed::accel_hi_over` times the stretch): metres per parameter, both sides | m/param | OK: a proof (`k_stats::proved`), against no band, so its unit is the carrier's own |
 | curve_pair/span.rs (`Span::read`, `Span::place`) | curve_pair_span_on / curve_pair_span_within / curve_pair_span_at / curve_pair_span_restarted / curve_pair_span_unwalked | the reader door's questions: whether a point is on a span (`curve_pair_span_on`) and whether it is past the span (`curve_pair_span_within`), Zero no, Positive yes; `curve_pair_span_at` which end it is at (Negative the start, Positive the stop, Zero neither), and `curve_pair_span_restarted` where the parameter is a restart's; `curve_pair_span_unwalked` Zero where the question is refused on a walk that cannot run; no margin, the chords', the sides' and the carrier's rows are the attempt's | — | OK |
 | curve_pair/span.rs (`Span::place`) | curve_pair_span_near / curve_pair_span_clear | a point's distance from a span: the band's escalation less it, a proof (`k_stats::proved`) that the span is not past the band, on a line and a circle the distance in closed form and on the other kinds the gap at a foot over the span; and on a line and a circle the distance itself, past the band | m | OK |
@@ -2576,12 +2576,13 @@ Flagged, NOT fixed here (dispositions):
   - `Foot` (`Curve3::foot`, `Curve3::foot_within`) is a place, which holds
     what holds its parameter. `Foot::on_carrier` never answers On at a seed
     that nothing admitted (`curve_carrier_unadmitted`), under
-    `curve_carrier_on`. `Foot::distance` is there only where a foot was
-    found, so a ranking by distance refuses without one
-    (`topo/src/offset_derive.rs` `nearest`). `Foot::gap` is an upper bound
-    on the distance at any parameter, admitted or not, and `Foot::seed`
-    certifies nothing.
-  - `Curve3::seek_foot` is a place for a caller that has another and whose
+    `curve_carrier_on`. `Foot::gap` is an upper bound on the distance at
+    any parameter, admitted or not, and no lower one, so a ranking takes it
+    for the branch it picks and proves the others farther off with no foot
+    (`Curve3::clear_by_or`, read by `topo/src/offset_derive.rs`
+    `nearer`). `Foot::seed` certifies nothing.
+  - `Curve3::seek_foot` gives a place (`Sought`, whose parameter is had
+    only inside a reading) for a caller that has another and whose
     own rows decide at either (F65).
 
   **The escalations.** The scope is given "the search shows no foot"
