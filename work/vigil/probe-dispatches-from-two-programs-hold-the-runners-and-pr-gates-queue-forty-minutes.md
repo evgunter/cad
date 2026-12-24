@@ -133,11 +133,17 @@ and 10037; not yet 9964. It closes when the scheduled nightly's alarm is green.
 
 ## Corrected: 2026-12-24
 
-The alarm was green on 12-24 and does not close this row. It counted the runs
-of draft PRs, which end green in a minute having run nothing: 289 of the 387
-runs finished between 00:00Z and 18:25Z. The 98 that did work took 22.2 minutes
-at the median (p90 46.7), against the 6.4 the alarm's rule gives. The figure
-above has the same fault: for its 24 hours the runs that did work took 40.2
-minutes at the median, not 10.
-PR 10839 leaves drafts out. The first night to go by is one whose 24 hours all
-follow its merge, since earlier drafts carry no label.
+The alarm was green on 12-24, at 5.5 minutes, and does not close this row. It
+counted the runs of draft PRs, which end in a minute having run nothing, and it
+read only the newest 1,000 runs, about nine hours. The figure above has the
+same faults. Runs that did work, minutes from creation to their last update:
+
+| window | median | p90 | runs |
+|---|---|---|---|
+| the 24 hours to 12-23 13:46Z | 42.6 | | |
+| the 24 hours before the 12-24 nightly | 28.3 | | 300 |
+| 12-24 00:00Z to 18:25Z | 22.1 | 56.7 | 281 |
+
+PR 10839 mends both: `scripts/ci-busy.py latency --limit 20` gives the figure at
+any time. The first night to go by is one whose 24 hours all follow its merge,
+since earlier drafts carry no label.

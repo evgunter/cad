@@ -139,20 +139,30 @@ and 10037; not yet 9964. It closes when the scheduled nightly's alarm is green.
 
 ## Corrected: 2026-12-24
 
-The alarm was green on 12-24 and does not close this row. It counted the runs
-of draft PRs, which end green in a minute having run nothing: 289 of the 387
-runs finished between 00:00Z and 18:25Z. The 98 that did work took 22.2 minutes
-at the median (p90 46.7), against the 6.4 the alarm's rule gives. The figure
-above has the same fault: for its 24 hours the runs that did work took 40.2
-minutes at the median, not 10.
-PR 10839 leaves drafts out. The first night to go by is one whose 24 hours all
-follow its merge, since earlier drafts carry no label.
+The alarm was green on 12-24, at 5.5 minutes, and does not close this row. It
+counted the runs of draft PRs, which end in a minute having run nothing, and it
+read only the newest 1,000 runs, about nine hours. The figure above has the
+same faults. Runs that did work, minutes from creation to their last update:
 
-## Where those 98 runs spend it (2026-12-24)
+| window | median | p90 | runs |
+|---|---|---|---|
+| the 24 hours to 12-23 13:46Z | 42.6 | | |
+| the 24 hours before the 12-24 nightly | 28.3 | | 300 |
+| 12-24 00:00Z to 18:25Z | 22.1 | 56.7 | 281 |
 
-Medians, minutes: 1.5 waiting for the filter's runner, 0.7 in the filter, 1.4
-until the first job starts, 18.4 in the jobs, and 1.1 waiting for `gate ok`'s
-runner. The job that ends last is `lint` in 47 of them (5.8 minutes, nearly all
-of it the gates step), `slow set` in 22 (20.3), `test (kernel)` in 16 (12.2)
-and the mesh budget meter in 5, which waits 12.5 for a runner. By runner
-minutes: slow set 22%, lint 17%, kernel tests 16%, mesh budget 12%.
+PR 10839 mends both: `scripts/ci-busy.py latency --limit 20` gives the figure at
+any time. The first night to go by is one whose 24 hours all follow its merge,
+since earlier drafts carry no label.
+
+## Where a run that did work spends it (2026-12-24)
+
+The 98 created between 12:50Z and 18:25Z that did work: 22.2 minutes at the
+median. 31 ran only `lint` (10.1), and the other 67 take
+26.0. Medians, minutes: 1.5 waiting for the filter's runner, 0.7 in the filter,
+18.4 from there to the last job's end (1.4 of it before the first job starts),
+1.1 waiting for `gate ok`'s runner.
+
+The job that ends last is `lint` in 47 of them (5.8 minutes, nearly all of it
+the gates step), `slow set` in 22 (20.3), `test (kernel)` in 16 (12.2) and the
+mesh budget meter in 5, which waits 12.5 for a runner. By runner minutes: slow
+set 22%, lint 19%, kernel tests 18%, mesh budget 13%.

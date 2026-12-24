@@ -86,7 +86,7 @@ document holds a datum, P3 M (a node kind no corpus row reads).
 
 ## 2026-12-24: the daily check, 18:23Z
 
-- **Correction to the entries above:** the latency figures of 12-23 (10.1 minutes) and the alarm's green on 12-24 (5.5) counted draft PRs' runs, which run nothing. Runs that did work took 40.2 and 22.2 minutes at the median. The three P0 rows stay open, and PR 10839 mends the alarm.
+- **Correction to the entries above:** the latency figures of 12-23 (10.1 minutes) and the alarm's green on 12-24 (5.5) counted draft PRs' runs, which run nothing. Runs that did work took 42.6 minutes at the median in the first of those days and 28.3 in the second. The three P0 rows stay open, and PR 10839 mends the alarm.
 - **Nightly 51517239357** (main `b5f71c32d3`): night 2 of 3 for the two P1 rows; every leg whole, none near its budget. Its tag push was refused again, so the last night is read from the Actions API instead (PR 10839).
 - **Taken:** the lint job's gates step (`the-lint-jobs-gates-step-is-back-at-three-minutes`, letter **M**, tier **single, FULL**: it changes the readers most gates share), and the mesh budget job, with the alarm and the tag in PR 10839 (letter **S**, tier **single, FULL**: an alarm that reads wrong is worse than none).
 - CIW is `active`; its open P1 and unbanded rows are its orchestrator's. GREEN is `active` and holds the main reds.

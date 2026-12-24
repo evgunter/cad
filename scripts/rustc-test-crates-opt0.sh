@@ -39,7 +39,8 @@
 # CAD_OPT0_MEMBERS=1 builds every workspace member at 0, libraries and
 # profile overrides included, for a job whose tests take seconds and whose
 # build takes minutes (ci.yml's mesh budget row). The externals keep cargo's
-# level, so they still come from the shared cache.
+# level, so they still come from the shared cache. Cargo does not see this
+# variable: give such a build a target directory of its own.
 #
 # CAD_OPT0_LOG, when set, gets one line per binary named above:
 # `rewrote <src>` or `kept <src> <cargo's opt-level>`. ci.yml's test job

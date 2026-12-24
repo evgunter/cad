@@ -1,6 +1,7 @@
 name: CI
-# A draft's run is over in a minute and green, having run nothing. Its name
-# says so, and the nightly's latency alarm leaves runs of that name out.
+# A draft's run is over in a minute, having run nothing. Its name says so, and
+# the latency alarm (scripts/ci-busy.py, which reads the words off this line)
+# leaves runs of that name out.
 run-name: ${{ github.event.pull_request.draft && format('draft, nothing runs - {0}', github.event.pull_request.title) || '' }}
 
 # The per-PR gate is sized for latency: the account has one ceiling on jobs
@@ -969,15 +970,14 @@ jobs:
       # nightly's `dev-budget` row runs the whole suite under this feature,
       # and clippy under it alone, which the lint job's --all-features pass
       # covers here. The tests take seconds and the kernel under them minutes
-      # to build, so every workspace crate builds at opt-level 0. The wrapper
-      # is set on the step because rust-cache would hash it into its key.
+      # to build, so every workspace crate builds at opt-level 0. This env is
+      # the step's because rust-cache would hash the job's into its key.
       - name: mesh --features budget
         env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
           CAD_OPT0_MEMBERS: "1"
           RUST_MIN_STACK: "8388608"
-        run: |
-          export RUSTC_WORKSPACE_WRAPPER="$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
-          cargo nextest run --tests -p mesh --features budget --profile ci
+        run: cargo nextest run --tests -p mesh --features budget --profile ci
 
   step-import:
     name: step export fixtures (freecad)

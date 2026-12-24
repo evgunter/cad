@@ -15,7 +15,7 @@ for 1, so these two keep 2.
 
 ## Measured (2026-12-24, one 4-core box, the test job's settings, `-p mesh`)
 
-| | build of the harness, and of `tests/all.rs` (side by side) | the 262 and 221 fast tests |
+| | build of the harness, and of `tests/all.rs` (side by side) | the 262 and 220 fast tests |
 |---|---|---|
 | as it is | 231 s and 208 s | 2.8 s and 3.5 s |
 | `mesh` at 0, every other library at 1 | 13 s and about as long | 4.8 s and 5.5 s |
@@ -32,4 +32,3 @@ In that build they are the last thing to finish, 230 seconds of its 584.
   opt 2, beside others. Read each test's time after the change.
 - Whether it shortens a test job at all: `sweep` and `editor-core` build beside
   it there, and may end later.
-
