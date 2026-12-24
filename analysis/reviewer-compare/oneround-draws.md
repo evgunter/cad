@@ -9,6 +9,7 @@ Protocol `a1a39cc344`. Even is Opus, odd is Fable. Each unit's letter and tier w
 | 2026-12-23 05:41Z | the dual's role | 9907 | M, single, FULL | 128 | Opus |
 | 2026-12-23 09:49Z | the gathered tie (LEVER's) | 10017 | M, single, FULL | 94 | Opus |
 | 2026-12-23 20:29Z | the near-tangent line | 10260 | M, single, FULL | 37 | Fable |
+| 2026-12-24 01:07Z | the motion step, first half | none yet | M, single, FULL | 23 | Fable |
 
 Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 9031.
 
@@ -34,3 +35,5 @@ Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 903
 - The near-tangent line is PR 10260 (opened 2026-12-23T23:29Z). Reviewer's tokens, its one turn: input 135, output 97,642 (47,244 thinking), cache write 268,621, cache read 16,450,180; 3,847 s. Implementer: session total at 21:34:06Z input 11,340, output 190,471, cache write 704,273, cache read 24,181,838; the fix pass's turn (to 22:23:27Z) 4,582 / 45,931 / 140,334 / 7,864,258.
 
 **PR 10260: row landed on main 2026-12-23** (merge `4bfd9e8e6d`).
+
+- The motion step, first half: letter and tier logged 2026-12-23 23:52Z (`work/oneround/log.md`). Implementer `session_01EdpJs8owQU8YZBKYaCn9eB`, created 2026-12-23T19:29:15Z, freeze reported 2026-12-24T01:06:16Z; served version Opus 5.6 (`last_served_model`, read 00:51Z); frozen head `1e9eded12e`, base `ca18c0256e`; reviewed on the branch, before a PR exists (it is stacked on PR 9031). Drawn and dispatched 2026-12-24 01:07Z.
