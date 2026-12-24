@@ -11,29 +11,33 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
+use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, FaceSense, Pcurve};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point3, Tol};
+use geom_core::{Band, Point2, Point3, Tol};
 
-use super::{MergeCoplanarError, simply_connected};
+use super::{ArmedTear, MergeCoplanarError, TearPoint, simply_connected};
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
 use crate::euler::EulerOpError;
 use crate::geometry::SurfaceKey;
-use crate::one_record::{Wearer, moved_closure};
+use crate::one_record::{ClassReading, ClassUnread, Wearer, moved_closure};
 use crate::strut::StrutRefusal;
 use crate::test_support_closed_wall::{barrel, barrel_solid, barrel_volume, rim};
-use crate::test_support_fixtures::dome;
-use crate::test_support_notched_dome::{
-    iso, leaving, notched_dome, split_front, strut, unminted_dome,
-};
+use crate::test_support_fixtures::{cube_topped_at, dome};
+use crate::test_support_notched_dome::{iso, leaving, notched_dome, split_front, strut};
 use crate::{Body, ValidationError};
 
 /// The domed cube, its top's middle `[¼, ¾]²` a face of its own in a ring,
 /// on one record.
 fn islanded(tol: Tol) -> Body<f64> {
-    let (mut body, top) = unminted_dome(tol);
+    islanded_on(dome(), tol)
+}
+
+/// [`islanded`] with the top on `net`.
+fn islanded_on(net: NurbsSurface<f64>, tol: Tol) -> Body<f64> {
+    let (mut body, top) = cube_topped_at(net, tol);
+    body.pcurves.clear();
     let key = body.get_face(top).unwrap().surface;
     split_front(&mut body, top, 0.25, tol);
     let foot = [0.25, 0.0];
@@ -661,6 +665,9 @@ enum Copied {
     /// With its first channel run backwards, so its chart faces the other
     /// way.
     Reversed,
+    /// Over a domain twice as long in its first channel: one surface, and
+    /// another map.
+    Stretched,
 }
 
 impl Copied {
@@ -668,6 +675,17 @@ impl Copied {
         match self {
             Self::Alike => net.clone(),
             Self::Exchanged => exchanged(net),
+            Self::Stretched => {
+                let knots = net.knot_values_u();
+                let long = knots.values().iter().map(|k| 2.0 * k).collect();
+                NurbsSurface::new(
+                    KnotVector::clamped(long, knots.degree()).unwrap(),
+                    net.knot_values_v().clone(),
+                    net.control().to_vec(),
+                    vec![1.0; net.control().len()],
+                )
+                .unwrap()
+            }
             Self::Reversed => {
                 let (_, rows) = net.control_counts();
                 let columns = net.control().chunks(rows).rev();
@@ -699,6 +717,7 @@ impl Copied {
                 Self::Alike => (p.x, p.y),
                 Self::Exchanged => (p.y, p.x),
                 Self::Reversed => (lo + hi - p.x, p.y),
+                Self::Stretched => (2.0 * p.x, p.y),
             }
         });
         if p.0 == q.0 {
@@ -725,7 +744,7 @@ fn on_two_records(
         panic!("the wall is a spline")
     };
     let copy = body.add_surface(Surface::Nurbs(Arc::new(how.net(&net))));
-    let turned = how != Copied::Alike;
+    let turned = matches!(how, Copied::Exchanged | Copied::Reversed);
     let sense = FaceSense::of_same_sense(second.sense.same_sense() != turned);
     let charts = vec![Rechart::shared(copy, faces[1], sense)];
     let cut = between(body, faces);
@@ -787,21 +806,30 @@ fn state(body: &Body<f64>) -> String {
 
 /// Every pose of two faces on two records: how the second holds the net,
 /// which of the two the cut is described on, and which is listed first,
-/// whose record is then the kept one.
+/// whose record is then the kept one. On a net over a longer domain no
+/// certificate takes the cut's image, so there the cut is described on the
+/// first alone.
 fn poses() -> impl Iterator<Item = (Copied, usize, usize)> {
-    [Copied::Alike, Copied::Exchanged, Copied::Reversed]
-        .into_iter()
-        .flat_map(|how| [(how, 0, 0), (how, 0, 1), (how, 1, 0), (how, 1, 1)])
+    [
+        Copied::Alike,
+        Copied::Exchanged,
+        Copied::Reversed,
+        Copied::Stretched,
+    ]
+    .into_iter()
+    .flat_map(|how| [(how, 0, 0), (how, 0, 1), (how, 1, 0), (how, 1, 1)])
+    .filter(|&(how, named, _)| how != Copied::Stretched || named == 0)
 }
 
 /// **A notch on a record of its own merges back, whichever record is kept
 /// and whichever the cut is described on.** The act leaves the notch and
 /// the rest on one record, where the three edges between them would be
-/// described anew, and the surgery deletes them. The twelve bodies have the
+/// described anew, and the surgery deletes them. The fourteen bodies have the
 /// domed cube's cells and volume, and one kept face.
 ///
 /// Red where the act certifies an edge the surgery deletes: four of the
-/// twelve refuse, their edges' images stated on a net that runs otherwise.
+/// first twelve refuse, their edges' images stated on a net that runs
+/// otherwise.
 #[test]
 fn a_notch_on_its_own_record_merges_back_whichever_record_is_kept() {
     let tol = Tol::witness();
@@ -835,8 +863,9 @@ fn a_notch_on_its_own_record_merges_back_whichever_record_is_kept() {
 /// record, or refuses by name.** An island's rim and a closed wall's cuts
 /// stay. Where the cut's image holds on the kept record the run is one
 /// recorded skip, its two faces on one record, and each edge's image runs
-/// along the edge on it. Where the cut is described on the other record, whose net
-/// runs exchanged or backwards, its image lies elsewhere on the kept one:
+/// along the edge on it. Where the cut is described on the other record,
+/// whose net runs exchanged, backwards or over another domain, its image
+/// lies elsewhere on the kept one:
 /// the gate measures that against the edge's own curve, and the merge
 /// refuses naming the edge and both faces, with the operand as it was
 /// handed in, though the act and part of the surgery had run.
@@ -947,7 +976,7 @@ fn rests_where_it_runs(body: &Body<f64>, cut: &[EdgeKey], tol: Tol) {
 }
 
 /// `faces` as the class a glue proposes, the first's record listed first.
-fn faces_as_one_class(body: &Body<f64>, faces: [FaceKey; 2]) -> Vec<Wearer> {
+fn faces_as_one_class<const N: usize>(body: &Body<f64>, faces: [FaceKey; N]) -> Vec<Wearer> {
     faces
         .map(|f| {
             let face = body.get_face(f).unwrap();
@@ -1007,4 +1036,421 @@ fn a_withheld_edge_has_nothing_to_read_and_the_act_alone_withholds_none() {
         })
         .collect();
     assert_eq!(named, cut);
+}
+
+/// `parts` in one body, in the order given, and the two faces of each
+/// part's wall.
+fn side_by_side(parts: &[Body<f64>]) -> (Body<f64>, Vec<[FaceKey; 2]>) {
+    let [first, rest @ ..] = parts else {
+        panic!("a part")
+    };
+    let mut body = first.clone();
+    let mut faces = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut read = |body: &Body<f64>| {
+        let fresh: Vec<FaceKey> = body
+            .faces()
+            .filter(|(_, f)| matches!(body.get_surface(f.surface), Ok(Surface::Nurbs(_))))
+            .map(|(k, _)| k)
+            .filter(|&k| seen.insert(k))
+            .collect();
+        faces.push(fresh.try_into().expect("two faces of a wall"));
+    };
+    read(&body);
+    for part in rest {
+        crate::instance::graft_disjoint(&mut body, part).unwrap();
+        read(&body);
+    }
+    (body, faces)
+}
+
+/// A body with its keys left out: each face's surface, sense and edges,
+/// each edge by its ends and middle, and by its image where its two faces
+/// wear one record, and how many faces wear each face's record. An edge
+/// between two records may be described in one's chart or on the pair, by
+/// which record is kept, and which it is is left out.
+fn unkeyed(body: &Body<f64>) -> Vec<String> {
+    let mut out: Vec<String> = body
+        .faces()
+        .map(|(key, face)| {
+            let worn = body.faces().filter(|(_, f)| f.surface == face.surface);
+            let mut edges: Vec<String> = body
+                .run_edges(&body.proven_face(key).half_edges())
+                .into_iter()
+                .map(|edge| {
+                    let curve = body.proven_edge(edge).certified().unwrap();
+                    let (t0, t1) = curve.params();
+                    let mut ends = [t0, t1].map(|t| format!("{:?}", curve.carrier().eval(t)));
+                    ends.sort();
+                    let middle = curve.carrier().eval(t0 + (t1 - t0) / 2.0);
+                    let sides = crate::wedge_reach::edge_faces(body, edge)
+                        .map(|f| body.get_face(f).unwrap().surface);
+                    let image = match curve.description() {
+                        EdgeDescription::Chart(chart) if sides[0] == sides[1] => {
+                            format!("{:?}", chart.pcurve)
+                        }
+                        _ => String::new(),
+                    };
+                    format!("{ends:?} {middle:?} {image}")
+                })
+                .collect();
+            edges.sort();
+            let surface = body.get_surface(face.surface).unwrap();
+            format!("{surface:?} {:?} {} {edges:?}", face.sense, worn.count())
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Asserts that every body of `ends` is the first, keys left out.
+#[track_caller]
+fn one_body(ends: &[(String, Body<f64>)]) {
+    let [(_, first), rest @ ..] = ends else {
+        panic!("a body")
+    };
+    let first = unkeyed(first);
+    for (at, body) in rest {
+        assert!(unkeyed(body) == first, "{at}: another body");
+    }
+}
+
+/// **A class whose edges outlive its run stops no other run.** An island's
+/// rim, and a closed wall's cuts, rest on the class's record when its run
+/// is skipped, and a notched dome beside them merges back: whichever of the
+/// two bodies is first in the arena and whichever of the class's faces is
+/// listed first, one run merges, one is skipped for its own closure, and
+/// the four bodies are one.
+///
+/// Red where the withheld edges are settled once at the end: the gate of a
+/// run staged later refuses the class's edges, so the dome merges in one
+/// arena order and is skipped in the other.
+#[test]
+fn a_class_whose_edges_outlive_its_run_stops_no_other_run() {
+    let tol = Tol::witness();
+    let wall = || barrel_solid(&barrel(1.0, 0.0), (0.25, 0.75), tol);
+    for (what, mut stays) in [("an island", islanded(tol)), ("a wall", wall())] {
+        let faces = side_by_side(std::slice::from_ref(&stays)).1[0];
+        on_two_records(&mut stays, faces, (Copied::Alike, 0), tol);
+        let dome = notched_dome(tol).0;
+        let mut ends = Vec::new();
+        for at in [0, 1] {
+            let mut parts = vec![dome.clone()];
+            parts.insert(at, stays.clone());
+            let (found, walls) = side_by_side(&parts);
+            for listed in [0, 1] {
+                let pose = format!("{what}, {at} in the arena, listed {listed}");
+                let mut body = found.clone();
+                let class = [walls[at][listed], walls[at][1 - listed]];
+                let cut = between(&body, class);
+                let outcome = body
+                    .merge_coplanar_faces_glued_unjoined(&[faces_as_one_class(&body, class)], tol)
+                    .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+                let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
+                    panic!("{pose}: {outcome:?}")
+                };
+                assert_eq!(group.killed_edges.len(), 3, "{pose}: {group:?}");
+                assert!(
+                    matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. })
+                        && skip.faces.iter().all(|f| class.contains(f)),
+                    "{pose}: {skip:?}"
+                );
+                rests_where_it_runs(&body, &cut, tol);
+                ends.push((pose, body));
+            }
+        }
+        one_body(&ends);
+    }
+}
+
+/// **A run whose own surgery refuses is skipped alone.** An island and a
+/// notch, each on two records, are one class of four faces and two runs:
+/// the notch merges back, the island is skipped with its rim resting on the
+/// one record, and whichever of the four faces is listed first and
+/// whichever body is first in the arena, the body is one.
+#[test]
+fn a_run_that_refuses_is_skipped_without_its_classs_others() {
+    let tol = Tol::witness();
+    let on_two = |mut body: Body<f64>| {
+        let faces = side_by_side(std::slice::from_ref(&body)).1[0];
+        on_two_records(&mut body, faces, (Copied::Alike, 0), tol);
+        body
+    };
+    let (island, notch) = (on_two(islanded(tol)), on_two(notched_dome(tol).0));
+    let mut ends = Vec::new();
+    for at in [0, 1] {
+        let mut parts = vec![notch.clone()];
+        parts.insert(at, island.clone());
+        let (found, walls) = side_by_side(&parts);
+        for first in 0..4 {
+            let pose = format!("island {at} in the arena, {first} listed first");
+            let mut body = found.clone();
+            let mut class = [walls[0][0], walls[0][1], walls[1][0], walls[1][1]];
+            class.swap(0, first);
+            let cut = between(&body, walls[at]);
+            let outcome = body
+                .merge_coplanar_faces_glued_unjoined(&[faces_as_one_class(&body, class)], tol)
+                .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
+                panic!("{pose}: {outcome:?}")
+            };
+            assert!(walls[1 - at].contains(&group.kept), "{pose}: {group:?}");
+            assert_eq!(group.killed_edges.len(), 3, "{pose}: {group:?}");
+            assert!(
+                matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. })
+                    && skip.faces.iter().all(|f| walls[at].contains(f)),
+                "{pose}: {skip:?}"
+            );
+            let records: BTreeSet<_> = [group.kept, walls[at][0], walls[at][1]]
+                .map(|f| body.get_face(f).unwrap().surface)
+                .into();
+            assert_eq!(records.len(), 1, "{pose}: one record");
+            rests_where_it_runs(&body, &cut, tol);
+            ends.push((pose, body));
+        }
+    }
+    one_body(&ends);
+}
+
+/// **A gate that refuses a class sets aside each of its runs, and no other
+/// class's.** Two notches are one class of two runs, a third notch beside
+/// them is on one record. With an edge torn before the class's gate, both
+/// its runs are skipped for that reason, the body as the act left it, and
+/// the third merges, whichever of the class is listed first and wherever
+/// the third stands in the arena. With nothing torn all three merge.
+#[test]
+fn a_refusing_gate_sets_aside_its_class_and_no_other() {
+    let tol = Tol::witness();
+    let plain = notched_dome(tol).0;
+    let mut notch = plain.clone();
+    let faces = side_by_side(std::slice::from_ref(&notch)).1[0];
+    on_two_records(&mut notch, faces, (Copied::Alike, 0), tol);
+    let (mut torn, mut whole) = (Vec::new(), Vec::new());
+    for at in [0, 1, 2] {
+        let mut parts = vec![notch.clone(), notch.clone()];
+        parts.insert(at, plain.clone());
+        let (found, mut walls) = side_by_side(&parts);
+        let third = walls.remove(at);
+        for listed in [0, 1] {
+            let pose = format!("the third {at} in the arena, listed {listed}");
+            let ([a, b], [c, d]) = (walls[listed], walls[1 - listed]);
+            let class = faces_as_one_class(&found, [a, b, c, d]);
+            let cuts = walls.iter().flat_map(|&w| between(&found, w));
+            let cuts: Vec<EdgeKey> = cuts.collect();
+            let mut body = found.clone();
+            let outcome = {
+                let _armed = ArmedTear::at(TearPoint::SharedGateMeetsAnEdgeWithNoCurve);
+                body.merge_coplanar_faces_glued_unjoined(std::slice::from_ref(&class), tol)
+                    .unwrap_or_else(|e| panic!("{pose}: {e:?}"))
+            };
+            let ([group], [one, two]) = (&outcome.groups[..], &outcome.skipped[..]) else {
+                panic!("{pose}: {outcome:?}")
+            };
+            assert!(third.contains(&group.kept), "{pose}: {group:?}");
+            assert_eq!(one.reason, two.reason, "{pose}");
+            assert!(
+                matches!(
+                    &one.reason,
+                    MergeCoplanarError::GroupNotClosed { errors }
+                        if matches!(errors[..], [ValidationError::NoCarrierAtRest { edge }]
+                            if !cuts.contains(&edge))
+                ),
+                "{pose}: {one:?}"
+            );
+            let skipped: BTreeSet<_> = one.faces.iter().chain(&two.faces).copied().collect();
+            assert_eq!(skipped, BTreeSet::from([a, b, c, d]), "{pose}");
+            assert_eq!(cuts.len(), 6, "{pose}: both chains stand");
+            rests_where_it_runs(&body, &cuts, tol);
+            torn.push((pose.clone(), body));
+
+            let mut body = found.clone();
+            let outcome = body
+                .merge_coplanar_faces_glued_unjoined(&[class], tol)
+                .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+            assert_eq!(
+                (outcome.groups.len(), outcome.skipped.len()),
+                (3, 0),
+                "{pose}: {outcome:?}"
+            );
+            whole.push((pose, body));
+        }
+    }
+    one_body(&torn);
+    one_body(&whole);
+}
+
+/// The unit cube whose flat top is a spline, with a round island in it: a
+/// smooth loop about the top's middle, one closed edge at one vertex.
+fn round_islanded(tol: Tol) -> (Body<f64>, [FaceKey; 2]) {
+    let domed = dome();
+    let mut control = domed.control().to_vec();
+    for p in &mut control {
+        p.z = 1.0;
+    }
+    let (u, v) = (domed.knot_values_u(), domed.knot_values_v());
+    let net = NurbsSurface::new(u.clone(), v.clone(), control, vec![1.0; 9]).unwrap();
+    let (mut body, top) = cube_topped_at(net, tol);
+    body.pcurves.clear();
+    let key = body.get_face(top).unwrap().surface;
+    split_front(&mut body, top, 0.25, tol);
+    let from = leaving(&body, top, [0.25, 0.0]);
+    let mut up =
+        EdgeCurveSpec::line_between(Point3::new(0.25, 0.0, 1.0), Point3::new(0.25, 0.5, 1.0));
+    let span = (up.param_start, up.param_end);
+    let image = Pcurve::iso_column(0.25, (0.0, 0.5), span);
+    up.description = EdgeDescriptionSpec::chart_image(key, image);
+    let site = MevSite::Fan {
+        he1: from,
+        he2: from,
+    };
+    let stem = body
+        .mev(site, Point3::new(0.25, 0.5, 1.0), up, tol)
+        .unwrap();
+    // Clockwise from above, so the half that runs back bounds the island.
+    // The top's chart is its own `x` and `y`, so the loop is its own image.
+    let round = [
+        [0.25, 0.5],
+        [0.25, 0.75],
+        [0.75, 0.75],
+        [0.75, 0.25],
+        [0.25, 0.25],
+        [0.25, 0.5],
+    ];
+    let knots = vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0];
+    let knots = KnotVector::clamped(knots, 2).unwrap();
+    let flat = round.map(|[x, y]| Point2::new(x, y)).to_vec();
+    let raised = round.map(|[x, y]| Point3::new(x, y, 1.0)).to_vec();
+    let image = NurbsCurve2::new(knots.clone(), flat, vec![1.0; 6]).unwrap();
+    let round = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(knots, raised, vec![1.0; 6]).unwrap(),
+        )),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    let closed = MefSite::Chords {
+        he1: stem.he_minus,
+        he2: stem.he_minus,
+    };
+    let disc = body.mef(closed, round, FaceSurface::Inherit, tol).unwrap();
+    body.kemr(stem.he_plus, stem.he_minus).unwrap();
+    crate::mint_pcurves(&mut body, tol).unwrap();
+    (body, [top, disc.face])
+}
+
+/// **A round island's rim is an edge while it is withheld, and no point.**
+/// It is closed on one vertex, so its two ends are one, as a zero-length
+/// placeholder's are. The act withholds it where it is described on the
+/// record that goes. The merge then ends as it does with the two faces on
+/// one record from the start: the run is skipped, since a spline chart
+/// mints no row for the bridge that would delete the island's ring, and the
+/// rim rests on the one record, in all four poses one body.
+///
+/// Red where every edge with no carrier whose ends are one point is a
+/// placeholder.
+#[test]
+fn a_round_islands_rim_is_no_placeholder_while_it_is_withheld() {
+    let tol = Tol::witness();
+    let site = crate::policy_lane::KernelSite::OneRecord;
+    let band = Band::linear(tol).unwrap();
+    let skipped = |outcome: &super::MergeCoplanarOutcome| {
+        outcome.groups.is_empty()
+            && matches!(
+                &outcome.skipped[..],
+                [skip] if matches!(
+                    skip.reason,
+                    MergeCoplanarError::Op {
+                        error: EulerOpError::PcurveMint {
+                            refusal: crate::SiteRowRefusal::SplineChart,
+                            ..
+                        }
+                    }
+                )
+            )
+    };
+    let (found, faces) = round_islanded(tol);
+    let mut alone = found.clone();
+    let outcome = alone.merge_coplanar_faces_unjoined(tol).unwrap();
+    assert!(skipped(&outcome), "{outcome:?}");
+    let mut ends = vec![("one record".to_owned(), alone)];
+    for (how, named, listed) in poses().filter(|(how, ..)| *how == Copied::Alike) {
+        let pose = format!("named {named}, listed {listed}");
+        let mut body = found.clone();
+        on_two_records(&mut body, faces, (how, named), tol);
+        let cut = between(&body, faces);
+        let class = faces_as_one_class(&body, [faces[listed], faces[1 - listed]]);
+        let token = crate::one_record::mint(&body, &class, band)
+            .expect("the nets are one")
+            .expect("two records");
+        let mut acted = body.clone();
+        let withheld = acted.one_record_before_surgery(site, &token, tol).unwrap();
+        let held: Vec<_> = withheld.into_edges().into_iter().map(|(e, _)| e).collect();
+        assert_eq!(held.len(), usize::from(named != listed), "{pose}: {held:?}");
+        for &rim in &held {
+            let ends = acted.edge_halves(rim, acted.get_edge(rim).unwrap());
+            assert_ne!(ends.0.face, ends.1.face, "{pose}: between the two faces");
+            assert!(!crate::null::is_placeholder(&acted, rim), "{pose}");
+        }
+        let outcome = body
+            .merge_coplanar_faces_glued_unjoined(&[class], tol)
+            .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        assert!(skipped(&outcome), "{pose}: {outcome:?}");
+        rests_where_it_runs(&body, &cut, tol);
+        ends.push((pose, body));
+    }
+    one_body(&ends);
+}
+
+/// **Two nets that spell one map with other knots or other weights are no
+/// class.** The copy's image would hold on either, but the class reading
+/// compares nets on one basis alone, so it refuses both before the act,
+/// typed, whichever is listed first, with the operand unchanged.
+#[test]
+fn a_net_respelled_is_refused_by_the_class_before_the_act() {
+    let tol = Tol::witness();
+    let mut found = islanded(tol);
+    let faces = side_by_side(std::slice::from_ref(&found)).1[0];
+    on_two_records(&mut found, faces, (Copied::Alike, 0), tol);
+    let island = faces
+        .into_iter()
+        .find(|f| found.get_face(*f).unwrap().rings.is_empty())
+        .unwrap();
+    let net = dome();
+    let heavy = NurbsSurface::new(
+        net.knot_values_u().clone(),
+        net.knot_values_v().clone(),
+        net.control().to_vec(),
+        vec![2.0; net.control().len()],
+    );
+    let respelled = [
+        ("a knot more", net.insert_knot_u(0.5, 1).unwrap()),
+        ("each weight doubled", heavy.unwrap()),
+    ];
+    for (what, net) in respelled {
+        let mut body = found.clone();
+        // One map in both spellings, so every row and image stands.
+        let key = body.add_surface(Surface::Nurbs(Arc::new(net)));
+        let same = body.get_face(island).unwrap().sense.same_sense();
+        body.rechart_in_place(island, (key, same));
+        assert_eq!(crate::validate_closed(&body), Ok(()), "{what}");
+        let was = state(&body);
+        for listed in [0, 1] {
+            let class = faces_as_one_class(&body, [faces[listed], faces[1 - listed]]);
+            let refused = body
+                .merge_coplanar_faces_glued_unjoined(&[class], tol)
+                .expect_err(what);
+            assert!(
+                matches!(
+                    &refused,
+                    MergeCoplanarError::ClassUnheld { refusal }
+                        if refusal.reading == ClassReading::Unread(
+                            ClassUnread::NoBound(geom::SurfaceKind::Nurbs)
+                        )
+                ),
+                "{what}, listed {listed}: {refused:?}"
+            );
+            assert_eq!(state(&body), was, "{what}: the operand is untouched");
+        }
+    }
 }

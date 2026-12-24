@@ -120,10 +120,12 @@ impl OneRecord {
 /// **The edges a merge's act took the curves of**, each with the
 /// description it would rest by. While this is held, each such edge has no
 /// carrier by type ([`crate::null::NoCarrier::Withheld`]): nothing can read
-/// how it was described, and tier 2 refuses the body, so one dropped
-/// unsettled comes to rest nowhere. [`Body::settle_withheld`] consumes it.
+/// how it was described. [`Body::settle_withheld`] consumes it, at the end
+/// of its class's surgery and before any gate: the merge records a curved
+/// run's refusing gate as a skip, so a gate that met one of these would
+/// lose a merge and say nothing of why.
 #[must_use = "each edge is gone after the surgery or refuses: settle it"]
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Withheld<T: Real> {
     edges: Vec<(crate::entity::EdgeKey, geom_brep::EdgeCurveSpec<T>)>,
 }
@@ -140,10 +142,9 @@ impl<T: Real> Withheld<T> {
         Self { edges }
     }
 
-    /// This act's edges after another's.
-    pub(crate) fn and(mut self, later: Self) -> Self {
-        self.edges.extend(later.edges);
-        self
+    /// Whether the act withheld none.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.edges.is_empty()
     }
 
     /// The edges, to be settled.
@@ -1213,9 +1214,9 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     ///   `|C(t) − S(P(t))|` on the chart the act derives), whose image's
     ///   rounding the class's residual does not hold;
     /// - an edge left between two faces of one spline record: no image is
-    ///   derived on a spline chart, so it rests by the image it had on the
-    ///   record it leaves, where that lies on the kept one, or not at all.
-    ///   A merge does not ask this of it here
+    ///   derived on a spline chart, so it is certified by the image it had
+    ///   on the record it leaves, where that lies on the kept one, or
+    ///   refuses. A merge does not ask this of it here
     ///   ([`Body::one_record_before_surgery`]);
     /// - a carried edge's new pair, read again whole: its transversality
     ///   at the interior samples, a tangent edge's touch and orientation,
@@ -1232,26 +1233,6 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         tol: Tol,
     ) -> Result<(), EulerOpError> {
         self.recharted_onto(site, token, tol)
-    }
-
-    /// **[`Body::one_record`] as the first half of a merge**, whose surgery
-    /// deletes the edges between the faces it leaves on one record. An edge
-    /// between two faces of one spline record that the act describes anew
-    /// is not certified: its curve leaves the body into the
-    /// [`Withheld`] returned, which the merge settles once its surgery is
-    /// over ([`Body::settle_withheld`]). No other caller has a surgery to
-    /// delete it, so no other takes this door.
-    ///
-    /// # Errors
-    ///
-    /// [`Body::one_record`]'s, of every edge it does certify.
-    pub(crate) fn one_record_before_surgery(
-        &mut self,
-        site: crate::policy_lane::KernelSite,
-        token: &OneRecord,
-        tol: Tol,
-    ) -> Result<Withheld<T>, EulerOpError> {
-        self.recharted_withholding(site, token, tol)
     }
 }
 

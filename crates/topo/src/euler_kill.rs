@@ -998,7 +998,7 @@ impl<T: Decide> Body<T> {
         };
         // A null edge is a point: crossing one of its halves whole moves
         // nothing.
-        let turns = if self.proven_edge(edge).curve().has_no_carrier() {
+        let turns = if self.proven_edge(edge).curve().stands_at_no_locus() {
             [Some(JointElement::IDENTITY); 2]
         } else {
             [None; 2]
@@ -1063,8 +1063,8 @@ impl<T: Decide> Body<T> {
             return false;
         }
         match self.get_curve_geom(plan.curve) {
-            Some(crate::null::CurveGeom::NoCarrier(_)) => false,
-            Some(crate::null::CurveGeom::Certified(_)) => true,
+            // A withheld edge has a locus, so its two ends are two points.
+            Some(curve) => !curve.stands_at_no_locus(),
             None => dangling_link(
                 EntityId::Edge(plan.edge),
                 "curve",

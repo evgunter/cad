@@ -293,9 +293,10 @@ enum GroupRegime {
     /// [`MergeCoplanarOutcome::skipped`] and the remaining groups
     /// commit. Curved runs: a full-period closure keeps the operands'
     /// cut-carrying canonical form, which stands at rest (check 12 reads
-    /// a pair the merge records as skipped as maximal). The group is staged on its own clone and adopted
-    /// only after its own tier-2 gate, so a recorded skip is never a
-    /// partial commit.
+    /// a pair the merge records as skipped as maximal). The group is staged
+    /// on a clone and adopted only after a tier-2 gate, so a recorded skip
+    /// is never a partial commit: its own clone and gate, or its class's
+    /// where the act withheld an edge (`[topo.one-record.withheld]`).
     RecordsASkip,
 }
 
@@ -1718,6 +1719,9 @@ pub(crate) enum TearPoint {
     /// Before the role pass: drops the point of the survivor's
     /// outline's first vertex (a lookup tear, as above).
     OutlineLosesAPoint,
+    /// Before a gate read over several runs of one class: takes the curve
+    /// of an edge of the first run's survivor.
+    SharedGateMeetsAnEdgeWithNoCurve,
 }
 
 #[cfg(test)]
@@ -1750,6 +1754,28 @@ impl Drop for ArmedTear {
 #[cfg(test)]
 fn armed_tear() -> Option<TearPoint> {
     ARMED_TEAR.with(std::cell::Cell::get)
+}
+
+/// The tear offered before a gate read over several runs.
+#[cfg(test)]
+fn tear_before_a_shared_gate<T: geom_core::Decide>(body: &mut Body<T>, stage: &[StagedRun]) {
+    let ([first, _, ..], Some(TearPoint::SharedGateMeetsAnEdgeWithNoCurve)) = (stage, armed_tear())
+    else {
+        return;
+    };
+    let half = body.proven_face(first.rep).half_edges()[0];
+    let Some(edge) = body.get_half_edge(half).map(|h| h.edge) else {
+        return;
+    };
+    let halves = {
+        let e = body.proven_edge(edge).record();
+        [e.he_plus, e.he_minus]
+    };
+    body.drop_rows(halves);
+    let curve = body.proven_edge(edge).record().curve;
+    if let Some(slot) = body.curves.get_mut(curve) {
+        *slot = crate::null::CurveGeom::NoCarrier(crate::null::NoCarrier::Joint);
+    }
 }
 
 /// The tear points offered immediately before `ring_move`.
@@ -2087,6 +2113,23 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
         i = parent[i];
     }
     i
+}
+
+/// A curved run as its trial takes it: the survivor and the faces it
+/// absorbs.
+struct StagedRun {
+    /// Its place in the group order.
+    at: usize,
+    rep: FaceKey,
+    rest: Vec<FaceKey>,
+    kind: MergeKind,
+}
+
+impl StagedRun {
+    /// Its faces, the survivor first.
+    fn faces(&self) -> impl Iterator<Item = FaceKey> {
+        core::iter::once(self.rep).chain(self.rest.iter().copied())
+    }
 }
 
 impl<T: crate::props::AtRestPolicy> Body<T> {
@@ -2554,11 +2597,32 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             .copied()
             .filter(|&r| !roots[..groups.len()].contains(&r))
             .collect();
-        let mut withheld = Withheld::default();
+        // **No edge is withheld past the class whose act withheld it**: each
+        // class's are settled before its gate, and before any other class
+        // is staged, so no gate and no other run reads one.
+        let settle = |body: &mut Self, withheld: Withheld<T>| {
+            body.settle_withheld(crate::policy_lane::KernelSite::OneRecord, withheld, tol)
+                .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })?;
+            debug_assert!(
+                !body.holds_a_withheld_edge(),
+                "merge_coplanar_faces: an edge is withheld past its own class's surgery"
+            );
+            Ok(())
+        };
+        // The runs' ends by their place in the group order: a class's
+        // later runs may be staged at its first.
+        let mut merged_at: BTreeMap<usize, MergedGroup> = BTreeMap::new();
+        let mut skipped_at: BTreeMap<usize, SkippedMerge> = BTreeMap::new();
         for r in runless {
-            withheld = withheld.and(act(&mut surgery, tokens.remove(&r))?);
+            let withheld = act(&mut surgery, tokens.remove(&r))?;
+            settle(&mut surgery, withheld)?;
         }
-        for (g, (seed, members)) in groups.into_iter().enumerate() {
+        let mut groups: Vec<Option<(FaceKey, Vec<FaceKey>)>> =
+            groups.into_iter().map(Some).collect();
+        for g in 0..groups.len() {
+            let Some((seed, members)) = groups[g].take() else {
+                continue;
+            };
             let group: BTreeSet<FaceKey> = core::iter::once(seed)
                 .chain(members.iter().copied())
                 .collect();
@@ -2570,65 +2634,130 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             // The run's class leaves its faces on one record first
             // (`[coincidence.door]`): the act, then the surgery, which a
             // curved run's inventory may stop and record as skipped.
-            withheld = withheld.and(act(&mut surgery, tokens.remove(&roots[g]))?);
-            let description = surgery.kept_description(&group);
+            let withheld = act(&mut surgery, tokens.remove(&roots[g]))?;
             match regime {
                 GroupRegime::RefusesTheCall => {
+                    let description = surgery.kept_description(&group);
                     surgery.rechart_survivor(rep, description);
-                    outcome
-                        .groups
-                        .push(surgery.merge_group(rep, &rest, kind, tol)?);
+                    merged_at.insert(g, surgery.merge_group(rep, &rest, kind, tol)?);
+                    settle(&mut surgery, withheld)?;
                 }
                 GroupRegime::RecordsASkip => {
-                    // The sub-stage's own gate: the group is adopted
-                    // only if its trial validates, so a recorded skip
-                    // leaves `work` exactly as it was. The gate is the
+                    // The class's later runs are staged with this one where
+                    // its act withheld an edge: this run's gate would read
+                    // theirs.
+                    let mut stage = vec![StagedRun {
+                        at: g,
+                        rep,
+                        rest,
+                        kind,
+                    }];
+                    if !withheld.is_empty() {
+                        for later in g + 1..groups.len() {
+                            if roots[later] != roots[g] {
+                                continue;
+                            }
+                            let Some((seed, members)) = groups[later].take() else {
+                                continue;
+                            };
+                            let (rep, rest) = surgery.outermost_survivor(seed, members, &neighbors);
+                            match Self::group_contract(rep, &rest, &kinds)? {
+                                GroupContract::Runs { kind, .. } => {
+                                    stage.push(StagedRun {
+                                        at: later,
+                                        rep,
+                                        rest,
+                                        kind,
+                                    });
+                                }
+                                GroupContract::SetAside => {}
+                            }
+                        }
+                    }
+                    // The sub-stage's own gate: the runs are adopted
+                    // only if their trial validates, so a recorded skip
+                    // leaves `work` as the act left it. The gate is the
                     // SUCCESS path's. A refusal here is the trial's
-                    // own — the group is recorded as skipped and the
+                    // own — the run is recorded as skipped and the
                     // trial thrown away — and the state a refusal
                     // leaves behind was never this door's to certify.
-                    let mut trial = (*surgery).clone();
-                    let staged = {
-                        let mut scope = trial.begin_surgery();
-                        scope.rechart_survivor(rep, description);
-                        scope.merge_group(rep, &rest, kind, tol).and_then(|group| {
-                            scope
-                                .close_gated("merge_coplanar_faces")
-                                .map(|()| group)
-                                .map_err(|errors| MergeCoplanarError::GroupNotClosed { errors })
-                        })
-                    };
-                    match staged {
-                        Ok(group) => {
-                            surgery.adopt(trial);
-                            outcome.groups.push(group);
-                        }
-                        Err(reason) => {
-                            // An arena fault is not this group's
-                            // failure to be recorded; it reports the
-                            // body, so it refuses here too.
-                            if !GroupRegime::RecordsASkip.records(&reason) {
-                                return Err(reason);
+                    // A run whose surgery refuses is skipped alone, and
+                    // the rest are staged again; a gate that refuses
+                    // names no run, so it skips every one it was read over.
+                    let mut adopted = false;
+                    while !stage.is_empty() {
+                        let mut trial = (*surgery).clone();
+                        let staged = {
+                            let mut scope = trial.begin_surgery();
+                            let merged: Result<Vec<_>, _> = stage
+                                .iter()
+                                .enumerate()
+                                .map(|(k, run)| {
+                                    let group = run.faces().collect();
+                                    let description = scope.kept_description(&group);
+                                    scope.rechart_survivor(run.rep, description);
+                                    scope
+                                        .merge_group(run.rep, &run.rest, run.kind, tol)
+                                        .map_err(|reason| (Some(k), reason))
+                                })
+                                .collect();
+                            merged.and_then(|merged| {
+                                settle(&mut scope, withheld.clone())
+                                    .map_err(|reason| (None, reason))?;
+                                #[cfg(test)]
+                                tear_before_a_shared_gate(&mut scope, &stage);
+                                scope
+                                    .close_gated("merge_coplanar_faces")
+                                    .map(|()| merged)
+                                    .map_err(|errors| {
+                                        (None, MergeCoplanarError::GroupNotClosed { errors })
+                                    })
+                            })
+                        };
+                        match staged {
+                            Ok(merged) => {
+                                surgery.adopt(trial);
+                                merged_at.extend(stage.iter().map(|run| run.at).zip(merged));
+                                adopted = true;
+                                break;
                             }
-                            outcome.skipped.push(SkippedMerge {
-                                faces: core::iter::once(rep).chain(rest).collect(),
-                                reason,
-                            });
+                            Err((which, reason)) => {
+                                // An arena fault is not this group's
+                                // failure to be recorded; it reports the
+                                // body, so it refuses here too.
+                                if !GroupRegime::RecordsASkip.records(&reason) {
+                                    return Err(reason);
+                                }
+                                let skipped = match which {
+                                    Some(k) => vec![stage.remove(k)],
+                                    None => core::mem::take(&mut stage),
+                                };
+                                skipped_at.extend(skipped.into_iter().map(|run| {
+                                    let faces = run.faces().collect();
+                                    (
+                                        run.at,
+                                        SkippedMerge {
+                                            faces,
+                                            reason: reason.clone(),
+                                        },
+                                    )
+                                }));
+                            }
                         }
+                    }
+                    if !adopted {
+                        settle(&mut surgery, withheld)?;
                     }
                 }
             }
         }
         // A class whose only runs were set aside still acts.
         for token in core::mem::take(&mut tokens).into_values() {
-            withheld = withheld.and(act(&mut surgery, Some(token))?);
+            let withheld = act(&mut surgery, Some(token))?;
+            settle(&mut surgery, withheld)?;
         }
-        // The surgery is over, so each edge an act withheld is gone, or is
-        // described where it rests. Asked before the gate, which would
-        // refuse one still here for having no carrier.
-        surgery
-            .settle_withheld(crate::policy_lane::KernelSite::OneRecord, withheld, tol)
-            .map_err(|error| MergeCoplanarError::OneRecordUncertified { error })?;
+        outcome.groups = merged_at.into_values().collect();
+        outcome.skipped = skipped_at.into_values().collect();
         // ---- Gate: tier-valid after. ----
         surgery
             .close_gated("merge_coplanar_faces")

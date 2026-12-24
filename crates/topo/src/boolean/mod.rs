@@ -11616,7 +11616,8 @@ mod tests {
 
     /// **An edge that outlives a merge is the kernel's limit, and any other
     /// refusal of the act its defect**, in what each stands as and in how
-    /// each ends. Red where both take the defect's words.
+    /// each ends, from the merge, from a Boolean and as a finding at rest.
+    /// Red where both take the defect's words in any of the three.
     #[test]
     fn an_edge_that_outlives_a_merge_is_a_limit_and_no_defect() {
         let edge = EdgeKey::default();
@@ -11631,7 +11632,16 @@ mod tests {
             (limit, Ok(Refusal::Limit), geom_core::NOT_YET_ENDING),
             (defect, Err(Aborts), KERNEL_DEFECT_ENDING),
         ] {
-            let said = BooleanError::from(MergeCoplanarError::OneRecordUncertified { error });
+            let merge = MergeCoplanarError::OneRecordUncertified { error };
+            let build = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::Build);
+            let words = geom_brep::recourse::read_at(&merge, Some(build)).to_string();
+            assert!(words.ends_with(ends), "{words}");
+            let found = crate::ValidationError::MergeUndecidedAtRest {
+                edge,
+                refusal: Box::new(merge.clone()),
+            };
+            assert_eq!(found.refusal(), stands, "{found}");
+            let said = BooleanError::from(merge);
             assert_eq!(said.refusal(), stands, "{said}");
             assert!(said.to_string().ends_with(ends), "{said}");
         }

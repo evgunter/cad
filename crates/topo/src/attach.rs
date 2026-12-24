@@ -189,14 +189,20 @@ impl<T: Decide> Body<T> {
         .map(drop)
     }
 
-    /// [`Body::recharted_onto`] for the merge, whose surgery deletes the
-    /// edges between the faces it leaves on one record: the edges the move
-    /// describes anew in a spline record's chart ([`OneRecordPlan::anew`])
-    /// are not certified, and their curves are taken off the body
-    /// ([`crate::null::NoCarrier::Withheld`]) into the value returned,
-    /// which the merge settles ([`Body::settle_withheld`]). On `Err` the
-    /// body is untouched.
-    pub(crate) fn recharted_withholding(
+    /// **[`Body::one_record`] as the first half of a merge**, whose surgery
+    /// deletes the edges between the faces it leaves on one record. An edge
+    /// between two faces of one spline record that the act describes anew
+    /// is not certified: its curve leaves the body into the
+    /// [`Withheld`](crate::one_record::Withheld) returned, which the merge settles once this class's
+    /// surgery is over ([`Body::settle_withheld`]), before any gate and
+    /// before another class is staged. No other caller has a surgery to
+    /// delete it, so no other takes this door.
+    ///
+    /// # Errors
+    ///
+    /// [`Body::one_record`]'s, of every edge it does certify, with the body
+    /// untouched.
+    pub(crate) fn one_record_before_surgery(
         &mut self,
         site: crate::policy_lane::KernelSite,
         token: &crate::one_record::OneRecord,
@@ -253,7 +259,10 @@ impl<T: Decide> Body<T> {
     /// # Errors
     ///
     /// [`EulerOpError::OutlivesMerge`] on the first still here that the
-    /// gate refuses.
+    /// gate refuses to certify, which is a limit. Any other refusal is a
+    /// defect: the description names the record both faces wear, and each
+    /// face is missing the edge's rows, so no row of theirs is owed
+    /// ([`crate::pcurves::SiteRowRefusal`] is of a complete face).
     pub(crate) fn settle_withheld(
         &mut self,
         site: crate::policy_lane::KernelSite,
@@ -282,6 +291,17 @@ impl<T: Decide> Body<T> {
             })?;
         }
         Ok(())
+    }
+
+    /// Whether an edge of the body is withheld: true only from an act to
+    /// the end of its own class's surgery.
+    pub(crate) fn holds_a_withheld_edge(&self) -> bool {
+        self.edges().any(|(edge, _)| {
+            matches!(
+                self.proven_edge(edge).curve(),
+                crate::null::CurveGeom::NoCarrier(crate::null::NoCarrier::Withheld)
+            )
+        })
     }
 
     /// **What a token's move is**: the chart, and how each edge it
@@ -491,7 +511,7 @@ impl<T: Decide> Body<T> {
     /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) certifying the listed
     /// specs as `origin`'s. The edges of `withheld` are unlisted, and are
     /// neither refused as stranded nor asked for a vouch: the caller takes
-    /// their curves off the body next ([`Body::recharted_withholding`]).
+    /// their curves off the body next ([`Body::one_record_before_surgery`]).
     fn set_face_surfaces_certifying(
         &mut self,
         origin: crate::policy_lane::Origin,
@@ -2180,10 +2200,11 @@ struct OneRecordPlan<T: Real> {
 }
 
 /// `at_rest`, which describes an edge in the kept record's chart, stating
-/// the image `held` gives where that is a chart description. The class
-/// reading holds the two records' nets within ε, so the image lies on the
-/// kept one where the two run alike, and the gate refuses it where one is
-/// the other reversed or turned.
+/// the image `held` gives where that is a chart description. **The gate is
+/// what makes the copy sound**, and nothing here vouches for it: it measures
+/// the image on the kept net against the edge's own curve. The image holds
+/// where the two nets are one map, and is refused where one is the other
+/// reversed, turned or over another domain.
 fn on_the_kept_chart<T: Real>(
     mut at_rest: EdgeCurveSpec<T>,
     held: &geom_brep::EdgeDescription<T>,

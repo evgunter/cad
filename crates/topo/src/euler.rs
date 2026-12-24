@@ -4331,8 +4331,10 @@ impl<T: Decide> Body<T> {
         let edge_data = self.proven_edge(edge);
         match edge_data.curve() {
             crate::null::CurveGeom::Certified(curve) => Ok(Some(curve)),
-            crate::null::CurveGeom::NoCarrier(_)
-                if run.contains(&edge_data.record().he_plus)
+            // Not a withheld edge: it has a locus, which the move changes.
+            curve
+                if curve.stands_at_no_locus()
+                    && run.contains(&edge_data.record().he_plus)
                     && run.contains(&edge_data.record().he_minus) =>
             {
                 Ok(None)

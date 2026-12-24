@@ -63,6 +63,17 @@ fn a_run_retires_each_record_onto_the_kept_one() {
         vec![(records[1], vec![wall[1]]), (records[2], vec![wall[2]])],
         "each other record retires with its own face"
     );
+    // On an analytic record the merge's act is this one: it certifies the
+    // edges between the three as it moves them, and withholds none.
+    let mut merged = body.clone();
+    let withheld = merged
+        .one_record_before_surgery(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+        .unwrap();
+    assert!(
+        withheld.is_empty(),
+        "a plane's edges are certified in the act"
+    );
+    assert_eq!(crate::validate_closed(&merged), Ok(()));
     body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
         .unwrap();
     assert_eq!(

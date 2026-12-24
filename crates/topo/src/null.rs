@@ -13,7 +13,7 @@
 //!
 //! # The null-edge representation (ratified shape)
 //!
-//! An edge with no locus of its own has **no carrier**: a distinct
+//! An edge the body holds no curve for has **no carrier**: a distinct
 //! scaffolding representation, not a relaxed certification. Its
 //! curve-arena entry is [`CurveGeom::NoCarrier`], *no carrier at
 //! all*, rather than a certified [`geom_brep::EdgeCurve`] on a
@@ -33,9 +33,12 @@
 //!   holds its curve outside the body while the surgery deletes it, so
 //!   that no step reads how it was described.
 //!
-//! A joint, a self-loop and a withheld edge carry no side attribute. Certification, and
-//! the session box with it, is asked of an edge that has a locus and
-//! never of these: nothing is decided on a region no body occupies.
+//! A joint, a self-loop and a withheld edge carry no side attribute.
+//! Certification, and the session box with it, is never asked of any of
+//! the four while it stands. The first three have no locus, so nothing is
+//! decided on a region no body occupies. A withheld edge has one
+//! ([`CurveGeom::stands_at_no_locus`] tells it apart), so no reader takes
+//! it for a point: it is certified where it rests, or is gone.
 //!
 //! Two vertices on two stored points are never joined by a null joint.
 //! That they are one point is a coincidence, which its margin decides
@@ -193,7 +196,7 @@ pub enum NewVertexSide {
 pub enum CurveGeom<T: Real> {
     /// A certified edge carrier (the only at-rest state; D4 ¶2).
     Certified(EdgeCurve<T>),
-    /// An edge with no locus of its own: no carrier **by type**.
+    /// An edge the body holds no curve for: no carrier **by type**.
     /// Transient — tier 2 refuses it at rest.
     NoCarrier(NoCarrier),
 }
@@ -240,6 +243,17 @@ impl<T: Real> CurveGeom<T> {
     pub fn has_no_carrier(&self) -> bool {
         matches!(self, Self::NoCarrier(_))
     }
+
+    /// Whether this entry has no carrier because its edge has no locus: a
+    /// null edge, a null joint, or a self-loop not described yet. Not a
+    /// withheld edge, whose curve the merge holds: a reader that takes an
+    /// edge with no carrier for a point asks this.
+    pub(crate) fn stands_at_no_locus(&self) -> bool {
+        match self {
+            Self::NoCarrier(NoCarrier::Null(_) | NoCarrier::Joint | NoCarrier::SelfLoop) => true,
+            Self::NoCarrier(NoCarrier::Withheld) | Self::Certified(_) => false,
+        }
+    }
 }
 
 /// **What a reader of a face's boundary makes of a placeholder**
@@ -260,7 +274,9 @@ pub(crate) enum Scaffolding {
 /// one predicate every boundary reader that skips one reads (the region
 /// gather, `region::boundary`, always; the loop lift under
 /// [`Scaffolding::Skipped`]); a null edge whose ends have parted is a
-/// gap in the boundary, not a placeholder.
+/// gap in the boundary, not a placeholder. Nor is a withheld edge, closed
+/// or not ([`NoCarrier::Withheld`]): a round island's rim ends where it
+/// starts, and bounds the island.
 ///
 /// # Panics
 ///
@@ -270,7 +286,7 @@ pub(crate) enum Scaffolding {
 #[track_caller]
 pub(crate) fn is_placeholder<T: Real>(body: &Body<T>, edge: crate::entity::EdgeKey) -> bool {
     let view = body.proven_edge(edge);
-    if !view.curve().has_no_carrier() {
+    if !view.curve().stands_at_no_locus() {
         return false;
     }
     let point = |he| {
