@@ -10398,7 +10398,7 @@ fn run_spiric_checks_as<T: Decide>(
             match read_identity(gates, band) {
                 IdentityLadder::Zero(_) => {}
                 IdentityLadder::Undecided(cause) => {
-                    return Err(identity_escalated(cause));
+                    return Err(identity_escalated(cause.erased()));
                 }
                 IdentityLadder::Apart { at, .. } => {
                     // Not the named torus. Only a CENTRE apart can leave
@@ -10430,7 +10430,7 @@ fn run_spiric_checks_as<T: Decide>(
                                   oval, and the chart is the other",
                         },
                         IdentityLadder::Apart { .. } => neither,
-                        IdentityLadder::Undecided(cause) => identity_escalated(cause),
+                        IdentityLadder::Undecided(cause) => identity_escalated(cause.erased()),
                     });
                 }
             }
@@ -15486,7 +15486,7 @@ fn torus_oblique_circle<T: Decide>(
             return Err(incidence::general_lane(shown, None));
         }
         IdentityLadder::Undecided(cause) => {
-            return Err(incidence::general_lane(shown, Some(cause)));
+            return Err(incidence::general_lane(shown, Some(cause.erased())));
         }
     }
     let d = w_r.normalize();
