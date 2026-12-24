@@ -2425,3 +2425,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:16Z **EMBED's PRs 8537 and 8634 are in main** (16:56Z, 309ecd214cd): no length gates a certificate, and beside a tangent contact the reading takes a sign and a depth. Our open PRs into main that conflict with it (10578, 10464, 10399, 10175, 10264, 10411, 10438, 10576, 10603, 10475) merge it before their last runs; each lane is told. 10333, 10687, 10727, 10683, 10612, 10210, 10586 and 10497 merge clean, and the first three's hosted runs hold it. **A verdict lost on main** between 416f49cff6 and 79ffdbd9c62: a rod less its foot, turned, at `Interval` (`a_node_of_one_shared_arc_is_parted_by_its_pencil`); our PR 10398 is the first suspect, the cost lane looks.
 
 2026-12-24 17:17Z **PR 10411 already holds 8537 and 8634** (merged locally as 7301ff831c7); its readings never asked a run, so none changed, and the full checks are running. PR 10584 closed unmerged by its lane.
+
+2026-12-24 17:19Z **PR 10518: second review in**, no wrong certificate found; the first is still running, and the list goes out after both are coded.
