@@ -40,6 +40,9 @@ Protocol a1a39cc344c.
 | 2026-12-23 | PR 10248 (a fused vertex keeps its rest on a face) | M | SINGLE, full, on 49cdf94b33 | 71 | odd, by the protocol's rule |
 | 2026-12-23 | PR 10228 (a notch on a cylinder) | H | DUAL, both slots at once, on 209ebeba5e | 241 | odd, by the protocol's rule |
 | 2026-12-24 | PR 10266 (six loosened pins restored; tests only; into the gate) | S | SINGLE, light, on d0241c1564 | 19 | odd, by the protocol's rule |
+| 2026-12-24 | PR 10208 (a torus face's extent; an oval cap at its own vertex) | M | SINGLE, full, on 1b2635f8e2 | 188 | even, by the protocol's rule |
+| 2026-12-24 | PR 10269 (a flat wall parted from a lune's tip) | M | SINGLE, full, on d89309cd75 | 42 | even, by the protocol's rule |
+| 2026-12-24 | PR 10284 (the cylinder's horn; into the gate) | H | DUAL, concurrent, full, on b89e6d14d4 | 84 | even, by the protocol's rule |
 
 No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
 
