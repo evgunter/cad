@@ -1,7 +1,7 @@
 ---
 id: a-python-path-error-carries-no-step-for-a-deferred-refusal
 kind: issue
-title: A Python PathError carries no step, so a chain user cannot tell which step a deferred refusal is about
+title: "A Python PathError carries a tag and corners only: no step for a deferred refusal, and none of the arms' numbers"
 status: open
 priority: P2
 cost: E
@@ -35,3 +35,7 @@ refusal that is the raising step's own and the earlier step for a
 deferred one, and with it `raised_at` and the `deferral` tag. The
 typed chain records its steps (`.step` on every chain state), so the
 index has a meaning there.
+
+## Merged from `pncad-py-seven-doors-lack-field-projection` (2026-12-24)
+
+What is left of "seven doors cross as a tag and a message" is this same door. `path_err` (`crates/pncad-py/src/py/path.rs`) publishes `variant` and `corners`, and none of the arms' numbers: the offending radius, leg or angle. The shape of the fix is the one that the projected doors use: one exhaustive match, no wildcard, every attribute present and `None` where the arm has none. `readback_err` and `split_err` are the worked examples. (`step_import` also projects no payload, and argues it at the site.)

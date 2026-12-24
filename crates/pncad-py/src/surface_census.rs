@@ -1127,8 +1127,8 @@ fn constructed_options_types(code: &str) -> BTreeSet<String> {
 /// for that reason. Two configuration structs in this crate are
 /// deliberately outside it: `ChecksConfig` and `McConfig` cross as
 /// value classes with their own constructors and are named `*Config`.
-/// Their anchor is LIB's row
-/// `checks-config-door-respells-four-kernel-defaults`. A third such
+/// Each constructor reads a knob not given off the kernel's own
+/// `default()`. A third such
 /// struct arriving under a third name is this rule's stated blind
 /// spot rather than a silent one.
 #[test]

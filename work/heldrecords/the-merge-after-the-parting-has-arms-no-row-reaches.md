@@ -4,7 +4,7 @@ kind: issue
 title: The merge after the parting has two arms no row reaches: the containment fallback's, and the fold of a group the first merge kept
 status: open
 opened: 2026-12-07
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -39,3 +39,5 @@ parting divides into a mergeable pair; and a parting that divides a
 face the first merge already glued, e.g. a wall the zip leaves in
 two coplanar pieces that the first merge joins, then parted along an
 edge lying in it.
+
+Re-banded P2 → P3 (2026-12-24, tracker clean-up): unreached arms with no known failure are missing coverage.
