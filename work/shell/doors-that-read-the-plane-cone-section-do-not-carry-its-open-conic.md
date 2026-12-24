@@ -87,3 +87,9 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
   edge with both ends on the plane is now held by its control points
   (`splitting/finish.rs` `edge_held`), and a section polygon with such an
   edge by the area it encloses (`certify_enclosed_area`).
+- 2026-12-24 (`shell/open-conic-offset`): the per-chart and the general
+  offset doors carry it, through `offset_derive::section_closed`. The arc
+  runs over the ball the moved edge can occupy, on the branch the old
+  edge's middle stands beside. Two refusals stand behind it, neither of
+  them the arc's: `a-corner-at-a-cones-apex-ties-between-the-nappes` and
+  `a-chamfered-hex-nut-refuses-to-shell-at-the-axial-doors-corner`.
