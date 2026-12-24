@@ -693,14 +693,14 @@ fn a_torus_face_held_far_past_its_images_declines() {
 fn a_whole_turn_that_rounds_short_has_no_ends() {
     let [frame, _] = frames();
     let tau = core::f64::consts::TAU;
-    let short: Vec<f64> = (1..200)
-        .map(|k| 0.03 * f64::from(k))
+    let short: Vec<f64> = core::iter::once(2.671_624_173_323_533_7)
+        .chain((1..200).map(|k| 0.03 * f64::from(k)))
         .filter(|lo| (lo + tau) - lo < tau)
         .collect();
     assert!(short.len() > 3, "the widths that round short");
     let along = Along::new(2, &[]);
     let side = along.poly(&[-0.4, 0.8]);
-    for &lo in &short[..3] {
+    for &lo in &short[..4] {
         let (sin, cos) = lo.sin_cos();
         let mut points = Vec::new();
         for r in &side {
