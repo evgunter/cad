@@ -1430,6 +1430,50 @@ mod tests {
         assert!(matches!(count(None), Ok(Some(Sign::Positive))), "ordered");
     }
 
+    /// **An order the count did without is on the record only where the ray
+    /// is set aside**: two crossings in band of each other sum to nothing
+    /// and the next one turns the count, whatever their order, so nothing is
+    /// left; with a mark in the cluster, or a count that turns by two, the
+    /// ray stops on the orders it lacks, and leaves them. Mutant: `unordered`
+    /// not called.
+    #[test]
+    fn an_order_the_count_did_without_is_left_only_by_a_ray_set_aside() {
+        use geom_core::k_stats::Bracket;
+        let e = 1e-9;
+        let left = |hits: &[(f64, i32, bool)]| {
+            let mut c = Crossings::new();
+            for &(at, count, sideless) in hits {
+                c.push_reaching(at, None, count, sideless);
+            }
+            let frame = Bracket::open();
+            let got = c
+                .first_count_as(
+                    geom_core::test_support::StandIn::Reading,
+                    band(),
+                    |h| *h,
+                    |_, _| Ok::<(), RayFault<()>>(()),
+                    |_| RayFault::Graze,
+                )
+                .ok();
+            let record = frame.finish();
+            assert!(record.verdicts.is_empty(), "{record:?}");
+            (got, record.escalations.len())
+        };
+        let near = 1.0 + 5.0 * e;
+        assert_eq!(
+            left(&[(1.0, 1, false), (near, -1, false), (2.0, 1, false)]),
+            (Some(Some(Sign::Positive)), 0)
+        );
+        for stops in [
+            [(1.0, 1, false), (near, 0, true)],
+            [(1.0, 1, false), (near, 1, false)],
+        ] {
+            let (got, kept) = left(&stops);
+            assert_eq!(got, None, "{stops:?}");
+            assert!(kept > 0, "{stops:?}: the order it lacked");
+        }
+    }
+
     /// **The first nonzero running count reads, crossings in band of
     /// each other summed**, and a cluster that holds both a pair and a
     /// mark reads the mark: the ray reads nothing there, and is not
