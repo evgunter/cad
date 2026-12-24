@@ -2,8 +2,9 @@
 id: prose-counts-of-a-populations-size-in-pncad-py-doc-comments
 kind: issue
 title: Doc comments in pncad-py count populations the code holds, and nothing re-measures them
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -109,3 +110,7 @@ arms" with no number — the delete disposition, since the exhaustive
 `validation_error_tag` is where that count lives.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+A stale count in a comment is repaired where it is met, and `work/README.md` says that such a finding does not deserve a row.

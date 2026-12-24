@@ -4,6 +4,8 @@ kind: issue
 title: a small ball whose circle passes 1e-6 from a cone's apex trips march_cone_ruled's coverage assertion
 status: open
 opened: 2026-12-05
+priority: P2
+cost: M
 ---
 
 
@@ -28,3 +30,5 @@ That is `ssi::march_cone_ruled`'s coverage check (DESIGN's error taxonomy, row 5
 **At ε 10⁻⁶, measured again** (TESSLANE, 2026-12-15, main at `14916f859e`, opt-2 test build): the union builds and meshes at `d = 10⁻²`; it refuses `GermSectionUnbuilt { .. why: Carry(March(Escalated { decision: ClosureReturn, .. predicate: Some("ssi_closure_return") })) }` at 10⁻³ and 10⁻⁴ (margins 6.1·10⁻⁶ and −5.7·10⁻⁶), `VertexNearConeAxis` at 10⁻⁵, and `Escalated { decision: Coincidence(VertexOnCurvedFace, Moot), .. }` at 10⁻⁶. The `TubeStraddles` refusal above no longer appears at any of these. At the default ε, `d = 10⁻⁶` still panics in `march_cone_ruled`'s coverage check (`crates/geom-brep/src/ssi.rs`, about line 3785). The mesh row now reads `d = 10⁻²` at ε 10⁻⁶ and pins `d = 10⁻⁵` to `VertexNearConeAxis`.
 
 **Stale since PR 9518** (2026-12-17): the march now reads an in-band `ssi_closure_return` margin as a return, so the `ClosureReturn` escalations at 10⁻³ and 10⁻⁴ above no longer arise; what those two poses do now is not re-measured.
+
+**2026-12-24 (tracker clean-up): banded P2.** A real pose at the default epsilon panics, or in a release build may lose a component of the section, but only with the circle 1e-6 from the apex.

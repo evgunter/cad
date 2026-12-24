@@ -41,3 +41,5 @@ there when the unit is cut.
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
 
 Moved from TESSWORD to TESSLIE on 2026-11-20, by `git mv`, when TESSWORD merged into TESSLIE: TESSWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
+
+2026-12-24 (tracker clean-up): the sites now. In `mesh`, the two in `crates/mesh/src/chords.rs` ("trimmed analytic face half-edge…", "NURBS-face half-edge…"), which a finished body cannot reach (`trimmed::face_domain` panics on the same gap), so those two are panics and not wordings. In `topo`, the ones in `crates/topo/src/props/quad_lane.rs`.

@@ -2,8 +2,9 @@
 id: split-insert-crossings-second-edge-clears-arm-is-unpinned
 kind: issue
 title: the split's insert_crossings re-checks edge_clears for an unlaned carrier behind gate_operand's identical check, and no row pins the copy
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -28,3 +29,7 @@ row.
 Either pin it (a row that drives `insert_crossings` directly with a
 spline edge the plane meets, red when the arm passes it) or delete the
 copy and state at the arm that `gate_operand` decided the edge clears.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The second arm is gone. `edge_clears` has one caller outside tests, `carrier_gate` in `crates/topo/src/splitting/classify.rs`, and `CurvedEdgeUnsupported` is raised only there.

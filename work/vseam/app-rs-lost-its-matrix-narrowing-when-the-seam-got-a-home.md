@@ -2,8 +2,9 @@
 id: app-rs-lost-its-matrix-narrowing-when-the-seam-got-a-home
 kind: issue
 title: app::to_f32 was removed by vgeom/f32-seam when its last caller went, and app.rs now holds no display-seam helper
-status: open
+status: closed
 opened: 2026-09-21
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -57,3 +58,7 @@ only the name in the list is now wrong. Reported here and in the PR
 body rather than edited across two fences.
 
 §6 note (PR 8538): `crates/viewer/src/pane/features.rs` is deleted; the `usize as f32` indent step this cites lives in `pane/status.rs` (`nested_indent`). The graph pane's one `f64` to `f32` cast (`pane/graph.rs`, wheel zoom factor) now goes through `crate::narrowing`.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The row is a notice that `app::to_f32` went when its last caller did, not a defect. No `to_f32` remains in `crates/viewer/src`; nothing is owed.

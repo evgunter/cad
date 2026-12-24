@@ -2,8 +2,9 @@
 id: two-rows-commit-a-process-global-tolerance-and-red-under-cargo-test
 kind: issue
 title: Two rows commit a process-global tolerance, so they red under cargo test and pass only under nextest
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -38,3 +39,11 @@ process-global rows are.
 Moved from `work/issues/` to `work/tint/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`msolve8_levered_clash.rs` runs every row at `Tol::witness()` and commits no
+tolerance. `sphere_twin_rows_interval.rs`'s row no longer panics on an earlier
+commit: it checks the committed K, and where that is another value its
+message says "this row commits K = 1.5 for its own process; run it under
+nextest". That is the second of the two shapes asked for.

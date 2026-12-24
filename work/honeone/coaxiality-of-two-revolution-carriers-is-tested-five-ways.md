@@ -4,6 +4,8 @@ kind: issue
 title: Coaxiality of two revolution carriers is tested five ways, and glue's coaxial rows skip every pair but cylinder-sphere silently
 status: open
 opened: 2026-10-14
+priority: P1
+cost: M
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -54,3 +56,7 @@ and a sphere. Such a radius is decided once, where its surface is
 minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
 no section arm reads its sign. What this file says of those names is
 the state before that; what it says of a torus's tube or ring stands.
+
+## Band and names (2026-12-24, tracker clean-up)
+
+Read on 2026-12-24: the glue's `coaxial_rows` is gone; `support_coaxiality` (`battery.rs`) remains. Banded P1 as several implementations of one decision (`work/README.md`, Priority).

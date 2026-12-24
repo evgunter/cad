@@ -30,4 +30,4 @@ State on 2026-12-24. Account outages have stopped every session four times; the 
 - **Next with Ev:** PR 9588, once its unit's runs are in; its rule is settled.
 - **Ev's answers are read from state, not from a time window.** At each check-in, take the newest comment of Ev's on every open PR of the track and check that the body or a later comment of ours answers it. PR 9594's answer was missed for three days because each check looked only past the last check's time.
 - **Answered by Ev and merged:** PR 9594 (2026-12-19, into PR 7948's branch: a pose's arm is owed what its reader acts on, a claim where read as geometry and the divisor's budget where it only divides), PR 7523 (what a reader may ask a conic; its third decision is now on the re-posing row), PR 8274 (a memory correction), PR 8239 (into PR 7948's branch).
-- **Tail:** `the-interval-revalidation-escalation-row-is-reached-only-past-the-box-at-1e-9` (P2), and the P2 and P3 rows on the board.
+- **Tail:** the P2 and P3 rows on the board.

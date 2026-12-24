@@ -74,3 +74,9 @@ Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when T
 - 2026-11-02 — moved from TESSLATTICE to TESSSIZE by `git mv` when TESSLATTICE merged into TESSSIZE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TESSLATTICE had fallen far under it).
 
 - 2026-11-14 — moved from TESSSIZE to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
+
+## Merged from `rational-pieces-force-rows` (2026-12-24)
+
+The same floor seen on a lofted wall: `v_cuts` holds the 16 dyadic reading pieces of a single degree-1 span, and `NurbsCellGrid::band_schedule` lands a row on every cut, so the lane emits 16 rows where the whole-patch step asks for 7, about 2.3 times the triangles.
+
+The direction it gave: `v_cuts` means both "where the bound is read" and "a mandatory row", and only the first is needed. Let rows skip reading cuts (`NurbsCellGrid::cert` already handles boxes that straddle cells), or coalesce pieces of equal bound before scheduling. Witness: the triangle count on a lofted rational wall at fixed δ falls, the falsifier stays green, and crease cuts (multiplicity at least the degree) still force rows.

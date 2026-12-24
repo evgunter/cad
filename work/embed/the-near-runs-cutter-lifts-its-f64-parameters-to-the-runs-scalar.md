@@ -4,6 +4,7 @@ kind: issue
 title: the near run's cutter (turned_span, cut_middle) lifts f64 parameters to the run's scalar by T::from_f64, which the from-f64 gate owes a door for
 status: open
 priority: P3
+cost: E
 opened: 2026-12-06
 ---
 

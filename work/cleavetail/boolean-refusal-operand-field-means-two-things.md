@@ -2,8 +2,9 @@
 id: boolean-refusal-operand-field-means-two-things
 kind: issue
 title: topo: BooleanError's operand field names the face's operand at some raise sites and the edge's at others
-status: open
+status: closed
 opened: 2026-09-22
+closed: 2026-12-24
 refs: [error-and-check-text-overflows-its-region]
 cost: E
 priority: P3
@@ -100,3 +101,7 @@ the edge's by their docs); the two raises left in `reduce.rs`
 face's own side (`on_side`, `pierced_op`, `a_op` with `a.face`, ...).
 By reading, the split this row measured is gone; no check pins those
 sites.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`curved_face_arm` no longer raises `CurvedBooleanUnsupported`. Every remaining raise (`reduce.rs`, `recl.rs`, `vtxfac.rs`, `sectors.rs`, `fan.rs`, `join.rs`, `ops.rs`) was read again, and each passes the operand that holds the face it names, as the field's doc says. `ArcLoopContainmentUnsupported`'s half was fixed on 2026-10-05.

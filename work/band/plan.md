@@ -10,14 +10,12 @@ to CARVEREST (`work/band/log.md`).
 
 ## The slate
 
-**20 budget points** of dispatchable work against a ceiling of 30.
+The board's load column counts P0, P1 and unbanded rows only (`work/README.md`, Track size), so the P2 to P4 rows here add nothing to it.
 
 | pri | item | cost | title |
 |---|---|---|---|
 | P2 | `a-concave-fill-and-a-whole-shell-inside-a-bands-region` | H | step 4 of the band-feature rule: whole shells inside the region, and the seal |
-| P2 | `a-rim-split-at-its-carriers-anti-seam-refuses-at-interval` | M | a foot at a curved rim's anti-seam reads the whole turn at Interval |
 | P2 | `a-knife-edge-plane-blend-divides-by-one-plus-the-normals-dot` | M | `plane_plane_blend` divides by `1 + n_a·n_b`, which cancels at a knife-edge wedge |
-| P2 | `plane-sphere-blend-spine-radius-by-differences-of-squares` | E | `plane_sphere_blend` takes two radii as differences of squares |
 | P3 | `blend-rim-and-seam-walks-read-a-ring-by-an-unproven-cycle-walk` | E | the rim split and wall seam take a ring's members from an unproven walk |
 | P3 | `unclaimed-half-edge-read-as-a-minus-half-in-band` | E | a half-edge its edge does not claim is read as the minus half |
 | P3 | `a-blend-of-no-edges-returns-its-input` | E | the fillet and chamfer doors return their input for an empty edge list (`design`) |
@@ -37,9 +35,7 @@ bookkeeping, and `docs/DESIGN.md`'s void-insertion convention already
 names the blend's seal as a producer. It costs H and gets a concurrent
 dual review. The two surgery walk rows
 (`blend-rim-and-seam-walks-…`, `unclaimed-half-edge-…`) read the same
-rings step 4 carves and ride well beside it. The two P2 E rows are
-independent and cheap; the anti-seam Interval refusal should share one
-helper with `surgery::arc_window` (its item says so). The knife-edge
+rings step 4 carves and ride well beside it. The knife-edge
 row is probed for reachability before anything is built. The P4 rows
 have no order; take one when a unit touches its file.
 
@@ -62,34 +58,24 @@ Track size). Nothing dispatched.
 
 ### The slate
 
-**26.5 budget points** of dispatchable work against a ceiling of 30.
-
 | pri | item | cost | title |
 |---|---|---|---|
 | P3 | `a-feature-inside-a-region-that-is-no-disk-or-annulus-is-not-carved` | M | a feature wholly inside a straight band's region that is neither a disk nor an annulus refuses `WhollyInside` |
-| P3 | `a-feature-inside-a-turns-overrun-is-not-carved` | M | a bore or bar wholly inside a turn's overrun refuses |
 | P3 | `a-cup-on-a-strip-beside-a-band-not-cut-off-at-both-ends-is-not-carved` | M | a cup on a strip beside a band that is not one link cut off at both ends refuses at the screen |
 | P3 | `a-cup-leaning-off-the-spine-under-a-fillet-is-charged-its-boxs-diagonal` | M | a leaning cup under a fillet is charged its box's diagonal |
 | P3 | `a-ruled-bands-cup-has-no-core-to-read-its-far-faces-in` | M | a cup inside a ruled cut-off's region refuses as a bound |
 | P3 | `a-blend-refuses-a-touch-in-its-strip-so-no-real-touch-reaches-its-consumption` | M | a touch inside the strip refuses before any carry |
-| P3 | `a-bands-core-depth-reads-no-speed-for-a-spiric-or-spline-crease` | E | the core depth reads no speed for a spiric or spline crease |
 | P3 | `chamfer-ends-in-a-curved-end-face` | M | a chamfer's straight band refuses a curved end face whose section is exact |
-| P3 | `ruled-band-refuses-a-joint-on-one-support-pair` | M | a ruled crease split by a valence-2 vertex refuses as junction carry-through |
-| P3 | `unmerged-subdivided-wall-rim-fillet-names-no-merge-recourse` | E | a rim split across two same-key wall faces names no merge |
-| P3 | `dependent-normals-names-a-run-out-policy-the-tag-says-cannot-help` | E | `DependentNormals` names a run-out policy its own doc rules out |
-| P3 | `dependent-normals-refusal-carries-no-margin-for-its-ending` | E | `DependentNormals` carries no margin for its valued tighten |
 | P3 | `blend-two-geometry-refusals-meet-no-shape` | M | two `UnsupportedGeometry` sites render a shape recourse for a fact it does not address |
 
 ### Order
 
-The six feature rows are the band-feature rule's remaining shapes
+The feature rows are the band-feature rule's remaining shapes
 beside BAND's step 4 (whole shells and the seal). Read step 4's
 state in `work/band/` before dispatching one, since both extend the
-band's carve of what lies inside its region. `a-ruled-bands-cup-has-no-core-to-read-its-far-faces-in` and
-`a-bands-core-depth-reads-no-speed-for-a-spiric-or-spline-crease` both
-read the band's core and may share a unit. The two `DependentNormals`
-rows are one unit, and the policy half is corner-taxonomy ground
-(OQ6): weigh it before building. `chamfer-ends-in-a-curved-end-face`
+band's carve of what lies inside its region. A feature wholly inside a turn's
+overrun is part of `a-turns-overrun-meters-the-whole-cut-off-sliver`
+(BANDMETER's slate, below). `chamfer-ends-in-a-curved-end-face`
 lands after the run-out row's local planar carve, as its body says.
 The rest have no order.
 
@@ -108,22 +94,17 @@ Track size). Nothing dispatched.
 
 ### The slate
 
-**28.5 budget points** of dispatchable work against a ceiling of 30.
-
 | pri | item | cost | title |
 |---|---|---|---|
-| P3 | `a-ring-of-ellipse-edges-refuses-the-ring-meter` | M | a support ring with an ellipse edge refuses the ring meter |
+| P2 | `the-support-meter-reads-an-ellipse-spiric-or-spline-piece-across-and-along-a-window-separately` | H | the support meters have no windowed reading of an ellipse, spiric or NURBS piece |
 | P3 | `a-requested-ruled-ring-edge-refuses-at-the-ring-meter` | M | a ruled band's requested edge in a planar support's ring refuses at the ring meter |
 | P3 | `blend-support-ring-meters-read-two-ways` | M | the support ring meters read a ring wholly inside the strip as a crossing |
 | P3 | `planar-strip-meter-encloses-the-strip-in-its-bounding-rectangle` | M | the planar strip meter reads the strip's bounding rectangle |
-| P3 | `support-boundary-meter-bounds-other-carriers-by-the-whole-carrier` | M | the rim support-boundary meter bounds an ellipse, spiric or NURBS edge by a whole-carrier box |
 | P3 | `cap-sliver-meter-reads-a-curved-edge-term-by-term` | M | the cap meter reads a circle or ellipse edge one enclosure face at a time |
-| P3 | `an-oblique-caps-inside-reading-charges-a-ring-its-major-semi-axis` | M | an oblique cap's inside reading charges a ring its major semi-axis |
 | P3 | `a-chord-ends-triangle-could-read-a-cycle-outside` | E | a chord end's exact triangle could certify a cycle wholly outside |
 | P3 | `a-cap-slivers-rim-arcs-whole-circle-arms-have-no-cap-row` | M | the cap sliver's rim arcs' whole-circle arms have no cap row |
 | P3 | `ruled-cap-meter-reads-a-co-requested-open-link-at-its-stored-place` | M | the ruled cap meter reads a co-requested open link at its stored place |
-| P3 | `a-turns-overrun-meters-the-whole-cut-off-sliver` | M | a turn overrun meters the far band's whole cut-off sliver |
-| P3 | `an-overruns-sliver-refuses-a-short-near-edge` | M | a turn overrun's sliver refuses a short near edge |
+| P3 | `a-turns-overrun-meters-the-whole-cut-off-sliver` | H | a turn overrun is metered as the far band's whole cut-off sliver, so it refuses features it clears and a short near edge, and never carves a feature wholly inside it |
 
 ### Order
 
@@ -132,25 +113,23 @@ is the one row that could be a missed refusal rather than an
 over-refusal (found by reading, not measured), so it is measured
 first. The rest pair up by meter:
 
-- **Ring arm (a).** `a-ring-of-ellipse-edges-refuses-the-ring-meter`
-  and `a-requested-ruled-ring-edge-refuses-at-the-ring-meter` both
-  widen what arm (a) reads; `blend-support-ring-meters-read-two-ways`
+- **Ring arm (a).** `a-requested-ruled-ring-edge-refuses-at-the-ring-meter`
+  widens what arm (a) reads, and so does the ring half of
+  `the-support-meter-reads-an-ellipse-spiric-or-spline-piece-across-and-along-a-window-separately`,
+  whose other half is the support boundary's edges; `blend-support-ring-meters-read-two-ways`
   gives the arms the three-way reading the reach and the cap meter
   already have.
 - **The cap sliver.** `cap-sliver-meter-reads-a-curved-edge-term-by-term`,
-  `an-oblique-caps-inside-reading-charges-a-ring-its-major-semi-axis`,
   `a-chord-ends-triangle-could-read-a-cycle-outside` and
   `a-cap-slivers-rim-arcs-whole-circle-arms-have-no-cap-row` all read
   `CapSliver` in `end_face.rs`.
 - **The overrun.** `a-turns-overrun-meters-the-whole-cut-off-sliver`
-  and `an-overruns-sliver-refuses-a-short-near-edge` are both
-  `turn_plan`'s sliver; BANDRULE's
-  `a-feature-inside-a-turns-overrun-is-not-carved` waits on an exact
-  reading of the overrun too.
+  is one H row for `turn_plan`'s sliver: features it clears, a short
+  near edge, and a feature wholly inside the overrun all want the same
+  exact reading.
 
-`planar-strip-meter-encloses-the-strip-in-its-bounding-rectangle` and
-`support-boundary-meter-bounds-other-carriers-by-the-whole-carrier`
-are independent.
+`planar-strip-meter-encloses-the-strip-in-its-bounding-rectangle` is
+independent.
 
 ### Review posture
 

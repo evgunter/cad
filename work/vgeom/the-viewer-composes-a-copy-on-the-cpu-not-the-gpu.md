@@ -4,6 +4,7 @@ kind: issue
 title: The viewer composes a copy's frame into its mesh on the CPU at scene build, where §6 asked for a GPU multiply
 status: open
 priority: P3
+cost: M
 opened: 2026-10-27
 ---
 

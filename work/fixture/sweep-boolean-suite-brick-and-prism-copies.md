@@ -1,7 +1,7 @@
 ---
 id: sweep-boolean-suite-brick-and-prism-copies
 kind: issue
-title: sweep tests: the prism(pts, h) copy class outside the blend family (the brick half closed by S52)
+title: sweep tests: suites still spell their own brick and prism(pts, h) beside sweep::test_support, and cavity.rs's module doc repeats a false census of them
 status: open
 opened: 2026-09-03
 priority: P4
@@ -189,7 +189,7 @@ did exactly that conversion in #2639. Re-run D's commands before
 converting, and grep the construction (`Extrusion::Distance`) rather
 than the name, which is the lesson both censuses paid for.
 
-Siblings filed by the same lane: `work/tint/topo-tests-brick-copies.md`,
+Siblings filed by the same lane, some since closed or merged: `work/tint/topo-tests-brick-copies.md`,
 `work/vigil/tests-common-body-fixtures-triplicated.md`,
 `work/tint/sweep-per-step-differencing-helper-unhomed.md`,
 `work/tint/sweep-test-support-two-wrapper-conventions.md`.
@@ -204,3 +204,14 @@ construction (`sketch_at(0)` is `SketchPlane::xy()`'s frame, and
 `shell5_r1_dump.rs`'s private copies (three and two calls), in the same
 PR. The remaining `prism(pts, h)` members are unchanged; re-run the
 census before converting them.
+
+## State (2026-12-24, tracker clean-up)
+
+The lists above are history. The home is `sweep::test_support::{brick, prism, corners}`. What still spells its own, all under `crates/sweep/tests/`:
+
+- `prism(pts, h)`: `m5_pr12_fix_pass`, `sf2a_r2_interval_probe` (over `Interval`), `join1_r1_probes`, `review_pr12_probes`, `sf2a_r2_probes`, `review_chamfer_r1_probes`, `sf2a_r1`, and the `a_recorded_line…` suite near `:152`.
+- `brick(x, y, z)`: `rim_star_nodes`, `spline_subtract_intersect_census`, `reach_continuation`, `torus_touch_off_faces`, `reach_cone_root_lane`, `a_face_off_the_tangent_ruling`, and the half-width variant in `s49_census_jurisdiction`.
+
+## Merged from `cavity-module-doc-restates-a-census-that-is-now-wrong`
+
+The module doc of `crates/sweep/tests/common/cavity.rs` repeats an old census of these copies: "`sf2a_r2_probes.rs` = `verbs_shell.rs`, `m8_4_intersection_iso.rs` = `r1_p2_probes.rs`, plus six singletons". Both equalities are false. Delete the bullet's list with the conversion and keep only the pointer.

@@ -1,11 +1,11 @@
 ---
 id: cone-v-window-reads-a-boundary-arc-as-its-whole-conic
 kind: issue
-title: replace_face's cone v-window reads each boundary arc's v-range over its whole conic, so a sub-arc's face window is wider than the face, while its doc says the hull IS the face's window
+title: replace_face's cone v-window is wider than the face on a sub-arc rim, and misses an apex held inside the face
 status: open
 opened: 2026-10-25
 priority: P3
-cost: E
+cost: M
 ---
 
 
@@ -33,3 +33,24 @@ reads `v_min`/`v_max` downstream (`replace_face.rs`, the cone arm of the
 offset re-chart) and a row with a sub-arc rim.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Merged from cone-v-window-misses-an-apex-held-inside-the-face
+
+The same window falls short too. A cone face can hold its apex inside with
+none of its boundary on it: a cap bounded by one circle, no seam, whose
+loop winds once about the axis. The hull of the boundary's `v` ranges then
+ends at the rim, and the offset's apex decision reads the wrong end.
+No kernel door is known to build such a face (booleans were not
+checked), but the construction API does: `clearance::cone_window`'s
+`cone_cap` fixture.
+
+`clearance::winds_nowhere` is the reading that tells the two apart (the
+joint elements of the face's loops compose to the identity with no
+reset). Take it here, widen the window to the apex where it fails, and
+add a row that offsets the cap. The join's
+`cone_window` (`crates/topo/src/boolean/join.rs`) now reads the face's own
+cover (`cover::face_cover`), which may answer this window too.
+
+`cone_v_range` also divides a height by `cos α`, which is
+`a-cone-points-v-is-read-off-its-height-in-props-and-replace-face`'s
+subject (PCERT); whoever takes one should read the other.

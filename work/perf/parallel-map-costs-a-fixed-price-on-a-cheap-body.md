@@ -5,7 +5,7 @@ title: the per-face parallel map costs a fixed price a cheap body cannot repay, 
 status: open
 opened: 2026-09-12
 priority: P2
-cost: D
+cost: M
 ---
 
 

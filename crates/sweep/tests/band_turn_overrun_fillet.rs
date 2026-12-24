@@ -1198,7 +1198,7 @@ fn a_later_fillet_of_l_refuses_where_it_runs_on_into_the_overrun_arc() {
 }
 
 /// **A short near edge refuses `FOOT_INSIDE_A_FACE` for the fillet as
-/// for the chamfer** (`work/band/an-overruns-sliver-refuses-a-short-near-edge.md`):
+/// for the chamfer** (`work/band/a-turns-overrun-meters-the-whole-cut-off-sliver.md`):
 /// the step-2 hexahedron `(s 0.4, c 1)`, `θ_S ≈ 136.1°`, its top–wall
 /// edge cut short. At `0.40` down to `0.16` the turn builds at the
 /// oracle; at `0.14` and `0.12` it refuses at the far band's foot on the
@@ -1249,7 +1249,7 @@ fn a_short_near_edge_refuses_foot_inside_a_face_for_the_fillet_too() {
                 e_at = e.render(geom_brep::recourse::Reading::Build)
             ),
             Ok(_) => panic!(
-                "{what} built: `an-overruns-sliver-refuses-a-short-near-edge` is fixed, flip this \
+                "{what} built: `a-turns-overrun-meters-the-whole-cut-off-sliver` is fixed, flip this \
                  row to hold the build to the oracle"
             ),
         }

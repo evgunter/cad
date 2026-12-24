@@ -29,8 +29,10 @@ a pair that shares nothing is asked its parts.
 
 So the part reading, asked before the walk with its refusal held, as
 the near-run asks are, would turn a pair the walk holds into a budget
-refusal. Which part spends the cuts was not traced; it may be the open
-`the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`.
+refusal. Which part spends the cuts was not traced; it may be
+`the-part-reading-has-no-stop-for-a-bracket-that-has-stopped-narrowing`,
+since fixed (`read_to_face` answers `Read::AtBand` for a stalled bracket
+whose low end is in the band), so measure this pair again first.
 
 **Band (2026-12-20).** P4: a latent refusal, not latent unsoundness.
 Nothing asks the part reading of a pair that shares nothing today, and

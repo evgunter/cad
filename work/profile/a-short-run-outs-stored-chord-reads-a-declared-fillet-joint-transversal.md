@@ -1,11 +1,11 @@
 ---
 id: a-short-run-outs-stored-chord-reads-a-declared-fillet-joint-transversal
 kind: issue
-title: A short run out's stored chord reads a declared fillet joint transversal, and the refusal blames scene resolution
+title: "FilletCarrierBelowSceneResolution blames scene resolution even where the resolution it reports reads below ε"
 status: open
 opened: 2026-09-29
-priority: P2
-cost: M
+priority: P4
+cost: E
 design: true
 ---
 
@@ -90,3 +90,5 @@ that names the stored form should ever name scene resolution when its
 Moved from `work/paths/` to PROFILEREST (`work/profilerest/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.
 
 Moved from PROFILEREST to PROFILE on 2026-11-20, by `git mv`, when PROFILEREST merged into PROFILE: PROFILEREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+**2026-12-24, tracker clean-up.** P2 to P4, M to E. The construction above no longer reaches the refusal at any ε (2026-10-19), so what is left is one text question: whether `FilletCarrierBelowSceneResolution` may be raised where its own `resolution` reads below ε. `crates/profile/src/path.rs` still raises it for any stored arc that reads Transversal.

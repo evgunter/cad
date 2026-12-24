@@ -4425,8 +4425,7 @@ fn shared_width<T: Decide>(
 /// standing ([`ChartRegionError::refusal`]) and a later definite vertex
 /// answers. That is a premise about the input, not a theorem of the
 /// rule, so the ladder climbs under [`geom_core::ladder::Answering::First`] (a kept vertex
-/// ahead stays live on the record), pending 6592's `Alike`
-/// (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`).
+/// ahead stays live on the record).
 fn polygon_relation<T: Decide>(
     of: &[Point2<T>],
     to: &[Point2<T>],
@@ -4712,8 +4711,7 @@ mod tests {
         );
     }
 
-    /// **A ray read in band is set aside, and a later ray answers**
-    /// (`work/charttail/chart-region-polygon-walk-refuses-on-a-ray-level-margin`).
+    /// **A ray read in band is set aside, and a later ray answers.**
     /// The square's right side carries a vertex `3e-9` off the `+x` ray
     /// line from its centre — in the band of the first schedule member's
     /// `ChartRegionRead::Side` row — and `+y` reads the centre inside.

@@ -2,8 +2,9 @@
 id: a-gated-button-with-a-reason-is-spelled-five-ways
 kind: issue
 title: A button gated on a reason, with the reason on its disabled hover, is spelled five ways
-status: open
+status: closed
 opened: 2026-09-25
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -89,3 +90,7 @@ spellings is still this row's job. `app.rs`'s
 holds both halves for them (live exactly on `None`, and the painted
 hover equals the `Some`), so a consolidation that moves them has a row
 that reds if it splits the gate from the reason.
+
+## Closed (2026-12-24, tracker clean-up): merged into `disabled-reasons-still-pass-as-strings-through-gated-button`
+
+`widgets::gated_button` is the one door this row asked for. What is left is the sites that do not use it and the type of the reason it takes, which are one change to one door.

@@ -2,8 +2,9 @@
 id: ssi-certify-refined-net-takes-a-curves-parts-beside-its-vector
 kind: issue
 title: ssi: certify's refined_net takes a carrier's weights and coordinate channels beside its knot vector, and returns the refined pair side by side
-status: open
+status: closed
 opened: 2026-10-23
+closed: 2026-12-24
 ---
 
 
@@ -33,3 +34,7 @@ unreachable re-pairing arm with it. QUAD closed the patch-door
 instance with a checked `PatchNet` (geom-brep `props::quad`) and by
 having the rational lane's refinement return its base grid directly
 (`refined_grid`), never a vector beside a net.
+
+## Closed (2026-12-24, tracker clean-up): merged into `ssi-section-and-box-cut-relate-nets-to-vectors-by-count`
+
+The same shape, a net handed over beside its knot vector and related by length alone, with the same fix.

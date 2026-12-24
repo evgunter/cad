@@ -2,8 +2,9 @@
 id: main-red-the-forced-ladder-counts-roots-on-an-extreme-in-the-zero-band-on-one-seed
 kind: issue
 title: main-red: the forced conic ladder certifies a count on an extreme in the zero band, on one fuzz seed
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -32,3 +33,7 @@ The seed was drawn by a run of SCALAR's PR 10086, which changes nothing in
 main at `f173a0cc21c`: "a certified answer that the oracle contradicts" at
 ε 1e-12 (the review of PR 10148, 2026-12-23). Whether it is the same kind of
 pose was not looked at.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-forced-ladder-fuzz-row-is-red-at-seed-0x7d7430277ef8ff75`
+
+The same fuzz row, and the same refusal at the first seed (a count on an extreme in the zero band). Both seeds are carried there.

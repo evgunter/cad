@@ -2,8 +2,9 @@
 id: a-python-pattern-builder-copies-the-whole-pattern-per-wrap
 kind: issue
 title: "pncad-py: every NamePat/SegPat builder clones the whole pattern it wraps, so building a pattern N levels deep costs O(N^2)"
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -33,3 +34,7 @@ a stated reason the copies are needed. A row that builds a deep pattern
 in time linear in its depth.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The measurement is 3000 nested wraps in a few seconds. A pattern nests as deep as the operations that it looks through, a handful, where the copies cost nothing that shows.

@@ -4,6 +4,8 @@ kind: issue
 title: The B-spline chord count's C¹ gate re-spells the rule KnotVector::c1 carries
 status: open
 opened: 2026-10-11
+priority: P4
+cost: E
 ---
 
 
@@ -23,7 +25,6 @@ Disposition: read the rule from its geom-core home,
 `TessellateError::UnsupportedCurve` with this site's notes. Keep the
 degree-1 single-chord answer as its own arm before the gate.
 `patch_bound::check_direction` maps the same method onto its errors, so
-the curve and patch gates read one rule. `rational_carrier_m_bound`'s
-`kv1` (CHORD's
-`rational-carrier-bound-differences-loose-vecs-beside-two-vectors`) is
-`KnotVector::derived`'s `Vector` arm.
+the curve and patch gates read one rule.
+
+**2026-12-24 (tracker clean-up): banded P4.** Two short copies of one rule that agree today.

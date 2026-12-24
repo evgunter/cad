@@ -2,8 +2,9 @@
 id: the-shared-side-rule-on-the-spline-arm-has-no-witness
 kind: issue
 title: the trimmed lane's shared-side rule runs on the spline arm and no body reaches it there
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-24
 priority: P3
 cost: C
 ---
@@ -40,3 +41,7 @@ row that pins the rule on a hand-built trimmed spline patch.
 ## 2026-11-23 — the rule is retired (TESSLANE, branch `tesslane/join-split`)
 
 The trimmed lane's shared-side insert, the spline arm's included, retires with `UnclearedSharedSide` (`work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`); a side two faces both make is split in both where the patches join (`mesh::join`), where a spline face's split point is its own surface at the side's chart midpoint. Two witnesses on the spline arm, measured there: `faces_that_bound_no_region::a_lens_of_two_short_arcs_meshes_at_a_coarse_delta`, two spline faces on one sheet that both make one side (split in both, the two points one position: the body bounds no region); and main's spline walls beside a pinned corner (`d9_mesh_goldens`' `pinned_wedge` and `corner_pinned_through_three`, `trimmed::collapsed_rows`' class), where the rule inserted two points per spline face for sides no face across made, which the retirement drops (four triangles fewer a face, `check_mesh` and volume unchanged). This row's question — whether the rule ever fires rightly on the spline arm — has no rule left to ask it of.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The shared-side rule was retired when the join began to split such a side (PR 7573, `mesh::join`). Neither its refusal `UnclearedSharedSide` nor its reader `faces_across` is left in `crates/mesh/src`.

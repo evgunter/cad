@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-09
 priority: P4
 refs: [a-fitted-wall-has-no-section-with-a-moved-cap]
+cost: E
 ---
 
 Found by SHELL's plane × `Approx` unit. `boolean_arm_exists`'s doc

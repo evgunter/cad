@@ -2,8 +2,9 @@
 id: python-evaluation-has-no-entity-pose-twin
 kind: issue
 title: Python cannot ask which plane, axis or point a named entity gives (select::entity_pose has no Evaluation method)
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -26,3 +27,7 @@ the kind asked for, a Python shape for the three poses it can answer
 `pncad.pyi` entry, and one Python row asking a ring's face for its axis
 and a box's face for none. The census holds it as `B-ENTITY-POSE`
 (`crates/pncad-py/tests/test_binding_census.py`).
+
+## Closed (2026-12-24, tracker clean-up): merged into `python-evaluation-has-no-edge-carrier-kind-twin`
+
+The finding is carried in `python-evaluation-has-no-edge-carrier-kind-twin` under "Merged from"; one lane would do both.

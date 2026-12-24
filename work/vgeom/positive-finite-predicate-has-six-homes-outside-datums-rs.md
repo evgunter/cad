@@ -4,7 +4,7 @@ kind: issue
 title: Both of datums.rs's finiteness doors have hand-spelled siblings across crates/viewer
 status: open
 opened: 2026-09-21
-priority: P2
+priority: P4
 cost: E
 ---
 
@@ -102,3 +102,5 @@ door), as does `camera.rs`'s `finite`/`op_finite` pair.
 The row's own fork (one generic door or an `f32` and an `f64` one;
 whether a one-value guard is worth routing) is still undecided, and the
 gain is consistency of one-line predicates rather than a defect.
+
+- 2026-12-24 (tracker clean-up): re-banded P2 to P4. Every site asks the question correctly, so this is the consistency of a one-line predicate, which is cleanup by `work/README.md`'s bands. `datums.rs` is gone and `positive_length` is in `screen.rs`; the spellings are still in `scene.rs`, `sketch.rs`, `combine.rs`, `input.rs` and others.

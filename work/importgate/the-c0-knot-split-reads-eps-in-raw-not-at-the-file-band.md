@@ -1,7 +1,7 @@
 ---
 id: the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band
 kind: issue
-title: step-import: the C0-knot split reads ε_in as a raw distance, not through the file band
+title: step-import: the C0-knot split decides on raw distances (ε_in, or the band's escalation) with no reading at the file band and no arm in band
 status: open
 opened: 2026-11-17
 priority: P2
@@ -48,3 +48,9 @@ certificate as a Zero reading at the file band (an enclosure's upper end
 against the band's zero is the same certificate), and give the structural
 ones (a vertex the knot line lands on) their in-band refusal
 (`interpret::Refusal::Ambiguous`).
+
+## Merged from `the-c0-knot-split-reads-points-on-its-lines-by-hand` (2026-12-24)
+
+`split_face_once` also decides three point-on-curve questions by a projection against `band.escalate()`, with no named decision and no arm in band: `on` (a vertex on the knot's iso column or the seam column, where the seam branch decides the edge's parameters outright), `side_at` (a point's side of the knot line), and the crease snap (a meeting moved onto a crease knot's point). A distance in the band reads On there, where `[verdicts]` has it escalate. Read each through `geom_brep::curve_pair::Span::read`, refusing in band as `C0KnotUnsplit`.
+
+In the same function, `curve_pair::meet(...).map_err(|_| refuse(...))` folds every refusal into one sentence, where the singularity pass's `meet_refused` reads them arm by arm (`MeetFault::kind`).

@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-14
 priority: P2
 refs: [a-save-is-refused-beside-a-file-whose-header-does-not-read]
+cost: M
 ---
 
 

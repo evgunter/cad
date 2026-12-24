@@ -2,8 +2,9 @@
 id: a-spline-neighbour-can-put-a-chord-point-on-a-ruled-faces-straight-side
 kind: issue
 title: a spline neighbour's lattice can put a chord point inside a ruled face's straight side, which the rectangle lane refuses
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -55,3 +56,7 @@ whose line edges is shared with a spline face; that reads a
 neighbour's surface kind, still from the loop. A body is owed first.
 
 2026-12-07 — (TESSLANE unit 6, PR 8613) `walk::splits_a_straight_side` retired with the curved lane's route; a ruled face is walked or laid on the lattice by its lift's image forms (`trimmed::walkable`, `trimmed::straight_sides`), and a chord point on a straight side is a polygon point the walk reads. Not re-measured here.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The rectangle lane and its refusal of a point inside a straight side are gone (PR 8613). Every curved face is meshed by the chart lane from its lift, which takes chord points along any side.

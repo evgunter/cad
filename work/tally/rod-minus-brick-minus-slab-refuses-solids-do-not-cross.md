@@ -1,7 +1,7 @@
 ---
 id: rod-minus-brick-minus-slab-refuses-solids-do-not-cross
 kind: issue
-title: rod minus brick minus a slab across z in [3.5, 4] refuses 'the solids do not cross' although they overlap
+title: rod minus brick minus a slab across z in [3.5, 4] refuses Containment with WallOutlineUnsupported although the solids overlap
 status: open
 opened: 2026-10-03
 priority: P2

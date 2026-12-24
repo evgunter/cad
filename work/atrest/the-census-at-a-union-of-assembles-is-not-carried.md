@@ -2,9 +2,10 @@
 id: the-census-at-a-union-of-assembles-is-not-carried
 kind: issue
 title: The census at a ⊔ runs in the gather, so a ⊔ under a union carries no records into it
-status: open
+status: closed
 priority: P2
 opened: 2026-10-23
+closed: 2026-12-24
 ---
 
 
@@ -32,3 +33,7 @@ from the evaluation after the run.
 ## Slate triage (2026-10-28, INTENT)
 
 Moved from `work/intent/` by `git mv`, id and body unchanged: residue of INTENT's D10 build that belongs to ATREST's charter (at-rest census work; ATREST's stage 5 C makes the census a check at each `⊔`, the same door). INTENT keeps D10's core (G and its riders, the stage-3 umbrellas, the carry, the refactor rows, the roots rename); Ev asked for INTENT's slate to be cut to its charter and its residue handed on (in chat, 2026-10-28).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`wire_assemble` (`crates/editor-core/src/eval/wire.rs`) now finishes the graft of its members at the `⊔` itself (`AtRestPolicy::leaf_assembled`), whose census records each touch between two members. The finished body holds those records, and a boolean reads its operands' records off the finished bodies, so a union over the `⊔` gets them.

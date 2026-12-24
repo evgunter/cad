@@ -140,7 +140,7 @@
 //!   by. Zero ⇒ the hit is at the apex, where the SURFACE (not merely
 //!   the chart) is singular and no outward normal exists: the crossing
 //!   is offered sideless, and grazes where it counts.
-//! - **`bool_ruled_region_*`**: whether a cylinder or cone hit lies in
+//! - **`RuledRegionRead`'s rows**: whether a cylinder or cone hit lies in
 //!   the face, its region read from its edges ([`crate::ruled_region`]).
 //! - **`SolidPointRead::RayConeIncidence`**: `d·n̂` at a cone hit, levered by the
 //!   local radius — the cone's analogue of the plane arm's `denom`.
@@ -162,9 +162,9 @@
 //!   the tube radius.
 //! - A torus face outside a closed group is read from its boundary
 //!   edges by [`crate::torus_region`], under its own rows
-//!   (`bool_torus_region_*`, `TorusRegionRead::FrameRadius`).
+//!   (`TorusRegionRead`).
 //! - A cylinder or cone face is read from its boundary edges by
-//!   [`crate::ruled_region`], under its own rows (`bool_ruled_region_*`),
+//!   [`crate::ruled_region`], under its own rows (`RuledRegionRead`),
 //!   except a cylinder face held by the turn of its loops
 //!   ([`wall_crosses_by_turn`], under `_winding`).
 //!   One whose region cannot be read refuses only within a ball holding

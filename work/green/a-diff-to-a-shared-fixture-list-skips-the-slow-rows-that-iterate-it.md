@@ -1,7 +1,7 @@
 ---
 id: a-diff-to-a-shared-fixture-list-skips-the-slow-rows-that-iterate-it
 kind: issue
-title: The PR gate does not run the slow-set rows that iterate a shared fixture list when a diff adds to that list, so the nightly finds the red
+title: The PR gate does not run the slow rows that read a shared fixture list, or a data file by a built name or from another crate, when a diff edits only that data
 status: open
 opened: 2026-11-17
 priority: P3
@@ -44,3 +44,23 @@ replaying PR 7077's merge `d1d7edf0fd` with only
 through them (`step-export:file:common` names a module no slow row's path
 carries). A helper module's edit reaches its readers only when it moves an
 item another file names, which needs item-level reading across files.
+
+2026-12-24 (tracker clean-up), another shape of the gap, from the closed
+`a-src-change-that-moves-a-decide-site-skips-its-crates-recourse-roster`: a slow
+behaviour row that guards an upstream crate. PR 6815 changed `geom_brep::certify`'s
+stated-image route and turned topo's
+`a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_stated_wrong_general_row_keeps_its_term_{f64,interval}`
+red on main, unseen until the nightly. Such a row needs selecting by the paths it guards.
+
+## Merged from `a-slow-row-reaching-its-data-file-by-a-built-name-is-not-gated` (2026-12-24, tracker clean-up)
+
+The other half of the gap: a slow row that reaches a data file, a golden or a fixture, in a way no string literal shows. `edited_tokens` (`scripts/check-fast-set-times.py`) treats a Rust file as edited when one of its literals spells the name of an edited non-Rust file. It misses:
+
+- **A name the test builds.** Replaying PR 6956's data-only edits (merge `796eac568e`), five re-cut `crates/step-export/tests/fixtures/*.step` files select nothing: their reader adds the extension to a stem, or walks the directory.
+- **A reader in another crate.** ci.yml's slow-set step runs `($pkgs) & <selection>`, with `$pkgs` the change filter's seeds, so a reader in a crate that the diff seeds nothing in is dropped after selection.
+
+A base name that two crates share over-selects, at a few seconds' cost. That is no defect.
+
+A cheap widening: also match a literal that spells the edited file's parent directory (`"tests/fixtures"`). Measure it by replaying the selection over recent merges against the nightly's per-test times.
+
+**Done when** both kinds of edit, to a shared list and to a data file alone, run the slow rows that read them on the PR. The wider canary that Ev priced and put off is `work/vigil/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`.

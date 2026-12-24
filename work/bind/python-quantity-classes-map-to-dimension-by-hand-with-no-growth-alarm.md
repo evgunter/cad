@@ -2,8 +2,9 @@
 id: python-quantity-classes-map-to-dimension-by-hand-with-no-growth-alarm
 kind: issue
 title: dimension_of maps the Python quantity classes onto Dimension in an unfenced if-chain
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -53,3 +54,7 @@ Also in this crate and NOT this row: `py::value::Measurement`'s
 `dimension` field doc spells the four identifiers in prose (`:732`).
 A doc mirror no gate reads is a different class, as
 `crates/viewer/README.md`'s GQ5 recap is.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+It guards against a new `Dimension` whose Python class is left out of `dimension_of`. None is planned, and the failure would be a loud `TypeError` naming the operator.

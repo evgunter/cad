@@ -2,8 +2,9 @@
 id: a-per-row-cartesian-lane-widens-two-arc-loft-pads-by-ulps-to-6e-10
 kind: issue
 title: PR 5629's per-row Cartesian lane widens two arc-loft pads in the thread-count digest: vpad +6.5e-10 relative at 1e-6, apad by ulps at 1e-6 and 1e-12
-status: open
+status: closed
 opened: 2026-10-24
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -91,3 +92,11 @@ How big the term is, measured with the term switched off and on:
 
 With the term off, the row reproduces the old line bit for bit. The
 vpad widening at 1e-6 that this row tracks is not this term.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+Every reading still holds its closed form, and the one widening left
+unexplained is 6.5e-10 of a pad that is itself 0.022 filled. The
+committed digest whose rule asked for this row
+(`crates/sweep/tests/thread-count-digest/`) is gone from the tree, so
+nothing pins the number any more either.

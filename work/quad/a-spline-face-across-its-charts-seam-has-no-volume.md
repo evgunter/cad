@@ -5,6 +5,7 @@ title: The trimmed quadrature lane reads a closed net on its knot domain, so a s
 status: open
 opened: 2026-12-23
 priority: P2
+cost: H
 ---
 
 Filed by PCERT's closed-seam unit

@@ -2,8 +2,9 @@
 id: a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row
 kind: issue
 title: A glued tangency along a circle (a rim locus) that runs through both faces' interiors mints no face–face row: the interiors read runs on line loci only
-status: open
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
 priority: P2
 refs: [dev1-cylinder-sphere-circle-locus-arm, the-line-torus-door-misses-silently-within-the-band]
 cost: M
@@ -81,3 +82,7 @@ is no longer glued. With the torus first it refuses
 `CurvedPierceEscalated`. With the block first it refuses
 `CurvedPierceUnsupported`, or escalates when turned at 1e-12
 (`refuses_by_its_order`).
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses`
+
+The circle locus and its face–face row are built (PR 7987). The one pose left, a torus in a bore of radius `R + r`, is held out by the same glue-door guard and opens with it.

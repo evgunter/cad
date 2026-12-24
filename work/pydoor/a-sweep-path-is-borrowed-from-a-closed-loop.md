@@ -35,9 +35,13 @@ conversation"). So:
   a Python caller cannot build even the one-leg path the tour builds.
 
 `pncad-py-exposes-path-start-frame-but-no-curve-value-door.md` is the
-neighbouring row (no curve VALUE door); this one is the missing
+neighbouring finding, merged below (no curve VALUE door); this one is the missing
 PRODUCER of a path curve.
 
 **Confidence**: sure for the three facts; the shape of the fix is
 LQ3(a)'s, already ratified, and whether Python gets `segment_curve`
 or the open-chain vocabulary directly is this program's call.
+
+## Merged from `pncad-py-exposes-path-start-frame-but-no-curve-value-door` (2026-12-24)
+
+`Frame.path_start_frame` retired (PR 6465), so the title of that row no longer holds. What does: Python has no curve value at all (no `eval` or `ders1`), so a script cannot place a section at a station along a spine, as the tour's `tube_place` does, and has no spelling of `RigidMotion::turned_onto`. A curve object, or one `station_frame(path, t)` door, would do.

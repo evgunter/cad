@@ -1,10 +1,10 @@
 ---
 id: every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12
 kind: issue
-title: Every mixed rim's section escalates its touch reading at Interval at eps 1e-12
+title: "At Interval at eps 1e-12 a mixed rim's slanted sections, and a chamfer's mixed chain, are not admitted as shared rows, so the blend refuses"
 status: open
 opened: 2026-11-10
-priority: P2
+priority: P3
 cost: M
 refs: [the-shared-row-contact-class-is-levered-by-the-edges-length]
 ---
@@ -52,3 +52,5 @@ Separately, the teardrop's fillet (`band_open_mixed_chain::teardrop_row`) now st
 **2026-12-22 — most mixed rims build at Interval at eps 1e-12 since PR 9514 (GREEN lane D).** The whole-edge contact reader decides the section's touch, so no row stops on `shared_row_touch` any more and the pin this row names (`assert_touch_escalation`) is gone: bisected to `cee484d9fd`, holding at its first parent `48ce8e0285`. The rounded and lattice-drawn plates and pocket mouths, the turned outlines, the L-plate's and S-run's axis-aligned runs and the holed plates now hold tier 3 and Pappus's volume there. The rims that still refuse on the reader's own touch (the pentagon, the barrel, six bands across a cut) are EMBEDSMOOTH's `a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12`. Left of this row: the slanted sections and the chamfer's mixed chains, still pinned by `assert_shared_row_unadmitted` and `assert_chamfer_unbuilt_at_the_tightest`.
 
 **2026-12-23 (PCERT, `pcert/mirrored-images`).** The turned L-plate's run builds at Interval at eps 1e-12, and the stadium's turned sections stand as shared rows: a cone or torus section's image no longer squares an enclosure frame twice. `a_turned_l_plates_run_builds_at_interval` asks tier 3 there; the pins that leave this row are on `band_mixed_chain_across_a_cut::TOUCH_UNREAD`.
+
+**2026-12-24, tracker clean-up.** P2 to P3, and retitled to what is left. Ordinary mixed rims build at this row since PR 9514; the slanted sections and the chamfer's mixed chains still refuse, typed, only at `Interval` at the tightest ε (`assert_shared_row_unadmitted`, `assert_chamfer_unbuilt_at_the_tightest`). Its siblings of that shape are P3.

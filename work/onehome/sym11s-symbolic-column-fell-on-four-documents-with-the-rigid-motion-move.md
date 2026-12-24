@@ -1,7 +1,7 @@
 ---
 id: sym11s-symbolic-column-fell-on-four-documents-with-the-rigid-motion-move
 kind: issue
-title: sym11's symbolic column fell by 7 to 14 on four documents with PR 6717's rigid-motion move, a decision that moved
+title: sym11's symbolic column fell and its numeric and frozen columns rose with PRs 6717, 6820 and 6869: decisions that moved, pinned unjudged
 status: open
 opened: 2026-11-11
 priority: P2
@@ -69,3 +69,23 @@ re-cut for that move; nothing else in it moves.
 ## Witness pin (CIW, 2026-11-23)
 
 PR 7501 (`ciw/census-digest-goldens`) drops sym11's exact receipts but keeps this row's witness. `PAST_THE_CEILING` holds a floor on `symbolic` and a ceiling on `frozen` per document, at this tree's readings, citing this row. A theorem going numeric reds; a move the other way does not. The pin narrows to each replay's stop once this row and ONEDOOR's twin close.
+
+## Merged from `sym11s-numeric-and-frozen-columns-rose-at-6869-the-wedge-fold-stage-2` (2026-12-24)
+
+PR 6869 (`onedoor/wedge-fold-2`, "every edge reader of the dihedral
+class reads the whole-edge fold"), first-parent at ε 1e-9:
+
+| document | `e545801e0` | `3b59315dc` |
+|---|---|---|
+| `two_hole_plate` | `[1015, 670, 191]` | `[1015, 1050, 299]` |
+| `r1_annulus` | `[535, 401, 174]` | `[535, 553, 278]` |
+| `r2_link` | `[817, 667, 3299]` | `[813, 947, 3576]` |
+| `r2_filleted_bracket` | `[1427, 1006, 741]` | `[1425, 1545, 969]` |
+| `r2_rounded_pad` | `[1523, 1214, 3683]` | `[1515, 1698, 3989]` |
+
+Numeric and frozen rose on every document, symbolic fell by 2 to 8 on
+three, no contradiction fired. **Owed:** say which decisions the
+whole-edge fold moved from the symbolic tier to the numeric one (380 on
+the plate) and whether that is the fold's intent or a cost. The test's
+exact receipts are gone since PR 7501; its `symbolic` floor and `frozen`
+ceiling per document are what narrows when this row closes.

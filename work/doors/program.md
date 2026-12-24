@@ -21,23 +21,9 @@ successors on the same files. AUTHTAIL folded back in on 2026-10-26
 took the held-pick, picked-pose and preview rows (`work/held/`). What
 remains:
 
-- **The takeover's rebind** (P0):
-  `a-mate-on-a-taken-over-copys-face-goes-stale` is designed in its
-  `## Decided`. It adds an editor-core `take_over` door that re-points
-  and writes a `Rebind` per carried name, so references that read the
-  taken-over copy stay seated. Two P3 follow-ups from INTENT ride the
-  same ground:
-  - `a-takeover-could-re-seat-a-pick-its-result-keeps`;
-  - `a-takeovers-rebind-cannot-reach-part-spelled-names`.
-- **The viewer halves of AUTHOR's ruled node shapes** (P1–P2), each
-  drawing a kernel shape RECIPE built:
-  - `the-create-pane-has-no-extrude-side`: #3551;
-  - `face-pick-cannot-name-which-face`: #3571;
-  - the boolean pair, #3587 A2:
-    `a-union-that-becomes-flush-later-can-only-be-deleted-and-re-added`
-    and `the-boolean-door-evaluates-its-boolean-twice`;
-  - `the-gui-has-no-clearance-consumer`, a design fork that is weighed
-    first.
+- **The takeover's rebind**: its P0 is closed, and one P3 follow-up is
+  left on the same ground,
+  `a-takeover-could-re-seat-a-pick-its-result-keeps`.
 - **Parked on SPACES' `[ev]` PR 6209**: the split, the fillet operand
   and the mirror's two pieces, together with the generalised-takeover
   row they share. Ev's answer there decides whether each one dissolves
@@ -58,16 +44,12 @@ author's behalf, and whether the picture and the document agree about
 it.
 
 - **Held picks and their marks** (P2–P4):
-  `a-seated-tools-held-node-is-drawn-nowhere`, with
-  `a-held-face-stays-marked-while-its-form-is-collapsed` riding it
+  `a-seated-tools-held-node-is-drawn-nowhere`
   (designed in its `## Decided`: one holder, `FaceSeat`,
   `Tools::held()`, one `FLAG_HELD` lane, the open tool's panel always
-  on screen); `committed-nodes-do-not-light-the-faces-they-reference`;
-  `the-drafts-keep-held-slot-ids-across-a-document-replacement`;
-  `the-mate-and-blend-commit-rows-restate-tool-commit-row`.
+  on screen); `committed-nodes-do-not-light-the-faces-they-reference`.
 - **The picks the viewer authors** (P2): `the-viewer-authors-no-pick`.
 - **What the gestures read back off geometry** (P2):
-  `the-viewers-numeric-gestures-read-a-frame-back-off-geometry` and
   `moves-of-drops-the-third-angle-near-gimbal-lock`.
 - **The sketch preview** (P3): `a-last-leg-no-close-can-follow-is-dropped`.
 

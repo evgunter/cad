@@ -529,7 +529,7 @@ enum Want {
 /// 1e-12**: the ruling sweep's ceiling over the crossing reads about
 /// `1.0`–`1.3·10⁻¹²`, in band, on the moved rods and the rod at `π/3`,
 /// so every run refuses there before any march
-/// (`work/sectcone/a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12.md`,
+/// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`,
 /// which holds the probes that read it). At the default ε and `1e-6`
 /// the row builds.
 fn escalates_at_the_finest(tol: Tol) -> Want {

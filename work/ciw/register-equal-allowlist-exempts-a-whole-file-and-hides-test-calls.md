@@ -81,7 +81,7 @@ can then take the tests cut (1,040 lines out of `sym.rs`).
 
 ## Related
 
-`work/sym/sym-header-claims-outrun-the-code` names a second blind spot in
+`work/tier/sym-rs-is-one-file-with-a-347-line-header.md` (merged there from `sym-header-claims-outrun-the-code`) names a second blind spot in
 the same gate: `crates/sweep/src/extrude.rs` states the rim identity
 through `swept::register_rim_identity`, which the caller arm's
 `\.register_equal\(` grep cannot see, so that route is held by

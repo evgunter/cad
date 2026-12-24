@@ -2,8 +2,9 @@
 id: a-declared-contacts-class-admits-continuation
 kind: issue
 title: DeclaredContact.class is a GlueClass, so a declared contact can claim Continuation, which no contact is
-status: open
+status: closed
 opened: 2026-10-24
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -39,3 +40,7 @@ Which is right?
   field serves.
 
 Not decided in PR 5637: the spec does not settle it.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`DeclaredContact` no longer exists in `crates/topo/src`, so there is no class field to admit a continuation.

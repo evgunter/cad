@@ -2186,9 +2186,8 @@ fn the_open_drags_own_field_dragged_again_lands_its_number() {
 /// chrome.** The probe's three fields are drawn off the shown document
 /// rather than the landed evaluation, so the strand that reaches the
 /// value gesture's copy of this defect does not carry over, and no
-/// other route to a second probe under an open one has been traced
-/// (`work/view/free-move-in-flight-refusal-has-no-reachable-producer.md`
-/// owns that question). The rule is owed anyway: `SessionOp` is the
+/// other route to a second probe under an open one has been traced.
+/// The rule is owed anyway: `SessionOp` is the
 /// crate's API and every driver of it — this suite included — emits
 /// these ops directly.
 #[test]

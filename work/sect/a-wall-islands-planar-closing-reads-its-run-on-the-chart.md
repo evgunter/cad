@@ -2,8 +2,9 @@
 id: a-wall-islands-planar-closing-reads-its-run-on-the-chart
 kind: issue
 title: A wall face's ring-lane island closed by a planar chord winds on the chart (chart_island_winding), so a run holding a spline chord refuses EdgeCarrierUnsupported (RingRun)
-status: open
+status: closed
 opened: 2026-10-29
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-cylinder-face-re-homes-its-rings-on-a-chart-that-reads-no-spline-chord]
@@ -44,3 +45,6 @@ spline guard narrows to the closings that cannot read one; and a row
 closes a wall island by a planar chord across a run holding a spline
 chord.
 
+## Closed (2026-12-24, tracker clean-up): merged into `chart-island-winding-is-a-second-reader-of-a-spline-walls-island-side`
+
+Both rows end in the same change: a wall island closed by a planar chord winds by the path reader, and `chart_island_winding` retires.

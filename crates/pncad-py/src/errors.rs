@@ -565,14 +565,10 @@ pub enum ErrorClass {
 /// [`ErrorClass::QuantityOp`] is the other side of, and the reason the
 /// name `DimensionError` is published by no Python class at all.
 ///
-/// Two things this roster does NOT claim, because they are open and
-/// filed rather than decided here: the third row's `variant` where its
-/// two siblings say `kind`
-/// (`work/bind/literalerror-publishes-its-tag-under-two-names.md`), and
-/// a SEVENTH route — a replayed edit at `load` — which reaches
-/// `PersistError` with `inner_variant == "dimension"` and stops one
-/// rung above the check
-/// (`work/bind/persist-inner-variant-stops-one-rung-above-the-check.md`).
+/// One thing this roster does NOT claim, because it is open and filed
+/// rather than decided here: the third row's `variant` where its two
+/// siblings say `kind`
+/// (`work/bind/literalerror-publishes-its-tag-under-two-names.md`).
 #[doc(hidden)]
 pub const DIMENSION_DOORS: () = ();
 

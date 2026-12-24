@@ -1,10 +1,10 @@
 ---
 id: rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms
 kind: issue
-title: Rule G's exact quotient (root_quotient) is a no-op once every form is in lowest terms, and its dial is still read
+title: Dead arms that lowest terms and the constant fold left in the symbolic tier: rule G's exact quotient and its dial, nine readers of a constant denominator, and the magnitude door's fallback
 status: open
 opened: 2026-12-10
-priority: P3
+priority: P4
 cost: E
 refs: [the-mitres-feet-distance-freezes-at-sym]
 ---
@@ -28,3 +28,12 @@ terms unit did not make (its brief named rule E's dial only).
 Done when the dial and its step are removed, or kept with a measured
 reason recorded here.
 
+## Merged from `readers-of-a-constant-denominator-other-than-one-are-dead-under-the-fold`
+
+Since PR 8169 a form's denominator is one or holds an indeterminate (asserted in `Form::held`), so nine arms that handle another constant denominator never run: in `sym.rs` (`constant_value` and two in `combine`), `sym/turn.rs`, `sym/trig.rs`, `sym/manifest.rs` (`magnitude`'s first branch) and `sym/root.rs`. Delete them and let the invariant carry it, with its `debug_assert` as the guard.
+
+## Merged from `rule-gs-magnitude-door-never-asks-rule-c`
+
+`root.rs`'s `magnitude_of_root` asks `manifest::magnitude` and falls to `magnitude_atom_in` on `None`. `magnitude` answers `None` only from its constant branch's `d.recip()?`, which the argument's constant denominator cannot reach, so the fallback never runs (a planted `panic!` never fired, DECIDE-7's review). Rule C, which the original row asked about, is retired. Delete the fallback.
+
+**2026-12-24 (tracker clean-up):** Dead code and no wrong answer, so P4 by the README's bands.

@@ -2,8 +2,9 @@
 id: link-lowest-on-a-least-at-two-candidates-or-an-end-on-a-tie-reads-an-order-chosen-tangent
 kind: issue
 title: Link::lowest_on: a least tied in value at two candidates, or at an end standing on a tie, reads an order-chosen one-sided tangent
-status: open
+status: closed
 opened: 2026-12-09
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -47,3 +48,7 @@ slope. The unit that builds it,
 `work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`,
 turns this fold and the clamp into plain `min`/`max` per side, which
 names both sides.
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-f64-dual-tangent-carries-left-and-right-slopes`
+
+Carried under `## Merged from link-lowest-on-a-least-at-two-candidates-or-an-end-on-a-tie-reads-an-order-chosen-tangent` in `work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`.

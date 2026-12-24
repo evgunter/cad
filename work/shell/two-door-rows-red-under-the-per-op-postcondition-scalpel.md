@@ -2,8 +2,9 @@
 id: two-door-rows-red-under-the-per-op-postcondition-scalpel
 kind: issue
 title: Two offset door rows go red under topo's per-op-postcondition feature: a_join_sweeps_tier_1_once since PR 5666, the_door_panics since PR 5661
-status: open
+status: closed
 opened: 2026-10-27
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel, 5661, 5666]
@@ -51,3 +52,10 @@ and give the reason in one line, or make the `should_panic` row accept
 either name. Changing the kernel is not the fix.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `two-topo-rows-assume-the-default-build-under-the-per-op-scalpel`
+
+That row (TOPO, open) is about the same two tests, and both are already
+marked ignored under the `per-op-postcondition` feature with a pin that
+cites it. What this row adds, the two PRs that turned them red (5666 and
+5661), is history; the repair is that row's.

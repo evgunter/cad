@@ -1,7 +1,7 @@
 ---
 id: tilted-torus-pairs-read-no-ball-separation
 kind: issue
-title: A torus against a tilted torus, an oblique cylinder or a cone off its axis refuses on reach even where the two carriers' bounding balls are apart
+title: Tilted torus pairs march with no ball separation, where their bounding balls would say apart
 status: open
 opened: 2026-10-27
 priority: P3
@@ -31,3 +31,7 @@ across nothing (it reads stored carriers, no turned image), and rows on
 both sides of it.
 
 Moved from SECTTAIL to SECT on 2026-11-02, by `git mv`, when SECTTAIL merged back into SECT: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so SECT and the three tracks cut from it (SECTTAIL, SECTRUNG, SECTSITE) came in under one budget.
+
+## No longer Intractable (2026-12-24, tracker clean-up)
+
+The three arms this row names are gone from `section_cert.rs`: a torus against a tilted torus, a cylinder and a cone is read on the section value, whose general pose is `Components::Marched`. No pair refuses R-reach for its tilt. What is left is the cheap reading ahead of the march: a pair whose partner stands past the torus's ball (`R + r` about its centre) by a decided margin meets nowhere, and is marched today.

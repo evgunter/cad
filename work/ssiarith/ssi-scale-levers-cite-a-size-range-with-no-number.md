@@ -4,6 +4,8 @@ kind: issue
 title: Four SSI scale levers send the user 'within the model's size range', which names no number and may not be the lever for geometry already inside the 1 km box
 status: open
 opened: 2026-10-12
+priority: P4
+cost: E
 ---
 
 (Filed by the ENCL lane on `encl/eps-floor` from its sweep for text that claims a size range with no number.)
@@ -26,3 +28,5 @@ Four sized decisions in geom-brep's SSI end their recourse with "the model's siz
 `crates/geom-brep/tests/m5_pr7_ssi.rs` pins the `CHART_*` wording ("Recourse: bring the spline face within the model's size range") and moves with any rewording.
 
 - 2026-11-02 — moved from SSIMARCH to SSIARITH by `git mv` when SSIMARCH merged into SSIARITH, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SSIMARCH had fallen far under it).
+
+**2026-12-24 (tracker clean-up): banded P4.** Wording of four recourses.

@@ -1,7 +1,7 @@
 ---
 id: connectedness-counts-outer-shells-where-it-could-count-solids
 kind: issue
-title: The Connectedness check counts decided Outer shells by a sign walk, where a solid is now one piece and it could count solids
+title: The Connectedness check counts solids but still walks every shell's sign, only to refuse a body whose shell role it cannot read
 status: open
 opened: 2026-10-03
 priority: P3

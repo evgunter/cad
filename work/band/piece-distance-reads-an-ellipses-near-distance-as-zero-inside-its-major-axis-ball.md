@@ -2,8 +2,9 @@
 id: piece-distance-reads-an-ellipses-near-distance-as-zero-inside-its-major-axis-ball
 kind: issue
 title: sweep's piece_distance reads an ellipse piece's near distance as |c − centre| − major, zero anywhere inside the ball of its major semi-axis, and two end-face clearances read it
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -47,3 +48,7 @@ beside an elliptic edge). Then the near end read through the ellipse's
 arc cover (`carrier.cover_over(window).distance_range(Site::Point(c)).0`),
 which since PR 8493 carries the ellipse's gauge and the arc's own window,
 or through the gauge directly once `geom` exposes it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`piece_distance`'s ellipse arm (`crates/sweep/src/blend/surgery.rs`) now reads `geom::Position::distance_over`, the ellipse's own least and greatest distance over the window. The siblings the row names went with it: `open/end_face.rs` reads `apart` through `segment_distance_over` and `outside` through the section's scaled norm over the window. No read of the major-axis ball is left there.

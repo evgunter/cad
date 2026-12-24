@@ -2,8 +2,9 @@
 id: circle-lane-fuzz-draws-a-cone-section-that-is-no-ellipse
 kind: issue
 title: circle_lane_rows' projected-envelope fuzz draws a cone section tilted past the opening and panics in its own fixture
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -47,3 +48,9 @@ glibc 2.39; red/green before → after, and whether the output is the same:
 - `a_circles_projected_envelope_covers_its_residual`, `CAD_FUZZ_SEED=0xea6d83d1bac4eb9e` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
 
 No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The cone draw in `circle_lane_rows.rs` caps its tilt at nine tenths of
+`π/2 − α`, so the section is always an ellipse. The duplicate that carried
+the fix is `work/onehome/a-circle-lane-search-draws-a-hyperbola-section-and-panics-in-its-fixture.md`.

@@ -5,6 +5,7 @@ title: merge_coplanar_faces words an undecided Bend at a kept boundary with the 
 status: open
 priority: P3
 opened: 2026-10-09
+cost: E
 ---
 
 ## Finding (ENCL review of PR 4411)
@@ -29,4 +30,3 @@ definitely-smooth in-band edge. In lane, that is a kept smooth seam
 that is near-osculating. Out of lane (the arm PR 4411 opened), no
 constructor reaches it today: a cone operand is refused at the
 boolean's pair gate before any seam is described.
-

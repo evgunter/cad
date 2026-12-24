@@ -4,6 +4,8 @@ kind: issue
 title: SketchPlane has xy_at but no yz_at or zx_at, so a sketch on a placed world yz or zx plane reaches through RigidMotion
 status: open
 opened: 2026-10-21
+cost: E
+priority: P3
 ---
 
 ## What
@@ -34,3 +36,5 @@ Note the naming trap the review found: a plane "xz" (u = x̂, v = ẑ,
 normal −ŷ) and `zx` (u = ẑ, v = x̂, normal +ŷ) are the same plane with
 opposite normals under transposed letters. Whichever shape is chosen
 should not add an `xz` door.
+
+**2026-12-24, tracker clean-up.** Banded P3, cost E: library usability; the longer spelling works.

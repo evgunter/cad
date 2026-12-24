@@ -2,8 +2,9 @@
 id: a-ball-segment-inside-its-ball-refuses-at-the-sphere-scan
 kind: issue
 title: A ball segment inside its ball refuses ∩ and the segment's difference at the sphere extent scan
-status: open
+status: closed
 opened: 2026-10-30
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -21,3 +22,7 @@ A ball of radius 1 about the origin (B) and the segment of it below `y = 0.5` (A
 ## Evidence (2026-11-23, ORBIT `orbit/one-sphere-escape-cut`)
 
 Every op now builds at its closed form, in both orders. That branch asks the section certificate of a closed sphere group's faces in the plane arm too, as it already did for a trimmed group, so the ball's face against the cap is read before any escape is concluded. The certificate reads the circle on the rim the reduction met and clears the pair, and the section pass decides it. The pin is renamed `a_ball_segment_inside_its_ball_builds_every_op` and asserts the four closed forms per order. This row can close when that branch lands.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 7602 retired the sphere re-chart. `crates/sweep/tests/two_rims_review_probes.rs` `a_ball_segment_inside_its_ball_builds_every_op` holds every op on the pose.

@@ -94,8 +94,8 @@
 //! circle-authored geometry certifies up to its real flips, and a study
 //! whose arcs carry a frame the budget freezes, or a bulge whose forms
 //! the ring or the budget freezes, still gets an ε-scale answer.**
-//! `work/tier/symbolic-tier-census` carries what bounds each document,
-//! with numbers.
+//! `work/tier/plate-ceiling-is-now-the-scaffold-pushforward` carries
+//! which identity still bounds a document.
 //!
 //! Where a leaf refuses it is not silence: the receipt says how many
 //! and why (here, all at the leaf budget), and the coverage says where

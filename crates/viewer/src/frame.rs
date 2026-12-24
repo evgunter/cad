@@ -4000,7 +4000,7 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// (`<crate::app::ViewerApp as eframe::App>::ui`) before the panes
 /// draw whether or not the viewport is one of them. So it needs no
 /// sweeper, which is the defect
-/// `work/view/projection-fault-has-no-sweeper.md` records against the
+/// `work/vseam/projection-fault-has-no-sweeper.md` records against the
 /// field beside it. It outlives the view it describes by exactly one
 /// frame: the toolbar draws BEFORE the panes, so on the frame the
 /// viewport stops drawing this badge paints the count the previous

@@ -2,8 +2,9 @@
 id: sphere-rim-level-cosine-cancels-near-a-pole
 kind: issue
 title: A sphere rim level's cosine is recovered as √(1 − s²) and cancels near a pole
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -56,3 +57,7 @@ rim-at-extreme match (`props_rim_level`) and its rim-side unanimity
 which this row names as the model of the cure, is deleted. The cure as
 described (each level its exact `(axial, radial)` pair) does not depend on
 it.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-iso-rectangle-doors-and-the-walks-classifiers-lost-their-only-caller`
+
+`sphere_boundary` is now called only from `require_iso_rectangle`, which only tests read, so the cancellation decides nothing shipped; it goes or is fixed with that door.

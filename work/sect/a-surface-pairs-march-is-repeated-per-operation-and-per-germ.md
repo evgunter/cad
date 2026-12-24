@@ -2,8 +2,9 @@
 id: a-surface-pairs-march-is-repeated-per-operation-and-per-germ
 kind: issue
 title: A surface pair's certified march is run again for every germ mint, operation and operand order: the torus rows march one pair about eight times
-status: open
+status: closed
 opened: 2026-10-29
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -108,3 +109,7 @@ is not put to the designers while that is all it buys. The cost the nightly
 feels is the per-op certification of fitted chord edges, pcurves and the
 result gate (SECTRUNG's `torus-germ-rows-march-for-an-hour-at-a-fine-band`,
 "Where the time goes").
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-surface-pairs-section-is-carried-in-operand-order`
+
+Its measurement refuted its premise: each operation marches a pair once, and the march is 3–16 % of the rows' time. What is left, sharing across operand orders, is that row's fix.

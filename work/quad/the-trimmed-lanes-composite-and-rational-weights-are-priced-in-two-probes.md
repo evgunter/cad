@@ -4,7 +4,7 @@ kind: issue
 title: The trimmed lane's composite and rational piece weights were priced in two probes, so their ratio spreads 1.57–4.0× where one probe reads 2.2–2.5×
 status: open
 opened: 2026-11-30
-priority: P2
+priority: P3
 cost: E
 ---
 
@@ -71,3 +71,5 @@ review re-read the census's rational (2, 1) wall at 5.3–6.0 µs a cell at
 load 1 against the probe's 15.5–17, so the weight 24 prices that wall
 1.5–4× above its time. A one-probe re-measurement should take this
 table too.
+
+(2026-12-24) Re-banded P2 to P3, as `the-rotational-lanes-projected-edge-weights-are-borrowed-not-measured` is: a weight that is off spends the budget unevenly, and every enclosure still holds.

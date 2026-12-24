@@ -2,8 +2,9 @@
 id: rule-g-trades-sixteen-of-the-links-carrier-on-surface-2
 kind: issue
 title: rule G costs the link's carrier_on_surface_2 four theorems at one attempt per rung (88 -> 84, eight more through the door); with the kept-atom ladder the predicate reads 88/0/8/12, the eight to the door on the coefficient ring and two numeric on the term budget
-status: open
+status: closed
 opened: 2026-09-21
+closed: 2026-12-24
 priority: P2
 cost: H
 ---
@@ -260,3 +261,7 @@ DECIDE-3's fix pass with the measurement above.
 ## The golden is gone; the question stands (CIW, 2026-11-23)
 
 PR 7501 removes `sym_9`'s link split pin (`carrier_on_surface_2` with the ladder). This row is not about that pin. It stays open for rendering the residuals and reading the atom keys, and it is cited live from `decide_3_split_rows_interval.rs:95`, `drive.rs:361` and `sym.rs:1849/2268/2329`. The trade itself was set by Ev's ruling on #3039. What now witnesses the ladder: `sym_9`'s rows (equal totals, each retry moves one decision from numeric to symbolic) and `decide_3_split_rows_interval`'s per-rung pins.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The normal form is in lowest terms since `sym/lowterms` (PR 8960), and both numbers the row measured are gone. `crates/editor-core/tests/decide_3_split_rows_interval.rs` pins the link's `OnSurface1` and `OnSurface2` at `[108, 0]` and its `MappedSource` at `[180, 0]`, with rule G shut and with it on: every one is a theorem on both sides, so rule G trades nothing there.

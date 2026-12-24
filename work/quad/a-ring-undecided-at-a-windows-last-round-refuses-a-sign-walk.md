@@ -1,7 +1,7 @@
 ---
 id: a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk
 kind: issue
-title: A ring undecided at a window's last round refuses the sign walk while rounds remain
+title: A ring, or a one-loop sphere face's side, undecided at a window's last round refuses the sign walk while rounds remain
 status: open
 opened: 2026-10-22
 priority: P2
@@ -81,3 +81,38 @@ round 0: at round 1 at ε 1e-9 (864 units, `Accepted(Refinable)`), at
 round 2 at 1e-6 (2016 units). The row now pins both. A fix
 lets the reading spend past round 0 on a ring, against the question's
 budget, which the reading is measured before it knows.
+
+## Merged from a-one-loop-sphere-face-undecided-at-a-windows-last-round-refuses-a-sign-walk
+
+A sphere face with ONE loop meets the same end with no ring. It is asked
+both its loop's outside as a hole (`props_ring_winding`) and its area as
+its whole (`props_chart_area_side`), through `require_sphere_sides`, and
+`Run::ringed` lets the escalation stand at the window's last round. The
+cylinder and the torus do not ask a one-loop face that way.
+
+### Witness (PR 6808's head)
+
+The sphere fixtures of
+`props::quad::rotational::swap_rows::sphere::tiny_and_near_full_faces_hold_or_refuse`
+(ball radius `0.7`, the circle `tilted(ball, (1.0, 0.2), θ, _)`, its
+image projected), read at `RoundWindow::at(k)` for `k = 0..5` and at the
+schedule, on PR 6808's head (whose sphere sides read is main's,
+refactored without a change of value):
+
+| face | escalates at | schedule |
+|---|---|---|
+| disc `θ = 1e-2` | `at(0)`, `props_chart_area_side` | measures |
+| disc `θ = 1e-3` / `1e-4` | `at(0..1)` / `at(0..2)`, `props_chart_area_side` | measures |
+| sphere less disc `θ = 1e-2 … 1e-4` | `at(0)` … `at(0..2)`, `props_ring_winding` | measures |
+| sphere less the polar cap `θ = 1e-5` | `at(0..4)`, `props_ring_winding` | measures |
+| sphere less the polar cap `θ = 1e-6` | `at(0..5)`, `props_ring_winding` | measures |
+| disc of radius `π − 1e-2` / `π − 1e-3` | `at(0)` / `at(0..1)`, `props_ring_winding` | measures |
+
+A disc of `θ = 1e-5` or less is `DegenerateFace` from `at(4)` on and
+under the schedule; that is not this row. The cylinder's one-loop
+harmonic disc (`rectangle_with_circle`'s ring alone, radius `1e-1` to
+`1e-6`) decides at every `at(k)`.
+
+A narrower fix for this half alone: read the one-loop sphere face's side
+as a count window, the way the torus's is, which no window end can leave
+undecided.

@@ -2,8 +2,9 @@
 id: a-stand-in-plan-refusal-is-unreachable
 kind: issue
 title: KnotAlgebraError::StandInPlan is unreachable: a defensive refusal, or dead code?
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -27,3 +28,7 @@ A decision, recorded here:
 - **(b) Dead code.** Delete the guard and the variant.
 
 The choice turns on the end state of `the-f64-appliers-poison-where-the-projective-arm-refuses-typed`. If that item makes a stand-in plan a different type, this guard becomes unreachable by type and (b) follows.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-f64-appliers-poison-where-the-projective-arm-refuses-typed`
+
+This row says its own answer turns on the type split that the survivor owes, and the survivor already deletes the guard.

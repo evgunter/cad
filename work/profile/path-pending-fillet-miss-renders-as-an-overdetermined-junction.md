@@ -2,13 +2,12 @@
 id: path-pending-fillet-miss-renders-as-an-overdetermined-junction
 kind: issue
 title: profile: take_pending's missing fillet refuses OverdeterminedJunction, and two fillet-bookkeeping desyncs refuse UnderdeterminedLeg
-status: parked
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [constructed-tangent-joint-refusals-are-typed-kernel-defects]
-blocked_on: [profile-refusals-say-what-they-mean]
-rides_with: profile-refusals-say-what-they-mean
 ---
 
 
@@ -45,3 +44,7 @@ is stored leaving. The `Continues` and `Seam` arrivals push their own
 vertex before handing on a tip at it. No route that splits the two was
 found; not every caller of `resolve_fillet` was read, and no probe
 reached the exact-fit arm. Unconfirmed.
+
+## Closed (2026-12-24, tracker clean-up): merged into `profile-refusals-say-what-they-mean`
+
+It was a passenger of that unit, one lane and one PR; its spec is now a section there.

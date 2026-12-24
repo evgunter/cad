@@ -2,8 +2,9 @@
 id: part-unresolved-names-two-facts
 kind: issue
 title: lever_refusal_tag and resolve_fault_tag both publish part_unresolved for different facts
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -41,3 +42,7 @@ collide (`lever_part_unresolved`, with the fault's word on the inner
 attribute). Either moves a published word, so it is LIB's call.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged; banded P3 and priced E in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): merged into `sixty-one-tag-words-are-minted-by-two-or-more-maps-and-seven-are-read`
+
+The finding is carried in `sixty-one-tag-words-are-minted-by-two-or-more-maps-and-seven-are-read` under "Merged from"; one lane would do both.

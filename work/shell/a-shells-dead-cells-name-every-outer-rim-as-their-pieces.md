@@ -2,8 +2,9 @@
 id: a-shells-dead-cells-name-every-outer-rim-as-their-pieces
 kind: issue
 title: The shell's lineage names every outer rim as the pieces of each seam, slit or apex it retired
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-24
 priority: P2
 cost: C
 ---
@@ -36,3 +37,8 @@ cell (the chart-merge step), so the row would be a `dead` list per
 it, the dead cell's pieces become that chart's `rims(rim)` alone.
 Under (1a) (Ev on PR 7727) the opening stays unnamed, so a record on
 the cell that lands on no rim of its chart refuses `Stale`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-shells-retired-seams-slits-and-apexes-map-to-every-outer-rim-face`
+
+The same finding in the same loops of `Shelled::lineage`. The details
+that this row adds are carried there.

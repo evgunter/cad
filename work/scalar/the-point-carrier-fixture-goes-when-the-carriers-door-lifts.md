@@ -2,7 +2,8 @@
 id: the-point-carrier-fixture-goes-when-the-carriers-door-lifts
 kind: issue
 title: The f64-body-held-as-points fixture is deleted, and its rows and the pinned refusals go back onto the production loft, when a carrier holds enclosure knots and weights
-status: open
+status: parked
+blocked_on: [an-enclosure-carrier-holds-point-weights-and-knots]
 opened: 2026-11-22
 priority: P2
 cost: E
@@ -35,3 +36,7 @@ Each of these pins the door's refusal and says in its message what to ask once t
 - `one_segment_loop::a_lofted_one_segment_section_is_one_spline_wall_with_a_wrap_strut`: the `Interval` leg (tiers 1 and 2, and tier 3 reading the one-segment wall as the two-arc walls).
 - `a_loft_computes_its_walls_in_t`: `what_a_carrier_cannot_hold_refuses_typed_at_interval` and the two refusals in `point_inputs_loft_in_t_at_interval`.
 - `demos/tour/tests/wall_jets.rs`: the lily blade and the Klein loop at `Interval` (pinned before this unit).
+
+## 2026-12-24, tracker clean-up
+
+Parked: nothing here can start before the carrier's door admits an enclosure knot and weight, which is the row in `blocked_on`. (`scripts/gates/from-f64-sites.tsv`, cited above, is gone; the marks are comments at the sites.)

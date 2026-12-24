@@ -2,8 +2,9 @@
 id: a-rung-proved-on-a-halved-cover-can-carry-a-margin-inside-the-band
 kind: issue
 title: limb 3's widest proving rung can carry a crossing bound inside the band, and the ladder escalates there instead of taking a narrower rung
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -59,3 +60,7 @@ has the ladder's one decision made "once, on the chosen radius":
   reader re-derives it from.
 
 The row pins the pose as measured (`TUBE_IN_BAND`, then a body).
+
+## Closed (2026-12-24, tracker clean-up): merged into `ssi-limb-three-takes-the-widest-one-arc-rungs-band-verdict`
+
+The same defect: `limb_three` answers with the first proved rung's in-band margin and tries no narrower rung.

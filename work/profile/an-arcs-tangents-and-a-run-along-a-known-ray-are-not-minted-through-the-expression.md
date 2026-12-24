@@ -4,6 +4,8 @@ kind: issue
 title: An arc's chord tangents, and lines pushed along a known ray, do not go through the direction mint that asks the expression: a chord along an axis keeps a quotient's width there
 status: open
 opened: 2026-11-23
+cost: M
+priority: P3
 ---
 
 Found by the review of BOXFINISH's expression-question unit (PR 7488),
@@ -37,3 +39,5 @@ Neither changes which documents build on the corpus (the slow sets of
 and after PR 7488). What would close it: each of these names what it
 holds (the minted chord ray, or the authored ray) and records it, as
 `line_to` does (`Core::direct_leaving`).
+
+**2026-12-24, tracker clean-up.** Banded P3, cost M: interval width, measured to change no document on the corpus.

@@ -1,7 +1,7 @@
 ---
 id: a-touch-window-fuzz-seed-contradicts-the-dense-distance-at-1e-12
 kind: issue
-title: curve_pair touch-window oracle fuzz row reds at eps 1e-12 on seed 0x810fa45f837dd426
+title: curve_pair's window can say a piece recedes where the dense distance does not, on conics of radius about 500 m at ε 1e-12: the touch sweep's 1e-12 band is out until it holds
 status: open
 opened: 2026-10-23
 priority: P2
@@ -253,3 +253,24 @@ PR touches no window reading (`curve_pair/pose/window/` is unedited).
 It replays on main `93b0d1de6d` locally, with the same draw and interval.
 
 - `draw 40 interval: Recedes on (1.5248144842201173e-7, 1.5601024293739613e-7) ring None: a Circle(Circle { at: Frame { origin: Point3 { x: -5.483288762661424, y: 555.1248344116857, z: -8.519014933002486e-7 }, axis: Vec3 { x: -5.152116041498675e-10, y: -1.5469811449835858e-9, z: -1.0 }, u_ref: Vec3 { x: 0.0036131761458625903, y: -0.9999934724577652, z: 1.5451094967206395e-9 } }, radius: Size(551.3532425469962) }) b (60.49677571459823, 3.781492701899797)`
+
+## Merged from `a-window-reading-at-f64-is-contradicted-by-the-dense-distance-since-7131s-squaring` (2026-12-24)
+
+**What is left, for both rows.** The unringed half is fixed: since PR 9931 an arc no ring bounds hands on no `Recedes`, and the sweep was green at 160 fresh seeds where about 8% had been red. The bounds that say a piece recedes (`recedes`, `crates/geom-brep/src/curve_pair/pose/window.rs`) are unchanged, and an arc a ring bounds still hands the claim on. So the touch sweep's 1e-12 band stays out of `each_window_reading_holds_on_a_dense_distance_at_a_touch`, and `dense_distance_sweep` does not hold a ringed reading at that band.
+
+**Done** when the bound is right on a conic of radius about 500 m and those two exclusions come out, or when the touch sweep is shown green at that band since PR 9931. That has not been run.
+
+## Merged from `the-window-oracle-fuzz-row-is-red-on-main-at-seed-e23df1835f11f0ba` (2026-12-24, tracker clean-up)
+
+The plain row `curve_pair::pose::window::oracle::each_window_reading_holds_on_a_dense_distance` was red on main at its ε 1e-12 leg, at four seeds, each with `CAD_FUZZ_EFFORT=1`:
+
+- `0xe23df1835f11f0ba`, on main `ce93c607ba` (2026-12-19), 1 reading contradicted;
+- `0x208ab4352b7956aa`, draw 33 at `f64`, `Recedes` (at `ef6b94220b`);
+- `0x5ce812fcaa0d7cbe`, draw 18 at `f64`, two `Recedes` (at `87d6e42772`);
+- `0xda8c29601c19b6c2`, draw 32, two `Recedes` (2026-12-24, at `1541ba5339`, a head without PR 9931).
+
+None has been replayed since PR 9931, which removes the unringed `Recedes`. Replay the four first; one that is still red is a wrong reading that PR 9931 did not reach.
+
+    CAD_FUZZ_SEED=0xe23df1835f11f0ba CAD_FUZZ_EFFORT=1 \
+      cargo nextest run -p geom-brep --lib --ignore-default-filter \
+      -E 'test(=curve_pair::pose::window::oracle::each_window_reading_holds_on_a_dense_distance)'

@@ -192,7 +192,7 @@
 //! `MappedCurve` pushforward at the certifier's own samples, an
 //! identity between two INDEPENDENTLY BUILT objects that meet only
 //! where their trig collapses
-//! (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`). The
+//! (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`). The
 //! door reaches its `i = 0` sample and no other — until the trig is
 //! written in closed form, which is the section below: with rule D on,
 //! the door is what closes that residual at EVERY sample, and the two
@@ -279,7 +279,7 @@
 //! The plate's and the annulus's whole-certifying CEILINGS stopped
 //! scaling with ε — each is a fraction of the document's real study —
 //! and what bounds each is DEPENDENCY WIDENING of a real margin, not a
-//! flip (`work/sym/real-margin-dependency-widening`, the class E12
+//! flip (`work/tier/real-margin-dependency-widening`, the class E12
 //! hands the ceiling to). On the plate the bound is the study's own web
 //! assertion, whose margin `web − floor = 1e-4 + 2·Δhs − Δr_a − Δr_b`
 //! is AFFINE: its true range at scale `s` of the study is `1e-4 ±
@@ -316,7 +316,7 @@
 //! both reviews, by execution). What they wait on is the scaffold
 //! residual's retirement for arc carriers (PCURVE/D3). On the pad the
 //! fillet's identity-shaped `profile::Gate::LineSpan` is a `Min` over frozen
-//! 60-term, degree-16 products (`work/sym/symbolic-tier-census`).
+//! 60-term, degree-16 products.
 //! And the reach was measured at the UNIT bulge: a parameter bulge was
 //! outside the mechanism while the carrier's span was spelled `atan|b|`
 //! (R2's D-tab, `3.52e2 · ε` on and off alike; the span now shares the
@@ -877,10 +877,12 @@
 //! Two greps over `crates/` and `demos/` — one for the names handed to a
 //! funnel door, one for identity/gap-shaped string literals — and their
 //! union minus the bare filter words and the test-harness names. **106
-//! names** at M10-7, **104** since two retired. The rule is written out in
-//! `work/tier/symbolic-tier-census.md`, which also carries the full
-//! table: one row per name, with its bucket, its evidence and its site.
-//! Only the counts and the two families that matter are here.
+//! names** at M10-7, **104** when two had retired. It is that sweep's
+//! reading and nobody keeps it up: the K names are typed enums now, some
+//! 480 of them, and the greps no longer match. Which identity still
+//! bounds a document is
+//! `work/tier/plate-ceiling-is-now-the-scaffold-pushforward.md`. Only the
+//! counts and the two families that matter are here.
 //!
 //! | bucket | count |
 //! | --- | --- |
@@ -947,7 +949,7 @@
 //! name, which says the instrument answers "which identity-shaped
 //! predicates does the tier reach" and NOT "which predicates bound
 //! certification". Those are different populations and the second one is
-//! `work/sym/real-margin-dependency-widening.md`.
+//! `work/tier/real-margin-dependency-widening.md`.
 //!
 //! # No session, no tier — and what that does NOT mean
 //!
@@ -1761,11 +1763,11 @@ pub struct SymRules {
     /// that once.
     ///
     /// It has a dial of its own because it is the half of rule G whose
-    /// trade is MEASURED apart: on R2's link it buys 52 decisions of
-    /// `geom_brep::CertifyRead::OnSurface2` and costs 10, by opening the square of
-    /// an `abs` node the document wrote into an expansion that does
-    /// not cancel where the closed atom did
-    /// (`work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`).
+    /// trade was MEASURED apart: on R2's link it bought 52 decisions of
+    /// `geom_brep::CertifyRead::OnSurface2` and cost 10, by opening the square of
+    /// an `abs` node the document wrote into an expansion that did
+    /// not cancel where the closed atom did (with the normal form in
+    /// lowest terms neither shows there).
     /// That is the kept-atom RETRY's first shape, and a retry needs a
     /// mask bit to turn off.
     pub abs_square: bool,
@@ -2188,9 +2190,8 @@ impl SymRules {
 /// therefore matches ITSELF on both sides of an identity, so opening it
 /// — by a wider ring, or by a rule that folds the atom — can LOSE a
 /// discharge the frozen node gave. R1's boss loses ten decisions to an
-/// `abs` fold at 256 bits; R2's link loses sixteen theorems of one
-/// predicate to rule G
-/// (`work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`).
+/// `abs` fold at 256 bits; R2's link lost sixteen theorems of one
+/// predicate to rule G until the normal form was in lowest terms.
 /// A ladder cannot lose one, because the first attempt has already
 /// answered wherever it can and the second is asked only into its
 /// silence.
@@ -2250,9 +2251,7 @@ pub struct SymRetry {
     /// the link: the working hypothesis is that the twelve close
     /// through rule A's `sqrt(X)² = X` once rule G has stopped
     /// re-keying the atom, and what would confirm it is the render of
-    /// those residuals under both masks with their atom keys read off
-    /// (`work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`,
-    /// shape 2).
+    /// those residuals under both masks with their atom keys read off.
     pub without: [Option<SymRules>; MASKS],
     /// **The GROWTH GUARD** — the most forms ONE attempt's two memos may
     /// hold, for one node, before the ladder stops offering that

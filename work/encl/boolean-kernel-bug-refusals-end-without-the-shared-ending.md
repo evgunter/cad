@@ -2,8 +2,9 @@
 id: boolean-kernel-bug-refusals-end-without-the-shared-ending
 kind: issue
 title: topo: the Boolean's, mass properties' and pcurves' kernel-bug refusals end in a tag or a hand-spelled report, not the shared kernel-defect ending
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 parent: a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids
 ---
 
@@ -67,3 +68,7 @@ PR 5842, under `[ev]` PR 5780 (the boolean's volume relations are a test oracle,
 Moved from `work/issues/` to `work/encl/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Note, 2026-11-08 (PR 6584): `BooleanError::ScaffoldingOperand` and `reduce::gate_operand` are deleted, along with `validate::operand_scaffolding` and `topo::SCAFFOLDING_REFUSAL`. A Boolean operand is a finished body (`T::Finished`), whose finish runs tiers 1 and 2. Nothing in the reduce re-reads tier 2. The sphere re-cut's derived operands `debug_assert` tiers 1 and 2 instead (`boolean/ops.rs`, `through_the_join`). A citation of these symbols above names code that is gone.
+
+## Closed (2026-12-24, tracker clean-up): merged into `split-and-join-kernel-defect-endings-are-bug-only-typed-refusals`
+
+That row (CLEAVETAIL) classifies the Boolean arms listed here (`JoinDesync`, `TornComponent`, `SeamOrientation`, `ZipCorrespondence`), and says this row's repair, appending the shared ending, is the shape it retires. `RingOnCurvedFace` and `LoopWraps` are in the parent census, `a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids`.

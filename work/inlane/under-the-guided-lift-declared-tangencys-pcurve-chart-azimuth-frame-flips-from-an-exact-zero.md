@@ -2,8 +2,9 @@
 id: under-the-guided-lift-declared-tangencys-pcurve-chart-azimuth-frame-flips-from-an-exact-zero
 kind: issue
 title: Under the guided lift, declared_tangency's two pcurve_chart_azimuth_frame margins were exactly zero at the nominal, so the revalue apart move flipped them; PCERT B1 removed that decision
-status: open
+status: closed
 opened: 2026-10-17
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -27,3 +28,7 @@ Split out of `under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exa
 - The row's `flips` entry came out with that PR's merge of main (`DECLARED_TANGENCY_FLIP` removed); the row now owes no flips.
 - A direction in band on the cut line itself (θ = −1) reads the closed end τ − 1 at every scalar, pinned by `a_direction_on_the_windows_cut_reads_its_closed_end_at_every_scalar`.
 - With the flips gone, the row's `after` entry for `pcurve_map_residual` came out too: no frame flips, so nothing is computed in the other frame at `p1`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PCERT B1 (PR 5225) removed the `pcurve_chart_azimuth_frame` decision, so the two exact-zero flips are gone. `revalue_corpus::revalue_declared_tangency` runs under `Move::Apart` and owes no flip, which is what this row asked for.

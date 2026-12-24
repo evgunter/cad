@@ -2,8 +2,9 @@
 id: the-projected-frame-box-reads-an-uncharged-f64-restriction
 kind: issue
 title: The projected image's frame box decides a sector and a period gate on an uncharged f64 restriction
-status: open
+status: closed
 opened: 2026-11-04
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -31,3 +32,11 @@ Charge the box for the restriction's rounding at `f64` (the per-point bound
 `spline_incidence` carries), or read it on the `Interval`-lifted net as the
 at-rest sector does. Reproduce first. A row at the 1e-12 band: a piece whose
 box passes a sector's edge by an ulp of a far placement.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+`[simple.conditioned]` in `docs/DESIGN.md` (ratified after this row was
+filed) rules that at `f64` nothing charges, pads or estimates float
+rounding. The charge that this row asks for is one of those. The box
+is read off a de Casteljau restriction, a convex blend of the piece's
+controls, which is well conditioned, and no failure was ever reproduced.

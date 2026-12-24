@@ -2,8 +2,9 @@
 id: dist-line-triangle-takes-an-unchecked-unit-direction
 kind: issue
 title: mesh/cert.rs dist_line_triangle takes a unit direction it does not check — the surface's stored axis, so no caller holds the witness yet
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -56,3 +57,7 @@ zero or non-finite `d` answers NaN (the certificate then refuses), and
 runs it at directions from a tenth to ten times unit length, each again
 at `2⁻⁹⁰⁰` to `2⁹⁰⁰` times that, to the bit. `geom::Line::offset` itself
 is as it was. Whether that closes this row is its owner's call.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`dist_line_triangle` no longer exists. `cert_cylinder` reads the axis through `axis_beside`, and a zero axis answers NaN, which refuses.

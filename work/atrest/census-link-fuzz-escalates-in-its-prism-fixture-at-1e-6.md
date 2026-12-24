@@ -38,3 +38,12 @@ or draw the prism away from flat by more than the band. Then pin this
 seed as a deterministic row.
 
 Moved from `work/issues/` to `work/atrest/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Merged from census-link-fuzz-prism-fixture-escalates-at-1e-6
+
+The sibling row `the_link_test_agrees_with_the_prisms_own_inequalities`
+fails in the same fixture at 1e-6, on seeds `0x13dddc011d98976b`
+(margin 8.7e-6) and `0x0936e76f7ad5e957` (margin 5.2e-6), in about one
+run in two. The fix is the fixture's, so it serves both rows. A skipped
+draw costs detection power and never correctness, but it must be counted
+and reported.

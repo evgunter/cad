@@ -2,8 +2,9 @@
 id: the-split-leaves-curved-pieces-touching-along-a-curve-with-no-guard-the-census-reads
 kind: issue
 title: The plane split can leave a side's pieces touching only along a curve on curved faces, with no PartsTouch counterpart, where the census does not read whether curved faces of two parts touch
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -43,3 +44,7 @@ it reads undecidable, the split needs the Boolean's guard, or the
 census's curved-touch reading (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`
 is where the gate's reading of what doors build is held). Not measured
 by this lane.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The question is answered: the split records the pair (`crates/sweep/tests/a_curved_keel_in_the_plane.rs`, `a_curved_keels_two_copies_are_recorded_on_the_vs_side`). What that row still pins, `CensusUndecidable { MayOverlap }`, is `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`'s.

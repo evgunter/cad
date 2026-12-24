@@ -2,8 +2,9 @@
 id: ledger-recovery-recipe-fails-in-a-shallow-clone
 kind: issue
 title: The ledger's recovery recipe fails in a shallow clone with a message that reads like a wrong recipe
-status: open
+status: closed
 opened: 2026-09-12
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -101,3 +102,12 @@ itself.
 Whether CI's own checkouts are shallow, and so whether any gate or
 script in `scripts/` depends on a `git show <sha>:` that would fail the
 same way. Worth one grep by whoever takes this; I did not run it.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`docs/DOC-LEDGER.md`, the one place that stated the recipe and that this
+row asks to amend, is gone. Its entries are one-note files under
+`docs/doc-ledger/`, each naming its commit, and there is no shared
+recipe left to carry the sentence. CLAUDE.md already warns of shallow
+checkouts. The remedy stays as written above: `git fetch origin <sha>`
+first.

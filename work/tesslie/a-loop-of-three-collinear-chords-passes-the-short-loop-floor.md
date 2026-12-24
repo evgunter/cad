@@ -34,6 +34,4 @@ the unsplit body meshes at both. The same holds at bulge 0.05 from
 
 A floor that reads whether the drawn polygon has a region, or a
 refusal whose words name the δ-coarse chord polygon rather than the
-triangulator. Compare
-`zero-area-laminae-whose-traversals-differ-by-rounding-refuse-under-words-for-other-causes`,
-the lamina residue of the empty-patch row.
+triangulator.

@@ -2,8 +2,9 @@
 id: main-red-the-cone-cavitys-cap-and-cone-refuse-at-a-departure-across-their-hyperbola-as-built
 kind: issue
 title: Main red (slow set) at 917cf7232: the cone cavity's cap and cone, as built, refuse at the Departure arm across their hyperbola in both cavity-cap rows
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -35,3 +36,7 @@ Not traced: the merge that turned them red. Both rows are in the slow
 set, so the PR gate does not run them.
 
 Reproduction: `cargo nextest run -p sweep -E 'test(/^a_cone_cavitys_cap_holds_across_its_hyperbola::/)'`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`234d2db0d` (2026-12-23) drops a crossing read in band where it stands off the leg, and with it the file's rows hold: `the_hollows_hold_whole` asserts the whole hollows `Embedded`, caps and cones included. Not re-run here.

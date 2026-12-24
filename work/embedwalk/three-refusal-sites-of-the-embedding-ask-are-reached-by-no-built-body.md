@@ -4,7 +4,8 @@ kind: issue
 title: Two refusal sites of the embedding ask (by-kind, declined witness) are reached by no built body and are pinned at the engine only
 status: open
 opened: 2026-11-21
-priority: P2
+priority: P3
+cost: M
 ---
 
 
@@ -90,3 +91,5 @@ a terminal sliver (sweep slow run 49675150463). The pin is renamed
 No built body this row names now reaches the terminal-sliver site.
 Whether a pair that shares something still reaches it was not
 measured.
+
+Re-banded P2 to P3 (2026-12-24): what is owed is a pin for a guard, not a change of behaviour.

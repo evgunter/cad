@@ -2,8 +2,9 @@
 id: step-import-unwrap-reads-a-whole-period-off-a-value
 kind: issue
 title: step-import's outerness unwrap reads a whole-period integer off a value by rounding
-status: open
+status: closed
 opened: 2026-10-17
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -47,3 +48,7 @@ reads an undecided mark as the refusal it is. Alternatively, the
 item can record why this f64 import heuristic is exempt.
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`unwrap` (`crates/step-import/src/chart.rs`) lifts a sample with `geom_core::period::Period::<f64>::angle().near(next, prev)`, the shared home of a period's copies, and no longer reads a whole period off a rounded quotient. A step past a quarter turn refuses `SeamDependent`.

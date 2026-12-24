@@ -41,3 +41,5 @@ Found by the delta review of PR 6576 (`onecopy/boolean-standing`). That PR merge
    - **Open question (not built): each cause on its own standing.** That would mean `NoTangentPlane` as `Refusal::of_apex`, `Crease` as `Refusal::of_crease`, and `NoSectorArm` as a limit (row 2). A ladder over the faces would then read past these causes rather than stop on them. That moves outcomes: a crease corner refused by its own standing lets a solid touching itself there finish undetected (`a-solid-touching-itself-at-a-spline-crease-corner-finishes-undetected`). It waits for that row, and for a reading that tells a germ the census may skip from one it must not.
 
 3. **Row 2 versus DESIGN's naming rule (N-c).** `BooleanError::refusal()`'s doc says row 2 holds whatever a variant's name is. That records a standing departure from DESIGN's `Unsupported*` naming rule, with no rename and no DESIGN revision scheduled. Ev's call.
+
+Item 3 is answered (2026-12-24): PR 6702 ruled that a name carries no class and the standing is the class, so nothing is owed there. Item 2's split of names is done, and its open question waits on the crease row. Item 1 is what remains.

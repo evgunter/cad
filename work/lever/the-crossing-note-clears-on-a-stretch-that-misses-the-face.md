@@ -2,8 +2,9 @@
 id: the-crossing-note-clears-on-a-stretch-that-misses-the-face
 kind: issue
 title: rest::crosses clears its in-band note on a point extrapolated through two unread offsets; clear it where the whole stretch that can meet the plane misses the face
-status: open
+status: closed
 opened: 2026-12-11
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [8333, 8972]
@@ -40,3 +41,7 @@ ends' offsets and reported to Ev before the change lands (Ev's condition
 on PR 7140).
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-piece-in-band-at-both-ends-clears-its-note-on-an-extrapolated-point`
+
+One reading, `rest::crosses`' clearing of its in-band note; that row holds the pinned body and `crosses_rows.rs` cites it, and this one's form to build is carried there.

@@ -2,10 +2,11 @@
 id: a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3
 kind: issue
 title: A spanning face's run is raised by the question and not kept by tier 3
-status: open
+status: parked
 opened: 2026-11-30
 priority: P2
 cost: M
+blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -47,3 +48,7 @@ withdraws `self_intersection_spans` as a decided name.
 
 The run's recipe itself is under question (PR 7673, what
 `[topology.tiers]` means by a face's run); this row waits on that.
+
+## Parked (2026-12-24, tracker clean-up)
+
+On `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`: it takes out the kept runs and the raise that this row would move. Read this row again when that lands, and close it if nothing is left of it.

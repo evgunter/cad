@@ -2,8 +2,9 @@
 id: split-walk-reads-a-run-vertex-at-a-pole-or-apex-by-its-own-distance
 kind: issue
 title: The split walk decides a run vertex at a sphere's pole or a cone's apex by two readings of its own, one of them quadratic near the pole
-status: open
+status: closed
 opened: 2026-10-30
+closed: 2026-12-24
 ---
 
 
@@ -44,3 +45,7 @@ deleted, and neither `run_azimuth_images` nor its `chart_window_*` pole and
 apex names are left in the tree. Whether the joint decision that replaced
 the walk (`pcurves::decide_joint`) owes anything here is this row's
 owner's to say before it closes.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`run_azimuth_images` and the split's `chart_window_*` readings are deleted. `singular_at` in `crates/topo/src/pcurves/decision.rs` reads `vertex_at_singular_point`, the one reading of a vertex at a chart singularity.

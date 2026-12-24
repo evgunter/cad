@@ -2,8 +2,9 @@
 id: route-fields-builds-both-python-objects-to-return-one
 kind: issue
 title: route_fields builds of and via on every call and each of its four getter callers discards one
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -54,3 +55,7 @@ touched and the py suite should be untouched by it.
   `::via`, `CarriedRefusal::of` / `::via` — the four indexing callers.
 - `crates/pncad-py/src/py/assembly.rs`, `assembly_err`'s `E::Product`
   arm — the caller that genuinely wants both.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The cost is one short-lived Python object per getter call on a refusal, which the row calls small. Splitting `route_fields` changes nothing a caller can see.

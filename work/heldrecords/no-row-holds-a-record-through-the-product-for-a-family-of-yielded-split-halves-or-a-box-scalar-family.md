@@ -4,7 +4,7 @@ kind: issue
 title: No row asserts a record carried through the product for a family of yielded split halves, or for a family at a box scalar (Interval, Sym), where a member is a Replay leaf
 status: open
 opened: 2026-11-30
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -34,3 +34,5 @@ Two cases have no row that asserts a record:
 Each wants one row of the shape of the patterned seat's: the record on
 each member counted at the product, and the family's `⊔` deciding no
 contact a second time. (EMBED orchestrator)
+
+Re-banded P2 → P3 (2026-12-24, tracker clean-up): the carry is built and only its pin is missing.

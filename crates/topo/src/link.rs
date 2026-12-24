@@ -2775,8 +2775,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record, pending 6592's `Alike`
-        // (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`). Every reference is read at
+        // stays live on the record. Every reference is read at
         // `q`'s distance first; only where none answers there is each read
         // again out at its wedge's reach ([`ArcReach::Out`]). A reference
         // refused at `q`'s distance is kept by its standing

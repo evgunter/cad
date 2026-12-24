@@ -5,6 +5,7 @@ title: dm1's bolts and nuts touch the l-bracket, and the assembled body's at-res
 status: open
 opened: 2026-11-04
 priority: P3
+cost: M
 ---
 
 

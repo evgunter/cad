@@ -2,8 +2,9 @@
 id: session-shims-and-test-imports
 kind: issue
 title: The split's pub use shims leave two spellings of every moved path, and re-pointing the 32 test files needs CHROME's glob
-status: open
+status: closed
 opened: 2026-09-04
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -90,3 +91,7 @@ board, whose real state the tracker's vocabulary cannot spell. Put to
 Ev as `tracker-has-no-status-for-an-unscheduled-trigger`.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The deviation has become the convention: about 120 test files now import from `viewer::session::{…}`, against 32 when this was filed, and new ones follow. Both spellings name one item, so re-pointing every test would change no behaviour and move against the direction the code has taken.

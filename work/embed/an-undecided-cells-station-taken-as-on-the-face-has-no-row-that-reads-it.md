@@ -4,6 +4,7 @@ kind: issue
 title: the part reading's cell arm never takes an undecided cell's station as a point of the face, and no row reads it: the mutant survives because placement decides the planar bodies first
 status: open
 priority: P2
+cost: E
 opened: 2026-12-07
 ---
 

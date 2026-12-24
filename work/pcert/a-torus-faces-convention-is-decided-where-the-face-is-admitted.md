@@ -7,7 +7,7 @@ opened: 2026-10-15
 priority: P3
 cost: M
 design: true
-refs: [band-scale-torus-geometry-ends-as-a-kernel-defect, can-an-import-reach-a-state-only-a-kernel-bug-otherwise-reaches]
+refs: [can-an-import-reach-a-state-only-a-kernel-bug-otherwise-reaches]
 ---
 
 
@@ -20,7 +20,9 @@ indefinitely", 2026-10-15).
 
 Today `chart_pcurve`'s torus arm decides the face's convention (a tube
 radius `r` and a ring gap `R − r` each clear of the band) per row, and
-a band-scale tube or a near-horn torus ends as `Unsized::Defect`. The
+a band-scale tube or a near-horn torus ended as `Unsized::Defect`
+(`band-scale-torus-geometry-ends-as-a-kernel-defect`, closed: an in-band
+torus class now goes to the general lane). The
 two designers on fork-log row 142 recommended deciding it where a
 torus face is admitted (`set_face_surface`, revolve, import), ending in
 `TorusConvention::{Tube, Ring}.sized()`, required again by the torus

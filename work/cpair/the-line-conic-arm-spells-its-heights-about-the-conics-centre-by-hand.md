@@ -2,8 +2,9 @@
 id: the-line-conic-arm-spells-its-heights-about-the-conics-centre-by-hand
 kind: issue
 title: The line × conic arm of meet spells (c − o)·n by hand five times, around the one spelling plane_offset, so its heights round at the line origin's ulp
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 ---
 
 
@@ -36,3 +37,7 @@ Each rounds at `ulp(|o|)`. The window's projection is charged
 The arm reads each through `geom::plane_offset` (or a re-posed point
 form where it reads a point of the line), its window's charge dropped,
 with a far-origin row on the line × conic route at ε 1e-12.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`line_conic` (`crates/geom-brep/src/curve_pair/pose.rs`) spells none of them by hand now. Each point's height is `Conic::height_of`, whose body is `plane_offset`, and the extent, level and slant harmonics are `Conic::height_along`, stated from the point the conic stores. The window's charge that is left is marked at its site (`bare-rounding: re-pose`).

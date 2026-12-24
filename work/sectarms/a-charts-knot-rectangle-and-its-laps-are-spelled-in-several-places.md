@@ -4,6 +4,7 @@ kind: issue
 title: A chart's knot rectangle and its lap arithmetic are each written in several places of geom-brep
 status: open
 opened: 2026-12-23
+cost: E
 priority: P3
 ---
 

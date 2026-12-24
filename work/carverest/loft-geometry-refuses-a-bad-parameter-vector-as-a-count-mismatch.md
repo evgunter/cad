@@ -2,8 +2,9 @@
 id: loft-geometry-refuses-a-bad-parameter-vector-as-a-count-mismatch
 kind: issue
 title: loft_geometry refuses a NaN, descending or unclamped parameter vector as a count mismatch
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -32,3 +33,7 @@ counts agree) and names no recourse.
 A refusal arm for a parameter vector that is not clamped `0 → 1` and
 strictly ascending, naming the first offending index. It belongs at the
 fit's door, so `skin_on` and `loft_geometry` both say it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`loft_geometry` and `skin_on` check the parameters first (`check_parameters`, `crates/sweep/src/skin.rs`) and refuse `SkinError::ParametersInvalid`. With equal counts it says the parameters "do not ascend strictly from exactly 0 to exactly 1", with a recourse. The fit's own door is `a-wide-end-parameter-refuses-as-a-count-mismatch`.

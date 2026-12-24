@@ -2,8 +2,9 @@
 id: a-clearance-refusal-says-body-0-of-a-node
 kind: issue
 title: A clearance refusal says 'body 0 of <node>', where the viewer says a node's first body as the node
-status: open
+status: closed
 opened: 2026-11-01
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -30,3 +31,7 @@ weigh, possibly together with the DOCTAIL row: a body-scope phrase in
 `editor-core::spoken` that both the kernel and the viewer say through.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `engine-refusals-give-no-recourse-and-name-raw-node-ids`
+
+Carried under `## Merged from a-clearance-refusal-says-body-0-of-a-node` in `work/clear/engine-refusals-give-no-recourse-and-name-raw-node-ids.md`.

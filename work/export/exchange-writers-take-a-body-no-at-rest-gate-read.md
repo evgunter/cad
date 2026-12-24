@@ -1,11 +1,11 @@
 ---
 id: exchange-writers-take-a-body-no-at-rest-gate-read
 kind: issue
-title: The STEP writer refuses a null edge by hand and reads neither the rest of tier 2 nor orientation; the STL writer reads neither
+title: step-export still spells refusals for bodies its door cannot be handed (EmptyLoop, Corrupt, the placeholder half of UnsupportedSurface): restate them as invariants of AtRestBody
 status: open
 opened: 2026-10-06
-priority: P3
-cost: M
+priority: P4
+cost: E
 ---
 
 
@@ -48,3 +48,11 @@ reach the writer (`crates/step-export/tests/export.rs`,
   writer's unit rows that build a `Writer` over a raw `Body` re-read.
 
 - 2026-11-02 — moved from REIMPORT to EXPORT by `git mv` when REIMPORT merged into EXPORT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and REIMPORT had fallen far under it).
+
+## What is left (2026-12-24, tracker clean-up)
+
+The STL half is gone: its writers take only a `mesh::Bounds`, a mesh `mesh::read_bounds` showed to bound a region with its triangles facing outward, so no inside-out or open mesh reaches them (`crates/stl/src/lib.rs`). `NullScaffoldEdge` is gone as well. The STEP writer's arms are what is left.
+
+## Merged from `export-error-arms-delegate-no-recourse` (2026-12-24)
+
+`Corrupt { what }` renders `corrupt body ({what})` with no recourse. Read each of its sites: one an `AtRestBody` rules out becomes an invariant, and one a caller can still reach says what to do. Nothing was found pinning the text. (P3 to P4: no public door reaches these arms, so what is left is code hygiene.)

@@ -2,8 +2,9 @@
 id: infer-outer-reads-an-arcs-sag-off-a-sample-polygon
 kind: issue
 title: step-import's infer_outer tests one probe per ring against the other ring's per-edge sample polygon, so a probe in an arc's sag reads Out and the face refuses NoUniqueOuter
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -42,3 +43,7 @@ a minimal repro is a planar face whose hole's first sample lies
 within the sag of a 16-sample outer arc.
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `import-infers-the-outer-loop-from-a-sampled-polygon`
+
+One lane rewriting how `infer_outer` reads containment does this in the same change. The finding is carried there.

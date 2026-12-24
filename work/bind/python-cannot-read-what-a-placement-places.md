@@ -2,8 +2,9 @@
 id: python-cannot-read-what-a-placement-places
 kind: issue
 title: Python has Doc.placements() but no read of which body a placement places, so a script cannot say "a placement reads X"
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 ---
 
 
@@ -17,3 +18,7 @@ count the remainder's placements
 placement reads `outcome.instance`". The spec asks for no such read;
 a `Doc.placed_by(placement) -> NodeId` (or the node's operand read
 through the existing node view) would let a script say it.
+
+## Closed (2026-12-24, tracker clean-up): merged into `python-cannot-ask-what-a-node-reads-or-what-reads-it`
+
+The finding is carried in `python-cannot-ask-what-a-node-reads-or-what-reads-it` under "Merged from"; one lane would do both.

@@ -2,8 +2,9 @@
 id: select-refusal-predicate-names-are-unpinned
 kind: issue
 title: four of the five SelectRefusal.predicate names reachable from Python are pinned nowhere
-status: open
+status: closed
 opened: 2026-09-03
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -69,3 +70,7 @@ the body and stays LIB's to execute once the kernel side lands.
 ## Re-homed at S-BOOL's exit (2026-09-16)
 
 Moved from `work/bool/` to LIB (the Python façade and its pins are LIB's) when S-BOOL closed (`docs/S-BOOL-EXIT-WALK.md`); the item's content, id and history are unchanged.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The five names are gone. `SelectionRead` has one member, `PlaneDistance`, and `crates/pncad-py/tests/test_selectors.py` asserts its key as Python reads it.

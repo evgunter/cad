@@ -61,3 +61,9 @@ rather than through de Boor's ratios), or a break placement that keeps
 both kinks while giving them a span the certificate can read, such as
 one break at the corner and a carrier reparameterization over the
 hair.
+
+## Clean-up (2026-12-24)
+
+`general_chart_image` is gone since PR 7537. `geom_brep::carrier_image`
+breaks at a crossing only where the image misses there, so the witness
+has to be run again on it before anything is built.

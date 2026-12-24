@@ -2,8 +2,9 @@
 id: main-red-a-prism-moved-half-a-band-off-the-line-leaves-no-vertex-at-meet-at-1e-6
 kind: issue
 title: main red: three prisms and the plate, one moved 0.5 eps off the line, leave no vertex at MEET in member order [3, 1, 2, 0] at eps 1e-6
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -25,3 +26,7 @@ right: 1
 ```
 
 It passed at the default ε in that PR's slow run. Related rows that name this test for other findings: `work/heldrecords/a-fold-of-prisms-on-one-contact-line-leaves-a-vertex-on-edge-unrecorded-in-its-union.md`, `work/atrest/a-boolean-value-glue-into-one-vertex-records-no-coincidence.md`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `main-red-a-prism-moved-off-the-line-builds-no-vertex-at-meet-at-1e-6`
+
+The same work: one lane would do both in one change. Its text is carried there.

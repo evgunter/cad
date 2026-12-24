@@ -31,3 +31,7 @@ method of the expression (or takes a bound only the symbolic scalar
 meets), so a numeric scalar has no impl to answer with, and the
 numeric witness check `register_equal` does today is named as what it
 is.
+
+## Merged from `free-identity-is-two-expressions-in-one-scalar`
+
+`free_identity` at `Sym` returns a scalar whose number is the caller's margin and whose node is an identity over a free variable; the identity's own number is thrown away. It is the one place where a `Sym`'s number is not its node evaluated, and EX2 (PR 8855) names it as the exception. Moving it onto the expression has to settle that: a pair that is not a scalar, a node for the reading, or as it is with a reason. Its callers have not been read. Every free variable also mints one shared node, `nullary(at.value, SymOp::Free, 0)`, at whatever number its caller passes.

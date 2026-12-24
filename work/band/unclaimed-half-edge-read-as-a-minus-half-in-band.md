@@ -2,8 +2,9 @@
 id: unclaimed-half-edge-read-as-a-minus-half-in-band
 kind: issue
 title: a half-edge its own edge does not claim is read as that edge's minus half: 5 site(s) on this ground
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -90,3 +91,7 @@ self-pair checks, and `merge_faces.rs`' `#[cfg(test)]` tear hooks.
 | band | `unclaimed-half-edge-read-as-a-minus-half-in-band` | `crates/sweep/src/blend/surgery.rs`, the rim arc mate, ~:3651 | mate |
 | no owner | `unclaimed-half-edge-read-as-a-minus-half-unowned` | `crates/topo/src/props.rs`, the curved-face edge record, ~:1825 | direction |
 | no owner | `unclaimed-half-edge-read-as-a-minus-half-unowned` | `crates/topo/src/pcurves.rs`, `is_plus`, ~:1199 | direction |
+
+## Closed (2026-12-24, tracker clean-up): merged into `unclaimed-half-edge-reads-the-3532-table-does-not-list`
+
+One class with one repair, `Edge::claim` made reachable and its direction reading given one home, which that row owns. The sites left here are carried there.

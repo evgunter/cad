@@ -2,8 +2,9 @@
 id: escalation-discards-misses-an-arm-that-returns
 kind: issue
 title: "escalation-discards.sh misses an arm that returns on an escalation: `Err(_) => return …`"
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -50,3 +51,9 @@ Owed beside the above: widen the pattern to these shapes, or name them
 under "WHAT IT CANNOT SEE", then re-sweep.
 - 2026-11-22 — **Re-banded P2 → P3 by CIW triage.** A gate blind spot (an `Err(_) => return …` arm). One instance, PR 6949 (2026-11-14), caught in review. Not about latency.
 Widening a grep pattern costs nothing measurable.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-search-that-answers-by-mutation-and-ok-unit-hides-its-question-mark`
+
+The sibling gate over the same rule (`geom_core::ladder::climb`), read
+by the same view and the same markers. The shapes it misses are carried
+there.

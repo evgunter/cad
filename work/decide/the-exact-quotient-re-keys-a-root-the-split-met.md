@@ -1,10 +1,10 @@
 ---
 id: the-exact-quotient-re-keys-a-root-the-split-met
 kind: issue
-title: rule G's exact quotient re-keys a root the split met: sqrt(N/D) with D | N no longer meets sqrt(N)/sqrt(D) — the remedy is a canonical factorisation of a root's argument
+title: sqrt(N/D) with D | N no longer meets sqrt(N)/sqrt(D) in lowest terms: a root's argument has no canonical factorisation
 status: open
 opened: 2026-09-24
-priority: P2
+priority: P3
 cost: H
 refs: [DECIDE-4, rule-d-reaches-the-unit-bulge-only]
 ---
@@ -57,3 +57,5 @@ A canonical factorisation of a root's argument: `sqrt(Q·D) =
 sqrt(Q)·sqrt(D)` and `|P^k| = |P|^k`, keyed on the square-free parts.
 With it, both spellings key the same atoms. That is a multivariate
 factorisation, and it is not in DECIDE-4.
+
+**2026-12-24 (tracker clean-up):** The dial is not the cause any more. Every form is in lowest terms before a root is minted over it (PR 8960), so `sqrt(N/D)` is `sqrt(Q)` with `root_quotient` on or off, and `the_split_spelling_is_what_the_quotient_trades` pins both split spellings refused either way. The remedy above is unchanged. P3, from P2: two built shapes lose a proof, nothing answers wrongly, and no measured document mints either.

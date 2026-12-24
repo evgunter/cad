@@ -18,7 +18,7 @@ wherever the value channel's selector straddles; the expression is
 consulted only by a later zero proof. About 1,060 `min`/`max`/`abs`
 lines are not enumerated. Site rows that are special cases:
 `a-select-arm-read-over-the-whole-box-leaves-its-domain-in-half-exp-and-a-ruled-regions-aim`,
-`three-values-read-wide-over-a-box-make-half-the-tour-drives-undecided-asks`,
+`an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings`,
 `a-margin-through-a-hull-…`, `an-axis-pairs-bound-reads-the-chord-…`,
 `the-fillet-reads-two-signs-…`.
 

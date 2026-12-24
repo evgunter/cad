@@ -2,8 +2,9 @@
 id: bound-list-readers-have-three-homes
 kind: issue
 title: Three bracket-depth bound-list readers: bounds-allowlist.sh awk, bounds_census.rs, test_utils::source
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -50,3 +51,14 @@ Moved from GUARD to CIW on 2026-11-20, by `git mv`, when GUARD merged into CIW: 
 ## 2026-12-17: the sole-bound reader moved to `scripts/gates/sole-bounds.sh`
 
 `crates/geom-core/tests/bounds_census.rs` is deleted (census rule, PR 8965): its walk is now the Python matcher in `scripts/gates/sole-bounds.sh`, the same shapes (generic list and `where` clause, split at top-level commas, sole bound by spelling) over `rust_strip.blank`'s view. The three readers are now two in the gates' languages (that gate and `bounds-allowlist.sh`'s awk) and `test_utils::source::top_level_split`; neither gate cites the other's reader yet.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+One of the three readers is gone: `bounds_census.rs` is deleted, and its
+walk is `scripts/gates/sole-bounds.sh`. That gate's header names
+`bounds-allowlist.sh` as its other half and says which shapes each
+reads, and `bounds-allowlist.sh` names it back, which is the least
+change the row asks for. `test_utils::source::top_level_split` is a
+general splitter, not a bound-list reader. One reader for both gates
+would join two that ask different questions, for no hole that either
+leaves.

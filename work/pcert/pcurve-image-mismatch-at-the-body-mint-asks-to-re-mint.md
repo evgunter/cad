@@ -2,8 +2,9 @@
 id: pcurve-image-mismatch-at-the-body-mint-asks-to-re-mint
 kind: issue
 title: pcurve certification: ImageMismatch reached through the body's pcurve mint asks the caller to re-mint the image the mint itself built
-status: open
+status: closed
 opened: 2026-10-09
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -55,3 +56,8 @@ next to `Limb` is the same split).
 - 2026-11-02 — moved from PCTAIL to PCERT by `git mv` when PCTAIL merged into PCERT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and PCTAIL had fallen far under it).
 - 2026-11-03 — Measured on `pcert/certify-arms-end` (PR 6448). `ImageMismatch` no longer asks to re-mint: it ends by `PcurveCheck::ImageIdentity` (`Unsized::Defect`), the kernel's defect at a build and the stored culprit at rest. A public build door does reach it: `PcurveCache::certify` is public through pncad's `geom_brep` re-export, and `pcurve_general.rs`'s `the_closed_form_door_refuses_a_general_image` handed it a `General` image. That wrong-door case is now its own arm, `FittedGradeAtClosedFormDoor`, ending in the hand-off lever ("hand a Fitted or General image to certify_fitted or certify_general"). The remaining `ImageMismatch` sites, a caller's hand-built image among them, still end in the defect at a build: filed as `geom-brep-public-certify-doors-end-caller-input-as-the-kernels-defect-at-a-build`. Whether the body's mint reaches `ImageMismatch` is still unmeasured.
 
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`ImageMismatch`'s `Display` in `crates/geom-brep/src/pcurve_cache.rs` carries
+no recourse, so no reader is told to re-mint. It ends through
+`PcurveCheck::ImageIdentity`, the door's defect, as this row asked.

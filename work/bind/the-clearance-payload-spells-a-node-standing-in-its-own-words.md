@@ -2,8 +2,9 @@
 id: the-clearance-payload-spells-a-node-standing-in-its-own-words
 kind: issue
 title: The clearance goldening form spells a node standing in words no other channel uses
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -15,3 +16,7 @@ Found by PR 3782's review (`memoized-refusals-speak-inner-nodes-through-the-fram
 The question is whether `NodeStanding` gets one kernel word per arm (`NodeStanding::word`), which the goldening form prints and each binding vocabulary maps from, or whether the goldening form adopts one of the binding spellings.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+`payload` (`crates/editor-core/src/clearance.rs`) is the goldening form, a machine channel that only the goldens compare. No reader meets its words beside the binding's.

@@ -2,8 +2,9 @@
 id: certified-arms-reads-a-round-to-nearest-stretch-at-f64
 kind: issue
 title: chart_region::certified_arms calls its spline arm certified, but at f64 it is built from a round-to-nearest stretch sup
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -43,3 +44,11 @@ every scalar. Either:
 
 This is the same shape as EXCH's
 `surface-promotion-claims-a-certificate-from-a-round-to-nearest-bound`.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+`[simple.conditioned]` in `docs/DESIGN.md` (ratified after this row was
+filed) rules that at `f64` nothing charges, pads or estimates float
+rounding. The measured effect here is about one ulp. That `f64` estimates and
+`Interval` certifies is said once, in `crates/geom-core/README.md`
+("Float rounding"), so the arm needs no statement of its own.

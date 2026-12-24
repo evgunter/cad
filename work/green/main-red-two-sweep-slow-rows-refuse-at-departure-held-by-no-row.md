@@ -2,8 +2,9 @@
 id: main-red-two-sweep-slow-rows-refuse-at-departure-held-by-no-row
 kind: issue
 title: Main red (slow set) at dbb37cda59: two sweep rows refuse at the Departure arm, held by no row (two tipped cones, a tied vertex at second order)
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 ---
 
 
@@ -26,3 +27,7 @@ for each test's name).
 
 Not traced: the merge that turned either red, and whether the two share
 the Departure arm's cause.
+
+## Closed (2026-12-24, tracker clean-up): merged into `main-red-the-two-tipped-cones-cost-guard-row-reads-embedded`
+
+Item 1 is EMBED's open row, which says the same of the same test. Item 2, the tied vertex, is EMBEDCORNER's settled question: `the-tied-vertex-arm-is-retired-for-the-carrier-outcome` closed on 2026-12-06 with the tie reading kept and extended (PR 8191).

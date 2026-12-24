@@ -38,9 +38,12 @@ Sites (`crates/step-import/src/`):
 - `recognize_curve.rs`, `try_line` and `straight_map` (the chord) and
   `try_circle` (the
   chord, the three-sample normal, the radial `u_ref`): estimator
-  directions, the circle's also filed as
-  `circle-recognition-normalizes-its-plane-normal-with-no-mint`. Another
+  directions, the circle's was also
+  `circle-recognition-normalizes-its-plane-normal-with-no-mint`, closed (see
+  the last note). Another
   lane was editing this file when the row was filed.
 
 The surface recognizer's `try_plane` jet read (`patch_jet_mid`) has no
 copy in `recognize_curve.rs`; `chart_flipped` shares it.
+
+2026-12-24, tracker clean-up: `try_circle`'s normal and `u_ref` are minted as one frame now, so of its three directions only the chord is left. `recognize.rs`'s `try_cylinder` (`axis_sum`, `chord`, `radial`) has the same shape and belongs to this class; it was filed on `circle-recognition-normalizes-its-plane-normal-with-no-mint`, closed.

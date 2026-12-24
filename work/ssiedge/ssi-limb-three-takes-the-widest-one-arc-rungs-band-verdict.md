@@ -5,6 +5,7 @@ title: ssi: limb 3 takes the widest one-arc rung's band verdict without descendi
 status: open
 opened: 2026-10-06
 priority: P2
+cost: M
 ---
 
 
@@ -41,3 +42,11 @@ answers, so the defect is latent on main.
 
 Descend past an in-band rung as past a straddling one, and refuse with
 the narrowest rung's verdict.
+
+## Merged from a-rung-proved-on-a-halved-cover-can-carry-a-margin-inside-the-band
+
+It is not latent any more. Since PR 7776 halves the tube's cover, the widest rung that proves is often one that proves by little. `sweep`'s `germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint`, placement 2, at epsilon 1e-6: `A ∪ B` refuses `AnalyticRung3(Escalated { limb: Tube, margin 3.61e-6, band [1e-6, 1e-5] })` and `B ∪ A` builds, so the answer depends on the member order. The test pins it as `TUBE_IN_BAND`. At the default epsilon and 1e-12 both orders build.
+
+The other repair considered is to halve the cover until each box clears the band, which would put the band and the extent into the cover's inputs, and so into what a reader re-derives it from. Whether a narrower rung clears here is not measured. `crates/geom-brep/README.md` C2 has the ladder decide once, on the chosen radius, so descending past an in-band rung restates that sentence.
+
+2026-12-24: still so on main; `climb_tube` in `ssi/certify.rs` returns a proved rung's escalation.

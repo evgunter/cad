@@ -52,3 +52,5 @@ frame, in place of the reversed-traversal convention it fixes today.
 That is `full.rs`'s ground and coupled to the one-band rewrite and to
 `a-full-revolves-curved-wall-carries-two-seam-meridians-nobody-wrote`,
 which is rewriting `full.rs`.
+
+**2026-12-24 (tracker clean-up):** The third item is gone: the full revolve builds one band (PR 7414), so there is no `0...π` label. The wall anchors and the rim direction stand; the rim direction is the one a user can read.

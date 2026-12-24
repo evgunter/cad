@@ -2,8 +2,9 @@
 id: limb-2s-set-aside-first-reading-leaves-its-decisions-on-the-trail
 kind: issue
 title: Limb 2's first reading that clears and is then set aside leaves its decisions on the trail, which the rounds take again
-status: open
+status: closed
 opened: 2026-11-12
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -48,3 +49,10 @@ reads its parts' bounds off the hull (`projected::SpanHull::meters`),
 which certifies a part's lever in certification arithmetic and takes no
 decision, so `offset_cleared` leaves nothing on the trail for a set-aside
 reading to repeat.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`projected::offset_cleared` reads its round off the hull and compares the
+bound in `f64` (`ssi::certify::clears`); neither it nor `round_bound`
+decides through `k_stats`, so a reading that is set aside leaves nothing
+on the trail.

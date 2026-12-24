@@ -2,8 +2,9 @@
 id: the-ray-walks-curved-and-fallback-readings-subtract-an-aim-from-a-carriers-own-origin
 kind: issue
 title: The ray walk's curved-carrier readings and the fallback aim subtract two points that may share a boxed term; none is measured over a box
-status: open
+status: closed
 opened: 2026-11-15
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [the-side-readers-ray-rides-the-body-it-reads-over-a-box]
@@ -125,3 +126,7 @@ All reach one, and five of the body's nine aimed rays are set aside at
 `h = 0.25`, eight at `0.45`. The body still reads its side by the rays
 left. Not shown: which of these a reading that subtracts no aim would
 decide.
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings`
+
+The 2026-12-23 re-judging left both rows open for one reason, on one body: the read door declines a margin that holds an opaque value. The survivor carries this row's sites and its table.

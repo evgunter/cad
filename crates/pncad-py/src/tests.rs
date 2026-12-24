@@ -5798,7 +5798,7 @@ enum Holder {
 /// 2026-09-15 over every literal passed to the two `&'static str` door
 /// parameters under `src/py/`), every one minted at a call site and
 /// read by no instrument —
-/// `work/bind/dimension-error-op-carries-twelve-words-minted-at-call-sites.md`
+/// `work/bind/evaluationerror-stub-lists-five-reasons-and-the-door-raises-six.md`
 /// is that row, and it is not this one. A SECOND such field arrives
 /// with this census silent, which
 /// `the_errors_mint_census_cannot_see_a_word_channel_that_is_not_a_declaration`
@@ -5842,7 +5842,7 @@ enum Holder {
 /// answers less well. They stay because `crates/test-utils/*` is
 /// another program's territory and widening its grammar is a filed row
 /// rather than one taken here —
-/// `work/bind/the-mint-reader-hosts-three-lexer-operations-of-its-own.md`.
+/// `work/bind/pncad-py-tests-rs-is-six-thousand-lines-and-carries-two-unremeasured-floors.md`.
 ///
 /// What is about THIS census and nothing else is the
 /// `(self type, trait, item name)` key, the attribution of a literal
@@ -5865,8 +5865,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         held_by: &[Holder::Outside(
             "nothing: it is a `#[doc(hidden)]` anchor whose whole content is a \
              six-row prose table, and the count that table fixes was written \
-             three ways with two different numbers before it existed, which is \
-             `work/bind/the-dimension-door-table-is-prose-nothing-re-derives.md`",
+             three ways with two different numbers before it existed",
         )],
     },
     MintingItem {
@@ -5904,7 +5903,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         held_by: &[Holder::Outside(
             "nothing: its `op` parameter's twelve words are minted at call sites \
              under `src/py/` and no instrument reads them, which is \
-             `work/bind/dimension-error-op-carries-twelve-words-minted-at-call-sites.md`",
+             `work/bind/evaluationerror-stub-lists-five-reasons-and-the-door-raises-six.md`",
         )],
     },
     MintingItem {
@@ -7356,7 +7355,7 @@ const DISCRIMINANT_ATTRIBUTE_STUBS: &[DiscriminantStub] = &[
         minted: crate::errors::ValidationRefusal::ATTRIBUTES,
         undeclared: &[(
             "reason",
-            "validation-error-reason-is-raised-and-the-stub-declares-only-door",
+            "evaluationerror-stub-lists-five-reasons-and-the-door-raises-six",
         )],
     },
 ];
@@ -7405,9 +7404,8 @@ fn tracker_row_exists(id: &str) -> bool {
 /// attribute here. No line in `pncad.pyi` spells it today
 /// (`rg ': Final$' crates/pncad-py/pncad.pyi` is empty, 2026-09-15),
 /// so the divergence was latent and the fixture below now holds one.
-/// That is the instance closed and not the class:
-/// `work/bind/one-stub-convention-has-two-readers-in-two-languages.md`
-/// carries the pair. This check stays in Rust because its other half
+/// That is the instance closed and not the class.
+/// This check stays in Rust because its other half
 /// is `crate::errors::EvalReason::ATTRIBUTES` — a Rust const read as a
 /// const, which a Python copy would have to re-spell, and re-spelling
 /// a word is the defect this census exists to find.
@@ -7865,7 +7863,7 @@ fn the_errors_mint_census_reds_by_name_on_a_map_that_spells_no_literal() {
 /// and interpolated into the class's message. Twelve words arrive that
 /// way today, every one of them minted at a call site under `src/py/`
 /// and read by no instrument
-/// (`work/bind/dimension-error-op-carries-twelve-words-minted-at-call-sites.md`,
+/// (`work/bind/evaluationerror-stub-lists-five-reasons-and-the-door-raises-six.md`,
 /// measured 2026-09-15). A SECOND such field would arrive with this
 /// census silent, and that is what this executes.
 ///

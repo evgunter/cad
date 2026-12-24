@@ -73,7 +73,7 @@
 //!
 //! Far-from-origin operands meet the projection and exhaustiveness
 //! machinery's own representation floors
-//! (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`),
+//! (`work/sectarms/a-sphere-against-a-spline-wall-a-kilometre-across-settles-no-foot.md`),
 //! each a loud, typed refusal, never a silent miscertification.
 //!
 //! **Why cylinder×sphere first**: both operands' composites convert
@@ -552,9 +552,9 @@ pub enum SsiError {
     /// seeding floor is an extent's sixty-fourth (`m5_pr7_ssi.rs`'s
     /// `a_marched_door_reaches_an_empty_tube_ladder`); so does
     /// [`certify_rung3`] with a declared carrier. The
-    /// pcurve cache reports it in a sentence of its own; the plane ×
-    /// NURBS edge lane folds it into `Unsupported` through its wildcard
-    /// (`work/isotail/plane-nurbs-refusal-arms-with-no-ending.md`).
+    /// pcurve cache reports it in a sentence of its own, and the plane ×
+    /// NURBS edge lane carries it through as its own arm
+    /// (`edge_nurbs`'s `LadderEmpty`).
     TubeLadderEmpty {
         /// The extent the ladder was scaled from (meters): the caller's
         /// extent at [`certify_rung3`], the domain's

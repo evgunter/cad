@@ -58,3 +58,5 @@ What the row asks is still unmeasured: a one-face ball whose wrap edge is NOT a 
 Which of these such an edge mints, and so whether it meshes, refuses typed, or reaches the census, has not been built. The site is now `trimmed::loop_polygon` over `trimmed::face_domain`.
 
 **Reach may have grown.** `import-mints-the-wrap-tip-at-a-chart-singularity` closed with PR 7774. Import's singularity pass (`step-import/src/normalize/singularity.rs`) adopts a wrap edge "the file states" ending at a pole as stated. So a STEP file whose seam is a spline from pole to pole may now reach this case, where the row's "Reach" said no door minted one. I have not built such a file.
+
+2026-12-24 (tracker clean-up): the premise of the first half is gone. PR 8613 retired the walk and the dispatch, so every one-face ball, a meridian-wrapped one included, meshes on the chart lane (`crates/mesh/tests/the_one_face_ball.rs`). What is unmeasured is only a wrap edge that is a spline from pole to pole.

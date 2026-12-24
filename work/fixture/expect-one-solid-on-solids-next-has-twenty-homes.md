@@ -4,9 +4,9 @@ kind: issue
 title: expect("one solid") on solids().next() has twenty homes and no door
 status: open
 opened: 2026-09-22
-priority: P3
-cost: D
-refs: [the-face-to-solid-walk-is-spelled-per-test-file, 2977]
+priority: P4
+cost: M
+refs: [2977]
 ---
 
 
@@ -78,8 +78,8 @@ or walk with several private homes* — and ATREST's charter is what the
 at-rest validator DECIDES, not how a suite spells its topology
 helpers.
 
-**Not a duplicate of `the-face-to-solid-walk-is-spelled-per-test-file`,
-and both should be read together.** That row is the `face → Face::shell
+**Not a duplicate of `the-face-to-solid-walk-is-spelled-per-test-file`
+(closed as fixed).** That row was the `face → Face::shell
 → Shell::solid` walk, which now has a door (`Body::solid_of_face`).
 This one is `body.solids().next().expect("one solid")` — solid
 ENUMERATION under an assumption, not a walk, and no door exists for it
@@ -99,3 +99,5 @@ twenty homes.
 Cross-filed reference, not a claim on HELPER's ordering.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+- 2026-12-24 — P4, from P3: every site sits beside an assertion on the solid count. Cost `D` becomes M: a checked door and about forty sites. `topo::carve::single_solid` already refuses with the count, but it is `pub(crate)`; opening it is the short way.

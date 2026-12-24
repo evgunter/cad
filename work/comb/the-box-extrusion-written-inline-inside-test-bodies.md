@@ -2,8 +2,9 @@
 id: the-box-extrusion-written-inline-inside-test-bodies
 kind: issue
 title: Outside the named builders, the rectangle extrusion appears in at most 100 more functions, inline in their bodies
-status: open
+status: closed
 opened: 2026-09-19
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -70,3 +71,7 @@ S-TCOST's, S-TINT's and S-EDIT's ground and S-DUP claims no territory
 (`plan.md`); a program that wants its share claims it by `git mv`.
 
 Moved from REROUTE to COMB on 2026-11-20, by `git mv`, when REROUTE merged into COMB: REROUTE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one COMB carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `private-extruded-wrappers-over-test-support-extruded`
+
+One lane would do both in one change. What this row asks for is carried there.

@@ -1,9 +1,10 @@
 ---
 id: unclaimed-half-edge-read-as-a-minus-half-in-tess
 kind: issue
-title: a half-edge its own edge does not claim is read as that edge's minus half: 2 site(s) on this ground
-status: open
+title: a half-edge its own edge does not claim is read as that edge's minus half: 3 sites in crates/mesh
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -96,3 +97,9 @@ Both sites survive, and PR 8613 moved one of them.
 - `crates/mesh/src/trimmed.rs`, the chart lane's `loop_polygon` (was "the trimmed-face loop walk"): `let forward = edge.he_plus == hek`.
 
 `grep he_plus ==` over `crates/mesh/src` finds no other direction or mate read; every other hit is a doc comment, or `chords`' face pair, which reads both slots. `topo::Edge::claim` is still `pub(crate)` (`entity.rs`), so the repair's precondition, a public direction read, still stands. The other slates' tables cite `walk.rs` at the moved site. I did not edit them: one file, one item.
+
+2026-12-24 (tracker clean-up): a third site has come in, `crates/mesh/src/division.rs`, beside `boundary.rs` and `trimmed.rs`. `topo::Edge::claim` is still `pub(crate)`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `unclaimed-half-edge-reads-the-3532-table-does-not-list`
+
+One class with one repair, `Edge::claim` made reachable and its direction reading given one home, which that row owns. The sites left here are carried there.

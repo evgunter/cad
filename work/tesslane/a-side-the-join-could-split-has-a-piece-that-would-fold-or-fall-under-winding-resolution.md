@@ -4,6 +4,7 @@ kind: issue
 title: A side the join could split has a piece that would fold or fall under winding resolution
 status: open
 priority: P3
+cost: M
 opened: 2026-11-23
 ---
 

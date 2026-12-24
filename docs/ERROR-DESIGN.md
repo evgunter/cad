@@ -447,7 +447,7 @@ as rational functions of `X` and `sqrt(1 + X²)`, which the range of
   parameter (`work/tier/real-margin-dependency-widening.md`);
 - **an identity the algebra does not yet reach**: a form past the term
   budget, or with a coefficient outside the exact ring
-  (`work/tier/symbolic-tier-census.md`).
+  (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward.md`).
 
 ## Open
 

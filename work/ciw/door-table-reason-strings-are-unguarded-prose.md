@@ -2,8 +2,9 @@
 id: door-table-reason-strings-are-unguarded-prose
 kind: issue
 title: Read each reason string in review_m1_pr5_internal's ALLOWED table against its door's body, and fix the wrong ones
-status: open
+status: closed
 opened: 2026-09-19
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -32,3 +33,10 @@ cause cost more than it would catch.
 What would close it: every ALLOWED reason has been read against its door, the wrong ones are corrected, and the count is recorded on the closing PR.
 
 - 2026-11-22 — **Reformulated by CIW triage** (the earlier body is in git history): The `ALLOWED` table (review_m1_pr5_internal.rs:237-459) is read only by name (:552, :587). The one recorded wrong reason (cyl_wall_sheet) was fixed on PR #2887 on 2026-09-19, and nothing has been recorded since. The proposed reason-vs-body test would red on every door-body edit until the prose catches up, so it would cause fix cycles without having caught anything yet. Keep only the reading. See reform/door-table-reason-strings-are-unguarded-prose.md.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The `ALLOWED` table is deleted from `review_m1_pr5_internal.rs`
+(2026-12-17). Each door carries its reason at its own site, as a `//
+tier1: survives — WHY` marker that `scripts/gates/mutation-doors.sh`
+requires, so a reason is in the diff that changes its door.

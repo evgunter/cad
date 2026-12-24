@@ -1655,7 +1655,7 @@ pub(crate) mod tests {
     /// (`topo::ReduceRead::VertexFaceSide`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
     /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
-    /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`);
+    /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`);
     /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
     /// of its partner over its whole span (`geom_brep::WallRead::Departure`,
     /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).

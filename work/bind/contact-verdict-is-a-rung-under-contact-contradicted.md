@@ -2,8 +2,9 @@
 id: contact-verdict-is-a-rung-under-contact-contradicted
 kind: issue
 title: pncad: topo::ContactVerdict, ContactContradicted's verdict, is a payload rung on no curated list and has no Python word
-status: open
+status: closed
 opened: 2026-11-09
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -30,3 +31,7 @@ Every verdict ends the same way (the defect ending, no lever), and the record's 
 ## Repair shape
 
 Carry `ContactVerdict`, `RestRuling`, `TangentRuling`, `RestRow` and `TangentRow` in the prelude's section 5 beside `ValidationError`, and give `ValidationFinding` a word for the verdict's kind (one attribute, `None` on every other arm, as `stale_kind` is). Then delete the disposition row and the pointer in `ContactVerdict`'s doc.
+
+## Closed (2026-12-24, tracker clean-up): merged into `payload-rungs-behind-struct-payloads`
+
+The finding is carried in `payload-rungs-behind-struct-payloads` under "Merged from"; one lane would do both.

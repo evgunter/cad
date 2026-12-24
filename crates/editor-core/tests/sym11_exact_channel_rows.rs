@@ -45,13 +45,12 @@ use crate::m10_9_pins_interval::measured_studies;
 /// settled by the segments' ends, which lie on the other carrier, so
 /// the bracket and the pad replay whole.
 ///
-/// **The floor and the ceiling are witnesses of two open rows**, which
-/// ask whether moves of these columns were decisions lost:
-/// `work/onehome/sym11s-symbolic-column-fell-on-four-documents-with-the-rigid-motion-move.md`
-/// and `work/onedoor/sym11s-numeric-and-frozen-columns-rose-at-6869-the-wedge-fold-stage-2.md`.
+/// **The floor and the ceiling are witnesses of an open row**, which
+/// asks whether two moves of these columns were decisions lost:
+/// `work/onehome/sym11s-symbolic-column-fell-on-four-documents-with-the-rigid-motion-move.md`.
 /// A theorem that goes numeric, or a form that newly freezes, reds
 /// here; a move the other way does not. They narrow to the stop alone
-/// once both rows close.
+/// once that row closes.
 ///
 /// The floors fell, and the pad's ceiling, when validation stopped
 /// reading an adjacent line pair's shared vertex (PROFILE, `dbc608ffba`):

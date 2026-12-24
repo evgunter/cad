@@ -4,7 +4,7 @@ kind: issue
 title: The far-placement theorem-vs-numeric mechanism is reached only past the session box, which now refuses it first
 status: open
 opened: 2026-11-21
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -14,4 +14,4 @@ Filed by ONEROUND's `oneround/box-certify-ask` (certification asks the session b
 
 **What is left.** The file now pins only that the box refuses the far bodies; the mechanism it was written to measure (the four disputing cells, the `Sym<f64>` rescue at `(1e-9, 3.7e7)`) is reached through no door. Wanted: a ruling that the far-placement mechanism is ruled out by the box at a shipped run (the file's own prose already says the box and the admission rule rule it out together), in which case the file can shrink to that pin; or an in-box placement that still separates the channels, if one exists at 1e-12.
 
-
+**2026-12-24 (tracker clean-up):** P4: nothing is wrong and no reach is lost; what is left is a test file to shrink to the pin that the box refuses the far bodies.

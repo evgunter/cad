@@ -2,8 +2,9 @@
 id: a-split-credit-in-a-pin-file-reads-as-a-rise-once-its-pr-merges
 kind: issue
 title: A pin file's '# from OLD_PATH' split credit passes on the PR that adds it and reds every later PR once it merges
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -35,3 +36,12 @@ the gate's selftest wants a case for "split, then judged against a base
 that already has the split".
 
 P4 by `work/README.md` Priority (tooling whose payoff is CI going red less often); E.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The pin file is gone. A split file names its origin in a `//
+census-origin: OLD_PATH` comment, and `scripts/gates/census_ratchet.py`
+sums the file with its origin in the base and in the tree alike and
+compares the sums. So once the split is in the base the two sides hold
+the same files, and the comment "does nothing a reader needs, and may
+go" (its header).

@@ -2,8 +2,9 @@
 id: main-red-three-torus-ring-rows-read-their-winding-verdict-count-off-the-pin-again
 kind: issue
 title: Main red (slow set): three chord_join::torus_ring_rows read their winding's verdict count off its pin again (11,441,280 against 10,333,440 and two like it)
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -24,3 +25,7 @@ Three slow-set rows of `crates/topo/src/chord_join/torus_ring_rows.rs` read thei
 **Owed.** Bisect the move on main, then either re-take the pin with the move's cause named or fix the cause. The row's message says a change here moves the K record.
 
 - 2026-12-20: the reproduction above used `--all-features`, which turns on `topo/per-op-postcondition`, a feature the gate holds out. PR 9104's delta review measured at the gate's features on merged main `79b9c10515`, and read the same three counts (11,441,280, 14,362,560, 14,691,840). That is the measurement of record.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The same three counts as `work/oneround/main-red-three-torus-ring-rows-move-their-winding-count-at-pr-9591.md`: PR 9591 moved them, and PR 9953 put them back (closed 2026-12-22).

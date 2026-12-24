@@ -2,8 +2,9 @@
 id: ring-and-scaffold-refusals-read-three-ways
 kind: issue
 title: restfront/tess/topo: a ring on a curved face and a null-scaffold edge read three ways across validate, props and mesh
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -111,3 +112,7 @@ mints none. Three readings remain:
   `NullScaffoldEdge` (~3384), at rest.
 - `mesh::TessellateError::NullScaffoldEdge` ("finish the surgery
   first", a near-copy of the lever outside its one home).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The readings agree now. `mesh` has neither `RingOnCurvedFace` nor `NullScaffoldEdge`, and `NullScaffoldEdge` is gone from `props.rs` and `validate.rs` too. `props` and `validate` both read a curved face with a ring as "the kernel cannot yet measure", the reading this row settled on.

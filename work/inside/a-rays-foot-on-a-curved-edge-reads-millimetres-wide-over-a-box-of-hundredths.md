@@ -4,6 +4,8 @@ kind: issue
 title: A ray's foot on a curved edge reads millimetres wide over a parameter box of hundredths of a millimetre, so its on-carrier reading is undecided on every leaf that reaches it: 192 reads on the tour's first drive
 status: open
 opened: 2026-12-05
+priority: P2
+cost: M
 ---
 
 
@@ -56,3 +58,5 @@ measured the ray's start at 0.57 mm by 1.21 mm over a 0.1 mm box and
 named the fixed-ray unit
 (`the-side-readers-ray-rides-the-body-it-reads-over-a-box`) for it;
 whether that unit also covers these feet is for its owner to say.
+
+- 2026-12-24 — P2, cost M, where it had no band: interval width that leaves a drive's edge readings undecided, on points that are never near the edge.

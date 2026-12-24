@@ -2,8 +2,9 @@
 id: the-vertex-table-census-reads-a-multi-line-attribute-as-the-end-of-the-run
 kind: issue
 title: raw_door_census is red on main: a multi-line #[allow] above sweep's test_support hides its test cfg
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-24
 ---
 
 
@@ -42,3 +43,7 @@ What it needs: `attributes_above` to take a whole attribute, however
 many lines it spans (or the `#[allow]` on one line), and a row in the
 census's own tests for a multi-line attribute between the cfg and the
 `mod`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `main-red-the-raw-door-census-names-sixteen-lines-of-sweeps-test-support`
+
+One red test. This row has its cause, which is carried there.

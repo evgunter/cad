@@ -2062,7 +2062,7 @@ impl ViewerBehavior<'_> {
         self.name_field_ui(ui, node, row.slot);
     }
 
-    /// **The bound `node`'s failure states for `slot`**, "under 50 mm",
+    /// **The bound `node`'s failure states for `slot`**, "49.9 mm builds",
     /// told in the frame's working notation: read off the lead its
     /// failed row offers for the slot ([`ViewerBehavior::failed_rows`]).
     fn slot_bound(&self, node: RecipeNodeId, slot: pncad::document::SlotId) -> Option<String> {

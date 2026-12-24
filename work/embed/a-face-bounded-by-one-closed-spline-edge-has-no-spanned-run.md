@@ -2,10 +2,11 @@
 id: a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run
 kind: issue
 title: A face bounded by one closed spline edge reads no run from it
-status: open
+status: parked
 opened: 2026-11-23
 priority: P2
 cost: M
+blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -98,3 +99,7 @@ prices the walk once no run gates a cell (PR 8537), every one but one is
 
 So five of the six slow tests the gate's landing census could not finish
 need this reading. The times hold the edge's readings once a question.
+
+## Parked (2026-12-24, tracker clean-up)
+
+On `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`: the pair is refused because its rates are levered at a run of about zero, and that unit takes the lever out. Read this row again when that lands, and close it if nothing is left of it.

@@ -9,11 +9,8 @@ the chart boundary and its consumers are one track again. The sitting of
 
 ## The slate
 
-**12 P2, 20 P3 and 11 P4 rows**, with no P0 or P1. The only weight on the
-load is one unbanded row, `cell-region-reach-reads-a-spline-cell-by-wide-eval`,
-which the next orchestrator bands first, along with
-`a-split-reduce-on-a-torn-body-panics-at-pcurves-unreachable-own-loop`, which
-has no cost.
+**8 P2, 20 P3 and 4 P4 rows**, and one P1,
+`a-joint-on-the-singular-set-holds-the-line-it-walks` (H).
 
 Two closed CHART rows are kept here because live rows lean on them:
 `clearance-cells-are-decided-in-model-space` (the model-space cell
@@ -25,12 +22,12 @@ verdict's design record, whose measure half CLEAR's
 
 ## Order
 
-The P2 rows first. Three are hard:
+The P2 rows first. Two are hard, and the third is medium:
 - `a-planar-face-with-a-conic-trim-has-no-region-door` (H);
 - `a-closed-collapsed-side-has-no-turn-or-side-reading` (H), the follow-up
   of the collapsed-side ruling (`[ev]` PR 7287), whose joint refuses at a
   closed side today;
-- `a-seam-faces-image-refusal-is-dropped-so-off-and-uncovered-both-end-unplaced` (C).
+- `a-seam-faces-image-refusal-is-dropped-so-off-and-uncovered-both-end-unplaced` (M).
 
 CHART's two region-door rows,
 `a-landings-edge-parameter-is-spelled-three-times-in-the-region-doors`
@@ -39,13 +36,9 @@ copies inside `region.rs` and its doors; they run as one unit, and touch
 nothing INTENT owns. `azimuth-inf-arm-has-two-homes` (P3 E) rides with
 them if its lane is on `chart_region.rs`'s `certified_arms` anyway.
 
-The E rows go as sweeps: the refusal-text rows
-(`chart-refusal-prose-outgrows-the-viewer`,
-`chart-region-ray-exhausted-says-read-at-a-tighter-eps`,
-`chart-region-ray-exhausted-tells-the-point-to-leave-a-boundary-it-is-off`,
-`chart-region-corrupt-spells-its-kernel-defect-ending-by-hand`,
-`chart-region-arm-unbounded-names-its-chart-by-string`) are one unit, and
-the two `pcurves.rs` doc rows are another.
+The refusal-text row, `chart-refusal-prose-outgrows-the-viewer`, is one
+rewrite of `ChartRegionError`'s text, and the two `pcurves.rs` doc rows
+are another unit.
 
 The spline-chart P3s filed off the collapsed-column unit
 (`a-spline-charts-closure-is-read-at-a-band-and-folds-in-band-to-open`,
@@ -53,18 +46,15 @@ which carries Ev's "fix it later when necessary";
 `a-spline-net-collapsed-over-its-whole-u-domain-reads-periodless`) wait for
 a body that needs them.
 
-## Wait on ATREST before building on the declared-pair door
+## Read ATREST's work before building on the declared-pair door
 
 `chart_region::declared_pair_overlap` is the door the at-rest census's
-confirm pass reads. ATREST is rebuilding that census under D10:
-`mates-declare-no-contact` (stage 4 I) is dispatched, and
-`the-at-rest-census-is-a-check` (stage 5 C: nothing at rest refuses)
-waits on it. Before dispatching these rows, read where that work left
+confirm pass reads. ATREST rebuilt that census under D10
+(`mates-declare-no-contact`, `the-at-rest-census-is-a-check`: nothing at
+rest refuses). Before dispatching these rows, read where that work left
 the door:
 - `a-planar-face-with-a-conic-trim-has-no-region-door`;
-- `chart-region-cylinder-pair-gates-tilt-and-offset-one-at-a-time`;
-- `chart-region-carrier-gates-read-vertices-not-arcs`;
-- `chart-definite-diag-labels-an-interval-lower-end-as-an-f64-value`.
+- `chart-region-cylinder-pair-gates-tilt-and-offset-one-at-a-time`.
 
 A row whose consumer has become a check rather than a refusal may change
 band or retire.

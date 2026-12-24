@@ -2,8 +2,9 @@
 id: the-gil-release-rows-window-narrows-with-the-wheels-speed
 kind: issue
 title: test_cancellation's GIL-release row counts 1 ms stamps in the middle half of the evaluate window, which a fast enough wheel narrows below one stamp
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -17,3 +18,7 @@ cost: E
 ## Fix
 
 Make the window long by construction at the fastest profile the gate builds, e.g. a document sized so the run takes well over a stamp interval at opt-level 1 and up. Or count the stamps over the whole window minus the switch-interval margins at its edges, instead of over the middle half.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-cancelling-mid-run-row-checks-its-prefix-less-often-on-a-faster-wheel`
+
+The finding is carried in `the-cancelling-mid-run-row-checks-its-prefix-less-often-on-a-faster-wheel` under "Merged from"; one lane would do both.

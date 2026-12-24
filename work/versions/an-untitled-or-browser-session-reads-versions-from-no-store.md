@@ -6,6 +6,7 @@ status: open
 priority: P3
 parent: the-store-keeps-every-version-and-history-undoes-without-destroying
 opened: 2026-12-04
+cost: M
 ---
 
 A session with no folder (an untitled native session, and every browser session) has its *history* on the store's in-memory backend (`viewer::history::History::new` over `pncad::workspace::HistoryArea::in_memory`), but its *versions* side is on no store at all: `DocSession::new_document` and the session's start set `resolver: None` and `store: parts::StoreRead::unbacked()` (`crates/viewer/src/parts.rs`, `StoreRead::unbacked`), whose every question refuses `Refusal::NoDocumentDirectory`. ASSEMBLY AQ1 names the in-memory backend for an untitled session and the browser; the versions read is the half that does not use it.

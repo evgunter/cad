@@ -2,8 +2,9 @@
 id: a-union-beside-a-slit-misses-an-edge-overlap-record
 kind: issue
 title: A union of a slit form with a part flush beside the slit, its edge along the slit's line, builds without the edge-overlap contact record: tier 3' refuses UnrecordedContact EdgeEdgeOverlap
-status: open
+status: closed
 opened: 2026-10-21
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -84,3 +85,7 @@ toggle, not committed) the ring's form refuses 3′ again. Pinned by:
   `a_ring_crossed_along_its_line_places_its_germs_apart::a_pyramid_beside_the_ray_unites_at_tier_3_prime_on_its_records`.
 
 Nothing of the row's "Owed" is left; it can close.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Both witnesses now build and hold tier 3′ on the records they carry: the rows in `crates/topo/tests/a_keel_on_the_floor_subtracts_as_a_slit.rs` and `crates/topo/tests/a_ring_crossed_along_its_line_places_its_germs_apart.rs` that cite this row assert it.

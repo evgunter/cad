@@ -1,11 +1,11 @@
 ---
 id: a-chart-foot-for-an-iso-arm-is-a-fresh-nearest-projection
 kind: issue
-title: edge_nurbs::chart_foot places an iso arm's end by a fresh nearest projection, not from a stored chart point: the class the wall image's start is
+title: A rim arm's end on a folded wall and one at a seam have no row through the pcurve mint
 status: open
 opened: 2026-11-25
+cost: E
 priority: P3
-cost: M
 ---
 
 
@@ -43,3 +43,5 @@ arms offer each to the iso certification (each pair of end feet, for a
 measured row). The rows this item asks for, an end on a folded wall and
 one at a seam read through the mint, are not written: the door's own
 rows are geom's `surfaces_inversion`. Open until they are.
+
+- 2026-12-24 — retitled to what is owed: the fix landed with PR 7537 (above), and only the two rows remain. (Tracker clean-up)

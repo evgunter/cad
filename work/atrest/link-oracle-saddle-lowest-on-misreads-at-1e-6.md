@@ -2,8 +2,9 @@
 id: link-oracle-saddle-lowest-on-misreads-at-1e-6
 kind: issue
 title: link's offset_and_lowest_on_meet_the_written_down_distance fuzzer finds a saddle whose lowest-on reads 2.8e-4 off at ε 1e-6
-status: open
+status: closed
 opened: 2026-10-28
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -36,3 +37,7 @@ Replay:
 
 Pin the seed as a deterministic row beside the fix, then fix either the
 `lowest on` reading on a saddle or the oracle's written-down value.
+
+## Closed (2026-12-24, tracker clean-up): merged into `link-lowest-on-a-saddle-misses-the-written-down-distance-at-1e-6`
+
+Carried under `## Merged from link-oracle-saddle-lowest-on-misreads-at-1e-6` in `work/atrest/link-lowest-on-a-saddle-misses-the-written-down-distance-at-1e-6.md`.

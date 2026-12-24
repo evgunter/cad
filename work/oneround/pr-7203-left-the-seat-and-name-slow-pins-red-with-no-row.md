@@ -2,8 +2,9 @@
 id: pr-7203-left-the-seat-and-name-slow-pins-red-with-no-row
 kind: issue
 title: PR 7203 renamed Circle.frame to at and added Ellipse.held, which moved every curve-bearing seat4/7/8 and name-table slow-set digest; it merged with those pins red and no row
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -15,3 +16,7 @@ Found by CIW's census lane (PR 7501) and its review, 2026-11-23.
 **Repaired by PR 7501.** That PR reads curves and surfaces by their values (`fixture::digest::canonical`), not by their field names, so a renamed field, or an added field holding nothing, no longer moves these pins. It re-cuts the pins on its tree.
 
 **Owed by ONEROUND:** nothing beyond this record. The class is "a representation-only PR runs none of the slow digest pins its spelling moves". It is CIW's `a-diff-that-moves-corpus-ids-runs-none-of-the-slow-set-id-pins`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The row is a record that owes nothing. PR 7501 made the digests read values rather than field names (`fixture::digest::canonical`) and re-cut the pins, and the class, `a-diff-that-moves-corpus-ids-runs-none-of-the-slow-set-id-pins`, is closed.

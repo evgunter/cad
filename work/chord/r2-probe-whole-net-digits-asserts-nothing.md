@@ -2,8 +2,9 @@
 id: r2-probe-whole-net-digits-asserts-nothing
 kind: issue
 title: nurbs_cert::tests::r2_probe_whole_net_digits is a non-ignored #[test] that asserts nothing
-status: open
+status: closed
 opened: 2026-09-18
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -22,3 +23,7 @@ Otherwise delete it, or turn the digits it prints into pins.
 
 Found while sweeping `crates/mesh` for illegible domination messages (PR
 2848); not touched there.
+
+## Closed (2026-12-24, tracker clean-up): merged into `mesh-message-less-ordering-asserts-have-no-unit`
+
+Both tidy the assertions of the same test module, and one change would do both.

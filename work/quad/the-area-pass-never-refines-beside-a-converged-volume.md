@@ -40,12 +40,10 @@ the flux alone (`mean_boundary_displacement`,
 `crates/topo/src/props/quad_lane.rs:513`), so `Met` still says nothing
 about the area beside it.
 
-## The trimmed lane too (2026-12-21, PR 9425)
+## The trimmed lane is not this row (2026-12-24)
 
-The trimmed lane's area (`chord_polygon_area`) has the same shape: it is
-taken once at a call's entering round and never refines with the
-rounds. Since PR 9425 its resolution is each chord's share of 64 `u`
-cells across the region. It reads 64 cells a chord only where the
-gate refuses that enclosure or its upper bound passes three times its
-lower (`area_settled`), so a converged trimmed face can carry an area
-whose bounds stand up to a factor 3 apart.
+It refines its area now: `climb_area` (`props/quad/trimmed.rs`) reads the
+region at more pieces while the meter's lever is unmet. What is left there
+is `trimmed-area-climb-does-not-refine-the-cells-that-carry-the-width` and
+`a-met-resolution-can-rest-on-an-area-whose-lever-is-unmet`. This row is
+the rectangle lanes' (`nurbs_patch_face_rounds`, `rational_patch_face`).

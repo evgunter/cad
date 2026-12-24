@@ -2,8 +2,9 @@
 id: section-unaccounted-carries-its-cause-as-text
 kind: issue
 title: SectionError::Unaccounted carries its SsiError cause as rendered text, so its standing aborts as mixed and a consumer matches it by its words
-status: open
+status: closed
 opened: 2026-11-16
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -20,3 +21,7 @@ Re-homed from the closing note on `the-section-tables-refusal-states-no-standing
 ## What closing it takes
 
 Carry the cause typed (the `SsiError`, or a cause enum read off it), and state its standing per cause. A budget is a bound on the work. A failed accounting or an uncertified branch is the reading's own refusal, by its class. Then the lily pin matches the variant, and `SectionError::refusal`'s mixed arm loses `Unaccounted`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `section-pinched-mixes-decided-tangencies-with-undecided-ones`
+
+`DegenerateOperand`, `Pinched` and `Unaccounted` share the one mixed arm of `SectionError::refusal`, and splitting them is one change to that enum and its readers. The cause and the consumer that matches on words are carried there.

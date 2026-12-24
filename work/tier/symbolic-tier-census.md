@@ -2,8 +2,9 @@
 id: symbolic-tier-census
 kind: issue
 title: the symbolic tier's census: every identity-shaped predicate name, bucketed, with its evidence
-status: open
+status: closed
 opened: 2026-09-04
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -467,3 +468,7 @@ Here because it is the tier's own reference: 105 rows of evidence that
 `geom_core::sym`'s module docs summarize and cite by name.
 
 From `work/m10/` at M10's close (`docs/DOC-LEDGER.md` sweep 13; the walk and the directory are recoverable at the SHA it names). The id is unchanged.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+It is a table of what the tier reached at M10-7, not work, and nobody has kept it: it lists 104 names against some 480 today, its two greps no longer match because K names are typed enums now, and its counts predate most of the tier's rules. The live question it was cited for, which identity still bounds a document, is `plate-ceiling-is-now-the-scaffold-pushforward`.

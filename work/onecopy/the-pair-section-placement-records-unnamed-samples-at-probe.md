@@ -1,7 +1,7 @@
 ---
 id: the-pair-section-placement-records-unnamed-samples-at-probe
 kind: issue
-title: geom_brep's pair-section placement reads its listing signs through sign_within, which records an <unnamed> sample at Probe, so both K dumps fail their unnamed assertion
+title: A NO-DECISION read through sign_within records an <unnamed> sample at Probe (pair_section placement, props first_by_coordinates), so the K dumps fail their unnamed assertion
 status: open
 opened: 2026-12-10
 priority: P2
@@ -58,3 +58,14 @@ Reproduce: `CAD_TOLERANCE_EPS=1e-9 cargo test -p editor-core --features
 probe --test all -- --ignored m4_pr8_k_probe::dump_corpus_k_samples`
 (with the pin removed), or `cd demos/tour && CAD_TOLERANCE_EPS=1e-9
 cargo run --features probe -- k-probe /tmp/k.csv`.
+
+## Merged from `main-red-the-probe-records-unnamed-k-samples-since-pr-9529` (2026-12-24, tracker clean-up)
+
+A second site leaks the same way. `first_by_coordinates` (`crates/topo/src/props.rs`, PR 9529) reads `sign_within` under a `NO-DECISION` marker. Since the nightly of 2026-12-20 (main `3cee88e99a`):
+
+- the tour's `k_probe_brackets_*` rows count 757 `<unnamed>` samples, where `UNNAMED_PINNED` is 104;
+- `sweep` `k_report::dump_k_samples` (`crates/sweep/tests/k_report.rs`) counts 51, where 0 are pinned. It panics before it writes its CSV, so the nightly's large-K lint reads nothing.
+
+That PR 9529 is the cause is read from the code, not probed. The rows run in the `k-lint (dev-probe)` job of `.github/workflows/nightly.yml`.
+
+**Done when** these rows are green too: a `NO-DECISION` read records nothing at `Probe`, at every site.

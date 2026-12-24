@@ -4,6 +4,8 @@ kind: issue
 title: A flush union of two cubes built 700 units out does not build at Interval at eps 1e-12: the Boolean escalates at bool_contact_edge on an enclosure 1.5e-12 wide
 status: open
 opened: 2026-11-23
+priority: P2
+cost: M
 ---
 
 
@@ -90,3 +92,5 @@ filter='test(/a_flush_union_at_the_session_boxs_wall_holds$/)' -f
 eps=1e-12` reads green while the stop holds; the same probe on a branch
 that calls `a_flush_union_at_the_session_boxs_wall_holds_row` directly
 prints the refusal.
+
+- 2026-12-24 — P2, cost M, where it had no band: a plain union that builds at `f64` refuses at `Interval` at the tightest ε, and a sweep row is pinned red on it.

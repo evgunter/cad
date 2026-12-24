@@ -2,8 +2,9 @@
 id: a-closed-form-read-through-an-unbounded-volume-pad-passes-as-the-pad-widens
 kind: issue
 title: Sweep rows read a closed form within volume_pad plus a slack, with no ceiling on the pad, so the check only gets easier as the enclosure widens
-status: open
+status: closed
 opened: 2026-10-28
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -47,3 +48,7 @@ Sibling, the opposite shape:
 (a fixed midpoint tolerance ignoring the pad).
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `volume-rows-hold-a-midpoint-within-a-band-plus-an-unbounded-pad`
+
+The same defect (`band + pad` with no bound on the pad) in the same suites.

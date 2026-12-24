@@ -5,7 +5,7 @@ title: torus sizing reads no per-face phi window: the sharp per-window bound is 
 status: open
 opened: 2026-09-10
 priority: P4
-cost: D
+cost: M
 ---
 
 

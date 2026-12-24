@@ -2,8 +2,9 @@
 id: a-validated-arcs-radius-is-held-raw-past-its-gate
 kind: issue
 title: A validated profile arc's radius is decided positive at arc_radius and held raw, so each sweep that circles it re-mints a size it can only panic on
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -33,3 +34,7 @@ S3a's wall mint (`sweep::revolve`'s sphere and the extrude's cylinder,
 The validated arc holding its radius as the `Size` (or the witness)
 `arc_radius` decided, so the sweeps read it and mint nothing. The
 profile crate is the owner of the type.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness`
+
+Both ask for the same change: the validated profile arc holds its radius as the size its `arc_radius` gate decided, and the sweeps read it.

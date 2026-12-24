@@ -2873,7 +2873,7 @@ fn door_lines(cd: &crate::corpus::CorpusDoc) -> (Vec<NamedCoincidence>, Vec<Stri
 }
 
 /// **`cd`'s union certifies at `Interval`** at the default ε: the ruled
-/// region's span (`bool_ruled_region_span`) read the arc's parameter
+/// region's span (`RuledRegionRead::ArcSpan`) read the arc's parameter
 /// about its middle through a floor a whole turn wide at the middle's
 /// antipode, and reads it through `Period::near` now
 /// (`work/charttail/the-ruled-region-span-holds-two-stage6-scenes-off-the-registry.md`,

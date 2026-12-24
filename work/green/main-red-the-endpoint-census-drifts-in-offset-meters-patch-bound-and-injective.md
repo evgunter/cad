@@ -2,8 +2,9 @@
 id: main-red-the-endpoint-census-drifts-in-offset-meters-patch-bound-and-injective
 kind: issue
 title: Main red: the certified-endpoint census reads offset_meters.rs 25/16, patch_bound.rs 16/6 and injective.rs 478/199 against its pins
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 ---
 
@@ -21,3 +22,7 @@ Read on a branch that changes none of the three files, at merge base
 ## Done when
 
 Each new read is judged by the census's own rule and the pins agree.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+PR 9946 deleted the census (`crates/geom-core/tests/certified_endpoint_census.rs` is gone), so no count is pinned that a merge could move.

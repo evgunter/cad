@@ -5,6 +5,7 @@ title: The mesher evaluates and bounds a spline face at lifted chart coordinates
 status: open
 opened: 2026-12-23
 priority: P2
+cost: M
 ---
 
 Filed by PCERT's closed-seam unit

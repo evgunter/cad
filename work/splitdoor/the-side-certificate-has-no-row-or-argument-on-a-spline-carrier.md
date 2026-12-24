@@ -2,8 +2,9 @@
 id: the-side-certificate-has-no-row-or-argument-on-a-spline-carrier
 kind: issue
 title: The deferred one-carrier pairs and their side certificate are argued and pinned on analytic carriers only; a spline or fitted carrier is a blind spot
-status: open
+status: closed
 opened: 2026-11-01
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-spline-body-against-its-copy-refuses-before-the-on-verdict]
@@ -84,3 +85,7 @@ The obligation now comes due with the inventory alone. The PR that
 puts a spline kind into the carrier ladder's inventory pins the spline
 poses in `two_rims_review_probes` and checks the vertex classifier, as
 "What closes it" says.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-spline-body-against-its-copy-refuses-before-the-on-verdict`
+
+Its obligation comes due only in the change that lifts the survivor's refusal, so one lane does both. The poses and the classifier check are carried there.

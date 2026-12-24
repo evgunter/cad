@@ -2,8 +2,9 @@
 id: chart-region-face-area-drops-the-torn-loop
 kind: issue
 title: chart_region's face_area maps AreaMiss::Torn(loop) to a keyless ChartRegionError::Corrupt
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -38,3 +39,7 @@ this one is the site whose source had one.
 Give `Corrupt` (or a sibling arm) the loop where the source names one,
 and render it; or record that the face-pair subject is the whole
 subject the chart region states, and close this as no defect.
+
+## Closed (2026-12-24, tracker clean-up): merged into `chart-refusal-prose-outgrows-the-viewer`
+
+Still true: `Corrupt` is a unit variant. It changes with the arm's text.

@@ -2,8 +2,9 @@
 id: in-sector-levers-its-sines-without-taking-off-their-rounding
 kind: issue
 title: sectors::in_sector levers its sines and cosine without taking off their rounding, as arc_side and apart do
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -37,3 +38,7 @@ levering them. Measure which rows move: `cone_fuzz`'s exact oracle and
 the bound family's short-reach rows read through `in_sector`.
 
 Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged into GERM: HONEROOT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GERM carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The fix asked for takes eight ulp off a sine before levering it, which is a rounding charge. DESIGN `[simple.conditioned]` (Ev's rule on PR 8299) has nothing at `f64` charge its rounding: an ill-conditioned formula is re-posed instead. `in_sector` and `arc_side`, the precedent cited, are gone as well: the reading is `sectors::within_signs`.

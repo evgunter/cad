@@ -8,7 +8,7 @@ priority: P3
 cost: E
 ---
 
-(Found by ENCL's PR 4874 sweep for readers that flatten an escalation's decision into a generic arm. That PR fixed the same shape at `pcurve_cache` `ssi_refusal`. The geom-brep sibling is `work/pcert/describe-maps-every-chart-pcurve-escalation-to-chart-image.md`. These files are shared by cleave and hone ground (`work.py territory`).)
+(Found by ENCL's PR 4874 sweep for readers that flatten an escalation's decision into a generic arm. That PR fixed the same shape at `pcurve_cache` `ssi_refusal`. The geom-brep sibling is `work/pcert/wrappers-that-flatten-a-pcurve-certify-error-end-it-by-their-own-decision.md`. These files are shared by cleave and hone ground (`work.py territory`).)
 
 ## What
 
@@ -31,3 +31,10 @@ Per site, there are two options:
 - Moved to HONEWORD (`work/honeword/`) by `git mv`, id and body unchanged: whose charter is split and boolean refusal text, payloads and endings. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## What is left (2026-12-24)
+
+- The props site: `solid_contain::volume_refusal` maps `PropsError::Escalated { cause, .. }` to `PointInSolidError::Escalated { face, diag }` and drops the check.
+- The last arm of `chord_join`'s `run_image_refusal`. Its class and incidence refusals have variants of their own now (`RunImageNotYet`, `RunImageIncidence`), and the rest still become a bare `Escalated`.
+
+`solid_contain` no longer calls `chart_pcurve`, so the second site above is gone.

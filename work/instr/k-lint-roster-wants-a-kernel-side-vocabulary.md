@@ -2,11 +2,11 @@
 id: k-lint-roster-wants-a-kernel-side-vocabulary
 kind: issue
 title: k-lint's roster pin parses kernel source because the fence forbade the two cheaper shapes
-status: open
+status: closed
 opened: 2026-09-07
+closed: 2026-12-24
 priority: P3
 cost: M
-design: true
 ---
 
 
@@ -144,3 +144,7 @@ closes it. A blocker inherits the band of what waits on it
 triage)
 
 - 2026-12-23 — moved from VERDICT to INSTR by `git mv` when VERDICT closed (`docs/doc-ledger/verdict-leaves-the-tracker.md`), id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `k-lint-eps-coupled-criterion-unwritten`
+
+Each row said that the same kernel-side slice closes both, and one was parked on the other.

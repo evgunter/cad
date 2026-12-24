@@ -107,8 +107,9 @@ Run eight times in one process with the axis switched on and off in turn
   so names nearly nothing.
 
 Whichever is taken, the bracket's mirrored pin moves (its budget
-refusal's faces), and the thousandth sliver's next exit is filed as
-`a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`.
+refusal's faces), and the thousandth sliver's next exit was
+`a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`
+(closed: that sliver is embedded now).
 
 ## 2026-12-10 — the fork's answer: not needed for shape A
 

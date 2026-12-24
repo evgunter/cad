@@ -2,8 +2,9 @@
 id: a-cylinder-node-where-the-walls-share-one-ellipse-is-asked-of-no-pencil
 kind: issue
 title: A cylinder node where the two walls share only one ellipse was asked of no pencil: the closed lens row covers two shared arcs only
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 pr: 9903
 cost: M
@@ -69,3 +70,7 @@ the second ellipse is refused at the node, at once: the quadrant it is read
 over leans past the ellipse. Pinned by
 `a_corner_close_to_the_second_ellipse_is_parted_once_its_quadrant_is_signed`.
 No measured body stands there.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 9903 added the reading: `arc_pencil` (`crates/topo/src/injective.rs`) asks the pencil of a node where the two walls share one ellipse. The other things that the body above mentions are on their own rows.

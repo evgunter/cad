@@ -68,7 +68,7 @@ What this program does **not** take is written in `program.md`'s
 
 ## The slate
 
-Twelve live rows, P2 to P4, three of them with no `cost` (`python3 scripts/work.py
+Nine live rows, P2 to P4 (`python3 scripts/work.py
 status --program topo` is the live view, and this file does not restate
 it). The opening slate (the three re-homed issues and code-quality Track
 P's fourteen rows) has closed or moved to the 2026-09-20, 2026-10-11 and
@@ -83,14 +83,11 @@ CORES. What is left falls into three groups:
   `a-lone-site-placeholder-has-no-type-of-its-own` (a representation
   change; designers first, and Ev weakly prefers to hold that round until
   D10 settles).
-- **Endings and the lift** (P3): `split-param-not-interior-…`,
-  `merge-door-bend-ending-…`, `merge-faces-undescribed-ending-…`,
-  `offset-derive-swallows-…` (E each but the bend ending), and
+- **Endings and the lift** (P3): `merge-door-bend-ending-…`, `merge-faces-undescribed-ending-…`,
+  `offset-derive-swallows-…` (E each), and
   `euler-driver-lift-is-held-by-convention` (M).
-- **Cost and hygiene** (P4 and unpriced):
-  `a-joined-finisher-mints-the-whole-body-twice`,
-  `topo-internal-stored-curve-ladders-…`, and topo's lib-test compile
-  cost (`topos-unit-tests-recompile-…`).
+- **Cost and hygiene** (P4): topo's lib-test compile cost
+  (`topos-unit-tests-recompile-…`, M).
 
 ## Order
 
@@ -99,7 +96,7 @@ By priority, with the cheap E rows taken as drive-bys:
 - The P2 rows first. `revert-re-pairs-…` is a unit of its own.
   `mfkrh-…` and `movefac-…` are a replay and a fix each.
 - The endings and the lift next; the E endings ride beside any unit.
-- Cost and hygiene last. Price the three rows with no `cost` at pickup.
+- Cost and hygiene last.
 
 ## Review posture
 
@@ -137,7 +134,6 @@ restate` is the live view.
     (design; the PR 4562 fork F1/F2 is open on it);
   - `restatement-derives-each-moved-edges-kind`.
 - **The describing door** (`set_face_surfaces_describing`, `attach.rs`):
-  - `set-face-surfaces-describing-keeps-a-moved-edges-rows-on-a-kept-chart`;
   - `the-describing-door-refuses-a-wall-re-charted-reversed-in-u`;
   - `a-listed-spec-cannot-name-a-fresh-chart-a-neighbour-keeps-the-old-key-of`;
   - `set-edge-curve-scans-the-edge-arena-per-call` (E, its cost).
@@ -145,13 +141,10 @@ restate` is the live view.
   the `_minting` bands):
   - `a-moving-door-carries-minted-rows-onto-an-unminted-face-and-half-mints-it`
     (design);
-  - `a-moving-door-leaves-a-complete-spline-destination-half-minted`
-    (design);
   - `kef-minting-clears-a-complete-face-whose-merged-loop-it-cannot-chart`.
 - **The minting doors and the re-basing gate:**
   - `minting-doors-take-a-callers-description-unasked-where-the-new-face-keeps-the-key`;
-  - `the-re-basing-gate-reads-a-derived-image-where-the-mint-read-the-stored-one`
-    (unpriced; price it at pickup).
+  - `the-re-basing-gate-reads-a-derived-image-where-the-mint-read-the-stored-one`.
 
 ### Order
 
@@ -193,19 +186,13 @@ Opened 2026-10-11 by TOPO's priority-seam cut. TOPO's history is its own `log.md
    - `vertex-orbit-answers-part-of-a-torn-orbit` (P4)
 3. **Refusals that end on their lever or say the wrong thing, P3.**
    - `circle-torus-lane-escalates-without-its-rung`
-   - `coincidence-tangent-locus-contact-section-escalate-without-their-rung`
-   - `curved-pierce-frontier-tells-one-story-for-several-decisions`
    - `classify-dihedral-callers-do-not-all-establish-its-spline-premise`
-   - `merge-coplanar-refusals-open-with-a-stage-label`
-   - `boolean-unreadable-norm-ends-as-a-kernel-defect`
-   - `offset-held-neighbour-image-keeps-a-declared-chart-on-a-transverse-section`
+   - `merge-coplanar-refusals-open-with-a-stage-label` (P4)
    - `dihedral-arm-lever-says-longer-for-an-arm-built-from-the-extent` (P4)
 
    Read each against INTENT stage 4 first: a row whose recourse offers a declaration may close with `declared-pairs-retire`.
 4. **Cost, P3.** `the-site-mints-plan-reads-the-rewired-loop-whole-on-every-op` (design).
 5. **Dead code and mismetered levers, P4.** The rest; each fix is written in its row.
-
-Parked: five boolean declaration rows on `intent-stage4-is-built`; `a-boxed-rotation-refuses-not-rigid-at-every-placer` on `intent-stage3-is-built`.
 
 ### Review posture
 
@@ -227,22 +214,17 @@ the same class, merged in on 2026-10-26
 
 ### The slate
 
-Twenty live rows, about **23 budget points** against a ceiling of 30.
-The live view is `python3 scripts/work.py status --program probe`, which
+The live view is `python3 scripts/work.py status --program topo`, which
 this file does not restate. Two groups:
 
 - **topo's guards and generators** (TOPO's cut): the seqgen fuzz row and
   its orphaned corpus, `review_d18`'s hammer and probes, census's torn-hop
-  skips, the merge door's release-profile `should_panic` rows, the revert
-  review's residue, `D20`'s unattributed seqgen cost and `D360`'s
-  standing sweep rule.
-- **the boolean lane's preconditions and probes** (PIN's): `D284`'s
-  `Desync` wildcards, `S234`'s box-roster direction column, the unit
+  skips, and the revert review's residue.
+- **the boolean lane's preconditions and probes** (PIN's): `S234`'s box-roster direction column, the unit
   direction read by prose (`axial-radial-…`,
-  `boolean-predicates-…`), the hand-rolled frames (`join-probe-…`,
-  `rim-wedge-…`), `point_in_solid`'s `faces[0]` refusals, the planar
-  flush-pair door with no production caller, the teapot probe that
-  only prints, and `docs/KERNEL-VERBS.md`'s stale teapot paragraph.
+  `boolean-predicates-…`), `point_in_solid`'s `faces[0]` refusals, the planar
+  flush-pair door with no production caller, and the teapot probe that
+  only prints.
 
 ### Order
 
@@ -254,15 +236,7 @@ PR each.
 
 Worth their own read:
 - `r2-union-wall-probe-only-prints`: a probe that has never been able to fail.
-- `D284`: a misdiagnosis, not a gap.
 - `orphaned-proptest-corpus-for-seqgen`: its step order matters (pin first, delete last).
-
-Two rows are not fixes:
-- `D20` is an attribution question.
-- `D360` is a standing sweep rule for whoever sweeps a `topo` refusal enum.
-
-`rim-wedge-hand-rolls-the-circle-jet-beside-the-curve3-door` re-baselines rim
-station bits, which is a deliberate re-baseline, not a tidy.
 
 ### Review posture
 

@@ -2445,7 +2445,7 @@ impl ViewerBehavior<'_> {
             // This closes that arm and NOT the one where the pane is
             // not drawn at all, which needs a "the viewport did not
             // draw this frame" latch and is
-            // `work/view/projection-fault-has-no-sweeper.md`.
+            // `work/vseam/projection-fault-has-no-sweeper.md`.
             *self.projection_fault = None;
             return;
         };
@@ -4761,7 +4761,7 @@ mod tests {
     /// viewer binds, by construction: a hand-written
     /// `[Primary, Secondary, Middle]` here would be a complete list of
     /// [`input::PointerButton`] that nothing forces — the shape
-    /// `work/view/viewer-suites-hold-hand-written-complete-variant-lists.md`
+    /// `work/chrome/viewer-suites-hold-hand-written-complete-variant-lists.md`
     /// catalogues, and one `viewer-vocab-declared-once.sh` names as a
     /// blind spot it cannot see. Derived, the row also widens itself
     /// on the day a side button gains a binding.

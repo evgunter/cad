@@ -2,8 +2,9 @@
 id: boolean-zero-arm-payloads-print-no-margin
 kind: issue
 title: topo: CurvedSectorSideUnsupported's and SpheresMeet's Zero arms print no margin
-status: open
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -27,3 +28,7 @@ Print `verdict.margin()` in each Zero arm, as geom-brep's `CertifyError` Zero ar
 `crates/topo/src/boolean/ops.rs`, the `sign("bool_sphere_cut_vertex", Margin::of((q - p).norm()))` reads at the cut's vertex: when neither end reads Zero, the refusal says "the cut's meridian meets a boundary arc at its end, off its vertices", stated as exact, with no margin. A `Sign::Zero` from `from_lo`/`to_hi` is band-decided, so "at its end" is a reading inside the zero band, not a proved meeting. Repair shape as above: carry the margin and say "not shown … (margin … m)".
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `spheres-meet-carries-a-negative-verdict-nothing-raises`
+
+Both rows rewrite the same `Display` arm of `SpheresMeet`, so one lane does them together. The other two margins are carried there.

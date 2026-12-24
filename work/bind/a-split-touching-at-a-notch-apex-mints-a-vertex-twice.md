@@ -2,8 +2,9 @@
 id: a-split-touching-at-a-notch-apex-mints-a-vertex-twice
 kind: issue
 title: pncad-py panics on a node refusal whose message carries a Debug role path, where it should raise
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -68,3 +69,7 @@ needs another refusal whose message carries a `Debug` rendering to
 reproduce.
 
 Signed (wire-keeps lane).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Both halves are gone: the split names (`split_pinch_keeps.rs`), and no sentence renderer under `crates/editor-core/src/names/` formats with `Debug`. `scripts/gates/prose-no-debug.sh` now refuses one in any `Display` or `Say` body.

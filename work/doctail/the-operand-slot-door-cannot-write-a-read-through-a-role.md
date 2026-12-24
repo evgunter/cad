@@ -5,6 +5,7 @@ title: The operand slot door cannot write a read's role (a frame's xy at a plane
 status: open
 priority: P1
 opened: 2026-12-06
+cost: M
 ---
 
 

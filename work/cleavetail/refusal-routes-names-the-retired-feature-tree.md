@@ -2,8 +2,9 @@
 id: refusal-routes-names-the-retired-feature-tree
 kind: issue
 title: refusal_routes.rs names the retired feature tree as where a refusal renders
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -17,3 +18,7 @@ the feature tree's" line. This is wording only: "the node's status".
 Split from `ciw/comments-outside-the-viewer-still-name-the-feature-tree`,
 because the path is on cleavetail's ground (`work.py territory`; other
 programs share it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `comments-outside-the-viewer-still-name-the-feature-tree`
+
+The same wording in one more comment. One sweep re-words them all.

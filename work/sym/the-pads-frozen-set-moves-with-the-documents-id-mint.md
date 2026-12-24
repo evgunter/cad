@@ -2,8 +2,9 @@
 id: the-pads-frozen-set-moves-with-the-documents-id-mint
 kind: issue
 title: The pad's frozen set moves when the document's ids are minted differently, with no arithmetic changed
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [sym-tier-reach-depends-on-symbol-order, SYM-16]
@@ -72,3 +73,7 @@ order. Either make the frozen set order-free, or say on
 dependence can move it.
 
 - 2026-11-02 — moved from RULES to SYM by `git mv` when RULES merged into SYM, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RULES had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `sym-tier-reach-depends-on-symbol-order`
+
+One change would do both; what this row asks for is carried under its own heading in `sym-tier-reach-depends-on-symbol-order`.

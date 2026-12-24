@@ -5,7 +5,7 @@ title: A cone's parallel within tens of bands of its apex takes its seam from th
 status: open
 opened: 2026-12-23
 priority: P2
-cost: C
+cost: E
 ---
 
 
@@ -29,7 +29,7 @@ the review's probe (`rv_cone_apex` in
 of bands). No body was seen to reach it, and no wrong side was read.
 
 **Its sibling** is
-`work/cpair/a-cone-rulings-direction-is-rounding-near-the-apex.md`: the same
+`work/cpair/a-cone-rulings-direction-is-rounding-near-the-apex.md` (closed by PR 10170): the same
 assertion on a ruling, whose direction is formed the same way. Its mend, the
 chart's own generator at `uv.x`, does not reach a parallel. The like for a
 parallel is the chart's own radial there, a unit with no cancellation.

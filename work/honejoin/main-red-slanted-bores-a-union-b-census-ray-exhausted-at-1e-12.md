@@ -2,8 +2,9 @@
 id: main-red-slanted-bores-a-union-b-census-ray-exhausted-at-1e-12
 kind: issue
 title: Main red: the 3° slanted bores' A ∪ B reads tier 3′ CensusUnsupported RayExhausted at ε 1e-12, outside its pin
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -41,3 +42,7 @@ refusal is NEARPOINT's
 `work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md`.
 
 Moved from FLUSH to HONEJOIN on 2026-11-20, by `git mv`, when FLUSH merged into HONEJOIN: FLUSH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 8835 took away the volume refusal that hid this finding, and `slanted_bores_build_every_operation_one_difference_pinched_to_itself` then passed at ε 1e-12 with its pin lifted, every cell of every pose built, A ∪ B included. The measurement is recorded in `work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12.md` ("The junction half closes"). The row carries no 1e-12 pin today.

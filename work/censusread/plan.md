@@ -28,13 +28,11 @@ Dispatch by cluster: the rows in a cluster read the same functions.
    vertex-cut code. They all touch `pair_holds_point`, `pair_holds_edges`
    and `confirm_edge_face`.
 3. **Material sides**: `the-edge-edge-and-point-record-confirms-read-no-material-sides`
-   and `tier-3-prime-reads-no-side-between-coincident-curved-edges` share
-   a fix for curved edges, which is reading the two arcs' wedges.
+   needs, for curved edges, the two arcs' wedges read.
    `touch-sites-read-no-side-for-an-edge-on-a-ruled-face` is near them.
 4. **The self-touch links**: `a-lens-candidate-dropped-in-band-refuses-unreadable`
-   and `a-sheet-on-a-whole-tangent-plane-is-read-only-along-a-line-on-a-planar-face`
-   are one unit, since both turn on `second_order`'s `pair` and
-   `along_a_line`. Beside them are `a-lens-of-the-wrong-kind-for-its-region-refuses-instead-of-crossing`,
+   is one unit, on `second_order`'s `pair` and `along_a_line`; it holds
+   the sheet on a whole tangent plane too. Beside them are `a-lens-of-the-wrong-kind-for-its-region-refuses-instead-of-crossing`,
    `the-lune-reading-depends-on-the-corner-fans-quarter-turn-split`,
    `self-touch-cause-arms-no-row-reaches`,
    `one-material-leaves-its-in-band-arm-and-one-sector-reason-unpinned`

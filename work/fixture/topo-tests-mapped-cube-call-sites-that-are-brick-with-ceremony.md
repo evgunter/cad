@@ -2,8 +2,9 @@
 id: topo-tests-mapped-cube-call-sites-that-are-brick-with-ceremony
 kind: issue
 title: Nine mapped_cube call sites pass a diagonal affine map, which is brick spelled the long way
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -52,3 +53,7 @@ suite's intent readable? A census suite that says
 saying *"this body is a translate of that one"* on purpose, and
 `brick` at computed extents would say it worse. Answering **no** at a
 site is a result, not a failure to finish.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The row calls itself vocabulary, not correctness: the bodies are proved equal by `cube_doors_agree.rs`. It also says that a suite writing a translate through `mapped_cube` may be doing so on purpose. Nothing goes wrong if the sites stay.

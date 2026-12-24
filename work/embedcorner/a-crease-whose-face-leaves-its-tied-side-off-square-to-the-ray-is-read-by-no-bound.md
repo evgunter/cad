@@ -1,10 +1,10 @@
 ---
 id: a-crease-whose-face-leaves-its-tied-side-off-square-to-the-ray-is-read-by-no-bound
 kind: issue
-title: "A crease whose face's lines run along the ray past the band over its reach is refused by a narrowing the bridge does not need: drop it once the bridge has witnesses past it"
+title: Two faces tied at a vertex are refused where a face's lines lean along the ray past the band, though the reading is sound there
 status: open
 opened: 2026-12-06
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -79,3 +79,5 @@ Dropping it carries three things a cold lane must take with it:
   "is narrowed, not premised, to faces whose lines run along the ray by
   no more than the band over their reach". That sentence goes with the
   guard.
+
+Re-banded P3 to P2 (2026-12-24): PR 9990 measured valid bodies from plain unions and subtractions that are refused here.

@@ -5,6 +5,7 @@ title: An imported tangent edge whose pair has no closed-form tangent locus (a s
 status: open
 opened: 2026-11-18
 priority: P3
+cost: H
 ---
 
 

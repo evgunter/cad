@@ -1,7 +1,7 @@
 ---
 id: the-creation-tools-commit-buttons-are-live-over-a-pick-their-door-refuses-by-kind
 kind: issue
-title: Extrude, the seven seated-tool commits and Commit blend are drawn live over a pick require_kind refuses
+title: The seated tools' commits are drawn live over a pick their door refuses by kind
 status: open
 opened: 2026-09-28
 priority: P3
@@ -76,3 +76,7 @@ beside `require_kind`, and a fix should compare against both.
 ## Update (2026-11-02, PLACING, branch `placing/bundle-editor-transform`)
 
 The "Commit transform" row is gone: the Place tool commits nothing of its own; its pick opens the placement editor (`PlacementEditor::pick_node`), whose Apply is judged before it lands (`DocSession::bundle_verdict`).
+
+## What is left (2026-12-24, tracker clean-up)
+
+Extrude and Revolve are gated now (`ViewerBehavior::sweep_admission`), and the revolve, transform and duplicate tools are gone. The seated tools' commits draw through `tool_commit_row`, which withholds a commit over a `CommitFault` and says why. A pick of the wrong kind makes no such fault: `SeatError` has an arm for it only at the assertion tool's seats (`Unread`). So the boolean, split, mirror, pattern, projection and loft commits are still live over one, and their doors still refuse it with `Refusal::WrongNodeKind`. Everything but the kind is said before the click now, which weakens the case for leaving the kind to the door; the question about the `seats.rs` decision stands.

@@ -2088,7 +2088,7 @@ pub(crate) fn describe_face_rim_at_rest<T: Decide + topo::AtRestPolicy>(
 /// # Panics
 ///
 /// Where it is no size: the validated profile's premise failed, a kernel
-/// defect (`work/germ/a-validated-arcs-radius-is-held-raw-past-its-gate.md`).
+/// defect (`work/germ/a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness.md`).
 pub(crate) fn validated_arc_radius<T: Real>(radius: T) -> geom_core::Size<T> {
     match geom_core::Size::new(radius) {
         Ok(size) => size,

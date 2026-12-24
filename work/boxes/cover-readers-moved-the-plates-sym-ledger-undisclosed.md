@@ -41,3 +41,5 @@ So the cover's readings have now grown the plate's plain walk three times (6588,
 ## The golden is gone; the question stands (CIW, 2026-11-23)
 
 PR 7501 deletes the plate's walk-ledger golden. This row's question still stands without it: are the cover readers' 2,214 forms and 26 freezes the price of the cover reading, or avoidable? What witnesses the plate now: a growth guard on its largest form (76, twice the measured 38), the apex lines freezing nothing (`sym/rule-d…`'s witness) and the dial differential. None of these sees a form count or a `Plain/Decision` freeze count move.
+
+- 2026-12-24 (tracker clean-up): still open. The deleted golden settles nothing here: the section above already says that the question stands without it. Known: no plate decision moved, and no verdict on the five sym11 documents. Not known: whether the forms and freezes that the cover readers added are the price of the reading, or can be avoided.

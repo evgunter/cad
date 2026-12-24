@@ -1,7 +1,7 @@
 ---
 id: coaxial-unions-with-a-torus-or-a-sphere-and-a-tangent-cone-refuse
 kind: issue
-title: A cylinder unioned with a coaxial torus or sphere, and a cone unioned with a sphere it is tangent to, refuse at f64, so glue's CylinderTorus and CylinderSphere rows are reached by no document
+title: A cone unioned with a sphere it is tangent to refuses at f64, and a cylinder unioned with a coaxial torus or sphere escalates at Interval
 status: open
 opened: 2026-10-29
 priority: P2
@@ -81,3 +81,7 @@ three ε.
   It escalates at `Interval`. Both scenes are pinned by
   `coincidence_door::the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows`.
 - The tangent cone scene refuses as before.
+
+## 2026-12-24: what is left
+
+The cylinder × coaxial torus and sphere unions build at `f64`, held by `the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows`. Left are their escalation at `Interval` and the cone tangent to a sphere, whose union still refuses `CurvedPierceUnsupported`.

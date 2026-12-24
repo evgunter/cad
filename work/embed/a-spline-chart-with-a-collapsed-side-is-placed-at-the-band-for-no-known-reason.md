@@ -28,3 +28,10 @@ such a face, so that shows little.
 holds the collapsed point as a vertex, and for one that holds it inside,
 with a row of each, and the condition removed; or a case where it fails, as
 a row.
+
+## Merged from `placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe` (2026-12-24)
+
+The placement at the band is `placed_at_the_band`
+(`crates/topo/src/cell_region.rs`). No body is known to refuse for it. A
+sphere, a ring torus and a cone are placed at their trims' error, pinned by
+`a_face_is_placed_at_its_trims_error_whatever_its_charts_singular_points`.

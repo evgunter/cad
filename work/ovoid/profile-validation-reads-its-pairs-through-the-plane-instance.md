@@ -101,7 +101,8 @@ Closes `validate-reads-in-band-carriers-before-spans-in-line-line-arc-arc`
 Closes PROFILE's `an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`
 (the instance divides a held meeting's root out of its equation, C5)
 and the curved half of `a-widened-shared-vertex-escalates-the-pair-pass`;
-both are live on PR 7264, so the lane closes them in its own PR. Changes
+both were live on PR 7264. The first is merged into
+`an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`, so the lane closes it there. Changes
 PROFILE's `circle-pair-home-is-planar-by-name-and-hands-out-an-undecided-half-chord`
 (seg's five-way classifier goes; arc_fillet's stays) and
 `computed-points-read-uncharged-where-err-means-no-contact`.

@@ -622,7 +622,7 @@ fn revalue_plate_param_apart_to_its_parting() {
             Some(geom_brep::EntersRead::Enters.key()),
             geom_brep::EntersRead::SectorOrder2Arm.key(),
         ),
-        "work/inlane/under-the-apart-move-plate-param-parts-at-a-side-exactly-zero-at-the-nominal.md",
+        "work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md",
     );
 }
 
@@ -695,7 +695,7 @@ fn revalue_boss_union_apart_to_its_parting() {
 // at `Sym<f64>` in seconds. The others (`die`, `cup`, `tube_ring`, …) run
 // through `revalue_census`; `kiss_carry` changes branch under both moves
 // and is not compared, and `face_sketch` is not compared yet: it parts
-// under the apart move (`work/inlane/a-rest-contacts-volume-backstop-decides-its-equality-by-rounding.md`).
+// under the apart move (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
 // Each row's move is pinned, and its floor is half the margins it moved
 // and re-valued when it was pinned, so a change that makes a row opaque or
 // static, or sends it to the weaker move, goes red.
@@ -786,7 +786,7 @@ fn revalue_boss_union() {
 /// nominal (margin `0.0`), so the apart move flips it at decision 242 of
 /// 1539 and the row compares in step — at the merge bases of the PR that
 /// pinned it (#6341) as with it
-/// (`work/inlane/under-the-apart-move-loft-prism-parts-at-an-exactly-parallel-edge-pair.md`).
+/// (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
 #[test]
 fn revalue_loft_prism() {
     test_utils::pinned_red::row(

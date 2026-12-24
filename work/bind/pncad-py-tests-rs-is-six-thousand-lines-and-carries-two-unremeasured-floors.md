@@ -1,11 +1,11 @@
 ---
 id: pncad-py-tests-rs-is-six-thousand-lines-and-carries-two-unremeasured-floors
 kind: issue
-title: pncad-py tests.rs is 9162 lines and its two vacuity floors are numbers nothing re-measures
+title: pncad-py's src/tests.rs is over 8000 lines, holds several source readers beside its tests, and has two floors nothing re-measures
 status: open
 opened: 2026-09-15
-priority: P3
-cost: D
+priority: P4
+cost: M
 ---
 
 
@@ -41,7 +41,7 @@ The four recognisers, three over Rust and one over a Python stub:
 * `stub_instance_attributes`, which reads `pncad.pyi` — a Python stub
   and no Rust at all — by line prefix and triple-quote parity, and is
   the second reader of a convention `tests/test_stubs.py` parses with
-  `ast` (`one-stub-convention-has-two-readers-in-two-languages`).
+  `ast` (`one-stub-convention-has-two-readers-in-two-languages`, closed as not wanted).
 
 **The row said "two recognisers" and "~350 lines" while the file held
 four and 658**, which is this row's own subject at one more remove:
@@ -156,3 +156,9 @@ Territory: `crates/pncad-py/*` is LIB's fence and this program's
 `keep_out` announces its pncad-py rows there.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Merged from `the-mint-reader-hosts-three-lexer-operations-of-its-own` (2026-12-24)
+
+When the readers move out of `tests.rs`, three lexer operations go to `test_utils::source`: `balanced_open` (the inverse of `balanced_end`), `item_start`, whose question `hand_written_impl_census.rs` answers more loosely, and `strip_modifier`.
+
+- 2026-12-24, tracker clean-up: P4, from P3: it improves the code or its own guards, and no caller meets it.

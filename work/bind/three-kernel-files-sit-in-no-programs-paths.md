@@ -2,8 +2,9 @@
 id: three-kernel-files-sit-in-no-programs-paths
 kind: issue
 title: three live kernel files are in no program's paths: editor-core mc.rs, names/interrogate.rs, topo flush.rs
-status: open
+status: closed
 opened: 2026-09-09
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -27,3 +28,7 @@ territory map (`work/README.md` says how paths are claimed).
 
 `crates/editor-core/src/expr.rs` — the expression layer, touched by
 LIB-SEATS and LIB-HELPER this run — is also in no program's `paths:`.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`crates/topo/src/flush.rs` no longer exists and `names/interrogate.rs` is in two programs' `paths`. Since 2026-11-03 a finding whose ground no program covers goes on the slate of the best-fitting live program, so an unowned file needs no row.

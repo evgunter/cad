@@ -2,8 +2,9 @@
 id: plane-cylinder-gap-reads-the-3d-distance-not-the-in-section-stand-off
 kind: issue
 title: pc_parallel_gap reads the 3-D axis-to-plane distance, not the wall's stand-off in the section
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -30,3 +31,7 @@ restore the row's `0.8·ε` pose if the hinge-versus-foot argument still
 separates there.
 
 Moved from LEVER to HONE on 2026-11-20, by `git mv`, when LEVER merged into HONE: LEVER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `pc-face-lever-sums-two-maxima-not-the-support-from-the-hinge`
+
+One lane would do both in one change. What this row asks is carried there.

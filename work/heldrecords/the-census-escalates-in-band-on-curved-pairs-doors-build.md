@@ -2,8 +2,9 @@
 id: the-census-escalates-in-band-on-curved-pairs-doors-build
 kind: issue
 title: The census escalates in band on curved pairs the doors build (curve-pair span, pose and carrier-gap predicates), so the flipped gate refuses rows that build today
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -53,3 +54,7 @@ For each predicate, either the census decides the pair outside the
 band for these shapes, or the escalation is the right answer and the
 row that pins a build is rewritten (an in-band body refuses typed). The
 flip waits on it.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+Its evidence is what the census refuses inside one solid under the flip's variant (ii). Ev's PR 9621 and PR 9881 rule that the flip is not built through the census: `finish` asks the embedding question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), and the census's in-solid sweeps go. The findings between two solids are `work/censusread/an-escalated-census-finding-names-no-pair.md`'s.

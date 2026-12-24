@@ -1,7 +1,7 @@
 ---
 id: pr-runs-queue-behind-the-twenty-job-cap
 kind: issue
-title: Half the PR gate's median wall-clock is queue: the 20-job cap was saturated 00-12Z on 11-21, and the latency alarm counts the queue the Friction bar does not
+title: Half the PR gate's median wall-clock is queue, and the ci-latency alarm counts the queue the bar does not
 status: open
 opened: 2026-11-21
 priority: P2
@@ -66,3 +66,5 @@ while the queue is this long is with Ev on `[ev]` PR 7508.
 (BOXFINISH orchestrator)
 
 2026-12-22: the ceiling reads 40 now (jobs executing at once, sampled every ten minutes from 20:30Z to 23:00Z: 37 to 40). Probes from a branch that holds the 2026-12-23 `probe.yml` are capped at fifteen of them, on VIGIL's `probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`. (PERF orchestrator)
+
+2026-12-24 (tracker clean-up): retitled. The job ceiling is 40, not 20, since 2026-12-04. `ci-latency` still judges creation to completion, and read a 26.8 min median against its 20 on 2026-12-23. What is left is the first two options above.

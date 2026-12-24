@@ -4224,7 +4224,8 @@ fn a_mirrored_turned_flush_union_holds() {
 }
 
 /// `b` mirrored across the plane through `(0.1, -0.2, 0.4)` normal to
-/// `(1, 2, 3)`, at rest: the mirror re-mints the body's stored rows.
+/// `(1, 2, 3)`, at rest: the mirror door carries no stored pcurve row,
+/// and the finish completes the image's.
 fn mirrored_across_a_generic_plane<T: Scalar>(b: &topo::AtRestBody<T>) -> topo::AtRestBody<T> {
     use sweep::test_support::finished;
     let at = T::from_f64;
@@ -12977,11 +12978,11 @@ fn cut_rounded_cylinder<T: Scalar + geom_core::Certifies>() -> topo::AtRestBody<
 ///
 /// Every leg is `Embedded` at ε `1e-6` too, and at `1e-12` (measured).
 /// At `1e-6` it refused `Uncertified`, the torus face against the wall
-/// across an edge, while the walk's depth floor was one count per pair:
-/// the ruling's rise is under the band in each piece `leaves_line` reads
-/// (`work/embedcorner/leaves-line-reads-a-short-straight-other-edge-in-sixty-four-pieces-so-at-a-coarse-eps-its-rise-is-under-the-band.md`),
-/// and each cell's own floor (`topo::clearance`'s `at_floor`) reaches
-/// past it. Coarser than `1e-6` is not measured.
+/// across an edge, while the walk's depth floor was one count per pair
+/// and `leaves_line` read the ruling's rise against the band in each
+/// piece. It reads the rate of that rise by its sign alone now, and each
+/// cell has its own floor (`topo::clearance`'s `at_floor`). Coarser than
+/// `1e-6` is not measured.
 #[test]
 fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {

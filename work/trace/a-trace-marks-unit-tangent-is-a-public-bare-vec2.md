@@ -4,6 +4,8 @@ kind: issue
 title: A trace mark's unit tangent is a public bare Vec2
 status: open
 opened: 2026-12-05
+priority: P4
+cost: E
 ---
 
 

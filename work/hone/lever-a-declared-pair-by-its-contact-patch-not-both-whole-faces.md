@@ -1,7 +1,7 @@
 ---
 id: lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces
 kind: issue
-title: A declared pair is levered over both whole faces, so a small part on a large plate refuses a tilt its contact patch holds in band
+title: A face pair is levered over both whole faces, so a small part on a large plate refuses a tilt its contact patch holds in band
 status: open
 opened: 2026-10-02
 priority: P2
@@ -88,3 +88,7 @@ Moved from LEVER to HONE on 2026-11-20, by `git mv`, when LEVER merged into HONE
 ## Evidence (2026-11-30, ONEROUND, `[ev]` PR 7926)
 
 Run on `oneround/ev-sector-bound`'s code, a union of two through `topo::nary_boolean`: a short slab tilted 0.5ε per unit beside a level one L long gives one top face at L = 1, a refusal at L = 15 and two top faces at L = 100. PR 7926 asks Ev for a rule under which the pair door reads each face that moves against the candidate record over that face (not a ball round both faces), which gives one top face at every L (worked by hand; unbuilt). If Ev approves it, this row closes with the unit that builds it. (ONEROUND orchestrator)
+
+## Names (2026-12-24, tracker clean-up)
+
+No pair is declared any more, so `carrier_eq::declared_reading` and the `rest.rs` names above are history. The lever is `boolean::carrier_pair::pair_extent`, still a ball round both whole faces, read by the glue's verdicts (`glue_extent`). `work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm` is reworking this door; this row closes with it if it reads each face over its own points.

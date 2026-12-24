@@ -2,8 +2,9 @@
 id: a-held-pick-is-admitted-off-the-landed-run-while-its-door-reads-the-committed-document
 kind: issue
 title: Add datum and Add profile admit a held frame or face pick off the landed run; their doors run require_kind on the committed document
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [a-creation-forms-held-pick-survives-a-document-swap, a-panels-gate-reads-the-previewed-document-while-its-door-reads-the-committed-one]
@@ -68,3 +69,7 @@ seat are retired on main (`e71b0f19ab`), so no add-datum door asks for
 a `Frame`. The other two are live. The face-frame gate is now
 `face_frame_seat_drawn` (`session/refuse.rs`), and `add_profile_ui`'s
 gate is unchanged.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The three gates are gone with their forms: `add_datum_ui`, `add_profile_ui`, `frame_picker` and `face_frame_seat` are not in the viewer. The new-datum row (`crates/viewer/src/pane/create.rs`) reads `committed_doc()`, and the open tools' picks are reconciled against `committed_doc()` every frame (`ViewerApp::survive_tools`).

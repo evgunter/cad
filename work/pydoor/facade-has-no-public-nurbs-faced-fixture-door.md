@@ -2,8 +2,9 @@
 id: facade-has-no-public-nurbs-faced-fixture-door
 kind: issue
 title: The façade has no public door to a NURBS-faced body, so an end-to-end instrument has to reach past it into sweep's test support
-status: open
+status: closed
 opened: 2026-09-21
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -64,3 +65,7 @@ LIB's: `crates/pncad/` is this program's ground. Filed by RING-2
 (SCALAR) from its R2 review lane's ergonomics note.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged; priced M (was legacy D) in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The prelude carries `loft_body` and `sweep_body` (`crates/pncad/src/prelude.rs`), and `crates/pncad/examples/sweep_start_frame_and_roll.rs` builds, validates and measures NURBS-walled bodies through `pncad` with no test-support feature. `ring2_r2_e2e` still uses `loft_prism`, by choice.

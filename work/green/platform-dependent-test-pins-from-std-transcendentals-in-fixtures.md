@@ -137,3 +137,11 @@ library target compiles — `#[cfg(test)]` modules, `*_rows.rs` and
 `tests/`. The census prints their count on every lint run
 (`--tests`): **4,334** listed calls on that PR's tree (merged with main at `1dc615c7b`). PR 7985's
 `KEPT_CONE` was this kind (a rows file's own `sin_cos`).
+
+## Merged from a-lofted-lens-blade-row-fails-in-a-release-build-and-no-row-holds-it
+
+One more bit pin on a std fixture: `sweep::all a_lofted_lens_blade_certifies_its_sign::a_lofted_lens_blade_certifies_its_sign_and_its_number` (slow set) pins the blade's `volume` and `volume_pad` bits at the default ε, and `blade` places its stations with `sin_cos` and `powf`. That std is the cause is likely, not shown.
+
+- 2026-12-15, a release build in one container (`671265c43b` and PR 9312's head): red, its panic not kept.
+- 2026-12-20, a debug build of the `ci` profile in one container: `volume` `0.034605955568629186` against the pin of that day `0.03460595556862933`, and `volume_pad` `9.929642616849739e-7` against `9.929642618885146e-7`. The sign and the bracket above the pin passed.
+- The pins now read `0.03460595556862922` and `9.929642551531614e-7` (PR 9849). Neither build was run against them.

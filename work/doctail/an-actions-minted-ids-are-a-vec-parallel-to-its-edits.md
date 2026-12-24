@@ -4,6 +4,8 @@ kind: issue
 title: An action's record keeps what each edit minted in a Vec parallel to its edits, Some exactly where the edit is an insert
 status: open
 opened: 2026-12-06
+priority: P4
+cost: E
 ---
 
 

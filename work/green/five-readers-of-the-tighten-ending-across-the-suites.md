@@ -4,6 +4,8 @@ kind: issue
 title: Five suites read the offered tolerance out of a refusal's "tighten the tolerance below" ending, each its own way
 status: open
 opened: 2026-11-22
+priority: P4
+cost: E
 ---
 
 Filed by SCALAR's lane on PR 7267 (2026-11-22), from that PR's review.

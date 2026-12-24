@@ -2,8 +2,9 @@
 id: newell-plane-normalizes-without-minting-the-unit-witness
 kind: issue
 title: newell_plane normalizes its cross-sum through the bare Vec3::normalize instead of minting a UnitVec3 under the band it holds
-status: open
+status: closed
 opened: 2026-11-03
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -18,3 +19,7 @@ On main `0f01217666` this is no longer reached as a refusal. FRAME's re-measure 
 That row's 2026-09-15 section names this site and `step-import`'s `recognize` (exch's `recognize-normalizes-without-a-length-decision-and-cannot-mint-the-witness`) as the last two callers of the bare door. When both mint the witness, the bare `Vec3::normalize` can retire, or be narrowed to scratch.
 
 Moved from FRAME to SCALAR on 2026-11-20, by `git mv`, when FRAME merged into SCALAR: FRAME held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one SCALAR carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `newell-plane-squares-its-normal-and-reference-undecided`
+
+The same line of `newell_plane`. That row's shape mints the same witness and decides the seam too.

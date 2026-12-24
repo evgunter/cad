@@ -1,7 +1,7 @@
 ---
 id: a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap
 kind: issue
-title: A steep ellipse's twelve-band finger (k = 60) builds at its closed form but tier 3' escalates at curve_carrier_gap
+title: A steep ellipse's twelve-band finger (k = 60) passes its pad ceiling at ε 1e-6 and escalates the census pierce-span straddle at 1e-12
 status: open
 opened: 2026-12-10
 priority: P3
@@ -57,3 +57,7 @@ A first-parent bisect on main (local, `CAD_TOLERANCE_EPS` set, the row run unpin
 - **ε 1e-12**: tier 3′ escalates once, at `pm_census_ef_pierce_span_straddle` on `[0, 1.0992e-11]`. The `geom::CarrierRead::Gap` entry is gone.
 
 So the carrier-gap part of this row's question is answered at every ε. What remains is the pad at 1e-6 and the pierce-span straddle at 1e-12. The row's pins now read these two stops (GREEN, PR 10198).
+
+## Title (2026-12-24, tracker clean-up)
+
+The carrier-gap escalation that the id names is answered at every ε (PR 10022). The two stops in the title are what is left, pinned per ε in `crates/sweep/tests/band_apart_partners_on_a_steep_ellipse.rs`. "Done when" is each of them built or refused by name.

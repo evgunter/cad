@@ -2,8 +2,9 @@
 id: the-relative-curvature-sagitta-is-decided-at-four-sites-two-policies-for-the-first-order-residue
 kind: issue
 title: A relative curvature's sagitta is decided at four K sites, and the first-order residue at a tie is charged at one (link) and conceded at another (injective)
-status: open
+status: closed
 opened: 2026-12-04
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -34,3 +35,8 @@ neither is shown unsound.
 One home for "two germs part one order down" that every site reads, and one
 policy for the residue. Not reconciled in PR 8142 (the orchestrator's
 ruling on its fix pass).
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-germs-second-order-sign-is-spelled-twice`
+
+Both ask for one home for how two germs part at second order, with one stated policy. The
+survivor carries the four sites and the two residue policies.

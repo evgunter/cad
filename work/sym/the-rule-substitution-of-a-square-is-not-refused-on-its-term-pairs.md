@@ -38,3 +38,7 @@ the code, not a measured cost.
 Done when the substitution is refused before it is built on the term
 pairs it would form, as `reduce_roots`'s is, or a reason is recorded
 why it need not be.
+
+## Merged from `the-substituted-numerator-is-built-before-the-quotients-pre-bound-refuses-it`
+
+The same function, `algebra`'s `poly_subst_square`: its running sum is refused past `max_terms` now, but the pre-bound on the quotient is still asked only after the numerator is built. DECIDE-7 measured 33.7 s of a pad leaf inside it, before lowest terms; take the share again first. One bound asked before the build, on the term pairs, answers both rows.

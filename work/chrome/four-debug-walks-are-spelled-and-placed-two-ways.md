@@ -2,8 +2,9 @@
 id: four-debug-walks-are-spelled-and-placed-two-ways
 kind: issue
 title: DocSession's Debug walk sits 1,819 lines below its declaration while the other three sit beside theirs
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 refs: [2093]
 priority: P4
 cost: E
@@ -106,3 +107,7 @@ and a figure fixed in one place there would contradict the ones beside
 it.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The spelling half is fixed: `DocSession`'s walk is `core::fmt` like the others. What is left is where one `impl` sits in its file, which the row calls taste. Each walk destructures its struct, so the compiler holds it to the fields wherever it is.

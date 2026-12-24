@@ -2,8 +2,9 @@
 id: the-planar-strip-meter-reads-a-piece-across-and-along-its-rectangle-separately
 kind: issue
 title: blend: the planar strip meter reads a boundary piece's range across a requested edge's strip rectangle and its range along it separately, so a piece passing the rectangle's end reads straddling it
-status: open
+status: closed
 opened: 2026-11-12
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -42,3 +43,7 @@ rectangle's end: an arc of the outline (a notch, or a rounded tab)
 beside a straight link's cut-off end, its range across through the
 strip and its range along through the rectangle. Build one before the
 fix.
+
+## Closed (2026-12-24, tracker clean-up): merged into `planar-strip-meter-encloses-the-strip-in-its-bounding-rectangle`
+
+The same margin in `surgery::strip_clearance`: one change reads a piece against the strip's own region.

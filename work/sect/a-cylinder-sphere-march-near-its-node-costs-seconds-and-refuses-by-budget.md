@@ -1,7 +1,7 @@
 ---
 id: a-cylinder-sphere-march-near-its-node-costs-seconds-and-refuses-by-budget
 kind: issue
-title: A cylinder × sphere march near its node costs seconds per op, and nearer the node pays the same seconds to refuse CellBudget
+title: A torus pair's march near a tangency costs seconds in its accounting and then refuses CellBudget
 status: open
 opened: 2026-10-27
 priority: P2
@@ -131,3 +131,5 @@ with debug assertions on and 296 s with them and overflow checks off:
 the cost is the kernel's, not the checks'.
 
 Moved from SECTRUNG to SECT on 2026-11-02, by `git mv`, when SECTRUNG merged back into SECT: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so SECT and the three tracks cut from it (SECTTAIL, SECTRUNG, SECTSITE) came in under one budget.
+
+- 2026-12-24 — retitled: the cylinder × sphere half is gone. `ssi::march_cylinder_sphere` marches from the ruling sweep's witnesses and runs no accounting (its doc), so it cannot refuse on that budget. The torus pairs still go through `exhaust::account_r3`, and `mate7a_r1_probes.rs` `the_lilys_tori_exhaust_the_doors_cell_budget` pins that refusal and cites this row. (Tracker clean-up)

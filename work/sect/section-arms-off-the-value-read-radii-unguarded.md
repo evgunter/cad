@@ -2,8 +2,9 @@
 id: section-arms-off-the-value-read-radii-unguarded
 kind: issue
 title: The C5 arms the section value does not hold yet, and the frames over them, read radii not guarded definitely positive
-status: open
+status: closed
 opened: 2026-10-27
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -82,3 +83,7 @@ and a sphere. Such a radius is decided once, where its surface is
 minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
 no section arm reads its sign. What this file says of those names is
 the state before that; what it says of a torus's tube or ring stands.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`Surface::Cylinder` and `Surface::Sphere` hold a `geom::Radius`, decided positive once where the surface is minted (`crates/geom/src/surfaces/radius.rs`, PR 7998). No section arm can receive an unguarded radius, so the arms need no guard of their own. The other two sites it names, `cylinder_pair_axes` and the certificate's own arms, retired into the section value.

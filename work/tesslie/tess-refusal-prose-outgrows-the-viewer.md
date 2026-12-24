@@ -1,7 +1,7 @@
 ---
 id: tess-refusal-prose-outgrows-the-viewer
 kind: issue
-title: mesh: the tessellation refusals are too long for the viewer (Ev's concision request)
+title: mesh: every tessellation refusal opens with a stage prefix, and no row holds the arms to the concision standard
 status: open
 opened: 2026-09-22
 refs: [error-and-check-text-overflows-its-region]
@@ -70,3 +70,5 @@ the `approx_recertify` rows under `Transform/ApproxRecertify/PatchBound/*`).
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
 
 Moved from TESSWORD to TESSLIE on 2026-11-20, by `git mv`, when TESSWORD merged into TESSLIE: TESSWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
+
+2026-12-24 (tracker clean-up): the table is done: `UnsupportedCurvedDomain` and `Plane` are no longer variants of `TessellateError`. What is left is the last section: every arm still opens with `tessellate:`, which `test_utils::refusal::stage_prefixes` rejects elsewhere, and no row renders the arms (nor `UnsupportedNurbsFace`'s forwarded note) against `test_utils::refusal::problems`.

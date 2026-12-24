@@ -628,7 +628,7 @@ impl<T: Real> Sym<T> {
     /// reads the carrier at; the identity's own number is discarded,
     /// because the margin's reading is the caller's and not the
     /// identity's evaluation over the box
-    /// (`work/sym/free-identity-is-two-expressions-in-one-scalar.md`).
+    /// (`work/decide/register-equal-and-free-identity-are-answered-by-every-scalar.md`).
     fn identity_over_free(self, identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self) -> Self {
         let free = |at: Self| Self::free(at.value);
         let identity = identity(&free);

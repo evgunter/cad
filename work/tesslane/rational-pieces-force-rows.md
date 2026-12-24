@@ -2,8 +2,9 @@
 id: rational-pieces-force-rows
 kind: issue
 title: The rational arm's 16 dyadic reading pieces of one degree-1 span each force a lattice row, so lofted rational walls carry ~2.3x the rows their whole-patch step asks for
-status: open
+status: closed
 opened: 2026-10-20
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -26,3 +27,7 @@ Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when T
 - 2026-11-02 — moved from TESSLATTICE to TESSSIZE by `git mv` when TESSLATTICE merged into TESSSIZE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TESSLATTICE had fallen far under it).
 
 - 2026-11-14 — moved from TESSSIZE to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `rational-wall-cell-grid-costs-more-than-the-whole-patch-schedule`
+
+Both are the `RATIONAL_CERT_SPLITS` reading pieces being laid as mandatory lattice cuts.

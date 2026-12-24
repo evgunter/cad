@@ -1115,8 +1115,7 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
 - **Each choice in a tool says on hover what a person would use it for**,
-  in one sentence. *Not yet* in the profile editor's arc menus
-  ([their row](../../work/ux/the-profile-editors-arc-menus-say-nothing-of-their-choices.md)).
+  in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.

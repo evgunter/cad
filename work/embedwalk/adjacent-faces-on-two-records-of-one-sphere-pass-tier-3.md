@@ -5,6 +5,7 @@ title: Tier 3 passes two adjacent faces on two records of one sphere, and the em
 status: open
 opened: 2026-12-22
 priority: P3
+cost: M
 ---
 
 Found by a review of PR 9774 (`embedwalk/sphere-key`), 2026-12-22.

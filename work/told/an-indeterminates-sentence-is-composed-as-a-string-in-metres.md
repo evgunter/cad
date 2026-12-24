@@ -31,3 +31,9 @@ ambiguous, so these wait on the margin's dimension being typed.
 
 Found by the notation unit (`a-refusal-is-told-in-the-readers-notation`),
 which left `predicate.rs`'s sentences on `Display`.
+
+## Merged from user-facing-number-format-is-not-one-across-payloads-endings-and-escalations
+
+- `impl Display for IndeterminatePayload` (`crates/geom-core/src/predicate.rs`) prints the margin and the band's ends with `{:e}`, beside an offer told through `Told`. One sentence can show a margin at seventeen digits and its offer at four.
+- `impl Display for ClassifiedMargin` (`crates/sweep/src/blend/mod.rs`) copies that form on purpose, so it moves in the same change.
+- `impl Display for BandError` in `predicate.rs` prints its values with `{:e}` too.

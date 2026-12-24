@@ -2,8 +2,9 @@
 id: a-charts-arm-and-its-pole-lever-are-two-arguments-that-can-disagree
 kind: issue
 title: Chart::charted takes the bundle's Arm and its pole verdict's Lever as two arguments, and read_back passes them disagreeing
-status: open
+status: closed
 opened: 2026-11-15
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -29,3 +30,7 @@ levered over the same arm.
 other. That needs `read_back` to hold the copy's own reach, which is
 `work/onehome/the-gesture-read-back-decides-its-least-turn-over-the-session-box.md`;
 the two rows close together.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-gesture-read-back-decides-its-least-turn-over-the-session-box`
+
+This row says the two close together: both need `read_back` to hold the copy's reach.

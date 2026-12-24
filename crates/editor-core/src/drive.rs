@@ -391,11 +391,12 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 /// above certifies whole with it and without it); with the decision read
 /// shut (`SymRules::without_the_reads`) the same columns move by less
 /// than the takes' spread, so the read is not what it costs. What it
-/// buys is the link's twelve decisions, ten of them exactly the ten
-/// rule G costs the `geom_brep::CertifyRead::OnSurface1`/`_2` pair at one attempt per
-/// rung
-/// (`work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`)
-/// — so the rule-G attempt pays back what the default rule G takes.
+/// bought was the link's twelve decisions, ten of them exactly the ten
+/// rule G cost the `geom_brep::CertifyRead::OnSurface1`/`_2` pair at one attempt per
+/// rung, so the rule-G attempt paid back what the default rule G took.
+/// Since the normal form went into lowest terms rule G trades nothing
+/// on that pair at the link's nominal
+/// (`editor-core/tests/decide_3_split_rows_interval.rs` pins it).
 ///
 /// **The rule-A attempt ships for its reach.** On the only document it
 /// acts on it moves six decisions out of `numeric` for about 0.4 s of

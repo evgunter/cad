@@ -5,6 +5,7 @@ title: insert_voids builds a reversed curved pinch whose two arcs tie at no vert
 status: open
 opened: 2026-12-04
 priority: P2
+cost: M
 ---
 
 

@@ -2,8 +2,9 @@
 id: a-carried-line-contact-an-op-cuts-is-dropped
 kind: issue
 title: No witness shows that a union fold keeps the record of two members touching along a tangent curve when a third folds in after them
-status: open
+status: closed
 opened: 2026-10-15
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [3955]
@@ -168,3 +169,7 @@ overlap unrecorded. It now looks among every boundary edge of the face.
 Still owed: (b), the union of three members where two touch along a
 tangent curve and the third folds in after them, with its tier 3′
 verdict. The title now names that.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 10042 carries the cut line. The fold's witnesses are in `crates/editor-core/tests/union_fold_face_face_touch.rs`: `a_fold_step_records_a_given_tangency_through_both_interiors_in_every_order`, `a_piece_of_the_plates_face_still_holds_the_line` and `a_tangency_recorded_over_a_merged_face_confirms_at_tier_3_prime`. The union's own unrecorded line is `a-union-bridging-rods-or-a-slab-across-their-touch-line-leaves-the-tangent-line-unrecorded`.

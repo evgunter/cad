@@ -2,8 +2,9 @@
 id: main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary
 kind: issue
 title: main red: a boxed loft's build parts from its f64 witness at pcurve_iso_boundary, so m10_4's loft-section row refuses flip_crossing
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-24
 priority: P1
 cost: M
 ---
@@ -28,3 +29,7 @@ Not measured: the merge that turned it red, and which reading of `pcurve_iso_bou
 
 `a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided` stands behind
 this one: with this fixed, a boxed loft still does not certify.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677`
+
+One red test, `m10_4_stackup_interval::a_loft_section_seed_rides_the_section_to_the_measure`, with one message. That row holds the merge that turned it red and is the one its pin cites. The trace is carried there.

@@ -2,8 +2,9 @@
 id: carry-a-grafted-shell-s-local-verdict
 kind: issue
 title: A later finish could carry a grafted shell's tier-3 local verdict; it waits on [topology.tiers] and fork C
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 refs: [7079, a-later-finish-could-carry-facts-whose-data-is-bit-identical-to-a-finished-inputs]
 ---
 
@@ -98,3 +99,7 @@ a source's.
 As the parent row: carry only behind a from-scratch agreement pin. On
 the corpus' products and distributes, a finish that carries agrees with
 one that re-derives, finding for finding.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Option 2 is built. `topo::Assembled::graft_finished` keeps each arrival's verdict and `topo::finish_assembled` derives none of its tier 3 again, for the product's aggregate and for `distribute`'s assembly; `crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs` is the agreement pin. What no door carries yet is `a-later-finish-could-carry-facts-whose-data-is-bit-identical-to-a-finished-inputs`.

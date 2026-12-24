@@ -6,7 +6,7 @@ status: open
 opened: 2026-10-26
 priority: P2
 cost: M
-refs: [a-union-beside-a-slit-misses-an-edge-overlap-record, boolean-door-runs-the-census-over-its-result]
+refs: [boolean-door-runs-the-census-over-its-result]
 ---
 
 Found by the flush-partners-at-a-slit lane (`cleave/flush-partners-at-a-slit-build`),

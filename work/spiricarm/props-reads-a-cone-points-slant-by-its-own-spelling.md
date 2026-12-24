@@ -2,8 +2,9 @@
 id: props-reads-a-cone-points-slant-by-its-own-spelling
 kind: issue
 title: props reads a cone point's chart v (its slant) by its own spelling, beside geom's chart reading
-status: open
+status: closed
 opened: 2026-10-24
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -25,3 +26,11 @@ These are the same expression as the reading's, so the values agree today. They 
 Read these levels through `geom::ChartInverse` (built once per face) at the props band, or state why a props level is a record rather than a reading. Report any moved baseline.
 
 Moved from CONEARM to SPIRICARM on 2026-11-20, by `git mv`, when CONEARM merged into SPIRICARM: CONEARM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one SPIRICARM carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-cone-points-v-is-read-off-its-height-in-props-and-replace-face`
+
+That open PCERT row (P2) names the same sites in
+`crates/geom-brep/src/props/curved.rs` and the same fix. The premise
+here that "the values agree" no longer holds: the chart's reading is the
+foot on the generator now, which agrees with `h / cos α` on the cone
+only.

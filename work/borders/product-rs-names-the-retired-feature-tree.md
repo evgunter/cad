@@ -2,10 +2,11 @@
 id: product-rs-names-the-retired-feature-tree
 kind: issue
 title: product.rs doc comments name the retired feature tree as where a node's state is drawn
-status: open
+status: closed
 opened: 2026-12-06
 priority: P3
 cost: E
+closed: 2026-12-24
 ---
 
 
@@ -17,3 +18,7 @@ feature tree draws that node in". This is wording only: "per state the
 node's status draws it in". Split from
 `ciw/comments-outside-the-viewer-still-name-the-feature-tree`, because
 the path is on borders' ground (`work.py territory`).
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-empty-product-is-still-described-as-an-empty-world`
+
+One lane does both in one change, and `the-empty-product-is-still-described-as-an-empty-world` now carries what is left of this row.

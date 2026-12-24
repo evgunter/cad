@@ -6,6 +6,7 @@ status: open
 opened: 2026-11-20
 priority: P3
 cost: M
+rides_with: a-line-against-a-cone-forms-its-quadratic-from-the-apex
 ---
 
 

@@ -49,10 +49,10 @@ Two further clauses `assert_f6` carries and `prose` does not: the
 **field-punctuation** ban (`"node:"`-shaped tokens) and
 `assert_ne!(shown, format!("{err:?}"))`.
 
-## Why this is not the row the CENSUS program already has
+## Why this is not the row the CENSUS program had
 
 `work/bind/the-field-brace-fingerprint-is-spelled-at-eight-sites-in-six-crates`
-lists this file as one of seven sites re-spelling the `" { "` needle,
+(closed as not wanted) lists this file as one of seven sites re-spelling the `" { "` needle,
 and that is a true and different fact: its class is
 `pncad-py`'s `reads_as_prose` and its complaint is the missing
 bare-CamelCase fingerprint. The defect here is the **identifier half**,

@@ -4,6 +4,8 @@ kind: issue
 title: A simple crossing a hair off an ℝ³ box's edge or corner that it does not cross stalls the one-arc walk
 status: open
 opened: 2026-12-20
+priority: P3
+cost: M
 ---
 
 
@@ -20,3 +22,5 @@ A face piece against the edge, at the last depth, is wider than the crossing's d
 ## Open
 
 Whether a fold built about a piece beside the edge but read only on the piece's own face (one sector), or a last-depth piece cut along the edge by its own distance from it, settles these, and what either costs.
+
+**2026-12-24 (tracker clean-up): banded P3.** A typed refusal on crossings a hair off an edge, with no wrong count and no body known to meet it.

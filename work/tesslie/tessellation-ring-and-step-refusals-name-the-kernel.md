@@ -1,7 +1,7 @@
 ---
 id: tessellation-ring-and-step-refusals-name-the-kernel
 kind: issue
-title: mesh: tessellate calls a ring on a curved face and a non-positive sizing step kernel bugs; the first is a case not yet built, and the second may be a stored cone's
+title: mesh: tessellate types a non-positive sizing step as a kernel defect; it is a panic, or a stored cone's fault to name
 status: open
 opened: 2026-10-21
 parent: a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids
@@ -27,3 +27,5 @@ A child of the census in `work/encl/a-typed-kernel-defect-ending-may-launder-a-b
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
 
 Moved from TESSWORD to TESSLIE on 2026-11-20, by `git mv`, when TESSWORD merged into TESSLIE: TESSWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
+
+2026-12-24 (tracker clean-up): `TessellateError::RingOnCurvedFace` is gone from `crates/mesh`, so the first site and its repair are done. `StepNotPositive` is what is left (`crates/mesh/src/types.rs`, still "this is a kernel defect"): probe whether a stored negative half-angle reaches `sizing::ceil_count` past the finish's gate, and if none does, make it a panic.

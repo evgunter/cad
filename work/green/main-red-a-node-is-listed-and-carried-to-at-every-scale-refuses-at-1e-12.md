@@ -2,8 +2,9 @@
 id: main-red-a-node-is-listed-and-carried-to-at-every-scale-refuses-at-1e-12
 kind: issue
 title: Main red (1e-12 row): spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale refuses the 78° node at 100 on ssi_tube_transversality_straddle
-status: open
+status: closed
 opened: 2026-12-12
+closed: 2026-12-24
 ---
 
 
@@ -30,3 +31,7 @@ should not ask.
 - 2026-12-18 — (ONEROUND, PR 9012) Seen by that PR's review on its merge base `1f9a978fd8` and its head `18c112b21f` alike at `CAD_TOLERANCE_EPS=1e-12`: the same panic at `node_rows.rs:985` and the same enclosure `[-348.35, 260.30]`. PR 9012 touches neither the row nor what it reads; it names this row as an inherited red.
 
 - 2026-12-22 — (SECTARMS, `sectarms/spline-node-at-rest`) The row passes at `CAD_TOLERANCE_EPS=1e-12` on main at `cef6ddf28` (48 to 56 s, debug), and the 78° node at 100 is carried there with every arc's chord certifying at rest, which `a_carried_node_arcs_chord_certifies_at_rest` now asks at that ε too. Which merge turned it green was not looked for. Left for GREEN to close.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+SECTARMS measured the row passing at 1e-12 on main `cef6ddf28` (2026-12-22; its note is above) and left the closing to GREEN. The two rows on this test close together.

@@ -2,8 +2,9 @@
 id: recourse-chain-stops-at-pcurve-certify-error
 kind: issue
 title: PcurveCertifyError's stopping arms are per-SITE, not per-arm: the recourse chain's last second-hop carrier, cut from the second-hop unit
-status: open
+status: closed
 opened: 2026-09-21
+closed: 2026-12-24
 cost: H
 priority: P3
 ---
@@ -166,3 +167,11 @@ Note (PR 5393, 2026-10-19): rendering an `Unminted` refusal at a build no longer
 Note (PR 5401, 2026-10-19): `policy_lane::kernels_own` is gone. The kernel-bug panic now lives in `policy_lane::Origin::read`: every topo edge certification passes an `Origin`, and `Origin::Kernels(site)` panics on a span refusal. (ENCL implementer)
 
 - 2026-11-02 — moved from PCTAIL to PCERT by `git mv` when PCTAIL merged into PCERT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and PCTAIL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`PcurveCertifyError::decided` (`crates/geom-brep/src/pcurve_cache.rs`) is an
+exhaustive match that gives every arm a decision, and `render(at)` ends
+each refusal by it. `Display` is the payload alone. The per-site `what`
+strings no longer have to carry a recourse: `IsoUnsupported` ends "not
+yet".

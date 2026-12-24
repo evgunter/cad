@@ -46,3 +46,5 @@ viewer — most reach it through `NodeErrorKind`'s forwarding arms
 (feature tree fault line, status line) or through the checks window —
 and a `Display` written outside `impl Display` (a helper returning a
 `String`) is not seen.
+
+2026-12-24, tracker clean-up: `RimOffWallBoundary` no longer exists, so its line here is spent.

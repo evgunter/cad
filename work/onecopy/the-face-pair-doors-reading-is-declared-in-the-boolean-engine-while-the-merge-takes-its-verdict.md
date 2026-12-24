@@ -2,8 +2,9 @@
 id: the-face-pair-doors-reading-is-declared-in-the-boolean-engine-while-the-merge-takes-its-verdict
 kind: issue
 title: The face-pair door's reading (SameCarrier, PairVerdict, carrier_pair_decided, PairUnread) is declared in the boolean engine, while the coplanar merge at the crate root takes its verdict
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -51,3 +52,7 @@ fields private.
 `merge_faces.rs`'s `names-boolean` pin falls back below 23, with no new
 `pub(crate)` in the engine, and the `compile_fail` doctests on
 `SameCarrier` still hold.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes`
+
+The two readings move together ("or not at all", above), and `work/ciw/census-engine-items-are-private-to-their-engine.md` holds them as one cluster.

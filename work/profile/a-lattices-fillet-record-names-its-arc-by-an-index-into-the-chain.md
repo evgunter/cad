@@ -4,6 +4,8 @@ kind: issue
 title: The lattice records a fillet's arc and its piece role by an index into the vertex chain, and a segment that is not an arc there is refused at read rather than unwritable
 status: open
 opened: 2026-12-06
+cost: E
+priority: P4
 ---
 
 
@@ -21,7 +23,7 @@ presume an arm by index.
   `PathError::UnderdeterminedLeg { site: "a recorded fillet arc whose
   segment is not an arc" }`: a bookkeeping desync reported in a user
   refusal's words (the existing row
-  `work/profile/path-pending-fillet-miss-renders-as-an-overdetermined-junction.md`
+  `work/profile/profile-refusals-say-what-they-mean.md`
   names the same raise as a misrendering; this row is about the state
   being writable at all).
 - `path::Core::pieces: Vec<Option<Piece>>` names each segment by its
@@ -46,3 +48,5 @@ nothing holds it until `fillet_carries_its_tangency` reads the
 index back and refuses `UnderdeterminedLeg`. The fix this row asks for
 (the arc carrying its own fillet record) would retire all five, since
 there would be no index to pair.
+
+**2026-12-24, tracker clean-up.** Banded P4, cost E: a type made tighter, with no wrong answer.

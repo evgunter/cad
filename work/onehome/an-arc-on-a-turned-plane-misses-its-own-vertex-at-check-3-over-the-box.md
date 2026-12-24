@@ -62,3 +62,21 @@ at `Interval` and at `Sym<Interval>` and pins today's refusal on each:
 `carrier_endpoint_start` and `carrier_endpoint_end`, both escalated
 over a margin that reaches 3.37e-4. It goes red when either builds,
 which is this row's close.
+
+## Merged from `a-sweep-on-a-boxed-turned-sketch-plane-refuses-its-ends-at-first-order-in-the-box` (2026-12-24)
+
+The refusal over the width of the turn (a 5 mm disc, `sweep::extrude` at
+`Interval` on `RigidMotion::rotation(y, 30° ± δ)`; row
+`check1_turned_disc` on the unmerged `onehome/check1-turned-probe`):
+
+| δ | refusal | margin |
+|---|---|---|
+| 1° | `carrier_endpoint_start`, sample 0 | `[0, 3.37e-4]` |
+| 0.1° … 1e-5° | the same | ten times less each decade, to `[0, 3.37e-9]` |
+| 1e-6° | `pcurve_line_chart_incident` | `[0, 1.3e-9]` |
+| ≤ 1e-7° | builds, and check 1 decides | |
+
+The margin is first order in the box, about `3.9·r·δ`, and reads the
+same where the plane's frame is a boxed `RigidMotion` (PR 7131). No
+document reaches this door (`eval::wire` extrudes on `SketchPlane::xy()`
+and moves the body); it is reached by the API.

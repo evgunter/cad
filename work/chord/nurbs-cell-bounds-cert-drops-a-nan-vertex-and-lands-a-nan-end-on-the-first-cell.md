@@ -4,6 +4,8 @@ kind: issue
 title: mesh nurbs_cert: NurbsCellGrid::cert drops a NaN vertex through f64 min/max, and cell_lo/cell_hi land a NaN end on the first cell
 status: open
 opened: 2026-10-09
+priority: P3
+cost: E
 ---
 
 
@@ -63,3 +65,5 @@ NaN corner can miss a crease the triangle crosses and answer a finite
 bound for `+∞`. The other certificates now answer NaN for a corner that
 is not finite (`cert::tests::the_certificates_poison_on_an_input_that_is_not_finite`);
 this one is the exception left.
+
+**2026-12-24 (tracker clean-up): banded P3.** Latent unsoundness that no known input reaches. `min3` and `max3` are still there.

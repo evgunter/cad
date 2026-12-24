@@ -6,7 +6,6 @@ status: open
 opened: 2026-10-06
 priority: P4
 cost: E
-refs: [rule-g-trades-sixteen-of-the-links-carrier-on-surface-2]
 ---
 
 
@@ -37,11 +36,8 @@ Two things read them by name:
 - tallies in tests: `crates/editor-core/tests/m10_bulge_interval.rs`
   (its dyadic-control prose still quotes per-slot numbers measured
   under the builder's order) and `edit_refusal_recourse.rs`.
-- DECIDE's measured rows, e.g.
-  `work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2.md`,
-  which tabulate one slot's decisions. Where an edge's builder named
-  the higher key first, its decisions now count under the other name,
-  so those tables were measured under an order that no longer exists.
+- pins of one slot's decisions, e.g. the link's counts in
+  `crates/editor-core/tests/decide_3_split_rows_interval.rs`.
 
 Not renamed in the unit because a rename moves every one of those
 tallies at once and has nothing to do with the pair being a set.

@@ -4,7 +4,7 @@ kind: issue
 title: the revolve latitude carriers register the rim identity but cannot state the span one: the builder is never handed the far endpoint
 status: deferred
 opened: 2026-09-06
-priority: P1
+priority: P3
 cost: H
 ---
 
@@ -75,3 +75,5 @@ PROPS study revolves a profile whose ceiling a revolve carrier sets.
 
 
 - 2026-11-14 — **The rim identity is no longer registered** (BOXFINISH `boxfinish/sweep-frames`). The latitude carriers take their `u_ref` from the revolve's frame (`u₃`, turned to the far station), not from `(q − center).normalize()`, so a latitude through its point is `center + r·u₃ = q`, which the plain form proves; `swept::register_rim_identity` and its three call sites are deleted, and `revolve_washer::m10_9_the_revolve_carriers_state_their_rim_identity` went with them (measured: door open and door shut read 497/457 on the washer). The span identity this row defers is unchanged in kind: the far end is `carrier.eval(param_end)`, still never handed the far vertex.
+
+**2026-12-24 (tracker clean-up):** The rim half is moot: `register_rim_identity` is deleted. The span half stands as deferred: no measured document is bounded by it. P3, from P1: the row itself says building it would buy no certificate.

@@ -2,8 +2,9 @@
 id: a-seam-region-holding-a-wrap-tip-is-never-read
 kind: issue
 title: A sphere seam region holding a wrap tip is never read: its member's spur turn refuses as a cusp, so the region's side and cover census skip it
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -25,3 +26,7 @@ Today the side of a one-face tip cap does not depend on it: its own boundary enc
 ## What a fix owes
 
 Read a member's loop as its chart image when parsing the region, and keep the tips it drops as points the region holds, the same datum the face reader takes. The region reader's "pole on an interior edge" arm (`pole_against_arc` over the members' arcs) would then see a held pole through the datum, not through the spur's arc. Add a row in which two seam siblings overlap around a wrap tip and the cover census refuses them.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-seam-region-holding-a-minted-wrap-tip-leaves-the-cover-census-unread`
+
+One defect: the seam-region reader refuses a member whose loop walks a wrap edge out and back. This row was filed before any door minted a tip; import mints them now, and that row holds the witnesses and the pinned row.

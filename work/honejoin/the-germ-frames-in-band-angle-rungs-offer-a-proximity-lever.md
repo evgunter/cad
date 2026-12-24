@@ -6,7 +6,7 @@ status: open
 opened: 2026-10-14
 priority: P3
 cost: M
-refs: [coincidence-tangent-locus-contact-section-escalate-without-their-rung]
+refs: [circle-torus-lane-escalates-without-its-rung]
 ---
 
 Found by the sweep of `an-in-band-axis-parallelism-offers-a-proximity-lever`

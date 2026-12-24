@@ -16,7 +16,8 @@ only where the margin's real value does not depend on the place (a
 member would choose another; Ev's choice (a) on PR 7852). The lane's
 census covered the cylinder closed form on the slid axis point
 (`anchor_step`): every decision invariant, the face flux not
-(`work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
+(`work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`,
+fixed by PR 9570: the flux is now read about the face's own anchor).
 
 ## Not censused
 

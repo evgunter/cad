@@ -7,6 +7,7 @@ opened: 2026-12-21
 priority: P2
 cost: H
 refs: [a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it, 9698]
+rides_with: the-fold-evidence-is-a-point-sampled-normal-pair
 ---
 
 Filed by BOXFINISH's `boxfinish/collapsed-side-lever` (PR 9698), second

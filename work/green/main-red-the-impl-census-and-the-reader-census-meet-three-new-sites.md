@@ -2,8 +2,9 @@
 id: main-red-the-impl-census-and-the-reader-census-meet-three-new-sites
 kind: issue
 title: Main red: the hand-written impl census meets DriveMemos and Form, and the reader census meets sym_constant_denominator_rows
-status: open
+status: closed
 opened: 2026-12-11
+closed: 2026-12-24
 ---
 
 
@@ -25,3 +26,7 @@ is in that PR's diff.
 
 Both are slow-set rows, so only the nightly and a PR whose diff selects
 them run them. Not bisected.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`DriveMemos`' `Debug` (`editor-core/src/drive.rs`) and `Form`'s `PartialEq` (`geom-core/src/sym/form.rs`) destructure `Self`, and `sym_constant_denominator_rows.rs` is in `reader_census.rs`'s ledger.

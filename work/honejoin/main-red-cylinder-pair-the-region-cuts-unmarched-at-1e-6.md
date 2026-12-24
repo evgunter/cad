@@ -2,8 +2,9 @@
 id: main-red-cylinder-pair-the-region-cuts-unmarched-at-1e-6
 kind: issue
 title: Main red: section_cert's a_cylinder_pair_the_region_cuts_marches_two_unbounded_arcs reads Unmarched at ε 1e-6
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -31,3 +32,7 @@ near-parallel axes put the march's seed or step inside the band at that
 ε, so that the lane gives up rather than tracing the two arcs.
 
 Moved from FLUSH to HONEJOIN on 2026-11-20, by `git mv`, when FLUSH merged into HONEJOIN: FLUSH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The pair no longer reaches a march. The row is now `a_cylinder_pair_the_region_cuts_counts_two_unbounded_arcs` (`crates/topo/src/boolean/section_cert_rows.rs`): the ruling sweep counts the two arcs, and the row carries no exemption at any ε. Read from the code, not re-run at 1e-6.

@@ -4,6 +4,8 @@ kind: issue
 title: a line contact whose side runs on past an end along a seam of its piece refuses ContactUnbuilt::RunsOnASeam
 status: open
 opened: 2026-12-14
+cost: M
+priority: P3
 ---
 
 
@@ -30,3 +32,5 @@ The row `a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_bui
 A plane wall has no rulings to read; an edge across a plate that runs on is not guarded and not measured.
 
 **What it would take.** Build the trim across the wall as a chain of edges, one per face it crosses, split at each seam it meets. The strip the wall takes back would then be split at the same seams. The equal-end carve already handles a seam of a support inside a crescent this way (the annulus flood); the trim and the ring need the same.
+
+**2026-12-24, tracker clean-up.** Banded P3, cost M: one seam placement, refused typed, and another placement builds.

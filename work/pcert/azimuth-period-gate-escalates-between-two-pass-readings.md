@@ -2,8 +2,9 @@
 id: azimuth-period-gate-escalates-between-two-pass-readings
 kind: issue
 title: pcurve_azimuth_period passes on Positive | Zero and escalates the band between them, the shape check 5's in-band clearance had
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -69,3 +70,7 @@ fitted/general lane, now the item's whole subject.
 ## A pose that reads it (2026-12-05)
 
 `mesh`'s `chords::tests::spun_pair(1e-4, 0.0)` (the tilted pair of `sweep`'s `tilted_sphere_pair`: two `y`-poled unit balls, the second leaning `0.7 + d` toward `y`, their circle about `1.4·d` from the first's pole) at ε 10⁻¹²: the union refuses `ResultInvalid { NotFinished { Pcurve { Certify { half_edge, error: Escalated { check: AzimuthPeriod, sample: 0, cause: Indeterminate { margin: 1.2496670365180762e-12, band: { zero: 1e-12, escalate: 1e-11 }, predicate: "pcurve_azimuth_period" } } } } } }`. The same pose spun three sixteenths of a turn about the line of centres builds, as does every other `d` from 10⁻² to 10⁻⁶ at that ε. PR 8331's rows pass over that pose at ε 10⁻¹², pinned to this refusal. Which lane reads it is not yet measured.
+
+## Closed (2026-12-24, tracker clean-up): merged into `projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none`
+
+The projected lane's gate is the only one left, and that row decides whether and how it stands.

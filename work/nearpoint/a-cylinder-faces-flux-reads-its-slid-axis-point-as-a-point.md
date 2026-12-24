@@ -2,8 +2,9 @@
 id: a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point
 kind: issue
 title: A cylinder face's closed-form flux takes its axial term about the slid axis point, so its real value moves with the place by δ·(â·va)
-status: open
+status: closed
 opened: 2026-12-20
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number]
@@ -61,3 +62,7 @@ cylinder's own width is `va`'s radial part (read `[−0.22, 0.59]`, truth
 truth `−πd`). The planes carry 17.2 of the 19.56. So this row does not
 hold the plate. Its dependence on the place stands as filed.
 (boxfinish/plate-past-the-junction lane)
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 9570 (merged 2026-12-23) replaced the reading. `cylinder_face` (`crates/geom-brep/src/props/curved.rs`) reads the flux about the face's own anchor, and the axis origin enters only through the anchor's offset from the axis, which a slide along the axis does not change. What is left at `Interval` is a width, on `an-interval-cylinder-reads-its-anchors-offset-at-the-axis-origins-distance`; the slide itself is on `a-cylinder-face-is-re-anchored-before-its-parse-because-the-parse-reads-its-axis-point`.

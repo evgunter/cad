@@ -5,6 +5,7 @@ title: A cut of a ⊔'s pieces names its census row's cells by the piece's read 
 status: open
 opened: 2026-12-06
 priority: P2
+cost: M
 ---
 
 

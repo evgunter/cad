@@ -58,3 +58,7 @@ great circle.
 `work/oneread/the-booleans-cone-reader-is-a-second-link.md` decided that `cone_side` is deleted (`the-boolean-reads-the-other-operand-through-one-cone`), which removes this row's `cone_side` half; `ring_path::path_parity` against `topo::link`'s parity stays this row's question. (ONEREAD orchestrator)
 
 Moved from TWICE to HONEONE on 2026-11-20, by `git mv`, when TWICE merged into HONEONE: TWICE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEONE carries.
+
+## Names (2026-12-24, tracker clean-up)
+
+`sectors::cone_side` is gone; the vertex-side parity is `crates/topo/src/link.rs`'s (`Cone::reads_given`). The question stands between it and `ring_path::path_parity`.

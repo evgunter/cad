@@ -2,8 +2,9 @@
 id: ruled-band-refuses-a-joint-on-one-support-pair
 kind: issue
 title: blend: a ruled crease split by a valence-2 vertex is a two-link chain on one support pair that the ruled band refuses as junction carry-through
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -33,3 +34,7 @@ unioned flush with a box along its flat, merged, is the likely
 witness).
 
 - 2026-11-02 — moved from BANDRULE to BAND by `git mv` when BANDRULE merged into BAND, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and BANDRULE had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The blend doors take a `topo::FinishedBody`, and tier 3 check 11 refuses a joinable vertex at rest. A valence-2 vertex on a ruling between the same two faces is one: `joinable` (`crates/topo/src/boolean/edge_join.rs`) asks for one face pair and one carrier, whatever the surfaces. So the two-link ruled chain this row asks the band to admit cannot be on an operand. No fixture ever reached it.

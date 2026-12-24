@@ -2,8 +2,9 @@
 id: wedge-reach-calls-a-reach-short-of-its-faces-the-safe-direction
 kind: issue
 title: The wedge reach calls a reach short of its faces the safe direction, but the dihedral acts on a Zero
-status: open
+status: closed
 opened: 2026-10-27
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -35,3 +36,7 @@ corrects the doc. Found by OFFSET's sweep for the "shorter is safe"
 claim.
 
 Moved from TWICE to HONEONE on 2026-11-20, by `git mv`, when TWICE merged into HONEONE: TWICE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEONE carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`crates/topo/src/wedge_reach.rs` no longer calls a short reach the safe direction. Its module docs now read the reach from both sides (`geom_brep::ReachBounds`): below from the faces' vertices, above from their covers, and a Zero is accepted only at the bound from above (`geom_brep::decide_at_reach`).

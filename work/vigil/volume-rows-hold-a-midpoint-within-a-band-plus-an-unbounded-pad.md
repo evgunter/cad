@@ -60,3 +60,25 @@ faces all take closed forms. A row whose pad cannot be brought within
 its band at a ε row says so as a pinned stop, not a widened band.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## Merged from a-closed-form-read-through-an-unbounded-volume-pad-passes-as-the-pad-widens
+
+The same defect, found again from the sweep suites. A row that asserts
+`|v − want| ≤ volume_pad + slack` and never bounds `volume_pad` passes more easily as
+the certified enclosure widens. `crates/sweep/tests/common/differential.rs`
+`judge` holds both halves (`volume_pad ≤ VOLUME_PAD_BUDGET`), and
+`judged_within` takes a caller's ceiling (PR 5940).
+
+Sites that this grep adds (`volume_pad +` in a sweep test that does not import
+`differential`, 32 files at PR 5940's base): `a_pierce_held_in_a_curved_face.rs`
+(named on review), `a_ruling_lying_on_a_wall.rs`, `operand_gate_pose.rs`,
+`conic_edge_curved_face.rs`, `near_circular_sections.rs`,
+`reach_split_gate_*.rs`, `verbs_germarms.rs`, `split_through_a_ruling.rs`,
+`common/oracles.rs` and `common/torus_walls.rs`. Some compare two measured
+bodies and are not members. The grep cannot see a pad read through another
+name.
+
+Direction for the sweep sites: `differential::judged` / `judged_within`, or a
+stated ceiling with its measured reason at the site. The ceiling's own rule is
+`a-hand-pad-ceiling-never-asks-the-measurement-to-refine`. The opposite shape is
+`quadtail/sweep-tests-hold-quadrature-midpoints-to-fixed-tolerances`.

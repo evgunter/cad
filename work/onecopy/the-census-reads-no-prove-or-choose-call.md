@@ -2,8 +2,9 @@
 id: the-census-reads-no-prove-or-choose-call
 kind: issue
 title: The predicate census reads decide* calls only: a name handed to k_stats::prove or k_stats::choose is read by no roster
-status: open
+status: closed
 opened: 2026-11-10
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -21,3 +22,7 @@ geom-core's roster lists `prove`'s own forwarding site under `PROVE_DOOR`, citin
 **The fix:** the census reads `prove(` and `choose(` as funnel sites, whole-word, alongside `decide*`. Each roster then lists the sites that appear: names read at literal calls, and indirect sites keyed by their `fn`.
 
 **Done** when both are funnel sites, `PROVE_DOOR` is gone, and a literal handed to `prove` in a test fixture resolves on the coverage row.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+A predicate name is now a variant of a closed enum (`geom_core::decisions!`, `crates/geom-core/src/decision.rs`), and every `k_stats` door takes `N: Names`; its key is `<crate>::<Enum>::<Variant>` (`work/ciw/census-decided-names-are-a-closed-type.md`, PRs 10061 and 10065). The crates' `recourse_roster.rs` files and `predicate_name_coverage.rs` are deleted, and `test_utils::source::predicate_census` has no caller outside its own tests. `prove` takes the same `N: Names` as `decide`, `choose` takes no name of its own, and `PROVE_DOOR` is gone.

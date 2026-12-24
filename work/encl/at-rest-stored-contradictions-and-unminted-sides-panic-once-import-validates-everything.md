@@ -6,6 +6,7 @@ status: parked
 priority: P1
 opened: 2026-10-19
 blocked_on: [step-import-placement-pcurve-and-rim-refusals-skip-the-import-doors-reading]
+cost: M
 ---
 
 

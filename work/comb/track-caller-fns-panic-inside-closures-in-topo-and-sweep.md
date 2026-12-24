@@ -1,9 +1,11 @@
 ---
 id: track-caller-fns-panic-inside-closures-in-topo-and-sweep
 kind: issue
-title: #[track_caller] fns in topo and sweep panic, or call a #[track_caller] helper, from inside a closure, so the panic reports the fn's own line
+title: track_caller fns in topo and sweep panic inside closures, so the panic reports the fn's own line
 status: open
 opened: 2026-10-25
+priority: P4
+cost: M
 ---
 
 
@@ -102,3 +104,6 @@ crates/topo/src/shell.rs 4887 moved_walls unreachable!
 - 2026-11-03 (`onedoor/one-spelling-trio`, fix pass): `crates/topo/src/live.rs`'s `proven` and the `KeySource` answers behind `linked` and `Proven` (`Link::answer`, `Link::answer_geometry`, `Proven::answer`, `Proven::answer_geometry`) are fixed on that branch the same way: a `let … else` in the fn body. The combine.rs `fresh` is retired for `live::proven`/`live::proven_mut`.
 
 Moved from `work/issues/` to `work/comb/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+- 2026-12-24: banded P4, cost M. It is where a panic points, not what
+  is computed.

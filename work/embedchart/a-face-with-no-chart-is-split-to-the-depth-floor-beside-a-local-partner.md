@@ -2,8 +2,9 @@
 id: a-face-with-no-chart-is-split-to-the-depth-floor-beside-a-local-partner
 kind: issue
 title: A face that presents Structural in every cell (no pcurve row, so no chart) is still split to the depth floor where its partner is Local, and the pair refuses Uncertified Departure after thousands of cells
-status: open
+status: closed
 opened: 2026-11-30
+closed: 2026-12-24
 priority: P2
 cost: C
 ---
@@ -115,3 +116,7 @@ is 28 E / 0 R (the row had 4 solids refused `Uncertified { Departure }`),
 and `reach_cone_split::an_upright_cone_splits_at_every_pose_through_its_apex_faces`
 is 594 E / 0 R (the row had 2). The rowless bare walk the finding is about
 has no fixture, so it was not re-measured.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The door takes a body that tier 3 has passed (`topo::clearance::embedded` in `crates/topo/src/clearance.rs` takes `Geometric`), and tier 3 refuses a face whose edge has no pcurve row, so the walk this row describes is not reached through it. The bodies it named stopped refusing by the 2026-12-17 re-measure above.

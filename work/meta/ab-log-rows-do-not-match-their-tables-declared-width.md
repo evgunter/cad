@@ -2,8 +2,9 @@
 id: ab-log-rows-do-not-match-their-tables-declared-width
 kind: issue
 title: 32 A/B log rows carry fewer or more cells than the 14-column table they sit in, so a positional reader drops them or mis-assigns their columns
-status: open
+status: closed
 opened: 2026-09-11
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -95,3 +96,10 @@ DOCM's. Each is its own program's to fix at source the same way, and
 the mechanical part is the same four seams every time — which is
 probably worth saying once in the protocol section rather than eight
 times in eight programs' logs.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`docs/MODEL-AB-LOG.md` is deleted. Ev concluded the experiment on
+2026-11-10 (`docs/doc-ledger/model-ab-experiment-concludes.md`): its
+rows are not pooled and no further ones are written, and the log is
+recoverable at `b5075b345e`. No reader takes its tables.

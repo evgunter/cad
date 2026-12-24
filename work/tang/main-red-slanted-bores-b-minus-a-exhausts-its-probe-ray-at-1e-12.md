@@ -2,8 +2,9 @@
 id: main-red-slanted-bores-b-minus-a-exhausts-its-probe-ray-at-1e-12
 kind: issue
 title: Main red: bisector_nodes' 3° slanted bores (B ∖ A) exhausts its probe ray at 1e-12
-status: open
+status: closed
 opened: 2026-10-26
+closed: 2026-12-24
 ---
 
 
@@ -52,3 +53,7 @@ when" reads as met. Whether it closes is TANG's call. The six-cell probe
 named above is renamed
 `at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders`
 and holds only the glued rod.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 8835. `slanted_bores_build_every_operation_one_difference_pinched_to_itself` (`crates/sweep/tests/bisector_nodes.rs`) runs with no pin and builds every operation in both orders, which is this row's "done when".

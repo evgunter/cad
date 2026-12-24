@@ -2,8 +2,9 @@
 id: op-rs-cites-environmental-facts-at-its-old-path
 kind: issue
 title: CancelDoor's doc comment cites work/view/environmental-facts-... which now lives at work/vnews/
-status: open
+status: closed
 opened: 2026-09-19
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -62,3 +63,7 @@ the raw grep reports its id truncated at `…-with-`.
 VSEAM's: `crates/viewer/src/session/op.rs` is in that program's
 `paths`. The VNEWS census that found it repoints nothing across the
 fence.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+No file under `crates/` names `environmental-facts-answer` any more, so the citation this row asks to repoint is gone.

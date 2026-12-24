@@ -20,33 +20,20 @@ refusal carries the margin it was decided on.
   `half-angle-ladder-escalates-in-its-own-metric`,
   `a-shared-rims-identity-is-three-epsilon-rows-of-one-displacement`.
 - **Backstops and distances that refuse a correct body**:
-  `the-subtract-volume-backstop-holds-flush-operands-bit-exact-and-refuses-a-correct-bar`,
-  `a-vertex-near-a-tilted-faces-carrier-but-w-from-its-face-refuses-vertex-on-face`,
-  `sphere-seam-in-a-plane-face-loses-the-fallback-recut-to-the-tilted-section-refusal`,
-  `a-sphere-cut-in-survives-unglued-in-the-union-of-a-lens-and-a-tilted-brick`.
+  `a-vertex-near-a-tilted-faces-carrier-but-w-from-its-face-refuses-vertex-on-face`.
 - **Refusals that drop their margin or class**:
   `section-sense-drops-a-zero-windings-margin`,
-  `a-short-ruling-ring-run-refuses-joindesync-at-a-fine-eps` (unpriced),
+  `a-short-ruling-ring-run-refuses-joindesync-at-a-fine-eps`,
   `reach-refusals-short-of-the-shape-guard`.
-- **Parked**: `chart-arm-joins-no-spline-or-fitted-iso-image`, on its
-  two blockers.
+- **The chart arm**: `chart-arm-joins-no-spline-or-fitted-iso-image`.
 
 ## The slate
 
-**29.5 budget points** of dispatchable work against a ceiling of 30
-(eleven open P2 rows; one P2 parked).
+The board's load column counts P0, P1 and unbanded rows only (`work/README.md`, Track size), and every row here is P2 or P3, so nothing adds to it.
 
 The P3 and P4 rows this track used to carry are on HONEROOT,
 HONEJOIN, HONEONE, HONEWORD and HONESPLIT (`work/hone/log.md`,
 2026-10-26).
-
-### Arrived from CLEAVE (2026-10-26)
-
-Moved by CLEAVE's priority-seam cut, ids and bodies unchanged, each with a dated `## Slate triage` note (5 points of the total above):
-
-| pri | item | cost | title |
-|---|---|---|---|
-| P2 | `conic-plane-root-at-an-arc-end-reads-the-minor-meter` | M | A conic root near an arc end is read against the span at the minor semi-axis, so a steep ellipse's crossing is dropped as an endpoint |
 
 ## Exit criteria
 
@@ -85,21 +72,13 @@ composition of readings answers the same whichever is written first.
 
 ### The slate
 
-**28.5 budget points** of dispatchable work against a ceiling of 30.
-
 | pri | item | cost | title |
 |---|---|---|---|
 | P2 | `boolean-conjunctions-of-two-readings-escalate-on-the-first-where-the-second-decides-false` | M | The boolean's two-reading conjunctions (a? && b?) refuse on the first reading's escalation where the second decides false |
-| P2 | `chart-ring-side-refuses-on-a-ray-level-margin` | E | chord_join::chart_ring_side refuses the re-homing on an in-band reading of one vertex's ray, where a Zero on the same rows tries the next vertex |
-| P2 | `conic-plane-parallel-offset-omits-the-in-band-amplitude` | M | a conic read parallel to a face plane serves its offset without the in-band amplitude beside it |
 | P2 | `separating-axis-reads-swallow-their-unit-escalations` | E | separating.rs drops an undecided axis with .ok() and leaves its escalation on the log |
 | P2 | `split-coplanar-row-levers-a-tilt-at-the-euclidean-reach-not-its-support` | M | the split's coplanarity row levers a face's tilt at its Euclidean reach, not its support across the tilt |
 | P2 | `split-halves-volumes-sum-to-the-whole-only-within-their-pads` | M | A tilted split's two halves' volumes sum to the whole only within their quadrature pads, where the halves' cylinder-wall quadrature refines differently |
-| P2 | `split-sector-coplanar-tilt-beside-side-reads` | M | check whether the splitting rules' sector-coplanar tilt and its side reads are decided one at a time |
-| P2 | `the-section-table-admits-a-curve-on-its-resolution` | H | A minted section conic is stored anchored on the arc its edge uses, its centre derived (Ev, PR 4812) |
-| P2 | `the-sphere-re-cut-rotation-is-decided-at-the-door-not-minted` | E | the boolean's sphere re-cut builds its alignment rotation as twelve numbers and decides it at the rigid-motion door; its by-construction route is turned_between |
 | P2 | `the-splits-sector-wedge-reads-an-edge-at-its-chord` | M | The split's sector wedge reads an edge's two faces at the edge's chord, not their extent |
-| P2 | `vtxfac-sector-coplanar-tilt-beside-on-reads` | M | check whether vtxfac's sector-coplanar tilt and its On reads are decided one at a time |
 
 ### Exit criteria
 
@@ -133,8 +112,6 @@ moves to HONEPAIR.
 
 ### The slate
 
-**30 budget points** of dispatchable work against a ceiling of 30.
-
 | pri | item | cost | title |
 |---|---|---|---|
 | P2 | `a-ball-cut-by-a-plane-turned-epsilon-escalates-arc-ahead` | M | A ball cut by a plane turned a few ε about an off-centre hinge escalates bool_join_arc_ahead, the unturned cut building |
@@ -144,10 +121,8 @@ moves to HONEPAIR.
 | P2 | `a-section-read-square-at-its-band-edge-refuses-downstream-at-1e-12` | M | A section read square to a wall's axis at its band's edge certifies at the join and refuses downstream at 1e-12, with no lever |
 | P2 | `a-split-leaves-an-in-band-sliver-wall-face-that-refuses-only-at-rest` | M | A split nearly along a cylinder's axis through a ruling's vertex leaves a curved wall sliver of in-band width beside a face of another surface, which refuses only at the at-rest gate, as VolumeUncomputable |
 | P2 | `a-wide-sectors-subdivision-ray-along-the-planes-trace-reads-in-the-band` | M | A wide sector's subdivision ray lying along the plane's trace reads its side in the band, so a cap crossed cleanly along a diameter refuses SliverSector near an On vertex |
-| P2 | `interval-axis-plane-cut-along-a-cylinder-refuses-its-rims-tie` | M | plane_section at Interval refuses OrderEscalated (split_join_order_u) on an axis-plane cut along a cylinder's axis: the two rims' crossings share y in truth |
 | P2 | `interval-oblique-join-frame-ties-on-its-own-circles` | M | The join order's oblique frame still ties crossings on one great circle of plane normals per face direction (det(n, m, r) = 0); some poses the x-axis frame answered now refuse at Interval |
 | P2 | `point-in-solid-curved-arms-read-the-band-before-the-face` | M | point_in_solid's curved arms read an in-band carrier residual, and a ray's in-band margins, before asking whether the face is near, as the plane arm no longer does |
-| P2 | `the-meeting-axes-pose-escalates-the-joins-endpoint-end-at-1e-12` | M | verbs_germarms2_interval's meeting-axes pose refuses at 1e-12 on main: the join's certification escalates EndpointEnd in band |
 | P2 | `tipped-seams-pose-reads-eps-scaled-margins-at-visible-tilts` | M | A rod tipped visibly off parallel escalates on margins that scale with the tolerance |
 
 ### Exit criteria
@@ -165,23 +140,15 @@ Nothing dispatched.
 
 ### The slate
 
-**28 budget points** of dispatchable work against a ceiling of 30, in 16 rows.
-
 | pri | item | cost | status | title |
 |---|---|---|---|---|
 | P2 | `declared-cylinder-pair-offsets-read-off-the-reach` | M | open | chart_region_cyl_offset reads each declared cylinder's stored origin against the other's axis, levered from the stored origins |
 | P2 | `lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces` | M | open | A declared pair is levered over both whole faces, so a small part on a large plate refuses a tilt its contact patch holds in band |
 | P2 | `the-arms-the-faces-lever-left-without-a-row` | M | open | Arms the faces' lever left without a reaching row: the extrude's first-order sliver and cap-rim smooth arms, a split's transversality, a fillet corner arc's in-band and pair verdicts |
-| P3 | `a-rigid-move-levers-its-certificate-at-the-source-bodys-reach` | E | open | transform_rigid and the boolean graft certify at the source body's wedge reach, where tier 3 reads the moved body's |
-| P3 | `ball-lever-reads-the-3d-distance-not-the-axial-travel` | M | open | a section row's ball lever is the 3-D distance from the pivot, not the consumed region's axial travel |
 | P3 | `carrier-cyl-reach-pivots-on-operand-twos-foot` | E | open | carrier_cyl_reach pivots on operand 2's foot, so its lever depends on which carrier is named first |
 | P3 | `chord-join-cone-lane-levers-from-the-base-vertex-not-the-apex` | M | open | chord_join's cone lane levers plane_cone_section at the face extent from the base vertex, not the face's distance from the apex |
 | P3 | `cone-cylinder-levers-at-the-extent-not-the-circle-station` | E | open | cone×cylinder levers its tilt at the extent, not at the coaxial circles' station |
-| P3 | `face-hinge-lever-applies-its-larger-side-both-ways` | M | open | the plane×cylinder face lever applies its larger axial side in both directions |
-| P3 | `germ-cylinder-pair-span-misses-a-curved-edges-bulge` | E | open | the germ frame's cylinder-pair span is its walls' vertex ball, which a curved rim's bulge reaches past |
-| P3 | `germ-takes-the-span-bounded-face-reach-alone` | E | open | the germ frame and chord_join read a cylinder wall face's reach both whole-turn and span-bounded and escalate where they disagree |
 | P3 | `pc-face-lever-sums-two-maxima-not-the-support-from-the-hinge` | M | open | the plane×cylinder face lever sums its axial and cross-wall maxima instead of reading the face's support from the hinge |
-| P3 | `plane-cylinder-gap-reads-the-3d-distance-not-the-in-section-stand-off` | M | open | pc_parallel_gap reads the 3-D axis-to-plane distance, not the wall's stand-off in the section |
 | P3 | `plane-torus-oval-tilt-levered-at-the-extent-not-the-tube-height` | E | open | plane×torus levers the axis-in-plane tilt at the extent, not at the tube's height |
 | P3 | `the-census-reads-a-shared-edge-face-pair-at-the-shorter-face` | E | open | D1's census may read the wedge between two faces sharing an edge at the shorter face, where check 4 reads the farther |
 
@@ -191,8 +158,8 @@ Nothing dispatched.
    `declared-cylinder-pair-offsets-…` and
    `the-arms-the-faces-lever-left-without-a-row`.
 2. The E-cost P3 rows batch into one or two lanes.
-3. The plane × cylinder and section levers (`face-hinge-…`, `pc-face-…`,
-   `plane-cylinder-gap-…`, `ball-lever-…`) share a reader and go together.
+3. The plane × cylinder and section levers share a reader and are one
+   row, `pc-face-lever-sums-two-maxima-not-the-support-from-the-hinge`.
 
 ### Review posture
 

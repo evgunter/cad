@@ -698,9 +698,9 @@ in `docs/DESIGN.md` `[topology.tiers]`.
   `Body`'s become reads of the finished body. A door carries its
   operands' records through its lineage before its finish, not after.
   The Boolean's `gate` already holds them (`Held`); `shell`, split and
-  blend take a bare body today. This closes into it
+  blend took a bare body when this was written. The gap
   `work/atrest/a-boolean-result-reused-without-its-records-passes-at-rest-on-its-shared-keys.md`
-  and its two neighbours on the same gap.
+  named is closed this way.
 - **A solid that holds a recorded contact between two of its own
   cells refuses typed at the gate** (Ev, PR 7068, 2026-11-18:
   "refusing for now sounds good"; the long run is open,

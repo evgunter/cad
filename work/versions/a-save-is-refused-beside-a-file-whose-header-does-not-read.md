@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-14
 priority: P2
 refs: [a-copied-part-file-takes-add-part-away-with-duplicate-id]
+cost: M
 ---
 
 

@@ -2,8 +2,9 @@
 id: a-corner-whose-other-edge-is-on-neither-chart-axis-has-no-second-reading
 kind: issue
 title: A face that turns off a shared section at an obtuse corner onto an edge that is no coordinate line has one reading, a run on past the vertex, and no second one
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator, a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart]
@@ -36,3 +37,7 @@ is read too (its scratch build): the tilted rod through a rim (∪, cylinders
 A reading whose zero stops at the vertex where neither axis holds the next
 edge. A chart sheared so that the edge has no width is one way; whether the
 graph's signs survive the shear is not looked at.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`
+
+`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart` now carries this finding, its evidence and what its fix needs.

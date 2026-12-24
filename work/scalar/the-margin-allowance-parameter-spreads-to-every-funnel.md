@@ -5,6 +5,7 @@ title: Margin's allowance parameter spreads to every funnel signature, and a T-o
 status: open
 opened: 2026-11-20
 priority: P4
+cost: M
 ---
 
 

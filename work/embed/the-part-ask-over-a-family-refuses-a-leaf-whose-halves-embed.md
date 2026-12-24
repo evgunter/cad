@@ -5,6 +5,7 @@ title: The part ask over a family reads a stranger edge's distance to the other 
 status: open
 opened: 2026-12-23
 priority: P2
+cost: M
 ---
 
 Found by the moving-corner re-measure (2026-12-23), section 6 of

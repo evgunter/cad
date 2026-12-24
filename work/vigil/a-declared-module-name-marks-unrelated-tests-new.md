@@ -1,10 +1,11 @@
 ---
 id: a-declared-module-name-marks-unrelated-tests-new
 kind: issue
-title: Declaring any module named like one on a test's path marks that test new in the slow-set and fast-set-time tooling
+title: check-fast-set-times marks unrelated tests as new or edited by a bare module name or a file's basename
 status: open
 opened: 2026-10-19
 priority: P4
+cost: E
 ---
 
 
@@ -35,3 +36,13 @@ test's own path.
 module of that name on a test's path.
 - One instance, PR 5401 (10-19). The cost is over-selection, a few
 seconds.
+
+## Merged from a-readme-edit-marks-every-test-file-that-spells-readme-md-as-edited
+
+The same over-selection by a bare name, in `edited_tokens` of the same script.
+A Rust file whose string literals spell the **basename** of an edited non-Rust file
+counts as edited (`_git_referrers` greps every `*.rs`). So an edit
+to any `README.md` holds every test in `crates/viewer/tests/frame_policy.rs`,
+which spells `"README.md"`, to the 0.25 s bar. In PR 8364 it reded a row
+that the diff never touched. Repair: match a data file by its path, or
+by a literal that resolves to it from the referring file.

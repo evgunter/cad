@@ -2,8 +2,9 @@
 id: onpair-has-no-rung-3-lane-for-a-spline-carrier
 kind: issue
 title: OnPair refuses a spline carrier (Unimplemented): no between-sample bound like Intersection's rung-3 lane
-status: open
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -22,3 +23,7 @@ than certify it on nine samples
 (`certify::tests::on_pair_meters_incidence_on_both_surfaces` pins the
 refusal). No door mints one today (the must-carry doors' carriers are
 lines and conics); a fitted smooth seam would need the lane.
+
+## Closed (2026-12-24, tracker clean-up): merged into `onpair-on-two-analytic-surfaces-refuses-a-spline-carrier`
+
+The same refusal at the same arm of `run_checks`. The survivor names the bound that closes it.

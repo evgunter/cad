@@ -25,7 +25,7 @@ loop or face. Both of its sources had one:
   `PointInSolidError::Escalated { face, .. }` drops `face`.
 
 The same holds for `PointInLoopError::write`'s `Escalated` arm
-(`splitting/containment.rs`), which renders `decision.subject()` and
+(`containment.rs`), which renders `decision.subject()` and
 not the loop it carries.
 
 ## The two readings

@@ -4,6 +4,7 @@ kind: issue
 title: A patch the join splits names no memo entry, so the pick index rebuilds its table every picture
 status: open
 priority: P3
+cost: M
 opened: 2026-11-23
 ---
 

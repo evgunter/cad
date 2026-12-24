@@ -1,11 +1,11 @@
 ---
 id: mate-and-pose-forwarders-the-census-does-not-weld
 kind: issue
-title: The mate and pose refusals NodeErrorKind forwards are not welded to their arms in the feature-tree census
+title: The mate, pose, part, transform and motion refusals NodeErrorKind forwards are not welded to their arms in the feature-tree census
 status: open
 opened: 2026-10-19
 priority: P4
-cost: E
+cost: M
 ---
 
 
@@ -42,6 +42,15 @@ From the read-only `wirehold-triage` against origin/main 8509df2510. INTENT clos
 **Still real.**
 - `refusal_concision_chains.rs:1249-1251` covers `PoseRead`, `Mate` and `SpaceMismatch`, still unwelded. `MateFault` is at `mate.rs:761` and `PoseReadFault` at `pose.rs:1063`.
 - **Path hazard:** the test reds if this file is missing (`:1366-1370`). Any `git mv` must update `:1133-1135` in the same PR.
-- One unit with `placement-and-part-forwarders-the-census-does-not-weld`.
 
 Moved from WIREHOLD to DOCTAIL on 2026-11-20, by `git mv`, when WIREHOLD merged into DOCTAIL: WIREHOLD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one DOCTAIL carries.
+
+## Merged from `placement-and-part-forwarders-the-census-does-not-weld` (2026-12-24, tracker clean-up)
+
+`forward` (`crates/editor-core/tests/refusal_concision_chains.rs`) also cites a second path, `UNWELDED_PLACEMENT`, for these arms:
+
+- `Part` forwards `parts::PartFault`, whose arms are rendered across three lists that no roster ties: `document_arms`' `parts`, `part_products`, and the viewer's `instance_authoring.rs` for `Unresolved`. Weld over every list, or name in the file the arms that only the viewer renders.
+- `Transform` and `Mirror` forward `topo::TransformError`; `Motion` forwards `geom_core::RigidMotionError`.
+- `MemberRefused` forwards the `NodeErrorKind` a family's member refused with: one level of the same roster, a recursive forward.
+
+The repair is the same roster per refusal. Point `UNWELDED_PLACEMENT` at this file in the same PR. The test goes red if a cited file is missing, so neither row's file may be moved without it.

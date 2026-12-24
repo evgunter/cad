@@ -2,8 +2,9 @@
 id: part-distances-places-enter-the-concrete-interval-through-from-f64-owed-to-no-row
 kind: issue
 title: part_distance's nine parameter places enter the concrete Interval through from_f64 marked concrete, owed to no row
-status: open
+status: closed
 opened: 2026-12-20
+closed: 2026-12-24
 priority: P4
 cost: E
 refs: [the-place-node-census-of-decided-readers-is-unfinished]
@@ -28,3 +29,7 @@ concrete scalar is final. Also, which of the nine feed a decision
 whose sign depends on which place was chosen is not checked
 (`the-place-node-census-of-decided-readers-is-unfinished`).
 (boxfinish/place-node lane)
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The row says that the nine sites are admitted as they stand: `crates/geom-core/README.md` DL5.2 lets code at a concrete scalar answer for that scalar alone, and each site is marked `concrete`. The concern is a generic `part_distance` that nobody plans. Which decisions depend on a chosen place is `the-place-node-census-of-decided-readers-is-unfinished`'s question.

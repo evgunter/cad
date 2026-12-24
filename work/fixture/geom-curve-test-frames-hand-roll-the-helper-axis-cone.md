@@ -1,7 +1,7 @@
 ---
 id: geom-curve-test-frames-hand-roll-the-helper-axis-cone
 kind: issue
-title: test-side frame helpers hand-roll a world-axis cone instead of calling the kernel's basis door
+title: test-side frame helpers in five crates hand-roll a world-axis cone instead of calling Vec3::orthonormal_basis
 status: open
 opened: 2026-09-12
 priority: P4
@@ -76,3 +76,18 @@ pattern found are on their owners' slates —
 **Verdict:**
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+## Merged from `topo-test-frames-hand-roll-the-across-axis-reference` (2026-12-24, tracker clean-up)
+
+Four more sites, each an `if n.x.abs() < 0.9`:
+
+- `crates/topo/src/test_support_meeting.rs`, `seed`;
+- `crates/topo/src/boolean/carrier_eq.rs`, `points_on`'s `square`;
+- `crates/topo/src/boolean/offer_rows.rs`, `seam`;
+- `crates/geom-brep/src/curve_face/circle_torus/meridian_rows.rs`, `unit_perp`.
+
+`let (u, v) = n.orthonormal_basis();` keeps the handedness (`v = n × u`). The fixtures' chart bits move, so their rows have to be run. The search was `grep -rnE 'if [a-z_.]+\.(x|y|z)\.abs\(\) <=? [0-9.]+ \{'`; it cannot see a seed chosen by a `match` or by comparing two components.
+
+## Merged from `chart-review-fuzz-frame-hand-rolls-the-helper-axis-cone` (2026-12-24, tracker clean-up)
+
+The third site named above, `crates/step-import/src/chart_review_fuzz.rs`'s `frame`, is this row's now.

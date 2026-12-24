@@ -1,7 +1,7 @@
 ---
 id: grafted-copy-crossing-pins-find-their-witness-before-any-cell-is-signed
 kind: issue
-title: Eight grafted-copy crossing pins in self_intersection_proves_injectivity find their witness by distance with no cell signed, so none guards a certificate arm
+title: Rows whose doc says what they are red under, and are not: the eight grafted-copy crossing pins sign no cell before their witness, and others in the suite are unaudited
 status: open
 opened: 2026-12-09
 priority: P3
@@ -53,3 +53,18 @@ crossing inside the cell beside that edge, so the cell is signed only
 if the arm reads it wrongly (for the cone, `work/embedcone/a-body-level-crossing-through-a-cone-apex-along-a-planes-second-ruling-is-unbuilt.md`).
 `footballs_crossing_beside_an_apex_never_read_embedded` is EMBEDWALK's
 (its first commit is `embedwalk: review fixes for the spindle window`).
+
+## Merged from `a-rows-red-if-clause-names-a-failure-it-never-produced` (2026-12-24)
+
+The class is wider than the eight pins. A "Red if X" clause is a claim about
+a mutant, and where X was never built and run the row reads as a guard that
+it is not. PR 8394's review found one:
+`split_section_rings::a_block_through_a_seam_corners_section_face_beside_its_arc_never_holds`
+stayed green with every kept run read a thousand times too long, and was
+re-worded.
+
+So audit the "never holds" and "never reads embedded" rows beside certifying
+arms (`self_intersection_proves_injectivity`, and the rows beside each
+departure, carrier and corner arm): run each under the mutant that its clause
+names. Where it stays green, re-word it to what it measures, or build a row
+that the mutant reaches.

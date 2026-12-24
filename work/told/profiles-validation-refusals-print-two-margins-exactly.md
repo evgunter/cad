@@ -2,8 +2,9 @@
 id: profiles-validation-refusals-print-two-margins-exactly
 kind: issue
 title: ProfileError's two scene-resolution arms print a MarginDiag through Display, exact and without a unit
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -28,3 +29,7 @@ passes this: a `MarginDiag` field is not a bare scalar and `{}` is not
 `{:?}`. This is the first instance of the class the per-crate sweep
 (`patherror-display-renders-float-noise`, unit 3 onward) meets in every
 crate: `MarginDiag`'s `Display` and `LowerExp` in a sentence.
+
+## Closed (2026-12-24, tracker clean-up): merged into `profile-refusals-say-metres-and-carry-their-lever-as-prose`
+
+That row takes every `ProfileError` number through `geom_core::Told`, and this is one of them.

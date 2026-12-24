@@ -2,8 +2,9 @@
 id: unlevered-frame-conventions-are-uncertified-at-rest
 kind: issue
 title: A line's unit dir, a plane's unit frame and u_ref ⊥ normal, and a cone's frame are certified nowhere at rest, and check 9 reads a line's dir as unit
-status: open
+status: closed
 opened: 2026-09-25
+closed: 2026-12-24
 priority: P4
 cost: M
 refs: [3238]
@@ -121,3 +122,7 @@ that measurement no longer stands. The convention is still certified
 nowhere at rest, and that question remains open.
 
 Moved from RESTDATUM to RESTFRONT on 2026-11-20, by `git mv`, when RESTDATUM merged into RESTFRONT: RESTDATUM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one RESTFRONT carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The one convention left open, a line's unit `dir`, is now held by its type: `geom::Line::dir` is a `UnitVec3` (`crates/geom/src/curves.rs`). The other frames were already `geom::Frame`s.

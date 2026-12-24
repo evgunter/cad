@@ -2,8 +2,9 @@
 id: approx-capped-box-fixture-runs-the-mint-and-pins-the-minted-body
 kind: issue
 title: box_with_approx_cap skips mint_pcurves, so the suite pins the un-minted body's refusals and never the meshable Approx-capped box
-status: open
+status: closed
 opened: 2026-09-22
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [tessellate-refuses-approx-face-without-caches]
@@ -29,3 +30,10 @@ built through the public doors that exercises the LINE limb. The
 survey's probe is the row's starting point.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`box_with_approx_cap` (`crates/sweep/tests/common/approx.rs`) now ends with a
+whole-body `mint_pcurves`, and its doc says so: "the body is valid at rest and
+weighs". Eleven suites build on the minted body, and `verbs_offc_consumer.rs` holds
+the tier-3, volume and tessellation readings of `Approx`-faced bodies.

@@ -27,8 +27,7 @@ Parked, in order:
 
 ### P2
 
-- `a-check-unlogged-nested-in-a-choice-scope-inside-an-attempt-is-dropped-with-that-scope`, `a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered`, `a-foots-overruled-gap-escalation-stays-on-the-log-where-its-clearance-reads-the-point-off` (E), `a-lane-choice-is-logged-as-a-choice-so-a-turned-one-refuses-a-leaf-the-general-lane-serves`.
-- `main-red-three-revalue-rows-move-off-their-pins-on-eb7d6574d6`: found merging main into the reader door; measured not the door's.
+- `a-check-unlogged-nested-in-a-choice-scope-inside-an-attempt-is-dropped-with-that-scope`, `a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered`, `a-lane-choice-is-logged-as-a-choice-so-a-turned-one-refuses-a-leaf-the-general-lane-serves`.
 
 ### P3
 

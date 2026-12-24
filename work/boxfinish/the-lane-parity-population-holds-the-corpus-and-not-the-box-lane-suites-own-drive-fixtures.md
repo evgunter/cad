@@ -4,7 +4,7 @@ kind: issue
 title: The lane-parity test's witnesses are the corpus and the tour's, not the fixtures the box-lane suites drive
 status: open
 opened: 2026-12-06
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -31,3 +31,7 @@ What closing this takes: the suites' drive fixtures reachable as one
 list (a shared module the suites build from, as `tests/corpus` is),
 and the parity test run over it with the loft listed beside its row.
 (BOXFINISH parted-gate lane)
+
+## Band (2026-12-24, tracker clean-up)
+
+Moved from P2 to P3. This is a test that would miss a silent bug and not a known defect, and `work/README.md` puts tooling that prevents silent bugs at P3.

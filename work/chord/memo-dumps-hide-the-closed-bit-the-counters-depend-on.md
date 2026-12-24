@@ -4,8 +4,8 @@ kind: issue
 title: PatchMemo's and PickMemo's Debug print hit/miss counters without the closed bit that says which picture the counters describe
 status: open
 opened: 2026-09-15
-priority: P3
-cost: E
+priority: P4
+cost: C
 ---
 
 
@@ -55,3 +55,5 @@ mention). If it is shown, both walks return to `finish()`.
 ## Re-homed at S-MESH's exit (2026-09-16)
 
 Moved from `work/mesh/` to TESS (opened at this exit as S-MESH's successor for the tessellation kernel) when S-MESH closed (`docs/S-MESH-EXIT-WALK.md`); the item's content, id and history are unchanged.
+
+**2026-12-24 (tracker clean-up): re-banded P3 to P4.** One field missing from a debug dump that nothing reads.

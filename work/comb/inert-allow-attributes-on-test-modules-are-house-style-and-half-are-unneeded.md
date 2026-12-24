@@ -2,8 +2,9 @@
 id: inert-allow-attributes-on-test-modules-are-house-style-and-half-are-unneeded
 kind: issue
 title: 124 of 257 cfg(test) modules carry allow(unwrap_used, expect_used, panic) and nobody knows how many are load-bearing
-status: open
+status: closed
 opened: 2026-09-11
+closed: 2026-12-24
 refs: [2375]
 priority: P4
 cost: E
@@ -55,3 +56,11 @@ roots (`benches`, `demos/tour`, `demos/wild`, `tools/*`,
 granularities (on a function, or at the top of a test file).
 
 Moved from `work/issues/` to `work/comb/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+An unneeded `allow(clippy::unwrap_used, …)` on a `#[cfg(test)]` module hides
+nothing: the house style allows all three lints in tests, so a later `unwrap`
+there is allowed with or without the attribute. The one instance it came from
+was removed in PR 2375. The spelling has spread to about 1,100 sites, and
+sorting them changes no behaviour.

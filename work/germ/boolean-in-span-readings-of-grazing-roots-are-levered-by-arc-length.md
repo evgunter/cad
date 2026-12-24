@@ -2,8 +2,9 @@
 id: boolean-in-span-readings-of-grazing-roots-are-levered-by-arc-length
 kind: issue
 title: boolean: a wall root (line × cylinder or sphere, read by wall_crossing through Span::place_param) and bool_carrier_cross_in_span read a near-graze root's span with no root-slack bound
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -98,3 +99,7 @@ end. `a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders`
 now pins `±0.9` as a build, so **the transverse over-read above has no
 fixture**. The line × cylinder and line × sphere root-slack question
 stands as written. It was never measured here.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The transverse over-read has no fixture since PR 8039: the dome row builds in both orders. The line × cylinder and line × sphere root-slack question that was left is settled by PR 9015: DESIGN `[simple.conditioned]` (Ev's rule on PR 8299) has nothing at `f64` charge its rounding: an ill-conditioned formula is re-posed instead, so those roots are read plain and owe no slack.

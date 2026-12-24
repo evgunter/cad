@@ -2,8 +2,9 @@
 id: a-door-refusal-with-no-offer-hides-the-looser-tolerance-that-glues
 kind: issue
 title: A refusal that quotes the glue door's in-band reading with no offer names only 'move the geometry', though a looser tolerance glues the pair and the op builds
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -30,3 +31,7 @@ PR 5842, under `[ev]` PR 5780 (the boolean's volume relations are a test oracle,
 Evidence (2026-11-10, SEAL PR 6693): the glue door's in-band arm at the corner retired with that PR (`door_refusal`, `Glue::in_band`). An unglued corner now refuses on its own reading, `Coincidence(CornerCrossing)` or `Coincidence(CornerBound)`, which offers "tighten the tolerance below" where a run admits it. The refusal this row names, the door's in-band reading quoted at the corner, is no longer minted there.
 
 Moved from FLUSHTAIL to HONEJOIN on 2026-11-20, by `git mv`, when FLUSHTAIL merged into HONEJOIN: FLUSHTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The refusal this row wants an offer on is not minted: `boolean::unglued_corner`, `Glue::in_band` and the boolean's `door_refusal` are gone from `crates/topo`, retired by PR 6693 as the note above records. An unglued corner refuses on its own reading, which carries its own offer.

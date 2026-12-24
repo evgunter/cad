@@ -2,8 +2,9 @@
 id: the-face-covers-sphere-arm-reads-the-booleans-chart-trim-and-face-placement
 kind: issue
 title: topo::cover reads the boolean's curved containment door (sphere_chart_trim, curved_face_placement, face_placement), which [topo.homes] wants at the root
-status: open
+status: closed
 opened: 2026-11-08
+closed: 2026-12-24
 priority: P2
 cost: H
 ---
@@ -119,3 +120,7 @@ The first of the two readings is gone: the sphere arm reads
 `cover::bounded_chart_window`, and `sphere_chart_trim` was deleted with its
 last reader. A crest's placement (`crest_on_face`, `crest_off_face`) and `face_nearest` still
 read the containment door.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`crates/topo/src/cover.rs` names nothing under `boolean/` any more. The curved containment door and its types are root modules (`crates/topo/src/contain.rs`, `containment.rs`, `solid_contain.rs`), and `sphere_chart_trim` was deleted with the one chart window (2026-12-23), so no `names-boolean` pin is owed.

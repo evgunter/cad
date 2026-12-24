@@ -2,8 +2,9 @@
 id: python-has-no-door-to-declare-a-seam
 kind: issue
 title: Python declares only flush findings, and no finding is ever a seam: a Seam cannot be declared from Python
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 ---
 
 
@@ -26,3 +27,7 @@ The door is either a seam finding (a detector for shared G1 rims, the
 detect/declare protocol's shape) or a `Node.declare` that takes face
 pairs and a class directly. SELECT-DESIGN §3's no-fusion boundary bears
 on which.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`BooleanCoincidence`, `Node::Declare` and the Python declare doors retired with declared pairs (PR 4641), so there is no seam to declare in Rust or in Python.
