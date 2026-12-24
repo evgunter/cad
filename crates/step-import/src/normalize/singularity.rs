@@ -587,7 +587,7 @@ impl Ray {
             .iter()
             .map(|e| {
                 let spec = &solid.edges[e];
-                let (_, hi) = geom::carrier_speed::speed_range(&spec.carrier);
+                let hi = geom::carrier_speed::speed_sup(&spec.carrier);
                 (spec.carrier.eval(spec.t0) - o).norm() + hi.to_meters(spec.t1 - spec.t0)
             })
             .fold(0.0, f64::max);

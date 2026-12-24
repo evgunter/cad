@@ -111,8 +111,9 @@ impl<T: Real> Section<T> {
 }
 
 /// **A circle that two walls share if they share any there**
-/// ([`crossing_section_circles`], [`flare_section_circles`]): a section
-/// circle of the bend, placed and not yet read. A reader that holds an edge asks first whether the edge
+/// ([`crossing_section_circles`], [`flare_section_circles`],
+/// [`section_circle_at`]): a section circle of the bend, placed and not yet
+/// read. A reader that holds an edge asks first whether the edge
 /// lies on it, so that a pair in the band refuses no edge that runs
 /// elsewhere, and only then whether the walls share it ([`Self::shared`]).
 #[derive(Clone, Debug)]
@@ -362,36 +363,34 @@ pub fn shared_section_circle<T: Decide>(
     bend.shared(other, bend.ends(normal.normalize()), band)
 }
 
-/// **[`shared_section_circle`]'s reading at the place nearest `p`**: the
-/// circle about the foot of `p` on the spine of the first ring torus of the
-/// two, where the other wall holds it too. Every place between two walls
-/// that part slowly enough is one, so it answers for a joint that is
-/// stated somewhere, and only the caller knows where. The place it finds
-/// from a point of the circle it gives is that circle's own.
-///
-/// # Errors
-///
-/// A reading in the band.
-pub fn section_circle_at<T: Decide>(
+/// **The circle that a pair [`shared_section_circle`] reads may share at
+/// the place nearest `p`**, placed and not read: the one about the foot of
+/// `p` on the spine of the first ring torus of the two; `None` for any other
+/// two kinds. Every place between two walls that part slowly enough holds
+/// one, so it answers for a joint that is stated somewhere, and only the
+/// caller knows where. The place it finds from a point of the circle it
+/// gives is that circle's own.
+#[must_use]
+pub fn section_circle_at<T: Real>(
     a: &Surface<T>,
     b: &Surface<T>,
     p: Point3<T>,
-    band: Band,
-) -> Result<Option<Curve3<T>>, Indeterminate> {
+) -> Option<PlacedCircle<T>> {
     let (bend, other) = match (Bend::of(a), Bend::of(b)) {
         (Some(bend), _) => (bend, b),
         (None, Some(bend)) => (bend, a),
-        (None, None) => return Ok(None),
+        (None, None) => return None,
     };
     if !matches!(other, Surface::Cylinder { .. }) && Bend::of(other).is_none() {
-        return Ok(None);
+        return None;
     }
-    bend.shared(other, [bend.section(p)], band)
+    bend.placed(other, [bend.section(p)])
 }
 
 /// **The section circles a ring torus and a cone, a sphere or another ring
 /// torus may cross along**, in either order, where a taper, a ball or a
-/// flare runs into a bend; none for any other two kinds. Each is placed and not read: whether the walls
+/// flare runs into a bend; none for any other two kinds. Each is placed and
+/// not read: whether the walls
 /// share it is [`PlacedCircle::shared`]'s to answer. The line that
 /// touches the torus's spine at the circle's centre is the cone's axis, or
 /// runs through the ball's centre, and the cone or the ball is as wide as
@@ -940,6 +939,15 @@ mod tests {
         }
     }
 
+    /// The circle that the walls share at the place nearest `p`.
+    fn shared_at(
+        a: &Surface<f64>,
+        b: &Surface<f64>,
+        p: Point3<f64>,
+    ) -> Result<Option<Curve3<f64>>, Indeterminate> {
+        section_circle_at(a, b, p).map_or(Ok(None), |circle| circle.shared(band()))
+    }
+
     /// **Rings that are nearly one share a circle wherever the joint is
     /// stated**, at that place to rounding, and in either order; the place
     /// is a fixed point of the reading.
@@ -952,7 +960,7 @@ mod tests {
             for (a, b) in [(&first, &next), (&next, &first)] {
                 let mut stated = Point3::origin() + at + v(0.1, 0.2, 0.0);
                 for _ in 0..3 {
-                    let circle = section_circle_at(a, b, stated, band());
+                    let circle = shared_at(a, b, stated);
                     let Ok(Some(Curve3::Circle(circle))) = circle else {
                         panic!("{wider:e}: {circle:?}");
                     };
@@ -977,7 +985,7 @@ mod tests {
                 let small = torus(v(0.3, 0.0, 0.0), v(0.0, 1.0, 3.0 * e), 0.3, 0.25);
                 let big = bend(at, ring, toward);
                 for (a, b) in [(&small, &big), (&big, &small)] {
-                    let circle = section_circle_at(a, b, Point3::origin(), band());
+                    let circle = shared_at(a, b, Point3::origin());
                     assert!(
                         matches!(circle, Ok(Some(_))),
                         "ring {ring} toward {toward}: {circle:?}"

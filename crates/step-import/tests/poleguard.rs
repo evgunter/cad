@@ -129,7 +129,7 @@ fn a_junction_inside_the_pole_band_cannot_enter_through_the_import_door() {
     let tol = Tol::witness().get();
     let eps = tol.eps;
     for name in ["polefrustum.step", "poleband.step", "poleband_eps12.step"] {
-        let out = import_step(&fixture(name), &ImportOptions::default(), Tol::witness());
+        let out = import_step(fixture(name), &ImportOptions::default(), Tol::witness());
         let Err(e) = out else {
             panic!(
                 "{name} imported at eps {eps:e}: a junction inside the pole band reaches \

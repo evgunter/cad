@@ -136,7 +136,8 @@
 //!   face side at the closest crossing, at the sphere's radius.
 //! - `SphereRegionRead::Component`: which curve of what an arc is read
 //!   across along a leg a root lies on, and an arc's offset from a ray's
-//!   plane it is parallel to: on the leg's circle, or apart from it.
+//!   plane it is parallel to: on the leg's circle, or apart from it; and the
+//!   distance of a circle about a leg's own axis from the leg, less the band.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: where an arc crosses
 //!   a ray's plane or the surface square to the sphere along a parallel,
 //!   the curve × face pose's and crossing's rows.
@@ -454,7 +455,7 @@ impl<T: Decide> SphereFaceRegion<T> {
                 // cover-reader: prunes — a spline arc's cover's nearest distance from the aim's foot bounds the room its step keeps off that arc: a looser cover shortens the step, and the aim only steers the side reader's ray, whose count reads the side wherever it lands, so it costs where the ray goes, never an answer
                 _ => crate::cover::arc_cover(&arc.carrier, span).map_or_else(
                     |_| T::zero(),
-                    |cover| cover.distance_range(&geom::cover::Site::Point(m)).0,
+                    |cover| cover.nearest_from(&geom::cover::Site::Point(m)),
                 ),
             };
             least = Some(least.map_or(gap, |l| l.min(gap)));
