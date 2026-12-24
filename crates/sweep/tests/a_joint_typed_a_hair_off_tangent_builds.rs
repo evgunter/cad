@@ -32,10 +32,17 @@ struct Sketch {
     turn: f64,
 }
 
+/// `v` rounded to a multiple of `quantum`.
+fn typed(v: f64, quantum: f64) -> f64 {
+    let places = (1.0 / quantum).round();
+    (v * places).round() / places
+}
+
 impl Sketch {
-    /// The joint between the line and the arc.
-    fn joint(self) -> Point2<f64> {
-        Point2::new(-self.l * self.turn.sin(), self.l * self.turn.cos())
+    /// The joint between the line and the arc, typed to `quantum`.
+    fn joint(self, quantum: f64) -> Point2<f64> {
+        let (sin, cos) = self.turn.sin_cos();
+        Point2::new(typed(-self.l * sin, quantum), typed(self.l * cos, quantum))
     }
 
     /// The sketch with every corner rounded to a multiple of `quantum`: the
@@ -43,7 +50,6 @@ impl Sketch {
     /// `(x, 0)`. `None` where the profile refuses it.
     fn typed(self, quantum: f64, x: f64, tol: Tol) -> Option<ValidatedProfile<f64>> {
         let Self { l, r, s, turn } = self;
-        let places = (1.0 / quantum).round();
         let [a, p, q, z] = [
             (0.0, 0.0),
             (0.0, l),
@@ -52,8 +58,10 @@ impl Sketch {
         ]
         .map(|(x, y): (f64, f64)| {
             let (sin, cos) = turn.sin_cos();
-            let to = |v: f64| (v * places).round() / places;
-            Point2::new(to(x * cos - y * sin), to(x * sin + y * cos))
+            Point2::new(
+                typed(x * cos - y * sin, quantum),
+                typed(x * sin + y * cos, quantum),
+            )
         })
         .map(|p| Point2::new(p.x + x, p.y));
         let (dx, dy) = (q.x - p.x, q.y - p.y);
@@ -105,12 +113,21 @@ fn scan() -> Vec<Sketch> {
     all
 }
 
-/// The scan's few that the fast set reads: a short line and a long one,
-/// a tight arc and a slack one.
+/// The scan's few that the fast set reads: a tight arc, and a slack one
+/// off a short line.
 fn few() -> Vec<Sketch> {
-    [(0.05, 0.05, 0.7, 0.3), (1.0, 1.0, 0.3, 0.7)]
+    [(0.05, 0.05, 0.7, 0.3), (0.05, 1.0, 0.7, 0.0)]
         .map(|(l, r, s, turn)| Sketch { l, r, s, turn })
         .to_vec()
+}
+
+/// The one body that the fast set's dearer rows read: the tight arc, typed
+/// to the coarsest quantum.
+fn one(tol: Tol) -> (Vec<Sketch>, Vec<f64>) {
+    (
+        few()[..1].to_vec(),
+        quanta(tol).split_off(quanta(tol).len() - 1),
+    )
 }
 
 const DEPTH: f64 = 0.5;
@@ -126,15 +143,15 @@ fn extruded(profile: &ValidatedProfile<f64>, tol: Tol) -> Result<AtRestBody<f64>
 }
 
 /// Every sketch of `sketches` that the profile takes, typed to every
-/// quantum, given to `read`; the refusals it returns, with how many were
+/// quantum of `quanta`, given to `read`; the refusals it returns, with how many were
 /// read.
 fn over(
-    sketches: &[Sketch],
+    (sketches, quanta): (&[Sketch], &[f64]),
     tol: Tol,
     mut read: impl FnMut(Sketch, f64, AtRestBody<f64>) -> Result<(), String>,
 ) -> (usize, Vec<String>) {
     let (mut asked, mut refused) = (0, vec![]);
-    for quantum in quanta(tol) {
+    for &quantum in quanta {
         for &sketch in sketches {
             let Some(profile) = sketch.typed(quantum, 0.0, tol) else {
                 continue;
@@ -164,24 +181,23 @@ fn at_rest(body: &Body<f64>, tol: Tol) -> Result<(), String> {
     topo::validate_geometric(body, tol).map_err(|e| format!("tier 3: {e:?}"))
 }
 
-/// The edges of `body` whose two ends stand on the joint of `sketch`.
-fn joints(body: &Body<f64>, sketch: Sketch) -> Vec<EdgeKey> {
-    let at = sketch.joint();
+/// The edges of `body` whose two ends stand on the joint `at`.
+fn joints(body: &Body<f64>, at: Point2<f64>) -> Vec<EdgeKey> {
     body.edges()
         .map(|(e, _)| e)
         .filter(|&e| {
             let (a, b) = body.edge_vertices(e).unwrap();
             [a, b].into_iter().all(|v| {
                 let p = topo::readback::vertex_point(body, v).unwrap();
-                (p.x - at.x).hypot(p.y - at.y) < 1.5e-4
+                (p.x - at.x).hypot(p.y - at.y) < 1e-5
             }) && a != b
         })
         .collect()
 }
 
 /// Every piece of the joint states the row its two walls share.
-fn joint_is_the_shared_row(body: &Body<f64>, sketch: Sketch) -> Result<(), String> {
-    let joints = joints(body, sketch);
+fn joint_is_the_shared_row(body: &Body<f64>, at: Point2<f64>) -> Result<(), String> {
+    let joints = joints(body, at);
     if joints.is_empty() {
         return Err("no edge stands on the joint".into());
     }
@@ -202,9 +218,9 @@ fn joint_is_the_shared_row(body: &Body<f64>, sketch: Sketch) -> Result<(), Strin
 
 fn builds(sketches: &[Sketch]) {
     let tol = Tol::witness();
-    none_refused(over(sketches, tol, |sketch, _, body| {
+    none_refused(over((sketches, &quanta(tol)), tol, |sketch, q, body| {
         at_rest(&body, tol)?;
-        joint_is_the_shared_row(&body, sketch)
+        joint_is_the_shared_row(&body, sketch.joint(q))
     }));
 }
 
@@ -242,20 +258,29 @@ fn embeds(body: &AtRestBody<f64>, tol: Tol) -> Result<(), String> {
 #[test]
 fn a_typed_tangent_joints_walls_are_embedded() {
     let tol = Tol::witness();
-    none_refused(over(&few(), tol, |_, _, body| embeds(&body, tol)));
+    let (sketches, quanta) = one(tol);
+    none_refused(over((&sketches, &quanta), tol, |_, _, body| {
+        embeds(&body, tol)
+    }));
 }
 
 /// The same over the whole scan.
 #[test]
 fn every_typed_tangent_joints_walls_are_embedded() {
     let tol = Tol::witness();
-    none_refused(over(&scan(), tol, |_, _, body| embeds(&body, tol)));
+    none_refused(over((&scan(), &quanta(tol)), tol, |_, _, body| {
+        embeds(&body, tol)
+    }));
 }
 
 /// `body` cut and joined beside its joint, both ways round, each result at
 /// rest with the joint's rows as they were.
-fn worked(body: &AtRestBody<f64>, sketch: Sketch, tol: Tol) -> BTreeMap<&'static str, String> {
-    let at = sketch.joint();
+fn worked(
+    body: &AtRestBody<f64>,
+    (sketch, quantum): (Sketch, f64),
+    tol: Tol,
+) -> BTreeMap<&'static str, String> {
+    let at = sketch.joint(quantum);
     let along = Vec3::new(-sketch.turn.sin(), sketch.turn.cos(), 0.0);
     let room = 0.3 * sketch.l.min(sketch.r * sketch.s);
     let mut refused = BTreeMap::new();
@@ -286,8 +311,8 @@ fn worked(body: &AtRestBody<f64>, sketch: Sketch, tol: Tol) -> BTreeMap<&'static
                 for part in [&cut.above, &cut.below] {
                     if let topo::SplitPart::Body(half) = part {
                         at_rest(half, tol)?;
-                        if !joints(half, sketch).is_empty() {
-                            joint_is_the_shared_row(half, sketch)?;
+                        if !joints(half, at).is_empty() {
+                            joint_is_the_shared_row(half, at)?;
                         }
                     }
                 }
@@ -308,7 +333,7 @@ fn worked(body: &AtRestBody<f64>, sketch: Sketch, tol: Tol) -> BTreeMap<&'static
             got.map_err(|e| format!("{e:?}")).and_then(|got| {
                 let whole = got.body().ok_or("nothing is left")?;
                 at_rest(&whole.body, tol)?;
-                joint_is_the_shared_row(&whole.body, sketch)
+                joint_is_the_shared_row(&whole.body, at)
             }),
         );
     };
@@ -321,10 +346,9 @@ fn worked(body: &AtRestBody<f64>, sketch: Sketch, tol: Tol) -> BTreeMap<&'static
     refused
 }
 
-fn stands_worked(sketches: &[Sketch]) {
-    let tol = Tol::witness();
-    none_refused(over(sketches, tol, |sketch, _, body| {
-        let refused = worked(&body, sketch, tol);
+fn stands_worked(asked: (&[Sketch], &[f64]), tol: Tol) {
+    none_refused(over(asked, tol, |sketch, q, body| {
+        let refused = worked(&body, (sketch, q), tol);
         if refused.is_empty() {
             Ok(())
         } else {
@@ -337,7 +361,9 @@ fn stands_worked(sketches: &[Sketch]) {
 /// joint keeps the row it states.
 #[test]
 fn a_typed_tangent_joint_is_worked_beside() {
-    stands_worked(&few());
+    let tol = Tol::witness();
+    let (sketches, quanta) = one(tol);
+    stands_worked((&sketches, &quanta), tol);
 }
 
 /// The same over the scan's unturned sketches and one turn.
@@ -347,7 +373,8 @@ fn every_typed_tangent_joint_is_worked_beside() {
         .into_iter()
         .filter(|s| s.turn == 0.0 || s.turn == 0.7)
         .collect();
-    stands_worked(&some);
+    let tol = Tol::witness();
+    stands_worked((&some, &quanta(tol)), tol);
 }
 
 /// **Cut across and joined again, the joint is one edge**: its two pieces
@@ -356,7 +383,9 @@ fn every_typed_tangent_joint_is_worked_beside() {
 #[test]
 fn a_joint_cut_across_and_joined_again_is_one_edge() {
     let tol = Tol::witness();
-    none_refused(over(&few(), tol, |sketch, _, body| {
+    let (sketches, quanta) = one(tol);
+    none_refused(over((&sketches, &quanta), tol, |sketch, q, body| {
+        let at = sketch.joint(q);
         let plane = split_plane(Point3::new(0.0, 0.0, 0.2), Vec3::new(0.0, 0.0, 1.0), tol);
         let cut = topo::split(&body, &plane, tol).map_err(|e| format!("{e:?}"))?;
         let (topo::SplitPart::Body(a), topo::SplitPart::Body(b)) = (cut.above, cut.below) else {
@@ -366,8 +395,8 @@ fn a_joint_cut_across_and_joined_again_is_one_edge() {
             let whole = topo::union(a, b, tol).map_err(|e| format!("{e:?}"))?;
             let whole = &whole.body().ok_or("no union")?.body;
             at_rest(whole, tol)?;
-            joint_is_the_shared_row(whole, sketch)?;
-            let n = joints(whole, sketch).len();
+            joint_is_the_shared_row(whole, at)?;
+            let n = joints(whole, at).len();
             if n != 1 {
                 return Err(format!("the joint is {n} edges"));
             }
@@ -381,10 +410,14 @@ fn a_joint_cut_across_and_joined_again_is_one_edge() {
 fn undecided(tol: Tol) -> Vec<(AtRestBody<f64>, EdgeKey)> {
     let band = Band::linear(tol).unwrap();
     let mut found = vec![];
-    let (_, refused) = over(&few(), tol, |sketch, _, body| {
-        let joint = joints(&body, sketch)[0];
+    let (_, refused) = over((&few(), &quanta(tol)), tol, |sketch, q, body| {
+        let joint = joints(&body, sketch.joint(q))[0];
         let wedge = topo::edge_wedge(&body, joint, band).unwrap();
-        if matches!(wedge, geom_brep::WedgeVerdict::InBand(_)) {
+        use geom_brep::{MixedStations, WedgeVerdict};
+        if matches!(
+            wedge,
+            WedgeVerdict::InBand(_) | WedgeVerdict::Mixed(MixedStations::Contrary { .. })
+        ) {
             found.push((body, joint));
         }
         Ok(())
@@ -429,16 +462,16 @@ fn an_undecided_joint_refuses_the_reader_of_its_class_alone() {
 
 /// The sketch turned about an axis past its reach: a whole turn, and a part
 /// of one with its two caps.
-fn turned(sketches: &[Sketch], revolution: Revolution<f64>) {
-    let tol = Tol::witness();
+fn turned((sketches, quanta): (&[Sketch], &[f64]), revolution: Revolution<f64>, tol: Tol) {
     let axis = RevolveAxis {
         origin: Point2::new(0.0, 0.0),
         dir: Vec2::new(0.0, 1.0),
     };
     let (mut asked, mut refused) = (0, vec![]);
-    for quantum in quanta(tol) {
+    for &quantum in quanta {
         for &sketch in sketches {
-            let Some(profile) = sketch.typed(quantum, 8.0, tol) else {
+            // Past the arc's whole circle, so that it turns to a ring torus.
+            let Some(profile) = sketch.typed(quantum, 8.0 + 2.0 * sketch.r, tol) else {
                 continue;
             };
             asked += 1;
@@ -461,13 +494,17 @@ fn turned(sketches: &[Sketch], revolution: Revolution<f64>) {
 /// its body builds and is embedded.
 #[test]
 fn a_typed_tangent_joint_revolves_whole() {
-    turned(&few(), Revolution::Full);
+    let tol = Tol::witness();
+    let (sketches, quanta) = one(tol);
+    turned((&sketches, &quanta), Revolution::Full, tol);
 }
 
 /// The same, a part of a turn.
 #[test]
 fn a_typed_tangent_joint_revolves_in_part() {
-    turned(&few(), Revolution::Partial(1.0));
+    let tol = Tol::witness();
+    let (sketches, quanta) = one(tol);
+    turned((&sketches, &quanta), Revolution::Partial(1.0), tol);
 }
 
 /// The same over the scan's two turns, whole and in part.
@@ -477,8 +514,9 @@ fn every_typed_tangent_joint_revolves() {
         .into_iter()
         .filter(|s| s.turn == 0.0 || s.turn == 0.7)
         .collect();
-    turned(&some, Revolution::Full);
-    turned(&some, Revolution::Partial(1.0));
+    let tol = Tol::witness();
+    turned((&some, &quanta(tol)), Revolution::Full, tol);
+    turned((&some, &quanta(tol)), Revolution::Partial(1.0), tol);
 }
 
 /// Two arcs leave the origin `theta` apart, both bending up, and a line

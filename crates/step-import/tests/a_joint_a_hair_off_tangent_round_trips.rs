@@ -15,8 +15,10 @@ use topo::{AtRestBody, Body};
 
 /// A line up into an arc of radius 1 through 0.7 rad, and two lines home,
 /// `x` off the axis: the line leans off the arc's tangent by `lean`.
+/// The line is short beside the arc, so that a lean the sketch reads as none
+/// over the line is one the walls do not decide.
 fn sketch(lean: f64, x: f64, tol: Tol) -> ValidatedProfile<f64> {
-    let (l, r, s) = (0.5_f64, 1.0_f64, 0.7_f64);
+    let (l, r, s) = (0.05_f64, 1.0_f64, 0.7_f64);
     let joint = Point2::new(x, l);
     let centre = Point2::new(x - r, l);
     let far = Point2::new(centre.x + r * s.cos(), centre.y + r * s.sin());
@@ -69,7 +71,7 @@ fn round_trips(label: &str, body: &AtRestBody<f64>, tol: Tol) {
 
 /// The leans asked: tangent, a few inside and about the band, and a corner.
 fn leans(tol: Tol) -> [f64; 6] {
-    [0.0, 3.0, 5.0, 10.0, 100.0, 1e4].map(|times| times * tol.eps())
+    [0.0, 3.0, 5.0, 15.0, 1e3, 1e5].map(|times| times * tol.eps())
 }
 
 #[test]

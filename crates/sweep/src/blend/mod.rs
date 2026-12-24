@@ -1391,10 +1391,12 @@ pub const FILLET3_CLEARANCE_RECOURSE: &str = concat!(
 /// of a refusal it has not been shown of.
 pub const FILLET3_CLEARANCE_SPLIT_RECOURSE: &str = lever_words!(split);
 /// The recourse for a convexity sign in band: an edge whose supports
-/// meet neither at a definite angle nor definitely tangent. Both verbs
+/// meet neither at a definite angle nor definitely tangent, so whether it is
+/// a corner to blend is undecided. Such an edge is legal (DESIGN `[edges]`),
+/// and a line typed a hair off an arc's tangent makes one. Both verbs
 /// meter the dihedral, so it speaks of the blend, not the ball.
-pub const FILLET3_WEDGE_RECOURSE: &str = "blend an edge whose supports meet at a definite angle or definitely \
-     tangent, or leave it out of the request";
+pub const FILLET3_WEDGE_RECOURSE: &str = "make the edge's faces meet exactly tangent, or turn the joint more so \
+     that they meet at a definite corner, or leave the edge out of the request";
 /// The recourse for a fillet at a cusp or slit whose supports do not
 /// open wide enough for the ball ([`BlendDecision::KnifeRoom`]): the
 /// ball's centre lies where the supports' offsets cross, away from the
