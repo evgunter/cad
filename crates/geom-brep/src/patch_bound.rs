@@ -221,7 +221,9 @@ impl TooCostly {
         }
     }
 
-    /// The one stop on what the statement costs. A reader whose products
+    /// The one stop on what the statement costs on a patch of the degree
+    /// and the breakpoints' count given for each direction. A reader whose
+    /// products
     /// stand at `raise` times the degree spends whatever a patch asks while
     /// they stay within the exact binomials' degree (56): what a wall of
     /// ordinary degree costs is its spans', which are the model's own.
@@ -230,10 +232,12 @@ impl TooCostly {
     ///
     /// The patch, where its work passes [`QUOTIENT_WORK_MAX`] and a product
     /// passes that degree.
-    pub(crate) fn check(u: &KnotVector, v: &KnotVector, raise: usize) -> Result<(), Self> {
-        let (p, q) = (u.degree(), v.degree());
-        let spans = |kv: &KnotVector| kv.breakpoints().count().saturating_sub(1);
-        let spans = (spans(u), spans(v));
+    pub(crate) fn check(
+        (p, breaks_u): (usize, usize),
+        (q, breaks_v): (usize, usize),
+        raise: usize,
+    ) -> Result<(), Self> {
+        let spans = (breaks_u.saturating_sub(1), breaks_v.saturating_sub(1));
         let ordinary =
             raise.saturating_mul(p.max(q)) <= geom_core::spline::pieces::BINOMIAL_EXACT_MAX;
         if ordinary || quotient_work(p, q, spans.0.saturating_mul(spans.1)) <= QUOTIENT_WORK_MAX {
@@ -1140,8 +1144,13 @@ fn rational_cells(
 /// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::TooCostly`].
 fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundError> {
     // The second partials stand over `W³`.
-    TooCostly::check(n.knots_u_f64_interim(), n.knots_v_f64_interim(), 3)
-        .map_err(|_| PatchBoundError::TooCostly)?;
+    let (u, v) = (n.knot_values_u(), n.knot_values_v());
+    TooCostly::check(
+        (u.degree(), u.breakpoints().count()),
+        (v.degree(), v.breakpoints().count()),
+        3,
+    )
+    .map_err(|_| PatchBoundError::TooCostly)?;
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
@@ -1573,16 +1582,10 @@ pub(crate) mod tests {
     /// read however many spans it has.
     #[test]
     fn a_patch_is_stopped_for_its_work_and_not_its_degree() {
-        let kv = |p: usize, spans: u32| {
-            let inside = (1..spans).map(|k| f64::from(k) / f64::from(spans));
-            let mut knots = vec![0.0; p + 1];
-            knots.extend(inside);
-            knots.extend(vec![1.0; p + 1]);
-            KnotVector::clamped(knots, p).expect("kv")
+        let check = |(p, m): (usize, usize), (q, n): (usize, usize), raise: usize| {
+            TooCostly::check((p, m + 1), (q, n + 1), raise)
         };
-        let reads = |(p, m): (usize, u32), (q, n): (usize, u32), raise: usize| {
-            TooCostly::check(&kv(p, m), &kv(q, n), raise).is_ok()
-        };
+        let reads = |u, v, raise| check(u, v, raise).is_ok();
         assert!(reads((100, 1), (1, 1), 5) && reads((1, 1), (57, 1), 5));
         assert!(reads((16, 1), (16, 1), 5) && !reads((29, 1), (29, 1), 5));
         assert!(!reads((200, 1), (1, 1), 5) && !reads((1, 1), (100, 1), 5));
@@ -1591,7 +1594,7 @@ pub(crate) mod tests {
         assert!(reads((11, 40), (11, 40), 5) && !reads((12, 40), (11, 40), 5));
         assert!(reads((18, 40), (18, 40), 3) && !reads((19, 40), (18, 40), 3));
         assert_eq!(
-            TooCostly::check(&kv(29, 2), &kv(29, 1), 5).err(),
+            check((29, 2), (29, 1), 5).err(),
             Some(TooCostly {
                 degrees: (29, 29),
                 spans: (2, 1),

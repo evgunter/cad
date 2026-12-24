@@ -108,7 +108,8 @@ impl MeasureCells {
     pub(super) fn build<'n>(net: &'n PatchNet<'_>, rect: PatchRect) -> Result<Self, PropsError> {
         let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
         // The flux's second partials stand over `W⁵`.
-        TooCostly::check(kv_u, kv_v, 5).map_err(PropsError::WallCostly)?;
+        let axis = |kv: &KnotVector| (kv.degree(), kv.breakpoints().count());
+        TooCostly::check(axis(kv_u), axis(kv_v), 5).map_err(PropsError::WallCostly)?;
         let (u0, u1, v0, v1) = rect.corners();
         let held =
             |kv: &KnotVector| -> Vec<Interval> { kv.knots().iter().map(|k| pt(*k)).collect() };
