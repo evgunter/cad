@@ -13567,6 +13567,9 @@ enum As {
     Run(StraightRun),
     /// The curve, over this column axis alone ([`across_the_line`]).
     Over(Axis),
+    /// The curve run on past a vertex the pair shares alone, its straight
+    /// other edge on the face's side ([`rim_read_on`]).
+    Past,
 }
 
 /// [`present_curved`], its corner read as `how` says.
@@ -13582,7 +13585,7 @@ fn present_curved_as<'a>(
     let notch = matches!(how, As::Notch);
     let one_run = match how {
         As::Run(run) => Some(run),
-        As::Curve | As::Notch | As::Over(_) => None,
+        As::Curve | As::Notch | As::Over(_) | As::Past => None,
     };
     let e = piece
         .boundary
@@ -13630,6 +13633,11 @@ fn present_curved_as<'a>(
     if notch && (through.is_none() || !zeroed) {
         return Err(Unpresented::Local(None));
     }
+    // Read past the vertex by its own form, or not at all.
+    let read_on = matches!(how, As::Past);
+    if read_on && through.as_ref().is_none_or(|th| th.stops) {
+        return Err(Unpresented::Local(None));
+    }
     let read = |through: Option<Through>| -> Result<Presentation<'a>, Unpresented> {
         // Why no axis so far gave a graph: the first's answer, then the two
         // together. Stuck only where both are, at the common part of their
@@ -13666,7 +13674,9 @@ fn present_curved_as<'a>(
                 }
                 Err(e) => return Err(e),
             };
-            if notch && !matches!(run, GraphRun::Notch) {
+            if notch && !matches!(run, GraphRun::Notch)
+                || read_on && !matches!(run, GraphRun::Alone)
+            {
                 unread = Some(Unpresented::Local(None));
                 continue;
             }
@@ -13756,7 +13766,9 @@ fn present_curved_as<'a>(
             // read only past the vertex.
             let past = through
                 .as_ref()
-                .filter(|th| (th.conic || run.is_some()) && th.corner.on != OnShared::Both)
+                .filter(|th| {
+                    (th.conic || run.is_some() || read_on) && th.corner.on != OnShared::Both
+                })
                 .map(|th| th.corner.vertex);
             if corner.is_some_and(|c| c.on == OnShared::Alone) && past.is_none() {
                 return Err(Unpresented::Local(None));
@@ -24235,6 +24247,65 @@ fn leaves_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Sign, Interva
     enclosure_sign_as(sine, SELF_INTERSECTION_DEPARTURE_SIDE).map(|side| (side, sine.abs()))
 }
 
+/// **A plane face's corner of a straight edge and a curved rim, at the vertex
+/// `v` the pair shares alone, read as the rim's side**: the rim `E` run on past
+/// `v` by its own form, the straight edge `O` leaving onto the face's side of
+/// it. `None` where the cell holds no such corner, or it is not read so.
+///
+/// **What it is for.** [`present`] reads such a corner as a quadrant, whose
+/// axis beside a curved edge leans past the edge's tangent ([`LEANS`]). Where
+/// that tangent lies in the other face's surface and the rim bends away from
+/// it, the leaned axis leaves the surface on the far side, by the same angle
+/// in every cell, and no reading of the quadrant parts the pair at any depth.
+/// Read on, the rim is one curve through `v`, which [`tangent_at`] reads at
+/// order two along the curve itself.
+///
+/// **Why it holds the face's part of the cell.** [`graph_read`]'s argument, as
+/// for a corner whose curve is shared: in `R` the curve and its continuation
+/// are one graph `g`, no other edge is there but `O`, and `O` is decided
+/// strictly onto the face's side of `g` wherever it is in `R`
+/// ([`leaving`]'s [`Leaves::Face`]). Beside `E` the face is on that side. So
+/// is all of it in `R`: a point of the face on the other side, joined to `g`
+/// down its column, would reach either `E` from the side the face is not on,
+/// or the continuation, beside which only `O` could bring the face, and `O` is
+/// not on that side. So the presentation holds more than the face, the part
+/// between `O` and the continuation, and what is proved of it is proved of the
+/// face.
+///
+/// **What that costs.** A partner that comes into that part and not into the
+/// face is not parted here, though it is off the face. It splits, as before.
+///
+/// **Its zero is read in the carrier arm alone** ([`first_order`]), where
+/// [`tangent_at`] puts all of it but `v` off the other surface, by the
+/// curve's bend on both sides of `v`. The continuation is no edge of the face,
+/// so tier 3 keeps no fact of it, and [`held_to_facts`] asks for the rim's own.
+fn rim_read_on<'a>(piece: &Piece<'a>, v: VertexKey, band: Band) -> Option<Presented<'a>> {
+    let Surface::Plane { .. } = piece.surface else {
+        return None;
+    };
+    let walls = chart_walls(piece);
+    let corner = corner_of(piece.boundary, &walls, &[], &[v], &piece.local.vertices)
+        .filter(|c| c.on == OnShared::Alone && c.vertex == v && !c.lens)?;
+    let curved = |i: usize| {
+        let e = piece.boundary.edges.get(i);
+        e.map(|r| is_curved(piece.surface, r))
+    };
+    let (read, other) = match (curved(corner.read)?, curved(corner.other)?) {
+        (true, false) => (corner.read, corner.other),
+        (false, true) => (corner.other, corner.read),
+        _ => return None,
+    };
+    let corner = Corner {
+        read,
+        other,
+        ..corner
+    };
+    match present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Past) {
+        Ok(Presentation::Of(p)) => Some(*p),
+        _ => None,
+    }
+}
+
 /// **Whether `q` lies on `psi` within the band**: `ψ` there over its
 /// gradient's norm, which is the distance off it. A carrier's `ψ` is a
 /// distance only where its stored normal is exactly unit.
@@ -24970,6 +25041,8 @@ fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band
 ///   less than a turn and ending at `V` ([`curve_onward`]); a conic over
 ///   less than a turn meets each point once. This rests on the
 ///   reading's checks, not on the face's injectivity;
+/// - **a plane's rim read on past a corner** ([`rim_read_on`]): never here. It
+///   is read in the carrier arm alone;
 /// - **a curve run on along the next edge** ([`RunOn`]): the point is
 ///   on the run in `R`, and its image is the shared cell's, so on the
 ///   shared edge of the run's two. Were it on the run's other part, some
@@ -26174,31 +26247,39 @@ fn first_order(
                 continue;
             };
             let psi = &on.psi;
+            // Order two: across the tangent side the two part by the sine,
+            // along it by tier 3's fact.
+            let bends_to_side = |p: &Presented<'_>| {
+                let (n, extent) = node.zip(extent)?;
+                tangent_at(psi, p, n, band)
+                    .into_iter()
+                    .find(|t| {
+                        parts([t.sine], psi, Some(extent), band)
+                            && held_to_facts(of, &on, n, t.side, (extent, band))
+                    })
+                    .map(|t| t.side)
+            };
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
             // proves.
             let side_of = |p: &Presented<'_>| {
                 signed(psi, None, p, None, extent, band)
-                    // Where order one does not certify, order two: across the
-                    // tangent side the two part by the sine, along it by tier
-                    // 3's fact.
-                    .or_else(|| {
-                        let (n, extent) = node.zip(extent)?;
-                        tangent_at(psi, p, n, band)
-                            .into_iter()
-                            .find(|t| {
-                                parts([t.sine], psi, Some(extent), band)
-                                    && held_to_facts(of, &on, n, t.side, (extent, band))
-                            })
-                            .map(|t| t.side)
-                    })
+                    // Where order one does not certify.
+                    .or_else(|| bends_to_side(p))
                     // A sheet from its apex alone, its radius cancelled, held
                     // to tier 3's facts alike.
                     .or_else(|| signed_from_apex(of, sep, psi, p, band))
             };
             let pieces = other.pieces();
             let Some(sides) = each_piece(&pieces, side_of) else {
+                // The whole of the face's part of the cell again, on the
+                // face's side of its corner's rim read on. The pair shares
+                // the vertex alone, so there is no crease to hold it to.
+                let rim = node.and_then(|(v, _)| rim_read_on(of, v, band));
+                if rim.is_some_and(|p| bends_to_side(&p).is_some()) {
+                    return Outcome::Certified { corner: true };
+                }
                 continue;
             };
             for (p, &side) in pieces.iter().zip(&sides) {
@@ -70332,6 +70413,8 @@ mod presentation_rows {
     mod corner_on_its_edge_rows;
     #[cfg(test)]
     mod cut_corner_rows;
+    #[cfg(test)]
+    mod rim_read_on_rows;
     #[cfg(test)]
     mod shared_run_rows;
     #[cfg(test)]
