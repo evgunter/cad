@@ -2355,7 +2355,7 @@ enum Glued<T: geom_brep::ScalarLanes> {
         kept: Operand,
     },
     /// **One carrier, and the two faces shown apart**
-    /// ([`crate::census::one_carrier`]): no meeting, so no coincidence. No
+    /// ([`mod@crate::census::one_carrier`]): no meeting, so no coincidence. No
     /// record moves for the pair and it leaves no row. It is held for its
     /// fact, that an edge of either face lies on the other's carrier, which
     /// the crossing layer reads of an edge that also bounds a face that does

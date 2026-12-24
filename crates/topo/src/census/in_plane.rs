@@ -20,7 +20,7 @@
 //!   which the census reads as one plane wherever it decides it. The two
 //!   are apart where every edge pair is, and one point of every loop of
 //!   either face is placed `Out` of the other: the boundary argument of
-//!   [`super::one_carrier`], which holds the proof. This is not the
+//!   [`mod@super::one_carrier`], which holds the proof. This is not the
 //!   planar face-pair arm's interiors reading
 //!   (`census::planar_interiors_meet`): that one asks whether two
 //!   polygons' interiors meet, on aligned faces, and a shared boundary

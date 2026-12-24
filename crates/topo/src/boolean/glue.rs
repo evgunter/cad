@@ -13,7 +13,7 @@
 //! (C4): the consumers read which side each lies on.
 //!
 //! **Two faces on one carrier are glued only where they meet**
-//! ([`crate::census::one_carrier`]). Two shown apart have no meeting, so the
+//! ([`mod@crate::census::one_carrier`]). Two shown apart have no meeting, so the
 //! pair decides no coincidence, however near their surfaces, and moves
 //! nothing by itself. (Either face still moves with a class that another
 //! pair puts it in.) It is held for its fact alone, that the two lie on one
