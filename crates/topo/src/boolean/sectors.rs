@@ -103,10 +103,11 @@ use crate::validate::decide;
 use geom_brep::sector_shape::SectorFault;
 
 use crate::bound_side::Descent;
-pub(super) use crate::bound_side::{BoundCarriers, ChartLever, Rides};
+pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever, Rides};
 
-/// A bound's curve, the partner's faces it rides named by operand and key.
-pub(super) type BoundCurve<T> = crate::bound_side::BoundCurve<T, (Operand, FaceKey)>;
+/// A partner vertex's face, as a bound's record names it
+/// ([`Rides`]): the operand it is in, and its key there.
+pub(super) type PartnerFace = (Operand, FaceKey);
 use crate::bound_side::{BoundSideFault, FaceDatum, FirstOrder, ReadFault, Side};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
@@ -181,7 +182,7 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
     /// What stands behind the bounds and the face on the body: the
     /// bounds' edges and the face's carrier, which a bound's departure
     /// is read on ([`bound_code`]). `None` on a sector built by hand.
-    pub carried: Option<std::sync::Arc<BoundCarriers<T, (Operand, FaceKey)>>>,
+    pub carried: Option<std::sync::Arc<BoundCarriers<T, PartnerFace>>>,
 }
 
 impl<T: crate::props::AtRestPolicy> BoolSector<T> {
@@ -301,7 +302,7 @@ fn section_span<T: Decide>(
     (at, dir, n): (Point3<T>, Vec3<T>, Vec3<T>),
     (arm, window): (Lever<T>, &geom_brep::Reach<T>),
     band: Band,
-) -> Option<BoundCurve<T>> {
+) -> Option<BoundCurve<T, PartnerFace>> {
     use geom_brep::intersect::{
         PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection,
     };
@@ -1849,7 +1850,11 @@ pub(super) fn order_fault(fault: crate::star::OrderFault) -> BooleanError {
 /// ([`within_signs`]). `reach` is the direction's own.
 pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
-    bound: (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
+    bound: (
+        Vec3<T>,
+        BoundSupport<T>,
+        Option<&BoundCurve<T, PartnerFace>>,
+    ),
     band: Band,
 ) -> Result<bool, BooleanError> {
     let reads = within_curve_signs(s, bound, band)?;
@@ -1872,7 +1877,11 @@ enum ReadBy {
 /// other ([`within_signs`]), each with what read it.
 fn within_curve_signs<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
-    (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
+    (dir, reach, curve): (
+        Vec3<T>,
+        BoundSupport<T>,
+        Option<&BoundCurve<T, PartnerFace>>,
+    ),
     band: Band,
 ) -> Result<[(Sign, ReadBy); 2], BooleanError> {
     let (t1, t2) = within_signs(s, (dir, Some(reach.lever())), DeclarationRead::Moot, band)?;
@@ -1910,9 +1919,9 @@ fn within_curve_signs<T: geom_brep::ScalarLanes>(
 /// ([`charged_side`]); with which of the two read it. `None` where both
 /// are lines: their directions read it exactly ([`within_signs`]).
 fn curve_side<T: geom_brep::ScalarLanes>(
-    curve: &BoundCurve<T>,
+    curve: &BoundCurve<T, PartnerFace>,
     (dir, reach): (Vec3<T>, BoundSupport<T>),
-    bound: &BoundCurve<T>,
+    bound: &BoundCurve<T, PartnerFace>,
     along: BoundSupport<T>,
     n: Vec3<T>,
     at: Point3<T>,
@@ -1929,7 +1938,7 @@ fn curve_side<T: geom_brep::ScalarLanes>(
 
 /// The direction a bound leaves the vertex along: its carrier's
 /// derivative at its vertex end, reversed where that is the span's stop.
-fn leaving<T: Decide>(bound: &BoundCurve<T>) -> (T, Vec3<T>) {
+fn leaving<T: Decide>(bound: &BoundCurve<T, PartnerFace>) -> (T, Vec3<T>) {
     use geom_brep::curve_pair::SpanEnd;
     match bound.from {
         SpanEnd::Start => (bound.params.0, bound.carrier.deriv(bound.params.0)),
@@ -1948,8 +1957,8 @@ fn leaving<T: Decide>(bound: &BoundCurve<T>) -> (T, Vec3<T>) {
 /// decided zero, or the departure reads no meeting of the vertex; a
 /// departure in band escalates.
 fn wall_side<T: geom_brep::ScalarLanes>(
-    curve: &BoundCurve<T>,
-    bound: &BoundCurve<T>,
+    curve: &BoundCurve<T, PartnerFace>,
+    bound: &BoundCurve<T, PartnerFace>,
     n: Vec3<T>,
     at: Point3<T>,
     arm: Lever<T>,
@@ -2013,9 +2022,9 @@ const CREASE_LEVER: f64 = f64::MIN_POSITIVE;
 /// `Zero`, not descended: along the bound, [`runs_into`] reads it one
 /// order down.
 fn charged_side<T: Decide>(
-    curve: &BoundCurve<T>,
+    curve: &BoundCurve<T, PartnerFace>,
     (dir, reach): (Vec3<T>, BoundSupport<T>),
-    bound: &BoundCurve<T>,
+    bound: &BoundCurve<T, PartnerFace>,
     n: Vec3<T>,
     band: Band,
 ) -> Result<Sign, BooleanError> {
@@ -2833,7 +2842,11 @@ pub(super) fn faces_at<T: Decide>(
 /// with no bend to read ([`bound_bend`]) reads no entry.
 pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
-    (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>),
+    (dir, reach, curve): (
+        Vec3<T>,
+        BoundSupport<T>,
+        Option<&BoundCurve<T, PartnerFace>>,
+    ),
     band: Band,
 ) -> Result<bool, BooleanError> {
     if !within_curve(s, (dir, reach, curve), band)? {
@@ -3035,7 +3048,7 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
 
 /// The curves behind `s`'s `start` and `end` bounds, where it carries
 /// them.
-fn bound_curves<T: geom_core::Real>(s: &BoolSector<T>) -> [Option<&BoundCurve<T>>; 2] {
+fn bound_curves<T: geom_core::Real>(s: &BoolSector<T>) -> [Option<&BoundCurve<T, PartnerFace>>; 2] {
     let carried = s.carried.as_deref();
     [
         carried.and_then(|c| c.start.as_ref()),
@@ -3938,7 +3951,7 @@ pub(super) enum InBandDeparture {
 /// it, against the face's outward normal there. `None` where the
 /// carrier has no distance the departure reads.
 pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
-    edge: &BoundCurve<T>,
+    edge: &BoundCurve<T, PartnerFace>,
     surface: &geom::Surface<T>,
     normal: OutwardNormal<T::Value>,
     in_band: InBandDeparture,
@@ -7148,7 +7161,7 @@ mod wall_side_rows {
     use geom_brep::curve_pair::SpanEnd;
     use geom_core::{Band, Point3, Sign, Vec3};
 
-    use super::{BoundCurve, Rides, wall_side};
+    use super::{BoundCurve, PartnerFace, Rides, wall_side};
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
@@ -7162,7 +7175,7 @@ mod wall_side_rows {
     }
 
     /// A curve leaving its start over `(0, 0.5)`.
-    fn leaving(carrier: Curve3<f64>) -> BoundCurve<f64> {
+    fn leaving(carrier: Curve3<f64>) -> BoundCurve<f64, PartnerFace> {
         BoundCurve {
             carrier,
             params: (0.0, 0.5),
@@ -7173,7 +7186,7 @@ mod wall_side_rows {
 
     /// The unit circle about `z` through `(1, 0, 0)` at `0`, leaving it
     /// along `+y`.
-    fn rim() -> BoundCurve<f64> {
+    fn rim() -> BoundCurve<f64, PartnerFace> {
         BoundCurve {
             carrier: Curve3::circle(
                 Point3::origin(),
@@ -7187,7 +7200,11 @@ mod wall_side_rows {
         }
     }
 
-    fn read(curve: Curve3<f64>, bound: &BoundCurve<f64>, n: Vec3<f64>) -> Option<Sign> {
+    fn read(
+        curve: Curve3<f64>,
+        bound: &BoundCurve<f64, PartnerFace>,
+        n: Vec3<f64>,
+    ) -> Option<Sign> {
         let at = bound.carrier.eval(bound.params.0);
         let arm = geom_core::test_support::fixture_lever(1.0);
         wall_side(&leaving(curve), bound, n, at, arm, band()).unwrap()
@@ -7381,7 +7398,7 @@ mod spline_charge_rows {
 
     use super::{
         BoolSector, BooleanError, BoundCarriers, ChartLever, FaceBend, FaceKey, Operand,
-        OutwardNormal, SideCode, StarFace, Which, bound_code, hand_sector,
+        OutwardNormal, PartnerFace, SideCode, StarFace, Which, bound_code, hand_sector,
     };
 
     fn band() -> Band {
@@ -7405,7 +7422,7 @@ mod spline_charge_rows {
 
     /// A sector of the bump's face at `(½, ½, 1.1)`, outward `+z`, its
     /// chart's arm `arm`.
-    fn on_the_bump(arm: ChartLever<f64, (Operand, FaceKey)>) -> BoolSector<f64> {
+    fn on_the_bump(arm: ChartLever<f64, PartnerFace>) -> BoolSector<f64> {
         BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
                 start: None,
@@ -7431,7 +7448,7 @@ mod spline_charge_rows {
     }
 
     /// The bump's lever at `(½, ½, 1.1)`, its bounds reaching 0.1.
-    fn lever() -> ChartLever<f64, (Operand, FaceKey)> {
+    fn lever() -> ChartLever<f64, PartnerFace> {
         ChartLever::new(
             (Operand::B, FaceKey::default()),
             &bump(),
@@ -7665,7 +7682,7 @@ mod edge_on_carrier_rows {
         carrier: &Curve3<f64>,
         t1: f64,
         which: Which,
-        rides: Rides<(Operand, FaceKey)>,
+        rides: Rides<PartnerFace>,
     ) -> BoolSector<f64> {
         let extent = geom_brep::edge_extent_inf(carrier, 0.0, t1);
         let dir = carrier.deriv(0.0).normalize();
@@ -7716,12 +7733,12 @@ mod edge_on_carrier_rows {
     }
 
     /// The record holding `B`'s face of `sector`, as [`leaving`] takes it.
-    fn riding(sector: &BoolSector<f64>) -> Rides<(Operand, FaceKey)> {
+    fn riding(sector: &BoolSector<f64>) -> Rides<PartnerFace> {
         Rides::On(vec![(Operand::B, sector.face)])
     }
 
     /// The record of an edge with nothing glued.
-    const NOTHING: Rides<(Operand, FaceKey)> = Rides::On(Vec::new());
+    const NOTHING: Rides<PartnerFace> = Rides::On(Vec::new());
 
     /// `B`'s sector of `surface` at the origin, outward `+z`.
     fn face(surface: geom::Surface<f64>, bend: FaceBend<f64>) -> BoolSector<f64> {
