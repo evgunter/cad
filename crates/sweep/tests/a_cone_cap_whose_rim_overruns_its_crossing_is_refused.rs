@@ -101,7 +101,7 @@ fn stub(tol: Tol) -> Body<f64> {
         origin: Point3::new(0.0, 0.0, 0.5),
         normal: UnitVec3::new(
             Vec3::new(-FRAC_1_SQRT_2, 0.0, 1.0),
-            topo::POSE_UNIT_NORM,
+            topo::PoseQueryRead::UnitNorm.key(),
             Band::linear(tol).unwrap(),
         )
         .unwrap(),
