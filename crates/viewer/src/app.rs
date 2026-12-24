@@ -15703,6 +15703,23 @@ mod properties_pane_tests {
         (driven, door, over)
     }
 
+    /// Every extrude of the document, in the order they were made.
+    fn extrudes(driven: &Driven) -> Vec<RecipeNodeId> {
+        let doc = driven.app.session.doc();
+        (doc.ids().into_iter())
+            .filter(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+            .collect()
+    }
+
+    /// The block `node` made `depth` deep.
+    fn deepened(node: RecipeNodeId, depth: f64) -> SessionOp {
+        SessionOp::SetSlot {
+            node,
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(depth),
+        }
+    }
+
     /// **The badge and the window it opens speak of one run** (second look
     /// at PR 10425): the block that overlaps goes, the checks are in and
     /// list no such finding, and the door of the run is still out.
@@ -15722,9 +15739,12 @@ mod properties_pane_tests {
         let was = read(&driven, &at_rest);
         assert_eq!((was.0, was.1), (true, 1), "the premise: {was:?}");
         door.0.lock().expect("a lock").1 = true;
-        driven
-            .app
-            .perform_batch(vec![SessionOp::DeleteNode { node: over[0] }]);
+        // The boss is what the door reads, so it has that to prove again.
+        let boss = extrudes(&driven)[1];
+        driven.app.perform_batch(vec![
+            SessionOp::DeleteNode { node: over[0] },
+            deepened(boss, 0.25),
+        ]);
         for frame in 0..4 {
             let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
             let (counted, rows, badge) = read(&driven, &painted);
@@ -15753,7 +15773,10 @@ mod properties_pane_tests {
         };
         door.0.lock().expect("a lock").1 = true;
         let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
-        driven.app.perform_batch(over.iter().map(gone).collect());
+        // The boss is what the door reads, so it has that to prove again.
+        let mut edits: Vec<SessionOp> = over.iter().map(gone).collect();
+        edits.push(deepened(extrudes(&driven)[1], 0.25));
+        driven.app.perform_batch(edits);
         while driven.app.drawn.generation() != Some(driven.app.session.generation())
             || driven.app.session.checking()
         {
@@ -15775,19 +15798,17 @@ mod properties_pane_tests {
         // goes, and the other is beside them.
         let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
         driven.app.perform_batch(over.iter().map(gone).collect());
+        // What it says and how wide it is: a mark of the picture's own
+        // work stands before it meanwhile.
         let badge = |painted: &[(String, egui::Rect)]| {
             (painted.iter())
                 .find(|(run, _)| run.starts_with("checks:"))
-                .cloned()
+                .map(|(run, rect)| (run.clone(), rect.width()))
                 .expect("the badge")
         };
         let stood = badge(&driven.quiet());
-        let doc = driven.app.session.doc();
-        let extrudes: Vec<RecipeNodeId> = (doc.ids().into_iter())
-            .filter(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
-            .collect();
-        let [_, boss, beside] = extrudes.as_slice() else {
-            panic!("the cylinder, its boss and a block: {extrudes:?}")
+        let [_, boss, beside] = extrudes(&driven)[..] else {
+            panic!("the cylinder, its boss and a block")
         };
         let checks = driven.app.session.checks().expect("the checks ran");
         assert!(
@@ -15797,15 +15818,8 @@ mod properties_pane_tests {
             "the premise: the door's findings alone: {checks}"
         );
         door.0.lock().expect("a lock").1 = true;
-        let deepened = |driven: &mut Driven, node, depth| {
-            driven.app.perform_batch(vec![SessionOp::SetSlot {
-                node,
-                slot: SlotId::Distance,
-                value: crate::props::SlotValue::Continuous(depth),
-            }]);
-        };
         for depth in [0.02, 0.03] {
-            deepened(&mut driven, *beside, depth);
+            driven.app.perform_batch(vec![deepened(beside, depth)]);
             for _ in 0..6 {
                 let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
                 assert_eq!(badge(&painted), stood);
@@ -15813,7 +15827,7 @@ mod properties_pane_tests {
             let wanted = driven.app.session.generation();
             assert_eq!(driven.app.drawn.generation(), Some(wanted), "it is drawn");
         }
-        deepened(&mut driven, *boss, 0.25);
+        driven.app.perform_batch(vec![deepened(boss, 0.25)]);
         for _ in 0..6 {
             driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         }
