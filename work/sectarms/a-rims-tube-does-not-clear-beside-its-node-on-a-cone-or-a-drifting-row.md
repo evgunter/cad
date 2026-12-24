@@ -32,18 +32,21 @@ wall ±0.3 to ±0.97 ε off along the whole rim.
 | sphere on its wall, the tangent end last | 0.02 | 1e-12 |
 | torus, with no offset too | 0.02 | 1e-6, 1e-9, 1e-12 |
 | torus, with no offset too | 0.2 | 1e-6, 1e-9 |
-| torus, with no offset too | 1, and crossing at 0.2 all along | 1e-6 |
 
 These certify, on the same fixture and at each of the three ε, on either
 side up to 0.97 ε: the cone at slope 1 and where it crosses all along; the
 cone at 0.2 with the offset at the rim's far end alone; plane and cylinder
 at every slope at a uniform or a far-end offset. The torus does at slope 1
-and crossing all along, at 1e-9 and 1e-12.
+and crossing all along.
 
 A refusal at slope 0.02 takes 2 to 4 s at 1e-6, 5 to 13 s at 1e-9 and 13 to
 20 s at 1e-12 (opt 3). Turned
 pairs refuse the same way and have their own item
 ([limb-threes-chart-tube-refuses-a-turned-pair-it-certifies-on-the-axes](limb-threes-chart-tube-refuses-a-turned-pair-it-certifies-on-the-axes.md)).
+
+The table was measured on 2026-12-23, before PR 10021's last changes to the
+tube came in. With them the torus's refusals at slope 1 and crossing all along
+at 1e-6 went away, and the rest has not been read again.
 
 ## What is known
 

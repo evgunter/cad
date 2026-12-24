@@ -295,10 +295,10 @@ fn a_spheres_rim_nearly_tangent_at_its_far_end_certifies() {
     }
 }
 
-/// **A turned rim that meets its wall at a slope falling to 4e-5
-/// certifies**, its node 0.3 mm off its start, beside a sphere and a cone.
-/// At ε 1e-12 its tube is not proved one arc
-/// (`work/sectarms/a-turned-transversal-rim-certifies-at-1e-10-and-refuses-at-1e-12.md`).
+/// **A rim that meets its wall at a slope falling to 4e-5 certifies**, its
+/// node 0.3 mm off its start, beside a sphere and a cone, turned and at rest:
+/// the rim is the wall's own row, on the partner to rounding, and that
+/// rounding over the sine there, which is wider than 1e-12, is not asked.
 /// Red at ε 1e-6 against the frames at a window's corners taken as readings at
 /// a point (`crate::ssi::enclose`'s `along_at_corners`): the whole window
 /// is read in them, so they are seats.
@@ -314,21 +314,10 @@ fn a_turned_rim_whose_node_is_past_its_start_certifies() {
         if !["the sphere", "the cone"].contains(&rim.what) {
             continue;
         }
-        let got = read(&rim, off_the_start(3e-4), &by);
-        if band().zero() <= 1e-12 {
-            assert!(
-                matches!(
-                    got,
-                    Err(CertifyError::PlaneNurbs(
-                        PlaneNurbsRefusal::TubeNotOneArc { .. }
-                    ))
-                ),
-                "{}: {got:?}",
-                rim.what
-            );
-            continue;
+        for (at, by) in [("turned", &by), ("at rest", &RigidMotion::identity())] {
+            let got = read(&rim, off_the_start(3e-4), by);
+            assert!(got.is_ok(), "{}, {at}: {got:?}", rim.what);
         }
-        assert!(got.is_ok(), "{}: {got:?}", rim.what);
     }
 }
 
@@ -531,26 +520,20 @@ fn a_rim_tangent_to_a_shallow_wall_certifies() {
 /// its verdict** (C2), on every kind of partner: 0.3, 0.6 and 0.9 ε, along
 /// the whole rim or toward its far end alone, on a wall tangent at the
 /// rim's start and rising to 45°, and on one crossing all along. Each
-/// certifies, as with no offset; only the ring's tube, at 1e-6, is refused
-/// with none, and then at every offset. Red on the cone
-/// against a side's distance read over the whole row at once, whose
-/// control box reaches the partner's axis.
+/// certifies, as with no offset. Red on the cone against a side's distance
+/// read over the whole row at once, whose control box reaches the partner's
+/// axis.
 #[test]
 fn neither_side_of_a_partner_splits_from_the_other() {
     let (eps, at_rest) = (band().zero(), RigidMotion::identity());
     for rim in every_rim() {
-        let bounded = rim.what != "the torus" || eps < 1e-7;
         for lean in [from_the_start(5.0 * LEAN), [LEAN; 3]] {
             for k in [0.0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9] {
                 for o in [[k * eps; 3], [0.0, 0.0, k * eps]] {
                     let wall = standing_off(&rim, [0, 1, 2].map(|i| lean[i] + o[i]), o);
                     let got = read_wall(&rim, &wall, &at_rest);
                     let what = rim.what;
-                    assert_eq!(
-                        got.is_ok(),
-                        bounded,
-                        "{what}, lean {lean:?}, {o:?} off: {got:?}"
-                    );
+                    assert!(got.is_ok(), "{what}, lean {lean:?}, {o:?} off: {got:?}");
                 }
             }
         }

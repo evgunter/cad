@@ -2,8 +2,9 @@
 id: a-turned-transversal-rim-certifies-at-1e-10-and-refuses-at-1e-12
 kind: issue
 title: A turned rim that crosses its wall at a shallow slope certifies at 1e-10 and refuses at 1e-12
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -35,3 +36,11 @@ turned pair's rim rounds more than one on the axes.
 
 The pose certifies at 1e-12, turned as at rest, or the refusal says that
 the arithmetic cannot place the section within ε, and soon.
+
+## What closed it
+
+The rim is the wall's own row and lies within ε of the partner, so it is the
+edge (C2's rule for a row, PR 9975, built by PR 10054): the section is no
+longer placed beside it by a quotient over the sine. The sphere and the cone
+certify at 1e-6, 1e-9 and 1e-12, turned and at rest, and the row above pins
+that.
