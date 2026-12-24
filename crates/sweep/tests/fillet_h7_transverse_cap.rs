@@ -312,7 +312,7 @@ fn the_rod_with_a_flat_fillets_both_creases_at_the_prism_closed_form() {
     let log = bracket.finish().verdicts;
     let caps: Vec<_> = log
         .iter()
-        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.key())
+        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.erased())
         .collect();
     assert_eq!(caps.len(), 4, "four cap ends decided, one per crease end");
     assert!(
@@ -568,7 +568,7 @@ fn cap_transverse_picks_the_circle_the_ellipse_or_escalates() {
     };
     assert_eq!(
         source.predicate,
-        Some(sweep::blend::BlendDecision::CapTransverse.key())
+        Some(sweep::blend::BlendDecision::CapTransverse.erased())
     );
     let n = Vec3::new(t, 0.0, 1.0);
     let sliver = cap_transverse(v, n, tau, R, arm(1e3), band)
@@ -767,7 +767,7 @@ fn the_cap_lever_is_the_links_extent() {
                     assert_eq!(decision, BlendDecision::CapTransverse, "L = {len}");
                     assert_eq!(
                         source.predicate,
-                        Some(sweep::blend::BlendDecision::CapTransverse.key()),
+                        Some(sweep::blend::BlendDecision::CapTransverse.erased()),
                         "L = {len}"
                     );
                 }

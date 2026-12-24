@@ -1156,13 +1156,24 @@ and normal agree at every point, and the kind fixes, with no tolerance,
 which chart coordinates are periodic and which points are singular. A
 swept locus earns a kind where it is a quadric or one of the torus's
 sheets, so that a line meets it in a closed form and a plane cuts it in
-a curve kind that exists. Hence the two less usual ones:
+a curve kind that exists. Hence the three less usual ones:
 
-- a **spheroid** is a sphere stretched along one axis, its equatorial
-  and polar radii differing past the band; a revolve mints it from an
-  ellipse arc centred on its axis with a principal direction along it;
+- a **spheroid** is a sphere stretched along one axis; a revolve mints it
+  from an ellipse arc centred on its axis with a principal direction
+  along it;
+- an **elliptic cylinder** is a cylinder whose section square to its
+  rulings is an ellipse; an extrusion mints it from an ellipse arc, and
+  from a circular arc swept along a direction that leans out of the
+  sketch's normal (*Not yet*:
+  `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`);
 - a **spindle sheet** is one sheet of a spindle or horn torus, the lemon
   or the apple, chosen by the sign of its major radius.
+
+**Between a kind and its special case the choice is one of form**
+([verdicts.consumers]). A wall is stored as the special kind, a sphere or
+a circular cylinder, where one stands in for it to within ε; everywhere
+else, in band included, it is stored as the general kind, which is exact
+there. So no stretch and no lean refuses for being slight.
 
 **`Nurbs` is the universal kind.** Any exotic surface is representable,
 and a wall swept from a segment with no kind of its own is the exact
@@ -1337,14 +1348,20 @@ suits the slot. How variables are stored is
 - *Shapes:* `Body`; `Bodies`, an ordered list whose length is a `Count`;
   `Profile`; and `Path`.
   - A **`Profile`** is 2-D shape whose numbers are read only against
-    each other. A sweep reads it with a heading and a tilt in its own
-    axes (an extrude's signed depth and slant), a line in its plane (a
-    revolve's axis, the sign of whose angle is the way it turns), or a
-    path and a heading. Drawn on a `Frame` it may read traces in its
-    plane ("Constructing a coincidence"). Drawn on a face's chart it may
-    also hold that face's boundary loops as its own: such a loop stores
-    names and no number, and is the boundary as it is at each
-    evaluation.
+    each other. A sweep reads it with a depth and a slant (an extrude), a
+    line in its plane (a revolve's axis, the sign of whose angle is the
+    way it turns), a path and a heading, or an axis and a climb for each
+    turn (a screw, `crates/sweep/README.md` `[sweep.screw]`). An
+    extrude's depth and its slant are each kept in the form that its
+    author wrote ([recipe.forms]). Today each has one form: the depth is the signed
+    distance between the end planes along the profile's normal, and the
+    slant is two slides, how far the far end stands sideways along each of
+    the profile's axes, both `0` for a straight extrude (*Not yet*:
+    `work/lathe/a-document-cannot-extrude-along-a-tilted-direction.md`).
+    Drawn on a `Frame` it may read traces in its plane ("Constructing a
+    coincidence"). Drawn on a face's chart it may also hold that face's
+    boundary loops as its own: such a loop stores names and no number, and
+    is the boundary as it is at each evaluation.
   - A **`Path`** is a planar open chain of line and arc legs whose
     numbers, like a profile's, are read only against each other, written
     in the PATHS steps with no closing step. A path sweep is the exact

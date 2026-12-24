@@ -13,25 +13,25 @@ use topo::{Body, CensusRead, CensusSpeedRead, PointTouchRead};
 
 /// Whether `predicate` is a decision of a census pass. The containment
 /// backstop's two readings are no pass's.
-fn census_pass(predicate: &str) -> bool {
-    CensusRead::of_key(predicate).is_some_and(|read| {
+fn census_pass(predicate: geom_core::Predicate) -> bool {
+    CensusRead::of(predicate).is_some_and(|read| {
         !matches!(
             read,
             CensusRead::BackstopGap | CensusRead::BackstopContainment
         )
-    }) || CensusSpeedRead::of_key(predicate).is_some()
-        || PointTouchRead::of_key(predicate).is_some()
+    }) || CensusSpeedRead::of(predicate).is_some()
+        || PointTouchRead::of(predicate).is_some()
 }
 
 /// The census passes' predicates tier 3′ logs over `body`, its census
 /// among them.
-fn logged(body: &Body<f64>) -> BTreeSet<&'static str> {
+fn logged(body: &Body<f64>) -> BTreeSet<geom_core::Predicate> {
     let tol = Tol::witness();
     let (_, log) = geom_core::scope::detached(|| {
         topo::validate_pseudomanifold(body, &Default::default(), tol)
     });
     let names = log.recorded().verdicts.iter().map(|v| v.predicate);
-    names.filter(|p| census_pass(p)).collect()
+    names.filter(|&p| census_pass(p)).collect()
 }
 
 /// **Each census predicate tier 3′ logs over a seat straddling a
@@ -57,17 +57,17 @@ fn every_census_predicate_on_the_log_has_words() {
         seamless_drum::<f64>(0.8125, 1.0, tol),
         wall,
     ];
-    let logged: BTreeSet<&str> = bodies.iter().flat_map(logged).collect();
+    let logged: BTreeSet<geom_core::Predicate> = bodies.iter().flat_map(logged).collect();
     for p in [
-        topo::CensusRead::EdgeFace.key(),
-        topo::CensusRead::EdgesParallel.key(),
+        topo::CensusRead::EdgeFace.erased(),
+        topo::CensusRead::EdgesParallel.erased(),
     ] {
-        assert!(logged.contains(p), "the census logs no {p}: {logged:?}");
+        assert!(logged.contains(&p), "the census logs no {p}: {logged:?}");
     }
-    let wordless: Vec<&str> = logged
+    let wordless: Vec<geom_core::Predicate> = logged
         .iter()
         .copied()
-        .filter(|p| topo::decision_words(p).is_none())
+        .filter(|&p| topo::decision_words(p).is_none())
         .collect();
     assert!(
         wordless.is_empty(),
@@ -82,12 +82,12 @@ fn every_census_predicate_on_the_log_has_words() {
 fn every_census_decision_has_words() {
     let passes = CensusRead::ALL
         .iter()
-        .map(|read| read.key())
-        .filter(|p| census_pass(p))
-        .chain(CensusSpeedRead::ALL.iter().map(|read| read.key()))
-        .chain(PointTouchRead::ALL.iter().map(|read| read.key()));
-    let wordless: Vec<&str> = passes
-        .filter(|p| topo::decision_words(p).is_none())
+        .map(|read| read.erased())
+        .filter(|&p| census_pass(p))
+        .chain(CensusSpeedRead::ALL.iter().map(|read| read.erased()))
+        .chain(PointTouchRead::ALL.iter().map(|read| read.erased()));
+    let wordless: Vec<geom_core::Predicate> = passes
+        .filter(|&p| topo::decision_words(p).is_none())
         .collect();
     assert!(wordless.is_empty(), "decided with no words: {wordless:?}");
 }

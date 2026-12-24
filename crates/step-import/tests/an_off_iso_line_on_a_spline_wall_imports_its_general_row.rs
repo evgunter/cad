@@ -248,9 +248,12 @@ fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
 /// moves it: 7 degrees about `(1, 2, 3)`.
 fn jog() -> geom_core::RigidMotion<f64> {
     let band = geom_core::Band::linear(Tol::witness()).expect("a band");
-    let axis =
-        geom_core::UnitVec3::new(geom_core::Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band)
-            .expect("a unit axis");
+    let axis = geom_core::UnitVec3::new(
+        geom_core::Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .expect("a unit axis");
     geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).expect("a rotation")
 }
 

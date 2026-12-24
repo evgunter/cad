@@ -285,7 +285,7 @@ fn contfp_reads_each_edge_once() {
         let read = recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == geom_brep::SpanRead::On.key())
+            .filter(|v| v.predicate == geom_brep::SpanRead::On.erased())
             .count();
         assert_eq!(
             read, 2,

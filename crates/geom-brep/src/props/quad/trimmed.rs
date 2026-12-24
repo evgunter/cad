@@ -6,8 +6,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, cross, dot};
 use geom_core::spline::algebra;
 use geom_core::spline::{KnotVector, ParamRange, RingRefinement, constant_weight};
-use geom_core::{Band, Decide, Margin, Sign};
-use geom_core::{Bounds, CertifiedEnclosure};
+use geom_core::{Band, Bounds, Decide};
 
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, cell_locator, cell_spread, knot_aligned_cuts, span_cells,
@@ -18,10 +17,10 @@ use super::net::{
     refused_vec, rv_add, widen,
 };
 use super::run::{
-    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, QuadRead, RoundWindow, Run, face_extent,
+    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
 };
+use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
-use crate::props::{PropsCheck, PropsError};
 
 /// Weight of one chord cell of the trimmed lane's exact arm, by the
 /// chart's bidegree `(p_u, p_v)`, read at face entry. A cell is one nested
@@ -798,81 +797,6 @@ const TRIM_OPEN_WALK: &str = "the trim loop's chord walk does not close — some
                               Green's theorem has no winding number for an open curve; a \
                               loop assembled from one face's half-edges always closes, so \
                               this is a caller handing the door a walk it did not walk";
-
-/// The typed refusal an image past its closed chart's seam earns.
-const TRIM_PAST_SEAM: &str = "a NURBS-face boundary image runs past the seam of its closed \
-                              chart — the trimmed lane reads the control net on its knot \
-                              domain and its boundary cells' extension, not in the chart's \
-                              cover, and past the seam neither is held to the wall";
-
-/// **`chord`, held to the domain of each channel `chart` closes in**. The
-/// lane has no reading of a net past its knot domain: a range is clamped to
-/// it (`span_reads`) and a point is read on the boundary cell's extension,
-/// where past a seam the chart is the net a period back
-/// ([`crate::eval_in_cover`]). How far it runs past, in metres, is decided under
-/// `QuadRead::TrimPastSeam`. A run in the band's zero is read as it is: the
-/// chart past the seam and the lane's reading of it differ over a strip of
-/// area at most the run times the edge's length each, so the pair of them
-/// widens the chord's envelope by twice the run.
-///
-/// # Errors
-///
-/// [`PropsError::QuadratureUnsupported`] for an image definitely past the
-/// seam or one with no certified enclosure, and [`PropsError::Escalated`]
-/// for one in the band's undecided part.
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reached only through topo's
-// quad_lane, and never formed at a dual
-pub fn trim_past_seam<T: Decide + Bounds + CertifiedEnclosure>(
-    chord: TrimChord,
-    chart: &geom::NurbsSurface<T>,
-    band: Band,
-) -> Result<TrimChord, PropsError> {
-    let channels = |points: &[RPt2]| -> [Vec<Interval>; 2] {
-        [
-            points.iter().map(|p| p.0).collect(),
-            points.iter().map(|p| p.1).collect(),
-        ]
-    };
-    let past = match &chord.piece {
-        Some(piece) => crate::ssi::certify::past_the_seams(
-            (&piece.knots, &piece.weights, &channels(&piece.control)),
-            chart,
-            band,
-        ),
-        // An iso image is its chord.
-        None => crate::ssi::certify::past_the_seams(
-            (
-                &KnotVector::unit_segment(core::num::NonZeroUsize::MIN),
-                &[1.0; 2],
-                &channels(&[chord.a, chord.b]),
-            ),
-            chart,
-            band,
-        ),
-    }
-    .ok_or(PropsError::QuadratureUnsupported {
-        what: "a NURBS-face boundary image whose coordinates have no certified \
-               enclosure — nothing holds it to its chart's knot domain",
-    })?;
-    if past == 0.0 {
-        return Ok(chord);
-    }
-    let decided =
-        geom_core::k_stats::decide(QuadRead::TrimPastSeam, Margin::<T>::bound(past), band)
-            .map_err(|cause| PropsError::Escalated {
-                cause: cause.erased(),
-                check: PropsCheck::Inventory,
-            })?;
-    match decided {
-        Sign::Zero | Sign::Negative => Ok(TrimChord {
-            env: chord.env + Interval::point(2.0) * Interval::point(past),
-            ..chord
-        }),
-        Sign::Positive => Err(PropsError::QuadratureUnsupported {
-            what: TRIM_PAST_SEAM,
-        }),
-    }
-}
 
 /// The typed refusal a chart outside the INNER rule's node window
 /// earns. The outer rule has a composite arm past its own window; the
@@ -7592,7 +7516,9 @@ mod tests {
                     .recorded()
                     .verdicts
                     .iter()
-                    .filter(|v| v.predicate == crate::props::quad::run::QuadRead::FaceExtent.key())
+                    .filter(|v| {
+                        v.predicate == crate::props::quad::run::QuadRead::FaceExtent.erased()
+                    })
                     .count();
                 assert_eq!(asked, usize::from(accepted), "{what}, accepted {accepted}");
             }

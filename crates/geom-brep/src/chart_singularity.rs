@@ -1918,7 +1918,7 @@ mod refusal_rows {
         Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -2098,7 +2098,10 @@ mod axis_rows {
     }
 
     /// The reading's name and its record.
-    fn read<T: Decide>(e: &LoopEdge<T>, x: Point3<T>) -> (&'static str, Vec<(&'static str, Sign)>) {
+    fn read<T: Decide>(
+        e: &LoopEdge<T>,
+        x: Point3<T>,
+    ) -> (&'static str, Vec<(geom_core::Predicate, Sign)>) {
         let (near, rec) = geom_core::scope::detached(|| nearest_on_edge(e, x, band()));
         let name = match near {
             Near::Off => "off",
@@ -2139,7 +2142,7 @@ mod axis_rows {
                     (
                         "off",
                         vec![(
-                            crate::chart_singularity::ChartSingularityRead::OnBoundary.key(),
+                            crate::chart_singularity::ChartSingularityRead::OnBoundary.erased(),
                             Sign::Positive
                         )]
                     ),
@@ -2190,9 +2193,10 @@ mod axis_rows {
         let (answer, record) = read(&e, Point3::new(0.0, 0.0, 0.0) + axis * 4.0);
         assert_eq!(answer, "off", "off by its end gap at f64");
         assert!(
-            !record.iter().any(
-                |(p, _)| *p == crate::chart_singularity::ChartSingularityRead::OnBoundary.key()
-            ),
+            !record
+                .iter()
+                .any(|(p, _)| *p
+                    == crate::chart_singularity::ChartSingularityRead::OnBoundary.erased()),
             "no distance read at f64: {record:?}"
         );
     }

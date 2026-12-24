@@ -391,6 +391,15 @@ mod test_support_meeting;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 mod test_support_holdings;
+// The solid whose spline wall runs across its seam, shared with the
+// mesher's rows over the same bodies.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames and circles raw (clippy.toml, the frame mints)"
+)]
+mod test_support_closed_wall;
 // One `ValidationError` of every arm, for the rows that render them —
 // this crate's Display-coverage row and a downstream refusal-budget
 // row — so it sits behind the same door, on the same gate.
@@ -850,6 +859,9 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    pub use crate::test_support_closed_wall::{
+        barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume,
+    };
     #[cfg(debug_assertions)]
     pub use crate::test_support_fixtures::asking;
     #[cfg(feature = "test-support")]

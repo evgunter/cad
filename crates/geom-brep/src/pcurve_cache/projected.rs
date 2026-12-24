@@ -5343,7 +5343,7 @@ mod tests {
             });
             let sector: Vec<_> = decisions
                 .iter()
-                .filter(|d| d.predicate == ProjectedRead::Sector.key())
+                .filter(|d| d.predicate == ProjectedRead::Sector.erased())
                 .map(|d| revalue(d.node, &none))
                 .collect();
             let plane = Surface::Plane {
