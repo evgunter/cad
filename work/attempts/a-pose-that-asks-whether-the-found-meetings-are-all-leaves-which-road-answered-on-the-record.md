@@ -72,3 +72,24 @@ are outside this row.
   `a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided` reaches
   `FoundOne` 24 times at `f64`; its box build did not finish in 15 minutes,
   so a smaller document is wanted.
+
+## Two more readings beside `first_road` (OVOID, PR 10340, 2026-12-24)
+
+The pose of a conic with a line or a conic now reads two things off the
+log through one door, `curve_pair/pose.rs` `apart_from_the_log`:
+
+- **Whether the spans are proved apart** (`spans_apart`, through
+  `first_road`): several lower bounds on their distance, each decided
+  under `EdgePairPose::SpanClear`. The first past the band answers and
+  leaves its one record. The others leave nothing, an undecided one
+  included, so a box whose member is proved apart and which is not itself
+  leaves the longer road's record and parts from its member's.
+- **Whether the two are one curve** (`conic_conic`), read before that
+  stage, since the stage leaves a pair it decides. Its record goes back
+  where the arms in one plane take it as their answer, and is dropped
+  where the stage answers or the planes are read apart.
+
+Both are the class of
+`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`.
+A bound short of the band says nothing about the pair, so its escalation is
+the "undecided" of the three outcomes there.

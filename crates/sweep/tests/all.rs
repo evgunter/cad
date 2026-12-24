@@ -84,6 +84,8 @@ mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 mod a_boxed_fillets_joints_are_read_by_the_census;
 #[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
 mod a_boxed_lofts_finish_reads_every_crease;
+#[path = "a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs"]
+mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
@@ -154,6 +156,8 @@ mod a_finished_revolved_body_moved_rigidly_stays_finished;
 mod a_flank_touch_at_a_shared_corner;
 #[path = "a_flat_frustum_revolves.rs"]
 mod a_flat_frustum_revolves;
+#[path = "a_flat_on_a_round_rimmed_disc_moves.rs"]
+mod a_flat_on_a_round_rimmed_disc_moves;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
@@ -222,6 +226,8 @@ mod a_pins_gate_decides_over_a_box;
 mod a_pits_apex_in_the_cut;
 #[path = "a_plane_across_a_one_face_wall.rs"]
 mod a_plane_across_a_one_face_wall;
+#[path = "a_plane_across_a_spline_wall_is_read_along_their_edge.rs"]
+mod a_plane_across_a_spline_wall_is_read_along_their_edge;
 #[path = "a_plane_along_an_elliptic_cut.rs"]
 mod a_plane_along_an_elliptic_cut;
 #[path = "a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling.rs"]

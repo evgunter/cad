@@ -14,7 +14,7 @@ test_utils::gated_to![
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom::{Circle, Curve3, Ellipse, Frame, StoresFoot};
-use geom_core::k_stats::Bracket;
+use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::sym::with_session_rules;
 use geom_core::{
     Band, Interval, MarginDiag, ParamSymbol, Point3, Real, Sign, Size, Sym, SymBudget, SymRules,
@@ -27,6 +27,7 @@ use super::{
     Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Ring, Span, WindowBound, WindowSpans,
     meet, posed, ring,
 };
+use crate::curve_face::carrier_distance::EndRunRead;
 
 type Boxed = Sym<Interval>;
 type Met<T> = Result<Meetings<T>, MeetRefusal<T>>;
@@ -1281,7 +1282,7 @@ fn run_past_a_gap<T: StoresFoot>(
     which: usize,
     at: [f64; 7],
     round: bool,
-) -> [(Option<usize>, geom_core::k_stats::Recorded); 2] {
+) -> [(Option<usize>, Recorded); 2] {
     let k = T::from_f64;
     let [r, turn, start, stop, from, to, q] =
         core::array::from_fn(|i| if i == which { p } else { k(at[i]) });
@@ -1394,7 +1395,9 @@ fn a_box_that_takes_another_road_leaves_one_record_or_is_left_to_split() {
 /// that reads the found meetings, or a root past an end, by another road than
 /// its middle does. A middle that the spans' own bounds hold apart is passed
 /// over: that reading keeps its road
-/// (`work/ovoid/a-pose-that-proves-two-spans-apart-leaves-the-box-that-does-not-another-record.md`).
+/// (`work/attempts/a-reading-tried-before-a-longer-one-leaves-the-longer-ones-record-where-a-box-cannot-take-it.md`).
+/// So are the verdicts of an end's run, which count the pieces it read
+/// (`work/attempts/an-ends-run-leaves-how-many-pieces-it-read-on-the-record.md`).
 #[test]
 fn a_box_that_answers_leaves_its_middles_record() {
     let mut rng = fuzz::start("a_box_that_answers_leaves_its_middles_record");
@@ -1455,7 +1458,13 @@ fn a_box_that_answers_leaves_its_middles_record() {
                 "draw {draw}: {which} ± {half:e} of {at:?}, round {round}; {}",
                 fuzz::replay()
             );
-            assert_eq!((met, &left.verdicts), (own, &member.verdicts), "{label}");
+            let pieces = [EndRunRead::Run, EndRunRead::At, EndRunRead::Nearest].map(|p| p.erased());
+            let kept = |r: &Recorded| {
+                let mut kept = r.verdicts.clone();
+                kept.retain(|v| !pieces.contains(&v.predicate));
+                kept
+            };
+            assert_eq!((met, kept(&left)), (own, kept(&member)), "{label}");
         }
     }
 }
