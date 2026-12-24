@@ -65,7 +65,7 @@ fn chart(wall: &Surface<f64>) -> &NurbsSurface<f64> {
 
 /// The edge certificate of `carrier` over `span` as the `Intersection` of
 /// `partner` and `wall`, its witness the carrier's own middle.
-fn at_rest(
+pub(super) fn at_rest(
     carrier: &Curve3<f64>,
     (t0, t1): (f64, f64),
     partner: &Surface<f64>,
@@ -643,7 +643,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
     let read = dipping(3.0 * eps);
     match &read {
         Err(CertifyError::Escalated { cause, .. })
-            if cause.predicate == Some(SectionLimbRead::HullValueChart.key()) =>
+            if cause.predicate == Some(SectionLimbRead::HullValueChart.erased()) =>
         {
             let margin = cause
                 .margin

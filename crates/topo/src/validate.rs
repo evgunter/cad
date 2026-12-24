@@ -6350,7 +6350,7 @@ impl ValidationError {
     /// ending reads. Each such arm follows its ending, not its ladder.
     ///
     /// Row 2 is spelled [`Refusal::Limit`] until the ladder carries its own
-    /// arm (`work/onecopy/row-2-is-a-typed-standing-in-code.md`).
+    /// arm (`work/standing/row-2-is-a-typed-standing-in-code.md`).
     /// Exhaustive at every level: no arm, the finding's or a payload's,
     /// falls through to a catch-all.
     ///
