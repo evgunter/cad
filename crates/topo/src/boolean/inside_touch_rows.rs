@@ -651,7 +651,7 @@ fn crossing(
 ) -> super::CrossAnswer<f64> {
     let curve = super::certified(x.proven_edge(edge)).unwrap();
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-    geom_brep::curve_face::cross(&span, y.face_surface(face).unwrap(), band())
+    geom_brep::curve_face::cross(&span, y.face(face).unwrap().surface().unwrap(), band())
 }
 
 /// What [`super::touch_inside`] answers of an edge whose start is on the
@@ -665,7 +665,7 @@ fn inside(
 ) -> Result<Option<CurvedEvent<f64>>, BooleanError> {
     super::touch_inside(
         (x, Operand::A, edge),
-        (y, face, y.face_surface(face).unwrap()),
+        (y, face, y.face(face).unwrap().surface().unwrap()),
         [true, false],
         answer,
         &glued((parent, face), side, locus),

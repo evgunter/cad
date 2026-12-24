@@ -52,8 +52,8 @@ use super::refine::refine_by_certificate;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{ImplicitChartR2, LocalSystem, ParametricPairR4, SectionSystem};
 use super::{
-    BranchBound, SsiBranch, SsiError, SsiOperand, branch_limbs, certify, fit_branch, proved,
-    seam_tol,
+    BranchBound, Fitted, SsiBranch, SsiError, SsiOperand, branch_limbs, certify, fit_branch,
+    proved, seam_tol,
 };
 use crate::locus_certificate::LocusCertificate;
 
@@ -795,7 +795,8 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             &self.ctx,
             self.band,
             |states, limbs| {
-                let fitted = fit_states(self.sys, states)?;
+                let points: Vec<Point3<f64>> = states.iter().map(|s| self.sys.point(s)).collect();
+                let fitted = Fitted::of(&points, end == BranchEnd::Closed)?;
                 // A node end's grading climbs while the tube's
                 // transversality enclosure is decided a sliver or left
                 // undecided across the band (Self::graded); every other
@@ -803,7 +804,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 // stands at once.
                 let mut level = 0;
                 loop {
-                    let carrier = self.graded((end, level), states, fitted.clone())?;
+                    let carrier = self.graded((end, level), states, fitted.net.clone())?;
                     // question-mark: not-a-search — a grade inserts knots into the carrier,
                     //   evaluation-invariant in ℝ, so every grade's carrier is one curve and a
                     //   refusal of its image (a foot path not followed, an image past its cap) is
@@ -812,7 +813,12 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     //   `graded` did.
                     let (pa, pb) = self.operands.images(&carrier, self.band)?;
                     let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
-                    let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+                    // Only a node end is graded, so a loop's net is its
+                    // fit's own, and its certificate is taken on that.
+                    let carrier = match end {
+                        BranchEnd::Closed => fitted.clone().carrier(),
+                        _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
+                    };
                     match branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs) {
                         Ok(locus) => return Ok((pa, pb, locus)),
                         Err(certify::Located { error, .. })

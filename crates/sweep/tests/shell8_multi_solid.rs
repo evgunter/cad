@@ -51,8 +51,13 @@ fn two_disjoint_boxes_each_shell_and_the_gap_between_them_never_gates() {
             dx,
         );
         assert_eq!(pair.solids().count(), 2);
-        let s = topo::shell(&finished("the operand", pair.clone(), tol()), t, tol())
-            .expect("both solids shell");
+        let s = topo::shell(
+            &finished("the operand", pair.clone(), tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("both solids shell");
         let body = &s.body;
         println!(
             "[8] two boxes at dx={dx}: solids={} shells={} volume={} want={}",
@@ -89,8 +94,13 @@ fn a_box_beside_a_vessel_takes_one_door_each() {
         topo::is_axial(&pair, band()).expect("the axis gate decides"),
         "the pair is expressible in the vessel's axial frame"
     );
-    let s = topo::shell(&finished("the operand", pair.clone(), tol()), t, tol())
-        .expect("each solid takes its own door");
+    let s = topo::shell(
+        &finished("the operand", pair.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("each solid takes its own door");
     let body = topo::test_support::finished("body", topo::Body::clone(&s.body), tol());
     let want = (box_volume(2.0, 3.0, 4.0)
         - box_volume(2.0 - 2.0 * t, 3.0 - 2.0 * t, 4.0 - 2.0 * t))
@@ -129,8 +139,13 @@ fn a_box_beside_a_full_torus_takes_one_door_each() {
     .expect("the solid torus builds")
     .body;
     let pair = beside(&block(2.0, 3.0, 4.0, Tol::witness()), &torus, 20.0);
-    let s = topo::shell(&finished("the operand", pair.clone(), tol()), t, tol())
-        .expect("each solid takes its own door");
+    let s = topo::shell(
+        &finished("the operand", pair.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("each solid takes its own door");
     let body = topo::test_support::finished("body", topo::Body::clone(&s.body), tol());
     let want = (box_volume(2.0, 3.0, 4.0)
         - box_volume(2.0 - 2.0 * t, 3.0 - 2.0 * t, 4.0 - 2.0 * t))
@@ -165,8 +180,13 @@ fn a_hollow_solid_beside_a_plain_one_gives_three_thin_solids() {
         3,
         "outer, its void, and the plain box"
     );
-    let s = topo::shell(&finished("the operand", pair.clone(), tol()), t, tol())
-        .expect("both solids shell");
+    let s = topo::shell(
+        &finished("the operand", pair.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("both solids shell");
     let body = &s.body;
     let want = (box_volume(2.0, 3.0, 4.0) - box_volume(1.9, 2.9, 3.9))
         + (box_volume(1.6, 2.6, 3.6) - box_volume(1.5, 2.5, 3.5))
@@ -216,6 +236,7 @@ fn designations_land_on_whichever_solid_carries_them() {
         t,
         &both,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("both lids open");
     println!(
@@ -238,6 +259,7 @@ fn designations_land_on_whichever_solid_carries_them() {
         t,
         &lid(0),
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("one lid opens");
     println!(
@@ -327,8 +349,13 @@ fn a_simultaneous_door_moves_one_solid_and_leaves_the_other_bitwise() {
 #[test]
 fn a_body_with_no_solid_refuses_typed() {
     let empty: Body<f64> = Body::new();
-    let e = topo::shell(&finished("the operand", empty.clone(), tol()), 0.05, tol())
-        .expect_err("nothing to thicken");
+    let e = topo::shell(
+        &finished("the operand", empty.clone(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect_err("nothing to thicken");
     println!(
         "[8] empty operand: {e_at}",
         e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -368,6 +395,7 @@ fn the_lift_re_authors_only_the_designated_faces_solid() {
         &finished("the operand", vessel(1.0, 2.0), tol()),
         0.1,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the vessel hollows")
     .body;
@@ -375,8 +403,13 @@ fn the_lift_re_authors_only_the_designated_faces_solid() {
     let (outer, void) = outer_and_void_of(&hollow, hollow_solid);
     let y = Vec3::new(0.0, 1.0, 0.0);
 
-    let sealed =
-        topo::shell(&finished("the operand", hollow.clone(), tol()), t, tol()).expect("sealed");
+    let sealed = topo::shell(
+        &finished("the operand", hollow.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("sealed");
     for (label, designation) in [
         (
             "outer lid",
@@ -392,6 +425,7 @@ fn the_lift_re_authors_only_the_designated_faces_solid() {
             t,
             &designation,
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
         .expect("opens");
         // The solid the surgery ran in, read off the rim the record
