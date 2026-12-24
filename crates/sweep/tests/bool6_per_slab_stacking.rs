@@ -228,7 +228,7 @@ fn an_ambiguous_middle_slab_escalates_carrying_its_pair() {
             assert_eq!(slab, 1, "the escalation must carry the ambiguous pair");
             assert_eq!(
                 source.predicate,
-                Some("loft_corner_pinned"),
+                Some(sweep::LoftRead::CornerPinned.key()),
                 "and name the predicate that could not decide"
             );
         }
@@ -392,7 +392,11 @@ fn a_far_section_edge_on_refuses_and_one_in_band_escalates() {
     match loft_body::<f64>(&sections, &places(band_midpoint(tol)), 1, tol) {
         Err(LoftError::FarStackingEscalated { slab, source }) => {
             assert_eq!(slab, 0, "the escalation carries slab 0");
-            assert_eq!(source.predicate, Some("loft_stacking"), "and the predicate");
+            assert_eq!(
+                source.predicate,
+                Some(sweep::LoftRead::Stacking.key()),
+                "and the predicate"
+            );
         }
         other => panic!("expected FarStackingEscalated for an in-band far margin, got {other:?}"),
     }

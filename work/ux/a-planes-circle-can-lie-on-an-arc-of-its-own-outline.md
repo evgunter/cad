@@ -2,11 +2,14 @@
 id: a-planes-circle-can-lie-on-an-arc-of-its-own-outline
 kind: issue
 title: the circle a plane is drawn as can lie on an arc of the face's own outline, as a gear's root
-status: open
+status: closed
 priority: P3
 cost: E
 refs: [9810]
 opened: 2026-12-23
+branch: ux/planes-drawn
+pr: 10158
+closed: 2026-12-23
 ---
 
 A flat face's plane is drawn as a circle about its middle
@@ -22,3 +25,7 @@ Choose the radius against the arcs of the outline as well as the holes. The
 outline's own points are at slightly different distances from the measured
 middle, so "the next edge inside" needs to tell an inner arc from the same
 circle read a little nearer.
+
+## Closed (2026-12-23)
+
+PR 10158. The circle takes the radius nearest its usual one that stands clear of whatever runs round the middle of the face.

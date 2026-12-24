@@ -277,9 +277,10 @@
 //! refusal of the caller who asks for the number, not of the body.
 //! Check 7 still refuses `VolumeUncomputable` where the quadrature
 //! produces no enclosure at all (an unsupported chart, a poisoned
-//! bracket, a degenerate face, an escalated funnel decision) and where
-//! the sign is still indefinite when the schedule runs out. The
-//! number, when a caller wants it, is
+//! bracket, a degenerate face, an escalated funnel decision); a sign
+//! still indefinite when the schedule runs out is
+//! [`ValidationError::VolumeSignUnresolved`] where no aimed ray reads the
+//! solid's side. The number, when a caller wants it, is
 //! [`validate_geometric_certificate`]'s continuation.
 //!
 //! **What it costs is not "less", and here is the bound.** The check
@@ -458,11 +459,11 @@ pub(crate) fn in_band(diag: &geom_core::Indeterminate) -> bool {
 /// whose margin is kept (a contact's, recorded as a coincidence) goes
 /// to the same funnel's `decide_reported` or `decide_magnitude_reported`,
 /// which classify and record exactly as this does.
-pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms>(
-    name: &'static str,
+pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms, N: geom_core::decision::Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     geom_core::k_stats::decide(name, margin, band)
 }
 
@@ -974,8 +975,8 @@ geom_brep::ended_by_write!(CensusUnsupportedCause);
 /// home). A Rust caller can already name and match this type —
 /// `pncad` re-exports `topo` whole — and the Python door already says
 /// which check refused (`orientation_undecided`) and carries the
-/// reading's sentence, which names the pair, the volume's band or the
-/// ray's fault. Publishing the name owes the CUR3 property row
+/// reading's sentence, which names the pair, the volume's enclosure or
+/// the ray's fault. Publishing the name owes the CUR3 property row
 /// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
 /// Python word per arm, both the façade crate's to write.
 ///
@@ -993,8 +994,8 @@ pub enum OrientationUnread {
     /// read off that enclosure alone (D10), so this is the kernel's or
     /// the file's.
     Volume {
-        /// The enclosure's reading (`V/A`) where one end escalated;
-        /// `None` where the ends decided zero, or opposite signs.
+        /// The volume's enclosure, as the escalation its sign's read
+        /// hit; `None` where it is zero at both ends.
         margin: Option<Indeterminate>,
         /// How many of its faces offered an aim: a planar face's point
         /// certified inside it, a point of a curved face's surface.
@@ -1889,9 +1890,8 @@ pub enum ValidationError {
     },
     /// Tier 3, check 7 — **the sign is unresolved** by a limit of how the
     /// volume was measured, not by the body ([`crate::props::SignLimit`]):
-    /// a face kept its world-origin width, a curved face's quadrature ran
-    /// out still open, or a dual, whose lane holds no values, read its
-    /// sums within their stated rounding. A capability limit. Escalated rather than
+    /// a face kept its world-origin width, or a curved face's quadrature
+    /// ran out still open. A capability limit. Escalated rather than
     /// exempted: exempting it would pass an inside-out body whose
     /// enclosure is merely wide (escalate-never-guess, D4 paragraph 3).
     VolumeSignUnresolved {
@@ -1913,8 +1913,8 @@ pub enum ValidationError {
     /// Tier 3, check 7 — **no reading decides which side of the solid's
     /// faces infinity lies on**: a ray aimed at one of its faces met two
     /// of them in band of each other, and no other aimed ray read the
-    /// side; or no face offered an aim that read, and the sign of its
-    /// volume is undecided at this tolerance. The orientation invariant
+    /// side; or no face offered an aim that read, and the certified
+    /// enclosure of its volume holds zero. The orientation invariant
     /// is a probe, not a thinness gate: a solid whose orientation no
     /// reading decides is refused rather than passed unread
     /// (escalate-never-guess, D4 paragraph 3).
@@ -2385,7 +2385,8 @@ pub enum ValidationError {
     /// **Tier 3′: a face passes through an edge's material wedge.** An
     /// edge lies in a face of its own solid, and on decided readings the
     /// two cells' material overlaps there: a sheet of the face lies
-    /// inside the edge's wedge, or the wedge inside the face's material.
+    /// inside the edge's wedge, or the wedge inside the face's material,
+    /// or a wall of the edge runs back through the face beside it.
     /// The material sectors on one line are disjoint (D1,
     /// `crates/topo/README.md` tier 3), so no record makes this valid.
     FaceThroughEdgeWedge {
@@ -2397,8 +2398,8 @@ pub enum ValidationError {
         witness: String,
     },
     /// **Tier 3′: whether a face passes through an edge's material wedge
-    /// is undecided.** An edge lies in a face of its own solid, and the
-    /// side reading of the two ([`Self::FaceThroughEdgeWedge`]'s) could
+    /// is undecided.** An edge lies in a face, of its own solid or, where a
+    /// record holds the two, of another, and the side reading of the two ([`Self::FaceThroughEdgeWedge`]'s) could
     /// not be taken: `why` says why.
     FaceThroughEdgeWedgeUndecided {
         /// The edge.
@@ -2557,9 +2558,10 @@ pub enum ValidationError {
         /// The face of the other, on `a`'s carrier and facing its way.
         b: FaceKey,
     },
-    /// Tier 3′ (the census's instance-containment arm): two instances
+    /// Tier 3′ (the census's instance-containment arm, and the confirm of
+    /// a recorded edge in a face): two instances
     /// touch, and the local analysis of the touch ([`crate::link`]'s
-    /// `rest::judge`) decides, on decided readings, that their
+    /// `rest::judge`, or the edge's wedge against the face) decides, on decided readings, that their
     /// materials' interiors meet there — an interference fit DECIDED at
     /// the touch, though no vertex of either need lie strictly inside the
     /// other, no edge pierce a face and no face pair share a plane. The
@@ -3082,7 +3084,7 @@ impl fmt::Display for CensusContact {
 /// question reads** ([`ValidationError::SelfContactUnread`]): a kind it
 /// has no reading for yet, each retiring as it gets one, or a record the
 /// census holds on its citation alone. The question reads two vertices
-/// at one point as one shared vertex, a vertex inside a planar face, or
+/// at one point as one shared vertex, a vertex inside a plane or cylinder face, or
 /// inside an edge it can cut (a line or a circle whose faces are planes,
 /// or cylinders on which it is a coordinate line), as one shared vertex
 /// with the point it rests on, two line edges end to end on one segment
@@ -3109,8 +3111,8 @@ pub enum UnreadTie {
     /// that is neither a line nor a circle, or bounds a face that is
     /// neither a plane nor a cylinder on which it is a coordinate line.
     VertexEdgeOffPlanes,
-    /// A vertex on a curved face's interior: the question punctures only
-    /// a planar face.
+    /// A vertex on the interior of a face that is neither a plane nor a
+    /// cylinder: the question punctures only those.
     VertexCurvedFace,
     /// A vertex on the interior of a line edge that a record ties end to
     /// end to another: the edge is read as one with the other, and is
@@ -3128,12 +3130,12 @@ pub enum UnreadTie {
     /// that the census cannot show crosses at first order, nor parts one
     /// order down: the two edges' tangents there are not certified apart
     /// over their extents (a line tangent to a rim circle, say), and one
-    /// way or the other along them the sagitta they part by, at the nearer
-    /// of the two edges' ends that way, is not decided past the band. The
+    /// way or the other along them the sagitta they part by, at the lesser
+    /// of the two edges' extents that way, is not decided past the band. The
     /// question reads such a tangency only held to that parting: without
     /// it, it would name a crossing that is not there, so the tie refuses.
     EdgeMeetingTangent,
-    /// A point meeting of two line edges where either is tied end
+    /// A point meeting of two edges where either is tied end
     /// to end, along a span or as a slit: the edge is read as pieces of a
     /// class, and is not cut at the point.
     EdgeMeetingOnTiedEdge,
@@ -3166,10 +3168,10 @@ pub enum UnreadTie {
     /// from two others.
     EdgeUnrecordedPair,
     /// A line edge along a planar face's interior that is not one
-    /// overlap: its records name more than two ends of it, or it lies in
-    /// the face over more or fewer than one cell (an edge leaving and
-    /// entering the face again, across a notch of its rim), or the cuts
-    /// between its cells do not read. One overlap is read.
+    /// overlap with one name at each end: it lies in the face over more or
+    /// fewer than one cell (an edge leaving and entering the face again,
+    /// across a notch of its rim), or the records name two points at one
+    /// end that no record or key joins. One overlap is read.
     EdgeFace,
     /// An edge along part of a face's interior where the edge is no line
     /// between planar faces or the face is not planar.
@@ -3182,9 +3184,15 @@ pub enum UnreadTie {
     /// ends where it crosses an edge of the face's boundary, a point
     /// inside both that no record names as a vertex.
     EdgeFaceAcrossRim,
-    /// A line edge along part of a planar face's interior that another tie
-    /// already reads as pieces of a class (end to end, or along a span).
+    /// A line edge along part of a planar face's interior, a piece of
+    /// which another tie already names as one with another edge's (end to
+    /// end, or along a span not shown to lie beside the overlap). One tie
+    /// is read per piece.
     EdgeFaceOnTiedEdge,
+    /// A line edge tied to another over a piece of that one lying in a
+    /// face's interior, and so in the face there too, where the body holds no
+    /// record of it on the face: a tie is never inferred from two others.
+    EdgeFaceUnrecordedPair,
     /// Two faces whose interiors meet.
     FaceFace,
 }
@@ -3196,7 +3204,7 @@ impl UnreadTie {
         match self {
             Self::Held => "a contact no census lane reads, held on its citation",
             Self::VertexEdgeOffPlanes => "a vertex on an edge the question cannot cut",
-            Self::VertexCurvedFace => "a vertex on a curved face",
+            Self::VertexCurvedFace => "a vertex on a curved face that is no cylinder",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
             Self::EdgePointOffPlanes => {
                 "a point meeting of two edges where an edge is one the question cannot cut"
@@ -3234,7 +3242,10 @@ impl UnreadTie {
                 "an edge on a face crossing the face's boundary inside an edge"
             }
             Self::EdgeFaceOnTiedEdge => {
-                "an edge on a face where the edge is already tied to another"
+                "an edge on a face where a piece of it there is already tied to another edge"
+            }
+            Self::EdgeFaceUnrecordedPair => {
+                "an edge on a face, tied to an edge lying there, that no record of its own ties"
             }
             Self::FaceFace => "two faces against each other",
         }
@@ -5179,9 +5190,10 @@ pub(crate) fn classify_point_in_solid(
             DEFECT.into(),
             Err(Aborts),
         ),
-        // Check 7 passes a volume in band of zero, so the body may carry
-        // such a solid at rest; it is the model's to fix, as the census
-        // says (`Undecided::ZeroVolume`).
+        // Check 7 passes a solid whose side an aimed ray reads, whatever
+        // its volume, so the body may carry one of zero volume at rest;
+        // it is the model's to fix, as the census says
+        // (`Undecided::ZeroVolume`).
         S::ZeroVolumeBody => (
             "a solid the check read encloses no measurable volume, so nothing can be inside it"
                 .into(),
@@ -6290,8 +6302,8 @@ impl ValidationError {
             ),
             Self::FaceThroughEdgeWedgeUndecided { witness, why, .. } => write!(
                 f,
-                "an edge lies in a face of its own part at {witness}, and whether the face \
-                 passes through the material the edge bounds is undecided: {}",
+                "an edge lies in a face at {witness}, and whether the face passes \
+                 through the material the edge bounds is undecided: {}",
                 why.sentence()
             ),
             Self::CoincidentWedgesOverlap { witness, .. } => write!(
@@ -7424,8 +7436,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    naming the solid; [`ValidationError::OrientationUndecided`] where
 ///    no reading decides). The volume is walked beside it all the same,
 ///    for the certificate ([`ValidationError::VolumeUncomputable`] where
-///    the quadrature produces no enclosure at all or the sign is still
-///    indefinite when the schedule runs out). **The subject is the solid
+///    the quadrature produces no enclosure at all). **The subject is the solid
 ///    and not the body**: a body's total is a sum, and a sum hides a
 ///    sign — an inside-out part beside a larger ordinary solid totals
 ///    positive.
@@ -7569,16 +7580,15 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   region arm's residue above).
 /// - **Shell winding where the witness cannot be read** (check 10's
 ///   silences, the false-refusal direction it must never fail in): a
-///   shell whose own signed volume does not decide a role (in-band,
-///   or a quadrature schedule that runs out first), and a point-in-solid
-///   walk that refuses — `KindUnsupported` on a spline or `Approx` face,
-///   a partial sphere, cone or torus face outside the walk's chart
-///   classes, an escalation, an exhausted ray schedule, an uncertified
-///   at-infinity volume. A shell no witness of which is off every other
-///   shell is silent too: the witness ladder ([`crate::stands`]) reads
-///   its vertices, edge midpoints and planar face interiors, and skips
-///   one that touches. And check 10 decides on one witness per shell,
-///   which settles the shell only under the no-crossing premise —
+///   point-in-solid walk that refuses — `KindUnsupported` on a spline or
+///   `Approx` face, a partial sphere, cone or torus face outside the walk's
+///   chart classes, an escalation, an exhausted ray schedule, an
+///   uncertified at-infinity volume. A shell no witness of which is off
+///   every other shell is silent too: the witness ladder
+///   ([`crate::stands`]) reads its vertices, edge midpoints and planar face
+///   interiors, and skips one that touches. And check 10 decides on one
+///   witness per shell, which settles the shell only under the no-crossing
+///   premise —
 ///   **shells that cross** are global self-intersection's, the first
 ///   item of this list.
 ///   (`work/restfront/check-10-is-silent-where-point-in-solid-refuses`.)
@@ -8111,9 +8121,9 @@ fn validate_geometric_certified<T: crate::props::CertifiedPolicy + geom_core::Ce
 /// stopped at the round where that solid's enclosure's sign stops being
 /// in doubt, and the body certificate those walks assemble to.
 ///
-/// Each round's role is certified ([`crate::props::Round::certify`]):
-/// the walk's sums propose it, and the round's interval re-derivation
-/// decides it. The walk's verdict reads the solid's orientation only
+/// Each round's role is certified ([`crate::props::Round::certify`]): at a
+/// scalar that rounds, the round's interval re-derivation alone decides
+/// it. The walk's verdict reads the solid's orientation only
 /// where no face of it offers an aimed ray that reads.
 ///
 /// Every door makes check 7 here — [`validate_geometric`]
@@ -8487,11 +8497,9 @@ pub(crate) enum PlusVVerdict {
     Pass,
     /// The volume is definitely negative.
     Refuse,
-    /// Check 7 could not be made: the sign was still undecided when
-    /// the certified quadrature ran out of schedule, so the body's
-    /// volume is neither measurable nor sign-certifiable at this ε; or
-    /// the round's interval re-derivation refused a face. The payload
-    /// is that refusal.
+    /// Check 7 could not be made: a face was refused, by the round's
+    /// interval re-derivation or by a later round of its quadrature the
+    /// undecided sign needed. The payload is that refusal.
     Uncomputable(crate::props::MassPropsError),
     /// The sign is unresolved by a limit of the measurement, not by the
     /// body ([`crate::props::SignLimit`]).
@@ -8502,8 +8510,9 @@ pub(crate) enum PlusVVerdict {
         /// outward, where the door reads a bracket end.
         volume: Option<(f64, f64)>,
     },
-    /// The sign is undecided about the body itself: in band, carrying
-    /// its escalation, or straddling zero by the body's own rounding.
+    /// The sign is undecided about the body itself: the enclosure holds
+    /// zero by the body's own rounding or is poisoned, carrying that
+    /// escalation, or is zero at both ends, carrying none.
     Undecided(Option<Indeterminate>),
 }
 
@@ -8519,7 +8528,7 @@ enum WalkUnread {
     /// was measured ([`crate::props::SignLimit`]).
     Limit(crate::props::SignLimit),
     /// The volume's sign was not decided: on this margin, or on none
-    /// where its enclosure straddles by its own rounding.
+    /// where its enclosure is zero at both ends.
     Undecided(Option<Indeterminate>),
     /// No verdict to read: the walk was uncomputable (check 7 reports
     /// that itself) or was not taken.
@@ -8537,23 +8546,13 @@ impl crate::ray_walk::AttemptRefusal for WalkUnread {
     }
 }
 
-/// Check 7's names: the bracket's high end under `positive_volume`, the
-/// refusal this check has always made, and its low end under
-/// `positive_volume_enclosure`, whether the sign is already certain.
-pub(crate) const PLUS_V: crate::props::RoleNames = crate::rows::PLUS_V;
-
-/// Check 7's certified sign, at every scalar that certifies, whichever
-/// read certifies it ([`crate::props::Round::certify`]): at a scalar that
-/// rounds, the interval re-derivation, which reads the exact value of the
-/// stored geometry; at one whose sums are enclosures, the walk's own sum.
-pub(crate) const PLUS_V_EXACT: crate::props::RoleNames =
-    crate::props::RoleNames::one("positive_volume_exact");
-
-/// Check 7's predicate: the volume's sign, under its names.
-pub(crate) const PLUS_V_SIGN: crate::props::SignNames = crate::props::SignNames {
-    walk: PLUS_V,
-    certified: PLUS_V_EXACT,
-};
+/// Check 7's predicate: the volume's sign, under its name at every scalar
+/// ([`crate::props::Round::certify`]): at one that rounds, the interval
+/// re-derivation, which reads the exact value of the stored geometry; at
+/// one whose sums are enclosures, the walk's own sum; at a dual, its
+/// base's. The suffix distinguishes nothing: the name stays as recorded
+/// so that a baseline compares across versions.
+pub(crate) const PLUS_V_SIGN: &str = "positive_volume_exact";
 
 /// **Check 7's verdict off the role walk** ([`crate::props::role_walk`]):
 /// a positive volume passes, a negative one refuses; where the walk
@@ -9603,14 +9602,14 @@ pub(crate) fn tier3_local_checks_marked<
     // deferral of this battery: on every planar face, the outer loop
     // must wind positively around the outward normal and every cycle
     // ring negatively (empty rings bound no area and are exempt;
-    // Zero/escalated windings are exempt — the check-7 posture). The
+    // Zero/escalated windings are exempt). The
     // margin is the Newell functional `n · Σ (pᵢ−p₀)×(pᵢ₊₁−p₀)` —
     // twice the loop's signed enclosed area — through the reified
     // `bool_ring_run_winding` predicate (the same margin the boolean
     // join's ring lane and the merge role normalization decide on),
     // metered to a LENGTH by the loop's perimeter: 2A/P, the region's
     // mean width (audit F4; derivation at `crate::loop_winding`, the
-    // sum's one home, the same discipline as check 7's V/A below).
+    // sum's one home).
     // A role inversion passes every volume gate (they are
     // role-invariant) but silently corrupts tessellation/export;
     // this closes that class structurally.
@@ -9682,9 +9681,8 @@ pub(crate) fn tier3_local_checks_marked<
         for (role, l) in face.loop_roles() {
             let is_outer = role.is_outer();
             // Only a DEFINITE wrong sign refuses (doc on the variant:
-            // the check-7 posture — Zero and escalated windings are
-            // exempt, so degenerate pillows stay legal and
-            // ε-tightening never flips valid → invalid).
+            // Zero and escalated windings are exempt, so degenerate pillows
+            // stay legal and ε-tightening never flips valid → invalid).
             let wrong = if is_outer {
                 Sign::Negative
             } else {
@@ -10094,9 +10092,11 @@ pub(crate) fn tier3_local_checks_marked<
                     // distance, so it carries the boundary's ending; any
                     // other reading in band is the side's.
                     Err(diag) => {
-                        let reading = if diag.predicate.is_some_and(|p| {
-                            p.starts_with("curve_carrier_") || p.starts_with("curve_pair_span_")
-                        }) {
+                        let reading = if diag.decided::<geom::CarrierRead>().is_some()
+                            || diag
+                                .predicate
+                                .is_some_and(|p| p.starts_with("curve_pair_span_"))
+                        {
                             Undecided::Boundary(diag)
                         } else {
                             Undecided::Side(SideUnread::Banded(diag))
@@ -10133,17 +10133,13 @@ pub(crate) fn tier3_local_checks_marked<
 
     // ------------------------------------------------------------------
     // Tier 3, check 7: the +V global orientation invariant (M2 PR 7).
-    // Exact-B-rep signed volume, classified through the dimensionally
-    // honest margin V / A_total — a *length*: the mean boundary
-    // displacement the volume defect corresponds to (raw ε against a
-    // volume in m³ would be dimensionally wrong; the total surface
-    // area is the lever arm, since displacing the whole boundary
-    // inward by ε changes V by ≈ ε·A). Definitely negative ⇒
-    // orientation corruption. `Zero` and escalated margins are exempt
-    // (the PR 4 posture: ε-tightening can escalate but never flips a
-    // valid body to invalid — this check is an orientation probe, not
-    // a thinness gate; V is monotone in the margin, so a genuinely
-    // positive volume never classifies `Negative` under a tighter ε).
+    // Each solid's side at infinity, read off rays aimed at its faces,
+    // and off the sign of its exact-B-rep signed volume where none reads
+    // (`plus_v_by_sign`). The sign is the volume's certified enclosure's
+    // alone (D10): no length is held against ε, so no tolerance moves it
+    // and a thin solid is not refused for being thin. A negative volume
+    // refuses whatever the rays read, and a solid no reading decides
+    // refuses rather than passing unread.
     // Gated on a clean report: on a geometrically corrupt body the
     // volume is meaningless cascade noise (same discipline as the
     // tier-2 gate above). `validate_geometric` states that gate as its
@@ -12330,16 +12326,12 @@ fn window<T: geom::StoresFoot>(
             }
         }
         MeetSegment::Arc { circle, t0, t1 } => {
-            let carrier = geom::Curve3::Circle(circle);
-            let span = geom_brep::curve_pair::Span::new(&carrier, (t0, t1));
-            match span.place(p, geom::mid_param(t0, t1), band) {
+            match geom_brep::curve_pair::place_nearest(circle, (t0, t1), p, band) {
                 Ok(geom_brep::curve_pair::Place::Inside | geom_brep::curve_pair::Place::End(_)) => {
                     Window::In
                 }
                 Ok(geom_brep::curve_pair::Place::Past) => Window::Out,
-                Err(refusal) => Window::Unsure(refusal.escalation().unwrap_or_else(|_| {
-                    unreachable!("a circle's foot is its nearest point: its place walks nothing")
-                })),
+                Err(source) => Window::Unsure(source),
             }
         }
     }
@@ -13729,6 +13721,33 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
     }
 }
 
+/// **A finish that does not ask the embedding question**, for a row that
+/// asks it itself of a body the at-rest gate refuses
+/// ([`crate::test_support::built_unasked`], the one door that turns it on).
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) mod unasked {
+    std::thread_local! {
+        static ON: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    }
+
+    /// Whether this thread's finishes leave the question out.
+    pub(super) fn now() -> bool {
+        ON.get()
+    }
+
+    /// `f` with it left out, and asked again after, unwinding included.
+    pub(crate) fn during<R>(f: impl FnOnce() -> R) -> R {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                ON.set(self.0);
+            }
+        }
+        let _restore = Restore(ON.replace(true));
+        f()
+    }
+}
+
 /// [`AtRestBody::embedded`] of one solid's `faces`: its finding, `None`
 /// where it certifies.
 ///
@@ -13761,6 +13780,10 @@ where
         blocking_width, embedded_at_rest,
     };
     if faces.is_empty() {
+        return None;
+    }
+    #[cfg(any(test, feature = "test-support"))]
+    if unasked::now() {
         return None;
     }
     let body = of.body();
@@ -14895,11 +14918,11 @@ mod tests {
     /// schedule runs out**: a sign undecided about the body itself keeps
     /// its escalation for check 7's refusal, and one left unresolved by a
     /// limit of the measurement — a face's world-origin width, a
-    /// quadrature still open at its last round, a dual's stated
-    /// rounding — is [`ValidationError::VolumeSignUnresolved`] with that
-    /// limit, ending as a capability limit and never as a defect. Pinned
-    /// here because no shipped surface kind reaches the world-origin arm
-    /// now that every face is taken about a vertex of the body
+    /// quadrature still open at its last round — is
+    /// [`ValidationError::VolumeSignUnresolved`] with that limit, ending as
+    /// a capability limit and never as a defect. Pinned here because no
+    /// shipped surface kind reaches the world-origin arm now that every
+    /// face is taken about a vertex of the body
     /// ([`crate::props::rederive`]).
     /// **A decided sign reads no bracket**: the bracket is an interval
     /// re-derivation of the solid's faces, which only an unresolved sign
@@ -14917,8 +14940,8 @@ mod tests {
     fn an_open_round_and_an_unresolved_one_stay_apart() {
         use crate::props::SignLimit;
         let unread = |v: f64| match crate::props::read_sign(
-            crate::props::SignReading::exact(v, 1.0),
-            PLUS_V,
+            crate::props::SignReading::Exact(v),
+            PLUS_V_SIGN,
         ) {
             crate::props::RoleRead::Unread(unread) => unread,
             crate::props::RoleRead::Decided(role) => panic!("{v:e} read {role:?}"),
@@ -14954,11 +14977,7 @@ mod tests {
             ),
             "zero"
         );
-        for limit in [
-            SignLimit::WorldOrigin,
-            SignLimit::Quadrature,
-            SignLimit::Scalar,
-        ] {
+        for limit in [SignLimit::WorldOrigin, SignLimit::Quadrature] {
             assert!(
                 matches!(
                     at_target(Certified::Unresolved(unread(0.0), limit)),
@@ -16003,8 +16022,8 @@ mod tests {
             assert_eq!(*recourse, super::DEFECT, "{cause}");
             assert!(why.contains(names), "{cause}: {why}");
         }
-        // A solid in band of zero volume passes check 7, so it is the
-        // model's to fix, not a defect.
+        // A solid of zero volume passes check 7 where an aimed ray reads
+        // its side, so it is the model's to fix, not a defect.
         let zero = read(S::ZeroVolumeBody);
         assert_ne!(zero.1, super::DEFECT);
         assert!(zero.1.contains("encloses a volume"), "{}", zero.1);
@@ -19843,7 +19862,7 @@ mod tests {
                 _ => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some("curve_carrier_gap")
+                        if d.predicate == Some(geom::CarrierRead::Gap.key())
                 ),
             };
             assert!(ok, "{name}: wrong verdict");

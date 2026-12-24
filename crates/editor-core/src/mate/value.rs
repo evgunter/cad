@@ -51,6 +51,7 @@
 //! the copy's origin or a read line with no mate ([`unmated_motion`]),
 //! about the mated point beside a lone point mate.
 
+use super::MateRead;
 use geom_core::linalg::{Affine3, Mat3, Point3, UnitVec3, Vec3};
 use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::{Angle, RigidMotion};
@@ -291,8 +292,8 @@ pub fn spin_as_chain_turn<R>(charted: Charted<'_>, chain: &[Coord<R>]) -> Option
 enum Mint {
     /// Its pole verdict and its conditioning, against this run.
     Decided(geom_core::Tol),
-    /// Its pole verdict alone, under this site.
-    Selection(&'static str),
+    /// Its pole verdict alone, as this decision.
+    Selection(MateRead),
 }
 
 /// **Why a chart refused** ([`Chart::charted`]): the least turn at or
@@ -344,7 +345,7 @@ fn past_rounding_reach<T: SolveScalar>(
         .signed_permutation(nearest(orient, copy_d, d).signed_permutation())
         .unwrap_or_else(|| unreachable!("an orientation is a permutation of the axes"));
     let about = geom_core::linalg::Point3::origin();
-    match RigidMotion::least_turn(from, d, about, lever, "mate_chart_nearest", band, tol) {
+    match RigidMotion::least_turn(from, d, about, lever, MateRead::ChartNearest, band, tol) {
         Err(geom_core::TurnError::IllConditioned { lever, reach }) => {
             Some(super::LeverRefusal::PastRoundingReach { lever, reach })
         }
@@ -430,7 +431,7 @@ impl<T: SolveScalar> Chart<T> {
             .map_err(|fault| fault.of_mate(mate, orient))
     }
 
-    /// **[`Self::of`] as a selection** under `site` ([`Self::selected`]):
+    /// **[`Self::of`] as a selection** made as `read` ([`Self::selected`]):
     /// a datum's mint, its pole decided over the session box and its
     /// conditioning left to its readers ([`DatumChart`]).
     ///
@@ -446,9 +447,9 @@ impl<T: SolveScalar> Chart<T> {
         orient: Orientation,
         arm: Arm,
         band: Band,
-        site: &'static str,
+        read: MateRead,
     ) -> Result<Option<Self>, NodeErrorKind> {
-        Self::read_as(on, to, against, orient, arm, band, Mint::Selection(site))
+        Self::read_as(on, to, against, orient, arm, band, Mint::Selection(read))
             .map_err(|fault| fault.of_mate(mate, orient))
     }
 
@@ -476,7 +477,7 @@ impl<T: SolveScalar> Chart<T> {
     }
 
     /// **[`Self::read`] as a selection**: its least turn's pole verdict
-    /// alone, under `site`, with no conditioning
+    /// alone, as `read`, with no conditioning
     /// ([`RigidMotion::least_turn_selected`]): a read made before the
     /// extent it is consumed over exists, whose conditioning the carriage
     /// that consumes it decides (the geom-core README, "Float rounding").
@@ -491,9 +492,9 @@ impl<T: SolveScalar> Chart<T> {
         orient: Orientation,
         arm: Arm,
         band: Band,
-        site: &'static str,
+        read: MateRead,
     ) -> Result<Option<Self>, ChartFault> {
-        Self::read_as(on, to, false, orient, arm, band, Mint::Selection(site))
+        Self::read_as(on, to, false, orient, arm, band, Mint::Selection(read))
     }
 
     /// [`Self::read`], its conditioning decided against `tol`'s rounding
@@ -591,10 +592,10 @@ impl<T: SolveScalar> Chart<T> {
             let about = geom_core::linalg::Point3::origin();
             let least = match tol {
                 Mint::Decided(tol) => {
-                    RigidMotion::least_turn(from, d, about, lever, "mate_chart_pole", band, tol)
+                    RigidMotion::least_turn(from, d, about, lever, MateRead::ChartPole, band, tol)
                 }
-                Mint::Selection(site) => {
-                    RigidMotion::least_turn_selected(from, d, about, lever, site, band)
+                Mint::Selection(read) => {
+                    RigidMotion::least_turn_selected(from, d, about, lever, read, band)
                 }
             }
             .map_err(|e| match (e, tol) {
@@ -821,7 +822,7 @@ impl<T: SolveScalar> Chart<T> {
                 };
                 if let Some(stand_off) = stand_off {
                     let within = geom_core::k_stats::decide(
-                        super::MATE_READ_SLIDE_WITHIN,
+                        MateRead::ReadSlideWithin,
                         Margin::of(stand_off),
                         self.band,
                     );
@@ -954,7 +955,7 @@ fn span<T: SolveScalar>(heads: &[Heading<T>], d: Vec3<T>, band: Band) -> Option<
     };
     matches!(
         geom_core::k_stats::decide(
-            super::MATE_SLIDES_INDEPENDENT,
+            MateRead::SlidesIndependent,
             Margin::levered_at(det, slide_lever()),
             band,
         ),
@@ -1736,11 +1737,6 @@ pub fn face_chart_slides(orient: Orientation) -> [TargetAxis; 2] {
     }
 }
 
-/// The site a face's chart's least turn is decided under where it is
-/// selected before the extent it is consumed over exists
-/// ([`Chart::selected`]): its pole verdict over the session box.
-pub(crate) const FACE_CHART_SELECTION_POLE: &str = "face_chart_selection_pole";
-
 /// **A face's chart, undecided** ([`crate::pose::PoseDef::FaceChart`];
 /// D10 `[placement]`): what the motion a plane placement onto `to`, the
 /// face's plane in its space, places its copy at is computed from, under
@@ -1890,7 +1886,7 @@ impl<T: SolveScalar> FaceChart<T> {
             self.orient,
             arm,
             band,
-            FACE_CHART_SELECTION_POLE,
+            MateRead::FaceSelectionPole,
         ) {
             Ok(Some(chart)) => chart,
             Ok(None) => unreachable!("a plane mate fixes a direction"),
@@ -1975,10 +1971,6 @@ impl<T: SolveScalar> MintedChart<T> {
         self.chart.decided(reach, band, tol).map(drop)
     }
 }
-
-/// The site a datum's least turn is decided under where it mints it
-/// ([`DatumChart`]): its pole verdict over the session box.
-pub(crate) const DATUM_SELECTION_POLE: &str = "datum_selection_pole";
 
 /// **The reach a turn selected before what it carries exists is decided
 /// over** (the geom-core README, "Float rounding"): the session box's
@@ -3237,7 +3229,7 @@ mod tests {
     /// rate, or narrows to within ε at the edge (close the row).
     #[test]
     fn the_interval_charts_least_turn_encloses_its_image_at_its_band_edge() {
-        use geom_core::Bounds;
+        use geom_core::test_support::RawEnds as _;
         let band = Band::linear(geom_core::Tol::witness()).expect("a band");
         let eps = geom_core::Tol::witness().get().eps;
         let (lo, hi) = band_edge::<geom_core::Interval>(band);

@@ -982,11 +982,16 @@ pub fn extruded<T: Decide + topo::AtRestPolicy>(
     keyed::extruded(plane, loops, h, tol).body
 }
 
-/// The K funnel name a FIXTURE's computed frame axes are decided
-/// under. One name for both axes of [`sketch_from_axes`]: which axis a
-/// refusal is about is the refusal's own field, and a fixture that
-/// refuses has a bug rather than a story.
-const FIXTURE_FRAME_AXIS: &str = "fixture_frame_axis";
+geom_core::decisions! {
+    /// What a FIXTURE decides.
+    pub enum FixtureRead {
+        /// A computed frame axis has a direction. One decision for both
+        /// axes of [`sketch_from_axes`]: which axis a refusal is about is
+        /// the refusal's own field, and a fixture that refuses has a bug
+        /// rather than a story.
+        FrameAxis,
+    }
+}
 
 /// **A sketch plane from a computed pair**, orthonormalized at the
 /// run's band — the fixtures' one spelling of the frame mint, for a
@@ -1014,7 +1019,7 @@ pub fn sketch_from_axes<T: Decide>(
             o,
             u,
             v,
-            FIXTURE_FRAME_AXIS,
+            FixtureRead::FrameAxis,
             Band::linear(tol).expect("the fixture's tolerance forms a band"),
         )
         .expect("the fixture's two axes span a plane"),
@@ -1043,7 +1048,7 @@ pub fn tube_frame<T: Decide>(
         center,
         axis,
         u_ref,
-        FIXTURE_FRAME_AXIS,
+        FixtureRead::FrameAxis,
         Band::linear(tol).expect("the fixture's tolerance forms a band"),
     )
     .expect("the fixture's spine axis has a direction and its reference radial is off it")

@@ -1227,7 +1227,7 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
                 diag.predicate.unwrap_or("unnamed")
             }
             Ok(RunOutcome::Unread(_)) => "an unread member",
-            Ok(RunOutcome::Held) => "held",
+            Ok(RunOutcome::Held(_)) => "held",
             Ok(RunOutcome::Read(_)) => "read",
             Err(_) => "an error",
         };

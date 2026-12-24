@@ -471,7 +471,10 @@ fn a_reference_direction_along_the_axis_is_a_degenerate_face() {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let got = read(&cubic([-1.0, -0.5, 0.5, 1.0]), &along);
-    assert!(matches!(got, Err(MeetFault::Unsupported { .. })), "{got:?}");
+    assert!(
+        matches!(got, Err(MeetFault::SurfaceUnread { .. })),
+        "{got:?}"
+    );
 }
 
 /// The rising line `z = 2t − 1` as a cubic over `[0, 1]`, at `Interval`,
@@ -526,8 +529,8 @@ fn settled(
 /// candidate.
 #[test]
 fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
-    use geom_core::Bounds as _;
     use geom_core::solved::Unadmitted;
+    use geom_core::test_support::RawEnds as _;
     let point = settled(&rising_family(0.0), 0.5);
     assert!(
         matches!(point, Ok(t) if t.lo() == 0.5 && t.hi() == 0.5),

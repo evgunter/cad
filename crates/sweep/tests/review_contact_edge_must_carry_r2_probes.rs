@@ -466,7 +466,7 @@ fn r2_the_recourse_names_the_peak_and_the_smaller_radius_past_it() {
 ///   supports: inside the sphere and on the plane through its centre
 ///   the room is `R − 2r`, decided Zero at `r = 0.5` (one ball rests on
 ///   both there, on the axis, and its path is a point) and negative
-///   past it (`fillet3_ball_room`).
+///   past it (`sweep::blend::BlendDecision::BallRoom`).
 #[test]
 fn r2_a_sphere_support_toward_osculation_never_reaches_the_rule() {
     let made = keyed::dome(1.0, tol());
@@ -538,7 +538,11 @@ fn r2_a_sphere_support_toward_osculation_never_reaches_the_rule() {
                     ..
                 }),
             ) if r >= 0.5 => {
-                assert_eq!(margin.predicate, "fillet3_ball_room", "r = {r}");
+                assert_eq!(
+                    margin.predicate,
+                    sweep::blend::BlendDecision::BallRoom.key(),
+                    "r = {r}"
+                );
                 assert!(close(*radius, r), "r = {r}: the refusal names the request");
                 let room = value(margin);
                 assert!(

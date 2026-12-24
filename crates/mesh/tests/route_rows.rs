@@ -25,7 +25,10 @@ fn fnv(h: &mut u64, bytes: &[u8]) {
 
 /// The mesh's bytes (positions, then each patch's face and triangles), or
 /// the refusal's `Debug`.
-pub(super) fn mesh_digest(body: &Body<f64>, delta: f64) -> u64 {
+pub(super) fn mesh_digest(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    delta: f64,
+) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325;
     match mesh::tessellate(
         &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
@@ -54,12 +57,8 @@ pub(super) fn mesh_digest(body: &Body<f64>, delta: f64) -> u64 {
 
 /// What `body` meshes to, for a row's message: the refusal, or the
 /// vertex, triangle and face (patch) counts and the enclosed volume.
-fn mesh_shape(body: &Body<f64>, delta: f64) -> String {
-    match mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        delta,
-        Tol::witness(),
-    ) {
+fn mesh_shape(body: &topo::AtRestBody<f64>, delta: f64) -> String {
+    match mesh::tessellate(body, delta, Tol::witness()) {
         Ok(m) => {
             let tris: usize = m.patches.iter().map(|q| q.triangles.len()).sum();
             let mut volume = 0.0;
@@ -363,26 +362,12 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             continue;
         };
         let run = k_digest(|| {
-            let _ = mesh::tessellate(
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-                5e-2,
-                Tol::witness(),
-            );
+            let _ = mesh::tessellate(body, 5e-2, Tol::witness());
         });
         let mut memo = mesh::PatchMemo::new();
-        let _ = mesh::tessellate_with(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            5e-2,
-            Tol::witness(),
-            &mut memo,
-        );
+        let _ = mesh::tessellate_with(body, 5e-2, Tol::witness(), &mut memo);
         let hit = k_digest(|| {
-            let _ = mesh::tessellate_with(
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-                5e-2,
-                Tol::witness(),
-                &mut memo,
-            );
+            let _ = mesh::tessellate_with(body, 5e-2, Tol::witness(), &mut memo);
         });
         table.push((
             name.clone(),

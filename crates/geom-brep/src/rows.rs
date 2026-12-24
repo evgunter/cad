@@ -266,18 +266,16 @@ impl HalfAngleRows {
 pub(crate) struct GapRows {
     /// The gap itself: a Zero verdict, and the floor's escalation.
     gap: &'static str,
-    /// A cell's branch stands past the band from both levels.
+    /// A cell's branch needs a move past the band to be tangent.
     clear: &'static str,
-    /// A cell's branch is monotone.
-    monotone: &'static str,
     /// A cell's branch is smooth: off the kinks.
     smooth: &'static str,
-    /// The sign of `D′` at a cell's or a window's end.
-    turn: &'static str,
     /// A cell at the floor.
     floor: &'static str,
     /// The floor's two bounds on the gap straddling the band.
     straddle: &'static str,
+    /// The cells spent before any came to the floor.
+    budget: &'static str,
 }
 
 impl GapRows {
@@ -293,22 +291,10 @@ impl GapRows {
         self.clear
     }
 
-    /// The `monotone` row.
-    #[must_use]
-    pub(crate) const fn monotone(&self) -> &'static str {
-        self.monotone
-    }
-
     /// The `smooth` row.
     #[must_use]
     pub(crate) const fn smooth(&self) -> &'static str {
         self.smooth
-    }
-
-    /// The `turn` row.
-    #[must_use]
-    pub(crate) const fn turn(&self) -> &'static str {
-        self.turn
     }
 
     /// The `floor` row.
@@ -323,17 +309,22 @@ impl GapRows {
         self.straddle
     }
 
+    /// The `budget` row.
+    #[must_use]
+    pub(crate) const fn budget(&self) -> &'static str {
+        self.budget
+    }
+
     /// Every row the bundle names, for the roster.
     #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 7] {
+    pub(crate) const fn names(&self) -> [&'static str; 6] {
         [
             self.gap,
             self.clear,
-            self.monotone,
             self.smooth,
-            self.turn,
             self.floor,
             self.straddle,
+            self.budget,
         ]
     }
 }
@@ -407,33 +398,30 @@ geom_core::row_registry! {
     pub(crate) const CT_GAP: GapRows = GapRows {
         gap: "ct_critical_gap",
         clear: "ct_critical_gap_clear",
-        monotone: "ct_critical_gap_monotone",
         smooth: "ct_critical_gap_smooth",
-        turn: "ct_critical_gap_turn",
         floor: "ct_critical_gap_floor",
         straddle: "ct_critical_gap_straddle",
+        budget: "ct_critical_gap_budget",
     };
 
     /// The torus × torus gap's rows (`pair_section::torus`).
     pub(crate) const TT_GAP: GapRows = GapRows {
         gap: "tt_critical_gap",
         clear: "tt_critical_gap_clear",
-        monotone: "tt_critical_gap_monotone",
         smooth: "tt_critical_gap_smooth",
-        turn: "tt_critical_gap_turn",
         floor: "tt_critical_gap_floor",
         straddle: "tt_critical_gap_straddle",
+        budget: "tt_critical_gap_budget",
     };
 
     /// The cone × torus gap's rows (`pair_section::cone_torus`).
     pub(crate) const KT_GAP: GapRows = GapRows {
         gap: "kt_critical_gap",
         clear: "kt_critical_gap_clear",
-        monotone: "kt_critical_gap_monotone",
         smooth: "kt_critical_gap_smooth",
-        turn: "kt_critical_gap_turn",
         floor: "kt_critical_gap_floor",
         straddle: "kt_critical_gap_straddle",
+        budget: "kt_critical_gap_budget",
     };
 
     /// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s
