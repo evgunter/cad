@@ -23,7 +23,10 @@ writes no record there, and the result finishes at `Bar::Tier3Prime`.
   their union holds the face–face record and an edge–edge record at each
   end, `z = 0` and `z = 1`. Less the block `[−3, 3]² × [0.6, 1.6]`, the
   result holds the face–face record and the edge–edge record at `z = 0`.
-  Nothing records the end at `(1, 0, 0.6)`.
+  Nothing records the end at `(1, 0, 0.6)`. Less the slab
+  `z ∈ [0.45, 0.55]`, it has the two at `0` and `1` and none at the
+  slab's two walls. Both are so on main at `cc226939dcd` (`probe.yml` run
+  51538874754).
 - **The boss of
   `sweep/tests/a_touch_beside_its_face_record_is_confirmed_on_the_line.rs`**
   (flat cap tangent to a disc's wall along `z ∈ [0.2, 0.8]`). Less the
@@ -31,10 +34,14 @@ writes no record there, and the result finishes at `Bar::Tier3Prime`.
   the slab `z ∈ [0.45, 0.55]` it has the two at `0.2` and `0.8` and none
   at the slab's two walls.
 
-Two cuts of the same kind do write them. The slab taken from the two
-discs writes an edge–edge record at each of its walls, and so does the
-slab taken from the boss where the boss's rim has its vertices on the
-ruling. A split at `z = 0.6` writes one on each side.
+The boss does the same with its rim's vertices on the ruling or off it.
+
+Two other cuts do write the record, an edge–edge one:
+
+- a split of any of these bodies at `z = 0.6`, on each side;
+- from the two discs, the block `[0.9, 1.1] × [−0.1, 0.12] × [0.7, 1.6]`,
+  which leaves both walls standing beside it. It writes one at `z = 0.7`
+  (the same run on main).
 
 ## Owed
 
