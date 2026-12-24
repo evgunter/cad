@@ -1,5 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::ops::Range;
+
 use sha2::{Digest, Sha256};
 use test_utils::fuzz;
 
@@ -95,7 +97,7 @@ fn letters_that_join_and_move_say_where_they_came_from() {
     // The line runs leftwards, so its last letter stands first.
     let salaam = from(ARABIC, "سلام");
     assert_eq!(salaam, [6..8, 4..6, 2..4, 0..2]);
-    assert_eq!(from(DEVANAGARI, "क्ष"), [0..9]);
+    assert_eq!(from(DEVANAGARI, "क्ष"), [Range { start: 0, end: 9 }]);
     // The short i is written after its letter and stands before it.
     let ki = from(DEVANAGARI, "कि");
     assert_eq!(ki, [0..6, 0..6]);
