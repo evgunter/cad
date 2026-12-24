@@ -777,8 +777,10 @@ Conversely, a file the kernel exports from a finished body imports, at
 the tolerance the body was built at, to a body within ε of it. *Not
 yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
-and a prism folded just past the band
+a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+and a pipe whose two bends have nearly equal rings
+(`work/importgate/a-pipe-of-two-nearly-equal-bends-does-not-re-import.md`),
 refuse.
 
 **ε belongs to the document.** A document records the ε it was authored
