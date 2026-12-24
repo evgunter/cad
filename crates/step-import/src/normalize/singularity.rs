@@ -51,7 +51,7 @@ use super::surgery::{
     self, CutLine, Unlinked, boundary_census, split_at_point, use_end, use_start,
 };
 use super::valences;
-use crate::entities::{EdgeSpec, EdgeUse, LoopSpec, SolidSpec};
+use crate::entities::{EdgeSpec, EdgeUse, SolidSpec};
 use crate::error::StepImportError;
 use crate::interpret::FileBand;
 use crate::interpret::Reading;
