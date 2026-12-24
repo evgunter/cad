@@ -214,13 +214,17 @@ fn coaxial<T: Decide>(
         rows.tangent.len(),
         "the closed form decides one reach row per tangent circle"
     );
+    // REVIEW MUTANT: all the tangent circles or none.
+    let any = tangent
+        .iter()
+        .any(|c| super::locus_listed(region, closed_form_ball(c), band));
     let (tangent, mut decided): (Vec<_>, Vec<ZeroVerdict>) = tangent
         .into_iter()
         .zip(rows.tangent.iter().map(|&margin| ZeroVerdict {
             decision: SectionDecision::Tangency(row),
             margin,
         }))
-        .filter(|(c, _)| super::locus_listed(region, closed_form_ball(c), band))
+        .filter(|_| any)
         .unzip();
     let mut components: Vec<SectionComponent<T>> = crossing
         .into_iter()
