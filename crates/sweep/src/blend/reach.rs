@@ -2422,7 +2422,7 @@ fn sheet_clip<T: geom_brep::ScalarLanes>(
     let (z0, z1) = cover.range_along(a.get());
     // cover-reader: refuses — a revolve face's cover and nearest distance in the sheet frame bound where the blend band can reach: a bigger cover meters more cells and refuses as uncertified sooner, never prunes a reachable face
     let near = topo::face_nearest(body, face, &cover, &axis, band);
-    let (_, far) = cover.distance_range(&axis);
+    let far = cover.farthest_from(&axis);
     Some([near, far, z0 - base, z1 - base])
 }
 

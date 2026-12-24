@@ -608,8 +608,9 @@ pub(super) fn run_ends<T: geom::StoresFoot>(
 }
 
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
-/// curve**: a meeting on both interiors of two carriers read as one
-/// curve. A meeting on both interiors of two curves that are not one is a
+/// curve**: a meeting on both interiors of two spans read as one curve,
+/// over both or over the run they share
+/// ([`geom_brep::curve_pair::Meetings::shared`]). A meeting on both interiors of two curves that are not one is a
 /// crossing or a touch, even where the two leave a vertex alike to second
 /// order: an ellipse and its osculating circle at a point off the
 /// ellipse's vertices meet there three times over and cross once more
@@ -627,7 +628,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// lanes' vectors. Where the meeting refuses, its escalations are the
 /// node's undecided reading, which the subdivision driver refines; where
 /// it decides, they were superseded by its decision. A run beside an end
-/// left undecided decides `asked`'s [`MeetingAsked::Placed`] and not its
+/// left undecided decides `asked`'s [`MeetingAsked::Whether`] and not its
 /// [`MeetingAsked::Whole`].
 pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
@@ -670,7 +671,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
             let open = match (&met, asked) {
                 (Err(_), _) => true,
                 (Ok(met), MeetingAsked::Whole) => met.undecided.is_some(),
-                (Ok(_), MeetingAsked::Placed) => false,
+                (Ok(_), MeetingAsked::Whether) => false,
             };
             let unread = open
                 && !ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
@@ -685,7 +686,7 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
 pub(crate) enum MeetingAsked {
     /// Whether, and where, they meet: a shared run answers it, whatever is
     /// beside it.
-    Placed,
+    Whether,
     /// All of their meeting: a run does not answer it where an end beside
     /// it is left undecided
     /// ([`geom_brep::curve_pair::Meetings::undecided`]).
@@ -718,7 +719,7 @@ fn interior_meeting<T: geom::StoresFoot>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<Interior<T>>> {
-    meetings_of(body, ra, rb, MeetingAsked::Placed, band, errors)
+    meetings_of(body, ra, rb, MeetingAsked::Whether, band, errors)
         .map(|(all, _)| all.into_iter().next())
 }
 
@@ -2029,7 +2030,7 @@ mod tests {
         let w = 1e3 * band().zero();
         let one = Read::unheld(circle(), (k(0.0), k(4.0)));
         let two = Read::unheld(circle(), (k(3.0), Interval::from_bounds(TAU - w, TAU + w)));
-        for asked in [super::MeetingAsked::Whole, super::MeetingAsked::Placed] {
+        for asked in [super::MeetingAsked::Whole, super::MeetingAsked::Whether] {
             let mut errors = Vec::new();
             let (met, log) = geom_core::k_stats::detached(|| {
                 super::meetings_of(&Body::new(), &one, &two, asked, band(), &mut errors)
@@ -2039,7 +2040,7 @@ mod tests {
             assert!(!settled, "the far end is open: {asked:?}");
             assert_eq!(
                 log.recorded().escalations.is_empty(),
-                asked == super::MeetingAsked::Placed,
+                asked == super::MeetingAsked::Whether,
                 "{asked:?}"
             );
         }
