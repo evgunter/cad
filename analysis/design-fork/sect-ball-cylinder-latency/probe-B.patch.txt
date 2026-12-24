@@ -1,0 +1,235 @@
+diff --git a/crates/geom-brep/src/contact.rs b/crates/geom-brep/src/contact.rs
+index fd7170530ee..c3551d504a9 100644
+--- a/crates/geom-brep/src/contact.rs
++++ b/crates/geom-brep/src/contact.rs
+@@ -2893,6 +2893,18 @@ fn identity_over<T: Decide>(
+     band: Band,
+ ) -> Option<Result<Contact<T>, Indeterminate>> {
+     let [(plus, image_plus), (minus, image_minus)] = faces;
++    if std::env::var_os("PROBE_CONTACT").is_some() && matches!(carrier, Curve3::Nurbs(_)) {
++        use std::hash::{Hash, Hasher};
++        let mut h = std::hash::DefaultHasher::new();
++        let mut keys = [format!("{plus:?}"), format!("{minus:?}")];
++        keys.sort();
++        format!("{keys:?}{:?}", carrier.eval(span.0)).hash(&mut h);
++        let mut e = [format!("{:?}", carrier.eval(span.0)), format!("{:?}", carrier.eval(span.1))];
++        e.sort();
++        let mut g = std::hash::DefaultHasher::new();
++        format!("{keys:?}{e:?}").hash(&mut g);
++        eprintln!("PROBE contact {:x} unordered {:x}", h.finish(), g.finish());
++    }
+     if conic_reaches([plus, minus], carrier) {
+         let cover = conic_first_cut([plus, minus], carrier, span, band)?;
+         let faces = AlongFaces {
+diff --git a/crates/geom-brep/src/pair_section.rs b/crates/geom-brep/src/pair_section.rs
+index 8eaec81f3d7..5a34f709c87 100644
+--- a/crates/geom-brep/src/pair_section.rs
++++ b/crates/geom-brep/src/pair_section.rs
+@@ -3271,6 +3271,7 @@ fn march_over_the_ball(
+             ))?;
+             let (carrier, params) = (br.carrier(), br.params());
+             let net = locus.net();
++            eprintln!("PROBE spans deg {} ctrl {} tube_boxes {}", net.degree(), net.control().len(), certificate.tube_boxes);
+             let tube = Tube::of(
+                 (&net, closed),
+                 (a, b),
+diff --git a/crates/geom-brep/src/props/loop_area.rs b/crates/geom-brep/src/props/loop_area.rs
+index 5ab03cd17ce..6a2a9608a9b 100644
+--- a/crates/geom-brep/src/props/loop_area.rs
++++ b/crates/geom-brep/src/props/loop_area.rs
+@@ -189,6 +189,7 @@ pub fn arc_segment_term<T: Real>(axis: Vec3<T>, rate: T, span: T) -> Vec3<T> {
+ /// (exact through polynomial degree `2n − 1`). The inventory covers
+ /// the exportable spline degrees with headroom; past it the caller
+ /// refuses typed rather than truncating.
++#[allow(clippy::all, clippy::pedantic)]
+ fn gauss_rule(n: usize) -> Option<(&'static [f64], &'static [f64])> {
+     // Correctly-rounded f64-nearest values (R1 m-2: five 16-digit
+     // literals sat one ulp off; re-derived at 50-digit precision).
+@@ -211,6 +212,8 @@ fn gauss_rule(n: usize) -> Option<(&'static [f64], &'static [f64])> {
+         3 => Some((&[-X3, 0.0, X3], &[W3B, W3A, W3B])),
+         4 => Some((&[-X4B, -X4A, X4A, X4B], &[W4B, W4A, W4A, W4B])),
+         5 => Some((&[-X5B, -X5A, 0.0, X5A, X5B], &[W5B, W5A, W5O, W5A, W5B])),
++        6 => Some((&[-0.9324695142031519, -0.6612093864662645, -0.2386191860831969, 0.2386191860831969, 0.6612093864662645, 0.9324695142031519], &[0.17132449237917027, 0.3607615730481387, 0.46791393457269104, 0.46791393457269104, 0.3607615730481387, 0.17132449237917027])),
++        7 => Some((&[-0.9491079123427586, -0.7415311855993945, -0.4058451513773972, 0.0, 0.4058451513773972, 0.7415311855993945, 0.9491079123427586], &[0.12948496616886973, 0.27970539148927687, 0.3818300505051187, 0.4179591836734693, 0.3818300505051187, 0.27970539148927687, 0.12948496616886973])),
+         _ => None,
+     }
+ }
+diff --git a/crates/geom-brep/src/ssi/march.rs b/crates/geom-brep/src/ssi/march.rs
+index 428da0b03fc..e1b2734d6f7 100644
+--- a/crates/geom-brep/src/ssi/march.rs
++++ b/crates/geom-brep/src/ssi/march.rs
+@@ -487,6 +487,7 @@ pub const SSI_STEP_RELATIVE: f64 = 0.1;
+ /// deviation by a factor measured at roughly 4–20× on the M5 fixtures.
+ /// The value is therefore set well below ε rather than at it.
+ pub const SSI_STEP_DEVIATION: f64 = 0.02;
++fn dev_probe() -> f64 { static D: std::sync::OnceLock<f64> = std::sync::OnceLock::new(); *D.get_or_init(|| std::env::var("PROBE_DEV").ok().and_then(|v| v.parse().ok()).unwrap_or(SSI_STEP_DEVIATION)) }
+ 
+ /// Hoffmann's relative rungs (module docs, step 5) on an approximant
+ /// whose linear term moves `speed` per unit of `h`, and whose second
+@@ -1693,7 +1694,7 @@ where
+                     // behind it. Same value to within an ulp, but the
+                     // D9 promise ("libm-only, bit-replayable") is only
+                     // true of the sqrt route.
+-                    ((24.0 * SSI_STEP_DEVIATION * ctx.tol.meters()) / (kappa3d * kappa3d * kappa3d))
++                    ((24.0 * dev_probe() * ctx.tol.meters()) / (kappa3d * kappa3d * kappa3d))
+                         .sqrt()
+                         .sqrt()
+                         / speed
+diff --git a/crates/geom/src/curves/periodic_nurbs.rs b/crates/geom/src/curves/periodic_nurbs.rs
+index 43009c1ff05..8866e3e1cb1 100644
+--- a/crates/geom/src/curves/periodic_nurbs.rs
++++ b/crates/geom/src/curves/periodic_nurbs.rs
+@@ -388,6 +388,9 @@ impl PeriodicNurbs3<f64> {
+         let params = NurbsCurve3::<f64>::chord_parameters(&closed)?;
+         let period = params[n];
+         let knots = params[..n].to_vec();
++        if let Some(out) = probe_high(points, &params) {
++            return Ok(out);
++        }
+         let h: Vec<f64> = (0..n).map(|i| params[i + 1] - params[i]).collect();
+         let prev = |i: usize| (i + n - 1) % n;
+         let next = |i: usize| (i + 1) % n;
+@@ -434,6 +437,76 @@ impl PeriodicNurbs3<f64> {
+     }
+ }
+ 
++#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, missing_docs)]
++fn probe_high(points: &[Point3<f64>], params: &[f64]) -> Option<PeriodicNurbs3<f64>> {
++    let p: usize = std::env::var("PROBE_DEG").ok()?.parse().ok()?;
++    let want: usize = std::env::var("PROBE_M").ok()?.parse().ok()?;
++    let n = points.len();
++    let period = params[n];
++    let m = want.max(p + 1);
++    let idx: Vec<usize> = (0..m).map(|i| i * n / m).collect();
++    let c: Vec<f64> = idx.iter().map(|&i| params[i]).collect();
++    // K(i): cyclic knots
++    let k = |i: i64| -> f64 { let q = i.div_euclid(m as i64); c[i.rem_euclid(m as i64) as usize] + period * q as f64 };
++    // blossom weights in span i (K_i..K_{i+1}) of args u over D_{i-p..=i}
++    let blossom = |i: i64, u: &[f64], d: &dyn Fn(i64) -> [f64; 3]| -> [f64; 3] {
++        let mut w: Vec<[f64; 3]> = (0..=p as i64).map(|j| d(i - p as i64 + j)).collect();
++        for r in 1..=p {
++            for j in (r..=p).rev() {
++                let l = i - p as i64 + j as i64;
++                let (a, b) = (k(l), k(l + p as i64 + 1 - r as i64));
++                let t = (u[r - 1] - a) / (b - a);
++                for x in 0..3 { w[j][x] = (1.0 - t) * w[j - 1][x] + t * w[j][x]; }
++            }
++        }
++        w[p]
++    };
++    // matrix: value at c_i of basis j
++    let mut a = vec![vec![0.0f64; m + 3]; m];
++    for i in 0..m {
++        for j in 0..m {
++            let d = |l: i64| if l.rem_euclid(m as i64) as usize == j { [1.0, 0.0, 0.0] } else { [0.0; 3] };
++            a[i][j] = blossom(i as i64, &vec![c[i]; p], &d)[0];
++        }
++        let q = points[idx[i]];
++        a[i][m] = q.x; a[i][m + 1] = q.y; a[i][m + 2] = q.z;
++    }
++    for i in 0..m {
++        let piv = (i..m).max_by(|&x, &y| a[x][i].abs().total_cmp(&a[y][i].abs()))?;
++        a.swap(i, piv);
++        for r in 0..m { if r != i {
++            let f = a[r][i] / a[i][i];
++            if f != 0.0 { for x in i..m + 3 { let v = a[i][x]; a[r][x] -= f * v; } }
++        } }
++    }
++    let ctl: Vec<[f64; 3]> = (0..m).map(|i| [a[i][m] / a[i][i], a[i][m + 1] / a[i][i], a[i][m + 2] / a[i][i]]).collect();
++    let dd = |l: i64| ctl[l.rem_euclid(m as i64) as usize];
++    let opening = |turns: usize| -> Option<NurbsCurve3<f64>> {
++        let end = c[0] + period * turns as f64;
++        let mut kv = vec![c[0]; p + 1];
++        for i in 1..(turns * m) as i64 { kv.push(k(i)); }
++        kv.extend(core::iter::repeat_n(end, p + 1));
++        let cnt = kv.len() - p - 1;
++        let mut net = Vec::new();
++        for j in 0..cnt {
++            // clamped index -> span: kv[j'] with j' in j..=j+p nonempty; kv idx v>=p maps to cyclic idx v-p
++            let v = (p.max(j) + (cnt - 1).min(j + p)) / 2;
++            let u: Vec<f64> = kv[j + 1..=j + p].to_vec();
++            let q = blossom((v - p) as i64, &u, &dd);
++            net.push(Point3::new(q[0], q[1], q[2]));
++        }
++        let first = net[0];
++        *net.last_mut()? = first;
++        let w = vec![1.0; net.len()];
++        NurbsCurve3::new(KnotVector::clamped(kv, p).ok()?, net, w).ok()
++    };
++    let base = opening(1)?;
++    let mut worst: f64 = 0.0;
++    for i in 0..n { let q = base.eval(params[i]); worst = worst.max((q - points[i]).norm()); }
++    eprintln!("PROBE fit deg {p} knots {m} from {n} samples, worst miss at samples {worst:.2e}");
++    Some(PeriodicNurbs3 { base, two_turns: opening(2)?, knots: c.clone(), control: ctl.iter().map(|q| Point3::new(q[0], q[1], q[2])).collect(), period, flipped: false, turned: Arc::default(), memo: Arc::default() })
++}
++
+ /// The solution of the cyclic tridiagonal system whose row `i` is
+ /// `lower[i]·x[i−1] + diag[i]·x[i] + upper[i]·x[i+1] = rhs[i]`, indices
+ /// cyclic: the corner entries folded into a rank-one update of the
+@@ -886,7 +959,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
+                 core::num::NonZeroUsize::new(m).map(|m| (value, m))
+             })
+             .collect::<Option<_>>()?;
+-        let knots = geom_core::spline::Knots::new(restated, PERIODIC_DEGREE).ok()?;
++        let knots = geom_core::spline::Knots::new(restated, piece.degree()).ok()?;
+         NurbsCurve3::new(knots, piece.control().to_vec(), piece.weights().to_vec()).ok()
+     }
+ 
+
+#![allow(missing_docs, clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+//! throwaway timer
+use geom_core::{Point2, Point3, Tol, Vec3};
+use profile::{Profile, RawLoop as _, SketchPlane};
+use sweep::test_support::{at_rest, ball_poled, finished};
+use sweep::{ExtrudeSide, Extrusion, extrude};
+fn cylinder((x, y): (f64, f64), r: f64, (z, depth): (f64, f64), tol: Tol) -> topo::AtRestBody<f64> {
+    let lp = profile::circle(Point2::new(x, y), r, tol).unwrap();
+    let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+    let p = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
+    let b = extrude(&p, Extrusion::Distance { depth, side: ExtrudeSide::Along }, tol).unwrap().body.into_body();
+    at_rest(&b, tol)
+}
+fn main() {
+    let tol = Tol::witness();
+    let op = std::env::args().nth(1).unwrap();
+    let ball = finished("a", ball_poled(1.0, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), tol), tol);
+    let tool = if (op.ends_with("rod")) { cylinder((0.1, 0.0), 0.3, (-2.0, 4.0), tol) } else { cylinder((0.5, 0.2), 0.4, (0.3, 1.7), tol) };
+    let two = |a: &topo::AtRestBody<f64>, b: &topo::AtRestBody<f64>, op: &str| {
+        let t = std::time::Instant::now();
+        let r = if op.starts_with('u') { topo::boolean::union(a, b, tol) } else { topo::boolean::subtract(a, b, tol) };
+        let ok = r.map(|m| m.body().is_some()).map_err(|e| format!("{e:?}").chars().take(300).collect::<String>());
+        println!("{op} {:.4} {ok:?}", t.elapsed().as_secs_f64());
+        if std::env::var_os("PROBE_VOL").is_some() {
+            let r = if op.starts_with('u') { topo::boolean::union(a, b, tol) } else { topo::boolean::subtract(a, b, tol) };
+            let m = r.unwrap(); let body = m.body().unwrap();
+            let m = topo::mass_properties(&body.body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
+            println!("faces {} edges {} volume {:?}", body.body.faces().count(), body.body.edges().count(), m.enclosure.volume);
+        }
+    };
+    if op == "vrod" { return two(&ball, &tool, "urod"); }
+    match op.as_str() {
+        "none" => return,
+        "ucoax" | "dcoax" => return two(&ball, &cylinder((0.0, 0.0), 0.3, (-2.0, 4.0), tol), &op),
+        "utor" | "dtor" => {
+            let ring = at_rest(&sweep::test_support::revolved_about_y(vec![(Point2::new(1.2, 0.0), 1.0), (Point2::new(0.8, 0.0), 1.0)], sweep::Revolution::Full, tol), tol);
+            let bar = at_rest(&sweep::test_support::brick::<f64>((-0.3, 0.35), (-2.0, 2.0), (-2.0, 2.0), tol), tol);
+            return two(&ring, &bar, &op);
+        }
+        "ubrick" => return two(&ball, &at_rest(&sweep::test_support::brick::<f64>((-0.2, 0.3), (-0.25, 0.2), (-2.0, 2.0), tol), tol), &op),
+        "unode" => return two(&ball, &cylinder((0.62, 0.0), 0.35, (-2.0, 4.0), tol), &op),
+        "ucyl" | "dcyl" => {
+            let lying = { let c = cylinder((0.0, 0.0), 0.3, (-1.5, 3.0), tol); let m = sweep::test_support::turn_about([0.0; 3], [1.0, 0.0, 0.0], 1.3); at_rest(&topo::transform_rigid(&c, &geom_core::test_support::rigid(&m, tol)).unwrap(), tol) };
+            return two(&cylinder((0.05, 0.0), 0.5, (-1.0, 2.0), tol), &lying, &op);
+        }
+        "utb" | "dtb" => {
+            let ring = at_rest(&sweep::test_support::revolved_about_y(vec![(Point2::new(1.2, 0.0), 1.0), (Point2::new(0.8, 0.0), 1.0)], sweep::Revolution::Full, tol), tol);
+            let b = finished("b", ball_poled(0.4, Vec3::new(1.1, 0.13, 0.07), Vec3::new(0.0, 0.0, 1.0), tol), tol);
+            return two(&ring, &b, &op);
+        }
+        _ => {}
+    }
+    let t = std::time::Instant::now();
+    let ok = if op.starts_with('u') { topo::boolean::union(&ball, &tool, tol).map(|m| m.body().is_some()).map_err(|e| format!("{e:?}").chars().take(200).collect::<String>()) }
+        else { topo::boolean::subtract(&ball, &tool, tol).map(|m| m.body().is_some()).map_err(|e| format!("{e:?}").chars().take(200).collect::<String>()) };
+    println!("{op} {:.3} {ok:?}", t.elapsed().as_secs_f64());
+}
