@@ -577,11 +577,14 @@ fn describe_every_edge_in(body: &mut Body<f64>, chart: topo::SurfaceKey) {
     }
 }
 
-/// SURVIVES: an isolated in-band (3·eps) dihedral at rest is reported
-/// as SliverDihedral and nothing else; the coplanar-shared-key variant
-/// is definitely Smooth and tier-3 clean (the legal π wedge).
+/// SURVIVES: a 3·eps tilt between the two faces of a lamina at rest is
+/// no wedge, since both its chords run along one line and the faces have
+/// no width to part over; the merge of the two planes is still undecided,
+/// and which side the body's volume lies. The coplanar-shared-key variant
+/// is tier-3 clean (the legal π wedge). A tilt over faces with width is
+/// `tier3_tests::sliver_dihedral_at_rest_is_rejected`.
 #[test]
-fn survives_sliver_dihedral_isolated_at_rest() {
+fn a_tilt_between_two_faces_of_no_width_is_no_wedge_at_rest() {
     let theta = 3.0 * eps();
     let (mut body, seed, split) = lamina();
     let flat = Surface::Plane {
@@ -621,9 +624,10 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     assert!(
         errs.iter().all(|e| matches!(
             e,
-            ValidationError::SliverDihedral { .. } | ValidationError::MergeUndecidedAtRest { .. }
+            ValidationError::OrientationUndecided { .. }
+                | ValidationError::MergeUndecidedAtRest { .. }
         )),
-        "only sliver reports expected, the dihedral's and the merge's: {errs:?}"
+        "only the side's and the merge's reports expected: {errs:?}"
     );
 
     // Coplanar variant through Shared (the ratified sharing story):
@@ -873,7 +877,7 @@ fn fixed_aliased_interval_refused_at_public_setter() {
 /// and the planar-boundary pass reports the boundary circle lying off
 /// the claimed plane.
 #[test]
-fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
+fn a_self_loop_off_its_faces_plane_refuses_its_sign_and_its_containment() {
     let mut body = Body::<f64>::new();
     let seed = body
         .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
@@ -930,15 +934,12 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
     )
     .unwrap();
     // The circular face claims the y = 0 plane — its boundary circle
-    // reaches y = ±1, a meter off; and its wedge against z = 0 is a
-    // true right angle. The wedge now classifies definitely Transverse
-    // through the honest carrier-diameter arm (no vacuous Smooth), and
-    // the containment breach is reported by name.
-    // The prefer-intrinsic rule shows the transverse classification:
-    // each of these edges is restated below as an image in the z0
-    // chart, a conventional form, on a definitely-transverse edge, and
-    // the two A–B chords on the z0/y0 corner are named in edge-arena
-    // order before the boundary report.
+    // reaches y = ±1, a meter off, and the containment breach is reported
+    // by name.
+    // The two A–B chords on the z0/y0 corner run along one line, and a
+    // face between them has no width: at a right angle nothing parts off
+    // them, and the normals name no material side. Each refuses there, in
+    // edge-arena order, before the boundary report.
     body.set_face_surface(
         circ.face,
         FaceSurface::New {
@@ -949,8 +950,7 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
     .unwrap();
     // The Euler-op door minted the chords as scaffolds, before any of
     // these planes existed; each is restated as an image in the z0
-    // chart, so the fence is quiet and the dihedral reads through
-    // prefer-intrinsic.
+    // chart, so the fence is quiet.
     let z0_key = body.get_face(seed.face).unwrap().surface;
     for edge in [seg.edge, split.edge, circ.edge] {
         let curve = body
@@ -968,6 +968,19 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
     // halfway station, the crease's sign reads zero and the edge's wedge
     // escalates there rather than reading a crease.
     let sign = errors.remove(2);
+    for (edge, error) in [seg.edge, split.edge].into_iter().zip(errors.drain(..2)) {
+        assert!(
+            matches!(
+                error,
+                ValidationError::SliverDihedral {
+                    edge: at,
+                    check: topo::WedgeCheck::MaterialPairing,
+                    ..
+                } if at == edge
+            ),
+            "a chord of a face with no width: {error:?}"
+        );
+    }
     assert!(
         matches!(
             sign,
@@ -985,8 +998,6 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
     assert_eq!(
         Err::<(), _>(errors),
         Err(vec![
-            ValidationError::TransverseNotIntrinsic { edge: seg.edge },
-            ValidationError::TransverseNotIntrinsic { edge: split.edge },
             ValidationError::PlanarBoundaryResidual {
                 face: circ.face,
                 edge: circ.edge,

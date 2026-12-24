@@ -90,7 +90,11 @@ fn blade(
 /// whole-row reading's verdict, where a sample's would name its index) and
 /// an exact zero. The row runs at `Tol::witness()`, the run's ε, so its
 /// three ε come from the CI matrix's `CAD_TOLERANCE_EPS` rows; it refuses
-/// alike at 1e-9, 1e-6 and 1e-12. A certificate that read the
+/// alike at 1e-9 and at the least ε. At 1e-6 the union stops one step earlier, at
+/// the same rim's wedge: midway along it the walls meet at the sine 6.15e-3
+/// and curve apart by 2.66 per metre, so they part by `sin²θ/2κ` = 7.1e-6
+/// ([`PARTING`]), which that ε's band, from ε to `10ε`, does not decide. A
+/// certificate that read the
 /// crossing at its samples alone stepped over both points and passed the
 /// rim; before the shared row, the rim's witness refused at limb 3
 /// (`TubeNotOneArc`).
@@ -102,14 +106,14 @@ fn blade(
 /// the ring-composite arm, `EdgeCarrierUnsupported` on a tip seam of A
 /// against the cap of B.
 ///
-/// Pinned red at every ε since PR 9677 minted a loft's junctions as shared
+/// Pinned red at 1e-9 and at the least ε since PR 9677 minted a loft's junctions as shared
 /// rows: the union reads 56 iso-boundary checks, not 52.
 #[test]
 fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
     // (`work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`)
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
+        &[1e-9, test_utils::least_eps()],
         "the sheath on its blade reads each arc rim's on-row checks once",
         &[
             "blade ∪ sheath: each arc rim's on-row checks are read once",
@@ -118,6 +122,10 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
         a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row,
     );
 }
+
+/// How far the two walls part off rim 1 midway along it, `sin²θ/2κ`, at
+/// `sin θ` = 6.1496e-3 and `κ` = 2.6622 (2.4048 against −0.2574).
+const PARTING: f64 = 7.1026e-6;
 
 /// The row [`a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim`] runs, under its pin.
 fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
@@ -132,6 +140,8 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
         tol,
     );
     let sheath = blade(-d, v, (0.34, 0.85), |_| base, tol);
+    let band = Band::linear(tol).expect("the run's tolerance forms a band");
+    let wedge_in_band = band.zero() < PARTING && PARTING < band.escalate();
     for (what, a, b) in [
         ("blade ∪ sheath", &leaf, &sheath),
         ("sheath ∪ blade", &sheath, &leaf),
@@ -156,42 +166,56 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
         // after this union's first refusal certify their sections too:
         // 34 more, measured by stopping the walk again (66)
         // (`work/topo/the-interior-loop-guards-section-walk-reads-every-pair-past-the-first-refusal.md`).
-        assert_eq!(
-            read.recorded()
-                .verdicts
-                .iter()
-                .filter(|v| v.predicate == geom_brep::IsoImageRead::Boundary.erased())
-                .filter(|v| v.sign == geom_core::Sign::Zero)
-                .count(),
-            52,
-            "{what}: each arc rim's on-row checks are read once"
-        );
         let err = err.expect_err(what);
-        assert!(
-            matches!(
-                &err,
-                BooleanError::EdgeUndescribed {
-                    failure: EdgeDescribeFailure::Intersection,
-                    cause: Some(cause),
-                    ..
-                } if matches!(
-                    **cause,
-                    EulerOpError::DescriptionUncertified {
-                        error: geom_brep::CertifyError::NotTransverse {
-                            sample: geom_brep::certify::NOT_A_SAMPLE,
-                            lever: None,
-                            verdict: geom_brep::recourse::Refused::Zero(_),
-                        },
+        if wedge_in_band {
+            let BooleanError::Escalated {
+                decision: topo::BooleanDecision::SeamWedge,
+                diag,
+            } = &err
+            else {
+                panic!("{what}: at the rim's wedge: {err:?}")
+            };
+            let read = diag.margin.diagnostic_f64_for_error_text().value();
+            assert!(
+                read.is_some_and(|m| (m / PARTING - 1.0).abs() < 1e-4),
+                "{what}: the walls part by {PARTING:e}: {read:?}"
+            );
+        } else {
+            assert_eq!(
+                read.recorded()
+                    .verdicts
+                    .iter()
+                    .filter(|v| v.predicate == geom_brep::IsoImageRead::Boundary.erased())
+                    .filter(|v| v.sign == geom_core::Sign::Zero)
+                    .count(),
+                52,
+                "{what}: each arc rim's on-row checks are read once"
+            );
+            assert!(
+                matches!(
+                    &err,
+                    BooleanError::EdgeUndescribed {
+                        failure: EdgeDescribeFailure::Intersection,
+                        cause: Some(cause),
                         ..
-                    }
-                )
-            ),
-            "{what}: at the rim, where its walls touch: {err:?}"
-        );
+                    } if matches!(
+                        **cause,
+                        EulerOpError::DescriptionUncertified {
+                            error: geom_brep::CertifyError::NotTransverse {
+                                sample: geom_brep::certify::NOT_A_SAMPLE,
+                                lever: None,
+                                verdict: geom_brep::recourse::Refused::Zero(_),
+                            },
+                            ..
+                        }
+                    )
+                ),
+                "{what}: at the rim, where its walls touch: {err:?}"
+            );
+        }
         // The cap read on the way: every spline edge of A, against every
         // plane face of B, through the arm the planar lane reads, crosses
         // nothing inside itself.
-        let band = Band::linear(tol).expect("the run's tolerance forms a band");
         let mut read = 0;
         for (_, edge) in a.edges() {
             let Some(curve) = a

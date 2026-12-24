@@ -4,12 +4,12 @@
 //! profile's radial extent `r_max`; the sphere arm's cusp decide at the
 //! sphere radius `R`. A cylinder with a spherical dimple (`r_max ≫ R`)
 //! opens a window `10ε/r_max ≤ δ < ε/R` where a `Partial(2π − δ)`
-//! revolve is admitted and the dimple's lune turns back on itself at
-//! the poles within the band: there its two rims leave each pole along
-//! one circle to within the tolerance, a coincidence tier 3 hands to the
-//! gate, which refuses the lune at check 7, its volume unread; the
-//! measure refuses the pair typed too (`geom_brep::SphereFaceRead::LoopCusp`); the
-//! ambiguity band escalates; past it the arm reads `2π − δ`.
+//! revolve is admitted by its angle and the dimple's lune would turn back
+//! on itself at the poles within the band. The lune's boundary is its two
+//! meridians, `δ·R` apart, and that is all a run from below reads of how
+//! far the wall goes off either: the revolve refuses the meridian
+//! `SliverRim` in the window and in the band; past it the arm reads
+//! `2π − δ`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -37,17 +37,19 @@ fn dimple(r: f64, w: f64) -> ProfileLoop<f64> {
 /// What the props door answers for the dimple revolved by `angle`,
 /// printed with the tiers and the two closed forms (the exact one and
 /// the one a lune measured at `π` would give), beside what the finish
-/// refused (empty where it finished); `None` when `revolve` itself
-/// refuses the angle, with its refusal printed.
+/// refused (empty where it finished); or `revolve`'s own refusal, printed.
 fn report(
     label: &str,
     r: f64,
     w: f64,
     angle: f64,
-) -> Option<(
-    Result<f64, topo::MassPropsError>,
-    Vec<topo::ValidationError>,
-)> {
+) -> Result<
+    (
+        Result<f64, topo::MassPropsError>,
+        Vec<topo::ValidationError>,
+    ),
+    sweep::RevolveError,
+> {
     let vp = validated(vec![dimple(r, w)]);
     // The construction: the door's own finish refuses the lune its
     // tiers below measure, so the probe reads the body before it.
@@ -63,7 +65,7 @@ fn report(
                 "[bool5r1 {label}] angle = 2pi - {:e}: revolve refused {e:?}",
                 TAU - angle
             );
-            return None;
+            return Err(e);
         }
     };
     let at_rest = topo::finish(topo::Built::of(topo::Body::clone(&t.body)), Tol::witness());
@@ -103,7 +105,7 @@ fn report(
             "[bool5r1 {label}] rel to exact {rel_exact:.3e}, rel to the blind answer {rel_blind:.3e}"
         );
     }
-    Some((
+    Ok((
         mp,
         at_rest
             .err()
@@ -114,17 +116,6 @@ fn report(
 
 fn dimple_exact(r: f64, w: f64, angle: f64) -> f64 {
     angle * (r * w * w + 2.0 / 3.0 * w * w - 2.0 / 3.0 * r * r * r)
-}
-
-fn is_slit_refusal(got: &Result<f64, topo::MassPropsError>) -> bool {
-    matches!(
-        got,
-        Err(topo::MassPropsError::Face {
-            source: geom_brep::PropsError::SphereLoop {
-                what
-            },
-            ..
-        }) if *what == geom_brep::SphereFaceRead::LoopCusp.key())
 }
 
 #[test]
@@ -140,44 +131,20 @@ fn probe_the_dimple_lune_through_revolve_across_the_slit_window() {
         (control - exact).abs() / exact < 1e-12,
         "control {control:.15e} vs {exact:.15e}"
     );
-    // Inside the window: admitted by the door (δ·r_max ≥ 10ε), a cusp at
-    // the sphere's lever (δ·R < ε) — and refused there, typed. At each
-    // pole the lune's two rims leave along one circle to within the
-    // tolerance: a coincidence, which tier 3 hands on rather than
-    // refusing as a tie (`[topology.tiers]` item 3). The gate refuses
-    // the lune at check 7, the measure it cannot read, and the measure
-    // refuses the pair typed as well.
+    // Inside the window: admitted by the angle's gate (δ·r_max ≥ 10ε), a
+    // cusp at the sphere's lever (δ·R < ε); then the band past it,
+    // ε ≤ δ·R < 10ε.
     let lo = 10.0 * eps / w;
     let hi = eps / r;
-    let (window, refused) = report("slit in the blind window", r, w, TAU - 0.5 * (lo + hi))
-        .expect("the window's angle is definite at the revolve door");
-    assert!(
-        !refused.is_empty()
-            && refused
-                .iter()
-                .all(|e| matches!(e, topo::ValidationError::VolumeUncomputable { .. })),
-        "the hairline slit refuses at check 7 alone, its poles handed on as a coincidence, got {refused:?}"
-    );
-    assert!(
-        is_slit_refusal(&window),
-        "the hairline slit's measure refuses typed as a cusp, got {window:?}"
-    );
-    // The ambiguity band, ε ≤ δ·R < 10ε: an escalation, at whichever
-    // door meets the hairline first — `revolve`'s own pcurve
-    // certification (the near-coincident caps' trim containment sits
-    // in the same band) or, if the body builds, the cusp decide.
-    match report("slit in the band", r, w, TAU - 3.0 * eps / r).map(|(m, _)| m) {
-        None => {}
-        Some(banded) => assert!(
-            matches!(
-                banded,
-                Err(topo::MassPropsError::Face {
-                    source: geom_brep::PropsError::Escalated { .. },
-                    ..
-                })
-            ),
-            "the band escalates, got {banded:?}"
-        ),
+    for (what, slit) in [
+        ("slit in the blind window", 0.5 * (lo + hi)),
+        ("slit in the band", 3.0 * eps / r),
+    ] {
+        let got = report(what, r, w, TAU - slit);
+        assert!(
+            matches!(got, Err(sweep::RevolveError::SliverRim { .. })),
+            "{what}: the lune's meridian refuses its sliver, got {got:?}"
+        );
     }
     // Past the band: the arm reads 2π − δ.
     let angle = TAU - 50.0 * eps / r;

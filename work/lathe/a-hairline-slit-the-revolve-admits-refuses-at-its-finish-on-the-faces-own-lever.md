@@ -71,3 +71,15 @@ PR 8189 for a time let tier 3 pass a tie of two curved sides on one
 curve, which moved these probes. It dropped that change by the
 orchestrator's sequencing ruling; the tier question went to Ev. The
 probes and this row stand as PR 8097 left them.
+
+## The revolve refuses it, typed (2026-12-23, the wedge read by the faces' parting)
+
+An edge's wedge is read over its narrower face's run, so the revolve now
+refuses both hairlines itself: `RevolveError::SliverRim`, at the dimple's
+meridian. On the ring that is the lune's true width, 5e-10. On the lune
+that spans all but a slit it is not: the wall is a whole sphere but for
+6e-10, its boundary is its two meridians that far apart, and a run from
+below is read off the boundary alone, so the wedge reads apart from below
+and from above and refuses undecided. Both probes assert it. What is left
+of this row is what the refusal should name as the lever: the angle, or
+the wall.

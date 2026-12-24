@@ -133,6 +133,22 @@ impl<T: Real> Statement<T> {
         self.restatements().iter().any(|r| r.same_whole(other))
     }
 
+    /// Whether the two state one locus, each value read by `same`
+    /// ([`super::Conic::same_locus_by`]). A circle is stored at its centre,
+    /// with no anchor on its arc.
+    pub(super) fn same_locus_by(&self, other: &Self, same: &dyn Fn(T, T) -> bool) -> bool {
+        if !(self.circle && other.circle) {
+            let mut stated = self.restatements().into_iter();
+            return stated.any(|s| s.same_content_by(other, same));
+        }
+        let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
+        let (axis, others) = (self.at.axis(), other.at.axis());
+        let (p, q) = (self.at.origin(), other.at.origin());
+        (same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z))
+            && (vec(axis, others) || vec(-axis, others))
+            && same(self.semi.0.get(), other.semi.0.get())
+    }
+
     /// **The weights of the semi-axis vectors in the offset from the
     /// stored point to the conic's constant**: `c = stored − wᵤ·û − wᵥ·v̂`
     /// with `(wᵤ, wᵥ) = (a·cos θ₀, b·sin θ₀)` for an anchor on the arc,
@@ -486,6 +502,36 @@ mod tests {
                 assert!(!e.restates(&other));
                 assert_eq!(e.same_locus(&other), Some(false), "{e:?} against {other:?}");
             }
+        }
+    }
+
+    /// **By a caller's equality a circle is one locus wherever its seam lies,
+    /// and an ellipse only with its restatements**: a circle's seam turned by
+    /// one radian or its axis run back reads one, its centre or radius an ulp
+    /// off two; an ellipse turned so reads two.
+    #[test]
+    fn a_circles_seam_is_no_part_of_its_locus() {
+        let same = |x: f64, y: f64| x == y;
+        let (z, u) = (Vec3::unit_z(), Vec3::new(0.6, 0.8, 0.0));
+        let circle = |x: f64, axis, u, r| {
+            Circle::new(Frame::new(Point3::new(x, 0.0, 0.0), axis, u), size(r))
+        };
+        let own = circle(3.0, z, Vec3::unit_x(), 2.0);
+        assert!(own.same_locus_by(&circle(3.0, z, u, 2.0), &same));
+        assert!(own.same_locus_by(&circle(3.0, -z, u, 2.0), &same));
+        let up = f64::next_up;
+        for other in [
+            circle(up(3.0), z, u, 2.0),
+            circle(3.0, z, u, up(2.0)),
+            circle(3.0, Vec3::unit_y(), Vec3::unit_x(), 2.0),
+        ] {
+            assert!(!own.same_locus_by(&other, &same), "{other:?}");
+        }
+        let oval = |u| Ellipse::new(Frame::new(Point3::origin(), z, u), size(2.0), size(1.0));
+        let long = oval(Vec3::unit_x());
+        assert!(!long.same_locus_by(&oval(u), &same));
+        for r in long.restatements() {
+            assert!(long.same_locus_by(&r, &same), "{r:?}");
         }
     }
 

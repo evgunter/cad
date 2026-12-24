@@ -1078,7 +1078,7 @@ fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
                             // refuses it at tier 3, its width in the zero.
                             Want::PastThePierce if capped && keeps_the_lune(what, order, op) => {
                                 assert!(
-                                    narrow(&r, true),
+                                    narrow(&r, delta, true),
                                     "{cut}: the cap's lune, narrower than the zero, got {r:?}"
                                 );
                             }
@@ -1164,13 +1164,48 @@ fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
     op == "∪" || (op == "∖" && (what == "A's cap") == (order == "A, B"))
 }
 
-/// Whether `r` refuses at the result's gate with a tie read narrow
-/// (`TieRefused::Narrow`), in the zero where `zero`, else in band, and
-/// with nothing else but the same two edges standing in band of each
-/// other between their two ends on one face
-/// (`LoopSelfMeetingUndecided`).
-fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
+/// The lune's width where its cap stands `delta` off the node, `δ²/2`: the
+/// sagitta of a unit rod's circle over the half chord `δ`.
+fn lune(delta: f64) -> f64 {
+    delta * delta / 2.0
+}
+
+/// Whether two faces shown to part by `least` part by no more than that
+/// lune's width, to the rounding it is read with: the width is the
+/// difference of two lengths, each off points up to 4 from the origin
+/// where a body is re-posed, and one step of a number that size is
+/// `2·EPSILON`. A lune twice as wide is past the two steps while the lune is
+/// wider than they are (`δ` past `4.3e-8`, so at ε 1e-9 and above, and not
+/// at the least ε, where the width is under any rounding).
+fn within_the_lune(least: f64, delta: f64) -> bool {
+    least <= lune(delta) * (1.0 + 1e-6) + 4.0 * f64::EPSILON
+}
+
+/// The slack does not take a wider lune for this one, at the row's offset
+/// short of `√band` at ε 1e-9.
+#[test]
+fn a_lune_twice_as_wide_is_not_within_the_lune() {
+    let delta = 3e-7;
+    assert!(within_the_lune(lune(delta), delta));
+    assert!(!within_the_lune(2.0 * lune(delta), delta));
+}
+
+/// Whether `r` refuses at the result's gate with every finding the width
+/// of the lune the cap stands `delta` off its node to leave: a tie at its
+/// tip read narrow (`TieRefused::Narrow`), in the zero where `zero`, else in
+/// band; or an edge of it whose two faces are shown to part by no more
+/// than that width ([`within_the_lune`]), so that check 4 reads no crease
+/// there and check 2 no crossing.
+fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, delta: f64, zero: bool) -> bool {
     use topo::{TieGap, TieRefused, ValidationError};
+    // The least the faces are shown to part by, off the finding's margin.
+    let within = |margin: geom_core::MarginDiag| {
+        use geom_core::ErrorTextReading::{Enclosure, Value};
+        match margin.diagnostic_f64_for_error_text() {
+            Value(least) | Enclosure { lo: least, .. } => within_the_lune(least, delta),
+            geom_core::ErrorTextReading::Invalid => false,
+        }
+    };
     let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
         return false;
     };
@@ -1192,6 +1227,24 @@ fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> boo
             ValidationError::TiedVertexUnread { cause, .. } => {
                 matches!(cause, TieRefused::Narrow(gap) if matches!(gap, TieGap::Zero) == zero)
             }
+            ValidationError::SliverDihedral { cause, .. }
+            | ValidationError::EdgeCertification {
+                error:
+                    geom_brep::CertifyError::Escalated {
+                        check: geom_brep::CertCheck::Transversality,
+                        cause,
+                        ..
+                    },
+                ..
+            } => within(cause.margin),
+            ValidationError::EdgeCertification {
+                error:
+                    geom_brep::CertifyError::NotTransverse {
+                        verdict: geom_brep::recourse::Refused::Zero(read),
+                        ..
+                    },
+                ..
+            } => within(read.margin),
             ValidationError::LoopSelfMeetingUndecided {
                 parts: [topo::Cell::Edge(a), topo::Cell::Edge(b)],
                 ..
@@ -1283,7 +1336,8 @@ fn map_residual(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
 #[test]
 fn the_near_node_poses_at_the_witness_band() {
     // Pinned red: a single cap's union and difference refuse the result's
-    // ties as narrow, at 1e-6 as at 1e-8
+    // ties as narrow and the edges between them as creases their faces do
+    // not part at, at 1e-6 as at 1e-8
     // (`work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`, item 3).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
@@ -1292,7 +1346,8 @@ fn the_near_node_poses_at_the_witness_band() {
         &[
             "A's cap δ = 1e-8, direct (A, B), ∪: the rim's placement or the chord's arm in \
              band, got Err(ResultInvalid { findings: NotFinished { findings: \
-             [TiedVertexUnread { vertex: VertexKey(11v1), edges: [EdgeKey(7v1), EdgeKey(21v1)], \
+             [EdgeCertification { edge: EdgeKey(7v1), error: Escalated { check: Transversality,",
+            "TiedVertexUnread { vertex: VertexKey(11v1), edges: [EdgeKey(7v1), EdgeKey(21v1)], \
              cause: Narrow(Zero) }",
         ],
         the_near_node_poses_at_the_witness_band_row,
@@ -1541,7 +1596,7 @@ fn a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it() {
                         let cut = format!("{what} δ = {d:e}, {pose} ({order}), {op}");
                         if d == 1e-4 && at_witness && keeps_the_lune(what, order, op) {
                             let zero = d * d / 2.0 <= band.zero();
-                            assert!(narrow(&r, zero), "{cut}: the cap's lune, got {r:?}");
+                            assert!(narrow(&r, d, zero), "{cut}: the cap's lune, got {r:?}");
                             continue;
                         }
                         let out = match r {

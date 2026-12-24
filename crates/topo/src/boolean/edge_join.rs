@@ -929,24 +929,24 @@ fn joinable<T: crate::props::AtRestPolicy>(
         [Some(read), None] | [None, Some(read)] => read.bounds(),
         [None, None] => return Ok(None),
     };
+    let Some(tangent) = tangent_at(body, d2, w) else {
+        return Ok(None);
+    };
     let class = if [surf_f, surf_g].iter().any(|s| s.spline_chart().is_some()) {
-        match class_beside_a_spline(body, w, [(e1, s1), (e2, s2)], p, reach, band)
+        match class_beside_a_spline(body, w, [(e1, s1), (e2, s2)], reach, band)
             .map_err(undecided)?
         {
             Some(class) => class,
             None => return Ok(None),
         }
     } else {
-        geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
+        geom_brep::classify_dihedral_across(surf_f, surf_g, p, tangent, reach, band)
             .map_err(|e| regularity(e.diag()))?
             .class()
     };
     let regular = match (locus, class) {
         (Locus::Transverse, geom_brep::DihedralClass::Transverse) => true,
         (Locus::Tangent, geom_brep::DihedralClass::Smooth) => {
-            let Some(tangent) = tangent_at(body, d2, w) else {
-                return Ok(None);
-            };
             let verdict =
                 geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band).verdict;
             verdict.map_err(regularity)?.sign == Sign::Positive
@@ -960,18 +960,18 @@ fn joinable<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **The class of a pair with a spline face at the join's vertex `w`**,
-/// at its point `p`: read once from each of `edges`, a spline face at
+/// **The class of a pair with a spline face at the join's vertex `w`**:
+/// read once from each of `edges`, a spline face at
 /// that edge's own parameter of `w` on its image in the face's chart
 /// ([`crate::pcurves::seam_face_at`]), the reading the pair's edges were
 /// described by at their middles. Transverse only where both edges read
 /// it so.
 ///
-/// The chart's point there is the vertex by two certificates the edge
-/// holds: its image is within ε of its carrier over the whole edge, ends
-/// included (geom-brep's README, C4), and its carrier's ends are pinned
-/// within ε of its vertices (tier 3's check 2). So the wall's normal is
-/// read within 2 ε of `p`, as at an edge's middle it is within ε.
+/// Each reading is at the edge's own station there, its carrier's end,
+/// which tier 3's check 2 pins within ε of the vertex, and the edge's image
+/// is within ε of its carrier over the whole edge, ends included
+/// (geom-brep's README, C4). So the wall's normal is read within ε of the
+/// station, as at an edge's middle.
 ///
 /// `None` where the vertex lies on an interior crease run of a spline
 /// face's chart: each edge has the face's normal on its own side of the
@@ -986,7 +986,6 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     w: VertexKey,
     edges: [(EdgeKey, crate::readback::EdgeSides); 2],
-    p: geom_core::Point3<T>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Option<geom_brep::DihedralClass>, JoinReading> {
@@ -994,11 +993,15 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
     use geom_brep::DihedralClass::{Smooth, Transverse};
     let mut class = Transverse;
     for (e, sides) in edges {
-        let at_w = Piece::of(body, e, w).map(|piece| piece.at_w);
+        let unplaced = JoinReading::SplineFace(SplineFaceUnread::Unplaced);
+        let Some(piece) = Piece::of(body, e, w) else {
+            return Err(unplaced);
+        };
+        let station = geom_brep::Station::on(piece.carrier(), piece.at_w);
         let face = |side: crate::readback::EdgeSide| {
             let surface = body.proven_face(side.face).expect_described();
-            crate::pcurves::seam_face_at(body, side.half_edge, surface, at_w, band)
-                .ok_or(JoinReading::SplineFace(SplineFaceUnread::Unplaced))
+            crate::pcurves::seam_face_at(body, side.half_edge, surface, Some(piece.at_w), band)
+                .ok_or(unplaced.clone())
         };
         let faces = [face(sides.plus)?, face(sides.minus)?];
         for side in &faces {
@@ -1010,7 +1013,7 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
                 }
             }
         }
-        match crate::pcurves::seam_reading(faces, p, reach, band) {
+        match crate::pcurves::seam_reading(faces, &station, reach, band) {
             Ok(Transverse) => {}
             Ok(Smooth) => class = Smooth,
             Err(SeamUnread::Lever(e)) => return Err(JoinReading::Regularity(e.diag())),

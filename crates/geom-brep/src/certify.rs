@@ -299,9 +299,9 @@ pub enum CertCheck {
     /// zero — `0` wherever an enclosure straddles, so it never shows the
     /// angle's own size or sign.
     TransversalityTube,
-    /// Intersection: the folded lever arm the transversality margin is
-    /// metered over at an interior sample, which must be definitely
-    /// positive before any angle is read there
+    /// Intersection: the folded lever arm of the two faces at an
+    /// interior sample, which must be definitely positive before any
+    /// angle is read there
     /// ([`crate::DIHEDRAL_ARM`]).
     TransversalityArm,
     /// Intersection: the two surfaces' tangent planes the
@@ -788,14 +788,14 @@ pub enum CertifyError {
         sample: u32,
         /// Which length levered the angle, on the plane × NURBS lane
         /// ([`crate::PlaneNurbsRefusal::NotTransverse`]). `None` on the
-        /// analytic lane, whose arm is the dihedral's folded one
-        /// ([`crate::folded_lever_arm`]).
+        /// analytic lane, whose margin is the faces' parting over the
+        /// shorter one's run ([`crate::classify_dihedral_across`]).
         lever: Option<crate::ssi::PointLever>,
         /// The verdict on the levered angle, with its reporting margin.
         verdict: Refused,
     },
-    /// `Intersection` only: the folded lever arm the transversality
-    /// margin is metered over was decided not positive at a sample — the
+    /// `Intersection` only: the two faces' folded lever arm was decided
+    /// not positive at a sample — the
     /// faces' extent there, clamped by how tightly they curve (a cone at
     /// its apex), leaves no width to measure an angle between them over —
     /// the definite arm of [`CertCheck::TransversalityArm`], whose
@@ -3289,10 +3289,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///    check 3, on them.
     ///    - `Intersection`: implicit residual vs `s1`, then `s2`; at
     ///      interior samples (i = 1…7) the transversality margin
-    ///      (definitely transverse required), levered at `reach`, the
-    ///      faces' extent ([`crate::folded_lever_arm`]); a
-    ///      `TangentIntersection`'s second-order arm folds the same
-    ///      `reach`.
+    ///      (definitely transverse required), the faces' parting over
+    ///      the shorter one's run ([`crate::ReadRun`]); a `TangentIntersection`'s second-order arm folds
+    ///      the farther face's `reach`.
     ///    - `Scaffold` (a mapped source): `|carrier(t_i) − description(i/8)|`.
     ///    - `Chart`: `|C(t_i) − S(P(t_i))|` for a derived image. A stated
     ///      image is bounded over the whole span before the schedule, by
@@ -5247,6 +5246,17 @@ impl<T: Real> IntersectionDraft<T> {
         (&self.carrier, (self.param_start, self.param_end))
     }
 
+    /// The witness as a station of the edge.
+    pub fn station(&self) -> crate::Station<T>
+    where
+        T: Decide,
+    {
+        crate::Station::on(
+            &self.carrier,
+            geom::mid_param(self.param_start, self.param_end),
+        )
+    }
+
     /// The `Intersection` of `pair` at this draft's witness: the
     /// description alone where the draft kept the edge's own carrier and
     /// interval, the whole chord spec where it drew one.
@@ -6722,7 +6732,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 surfs: [(k1, surf1), (k2, surf2)],
                 ..
             } => {
-                let p = spec.carrier.eval(t);
+                let station = crate::Station::on(&spec.carrier, t);
+                let p = station.point();
                 check_residual(
                     CertifyRead::OnSurface1,
                     CertCheck::SurfaceResidual { surface: *k1 },
@@ -6740,7 +6751,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     &mut max_residual,
                 )?;
                 if i > 0 && i < CERT_SAMPLES - 1 {
-                    match wedge_decided(surf1, surf2, p, reach, band) {
+                    match wedge_decided(surf1, surf2, station, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
                         Ok((DihedralClass::Smooth, margin)) => {
                             let verdict = Refused::Zero(Classified { margin, band });

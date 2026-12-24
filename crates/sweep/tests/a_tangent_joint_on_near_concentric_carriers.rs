@@ -135,28 +135,56 @@ fn a_cusp_whose_walls_part_definitely_builds_legal() {
     }
 }
 
-/// **A joint at a crossing of near-concentric carriers builds a sharp
-/// edge.** `d = 0.01`, `g = 0.5ε`: the joint turns by about
-/// `√(2gd)`, 3e-6 rad at the default ε, and the profile records no
-/// tangent joint there, back the way the first arc came or on round.
+/// **A joint at a crossing of near-concentric carriers is the corner its
+/// walls part by.** `d = 0.01`, and the joint turns by about `√(2gd)`:
+/// curving apart at `d`, the walls part by `sin²/2d = g` at the most. At
+/// `g = 20ε` they build a sharp edge, back the way the first arc came or
+/// on round. At `g = 0.5ε`, a turn of 3e-6 rad at the default ε, which the
+/// profile records as no tangent joint, they lie within the band of each
+/// other as far as they run, and the join refuses its sliver.
+///
+/// `g = 20ε` is read at ε of 1e-9 and over: at the least ε the `f64` profile
+/// refuses it, the carriers' crossing standing off the stored joint by
+/// its rounding over the turn, `1e-16/√(2gd)` = 2e-10.
 #[test]
-fn a_joint_at_a_crossing_builds_a_corner() {
+fn a_joint_at_a_crossing_is_the_corner_its_walls_part_by() {
     let eps = Tol::witness().eps();
     let d: f64 = 0.01;
-    let r2 = 1.0 - d + 0.5 * eps;
-    let at = -((1.0 + d * d - r2 * r2) / (2.0 * d)).acos();
-    for sweep in [-0.8, 0.8] {
-        let (v, lifted) = validated(&joint_loop(d, 0.5 * eps, at, 1.0, sweep));
-        assert!(
-            v.loops()[0].tangent_joints().is_empty(),
-            "sweep {sweep}: the joint is a corner"
-        );
-        let body = extrude(&v, up(), Tol::witness())
-            .unwrap_or_else(|e| panic!("sweep {sweep}: the corner builds, got {e:?}"))
-            .body;
-        topo::validate_geometric(&body, Tol::witness())
-            .unwrap_or_else(|e| panic!("sweep {sweep}: and passes tier 3, got {e:?}"));
-        extrude(&lifted, up(), Tol::witness())
-            .unwrap_or_else(|e| panic!("sweep {sweep} at Interval: the corner builds, got {e:?}"));
+    let mut gaps = vec![(0.5 * eps, false)];
+    if eps >= 1e-9 {
+        gaps.push((20.0 * eps, true));
+    }
+    for (g, builds) in gaps {
+        let r2 = 1.0 - d + g;
+        let at = -((1.0 + d * d - r2 * r2) / (2.0 * d)).acos();
+        for sweep in [-0.8, 0.8] {
+            let what = format!("g = {g:e}, sweep {sweep}");
+            let (v, lifted) = validated(&joint_loop(d, g, at, 1.0, sweep));
+            assert!(
+                v.loops()[0].tangent_joints().is_empty(),
+                "{what}: the profile's joint is a corner"
+            );
+            let got = extrude(&v, up(), Tol::witness());
+            let boxed = extrude(&lifted, up(), Tol::witness());
+            if !builds {
+                assert!(
+                    matches!(&got, Err(ExtrudeError::SliverJoin { .. })),
+                    "{what}: {:?}",
+                    got.map(|_| "a body")
+                );
+                assert!(
+                    matches!(&boxed, Err(ExtrudeError::SliverJoin { .. })),
+                    "{what} at Interval: {:?}",
+                    boxed.map(|_| "a body")
+                );
+                continue;
+            }
+            let body = got
+                .unwrap_or_else(|e| panic!("{what}: the corner builds, got {e:?}"))
+                .body;
+            topo::validate_geometric(&body, Tol::witness())
+                .unwrap_or_else(|e| panic!("{what}: and passes tier 3, got {e:?}"));
+            boxed.unwrap_or_else(|e| panic!("{what} at Interval: the corner builds, got {e:?}"));
+        }
     }
 }

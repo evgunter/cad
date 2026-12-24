@@ -66,7 +66,7 @@
 //! lattice operations.
 
 use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncovered};
-use geom::{Conic, Curve3, Ellipse, Line};
+use geom::{Circle, Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
 use geom_core::{CertifiedBounds, Ends, Lever, Point3, Real, Vec3, is_finite_length, poison};
@@ -610,6 +610,27 @@ impl ExtentBall<f64> {
 /// or meridian windows, a consumed extent of the pair.
 pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
     Lever::of_consumed_extent(run)
+}
+
+/// **How far a face runs off one of its own edges, as a lever**: a
+/// distance read off the face's boundary from below, or off its cover from
+/// above ([`crate::ReadRun`]), a consumed extent of the face.
+#[must_use]
+pub fn face_run_lever<T: Real>(run: T) -> Lever<T> {
+    Lever::of_consumed_extent(run)
+}
+
+/// **The part `kept` of a face's run `run` that a sine off its edge is
+/// metered over**, where the faces' bend takes the rest of it off their
+/// parting ([`mod@crate::face_parting`]).
+pub(crate) fn bent_run_lever<T: Real>(run: Lever<T>, kept: T) -> Lever<T> {
+    Lever::of_consumed_extent(run.length() * kept)
+}
+
+/// **Farther than any two points of a model stand apart**: four of the
+/// session box's extents, past its corners' `2√3`.
+pub(crate) fn across_the_session_box<T: Real>() -> Lever<T> {
+    Lever::of_consumed_extent(Lever::<T>::session_box().length() * T::integer(4))
 }
 
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
@@ -2546,14 +2567,14 @@ impl<T: SpanLocate> BoundaryStations<T> {
     pub fn run_from_edge_by_covers(&self, carrier: &Curve3<T>, _span: (T, T)) -> Lever<T> {
         let locus = Locus::of(carrier);
         let covers: Vec<Option<Cover<T>>> = match &locus {
-            Locus::About(_) | Locus::Ellipse(_) => Vec::new(),
+            Locus::About(_) | Locus::Circle(..) | Locus::Ellipse(_) => Vec::new(),
             Locus::Pieces { over, .. } => span_pieces(carrier, *over)
                 .into_iter()
                 .map(|(_, cover)| cover)
                 .collect(),
         };
         let below = |p: Point3<T>| match &locus {
-            Locus::About(_) | Locus::Ellipse(_) => locus.distance_below(p),
+            Locus::About(_) | Locus::Circle(..) | Locus::Ellipse(_) => locus.distance_below(p),
             Locus::Pieces { .. } => covers
                 .iter()
                 .map(|cover| {
@@ -2722,6 +2743,10 @@ enum Locus<T: Real> {
     /// exact. A face's run along the line or round the circle is no
     /// distance from it.
     About(Around<T>),
+    /// A circle, as [`Self::About`], and itself: over a box too wide to
+    /// read an axis off its own points, a station's distance is read from
+    /// its stored centre, plane and radius ([`off_circle`]).
+    Circle(Around<T>, Circle<T>),
     /// An ellipse, whole: the station's distance from it, from below. It
     /// is not read in pieces: a piece of an ellipse many times longer
     /// than wide is long beside the curve's width, and its cover reads
@@ -2743,6 +2768,50 @@ enum Locus<T: Real> {
 /// One turn of a closed conic's or a spiric oval's parameter.
 fn one_turn<T: Real>() -> (T, T) {
     (T::zero(), T::tau())
+}
+
+/// **Whether an enclosure has lost the size of what it reads**: its high
+/// end stands more than twice past `most`, the most the value can be, or
+/// past its own low end where nothing bounds the value, and a second
+/// reading of the same value is taken.
+///
+/// Every reader that holds two readings of one value switches here. The
+/// first is the one whose digits are kept where the box is narrow, and
+/// at a symbolic scalar the one other readings are proved equal to, so it
+/// is kept until it says nothing useful. Within a factor of two of the
+/// size it still does: the band's own `K` is wider. A value held as one
+/// number is no enclosure and never switches.
+///
+/// It chooses between two readings that each hold the value, and grants
+/// nothing: so an enclosure that does not certify answers by its ends too,
+/// and a wide one is left for the reading that may certify.
+pub(crate) fn past_twice<T: SpanLocate>(read: T, most: Option<f64>) -> bool {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a choice between two sound readings, right at any ends"
+    )]
+    let ends = read.unasked_ends();
+    ends.is_some_and(|(lo, hi)| hi > lo && hi > 2.0 * most.unwrap_or(lo))
+}
+
+/// `p`'s distance about `around`, from below.
+fn about<T: Real>(around: &Around<T>, p: Point3<T>) -> T {
+    Cover::points(vec![p]).map_or_else(T::zero, |at| at.nearest_about(around))
+}
+
+/// `p`'s distance from `circle`, off the plane and the centre it stores:
+/// its height over the plane and how far it stands in the plane from the
+/// radius.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a distance bound off the circle's stored centre, which it holds exactly, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+fn off_circle<T: Real>(circle: &Circle<T>, p: Point3<T>) -> T {
+    let (centre, axis) = circle.plane();
+    let from = p - centre;
+    let height = from.dot(axis);
+    let out = (from - axis * height).norm() - circle.radius();
+    (height.powi(2) + out.powi(2)).sqrt()
 }
 
 impl<T: SpanLocate> Locus<T> {
@@ -2772,10 +2841,11 @@ impl<T: SpanLocate> Locus<T> {
             Curve3::Circle(circle) => centre_line(carrier).map_or_else(
                 || pieced(one_turn()),
                 |axis| {
-                    Self::About(Around::Circle(Core {
+                    let core = Core {
                         axis,
                         radius: circle.radius(),
-                    }))
+                    };
+                    Self::Circle(Around::Circle(core), *circle)
                 },
             ),
             Curve3::Ellipse(ellipse) => Self::Ellipse(*ellipse),
@@ -2790,8 +2860,14 @@ impl<T: SpanLocate> Locus<T> {
         match self {
             // One point's range about a line or a circle is its distance;
             // a station held as a box is read at its nearest.
-            Self::About(around) => {
-                Cover::points(vec![p]).map_or_else(T::zero, |at| at.nearest_about(around))
+            Self::About(around) => about(around, p),
+            Self::Circle(around, circle) => {
+                let read = about(around, p);
+                if past_twice(read, None) {
+                    off_circle(circle, p)
+                } else {
+                    read
+                }
             }
             Self::Ellipse(ellipse) => ellipse.distance_below(p),
             Self::Pieces { pieces, .. } => pieces

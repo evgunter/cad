@@ -13151,14 +13151,14 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// of radius `1e-4` and under still refuse `Budget(Pairs)` between their
 /// two walls
 /// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`),
-/// pinned here so a move is seen. So is the 100° rod of radius `1e-6` a
-/// hundred units out, which refuses a cap against a wall: it spends the
-/// pair budget there at both scalars, the cap's and the wall's cells
-/// each going to their own depth floor (`topo::clearance`'s
-/// `at_floor`; measured at the default ε and `1e-12`). Under the
-/// per-pair floor it refused that pair on `Departure`, as the whole rod
-/// of that radius there does
-/// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`).
+/// pinned here so a move is seen.
+///
+/// The 100° rod of radius `1e-6` is `Embedded` a hundred units out too, in
+/// 7 splits. Red there where a cap's run from its rim is read at its boundary
+/// stations, which all lie on the one circle: a rounding, `5.6e-15` m, at
+/// which no rate is levered past the band, so a cap against a wall spends
+/// the pair budget
+/// (`work/embed/a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run.md`).
 #[test]
 fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
     use topo::clearance::Embedding;
@@ -13191,23 +13191,19 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     report.verdict, report.receipt
                 );
                 let refuses = posed && r <= 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
-                let far = pose == "a hundred units out" && r <= 1e-6;
                 let read = match report.verdict {
-                    Embedding::Embedded => !refuses && !far,
+                    Embedding::Embedded => !refuses,
                     Embedding::Refused(EngineRefusal::Budget {
                         stop: CellBudget::Pairs { .. },
                         a,
                         b,
                     }) => {
                         let kinds = [a, b].map(|f| surface(&body, f));
-                        (refuses && kinds.iter().all(|s| matches!(s, Surface::Cylinder { .. })))
-                            || (far
-                                && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
-                                && kinds.iter().any(|s| matches!(s, Surface::Cylinder { .. })))
+                        refuses && kinds.iter().all(|s| matches!(s, Surface::Cylinder { .. }))
                     }
                     _ => false,
                 };
-                if !read || (!posed && !far && report.receipt.splits >= 100) {
+                if !read || (!posed && report.receipt.splits >= 100) {
                     wrong.push(format!(
                         "{degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                         report.verdict, report.receipt

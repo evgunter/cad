@@ -152,11 +152,20 @@ fn a_turned_sliver_validates_and_measures_its_own_volume() {
         );
     }
     seen.report();
-    seen.require(
-        "turned",
-        1,
-        "every ε builds a sliver to turn: ψ = 1e-3 is far outside each band",
-    );
+    // Every pose's sliver is a body of creases at 1e-9: a refused split
+    // there is a real crease read too short.
+    let (floor, why) = if tol.eps().to_bits() == 1e-9_f64.to_bits() {
+        (
+            POSES.len(),
+            "every pose's sliver stands clear of 1e-9's band",
+        )
+    } else {
+        (
+            1,
+            "every ε builds a sliver to turn: ψ = 1e-3 is far outside each band",
+        )
+    };
+    seen.require("turned", floor, why);
 }
 
 /// The unit cylinder, one long.

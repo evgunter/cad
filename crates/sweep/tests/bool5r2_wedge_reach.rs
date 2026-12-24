@@ -14,8 +14,8 @@
 //! The body below is that profile: a flat ring of outer radius `L`
 //! with a hemispherical dimple of radius `r` on its axis (the
 //! rectangle minus the half-disc), so `r_max = L` and the dimple's
-//! wall is a rimless sphere band. The window row refuses the
-//! coincident pair typed as the cusp it is.
+//! wall is a rimless sphere band. It is not reachable: the revolve reads
+//! each edge's wedge over its narrower face, and the lune is one.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -64,8 +64,6 @@ fn the_dimpled_ring_measures_its_closed_form_at_a_quarter_turn() {
     let l = 1.0;
     let theta = core::f64::consts::FRAC_PI_2;
     let vp = validated(vec![dimpled_ring(l)]);
-    // The construction: the door's own finish refuses the hairline body
-    // (tier 3, below), so the probe reads the body before it.
     let t = sweep::test_support::revolve_construction(
         &vp,
         axis_y(),
@@ -91,106 +89,42 @@ fn the_dimpled_ring_measures_its_closed_form_at_a_quarter_turn() {
     );
 }
 
-/// **The window, executed, and what stands in it.** `r_max = 100` and
-/// `R = 0.01`, so the angle is definite at `revolve`'s lever
-/// (`θ·r_max ≫ 10·zero`) and coincident at the sphere's
-/// (`R·sin θ ≤ zero`): `revolve` builds the body and the dimple's wall
-/// arrives as a pair of meridians on one half-plane within the band.
-/// Each meridian, levered at its faces' extent, is the sphere wall's
-/// and end wall's `Intersection`; the coincidence is the props door's
-/// reading at the sphere's radius, not the edges'.
-/// `mass_properties` — the public props door — refuses it typed under
-/// `geom_brep::SphereFaceRead::LoopCusp` (the loop turns back at the poles),
-/// where a lune measured at `Δu = π` would have been short by
-/// `(2/3)R³(π − θ)`. At the poles the two meridians leave along one
-/// circle to within the tolerance: a coincidence, which tier 3 hands
-/// on to the gate rather than refusing it as a tie (`[topology.tiers]`
-/// item 3), so the full tier-3 walk names no tie there. The props
-/// door's own answer is the typed refusal, which is the half
-/// `point_in_solid`'s at-infinity arm asks for.
+/// **The window, executed: the revolve refuses the lune's own width.**
+/// `r_max = 100` and `R = 0.01`, so the angle is definite at the sweep's
+/// lever (`θ·r_max ≫ 10·zero`) and coincident at the sphere's
+/// (`R·sin θ ≤ zero`), where the props door would read the meridians'
+/// junction at each pole as a cusp. The dimple's wall is that lune, no
+/// wider than `θ·R = 0.5·zero`: square to its end walls, it runs no
+/// farther off them than the band, and the revolve refuses the meridian
+/// `SliverRim`, at the wall's own segment.
 ///
 /// Stated against the run's own ε rather than a literal: the row
 /// asserts the window it uses is the window it computed.
 #[test]
-fn a_hairline_revolve_of_a_dimpled_ring_refuses_typed_at_the_props_door() {
+fn a_hairline_revolve_of_a_dimpled_ring_refuses_its_wall_a_sliver() {
     let zero = eps();
     let l = 100.0;
     let theta = 0.5 * zero / R_SPHERE;
     assert!(
         theta * l >= 10.0 * zero,
-        "revolve must call this angle definite"
+        "the sweep's own angle must read definite"
     );
     assert!(
         theta.sin() * R_SPHERE <= zero,
-        "the props door's sphere lever must read the meridians' pole junction as a cusp"
+        "the wall's width must lie in the band"
     );
     let vp = validated(vec![dimpled_ring(l)]);
-    // The construction: the door's own finish refuses the hairline body
-    // (tier 3, below), so the probe reads the body before it.
-    let t = sweep::test_support::revolve_construction(
-        &vp,
-        axis_y(),
-        Revolution::Partial(theta),
-        Tol::witness(),
-    )
-    .unwrap();
-    // Each meridian is levered at its faces' extent (`topo::wedge_reach`),
-    // the end wall's `r_max` across, not at the sphere's: the sphere wall
-    // meets each end wall at a definite corner, so both store the faces'
-    // `Intersection`, where a meridian levered at its own length read a
-    // declared `OnPair`. The cusp is the props door's question alone.
-    let meridians: Vec<_> = t
-        .body
-        .edges()
-        .filter_map(|(_, e)| {
-            let c = t.body.get_curve_geom(e.curve)?.certified()?;
-            matches!(c.carrier(), geom::Curve3::Circle(circle) if (circle.radius() - R_SPHERE).abs() < 1e-12)
-                .then(|| c.description().clone())
-        })
-        .collect();
-    assert_eq!(
-        meridians.len(),
-        2,
-        "the dimple's wall is bounded by two meridians"
-    );
-    assert!(
-        meridians
-            .iter()
-            .all(|d| matches!(d, geom_brep::EdgeDescription::Intersection { .. })),
-        "each meridian is its faces' corner: {meridians:?}"
-    );
-    let tier3 = topo::validate_geometric(&t.body, Tol::witness());
-    // The construction, read before its door's finish mints its rows,
-    // refuses for those rows alone: no tie, the poles' coincidence
-    // handed on.
-    assert!(
-        tier3.as_ref().is_err_and(|errors| !errors.is_empty()
-            && errors.iter().all(|e| matches!(
-                e,
-                topo::ValidationError::Pcurve {
-                    finding: topo::PcurveMintError::Unminted { .. }
-                }
-            ))),
-        "the full tier-3 walk refuses the unfinished construction for its unminted rows alone, \
-         the poles handed on: {tier3:?}"
-    );
-    println!("[bool5r2] tier 3 on the hairline ring: {tier3:?}");
-    // Raw door: the measured body is a body tier 3 cannot measure (VolumeUncomputable), whose typed refusal is the subject.
-    let got = topo::test_support::measure_unvalidated(
-        &t.body,
-        Tol::witness(),
-        topo::test_support::pinned_resolution(Tol::witness()),
-    )
-    .map(|m| m.enclosure.volume);
+    let got =
+        sweep::revolve(&vp, axis_y(), Revolution::Partial(theta), Tol::witness()).map(|_| "a body");
     assert!(
         matches!(
-            &got,
-            Err(topo::MassPropsError::Face {
-                source: geom_brep::PropsError::SphereLoop {
-                    what
-                },
+            got,
+            Err(sweep::RevolveError::SliverRim {
+                loop_index: 0,
+                segment_index: 4,
                 ..
-            }) if *what == geom_brep::SphereFaceRead::LoopCusp.key()),
-        "the props door refuses the coincident pair typed, got {got:?}"
+            })
+        ),
+        "the wall's meridian refuses its sliver, got {got:?}"
     );
 }

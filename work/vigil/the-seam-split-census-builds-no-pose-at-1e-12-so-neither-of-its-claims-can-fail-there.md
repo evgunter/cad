@@ -42,3 +42,7 @@ there (the tilts are fixed lengths against a band that scales with ε,
 which is the likely reason none does, not checked).
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+Since PR 10099 (check 4 reads a crease by the faces' parting) the census's
+tilts are `1e-7, 5e-7, 1e-5, 2e-5`, and at 1e-9 it asserts that at least
+180 poses build. Nothing is asserted at the other two rows.

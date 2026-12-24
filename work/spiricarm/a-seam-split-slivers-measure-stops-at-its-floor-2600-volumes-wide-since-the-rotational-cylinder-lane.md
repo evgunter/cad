@@ -85,3 +85,13 @@ nothing else needs it).
 Reproduce (red before the pin):
 
     cargo nextest run -p sweep --test all -E 'test(=an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out)'
+
+## Since check 4 reads a crease by the faces' parting (PR 10099)
+
+The four poses above no longer split: beside the seam vertex the cut and
+the wall part by `ψ/64` at the first station, within the band at
+`ψ = 5e-7`, and the split refuses. The census now takes the tilts
+`1e-7, 5e-7, 1e-5, 2e-5`, and at `ψ = 1e-5` the same azimuth stops the
+same way: `L ∈ {0, 0.1}`, either normal, the sliver side's volume
+half-width 9.9627e-9 (`FLOOR_STOP_PAD`). The pinned list holds those four.
+What the item asks is unchanged.

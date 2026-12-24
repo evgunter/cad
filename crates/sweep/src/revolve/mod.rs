@@ -1187,7 +1187,7 @@ impl RevolveError {
                 escalation,
             } => {
                 let join = format!("the join at loop {loop_index} vertex {vertex_index}");
-                crate::swept::sliver_text(f, &join, *escalation)
+                crate::swept::sliver_text(f, &join, crate::swept::JOIN_LEVERS, *escalation)
             }
             Self::SliverRim {
                 loop_index,
@@ -1195,7 +1195,7 @@ impl RevolveError {
                 escalation,
             } => {
                 let rim = format!("the cap rim at loop {loop_index} segment {segment_index}");
-                crate::swept::sliver_text(f, &rim, *escalation)
+                crate::swept::sliver_text(f, &rim, crate::swept::RIM_LEVERS, *escalation)
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,

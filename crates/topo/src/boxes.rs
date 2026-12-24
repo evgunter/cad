@@ -1766,14 +1766,25 @@ pub(crate) mod tests {
                 ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
             }
         });
-        // A PARALLEL at `v`: the torus cut by the plane ⊥ the axis
-        // there. Ascending in `u` when `up`, descending otherwise.
+        // A PARALLEL at `v`, ascending in `u` when `up`, descending
+        // otherwise: the lower the torus cut by the plane ⊥ the axis
+        // there, the upper an image in the torus's chart, since a plane
+        // just under the tube's top parts from it by no more than its
+        // depth.
         let parallel = |body: &mut Body<f64>, v: f64, up: bool| {
             let c = center + axis * (minor * v.sin());
             let radius = major + minor * v.cos();
-            let plane = body.add_surface(Surface::Plane {
-                frame: geom::Frame::new(c, axis, u_ref),
-            });
+            let description = if up {
+                let plane = body.add_surface(Surface::Plane {
+                    frame: geom::Frame::new(c, axis, u_ref),
+                });
+                EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(torus, plane),
+                    selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, v)),
+                }
+            } else {
+                EdgeDescriptionSpec::chart(torus)
+            };
             let (carrier, t0, t1) = if up {
                 (
                     Curve3::circle(c, axis, geom_core::Size::fixture(radius), u_ref),
@@ -1788,10 +1799,7 @@ pub(crate) mod tests {
                 )
             };
             EdgeCurveSpec {
-                description: EdgeDescriptionSpec::Intersection {
-                    pair: SurfacePair::new(torus, plane),
-                    selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, v)),
-                },
+                description,
                 carrier,
                 param_start: t0,
                 param_end: t1,
