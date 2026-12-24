@@ -356,7 +356,7 @@ fn a_cap_moved_into_the_band_of_a_wedge_apex_escalates() {
         match topo::replace_face_offset(&mut moved, face, d, tol) {
             Err(topo::ReplaceFaceError::Escalated { source }) => assert_eq!(
                 source.predicate,
-                Some(geom_brep::SectionPoseRead::PlaneConeApexPair.key()),
+                Some(geom_brep::SectionPoseRead::PlaneConeApexPair.erased()),
                 "{face:?}: escalates on the pair's reach"
             ),
             other => panic!("{face:?}: wanted the pair's escalation, got {other:?}"),
@@ -937,6 +937,53 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
                 4.0 * eps,
             );
         }
+    }
+}
+
+/// **Every op of a box face moved within ε of a frustum's virtual apex is
+/// embedded**: one pose of
+/// `a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op`, each
+/// op asked the embedding question whole at the gate's budgets. The box
+/// face cuts the wall along two lines that run beside its rulings, so they
+/// are no coordinate lines of its chart. Where one meets a rim the cone's
+/// corner is a coordinate line's and a curve's, and faces that share the
+/// vertex alone with the wall are parted from that corner's quadrant
+/// (`topo::injective`'s `present_vertex_corner`). Red, refused at the
+/// depth floor, if a cone's corner at a vertex shared alone is read by
+/// nothing.
+#[test]
+fn the_ops_of_a_box_face_within_eps_of_a_virtual_apex_are_embedded() {
+    use topo::BooleanResult;
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let pose = Affine3::translation(Vec3::new(0.3, 0.1, 0.2))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.3);
+    let [(frustum, _), (boxed, _)] =
+        frustum_and_virtual_apex_box((-0.3, 0.25), &pose, (0.1, 0.5 * tol.eps()));
+    for (what, built) in [
+        ("frustum ∪ box", topo::union(&frustum, &boxed, tol)),
+        ("frustum ∩ box", topo::intersect(&frustum, &boxed, tol)),
+        ("frustum ∖ box", topo::subtract(&frustum, &boxed, tol)),
+        ("box ∖ frustum", topo::subtract(&boxed, &frustum, tol)),
+    ] {
+        let Ok(BooleanResult::Body(built)) = built else {
+            panic!("{what} builds");
+        };
+        let report = embedded(
+            &built.body.geometric(),
+            built.body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert_eq!(
+            report.verdict,
+            Embedding::Embedded,
+            "{what}: {:?}",
+            report.receipt
+        );
     }
 }
 

@@ -548,7 +548,7 @@ fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
 /// A meeting on two edges' interiors, as pass 5′ reports it.
 pub(crate) struct Interior<T: Real> {
     /// The meeting's point.
-    pub(super) point: Point3<T>,
+    pub(crate) point: Point3<T>,
     /// The margin the first edge's reading put it on that edge by.
     pub(super) margin: MarginDiag,
     /// Its parameter on each edge's carrier, the first edge's first.
@@ -627,19 +627,46 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// lanes' vectors. Where the meeting refuses, its escalations are the
 /// node's undecided reading, which the subdivision driver refines; where
 /// it decides, they were superseded by its decision.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
-)]
 pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    meet_unlogged_past(a, b, None, band).0
+}
+
+/// The ends two spans in one plane share, each on the one and on the
+/// other, and the plane's normal.
+type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
+
+/// [`meet_unlogged`], with whether a refusal stands: it does unless the
+/// two spans, in the plane of the normal beside `ends`, stand apart past
+/// the ends `ends` they share, everywhere
+/// where they share none ([`geom_brep::curve_pair::apart_past_ends`],
+/// not asked where `ends` is `None`). Its escalations are on the log only
+/// where it does: a reader whose corner arm reads a shared end (tier 3's
+/// loop arm, `crate::loop_crossing`) rests no answer on a refusal about
+/// that end alone, so it is no cue to refine.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
+)]
+pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    ends: Option<SharedEnds<'_, T>>,
+    band: Band,
+) -> (Result<Meetings<T>, MeetRefusal<T>>, bool) {
+    use geom_brep::curve_pair::apart_past_ends;
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
-        || geom_brep::curve_pair::meet(a, b, band),
-        Result::is_err,
+        || {
+            let met = geom_brep::curve_pair::meet(a, b, band);
+            let unread = met.is_err()
+                && !ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
+            (met, unread)
+        },
+        |&(_, unread)| unread,
     )
 }
 
@@ -787,9 +814,10 @@ mod tests {
             (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
         ] {
             assert!(
-                why.sentence().ends_with(ending),
+                why.sentence(Some(geom_brep::recourse::Reading::AtRest.into()))
+                    .ends_with(ending),
                 "{why:?}: {}",
-                why.sentence()
+                why.sentence(Some(geom_brep::recourse::Reading::AtRest.into()))
             );
         }
     }
@@ -825,7 +853,7 @@ mod tests {
                      longer overlap"
                 ),
             ),
-            (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
+            (TouchUnread::OffInterior, "disagree"),
         ] {
             let undecided = why.undecided();
             assert_eq!(undecided, Undecided::Touch(why), "{why:?}: carried whole");
@@ -834,6 +862,12 @@ mod tests {
                 undecided.what().ends_with(ending),
                 "{why:?}: {}",
                 undecided.what()
+            );
+            // The disagreement alone is a defect, the kernel's.
+            assert_eq!(
+                undecided.fault(),
+                (why == TouchUnread::OffInterior).then_some(geom_core::Culprit::Kernel),
+                "{why:?}"
             );
         }
         let corrupt = TouchUnread::Corrupt.undecided();
@@ -917,7 +951,10 @@ mod tests {
             let mut errors = Vec::new();
             super::refuse_meeting(EdgeKey::default(), why, &mut errors);
             assert_eq!(
-                errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                errors
+                    .iter()
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
+                    .collect::<Vec<_>>(),
                 [format!(
                     "an edge could not be checked: {reading}. {recourse}"
                 )],
@@ -980,7 +1017,10 @@ mod tests {
                 "{why:?}: the cause renders as its reason's sentence"
             );
             assert_eq!(
-                errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                errors
+                    .iter()
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
+                    .collect::<Vec<_>>(),
                 [format!(
                     "an edge could not be checked: {sentence}. {recourse}"
                 )],

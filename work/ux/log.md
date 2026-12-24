@@ -4693,3 +4693,75 @@ review of each of its two parts, and my own read of the fixes).
   `die_composed_tour`, for the sake of one fillet's form. It opens a small
   rounded box now. A new slow row is run once at CI's own opt levels before its
   PR lands.
+
+**2026-12-24 04:49Z. Main did not compile for a few minutes after PR 10160** (the
+viewer's test binary only): the PR called a test helper that another PR had
+taken out while the last check of the merge ran.
+
+- **Class: a merge checked against one main and landed on a later one.** A merge
+  without a conflict still broke. Before a landing that skips the hosted run,
+  what main gained since the check is searched for the names that it removes.
+
+**2026-12-24 05:06Z. A Combine commit is live only where the press lands** (PR 10272, one
+full review, and my own read of the fixes).
+
+- **Class: a tool that offers a commit without asking the door.** The five tools
+  of the Combine menu ask now. Blend, shell, loft, assertion and a profile on a
+  face do not yet: `a-tool-outside-the-combine-menu-offers-a-commit-the-door-refuses`.
+- **Class: a wanted change of words that left an expectation behind.** A slow
+  row of `range_reading` was red on main since the day before. A change of a
+  sentence searches the slow rows for it too.
+
+**2026-12-24 05:31Z. An edit beside a slow boolean costs what it changes** (PR 10305, a dual
+review, and my own read of the fixes and of the one conflict with PR 10160).
+
+- **Class: a memo that keeps a value and not what is read off it.** The boolean
+  was served from the memo; its gather and its pieces' count were made again at
+  each landing. Both are kept with the value now.
+- **Class: an answer kept under a scalar that logs as it decides.** A gather
+  handed over writes no receipt, so under a symbolic session each is made where
+  it is read. borders'
+  `a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first` holds
+  the rest of the class.
+- Next: `ux/checks-off-the-window` (the checks leave the window's thread). The
+  two other P1 rows that this PR opens want a design first.
+
+**2026-12-24 08:21Z. What the window shows while something is still being worked out**
+(PR 10449; Ev said yes to both halves).
+
+- Each thing appears as soon as what it reads is worked out, and a body that is
+  being worked out again keeps its last finished picture, faded and named. GQ2 and
+  GQ6 say it. The kernel's half is on `ux/as-it-settles`, and the window's follows
+  it.
+- The chain downstream of an older finished result is left out of the first
+  version (`a-copy-trails-its-body-by-an-edit-during-a-drag`).
+**2026-12-24 06:54Z. A cut no longer warns of its own crossing** (PR 10277, a kernel fix
+for a person's report; a dual review, and my own read of the last shape).
+
+- **Class: a value read back as a finding.** A crossing put a vertex on a face,
+  a later pass measured that vertex against the same face, read zero, and called
+  it a coincidence. What an operation makes is not evidence about the document.
+- Five pins held such rows as right, one of them on purpose. **A pin that counts
+  warnings says what each of them is**, or it holds the false ones too.
+- 2026-12-24, from EMBEDGATE: PR 10305's row `two_halves_of_one_split_land_again_deciding_nothing`
+  costs 1.3 s alone and reddens the closure job on other branches; filed as
+  `a-split-landed-again-row-is-over-the-fast-sets-bar`.
+**2026-12-24 05:48Z. A revolve's axis is a line of its profile** (PR 10323, U7 of selfref's
+chain; one full review, and my own read of the fixes and of the merge with
+PR 10160).
+
+- **Class: a number of a node that the node does not hold.** The line's slides and
+  spin sit in a variable's definition, and every reader that asked the node for
+  its numbers missed them: who reads a variable, how it is said, whether a
+  delete is structural. The node's own list is called `own_slots` now, so that
+  a reader has to choose, and `Doc::slots` is the whole.
+- **Files that hold a revolve do not open any more.** Before release nothing is
+  migrated (DESIGN, Band 4). `scripts/revolve_axis_lines.py` rewrites one.
+
+**2026-12-24 06:46Z. PR 10323's hosted run named three things that no local
+gate had** (UX orchestrator). `demos/tour` was unformatted, since `cargo fmt
+--all` stops at the workspace; two `zip`s had no `strict=`, since nobody ran
+`ruff`; and a row of PR 10305 costs 1.4 s, since that PR landed on local
+evidence and its time was never read on a runner. **Class: a landing without
+the hosted run has to run what only the hosted run does**, or name it as not
+run. The lanes' local gate (`ux/briefs`) lists the first two now.

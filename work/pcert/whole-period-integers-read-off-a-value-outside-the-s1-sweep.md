@@ -2,8 +2,9 @@
 id: whole-period-integers-read-off-a-value-outside-the-s1-sweep
 kind: issue
 title: Whole-period integers read off a value by round, floor or periodic_branch, outside B2b's S1 sweep: three C4 violations, the rest renames no reader tells apart
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -134,3 +135,7 @@ reduced by hand. A second set it matched and did not classify, all
 `step-import`'s `entities.rs:2070` and `normalize.rs:688`.
 
 - 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. `topo::coherence::wrapped` is gone; `mesh::walk` remains.
+
+## Closed (2026-12-24, tracker clean-up): merged into `topo-reads-angles-off-the-geometry-without-a-stated-reference`
+
+The same audit under the same clause. The first violation is fixed (`ellipse_pcurve_on_cylinder` places by `Period::near`), and the two left are carried there.
