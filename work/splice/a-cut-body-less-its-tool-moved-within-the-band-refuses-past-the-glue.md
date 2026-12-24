@@ -25,6 +25,11 @@ less than the zero band, which is the distance the glue door allows. At
 | 0.99 between them | builds | `CurvedPierceUnsupported` | `Coincidence(Sectors)`, 1.4e-6 |
 | 0.9999 along `x` | `CurvedPierceEscalated { CurveMeeting }`, 1.0002e-6 | builds | `CurveMeeting`, 1.0015e-6 |
 
+At 1e-9, the refusals differ. The torus refuses 0.99 between them, at the
+description's own incidence (1.008e-9), and builds the others. The cone
+builds along `x` and `y` and refuses the same between. The ball refuses along
+`y` from 0.5 on and between, and builds along `x`.
+
 Every refusal is typed, and every margin is just past the zero band: the
 move and the edge's own fit error add up to it. The bodies are those of
 `crates/sweep/tests/a_cut_body_answers_its_own_tool_again.rs`.

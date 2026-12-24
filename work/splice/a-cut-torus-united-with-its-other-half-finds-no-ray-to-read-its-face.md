@@ -27,8 +27,10 @@ The less-the-brick operations on the same two halves build
 ## Why
 
 Not traced. Every ray that the region door casts from the point is set
-aside, on a face that a fitted spline edge bounds. The lane on PR 10392
-changes how a ray's stretch near a spline edge is read, and has the pose.
+aside, on a face that a fitted spline edge bounds. The refusal is the face
+door's region walk (`crates/topo/src/contain.rs` `region_placement`, on
+`RegionRefusal::RayExhausted`). PR 10392 changes how a point is read
+against a spline *face*, and does not reach it.
 
 ## Done when
 
