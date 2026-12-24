@@ -1890,3 +1890,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 **The wavy loft's cause 3** opens on 10466 (H), 1e-12 refused: a plane cannot read its own finely knotted cut edge there (geom-brep); that fix ruled local, M, P2, the spline lane's. **The cap circle's end** goes from the arc-return lane (no machine since 00:59Z) to the tangent-tie lane, after its touch line. Slow half 2: 848 of 1,245; of its seven new reds two are main's.
 
 2026-12-24 08:23Z **PR 10208 merged into main.** The torus-reflex lane (10438) and the torus-line lane take main in.
+
+2026-12-24 08:25Z **PR 10475** (a plane's corner along both chart axes, read in a turned chart; the wavy loft's cause 3), stacked on 10466: letter H, dual, since a wrong region there certifies a crossing; brief written, drawn at dispatch, after the pairs for 10466 and 10468. **PR 10353:** its row is its last commit; hosted run started, merges on green. **`cone ∖ rod`:** main's tier 3′ calls it a crossing too (the P0 row), so that red is main's defect asked earlier, not the gate's.
