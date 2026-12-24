@@ -48,17 +48,17 @@
 //! crossing by the band (`curve_pair::beside`'s module docs and rows).
 //!
 //! **An edge against itself.** An edge that may meet itself is read as the
-//! parts of it that run on ([`parts_that_run_on`]), each against the
-//! others. Two parts beside each other share a cut, which is no corner and
-//! no meeting. An edge with no such parts is undecided, and says why
-//! ([`PartsUnread`]).
+//! parts of it that run on ([`geom_brep::curve_pair::parts_that_run_on`]),
+//! each against the others. Two parts beside each other share a cut, which
+//! is no corner and no meeting. An edge with no such parts is undecided,
+//! and says why ([`PartsUnread`]).
 //!
 //! **A pair the reader walks** ([`walked`]: a spiric, NURBS or
 //! periodic carrier) is asked first whether it stands apart, which the
 //! walk cannot show of two long edges close beside each other. Where it
 //! meets, the sectors are read where the two edges run level
-//! ([`beside_a_touch`]), since the walk names a point beside a touch and
-//! the sides there cross. Where two smooth edges meet at no angle, touching
+//! ([`geom_brep::curve_pair::beside_a_touch`]), since the walk names a point
+//! beside a touch and the sides there cross. Where two smooth edges meet at no angle, touching
 //! or crossing at an inflection, or meet twice within reach of the band, the
 //! walk does not settle and the pair is undecided
 //! (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
@@ -129,7 +129,7 @@ const LOOP_EDGE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::Query
 );
 
 /// One edge of the loop's surface boundary as the arm reads it, or a part
-/// of one that may meet itself ([`parts_that_run_on`]).
+/// of one that may meet itself ([`geom_brep::curve_pair::parts_that_run_on`]).
 struct Read<'a, T: geom_core::Real> {
     he: HalfEdgeKey,
     edge: EdgeKey,
