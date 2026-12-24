@@ -675,12 +675,12 @@ pub(super) struct UnsupportedPair {
 /// object to there.
 ///
 /// The rung is kind-generic and it is not kind-blind: what a
-/// declaration may name is bounded by the certified carrier inventory
-/// (`validate_declarations`' `inventory_face`, which is
-/// [`mod@geom_brep::carrier_eq`]'s rung list). A kind with no rung cannot
-/// survive into a declaration, so it can never be covered here — one
-/// list decides both, and widening this gate is exactly and only
-/// widening that ladder.
+/// declaration may name is bounded by what the face-pair door reads
+/// (`validate_declarations`' `inventory_face`:
+/// [`mod@geom_brep::carrier_eq`]'s rung list, and two splines glued one
+/// surface on their nets). A pair the door does not read cannot survive
+/// into a declaration, so it can never be covered here: widening this
+/// gate is exactly and only widening that door.
 ///
 /// Coverage is per PAIR, never per face: an offending face still
 /// disqualifies the operation through any OTHER face of the far
@@ -5406,7 +5406,7 @@ fn parents_distinct_from<T: geom_brep::ScalarLanes>(
     .all(|pf| {
         pf.is_some_and(|pf| {
             match super::carrier_pair::carrier_pair_relation(x, pf, y, face, band) {
-                Ok(Ok(geom_brep::CarrierRelation::Distinct)) => true,
+                Ok(Ok(Some(geom_brep::CarrierRelation::Distinct))) => true,
                 Err(super::carrier_pair::PairUnread::OutsideInventory) => {
                     match x.proven_face(pf).expect_described() {
                         geom::Surface::Nurbs(sheet) => {
