@@ -19,6 +19,7 @@ use super::{MergeCoplanarError, simply_connected};
 use crate::Body;
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
+use crate::geometry::SurfaceKey;
 use crate::strut::StrutRefusal;
 use crate::test_support_closed_wall::{barrel, barrel_solid, rim};
 use crate::test_support_fixtures::dome;
@@ -180,61 +181,104 @@ fn a_spline_chart_is_simply_connected_where_its_net_is_decided_open() {
     }
 }
 
-/// A cone over the [`barrel`]'s section, its apex at the origin and its rim
-/// at `z = 1`, whose two sides are one generator up to `v = ½` and part
-/// from there to stand `0.3` apart at the rim.
-fn slit_cone() -> NurbsSurface<f64> {
-    let wall = barrel(1.0, 0.0);
-    let section: Vec<_> = wall.control().iter().step_by(3).copied().collect();
-    let last = section.len() - 1;
-    let control: Vec<_> = section
+/// A sheet ruled from a segment of the x axis, `foot` to each side of the
+/// origin, up to a curve round the z axis at `z = 1`. Its bottom row runs the
+/// segment out and back at one speed, folded at the double knot `u = ½`, and
+/// is one point, a cone's apex, where `foot` is zero. Its two sides leave one
+/// point of that row and stand `0.3` apart at the rim, which is smooth.
+fn slit_sheet(foot: f64) -> NurbsSurface<f64> {
+    let rim = [
+        (1.0, 0.0),
+        (-1.0, 1.5),
+        (-1.0, 0.0),
+        (-1.0, -1.5),
+        (1.0, -0.3),
+    ];
+    let along = [1.0, 0.0, -1.0, 0.0, 1.0];
+    let control = rim
         .iter()
-        .enumerate()
-        .flat_map(|(i, p)| {
-            let turned = if i == last { -0.3 } else { 0.0 };
-            [
-                Point3::new(0.0, 0.0, 0.0),
-                Point3::new(0.5 * p.x, 0.5 * p.y, 0.5),
-                Point3::new(p.x, p.y + turned, 1.0),
-            ]
-        })
+        .zip(along)
+        .flat_map(|(&(x, y), s)| [Point3::new(s * foot, 0.0, 0.0), Point3::new(x, y, 1.0)])
         .collect();
-    let weights = vec![1.0; control.len()];
     NurbsSurface::new(
-        wall.knot_values_u().clone(),
-        KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
         control,
-        weights,
+        vec![1.0; 10],
     )
     .unwrap()
 }
 
+/// The generator of a [`slit_sheet`] at `u`, from its bottom row to its rim.
+fn sheet_generator(net: &NurbsSurface<f64>, key: SurfaceKey, u: f64) -> EdgeCurveSpec<f64> {
+    let ends = [0.0, 1.0].map(|v| net.eval(u, v)).to_vec();
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            Pcurve::iso_column(u, (0.0, 1.0), (0.0, 1.0)),
+        ),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(net.knot_values_v().clone(), ends, vec![1.0; 2]).unwrap(),
+        )),
+        param_start: 0.0,
+        param_end: 1.0,
+    }
+}
+
+/// The bottom row of a [`slit_sheet`] (`v = 0`) or its rim (`v = 1`), over
+/// `span`.
+fn sheet_row(
+    net: &NurbsSurface<f64>,
+    key: SurfaceKey,
+    v: f64,
+    span: (f64, f64),
+) -> EdgeCurveSpec<f64> {
+    let first = if v == 0.0 { 0 } else { 1 };
+    let row = net
+        .control()
+        .iter()
+        .skip(first)
+        .step_by(2)
+        .copied()
+        .collect();
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_row(v, span, span)),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(net.knot_values_u().clone(), row, vec![1.0; 5]).unwrap(),
+        )),
+        param_start: span.0,
+        param_end: span.1,
+    }
+}
+
 /// **An edge along which an open net meets itself is not killed.** The
-/// slit cone's sheet is cut by its generator at `u = ½` and by the one its
-/// two sides share below `v = ½`, so its two faces meet along both. The
-/// second runs down one side of the chart and up the other, and a face
-/// without it has an outline that closes in space alone.
+/// sheet over a folded segment is cut by its generator at `u = ½`, so its two
+/// faces meet along that and along the fold. The fold's two halves run on two
+/// stretches of the chart's bottom side, so a face without it has an outline
+/// that closes in space alone. With the generator gone the fold's far end is
+/// free, and no singular point of the chart, so nothing before the outline's
+/// reading keeps it.
 ///
 /// Red where the outline is read only after a kill that makes a ring.
 #[test]
 fn an_edge_where_an_open_net_meets_itself_stays() {
     let tol = Tol::witness();
-    let net = slit_cone();
+    let net = slit_sheet(0.5);
     let band = Band::linear(tol).unwrap();
     assert!(
         simply_connected(&Surface::Nurbs(Arc::new(net.clone())), band),
         "its sides are decided apart at the rim"
     );
-    let apex = Point3::new(0.0, 0.0, 0.0);
+    let turn = net.eval(0.5, 0.0);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(apex, FaceSense::ALONG).unwrap();
+    let seed = body.mvfs(turn, FaceSense::ALONG).unwrap();
     // The seed is the sheet's other side, on a plane of its own.
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
             surface: Surface::Plane {
                 frame: geom::Frame::new(
-                    apex,
+                    turn,
                     -geom_core::Vec3::unit_z(),
                     geom_core::Vec3::unit_x(),
                 ),
@@ -244,90 +288,55 @@ fn an_edge_where_an_open_net_meets_itself_stays() {
     )
     .unwrap();
     let key = body.add_surface(Surface::Nurbs(Arc::new(net.clone())));
-    // A generator from `v = a` to `b`, and the rim from `u = a` to `b`.
-    let line = |u: f64, span: (f64, f64)| EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_column(u, span, span)),
-        carrier: Curve3::Nurbs(Arc::new(
-            NurbsCurve3::new(
-                net.knot_values_v().clone(),
-                [0.0, 0.5, 1.0].map(|v| net.eval(u, v)).to_vec(),
-                vec![1.0; 3],
-            )
-            .unwrap(),
-        )),
-        param_start: span.0,
-        param_end: span.1,
-    };
-    let rim = |(a, b): (f64, f64)| EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(key, Pcurve::iso_row(1.0, (a, b), (a, b))),
-        carrier: Curve3::Nurbs(Arc::new(
-            NurbsCurve3::new(
-                net.knot_values_u().clone(),
-                net.control().iter().skip(2).step_by(3).copied().collect(),
-                vec![1.0; net.control_counts().0],
-            )
-            .unwrap(),
-        )),
-        param_start: a,
-        param_end: b,
-    };
+    let line = |u| sheet_generator(&net, key, u);
+    let row = |v, span| sheet_row(&net, key, v, span);
     let fan = |he| MevSite::Fan { he1: he, he2: he };
     let sheet = FaceSurface::Shared {
         key,
         sense: FaceSense::ALONG,
     };
-    // From the apex up the middle generator and up the shared one, then up
-    // each side to the rim and along it to the middle.
+    // From the fold's turn up the middle generator and along the fold, then
+    // up each side to the rim and along it to the middle.
     let middle = body
         .mev(
             MevSite::Lone {
                 r#loop: seed.r#loop,
             },
             net.eval(0.5, 1.0),
-            line(0.5, (0.0, 1.0)),
+            line(0.5),
             tol,
         )
         .unwrap();
-    let shared = body
+    let fold = body
         .mev(
             fan(middle.he_plus),
-            net.eval(0.0, 0.5),
-            line(0.0, (0.0, 0.5)),
+            net.eval(1.0, 0.0),
+            row(0.0, (0.5, 1.0)),
             tol,
         )
         .unwrap();
     let first = body
-        .mev(
-            fan(shared.he_minus),
-            net.eval(0.0, 1.0),
-            line(0.0, (0.5, 1.0)),
-            tol,
-        )
+        .mev(fan(fold.he_minus), net.eval(0.0, 1.0), line(0.0), tol)
         .unwrap();
     body.mef(
         MefSite::Chords {
             he1: first.he_minus,
             he2: middle.he_minus,
         },
-        rim((0.0, 0.5)),
+        row(1.0, (0.0, 0.5)),
         sheet.clone(),
         tol,
     )
     .unwrap();
     let last = body
-        .mev(
-            fan(first.he_plus),
-            net.eval(1.0, 1.0),
-            line(1.0, (0.5, 1.0)),
-            tol,
-        )
+        .mev(fan(first.he_plus), net.eval(1.0, 1.0), line(1.0), tol)
         .unwrap();
     body.mef(
         MefSite::Chords {
             he1: middle.he_minus,
             he2: last.he_minus,
         },
-        rim((0.5, 1.0)),
+        row(1.0, (0.5, 1.0)),
         sheet,
         tol,
     )
@@ -594,7 +603,7 @@ fn a_wall_whose_sides_meet_at_one_end_merges_whole() {
 #[test]
 fn a_strut_to_a_collapsed_side_is_not_pruned() {
     let tol = Tol::witness();
-    let net = slit_cone();
+    let net = slit_sheet(0.0);
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(net.eval(0.5, 0.0), FaceSense::ALONG).unwrap();
     let wall = FaceSurface::New {
@@ -602,22 +611,7 @@ fn a_strut_to_a_collapsed_side_is_not_pruned() {
         sense: FaceSense::ALONG,
     };
     let key = body.set_face_surface(seed.face, wall).unwrap();
-    let up = EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(
-            key,
-            Pcurve::iso_column(0.5, (0.0, 1.0), (0.0, 1.0)),
-        ),
-        carrier: Curve3::Nurbs(Arc::new(
-            NurbsCurve3::new(
-                net.knot_values_v().clone(),
-                [0.0, 0.5, 1.0].map(|v| net.eval(0.5, v)).to_vec(),
-                vec![1.0; 3],
-            )
-            .unwrap(),
-        )),
-        param_start: 0.0,
-        param_end: 1.0,
-    };
+    let up = sheet_generator(&net, key, 0.5);
     let lone = MevSite::Lone {
         r#loop: seed.r#loop,
     };
@@ -630,7 +624,7 @@ fn a_strut_to_a_collapsed_side_is_not_pruned() {
         .mev(
             along,
             net.eval(1.0, 1.0),
-            rim(&net, key, (0.5, 1.0), 1.0),
+            sheet_row(&net, key, 1.0, (0.5, 1.0)),
             tol,
         )
         .unwrap();
