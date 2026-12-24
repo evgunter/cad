@@ -299,7 +299,7 @@ Probes are the `d5l_*` tests in `crates/profile/tests/review_d5_second.rs`, run 
 
 ### 3. `along`
 
-DEMONSTRATED (`d5l_along`). Every length from 10.1 ε to 1e150 draws. Of ten such lengths, nine give the unit's own arc bit for bit, and a length of 3 differs in the last bit. Zero, and a length under ε, is `ZeroDirection`. From ε to 10 ε it is undecided. 1e160, infinity and NaN are `NonFiniteDirection`. This is what `.toward` does, through the same function.
+DEMONSTRATED (`d5l_along`). Every length from 10.1 ε to 1e150 draws. Of the nine such lengths tried at 1e-9, eight give the unit's own arc bit for bit, and a length of 3 differs in the last bit. Zero, and a length under ε, is `ZeroDirection`. From ε to 10 ε it is undecided. 1e160, infinity and NaN are `NonFiniteDirection`. This is what `.toward` does, through the same function.
 
 ### What ran
 
