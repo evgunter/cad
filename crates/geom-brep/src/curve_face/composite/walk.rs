@@ -112,6 +112,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 use super::CompositeRefusal;
@@ -122,6 +123,13 @@ use crate::pcurve_cache::spline_incidence::{Control, refined};
 use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
 use geom_core::ladder::{Answering, Rung, climb};
+
+/// What the walk of a span counts: [`PIECE_BUDGET`] past
+/// those it starts from is its cap.
+const RING_PIECES: Counted = Counted {
+    name: "ring_pieces",
+    unit: "pieces of a spline's span",
+};
 
 geom_core::decisions! {
     /// What a spline edge's crossings of an analytic face read of the
@@ -467,7 +475,11 @@ fn read<T: crate::ScalarLanes>(
     // piece is settled on its own closed interval, so the meetings
     // outside the windows are exactly the ones found.
     let mut windows: Vec<((T, T), MeetFault)> = Vec::new();
-    let mut budget = Budget::new(PIECE_BUDGET.saturating_add(pieces.len()));
+    let cap = Allowed::fixed(Cap::new(
+        &RING_PIECES,
+        PIECE_BUDGET.saturating_add(pieces.len()),
+    ));
+    let mut budget = Budget::new(cap.limit());
     let walked = bisect_within(pieces, &mut budget, |piece: Piece<T>| {
         // Whether the piece before is open at this piece's start. One this
         // piece does not read stays open, and is a window where the next
@@ -539,10 +551,12 @@ fn read<T: crate::ScalarLanes>(
                     let Some(goes) = way(&piece) else {
                         return cut(piece, floor, &read).map(Step::Halve);
                     };
-                    // No row reds without this check of the way, nor
-                    // without `lead`'s below: a carrier with a crease at
-                    // the knot is refused before, and on every other pose
-                    // driven the end's own reading refuses the run after.
+                    // This check of the way, and `lead`'s below, part the
+                    // run from a carrier that turns back at a corner: at a
+                    // smooth knot both pieces' slopes are proved strictly
+                    // on the one slope there, and cannot differ. A corner
+                    // near the meeting is refused as a crease as well; one
+                    // a shallow run away from it is refused here alone.
                     if pending && open.as_ref().is_some_and(|o| o.side == goes.flip()) {
                         let Some(mut run) = open.take() else {
                             unreachable!("a pending run is open")
@@ -703,7 +717,9 @@ fn read<T: crate::ScalarLanes>(
         }
     });
     match walked {
-        Err(geom_core::bisect::Exhausted) => return Err(Unsettled::Exhausted.into()),
+        Err(geom_core::bisect::Exhausted) => {
+            return Err(Unsettled::Spent(cap.ran_out(cap.limit())).into());
+        }
         Ok(Some(refusal)) => return Err(refusal),
         Ok(None) => {}
     }
