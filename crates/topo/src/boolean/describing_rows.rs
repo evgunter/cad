@@ -95,6 +95,8 @@ fn a_pass_logs_what_a_pass_for_each_edge_logs() {
             covered,
             "{name}: whether an edge reads a cover"
         );
+        let tangent = apart.1.contains("TangentIntersection");
+        assert_eq!(tangent, !covered, "{name}: whether an edge is tangent");
         assert_eq!(covers(&together.0), covers(&apart.0), "{name}: covers");
         assert!(together == apart, "{name}: the logs or the curves differ");
     }
