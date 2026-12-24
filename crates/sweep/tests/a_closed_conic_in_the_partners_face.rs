@@ -778,7 +778,7 @@ fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<
 /// `z = 0` beside the boss, its hole tangent inside the boss's rim)
 /// overlaps the operands, and the floors' sectors read it as they read
 /// it opposed: the hole's rim leaves the touch inside the boss's wall
-/// (`boolean::sectors` `bounds_overlap`). Every op builds its closed
+/// (`boolean::sectors` `sector_overlap`). Every op builds its closed
 /// form in one shell, in both forms. ∩ is the crescent prism pinched
 /// along the ruling through the touch, in the form main builds for a
 /// nested internal kiss: each wall's own π seam on the ruling and an
@@ -1200,8 +1200,8 @@ fn one_shell_or_gap_at(
 /// **A fate cut whose kept rim leaves along the dropped face's boundary
 /// and bends into it**: the kept copy's rim, tangent inside the dropped
 /// copy's, leaves their touch along the dropped face's boundary edge at
-/// first order, and the cut places it in the corner it bends into one
-/// order down (`boolean::fate`'s `corner_holds`). `A ∩ B` of the
+/// first order, and the cut places it in the corner it stands in
+/// further on (`geom_brep::claim::corner_holds`). `A ∩ B` of the
 /// two-arc rods of
 /// [`a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit`],
 /// `B` over `z ∈ [0, 0.5]`, keeps `A`'s floor and cuts `B`'s along `A`'s
@@ -1632,7 +1632,7 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 /// the arcs between them lie on each other: the section runs along
 /// them, and the long arcs leave their far ends at an angle of about
 /// `2s` that the short arcs' length cannot resolve but the long arcs'
-/// can. The union is one shell (`boolean::sectors` `coincident_run`).
+/// can. The union is one shell (`geom_brep::claim::edge_side`).
 /// Where only one side of the tip is cut, the other side is a true
 /// crescent at the tip, which the union glues over, one shell; where
 /// only one rim is cut, the cut rim
@@ -1642,8 +1642,7 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
 ///
 /// Each rim cut at `±s` alone has a reflex long arc between its two
 /// cuts; its profile escalates at every ε, so a reflex arc never reaches
-/// the reading as a run here (`coincident_run` admits arcs of at most a
-/// half-turn).
+/// the reading as a run here.
 ///
 /// The unions by ε (default, 1e-6, 1e-12), `A ∪ B` then `B ∪ A`.
 #[test]
@@ -2330,8 +2329,8 @@ fn rim_about(c: (f64, f64), r: f64, az: &[f64]) -> ProfileLoop<f64> {
 /// **Short arcs at a crescent's tip, turned and at the finest band**:
 /// the pose of [`short_arcs_at_a_crescents_tip`] at `s = 3e-7`, whose
 /// cuts either side of the tip lie within the band at ε 1e-12 too, so
-/// the skip in `boolean::sectors` `crescent` is read there (that row's
-/// table builds nothing at 1e-12), with the tip turned to azimuth `φ`.
+/// the short arcs are one edge there too (that row's table builds
+/// nothing at 1e-12), with the tip turned to azimuth `φ`.
 /// Every union is one shell at the closed form, `SOUND`. At ε 1e-6 the
 /// profile escalates on the short arcs.
 ///

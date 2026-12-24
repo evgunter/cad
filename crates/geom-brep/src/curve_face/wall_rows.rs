@@ -11,7 +11,7 @@ use core::f64::consts::PI;
 use geom::Curve3;
 use geom_core::{Band, Point3, Size, Vec3};
 
-use super::carrier_distance::{DepartureRefusal, Leaves, departure, departure_from_curve, wall};
+use super::carrier_distance::{Leaves, departure, departure_from_curve, wall};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;

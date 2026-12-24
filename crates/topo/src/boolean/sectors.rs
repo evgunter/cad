@@ -6806,9 +6806,13 @@ mod spline_charge_rows {
             ..line.clone()
         };
         let tie = OnReading {
-            predicate: "row",
-            decided: geom_core::k_stats::decide_reported("row", geom_core::Margin::of(0.0), band())
-                .unwrap(),
+            predicate: "bool_pierce_sector_side",
+            decided: geom_core::k_stats::decide_reported(
+                "bool_pierce_sector_side",
+                geom_core::Margin::of(0.0),
+                band(),
+            )
+            .unwrap(),
             by: crate::bound_side::TiedBy::Band,
         };
         let read = |code, tie, curve| unproved_bend(code, tie, curve, band()).is_ok();

@@ -220,8 +220,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // Whether a crossing or meeting a spline edge or face found lies on
     // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
     // own subjects.
-    ("spline_composite_root_on", &BOOLEAN),
-    ("spline_face_root_on", &BOOLEAN),
     // A point against a spline face's trim (`spline_trim`). Two doors
     // raise them: the boolean's spline arm (`BooleanError`, through
     // `ContainError::Escalated`) and the ring door
@@ -687,10 +685,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("boolean/section_cert.rs: cone_torus: f", NOT_A_NAME),
     ("boolean/section_cert.rs: sign_as: name", FORWARDS),
     (
-        "boolean/sectors.rs: a_crescent_answers_past_bounds_parallel_in_band: x",
-        CARRIER_CALL,
-    ),
-    (
         "boolean/sectors.rs: a_zero_direction_refuses_rather_than_reading_parallel_or_apart: -tiny",
         CARRIER_CALL,
     ),
@@ -702,9 +696,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/sectors.rs: a_zero_direction_refuses_rather_than_reading_parallel_or_apart: tiny",
         CARRIER_CALL,
     ),
-    ("boolean/sectors.rs: coincident_run: a.dir", CARRIER_CALL),
-    ("boolean/sectors.rs: crescent: da", CARRIER_CALL),
-    ("boolean/sectors.rs: bounds_overlap: u", CARRIER_CALL),
     (
         "boolean/sectors.rs: parallel_same_as: reading.predicate",
         FORWARDS,
@@ -717,7 +708,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "boolean/sectors.rs: parallelism_reads_the_directions_and_not_their_norms: u * norm",
         CARRIER_CALL,
     ),
-    ("boolean/sectors.rs: runs_into: dir", CARRIER_CALL),
     (
         "solid_contain.rs: a_root_whose_reach_margin_lies_in_band_is_set_aside: SCHEDULE_ROWS.reaches()",
         ROW_FIELD,
@@ -1104,15 +1094,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "sector_shape.rs: ruling_chord: (SECTOR_APEX_WINDOW, SECTOR_APEX_WINDOW_STRADDLE)",
         ROW_AND_STRADDLE,
     ),
-    ("star/corner.rs: corner_holds: ", ACCESSOR_LIKE_A_DOOR),
-    (
-        "star/corner.rs: corner_holds: (name, names.straddle())",
-        CLOSURE_FORWARDS,
-    ),
-    (
-        "star/corner.rs: corner_holds: (names.bend(), names.bend_straddle())",
-        ROW_FIELD,
-    ),
     (
         "test_support_samples.rs: rejected_negative_as: predicate",
         FORWARDS,
@@ -1127,6 +1108,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("validate.rs: ring_outer_contact: body", CARRIER_CALL),
     ("validate.rs: ring_outer_contact_about_as: $name", FORWARDS),
     ("validate.rs: tier3_local_checks_marked: body", CARRIER_CALL),
+    ("validate.rs: wedge_holds_named: ", ACCESSOR_LIKE_A_DOOR),
+    ("validate.rs: wedge_holds_named: length", NOT_FIRST),
     (
         "vertex_section.rs: posed: (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE)",
         ROW_AND_STRADDLE,
@@ -1180,8 +1163,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("solid_contain.rs: ahead_of: site", FORWARDS),
     ("torus_region.rs: on_the_sheet: row", FORWARDS),
-    ("validate.rs: decide: (a, b)", NOT_FIRST),
-    ("validate.rs: decide: other.origin()", NOT_FIRST),
     ("validate.rs: lines_meet: row", CLOSURE_FORWARDS),
 ];
 

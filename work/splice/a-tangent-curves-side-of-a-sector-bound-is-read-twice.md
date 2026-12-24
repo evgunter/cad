@@ -2,10 +2,11 @@
 id: a-tangent-curves-side-of-a-sector-bound-is-read-twice
 kind: issue
 title: A tangent curve's side of a sector bound is read twice: wall_side decides it and runs_into's parting re-reads it, and the second wins silently
-status: open
+status: closed
 opened: 2026-12-07
 priority: P3
 cost: M
+closed: 2026-12-24
 ---
 
 Found by PR 8579's delta review (SPLICE, the germ-plane unit), filed as
@@ -58,3 +59,12 @@ parting loop into one side reading, in its second PR, and pins the
 disagreeing pose. It also found that `wall_side` steps over a stretch where
 the tilt's side peaks in band, and returns the far side, for an ellipse or
 spline against a line or circle bound. The first PR fixes that.
+
+## Closed (2026-12-24)
+
+One reading answers an edge's side of a sector's bound
+(`geom_brep::claim::edge_side`, through `claim::corner`): `curve_side`,
+`charged_side`, `crescent`'s ladder and `runs_into`'s parting loop are gone.
+The pose where the two readings disagreed is the row
+`an_edge_runs_into_the_face_it_stands_in_and_not_the_one_its_bend_starts_toward`
+(`boolean/sectors.rs`).
