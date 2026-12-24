@@ -2545,3 +2545,14 @@ The path reader's closings are looked at in the fix pass.
 
 **The spline face's review brief is written** (`scalar/briefs` @
 `aa05e9d8c97`), and waits for the lane's report.
+
+## 2026-12-24 17:58Z: check 4 passes an edge that it ran out of work on
+
+Asked by the lane of reached-cap unit 6a. `contact.rs`'s `DEPTH` and `READS`
+break the rule in the hard direction: a spent cover ends at `WedgeRung::Span`,
+which check 4 leaves unmarked with no finding, so a larger cap can turn a body
+that stands into a refusal. A loft shows it at a depth of 2 against 5 and 10; no
+input is known past 10. **Ruled: not in that PR.** `Span` has several causes,
+and check 4 passes all of them on purpose, so it is a row of its own (P2, by the
+lane, with a count of the causes if it is cheap). The stackup's worst case, whose
+hull widens with a larger cap, goes to CERTREAD as a question.
