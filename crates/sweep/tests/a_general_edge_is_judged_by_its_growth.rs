@@ -156,8 +156,8 @@ fn a_holes_rim_is_told_what_is_true_of_its_blend() {
     assert_eq!(cut, [1, 3], "one rim whole and one that the seams cut");
 }
 
-/// A flat at the same rims: 1 mm is not built, and 25 reaches farther than
-/// the shaft does square to the edge.
+/// A flat at the same rims: 1 mm is not built, and at 25 its two feet would
+/// have met at the hole's far mouth, `2·√91` away.
 #[test]
 fn a_flat_at_a_holes_rim_is_told_what_is_true_of_it() {
     let b = shaft(0.003);
@@ -169,7 +169,7 @@ fn a_flat_at_a_holes_rim_is_told_what_is_true_of_it() {
         ));
         let out = ungrown(&b, &rim, 0.025, BlendKind::Chamfer);
         let UngrownWhy::Stops {
-            stop: GrowthEnd::FootRunsOut { support: face },
+            stop: GrowthEnd::ContactsMeet,
             by,
             first: true,
             margin,
@@ -178,13 +178,43 @@ fn a_flat_at_a_holes_rim_is_told_what_is_true_of_it() {
         else {
             panic!("{out:?}");
         };
-        // The shaft is 20 across, and the two rims are each other's mirror.
-        assert!(told(&by).starts_with("0.02 "), "{by:?}");
-        assert_eq!(margin.predicate, BlendDecision::SetbackRoom.erased());
-        assert!(matches!(
-            b.face_surface(face).unwrap(),
-            geom::Surface::Cylinder { radius, .. } if radius.get() == 0.010
-        ));
+        // The two rims are each other's mirror, and are told one size.
+        assert!(told(&by).starts_with("0.01908 "), "{by:?}");
+        assert_eq!(margin.predicate, BlendDecision::ContactsApart.erased());
+    }
+}
+
+/// **A cut that takes the hole's thin sides away takes their stops with
+/// them.** With no more than 1.5 mm of the shaft left either side of the
+/// hole's middle, what is left of the rim has room for a 4 mm ball, which
+/// the whole rim has not.
+#[test]
+fn a_rim_cut_short_of_its_thin_sides_is_judged_on_what_is_left() {
+    let corner = |x: f64, y: f64| (Point2::new(x, y), Segment::Line);
+    let slab = RawLoop::new([
+        corner(-0.02, -0.0015),
+        corner(0.02, -0.0015),
+        corner(0.02, 0.0015),
+        corner(-0.02, 0.0015),
+    ]);
+    let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.050));
+    let slab = Profile::new(plane, vec![slab]).validate(tol()).unwrap();
+    let depth = Extrusion::Distance {
+        depth: 0.1,
+        side: ExtrudeSide::Along,
+    };
+    let slab = extrude(&slab, depth, tol()).unwrap().body;
+    let slab = topo::test_support::finished("slab", slab, tol());
+    let cut = topo::intersect(&shaft(0.003), &slab, tol()).unwrap();
+    let cut = cut.body().unwrap().body.clone();
+    let arcs = rim(&cut, 1.0);
+    assert_eq!(arcs.len(), 2, "one above the hole's middle and one below");
+    for arc in arcs {
+        let error = refused(&cut, &[arc], 0.004, BlendKind::Fillet);
+        assert!(
+            matches!(error, BlendError::SpineUnsupported { .. }),
+            "{error}"
+        );
     }
 }
 

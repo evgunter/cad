@@ -448,13 +448,13 @@ impl Span {
     /// Stations that cover the stretch, past an open edge's end by no more
     /// than the width that end is enclosed to. `None` where the cell has none
     /// of it.
-    pub(super) fn cover(&self) -> Option<(f64, f64)> {
+    pub(super) fn outer(&self) -> Option<(f64, f64)> {
         let (a, b) = (least(self.from), greatest(self.to));
         (a < b).then_some((a, b))
     }
 
     /// Stations certainly of the stretch at every radius of the layer.
-    pub(super) fn sure(&self) -> Option<(f64, f64)> {
+    pub(super) fn inner(&self) -> Option<(f64, f64)> {
         let (a, b) = (greatest(self.from), least(self.to));
         (a < b).then_some((a, b))
     }

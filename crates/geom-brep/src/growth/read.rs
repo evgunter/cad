@@ -56,8 +56,9 @@ impl<K> Ord for Part<K> {
 /// one side of the band, and then up to `narrowing` times more to give its
 /// reader a margin as narrow as the size calls for. `ranges` cover the
 /// edge's own stretch of the chain ([`Layer::spans`]), and the least is over
-/// that and every size the chain covers. `read` takes a range of stations, their centres, and what is known
-/// over a range that holds them, and says what is known over them.
+/// that and every size the chain covers. `read` takes a range of stations,
+/// their centres, and what is known over a range that holds them, and says
+/// what is known over them.
 pub(super) fn least_over<K: Clone>(
     run: &Run,
     (chain, ranges): (&Layer, &[Stations<K>]),
@@ -175,7 +176,7 @@ pub(super) fn ball(run: &Run, chain: &Layer, work: &mut Work) -> (Reading, Readi
         .spans
         .iter()
         .enumerate()
-        .filter_map(|(i, span)| Some((i, span.cover()?, ())))
+        .filter_map(|(i, span)| Some((i, span.outer()?, ())))
         .collect();
     let chain = (chain, whole.as_slice());
     let chord = least_over(run, chain, (work, NARROWING), |_, x, ()| {

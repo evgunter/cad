@@ -398,8 +398,14 @@ fn a_flat_on_an_open_edge_runs_out_at_the_edges_own_end() {
     assert!((limit - 23.29 * MM).abs() < 0.01 * MM, "{limit}");
     let ask = |d: f64| hole.grow::<f64>(HOLE, (from, Some(to)), (Grown::Flat, d));
     ask(0.99 * limit).unwrap();
-    let kind = GrowthEnd::FootRunsOut { support: 0 };
-    let stop = stops_at(ask(1.04 * limit), kind, limit);
+    // The hole's own section there is as long as the shaft's, so either may
+    // be told.
+    let stop = stop(ask(1.04 * limit));
+    assert!(
+        matches!(stop.kind, GrowthEnd::FootRunsOut { .. }),
+        "{stop:?}"
+    );
+    let stop = stops_at(Err(GrowthRefusal::Stops(stop)), stop.kind, limit);
     let ([x, y, z], _) = hole.at(from);
     let off = (stop.at.x - x).hypot(stop.at.y - y).hypot(stop.at.z - z);
     assert!(off < 0.3 * MM, "{stop:?}");
@@ -556,6 +562,18 @@ fn a_bore_is_told_as_a_ceiling() {
         "{stop:?}"
     );
     assert!(stop.grown <= 2.0 * MM && stop.grown > 1.9 * MM, "{stop:?}");
+}
+
+/// A round edge's last cell is not cut to meet its first: these come round
+/// with one cell many times the other, at exactly the size asked for.
+#[test]
+fn a_round_edge_closes_whatever_its_first_and_last_cells() {
+    let (big, small, r) = (12.4458 * MM, 2.7577 * MM, 3.5822 * MM);
+    let hole = Crossing { big, small };
+    for i in 0..12 {
+        let from = (TAU * f64::from(i) / 12.0 + 0.05, None);
+        hole.grow::<f64>(HOLE, from, (Grown::Ball, r)).unwrap();
+    }
 }
 
 /// A family of holes and branches: each ball that fits agrees with the
@@ -798,10 +816,12 @@ fn a_cap_and_a_cone_stop_the_ball_at_their_closed_forms() {
     );
 }
 
-/// A flat at the hole's rim is judged by its feet, square to the edge: at
-/// 25 mm the shaft's section there, a 10 mm circle, reaches only 20.
+/// A flat at the hole's rim is judged by its feet, square to the edge. At
+/// the hole's thin sides one goes straight along the hole and the other
+/// round the shaft, and both come to the hole's far mouth together, where
+/// the shaft itself still reaches farther.
 #[test]
-fn a_flat_whose_foot_runs_out_stops_at_the_sections_far_side() {
+fn a_flat_through_a_shaft_stops_at_the_holes_far_mouth() {
     let hole = Crossing {
         big: 10.0 * MM,
         small: 3.0 * MM,
@@ -813,7 +833,7 @@ fn a_flat_whose_foot_runs_out_stops_at_the_sections_far_side() {
     // From wherever the rim is said to start.
     for from in [0.3, 1.5, 4.0] {
         let answer = hole.grow::<f64>(HOLE, (from, None), (Grown::Flat, 25.0 * MM));
-        stops_at(answer, GrowthEnd::FootRunsOut { support: 0 }, 20.0 * MM);
+        stops_at(answer, GrowthEnd::ContactsMeet, 2.0 * 91.0f64.sqrt() * MM);
     }
 }
 

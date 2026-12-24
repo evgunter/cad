@@ -121,13 +121,13 @@ fn axial(x: V3, origin: V3, axis: V3) -> Axial {
 }
 
 impl Support {
-    /// `s` with the ball on `side`, read beside `near`, a point of it,
+    /// `s` with the ball on `side`, read at `beside`, a point by it,
     /// which says the nappe of a cone. `None` for a kind that has no
     /// distance in closed form here (a spindle sheet, a spline, a fit).
     pub(super) fn of<T: CertifiedBounds>(
         s: &Surface<T>,
         side: SurfaceSide,
-        near: V3,
+        beside: V3,
     ) -> Option<Self> {
         let shape = match *s {
             Surface::Plane { frame, .. } => Shape::Plane {
@@ -153,7 +153,7 @@ impl Support {
                 // The nappe is a choice, and every reading of the cone is
                 // of the one chosen: a point beside the apex picks one
                 // whose distance the edge is then not at, and refuses.
-                let opens = geom_core::interval::middle_of((near - apex).dot(axis)) >= 0.0;
+                let opens = geom_core::interval::middle_of((beside - apex).dot(axis)) >= 0.0;
                 Shape::Cone {
                     apex,
                     axis: if opens { axis } else { -axis },

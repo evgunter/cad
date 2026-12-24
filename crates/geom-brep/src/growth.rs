@@ -91,9 +91,10 @@ const FIRST_LAYER: f64 = 1.0 / 8.0;
 const THICKER: f64 = 1.5;
 /// A layer thinner than this share of the size is not tried.
 const THINNEST: f64 = 1.0 / (1u64 << 18) as f64;
-/// With a size known to be refuted, a layer thinner than this share of it is
-/// not tried: the first stop is not to be had, and the refusal says so.
-const THIN_UNDER_A_CEILING: f64 = 1.0 / 1024.0;
+/// With a size known to be refuted, a layer thinner than this share of what
+/// is left to it is not tried: the first stop is not to be had, and the
+/// refusal says so.
+const THIN_UNDER_A_CEILING: f64 = 1.0 / 256.0;
 /// The size a growth is proved to and the one it is refuted past are one
 /// where they differ by no more than this share.
 pub(super) const AGREE: f64 = 1.0 / 256.0;
@@ -479,7 +480,7 @@ impl Run {
                     }
                     thick = 0.5 * thick.min(to - reached);
                     let floor = match ceiling {
-                        Some(known) => THIN_UNDER_A_CEILING * known.limit,
+                        Some(known) => THIN_UNDER_A_CEILING * (known.limit - reached),
                         None => THINNEST * size,
                     };
                     if thick < floor || work.0 == 0 {
@@ -539,7 +540,7 @@ impl Run {
             .iter()
             .zip(&last.spans)
             .filter_map(|(cell, span)| {
-                let (a, b) = span.cover()?;
+                let (a, b) = span.outer()?;
                 let stations = Interval::from_bounds(a, b);
                 let x = cell.over(&self.pair, stations, cell.offsets(last.radii));
                 let m = tube::jets(&self.pair, x);

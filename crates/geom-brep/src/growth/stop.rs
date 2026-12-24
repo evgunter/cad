@@ -29,6 +29,10 @@ const CUBES: u32 = 24;
 /// the size, at which it has settled.
 const PROPOSING: u32 = 30;
 const SETTLED: f64 = 1e-14;
+/// How far over its critical point's size a path is let rise, as a share of
+/// it, before it is let rise as far as the growth is asked to go. Most fall
+/// away from there, and cut short enough are shown to.
+const RISES: [f64; 2] = [1e-6, 1e-3];
 /// The shares of a cell's stretch at which a path may be joined to it.
 const JOINTS: [f64; 3] = [0.25, 0.5, 0.75];
 
@@ -259,7 +263,7 @@ fn joined(run: &Run, reached: &Reached, critical: &Critical, work: &mut Work) ->
         .cells
         .iter()
         .zip(&layer.spans)
-        .filter_map(|(cell, span)| Some((cell, span.sure()?)))
+        .filter_map(|(cell, span)| Some((cell, span.inner()?)))
         .flat_map(|(cell, (a, b))| {
             JOINTS.map(|share| {
                 let s = Interval::point(a + share * (b - a));
@@ -277,7 +281,11 @@ fn joined(run: &Run, reached: &Reached, critical: &Critical, work: &mut Work) ->
         return None;
     }
     let limit = run.furthest();
-    let pieces = laid.cut(work, |_, rho| least(rho) > 0.0 && greatest(rho) <= limit)?;
+    let caps = RISES.map(|share| (greatest(critical.rho) * (1.0 + share)).min(limit));
+    let pieces = caps
+        .into_iter()
+        .chain([limit])
+        .find_map(|cap| laid.cut(work, |_, rho| least(rho) > 0.0 && greatest(rho) <= cap))?;
     let most = pieces
         .iter()
         .fold(greatest(critical.rho), |most, (_, rho)| {
@@ -353,7 +361,13 @@ impl<'a> Laid<'a> {
             if greatest(below).min(greatest(direct[0])) < 0.0
                 && least(above).max(least(direct[1])) > 0.0
             {
-                return Some((x, one.value(x)));
+                // Both distances are the size on the path, so half of their
+                // sum is, whose slope is nothing at the critical point.
+                let sum = one.value(centre)
+                    + other.value(centre)
+                    + (one.slopes(x) + other.slopes(x)).dot(x - centre);
+                let rho = sum * Interval::point(0.5);
+                return Some((x, rho.meet_sound(one.value(x))));
             }
             high *= 2.0;
         }

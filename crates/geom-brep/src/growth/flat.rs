@@ -48,11 +48,9 @@ const WIDEST: f64 = 3.0;
 const FIRST_STEP: f64 = 0.25;
 const LONGER: f64 = 1.6;
 /// The least step tried, as a share of the goal: over a range of stations,
-/// which is cut shorter instead; there with a stop known, whose nearness is
-/// then read; and at one station.
-const LEAST_STEP: f64 = 3e-2;
-const LEAST_STEP_BELOW_A_STOP: f64 = 1.0 / 512.0;
-const LEAST_STEP_ALONE: f64 = 1e-4;
+/// which is cut shorter instead, and at one station.
+const LEAST_STEP: f64 = 1.0 / 1024.0;
+const LEAST_STEP_ALONE: f64 = 1e-5;
 /// The first bracket about a foot's angle reaches this far past what is
 /// known of it, in radians; it is made this much wider, this often.
 const BRACKET: f64 = 1e-3;
@@ -83,6 +81,19 @@ struct Square {
     m: [V3; 2],
     along: V3,
     turn: f64,
+    /// The cosine of the angle between the two slopes.
+    cos: Interval,
+    /// How all this changes along the edge; `None` where the edge is not
+    /// shown to go forward over all of the stations.
+    changes: Option<Changes>,
+}
+
+/// How a [`Square`] changes along the edge, for each unit of length.
+struct Changes {
+    /// Lengths along the edge from the middle station.
+    far: Interval,
+    m: [V3; 2],
+    along: V3,
 }
 
 impl Square {
@@ -104,6 +115,8 @@ impl Square {
             m,
             along: way(&m),
             turn: run.turn,
+            cos: m[0].dot(m[1]).clamped_to(-1.0, 1.0),
+            changes: None,
         };
         let mid = Interval::point(middle_of(s));
         let from = jets(&run.pair, cell.over(&run.pair, mid, Interval::zero())).map(|j| j.m);
@@ -115,7 +128,8 @@ impl Square {
             }
             // Lengths along the edge from the middle station.
             let far = (s - mid) / pace;
-            now.m = [0, 1].map(|i| held(now.m[i], from[i] + wide[i].turned(now.along) * far));
+            let turned = [0, 1].map(|i| wide[i].turned(now.along));
+            now.m = [0, 1].map(|i| held(now.m[i], from[i] + turned[i] * far));
             now.along = held(now.along, way(&now.m));
             // The edge's bend `k` has `k·mᵢ = −hᵢ` and nothing along it.
             let [a, b] = now.m;
@@ -123,6 +137,13 @@ impl Square {
             let (cos, sin2) = (a.dot(b), super::support::square(a.cross(b)));
             let bend = (a * (cos * hb - ha) + b * (cos * ha - hb)) / sin2;
             now.along = held(now.along, set_out + bend * far);
+            let closes = turned[0].dot(b) + a.dot(turned[1]);
+            now.cos = shared(now.cos, from[0].dot(from[1]) + closes * far);
+            now.changes = Some(Changes {
+                far,
+                m: turned,
+                along: bend,
+            });
         }
         now
     }
@@ -134,18 +155,65 @@ impl Square {
     fn apart(&self, [one, other]: [Interval; 2]) -> Interval {
         let [a, b] = self.m;
         let (sin, cos) = sin_cos((one + other) * Interval::point(0.5));
-        length(a + b) * cos - length(a - b) * sin
+        let half = |c: Interval| {
+            let square = Interval::point(2.0) * (Interval::one() + c);
+            square.clamped_to(0.0, 4.0).sqrt()
+        };
+        let sum = shared(length(a + b), half(self.cos));
+        let gap = shared(length(a - b), half(-self.cos));
+        sum * cos - gap * sin
     }
 }
 
 /// `x`, narrowed to what it shares with `y` where that is certified: two
 /// enclosures of one vector.
 fn held(x: V3, y: V3) -> V3 {
-    let on = |x: Interval, y: Interval| {
-        let both = x.meet_sound(y);
-        if both.is_certified() { both } else { x }
-    };
-    V3::new(on(x.x, y.x), on(x.y, y.y), on(x.z, y.z))
+    V3::new(shared(x.x, y.x), shared(x.y, y.y), shared(x.z, y.z))
+}
+
+/// The same of two enclosures of one number.
+fn shared(x: Interval, y: Interval) -> Interval {
+    let both = x.meet_sound(y);
+    if both.is_certified() { both } else { x }
+}
+
+/// **The feet of a range of stations**, as they are known once some
+/// enclosure of their angles is.
+struct Feet<'a> {
+    pair: &'a super::tube::Pair,
+    square: Square,
+    sheets: [Sheet; 2],
+    /// The two sheets of the middle station.
+    middle: [Sheet; 2],
+}
+
+impl<'a> Feet<'a> {
+    fn new(run: &'a Run, cell: &Cell, s: (f64, f64)) -> Self {
+        let (square, at) = (run.square(cell, s), bracket_mid(s));
+        let middle = run.square(cell, (at, at));
+        Self {
+            pair: &run.pair,
+            sheets: [0, 1].map(|i| Sheet::new(&square, i)),
+            middle: [0, 1].map(|i| Sheet::new(&middle, i)),
+            square,
+        }
+    }
+
+    /// The angles at the setbacks `d`, all of which `psi` holds: read over
+    /// the stations at once, and from the middle one by how fast the foot
+    /// turns along the edge, which is second order in their length.
+    fn settled(&self, psi: [Interval; 2], d: Interval) -> [Interval; 2] {
+        [0, 1].map(|i| {
+            let (s, sheet) = (&self.pair[i], &self.sheets[i]);
+            let all = settle(s, sheet, psi[i], d);
+            let Some(changes) = self.square.changes.as_ref().filter(|_| least(d) > 0.0) else {
+                return all;
+            };
+            let from = settle(s, &self.middle[i], psi[i], d);
+            let turns = sheet.turns(s, changes, i, all, d);
+            shared(all, from + turns * changes.far)
+        })
+    }
 }
 
 /// One support's foot, as it moves in the plane square to the edge.
@@ -153,14 +221,36 @@ struct Sheet {
     e: V3,
     b: V3,
     m: V3,
+    along: V3,
+    /// `b` is the way along the edge crossed with `m`, times this.
+    side: Interval,
 }
 
 /// Why the feet were not carried as far as they were asked to be.
 enum Lost {
     /// At one station: they are proved to go no farther than this setback.
     Stops(GrowthEnd, f64),
-    /// Not over these stations: they are carried to this setback.
-    At(f64),
+    /// Not over these stations: they are carried this far.
+    At(Carried),
+}
+
+/// **How far the feet of some stations are carried**: to the setback `at`,
+/// where they stand at the angles `psi`. It holds of any part of those
+/// stations.
+#[derive(Clone, Copy)]
+struct Carried {
+    psi: [Interval; 2],
+    at: f64,
+}
+
+impl Carried {
+    /// At the edge itself.
+    fn nowhere() -> Self {
+        Self {
+            psi: [Interval::zero(); 2],
+            at: 0.0,
+        }
+    }
 }
 
 impl Sheet {
@@ -168,12 +258,24 @@ impl Sheet {
     /// toward the other support's side.
     fn new(square: &Square, i: usize) -> Self {
         let m = square.m[i];
-        let side = if i == 0 { square.turn } else { -square.turn };
+        let side = Interval::point(if i == 0 { square.turn } else { -square.turn });
         Self {
             e: square.e,
-            b: square.along.cross(m) * Interval::point(side),
+            b: square.along.cross(m) * side,
             m,
+            along: square.along,
+            side,
         }
+    }
+
+    /// How fast the foot at the angle `psi` and the setback `d` turns for
+    /// each unit of length along the edge: `−h_s/h_ψ`.
+    fn turns(&self, s: &Support, by: &Changes, i: usize, psi: Interval, d: Interval) -> Interval {
+        let (sin, cos) = sin_cos(psi);
+        let there = s.jet(self.e + self.toward(psi) * d).m;
+        let b = (by.along.cross(self.m) + self.along.cross(by.m[i])) * self.side;
+        let moves = there.dot(self.along) / d + there.dot(b * cos + by.m[i] * sin);
+        -moves / there.dot(self.m * cos - self.b * sin)
     }
 
     fn toward(&self, psi: Interval) -> V3 {
@@ -206,62 +308,68 @@ fn sin_cos(psi: Interval) -> (Interval, Interval) {
 }
 
 /// **Both feet over the setbacks up to `goal`**, for the stations of
-/// `square`: enclosures of their angles at the size asked for, `None` where
-/// the goal is short of it. `least_step` is the shortest step taken.
+/// `feet`, `from` where they are carried already: enclosures of their
+/// angles at the size asked for, `None` where the goal is short of it.
 /// `alone` where the stations are one: a foot that is not carried there is
 /// followed to where it runs out.
-fn feet(
+fn carry(
     run: &Run,
-    square: &Square,
-    (goal, least_step): (f64, f64),
+    feet: &Feet,
+    from: Carried,
+    goal: f64,
     alone: bool,
     work: &mut Work,
 ) -> Result<Option<[Interval; 2]>, Lost> {
-    let sheets = [0, 1].map(|i| Sheet::new(square, i));
+    let (square, sheets) = (&feet.square, &feet.sheets);
     let asked = (least(run.size), greatest(run.size));
-    let (mut at, mut step) = (0.0_f64, goal * FIRST_STEP);
-    let mut psi = [Interval::zero(); 2];
+    let least_step = goal * if alone { LEAST_STEP_ALONE } else { LEAST_STEP };
+    let mut now = Carried {
+        psi: feet.settled(from.psi, Interval::point(from.at)),
+        at: from.at,
+    };
+    let mut step = FIRST_STEP * (goal - from.at);
     // A setback at which the feet are proved to have passed each other.
     let mut crossed = None;
     loop {
         // One bracket holds the feet at every size asked for, so no step
         // ends among them.
-        let to = if goal - at < 1.25 * step || at + step >= asked.0 {
+        let to = if goal - now.at < 1.25 * step || now.at + step >= asked.0 {
             goal
         } else {
-            at + step
+            now.at + step
         };
-        let d = Interval::from_bounds(at, to);
-        let grown = [0, 1].map(|i| bracket(&run.pair[i], &sheets[i], psi[i], d, work));
+        let d = Interval::from_bounds(now.at, to);
+        let grown = [0, 1].map(|i| bracket(&run.pair[i], &sheets[i], now.psi[i], d, work));
         let mut lost = grown.iter().position(Option::is_none);
         if let [Some(a), Some(b)] = grown {
             let over = [a, b];
-            let end = Interval::point(to);
-            let there = [0, 1].map(|i| settle(&run.pair[i], &sheets[i], over[i], end));
-            if least(square.apart(over)) > 0.0 {
+            if least(square.apart(over)) > 0.0 || least(square.apart(feet.settled(over, d))) > 0.0 {
                 if to >= goal {
-                    let angles = |d| [0, 1].map(|i| settle(&run.pair[i], &sheets[i], over[i], d));
-                    return Ok((goal >= asked.1).then(|| angles(run.size)));
+                    return Ok((goal >= asked.1).then(|| feet.settled(over, run.size)));
                 }
-                (psi, at) = (there, to);
+                now = Carried {
+                    psi: feet.settled(over, Interval::point(to)),
+                    at: to,
+                };
                 step *= LONGER;
                 continue;
             }
-            if greatest(square.apart(there)) < 0.0 {
+            if greatest(square.apart(feet.settled(over, Interval::point(to)))) < 0.0 {
                 crossed = Some(to);
             }
             lost = None;
         }
-        step = 0.5 * step.min(to - at);
-        if step < goal * least_step || work.0 == 0 {
+        step = 0.5 * step.min(to - now.at);
+        if step < least_step || work.0 == 0 {
             if let Some(limit) = crossed.filter(|_| alone) {
                 return Err(Lost::Stops(GrowthEnd::ContactsMeet, limit));
             }
             let out = lost.filter(|_| alone).and_then(|i| {
-                let limit = runs_out(&run.pair[i], &sheets[i], (psi[i], at), goal, work)?;
+                let from = (now.psi[i], now.at);
+                let limit = runs_out(&run.pair[i], &sheets[i], from, goal, work)?;
                 Some(Lost::Stops(GrowthEnd::FootRunsOut { support: i }, limit))
             });
-            return Err(out.unwrap_or(Lost::At(at)));
+            return Err(out.unwrap_or(Lost::At(now)));
         }
     }
 }
@@ -410,8 +518,8 @@ fn runs_out(
 /// A range of one cell's stations still to be carried, ordered so that the
 /// one that has come least far is taken first.
 struct Part {
-    /// A setback that every station of it is proved to reach.
-    reached: f64,
+    /// How far every station of it is carried.
+    reached: Carried,
     cell: usize,
     s: (f64, f64),
     halved: u32,
@@ -432,7 +540,8 @@ impl Ord for Part {
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
         other
             .reached
-            .total_cmp(&self.reached)
+            .at
+            .total_cmp(&self.reached.at)
             .then_with(|| other.cell.cmp(&self.cell))
             .then_with(|| other.s.0.total_cmp(&self.s.0))
     }
@@ -440,7 +549,7 @@ impl Ord for Part {
 
 /// Station ranges that both feet are carried over to the size asked for, in
 /// no order, with the feet's angles there.
-type Carried = Vec<Stations<[Interval; 2]>>;
+type There = Vec<Stations<[Interval; 2]>>;
 
 impl Run {
     pub(super) fn flat(&self, track: &Track, work: &mut Work) -> Result<Growth, GrowthRefusal> {
@@ -481,16 +590,16 @@ impl Run {
 
     /// Every station's feet carried to the size asked for, or where they
     /// stop.
-    fn carried(&self, chain: &Layer, work: &mut Work) -> Result<Carried, GrowthRefusal> {
+    fn carried(&self, chain: &Layer, work: &mut Work) -> Result<There, GrowthRefusal> {
         let mut left: BinaryHeap<Part> = chain
             .spans
             .iter()
             .enumerate()
             .filter_map(|(cell, span)| {
                 Some(Part {
-                    reached: 0.0,
+                    reached: Carried::nowhere(),
                     cell,
-                    s: span.cover()?,
+                    s: span.outer()?,
                     halved: 0,
                 })
             })
@@ -501,17 +610,15 @@ impl Run {
             let cell = &chain.cells[part.cell];
             let place = |s: (f64, f64)| point_at(middle(self.square(cell, s).e));
             if let Some(known) = ceiling
-                && (part.reached >= known.limit * (1.0 - AGREE)
+                && (part.reached.at >= known.limit * (1.0 - AGREE)
                     || part.halved >= HALVINGS
                     || work.0 == 0)
             {
-                return Err(GrowthRefusal::Stops(known.stop(part.reached)));
+                return Err(GrowthRefusal::Stops(known.stop(part.reached.at)));
             }
-            let (goal, step) = ceiling.map_or((self.furthest(), LEAST_STEP), |known| {
-                (known.limit, LEAST_STEP_BELOW_A_STOP)
-            });
-            let square = self.square(cell, part.s);
-            let reached = match feet(self, &square, (goal, step), false, work) {
+            let goal = ceiling.map_or(self.furthest(), |known| known.limit);
+            let feet = Feet::new(self, cell, part.s);
+            let reached = match carry(self, &feet, part.reached, goal, false, work) {
                 Ok(Some(angles)) => {
                     carried.push((part.cell, part.s, angles));
                     continue;
@@ -519,13 +626,20 @@ impl Run {
                 // Carried to a stop that another station has, so that it is
                 // no nearer here.
                 Ok(None) => continue,
-                Err(Lost::At(at) | Lost::Stops(_, at)) => at.max(part.reached),
+                Err(Lost::At(reached)) => reached,
+                Err(Lost::Stops(..)) => part.reached,
             };
             // One station alone: a foot that runs out there runs out, and so
             // with two that meet.
             let mid = bracket_mid(part.s);
-            let goal = (goal, LEAST_STEP_ALONE);
-            let alone = feet(self, &self.square(cell, (mid, mid)), goal, true, work);
+            let alone = carry(
+                self,
+                &Feet::new(self, cell, (mid, mid)),
+                reached,
+                goal,
+                true,
+                work,
+            );
             if let Err(Lost::Stops(kind, limit)) = alone
                 && ceiling.is_none_or(|known| limit < known.limit)
             {
@@ -539,7 +653,7 @@ impl Run {
             if ceiling.is_none() && (part.halved >= HALVINGS || work.0 == 0) || a >= mid || mid >= b
             {
                 return Err(GrowthRefusal::Undecided {
-                    grown: reached.min(greatest(self.size)),
+                    grown: reached.at.min(greatest(self.size)),
                     at: place(part.s),
                 });
             }
@@ -569,7 +683,7 @@ impl Run {
         [0, 1].map(|i| settle(&self.pair[i], &Sheet::new(square, i), known[i], self.size))
     }
 
-    fn flat_chord(&self, chain: &Layer, carried: &Carried, work: &mut Work) -> super::Reading {
+    fn flat_chord(&self, chain: &Layer, carried: &There, work: &mut Work) -> super::Reading {
         least_over(self, (chain, carried), (work, NARROWING), |on, e, known| {
             let square = Square::over(self, on, e);
             let known = self.narrowed(&square, known);
@@ -577,7 +691,7 @@ impl Run {
         })
     }
 
-    fn flat_fold(&self, chain: &Layer, carried: &Carried, work: &mut Work) -> super::Reading {
+    fn flat_fold(&self, chain: &Layer, carried: &There, work: &mut Work) -> super::Reading {
         least_over(self, (chain, carried), (work, NARROWING), |on, e, known| {
             let square = Square::over(self, on, e);
             let known = self.narrowed(&square, known);
