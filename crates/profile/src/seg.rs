@@ -4908,7 +4908,7 @@ mod ellipse_seg_tests {
             assert!((flat - 1.0).abs() < 1e-12, "b = {b}: flat end {flat}");
         }
         // A short arc reaches no further than its chord.
-        let short = arc((1.0, 0.5), 1.5, 0.01);
+        let short = arc((1.0, 0.5), 1.5, 0.1);
         assert_eq!(short.arm(short.a).to_bits(), short.len.to_bits());
     }
 

@@ -389,7 +389,7 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert!(
-                (want - 1e-9..1.05 * want).contains(&reach),
+                (reach - want).abs() < 1e-9,
                 "from {origin:?}: {reach}, the far point at {want}"
             );
         }
