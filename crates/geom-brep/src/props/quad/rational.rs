@@ -28,9 +28,10 @@ use crate::props::bracket::{lo_or_refuse, pt};
 
 /// Weight of one cell of the rational lane's composite arm: the unit's ten.
 const W_RATIONAL_COMPOSITE: usize = 10;
-/// Weight of one reading of the high-order rule ([`Rule`]): 81 nodes and
-/// the bounds beside them.
-const W_READING: usize = 300;
+/// Weight of one reading of the high-order rule ([`Rule`]), 81 nodes and
+/// the bounds beside them, by its time against [`W_RATIONAL_COMPOSITE`]'s
+/// cell in a release build.
+const W_READING: usize = 215;
 /// Weight of one cell of the rational lane's exact-v arm (a u cell
 /// against one v span, integrated exactly).
 const W_RATIONAL_EXACT_V: usize = 58;
