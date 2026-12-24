@@ -825,7 +825,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
         x,
         x_is,
         edge_key,
-        ends: [(u, pu), (v, pv)].map(|(w, p)| (w, crate::held::Held::in_band(p))),
+        ends: super::ends_of_a_lying_curve([(u, pu), (v, pv)]),
         face,
         side: Coincide::VertexOnCurvedFace,
         band,

@@ -10,7 +10,12 @@
 //! reading leaves it not definitely off. Each constructor names that
 //! premise, and the placement checks it where debug assertions are on
 //! (this workspace's release profile included) rather than deciding it
-//! again.
+//! again. Deciding it moves outcomes, and is
+//! `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
+//! question.
+//!
+//! A premise with a margin has a second reader, in every build: the
+//! record of the point on the face stores that margin ([`Held::cited`]).
 
 use geom::Surface;
 use geom_core::{Band, Decide, Margin, MarginDiag, MarginKind, Point3, Sign};
@@ -46,10 +51,11 @@ enum Premise {
 impl<T: Decide> Held<T> {
     /// A point the caller's construction put on the face's carrier:
     /// `by` names that construction ("a station of the face's own chart",
-    /// "the foot of the ball on the face's carrier"). Not for a point found near the face, which is not held, nor
-    /// for a point of another cell that touches it, or of a curve read
-    /// lying on it, or a stored vertex of the face, each on the carrier
-    /// only as closely as a reading put it ([`Held::in_band`]).
+    /// "the foot of the ball on the face's carrier"). Not for a point found
+    /// near the face, which is not held, nor for a point of another cell
+    /// that touches it, or of a curve read lying on it, or a stored vertex
+    /// of the face, each on the carrier only as closely as a reading put it
+    /// ([`Held::in_band`]).
     pub(crate) fn constructed(at: Point3<T>, by: &'static str) -> Self {
         Self {
             at,
@@ -58,10 +64,10 @@ impl<T: Decide> Held<T> {
     }
 
     /// A point whose implicit residual against the face's own carrier, the
-    /// one [`Held::check`] reads, the caller decided `Zero`; `margin` is
-    /// what its message cites. Not for a margin decided on another
-    /// quantity, a levered offset or another face's plane
-    /// ([`Held::in_band`]).
+    /// one [`Held::check`] reads, the caller decided `Zero` at `margin`,
+    /// which the point's record stores ([`Held::cited`]) and the check's
+    /// message names. Not for a margin decided on another quantity, a
+    /// levered offset or another face's plane ([`Held::in_band_by`]).
     pub(crate) fn decided(at: Point3<T>, margin: MarginDiag) -> Self {
         Self {
             at,
@@ -84,6 +90,9 @@ impl<T: Decide> Held<T> {
     /// Not for a point whose other quantity was only read in band: at the
     /// escalate edge the same excess carries the residual definitely off.
     /// Such a point is placed unheld, its `OffCarrier` a reading.
+    ///
+    /// The point's record on the face stores no margin: for a point whose
+    /// reading left one, [`Held::in_band_by`] keeps it.
     pub(crate) fn in_band(at: Point3<T>) -> Self {
         Self {
             at,
@@ -92,7 +101,7 @@ impl<T: Decide> Held<T> {
     }
 
     /// [`Held::in_band`], by a quantity decided `Zero` at `margin`, which
-    /// the point's records cite ([`Held::cited`]).
+    /// the point's record on the face stores ([`Held::cited`]).
     pub(crate) fn in_band_by(at: Point3<T>, margin: MarginDiag) -> Self {
         Self {
             at,
@@ -100,8 +109,8 @@ impl<T: Decide> Held<T> {
         }
     }
 
-    /// The margin a record of the point on the face cites: the one the
-    /// caller decided, where it decided one.
+    /// The margin a record of the point on the face stores: the one the
+    /// caller decided, where the premise carries one.
     pub(crate) fn cited(self) -> Option<MarginDiag> {
         match self.premise {
             Premise::Constructed(_) => None,

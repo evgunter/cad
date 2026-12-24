@@ -1930,6 +1930,9 @@ Flagged, NOT fixed here (dispositions):
   enclosure arm is measured in
   `work/charttail/a-station-far-from-the-origin-reads-indeterminate-on-its-own-carrier-and-panics.md`.
   Logged, the K counts would turn on whether debug assertions are on.
+  Deciding the premise in every build moves outcomes, and is
+  `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
+  question.
 
   **Carried as `k_stats::check_unlogged(.., "F38")`**, skipped where the
   residual is poison (a spline or approximated carrier, which has no

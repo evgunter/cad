@@ -404,6 +404,9 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
                     {
                         continue;
                     }
+                    // The row is of `v` on the cut plane, so it takes the margin
+                    // read there; the face's own plane only says that `v`
+                    // stands on this face.
                     let row = super::split_on_row(rows, v, margin);
                     let record = crate::coincidence::decided_vertex_on_face(body, v, face, row)
                         .unwrap_or_else(|| {

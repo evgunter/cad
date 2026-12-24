@@ -26,8 +26,8 @@ is still only a debug check.
   own reading. No wrong body is known.
 - **Planar doors with no premise at all**: `place_meeting`
   (`crates/topo/src/boolean/face_reading.rs:773`), the middle of a lying
-  piece (`crates/topo/src/boolean/reduce.rs:2144`), and the section circle's
-  witness (`crates/topo/src/boolean/ops.rs:7798`).
+  piece (`crates/topo/src/boolean/reduce.rs:2172`), and the section circle's
+  witness (`crates/topo/src/boolean/ops.rs:7803`).
 - **The dispatch written by hand**: `place`
   (`crates/topo/src/cell_region.rs:357`) checks a held station and then
   matches plane against curved itself, beside `placement_on_carrier`.

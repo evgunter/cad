@@ -1667,9 +1667,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // line lane's `(Zero, Zero)` posture, both endpoints through
             // `vertex_on_face`, the interior left to the neighbour faces.
             let mut in_plane = |y: &mut Body<T>, contacts: &mut ContactAcc| {
-                // The pose bounds the curve off the plane, and a stored end
-                // stands off the curve by its own gap.
-                let [pu, pv] = [pu, pv].map(crate::held::Held::in_band);
+                let [(u, pu), (v, pv)] = ends_of_a_lying_curve([(u, pu), (v, pv)]);
                 let mut hit = vertex_on_face(x_is, y, u, pu, face, contacts, band, tol)?;
                 if v != u {
                     hit |= vertex_on_face(x_is, y, v, pv, face, contacts, band, tol)?;
@@ -3637,7 +3635,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         x,
                         x_is,
                         edge_key,
-                        ends: [(u, pu), (v, pv)].map(|(w, p)| (w, crate::held::Held::in_band(p))),
+                        ends: ends_of_a_lying_curve([(u, pu), (v, pv)]),
                         face,
                         side: Coincide::VertexOnCoveredFace,
                         band,
@@ -5074,14 +5072,23 @@ const TOUCH_SHEETS_PART: geom_brep::ReachRows<ReduceRead, geom_brep::ZeroAsPosit
         acts: geom_brep::ZeroAsPositive,
     };
 
+/// The two ends of a curve read lying on a face's carrier, each held there
+/// in band: the reading bounds the curve off the carrier, and a stored end
+/// stands off the curve by its own gap.
+fn ends_of_a_lying_curve<T: Decide>(
+    ends: [(VertexKey, Point3<T>); 2],
+) -> [(VertexKey, crate::held::Held<T>); 2] {
+    ends.map(|(w, p)| (w, crate::held::Held::in_band(p)))
+}
+
 /// An arc of `x` lying on `face`'s carrier, as [`lying_on`] reads it.
 struct ArcOnCarrier<'a, T: geom_core::Real> {
     x: &'a Body<T>,
     x_is: Operand,
     edge_key: EdgeKey,
     /// The arc's two ends, `he_plus`'s start first, each held on the
-    /// carrier: by its own decided margin, or by the arc's reading and the
-    /// end's gap from the arc ([`crate::held::Held::in_band`]).
+    /// carrier: by its own decided margin, or by the arc's reading
+    /// ([`ends_of_a_lying_curve`]).
     ends: [(VertexKey, crate::held::Held<T>); 2],
     face: FaceKey,
     /// The coincidence the caller refuses an end's in-band side as.

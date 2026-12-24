@@ -8,7 +8,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Mat3, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Band, Mat3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{brick, finished, revolved_about_y_at};
 use topo::{AtRestBody, Body, BooleanDecision, BooleanError, BooleanResult};
 
@@ -69,23 +69,50 @@ fn block_over_the_cut(turn: (f64, f64), r: f64, gap: f64, tol: Tol) -> AtRestBod
     finished("the block", block, tol)
 }
 
+/// How far some vertex of `cut` stands from the plane of a face of
+/// `block`, where one stands past the zero band and short of the escalate
+/// edge.
+fn in_band_of_a_face(cut: &AtRestBody<f64>, block: &AtRestBody<f64>, tol: Tol) -> Option<f64> {
+    let band = Band::linear(tol).unwrap();
+    let planes = block
+        .faces()
+        .filter_map(|(f, _)| match block.face(f).unwrap().surface() {
+            Ok(&geom::Surface::Plane { frame, .. }) => Some((frame.origin(), frame.axis())),
+            _ => None,
+        });
+    planes
+        .flat_map(|(o, n)| {
+            cut.vertices()
+                .map(move |(_, v)| geom::plane_offset(o, n, *cut.get_point(v.point).unwrap()).abs())
+        })
+        .find(|&d| band.zero() < d && d < band.escalate())
+}
+
 /// **A rim vertex in the band of the face its conic lies in refuses typed**,
 /// at a crossing beside it: radius 1, the cut turned 0.02 about `x`, the
-/// block `1e-9` over it. The pose is read at ε = 1e-9 alone, where a vertex
-/// lands past the zero band; at any other ε none does, and nothing is
-/// asserted.
+/// block `1e-9` over it. A vertex stands in band of the block's face at
+/// ε = 1e-9, which the row asserts before the union; where none does the
+/// row stands down.
 ///
 /// Red (a panic in `topo`'s `Held::check`) where the vertex is held on the
 /// face as constructed there.
 #[test]
 fn a_block_an_epsilon_over_an_oblique_cut_refuses_the_union() {
     let tol = Tol::witness();
-    if tol.eps() != 1e-9 {
-        return;
-    }
     let (turn, r, gap) = ((0.02, 0.0), 1.0, 1e-9);
     let cut = cut_cylinder(turn, r, tol);
     let block = block_over_the_cut(turn, r, gap, tol);
+    if in_band_of_a_face(&cut, &block, tol).is_none() {
+        assert!(
+            tol.eps() != 1e-9,
+            "a rim vertex stands in band of the block"
+        );
+        test_utils::vacuity::stood_down(
+            "no vertex in band",
+            "that a rim vertex in the band of the block's face refuses the union",
+        );
+        return;
+    }
     let answer = topo::union(&cut, &block, tol);
     assert!(
         matches!(
