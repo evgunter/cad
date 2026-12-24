@@ -263,11 +263,14 @@ pub enum ConicArcError {
     EmptyWindow,
     /// The closed form read a value that is not finite.
     NotFinite,
-    /// The hyperbolic window's span weight was not read at or under
-    /// [`SPAN_WEIGHT_MAX`] within the halvings any finite window needs
-    /// (an infinite or unreadable `cosh` of its half span).
+    /// The ratio of `s = e^t` between the hyperbolic window's ends was
+    /// not read under what [`MAX_SPANS`] spans hold: infinite, or an
+    /// enclosure reaching that far.
     SpansUnsettled,
-    /// The NURBS constructor refused the minted net.
+    /// The NURBS constructor refused the minted net: at a point scalar a
+    /// fault of the closed form, and at an enclosure a weight wider than
+    /// a point, which a carrier does not hold yet
+    /// ([`SplineError::CarrierWeightNotAPoint`]).
     Carrier(Built<SplineError>),
 }
 
@@ -294,16 +297,33 @@ impl core::fmt::Display for ConicArcError {
             Self::NotFinite => write!(f, "the open conic's closed form read a non-finite value"),
             Self::SpansUnsettled => write!(
                 f,
-                "the open conic's window is too long for its spans' weight to be read: its \
-                 half span's cosh is not finite"
+                "the open conic's window is too long for its spans to be counted: how far \
+                 apart its ends stand on the branch did not read as a finite ratio"
             ),
-            // The net is minted from a window whose weights were read
-            // finite and bounded, so its structure refusing is the kernel's.
-            Self::Carrier(e) => write!(
-                f,
-                "the open conic's arc refused as a NURBS curve: {e}. {}",
-                geom_core::KERNEL_DEFECT_ENDING
-            ),
+            Self::Carrier(e) => {
+                write!(f, "the open conic's arc refused as a NURBS curve: {e}")
+            }
+        }
+    }
+}
+
+impl ConicArcError {
+    /// **The recourse a door that ends this refusal writes.** The arc is
+    /// minted from a plane, a cone and a region, so its caller can move
+    /// them or change the tolerance, and nothing about the arc itself.
+    #[must_use]
+    pub const fn recourse(&self) -> &'static str {
+        match self {
+            Self::Escalated(_) => geom_core::COINCIDENCE_RECOURSE,
+            Self::SeedBetweenBranches
+            | Self::WindowOffSection { .. }
+            | Self::EmptyWindow
+            | Self::NotFinite
+            | Self::SpansUnsettled => geom_core::KERNEL_LIMIT_RECOURSE,
+            Self::Carrier(e) => match e.refusal() {
+                SplineError::CarrierWeightNotAPoint { .. } => geom_core::NOT_YET_ENDING,
+                _ => geom_core::KERNEL_DEFECT_ENDING,
+            },
         }
     }
 }

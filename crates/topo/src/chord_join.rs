@@ -3480,7 +3480,8 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             let forward_arc = geom::Curve3::Nurbs(std::sync::Arc::new(piece));
             let arc = SplineArc::of_section(component, &forward_arc, (lo_cut, hi_cut)).ok_or(
                 invariant(
-                    "a carried chord's component holds no certificate of lying on its surfaces",
+                    "a carried chord's component neither is exact nor holds a certificate of \
+                     lying on its surfaces",
                 ),
             )?;
             (forward_arc, Some(arc))
@@ -3489,8 +3490,8 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             let arc = fitted_loop
                 .then(|| {
                     SplineArc::of_section(component, carrier, (lo_cut, hi_cut)).ok_or(invariant(
-                        "a carried chord's loop holds no certificate of lying on its surfaces, \
-                         or has no clamped view over the chord's span",
+                        "a carried chord's loop neither is exact nor holds a certificate of lying \
+                         on its surfaces, or has no clamped view over the chord's span",
                     ))
                 })
                 .transpose()?;
@@ -6140,6 +6141,10 @@ impl ChordJoiner {
                 Homing::Path(Carrier::of(other).ok_or_else(|| ring_island_unread(newf, other))?)
             }
         };
+        // Every ring is read before any moves, so each is read against the
+        // same two faces: a ring `newf` had taken would stand among the
+        // boundaries the next one is read by.
+        let mut moved = Vec::new();
         for ring in rings {
             if ring == remainder {
                 continue;
@@ -6184,13 +6189,13 @@ impl ChordJoiner {
                                holding it",
                     });
                 }
-                RingSide::In => body.ring_move_minting(ring, newf, tol)?,
+                RingSide::In => moved.push(ring),
                 RingSide::Out => {}
                 RingSide::OnRun if is_pierce_ring(body, ring)? => {
                     self.pending.insert(ring, ());
                 }
                 RingSide::Undecided => match ring_in_run(body, ring, newf, self.band)? {
-                    Some(true) => body.ring_move_minting(ring, newf, tol)?,
+                    Some(true) => moved.push(ring),
                     Some(false) => {}
                     None => return Err(JoinError::RingHomingAmbiguous { ring }),
                 },
@@ -6198,6 +6203,9 @@ impl ChordJoiner {
                     return Err(JoinError::RingHomingAmbiguous { ring });
                 }
             }
+        }
+        for ring in moved {
+            body.ring_move_minting(ring, newf, tol)?;
         }
         Ok(())
     }
@@ -6270,13 +6278,16 @@ impl ChordJoiner {
 /// point of the old face's outer loop off the run.
 ///
 /// The premise: the ring does not cross the run, so its vertices off the
-/// run lie on one side of it and the first one decided speaks for the
-/// ring. Each lies on the carrier of the face holding the ring, the
-/// carrier `newf` shares: a strut's are copies of its pierce point, and a
-/// joined chord's are its section's ends. So the door places it on that
-/// carrier. A point the door reads off that carrier contradicts the
-/// premise, so it is a defect, not an outside (`fate::rehome` reads it as
-/// `Out`; this reads it as a kernel fault, which is the louder choice).
+/// run lie on one side of it. It is read and not assumed
+/// ([`loop_side::side_every_vertex_agrees_on`]): a ring with a vertex
+/// decided inside and another decided outside crosses the run, which no
+/// reading here can place. Each vertex lies on the carrier of the face
+/// holding the ring, the carrier `newf` shares: a strut's are copies of its
+/// pierce point, and a joined chord's are its section's ends. So the door
+/// places it on that carrier. A point the door reads off that carrier
+/// contradicts the premise, so it is a defect, not an outside
+/// (`fate::rehome` reads it as `Out`; this reads it as a kernel fault,
+/// which is the louder choice).
 ///
 /// A spline `newf` reads `None`: the door's in-trim foot speaks for one
 /// sheet only, and a second in-trim sheet within the band is not ruled
@@ -6286,12 +6297,12 @@ impl ChordJoiner {
 /// # Errors
 ///
 /// - [`JoinError::Corrupt`] where `newf` or the ring does not resolve.
-/// - The door's own refusal, by its class
-///   ([`crate::contain::ContainError::refusal`]): an escalation is
-///   [`JoinError::Escalated`] on `newf`, the first one, and only where no
-///   other vertex decides; a lane not built is
-///   [`JoinError::RingIslandUnread`]; an abort, or a point off the
-///   carrier, is [`JoinError::SectionInvariant`]. A face the door finds
+/// - Where no vertex decides, the door's own refusal by its class
+///   ([`crate::contain::ContainError::refusal`]), a limit ahead of a
+///   margin: a lane not built is [`JoinError::RingIslandUnread`], an
+///   escalation is [`JoinError::Escalated`] on `newf`.
+/// - [`JoinError::SectionInvariant`] on an abort, on a point off the
+///   carrier, and on a ring whose vertices disagree. A face the door finds
 ///   stale panics ([`crate::contain::driver_face_stale`]): the joiner read
 ///   `newf` out of the body.
 fn ring_in_run<T: geom_brep::ScalarLanes>(
@@ -6310,42 +6321,39 @@ fn ring_in_run<T: geom_brep::ScalarLanes>(
     if surface.spline_chart().is_some() {
         return Ok(None);
     }
-    let mut escalated = None;
-    for p in loop_points(body, ring)? {
+    let invariant = |what| JoinError::SectionInvariant { face: newf, what };
+    let read = |v: VertexKey| {
+        let p = body.resolve_vertex_point(v, Proven);
         let held = crate::held::Held::constructed(p, "a vertex of a ring of this face");
         match crate::contain::placement_on_carrier(body, newf, held, band) {
-            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => return Ok(Some(true)),
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => Rung::Answers(Ok(true)),
             Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => {
-                return Ok(Some(false));
+                Rung::Answers(Ok(false))
             }
-            Ok((CurvedPlacement::OffCarrier, _, _)) => {
-                return Err(JoinError::SectionInvariant {
-                    face: newf,
-                    what: "a ring's vertex reads off the carrier of the face it is re-homed \
-                           against",
-                });
-            }
+            Ok((CurvedPlacement::OffCarrier, _, _)) => Rung::Aborts(Err(invariant(
+                "a ring's vertex reads off the carrier of the face it is re-homed against",
+            ))),
             // On the boundary, or a curved region with no verdict.
-            Ok(_) => {}
+            Ok(_) => Rung::Passes,
             Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
             Err(e) => match e.refusal() {
-                Ok(Refusal::Margin(diag)) => {
-                    escalated.get_or_insert(diag);
-                }
-                Ok(Refusal::InBand | Refusal::Unsettled) => {}
-                Ok(Refusal::Limit) => return Err(ring_island_unread(newf, &surface)),
-                Err(_) => {
-                    return Err(JoinError::SectionInvariant {
-                        face: newf,
-                        what: "the point-in-face door aborts at a ring's vertex",
-                    });
-                }
+                Ok(Refusal::Margin(diag)) => Rung::InBand(JoinError::Escalated { face: newf, diag }),
+                Ok(Refusal::InBand | Refusal::Unsettled) => Rung::Passes,
+                Ok(Refusal::Limit) => Rung::Blocked(ring_island_unread(newf, &surface)),
+                Err(_) => Rung::Aborts(Err(invariant(
+                    "the point-in-face door aborts at a ring's vertex",
+                ))),
             },
         }
-    }
-    match escalated {
-        Some(diag) => Err(JoinError::Escalated { face: newf, diag }),
-        None => Ok(None),
+    };
+    let vertices = body.loop_vertices(ring).ok_or_else(|| corrupt_loop(ring))?;
+    match loop_side::side_every_vertex_agrees_on(vertices, read) {
+        Ok(Climb::Answered { answer, .. }) => answer.map(Some),
+        Ok(Climb::Passed) => Ok(None),
+        Ok(Climb::Undecided(e)) => Err(e),
+        Err(_) => Err(invariant(
+            "a ring's vertices read on both sides of a run it does not cross",
+        )),
     }
 }
 
@@ -8067,6 +8075,70 @@ mod pending_ring_tests {
                     "{p:?} to {q:?}: {got:?}"
                 );
             }
+        }
+    }
+
+    /// **A ring's vertices are all read, and have to agree**: on the same
+    /// sheet, a chord from a point in band of the sheet's edge is read by
+    /// its other end, whichever stands first, and one from inside the sheet
+    /// to outside it is refused as crossing the run. Red where a vertex in
+    /// band ends the reading, or the first decided vertex speaks for the
+    /// ring.
+    #[test]
+    fn a_ring_on_both_sides_of_the_run_is_refused_and_one_in_band_is_read_past() {
+        let band = Band::linear(tol()).unwrap();
+        let mut body = Body::<f64>::new();
+        let [sheet, holder] = [(0.2, 1.4), (3.0, 4.0)].map(|azimuths| {
+            crate::test_support_fixtures::cyl_wall_sheet(
+                &mut body,
+                crate::test_support_fixtures::CylFrame::canonical(1.0),
+                azimuths,
+                (0.0, 1.0),
+                tol(),
+            )
+        });
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            sheet,
+            geom_brep::FaceSense::ALONG,
+            tol(),
+        );
+        let at = |z: f64| Point3::new(0.8f64.cos(), 0.8f64.sin(), z);
+        let near = 1.0 + 0.5 * (band.zero() + band.escalate());
+        let read = |body: &mut Body<f64>, (p, q): (Point3<f64>, Point3<f64>)| {
+            let ring = empty_ring(body, holder, p);
+            body.mev(
+                MevSite::Lone { r#loop: ring },
+                q,
+                EdgeCurveSpec::line_between(p, q),
+                tol(),
+            )
+            .unwrap();
+            super::ring_in_run(body, ring, sheet, band)
+        };
+        let (strut, _) = pierce_ring(&mut body, holder, at(near), 1);
+        assert!(
+            matches!(
+                super::ring_in_run(&body, strut, sheet, band),
+                Err(JoinError::Escalated { .. })
+            ),
+            "the near point is in band of the sheet's edge"
+        );
+        for (off, inside) in [(0.5, true), (1.5, false)] {
+            for ends in [(at(near), at(off)), (at(off), at(near))] {
+                let got = read(&mut body, ends);
+                assert!(
+                    matches!(got, Ok(Some(g)) if g == inside),
+                    "{ends:?}: {got:?}"
+                );
+            }
+        }
+        for ends in [(at(0.5), at(1.5)), (at(1.5), at(0.5))] {
+            let got = read(&mut body, ends);
+            assert!(
+                matches!(got, Err(JoinError::SectionInvariant { .. })),
+                "a ring across the run: {got:?}"
+            );
         }
     }
 

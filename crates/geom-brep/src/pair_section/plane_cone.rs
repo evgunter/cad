@@ -179,15 +179,14 @@ fn cut_line<T: Decide>(
 }
 
 /// **An open conic's branch, as a component**: its arc over the region,
-/// carried whole, or its vertex with no carrier for the reason `why`
-/// where the arc did not mint.
+/// carried whole, or its vertex with the refusal the arc's mint took.
 fn open_arc<T: Decide>(
     vertex: Point3<T>,
-    arc: Option<Curve3<T>>,
-    why: NoCarrier,
+    arc: Result<Curve3<T>, ConicArcError>,
+    conic: OpenConic,
 ) -> SectionComponent<T> {
     let (witness, carrier) = match arc {
-        Some(curve) => {
+        Ok(curve) => {
             let Curve3::Nurbs(net) = &curve else {
                 unreachable!("an open conic's arc is minted as a NURBS curve")
             };
@@ -197,7 +196,7 @@ fn open_arc<T: Decide>(
                 ClassCarrier::Span { curve, span },
             )
         }
-        None => (vertex, ClassCarrier::Unminted(why)),
+        Err(source) => (vertex, ClassCarrier::ArcRefused { conic, source }),
     };
     SectionComponent::closed_form(
         ComponentShape::Open {
@@ -297,17 +296,11 @@ pub(super) fn plane_cone<T: Decide>(
             })
             .into_iter()
             .collect(),
-        PlaneConeSection::OpenConic(section) => {
-            let why = match section.conic() {
-                OpenConic::Parabola => NoCarrier::Parabola,
-                OpenConic::Hyperbola => NoCarrier::Hyperbola,
-            };
-            section
-                .arcs_over(region, band)
-                .into_iter()
-                .map(|(vertex, arc)| open_arc(vertex, arc.ok(), why))
-                .collect()
-        }
+        PlaneConeSection::OpenConic(section) => section
+            .arcs_over(region, band)
+            .into_iter()
+            .map(|(vertex, arc)| open_arc(vertex, arc, section.conic()))
+            .collect(),
     };
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
     Ok(PairSection {

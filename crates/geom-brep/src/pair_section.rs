@@ -1053,6 +1053,14 @@ pub enum ClassCarrier<T: Real> {
     /// None mints: the component is classification data, for the reason
     /// given.
     Unminted(NoCarrier),
+    /// An open conic's branch whose exact arc over the region
+    /// ([`crate::ConicBranch::arc_over`]) refused.
+    ArcRefused {
+        /// Which conic the section is.
+        conic: crate::OpenConic,
+        /// The arc's refusal.
+        source: crate::ConicArcError,
+    },
     /// The surfaces are tangent along this whole curve, which the pose
     /// reading that decided the tangency certifies ([`coaxial_tangent`]):
     /// classification data as [`NoCarrier::Tangent`] is, with its locus.
@@ -1061,12 +1069,14 @@ pub enum ClassCarrier<T: Real> {
 
 impl<T: Real> ClassCarrier<T> {
     /// Why the component mints no carrier, where it mints none: a
-    /// [`Self::Tangent`] component is a tangency, which no section mints.
+    /// [`Self::Tangent`] component is a tangency, which no section mints,
+    /// and a [`Self::ArcRefused`] one is the open conic whose arc refused.
     #[must_use]
     pub fn unminted(&self) -> Option<NoCarrier> {
         match self {
             Self::Unminted(why) => Some(*why),
             Self::Tangent(_) => Some(NoCarrier::Tangent),
+            Self::ArcRefused { conic, .. } => Some(NoCarrier::of_open_conic(*conic)),
             Self::Closed(_) | Self::Span { .. } | Self::General | Self::Fitted(_) => None,
         }
     }
@@ -1158,6 +1168,16 @@ impl NoCarrier {
                 "a plane cuts a cone in a hyperbola, whose arc through the parts' region could \
                  not be written as a curve"
             }
+        }
+    }
+
+    /// The reason a component on an open conic with no arc is classified
+    /// by.
+    #[must_use]
+    pub const fn of_open_conic(conic: crate::OpenConic) -> Self {
+        match conic {
+            crate::OpenConic::Parabola => Self::Parabola,
+            crate::OpenConic::Hyperbola => Self::Hyperbola,
         }
     }
 
@@ -2618,6 +2638,13 @@ impl<T: Decide> PairSection<T> {
                 (ClassCarrier::Unminted(why), _) => {
                     Err(CarryError::Refused(CarryRefusal::Unminted(*why)))
                 }
+                (ClassCarrier::ArcRefused { conic, source }, _) => Err(match source {
+                    crate::ConicArcError::Escalated(diag) => CarryError::Escalated(*diag),
+                    refused => CarryError::Refused(CarryRefusal::OpenArc {
+                        conic: *conic,
+                        source: refused.clone(),
+                    }),
+                }),
                 (ClassCarrier::Tangent(_), _) => Err(CarryError::Refused(CarryRefusal::Unminted(
                     NoCarrier::Tangent,
                 ))),
@@ -3719,6 +3746,16 @@ fn farthest(b: crate::ssi::enclose::Box3, p: Point3<geom_core::Interval>) -> f64
 pub enum CarryRefusal {
     /// A component has no carrier: classification only.
     Unminted(NoCarrier),
+    /// A plane × cone section is an open conic, and a branch's exact arc
+    /// over the region did not mint ([`ClassCarrier::ArcRefused`]): the
+    /// arc's refusal. An arc refused in band is
+    /// [`CarryError::Escalated`].
+    OpenArc {
+        /// Which conic the section is.
+        conic: crate::OpenConic,
+        /// The arc's refusal.
+        source: crate::ConicArcError,
+    },
     /// The general rung is not marched at this scalar.
     NoLane {
         /// The scalar, by name.
@@ -3797,6 +3834,12 @@ impl CarryRefusal {
                 crate::recourse::read_at(e, at)
             ),
             Self::Unminted(why) => write!(f, "{}. {}", why.sentence(), why.recourse()),
+            Self::OpenArc { conic, source } => write!(
+                f,
+                "the plane cuts the cone in {}: {source}. {}",
+                conic.named(),
+                source.recourse()
+            ),
             Self::NoLane { scalar } => write!(
                 f,
                 "the section is marched on the general rung, which is written at f64 and not \
@@ -4219,6 +4262,18 @@ impl TubeRun {
     /// As [`PadBox::holds`].
     fn holds<T: Decide>(&self, p: Point3<T>, by: f64) -> Result<bool, SiteRefusal> {
         box_holds((self.lo, self.hi), p, by)
+    }
+}
+
+impl<T: Real> CarriedComponent<T> {
+    /// **Whether the component is a closed form**, on both surfaces to
+    /// rounding and owing no certificate: it holds none, and none of the
+    /// tube's pieces or cells that only a fitted carrier is read by. A
+    /// component with those and no certificate is one stripped of its
+    /// evidence, and is not exact.
+    #[must_use]
+    pub fn is_exact(&self) -> bool {
+        self.certificate.is_none() && self.runs.is_empty() && self.boxes.is_empty()
     }
 }
 

@@ -1128,6 +1128,11 @@ fn listed<T: Decide>(
                 return Err(SectionVerdict::Tangent);
             }
             &ClassCarrier::Unminted(why) => return Err(answer(ValueAnswer::Unminted(why))),
+            ClassCarrier::ArcRefused { conic, .. } => {
+                return Err(answer(ValueAnswer::Unminted(NoCarrier::of_open_conic(
+                    *conic,
+                ))));
+            }
         }
     }
     if branches.is_empty() {
