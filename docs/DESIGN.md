@@ -1157,13 +1157,24 @@ and normal agree at every point, and the kind fixes, with no tolerance,
 which chart coordinates are periodic and which points are singular. A
 swept locus earns a kind where it is a quadric or one of the torus's
 sheets, so that a line meets it in a closed form and a plane cuts it in
-a curve kind that exists. Hence the two less usual ones:
+a curve kind that exists. Hence the three less usual ones:
 
-- a **spheroid** is a sphere stretched along one axis, its equatorial
-  and polar radii differing past the band; a revolve mints it from an
-  ellipse arc centred on its axis with a principal direction along it;
+- a **spheroid** is a sphere stretched along one axis; a revolve mints it
+  from an ellipse arc centred on its axis with a principal direction
+  along it;
+- an **elliptic cylinder** is a cylinder whose section square to its
+  rulings is an ellipse; an extrusion mints it from an ellipse arc, and
+  from a circular arc swept along a direction that leans out of the
+  sketch's normal (*Not yet*:
+  `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`);
 - a **spindle sheet** is one sheet of a spindle or horn torus, the lemon
   or the apple, chosen by the sign of its major radius.
+
+**Between a kind and its special case the choice is one of form**
+([verdicts.consumers]). A wall is stored as the special kind, a sphere or
+a circular cylinder, where one stands in for it to within ε; everywhere
+else, in band included, it is stored as the general kind, which is exact
+there. So no stretch and no lean refuses for being slight.
 
 **`Nurbs` is the universal kind.** Any exotic surface is representable,
 and a wall swept from a segment with no kind of its own is the exact
