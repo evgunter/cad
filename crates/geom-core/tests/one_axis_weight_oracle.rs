@@ -10,6 +10,8 @@
 //! de Boor over the whole knot vector on value-and-derivative pairs of
 //! rationals, and the quotient rule on them, so there is no tolerance.
 
+#![allow(clippy::unwrap_used)]
+
 use core::cmp::Ordering;
 
 use crate::exact_q::Q;
