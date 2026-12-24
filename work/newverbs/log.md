@@ -274,3 +274,12 @@ Nothing dispatched.
   pass**, from my reading of `CALL.md`: the page has to say that a later
   reader may answer what an earlier one refused, and that the ranges' order
   holds for text that runs one way.
+- 2026-12-24 — **The font reader goes back for fixes** (PR 10295; both
+  reviews and my decisions are on `newverbs/font-reader-fix-brief`). The
+  shaping agreed with HarfBuzz for both reviewers, and a host written from
+  the page alone agreed with ours. **Taken by me:** what a font's own rules
+  leave blank is served, since a string means what its font says; a letter
+  whose own glyph encloses nothing is refused; the guess about a quarter
+  of a width goes. The host checks what the page promises. A reader's
+  coordinates are rounded by the library today, up to half a unit, and
+  the lane looks for a way to be exact.
