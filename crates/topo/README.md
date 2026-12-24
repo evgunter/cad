@@ -735,6 +735,12 @@ of both faces:
   cavity, has the vertex untied, and the question refuses.
 - **Two line edges between planar faces** are one edge over the span that
   they share. Each is cut where the other ends inside it.
+- **Two edges of one face tied end to end** are one rim that the face lies on
+  both sides of. The question reads the face either side of it, and at the
+  rim's end by the visits that its loops make there, each held to its own
+  edge's turn: on a plane, and on a chart where the rim is a coordinate line.
+  *Not yet:* four layouts no known body has
+  ([row](../../work/embedgate/a-chart-face-either-side-of-a-shared-rim-is-unread-in-four-layouts.md)).
 - **Two arcs of one curve** are one edge where they run over the same
   stretch of it between the same two ends, whichever way each runs. Any
   other overlap along one curve refuses. Their sides are read at a point

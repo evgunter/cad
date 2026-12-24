@@ -71,9 +71,12 @@ rim a full circle and with it cut into two arcs
 - **A wall's own seam tied to a partner's edge** is read alike, and no body here needs it:
   the wall's carrier already reads the pair, at the seam's ends too
   (`record_ties::a_wall_on_both_sides_of_a_shared_ruling_is_read_on_each`).
-- **A tied ruling that stops inside a cylinder's wall** reaches the question from no Boolean
-  known: the parting refuses it before, `EdgeInFace { gap: CurvedFace }`. On a cone's wall it
-  is a slit's tip, and is read.
+- **A tied ruling that stops inside a wall** is a slit's tip, whose one visit passes both
+  uses and has a part on each side. Two bodies bring one: the notched cone
+  (`a_slit_tip_at_a_cone_apex_reads_its_full_turn`) and the grooved block less a trench,
+  whose keel is a slit of the bore (`a_slit_tip_on_a_curved_face_reads_its_full_turn`).
+- **A visit that goes three quarters round** the vertex is refused: cut to its own side of
+  the ruling it would lose a quadrant. No body is known to have one.
 - The readers that take an edge used twice for a seam and leave it out are unchanged.
 
 `a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order` stays red on
