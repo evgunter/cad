@@ -54,15 +54,15 @@ use crate::corpus;
 geom_core::decisions! {
     /// What these rows' planted readings decide.
     enum Asked {
-        RevalueArm,
-        RevalueDoc,
-        RevalueDocAfter,
-        RevalueOp,
-        RevaluePlant,
-        RevalueReaderExtra,
-        RevalueReaderLaundered,
-        RevalueReaderTie,
-        RevalueSplit,
+        Arm,
+        Doc,
+        DocAfter,
+        Op,
+        Plant,
+        ReaderExtra,
+        ReaderLaundered,
+        ReaderTie,
+        Split,
     }
 }
 
@@ -905,7 +905,7 @@ fn a_planted_laundering_is_seen_and_from_computed_is_opaque() {
     let w = ParamSymbol::new(7);
     // `p0`: w = 0.25 over a nominal of 2; `p1` moves it.
     let at = |d: f64| Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
-    let decide = |m: Sym<f64>| geom_core::k_stats::decide(Asked::RevaluePlant, Margin::of(m), band);
+    let decide = |m: Sym<f64>| geom_core::k_stats::decide(Asked::Plant, Margin::of(m), band);
     let margins = |d: f64| {
         let x = at(d) * at(d);
         [
@@ -961,22 +961,16 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
     let build = |d: f64| {
         let x = Sym::<f64>::from_f64(2.0) + Sym::param(w, d);
         record(|| {
-            let _ = decide(Asked::RevalueDoc, x);
+            let _ = decide(Asked::Doc, x);
             geom_core::k_stats::checking(|| {
                 let xx = x * x;
-                let _ = decide(
-                    Asked::RevalueReaderLaundered,
-                    xx - Sym::from_f64(xx.value()),
-                );
-                let _ = decide(
-                    Asked::RevalueReaderTie,
-                    Sym::param(w, d) - Sym::from_f64(0.25),
-                );
+                let _ = decide(Asked::ReaderLaundered, xx - Sym::from_f64(xx.value()));
+                let _ = decide(Asked::ReaderTie, Sym::param(w, d) - Sym::from_f64(0.25));
                 if d > 0.3 {
-                    let _ = decide(Asked::RevalueReaderExtra, x);
+                    let _ = decide(Asked::ReaderExtra, x);
                 }
             });
-            let _ = decide(Asked::RevalueDocAfter, x * x);
+            let _ = decide(Asked::DocAfter, x * x);
         })
         .1
     };
@@ -1004,7 +998,7 @@ fn a_check_laundering_is_caught_and_its_flips_part_nothing() {
     );
     assert_eq!(
         found.laundered,
-        BTreeSet::from([Asked::RevalueReaderLaundered.erased()]),
+        BTreeSet::from([Asked::ReaderLaundered.erased()]),
         "the checks' laundering is caught"
     );
 }
@@ -1027,7 +1021,7 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
         let x = Sym::param(w, d);
         record(|| {
             let split = decide(
-                Asked::RevalueSplit,
+                Asked::Split,
                 if laundered_split {
                     x + (x - Sym::from_f64(x.value()))
                 } else {
@@ -1039,7 +1033,7 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
             } else {
                 x
             };
-            let _ = decide(Asked::RevalueArm, arm);
+            let _ = decide(Asked::Arm, arm);
         })
         .1
     };
@@ -1066,7 +1060,7 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
     let branching = tallied(true, false);
     assert!(
         branching.laundered.is_empty()
-            && branching.after_flip == BTreeSet::from([Asked::RevalueArm.erased()]),
+            && branching.after_flip == BTreeSet::from([Asked::Arm.erased()]),
         "the arm after the split is two margins under one name: kept apart, never a laundering \
          ({branching:?})"
     );
@@ -1079,7 +1073,7 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
     );
     let self_flip = tallied(false, true);
     assert!(
-        self_flip.laundered == BTreeSet::from([Asked::RevalueSplit.erased()]),
+        self_flip.laundered == BTreeSet::from([Asked::Split.erased()]),
         "the decision that flips is itself paired: its own mismatch is a laundering, never \
          after_flip ({self_flip:?})"
     );
@@ -1131,7 +1125,7 @@ fn revalue_mirrors_every_op_as_sym_builds_it() {
     let decide_all = |d: f64| {
         record(|| {
             for (_, m) in ops(d) {
-                let _ = geom_core::k_stats::decide(Asked::RevalueOp, Margin::of(m), band);
+                let _ = geom_core::k_stats::decide(Asked::Op, Margin::of(m), band);
             }
         })
         .1

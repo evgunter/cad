@@ -694,7 +694,8 @@ struct FlipSubject<'a>(&'a geom_core::Predicate);
 
 impl core::fmt::Display for FlipSubject<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match crate::decision::words(*self.0) {
+        let &Self(&predicate) = self;
+        match crate::decision::words(predicate) {
             Some(words) => write!(f, "the margin deciding {words}"),
             None => write!(f, "the margin of {}", geom_core::UNNAMED_DECISION),
         }
