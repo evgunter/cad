@@ -477,6 +477,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
+            R::RowOrder => {
+                "whether an edge's faces meet alike whichever order their spline pieces end in at \
+                 one place on it"
+            }
+            R::RowPairings => {
+                "whether an edge's faces are read where many of their spline pieces end together"
+            }
             R::RowWay | R::RowSpan | R::RowSpanKept => return None,
         });
     }
@@ -10875,7 +10882,7 @@ fn nested_rim<T: geom_brep::ScalarLanes>(
 ) -> bool {
     matches!(routing, Ok(crate::rim_wedge::RimRouting::Seam))
         && matches!(
-            crate::rim_wedge::departures(a, fa, b, fb, crate::rim_wedge::Locus::Rim(rim), band),
+            crate::rim_wedge::departures(a, fa, b, fb, rim, band),
             Ok(crate::rim_wedge::Departure::Same)
         )
 }
@@ -10986,7 +10993,7 @@ fn junction_of<T: crate::props::AtRestPolicy>(
         return None;
     }
     let Ok((crate::rim_wedge::Departure::Opposite, touch)) =
-        crate::rim_wedge::touch(a, fa, b, fb, crate::rim_wedge::Locus::Rim(rim), band)
+        crate::rim_wedge::touch(a, fa, b, fb, rim, band)
     else {
         return None;
     };
@@ -11052,12 +11059,10 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
             Self::Radius
             | Self::Center
             | Self::AxisParallel
-            | Self::LineCollinear
             | Self::CoverAbut
             | Self::CoverOrder
             | Self::CoverRide
             | Self::RimTraversal
-            | Self::LineTraversal
             | Self::RimAxisSense
             | Self::CoverOnLocus => Coincide::Rim,
         }
@@ -11065,7 +11070,9 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
 }
 
 /// **What a rim's departures left unread, as the glue door refuses it**:
-/// a margin in band is the rim's coincidence; a face whose containment
+/// a margin of the rim's own in band is the rim's coincidence, and one of
+/// another reader's says an edge is in band of the rim
+/// ([`Coincide::RimEdge`]); a face whose containment
 /// door read no verdict and no margin is that face's, as the tangent
 /// line's own placement refuses it ([`locus_through_both_faces`]): its
 /// door's refusal carried whole, or a curved trim the chart door does not
@@ -11078,8 +11085,8 @@ fn rim_unread<T: Real>(
 ) -> TangencyFailure {
     TangencyFailure::Refused(match unread {
         crate::rim_wedge::RimUnread::InBand(why) => BooleanError::with_read(why, Some(read)),
-        crate::rim_wedge::RimUnread::MidpointInBand(margin) => {
-            BooleanError::coincidence(Coincide::Rim, read, margin.reading())
+        crate::rim_wedge::RimUnread::ReaderInBand(margin) => {
+            BooleanError::coincidence(Coincide::RimEdge, read, margin.reading())
         }
         crate::rim_wedge::RimUnread::Unplaced { side, why } => {
             let (operand, face, surface) = side.of(faces);
@@ -11128,22 +11135,15 @@ fn route_rim<T: geom_brep::ScalarLanes>(
     };
     match routing.map_err(in_band)? {
         crate::rim_wedge::RimRouting::Seam => {
-            match crate::rim_wedge::departures(
-                a,
-                fa,
-                b,
-                fb,
-                crate::rim_wedge::Locus::Rim(rim),
-                band,
-            )
-            .map_err(|e| rim_unread(e, read, [(Operand::A, fa, sa), (Operand::B, fb, sb)]))?
+            match crate::rim_wedge::departures(a, fa, b, fb, rim, band)
+                .map_err(|e| rim_unread(e, read, [(Operand::A, fa, sa), (Operand::B, fb, sb)]))?
             {
                 crate::rim_wedge::Departure::Opposite => Ok(()),
                 crate::rim_wedge::Departure::Same
                 | crate::rim_wedge::Departure::Mixed
                 | crate::rim_wedge::Departure::NoEdge
                 | crate::rim_wedge::Departure::Untouched
-                | crate::rim_wedge::Departure::EdgeKindUnread => Err(Unrouted),
+                | crate::rim_wedge::Departure::Unread => Err(Unrouted),
             }
         }
         crate::rim_wedge::RimRouting::Cusp(_) => Err(Unrouted),

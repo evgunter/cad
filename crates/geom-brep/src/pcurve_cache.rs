@@ -5079,7 +5079,7 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// The reading carries the size of the net it stopped on
 /// ([`projected::NetSize`]): the carrier's own enclosure width there,
 /// below which no composite of it can bound anything, and its extent;
-/// the stop that ended the rounds ([`crate::HullStop`]); and the parts
+/// the stop that ended the rounds ([`crate::BoundStop`]); and the parts
 /// that did not clear the band, for a search's refinement.
 ///
 /// The edge reads a cone against its face's nappe, taken from the
@@ -8660,17 +8660,17 @@ fn periodic_envelope<T: Decide>(
 /// envelope can stand under the carrier's true distance from the
 /// surface by each frame's distance from its rotation times the lever it
 /// acts over. The chain holds two frames, the chart's and the
-/// carrier's; each column stands within the mint invariant's 8 u of its
+/// carrier's; each column stands within the mint invariant's 4 u of its
 /// rotation's (`geom_core::RigidMotion`'s "The mint invariant"), levered
 /// by a point's offset from that frame's origin, at most the session
 /// box's diagonal `D = 2√3·SESSION_BOX_EXTENT`. So the bound is
-/// `2·8·u·D`, about `6.2e-12` m (`√3` more counting a point's three
+/// `2·4·u·D`, about `3.1e-12` m (`√3` more counting a point's three
 /// coordinates on three columns). A point read through one stored frame
-/// and placed back, its arithmetic's rounding included, measures at
-/// worst 26.8 u of its lever on the frames found (`geom_core`'s
+/// and placed back, its arithmetic's rounding included, measures
+/// within 8 u of its lever on the frames found (`geom_core`'s
 /// `mint_rows::a_point_read_through_a_stored_frame_and_placed_back_is_within_the_floor`),
-/// inside the floor's 32 u, which is an empirical ceiling there with
-/// about 5 u of room. It is rounding of the stored numbers, which
+/// inside the floor's 32 u, which is an empirical ceiling there. It is
+/// rounding of the stored numbers, which
 /// the admission floor ([`geom_core::tolerance::ADMISSION_FLOOR`], the
 /// one statement about `f64` rounding) has to cover; no term charges it.
 /// At `Interval` each frame is the enclosure of its rotation, so each
@@ -13461,7 +13461,7 @@ pub(crate) fn read_net_bound<T: Decide>(
     }
     let read = offset(carrier, window, surface, band);
     let bound = read.as_ref().map_or(f64::NAN, projected::OffsetRead::upper);
-    crate::edge_nurbs::limb2(carrier, window, surface, read, None, band)
+    crate::edge_nurbs::limb2(carrier, window, surface, read, band)
         .map(|_| bound)
         .map_err(|refusal| net_bound_refusal::<T>(refusal, surface, carrier, band))
 }

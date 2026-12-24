@@ -696,7 +696,7 @@ fn pass<T: geom::StoresFoot>(
             pass.reading.shared.push((i, met.shares_a_run()));
         }
         // Along a run the points are the ends that meet, read as the walk's
-        // vertices, and the run's witnesses; the meetings are those beside it.
+        // vertices, and the run's witness; the meetings are those beside it.
         // An edge ends at its vertex, up to a zero from its carrier's end, so
         // the vertex's reading decides there and `met.undecided` is not read.
         let points = if met.shared.is_some() {
