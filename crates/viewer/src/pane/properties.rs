@@ -809,9 +809,13 @@ impl ViewerBehavior<'_> {
         };
         let mut flip = false;
         crate::widgets::row(ui, |ui| {
-            ui.label("which way the walls lean");
+            ui.label("which way the walls lean")
+                .on_hover_text(crate::drafttool::FROM_THE_PULL);
             flip = (ui.small_button(FLIP))
-                .on_hover_text("lean the walls the other way: the angle is negated")
+                .on_hover_text(format!(
+                    "lean the walls the other way: the angle is negated; {}",
+                    crate::drafttool::FROM_THE_PULL
+                ))
                 .clicked();
         });
         flip.then_some(SessionOp::NegateSlot {

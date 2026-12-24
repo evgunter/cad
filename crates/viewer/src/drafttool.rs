@@ -8,7 +8,9 @@
 //! body a subtraction keeps: the first face picked is the neutral plane,
 //! and every later one a wall. A second click on either lets go of it. A
 //! datum or a plane variable is no wall, so it is the neutral plane
-//! whenever it is picked.
+//! whenever it is picked. A neutral plane lost to an edit leaves the walls
+//! held and the next face picked takes its place, which the tool says
+//! ([`DraftEvent::NeutralLost`]).
 //!
 //! # The pull follows from the neutral plane
 //!
@@ -17,14 +19,14 @@
 //! the part narrows away from the face; along the face's outward normal
 //! it would widen. From any other plane it runs along the normal.
 //! The picture draws the plane with an arrow along the pull, and the
-//! panel says that the walls turn to face it ([`LEANS`]). A negative
+//! panel says what happens along it ([`LEANS`]). A negative
 //! angle leans them the other way, and the pull is a read of the node.
 //!
-//! # A curved wall is declined at the pick
+//! # A curved face is declined at the pick
 //!
-//! Only a flat wall drafts (DR1), and the landed evaluation knows a flat
-//! one, so a curved face is not taken and the tool says so
-//! ([`DraftEvent::CurvedWall`]). What the kernel alone can judge, such as
+//! Only a flat wall drafts (DR1) and only a flat face has a plane, and the
+//! landed evaluation knows a flat one, so a curved face is not taken and
+//! the tool says so ([`DraftEvent::Curved`]). What the kernel alone can judge, such as
 //! a wall beside a curved face or an edge that would turn, is the node's
 //! failure, drawn where it stands as every node's is.
 //!
@@ -36,7 +38,7 @@
 use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, ProfileProgram, Said, Say, Speaker, say,
 };
-use pncad::quantity::{AngleUnit, WrittenAngle};
+use pncad::quantity::AngleUnit;
 
 use crate::combine::{PlaneEvent, PlaneSeat};
 use crate::facelist::{FaceList, FaceListEvent};
@@ -51,20 +53,26 @@ pub const FREEZE_NOTE: &str = "the picked walls freeze at commit: an upstream ed
 
 /// **Which way the walls lean**, said while a neutral plane is held: the
 /// arrow is the pull the picture draws on it.
-pub const LEANS: &str = "the walls turn to face the way the arrow points, so the part narrows that \
-     way and a pocket opens; a negative angle leans them the other way";
+pub const LEANS: &str = "the solid narrows the way the arrow points, and a pocket widens that way; a \
+     negative angle does the opposite. So a pocket leaned from the face that its mouth is in wants \
+     the angle negative, or it is wider inside than at its mouth";
+
+/// **What the angle is measured from**, on the row that edits it: DR's
+/// angle is the wall's own.
+pub const FROM_THE_PULL: &str = "the angle is each wall's own, measured from the pull, whatever it \
+     leaned by before: a wall that already leans more is stood up to it";
 
 /// **The angle a draft is inserted at**: two degrees, a usual draft for a
-/// moulded part, at one figure of `unit`.
+/// moulded part, rounded to one figure of `unit`. So it is `2 deg` in
+/// degrees, `0.03 rad` in radians, and `0.01 pi rad` in half-turns, which
+/// is 1.8 degrees.
 ///
 /// # Errors
 ///
 /// An angle whose figure is not finite in `unit`.
 pub fn default_angle(unit: AngleUnit) -> Result<Formula, DimensionError> {
     const USUAL: f64 = core::f64::consts::PI / 90.0;
-    let row = unit.def();
-    let figure = row.decimal(USUAL, 1, crate::props::Rounding::Nearest);
-    Formula::written_angle(WrittenAngle::canonical_in(row.canonical(&figure), unit))
+    crate::props::one_figure_angle(USUAL, unit, crate::props::Rounding::Nearest)
 }
 
 /// Something the tool did on its own, or a pick it declined.
@@ -72,10 +80,27 @@ pub fn default_angle(unit: AngleUnit) -> Result<Formula, DimensionError> {
 pub enum DraftEvent {
     /// The neutral plane's event.
     Neutral(PlaneEvent),
+    /// The neutral plane was dropped while walls are held: the next face
+    /// picked takes its place.
+    NeutralLost(PlaneEvent),
     /// The walls' event.
     Walls(FaceListEvent),
-    /// A curved face picked as a wall was not taken.
-    CurvedWall(FaceSelection),
+    /// A curved face was not taken, as the neutral plane or as a wall.
+    Curved {
+        /// What it was picked as.
+        picked_as: PickedAs,
+        /// The face.
+        face: FaceSelection,
+    },
+}
+
+/// **What a face is picked as**, by the pick order (module docs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickedAs {
+    /// The neutral plane.
+    Neutral,
+    /// A wall.
+    Wall,
 }
 
 impl Say for DraftEvent {
@@ -83,10 +108,24 @@ impl Say for DraftEvent {
         match self {
             Self::Neutral(event) => event.say(f, by),
             Self::Walls(event) => event.say(f, by),
-            Self::CurvedWall(face) => say!(
+            Self::NeutralLost(event) => {
+                event.say(f, by)?;
+                f.write_str(
+                    ". The walls are still held: pick the neutral plane again before any other wall",
+                )
+            }
+            Self::Curved { picked_as, face } => say!(
                 f,
                 Said(&PickedName::face(face), by),
-                " is curved, and only a flat wall can be drafted, so it was not taken"
+                match picked_as {
+                    PickedAs::Neutral => {
+                        " is curved, and only a flat face can be the neutral plane, so it was not \
+                         taken"
+                    }
+                    PickedAs::Wall => {
+                        " is curved, and only a flat wall can be drafted, so it was not taken"
+                    }
+                }
             ),
         }
     }
@@ -136,19 +175,21 @@ impl DraftTool {
     /// **Which way along the neutral plane's normal the pull runs**
     /// (module docs).
     pub fn sense(&self) -> PullSense {
-        match self.neutral_face() {
-            Some(face) if self.on() == Some(face.on()) => PullSense::IntoTheFace,
-            Some(_) | None => PullSense::AlongTheNormal,
-        }
+        PullSense::off(self.neutral_face().map(PickedEntity::on), self.on())
     }
 
     /// **What a click that picks `selection` would leave held**, by the
     /// click's own rule ([`Self::feed`]).
     #[must_use]
-    pub fn clicked(&self, doc: &Doc<ProfileProgram>, selection: &Selection) -> Self {
+    pub fn clicked(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        selection: &Selection,
+        eval: Option<&Evaluation<f64>>,
+    ) -> Self {
         let mut tool = self.clone();
         // A pick that is declined leaves it as it is, and the click says so.
-        let _ = tool.feed(doc, selection, None);
+        let _ = tool.feed(doc, selection, eval);
         tool
     }
 
@@ -158,39 +199,41 @@ impl DraftTool {
     }
 
     /// **Feed one selection**, by the pick order (module docs). `eval` is
-    /// the landed evaluation, which says whether a wall is flat; with none
-    /// it is taken, and the node says why it cannot be drafted.
+    /// the landed evaluation, which says whether a face is flat; with none
+    /// it is taken, and the commit or the node says why it will not do.
     pub fn feed(
         &mut self,
         doc: &Doc<ProfileProgram>,
         selection: &Selection,
         eval: Option<&Evaluation<f64>>,
     ) -> Option<DraftEvent> {
-        let Selection::Face(face) = selection else {
-            return self.neutral.feed(doc, selection).map(DraftEvent::Neutral);
+        let wall = match selection {
+            Selection::Face(face)
+                if self.neutral_face() != Some(face)
+                    && (self.neutral().is_some() || self.walls.picks().contains(face)) =>
+            {
+                Some(face)
+            }
+            _ => None,
         };
-        if self.neutral_face() == Some(face) {
-            self.neutral.clear();
-            return None;
+        if let Selection::Face(face) = selection
+            && !self.holds(face)
+            && eval.is_some_and(|eval| !crate::onface::is_flat(face, eval))
+        {
+            return Some(DraftEvent::Curved {
+                picked_as: wall.map_or(PickedAs::Neutral, |_| PickedAs::Wall),
+                face: face.clone(),
+            });
         }
-        let held = self.walls.picks().contains(face);
-        if self.neutral().is_none() && !held {
-            return self.neutral.feed(doc, selection).map(DraftEvent::Neutral);
+        match wall {
+            Some(face) => self.walls.pick(doc, face).map(DraftEvent::Walls),
+            None => self.neutral.toggle(doc, selection).map(DraftEvent::Neutral),
         }
-        if !held && eval.is_some_and(|eval| !crate::onface::is_flat(face, eval)) {
-            return Some(DraftEvent::CurvedWall(face.clone()));
-        }
-        let event = self.walls.pick(doc, face);
-        self.let_go_of_a_bare_body();
-        event.map(DraftEvent::Walls)
     }
 
-    /// A body no wall is held on is not held: the next wall picked fixes
-    /// one.
-    fn let_go_of_a_bare_body(&mut self) {
-        if self.walls.picks().is_empty() {
-            self.walls.clear();
-        }
+    /// Whether `face` is held, as the neutral plane or as a wall.
+    fn holds(&self, face: &FaceSelection) -> bool {
+        self.neutral_face() == Some(face) || self.walls.picks().contains(face)
     }
 
     /// Drop every pick: the panel's `Clear picks`.
@@ -222,9 +265,15 @@ impl DraftTool {
     ) -> Vec<DraftEvent> {
         let neutral = landed.and_then(|(doc, eval)| self.neutral.reconcile(doc, eval));
         let walls = self.walls.reconcile(doc, landed);
-        self.let_go_of_a_bare_body();
+        let held = !self.walls.picks().is_empty();
         neutral
-            .map(DraftEvent::Neutral)
+            .map(|event| {
+                if held {
+                    DraftEvent::NeutralLost(event)
+                } else {
+                    DraftEvent::Neutral(event)
+                }
+            })
             .into_iter()
             .chain(walls.into_iter().map(DraftEvent::Walls))
             .collect()
@@ -260,9 +309,7 @@ impl DraftTool {
         eval: Option<&Evaluation<f64>>,
     ) -> Result<SessionOp, SeatError> {
         let neutral = self.neutral.tool_plane()?;
-        let target = self.walls.target().ok_or(SeatError::NoFace {
-            role: FaceRole::Drafted,
-        })?;
+        let target = self.walls.require_target()?;
         self.neutral.require_flat(eval)?;
         Ok(SessionOp::AddDraft {
             target: target.node(),

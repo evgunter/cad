@@ -737,7 +737,8 @@ pub struct ViewerApp {
     /// computed once, in [`ViewerApp::sync_scene`], and handed to the
     /// scene, the edge lane, the hover and the failed rows.
     site: marks::SiteMark,
-    /// The planes drawn for a split or a mirror, kept between frames.
+    /// The planes drawn for a split, a mirror or a draft, kept between
+    /// frames.
     planes: crate::pane::viewport::PlanesDrawn,
     /// The placement preview `scene` was built under
     /// ([`ViewerApp::placement_preview`]), derived as the focus is.
@@ -4312,7 +4313,8 @@ pub(crate) struct ViewerBehavior<'a> {
     /// Where every failure's site is lit this frame
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
-    /// The planes drawn for a split or a mirror, kept between frames.
+    /// The planes drawn for a split, a mirror or a draft, kept between
+    /// frames.
     pub(crate) planes: &'a crate::pane::viewport::PlanesDrawn,
     /// Each failed node's row, built once this frame
     /// ([`crate::session::DocSession::failed_rows`]): every callout,
@@ -32258,9 +32260,66 @@ mod properties_pane_tests {
                     .expect("a side");
                 face
             };
+            // The hover over the wall draws the arrow that its click gives,
+            // and not the one held as well.
+            driven.hovered(window_pos_of(
+                &driven,
+                [BOSS_BLOCK[0] / 2.0, 0.0, BOSS_BLOCK[2] / 2.0],
+            ));
+            assert!(up(&driven, EdgeLane::OfferedFirst), "the click's");
+            assert!(in_lane(&driven, EdgeLane::GivenFirst).is_empty());
             driven.select(Selection::Face(wall));
             assert!(up(&driven, EdgeLane::GivenFirst), "off the block's");
             assert_across(&driven, EdgeLane::GivenFirst, block, "the block's");
+
+            // The neutral plane is lit beside the wall.
+            let held = driven.marks().highlight().held;
+            let lit = driven.on_screen().ids_of_target(&top_of(&driven, boss));
+            assert!(held.contains(&lit[0]), "{held:?}: {lit:?}");
+        }
+
+        /// **At the re-pick of a draft's pull, and of its neutral plane, the
+        /// picture draws the pull that the draft reads**: into the boss off
+        /// its top. A neutral plane moved leaves the pull, so the arrow
+        /// stands.
+        ///
+        /// *Red if* the arrow is drawn at one of the two alone, or follows
+        /// the neutral plane picked.
+        #[test]
+        fn a_re_pick_of_a_draft_draws_its_pull() {
+            let (doc, [_, boss]) = bossed();
+            let mut driven = shown(doc, ToolKind::Draft);
+            let top = top_of(&driven, boss);
+            let run = driven.app.session.evaluation().expect("landed");
+            let wall = pncad::select::all_faces(run, top.name.node)
+                .into_iter()
+                .find(|name| matches!(name.path[..], [pncad::select::RoleSeg::Lateral(_)]))
+                .expect("a side");
+            let made = driven.app.session.perform(SessionOp::AddDraft {
+                target: boss,
+                walls: vec![wall],
+                neutral: crate::session::ToolPlane::Face(top.clone()),
+                pull: crate::session::PullSense::AgainstTheNormal,
+                angle: crate::test_support::ang(0.05),
+            });
+            assert!(made.refusal.is_none(), "{:?}", made.refusal);
+            driven.quiet();
+            let made = made.made.expect("a draft");
+            for slot in [OperandSlot::Pull, OperandSlot::Neutral] {
+                let session = &driven.app.session;
+                let tool = crate::combine::RepickTool::aimed(
+                    session.committed_doc(),
+                    made,
+                    slot,
+                    witness(),
+                )
+                .expect("it re-picks")
+                .reading(session.committed_doc(), session.evaluation());
+                driven.app.tools.open_repick(tool);
+                driven.quiet();
+                let (_, normal) = drawn(&driven, EdgeLane::GivenFirst).expect("the pull");
+                assert!(normal.z < 0.0, "{slot:?}: {normal:?}");
+            }
         }
 
         /// **The hover draws the plane the click then holds**, for the body

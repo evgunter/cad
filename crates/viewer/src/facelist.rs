@@ -41,7 +41,7 @@ use pncad::document::{
 use pncad::prelude::StableName;
 
 use crate::nodes::{DrawnBody, PickedName};
-use crate::seats::Seat;
+use crate::seats::{FaceRole, Seat, SeatError};
 use crate::session::FaceSelection;
 
 /// **The body the list is on**: a node picked whole in the graph, or the
@@ -254,7 +254,39 @@ impl FaceList {
             },
         );
         tool.faces = faces;
+        tool.let_go_of_a_bare_body();
         tool
+    }
+
+    /// **Whether the body is held with no face**: a shell of one is the
+    /// sealed hollow, and a draft of no wall is none, so there a body goes
+    /// with its last face.
+    fn stands_empty(&self) -> bool {
+        self.seat == Seat::ShelledBody
+    }
+
+    /// Let go of a body whose last face is gone, unless it is held without
+    /// one ([`Self::stands_empty`]).
+    fn let_go_of_a_bare_body(&mut self) {
+        if self.faces.is_empty() && !self.stands_empty() {
+            self.target = None;
+        }
+    }
+
+    /// **The body the commit reads.**
+    ///
+    /// # Errors
+    ///
+    /// What the list waits for: the body where that is enough
+    /// ([`SeatError::Empty`]), else a face ([`SeatError::NoFace`]).
+    pub(crate) fn require_target(&self) -> Result<FacesOn, SeatError> {
+        self.target().ok_or(if self.stands_empty() {
+            SeatError::Empty { seat: self.seat }
+        } else {
+            SeatError::NoFace {
+                role: FaceRole::Drafted,
+            }
+        })
     }
 
     /// What the held body is to the tool.
@@ -296,9 +328,10 @@ impl FaceList {
         let Some(target) = self.target() else {
             return Sentence::from(crate::seats::open_pick(self.seat.name()));
         };
+        // A shell opens its faces in order; a draft's walls are a set.
         let opens = self.seat == Seat::ShelledBody;
         let body = Said(&target, by).sentence();
-        if opens && self.faces.is_empty() {
+        if self.faces.is_empty() {
             return sentence!("a sealed hollow of ", body, ": no face picked to open");
         }
         let faces = Sentence::joined(
@@ -359,17 +392,22 @@ impl FaceList {
             }
             None => self.faces.push(face.clone()),
         }
+        self.let_go_of_a_bare_body();
         None
     }
 
     /// **Feed one graph pick**: the node to shell WHOLE, with no face
     /// open yet, for the sealed hollow (module docs). With faces held it
-    /// takes nothing and says why ([`FaceListEvent::FacesHeld`]).
+    /// takes nothing and says why ([`FaceListEvent::FacesHeld`]), and a
+    /// list that needs a face takes no body alone.
     pub fn pick_body(
         &mut self,
         doc: &Doc<ProfileProgram>,
         node: RecipeNodeId,
     ) -> Option<FaceListEvent> {
+        if !self.stands_empty() {
+            return None;
+        }
         match self.target() {
             Some(held) if !self.faces.is_empty() => {
                 Some(FaceListEvent::FacesHeld { held, picked: node })
@@ -459,6 +497,7 @@ impl FaceList {
             .into_iter()
             .partition(|face| live.contains(&face.name));
         self.faces = kept;
+        self.let_go_of_a_bare_body();
         if gone.is_empty() {
             return Vec::new();
         }

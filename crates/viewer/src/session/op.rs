@@ -2520,7 +2520,23 @@ pub enum PullSense {
     /// Along the normal.
     AlongTheNormal,
     /// Against it: from a face, into the body it is on.
-    IntoTheFace,
+    AgainstTheNormal,
+}
+
+impl PullSense {
+    /// **The way a draft's pull runs off the plane picked for it**: into
+    /// the body `drafted` off a face `on` it, so that the part narrows
+    /// going away from the face, and along the normal of any other plane.
+    pub(crate) fn off(
+        on: Option<crate::nodes::DrawnBody>,
+        drafted: Option<crate::nodes::DrawnBody>,
+    ) -> Self {
+        if on.is_some() && on == drafted {
+            Self::AgainstTheNormal
+        } else {
+            Self::AlongTheNormal
+        }
+    }
 }
 
 /// **Where a [`ToolPlane`] lies**
@@ -2543,10 +2559,15 @@ pub enum Repicked {
     /// A body or a profile, as a seat reads it: a family's member at
     /// its indices (`xs[i]`), which the commit writes with the read.
     Read(pncad::document::BodyRead<Formula>),
-    /// A plane, read as a split's or a mirror's is ([`ToolPlane`]); at a
-    /// draft's pull, the direction that runs into it
-    /// ([`PullSense::IntoTheFace`]).
+    /// A plane, read as a split's is ([`ToolPlane`]).
     Plane(ToolPlane),
+    /// A draft's pull: the direction square to `plane` that runs `sense`.
+    Pull {
+        /// The plane it is square to.
+        plane: ToolPlane,
+        /// Which way along its normal.
+        sense: PullSense,
+    },
     /// A face, or a body read whole, read as an assertion's seat is
     /// ([`AssertedSeat`]); the face a profile is drawn on is read as its
     /// chart, a face it traces on the body it was picked on.

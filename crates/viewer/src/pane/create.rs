@@ -3768,7 +3768,8 @@ impl ViewerBehavior<'_> {
             self.ops,
         );
         super::hold::block(ui, "draft leans", |ui| {
-            if tool.neutral().is_some() {
+            // Said of the arrow, so only where one is drawn.
+            if (tool.neutral()).is_some_and(|plane| self.session.plane_taken(&plane).is_some()) {
                 crate::widgets::message(ui, crate::drafttool::LEANS);
             }
         });

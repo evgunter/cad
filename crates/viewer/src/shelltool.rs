@@ -12,7 +12,7 @@
 //!   held with no face, picked in the graph ([`FaceList::pick_body`]),
 //!   and un-picking the last face keeps it. What the commit waits for
 //!   is the body alone ([`SeatError::Empty`] naming
-//!   [`Seat::ShelledBody`]).
+//!   [`crate::seats::Seat::ShelledBody`]).
 //!
 //! # The selection freezes (#217)
 //!
@@ -27,7 +27,7 @@ use pncad::document::{DimensionError, Formula};
 use pncad::quantity::LengthUnit;
 
 use crate::facelist::FaceList;
-use crate::seats::{Seat, SeatError};
+use crate::seats::SeatError;
 use crate::session::SessionOp;
 
 /// **What the tool's panel says about the freeze** (#217), while the
@@ -61,13 +61,11 @@ pub fn default_thickness(
 ///
 /// # Errors
 ///
-/// [`SeatError::Empty`] naming [`Seat::ShelledBody`] while no body
+/// [`SeatError::Empty`] naming [`crate::seats::Seat::ShelledBody`] while no body
 /// is held. The body's kind refuses at the session door; a face it
 /// no longer has, or a wall it cannot take, at evaluation.
 pub fn op(faces: &FaceList, thickness: Formula) -> Result<SessionOp, SeatError> {
-    let target = faces.target().ok_or(SeatError::Empty {
-        seat: Seat::ShelledBody,
-    })?;
+    let target = faces.require_target()?;
     Ok(SessionOp::AddShell {
         target: target.node(),
         thickness,

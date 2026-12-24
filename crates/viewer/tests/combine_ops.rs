@@ -3384,7 +3384,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     target: filled(Seat::DraftedBody),
                     walls: vec![end.name.clone()],
                     neutral: viewer::session::ToolPlane::Face(end),
-                    pull: viewer::session::PullSense::IntoTheFace,
+                    pull: viewer::session::PullSense::AgainstTheNormal,
                     angle: ang(0.03),
                 }
             }

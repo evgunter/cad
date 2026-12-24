@@ -50,6 +50,14 @@ fn opened_over(opened: &mut Opened, name: &str, doc: &Doc<ProfileProgram>, tol: 
                 "{named}"
             );
             let outcome = session.perform(SessionOp::Repick { node, slot, pick });
+            // The slot door writes no read through a role
+            // (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`):
+            // it refuses, and the slot keeps what it read.
+            if at.seat_role(slot).is_some() {
+                assert!(outcome.refusal.is_some(), "{named}: the door writes it");
+                assert_eq!(session.committed_doc(), doc, "{named}");
+                continue;
+            }
             assert!(outcome.refusal.is_none(), "{named}: {:?}", outcome.refusal);
             let after = session.committed_doc().clone();
             let now = after

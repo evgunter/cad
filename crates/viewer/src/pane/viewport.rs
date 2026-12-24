@@ -1886,10 +1886,17 @@ mod composed {
             a,
             b,
         ];
-        // A tool that holds a list of faces holds nothing else: its first
-        // take every slot, and the scene's focus lights the whole list.
+        // A tool that holds a list of faces holds nothing else but a
+        // draft's neutral plane, which goes first: the list's take the slots
+        // left, and the scene's focus lights the whole of it.
         if let Some(list) = tools.faces() {
-            for (slot, face) in faces.iter_mut().zip(list.picks()) {
+            let neutral = tools
+                .draft()
+                .and_then(crate::drafttool::DraftTool::neutral_face);
+            for (slot, face) in faces
+                .iter_mut()
+                .zip(neutral.into_iter().chain(list.picks()))
+            {
                 *slot = Some(face);
             }
         }
@@ -1966,19 +1973,26 @@ mod composed {
                 (None, Some(tool)) => (
                     Across::drafting(landed.0, tool),
                     hovered.and_then(|over| {
-                        Across::drafting(landed.0, &tool.clicked(landed.0, &over))
+                        let clicked = tool.clicked(landed.0, &over, Some(landed.1));
+                        Across::drafting(landed.0, &clicked)
                     }),
                 ),
                 (None, None) => (
                     tools
                         .repick()
-                        .and_then(|tool| Across::pulling(landed.0, tool)),
+                        .and_then(|tool| Across::pulling(landed, tool)),
                     None,
                 ),
             };
-            // The plane held already is drawn as held.
-            let clicked = clicked
-                .filter(|clicked| held.as_ref().map(|held| &held.plane) != Some(&clicked.plane));
+            // The plane held already is drawn as held, unless the click would
+            // turn its arrow round: then it is drawn as the click leaves it.
+            let plane = |across: &Option<Across>| across.as_ref().map(|at| at.plane.clone());
+            let arrow = |across: &Option<Across>| across.as_ref().map(|at| at.arrow);
+            let turns = clicked.is_some()
+                && plane(&clicked) == plane(&held)
+                && arrow(&clicked) != arrow(&held);
+            let held = held.filter(|_| !turns);
+            let clicked = clicked.filter(|clicked| plane(&held).as_ref() != Some(&clicked.plane));
             let legs = |drawn: &PlaneDrawn, across: Option<Across>| {
                 across.map_or_else(Vec::new, |across| {
                     drawn.legs(index, display, session, across)
@@ -1993,9 +2007,9 @@ mod composed {
     }
 }
 
-/// **The planes drawn for a split, a mirror or a draft**, the held one and the one
-/// that a click would give, each kept while nothing that it is drawn by
-/// changes: drawing one maps every vertex of the bodies it is drawn across.
+/// **The planes drawn for a split, a mirror or a draft**, the held one and
+/// the one that a click would give, each kept while nothing that it is
+/// drawn by changes: drawing one maps every vertex of the bodies it is drawn across.
 #[derive(Default)]
 pub(crate) struct PlanesDrawn {
     held: PlaneDrawn,
@@ -2045,16 +2059,17 @@ impl Across {
         })
     }
 
-    /// The face a draft's pull runs into, held to re-pick it; `None` at any
-    /// other slot, and while none is held.
-    fn pulling(doc: &Doc<ProfileProgram>, tool: &crate::combine::RepickTool) -> Option<Self> {
-        let face = (tool.slot() == pncad::document::OperandSlot::Pull)
-            .then(|| tool.face())
-            .flatten()?;
+    /// The pull of a draft whose pull or neutral plane is re-picked
+    /// ([`crate::combine::RepickTool::pull`]), on the plane it is square to.
+    fn pulling(
+        (doc, eval): (&Doc<ProfileProgram>, &pncad::document::Evaluation<f64>),
+        tool: &crate::combine::RepickTool,
+    ) -> Option<Self> {
+        let (plane, arrow, drafted) = tool.pull(doc, eval)?;
         Some(Self {
-            plane: crate::session::ToolPlane::Face(face.clone()),
-            arrow: crate::session::PullSense::IntoTheFace,
-            body: Some(Self::whole(doc, crate::nodes::PickedEntity::on(face))),
+            plane,
+            arrow,
+            body: drafted.map(|on| Self::whole(doc, on)),
         })
     }
 
@@ -2091,7 +2106,7 @@ impl PlaneDrawn {
             session
                 .plane_taken(plane)
                 .map_or_else(Vec::new, |mut taken| {
-                    if *arrow == crate::session::PullSense::IntoTheFace {
+                    if *arrow == crate::session::PullSense::AgainstTheNormal {
                         taken.normal = -taken.normal;
                     }
                     marks::plane_across(index, display, landed, &taken, body.as_ref())

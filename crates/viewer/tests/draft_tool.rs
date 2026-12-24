@@ -8,9 +8,9 @@
 
 use crate::common;
 use common::{ang, body_volume, near, session_insert};
-use pncad::document::{Doc, Node, OperandSlot, RecipeNodeId, SlotId};
+use pncad::document::{Doc, OperandSlot, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
-use viewer::drafttool::{DraftEvent, DraftTool};
+use viewer::drafttool::{DraftEvent, DraftTool, PickedAs};
 use viewer::props;
 use viewer::seats::{FaceRole, PlaneRole, Seat, SeatError};
 use viewer::session::{DocSession, FaceSelection, PullSense, Selection, SessionOp};
@@ -155,7 +155,7 @@ fn a_draft_from_an_end_face_narrows_away_from_it() {
         let end = under(&session, &end);
         let picks = core::iter::once(end).chain(sides(&session));
         let tools = holding(&session, picks.map(Selection::Face));
-        assert_eq!(draft(&tools).sense(), PullSense::IntoTheFace);
+        assert_eq!(draft(&tools).sense(), PullSense::AgainstTheNormal);
         let op = draft(&tools)
             .op(ang(LEAN), session.evaluation())
             .expect("a neutral plane and walls are held");
@@ -212,6 +212,16 @@ fn a_draft_from_a_datum_narrows_along_its_normal() {
     let made = session_insert(&mut session, op);
     let volume = body_volume(&mut session, made, tol);
     assert!(near(volume, leaned(LEAN)), "{volume}");
+    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(
+        &session,
+        &["faces", "plane", "pull"],
+    );
+
+    // A second click on it lets go of it, as one on a face does.
+    let mut tools = holding(&session, [Selection::Node(datum)]);
+    assert!(draft(&tools).neutral().is_some());
+    assert!(pick(&session, &mut tools, Selection::Node(datum)).is_empty());
+    assert_eq!(draft(&tools).neutral(), None);
 }
 
 /// The box with its four upright edges rounded, and one round's face: the
@@ -238,20 +248,94 @@ fn rounded(session: &mut DocSession) -> (RecipeNodeId, FaceSelection) {
     (fillet, round)
 }
 
-/// **A curved face is declined as a wall, by name**, and what is held
-/// stands. Breaks if it is taken and only the commit fails.
+/// **A curved face is declined, as a wall and as the neutral plane, by
+/// name**, and what is held stands. One taken while nothing was landed is
+/// refused at the commit. Breaks if it is taken and only the commit fails,
+/// or if that commit then goes through.
 #[test]
-fn a_curved_wall_is_declined() {
+fn a_curved_face_is_declined() {
     let mut session = session(Tol::witness());
     let (_, round) = rounded(&mut session);
     let floor = under(&session, &common::up_at(0.0, 0.0));
-    let mut tools = holding(&session, [Selection::Face(floor)]);
-    let said = pick(&session, &mut tools, Selection::Face(round.clone()));
-    assert!(
-        matches!(&said[..], [ToolNotice::Draft(DraftEvent::CurvedWall(face))] if *face == round),
-        "{said:?}"
+    let [east, ..] = sides(&session);
+    let round = Selection::Face(round);
+    for (held, picked_as, why) in [
+        (
+            None,
+            PickedAs::Neutral,
+            "only a flat face can be the neutral plane",
+        ),
+        (
+            Some(floor),
+            PickedAs::Wall,
+            "only a flat wall can be drafted",
+        ),
+    ] {
+        let mut tools = holding(&session, held.map(Selection::Face));
+        let count = draft(&tools).count();
+        let said = pick(&session, &mut tools, round.clone());
+        let [ToolNotice::Draft(event @ DraftEvent::Curved { picked_as: at, .. })] = &said[..]
+        else {
+            panic!("{said:?}")
+        };
+        assert_eq!(*at, picked_as);
+        let by = pncad::document::Speaker::of(session.committed_doc());
+        let words = pncad::document::Said(event, by).sentence().to_string();
+        assert!(
+            words.contains(why) && words.contains("is curved"),
+            "{words}"
+        );
+        assert_eq!(draft(&tools).count(), count, "nothing is taken");
+    }
+
+    let mut unlanded = DraftTool::default();
+    for pick in [round, Selection::Face(east)] {
+        assert!(
+            unlanded
+                .feed(session.committed_doc(), &pick, None)
+                .is_none()
+        );
+    }
+    assert_eq!(
+        unlanded.op(ang(LEAN), session.evaluation()).err(),
+        Some(SeatError::CurvedPlane {
+            role: PlaneRole::Neutral
+        })
     );
-    assert!(draft(&tools).walls().picks().is_empty());
+}
+
+/// **With every wall let go of there is no body held and nothing to
+/// commit**, in the tool and at the walls' re-pick, and a wall of any body
+/// can be picked next. Breaks if an emptied list keeps its body.
+#[test]
+fn an_emptied_list_of_walls_commits_nothing() {
+    let mut session = session(Tol::witness());
+    block(&mut session);
+    let floor = under(&session, &common::up_at(0.0, 0.0));
+    let [east, ..] = sides(&session).map(Selection::Face);
+    let no_wall = Some(SeatError::NoFace {
+        role: FaceRole::Drafted,
+    });
+    let mut tools = holding(&session, [Selection::Face(floor), east.clone()]);
+    let op = draft(&tools)
+        .op(ang(LEAN), session.evaluation())
+        .expect("both are held");
+    assert!(pick(&session, &mut tools, east.clone()).is_empty());
+    assert_eq!(draft(&tools).walls().target(), None);
+    assert_eq!(
+        draft(&tools).op(ang(LEAN), session.evaluation()).err(),
+        no_wall
+    );
+
+    let made = session_insert(&mut session, op);
+    let mut tools = re_picking(&mut session, made, OperandSlot::Walls);
+    assert!(pick(&session, &mut tools, east).is_empty());
+    let tool = tools.repick().expect("open");
+    assert_eq!(tool.faces().expect("a list").target(), None);
+    assert_eq!(
+        tool.op(session.committed_doc(), session.evaluation()).err(),
+        no_wall
+    );
 }
 
 /// **What the kernel refuses lights the wall it is about**: a wall beside
@@ -280,7 +364,17 @@ fn a_refused_draft_lights_its_wall() {
         session.pump();
         let (doc, run) = session.landed_pair().expect("landed");
         let error = run.node_error(made);
-        assert!(error.is_some(), "the premise: it is refused");
+        let Some(pncad::document::NodeErrorKind::Draft { error, .. }) =
+            error.map(|error| &error.kind)
+        else {
+            panic!("{error:?}")
+        };
+        let why = if steep {
+            "SweptPast"
+        } else {
+            "NeighbourNotPlanar"
+        };
+        assert!(format!("{error:?}").starts_with(why), "{error:?}");
         let index = common::plate_index(&session);
         let broken = session.broken_sites(&session.requirement_rows());
         let mark = viewer::marks::site(&index, doc, run, &broken, &session.display_view());
@@ -293,6 +387,20 @@ fn a_refused_draft_lights_its_wall() {
     }
 }
 
+/// The re-pick tool open on what `slot` of `node` reads, and the picture
+/// standing as it does under it.
+fn re_picking(session: &mut DocSession, node: RecipeNodeId, slot: OperandSlot) -> Tools {
+    session.pump();
+    let mut tools = Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(session.committed_doc(), node, slot, session.tol())
+            .expect("the slot re-picks")
+            .reading(session.committed_doc(), session.evaluation()),
+    );
+    common::stand_as_the_tool_does(session, &tools);
+    tools
+}
+
 /// Re-pick `slot` of `node` by clicking what `ray` meets on its input as
 /// it stood, the tool open on what the slot reads.
 fn re_pick(
@@ -301,13 +409,7 @@ fn re_pick(
     slot: OperandSlot,
     ray: &pncad::select::Ray,
 ) {
-    let mut tools = Tools::new();
-    tools.open_repick(
-        viewer::combine::RepickTool::aimed(session.committed_doc(), node, slot, session.tol())
-            .expect("the slot re-picks")
-            .reading(session.committed_doc(), session.evaluation()),
-    );
-    common::stand_as_the_tool_does(session, &tools);
+    let mut tools = re_picking(session, node, slot);
     let face = under(session, ray);
     let said = pick(session, &mut tools, Selection::Face(face));
     assert!(said.is_empty(), "{said:?}");
@@ -368,9 +470,6 @@ fn a_drafts_reads_re_pick() {
     re_pick(&mut session, made, OperandSlot::Pull, &top);
     let volume = body_volume(&mut session, made, tol);
     assert!(near(volume, whole - 2.0 * wedge), "{volume}");
-    let Some(Node::Draft { .. }) = session.committed_doc().node(made) else {
-        panic!("a draft still")
-    };
 }
 
 #[cfg(feature = "app")]
@@ -456,4 +555,161 @@ fn a_deleted_body_leaves_the_tool_loudly() {
         "{said:?}"
     );
     assert_eq!(draft(&tools).count(), 0);
+}
+
+/// Two copies of the box in the world, the second well clear along `x`:
+/// the first's sides and floor, then the second and its floor and top.
+fn copies(
+    session: &mut DocSession,
+) -> (
+    [FaceSelection; 4],
+    FaceSelection,
+    RecipeNodeId,
+    [FaceSelection; 2],
+) {
+    let block = block(session);
+    let [_, second] = [(); 2].map(|()| {
+        let place = common::place_named(session.committed_doc(), block, "bracket");
+        common::placed_by(session, place)
+    });
+    let far = 8.0 * SIDE;
+    let slide = common::placed_with(session, second, &common::slides([far, 0.0, 0.0]));
+    let slid = session.perform(slide);
+    assert!(slid.refusal.is_none(), "{:?}", slid.refusal);
+    session.pump();
+    let floor = under(session, &common::up_at(0.0, 0.0));
+    let theirs =
+        [common::up_at(far, 0.0), common::down_at(far, 0.0)].map(|ray| under(session, &ray));
+    assert!(theirs.iter().all(|face| face.node == second), "the premise");
+    // The second is in the way of a ray from `+x`, so the sides are the
+    // block's names on the first.
+    let run = session.evaluation().expect("landed");
+    let sides: Vec<_> = pncad::select::all_faces(run, floor.node)
+        .into_iter()
+        .filter(|name| matches!(name.path[..], [pncad::select::RoleSeg::Lateral(_)]))
+        .map(|name| FaceSelection {
+            name,
+            ..floor.clone()
+        })
+        .collect();
+    let sides = <[_; 4]>::try_from(sides).expect("a box has four sides");
+    (sides, floor, second, theirs)
+}
+
+/// **From a face of another body a draft runs along that face's normal**,
+/// and the pull's re-pick opens on that and keeps it. Off a floor whose
+/// normal is down the sides close in going down, so they open out going up
+/// from it. A face of another body is declined there, since the slot door
+/// cannot write it; one of the drafted body runs into it. Breaks if the
+/// re-pick turns the pull it opened on.
+#[test]
+fn a_draft_from_another_bodys_face_runs_along_its_normal() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("draft-tool", tol), tol);
+    let (sides, floor, _, [foreign, foreign_top]) = copies(&mut session);
+    let picks = core::iter::once(foreign.clone()).chain(sides);
+    let tools = holding(&session, picks.map(Selection::Face));
+    assert_eq!(draft(&tools).sense(), PullSense::AlongTheNormal);
+    let op = draft(&tools)
+        .op(ang(LEAN), session.evaluation())
+        .expect("a neutral plane and walls are held");
+    let made = session_insert(&mut session, op);
+    let volume = body_volume(&mut session, made, tol);
+    assert!(near(volume, leaned(-LEAN)), "{volume}");
+    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(
+        &session,
+        &["faces", "plane", "pull"],
+    );
+
+    let mut tools = re_picking(&mut session, made, OperandSlot::Pull);
+    let as_read = |session: &DocSession, tools: &Tools| {
+        let tool = tools.repick().expect("open");
+        tool.op(session.committed_doc(), session.evaluation()).err()
+    };
+    assert_eq!(as_read(&session, &tools), Some(SeatError::AsRead));
+    let said = pick(&session, &mut tools, Selection::Face(foreign_top));
+    assert!(
+        matches!(
+            &said[..],
+            [ToolNotice::Repick(
+                viewer::combine::RepickEvent::NotADraftedFace,
+                _
+            )]
+        ),
+        "{said:?}"
+    );
+    assert_eq!(
+        as_read(&session, &tools),
+        Some(SeatError::AsRead),
+        "it stands"
+    );
+    assert!(pick(&session, &mut tools, Selection::Face(floor.clone())).is_empty());
+    assert_eq!(as_read(&session, &tools), None, "another pull");
+    assert!(pick(&session, &mut tools, Selection::Face(foreign)).is_empty());
+    assert_eq!(
+        as_read(&session, &tools),
+        Some(SeatError::AsRead),
+        "and back"
+    );
+    assert!(pick(&session, &mut tools, Selection::Face(floor)).is_empty());
+    let op = tools
+        .repick()
+        .expect("open")
+        .op(session.committed_doc(), session.evaluation())
+        .expect("another pull");
+    let out = session.perform(op);
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    let volume = body_volume(&mut session, made, tol);
+    assert!(near(volume, leaned(LEAN)), "{volume}");
+}
+
+/// **A neutral plane lost to an edit leaves the walls, and the tool says
+/// that the next face is the plane**, which it then is. Breaks if a wall
+/// clicked next becomes the neutral plane in silence.
+#[test]
+fn a_neutral_plane_lost_leaves_the_walls_and_says_what_is_next() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("draft-tool", tol), tol);
+    let ([wall, ..], floor, second, [foreign, _]) = copies(&mut session);
+    let mut tools = holding(&session, [foreign, wall.clone()].map(Selection::Face));
+    let gone = session.perform(SessionOp::DeleteNode { node: second });
+    assert!(gone.refusal.is_none(), "{:?}", gone.refusal);
+    session.pump();
+    let said = tools.reconcile(session.committed_doc(), session.landed_pair());
+    let [ToolNotice::Draft(event @ DraftEvent::NeutralLost(_))] = &said[..] else {
+        panic!("{said:?}")
+    };
+    let by = pncad::document::Speaker::of(session.committed_doc());
+    let words = pncad::document::Said(event, by).sentence().to_string();
+    assert!(words.contains("pick the neutral plane again"), "{words}");
+    assert_eq!(draft(&tools).walls().faces(), [wall.name]);
+    assert!(pick(&session, &mut tools, Selection::Face(floor.clone())).is_empty());
+    assert_eq!(draft(&tools).neutral_face(), Some(&floor));
+}
+
+/// **The angle a draft is made at is two degrees at one figure of the
+/// notation**, so 1.8 degrees in half-turns. Breaks if the figure is of
+/// another unit, or is not rounded.
+#[test]
+fn the_default_angle_is_two_degrees_at_one_figure() {
+    use pncad::quantity::{DEG, PI, RAD};
+    for (unit, degrees) in [(DEG, 2.0), (PI, 1.8), (RAD, 0.03_f64.to_degrees())] {
+        let got = viewer::drafttool::default_angle(unit)
+            .expect("finite")
+            .literal_value()
+            .expect("a number")
+            .to_degrees();
+        assert!((got - degrees).abs() < 1e-9, "{got}, not {degrees}");
+    }
+}
+
+/// **The panel says that a pocket leaned from its mouth wants the angle
+/// negative**, which is what the arrow does to one: the solid narrows
+/// along it and a pocket widens. Breaks if the words promise release.
+#[test]
+fn the_words_say_what_the_arrow_does_to_a_pocket() {
+    let words = viewer::drafttool::LEANS;
+    for part in ["solid narrows", "pocket widens", "angle negative"] {
+        assert!(words.contains(part), "{words}");
+    }
 }

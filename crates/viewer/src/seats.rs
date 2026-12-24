@@ -392,8 +392,8 @@ pub enum SeatError {
         /// The list's seat.
         seat: Seat,
     },
-    /// The plane the commit reads is not held yet — a split's or a
-    /// mirror's, held beside its body seat as a face or as a plane
+    /// The plane the commit reads is not held yet — a split's, a
+    /// mirror's or a draft's, held beside its body as a face or as a plane
     /// variable, named by the role the panel line gives it.
     NoPlane {
         /// The plane's role.

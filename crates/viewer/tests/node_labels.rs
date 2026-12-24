@@ -838,7 +838,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
                 node: block,
                 body: 0,
             }),
-            pull: viewer::session::PullSense::IntoTheFace,
+            pull: viewer::session::PullSense::AgainstTheNormal,
             angle: ang(0.03),
         },
         "leaned",
