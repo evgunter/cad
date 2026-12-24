@@ -58,19 +58,18 @@ Done when the table's last two rows finish within the memory of the others, with
 - **A piece is not halved where the box alone is what is wide** (`unread_throughout`): both its ends straddle the band and no node of its sine has a class.
 - **A halving averages.** It took differences, which doubled the coefficients' widths at every level, so a half was wider than its whole.
 
-One edge at `Sym<Interval>`, default ε, everything at opt-level 0, address space capped at 5 GB. "Before" is main after PR 10178, measured on it or on this tree with the old reading switched back on; the row's fixture up to 1e-6 is the table above.
+One edge at `Sym<Interval>`, default ε, everything at opt-level 0, address space capped at 5 GB, on a loaded box. "Before" is main after PR 10178, measured on it or on this tree with the old reading switched back on; the row's fixture up to 1e-6 is the table above.
 
 | ±w | exact, before | exact, now | the row's fixture, before | the row's fixture, now |
 |---|---|---|---|---|
-| 0 | 0.11 s, 42 MB | 0.12 s, 32 MB, touch | not run | 0.08 s, 34 MB, touch |
-| 1e-9 | 0.38 s, 50 MB | 0.31 s, 40 MB, touch | 0.32 s, 51 MB | 0.30 s, 41 MB, touch |
-| 1e-8 | not run | 0.32 s, 41 MB, touch | 0.41 s, 51 MB | 0.35 s, 41 MB, touch |
-| 1e-6 | not run | 0.43 s, 41 MB, touch | 0.39 s, 51 MB | 0.36 s, 41 MB, touch |
-| 1e-5 | 0.48 s, 41 MB | 0.30 s, 41 MB, touch | 0.47 s, 41 MB | 0.45 s, 41 MB, touch |
-| 2e-5 | 59 s, 1.24 GB, touch | 1.3 s, 90 MB, touch | stopped at 60 s, 2.4 GB | 11 s, 347 MB, undecided |
-| 1e-4 | 53 s, 1.24 GB, touch | 1.7 s, 91 MB, touch | stopped at 60 s, 2.2 GB | 2.3 s, 126 MB, undecided |
-| 1e-2 | 57 s, 1.25 GB, touch | 1.6 s, 90 MB, touch | not run | 2.2 s, 126 MB, undecided |
-
-The dearest is the inexact fixture just past the width its enclosure reads (1.7e-5 to 3e-5), where halving still narrows a piece and is still tried.
+| 0 | 0.11 s, 42 MB | 0.22 s, touch | not run | 0.28 s, touch |
+| 1e-9 | 0.38 s, 50 MB | 0.65 s, touch | 0.32 s, 51 MB | 0.49 s, touch |
+| 1e-8 | not run | 0.69 s, touch | 0.41 s, 51 MB | 0.58 s, touch |
+| 1e-6 | not run | 0.61 s, touch | 0.39 s, 51 MB | 0.55 s, touch |
+| 1e-5 | 0.48 s, 41 MB | 0.61 s, 56 MB, touch | 0.47 s, 41 MB | 0.66 s, 56 MB, touch |
+| 1.7e-5 | not run | 0.68 s, 58 MB, touch | not run | 4.9 s, 155 MB, touch |
+| 2e-5 | 59 s, 1.24 GB, touch | 0.57 s, 58 MB, touch | stopped at 60 s, 2.4 GB | 4.7 s, 158 MB, undecided |
+| 1e-4 | 53 s, 1.24 GB, touch | 0.68 s, 57 MB, touch | stopped at 60 s, 2.2 GB | 5.2 s, 164 MB, undecided |
+| 1e-2 | 57 s, 1.25 GB, touch | 0.65 s, 58 MB, touch | not run | 5.0 s, 157 MB, undecided |
 
 **What it does not reach.** No part built through the public API asks this read over a wide box with a curved carrier yet: `a-revolved-drawn-fillet-refuses-its-tangent-circle-over-any-box`. A touch whose lengths carry more than one decimal literal can pass the tier's coefficient bound and stay undecided: `a-contact-form-with-two-decimal-factors-passes-the-coefficient-bound`.
