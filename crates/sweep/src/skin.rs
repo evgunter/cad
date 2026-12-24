@@ -102,6 +102,8 @@ use geom_core::{
     Lever, MOVE_RECOURSE, MarginDiag, Point2, Point3, RANGE_ENDING, Real, RigidMotion, Share, Sign,
     TurnError, Turns, UnitVec3, UnitVec3Error, Vec3, ordinal,
 };
+use crate::loft::LoftRim;
+use crate::loft::rims::Rims;
 use profile::{
     CanonicalStructure, ConstructedLoop, ConstructedProfile, Profile, ProfileError, ProfileLoop,
     Segment, SketchPlane, ValidatedProfile,
@@ -1908,14 +1910,13 @@ pub fn loft_geometry<L: SectionLoop>(
 ) -> Result<LoftGeometry, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     check_parameters(params, sections.len())?;
-    let compat = compatible_strips(&loft_curves(&validated, places)?)?;
+    let compat = by_index_strips(&validated, places)?;
     skin_strips(validated, compat, v_degree, params, None)
 }
 
 /// [`loft_geometry`]'s first half: every refusal that reads the
 /// sections one at a time or by count — section and placement counts,
-/// the degree, each section's profile door, and the loop and segment
-/// counts every section must share. What it returns is the canonical
+/// the degree and each section's profile door. What it returns is the canonical
 /// form the walls are built from, so a caller can decide something
 /// about the validated sections (the loft's stacking door) before any
 /// wall is built, and each section's structure record, which a lane
@@ -1931,7 +1932,6 @@ pub(crate) fn validate_loft<L: SectionLoop>(
     let (validated, structures): (Vec<_>, Vec<_>) = validate_sections(sections, places, tol)?
         .into_iter()
         .unzip();
-    check_shapes(&validated)?;
     Ok((validated, structures))
 }
 
@@ -2145,23 +2145,82 @@ pub(crate) fn on_stations<T: Real>(
         .collect()
 }
 
-/// The compatible section curves of every strip, `[loop][segment]`,
-/// each strip one curve per section, from each section's curves
-/// `[section][loop][segment]`.
+/// The strips of a loft that pairs its sections by index.
+fn by_index_strips<T: SpanLocate>(
+    validated: &[ValidatedProfile<T>],
+    places: &[SketchPlane<T>],
+) -> Result<CurveGrid<T>, SkinError> {
+    let rims = Rims::by_index(validated)?;
+    compatible_strips(&loft_curves(validated, places)?, &rims)
+}
+
+/// The compatible section curves of every strip, `[loop][wall]`, each
+/// strip one curve per section, from each section's curves
+/// `[section][loop][segment]` and what each section gives each wall.
+///
+/// A section that gives a wall a corner has no curve there: its row is
+/// the corner's stored point at every control point ([`corner_row`]), on
+/// the knots the wall's sides are brought to.
 pub(crate) fn compatible_strips<T: SpanLocate>(
     sections: &[Vec<Vec<NurbsCurve3<T>>>],
+    rims: &Rims,
 ) -> Result<CurveGrid<T>, SkinError> {
-    (0..sections[0].len())
-        .map(|l| {
-            (0..sections[0][l].len())
-                .map(|j| {
-                    let raw: Vec<NurbsCurve3<T>> =
-                        sections.iter().map(|s| s[l][j].clone()).collect();
-                    make_compatible(&raw)
-                })
-                .collect()
-        })
+    let strip = |l: usize, by_section: &[LoftRim]| {
+        let sides: Vec<NurbsCurve3<T>> = by_section
+            .iter()
+            .zip(sections)
+            .filter_map(|(rim, s)| match *rim {
+                LoftRim::Side(k) => Some(s[l][k].clone()),
+                LoftRim::Corner(_) => None,
+            })
+            .collect();
+        // One side beside corners is compatible as it is.
+        let sides = if sides.len() == 1 && by_section.len() > 1 {
+            sides
+        } else {
+            make_compatible(&sides)?
+        };
+        let mut sides_in_order = sides.iter();
+        let mut beside = sides
+            .first()
+            .unwrap_or_else(|| unreachable!("a wall has a side on one of two adjacent sections"));
+        by_section
+            .iter()
+            .zip(sections)
+            .map(|(rim, s)| match *rim {
+                LoftRim::Side(_) => {
+                    beside = sides_in_order
+                        .next()
+                        .unwrap_or_else(|| unreachable!("one compatible curve per side"));
+                    Ok(beside.clone())
+                }
+                LoftRim::Corner(k) => corner_row(s[l][k].control()[0], beside),
+            })
+            .collect::<Result<Vec<_>, _>>()
+    };
+    rims.walls()
+        .iter()
+        .enumerate()
+        .map(|(l, walls)| walls.iter().map(|w| strip(l, w)).collect())
         .collect()
+}
+
+/// **A corner as a wall's row**: the one point `at` at every control
+/// point, with the knots and the weights of `beside`, the side the wall
+/// runs to. Weights of a row of one point move none of its points, and
+/// under the side's own the wall is `(1 − v)·at + v·side(u)`, the cone
+/// over the side's curve in its own parameter, whatever weights the side
+/// is written in.
+fn corner_row<T: SpanLocate>(
+    at: Point3<T>,
+    beside: &NurbsCurve3<T>,
+) -> Result<NurbsCurve3<T>, SkinError> {
+    NurbsCurve3::new(
+        beside.knot_values().clone(),
+        vec![at; beside.control().len()],
+        beside.weights().to_vec(),
+    )
+    .map_err(built)
 }
 
 /// A loft's v-parameters: Book Eq. 10.8 over every compatible control
@@ -2381,7 +2440,8 @@ pub(crate) fn body_walls<T: SpanLocate>(
 
 /// The ruled wall between two section curves of one compatible strip,
 /// `pair[0]` its row `v = 0` and `pair[1]` its row `v = 1`: their poles
-/// and weights copied, the `u` knots `pair[0]`'s. The pole counts are
+/// and weights copied but for the weights of a corner's row
+/// ([`corner_row`]), the `u` knots `pair[0]`'s. The pole counts are
 /// checked and the `u` knots are not: [`compatible_strips`] refines a
 /// strip's curves onto one knot vector, and comparing two curves' knots
 /// here would read them as `f64` past the carrier's interim funnel
@@ -2391,6 +2451,21 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
         unreachable!("`windows(2)` yields pairs")
     };
     let n = lower.control().len();
+    // A row that is one corner takes the weights of the side this slab
+    // runs it to, not those of the slab across it ([`corner_row`]).
+    let one = |c: &NurbsCurve3<T>| geom_brep::chart_singularity::one_stored_row(c.control());
+    let (held_lower, held_upper);
+    let (lower, upper) = match (one(lower), one(upper)) {
+        (true, false) => {
+            held_lower = corner_row(lower.control()[0], upper)?;
+            (&held_lower, upper)
+        }
+        (false, true) => {
+            held_upper = corner_row(upper.control()[0], lower)?;
+            (lower, &held_upper)
+        }
+        _ => (lower, upper),
+    };
     if upper.control().len() != n {
         return Err(SkinError::NotCompatible {
             section: 1,
@@ -2497,7 +2572,7 @@ pub fn loft_parameters<L: SectionLoop>(
     tol: Tol,
 ) -> Result<Vec<f64>, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
-    strip_parameters(&compatible_strips(&loft_curves(&validated, places)?)?)
+    strip_parameters(&by_index_strips(&validated, places)?)
 }
 
 // ---------------------------------------------------------------------
@@ -2549,13 +2624,17 @@ pub fn sweep_geometry<L: SectionLoop>(
     check_degree(v_degree, places.len())?;
     let (validated, _) = L::validate_recording(places[0], profile.to_vec(), tol)
         .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
-    let compat = compatible_strips(&swept_curves(&validated, &places)?)?;
+    let stations = on_stations(&validated, &places);
+    let compat = compatible_strips(
+        &swept_curves(&validated, &places)?,
+        &Rims::by_index(&stations)?,
+    )?;
     // The carry's parameters are its station shares, `i / (stations −
     // 1)`: exactly 0 and 1 at the ends and strictly ascending by
     // construction, so they pass the fit's rule unchecked.
     let shares = carry.params();
     skin_strips(
-        on_stations(&validated, &places),
+        stations,
         compat,
         v_degree,
         &shares.iter().map(Share::get).collect::<Vec<_>>(),

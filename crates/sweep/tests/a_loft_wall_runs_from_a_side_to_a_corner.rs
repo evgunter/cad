@@ -1,0 +1,482 @@
+//! **A loft wall whose rim on one section is a corner**: two consecutive
+//! struts share a point of that section and not of the next. From a line
+//! the wall is a flat triangle, from an arc a piece of an oblique cone
+//! with its apex at the corner. Each body is driven by stated rims
+//! (`sweep::test_support::loft_body_on_rims`), is a finished body, and
+//! its volume is checked against one the kernel does not measure: a
+//! closed form, or the triangles its struts and sections span
+//! ([`spanned_volume`]).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use profile::test_support::bulge_loop;
+use profile::{ProfileLoop, RawLoop, SketchPlane};
+use sweep::LoftRim::{Corner, Side};
+use sweep::test_support::{
+    loft_body_on_rims, rectangle_to_circle, rigid_places, stacked_at, turn_about,
+};
+use sweep::{LoftError, LoftRim, Lofted, OneWall, SlabWall};
+
+type Rims = Vec<Vec<Vec<LoftRim>>>;
+
+fn tol() -> Tol {
+    Tol::witness()
+}
+
+fn polygon(points: &[(f64, f64)]) -> ProfileLoop<f64> {
+    ProfileLoop::polygon(points.iter().map(|&(x, y)| Point2::new(x, y)))
+}
+
+/// The regular polygon of `n` corners on the circle of radius `r`, the
+/// first at `from` turns.
+fn regular(n: usize, r: f64, from: f64) -> Vec<(f64, f64)> {
+    (0..n)
+        .map(|k| {
+            let (s, c) = (core::f64::consts::TAU * (from + k as f64 / n as f64)).sin_cos();
+            (r * c, r * s)
+        })
+        .collect()
+}
+
+fn built(
+    what: &str,
+    sections: &[Vec<ProfileLoop<f64>>],
+    places: &[SketchPlane<f64>],
+    rims: &Rims,
+) -> Lofted<f64> {
+    loft_body_on_rims(sections, places, rims.clone(), 1, tol())
+        .unwrap_or_else(|e| panic!("{what}: the loft builds, got {e}"))
+}
+
+/// `(V, E, F)` of the body.
+fn census(l: &Lofted<f64>) -> (usize, usize, usize) {
+    (
+        l.body.vertices().count(),
+        l.body.edges().count(),
+        l.body.faces().count(),
+    )
+}
+
+/// The body's measured volume holds `want` within its certified
+/// half-width and a relative `slack` of it.
+fn holds(what: &str, l: &Lofted<f64>, want: f64, slack: f64) {
+    let m = topo::mass_properties(&l.body, tol(), topo::test_support::pinned_resolution(tol()))
+        .unwrap_or_else(|e| panic!("{what}: measured, got {e}"))
+        .enclosure;
+    assert!(
+        (m.volume - want).abs() <= m.volume_pad + slack * want,
+        "{what}: volume {} ± {}, independent {want}",
+        m.volume,
+        m.volume_pad
+    );
+}
+
+fn watertight(what: &str, l: &Lofted<f64>) {
+    let mesh = mesh::tessellate(&l.body, 1e-2, tol())
+        .unwrap_or_else(|e| panic!("{what}: meshes, got {e}"));
+    mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: watertight, got {e:?}"));
+}
+
+/// **The volume between the sections' outlines**, each side sampled at
+/// `per_side` steps by `side(section, loop, segment, t)`: the divergence
+/// theorem over the caps' fans and each wall's strips, a strip taken as
+/// the mean of its two triangulations, which is a ruled strip's own
+/// volume. Exact where every side is a line.
+fn spanned_volume(
+    sections: usize,
+    rims: &Rims,
+    per_side: usize,
+    side: impl Fn(usize, usize, usize, f64) -> Vec3<f64>,
+) -> f64 {
+    let tri = |a: Vec3<f64>, b: Vec3<f64>, c: Vec3<f64>| a.dot(b.cross(c)) / 6.0;
+    let mut volume = 0.0;
+    for (l, walls) in rims.iter().enumerate() {
+        let row = |i: usize, rim: LoftRim| -> Vec<Vec3<f64>> {
+            (0..=per_side)
+                .map(|s| match rim {
+                    Side(k) => side(i, l, k, s as f64 / per_side as f64),
+                    Corner(k) => side(i, l, k, 0.0),
+                })
+                .collect()
+        };
+        for by_section in walls {
+            for i in 0..sections - 1 {
+                let (lo, hi) = (row(i, by_section[i]), row(i + 1, by_section[i + 1]));
+                for s in 0..per_side {
+                    let (a, b, c, d) = (lo[s], lo[s + 1], hi[s + 1], hi[s]);
+                    volume += 0.5 * (tri(a, b, c) + tri(a, c, d) + tri(a, b, d) + tri(b, c, d));
+                }
+            }
+            for (i, sign) in [(0, -1.0), (sections - 1, 1.0)] {
+                let hub = side(i, l, 0, 0.0);
+                let r = row(i, by_section[i]);
+                for s in 0..per_side {
+                    volume += sign * tri(hub, r[s], r[s + 1]);
+                }
+            }
+        }
+    }
+    volume
+}
+
+/// The point at `t` along side `k` of `outline`, at height `z`.
+fn along(outline: &[(f64, f64)], z: f64, k: usize, t: f64) -> Vec3<f64> {
+    let (a, b) = (outline[k], outline[(k + 1) % outline.len()]);
+    Vec3::new(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, z)
+}
+
+/// The net of one wall face of the outer loop.
+fn wall_net(l: &Lofted<f64>, wall: usize, piece: usize, slab: usize) -> geom::NurbsSurface<f64> {
+    let face = l.side_faces[0][wall][piece][slab].expect("a wall");
+    match l.body.face_surface(face).unwrap() {
+        geom::Surface::Nurbs(net) => (**net).clone(),
+        other => panic!("a loft wall on {other:?}"),
+    }
+}
+
+/// **The rectangle to the circle**, either way up: the convex hull of the
+/// two sections, 4 triangles and 4 pieces of cone, whose volume is the
+/// integral of the Minkowski blend's area,
+/// `h·(A/3 + πr²/3 + P·r/6)`.
+#[test]
+fn a_rectangle_to_a_circle_is_their_convex_hull() {
+    for (r, h) in [(4.0, 6.0), (3.0, 12.0)] {
+        let want =
+            h * (200.0 / 3.0 + core::f64::consts::PI * r * r / 3.0 + 60.0 * r / 6.0);
+        let (sections, places, rims) = rectangle_to_circle(r, h);
+        let turned: Vec<_> = sections.iter().rev().cloned().collect();
+        let turned_rims: Rims = rims
+            .iter()
+            .map(|lp| lp.iter().map(|w| w.iter().rev().copied().collect()).collect())
+            .collect();
+        for (what, sections, rims, corners) in [
+            ("rectangle below", &sections, &rims, 0),
+            ("circle below", &turned, &turned_rims, 1),
+        ] {
+            let l = built(what, sections, &places, rims);
+            assert_eq!(census(&l), (8, 16, 10), "{what}: a hull of 8 walls");
+            holds(what, &l, want, 1e-9);
+            watertight(what, &l);
+            assert_eq!(
+                l.one_wall_junctions
+                    .iter()
+                    .map(|&(_, why)| why)
+                    .collect::<Vec<_>>(),
+                [OneWall::CollapsedSide; 8],
+                "{what}: every strut ends on a wall's corner"
+            );
+            for wall in 0..8 {
+                let net = wall_net(&l, wall, 0, 0);
+                let (nu, nv) = net.control_counts();
+                assert_eq!(nv, 2, "{what}: wall {wall} is ruled");
+                let row = |v: usize| (0..nu).map(|u| net.control()[u * nv + v]).collect::<Vec<_>>();
+                let triangle = matches!(rims[0][wall][corners], Side(_));
+                assert_eq!(nu, if triangle { 2 } else { 3 }, "{what}: wall {wall}");
+                let tip = row(if triangle { 1 - corners } else { corners });
+                assert!(
+                    tip.iter().all(|p| p.to_array() == tip[0].to_array()),
+                    "{what}: wall {wall}'s corner is one point, read {tip:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **The wall is the cone over its side in the side's own parameter**:
+/// `(1 − v)·apex + v·side(u)`, whatever the weights the arc is written
+/// in, and its rim is the section's circle.
+#[test]
+fn a_corners_wall_is_the_cone_over_its_arc() {
+    let (r, h) = (4.0, 6.0);
+    let (sections, places, rims) = rectangle_to_circle(r, h);
+    let l = built("cone", &sections, &places, &rims);
+    for (wall, corner) in [(0, (-10.0, -5.0)), (2, (10.0, -5.0))] {
+        let net = wall_net(&l, wall, 0, 0);
+        let apex = Point3::new(corner.0, corner.1, 0.0);
+        for i in 0..=8 {
+            let u = f64::from(i) / 8.0;
+            let rim = net.eval(u, 1.0);
+            assert!(
+                (rim.x.hypot(rim.y) - r).abs() < 1e-14 * r && (rim.z - h).abs() < 1e-14 * h,
+                "wall {wall}: the rim is the circle, read {rim:?}"
+            );
+            for v in [0.25, 0.5, 0.75] {
+                let got = net.eval(u, v);
+                let on = apex + (rim - apex) * v;
+                assert!(
+                    (got - on).norm() < 1e-13 * h,
+                    "wall {wall} at ({u}, {v}): {got:?} on the ruling at {on:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Many walls at one vertex, and corners on both sections**: a hexagon
+/// under a triangle, two sides of the hexagon running to each corner of
+/// the triangle in one case (so three struts end there), and a triangle
+/// under its half turn, whose sides and corners alternate all the way
+/// round (an antiprism).
+#[test]
+fn several_walls_meet_at_one_vertex() {
+    let polygons = |lo: &[(f64, f64)], hi: &[(f64, f64)]| {
+        vec![vec![polygon(lo)], vec![polygon(hi)]]
+    };
+    let hexagon_triangle = |walls: Vec<Vec<LoftRim>>, what: &str, want: (usize, usize, usize)| {
+        let outlines = [regular(6, 3.0, 0.0), regular(3, 1.0, 1.0 / 12.0)];
+        let sections = polygons(&outlines[0], &outlines[1]);
+        let places = stacked_at(&[0.0, 2.0]);
+        let mut rims = vec![walls];
+        // The walls are a cycle: any of them may be written first, so a
+        // vertex's struts may straddle the start.
+        for shift in 0..rims[0].len() {
+            let what = format!("{what}, from wall {shift}");
+            let l = built(&what, &sections, &places, &rims);
+            assert_eq!(census(&l), want, "{what}");
+            let volume = spanned_volume(2, &rims, 1, |i, _, k, t| {
+                along(&outlines[i], 2.0 * i as f64, k, t)
+            });
+            holds(&what, &l, volume, 1e-9);
+            watertight(&what, &l);
+            rims[0].rotate_left(1);
+        }
+    };
+    hexagon_triangle(
+        vec![
+            vec![Side(0), Corner(0)],
+            vec![Side(1), Corner(0)],
+            vec![Corner(2), Side(0)],
+            vec![Side(2), Corner(1)],
+            vec![Side(3), Corner(1)],
+            vec![Corner(4), Side(1)],
+            vec![Side(4), Corner(2)],
+            vec![Side(5), Corner(2)],
+            vec![Corner(0), Side(2)],
+        ],
+        "two sides to each corner",
+        (9, 18, 11),
+    );
+    hexagon_triangle(
+        vec![
+            vec![Side(0), Side(0)],
+            vec![Side(1), Corner(1)],
+            vec![Side(2), Side(1)],
+            vec![Side(3), Corner(2)],
+            vec![Side(4), Side(2)],
+            vec![Side(5), Corner(0)],
+        ],
+        "sides to sides and to corners",
+        (9, 15, 8),
+    );
+    let (lo, hi) = (regular(3, 2.0, 0.0), regular(3, 2.0, 1.0 / 6.0));
+    let sections = polygons(&lo, &hi);
+    let rims: Rims = vec![
+        (0..3)
+            .flat_map(|k| [vec![Side(k), Corner(k)], vec![Corner((k + 1) % 3), Side(k)]])
+            .collect(),
+    ];
+    let l = built("antiprism", &sections, &stacked_at(&[0.0, 2.0]), &rims);
+    assert_eq!(census(&l), (6, 12, 8), "antiprism: an octahedron's census");
+    // Mid-height, the hexagon the two triangles blend to; Simpson's rule
+    // is exact for a prismatoid.
+    let area = 0.75 * 3.0_f64.sqrt() * 4.0;
+    let middle = 1.5 * area;
+    holds("antiprism", &l, 2.0 / 6.0 * (2.0 * area + 4.0 * middle), 1e-9);
+    watertight("antiprism", &l);
+}
+
+/// **An arc wider than one sub-arc runs to one corner in several
+/// pieces**: a half disc under a triangle, the half circle's two quarter
+/// pieces meeting along a joint that ends at the triangle's corner.
+#[test]
+fn a_wide_arc_runs_to_one_corner_in_its_sub_arcs() {
+    let dee = bulge_loop(vec![
+        (Point2::new(-2.0, -0.8), 0.0),
+        (Point2::new(2.0, -0.8), 1.0),
+    ]);
+    let roof = [(-1.0, -0.4), (1.0, -0.4), (0.0, 0.6)];
+    let side = |i: usize, _: usize, k: usize, t: f64| match (i, k) {
+        (0, 0) => Vec3::new(4.0 * t - 2.0, -0.8, 0.0),
+        (0, _) => {
+            let (y, x) = (core::f64::consts::PI * t).sin_cos();
+            Vec3::new(2.0 * x, 2.0 * y - 0.8, 0.0)
+        }
+        _ => along(&roof, 3.0, k, t),
+    };
+    let places = stacked_at(&[0.0, 3.0]);
+    let rims = vec![vec![
+        vec![Side(0), Side(0)],
+        vec![Corner(1), Side(1)],
+        vec![Side(1), Corner(2)],
+        vec![Corner(0), Side(2)],
+    ]];
+    let sections = vec![vec![dee], vec![polygon(&roof)]];
+    let l = built("half disc", &sections, &places, &rims);
+    assert_eq!(l.side_faces[0][2].len(), 2, "the half circle's two pieces");
+    assert_eq!(census(&l), (6, 11, 7), "half disc to a triangle");
+    let volume = spanned_volume(2, &rims, 2048, side);
+    holds("half disc", &l, volume, 1e-6);
+    watertight("half disc", &l);
+}
+
+/// **Three sections at v-degree 1**, the middle one giving a corner to
+/// the walls of both slabs: a square, a triangle and the square again,
+/// two of the square's sides running to corners of the triangle.
+#[test]
+fn an_interior_section_gives_a_corner_to_both_slabs() {
+    let outlines = [
+        regular(4, 3.0, 0.0),
+        regular(3, 1.5, 0.05),
+        regular(4, 3.0, 0.0),
+    ];
+    let zs = [0.0, 2.0, 3.0];
+    let sections: Vec<_> = outlines.iter().map(|o| vec![polygon(o)]).collect();
+    let rims = vec![vec![
+        vec![Side(0), Side(0), Side(0)],
+        vec![Side(1), Side(1), Side(1)],
+        vec![Side(2), Corner(2), Side(2)],
+        vec![Side(3), Side(2), Side(3)],
+    ]];
+    let l = built("interior", &sections, &stacked_at(&zs), &rims);
+    assert_eq!(census(&l), (11, 19, 10), "interior: 8 walls and 3 rims");
+    let volume = spanned_volume(3, &rims, 1, |i, _, k, t| along(&outlines[i], zs[i], k, t));
+    holds("interior", &l, volume, 1e-9);
+    watertight("interior", &l);
+}
+
+/// **A hole's walls run to corners as the outer loop's do**: a square
+/// hole that ends as a triangle, in a square bar.
+#[test]
+fn a_holes_wall_runs_to_a_corner() {
+    let bar = regular(4, 5.0, 0.0);
+    let clockwise = |mut p: Vec<(f64, f64)>| {
+        p.reverse();
+        p
+    };
+    let holes = [
+        clockwise(regular(4, 2.0, 0.0)),
+        clockwise(regular(3, 1.0, 0.05)),
+    ];
+    let sections: Vec<_> = holes
+        .iter()
+        .map(|h| vec![polygon(&bar), polygon(h)])
+        .collect();
+    let rims = vec![
+        (0..4).map(|k| vec![Side(k), Side(k)]).collect(),
+        vec![
+            vec![Side(0), Side(0)],
+            vec![Side(1), Side(1)],
+            vec![Side(2), Side(2)],
+            vec![Side(3), Corner(0)],
+        ],
+    ];
+    let l = built("hole", &sections, &stacked_at(&[0.0, 3.0]), &rims);
+    assert_eq!(census(&l), (15, 23, 10), "hole: 4 + 4 walls and 2 caps");
+    let volume = spanned_volume(2, &rims, 1, |i, l, k, t| {
+        along(if l == 0 { &bar } else { &holes[i] }, 3.0 * i as f64, k, t)
+    });
+    holds("hole", &l, volume, 1e-9);
+    watertight("hole", &l);
+}
+
+/// **What refuses**: two struts that share both ends in a slab, a corner
+/// under a skin of v-degree 2, and a corner that is an end of the side
+/// its wall runs from.
+#[test]
+fn what_no_wall_can_be_built_on_refuses() {
+    let square = regular(4, 3.0, 0.0);
+    let index = |k: usize, n: usize| vec![Side(k); n];
+    // The same strut written twice.
+    let mut twice: Vec<Vec<LoftRim>> = (0..4).map(|k| index(k, 2)).collect();
+    twice.insert(2, vec![Corner(2), Corner(2)]);
+    let two = vec![vec![polygon(&square)]; 2];
+    let got = loft_body_on_rims(&two, &stacked_at(&[0.0, 1.0]), vec![twice], 1, tol());
+    match got {
+        Err(LoftError::StrutsShareASlab(at)) => assert_eq!(
+            at,
+            SlabWall {
+                loop_index: 0,
+                wall: 2,
+                slab: 0
+            }
+        ),
+        other => panic!("a strut written twice refuses, got {other:?}"),
+    }
+    // A square, a square and a pentagon: the pentagon's side runs down to
+    // a corner of the first square through a corner of the second.
+    let pentagon = [(3.0, 0.0), (0.0, 3.0), (-3.0, 0.5), (-3.0, -0.5), (0.0, -3.0)];
+    let three = vec![
+        vec![polygon(&square)],
+        vec![polygon(&square)],
+        vec![polygon(&pentagon)],
+    ];
+    let walls = vec![
+        vec![Side(0), Side(0), Side(0)],
+        vec![Side(1), Side(1), Side(1)],
+        vec![Corner(2), Corner(2), Side(2)],
+        vec![Side(2), Side(2), Side(3)],
+        vec![Side(3), Side(3), Side(4)],
+    ];
+    let up = stacked_at(&[0.0, 1.0, 2.0]);
+    let got = loft_body_on_rims(&three, &up, vec![walls], 1, tol());
+    assert!(
+        matches!(got, Err(LoftError::StrutsShareASlab(SlabWall { wall: 2, slab: 0, .. }))),
+        "one edge for two struts refuses, got {got:?}"
+    );
+    // v-degree 2.
+    let stack = vec![
+        vec![polygon(&square)],
+        vec![polygon(&square)],
+        vec![polygon(&regular(3, 1.5, 0.05))],
+    ];
+    let walls = vec![
+        vec![Side(0), Side(0), Side(0)],
+        vec![Side(1), Side(1), Side(1)],
+        vec![Side(2), Side(2), Corner(2)],
+        vec![Side(3), Side(3), Side(2)],
+    ];
+    assert!(loft_body_on_rims(&stack, &up, vec![walls.clone()], 1, tol()).is_ok());
+    let got = loft_body_on_rims(&stack, &up, vec![walls], 2, tol());
+    assert!(
+        matches!(
+            got,
+            Err(LoftError::CornerRimDegree {
+                wall: 2,
+                section: 2,
+                ..
+            })
+        ),
+        "v-degree 2 refuses, got {got:?}"
+    );
+    // The two sections meet at corner 2 of both, where side 1 of the
+    // square ends, and the wall over that side runs to that corner.
+    let triangle = [(2.0, -1.0), (2.0, 1.0), (-3.0, 0.0)];
+    let turned = rigid_places(
+        &[
+            Affine3::identity(),
+            turn_about([-3.0, 0.0, 0.0], [0.0, -1.0, 0.0], 0.5),
+        ],
+        tol(),
+    );
+    let walls = vec![
+        vec![Corner(0), Side(0)],
+        vec![Side(0), Corner(1)],
+        vec![Corner(1), Side(1)],
+        vec![Side(1), Corner(2)],
+        vec![Side(2), Side(2)],
+        vec![Side(3), Corner(0)],
+    ];
+    let meeting = vec![vec![polygon(&square)], vec![polygon(&triangle)]];
+    let got = loft_body_on_rims(&meeting, &turned, vec![walls], 1, tol());
+    assert!(
+        matches!(
+            got,
+            Err(LoftError::CornerRimFlat(SlabWall {
+                wall: 3,
+                slab: 0,
+                ..
+            }))
+        ),
+        "a wall flat in its section refuses, got {got:?}"
+    );
+}

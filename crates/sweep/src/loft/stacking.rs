@@ -13,13 +13,18 @@ use geom_core::ladder::read_identity;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::{SketchPlane, ValidatedProfile};
 
-use super::{LoftError, LoopSegment, PinnedSite};
+use super::rims::Rims;
+use super::{LoftError, LoftRim, LoopSegment, PinnedSite, SlabWall};
 use crate::swept::{SweptSeg, decide, placed_segment_spec};
 
 /// The compatible strips the door reads, `[loop][segment][section]`:
-/// each segment's section curve, placed and on the strip's one knot
-/// vector, as its control points. The first is the segment's start
-/// corner and the last its end.
+/// each wall's rim on each section, placed and on the strip's one knot
+/// vector, as its control points. The first is the point of the strut
+/// the wall starts at and the last that of the one it ends at. A loft
+/// that pairs its sections by index has one wall per segment and strut
+/// `j` through every corner `j`, and this door's docs number them so;
+/// where a section gives a wall a corner ([`LoftRim::Corner`]), its row
+/// is that one point, and the struts either side both pass through it.
 pub(super) type Strips<T> = Vec<Vec<Vec<Vec<Point3<T>>>>>;
 
 /// **Which corners each slab pins**, `[loop][corner][slab]`: corner `j`
@@ -133,6 +138,8 @@ fn rim_pinned<T: Decide>(
 ///    spans every slab, so a corner pinned in one slab read so far and
 ///    moving in another refuses ([`LoftError::PinnedCorner`]): the
 ///    wall's boundary retraces itself there.
+///    A strut pinned beside a wall that runs from a side to a corner
+///    refuses at any degree ([`flat_wall`]).
 /// 2. **The clearance** ([`clearance`]): the two sections touch nowhere
 ///    the door can verify beyond the pinned corners they share
 ///    ([`LoftError::SectionsTouch`]).
@@ -167,6 +174,7 @@ fn rim_pinned<T: Decide>(
 pub(super) fn stacking_door<T: geom::StoresFoot>(
     places: &[SketchPlane<T>],
     canonical: &[ValidatedProfile<T>],
+    rims: &Rims,
     strips: &Strips<T>,
     joints: &Joints,
     v_degree: usize,
@@ -175,7 +183,11 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
 ) -> Result<Pinned, LoftError> {
     let k = places.len();
     let shaped = canonical.len() == k
-        && strips.len() == canonical[0].loops().len()
+        && strips.len() == rims.walls().len()
+        && strips
+            .iter()
+            .zip(rims.walls())
+            .all(|(lp, walls)| lp.len() == walls.len())
         && strips
             .iter()
             .flatten()
@@ -209,10 +221,11 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
     };
     for slab in 0..slabs {
         classify(strips, joints, &mut pinned, slab, band)?;
+        flat_wall(rims, &pinned, slab)?;
         if v_degree >= 2 {
             retraced(&pinned, slab)?;
         }
-        clearance(strips, canonical, places, &pinned, slab, band, tol)?;
+        clearance(strips, rims, canonical, places, &pinned, slab, band, tol)?;
         step(strips, places, &pinned, slab, band)?;
     }
     Ok(pinned)
@@ -294,6 +307,33 @@ fn classify<T: Decide>(
     Ok(())
 }
 
+/// **A wall from a side to a corner, with a strut beside it pinned in
+/// the slab**: the corner is then an end of the side, in the side's own
+/// plane, so the wall lies flat in that section and its other strut runs
+/// back over the side or inside the cap.
+///
+/// # Errors
+///
+/// [`LoftError::CornerRimFlat`], naming the first such wall.
+fn flat_wall(rims: &Rims, pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
+    for (l, walls) in rims.walls().iter().enumerate() {
+        let n = walls.len();
+        for (j, by_section) in walls.iter().enumerate() {
+            let corner = by_section[slab..=slab + 1]
+                .iter()
+                .any(|rim| matches!(rim, LoftRim::Corner(_)));
+            if corner && (pinned.at(l, j, slab) || pinned.at(l, (j + 1) % n, slab)) {
+                return Err(LoftError::CornerRimFlat(SlabWall {
+                    loop_index: l,
+                    wall: j,
+                    slab,
+                }));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Step 1's class 2 at v-degree 2 or more, once slab `slab` is
 /// classified: a corner or a sub-arc joint pinned in one of slabs
 /// `0..=slab` and moving in another, named by the first slab that pins
@@ -360,6 +400,9 @@ fn retraced(pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
 /// the segment is straight.
 struct Piece<T: Decide> {
     at: LoopSegment,
+    /// The wall whose rim the segment is: the strip, and its first
+    /// strut.
+    wall: usize,
     ends: (Point3<T>, Point3<T>),
     carrier: Curve3<T>,
     span: (T, T),
@@ -372,13 +415,13 @@ impl<T: Decide> Piece<T> {
         self.carrier.as_line().is_some()
     }
 
-    /// The segment's corners: `(loop, corner)` of its start and its end.
+    /// The struts at the segment's ends: `(loop, strut)` of its start
+    /// and its end. Where a corner has several, these are the ones the
+    /// segment's own wall runs between; a pinned corner has one
+    /// ([`flat_wall`]).
     fn corners(&self, n: usize) -> [(usize, usize); 2] {
-        let LoopSegment {
-            loop_index,
-            segment,
-        } = self.at;
-        [(loop_index, segment), (loop_index, (segment + 1) % n)]
+        let l = self.at.loop_index;
+        [(l, self.wall), (l, (self.wall + 1) % n)]
     }
 
     /// The corner a reading's end of this span is.
@@ -390,6 +433,7 @@ impl<T: Decide> Piece<T> {
 /// Section `i`'s segments as [`clearance`] reads them.
 fn pieces<T: Decide>(
     strips: &Strips<T>,
+    rims: &Rims,
     canonical: &ValidatedProfile<T>,
     place: &SketchPlane<T>,
     i: usize,
@@ -398,23 +442,33 @@ fn pieces<T: Decide>(
     strips
         .iter()
         .zip(canonical.loops())
+        .zip(rims.walls())
         .enumerate()
-        .flat_map(|(l, (lp, profile_loop))| {
-            lp.iter().enumerate().map(move |(j, strip)| {
-                let c = &strip[i];
-                let ends = (c[0], c[c.len() - 1]);
-                let seg = SweptSeg::forward(profile_loop, j);
-                let spec = placed_segment_spec(&seg, place.frame(), ends.0, tol);
-                Piece {
-                    at: LoopSegment {
-                        loop_index: l,
-                        segment: j,
-                    },
-                    ends,
-                    carrier: spec.carrier,
-                    span: (spec.param_start, spec.param_end),
-                }
-            })
+        .flat_map(|(l, ((lp, profile_loop), walls))| {
+            lp.iter()
+                .zip(walls)
+                .enumerate()
+                .filter_map(move |(j, (strip, by_section))| {
+                    // A corner is an end of the sides beside it, which
+                    // are read.
+                    let LoftRim::Side(segment) = by_section[i] else {
+                        return None;
+                    };
+                    let c = &strip[i];
+                    let ends = (c[0], c[c.len() - 1]);
+                    let seg = SweptSeg::forward(profile_loop, segment);
+                    let spec = placed_segment_spec(&seg, place.frame(), ends.0, tol);
+                    Some(Piece {
+                        at: LoopSegment {
+                            loop_index: l,
+                            segment,
+                        },
+                        wall: j,
+                        ends,
+                        carrier: spec.carrier,
+                        span: (spec.param_start, spec.param_end),
+                    })
+                })
         })
         .collect()
 }
@@ -462,8 +516,10 @@ fn pieces<T: Decide>(
 /// [`LoftError::ClearanceUndecided`] for a line pair the band cannot
 /// call; [`LoftError::ClearanceFault`] where the reader's readings
 /// contradict each other.
+#[allow(clippy::too_many_arguments)] // the door's fixed context
 fn clearance<T: geom::StoresFoot>(
     strips: &Strips<T>,
+    rims: &Rims,
     canonical: &[ValidatedProfile<T>],
     places: &[SketchPlane<T>],
     pinned: &Pinned,
@@ -472,9 +528,10 @@ fn clearance<T: geom::StoresFoot>(
     tol: Tol,
 ) -> Result<(), LoftError> {
     let (base, far) = (
-        pieces(strips, &canonical[slab], &places[slab], slab, tol),
+        pieces(strips, rims, &canonical[slab], &places[slab], slab, tol),
         pieces(
             strips,
+            rims,
             &canonical[slab + 1],
             &places[slab + 1],
             slab + 1,
@@ -498,8 +555,8 @@ fn clearance<T: geom::StoresFoot>(
             } else {
                 Vec::new()
             };
-            let rows = |p: &Piece<T>, i: usize| &strips[p.at.loop_index][p.at.segment][i];
-            let meets = if x.at == y.at
+            let rows = |p: &Piece<T>, i: usize| &strips[p.at.loop_index][p.wall][i];
+            let meets = if (x.at.loop_index, x.wall) == (y.at.loop_index, y.wall)
                 && shared.len() == 2
                 && (x.line()
                     || rim_pinned(rows(x, slab), rows(y, slab + 1), band).map_err(undecided)?)

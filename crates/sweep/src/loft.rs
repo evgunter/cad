@@ -132,7 +132,11 @@
 //! or whose contact escalates there, is held on one wall where the `f64`
 //! loft states it as a shared row.
 
+pub(crate) mod rims;
 mod stacking;
+
+pub use rims::LoftRim;
+use rims::{RimPiece, Rims, vertex_of};
 
 use core::fmt;
 use std::sync::Arc;
@@ -149,12 +153,11 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
     PathCarry, ProfileRefusal, Section, SectionLoop, SkinError, WallGrid, body_walls, check_counts,
-    check_degree, check_shapes, compatible_strips, loft_curves, on_stations, swept_curves,
+    check_degree, compatible_strips, loft_curves, on_stations, swept_curves,
     validate_at_t, validate_guided, validate_loft,
 };
 use crate::swept::{
     CapEnd, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key, placed_segment_spec,
-    swept_segments,
 };
 
 /// Everything [`loft_body`]/[`sweep_body`] built, keyed — the
@@ -192,6 +195,14 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// curve in both sections of the slab: it has no wall there, and the
     /// walls beside it share its edge.
     pub side_faces: Vec<Vec<Vec<Vec<Option<FaceKey>>>>>,
+    /// **What each section gives each wall**, `[loop][wall][section]`:
+    /// the first two indices are `side_faces`', and a wall runs from
+    /// strut `j` to strut `j + 1`. Where every rim is a side, wall `j` is
+    /// segment `j`'s and strut `j` vertex `j`'s. Where a section gives a
+    /// corner ([`LoftRim::Corner`]), both struts beside the wall end at
+    /// that one vertex, and the wall has no rim there: from a line it is
+    /// a triangle, from an arc a piece of a cone.
+    pub rims: Vec<Vec<Vec<LoftRim>>>,
     /// Wall–wall seam edges at the profile's vertices,
     /// `[loop][vertex][slab]`: `seams[l][j][s]` is the strut at vertex
     /// `j` across slab `s` — the `u = 0` boundary iso of segment `j`'s
@@ -260,6 +271,7 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
             top,
             bottom,
             side_faces,
+            rims,
             seam_edges,
             joint_edges,
             one_wall_junctions,
@@ -273,6 +285,7 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
             top,
             bottom,
             side_faces,
+            rims,
             seam_edges,
             joint_edges,
             one_wall_junctions,
@@ -296,7 +309,8 @@ pub enum OneWall {
     /// are not proven to be one value whatever their ends
     /// (`SpanLocate::same_structure`).
     Nets,
-    /// A wall collapses a side the junction ends on (a pinned corner).
+    /// A wall collapses a side the junction ends on: a pinned corner's
+    /// column, or the row of a section that gives the wall a corner.
     CollapsedSide,
     /// An interior section's arc rim: its images are the walls'
     /// rational-quadratic rows, which the contact reader does not read
@@ -419,6 +433,28 @@ pub enum LoftError {
         /// The slab — the pair [`SlabPair`] names.
         slab: usize,
     },
+    /// Two consecutive struts share a point on both sections of a slab,
+    /// so they are one line there and the wall between them has no width.
+    /// On two sections the match states one strut twice. On three or more
+    /// the wall may open in another slab, and that is not built: the
+    /// slab's one edge would be both struts.
+    StrutsShareASlab(SlabWall),
+    /// Section `section` gives a wall one corner, under a skin of
+    /// v-degree 2 or more. The skin of one wall through every section is
+    /// decided by how the sections' curves are written, and a corner is
+    /// written in no way of its own, so nothing says which wall is meant.
+    CornerRimDegree {
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// The wall.
+        wall: usize,
+        /// The first section that gives it a corner.
+        section: usize,
+    },
+    /// A wall runs from a side of one section to a corner of the other,
+    /// and that corner is an end of the side: the wall lies flat in the
+    /// side's section, along the cap.
+    CornerRimFlat(SlabWall),
     /// A corner is pinned in one slab and moves in another, under a
     /// wall that spans both (v-degree 2 or more through three sections
     /// or more): the wall's boundary over that corner passes through
@@ -590,6 +626,31 @@ impl fmt::Display for PinnedSite {
     }
 }
 
+/// **A wall of one slab**: by loop (canonical order, the outer first),
+/// by place in it, wall `j` running from strut `j` to strut `j + 1`, and
+/// by slab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlabWall {
+    /// The loop.
+    pub loop_index: usize,
+    /// The wall.
+    pub wall: usize,
+    /// The slab: sections `slab` and `slab + 1`.
+    pub slab: usize,
+}
+
+impl fmt::Display for SlabWall {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "wall {} of loop {} between {}",
+            self.wall,
+            self.loop_index,
+            SlabPair(self.slab)
+        )
+    }
+}
+
 /// **A segment of a section**, by loop (canonical order, the outer
 /// first) and segment within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -700,6 +761,29 @@ impl LoftError {
                 SlabPair(*slab),
                 slab = SlabPair(*slab).near(),
                 far = SlabPair(*slab).far()
+            ),
+            Self::StrutsShareASlab(wall) => write!(
+                f,
+                "both struts of {wall} join the same two points, so it has no width there. \
+                 Recourse: give the two struts different points on one of those sections, or \
+                 write one strut in place of both"
+            ),
+            Self::CornerRimDegree {
+                loop_index,
+                wall,
+                section,
+            } => write!(
+                f,
+                "section {} gives wall {wall} of loop {loop_index} one point and no side, and at \
+                 v-degree 2 or more a wall through every section is not built from one. \
+                 Recourse: loft at v-degree 1",
+                geom_core::ordinal(*section)
+            ),
+            Self::CornerRimFlat(wall) => write!(
+                f,
+                "{wall} runs from a side to a point that is one end of that side, so the wall \
+                 lies flat in the section. Recourse: move one of the two sections so that they \
+                 do not meet at that point, or join the side to another point"
             ),
             Self::PinnedCorner {
                 loop_index,
@@ -901,6 +985,7 @@ fn world<T: Real>(place: &Affine3<T>, p: geom_core::Point2<T>) -> Point3<T> {
 fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
     sections: SectionsAtT<'_, T, L>,
     places: &[SketchPlane<T>],
+    rims: Option<Vec<Vec<Vec<LoftRim>>>>,
     params: Option<crate::skin::StationShares>,
     v_degree: usize,
     tol: Tol,
@@ -922,6 +1007,7 @@ fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
     T::split_projective(LoftBuild {
         sections,
         places,
+        rims,
         params,
         v_degree,
         tol,
@@ -976,6 +1062,9 @@ impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
 struct LoftBuild<'a, T: Real, L> {
     sections: SectionsAtT<'a, T, L>,
     places: &'a [SketchPlane<T>],
+    /// What each section gives each wall, `[loop][wall][section]`, or
+    /// `None` to pair the sections by index.
+    rims: Option<Vec<Vec<Vec<LoftRim>>>>,
     /// The v each section sits at where the caller states it (a path
     /// sweep's path parameters); otherwise the loft's chord-length rule.
     params: Option<crate::skin::StationShares>,
@@ -991,7 +1080,11 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
     /// function of the variables gives walls and caps that are
     /// functions of them, and one wider than a point gives walls and
     /// caps that enclose its family.
-    fn in_t(&self, canonical: Vec<ValidatedProfile<T>>) -> Result<Lofted<T, Body<T>>, LoftError> {
+    fn in_t(self, canonical: Vec<ValidatedProfile<T>>) -> Result<Lofted<T, Body<T>>, LoftError> {
+        let rims = match self.rims {
+            Some(rims) => Rims::admit(rims, &canonical, self.v_degree)?,
+            None => Rims::by_index(&canonical).map_err(LoftError::Skin)?,
+        };
         let curves = match self.sections {
             SectionsAtT::Swept(_) => swept_curves(&canonical[0], self.places),
             SectionsAtT::Loops(_) | SectionsAtT::Validated(_) => {
@@ -1002,6 +1095,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
         let (walls, section_params, pinned) = loft_walls(
             self.places,
             &canonical,
+            &rims,
             &curves,
             self.v_degree,
             self.params,
@@ -1011,6 +1105,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
             self.places,
             walls,
             &canonical,
+            rims,
             section_params,
             &pinned,
             self.tol,
@@ -1027,16 +1122,19 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     canonical: &[ValidatedProfile<T>],
+    rims: &Rims,
     curves: &[Vec<Vec<geom::NurbsCurve3<T>>>],
     v_degree: usize,
     shares: Option<crate::skin::StationShares>,
     tol: Tol,
 ) -> Result<(WallGrid<T>, Vec<T>, stacking::Pinned), LoftError> {
     let band = Band::linear(tol).map_err(LoftError::Band)?;
-    let compat = compatible_strips(curves).map_err(LoftError::Skin)?;
+    let compat = compatible_strips(curves, rims).map_err(LoftError::Skin)?;
     let joints = strip_joints(&compat)?;
     let strips = compat.iter().map(|lp| strip_points(lp)).collect();
-    let pinned = stacking::stacking_door(places, canonical, &strips, &joints, v_degree, band, tol)?;
+    let pinned = stacking::stacking_door(
+        places, canonical, rims, &strips, &joints, v_degree, band, tol,
+    )?;
     let (walls, section_params) = body_walls(
         compat,
         v_degree,
@@ -1084,10 +1182,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
                 validate_guided(sections, self.places, &structures, self.tol)
                     .map_err(LoftError::Skin)?
             }
-            SectionsAtT::Validated(sections) => {
-                check_shapes(sections).map_err(LoftError::Skin)?;
-                sections.to_vec()
-            }
+            SectionsAtT::Validated(sections) => sections.to_vec(),
             SectionsAtT::Swept(profile) => {
                 let start = self.places[0];
                 let channel_start = start.point_value().unwrap_or_else(|| {
@@ -1125,10 +1220,10 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
                 let (validated, _) =
                     L::validate_recording(self.places[0], profile.to_vec(), self.tol)
                         .map_err(profile_refusal)?;
-                return self.in_t(on_stations(&validated, self.places));
+                let stations = on_stations(&validated, self.places);
+                return self.in_t(stations);
             }
         };
-        check_shapes(&canonical).map_err(LoftError::Skin)?;
         self.in_t(canonical)
     }
 }
@@ -1554,6 +1649,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     walls: Vec<Vec<Vec<Arc<NurbsSurface<T>>>>>,
     canonical: &[ValidatedProfile<T>],
+    rims: Rims,
     section_params: Vec<T>,
     door: &stacking::Pinned,
     tol: Tol,
@@ -1619,57 +1715,72 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         (j, sub) => door.joint_through(li, j, sub - 1, over(s)),
     };
 
-    // ---- Traversals and world points, per section, per loop, per
-    // piece ([`segment_pieces`]). ----
-    let loops_at: Vec<Vec<Vec<SweptSeg<T>>>> = canonical
+    // ---- What each section gives each piece ([`segment_pieces`]) and
+    // the world point each piece starts at, per section, per loop. ----
+    if places.len() < 2
+        || places.len() != k
+        || rims.walls().len() != cuts.len()
+        || rims.walls().iter().zip(&cuts).any(|(w, c)| w.len() != c.len())
+    {
+        return Err(LoftError::SectionStructure);
+    }
+    let rims_at: Vec<Vec<Vec<RimPiece<T>>>> = canonical
         .iter()
-        .map(|c| {
-            c.loops()
+        .enumerate()
+        .map(|(i, section)| {
+            section
+                .loops()
                 .iter()
+                .zip(rims.walls())
                 .zip(&cuts)
-                .map(|(lp, cuts)| {
-                    swept_segments(lp, false)
-                        .into_iter()
+                .map(|((lp, walls), cuts)| {
+                    walls
+                        .iter()
                         .zip(cuts)
-                        .map(|(seg, c)| segment_pieces(seg, c))
-                        .collect::<Result<Vec<_>, _>>()
+                        .map(|(by_section, cut)| match by_section[i] {
+                            LoftRim::Side(j) => Ok(segment_pieces(SweptSeg::forward(lp, j), cut)?
+                                .into_iter()
+                                .map(RimPiece::Side)
+                                .collect()),
+                            LoftRim::Corner(v) => {
+                                Ok(vec![RimPiece::Corner(lp.segments()[v].start); cut.len() + 1])
+                            }
+                        })
+                        .collect::<Result<Vec<Vec<_>>, LoftError>>()
                         .map(|pieces| pieces.into_iter().flatten().collect())
                 })
                 .collect::<Result<_, _>>()
         })
         .collect::<Result<_, _>>()?;
-    if places.len() < 2
-        || places.len() != k
-        || canonical.iter().any(|c| {
-            c.loops().len() != cuts.len()
-                || c.loops()
-                    .iter()
-                    .zip(&cuts)
-                    .any(|(lp, c)| lp.segments().len() != c.len())
-        })
-        || loops_at.iter().any(|ls| {
-            ls.len() != walls.len() || ls.iter().zip(&walls).any(|(segs, w)| segs.len() != w.len())
-        })
+    if rims_at
+        .iter()
+        .any(|ls| ls.len() != walls.len() || ls.iter().zip(&walls).any(|(p, w)| p.len() != w.len()))
         || walls.iter().flatten().any(|w| w.len() != slabs)
     {
         return Err(LoftError::SectionStructure);
     }
-    let q_at: Vec<Vec<Vec<Point3<T>>>> = loops_at
+    let q_at: Vec<Vec<Vec<Point3<T>>>> = rims_at
         .iter()
         .zip(places)
         .map(|(ls, p)| {
             let place = p.placement();
             ls.iter()
-                .map(|segs| segs.iter().map(|s| world(&place, s.a)).collect())
+                .map(|rims| rims.iter().map(|r| world(&place, r.start())).collect())
                 .collect()
         })
         .collect();
-    let bloops = &loops_at[0];
-    let bq = &q_at[0];
-    // Loop `li`'s segment `j` placed at section `i`, from `q_from`.
-    let rim_spec = |i: usize, li: usize, j: usize, q_from| {
-        placed_segment_spec(&loops_at[i][li][j], places[i].frame(), q_from, tol)
-    };
+    // The bottom section's own outline: its sides, and the point each
+    // starts at.
+    let (bloops, bq): (Vec<Vec<SweptSeg<T>>>, Vec<Vec<Point3<T>>>) = rims_at[0]
+        .iter()
+        .zip(&q_at[0])
+        .map(|(rims, qs)| {
+            rims.iter()
+                .zip(qs)
+                .filter_map(|(r, q)| r.side().map(|seg| (*seg, *q)))
+                .unzip()
+        })
+        .unzip();
     let wall_surface = |li: usize, j: usize, s: usize| FaceSurface::New {
         surface: Surface::Nurbs(Arc::clone(&walls[li][j][s])),
         // The skinned chart's normal points out of the material
@@ -1697,7 +1808,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         &mut body,
         places[0].frame(),
         &lamina_loops,
-        bq,
+        &bq,
         |li| unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments"),
         bottom_cap,
         |_, li, _, _| -> Result<(crate::swept::FullTurn, ()), LoftError> {
@@ -1709,7 +1820,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     let top_face = seed.face;
 
     // ---- Phases 3–4: per loop, slab after slab, sweep struts and
-    // close the wall quads. A slab's far rims stay in the seed face as
+    // close the walls. A slab's far rims stay in the seed face as
     // the next slab's base; the last slab's are the top cap's. Struts
     // are SCAFFOLDING lines here (mev_line) and upgrade to the seam
     // class in phase 6, once their walls' keys exist. ----
@@ -1720,63 +1831,115 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     let mut section_rims: Vec<(EdgeKey, usize, usize, usize)> = Vec::new();
     let mut one_wall_junctions: Vec<(EdgeKey, OneWall)> = Vec::new();
     for (li, base) in bases.iter().enumerate() {
-        let n = base.len();
-        let mut base = base.clone();
+        let n = walls[li].len();
+        // The seed face's half along each piece's rim; `None` where the
+        // section gives it a corner, which has none.
+        let mut sides = base.iter().copied();
+        let mut base: Vec<Option<topo::HalfEdgeKey>> = rims_at[0][li]
+            .iter()
+            .map(|r| r.side().and_then(|_| sides.next()))
+            .collect();
         let mut faces: Vec<Vec<Option<FaceKey>>> = vec![Vec::with_capacity(slabs); n];
         let mut seams: Vec<Vec<Option<EdgeKey>>> = vec![Vec::with_capacity(slabs); n];
         for s in 0..slabs {
-            let far = &q_at[at(s + 1)][li];
-            // A corner the door pinned in this slab is one vertex in
-            // both sections, so it gets no strut, and the half of the
-            // seed face's loop that leaves its top is its rim's: `top[j]`
-            // is that half for every corner, moved on as each wall's far
-            // rim takes its place.
-            let mut top: Vec<topo::HalfEdgeKey> = Vec::with_capacity(n);
-            for j in 0..n {
+            let (near, far) = (&rims_at[at(s)][li], &rims_at[at(s + 1)][li]);
+            let (near_vertex, far_vertex) = (vertex_of(near), vertex_of(far));
+            let far_q = &q_at[at(s + 1)][li];
+            // By far vertex (named by its last strut), the seed face's
+            // half that leaves it, moved on as each wall's far rim takes
+            // its place. A corner the door pinned in this slab is one
+            // vertex in both sections and gets no strut, so the half is
+            // its rim's.
+            let mut top: Vec<Option<topo::HalfEdgeKey>> = (0..n)
+                .map(|j| base[j].filter(|_| pinned_at(li, j, s)))
+                .collect();
+            // Each strut's half that leaves its near vertex.
+            let mut leaving: Vec<Option<topo::HalfEdgeKey>> = vec![None; n];
+            let live = |half: Option<topo::HalfEdgeKey>, what: &str| {
+                half.unwrap_or_else(|| {
+                    unreachable!("{what}: a section's vertex is named by the side that leaves it")
+                })
+            };
+            let mut slab_faces: Vec<Option<FaceKey>> = vec![None; n];
+            let mut slab_seams: Vec<Option<EdgeKey>> = vec![None; n];
+            // Struts are laid against the loop, so a shared far vertex's
+            // last lays the vertex, and each earlier one runs to it and
+            // closes the wall between the two, whose rim there is the
+            // corner. A strut goes into the fan at its near vertex before
+            // whatever leaves there next: the vertex's next strut laid,
+            // else the side.
+            let start = (0..n)
+                .find(|&j| far_vertex[j] == j)
+                .unwrap_or_else(|| unreachable!("a section's vertex has a last strut"));
+            for j in (0..n).map(|step| (start + n - step) % n) {
                 if pinned_at(li, j, s) {
-                    seams[j].push(None);
-                    top.push(base[j]);
                     continue;
                 }
-                let m = body.mev_line(
-                    MevSite::Fan {
-                        he1: base[j],
-                        he2: base[j],
-                    },
-                    far[j],
-                    tol,
-                )?;
-                seams[j].push(Some(m.edge));
-                top.push(m.he_minus);
+                let ahead = (1..=(near_vertex[j] + n - j) % n)
+                    .find_map(|step| leaving[(j + step) % n]);
+                let from = live(ahead.or(base[near_vertex[j]]), "a strut's near end");
+                let laid = if far_vertex[j] == j {
+                    let m = body.mev_line(
+                        MevSite::Fan {
+                            he1: from,
+                            he2: from,
+                        },
+                        far_q[j],
+                        tol,
+                    )?;
+                    top[j] = Some(m.he_minus);
+                    (m.edge, m.he_plus)
+                } else {
+                    let mef = body.mef(
+                        MefSite::Chords {
+                            he1: from,
+                            he2: live(top[far_vertex[j]], "a strut's shared far end"),
+                        },
+                        EdgeCurveSpec::line_between(q_at[at(s)][li][j], far_q[j]),
+                        wall_surface(li, j, s),
+                        tol,
+                    )?;
+                    slab_faces[j] = Some(mef.face);
+                    (mef.edge, mef.he_plus)
+                };
+                slab_seams[j] = Some(laid.0);
+                leaving[j] = Some(laid.1);
             }
             for j in 0..n {
                 // A segment pinned at both ends and the same curve in
                 // both sections is the edge both hold: no wall, and its
                 // rim stays the next slab's base.
                 if flat(li, j, s) {
-                    faces[j].push(None);
                     continue;
                 }
+                let RimPiece::Side(far_side) = &far[j] else {
+                    base[j] = None;
+                    continue;
+                };
                 let mef = body.mef(
                     MefSite::Chords {
-                        he1: top[j],
-                        he2: top[(j + 1) % n],
+                        he1: live(top[j], "a far rim's start"),
+                        he2: live(top[far_vertex[(j + 1) % n]], "a far rim's end"),
                     },
-                    rim_spec(at(s + 1), li, j, far[j]),
+                    placed_segment_spec(far_side, places[at(s + 1)].frame(), far_q[j], tol),
                     wall_surface(li, j, s),
                     tol,
                 )?;
-                faces[j].push(Some(mef.face));
+                slab_faces[j] = Some(mef.face);
                 // The far rim's plus half stays in the seed face, from
                 // the top of corner `j`: the next slab's base.
-                base[j] = mef.he_plus;
-                top[j] = mef.he_plus;
+                base[j] = Some(mef.he_plus);
+                top[j] = Some(mef.he_plus);
                 // A rim every slab above holds flat is the top cap's,
                 // which states it at rest; any other far rim below the top
                 // is an interior section's.
                 if !(s + 1..slabs).all(|t| flat(li, j, t)) {
                     section_rims.push((mef.edge, li, j, s));
                 }
+            }
+            for (j, (face, seam)) in slab_faces.into_iter().zip(slab_seams).enumerate() {
+                faces[j].push(face);
+                seams[j].push(seam);
             }
         }
         side_faces.push(faces);
@@ -1801,7 +1964,8 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // A segment held flat through every slab is a hinge: the edge both
     // caps hold, between two planes, so it rests as their wedge demands.
     for (li, base) in bases.iter().enumerate() {
-        for (j, &he) in base.iter().enumerate() {
+        let pieces = (0..rims_at[0][li].len()).filter(|&j| rims_at[0][li][j].side().is_some());
+        for (j, &he) in pieces.zip(base) {
             if (0..slabs).all(|s| flat(li, j, s)) {
                 let Some(edge) = body.get_half_edge(he).map(|h| h.edge) else {
                     unreachable!("a cap rim's half-edge is live until the assembly ends")
@@ -1945,6 +2109,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         top: top_face,
         bottom: bottom_face,
         side_faces: by_segment,
+        rims: rims.into_walls(),
         seam_edges: vertex_seams,
         joint_edges,
         one_wall_junctions,
@@ -2015,7 +2180,40 @@ pub(crate) fn loft_body_construction<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
-    build(SectionsAtT::Loops(sections), places, None, v_degree, tol)
+    build(
+        SectionsAtT::Loops(sections),
+        places,
+        None,
+        None,
+        v_degree,
+        tol,
+    )
+}
+
+/// **[`loft_body`] over a stated match**, before its finish: `rims` says
+/// what each section gives each wall, `[loop][wall][section]`
+/// ([`Lofted::rims`]).
+///
+/// # Errors
+///
+/// [`loft_body`]'s but for its by-index shape check, and those of
+/// [`Rims::admit`].
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn loft_body_on_rims<T: Decide + topo::AtRestPolicy>(
+    sections: &[Section<impl SectionLoop<T>>],
+    places: &[SketchPlane<T>],
+    rims: Vec<Vec<Vec<LoftRim>>>,
+    v_degree: usize,
+    tol: Tol,
+) -> Result<Lofted<T, Body<T>>, LoftError> {
+    build(
+        SectionsAtT::Loops(sections),
+        places,
+        Some(rims),
+        None,
+        v_degree,
+        tol,
+    )
 }
 
 /// **The loft body over sections already validated at `T`** — each a
@@ -2057,6 +2255,7 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
     build(
         SectionsAtT::<T, profile::ProfileLoop<T>>::Validated(sections),
         &places,
+        None,
         None,
         v_degree,
         tol,
@@ -2170,6 +2369,7 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
     build(
         SectionsAtT::Swept(profile),
         &places,
+        None,
         Some(carry.params()),
         v_degree,
         tol,
@@ -2204,7 +2404,9 @@ pub(crate) fn f64_body_held_as_points<
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     let (canonical, _) = validate_loft(sections, places, v_degree, tol).map_err(LoftError::Skin)?;
     let curves = loft_curves(&canonical, places).map_err(LoftError::Skin)?;
-    let (walls, params, pinned) = loft_walls(places, &canonical, &curves, v_degree, None, tol)?;
+    let rims = Rims::by_index(&canonical).map_err(LoftError::Skin)?;
+    let (walls, params, pinned) =
+        loft_walls(places, &canonical, &rims, &curves, v_degree, None, tol)?;
     let held_places = crate::test_support::lift_places::<T>(places, tol);
     let held: Vec<ValidatedProfile<T>> = canonical
         .into_iter()
@@ -2231,7 +2433,7 @@ pub(crate) fn f64_body_held_as_points<
         .into_iter()
         .map(geom_core::test_support::fixture::<T>)
         .collect();
-    assemble(&held_places, walls, &held, params, &pinned, tol)
+    assemble(&held_places, walls, &held, rims, params, &pinned, tol)
 }
 
 #[cfg(test)]

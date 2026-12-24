@@ -3027,6 +3027,68 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
         .map(|lofted| completed_loft(lofted, tol))
 }
 
+/// **[`crate::loft_body`] over a stated match**: `rims` says what each
+/// section gives each wall, `[loop][wall][section]`
+/// ([`crate::Lofted::rims`]).
+///
+/// # Errors
+///
+/// The loft's own, its finish's among them.
+pub fn loft_body_on_rims<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    rims: Vec<Vec<Vec<crate::LoftRim>>>,
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T>, crate::LoftError> {
+    crate::loft::loft_body_on_rims(sections, places, rims, v_degree, tol)?.leaf(tol)
+}
+
+/// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius
+/// `r` at `z = h`**, both about the axis, with the rims of the walls
+/// their convex hull has: a triangle on each side of the rectangle, its
+/// tip where the circle faces as the side does, and a piece of a cone
+/// from each corner to the quarter of the circle between two tips.
+#[must_use]
+#[allow(clippy::type_complexity)]
+pub fn rectangle_to_circle(
+    r: f64,
+    h: f64,
+) -> (
+    Vec<Section>,
+    Vec<SketchPlane<f64>>,
+    Vec<Vec<Vec<crate::LoftRim>>>,
+) {
+    use crate::LoftRim::{Corner, Side};
+    use geom_core::Point2;
+    use profile::RawLoop;
+    let rectangle = ProfileLoop::polygon(
+        [(-10.0, -5.0), (10.0, -5.0), (10.0, 5.0), (-10.0, 5.0)].map(|(x, y)| Point2::new(x, y)),
+    );
+    // East, north, west, south, each side a quarter turn.
+    let quarter = (core::f64::consts::PI / 8.0).tan();
+    let circle = profile::test_support::bulge_loop(
+        [(r, 0.0), (0.0, r), (-r, 0.0), (0.0, -r)]
+            .map(|(x, y)| (Point2::new(x, y), quarter))
+            .to_vec(),
+    );
+    // Side `k` of the rectangle faces the way the circle does at its
+    // vertex `k + 3`, and corner `k` lies before side `k`.
+    let walls = (0..4)
+        .flat_map(|k| {
+            [
+                vec![Corner(k), Side((k + 2) % 4)],
+                vec![Side(k), Corner((k + 3) % 4)],
+            ]
+        })
+        .collect();
+    (
+        vec![vec![rectangle], vec![circle]],
+        stacked_at(&[0.0, h]),
+        vec![walls],
+    )
+}
+
 /// `lofted` with its body's rows completed.
 #[allow(clippy::panic)]
 fn completed_loft<T: topo::AtRestPolicy>(
