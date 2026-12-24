@@ -199,7 +199,6 @@ escalation of the family that decided it.
 - geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.
 - topo's root: `TangentVerdict::InBand`, the rim routing's wedge
   (`classify_shared_rim`, raised as `Rim`),
-  `OrderFault`, `same_sense`,
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
   `link::Unread`, `census::WedgeRefusal::Undecided` and
@@ -243,9 +242,6 @@ a split.
   asks two questions of it (`join.rs`: `CcDecision::Parallel` is
   `CylinderAxes`, any other the section's), so the parallel reading has a
   variant of its own.
-- `OrderFault` is not one of them: every reading it holds is a
-  `GermOrderRead`, whose side and order ask how the sectors coincide and
-  whose sense asks the directions' sense, so it carries that family.
 
 **4. Already typed, with a total map**: `NormalAtError`
 (`BooleanDecision::of_normal`), `LeverEscalation` (`of_lever`),
@@ -286,7 +282,7 @@ Under way: steps 1 to 3.
    `ReadFault` are done but for what they hold of geom-brep's: `Bend`
    (`conic_bend_side`) is still bare, and `Departure` and `Parting` carry a
    `LeverEscalation`, which has its map. Then the ones read
-   in ten files or more: `TangentLocusError`, `JoinError`, `OrderFault`,
+   in ten files or more: `TangentLocusError`, `JoinError`,
    `MeetKind`, `PoseRefusal`, and `SectionError` last (40
    files name it, tests included, so its tests move in a PR before it).
    With them go the three sites that choose a question by comparing a key.
