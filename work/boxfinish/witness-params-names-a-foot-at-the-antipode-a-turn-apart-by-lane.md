@@ -2,10 +2,12 @@
 id: witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane
 kind: issue
 title: Span::witness_params names a foot at the span middle's antipode a turn apart by lane, so a two-span meet can read other witnesses at f64 and at Interval
-status: open
+status: closed
 opened: 2026-12-16
 priority: P3
 cost: E
+closed: 2026-12-24
+pr: 10372
 ---
 
 
