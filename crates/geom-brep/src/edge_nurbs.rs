@@ -2365,7 +2365,7 @@ fn feet_transversality<T: Decide>(
 }
 
 /// **A shared row's two walls, definitely transverse along it**: the
-/// reading [`nurbs_pair_limbs`] makes at its interior samples, here at
+/// reading [`spline_crossing`] makes at its interior stations, here at
 /// the certification schedule's interior samples and at each wall's own
 /// row image (`image_a` on `a`, `image_b` on `b`), the feet the row
 /// states rather than ones a projection found. The smallest sine, gated
@@ -3717,8 +3717,9 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// image stopped ([`crate::WallImageStop`]): the carrier off the wall past
 /// the band, or several sheets of the wall within the band of it, each
 /// with the carrier's parameter and the length it turned on, or the
-/// image's rounds or knots run out; or whatever `per_sample` returns. Beside a `partner`, what the partner's limbs
-/// refuse of the carrier stands before a miss or a carrier off the wall.
+/// image's rounds or knots run out. Beside a `partner`, what the partner's
+/// limbs refuse of the carrier stands before a miss or a carrier off the
+/// wall.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_image<T>(
     carrier: &Curve3<T>,

@@ -123,6 +123,6 @@ pocket's rim, holds its closed form (`sweep`'s
 their spans. An image cut at its edge's end leaves the end an ulp off the
 chart's own edge, and the straight side it shares the vertex with then ran
 an ulp across a knot: `composite_piece` charged that side's whole column
-at every round, a floor of 1e-3 to 1e-1 on a volume. A side within its
-end's box of a knot is read up to the knot now (`trimmed.rs`,
-`knot_piece`).
+at every round, a floor of 1e-3 to 1e-1 on a volume. A side that runs
+along a knot is read up to the knot now, and charged for the strip past it
+(`trimmed.rs`, `composite_piece`).
