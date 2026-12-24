@@ -68,6 +68,9 @@ These are cited by letter. The letters that are missing are done.
   yet refuses `NoGeneralLane`, naming why.
 - **(f) The canal surface**: an approximating band for a rolling ball
   whose centre runs along neither a line nor a circle
-  (`BlendError::SpineUnsupported`). What it is, is decided
-  (`crates/sweep/README.md`, "What a blend means"), and it is being built
-  (`work/canal/`).
+  (`crates/sweep/README.md`, "What a blend means"). A fillet along a run of
+  edges that closes on itself has one. Two are missing:
+  - a chamfer, which refuses `ChamferArmUnsupported`
+    (`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`);
+  - a run that ends, which refuses `SpineUnsupported`
+    (`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`).

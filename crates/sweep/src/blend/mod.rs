@@ -92,8 +92,9 @@
 //! is read structurally off stored data; "these two stored axes are the
 //! same axis" is the one that is placed geometry and cannot be. A
 //! definite miss refuses [`BlendError::SpineUnsupported`], because a
-//! pair that is not coaxial has a spine that is neither line nor circle
-//! and belongs to the canal unit.
+//! pair that is not coaxial has a spine that is neither line nor circle,
+//! and the edge is then judged by its growth and its band fitted
+//! ([`grown`], [`fitted`]).
 //!
 //! # Why the battery's decisions are its own family
 //!
@@ -130,8 +131,8 @@
 //! round both ways where the face the two that round alike share leans
 //! off square to the third ([`BlendError::ObliqueMixedCorner`]), and
 //! every link whose support pair is outside the analytic-arm table
-//! ([`BlendError::SpineUnsupported`] — the canal-surface
-//! approximating-blend lane, banked as its own reviewed unit). An end
+//! ([`BlendError::SpineUnsupported`]) but a closed run of a fillet's,
+//! which is fitted ([`fitted`]). An end
 //! whose shape the cut-off does not build — a curved end face, a foot off
 //! its rim's span (landing inside a support), two band ends' feet
 //! crossing along one edge — refuses its own [`UnbuiltEnd`] tag before

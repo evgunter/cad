@@ -585,7 +585,9 @@ fn crossing<T: Decide + Bounds + topo::AtRestPolicy>(
         }
     }
     match (closes, &inside[..], &ends[..]) {
-        (true, [], [SpanEnd::Start, SpanEnd::Stop]) => Ok(T::zero()),
+        // The row is closed, so its two ends are one point, which the
+        // reader may tell as either or as both.
+        (true, [], [_, ..]) => Ok(T::zero()),
         (false, [t], []) => Ok(*t),
         _ => Err(unbuilt_chain(
             named,

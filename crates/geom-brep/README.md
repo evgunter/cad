@@ -624,9 +624,8 @@ across still lies there: the same stored numbers, whatever holds them, an
 approximating support by its fit. The stations still read which way the
 two materials lie, and can refute a chamfer's crossing. *Not yet*: a
 scalar that cannot say that two stored numbers are the same (a dual, the
-symbolic one) reads every such edge as any other; and no operation makes
-such an edge
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+symbolic one) reads every such edge as any other
+(`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
@@ -712,11 +711,11 @@ centres run along its *spine*. About a line that is a cylinder, and about
 a circle a torus. A cone belongs to a varying radius. About any other
 spine it is an approximating surface (O2), which describes the blend: its
 supports, the side of each that it rests on, and its radius. The spine is
-not stored, since those determine it. *Not yet*: the verb refuses
-`SpineUnsupported`, though the band itself can be fitted (O3)
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
+not stored, since those determine it. *Not yet*: a band whose edge ends
+is not carved
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`). A
 fillet's trimlines are stored as `TangentIntersection`, since that is
-what they are (C7).
+what they are, and a fitted band's as its row (C7).
 
 ### Arithmetic substrate and the BVH
 
