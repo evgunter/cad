@@ -535,6 +535,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                     let tag = NodeTag {
                         a_face: fa,
                         b_face: fb,
+                        // question-mark: not-a-search — every node of the pair is minted or passed over by its own reading.
                         up: node_side(planes, node.point, band)?,
                     };
                     if claims.groups.iter().any(|g| g.tags.contains(&tag)) {
@@ -542,6 +543,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                         continue;
                     }
                 }
+                // question-mark: not-a-search — every node of the pair is minted or passed over by its own reading.
                 let here = (
                     placed((Operand::A, a_operand), fa, node.point, band)?,
                     placed((Operand::B, b_operand), fb, node.point, band)?,

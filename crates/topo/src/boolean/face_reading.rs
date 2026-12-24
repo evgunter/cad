@@ -965,11 +965,11 @@ fn ball_clear_at<T: Decide, S: Decide>(
         return Ok(false);
     }
     let f = y.proven_face(face);
+    mark_search(BALL_BOUNDARY);
     // Every boundary member clear of the ball, an identity: any member not
     // clear answers `false`, whatever an earlier member read ([`climb`],
     // [`Answering::Any`]); a member in band is kept by its standing.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    mark_search(BALL_BOUNDARY);
     let not_clear = climb(Answering::Any, f.boundary().enumerate(), |(k, member)| {
         let clear_of_ball = read_member(k, || match member {
             BoundaryMember::Isolated { point, .. } => {

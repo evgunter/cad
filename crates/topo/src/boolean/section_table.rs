@@ -67,11 +67,6 @@ use crate::live::proven;
 /// One component's seating ([`PairSection::seat`]).
 type Seated<T> = Result<CarriedComponent<T>, CarryError>;
 
-/// A pair's classification: its section, or its refusal, and `None` for a
-/// pair whose section the value reads elsewhere
-/// ([`geom_brep::SectionRead::Elsewhere`]).
-type Classified<T> = Option<Result<PairSection<T>, SectionError>>;
-
 /// One surface pair's section, and what it is classified from: its
 /// surfaces, A's then B's, the region its reader asked it over, and the
 /// band its reader asked it at (the table's one band), which it is
@@ -83,7 +78,9 @@ struct Held<T: Real> {
     band: Band,
     /// The pair's classification, on the first ask: the door's own, or
     /// the first reader's for a pair held unread ([`SectionReader::hold`]).
-    read: Kept<Classified<T>>,
+    /// Its section or its refusal, and `None` for a pair whose section the
+    /// value reads elsewhere ([`geom_brep::SectionRead::Elsewhere`]).
+    read: Kept<Option<Result<PairSection<T>, SectionError>>>,
     /// The section read whole where its classification reaches
     /// ([`PairSection::read_whole`]), on the first read that needs its
     /// list ([`SectionTable::listed`]).
@@ -113,7 +110,7 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
 
     /// **The pair's classification**, through `lane`, read on the first
     /// ask and kept.
-    fn read(&self, lane: Option<T::SsiLane>) -> &Classified<T> {
+    fn read(&self, lane: Option<T::SsiLane>) -> &Option<Result<PairSection<T>, SectionError>> {
         let (sa, sb) = &self.surfaces;
         self.read.get(
             || match geom_brep::pair_section(sa, sb, self.region, lane, self.band) {
@@ -189,9 +186,6 @@ struct FootKey {
     he: HalfEdgeKey,
     pair: PairKey,
 }
-
-/// A held pair, and the section or refusal it was classified as.
-type Entry<'t, T> = (&'t Held<T>, &'t Result<PairSection<T>, SectionError>);
 
 /// **The section table** (module docs).
 #[derive(Debug)]
@@ -463,7 +457,12 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
 
     /// The pair's entry and its section, `None` for a pair the table does
     /// not hold or whose section is read elsewhere.
-    fn entry(&self, a: (&Body<T>, FaceKey), b: (&Body<T>, FaceKey)) -> Option<Entry<'_, T>> {
+    #[allow(clippy::type_complexity)] // (the entry, its section or refusal)
+    fn entry(
+        &self,
+        a: (&Body<T>, FaceKey),
+        b: (&Body<T>, FaceKey),
+    ) -> Option<(&Held<T>, &Result<PairSection<T>, SectionError>)> {
         let held = self.pairs.get(&Self::key(a, b))?;
         Some((held, held.read(self.lane).as_ref()?))
     }

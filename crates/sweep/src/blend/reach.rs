@@ -3374,6 +3374,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                     let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
                         continue;
                     };
+                    // question-mark: which — the first reach whose material the boundary crosses is the one the refusal names.
                     if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
                         return Err(BlendError::FaceClearance {
                             at: EntityId::Face(face),

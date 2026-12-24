@@ -1747,9 +1747,11 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     // line lane's `(Zero, Zero)` posture, both endpoints through
                     // `vertex_on_face`, the interior left to the neighbour faces.
                     let mut in_plane = |y: &mut Body<T>, contacts: &mut ContactAcc| {
+                        // question-mark: not-a-search — both ends of the edge are read, each recorded by its own reading.
                         let mut hit =
                             vertex_on_face(x_is, y, u, pu, face, None, contacts, band, tol)?;
                         if v != u {
+                            // question-mark: not-a-search — as the end above.
                             hit |= vertex_on_face(x_is, y, v, pv, face, None, contacts, band, tol)?;
                         }
                         if hit && let Some(tr) = trace.as_deref_mut() {

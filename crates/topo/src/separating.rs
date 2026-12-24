@@ -325,8 +325,9 @@ pub(crate) fn apart_by<T: Decide>(
     });
     match read {
         Ok(Ok(_)) => true,
+        // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
         Ok(Err(Unanswered::Escalated { .. })) => false,
-        // Every direction was decided, and none parts the two.
+        // reader_door: door — every direction was decided and none parts the two: that answer is recorded here
         Ok(Err(Unanswered::Unrecorded { .. })) => {
             answered(SeparatingRead::Apart, Sign::Negative);
             false
@@ -663,6 +664,48 @@ mod tests {
             parted_by(OperandAxes::new().of(&small, &plate, band)),
             "the pair's axes hold the one that parts it, read after its near twin"
         );
+    }
+
+    /// **Whether two items are apart leaves its answer and no direction
+    /// tried**: a unit brick's face and one of a brick beside it, read with
+    /// the parting axis first and with it last, leave one record, the one
+    /// answer; two that nothing parts leave theirs. Red where each
+    /// direction's gap is on the record.
+    #[test]
+    fn whether_two_items_are_apart_leaves_one_answer_whichever_direction_parts_them() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let unit = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        // Apart along x alone, and off the line between the two middles.
+        let beside = brick::<f64>((1.5, 9.0), (-4.0, 1.0), (0.0, 1.0), tol);
+        let through = brick::<f64>((0.5, 9.0), (-4.0, 1.0), (0.0, 1.0), tol);
+        let top = |body: &Body<f64>| {
+            body.faces()
+                .map(|(k, _)| k)
+                .find(|&k| planar_axis(body, k, band).unwrap().get().z > 0.5)
+                .unwrap()
+        };
+        let [x, y, z] = world_axes::<f64>();
+        let read = |other: &Body<f64>, axes: &[UnitVec3<f64>]| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let apart = apart(
+                (&unit, Item::Face(top(&unit))),
+                (other, Item::Face(top(other))),
+                axes,
+                0.0,
+                band,
+            );
+            let signs = |v: &geom_core::k_stats::Verdict| (v.predicate, v.sign);
+            let record = bracket.finish();
+            assert!(record.escalations.is_empty(), "{:?}", record.escalations);
+            (apart, record.verdicts.iter().map(signs).collect::<Vec<_>>())
+        };
+        use geom_core::decision::Decision as _;
+        let says = |sign| vec![(SeparatingRead::Apart.erased(), sign)];
+        for axes in [[x, y, z], [z, y, x]] {
+            assert_eq!(read(&beside, &axes), (true, says(Sign::Positive)));
+            assert_eq!(read(&through, &axes), (false, says(Sign::Negative)));
+        }
     }
 
     /// **A planar face's normal is levered at the face's extent from

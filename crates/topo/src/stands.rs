@@ -817,6 +817,7 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Witness<Vec<bool>>, PointInSolidError> {
     let mut inside = vec![false; reads.len()];
+    mark_search(SHELL_ENCLOSERS);
     // On any shell probed, the witness says nothing about nesting,
     // whatever another shell read ([`climb_evidence`],
     // [`Answering::Any`]: a theorem). A shell read in band or at a limit
@@ -829,7 +830,6 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     // `Witness` read the other way up from the witness ladder's table
     // (`witness_rung`): here `On` answers and a side passes.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    mark_search(SHELL_ENCLOSERS);
     let on = climb_evidence(Answering::Any, probed, |(t, other)| {
         // Clear where the witness is outside the shell, which is what a
         // caller's screen says of one it rules out.

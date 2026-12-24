@@ -31,3 +31,40 @@ impl<V> Kept<V> {
         &self.0.get_or_init(|| (value, record)).0
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use geom_core::k_stats::{Bracket, CandidateRead, SearchSite, read_candidate};
+    use geom_core::{Band, Margin, Tol};
+
+    use super::Kept;
+    use crate::separating::SeparatingRead;
+    use crate::validate::decide;
+
+    /// **A reading first asked for by a clear candidate still leaves its
+    /// decisions with the next to ask**: the clear one takes its own copy
+    /// off the record, and the later ask leaves what taking the reading
+    /// there would. Red where only the first ask records it.
+    #[test]
+    fn a_reading_a_clear_candidate_took_first_is_on_the_next_ones_record() {
+        const SEARCH: SearchSite = SearchSite::new("kept_reading_search", "the test's search");
+        let band = Band::linear(Tol::witness()).unwrap();
+        let derive = || decide(SeparatingRead::Gap, Margin::of(1.0), band).unwrap();
+        let kept = Kept::new();
+        let bracket = Bracket::open();
+        let first = read_candidate(SEARCH, [0, 0], || (CandidateRead::Clear, *kept.get(derive)));
+        let clear = bracket.finish();
+        assert!(clear.verdicts.is_empty(), "the clear one leaves nothing");
+        let bracket = Bracket::open();
+        assert_eq!(*kept.get(derive), first);
+        let next = bracket.finish();
+        let bracket = Bracket::open();
+        derive();
+        assert_eq!(
+            next,
+            bracket.finish(),
+            "the next ask leaves the derivation's"
+        );
+    }
+}
