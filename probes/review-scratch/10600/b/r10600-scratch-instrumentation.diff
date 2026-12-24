@@ -1,0 +1,573 @@
+diff --git a/crates/sweep/tests/all.rs b/crates/sweep/tests/all.rs
+index 9d8f7a6801e..db43185c086 100644
+--- a/crates/sweep/tests/all.rs
++++ b/crates/sweep/tests/all.rs
+@@ -292,6 +292,8 @@ mod a_short_shallow_strut_between_wide_walls_is_a_corner;
+ mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
+ #[path = "a_sliver_between_shared_edges_is_embedded.rs"]
+ mod a_sliver_between_shared_edges_is_embedded;
++#[path = "r10600_scratch.rs"]
++mod r10600_scratch;
+ #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
+ mod a_sphere_moved_across_a_sphere_and_its_bore;
+ #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index abc38937302..8b40e659b0a 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -25795,6 +25795,43 @@ fn departure(
+     departure_of(x, y, near, band, two, faces, None)
+ }
+ 
++/// r10600 scratch: mutant switches.
++fn r10600(m: &str) -> bool {
++    static M: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
++    M.get_or_init(|| {
++        std::env::var("R10600_M")
++            .map(|v| v.split(',').map(str::to_owned).collect())
++            .unwrap_or_default()
++    })
++    .iter()
++    .any(|x| x == m)
++}
++/// r10600 scratch: trace.
++fn r10600_trace(what: &str) {
++    use std::io::Write;
++    static F: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> =
++        std::sync::OnceLock::new();
++    let f = F.get_or_init(|| {
++        std::env::var("R10600_TRACE").ok().and_then(|p| {
++            std::fs::OpenOptions::new()
++                .create(true)
++                .append(true)
++                .open(p)
++                .ok()
++                .map(std::sync::Mutex::new)
++        })
++    });
++    if let Some(f) = f {
++        let t = std::thread::current();
++        if let Ok(mut f) = f.lock() {
++            let _ = writeln!(f, "{}\t{}", t.name().unwrap_or("?"), what);
++        }
++    }
++}
++thread_local! {
++    static R10600_WAY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
++}
++
+ /// Whether the first-order arms left a pair open: split, or stuck where no
+ /// first-order separator reads it.
+ fn unparted(got: &Outcome) -> bool {
+@@ -25822,7 +25859,17 @@ fn bowed(x: &Piece<'_>, y: &Piece<'_>, band: Band) -> Bowed {
+         };
+         for across in [Axis::U, Axis::V] {
+             match bowed_across(&psi, sep, face, across, band) {
+-                Bowed::Off => return Bowed::Off,
++                Bowed::Off => {
++                    R10600_WAY.with(|w| {
++                        let kind = |p: &Piece<'_>| format!("{:?}", core::mem::discriminant(p.surface));
++                        let prev = w.borrow().clone();
++                        *w.borrow_mut() = format!(
++                            "face={} sep={} across={:?} ways={} cell={:?}",
++                            kind(face), kind(sep), across, prev, face.rect()
++                        );
++                    });
++                    return Bowed::Off;
++                }
+                 Bowed::InSmaller(_) => {
+                     smaller = smaller.or(Some(Refine {
+                         side,
+@@ -25878,10 +25925,11 @@ fn bowed_across(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band
+     let read = |ways, width| bows_off(psi, sep, face, across, ways, width, band);
+     let bounded = extent[across.index()];
+     if bounded.is_some_and(|whole| read(Ways::Both, whole)) {
++        R10600_WAY.with(|w| *w.borrow_mut() = "Both".to_owned());
+         return Bowed::Off;
+     }
+     let hull = || {
+-        (turns && b.closes)
++        (turns && (b.closes || r10600("closes")))
+             .then(|| b.chart_extent(face.surface, band))
+             .flatten()
+             .map(|e| e[across.index()])
+@@ -25917,8 +25965,21 @@ fn bowed_across(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band
+             continue;
+         }
+         parts += 1;
+-        let part = (cell.0.max(lo), cell.1.min(hi));
+-        if read(Ways::Down, (lo, part.1)) || read(Ways::Up, (part.0, hi)) {
++        let part = if r10600("nocut") {
++            cell
++        } else {
++            (cell.0.max(lo), cell.1.min(hi))
++        };
++        let (dn, up) = if r10600("ways") {
++            (Ways::Up, Ways::Down)
++        } else {
++            (Ways::Down, Ways::Up)
++        };
++        if read(dn, (lo, part.1)) || read(up, (part.0, hi)) {
++            if r10600("firstpart") {
++                R10600_WAY.with(|w| *w.borrow_mut() = "OneEnd".to_owned());
++                return Bowed::Off;
++            }
+             continue;
+         }
+         let ends = (part.0 == lo, part.1 == hi);
+@@ -25934,7 +25995,10 @@ fn bowed_across(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band
+     match (parts, smaller) {
+         (0, _) => Bowed::Unread,
+         (_, true) => Bowed::InSmaller(None),
+-        (_, false) => Bowed::Off,
++        (_, false) => {
++            R10600_WAY.with(|w| *w.borrow_mut() = "OneEnd".to_owned());
++            Bowed::Off
++        }
+     }
+ }
+ 
+@@ -26036,6 +26100,15 @@ fn bows_off(
+     band: Band,
+ ) -> bool {
+     let (b, along) = (face.boundary, across.other());
++    if let Ok(off) = std::env::var("R10600_OFF") {
++        let hit = match ways {
++            Ways::Both => off.contains("both"),
++            Ways::Down | Ways::Up => off.contains("oneend"),
++        };
++        if hit || off == "all" {
++            return false;
++        }
++    }
+     let Ok(Extent::Known(extent)) = face_extent(face.surface, b, band) else {
+         return false;
+     };
+@@ -26044,7 +26117,7 @@ fn bows_off(
+     let run = match extent[along.index()] {
+         // The cell is on the extent's own sheet, or it is not read.
+         Some((lo, hi)) if turns => {
+-            if !(lo <= cell.0 && cell.1 <= hi) {
++            if !(lo <= cell.0 && cell.1 <= hi) && !r10600("sheet") {
+                 return false;
+             }
+             cell
+@@ -26055,7 +26128,7 @@ fn bows_off(
+     let nappe = (across == Axis::U)
+         .then(|| face_nappe(face.surface, b, band))
+         .flatten();
+-    let run = match nappe {
++    let run = match nappe.filter(|_| !r10600("nonappeclip")) {
+         Some((true, _)) => (run.0.max(0.0), run.1),
+         Some((false, _)) => (run.0, run.1.min(0.0)),
+         None => run,
+@@ -26067,6 +26140,7 @@ fn bows_off(
+     if b.collapsed()
+         .iter()
+         .any(|v| !sep.boundary.vertices.contains_key(v))
++        && !r10600("collapsed")
+     {
+         return false;
+     }
+@@ -26089,7 +26163,7 @@ fn bows_off(
+         return false;
+     };
+     // A cone about its apex, on one nappe: the sign at the far end.
+-    let far = if nappe.is_some() && psi.linear().is_some() {
++    let far = if nappe.is_some() && psi.linear().is_some() && !r10600("nofar") {
+         let far = if run.0.abs() < run.1.abs() {
+             run.1
+         } else {
+@@ -26103,10 +26177,11 @@ fn bows_off(
+         return false;
+     };
+     let side = match ways {
++        Ways::Both if r10600("bothside") => bend,
+         Ways::Both => flip(bend),
+         Ways::Down | Ways::Up => {
+             // Away from the end, turned so the bend's side is positive.
+-            let leaving = if (ways == Ways::Down) == (bend == Sign::Positive) {
++            let leaving = if ((ways == Ways::Down) == (bend == Sign::Positive)) || r10600("leaving") {
+                 slope
+             } else {
+                 -slope
+@@ -26115,7 +26190,7 @@ fn bows_off(
+                 return false;
+             }
+             let wrong = certified_lo(leaving).min(0.0).abs();
+-            if wrong > 0.0 {
++            if wrong > 0.0 && !r10600("depth") {
+                 let off = b
+                     .edges
+                     .iter()
+@@ -26124,7 +26199,16 @@ fn bows_off(
+                         Some(hull(off, off_carrier(psi, face, e, band)?.abs()))
+                     });
+                 let deep = at(wrong).powi(2) / (second.abs() * at(2.0));
+-                if !off.is_some_and(|off| is_zero(at(certified_hi(off)) + deep, band)) {
++                let ok = if r10600("nooff") {
++                    is_zero(deep, band)
++                } else if r10600("nodeep") {
++                    off.is_some_and(|off| is_zero(at(certified_hi(off)), band))
++                } else if r10600("twoeps") {
++                    off.is_some_and(|off| is_zero(at(certified_hi(off)), band)) && is_zero(deep, band)
++                } else {
++                    off.is_some_and(|off| is_zero(at(certified_hi(off)) + deep, band))
++                };
++                if !ok {
+                     return false;
+                 }
+             }
+@@ -26135,12 +26219,15 @@ fn bows_off(
+     for e in &b.edges {
+         // Where an edge with no carrier runs is not known.
+         if e.arc.is_none() {
++            if r10600("noarc") {
++                continue;
++            }
+             return false;
+         }
+         if shared_edge(e.key) {
+             // One edge of the body, on both carriers; a tie's two edges are
+             // each on their own and the band apart.
+-            if matches!(named(face, sep, e.key), Named::Tie | Named::Slit) {
++            if matches!(named(face, sep, e.key), Named::Tie | Named::Slit) && !r10600("tie") {
+                 return false;
+             }
+             classes.push((e.key, class_of(face, sep, e.key)));
+@@ -26158,9 +26245,10 @@ fn bows_off(
+                         .and_then(|(x, y)| on_side(psi, &whole, x, y))
+                         .and_then(|v| enclosure_sign_as(v, InjectiveRead::Departure));
+                     decided |= on == Some(side);
+-                    on == Some(side)
++                    on == Some(side) || r10600("decided")
+                 }
+-                (None, Some(curve), _) if !turns => clear(curve.on(along, iv(curve.span()))),
++                (None, Some(_), _) if r10600("clear") => true,
++                (None, Some(curve), _) if !turns || r10600("turnsclear") => clear(curve.on(along, iv(curve.span()))),
+                 (None, None, Some([p, q])) if !turns && line_edge(e) => {
+                     let of = |p: Point2<Interval>| along.of((p.x, p.y));
+                     clear(hull(of(p), of(q)))
+@@ -26173,15 +26261,16 @@ fn bows_off(
+         }
+     }
+     let crossed = |class: &Option<crate::EdgeClass>| match class {
++        _ if r10600("crease") => true,
+         Some(crate::EdgeClass::Crease(_)) => true,
+         // Zero at two ends, the bend leaves `ψ` a slope at each.
+-        None => ways == Ways::Both,
++        None => ways == Ways::Both && !r10600("noneboth"),
+         Some(_) => false,
+     };
+     // A line that leaves by none of them is a boundary with an edge missing.
+-    (decided || !classes.is_empty())
++    ((decided || !classes.is_empty()) || r10600("nonempty"))
+         && classes.iter().all(|(_, class)| crossed(class))
+-        && held_to_turns(&classes, |_| true, psi, sep, side).is_ok()
++        && (held_to_turns(&classes, |_| true, psi, sep, side).is_ok() || r10600("held"))
+ }
+ 
+ /// `(ψ∘Φ)′` and `(ψ∘Φ)″` along `across` over `whole`'s rectangle, its range
+@@ -26246,9 +26335,22 @@ fn departure_of(
+     kept: Option<[&kept::KeptCells; 2]>,
+ ) -> Outcome {
+     let mut got = first_order(x, y, near, band, two, faces, kept);
+-    if two && unparted(&got) {
+-        match (bowed(x, y, band), &got) {
+-            (Bowed::Off, _) => return Outcome::Certified { corner: false },
++    if (two || r10600("two")) && unparted(&got) {
++        let read = if std::env::var("R10600_OFF").is_ok_and(|o| o == "all") {
++            Bowed::Unread
++        } else {
++            bowed(x, y, band)
++        };
++        let read = match read {
++            Bowed::InSmaller(_) if std::env::var("R10600_OFF").is_ok_and(|o| o == "nosplit") => Bowed::Unread,
++            r => r,
++        };
++        match (read, &got) {
++            (Bowed::Off, _) => {
++                R10600_WAY.with(|w| r10600_trace(&format!("OFF was={} {}", if matches!(got, Outcome::Split{..}) {"split"} else {"refuse"}, w.borrow())));
++                return Outcome::Certified { corner: false };
++            }
++            (Bowed::InSmaller(_), &Outcome::Refuse(EngineRefusal::Uncertified { .. })) if { r10600_trace("INSMALLER refuse->split"); false } => {}
+             // Stuck at first order at any depth, and read in a smaller cell.
+             (
+                 Bowed::InSmaller(refine),
+@@ -56260,6 +56362,276 @@ mod presentation_rows {
+         }
+     }
+ 
++
++    // ------------------------------------------------ r10600 scratch rows
++    fn r10600_cyl(r: f64) -> Surface<Interval> {
++        Surface::Cylinder {
++            frame: geom::Frame::new(
++                origin(),
++                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
++                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
++            ),
++            radius: geom::Radius::fixture(iv0(r), geom_core::Tol::witness()),
++        }
++    }
++
++    /// A slice of a radius-`r` wall from `u0` to `u1`, ruling 1 at `u0`
++    /// carried by its true line.
++    fn r10600_wall(r: f64, (u0, u1): (f64, f64)) -> Boundary {
++        let mut wall = wall_slice((u0, u1), vec![]);
++        for (i, u) in [(0usize, u0), (1usize, u1)] {
++            wall.edges[i].arc = Some(RunEdge::new(
++                Curve3::line(
++                    Point3::new(iv0(r * u.cos()), iv0(r * u.sin()), iv0(0.0)),
++                    geom_core::UnitVec3::exact_z(),
++                ),
++                (iv0(0.0), iv0(1.0)),
++            ));
++        }
++        wall
++    }
++
++    fn r10600_plane(o: (f64, f64), theta: f64) -> Surface<Interval> {
++        Surface::Plane {
++            frame: geom::Frame::new(
++                Point3::new(iv0(o.0), iv0(o.1), iv0(0.0)),
++                Vec3::new(iv0(theta.cos()), iv0(theta.sin()), iv0(0.0)),
++                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
++            ),
++        }
++    }
++
++    /// Down past one shared ruling at `u0`: the cut's normal at `u0 + γ`, so
++    /// the wall rises `D = r(1 − cos γ)` through the cut before it falls
++    /// (γ < 0: it leaves at an angle and never does). The cut is shifted
++    /// `shift` along its normal, so the ruling stands `−shift` off it.
++    #[test]
++    fn r10600_down_depth_oracle() {
++        let eps = band().zero();
++        let (mut bad, mut premise, mut tight, mut n, mut offs) =
++            (Vec::new(), Vec::new(), Vec::new(), 0, 0);
++        let mut table = std::collections::BTreeMap::new();
++        for r in [1e-3, 1e-1, 1.0, 30.0, 1e3] {
++            let surface = r10600_cyl(r);
++            for u0 in [0.0, 0.9, -2.3] {
++                for k in [-30.0, -1.0, 0.0, 0.3, 0.7, 0.85, 0.99, 1.01, 1.1, 3.0, 30.0_f64] {
++                    for kappa in [0.0, 0.5, -0.5, 0.95, -0.95, 2.0, -2.0] {
++                        let gamma = (2.0 * k.abs() * eps / r).sqrt() * k.signum();
++                        let theta = u0 + gamma;
++                        let g = theta - u0;
++                        let d = if k > 0.0 { r * g * g / 2.0 } else { 0.0 };
++                        let shift = kappa * eps;
++                        let p0 = (r * u0.cos(), r * u0.sin());
++                        let o = (p0.0 + theta.cos() * shift, p0.1 + theta.sin() * shift);
++                        let cut = r10600_plane(o, theta);
++                        let u1 = u0 + 1.0;
++                        let span = (8.0 * g.abs()).max(1e-6);
++                        let cells = [
++                            ("tip", ((u0, u0 + 0.3), (0.2, 0.3))),
++                            ("above", ((u0 + 0.4, u0 + 0.5), (0.2, 0.3))),
++                            ("tiny", ((u0, u0 + span), (0.2, 0.3))),
++                        ];
++                        for (which, cell) in cells {
++                            let mut got = Vec::new();
++                            for turn in [geom_brep::Convexity::Convex, geom_brep::Convexity::Concave] {
++                                let wall = creased(
++                                    r10600_wall(r, (u0, u1)),
++                                    Some(crate::EdgeClass::Crease(turn)),
++                                );
++                                let held = Boundary {
++                                    sense: geom_brep::FaceSense::ALONG,
++                                    edges: vec![ruling_at(1, [1, 4], 0.0, (0.0, 1.0))],
++                                    ..Boundary::default()
++                                };
++                                let local = Local::default();
++                                let face = quadrant_piece(&surface, &wall, &local, 1, cell);
++                                let sep = quadrant_piece(&cut, &held, &local, 2, ((-0.5, 0.5), (0.0, 1.0)));
++                                let psi = Psi::Carrier(implicit_of(&sep, band()).expect("a plane"));
++                                got.push(bowed_across(&psi, &sep, &face, Axis::U, band()));
++                            }
++                            let off = got.contains(&Bowed::Off);
++                            n += 1;
++                            offs += usize::from(off);
++                            let depth = d - shift;
++                            let slack = eps * 1e-3 + 16.0 * r * f64::EPSILON;
++                            let row = format!(
++                                "r {r:e} u0 {u0} k {k} κ {kappa} {which}: {got:?} depth {:.3}ε",
++                                depth / eps
++                            );
++                            if off && depth > eps + slack {
++                                if kappa.abs() > 1.0 {
++                                    premise.push(row.clone());
++                                } else {
++                                    bad.push(row.clone());
++                                }
++                            }
++                            if !off && which != "tiny" && d + shift.abs() <= 0.8 * eps {
++                                tight.push(row.clone());
++                            }
++                            if r == 1.0 && u0 == 0.9 {
++                                table.insert((format!("{k:+06.2}"), format!("{kappa:+05.2}"), which), format!("{got:?}"));
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        eprintln!("R10600 down: eps {eps:e}, {n} asked, {offs} Off");
++        for (k, v) in &table {
++            eprintln!("R10600 table {k:?} {v}");
++        }
++        eprintln!("R10600 premise (edge > ε off, certified): {} rows", premise.len());
++        for row in premise.iter().take(12) {
++            eprintln!("R10600 premise {row}");
++        }
++        eprintln!("R10600 tight (refused, total within 0.8ε): {} rows", tight.len());
++        for row in tight.iter().take(40) {
++            eprintln!("R10600 tight {row}");
++        }
++        assert!(bad.is_empty(), "certified deeper than ε: {bad:#?}");
++    }
++
++    /// Between two rulings: the cut through the rulings at `±a`, shifted; and
++    /// the wall run on past the second by `k ε`, that ruling unshared, or
++    /// shared in name.
++    #[test]
++    fn r10600_both_oracle() {
++        let eps = band().zero();
++        let (mut bad, mut named) = (Vec::new(), Vec::new());
++        for r in [1e-3, 1.0, 1e3_f64] {
++            let surface = r10600_cyl(r);
++            for a in [1e-4, 1e-2, 0.3_f64] {
++                for k in [0.0, 0.3, 1.0, 3.0, 30.0_f64] {
++                    for kappa in [0.0, 0.9, -0.9] {
++                        // to: where the wall is k ε past the cut.
++                        let to = (a.cos() - k * eps / r).acos();
++                        let to = if k == 0.0 { a } else { to };
++                        let o = ((r * a.cos()) + kappa * eps, 0.0);
++                        let cut = r10600_plane(o, 0.0);
++                        let wall = r10600_wall(r, (-a, to));
++                        for shared in [&[1u64, 2][..], &[1u64][..]] {
++                            let held = Boundary {
++                                edges: shared
++                                    .iter()
++                                    .map(|&n| ruling_at(n, [1, 2], 0.0, (0.0, 1.0)))
++                                    .collect(),
++                                ..Boundary::default()
++                            };
++                            let local = Local::default();
++                            let mid = (to - a) / 2.0;
++                            let w = (to + a) / 20.0;
++                            let face = quadrant_piece(&surface, &wall, &local, 1, ((mid - w, mid + w), (0.2, 0.3)));
++                            let sep = quadrant_piece(&cut, &held, &local, 2, ((-0.1, 0.1), (0.0, 1.0)));
++                            let psi = Psi::Carrier(implicit_of(&sep, band()).expect("a plane"));
++                            let got = bows_off(&psi, &sep, &face, Axis::U, Ways::Both, (-a, to), band());
++                            // ψ = x − r cos a − κε: the wall is at ψ > 0 between; at `to`
++                            // it is r(cos to − cos a) − κε = −(k + κ)ε.
++                            let through = r * (a.cos() - to.cos()) + kappa * eps;
++                            let row = format!("r {r:e} a {a} k {k} κ {kappa} shared {shared:?}: {got} through {:.2}ε", through / eps);
++                            if got && through > eps * 1.001 + 16.0 * r * f64::EPSILON {
++                                if shared.len() == 2 { named.push(row) } else { bad.push(row) }
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        eprintln!("R10600 both: certified through > ε with the far ruling shared in name: {}", named.len());
++        for row in named.iter().take(10) {
++            eprintln!("R10600 both named {row}");
++        }
++        assert!(bad.is_empty(), "{bad:#?}");
++    }
++
++    /// The split instead of the refusal ends: a cell from the tip, halved on
++    /// the half that holds the end until it is signed.
++    #[test]
++    fn r10600_insmaller_ends() {
++        let eps = band().zero();
++        let through = |deep: f64| -(2.0 * deep).sqrt();
++        for (what, x, to, off) in [
++            ("round 2.5", 0.0, 2.5, 0.0),
++            ("0.99ε through", through(0.99 * eps), 2.5, 0.0),
++            ("0.5ε through, 0.45 off", through(0.5 * eps), 2.5, 0.45 * eps),
++            ("1.01ε through", through(1.01 * eps), 2.5, 0.0),
++            ("whole turn", 0.0, TURN, 0.0),
++        ] {
++            let wall = if to == TURN {
++                let mut wall = horned_wall((x, to), off, vec![]);
++                let arc = wall.edges[0].arc.clone();
++                wall.edges[1].arc = arc;
++                wall.edges[1].key = edge(1);
++                wall
++            } else {
++                horned_wall((x, to), off, vec![])
++            };
++            for v in [(0.0, 0.3), (0.0, 1.0), (0.5, 1.0)] {
++                let (mut lo, mut hi) = (x, to.min(2.0 + x));
++                let mut log = Vec::new();
++                for step in 0..70 {
++                    let got = horn_read(&wall, ((lo, hi), v));
++                    let other = horn_read(&wall, ((hi, (2.0 * hi - lo).min(to)), v));
++                    log.push(format!("{step}:{got:?}/{other:?}@{:.2e}", hi - lo));
++                    if got != Bowed::InSmaller(None) {
++                        break;
++                    }
++                    hi = lo + (hi - lo) / 2.0;
++                }
++                eprintln!("R10600 insmaller {what} v {v:?}: {} steps; last {:?}; first {:?}", log.len(), log.last(), log.first());
++            }
++        }
++    }
++
++    /// A torus's outer cap and a sphere's cap off a plane a hair in, by one
++    /// shared rim; and with an unshared ruling across.
++    #[test]
++    fn r10600_torus_and_sphere_caps() {
++        let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
++        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
++        let torus = Surface::Torus {
++            frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), Vec3::unit_x()),
++            ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
++        }
++        .fixture_at(geom_core::lift::Embed);
++        let sphere = Surface::Sphere {
++            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
++            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
++        };
++        for (what, surface, top) in [("torus", &torus, 2.5), ("sphere", &sphere, 1.0)] {
++            for d in [5e-7, 1e-3_f64] {
++                let cut = Surface::Plane {
++                    frame: geom::Frame::new(p3(top - d, 0.0, 0.0), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0)),
++                };
++                let a = (2.0 * d / top).sqrt() * 1.2;
++                for (how, extra) in [("rim alone", None), ("ruling in", Some(0.2 * a)), ("ruling out", Some(3.0 * a))] {
++                    let hi = extra.map_or(a, |e: f64| e.max(a));
++                    let mut cap = wall_slice((-a, hi), vec![]);
++                    cap.edges.truncate(1);
++                    cap.extent = Some([(-a, hi), (-a, a)]);
++                    cap.unmet = cap.extent;
++                    cap.loops = [None, None];
++                    if let Some(e) = extra {
++                        let mut r = ruling_at(7, [5, 6], e, (-a, a));
++                        r.uses[0].image = Some([p2((e, -a)), p2((e, a))]);
++                        cap.edges.push(r);
++                    }
++                    let held = Boundary {
++                        edges: vec![ruling_at(1, [1, 2], 0.0, (0.0, 1.0))],
++                        ..Boundary::default()
++                    };
++                    let local = Local::default();
++                    for across in [Axis::U, Axis::V] {
++                        let face = quadrant_piece(surface, &cap, &local, 1, ((-0.1 * a, 0.1 * a), (-0.1 * a, 0.1 * a)));
++                        let sep = quadrant_piece(&cut, &held, &local, 2, ((-0.1, 0.1), (0.0, 1.0)));
++                        let psi = Psi::Carrier(implicit_of(&sep, band()).expect("a plane"));
++                        let got = bowed_across(&psi, &sep, &face, across, band());
++                        eprintln!("R10600 cap {what} d {d:e} {how} across {across:?}: {got:?}");
++                    }
++                }
++            }
++        }
++    }
++
+     /// **A cylinder's curved edge between two corners in one cell is read
+     /// from both its ends, and a reflex far corner is not** ([`far_through`]
+     /// on a periodic chart): on [`cylinder`], the plane section
