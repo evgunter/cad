@@ -337,7 +337,9 @@ pub enum TessellateError {
     /// wound inward, as a closed manifold mesh, so it refuses. A valid
     /// body does not reach it; a trimmed face on an analytic chart whose
     /// `sense` disagrees with its loops does (a planar face winds by its
-    /// loops, and tier 3's `LoopRoleInverted` is the guard there).
+    /// loops, and tier 3's planar check is the guard there:
+    /// `LoopRoleInverted`, or `LoopTurnUndecided`, `LoopTurnUncertified` or
+    /// `LoopEnclosesNothing` where a loop's turn is not read).
     TrimLoopOrientation {
         /// The face whose trim polygon was refused.
         face: FaceKey,
