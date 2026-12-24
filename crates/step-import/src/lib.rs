@@ -25,8 +25,9 @@
 //!
 //! 1. **Substrate** ([`parse`]): Part 21 tokenization and entity
 //!    resolution. Reals parse with `str::parse::<f64>` — the writer's
-//!    printer round-trips to identical bits, so downstream exact `==`
-//!    comparisons are legitimate on own-corpus files.
+//!    printer round-trips every value but `-0.0` to identical bits, and
+//!    that one to `0.0`, so downstream exact `==` comparisons are
+//!    legitimate on own-corpus files.
 //! 2. **Interpretation** ([`entities`], [`interpret`], [`geometry`]):
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
@@ -269,7 +270,8 @@ mod stand_off;
 mod units;
 
 pub use error::{
-    AdoptionAttempt, AdoptionCandidate, BuiltEntity, SingularityBand, StepImportError,
+    AdoptionAttempt, AdoptionCandidate, BuildQuestion, BuiltEntity, SingularityBand,
+    StepImportError,
 };
 pub use interpret::Reading as InterpretationReading;
 pub use interpret::Refusal as InterpretationRefusal;

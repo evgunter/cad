@@ -456,8 +456,8 @@ fn as_ref(id: u64, value: &Value, expected: &'static str) -> Result<u64, StepImp
     }
 }
 
-/// `value` as a real (`str::parse::<f64>` — bit-exact against the
-/// writer's printer), with **negative zero normalized to `+0.0`**
+/// `value` as a real (`str::parse::<f64>`, which reads the writer's
+/// printer back exactly), with **negative zero normalized to `+0.0`**
 /// through [`crate::signed_zero`], which carries the argument. This is
 /// the only normalization the numeric path performs. A real too large
 /// for an f64 parses to infinity, and refuses here as the record's
@@ -1597,10 +1597,9 @@ impl<'a> Resolver<'a> {
             })
             .collect();
         // **A ring on a curved face (M7-4).** The kernel's mass
-        // properties measure one on a cone wall and on a cylinder or
-        // torus wall bounded by rims and rulings, and name the rest
-        // (`RingOnCurvedFace`), which makes tier-3 validity refuse
-        // with it. This crate adopts a ring on no curved chart yet,
+        // properties measure one on every chart but a spindle's
+        // (`RingOnCurvedFace`), or name why they do not, which makes
+        // tier-3 validity refuse with it. This crate adopts a ring on no curved chart yet,
         // and promises a body that is tier-valid at rest, so it stops
         // here, naming the face.
         //
