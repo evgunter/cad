@@ -1379,7 +1379,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         connected.completed.iter().map(|p| p.a_face).collect(),
         connected.completed.iter().map(|p| p.b_face).collect(),
     ];
-    let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]))?;
+    let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]), &along)?;
     let substituted = connected.fates.substituted.clone();
     let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
@@ -4832,6 +4832,7 @@ pub(super) fn ledger<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     decls: &Glue<T>,
     (scaffold, cut): ([&BTreeSet<FaceKey>; 2], [&Body<T>; 2]),
+    along: &[Vec<(EdgeKey, EdgeKey)>; 2],
 ) -> Result<Ledger, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let mut carried = [
@@ -4881,8 +4882,8 @@ pub(super) fn ledger<T: crate::props::AtRestPolicy>(
         recorded: red.coincidences.clone(),
         glued: red.glued.clone(),
         incidence: [
-            Incidence::of(&red.a, scaffold[0], cut[0]),
-            Incidence::of(&red.b, scaffold[1], cut[1]),
+            Incidence::of(&red.a, scaffold[0], cut[0], &along[0]),
+            Incidence::of(&red.b, scaffold[1], cut[1], &along[1]),
         ],
         copies: red.copies.clone(),
     })
@@ -5001,6 +5002,11 @@ pub(super) struct Incidence {
     /// whether the two are one path: `None` where that did not read
     /// ([`Interior::is_copy`]).
     paths: std::cell::RefCell<BTreeMap<[EdgeKey; 2], Option<bool>>>,
+    /// Each chord the join minted along an edge of the operand's own,
+    /// with that edge (`join::Connected::along`). The join made the
+    /// segment on the edge, so between the same two points the chord runs
+    /// the edge's path by record.
+    along: BTreeMap<EdgeKey, EdgeKey>,
 }
 
 /// **Whether a section edge is a copy of an edge between its two points
@@ -5095,10 +5101,20 @@ impl<T: geom::StoresFoot> Interior<'_, T> {
     /// ([`crate::census::edges_are_one_path`]). The halves of a circle
     /// join the same two points and are no copies. Each pair of edges is
     /// read once.
+    ///
+    /// A chord the join minted along the operand's own edge is that edge's
+    /// copy by the join's record ([`Incidence::along`]), and so are two
+    /// along one edge: no curve is read for them. Two splines fitted apart
+    /// to one rim run together all the way, which the census's walk for
+    /// their meetings does not settle.
     fn is_copy(self, c: Cell, t: Cell) -> Result<bool, PathUnread> {
         let (Cell::Edge(e), Cell::Edge(t)) = (c, t) else {
             return Ok(true);
         };
+        let of = |e: EdgeKey| self.incidence.along.get(&e).copied().unwrap_or(e);
+        if of(e) == of(t) {
+            return Ok(true);
+        }
         let pair = if e <= t { [e, t] } else { [t, e] };
         let known = self.incidence.paths.borrow().get(&pair).copied();
         let read = known.unwrap_or_else(|| {
@@ -5113,8 +5129,14 @@ impl<T: geom::StoresFoot> Interior<'_, T> {
 impl Incidence {
     /// The incidence of `clone`, the operand `cut` as the cut left it.
     /// A cell `cut` holds is the operand's own, never section, even
-    /// where a null face lies beside it.
-    fn of<T: Real>(clone: &Body<T>, scaffold: &BTreeSet<FaceKey>, cut: &Body<T>) -> Self {
+    /// where a null face lies beside it. `along` is the join's chords
+    /// along the operand's edges, `(edge, chord)` in clone keys.
+    fn of<T: Real>(
+        clone: &Body<T>,
+        scaffold: &BTreeSet<FaceKey>,
+        cut: &Body<T>,
+        along: &[(EdgeKey, EdgeKey)],
+    ) -> Self {
         let real = |fs: Vec<FaceKey>| -> Vec<FaceKey> {
             fs.into_iter().filter(|f| !scaffold.contains(f)).collect()
         };
@@ -5176,6 +5198,7 @@ impl Incidence {
             section,
             scaffold: scaffold.clone(),
             paths: Default::default(),
+            along: along.iter().map(|&(edge, chord)| (chord, edge)).collect(),
         }
     }
 }
@@ -6454,8 +6477,8 @@ pub(super) fn carry_in_place<T: Decide + AtRestPolicy>(
         })
         .collect();
     let incidence = [
-        Incidence::of(body, &BTreeSet::new(), body),
-        Incidence::of(body, &BTreeSet::new(), body),
+        Incidence::of(body, &BTreeSet::new(), body, &[]),
+        Incidence::of(body, &BTreeSet::new(), body, &[]),
     ];
     let none_discarded = BTreeSet::new();
     carry_rows(
@@ -9432,7 +9455,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 (&desc, &graft),
             )?;
             let none = BTreeSet::new();
-            let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
+            let ledger = ledger(
+                red,
+                decls,
+                ([&none, &none], [&red.a, &red.b]),
+                &Default::default(),
+            )?;
             let views = [&KeyView::Direct, &KeyView::Graft(&graft)];
             let discarded = [
                 faces_outside(&red.a, &a_keep),
@@ -9819,7 +9847,12 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         _ => (KeyView::Absent, KeyView::Direct),
     };
     let none = BTreeSet::new();
-    let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
+    let ledger = ledger(
+        red,
+        decls,
+        ([&none, &none], [&red.a, &red.b]),
+        &Default::default(),
+    )?;
     let discarded = match kind {
         BooleanResultKind::OperandA => [faces_outside(&red.a, keep), faces_outside(&red.b, &[])],
         _ => [faces_outside(&red.a, &[]), faces_outside(&red.b, keep)],
@@ -12962,7 +12995,10 @@ mod join_row_rows {
             mints,
             recorded: Vec::new(),
             glued: Vec::new(),
-            incidence: [Incidence::of(a, &BTreeSet::new(), a), Incidence::default()],
+            incidence: [
+                Incidence::of(a, &BTreeSet::new(), a, &[]),
+                Incidence::default(),
+            ],
             copies: Operand::BOTH.map(|o| Minted::new(LineageRows::NullEdgeCopies(o))),
         }
     }
@@ -13177,7 +13213,7 @@ mod join_row_rows {
 
         // The same edge where the ledger's clone holds it: minted.
         let mut l = ledger(&a, Mints::default());
-        l.incidence[0] = Incidence::of(&clone, &BTreeSet::new(), &clone);
+        l.incidence[0] = Incidence::of(&clone, &BTreeSet::new(), &clone, &[]);
         assert_eq!(
             output_input_end(
                 Cell::Edge(chord),
@@ -13242,6 +13278,25 @@ mod join_row_rows {
         assert_eq!(chords(&section(&[e, dead])), Err(PathUnread));
         assert_eq!(chords(&section(&[e, dead, copy])), Ok(Vec::new()));
         assert_eq!(chords(&section(&[e, copy, dead])), Ok(Vec::new()));
+
+        // The join's record settles the pair no curve reads: `dead` along
+        // `e`, `e` along it, or both along a third edge. One along another
+        // edge says nothing of the pair.
+        let by_record = |rows: &[(EdgeKey, EdgeKey)]| {
+            let mut i = section(&[e, dead]);
+            i.along = rows.iter().map(|&(edge, chord)| (chord, edge)).collect();
+            let got = chords(&i);
+            let read = i.paths.borrow().len();
+            (got, read)
+        };
+        for rows in [
+            vec![(e, dead)],
+            vec![(dead, e)],
+            vec![(copy, e), (copy, dead)],
+        ] {
+            assert_eq!(by_record(&rows), (Ok(Vec::new()), 0), "{rows:?}");
+        }
+        assert_eq!(by_record(&[(copy, dead)]), (Err(PathUnread), 1));
 
         let views = [&KeyView::Direct, &KeyView::Absent];
         let (none, desc) = (BTreeSet::new(), super::Descendants::default());
@@ -13345,7 +13400,13 @@ mod join_row_rows {
             connected.completed.iter().map(|p| p.a_face).collect(),
             connected.completed.iter().map(|p| p.b_face).collect(),
         ];
-        let ledger = super::ledger(&red, &decls, ([&scaffold[0], &scaffold[1]], [&a, &b])).unwrap();
+        let ledger = super::ledger(
+            &red,
+            &decls,
+            ([&scaffold[0], &scaffold[1]], [&a, &b]),
+            &connected.along,
+        )
+        .unwrap();
         let views = [&KeyView::Direct, &KeyView::Absent];
         let desc = super::Descendants::default();
         let (mut chords, mut read) = (0, 0);
