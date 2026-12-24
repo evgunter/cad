@@ -1003,20 +1003,22 @@ fn a_pieces_distance_from_a_plane_is_from_below() {
 /// **A cell within tens of bands of a cone's apex, short of a face that
 /// begins farther up, is outside it.** Its door runs a ruling from a slant
 /// of `2e-8`, of which a point's rounding is a part in `1e9`: red, a debug
-/// assertion, where the ruling's direction is that point less the apex.
+/// assertion, where the ruling's direction is that point less the apex. At
+/// a coarser `ε` than `1e-9` every slant is as many bands, so the ruling
+/// starts farther off and the row holds the side alone.
 #[test]
 fn a_cell_near_a_cones_apex_and_short_of_the_face_is_outside() {
+    let wide = (band().zero() / 1e-9).max(1.0);
     let patch = Patch {
         kind: Kind::Cone(0.5),
         pose: Pose::turned(),
         u: (0.25, 1.25),
-        v: (1e-6, 1e-3),
+        v: (1e-6 * wide, 1e-3 * wide),
     };
     let (body, [face, _]) = patch.body::<f64>();
-    let (u, s) = (1.114_126_844_880_259_3, 2.158_911_485_294_619_6e-8);
-    let band = Band::new(1e-9, 1e-8).unwrap();
+    let (u, s) = (1.114_126_844_880_259_3, 2.158_911_485_294_619_6e-8 * wide);
     assert_eq!(
-        cell_region(&body, face, (u, u), (s, s), band),
+        cell_region(&body, face, (u, u), (s, s), band()),
         CellRegion::Outside
     );
 }
