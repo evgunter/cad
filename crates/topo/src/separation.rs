@@ -406,7 +406,6 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
         };
         [rel, &back].into_iter().all(|m| {
             all_out(
-                self.proto,
                 material,
                 |p| misses(&self.hull, p),
                 points.iter().map(|&p| m.transform_point(p)),
@@ -717,7 +716,6 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
                 .zip(m.material.as_ref())
                 .is_some_and(|(points, material)| {
                     all_out(
-                        body,
                         material,
                         |p| misses(&m.hull, p),
                         points.iter().copied(),

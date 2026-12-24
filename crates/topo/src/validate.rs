@@ -8200,7 +8200,7 @@ fn shell_winding_errors<T: Decide + crate::props::AtRestPolicy>(
             // another, and stands at a wrong winding at one of them: one
             // `Outer` at most, so only one set of insides winds what the
             // role requires.
-            let read_at = match witness_insides_everywhere(body, i, &reads, band, tol) {
+            let read_at = match witness_insides_everywhere(i, &reads, band, tol) {
                 EveryInside::Read(inside) => winding(&inside),
                 EveryInside::Crosses(first, other) => {
                     let first = winding(&first);

@@ -318,7 +318,7 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
     let mut owner: Vec<Option<usize>> = vec![None; reads.len()];
     for i in 0..reads.len() {
         let shell = reads[i].shell;
-        let inner = innermost(body, i, &reads, &screen, &mut enclosers, band, tol)?;
+        let inner = innermost(i, &reads, &screen, &mut enclosers, band, tol)?;
         match (reads[i].role, inner.map(|t| reads[t].role)) {
             (ShellRole::Void, Some(ShellRole::Outer)) => owner[i] = inner,
             (ShellRole::Void, _) => return Err(PieceSortError::NoOwner { shell }),
@@ -349,7 +349,6 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
 /// exactly `around.len() - 1` of them among `around`, and each depth
 /// occurs once; two at one depth are shells that cross.
 fn innermost<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
     i: usize,
     reads: &[ShellRead<'_, T>],
     screen: &Screen,
@@ -357,14 +356,14 @@ fn innermost<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<Option<usize>, PieceSortError> {
-    let around = read_enclosers(body, i, reads, screen, memo, band, tol)?;
+    let around = read_enclosers(i, reads, screen, memo, band, tol)?;
     match around[..] {
         [] => Ok(None),
         [only] => Ok(Some(only)),
         _ => {
             let mut depths = Vec::with_capacity(around.len());
             for &t in &around {
-                let theirs = read_enclosers(body, t, reads, screen, memo, band, tol)?;
+                let theirs = read_enclosers(t, reads, screen, memo, band, tol)?;
                 depths.push((theirs.iter().filter(|u| around.contains(u)).count(), t));
             }
             depths.sort_unstable();
@@ -381,7 +380,6 @@ fn innermost<T: Decide + crate::props::AtRestPolicy>(
 /// The shells whose closed surface `reads[i]` lies inside, memoised in
 /// `memo`.
 fn read_enclosers<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
     i: usize,
     reads: &[ShellRead<'_, T>],
     screen: &Screen,
@@ -393,12 +391,12 @@ fn read_enclosers<T: Decide + crate::props::AtRestPolicy>(
         return Ok(known.clone());
     }
     let shell = reads[i].shell;
-    let around: Vec<usize> =
-        match witness_insides(body, i, reads, &|t| screen.may_meet(i, t), band, tol) {
-            Insides::Read(inside) => (0..reads.len()).filter(|&t| inside[t]).collect(),
-            Insides::Touching => return Err(PieceSortError::WitnessTouching { shell }),
-            Insides::Refused(source) => return Err(PieceSortError::Probe { shell, source }),
-        };
+    let around: Vec<usize> = match witness_insides(i, reads, &|t| screen.may_meet(i, t), band, tol)
+    {
+        Insides::Read(inside) => (0..reads.len()).filter(|&t| inside[t]).collect(),
+        Insides::Touching => return Err(PieceSortError::WitnessTouching { shell }),
+        Insides::Refused(source) => return Err(PieceSortError::Probe { shell, source }),
+    };
     memo[i] = Some(around.clone());
     Ok(around)
 }

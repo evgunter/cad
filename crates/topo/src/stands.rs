@@ -752,15 +752,15 @@ pub(crate) enum Insides {
 /// shell that could enclose must pass — so only a certificate of
 /// disjointness rules one out (the result sort's padded boxes).
 pub(crate) fn witness_insides<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
     i: usize,
     reads: &[ShellRead<'_, T>],
     may_enclose: &dyn Fn(usize) -> bool,
     band: Band,
     tol: Tol,
 ) -> Insides {
-    let probe = |q| insides_at(body, i, reads, may_enclose, q, band, tol);
-    match ladder(body, reads[i].sel.faces(), band, probe) {
+    let sel = &reads[i].sel;
+    let probe = |q| insides_at(i, reads, may_enclose, q, band, tol);
+    match ladder(sel.body(), sel.faces(), band, probe) {
         Ok(Reading::Side(inside)) => Insides::Read(inside),
         Ok(Reading::Undecided(t)) => t.kept.refusal().map_or(Insides::Touching, Insides::Refused),
         Err(e) => Insides::Refused(e),
@@ -786,14 +786,14 @@ pub(crate) enum EveryInside {
 /// every other shell, and two witnesses that disagree read as
 /// [`EveryInside::Crosses`].
 pub(crate) fn witness_insides_everywhere<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
     i: usize,
     reads: &[ShellRead<'_, T>],
     band: Band,
     tol: Tol,
 ) -> EveryInside {
-    let probe = |q| insides_at(body, i, reads, &|_| true, q, band, tol);
-    match ladder_agreeing(body, reads[i].sel.faces(), band, probe, |a, b| a == b) {
+    let sel = &reads[i].sel;
+    let probe = |q| insides_at(i, reads, &|_| true, q, band, tol);
+    match ladder_agreeing(sel.body(), sel.faces(), band, probe, |a, b| a == b) {
         Ok(Agreed::Side(inside)) => EveryInside::Read(inside),
         Ok(Agreed::Disagree { first, other }) => EveryInside::Crosses(first, other),
         Ok(Agreed::Undecided) | Err(_) => EveryInside::Unread,
@@ -804,7 +804,6 @@ pub(crate) fn witness_insides_everywhere<T: Decide + crate::props::AtRestPolicy>
 /// `may_enclose` admits (module docs): per shell, whether `q` lies
 /// inside its closed surface.
 fn insides_at<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
     i: usize,
     reads: &[ShellRead<'_, T>],
     may_enclose: &dyn Fn(usize) -> bool,
