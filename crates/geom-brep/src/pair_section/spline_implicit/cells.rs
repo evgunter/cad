@@ -169,11 +169,11 @@ impl<'a> Reader<'a> {
         let samples = (0..count)
             .map(|k| {
                 let t = if k + 1 == count {
-                    b.params.1
+                    b.params().1
                 } else {
                     #[allow(clippy::cast_precision_loss)]
                     let share = k as f64 / (count - 1) as f64;
-                    b.params.0 + (b.params.1 - b.params.0) * share
+                    b.params().0 + (b.params().1 - b.params().0) * share
                 };
                 lifted.eval(lift(t))
             })
@@ -181,11 +181,11 @@ impl<'a> Reader<'a> {
         let reader = Self {
             boxes: NurbsBoxes::new(net),
             partner,
-            past: band.escalate().max(2.0 * b.certificate.hull_sup),
+            past: band.escalate().max(2.0 * b.certificate().hull_sup),
             samples,
             pads,
         };
-        let witness = lifted.eval(lift(geom::mid_param(b.params.0, b.params.1)));
+        let witness = lifted.eval(lift(geom::mid_param(b.params().0, b.params().1)));
         (reader, witness)
     }
 
@@ -361,7 +361,7 @@ impl<'a> Enclosure<'a> {
                 layout,
             },
             Some(pcurve),
-        ) = (b.certificate.tube, b.pcurve_b.as_ref())
+        ) = (b.certificate().tube, b.pcurve_b.as_ref())
         else {
             return Err(CarryError::Desync(
                 "a spline × implicit branch holds no chart tube on the wall's pcurve",
@@ -369,7 +369,7 @@ impl<'a> Enclosure<'a> {
         };
         // The clamped net the certificate was taken on: a loop's is its
         // base opening.
-        let carrier = &*super::super::certified_net(&b.carrier, b.params)?;
+        let carrier = &*b.locus().net();
         // The listing's node ends and the certificate's are one fact, read
         // twice: the branch's tips, and the node boxes limb 3 proved.
         if [0, 1]
@@ -397,7 +397,7 @@ impl<'a> Enclosure<'a> {
                 clippy::cast_sign_loss,
                 clippy::cast_precision_loss
             )]
-            let hint = (((w.mid - b.params.0) / (b.params.1 - b.params.0)).clamp(0.0, 1.0)
+            let hint = (((w.mid - b.params().0) / (b.params().1 - b.params().0)).clamp(0.0, 1.0)
                 * last_sample as f64) as usize;
             if w.node {
                 let node = match k {
@@ -436,8 +436,8 @@ impl<'a> Enclosure<'a> {
             node_windows: windows.iter().map(|w| w.node).collect(),
             cells,
             ends,
-            hull_sup: b.certificate.hull_sup,
-            at: geom::mid_param(b.params.0, b.params.1),
+            hull_sup: b.certificate().hull_sup,
+            at: geom::mid_param(b.params().0, b.params().1),
         })
     }
 
@@ -565,10 +565,10 @@ impl<'a> Enclosure<'a> {
             })
             .collect::<Result<Vec<_>, CarryError>>()?;
         Ok(CarriedComponent {
-            carrier: b.carrier.clone(),
-            span: b.params,
+            carrier: b.carrier().clone(),
+            span: b.params(),
             shape,
-            certificate: Some(b.certificate),
+            certificate: Some(b.locus().clone()),
             winds,
             pad,
             reach,
@@ -606,8 +606,13 @@ impl Enclosure<'_> {
                 Some((hull.pad(self.hull_sup), None, span))
             })
             .collect();
-        winds::winding(self.reader.partner.surface, &b.carrier, b.params, &pieces)
-            .map_err(|why| CarryError::Refused(CarryRefusal::Winds(why)))
+        winds::winding(
+            self.reader.partner.surface,
+            b.carrier(),
+            b.params(),
+            &pieces,
+        )
+        .map_err(|why| CarryError::Refused(CarryRefusal::Winds(why)))
     }
 }
 

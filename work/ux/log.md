@@ -4791,3 +4791,22 @@ full review, and my own read of the fixes).
   `opening-a-document-slows-faster-than-it-grows` (from PR 10401's review) and
   `green/main-red-the-nightlys-wasm32-check-stops-at-dev-externals` (from nightly
   51517239357).
+
+**2026-12-24 09:29Z. A space is named without walking every other** (PR 10401; one full
+review, and my own read of the fixes and of the merge with PR 10323).
+
+- **Class: one thing said by listing all of its kind.** The lane swept every list
+  of the document's nodes, copies, placements and variables in the viewer; the
+  table is in the PR's body. One more walk is filed
+  (`a-landing-lists-every-output-for-each-pick`).
+- **Nothing goes red if such a walk comes back**: it shows only as time, and no
+  gate reads a time. The reviewer's row counts what a frame derives, which holds
+  the kept answer and not a new walk beside it.
+- The kept answer is found by the address of the function that says a node. The
+  other key weighed was a type, which the `bit-identity-punning` gate refuses.
+- `a-space-named-in-text-says-its-body-by-kind-alone` (P1) goes to the same lane,
+  `ux/space-said`.
+- **From EMBEDGATE, 2026-12-24:** filed
+  `main-red-a-try-builds-exactly-where-the-door-does-costs-three-seconds-in-the-fast-set`
+  (P1): a test of PR 10309 is over the fast set's cost bar, and reds the kernel
+  job of any PR that runs sweep's library tests.
