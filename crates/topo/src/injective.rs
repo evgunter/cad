@@ -51381,6 +51381,57 @@ mod presentation_rows {
         assert!(read(against(0.6), along), "a heading along the bend");
     }
 
+    /// **The two cells' depths are one distance in the reading itself**
+    /// ([`parted_at_collapse_two`]): a wall that bends up near one end of its
+    /// collapsed side and down near the other, its headings there swinging as
+    /// far to either side of one middle heading. So the plane is level, and
+    /// each end's cell runs against its bend by its own depth, in units of ε.
+    /// Two depths past ε together are not parted, and either alone within it
+    /// is, on every side. Red if the reading decides each cell's depth alone.
+    #[test]
+    fn a_wall_whose_two_ends_dip_past_the_plane_is_held_to_one_eps() {
+        let eps = Tol::witness().eps();
+        for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+            let read = |x: f64, y: f64| {
+                // `S_tt` is twice the bend, so a heading `z` off the level
+                // against it dips by `z²/4`.
+                let swing = |depth: f64| (4.0 * depth * eps).sqrt();
+                let (a, c) = (swing(x), swing(y));
+                let ends = [(-a, 1.0), (a, 1.0), (0.0, 0.0), (c, -1.0), (-c, -1.0)];
+                let row = |f: &dyn Fn(f64, f64) -> (f64, f64)| -> Vec<_> {
+                    ends.iter()
+                        .map(|&(h, g)| f(h, g))
+                        .map(|(x, z)| pt3(x, 0.0, z))
+                        .collect()
+                };
+                let rows = [
+                    row(&|_, _| (0.0, 0.0)),
+                    row(&|h, _| (0.5, 0.5 * h)),
+                    row(&|h, g| (1.0, h + g)),
+                ];
+                let (s, b) = collapse_net(side, &[0.0, 1.0], &rows);
+                let end = collapse_end(&s, &b, vertex(3), band()).expect("the side's end");
+                let (first, last) = (at_side(side, 2, 0), at_side(side, 2, 3));
+                let got = parted_at_collapse_two(&s, first, last, &end, band());
+                assert_eq!(
+                    got,
+                    parted_at_collapse_two(&s, last, first, &end, band()),
+                    "{side:?}: either cell first"
+                );
+                got
+            };
+            for (x, y, parted) in [
+                (0.9, 0.9, false),
+                (0.6, 0.6, false),
+                (0.45, 0.45, true),
+                (0.9, 0.0, true),
+                (0.0, 0.9, true),
+            ] {
+                assert_eq!(read(x, y), parted, "{side:?}: {x} and {y}");
+            }
+        }
+    }
+
     /// **A wall whose bends fold back is not parted where they overlap**:
     /// bends turning from `y` to `z` and back to `(0, 1, 0.2)`, so the
     /// second half's bends retrace the first's and the wall meets itself
