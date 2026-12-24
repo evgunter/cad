@@ -18,7 +18,8 @@ Hosted `lint (fmt, clippy, gates)` on a merge with main (PR 10385's run
   `Knots::breakpoints` / `KnotVector::breakpoints`.
 - `scripts/gates/knots-f64-interim.sh`: `ROSE crates/topo: 34 -> 36`.
 
-The line came with 814716a657 (EMBED, PR 10580). The PR it was first seen
+The line came with 814716a657 (EMBED, PR 10484), which also brought
+`main-red-a-head-from-a-point-side-costs-eleven-seconds`. The PR it was seen
 on does not touch the file.
 
 Done when both gates pass on main, by reading the breakpoints at their
