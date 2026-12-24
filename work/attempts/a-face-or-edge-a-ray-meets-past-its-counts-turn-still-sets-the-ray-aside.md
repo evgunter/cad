@@ -29,7 +29,9 @@ beside an answer:
   `curved_edges::passes` reads in one step whether the ray meets the edge
   and whether it passes in band of its end (`Span::read`). The mark at the
   end matters only where the count reaches it, and its reading is on the
-  record either way.
+  record either way. `sweep`'s
+  `a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record`
+  pins that reading on a leaf whose witness has none.
 
 So a ray whose first crossing decides the side is lost to a face or an edge
 behind the body. No answer is wrong by it. A leaf can lose a ray that a
