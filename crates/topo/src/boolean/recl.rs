@@ -187,11 +187,9 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // reach where they meet only on it or the door kept none. No
         // Eq. 15.3 lump: nothing here is a coincident-sector identity.
         // Neighbours take each shared bound's own code below.
-        let read = declared.read(
-            &[(super::Operand::A, sa.face, super::Operand::B, sb.face)],
-            Coincide::TangentSide,
-            &[],
-        );
+        let pair = (super::Operand::A, sa.face, super::Operand::B, sb.face);
+        let class = declared.class_of(pair.0, pair.1, pair.2, pair.3);
+        let read = declared.read(&[pair], Coincide::TangentSide, &[]);
         // Declared-`Junction` (two faces ending on one rim, their
         // interiors meeting nowhere near it): the all-on reading is the
         // rim's shared tangent plane, and each bound reads the junction's
@@ -199,8 +197,8 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
         // the rim stays `On`, every other lies outside the other operand.
         // Nothing curves here: a junction claims no touch.
         use crate::contact::GlueClass;
-        let codes = match read {
-            DeclarationRead::Spent(class @ (GlueClass::Tangent | GlueClass::Junction)) => {
+        let codes = match class {
+            Some(class @ (GlueClass::Tangent | GlueClass::Junction)) => {
                 let p = a_body.half_edge_start_point(sa.he).ok_or(
                     BooleanError::ClassificationInvariant {
                         what: "v-v site lost its point",
@@ -298,9 +296,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                     ))
                 }
             }
-            DeclarationRead::Spent(GlueClass::Rest | GlueClass::Continuation)
-            | DeclarationRead::Settles(_)
-            | DeclarationRead::Moot => None,
+            Some(GlueClass::Rest | GlueClass::Continuation) | None => None,
         };
         if let Some((ca, cb)) = codes {
             // Per-bound propagation, the Rest loop's shape with the
@@ -1781,6 +1777,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // descent — which side the OWN sector's carrier curves to
         // relative to the other face's material — not carrier identity
         // (whose Same± question is ill-posed across distinct carriers).
+        let class = declared.class_of(own_op, own_sec.face, other_op, other_sec.face);
         let read = declared.read(
             &[(own_op, own_sec.face, other_op, other_sec.face)],
             Coincide::TangentSide,
@@ -1793,7 +1790,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 },
             )
         };
-        let lump = if read == DeclarationRead::Spent(crate::contact::GlueClass::Junction) {
+        let lump = if class == Some(crate::contact::GlueClass::Junction) {
             // A junction lumps on its certificate: outside the other
             // operand wherever the site is on the rim
             // ([`super::sectors::junction_lump`]).
@@ -1807,7 +1804,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 read,
                 band,
             )?
-        } else if read == DeclarationRead::Spent(crate::contact::GlueClass::Tangent) {
+        } else if class == Some(crate::contact::GlueClass::Tangent) {
             let s_own = own_body
                 .proven_face(own_sec.face)
                 .expect_described()
