@@ -2409,3 +2409,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 16:49Z **PR 10586 (a torus corner whose side is a spiric) reviewed: APPROVE-WITH-FIXES.** No false certificate. Its one new hazard, the wall turning back in `u`, has no row that holds it; the reviewer gave the pose. List sent, delta mine.
 
 2026-12-24 16:58Z **PR 10727 (the nearest-point search) read whole and accepted, no separate review:** it drops the points that stop the step (Wolfe's rule) in place of a weight limit, which the lane's table shows missing sets at every value. It gives a direction only, so it can't make a false certificate. Merges on a green hosted run. It frees 19 of 260 leaning corners on PR 10663's code.
+
+2026-12-24 16:59Z **For merge 6:** PR 10663 brings one helper, `near_one_edge` (the pair near one shared edge with those of its ends it is near); PR 10264's `parted_near_one` is to call it. Its check on the ends runs only where a record ties two edges, so a body held as a family isn't refused for the width of its own vertex.
