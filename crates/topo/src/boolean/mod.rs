@@ -10887,15 +10887,15 @@ pub enum RimDoor {
 /// Where `tol` makes no band.
 #[allow(clippy::panic)]
 #[must_use]
-pub fn rim_door(
-    a: &crate::AtRestBody<f64>,
-    b: &crate::AtRestBody<f64>,
+pub fn rim_door<T: crate::props::AtRestPolicy>(
+    a: &crate::AtRestBody<T>,
+    b: &crate::AtRestBody<T>,
     tol: geom_core::Tol,
 ) -> Vec<((geom::SurfaceKind, geom::SurfaceKind), RimDoor)> {
     let Ok(band) = Band::linear(tol) else {
         panic!("a fixture's tolerance makes a band");
     };
-    let (a, b): (&Body<f64>, &Body<f64>) = (a, b);
+    let (a, b): (&Body<T>, &Body<T>) = (a, b);
     let mut out = Vec::new();
     for fa in a.face_views().map(|f| f.key()).collect::<Vec<_>>() {
         for fb in b.face_views().map(|f| f.key()).collect::<Vec<_>>() {
@@ -11028,9 +11028,9 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
             Self::Radius
             | Self::Center
             | Self::AxisParallel
-            | Self::CoverAbut
+            | Self::CoverPlace
             | Self::CoverOrder
-            | Self::CoverRide
+            | Self::CoverTurn
             | Self::RimTraversal
             | Self::RimAxisSense
             | Self::CoverOnLocus => Coincide::Rim,
@@ -11039,7 +11039,9 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
 }
 
 /// **What a rim's departures left unread, as the glue door refuses it**:
-/// a margin in band is the rim's coincidence; a face whose containment
+/// a margin of the rim's own in band is the rim's coincidence, and one of
+/// another reader's says an edge is in band of the rim
+/// ([`Coincide::RimEdge`]); a face whose containment
 /// door read no verdict and no margin is that face's, as the tangent
 /// line's own placement refuses it ([`locus_through_both_faces`]): its
 /// door's refusal carried whole, or a curved trim the chart door does not
@@ -11053,7 +11055,7 @@ fn rim_unread<T: Real>(
     TangencyFailure::Refused(match unread {
         crate::rim_wedge::RimUnread::InBand(why) => BooleanError::with_read(why, Some(read)),
         crate::rim_wedge::RimUnread::ReaderInBand(margin) => {
-            BooleanError::coincidence(Coincide::Rim, read, margin.reading())
+            BooleanError::coincidence(Coincide::RimEdge, read, margin.reading())
         }
         crate::rim_wedge::RimUnread::Unplaced { side, why } => {
             let (operand, face, surface) = side.of(faces);
@@ -11108,7 +11110,7 @@ fn route_rim<T: geom_brep::ScalarLanes>(
                 | crate::rim_wedge::Departure::Mixed
                 | crate::rim_wedge::Departure::NoEdge
                 | crate::rim_wedge::Departure::Untouched
-                | crate::rim_wedge::Departure::EdgeKindUnread => Err(Unrouted),
+                | crate::rim_wedge::Departure::Unread => Err(Unrouted),
             }
         }
         crate::rim_wedge::RimRouting::Cusp(_) => Err(Unrouted),
@@ -13919,7 +13921,7 @@ mod tests {
         };
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let why = crate::validate::decide(
-            crate::RimWedgeRead::CoverOrder,
+            crate::RimWedgeRead::CoverPlace,
             Margin::of(f64::midpoint(band.zero(), band.escalate())),
             band,
         )

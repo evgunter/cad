@@ -37,11 +37,32 @@ the function, for the rule (C4) that it breaks and not for this effect.
 themselves, `Touch::holds` among them. Another reduction alone does not cure this: a vertex at
 angle 0 is on the cut of the arctangent and on the window's end at once.
 
-## Owed
+That stop is gone (`boxfinish/a-rims-cuts-have-an-order`): the rim is read round from
+one of its cuts, and two cuts at one place are one before any order is asked. The glue
+door reads the rod's rim over a box as at a point
+(`a_rims_reading_decides_over_a_box`). The union does not certify yet.
 
-Cuts placed so that the seam is no place of its own: each read against a reference on
-the rim that no cut stands opposite, or their order round the rim read by turns from one
-of them (`geom_brep::Azimuth`, C4). Two cuts that are one place are one cut before any
-order is asked.
+## What stands behind it
+
+**Measured** at `Interval`, the rod's length in a box from no width to `1e-10`, with the
+half ball and with a bell on its cap, in both orders. Each stop is a reading that a value
+decides and an enclosure about zero does not.
+
+- **The half ball**, `CurvedPierceUnsupported`. `touch_inside`
+  (`crates/topo/src/boolean/reduce.rs`) asked whether a stretch holds an end that is the
+  stretch's own bound (`TouchInStretch`), where the answer could not count. It asks only
+  where it can. **Gone with the unit above.**
+- **The bell**, `JunctionEndUnread` (`Closed`). `junction_window` picks which end of an
+  edge is at the junction by which is nearer (`JunctionWhich`). The edge is the rim, closed,
+  with both ends there. **At `f64` a rounding of `2.4e-16` picks the start**, and the arm
+  written for a closed edge is not reached.
+- **Both**, `LineMaterialUnread` (`Unplaced`): a weight that is an enclosure about zero has
+  no spread. That is
+  `a-weight-of-exactly-zero-keeps-its-spread-at-f64-and-has-none-over-a-box`, which this
+  document drives.
+
+With the last two forced by a throwaway patch, all four unions build at `Interval` over
+that box, so nothing else stands behind them there. A leaf of a driven document has not
+been tried.
 
 **Closes when** the document above certifies a leaf of positive width.

@@ -2559,11 +2559,14 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::apart_past_ends`, whose own verdicts are off the log
   with the meeting's), or everywhere where they share no point, the
   refusal is no finding, and no answer rests on it. Anywhere else it is
-  the finding `LoopSelfMeetingUndecided`, and its escalations stay.
+  the finding `LoopSelfMeetingUndecided`, and its escalations stay. A fault of
+  the kernel's own is never settled by where the two stand.
 
   **A face's edge against a shared rim** (`topo/src/rim_wedge.rs`
-  `crossings`) reads the same way, sharing no point: a refusal of two that
-  stand apart everywhere is no finding. What the meetings steer is on the
+  `crossings`) reads the same way, and declares no end the two share: a
+  refusal of two that stand apart everywhere is no finding, and one about
+  an end of the edge that lies on the rim is never passed over. What the
+  meetings steer is on the
   log: each is a cut of the rim, and every piece between two cuts is read by
   its order, its length and what each face holds of it, under names of their
   own. So a leaf with a cut its witness lacks parts from it there.
