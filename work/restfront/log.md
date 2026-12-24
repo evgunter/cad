@@ -730,3 +730,10 @@ and that row is the meter lane's next unit.
   steps 1 to 4 of `a-joint-a-hair-off-tangent-refuses-the-body`; step 5 is
   PR 10099, re-scoped. **Review tier: dual**, because it changes what tier 3
   lets pass and what the embedding question may rely on.
+
+## 2026-12-24, 18:20Z: PR 10745 is approved and merged
+
+Ev: "sounds good!", on the answer that PR 10571's vertex stays. What is
+left is the build (`restfront/open-edge`), then PR 10099 re-scoped, then
+`a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end`,
+which rests on the class and may have nothing left to ask.
