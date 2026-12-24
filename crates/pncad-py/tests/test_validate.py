@@ -849,7 +849,7 @@ class TestSettle(unittest.TestCase):
             cube.mass_properties(Settle.contains(0.5, 1.0 + 3e-9).within(BUDGET))
         error = refused.exception
         self.assertEqual(error.measure_refusal, "undetermined")
-        self.assertTrue(4e-10 < error.eps < 5e-10, error.eps)
+        self.assertAlmostEqual(error.eps, 5e-10, delta=1e-15)
         self.assertEqual(error.range[0], 0.5)
         self.assertGreater(error.range[1], 1.0 + 3e-9)
 
