@@ -189,7 +189,7 @@ fn every_arm_says_its_crossings() {
         (
             "two circles in two planes",
             round(0.0),
-            (circle([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5), whole),
+            (circle([-0.5, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5), whole),
             1,
         ),
         ("a parabola and a line", parabola(1.0), level(0.25), 2),
@@ -216,7 +216,7 @@ fn every_arm_says_its_crossings() {
 #[test]
 fn a_chords_other_crossing_is_one() {
     let round = (circle([0.0; 3], UP, 1.0), (0.0, TAU));
-    let chord = (line([-0.6, 0.8, 0.0], [1.0, -0.5, 0.0]), (0.0, 3.0));
+    let chord = (line([-0.6, 0.8, 0.0], [1.0, -0.4, 0.0]), (0.0, 3.0));
     let met = read(&chord, &round, 1e-9);
     let kinds: Vec<_> = met.points.iter().map(|m| m.kind).collect();
     assert!(

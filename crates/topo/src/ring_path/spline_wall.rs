@@ -322,6 +322,13 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
         }
     }
 
+    /// The piece's ends, in its order of travel.
+    #[cfg(test)]
+    pub(super) fn ends(&self) -> (Point3<V>, Point3<V>) {
+        let (lo, hi) = (self.curve.eval(self.span.0), self.curve.eval(self.span.1));
+        if self.forward { (lo, hi) } else { (hi, lo) }
+    }
+
     /// The piece's extent from below ([`geom_brep::edge_extent_inf`], no
     /// longer than the piece), which the wall's arrival reads as its
     /// length, and its direction of travel where it stops.
