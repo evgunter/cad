@@ -1352,7 +1352,9 @@ mod tests {
     /// same knot spans. What a view answers is what its net answers built
     /// anew. On the loop, on the loop run back, at `f64` and at `Interval`.
     /// Past the two turns a view's knots are restated and its speeds are
-    /// its own. Red where a view shares no cell, and where one is shared
+    /// its own. A view of a whole turn is the opening the loop holds, so the
+    /// second ask cuts nothing. Red where a view shares no cell, where a
+    /// loop run back turns its opening anew for each ask, and where one is shared
     /// with a span that reads another window.
     #[test]
     fn a_view_reads_the_loops_speeds_on_the_spans_it_does_not_cut() {
@@ -1392,6 +1394,12 @@ mod tests {
             );
             let (beside, _) = ask(0.161, 0.853);
             assert!(beside <= 2 * MOVED, "a view inside it: {beside}");
+            let turn = || {
+                let view = c.clamped_view(c.base_span()).unwrap();
+                speed_cuts::taken_by(|| view.span_speed_upper_bounds().unwrap().len())
+            };
+            assert_eq!(turn(), (61, 61), "a whole turn, first");
+            assert_eq!(turn(), (0, 61), "a whole turn again");
             // An enclosure's restated knots can refuse the view.
             if T::WITNESS == geom_core::Witness::Inexact {
                 let (past, spans) = ask(3.137, 3.912);
