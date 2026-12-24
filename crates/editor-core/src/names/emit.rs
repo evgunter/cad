@@ -344,7 +344,7 @@ pub enum NamingError {
         refusal: topo::HeldRefusal,
     },
     /// Whether two regions a boolean lost from one face touch, which the
-    /// kernel could not read (`topo::meeting`) and which decides the walls
+    /// kernel could not read (`topo::region_meeting`) and which decides the walls
     /// a piece of the face borders (`names/README.md`, N2: `Borders`). An
     /// unread touch that decides no wall refuses nothing.
     LostRegionsUnread(topo::OverlapRefusal),

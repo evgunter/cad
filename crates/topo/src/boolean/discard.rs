@@ -31,7 +31,7 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::FaceView;
 
-use super::overlap::{Region, RegionCell};
+use super::overlap::{CarrierRegion, RegionCell};
 use super::{BooleanError, BooleanOp, Operand};
 
 /// **A region a boolean lost**, one per discard row and in the rows' order
@@ -57,18 +57,18 @@ impl<T: geom_core::Real> LostRegion<T> {
     }
 
     /// The body it stands in, whose keys each stretch's own edge is in
-    /// ([`Stretch::edge`]).
+    /// ([`LostStretch::edge`]).
     #[must_use]
     pub fn body(&self) -> &Body<T> {
         &self.body
     }
 
     /// The region, as the door that says how two meet reads it
-    /// ([`super::meeting`]), in the sense the result holds its operand's
+    /// ([`super::region_meeting`]), in the sense the result holds its operand's
     /// faces in.
     #[must_use]
-    pub fn region(&self) -> Region<'_, T> {
-        Region::new(&self.body, self.cell, self.turned)
+    pub fn region(&self) -> CarrierRegion<'_, T> {
+        CarrierRegion::new(&self.body, self.cell, self.turned)
     }
 }
 
@@ -104,7 +104,7 @@ pub(super) fn lost_regions<T: geom_core::Real>(
 /// One stretch of a lost region's boundary along which it bordered a face
 /// the result kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Stretch {
+pub struct LostStretch {
     /// The region's own edge there, in the keys of the body it stands in
     /// ([`LostRegion::body`]).
     pub edge: EdgeKey,
@@ -136,7 +136,7 @@ pub struct DiscardRow {
     /// meets the region this face held; a stretch whose ends fuse, or
     /// lie inside a merged face, or that no live edge joins, merged away
     /// with the faces beside it.
-    pub bordered: Vec<Stretch>,
+    pub bordered: Vec<LostStretch>,
     /// Each stretch along which it bordered a kept face THROUGH a
     /// substituted fragment ([`super::SubstitutedFace`]): across a
     /// one-sided chord the boolean cut it along, or across its own edge
@@ -144,7 +144,7 @@ pub struct DiscardRow {
     /// the fragment meets this face's region there, along its own edge,
     /// which is no seam: the stretch is the kept edge's two ends, or this
     /// face's edge's, in result keys, read as [`Self::bordered`]'s are.
-    pub bordered_through: Vec<Stretch>,
+    pub bordered_through: Vec<LostStretch>,
     /// Each other boundary edge with its split ancestry (the edge,
     /// then each edge it was split from), in the same clone keys as
     /// `face`. The discard deletes these edges' lineage from the
@@ -308,9 +308,9 @@ pub(super) fn discard_row<T: geom_core::Real>(
             None => None,
         };
         if let Some(ends) = through {
-            row.bordered_through.push(Stretch { edge: ek, ends });
+            row.bordered_through.push(LostStretch { edge: ek, ends });
         } else if kept_across(mate_face) {
-            row.bordered.push(Stretch {
+            row.bordered.push(LostStretch {
                 edge: ek,
                 ends: kept_ends(mate, start, end)?,
             });

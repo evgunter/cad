@@ -304,7 +304,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 // region meets it, so each is where its obstacle borders
                 // a piece (N2). `stl`'s test `boolean_discards::bordered_edges`
                 // reads it alike.
-                for &topo::Stretch { edge, ends: (u, w) } in stretches {
+                for &topo::LostStretch { edge, ends: (u, w) } in stretches {
                     let (us, ws) = (settler.settle_cones(u)?, settler.settle_cones(w)?);
                     ends.extend(us.iter().chain(&ws).filter_map(|c| match c {
                         Cell::Vertex(v) => Some(*v),
@@ -495,7 +495,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     /// [`Obstacles::walls`] states it, the obstacles read as regions.
     ///
     /// - Two lost regions are one obstacle where they have a point in
-    ///   common ([`topo::meeting`]).
+    ///   common ([`topo::region_meeting`]).
     /// - A lost region borders a boundary edge where a stretch of its own
     ///   boundary ran along that edge, or along one it was split from or
     ///   joined out of, and the two overlap over a length
@@ -570,7 +570,9 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                     continue;
                 }
                 let [a, b] = [i, j].map(|i| self.discards[i].region.region());
-                match topo::meeting(a, b, band).and_then(|met| met.at_least(topo::Meets::Points)) {
+                match topo::region_meeting(a, b, band)
+                    .and_then(|met| met.at_least(topo::RegionMeets::Points))
+                {
                     Ok(true) => link.join(i, j),
                     Ok(false) => {}
                     Err(refusal) => maybe.push((i, j, refusal)),

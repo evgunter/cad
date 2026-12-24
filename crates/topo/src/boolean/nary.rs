@@ -42,7 +42,7 @@ use geom_core::{Band, Bounds, Decide, Real, Tol};
 
 use super::holdings::{Held, HeldRefusal, Holdings};
 use super::ops::boolean_op_given;
-use super::overlap::{Meets, Region, RegionCell, meeting};
+use super::overlap::{CarrierRegion, RegionCell, RegionMeets, region_meeting};
 use super::{
     BooleanBody, BooleanError, BooleanInputs, BooleanNaming, BooleanOp, BooleanResult,
     GivenDecision, GlueVerdict, GluedPair, Operand, OperandRecords, SweepStrategy,
@@ -1081,7 +1081,7 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
 /// through `prev`, the accumulation's. A face of the joining member holds
 /// that face; an accumulation face holds what `prev` says it does where
 /// that is one member face, and otherwise those of them the region in
-/// question meets in area ([`meeting`]): the finished face's own, or a
+/// question meets in area ([`region_meeting`]): the finished face's own, or a
 /// discarded face's ([`super::LostRegion`]). A line a face was divided
 /// along holds no area, and is held by every one of them it touches.
 /// A refusal in `prev`, or in the step's own holdings, carries to every
@@ -1127,17 +1127,17 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     };
     // What `region` holds of `maybe`, besides `exact`.
     let read = |(mut exact, maybe): (BTreeSet<MemberFace>, BTreeSet<MemberFace>),
-                (region, how): (Region<'_, T>, Meets)| {
+                (region, how): (CarrierRegion<'_, T>, RegionMeets)| {
         for m in maybe {
             if exact.contains(&m) {
                 continue;
             }
-            let member_face = Region::new(
+            let member_face = CarrierRegion::new(
                 members[m.0].body,
                 RegionCell::Face(m.1),
                 op.holds_turned(m.0),
             );
-            match meeting(region, member_face, band).and_then(|met| met.at_least(how)) {
+            match region_meeting(region, member_face, band).and_then(|met| met.at_least(how)) {
                 Ok(true) => {
                     exact.insert(m);
                 }
@@ -1204,7 +1204,7 @@ fn lift<T: Decide + crate::AtRestPolicy>(
             let held = match held {
                 Held::Refused(r) => Held::Refused(restate(r)),
                 Held::Faces(s) => match candidates(s) {
-                    Ok(c) => read(c, (Region::face(result, f), Meets::Area)),
+                    Ok(c) => read(c, (CarrierRegion::face(result, f), RegionMeets::Area)),
                     Err(refused) => refused,
                 },
             };
@@ -1230,8 +1230,8 @@ fn lift<T: Decide + crate::AtRestPolicy>(
                 Ok((exact, maybe)) if maybe.is_empty() => Held::Faces(exact),
                 Ok(c) => {
                     let how = match lost.region().cell() {
-                        RegionCell::Face(_) => Meets::Area,
-                        RegionCell::Line(_) => Meets::Points,
+                        RegionCell::Face(_) => RegionMeets::Area,
+                        RegionCell::Line(_) => RegionMeets::Points,
                     };
                     read(c, (lost.region(), how))
                 }

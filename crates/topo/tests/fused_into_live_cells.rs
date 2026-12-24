@@ -180,7 +180,7 @@ fn every_fused_vertex_of_the_lattice_corpus_settles_on_a_live_cell() {
                     let settler = out.naming.settler(body);
                     assert_eq!(out.lost.len(), out.naming.discards.len(), "{who}: regions");
                     for (d, lost) in out.naming.discards.iter().zip(&out.lost) {
-                        for &topo::Stretch { edge, ends } in
+                        for &topo::LostStretch { edge, ends } in
                             d.bordered.iter().chain(&d.bordered_through)
                         {
                             assert!(

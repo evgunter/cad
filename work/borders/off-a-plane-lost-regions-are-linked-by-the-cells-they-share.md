@@ -13,7 +13,7 @@ cost: M
 
 On a plane, `Obstacles::plane_walls` (`crates/editor-core/src/names/borders.rs`)
 reads the lost regions themselves: two that touch are one obstacle
-(`topo::meeting`), and a border counts where the two extents along the edge
+(`topo::region_meeting`), and a border counts where the two extents along the edge
 overlap. On any other carrier, and at an operand corner that the result holds as
 several vertices (`Obstacles::split_corner`), `Obstacles::walls` still links two
 discards by the edges and vertices that the steps left in common (`seams`,
@@ -37,7 +37,7 @@ top is where to look first.
   probe that measured the planes refused 41 classes that main names, all on
   curved walls, because it looked at planes only. No class that is named today
   may refuse, so run the two readings side by side over the naming suites first.
-- **Spline carriers.** `topo::meeting` refuses them (`SplineCarrier`): the trim is
+- **Spline carriers.** `topo::region_meeting` refuses them (`SplineCarrier`): the trim is
   read on its chart, which the door does not do.
 - **Corners.** A corner's faces lie on several carriers, so its lost regions meet
   across the edges between them, and the corner itself must not count as a

@@ -315,7 +315,7 @@ pub use crate::contain::{
 // `CurvedPlacement` and the helper `one_vertex_at`; the engine reads
 // them back here under their bare names.
 use crate::contain::{CurvedPlacement, one_vertex_at};
-pub use discard::{DiscardRow, LostRegion, Stretch};
+pub use discard::{DiscardRow, LostRegion, LostStretch};
 pub use fate::{SubstitutedFace, UncutFace};
 // Crate-internal: tier 3's check 11 reads every vertex through the
 // join's own predicate.
@@ -343,7 +343,10 @@ pub use ops::{
     CarriedMinted, StagePoints, arm_carried_minted, arm_output_stage_points, take_carried_minted,
     take_output_stage_points,
 };
-pub use overlap::{Meeting, Meets, OverlapRefusal, OverlapUnread, Region, RegionCell, meeting};
+pub use overlap::{
+    CarrierRegion, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting, RegionMeets,
+    region_meeting,
+};
 pub(crate) use records::incident;
 pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
 #[cfg(feature = "sweep-testing")]

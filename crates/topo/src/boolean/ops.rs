@@ -1611,7 +1611,7 @@ fn name_parted(
         discards.push(super::DiscardRow {
             operand,
             face,
-            bordered: vec![super::Stretch {
+            bordered: vec![super::LostStretch {
                 edge: p.kept,
                 ends: p.ends,
             }],

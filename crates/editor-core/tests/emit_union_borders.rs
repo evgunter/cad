@@ -2712,6 +2712,45 @@ fn an_obstacle_on_a_joined_seam_is_cited_by_the_half_it_touches() {
     );
 }
 
+/// **A wall that runs on past a corner is cited on one side of it.** The
+/// top is an L with its inner corner at `(1, 1)`. `wall` covers its arm
+/// past `y = 1`, and runs on along the L's own side at `y = 1` for `x > 1`,
+/// where the top ends and lost nothing. `post` stands in the corner and
+/// cuts the top in two, so the left piece cites both and the right piece
+/// `post` alone.
+#[test]
+fn a_wall_that_runs_past_a_corner_is_cited_on_one_side_of_it() {
+    right_in_every_order(
+        "past a corner",
+        &labelled(
+            "past_a_corner",
+            vec![
+                (
+                    "ell",
+                    Mem::Prism(
+                        vec![vec![
+                            (0.0, 0.0),
+                            (2.0, 0.0),
+                            (2.0, 1.0),
+                            (1.0, 1.0),
+                            (1.0, 2.0),
+                            (0.0, 2.0),
+                        ]],
+                        0.0,
+                        1.0,
+                    ),
+                ),
+                ("wall", b((-1.0, 2.0), (1.0, 3.0), (0.5, 1.0))),
+                ("post", b((1.0, 1.2), (-1.0, 1.1), (0.47, 1.06))),
+            ],
+        ),
+        &[(
+            "ell:z=1.00",
+            vec![w(&["post:x=1.00", "wall:y=1.00"]), w(&["post:x=1.20"])],
+        )],
+    );
+}
+
 /// The stepped plate with `m` in two, `m1` over `x` in `[-0.5, 0.7]` and
 /// `m2` over `[0.6, 1.3]`, so the lower top's edge at `y = 1` can be
 /// joined in several steps; and a diamond whose corner is at `(x, 1)`.
