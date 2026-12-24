@@ -1122,8 +1122,10 @@ The type is `EdgeDescription<T>`
   faces close (`crates/geom-brep/README.md`, C7).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
-  order k), and the description keeps no second record of it. *Not yet:*
-  `TangentIntersection` and `OnPair` are still variants of their own
+  order k), and the description keeps no second record of it. Where a
+  face is a fit, it is read from what the face describes
+  (`crates/geom-brep/README.md`, C7). *Not yet:* `TangentIntersection`
+  and `OnPair` are still variants of their own
   (`work/select/program.md`).
 - **Prefer-intrinsic, enforced at tier 3**, because a preference nobody
   enforces drifts silently. Every two-surface edge is an `Intersection`
