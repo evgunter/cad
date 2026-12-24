@@ -64,3 +64,7 @@ comparison should know it as a theorem, and then the default-ε pin comes
 off. If the zero is accidental, the row may instead want the in-step move,
 with an apart-to-parting row holding coverage up to decision 971, as
 `plate_param` has. But that row would hold at the default ε only.
+
+## Note from ONECOPY (2026-12-24, PR 10358): `boss_union`'s ties do not settle this row
+
+The cause is the same: an angle on a mark of `Period::near` at the nominal, which the moved lengths round off it at some steps and not at others. `revalue_boss_union`'s two flips were decided owed, and `revalue_corpus` allows them as `Tie`s, for a reason that is not this row's. Its point is off the arc's carrier, so nothing after the mark names the copy or reads a side, and its builds stay in step. Here the builds part at the next decision, which is `period_run_behind` in one and another mark in the other. So a `Tie` does not cover this row, and its pin stands. `step()`'s doc in `revalue_corpus.rs` now names this parting as an exception to "the same at every ε".

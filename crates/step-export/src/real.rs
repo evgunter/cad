@@ -12,7 +12,8 @@
 //! The one exception is `-0.0`, which prints `0.0`
 //! ([`geom_core::fold_signed_zero`]). A file states real numbers, and
 //! the two zeros are one real number; a reader that takes an angle off a
-//! `DIRECTION` would tell them apart by half a turn. The kernel may hold
+//! `DIRECTION` would tell them apart by half a turn or a whole one. The
+//! kernel may hold
 //! either (a negated axis has `-0.0` components), so the printer states
 //! the one spelling.
 //!
@@ -115,7 +116,7 @@ mod tests {
     proptest! {
         /// Any finite f64 (drawn from raw bit patterns, so subnormals
         /// and extreme exponents are exercised) prints to a token that
-        /// parses back to the identical bits (`round_trips`).
+        /// parses back to the identical bits, a `-0.0` to `0.0`'s.
         #[test]
         fn round_trip_exact_bits(bits in any::<u64>()) {
             let x = f64::from_bits(bits);

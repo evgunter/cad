@@ -456,8 +456,8 @@ fn as_ref(id: u64, value: &Value, expected: &'static str) -> Result<u64, StepImp
     }
 }
 
-/// `value` as a real (`str::parse::<f64>` — bit-exact against the
-/// writer's printer), with **negative zero normalized to `+0.0`**
+/// `value` as a real (`str::parse::<f64>`, which reads the writer's
+/// printer back exactly), with **negative zero normalized to `+0.0`**
 /// through [`crate::signed_zero`], which carries the argument. This is
 /// the only normalization the numeric path performs.
 fn as_real(id: u64, value: &Value, expected: &'static str) -> Result<f64, StepImportError> {

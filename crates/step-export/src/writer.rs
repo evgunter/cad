@@ -83,7 +83,7 @@ fn refs(ids: &[u64]) -> String {
 /// The run-length encoding itself is `KnotVector::knot_runs`, which
 /// cuts on **exact f64 equality** — knots are structure, and structure
 /// identity is bitwise-value identity, never a tolerance question. So
-/// the pair round-trips to the identical flat vector, and no ε enters
+/// the pair round-trips to an equal flat vector, and no ε enters
 /// this path. What is left here is formatting: the separators and the
 /// `fmt_real` refusal, which is why this walks the runs rather than
 /// collecting them.

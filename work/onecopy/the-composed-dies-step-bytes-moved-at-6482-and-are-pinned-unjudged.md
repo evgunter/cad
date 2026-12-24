@@ -32,6 +32,6 @@ Reproduce: `cargo run -p step-export --example export_fixtures -- /tmp/out` at `
 
 Exporting every fixture at `a6f0b5e99c^1` and at `a6f0b5e99c`, one line of one file differs: a vertex of the composed die, `y` from `0.35543263646876` to `0.35543263646876005`. The 33 directions are the other two moves' and not PR 6482's.
 
-The vertex is where the dimple's seam meridian meets the filleted rim, at `y = 0.28 + (0.09/0.11)·√0.0085` = 0.35543263646875998708. The old double is 1.2e-17 from that and the new one 6.8e-17, one place further off. Both lie on the rim circle, the dimple's sphere and the fillet's torus to 7e-17. The cause is the split parameter, which came to be read by `Azimuth::near`.
+The vertex is where the dimple's seam meridian meets the filleted rim, at `y = 0.28 + (0.09/0.11)·√0.0085` = 0.35543263646875998708. The old double is 1.2e-17 from that and the new one 6.8e-17, one place further off. Both lie on the rim circle, the dimple's sphere and the fillet's torus to 7e-17. The cause is the split parameter, which came to be read by `Azimuth::near`: the review of PR 10358 restored the old read in `sweep/src/blend/surgery.rs` and got the old bytes back.
 
 Main no longer has the vertex: the rim became one closed edge at PR 7414, with its one vertex on the other side.

@@ -24,12 +24,12 @@ Both flips are `geom-core/src/period.rs`' `period_near_mark` on a margin of exac
 
 **Pinned** (PR 6934): `revalue_boss_union` is a standalone test under `test_utils::pinned_red::row` at 1e-6 and 1e-12, on the two flips with their margins and without their indices. Take the pin off with the decision.
 
-## Decided: the two flips are owed, by F31 (2026-12-24)
+## Decided: the two flips are owed (2026-12-24)
 
-Both are one question, asked on two faces: is a rim vertex on the boss's arc over `(0, 2π/3)`. The boss's circle is cut in three, so each rim vertex is opposite one arc's middle: the point at `4π/3` stands exactly half a turn from `π/3`, a mark of `Period::near`. On the nominal the margin is 0. On the moved one, at some steps, the angle's `atan2` is an ulp lower and the margin is `8.9e-16`.
+Both are one question, asked on the boss's two rims: is a vertex of the rim it makes in the plate's top on that boss rim's arc over `(0, 2π/3)`. Each rim is cut in three, so the vertex at `4π/3` stands exactly half a turn from the arc's middle, on a mark of `Period::near`. On the nominal the margin is 0. On the moved one, at some steps, the angle's `atan2` is an ulp lower and the margin is `8.9e-16`.
 
-No answer turns on it. The tie and the positive side both name the upper copy. A negative side would name the copy a turn down, and `Span::read` names either copy again on the turn from the arc's start before it reads an end, so the arc answers "off" from both. That is the case F31 states.
+No answer turns on it, because no side is read. Each boss rim stands 0.5 m from the plate's top, and `Span::read` answers a point off the carrier (`OnCarrier::Off`) before it reads an end's side or anything else off the copy. The review of PR 10358 showed this; the lane had argued it from the naming on the arc's own turn, which never runs here. The reader that ledger row F31 marks *Not yet*, `Span::witness_params`, is not among the callers. `span_rows`' `a_point_off_a_circle_is_off_an_arc_with_no_side_read` holds it.
 
 The default ε does not show them because the revalue step is `100·ε`: another ε moves the lengths by other amounts, and at 1e-9 the moved vertex's angle happens to keep its double. Nothing about 1e-9 protects the row.
 
-`revalue_corpus::holds` takes such predicates as `ties`: they may flip only off a margin of exactly 0, each with the page that argues it. The pin is off, and the row passes at 1e-6, 1e-9 and 1e-12.
+`revalue_corpus`'s `Tie` names such a flip: its predicate, how many there may be (two), how far off zero the moved margin may read (a few places of a turn), and the test that holds that no side is read. The pin is off, and the row passes at 1e-6, 1e-9 and 1e-12.

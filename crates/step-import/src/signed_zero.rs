@@ -15,8 +15,8 @@
 //!
 //! Stating one representative at the mint answers every such reading and
 //! moves no value (`-0.0 == 0.0`). The writer's printer does the same on
-//! the way out (`step_export::fmt_real`), so no file of ours carries a
-//! signed zero.
+//! the way out (`step_export::fmt_real`), so no STEP file of ours carries
+//! a signed zero.
 //!
 //! **Where it is called, and where it is not.** On the reader's numeric
 //! path, per parsed literal (`entities::as_real`), and wherever the

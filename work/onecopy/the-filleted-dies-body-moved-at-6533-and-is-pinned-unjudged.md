@@ -36,7 +36,7 @@ Reproduce: `cargo nextest run -p editor-core -E 'test(the_blend_documents_evalua
 
 ## Judged: the new body is right (2026-12-24)
 
-The digest's whole feed was written out on both sides of `fe7806519a` and compared. The 24 foot lines differ and nothing else: no point, surface, arc, attachment or name. Each line's origin went from one end of its edge to the middle and its window from `[0, L]` to `[-L/2, L/2]`, since the edge now carries the band arm's own trimline and not a line drawn between its two vertices.
+The digest's whole feed was written out on both sides of `fe7806519a` and compared. The 24 foot lines differ and nothing else: no point, surface, arc, attachment or name. Each line's origin went from one end of its edge to the middle and its window from `[0, L]` to `[-L/2, L/2]`, as PR 6533's diff has the edge carry the band arm's own trimline and not a line drawn between its two vertices. That cause is read from the diff, and nobody has isolated it.
 
 Every new line is the old one: the new origin lies on the old line exactly, the directions are equal as numbers, and the edge runs the same way. Each edge meets its two vertices, and each vertex its faces, exactly but for the corner arcs' unmoved 7.7e-18. Main `6693eeefd` still has these 24 lines, bit for bit, in the document and in `filleted_die.step`.
 
