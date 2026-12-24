@@ -2,11 +2,12 @@
 id: a-booleans-own-overlap-check-misses-a-run-that-pass-5-reports
 kind: issue
 title: a boolean's own overlap check reads two line edges on two records by the chain, and misses runs that pass 5 reports
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [the-line-pair-chain-goes-once-one-record-pairs-read-the-plane-instance]
+branch: onecopy/census-line-pairs
 ---
 
 **Two readings of one question.** Whether two line edges overlap along a

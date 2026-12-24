@@ -11,11 +11,9 @@ users at the survivor.
 
 ## The slate
 
-No row builds on another's output, so they have no order.
-
 | item | cost | what decides it |
 |---|---|---|
-| `census-pass-5-reads-two-lines-through-its-own-reader-beside-the-tables-line-line-arm` | M | whether the table's answer carries all that pass 5 reads |
+| `a-booleans-own-overlap-check-misses-a-run-that-pass-5-reports` | M | whether a boolean's check can read the table without refusing pairs that only cross |
 
 The rows at P2 and below ride free. A cheap one goes with a lane that is
 already on its ground.
