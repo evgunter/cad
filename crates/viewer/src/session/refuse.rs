@@ -444,6 +444,23 @@ pub fn no_document_directory(folders: crate::platform::Folders) -> &'static str 
     }
 }
 
+/// **Why a list cannot give up a body that a combine reads**
+/// ([`Refusal::ListedInOperand`], [`crate::lists::Why`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Listed {
+    /// This operand is built from the list, which would be built from
+    /// itself.
+    Built(Box<SpokenNode>),
+    /// The list is a tool that holds the whole body it would cut.
+    Cuts,
+    /// This reads the list too, and would lose the body with it.
+    ReadBy(Box<SpokenNode>),
+    /// The product reads the list too.
+    ReadByTheProduct,
+    /// The list is an operand, and every body in it is picked beside it.
+    Emptied,
+}
+
 /// Why an operation did not happen. Every arm is a value the chrome
 /// renders; none is a message this layer composed about someone else's
 /// failure.
@@ -778,18 +795,15 @@ pub enum Refusal {
         /// The first operand's space.
         into: Box<SpokenSpace>,
     },
-    /// A combine was asked of a body and of what is built from a list that
-    /// holds it: the result takes the body's place in the list, so the
-    /// list would be built from itself. Or a body was to be cut by a list
-    /// that holds it, which leaves nothing.
+    /// A combine was asked of a body that a list shows, and the list
+    /// cannot give it up ([`Listed`]).
     ListedInOperand {
         /// The body, as the document held it at the refusal.
         held: SpokenNode,
         /// The `⊔` that lists it.
         list: Box<SpokenNode>,
-        /// The operand built from the list; `None` where the list is the
-        /// tool.
-        built: Option<Box<SpokenNode>>,
+        /// Why the list cannot.
+        why: Listed,
     },
     /// A combine would move a placement out of a space something else
     /// goes on reading it in ([`super::Relation::Move`]): the reader
@@ -984,10 +998,14 @@ impl Refusal {
                 into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
                 target,
             },
-            Self::ListedInOperand { held, list, built } => Self::ListedInOperand {
+            Self::ListedInOperand { held, list, why } => Self::ListedInOperand {
                 held: again(held),
                 list: Box::new(again(*list)),
-                built: built.map(|built| Box::new(again(*built))),
+                why: match why {
+                    Listed::Built(built) => Listed::Built(Box::new(again(*built))),
+                    Listed::ReadBy(reader) => Listed::ReadBy(Box::new(again(*reader))),
+                    why @ (Listed::Cuts | Listed::ReadByTheProduct | Listed::Emptied) => why,
+                },
             },
             Self::OperandInAnotherSpace {
                 operand,
@@ -1861,31 +1879,58 @@ impl Refusal {
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
                 format_args!(": re-pick the marked rows, or press \"{button}\"")
             ),
-            Self::ListedInOperand {
-                held,
-                list,
-                built: Some(built),
-            } => say!(
-                out,
-                node(held),
-                " is in ",
-                node(list),
-                ", where the result would take its place, so it cannot be combined with ",
-                node(built),
-                ", which is built from ",
-                node(list)
-            ),
-            Self::ListedInOperand {
-                held,
-                list,
-                built: None,
-            } => say!(
-                out,
-                node(list),
-                " holds ",
-                node(held),
-                ", so cutting by it would leave nothing"
-            ),
+            Self::ListedInOperand { held, list, why } => match why {
+                Listed::Built(built) => say!(
+                    out,
+                    node(held),
+                    " is in ",
+                    node(list),
+                    ", where the result would take its place, so it cannot be combined with ",
+                    node(built),
+                    ", which is built from ",
+                    node(list)
+                ),
+                Listed::Cuts => say!(
+                    out,
+                    node(list),
+                    " holds ",
+                    node(held),
+                    ", so cutting by it would leave nothing"
+                ),
+                Listed::ReadBy(reader) => say!(
+                    out,
+                    node(reader),
+                    " reads ",
+                    node(list),
+                    ", and would lose ",
+                    node(held),
+                    " with it: take ",
+                    node(held),
+                    " out of ",
+                    node(list),
+                    " first, or combine without it"
+                ),
+                Listed::ReadByTheProduct => say!(
+                    out,
+                    "The product reads ",
+                    node(list),
+                    ", and would lose ",
+                    node(held),
+                    " with it: take ",
+                    node(held),
+                    " out of ",
+                    node(list),
+                    " first, or combine without it"
+                ),
+                Listed::Emptied => say!(
+                    out,
+                    "Every body in ",
+                    node(list),
+                    " is picked beside it: pick ",
+                    node(list),
+                    " alone, or the bodies alone"
+                ),
+            },
             Self::OperandInAnotherSpace {
                 operand,
                 space: from,
