@@ -19,3 +19,4 @@ Round 1: each designer shown the two others' first reports, B with its probe dif
 - Box check by C (a run of its own): 109,219 tokens reported. Closed-form curved poses do not build over a box wider than eps today either.
 - Round 3 dispatched: each shown the others' round-2 reports, the box check and the finished fit's figures (figures-fit.md).
 - After round 3: B 240,382 tokens in total; C's harness count for the round's agent run reads 127,332 (the box check and this round; its earlier total was 326,572). B moved to the kind for the whole class (the fit misses 0.5 s on the three pairs it had named; cost is by the loop). C moved to the fit alone (its own box check removed its reason). A still to come.
+- After round 3: A 356,928 tokens in total. A held. B and C moved, so round 4 follows, each shown the others' round-3 reports and the orchestrator's profile.
