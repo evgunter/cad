@@ -1033,7 +1033,7 @@ fn gather_slot<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
 /// **Every census the product slot does not read, each as its door
 /// kept it** ([`AssembleGather`]), in document order: each `⊔`'s, and
 /// each cut's or meet's that kept a `⊔`'s pieces, read off its own
-/// value ([`Census`]) and so run once however many readers ask. What
+/// value ([`Census`]), which keeps it for every reader. What
 /// [`product_recorded`] carries beside the product
 /// ([`Product::assembles`]), so every door's census is checked whether
 /// or not the product reads it.
@@ -1130,10 +1130,17 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// outer `⊔` read the door's own.
 ///
 /// The census is the door's, but it does not run at the door: the
-/// wire only sets it on the value, and it runs lazily, once, the first
-/// time a reader asks, so an evaluation that no reader asks pays
-/// nothing for it. What it decided is on the log of every reader that
-/// asks, and on no other's ([`Self::verdict`]).
+/// wire only sets it on the value, and it runs lazily, the first time a
+/// reader asks, so an evaluation that no reader asks pays nothing for
+/// it.
+///
+/// **Every reader that asks logs what it decided, as if it had run it,
+/// and no other node does**, so a reader's log does not say who read
+/// first. A later reader is handed the kept verdict and logs its
+/// decisions; it runs the census again only where the kept log is not
+/// what running it there would leave
+/// ([`geom_core::k_stats::Replayable::replay`]: at the `Probe` scalar,
+/// whose samples no record holds, every reader runs it).
 ///
 /// The verdict reads the document only inside the `⊔`'s cone: what
 /// each member read resolves to, an instance's reference through it,
@@ -1162,9 +1169,14 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     verdict: std::sync::OnceLock<Counted<T>>,
 }
 
-/// **A census's verdict, with what deciding it left on the log**: every
-/// reader of the verdict logs that, the first as the rest
-/// ([`Census::verdict`]).
+/// **A census's verdict, with what deciding it left on the log**, which
+/// its readers log ([`Census`]).
+///
+/// The replay is not checked against a derivation at each read
+/// ([`geom_core::k_stats::replay_or_derive`]'s check): that is a whole
+/// gather, and a test build could then not show that a product is
+/// gathered once. `a_readers_log_follows_from_what_it_reads` holds the
+/// one to the other, for this and for [`KeptGather`].
 struct Counted<T: topo::AtRestPolicy + Decide> {
     product: Product<T>,
     /// What the gather decided, for the reader's log.
@@ -1370,11 +1382,8 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     }
 
     /// **The door's verdict**: run the first time it is asked for and
-    /// kept, with what running it decided. Every reader logs those
-    /// decisions as if it had run it, so a reader's log does not say who
-    /// read first. Where the kept log is not what running it here would
-    /// leave ([`geom_core::k_stats::Replayable::replay`]), it is run
-    /// again here.
+    /// kept, with what running it decided, which this reader logs as every
+    /// other does ([`Census`]).
     ///
     /// A refusal is not kept: where it is asked for again it is read
     /// again, and refuses and logs again (a `⊔` leaf's gate refusal is

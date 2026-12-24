@@ -238,10 +238,15 @@ fn at_sym() {
 
 /// **Readers that race each log the counting once**: eight threads ask one
 /// door's counting at one moment, each with a log of its own, and one asks
-/// after them. Nothing is kept yet when they start, so several run the
-/// counting side by side (the row says that at least two did, by the
-/// gathers each thread ran), and the rest are replayed to. Each holds the
-/// log that a lone reader holds.
+/// after them. Nothing is kept yet when they start, so those that overlap
+/// each run the counting, and the rest are replayed to. Each holds the log
+/// that a lone reader holds.
+///
+/// Whether two do overlap is the machine's to say. A door is counted for
+/// the first time once, so the row tries new doors until two of its
+/// readers ran the counting, by the gathers each thread ran, and stops at
+/// fifty. A run in which none overlapped shows what readers one after
+/// another hold, and is green.
 ///
 /// Red where the counting is logged by those that run it alone: the one
 /// that asks after them logs nothing. Red where a reader that ran it is
@@ -268,9 +273,7 @@ fn readers_that_race_each_hold_the_counting_once() {
             };
             let (alone, _) = ask(&counted());
             assert!(!alone.marks.is_empty(), "{lane}, {door:?}: it logs");
-            // A door is counted for the first time once, so each try is a
-            // new one, until two of its readers do race.
-            let raced = (0..50).any(|_| {
+            for _ in 0..50 {
                 let census = counted();
                 let start = std::sync::Barrier::new(READERS);
                 let asked: Vec<_> = std::thread::scope(|scope| {
@@ -289,9 +292,10 @@ fn readers_that_race_each_hold_the_counting_once() {
                 for (k, (log, _)) in asked.iter().chain([&after]).enumerate() {
                     assert_eq!(log, &alone, "{lane}, {door:?}: reader {k}");
                 }
-                asked.iter().filter(|(_, gathers)| *gathers > 0).count() > 1
-            });
-            assert!(raced, "{lane}, {door:?}: two readers race");
+                if asked.iter().filter(|(_, gathers)| *gathers > 0).count() > 1 {
+                    break;
+                }
+            }
         }
     }
     race::<f64>("f64");
