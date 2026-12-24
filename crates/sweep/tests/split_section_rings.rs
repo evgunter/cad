@@ -1551,19 +1551,20 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
 /// semi-axes
 /// (`work/embed/a-plane-face-on-a-conics-plane-keeps-a-run-of-one-rounding-from-the-conics-arcs.md`).
 /// **The arc-held section's `Interval` loss, pinned**: at `Interval` at
-/// ε 1e-12 the split of the seam corner's cylinder refuses its minted
-/// section edge's end pin, which encloses `[0, 1.1102627088379286e-12]`
-/// against ε. That is sound, the truth is on the pin, and the width is the
-/// arc-held parameter's
+/// the least ε the split of the seam corner's cylinder refuses its minted
+/// section edge's witness at mid-span, whose residual encloses
+/// `[0, 1.6199001374818595e-12]` against ε (its end pin encloses
+/// `[0, 1.11e-12]`, under ε). That is sound, the truth is on the witness,
+/// and the width is the arc-held parameter's
 /// (`work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`,
 /// whose witnesses these rows are: un-pin when it lands).
 fn the_anchors_interval_loss(scalar: &str, refusal: &impl core::fmt::Debug) -> bool {
     let text = format!("{refusal:?}");
     scalar == "Interval"
         && tol().eps() == test_utils::least_eps()
-        && text.contains("EndpointEnd")
-        && text.contains(geom_brep::CertifyRead::EndpointEnd.key())
-        && text.contains("hi: 1.1102627088379286e-12")
+        && text.contains("check: WitnessMidpoint")
+        && text.contains(geom_brep::CertifyRead::WitnessAtMid.key())
+        && text.contains("hi: 1.6199001374818595e-12")
 }
 
 #[test]
@@ -1627,7 +1628,7 @@ fn a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose() {
         assert_eq!(
             lost > 0,
             scalar == "Interval" && tol().eps() == test_utils::least_eps(),
-            "at {scalar}, the anchor's Interval loss is pinned at ε 1e-12 alone: {lost} poses"
+            "at {scalar}, the anchor's Interval loss is pinned at the least ε alone: {lost} poses"
         );
     }
     row::<f64>("f64");
@@ -1689,7 +1690,7 @@ fn a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
         };
         assert!(
             !(scalar == "Interval" && tol().eps() == test_utils::least_eps()),
-            "the anchor's Interval loss is pinned at ε 1e-12 and the split built"
+            "the anchor's Interval loss is pinned at the least ε and the split built"
         );
         // The wall's point at height 1.5 on the plane `x sin t + z cos t = d`.
         let d = turn.cos() * t.sin() + z * t.cos();

@@ -80,6 +80,7 @@ pub(crate) mod carrier_pair;
 mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
+mod faces_first;
 mod stretch_reading;
 pub use arcs::ArcOrderRead;
 pub use carrier_pair::CarrierWitnessRead;
@@ -225,6 +226,7 @@ pub(crate) mod recl;
 pub(crate) mod records;
 pub(crate) mod reduce;
 pub(crate) mod refusal_routes;
+use refusal_routes::loop_turn_refused;
 pub use refusal_routes::{
     BooleanDecision, Coincide, CrossingDecision, DeclarationRead, LeverArm, SectorRung, SelfCheck,
     Settling, SphereQuestion, WallRung,
@@ -785,8 +787,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::FootHeading
             | R::FootAhead
             | R::EdgeHeading
-            | R::Facing
-            | R::RunCornerOnChord => return None,
+            | R::Facing => return None,
         });
     }
     if let Some(read) = <BooleanOpsRead as geom_core::decision::Decision>::of(predicate) {
@@ -914,6 +915,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::AlignedAxialOverlap => {
                 "whether two faces of the body on one cylinder overlap along its axis"
+            }
+            R::InTouchArc => "whether a point of an edge of the body is within the arc of a touch",
+            R::TouchNormal => {
+                "whether a face of the body faces the way the plane of a touch on it is read about"
             }
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
