@@ -174,3 +174,11 @@ measured regression, the ruling it forced, and the shell grain).
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
 
 - 2026-12-23 — (survey session, on request in chat) Filed `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut` (P0, X, `design`): 100 holes cut one by one take 47 s.
+
+- 2026-12-23 — **Daily speed-up, day two: two units on a cut's cost.** Both start from a profile of `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut`; that row stays open, with the profile on it.
+  - `perf/face-extent-once`: the merge scan, check 12 and three census loops read each face's extent ball once a sweep, where they read both faces' whole boundaries at every pair. Letter **M**. Tier **single review, FULL**: a stale or misplaced ball would change which faces merge.
+  - `perf/square-inlined`: an `f64` square is inlined, and `n == 2` is `self * self`. Closes `a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop`. Letter **S**. Tier **single review, STYLE**: one function, and its two tests compare the bits.
+  - **Territory.** `carrier_eq.rs`, `carrier_pair*` and `verdict.rs` are held by a dozen programs at rest, `merge_faces.rs` by TOPO, `real.rs` by SCALAR and READREACH. PRs 7948 (`carrier_pair`, `verdict`, `merge_faces`), 10021 and 10113 (`merge_faces`) are open drafts there; whichever lands second takes the overlap.
+  - **Together,** instructions on `main` at `c060071bba`: one more hole in a plate with 99 costs 8.98G to 2.29G; the union of two bricks 24.3M to 18.7M, `extrude` 8.28M to 6.77M, `validate` 9.02M to 8.20M, `revolve` 14.29M to 13.22M. A chain of 100 holes, four threads: 33 s to 14 s.
+  - **Left, on the row:** the whole-body copy for each curved merge group, and `BoundaryStations::run_from` reading every station of both faces for each edge. Both are quadratic, and next.
+  - The day's file is `days/2026-12-23.md` on `analysis/speed/daily`.
