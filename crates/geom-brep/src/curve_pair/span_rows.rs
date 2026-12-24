@@ -661,14 +661,15 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
         for seed in [0.0, PI / 3.0, PI, 5.0 * PI / 3.0, TAU, mid] {
             k_stats::start_recording();
             let got = span.contact(centre, p(seed), band());
-            let names: Vec<&str> = k_stats::take_samples()
+            let names: Vec<geom_core::Predicate> = k_stats::take_samples()
                 .iter()
                 .map(|s| s.predicate)
                 .collect();
-            let placed: Vec<&&str> = names
+            let placed: Vec<geom_core::Predicate> = names
                 .iter()
-                .filter(|n| {
-                    <super::SpanRead as geom_core::decision::Decision>::of_key(n)
+                .copied()
+                .filter(|&n| {
+                    <super::SpanRead as geom_core::decision::Decision>::of(n)
                         .is_some_and(|read| read != super::SpanRead::EndChord)
                 })
                 .collect();
@@ -676,7 +677,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
             assert!(matches!(got, Ok(None)), "{label}: {got:?}");
             assert!(placed.is_empty(), "{label}: a side was read: {placed:?}");
             assert!(
-                names.contains(&geom::CarrierRead::Gap.key()),
+                names.contains(&geom::CarrierRead::Gap.erased()),
                 "{label}: the carrier's reading is not recorded: {names:?}"
             );
         }
@@ -762,7 +763,7 @@ fn a_refusal_names_the_reading_it_rests_on() {
     let read = span.read(both, 0.5, band());
     assert!(
         matches!(read, Err(SpanRefusal::Both(refused))
-            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.key()))),
+            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.erased()))),
         "off the carrier in band, in band of the start: {read:?}"
     );
 }
@@ -1225,7 +1226,10 @@ fn root(got: Result<super::RootPlace<f64>, geom_core::Indeterminate>) -> String 
             format!("Joined({})", ends.join(", "))
         }
         Ok(place) => format!("{place:?}"),
-        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+        Err(diag) => format!(
+            "refused: {}",
+            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        ),
     }
 }
 
@@ -1235,7 +1239,10 @@ fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
         Ok(Place::Inside) => "Inside".into(),
         Ok(Place::Past) => "Past".into(),
         Ok(Place::End(end)) => format!("End({end:?})"),
-        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+        Err(diag) => format!(
+            "refused: {}",
+            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        ),
     }
 }
 
@@ -1427,7 +1434,10 @@ fn root_read<T: geom_core::Decide>(
         Ok(super::RootPlace::Inside) => "Inside".into(),
         Ok(super::RootPlace::Past) => "Past".into(),
         Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
-        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+        Err(diag) => format!(
+            "refused: {}",
+            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+        ),
     }
 }
 
@@ -2426,7 +2436,7 @@ fn a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
     let off = |t: f64| Point3::new(2.001 * t.cos(), 2.001 * t.sin(), 1.0);
     for d in [1e-11, -1e-11] {
         let why = nearest(&c, (t0, t1), off(t0 + d)).unwrap_err();
-        assert_eq!(why.predicate, Some(super::SpanRead::EndStraddle.key()));
+        assert_eq!(why.predicate, Some(super::SpanRead::EndStraddle.erased()));
         let ErrorTextReading::Enclosure { hi, .. } = why.margin.diagnostic_f64_for_error_text()
         else {
             panic!("a straddle's margin is an enclosure: {why:?}");

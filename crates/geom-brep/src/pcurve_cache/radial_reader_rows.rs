@@ -84,8 +84,12 @@ fn point(c: Point3<f64>) -> Point3<S> {
 /// How a length reads over the box: its sign, and whether the tier
 /// proved it.
 fn reading(d: S) -> (Sign, bool) {
-    let Decided { sign, margin } = decide_reported("radial_reader_row", Margin::of(d), band())
-        .unwrap_or_else(|e| panic!("a length that does not decide: {e:?} ({:?})", d.value()));
+    let Decided { sign, margin } = decide_reported(
+        geom_core::test_support::StandIn::Reading,
+        Margin::of(d),
+        band(),
+    )
+    .unwrap_or_else(|e| panic!("a length that does not decide: {e:?} ({:?})", d.value()));
     (sign, margin.proven())
 }
 
@@ -522,9 +526,13 @@ fn a_point_built_on_a_normalized_tilt_is_not_proven_on_it_over_a_box() {
                 radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             };
             let d = chart_distance(&cylinder, cylinder.eval(lit(0.7), lit(0.4)));
-            let read = decide_reported("radial_reader_row", Margin::of(d), band())
-                .ok()
-                .map(|g| (g.sign, g.margin.proven()));
+            let read = decide_reported(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(d),
+                band(),
+            )
+            .ok()
+            .map(|g| (g.sign, g.margin.proven()));
             (read, d.value().hi())
         })
         .0
