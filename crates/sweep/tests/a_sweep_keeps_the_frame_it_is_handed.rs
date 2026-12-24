@@ -1731,11 +1731,7 @@ fn wide_box() -> f64 {
 /// ([`vertex_box`]) and what it does over a wide one ([`wide_box`]): a
 /// stage and a word its refusal carries.
 const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
-    (
-        "circle",
-        ["finished", ""],
-        ["finish", "LoopSelfMeetingUndecided"],
-    ),
+    ("circle", ["finished", ""], ["finish", "VolumeUncomputable"]),
     ("split circle", ["finished", ""], ["door", "ChartResidual"]),
     ("bulge", ["finished", ""], ["validation", "gate: ArcSpan"]),
     (

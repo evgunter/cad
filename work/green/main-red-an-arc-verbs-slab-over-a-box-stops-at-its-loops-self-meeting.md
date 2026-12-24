@@ -42,3 +42,9 @@ first parent (80c34be132) and fails on this cell alone at its merge
 (bae3de2f19). Both endings refuse, and at a box of 1000 ε the earlier
 question is undecided in earnest, so the cell is pinned at the question that
 is now asked first.
+
+**Later that day, PR 10556 pins the cell at `VolumeUncomputable` again.** The
+question is decided there after all: a line through each end the two arcs
+share parts them, which reads the disc's half turn and not the box
+(`geom_brep::curve_pair::apart_past_ends`). So the finish goes on to ask the
+volume.
