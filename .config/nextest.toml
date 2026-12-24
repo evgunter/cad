@@ -4499,7 +4499,9 @@ not (
   (binary_id(topo) & test(=boolean::reduce::crossed_end_rows::a_dip_within_the_band_of_a_spline_face_is_never_two_crossings)) |
   (binary_id(topo) & test(=boolean::reduce::inside_touch_rows::an_ellipse_near_a_circle_it_does_not_meet_refuses)) |
   (binary_id(editor-core::all) & (test(=crossing_review_a::a_flat_side_across_a_curved_wall_is_no_caution_under_any_verb) | test(=review_10277_b_scenes::generic_cuts_of_extruded_rounds_are_quiet) | test(=review_10277_b_scenes::a_real_coincidence_is_said_and_a_slide_takes_it_away) | test(=review_10277_b_scenes::a_side_near_a_joint_and_near_a_tangent_plane) | test(=review_10277_b_scenes::generic_cuts_of_a_block_by_rounds_are_quiet) | test(=review_10277_b_scenes::generic_cuts_of_revolved_bodies_are_quiet) | test(=review_10277_b_scenes::the_persons_cuts_are_quiet_and_save_as_documents) | test(=review_10277_b_scenes::a_second_cut_through_a_minted_vertex_says_so))) |
-  (binary_id(editor-core::all) & (test(=a_cut_is_no_coincidence_with_itself::a_ring_across_a_blocks_side_has_no_caution) | test(=a_cut_is_no_coincidence_with_itself::equal_rods_crossing_keep_the_identities_at_their_nodes) | test(=a_cut_is_no_coincidence_with_itself::a_slot_into_a_rounded_wall_has_no_caution)))
+  (binary_id(editor-core::all) & (test(=a_cut_is_no_coincidence_with_itself::a_ring_across_a_blocks_side_has_no_caution) | test(=a_cut_is_no_coincidence_with_itself::equal_rods_crossing_keep_the_identities_at_their_nodes) | test(=a_cut_is_no_coincidence_with_itself::a_slot_into_a_rounded_wall_has_no_caution))) |
+  (binary_id(sweep::all) & (test(=a_cut_beside_a_lofts_seam_splits::a_cut_a_hair_inside_a_waists_seam_splits) | test(=a_cut_beside_a_lofts_seam_splits::a_cut_scanned_off_the_seam_the_walls_start_at_splits) | test(=a_cut_beside_a_lofts_seam_splits::a_cut_scanned_off_the_seam_the_walls_end_at_splits))) |
+  (binary_id(geom-brep) & test(=ssi::ends::tests::a_branch_handed_the_wrong_exit_is_refused_by_its_certificate))
 )
 """
 
@@ -4613,8 +4615,6 @@ filter = '''(binary_id(sweep::all) & (
   test(=spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::b_less_o) |
   test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly) |
   test(=verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume) |
-  test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes) |
-  (binary_id(sweep::all) & (test(=a_cut_beside_a_lofts_seam_splits::a_cut_a_hair_inside_a_waists_seam_splits) | test(=a_cut_beside_a_lofts_seam_splits::a_cut_scanned_off_the_seam_the_walls_start_at_splits) | test(=a_cut_beside_a_lofts_seam_splits::a_cut_scanned_off_the_seam_the_walls_end_at_splits))) |
-  (binary_id(geom-brep) & test(=ssi::ends::tests::a_branch_handed_the_wrong_exit_is_refused_by_its_certificate))
-'''
+  test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes)
+))'''
 priority = 100
