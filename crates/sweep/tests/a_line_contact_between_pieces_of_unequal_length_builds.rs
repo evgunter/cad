@@ -26,6 +26,7 @@ use std::f64::consts::PI;
 use crate::line_contact_support::*;
 
 use geom_core::Point3;
+use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::blend::{ContactUnbuilt, Meet};
 use sweep::test_support::{extruded, finished};
@@ -440,4 +441,85 @@ fn a_trim_across_a_running_wall_builds_past_a_quarter_turn() {
     }
     report("past a quarter turn", &fails);
     assert!(fails.is_empty());
+}
+
+/// **The band's end cap is a horn of two arcs, at `Interval`**: where a
+/// piece runs on past the other, the cap's region between the fillet's
+/// arc and the running wall's circle closes at the foot, where the two are
+/// tangent. A unit rod running on past a shorter plate, a unit tube past a
+/// shorter tube, and a bore's wall past a short rod inside it (the arcs
+/// there bend one way) each finish, one solid. Red where the at-rest gate
+/// reads the cap from neither of its two arcs.
+#[test]
+fn a_cap_closing_in_a_horn_of_two_arcs_finishes_at_interval() {
+    let x = <geom_core::Interval as geom_core::Real>::from_f64;
+    let slab = |loops: Vec<ProfileLoop<geom_core::Interval>>, z0: f64, h: f64| {
+        finished(
+            "a slab",
+            extruded(
+                SketchPlane::xy_at(Point3::new(x(0.0), x(0.0), x(z0))),
+                loops,
+                x(h),
+                tol(),
+            ),
+            tol(),
+        )
+    };
+    let points = |ps: &[(f64, f64, f64)]| {
+        bulge_loop(
+            ps.iter()
+                .map(|&(a, b, bulge)| (geom_core::Point2::new(x(a), x(b)), x(bulge)))
+                .collect(),
+        )
+    };
+    let rect = |a: f64, b: f64, c: f64, d: f64| {
+        points(&[(a, b, 0.0), (c, b, 0.0), (c, d, 0.0), (a, d, 0.0)])
+    };
+    // Its seams above and below its centre, off every line of touch.
+    let ring = |cx: f64, cy: f64, r: f64| points(&[(cx, cy + r, 1.0), (cx, cy - r, 1.0)]);
+    // Its seams beside its centre.
+    let rod = |cx: f64, cy: f64, r: f64| points(&[(cx + r, cy, 1.0), (cx - r, cy, 1.0)]);
+    let cases = [
+        (
+            "a rod past a plate",
+            slab(vec![rect(-2.0, -1.0, 2.0, 0.0)], 0.2, 0.5),
+            slab(vec![rod(0.0, 1.0, 1.0)], 0.0, 1.0),
+            0.2,
+        ),
+        (
+            "a tube past a tube",
+            slab(vec![ring(0.0, 0.0, 1.0)], 0.0, 1.0),
+            slab(vec![ring(2.0, 0.0, 1.0)], 0.0, 0.6),
+            0.3,
+        ),
+        (
+            "a bore past a rod",
+            slab(
+                vec![rect(-2.0, -2.0, 2.0, 2.0), ring(0.0, 0.0, 1.0)],
+                0.0,
+                1.0,
+            ),
+            slab(vec![ring(0.5, 0.0, 0.5)], 0.3, 0.3),
+            0.05,
+        ),
+    ];
+    for (what, a, b, r) in cases {
+        let body = match topo::union(&a, &b, tol()) {
+            Ok(topo::BooleanResult::Body(u)) => u.body,
+            other => panic!("{what}: {other:?}"),
+        };
+        let lines: Vec<Contact> = body
+            .records()
+            .rows()
+            .iter()
+            .map(|row| row.record)
+            .filter(|c| matches!(c.kind(), ContactKind::FaceFace(..)))
+            .collect();
+        let [line] = lines[..] else {
+            panic!("{what}: one line of touch, found {lines:?}")
+        };
+        let built = sweep::blend::fillet_edges(&body, &[Meet::Contact(line)], x(r), tol())
+            .unwrap_or_else(|e| panic!("{what}: the fillet finishes: {:?}", e.error));
+        assert_eq!(built.body.solids().count(), 1, "{what}: one solid");
+    }
 }
