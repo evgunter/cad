@@ -132,6 +132,10 @@ below are for.
 
 ## Two answers, which compose
 
+The first is the design now (DESIGN `[operations.local]`, Ev, PR 10510).
+The second is not built: a door that costs the whole body is its only
+reason, and it would be a second way to compute what the chain defines.
+
 1. **Carry what did not change.** A cut leaves most faces as they were,
    and they were already checked. Ev has ruled this for the embedding
    question (PR 7101: "finish can trust other finished bodies' caches";
@@ -149,6 +153,25 @@ below are for.
 Grouping needs a proof that the operations are apart (boxes already give
 one), the names a chain would have given, and the same refusal, at the
 same operation, when one fails.
+
+## The stages that still walk the whole body
+
+DESIGN `[operations.local]` says that none should. Read from the code at
+main `312541cf0e`, and not each measured.
+
+| Stage | What it does over the whole body |
+|---|---|
+| the gate (`tier3_local_checks_marked`, `structural_via`) | takes every check again |
+| the output stage (`finish_output`, `unmerged_pairs`) | bounds every face, and compares every pair of faces |
+| the join and its contact reads (`bool_connect`) | scans the body's cells for candidates |
+| the search for what meets (`face_tree`) | boxes every face and builds a new tree |
+| the records (`Holdings::of_records`) | reads every face's holdings |
+| the names | wraps every one (how they are named is the question of PR 10510) |
+| storage | copies both operands |
+| tier 1 at the door's end (DESIGN `[topology.operators]`) | reads every cell's keys |
+
+The last two read no geometry and take no decision. Measure them before
+changing either.
 
 ## Do first
 

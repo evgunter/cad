@@ -163,6 +163,7 @@ pub fn hollow_capped_vessel() -> (Body<f64>, Vec<topo::FaceKey>, f64) {
         &finished("the operand", vessel, Tol::witness()),
         0.2,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the capped vessel shells sealed")
     .body;
@@ -331,6 +332,7 @@ pub fn hollow_box() -> Body<f64> {
         ),
         0.25,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the first shell is the sealed row's own green")
     .body
