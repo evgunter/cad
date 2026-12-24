@@ -88,7 +88,7 @@ fn is_one<T: StoresFoot>(a: &Span<'_, T>, b: &Span<'_, T>, label: &str) {
     for (met, open) in both(a, b) {
         let n = met.as_ref().map(|m| m.points.len());
         assert!(matches!(n, Ok(1)), "{label}: one meeting, read {met:?}");
-        assert_eq!(open, [""; 0], "{label}: nothing left undecided");
+        assert!(open.is_empty(), "{label}: nothing left undecided, {open:?}");
     }
 }
 
@@ -298,7 +298,7 @@ fn an_abandoned_first_reading_leaves_no_escalation() {
             let n = met.as_ref().map(|m| m.points.len());
             assert!(matches!(n, Ok(1)), "turned {turn:e}: {met:?}");
             assert!(
-                !open.contains(&EdgePairPose::FoundRun.key()),
+                !open.contains(&EdgePairPose::FoundRun.erased()),
                 "turned {turn:e}: {open:?}"
             );
         }
@@ -591,7 +591,7 @@ fn a_crossing_is_steep_enough_by_the_ellipses_tightest_bend() {
     let edge = (4.0 * E * a / (b * b)).cbrt();
     let one = |nu: f64| {
         let at = [0.0, nu.asin()];
-        let row = EdgePairPose::FoundOne.key();
+        let row = EdgePairPose::FoundOne.erased();
         answered(&ellipse(a, b), a, at, row, Sign::Positive)
     };
     assert!(one(1.1 * edge), "steeper");
@@ -626,7 +626,7 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
     let zero = |run: f64| {
         // The angle turns `far/near` faster than the line does there.
         let turn = [run * near / (PI * far * far), 0.0];
-        let row = EdgePairPose::FoundRun.key();
+        let row = EdgePairPose::FoundRun.erased();
         answered(&ellipse(near, far), near, turn, row, Sign::Zero)
     };
     assert!(zero(0.7 * Z), "inside the zero");
@@ -674,7 +674,7 @@ fn both_runs_leave_one_record_beside_the_crossings_threshold() {
 fn a_found_run_counts_its_arc_in_metres() {
     let zero = |r: f64, run: f64| {
         let turn = run / (PI * r);
-        let row = EdgePairPose::FoundRun.key();
+        let row = EdgePairPose::FoundRun.erased();
         answered(&circle(0.0, 0.0, r), r, [turn, 0.0], row, Sign::Zero)
     };
     for r in [0.01, 0.5, 20.0] {

@@ -782,7 +782,7 @@ fn tangent_pass<T: Decide>(
             SecondArm::LocusOnly | SecondArm::Sliver(_) => None,
         };
         let reading = geom_brep::gradient_alignment(
-            ContactVerifyRead::Opposed.erased(),
+            ContactVerifyRead::Opposed,
             s1,
             s2,
             p,

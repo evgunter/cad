@@ -130,7 +130,7 @@ fn located(edges: &[LoopEdge<f64>]) -> Vec<Located<f64>> {
 }
 
 /// The predicate props refuses the loop on, in band or Zero.
-fn props_refusal(edges: &[LoopEdge<f64>]) -> Option<geom_core::Predicate> {
+fn props_refusal(edges: &[LoopEdge<f64>]) -> Option<&'static str> {
     match boundary_material_sign(&unit_sphere(), edges, band()) {
         Err(PropsError::Escalated { cause, .. }) => cause.predicate,
         Err(PropsError::SphereLoop { what }) => Some(what),
@@ -289,7 +289,7 @@ fn a_spur_along_a_long_arc_is_refused_on_the_lesser_reading() {
         ];
         assert_eq!(
             props_refusal(&lp),
-            Some(geom_brep::SphereFaceRead::LoopCusp.erased()),
+            Some(geom_brep::SphereFaceRead::LoopCusp.key()),
             "{name}"
         );
         held_in_band_ending_on(
@@ -340,7 +340,7 @@ fn a_near_tangent_horn_is_refused_on_its_turn_at_the_shorter_reach() {
         let name = format!("the long arc arriving: {long_arriving}");
         assert_eq!(
             props_refusal(&lp),
-            Some(geom_brep::SphereFaceRead::LoopTurn.erased()),
+            Some(geom_brep::SphereFaceRead::LoopTurn.key()),
             "{name}"
         );
         held_in_band_ending_on(
@@ -440,7 +440,7 @@ fn a_ball_with_two_touching_flats_ends_on_reshaping_its_corner() {
         let name = format!("caps {b1}, {b2}");
         assert_eq!(
             props_refusal(&lp),
-            Some(geom_brep::SphereFaceRead::LoopTurn.erased()),
+            Some(geom_brep::SphereFaceRead::LoopTurn.key()),
             "{name}"
         );
         let got = located(&lp);

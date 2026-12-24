@@ -599,7 +599,7 @@ pub enum JoinError {
         /// The face carrying the ring.
         face: FaceKey,
         /// The decision that read the piece's direction.
-        site: &'static str,
+        site: geom_core::Predicate,
         /// Why it names none.
         cause: geom_core::UnitVec3Error,
     },
@@ -6595,7 +6595,7 @@ mod side_ladder_rows {
                 Some(PathRefusal::Frame {
                     site,
                     cause: UnitVec3Error::Degenerate,
-                }) if site == crate::ring_path::RingPathRead::ParallelSeam.erased()),
+                }) if site == crate::ring_path::RingPathRead::ParallelSeam.key()),
             "a pair ending on the axis: {frame:?}"
         );
         let side = |offers: &[(Point3<f64>, Point3<f64>)], margin: f64| {
@@ -6622,7 +6622,7 @@ mod side_ladder_rows {
                 Err(JoinError::DegeneratePath {
                     site,
                     ..
-                }) if site == crate::ring_path::RingPathRead::ParallelSeam.erased()),
+                }) if site == crate::ring_path::RingPathRead::ParallelSeam.key()),
             "only degenerate paths: {alone:?}"
         );
         for offers in [[on_axis, fine], [fine, on_axis]] {

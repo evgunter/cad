@@ -3009,13 +3009,14 @@ fn cone_apex_plane<T: Decide>(
     // Coaxial at the band, the rulings have no plane to span: no frame
     // is read.
     let axes = match geom_brep::ApartAxes::posed(
-        GermJoinRead::ApexCoaxial.erased(),
+        GermJoinRead::ApexCoaxial,
         (b1, b2),
         reach.lever_from(apex),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
-    {
+    .map_err(|diag| {
+        BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag.erased())
+    })? {
         geom_brep::AxesPose::Apart(axes) => axes,
         geom_brep::AxesPose::Coaxial(_) => {
             return Err(straight_refusal(
@@ -7514,12 +7515,12 @@ mod folded_run_rows {
         on.tie(halves[0], [halves[0], back]);
         assert_eq!(
             by(on.order((halves[0], halves[1]), &[])),
-            Some(crate::loop_winding::LoopWindingRead::RingRun.key())
+            Some(crate::loop_winding::LoopWindingRead::RingRun.erased())
         );
         let (on, run) = lobes(off);
         assert_eq!(
             by(on.order(run, &[])),
-            Some(super::GermJoinRead::RunCornerOnChord.key())
+            Some(super::GermJoinRead::RunCornerOnChord.erased())
         );
     }
 

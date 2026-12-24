@@ -268,13 +268,20 @@ fn half_disc_read<T: Decide + crate::props::AtRestPolicy>(
     radius: f64,
     origin: (f64, f64),
     (x, y): ((f64, f64), f64),
-) -> (Found, Vec<&'static str>) {
+) -> (Found, Vec<geom_core::Predicate>) {
     let band = Band::new(1e-12, 1e-11).unwrap();
     let (body, cap) = half_disc::<T>(centre, radius, origin);
     let pair = Pair::new(&body, cap, level_ends(x, y).map(|p| p.map(T::from_f64)));
     assert!(!pair.f().polygon, "the cap is no polygon");
     let errors = pair.read(band);
     (found(&errors), escalated(&errors))
+}
+
+/// The height reading's decision, or its straddle.
+fn height_read(p: geom_core::Predicate) -> bool {
+    [CensusRead::PierceHeight, CensusRead::PierceHeightStraddle]
+        .iter()
+        .any(|r| r.erased() == p)
 }
 
 /// Whether a pair refused through the half-span's reading alone, which
@@ -441,7 +448,7 @@ fn a_curved_edge_clears_the_span_only_past_its_reach() {
     );
     let (got, rows) = half_disc_read::<f64>(centre, radius, origin, (x, y));
     assert!(
-        got == Found::Refused && rows == [CensusRead::PierceCurveClear.erased()],
+        got == Found::Refused && rows == [CensusRead::PierceCurveClear.key()],
         "read {got:?}, refused by {rows:?}"
     );
 }
@@ -701,11 +708,7 @@ fn a_span_standing_past_its_reach_off_the_plane_is_refused_by_its_height() {
         "the far span reaches {reach}ε, not between 10ε and 17ε"
     );
     assert!(
-        got == Found::Refused
-            && !rows.is_empty()
-            && rows
-                .iter()
-                .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
+        got == Found::Refused && !rows.is_empty() && rows.iter().all(|r| height_read(*r)),
         "a span reaching {reach}ε read {got:?}, refused by {rows:?}"
     );
     let (reach, got, _) = read(21.0);
@@ -748,11 +751,7 @@ fn a_spans_reach_counts_the_band_and_the_slope() {
     for (height, slope) in [(8.5, 0.01), (7.5, 0.5)] {
         let (read, rows) = clear(height, slope);
         assert!(
-            read.is_none()
-                && !rows.is_empty()
-                && rows
-                    .iter()
-                    .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
+            read.is_none() && !rows.is_empty() && rows.iter().all(|r| height_read(*r)),
             "h = {height}ε, σ = {slope}: read {read:?}, refused by {rows:?}"
         );
     }

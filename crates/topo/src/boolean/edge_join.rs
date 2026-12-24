@@ -2486,7 +2486,10 @@ mod undecided_text {
                 geom_brep::PcurveCertifyError::Escalated {
                     check: geom_brep::PcurveCheck::ChartClass,
                     sample: 0,
-                    cause: diag("pcurve_probe", MarginDiag::value(3e-9)),
+                    cause: diag(
+                        geom_core::test_support::StandIn::Reading.erased(),
+                        MarginDiag::value(3e-9),
+                    ),
                 },
                 false,
             ),
@@ -2502,7 +2505,10 @@ mod undecided_text {
                 geom_brep::PcurveCertifyError::Escalated {
                     check: geom_brep::PcurveCheck::ChartWinding,
                     sample: 0,
-                    cause: diag("pcurve_probe", MarginDiag::value(3e-9)),
+                    cause: diag(
+                        geom_core::test_support::StandIn::Reading.erased(),
+                        MarginDiag::value(3e-9),
+                    ),
                 },
                 true,
             ),

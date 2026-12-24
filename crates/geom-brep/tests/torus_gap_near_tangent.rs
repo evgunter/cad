@@ -192,7 +192,7 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
                 ConeTorusRefusal::Undecided { diag, .. }
                     if diag
                         .predicate
-                        .and_then(ConeTorusRead::of_key)
+                        .and_then(<ConeTorusRead as geom_core::Decision>::of)
                         .is_some_and(|read| {
                             matches!(
                                 read,

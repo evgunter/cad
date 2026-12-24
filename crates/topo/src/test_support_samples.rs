@@ -117,8 +117,12 @@ fn zero_verdict(margin: f64) -> Refused {
 /// A positive-passing gate's rejection of a reading past the band on
 /// the refused side.
 fn rejected_negative_as(predicate: geom_core::Predicate) -> Indeterminate {
-    geom_core::k_stats::decide_positive(predicate, geom_core::Margin::of(-1e-3), band())
-        .expect_err("a definitely negative reading is the gate's rejection")
+    geom_core::k_stats::decide_positive(
+        geom_core::Handed(predicate),
+        geom_core::Margin::of(-1e-3),
+        band(),
+    )
+    .expect_err("a definitely negative reading is the gate's rejection")
 }
 
 /// A sign-certain negative verdict on `margin`.
@@ -849,7 +853,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Escalated {
             check: CertCheck::ParamSpanMeter,
             sample: geom_brep::certify::NOT_A_SAMPLE,
-            cause: rejected_negative_as("param_span_meter"),
+            cause: rejected_negative_as(geom_core::test_support::StandIn::Reading.erased()),
         },
     ];
     v.extend(band_errors().into_iter().map(CertifyError::Band));

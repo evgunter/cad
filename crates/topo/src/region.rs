@@ -1126,7 +1126,7 @@ pub(crate) trait Course<T: Decide>: Placing<T> {
 #[derive(Clone, Copy, geom_core::MapScalar)]
 pub(crate) struct End<T: geom_core::Real> {
     pub(crate) place: T,
-    pub(crate) row: &'static str,
+    pub(crate) row: geom_core::Predicate,
     pub(crate) open: bool,
 }
 

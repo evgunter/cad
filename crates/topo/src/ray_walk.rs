@@ -982,7 +982,7 @@ mod tests {
     fn a_walk_no_ray_decides_escalates_once_under_its_question() {
         assert_eq!(
             recorded(&[5e-9, 0.0, 6e-9]),
-            (Err("in band"), vec![], vec![READ.key()])
+            (Err("in band"), vec![], vec![READ.erased()])
         );
         assert_eq!(recorded(&[0.0, 0.0]), (Err("exhausted"), vec![], vec![]));
     }

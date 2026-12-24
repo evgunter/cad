@@ -1224,7 +1224,13 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         // walk's floor, or nothing.
         let why = match run {
             Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
-                diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
+                if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
+                    geom_brep::MeetRead::Stretch.key()
+                } else if diag.predicate == Some(geom_brep::MeetRead::Window.erased()) {
+                    geom_brep::MeetRead::Window.key()
+                } else {
+                    "another predicate"
+                }
             }
             Ok(RunOutcome::Unread(_)) => "an unread member",
             Ok(RunOutcome::Held(_)) => "held",
@@ -1242,11 +1248,11 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
     // (`work/splice/a-span-grazing-a-faces-edge-at-slope-1e-4-is-off-it-at-one-eps-row-alone.md`).
     let (at_1e_4, at_minus_1e_4) = if zero > 1e-7 {
         (
-            geom_brep::MeetRead::Stretch.erased(),
-            geom_brep::MeetRead::Stretch.erased(),
+            geom_brep::MeetRead::Stretch.key(),
+            geom_brep::MeetRead::Stretch.key(),
         )
     } else if zero > 1e-10 {
-        ("off", geom_brep::MeetRead::Window.erased())
+        ("off", geom_brep::MeetRead::Window.key())
     } else {
         ("held", "held")
     };
@@ -1254,8 +1260,8 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         (1.0, "off"),
         (1e-2, "off"),
         (1e-4, at_1e_4),
-        (1e-6, geom_brep::MeetRead::Stretch.erased()),
-        (0.0, geom_brep::MeetRead::Stretch.erased()),
+        (1e-6, geom_brep::MeetRead::Stretch.key()),
+        (0.0, geom_brep::MeetRead::Stretch.key()),
         (-1e-4, at_minus_1e_4),
     ] {
         let (got, why) = read(alpha);

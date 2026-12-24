@@ -363,10 +363,7 @@ fn lune<T: Decide>(
     })?;
     Some(
         match geom_brep::extent::decide_between(
-            (
-                TiedVertexRead::LuneWidth.erased(),
-                TiedVertexRead::LuneWidthStraddle.erased(),
-            ),
+            (TiedVertexRead::LuneWidth, TiedVertexRead::LuneWidthStraddle),
             height.lower,
             height.upper,
             band,
@@ -409,10 +406,7 @@ pub(crate) fn read_tie<T: Decide>(
     let (direction, size) = square.direction_and_length();
     let (arm, reach) = (x.extent.min(y.extent), x.reach.min(y.reach));
     match geom_brep::decide_at_lever(
-        (
-            TiedVertexRead::Parting.erased(),
-            TiedVertexRead::PartingStraddle.erased(),
-        ),
+        (TiedVertexRead::Parting, TiedVertexRead::PartingStraddle),
         geom_brep::LeverBounds::Between {
             below: arm,
             above: reach,

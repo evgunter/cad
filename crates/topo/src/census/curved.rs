@@ -1843,11 +1843,7 @@ mod tests {
                 super::interiors_meeting(&body, a, b, band(), &mut errors)
             });
             assert!(errors.is_empty(), "no reading escalates: {errors:?}");
-            assert_eq!(
-                curve_pair(&log),
-                Vec::<&str>::new(),
-                "the census's reading logged"
-            );
+            assert_eq!(curve_pair(&log), [], "the census's reading logged");
             let (ra, rb) = (
                 super::read(&body, a, band(), &mut errors).unwrap(),
                 super::read(&body, b, band(), &mut errors).unwrap(),

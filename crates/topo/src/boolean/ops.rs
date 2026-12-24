@@ -8693,7 +8693,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             .section_of(
                                 carrier.mid_point(t0, t1),
                                 None,
-                                InteriorCutRead::Half.erased(),
+                                InteriorCutRead::Half,
                                 band,
                             )
                             .map_err(|e| esc(e.diag()))?
@@ -11411,7 +11411,7 @@ mod tests {
         );
         for spelling in [
             "tangent_jet",
-            geom_brep::WedgeRead::SecondOrder.erased(),
+            geom_brep::WedgeRead::SecondOrder.key(),
             "must_carry_over_edge",
             "Margin::sagitta",
             "lever_arm(",

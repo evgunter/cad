@@ -2452,7 +2452,7 @@ fn unglued_corner(on: CornerOn, band: Band) -> BooleanError {
             decided,
             by: TiedBy::Band | TiedBy::Charge,
         }) => geom_core::k_stats::gate_rejection(
-            predicate,
+            geom_core::Handed(predicate),
             decided,
             band,
             geom_core::SizedPass::NonZero,

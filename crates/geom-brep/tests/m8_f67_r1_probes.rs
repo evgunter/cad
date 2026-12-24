@@ -447,16 +447,16 @@ fn iso_lane_gate_and_span_margins_are_reparametrization_invariant() {
             band(),
         );
         let samples = k_stats::take_samples();
-        let get = |name: &str| {
+        let get = |read: geom_brep::PcurveInterval| {
             samples
                 .iter()
-                .find(|s| s.predicate == name)
-                .unwrap_or_else(|| panic!("{name} must fire"))
+                .find(|s| s.predicate == read.erased())
+                .unwrap_or_else(|| panic!("{read:?} must fire"))
                 .margin
         };
         (
-            get(geom_brep::PcurveInterval::Meter.erased()),
-            get(geom_brep::PcurveInterval::Forward.erased()),
+            get(geom_brep::PcurveInterval::Meter),
+            get(geom_brep::PcurveInterval::Forward),
         )
     };
     let (gate1, fwd1) = margins(1.0);

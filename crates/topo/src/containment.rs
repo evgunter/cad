@@ -1866,13 +1866,9 @@ fn certify_plane<T: Decide>(
             margins.extend([Margin::of(lo - base), Margin::of(hi - base)]);
         }
         let cause = OffPlaneCause::Loop { edge: step.edge };
-        data.extend(
-            margins
-                .into_iter()
-                .map(|m| (LoopRead::Plane.erased(), m, cause)),
-        );
+        data.extend(margins.into_iter().map(|m| (LoopRead::Plane, m, cause)));
     }
-    data.push((LoopRead::Query.erased(), off(q), OffPlaneCause::Query));
+    data.push((LoopRead::Query, off(q), OffPlaneCause::Query));
     match read_identity(data.iter().map(|&(name, m, _)| (name, m)), band) {
         IdentityLadder::Zero(_) => Ok(()),
         IdentityLadder::Apart { at, .. } => Err(off_plane(data[at].2)),
@@ -2503,7 +2499,7 @@ mod tests {
         }
         let off = (
             ConicHit::Off,
-            vec![(geom_brep::SpanRead::On.key(), Sign::Positive)],
+            vec![(geom_brep::SpanRead::On.erased(), Sign::Positive)],
         );
         let over = 1.1 * Band::linear(Tol::witness()).unwrap().zero();
         for (x, y) in [(0.2, 0.1), (1.5, 0.3), (-1.0, 0.0)] {
@@ -2959,8 +2955,8 @@ mod tests {
                 &recorded,
                 (
                     LoopDecision::ArcSpan,
-                    WALK_ROWS.conic().rows().straddle().key(),
-                    WALK_ROWS.conic().rows().straddle().key(),
+                    WALK_ROWS.conic().rows().straddle().erased(),
+                    WALK_ROWS.conic().rows().straddle().erased(),
                 ),
                 (gap * sup, gap * inf),
                 &format!("overlap √({k}ε)"),

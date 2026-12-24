@@ -281,18 +281,10 @@ pub(super) fn lex_cmp_as<T: Decide>(
     use core::cmp::Ordering;
     let (wp, wq) = (*p - *origin, *q - *origin);
     for (name, a, b) in [
-        (
-            SplitOrderRead::OrderU.erased(),
-            wp.dot(frame.0),
-            wq.dot(frame.0),
-        ),
-        (
-            SplitOrderRead::OrderV.erased(),
-            wp.dot(frame.1),
-            wq.dot(frame.1),
-        ),
+        (SplitOrderRead::OrderU, wp.dot(frame.0), wq.dot(frame.0)),
+        (SplitOrderRead::OrderV, wp.dot(frame.1), wq.dot(frame.1)),
     ] {
-        match decide(name, Margin::of(a - b), exact)? {
+        match decide(name, Margin::of(a - b), exact).map_err(geom_core::Escalation::erased)? {
             Sign::Negative => return Ok(Ordering::Less),
             Sign::Positive => return Ok(Ordering::Greater),
             Sign::Zero => {}

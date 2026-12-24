@@ -2387,7 +2387,7 @@ fn the_c5_table_retires_the_arm_whose_proof_is_complete() {
 
 /// The three verdicts of one named predicate at a chosen margin — the
 /// `intersect_table` trio convention, applied to the SSI funnel.
-fn trio(name: &'static str) -> (geom_core::Sign, geom_core::Sign, bool) {
+fn trio(name: impl geom_core::Decision) -> (geom_core::Sign, geom_core::Sign, bool) {
     let b = band();
     let definite = geom_core::k_stats::decide(name, Margin::of(definitely_positive()), b)
         .expect("definitely positive");
@@ -2405,7 +2405,7 @@ fn ssi_transversality_trio() {
     // NEGATIVE is unreachable — the margin is `sin θ · arm`, a
     // magnitude — and the marcher folds it into the same refusal as
     // Zero rather than leaving an unhandled arm.
-    let (d, z, e) = trio(geom_brep::MarchRead::Transversality.erased());
+    let (d, z, e) = trio(geom_brep::MarchRead::Transversality);
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
     assert!(e, "the F6 band must escalate");
@@ -2419,7 +2419,7 @@ fn ssi_closure_return_trio() {
     // as a return: where a sample lands is the stepper's, the closure
     // tangent reads every return, and the certificate the loop it
     // closes. Only a poisoned margin escalates the march.
-    let (d, z, e) = trio(geom_brep::MarchRead::ClosureReturn.erased());
+    let (d, z, e) = trio(geom_brep::MarchRead::ClosureReturn);
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
     assert!(e, "the predicate escalates in the band");
@@ -2437,7 +2437,7 @@ fn ssi_tube_transversality_trio() {
     // Positive ⇒ the chain proves one arc; Zero ⇒ the enclosure
     // straddles, which is a genuine sliver (`TubeStraddles`, F6), not a
     // resolution to refine away; in-band ⇒ escalation.
-    let (d, z, e) = trio(geom_brep::SectionLimbRead::TubeTransversality.erased());
+    let (d, z, e) = trio(geom_brep::SectionLimbRead::TubeTransversality);
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
     assert!(e);

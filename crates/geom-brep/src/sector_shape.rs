@@ -1026,16 +1026,9 @@ mod tests {
             "a straddle is no convex verdict: {shape:?}"
         );
         assert_eq!(
-            arm.decide_levered(
-                (
-                    SectorRead::Reflex.erased(),
-                    SectorRead::ReflexStraddle.erased()
-                ),
-                t,
-                band
-            )
-            .expect_err("Zero at 1, Positive at 10")
-            .predicate,
+            arm.decide_levered((SectorRead::Reflex, SectorRead::ReflexStraddle), t, band)
+                .expect_err("Zero at 1, Positive at 10")
+                .predicate,
             Some(SectorRead::ReflexStraddle.erased())
         );
     }
