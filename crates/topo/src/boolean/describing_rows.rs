@@ -1,5 +1,5 @@
 //! Rows on a pass that describes edges ([`crate::wedge_reach::Describing`],
-//! through [`describe_edges`] and [`describe_section_boundary`]): what it walks, what it logs, and that what
+//! through [`describe_edges`]): what it walks, what it logs, and that what
 //! it holds is the body as it stands.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -10,7 +10,6 @@ use geom_core::{Band, Point3, Tol};
 use super::describe_edges;
 use crate::Body;
 use crate::entity::{EdgeKey, FaceKey};
-use crate::splitting::finish::describe_section_boundary;
 use crate::test_support_fixtures::prism;
 use crate::wedge_reach::{Describing, FacePoints, POINTS_WALKED};
 
@@ -57,26 +56,6 @@ fn a_pass_walks_each_boundary_once() {
         describe(&mut body, &edges);
         let walked = POINTS_WALKED.get() - before;
         assert_eq!(walked, 6 * n as usize, "a prism over {n} corners");
-    }
-}
-
-/// **A section face's boundary is one pass**: describing an `n`-gon
-/// cap's `n` edges, as the split does a face it promoted, visits the
-/// cap's `n` vertices and its `n` walls' four, once each. A holed plate's
-/// cap is the same to it: one face, of many edges.
-#[test]
-fn a_section_face_is_walked_once() {
-    for n in [12, 48] {
-        let mut body = ngon(n);
-        let cap = body
-            .face_views()
-            .find(|f| f.edges().len() == n as usize)
-            .unwrap()
-            .key();
-        let before = POINTS_WALKED.get();
-        describe_section_boundary(&mut body, cap, band(), Tol::witness()).unwrap();
-        let walked = POINTS_WALKED.get() - before;
-        assert_eq!(walked, 5 * n as usize, "a cap of {n} edges");
     }
 }
 

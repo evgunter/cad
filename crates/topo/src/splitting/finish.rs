@@ -3307,6 +3307,39 @@ mod torn_hop_rows {
     }
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod walk_rows {
+    use crate::wedge_reach::POINTS_WALKED;
+
+    /// **A section face's boundary is one pass**: describing an `n`-gon
+    /// cap's `n` edges, as the split does a face it promoted, visits the
+    /// cap's `n` vertices and its `n` walls' four, once each. A holed
+    /// plate's cap is the same to it: one face, of many edges.
+    #[test]
+    fn a_section_face_is_walked_once() {
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        for n in [12_u32, 48] {
+            let corner = |k| {
+                let (s, c) = (core::f64::consts::TAU * f64::from(k) / f64::from(n)).sin_cos();
+                (c, s)
+            };
+            let profile: Vec<_> = (0..n).map(corner).collect();
+            let mut body = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol).body;
+            let cap = body
+                .face_views()
+                .find(|f| f.edges().len() == n as usize)
+                .unwrap()
+                .key();
+            let before = POINTS_WALKED.get();
+            super::describe_section_boundary(&mut body, cap, band, tol).unwrap();
+            let walked = POINTS_WALKED.get() - before;
+            assert_eq!(walked, 5 * n as usize, "a cap of {n} edges");
+        }
+    }
+}
+
 /// `describe_section_boundary`'s smooth arm, on a section edge whose
 /// neighbour's surface is swapped in place for one smooth against the
 /// section plane at the edge's midpoint: the verdict of the must-carry

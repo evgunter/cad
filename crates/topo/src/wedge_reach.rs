@@ -979,7 +979,7 @@ mod wedge_reach_rows {
         let at = body.resolve_vertex_point(lone, crate::live::Proven);
         let points = super::FacePoints::of(&body).points(top);
         assert_eq!(points.len(), 5);
-        let there = |p: &&Point3<f64>| (p.x, p.y, p.z) == (at.x, at.y, at.z);
+        let there = |p: &&Point3<f64>| p.same_bits(at);
         assert_eq!(points.iter().filter(there).count(), 1);
     }
 
