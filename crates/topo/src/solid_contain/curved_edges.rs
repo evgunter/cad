@@ -542,6 +542,33 @@ mod straddle_rows {
         );
     }
 
+    /// **An edge is met only where the point's distance is shown within the
+    /// band, and a lower bound in the band shows no such thing.** The same
+    /// ellipse and ray, 80 ε and 1000 ε beyond the vertex: the gap at the
+    /// foot is that distance, decided past the band, and the carrier's
+    /// lower bound lies in the sliver band. No reading says that the ray
+    /// meets the edge.
+    #[test]
+    fn a_lower_bound_in_band_under_a_gap_past_it_is_unplaced() {
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let ellipse = geom::Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+            geom_core::Size::fixture((ZERO / 100.0).sqrt()),
+        ));
+        let through = EdgeSpan::of(ellipse.clone(), (-0.5, 0.5));
+        for k in [80.0, 1000.0] {
+            let at = Point3::new(1.0 + k * ZERO, 0.0, 0.0);
+            let lower = ellipse.clearance(at).unwrap();
+            assert!(lower > band.zero() && lower < band.escalate(), "{k} ε");
+            let ray = geom::Ray::new(at - Vec3::unit_y(), geom::stated_direction(Vec3::unit_y()));
+            assert!(
+                matches!(passes(&through, &ray, at, band), Passes::Inside(_, Err(_))),
+                "{k} ε off the edge"
+            );
+        }
+    }
+
     /// **An unplaced passage takes part in the fold as a met one does.**
     /// Two seeds of one edge, stated: a passage a metre behind the ray's
     /// start whose gap nothing placed, and one a metre ahead met on a
