@@ -19,7 +19,9 @@
 //! vertex is conventional reads as a span with no ends. A meeting at an
 //! end of either edge is not one, and a refusal past the band's own
 //! escalation is pushed typed on both edges. Tier 3′'s pass 5′ sweeps
-//! with the same reading ([`interiors_meeting`]). A meeting at an end
+//! with the same reading ([`interiors_meeting`]), and pass 5 reads by it
+//! the line pairs that [`super::lines_meeting`] gives it, each edge as the
+//! segment between its vertices ([`segments_meeting`]). A meeting at an end
 //! takes its whole stretch, so the in-band points about a vertex event
 //! are no meeting of their own.
 
@@ -51,7 +53,7 @@ struct Read<T: Real> {
     curve: Curve3<T>,
     span: (T, T),
     /// Its two ends as the body stores them ([`stored_ends`]); `None`
-    /// only for a fixture's span no body holds (`Read::unheld`, a test fixture).
+    /// only for a span no body holds (`Read::unheld`, a test fixture).
     ends: Option<[StoredEnd<T>; 2]>,
 }
 
@@ -82,7 +84,7 @@ fn refuse(
     });
 }
 
-/// Pushes the meeting of two curved edges refused for `why`, its
+/// Pushes the meeting of two edges refused for `why`, its
 /// reading's typed reason, carried whole.
 fn refuse_meeting(edge: EdgeKey, why: MeetUnread, errors: &mut Vec<ValidationError>) {
     errors.push(ValidationError::CensusUnsupported {
@@ -376,7 +378,7 @@ fn on_interior_at<T: geom::StoresFoot>(
     }
 }
 
-/// **What a refused meeting of two curved edges says**: the reason of a
+/// **What a refused meeting of two edges says**: the reason of a
 /// reading that did not run to an answer, or `Err` with the cause of one
 /// in band. A kernel fault is the census's ([`super::meet_fault`],
 /// reported `on` the pair).
@@ -725,6 +727,25 @@ pub(super) fn interiors_meeting<T: geom::StoresFoot>(
     interior_meeting(body, &ra, &rb, band, errors)
 }
 
+/// **[`interiors_meeting`] of two line edges**, each read as the segment
+/// between its vertices ([`super::EdgeGeo`]), as pass 5 reads a line edge
+/// wherever it reads one, and never over its carrier's own parameters.
+pub(super) fn segments_meeting<T: geom::StoresFoot>(
+    body: &Body<T>,
+    ea: &super::EdgeGeo<T>,
+    eb: &super::EdgeGeo<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<Option<Interior<T>>> {
+    let [ra, rb] = [ea, eb].map(|e| Read {
+        edge: e.key,
+        curve: e.carrier(),
+        span: (T::zero(), e.len),
+        ends: e.stored_ends(),
+    });
+    interior_meeting(body, &ra, &rb, band, errors)
+}
+
 /// The first meeting [`meet_unlogged`] places on both
 /// interiors, a decided one standing whatever refusal followed it; a
 /// refusal with none such pushed typed on both edges.
@@ -802,7 +823,7 @@ fn meetings_of<T: geom::StoresFoot>(
     };
     let why = match meeting_unread(
         refusal.fault,
-        format_args!("curved edges {:?} and {:?}", ra.edge, rb.edge),
+        format_args!("edges {:?} and {:?}", ra.edge, rb.edge),
     ) {
         Ok(why) => why,
         Err(cause) => {
