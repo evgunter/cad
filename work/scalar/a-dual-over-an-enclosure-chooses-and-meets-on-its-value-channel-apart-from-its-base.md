@@ -1,7 +1,7 @@
 ---
 id: a-dual-over-an-enclosure-chooses-and-meets-on-its-value-channel-apart-from-its-base
 kind: issue
-title: A dual over an enclosure chooses a point and meets two readings apart from its base, so its value channel is not the plain-T run
+title: A dual over an enclosure chooses a point apart from its base, so its value channel is not the plain-T run
 status: open
 opened: 2026-12-13
 priority: P2
@@ -10,7 +10,9 @@ priority: P2
 
 ## Finding
 
-DUAL-DESIGN DL1 (`docs/DUAL-DESIGN.md`): "a `Dual<T>` is the tangent bundle of the `T` build — its value channel IS the plain-`T` run bit-identically". Two `Real` doors that `Interval` overrides are left at the trait default by `Dual<T, D>` (`crates/geom-core/src/dual.rs`, `impl Real for Dual`), so at `Dual<Interval>` the value channel answers something other than `Interval`'s door:
+**The `meet_readings` half below is done (2026-12-24, at the end); what is open is the `chosen_point` half.**
+
+DUAL-DESIGN (`docs/DUAL-DESIGN.md`, DL1 as the page stood then; its opening now): "a `Dual<T>` is the tangent bundle of the `T` build — its value channel IS the plain-`T` run bit-identically". Two `Real` doors that `Interval` overrides are left at the trait default by `Dual<T, D>` (`crates/geom-core/src/dual.rs`, `impl Real for Dual`), so at `Dual<Interval>` the value channel answers something other than `Interval`'s door:
 
 - **`Real::chosen_point`** (`crates/geom-core/src/real.rs`; `Interval::chosen_point` in `interval.rs`). `Interval` answers the enclosure's midpoint as a point box. The default, which the dual takes, answers the value itself, so the dual's value channel keeps the whole enclosure. Its reader is a face's anchor (`geom_brep::surface_anchored_at`).
 - **`Real::meet_readings`** (`real.rs`; `Interval::meet_readings`). `Interval` answers the intersection of the two readings. The dual answers `first` alone; the trait doc states that ("`Dual<T>`: the default, `first` alone").
@@ -38,7 +40,7 @@ What each door answers on a dual's tangent once its value is `T`'s:
 These callers read a different value at `Dual<Interval>` than at `Interval`:
 
 - `chosen_point`: `geom_brep::extent` (`at.map(Real::chosen_point)`).
-- `meet_readings`: `geom_brep::curve_face::line_quadric` (three sites), `geom_brep::curve_pair::pose` (one), and `geom_brep::props::closure` (two).
+- `meet_readings`: none since 2026-12-24.
 
 ## Adjudicated at filing (2026-12-13, the SCALAR orchestrator)
 
@@ -57,10 +59,13 @@ The `meet_readings` half is untouched by 9047. `real.rs` states the dual's `firs
 
 ## 2026-12-24: the `meet_readings` half is done
 
-`Dual::meet_readings` answers `T`'s meet on the value channel and `first`'s
-tangent. The two readings are of one real, so `first`'s tangent encloses that
-real's derivative whatever `second`'s is. Row: `geom-core`
-`a_dual_over_an_enclosure_meets_two_readings_through_its_base`.
+`Dual::meet_readings` answers `T`'s meet on the value channel, as the page's
+opening asks ("its value channel **is** the plain `T` run, bit for bit"; DL1
+is the rule that a dual never certifies). The tangent is `first`'s, poisoned
+where the met value is. The two tangents are not met, since at some callers
+the readings are one real only for a unit axis or a rotation's frame. Rows in
+`geom-core`: `a_dual_over_an_enclosure_meets_two_readings_through_its_base`
+and `a_meet_with_a_poisoned_reading_poisons_the_tangent_too`.
 
 The adjudication above found no reader that compares the dual's value with the
 `Interval` build. There is one: `topo`'s
