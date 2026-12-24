@@ -601,6 +601,8 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
         ("two bends, along", two_bends(), ALONG),
         ("a straight, out", into_a_straight(), OUT),
     ];
+    // The end cut is refused by the reading that meets it first: the bend's
+    // axis against the plane, or the section against the printed curve.
     match moved(&two_bends(), ALONG, 3.0 * tol().eps()) {
         Err(StepImportError::Interpretation {
             refusal:
@@ -610,6 +612,9 @@ fn a_wall_off_its_neighbours_section_circle_refuses() {
                 },
             ..
         }) => {}
+        Err(StepImportError::BuildEscalated { source, .. })
+            if source.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusAxisGap.erased()) => {
+        }
         other => panic!("along, three ε off: {:?}", other.map(|b| made_of(&b))),
     }
     for (name, legs, unit) in across.into_iter().skip(1) {
