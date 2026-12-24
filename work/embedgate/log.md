@@ -1574,3 +1574,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 03:05Z **Merge 4 holds main at ad742c8cc8** (10222 and 10174 in) and the gate at 0c0c6b2e53, compiles whole at c39b6e0ace; fast suites next. It found three gate tests that compared a decision by its old text name and could never match (`near_tangent_pierce_poses`, two constants of `revalue_corpus`); they go typed.
 
 2026-12-24 03:11Z **PR 10266 is in the gate** (ce7c62fb66); delta read, compiled on it. New test door `topo::test_support::built_unasked`: an operator's finish without the embedding question, a bare body back. The gate lane goes on to the closure job's slow tests. Next into the gate: 10284, 10310, then merge 4.
+
+2026-12-24 03:12Z **PR 10174's repeated runs differ in nothing**: with cause 5 in, both slanted-rims tests stop at the two walls (4v3, 5v1), and nothing comes after cause 6. The split's 8 poses at a vertex alone had no owner; the carry lane takes them after cause 6.
