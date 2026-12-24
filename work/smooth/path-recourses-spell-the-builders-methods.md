@@ -26,8 +26,8 @@ of the class still spelling the builder:
 
 - `path.rs` `PathError::tell`, `SeamArrivalOffDirection`:
   "(Start.arrives_tangent())" and "FILLET (.angle(theta).fillet(r).to(Start))".
-- `path.rs` `PathError::tell`, `ContinuationTargetOffRay`: "author the
-  direction (.turn(delta)/.angle(theta)) and use line_to".
+- `path.rs` `PathError::tell`, `ContinuationTargetOffRay`: "use line_to
+  with no direction bound before it".
 - `path.rs` `PathError::tell`, `NoCornerForFillet` (`CarriersTangent`):
   "author the tangency: .tangent()".
 - `path.rs` `PathError::tell`, `ArcLegOnBoundArrival`:
