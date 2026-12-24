@@ -327,6 +327,24 @@ fn a_loops_pair_is_clear_or_named_for_what_was_read() {
     );
 }
 
+/// **A place left open stands for no later pair.** Two vertices of a finger
+/// stand at one place on two keys, one of them at the end of a spline edge,
+/// whose side is not read ([`a_side_not_read`]). Whether the two parts cross
+/// there is open, for each pair of edges with the place and on both faces.
+///
+/// Red where a later pair with the place says only that it was asked, and so
+/// answers that it stands.
+#[test]
+fn a_place_left_open_stands_for_no_later_pair() {
+    let (body, ..) = splined_finger(true);
+    let (reads, escalated) = named(&body);
+    assert!(reads.len() > 1, "the premise: two pairs share the place");
+    assert!(
+        reads.iter().all(|read| !read.answered()) && !escalated,
+        "no reading said that the two touch: {reads:?}"
+    );
+}
+
 /// **Two vertices at one place on two point keys**: as
 /// [`a_vertex_on_an_edge`], the edge split there.
 #[test]
