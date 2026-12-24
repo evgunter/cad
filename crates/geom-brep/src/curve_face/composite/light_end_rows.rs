@@ -18,7 +18,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 use super::test_support_end_window::{bezier, ground};
-use crate::curve_face::{CrossRefusal, Crossings, OnSpan, cross};
+use crate::curve_face::{CrossRefusal, Crossings, OnSpan, Pose, cross};
 use crate::curve_pair::Span;
 
 /// The band's zeros the rows are read at.
@@ -335,13 +335,17 @@ fn a_light_end_on_every_partner_is_a_window() {
     }
 }
 
-/// **A curve lying along the plane within the band is never answered as
-/// meeting it nowhere**: its net stands `lift` zeros up at the one
-/// control point its neighbours outweigh.
+/// **A curve along the plane within the band is never answered as meeting
+/// it nowhere**: its net stands `lift` zeros up at the one control point
+/// its neighbours outweigh, which leaves the curve under four millionths of
+/// that. Its cover shows the first three within the zero, so the curve lies
+/// in the plane; the last rises past the zero, inside the band, and the
+/// contact at each end is a window.
 #[test]
-fn a_curve_within_the_band_all_along_is_refused() {
+fn a_curve_within_the_band_all_along_lies_in_the_plane_or_is_refused() {
     let w = WEIGHTS[5];
-    for (zero, lift) in ZEROS.iter().flat_map(|&z| [2.0, 1e2, 1e4].map(|l| (z, l))) {
+    let lifts = [(2.0, true), (1e2, true), (1e4, true), (1e6, false)];
+    for (zero, (lift, lies)) in ZEROS.iter().flat_map(|&z| lifts.map(|l| (z, l))) {
         let c = curve(winding(
             [0.0, 0.0, lift * zero, 0.0, 0.0],
             w,
@@ -350,11 +354,20 @@ fn a_curve_within_the_band_all_along_is_refused() {
         ));
         let got = cross(&Span::new(&c, (0.0, 1.0)), &ground(), band(zero));
         let label = format!("zero {zero:e}, lift {lift:e}");
+        let highest = samples().map(|t| c.eval(t).z.abs()).fold(0.0, f64::max);
+        assert_eq!(highest <= zero, lies, "{label}: {highest:e} up");
+        if lies {
+            assert!(
+                matches!(&got, Ok(read) if matches!(read.pose, Pose::Lies(_))),
+                "{label}: {got:?}"
+            );
+            continue;
+        }
+        assert!(got.is_err(), "{label}: {got:?}");
         assert!(
             holds_every_contact(&label, &c, &ground(), &got, band(zero)) > 0,
             "{label}"
         );
-        assert!(got.is_err(), "{label}: {got:?}");
     }
 }
 
