@@ -11,12 +11,20 @@ cost: H
 **What is wrong.** A cut, a fillet, a chamfer and a shell each continue
 one body, and wrap the name of every face, edge and vertex that they keep
 in `From { read, of }`. So a name records how many operations the entity
-has passed through. Inserting or reordering an earlier step then breaks
-every later selection, and paint given to a face before a cut does not
-show after it. Each step also pays for every name in the body.
+has passed through, and an edit early in a chain breaks every selection
+made after it, on entities that it never touched. Each step also pays for
+every name in the body.
+
+**Run, on a plate with ten cuts** and a fillet on the tenth, of an edge
+that no cut touches (2026-12-24, branch `perf/probe-insertion`):
+inserting a cut before the fifth, swapping the fifth and sixth, deleting
+the fifth by hand, and filleting another edge early all break the fillet and paint on the tenth. The edge is whole and
+has one name in the new table, and is offered in none of them. Seven
+selections, two of them chained on others, take seven repairs in three
+rounds.
 
 **The rule** is N1's in `crates/editor-core/src/names/README.md`: such an
-operation passes the names on.
+operation passes the names on, and re-points nothing.
 
 **Where to look.**
 
@@ -33,16 +41,16 @@ operation passes the names on.
   tool cut twice in a chain gives two rows with one read; `verbatim_edge`,
   `passed_on` and `carried_back` gain the continued seat; an n-ary
   subtract wraps its `from` through `member_view` like any member.
-- `appearance::resolve`: the later read's paint wins, where today the
-  last key in map order does. The docs in `appearance.rs` that say paint
-  stops at a boolean narrow to one that gathers.
+- `appearance::resolve` paints every read downstream whose table holds
+  the name, so once names pass it must stop at an operation that
+  continues a body. Paint then shows where it does today.
 - Diagnosis: the ladder's first rung walks the operations that passed the
   name on.
 
 **Test it on** one tool that cuts twice with a fillet between; a part
 whose instance is cut in a document that shares its first edits; a cut of
-two copies; and an insertion, a deletion and a reorder below a selection
-made at the end of a chain.
+two copies; paint on a body that is then cut; and an insertion, a
+deletion and a reorder below a selection made at the end of a chain.
 
 **Done when** those hold, and naming a cut costs in proportion to what
 the cut changed.

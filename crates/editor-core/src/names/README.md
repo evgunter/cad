@@ -116,9 +116,14 @@ tells apart only what that variable holds.
     within one document, so the first operation to read a part's
     instance wraps the part's names once in `From`, and later ones pass
     that on.
-  - What is keyed by a name (a selection, paint) therefore holds through
-    such an operation. Where paint given at two reads meets on one face,
-    the later read's wins.
+  - **It re-points nothing and rebinds nothing** (REFERENCES DM6, N5). A
+    selection is a read and a name, and an edit upstream changes neither.
+    A name passed on denotes the same entity, or what is left of it.
+    Where the entity is divided, merged or gone, the name does not
+    resolve, and says so.
+  - Paint stays on the body that it was put on, and on that body's
+    copies. A paint key states its read, so paint stops at an operation
+    that continues the body, although the name goes on.
 
   *Not yet:* these operations wrap every name that they keep in `From`
   (`work/perf/a-cut-renames-every-face-it-keeps.md`).

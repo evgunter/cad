@@ -89,11 +89,10 @@ the same solution.
   silently, and ask only where it is not certain.
 - **Showing how close a wall is** (W3), while dragging, so that a
   question does not come as a surprise.
-- **Paint through a union.** Paint follows a face through a cut, a
-  fillet, a chamfer and a shell, which keep its name (names README, N1),
-  and stops where bodies are gathered. When a painted body goes into a
-  union, offer to move its paint to the result with one click. Guessing
-  which new face an old one became is banned (N5).
+- **Paint through a boolean.** Paint stays on the body that was painted.
+  When a painted body goes into a boolean, offer to move its paint to
+  the result with one click. Guessing which new face an old one became
+  is banned (N5).
 - **Undo as a tree.** An edit after an undo starts a new branch, and the
   old one stays reachable. The state is already kept that way
   (`viewer::history`). A way to pick a branch is what is missing. The
