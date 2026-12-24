@@ -1892,6 +1892,7 @@ pub use merge_faces::{
 };
 pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
+pub use offset_derive::{REVIEW_LOG, REVIEW_LOG_ON, REVIEW_MODE};
 pub use offset_derive::{
     CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer,
     plane_wall_level_row, root_along, section_near,

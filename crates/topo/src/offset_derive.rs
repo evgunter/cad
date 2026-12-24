@@ -1883,7 +1883,7 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
         t = t - f / g.dot(d);
     }
     let (p, d) = carrier.ders1(t);
-    if touches_about(surface, carrier, (t, arm_at(p).length()), band) {
+    if review_touch(surface, carrier, (t, arm_at(p).length()), span, band) {
         return Ok(Err(CornerVerdict::Graze {
             sine: sine_at(p, d),
         }));
@@ -1894,6 +1894,63 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
         return Ok(Err(CornerVerdict::NoRoot));
     }
     Ok(Ok(t))
+}
+
+/// REVIEW PROBE: which mutant of the touch question runs. 0 the PR, 1 never
+/// (main), 2 always, 3 over the edge's own span, 4 the PR with the graze not
+/// asked of the other edges, 5 a line over ten reaches.
+pub static REVIEW_MODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+/// REVIEW PROBE: every pose asked, as text, while `REVIEW_LOG_ON`.
+pub static REVIEW_LOG: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+/// REVIEW PROBE.
+pub static REVIEW_LOG_ON: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+fn review_touch<T: geom_brep::ScalarLanes>(
+    surface: &Surface<T>,
+    carrier: &Curve3<T>,
+    (at, reach): (T, T),
+    span: (T, T),
+    band: Band,
+) -> bool {
+    use core::sync::atomic::Ordering::Relaxed;
+    let mode = REVIEW_MODE.load(Relaxed);
+    if REVIEW_LOG_ON.load(Relaxed) {
+        let half = match carrier {
+            Curve3::Line(_) => reach,
+            _ => T::pi(),
+        };
+        let about = geom_brep::curve_pair::Span::new(carrier, (at - half, at + half));
+        let p = carrier.eval(at);
+        let gap = geom_brep::implicit_residual(surface, p).abs();
+        let text = match geom_brep::curve_face::pose(&about, surface, band) {
+            Ok(geom_brep::curve_face::Pose::Tangent(touch)) => {
+                format!("TOUCH off {:?} gap {gap:?}", touch.point.distance(p))
+            }
+            Ok(other) => {
+                let s = format!("{other:?}");
+                s.chars().take(24).collect()
+            }
+            Err(u) => format!("UNDECIDED {:?}", u.why),
+        };
+        REVIEW_LOG
+            .lock()
+            .unwrap()
+            .push(format!("{:?}x{:?} {text}", carrier.kind(), surface.kind()));
+    }
+    match mode {
+        1 => false,
+        2 => true,
+        3 => {
+            let about = geom_brep::curve_pair::Span::new(carrier, span);
+            matches!(
+                geom_brep::curve_face::pose(&about, surface, band),
+                Ok(geom_brep::curve_face::Pose::Tangent(_))
+            )
+        }
+        5 => touches_about(surface, carrier, (at, reach * T::from_f64(10.0)), band),
+        _ => touches_about(surface, carrier, (at, reach), band),
+    }
 }
 
 /// **Whether `carrier` touches `surface` about the place a Newton ended**,

@@ -5518,6 +5518,10 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                 .find(|(k, ..)| !covered.contains(k))
                 .cloned()
                 .filter(|_| !points.is_empty())
+                .filter(|_| {
+                    crate::offset_derive::REVIEW_MODE.load(core::sync::atomic::Ordering::Relaxed)
+                        != 4
+                })
             {
                 // A grazed surface no other candidate lies on: the corner
                 // is not on it, and the graze is why. A refused section
