@@ -4968,6 +4968,12 @@ pub fn edge_line<T: Decide>(
         let Some(spare) = holding_spare(&line, &anchored, ends, surfaces, band) else {
             continue;
         };
+        if std::env::var("SAY").is_ok() && geom_core::k_stats::detached(|| geom_core::k_stats::prove("edge_line_holds", Margin::of(spare))).0.is_err() {
+            let q = |n: &str, x: T| { let r = geom_core::k_stats::detached(|| decide_reported("carrier_endpoint_end", Margin::of(x), band)).0; print!(" {n}={}", match r { Ok(d) => format!("{:?}", d.sign), Err(e) => format!("{:?}", e.margin).chars().skip(12).take(58).collect() }); };
+            print!("HOLD"); q("d0", line.distance(ends.0)); q("d1", line.distance(ends.1)); q("x1", (ends.1 - line.origin).cross(line.dir.get()).norm());
+            for s in surfaces { if let Surface::Plane { frame } = s { let h = |p| implicit_residual(s, p); print!(" |"); q("v0", h(ends.0)); q("v1", h(ends.1)); q("o", h(line.origin)); q("foot", h(anchored.line.origin)); q("nd", frame.axis().dot(line.dir.get())); q("rise", frame.axis().dot(line.dir.get()) * anchored.length); q("end", crate::implicit::residual_along(s, &Curve3::Line(anchored.line), anchored.length)); } }
+            println!();
+        }
         if geom_core::k_stats::prove("edge_line_holds", Margin::of(spare))? == Sign::Positive {
             return Ok(anchored);
         }

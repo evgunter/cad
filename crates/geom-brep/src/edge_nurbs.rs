@@ -2654,6 +2654,8 @@ fn free_residual<T: Decide>(
     operands: &[&Surface<T>],
     free: &dyn Fn(T) -> T,
 ) -> T {
+    if std::env::var("SAY").is_ok() { if let Curve3::Line(line) = carrier { let band = Band::linear(geom_core::Tol::witness()).unwrap(); let q = |n: &str, x: T| { let r = geom_core::k_stats::detached(|| crate::dihedral::decide_reported("ssi_hull_sup", geom_core::Margin::of(x), band)).0; print!(" {n}={}", match r { Ok(d) => format!("{:?}", d.sign), Err(e) => format!("{:?}", e.margin).chars().skip(12).take(58).collect() }); };
+        for s in operands { if let Surface::Plane { frame } = s { print!("LIMB"); q("o", crate::implicit::implicit_residual(s, line.origin)); q("nd", frame.axis().dot(line.dir.get())); let nd = frame.axis().dot(line.dir.get()); q("e0", nd * params.0); q("e1", nd * params.1); println!(); } } } }
     let twins: Vec<Surface<T>> = operands
         .iter()
         .map(|s| crate::pcurve_cache::orthonormal_chart(s))
