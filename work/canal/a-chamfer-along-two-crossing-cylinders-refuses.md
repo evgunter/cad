@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P0
 cost: H
+design: true
 refs: [a-fillet-along-two-crossing-cylinders-refuses, chamfer-ends-in-a-curved-end-face]
 ---
 
@@ -21,6 +22,13 @@ and cylinder–plane square to the axis are the only two arms).
 
 Breaking the edge of a cross-hole is one of the commonest operations on a
 turned part, and there is no other spelling of it.
+
+## To decide
+
+What the setback means on two curved supports. The chamfer's contract
+(`crates/sweep/README.md`, "The chamfer's arm table") is stated only for
+the pairs it serves: along the plane, and along the cylinder's axis.
+Weighed with the fillet's band, as one fork.
 
 ## What it takes
 

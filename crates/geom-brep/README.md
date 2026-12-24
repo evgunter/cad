@@ -381,11 +381,16 @@ it, and answers where they meet.
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
-would read only rounding. There, one curve is met with the *plane* of
-the other (`curve_pair::on_surface`). A fixed table says which plane,
-choosing one that crosses the surface all along its curve where there is
-one, and escalating in the band where there is none. In a plane surface
-no such plane exists, so its curves are met by formulas of the plane. So
+would read only rounding. There, one curve is met with a surface that
+holds the other and crosses the carrier all along it
+(`curve_pair::on_surface`). That surface is the other's *plane* where the
+plane does so, and else one square to the carrier along the curve: a
+torus's parallel beside a spline takes a sphere or a cone, since by the
+torus's top and bottom circles its plane is tangent to the torus. A fixed
+table says which curve is met with which one's surface, and a pair with
+no such choice is fixed all the same and escalates in the band. In a
+plane surface no such plane exists, so its curves are met by formulas of
+the plane. So
 that a curve is really on its surface, a curve on a surface is built
 from chart coordinates on a surface record, and a pair on two records
 refuses.
@@ -638,7 +643,7 @@ cusp along both its long edges.
 of equal spheres along a circle or a line. A cone belongs to a varying
 radius. *Not yet*: any other spine, which needs an approximating surface
 (O2) and refuses `SpineUnsupported`
-(`work/band/a-blend-along-a-general-spine-refuses.md`). A fillet's
+(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A fillet's
 trimlines are stored as `TangentIntersection`, since that is what they
 are (C7).
 
@@ -879,7 +884,7 @@ stores the intent, which is the base and the distance, beside a fit
   its own, and the closed enum makes every such place answer.
 
 *Not yet*: any other description. The blend along a general spine would
-be the next (C8; `work/band/a-blend-along-a-general-spine-refuses.md`).
+be the next (C8; `work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
