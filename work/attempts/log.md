@@ -267,3 +267,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **Found roads is up as PR 10859**, frozen at 64bbb36c19 and out for one full review: a line and a conic, or two circles, record whether the meetings that the spans' ends found are all of them, and not which argument said so. Of 60,000 boxes drawn, 81 parted on main and 4 do here; the four are two other causes, each filed P1 by the lane, and a third hole read from the code. The three gate `a-parted-leaf-panics-once-its-known-causes-are-closed`.
 - **PR 10504's fix pass** merged PR 10731's rule into the reading that both change, so `edge_gap::Reach::between`, `edge_meets`, `curved_edges::passes` and `k_stats::decide_past_reported` are new there since its two reviews. I read those closely, and may send them to a reviewer alone.
+
+2026-12-24, 22:00Z
+
+- **PR 10725's fix pass read and accepted** at a1ab6c8db0; it merges when the hosted kernel rows pass. It keeps an escalation of its own where its readings stop on a limit, and not `k_stats::ask`'s `Unanswered`: an unread pair is glued and the build goes on, so a verdict that a witness and a leaf could share would certify past a member whose boxes miss. The rule for later units: **`Unanswered` suits a question whose caller refuses, and an escalation one whose caller goes on.**
+- A new cloud session was refused its start for a limit on running sessions (21:45Z). PR 10859's review runs as a subagent on the orchestrator's own box instead.
