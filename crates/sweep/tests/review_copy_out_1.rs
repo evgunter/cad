@@ -96,8 +96,13 @@ fn an_approximated_caps_copy_earns_its_certificate() {
     };
     let (theirs, ours) = (slot(&body), slot(&copy));
     let (t, o) = (
-        theirs.certificate().expect("the build's cap holds one"),
-        ours.certificate().expect("the copy's cap earns one"),
+        theirs
+            .certificate()
+            .and_then(geom::FitCertificate::offset)
+            .expect("the build's cap holds one"),
+        ours.certificate()
+            .and_then(geom::FitCertificate::offset)
+            .expect("the copy's cap earns one"),
     );
     assert_eq!(
         (

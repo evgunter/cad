@@ -240,6 +240,7 @@ use geom_core::{
     WorkAllowance,
 };
 
+use crate::blend_fit::{BlendCertError, certify_blend};
 use crate::offset_meters::{MeterError, MeterResult, meter_patch, mig};
 use crate::patch_bound::{PatchBoundError, check_direction, unit_scaled_weights};
 use crate::recourse::{NARROW_SPAN, NARROW_SPAN_RECOURSE};
@@ -772,6 +773,15 @@ pub enum OffsetFitError {
     /// as an argument. `tests/offset_fit_band_probes.rs` drives
     /// [`fit_offset`] and [`certify_offset`] here.
     Band(BandError),
+    /// A blend band's refusal ([`crate::blend_fit`]), through the one
+    /// certifier every approximating surface has.
+    Blend(BlendCertError),
+}
+
+impl From<BlendCertError> for OffsetFitError {
+    fn from(e: BlendCertError) -> Self {
+        Self::Blend(e)
+    }
 }
 
 impl From<MeterError> for OffsetFitError {
@@ -852,6 +862,7 @@ impl OffsetFitError {
             | Self::WindowUnsupported { .. }
             | Self::Limb { .. }
             | Self::MintLimb { .. }
+            | Self::Blend(_)
             | Self::Band(_) => None,
         }
     }
@@ -904,6 +915,7 @@ impl OffsetFitError {
     fn write_payload(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Meter(e) => write!(f, "{METER_UNFITTED}: {e}"),
+            Self::Blend(e) => write!(f, "{e}"),
             Self::PatchBound(e) => write!(f, "{e}"),
             // The carriers' own prose is not rendered: their repairs
             // are addressed to a caller supplying samples or a spline,
@@ -1094,7 +1106,7 @@ impl std::error::Error for OffsetFitError {}
 // derives it again here wherever it is not (O5); at a scalar with no
 // derivation lane a finish that must derive refuses the face with
 // `ValidationError::ApproxLaneUnsupported`.
-pub use geom::OffsetCertificate;
+pub use geom::{FitCertificate, OffsetCertificate};
 
 // SHELL-TOLERANCE-CHAIN BEGIN — the sentinel
 // `topo/tests/shell_tolerance_chain.rs` reads. Between here and the END
@@ -1473,7 +1485,10 @@ pub fn classified_at_run(classified: geom::OffsetClassification, tol: Tol) -> bo
 /// own triple) and the transform door's remap
 /// ([`crate::OffsetFitLane::remap`], the same call on a mapped triple).
 ///
-/// The rule: [`certify_offset`] derives over the base's WHOLE chart
+/// Each description has its own derivation: an offset's is
+/// [`certify_offset`], a blend's [`crate::blend_fit`]'s.
+///
+/// The rule for an offset: [`certify_offset`] derives over the base's WHOLE chart
 /// rectangle, so a `window` is honoured exactly when it IS that
 /// rectangle. Checked here rather than attested at each caller —
 /// three copies of one predicate is three chances for two doors to
@@ -1490,7 +1505,7 @@ pub fn certify_offset_over(
     fit: &NurbsSurface<f64>,
     window: geom::ApproxWindow,
     tol: Tol,
-) -> Result<OffsetCertificate, OffsetFitError> {
+) -> Result<FitCertificate, OffsetFitError> {
     certify_offset_over_at(
         description,
         fit,
@@ -1514,12 +1529,18 @@ pub fn certify_offset_over_at(
     window: geom::ApproxWindow,
     tolerance: f64,
     band: Band,
-) -> Result<OffsetCertificate, OffsetFitError> {
-    let geom::SurfaceDescription::Offset { base, d } = description;
-    if window != geom::ApproxWindow::of(&**base) {
-        return Err(OffsetFitError::WindowUnsupported { window });
+) -> Result<FitCertificate, OffsetFitError> {
+    match description {
+        geom::SurfaceDescription::Offset { base, d } => {
+            if window != geom::ApproxWindow::of(&**base) {
+                return Err(OffsetFitError::WindowUnsupported { window });
+            }
+            certify_offset_at(base, fit, *d, tolerance, band).map(FitCertificate::Offset)
+        }
+        geom::SurfaceDescription::Blend(blend) => {
+            Ok(certify_blend(blend, fit, window, tolerance).map(FitCertificate::Blend)?)
+        }
     }
-    certify_offset_at(base, fit, *d, tolerance, band)
 }
 
 // ---------------------------------------------------------------------
@@ -1644,7 +1665,7 @@ pub fn certify_minted(
     fit: &NurbsSurface<f64>,
     window: geom::ApproxWindow,
     tol: Tol,
-) -> Result<OffsetCertificate, OffsetFitError> {
+) -> Result<FitCertificate, OffsetFitError> {
     as_mint_limb(certify_offset_over(description, fit, window, tol))
 }
 
@@ -1666,14 +1687,14 @@ fn as_mint_limb<C>(r: Result<C, OffsetFitError>) -> Result<C, OffsetFitError> {
 #[cfg(any(test, feature = "test-support"))]
 /// **The approximating-surface door**: fit the offset of `base` at
 /// signed distance `d` ([`fit_offset`]) and derive the certificate
-/// on the stored triple ([`certify_minted`]), not carry it out of the
+/// on the finished fit ([`certify_offset`]), not carry it out of the
 /// refinement loop: the certificate handed back is one OF the surface
 /// handed back.
 ///
 /// # Errors
 ///
 /// [`OffsetFitError`]: everything [`fit_offset`] refuses
-/// ([`OffsetFitError::Band`] included), plus [`certify_minted`]'s
+/// ([`OffsetFitError::Band`] included), plus [`certify_offset`]'s
 /// refusals on the fresh fit. The fit runs at [`WorkAllowance::ONE`]. A
 /// rational fit takes the same path as a polynomial one — the composite
 /// is weighted, so rationality is not a refusal cause.
@@ -1683,8 +1704,14 @@ pub fn approx_offset_surface(
     tol: Tol,
 ) -> Result<CertifiedOffset, OffsetFitError> {
     let (fit, record) = fit_offset(&base, d, tol, WorkAllowance::ONE)?;
+    let certificate = as_mint_limb(certify_offset_at(
+        &base,
+        &fit,
+        d,
+        precision_target(tol),
+        run_band(tol)?,
+    ))?;
     let spec = spec_of(base, d, fit);
-    let certificate = certify_minted(&spec.description, &spec.fit, spec.window, tol)?;
     Ok(CertifiedOffset {
         surface: std::sync::Arc::new(geom::ApproxSurface::new(spec)),
         certificate,
@@ -1708,14 +1735,8 @@ pub fn approx_offset_surface_at(
     band: Band,
 ) -> Result<CertifiedOffset, OffsetFitError> {
     let (fit, record) = fit_offset_at(&base, d, tolerance, band, WorkAllowance::ONE)?;
+    let certificate = as_mint_limb(certify_offset_at(&base, &fit, d, tolerance, band))?;
     let spec = spec_of(base, d, fit);
-    let certificate = as_mint_limb(certify_offset_over_at(
-        &spec.description,
-        &spec.fit,
-        spec.window,
-        tolerance,
-        band,
-    ))?;
     Ok(CertifiedOffset {
         surface: std::sync::Arc::new(geom::ApproxSurface::new(spec)),
         certificate,
@@ -1764,7 +1785,7 @@ fn nan_residual_at(on_locus_max: f64, tolerance: f64) -> Result<(), OffsetFitErr
 pub fn recertify_approx(
     approx: &geom::ApproxSurface<f64>,
     tol: Tol,
-) -> Result<OffsetCertificate, OffsetFitError> {
+) -> Result<FitCertificate, OffsetFitError> {
     certify_offset_over(approx.description(), approx.fit(), approx.window(), tol)
 }
 
@@ -1780,7 +1801,7 @@ pub fn recertify_approx_at(
     approx: &geom::ApproxSurface<f64>,
     tolerance: f64,
     band: Band,
-) -> Result<OffsetCertificate, OffsetFitError> {
+) -> Result<FitCertificate, OffsetFitError> {
     certify_offset_over_at(
         approx.description(),
         approx.fit(),
@@ -1944,7 +1965,7 @@ fn seed_direction(kv: &KnotVector) -> Vec<f64> {
 
 /// The sample list with a midpoint inserted into every interval whose
 /// index is marked — the refinement step.
-fn bisect(params: &[f64], marked: &[bool]) -> Vec<f64> {
+pub(crate) fn bisect(params: &[f64], marked: &[bool]) -> Vec<f64> {
     let mut out = Vec::with_capacity(params.len() * 2);
     for (i, w) in params.windows(2).enumerate() {
         out.push(w[0]);
@@ -2238,7 +2259,7 @@ fn directional_mark(
 }
 
 /// Marks every interval of `params` that overlaps one of the ranges.
-fn mark(params: &[f64], ranges: impl Iterator<Item = (f64, f64)>) -> Vec<bool> {
+pub(crate) fn mark(params: &[f64], ranges: impl Iterator<Item = (f64, f64)>) -> Vec<bool> {
     let mut out = vec![false; params.len().saturating_sub(1)];
     for (lo, hi) in ranges {
         for (i, w) in params.windows(2).enumerate() {
@@ -2448,7 +2469,7 @@ fn recentre_origin(base: &NurbsSurface<f64>) -> Origin {
 }
 
 /// Componentwise cross product of two triples of channels.
-fn cross_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> [PatchSpans; 3] {
+pub(crate) fn cross_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> [PatchSpans; 3] {
     [
         a[1].mul(&b[2]).sub(&a[2].mul(&b[1])),
         a[2].mul(&b[0]).sub(&a[0].mul(&b[2])),
@@ -2457,7 +2478,7 @@ fn cross_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> [PatchSpans; 3] {
 }
 
 /// Dot product of two triples of channels.
-fn dot_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> PatchSpans {
+pub(crate) fn dot_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> PatchSpans {
     a[0].mul(&b[0]).add(&a[1].mul(&b[1])).add(&a[2].mul(&b[2]))
 }
 

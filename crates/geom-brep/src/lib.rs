@@ -116,6 +116,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::OffsetFitLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SsiLane<T> {}
 }
+pub mod blend_fit;
 pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
@@ -166,6 +167,9 @@ pub mod tangent;
 pub mod variety;
 pub mod within_band;
 
+pub use blend_fit::{
+    BlendCertError, BlendDescriptionError, BlendFitError, BlendLimb, SpineStretch, StretchEnd,
+};
 pub use carrier_eq::CarrierEqRead;
 pub use carrier_eq::{
     CarrierDesc, CarrierEqError, CarrierRelation, CarrierVerdict, CoincidenceMeasure,
