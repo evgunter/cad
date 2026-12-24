@@ -24,6 +24,10 @@ radius from 45 µm on. So it is every such pair, of which these are met:
   shaft through one point of it;
 - on any curved face, a fitted section curve against a second one, or
   against an oblique cut.
+- on any curved face, one fitted section curve stated twice, once each
+  way: the two are one edge, as where two bodies share a face whose rim is
+  such a curve and store it in opposite directions. Any length past the
+  45 µm above meets it. Stated twice the same way it reads together.
 
 What would answer them: a wall for an ellipse (the plane it lies in, which
 on a cylinder or a cone is square enough to the face but where the cut is
