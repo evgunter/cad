@@ -465,12 +465,12 @@ fn a_fine_fit_by_chords_costs_what_the_curve_does() {
 
 /// **Corners crowded into one cell are read once the rounds part them.**
 /// A side of the fourth wall's body is a staircase of five right angles
-/// held by one image, `1/50` of its domain apart, in one or two cells of
-/// round 0. None of them leads there, so the first rounds read a lune
-/// round them; from the round whose cells hold one each, every piece is a
-/// straight run and the face is read to its rounding. The same staircase
-/// held by an image a step is read so in one round, and says what the flux
-/// is.
+/// held by one image, `1/50` of its domain apart: round 0 holds them two
+/// and three to a cell. A cut takes at most one of a cell, so the first
+/// rounds read a lune round the rest; from the round whose cells hold one
+/// each, every piece is a straight run and the face is read to its
+/// rounding. The same staircase held by an image a step is read so in one
+/// round, and says what the flux is.
 ///
 /// Red against the uniform cuts alone, under which the width falls four
 /// times a round to the budget's end.

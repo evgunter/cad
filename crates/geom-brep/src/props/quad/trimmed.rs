@@ -528,7 +528,8 @@ fn leading_corners(img: &TrimPiece, grid: &[f64], clearance: f64) -> Vec<Option<
     for (i, w) in img.control.windows(3).enumerate() {
         let [a, b, c] = [vertex(w[0]), vertex(w[1]), vertex(w[2])];
         let (s, t) = ((b.0 - a.0, b.1 - a.1), (c.0 - b.0, c.1 - b.1));
-        let turn = (s.0 * t.1 - s.1 * t.0).abs().atan2(s.0 * t.0 + s.1 * t.1);
+        let (sin, cos) = (s.0 * t.1 - s.1 * t.0, s.0 * t.0 + s.1 * t.1);
+        let turn = geom_core::Real::atan2(sin.abs(), cos);
         // The knots under the control point `i + 1`: all one where it
         // stands at a corner.
         let under = &knots[i + 2..i + 2 + p];
