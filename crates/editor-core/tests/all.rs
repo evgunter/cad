@@ -101,6 +101,8 @@ mod a_node_failure_carries_its_site;
 mod a_path_node;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
+#[path = "a_rerun_asks_again_only_what_changed.rs"]
+mod a_rerun_asks_again_only_what_changed;
 #[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]

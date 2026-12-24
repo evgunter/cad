@@ -259,11 +259,12 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
 /// **from the previous run, completed or not**: an edit cancels the run
 /// before it, and what that run had finished is the next one's to reuse,
 /// beside what the last completed run left (the kernel's rule, on
-/// `evaluate`). An operation cannot be stopped part-way,
-/// so a slow boolean an edit cancels is finished, and is not run again.
-/// It primes whatever resolver that run crossed the document seam with: an instantiate node's content key is
-/// its pin, a version cannot change, so a reused part is the content
-/// the document pins under any resolver (IDENTITY DI2).
+/// `evaluate`). An operation cannot be stopped part-way, so a slow
+/// boolean an edit cancels is finished, and is not run again. It primes
+/// whatever resolver that run crossed the document seam with: an
+/// instantiate node's content key is its pin, a version cannot change,
+/// so a reused part is the content the document pins under any resolver
+/// (IDENTITY DI2).
 ///
 /// The other rule is **prime only from a run of the SAME DOCUMENT**,
 /// and its home is the KERNEL, not here (DI3): `evaluate` drops a

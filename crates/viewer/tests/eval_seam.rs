@@ -439,6 +439,50 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
     );
 }
 
+/// **What a run that stopped had built, the next reuses.** The first
+/// run of the document runs out of its member budget at a row of copies
+/// after it has built the plate, as an edit's cancel stops one between
+/// two nodes; the edit that follows makes the row three long. Red if
+/// the seam primes from a completed run alone: the plate is then built
+/// again.
+#[test]
+fn a_stopped_runs_nodes_prime_the_next() {
+    let tol = Tol::witness();
+    let (plate, _profile, extrude) = common::parametric_plate(tol);
+    let of = |copies: i64| {
+        common::row_of_copies(
+            &plate,
+            extrude,
+            copies,
+            (pncad::document::TargetAxis::X, 0.05),
+            tol,
+        )
+        .0
+    };
+    let mut seam = InlineEvaluator::new();
+    let mut run = |generation, doc| {
+        seam.submit(EvalRequest {
+            generation,
+            doc,
+            tol,
+            resolver: None,
+            seed: None,
+        });
+        seam.poll().expect("a result").evaluation
+    };
+    let stopped = run(Generation::FIRST, of(i64::from(u32::MAX)));
+    assert!(matches!(stopped.outcome, EvalOutcome::Exhausted { .. }));
+    let built = stopped.value(extrude).expect("the plate was built");
+
+    let next = run(Generation::FIRST.next(), of(3));
+    assert_eq!(next.outcome, EvalOutcome::Completed);
+    let served = next.value(extrude).expect("the plate stands");
+    assert!(
+        Arc::ptr_eq(&built.verdicts, &served.verdicts),
+        "the plate is the stopped run's, not another build of it"
+    );
+}
+
 #[test]
 fn the_seams_result_agrees_with_a_direct_evaluation() {
     // The seam is plumbing, and plumbing that quietly evaluated
