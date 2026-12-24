@@ -1546,3 +1546,298 @@ fn l_a_trimmed_face_keeps_its_selection() {
         );
     }
 }
+
+// ---- Two operations in both orders, read with the names that the
+// proposal gives: a name that a cut, a fillet or a shell keeps is passed
+// on, so its `From` over the continued body is taken off. ----
+
+/// `name` as the proposal has it. `strict`: a piece keeps the wrapper of
+/// the operation that cut it; else a piece is stated on its parent's own
+/// name.
+fn passed_on(v: &serde_json::Value, chain: &BTreeSet<String>, strict: bool) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Value::Object(m) if m.contains_key("path") && m.contains_key("node") => {
+            let mut m = m.clone();
+            let path = m["path"].as_array().unwrap().clone();
+            if let Some(f) = path[0].get("From")
+                && chain.contains(&f["read"].to_string())
+                && !(strict && path.len() > 1)
+            {
+                let inner = passed_on(&f["of"], chain, strict);
+                let mut inner = inner.as_object().unwrap().clone();
+                let rest = path[1..].iter().map(|s| passed_on(s, chain, strict));
+                inner["path"].as_array_mut().unwrap().extend(rest);
+                return Value::Object(inner);
+            }
+            m["path"] = path.iter().map(|s| passed_on(s, chain, strict)).collect();
+            Value::Object(m)
+        }
+        Value::Object(m) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in m {
+                let mut v = passed_on(v, chain, strict);
+                // Sets, which the emitters sort by the wrapped names.
+                if ["Merged", "Borders", "Keeps", "Ends", "EdgeCrossing"].contains(&k.as_str())
+                    && let Some(a) = v.as_array_mut()
+                {
+                    a.sort_by_key(ToString::to_string);
+                }
+                out.insert(k.clone(), v);
+            }
+            Value::Object(out)
+        }
+        Value::Array(a) => a.iter().map(|v| passed_on(v, chain, strict)).collect(),
+        other => other.clone(),
+    }
+}
+
+fn chain_reads(b: &Bench) -> BTreeSet<String> {
+    b.cuts
+        .iter()
+        .chain([&b.plate])
+        .map(|&n| serde_json::to_value(last(&b.doc, n)).unwrap().to_string())
+        .collect()
+}
+
+fn as_proposed(b: &Bench, name: &StableName, strict: bool) -> String {
+    let v = serde_json::to_value(name).unwrap();
+    passed_on(&v, &chain_reads(b), strict).to_string()
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Op {
+    /// A round hole through the plate, by the index of its tool.
+    Hole(usize),
+    Fillet(On),
+    Chamfer(On),
+    /// Hollow, open at the bottom.
+    Shell,
+}
+
+const TOP_LEFT: On = On([Some(0.0), None, Some(H)]);
+const FRONT_LEFT: On = On([Some(0.0), Some(0.0), None]);
+const BOTTOM: On = On([None, None, Some(0.0)]);
+
+/// `op` on `from`; `Err` where the entity it selects on the plate has no
+/// entity of that name left, as proposed.
+fn put(b: &mut Bench, from: RecipeNodeId, op: Op) -> Result<RecipeNodeId, &'static str> {
+    let ev = eval(&b.doc);
+    let find = |b: &Bench, kind, on| -> Result<StableName, &'static str> {
+        let want = as_proposed(b, &one_on(&ev, b.plate, kind, on), false);
+        let table = ev.table_at(from).ok_or("the body before it is refused")?;
+        table
+            .iter()
+            .map(|(n, _)| n)
+            .find(|n| as_proposed(b, n, false) == want)
+            .cloned()
+            .ok_or("its selection does not resolve")
+    };
+    let id = match op {
+        Op::Hole(i) => {
+            let tool = b.tools[i];
+            b.cut(&format!("{op:?}"), from, tool)
+        }
+        Op::Fillet(on) => {
+            let e = find(b, EntityKind::Edge, on)?;
+            b.fillet(&format!("{op:?}"), from, e)
+        }
+        Op::Chamfer(on) => {
+            let e = find(b, EntityKind::Edge, on)?;
+            b.insert(
+                "chamfer",
+                Node::Chamfer {
+                    distance: len(R),
+                    selection: Operand::select(from, vec![e]),
+                },
+            )
+        }
+        Op::Shell => {
+            let f = find(b, EntityKind::Face, BOTTOM)?;
+            b.insert(
+                "shell",
+                Node::Shell {
+                    thickness: len(0.05),
+                    open: Operand::select(from, vec![f]),
+                },
+            )
+        }
+    };
+    b.cuts.push(id);
+    let ev = eval(&b.doc);
+    if let Some(e) = fixture::own_failure(&ev, id) {
+        println!(
+            "      ({op:?} refused: {})",
+            clip(&format!("{:?}", e.kind), 160)
+        );
+        return Err("the operation refuses");
+    }
+    Ok(id)
+}
+
+/// Every edge and face by its proposed name, with the shape it has.
+fn shapes(b: &Bench, node: RecipeNodeId, strict: bool) -> BTreeMap<String, (EntityKind, String)> {
+    let ev = eval(&b.doc);
+    let body = fixture::in_space(ev.value(node).unwrap().payload.one_body().unwrap().unwrap());
+    let at = |v| {
+        let p: Point3<f64> = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        [p.x, p.y, p.z].map(|c| (c * 1e7).round() as i64)
+    };
+    let mut out = BTreeMap::new();
+    for (n, entry) in ev.table_at(node).unwrap().iter() {
+        let Entry::Unique(r) = entry else {
+            println!("      (a tie: {})", b.short(n));
+            continue;
+        };
+        let mut pts: Vec<[i64; 3]> = match r.key {
+            EntityKey::Edge(e) => {
+                let (a, c) = body.edge_vertices(e).unwrap();
+                vec![at(a), at(c)]
+            }
+            EntityKey::Face(f) => fixture::face_vertices(&body, f)
+                .into_iter()
+                .map(at)
+                .collect(),
+            _ => continue,
+        };
+        pts.sort_unstable();
+        let was = out.insert(as_proposed(b, n, strict), (n.kind, format!("{pts:?}")));
+        if was.is_some() {
+            println!("      COLLISION on {}", b.short(n));
+        }
+    }
+    out
+}
+
+#[test]
+fn i_two_operations_in_both_orders() {
+    // h0, h1 apart; h2, h3 overlap on the front edge; h4 takes the
+    // front edge's left end; h5 lies inside the plate near the fillet.
+    let tools = [
+        (3.0, 2.0, 0.2),
+        (6.0, 2.0, 0.2),
+        (5.0, 0.05, 0.2),
+        (5.3, 0.05, 0.2),
+        (0.05, 0.05, 0.3),
+        (6.2, 2.0, 0.2),
+    ];
+    let pairs = [
+        ("two holes apart", Op::Hole(0), Op::Hole(1)),
+        ("two holes that overlap", Op::Hole(1), Op::Hole(5)),
+        (
+            "two bites that overlap on one edge",
+            Op::Hole(2),
+            Op::Hole(3),
+        ),
+        ("a hole and the shell", Op::Hole(0), Op::Shell),
+        ("a bite and the shell", Op::Hole(2), Op::Shell),
+        ("a fillet and the shell", Op::Fillet(TOP_FRONT), Op::Shell),
+        (
+            "a hole and a fillet far from it",
+            Op::Hole(0),
+            Op::Fillet(TOP_FRONT),
+        ),
+        (
+            "a bite and the fillet of that edge",
+            Op::Hole(2),
+            Op::Fillet(TOP_FRONT),
+        ),
+        (
+            "the edge's end cut off, and its fillet",
+            Op::Hole(4),
+            Op::Fillet(TOP_FRONT),
+        ),
+        (
+            "two fillets that share a corner",
+            Op::Fillet(TOP_LEFT),
+            Op::Fillet(TOP_FRONT),
+        ),
+        (
+            "a corner's upright fillet and a top one",
+            Op::Fillet(FRONT_LEFT),
+            Op::Fillet(TOP_FRONT),
+        ),
+        (
+            "a corner's upright chamfer and a top one",
+            Op::Chamfer(FRONT_LEFT),
+            Op::Chamfer(TOP_FRONT),
+        ),
+    ];
+    for (title, x, y) in pairs {
+        println!("\n== I. {title}: {x:?}, {y:?}");
+        let run = |first: Op, second: Op| {
+            let mut b = chain_of(0);
+            for (i, (px, py, r)) in tools.iter().enumerate() {
+                let (_, tool) = b.tool(&format!("t{i}"), *px, *py, *r);
+                b.tools.push(tool);
+            }
+            let plate = b.plate;
+            let mid = put(&mut b, plate, first)?;
+            let end = put(&mut b, mid, second)?;
+            Ok::<_, &'static str>((b, end))
+        };
+        let (xy, yx) = (run(x, y), run(y, x));
+        let (Ok((bx, ex)), Ok((by, ey))) = (&xy, &yx) else {
+            println!(
+                "  first order: {}; second: {}",
+                xy.as_ref().err().unwrap_or(&"builds"),
+                yx.as_ref().err().unwrap_or(&"builds")
+            );
+            continue;
+        };
+        // One edit sequence mints one id, so the operations' own ids
+        // differ between the two orders: a name that cites one is told by
+        // the operation it means.
+        let relabel = |b: &Bench, first_is_x: bool, s: String| {
+            let mut s = s;
+            for (i, &n) in b.cuts.iter().enumerate() {
+                let who = if (i == 0) == first_is_x { "@X" } else { "@Y" };
+                let id = serde_json::to_value(n).unwrap().to_string();
+                let read = serde_json::to_value(last(&b.doc, n)).unwrap().to_string();
+                s = s
+                    .replace(&read, &format!("\"out{who}\""))
+                    .replace(&id, &format!("\"{who}\""));
+            }
+            s
+        };
+        for strict in [false, true] {
+            let table = |b: &Bench, e, first| -> BTreeMap<String, (EntityKind, String)> {
+                shapes(b, e, strict)
+                    .into_iter()
+                    .map(|(k, v)| (relabel(b, first, k), v))
+                    .collect()
+            };
+            let (tx, ty) = (table(bx, *ex, true), table(by, *ey, false));
+            let both: Vec<_> = tx.keys().filter(|k| ty.contains_key(*k)).collect();
+            let moved: Vec<_> = both.iter().filter(|k| tx[**k].1 != ty[**k].1).collect();
+            let shapes_x: BTreeSet<_> = tx.values().collect();
+            let same_solid = shapes_x == ty.values().collect::<BTreeSet<_>>();
+            println!(
+                "  {}: same cells {same_solid}; names {} / {}, in both {}, of those with another shape {}",
+                if strict {
+                    "pieces wrapped"
+                } else {
+                    "pieces bare   "
+                },
+                tx.len(),
+                ty.len(),
+                both.len(),
+                moved.len()
+            );
+            for k in moved {
+                println!(
+                    "      {:?} {}\n         {}\n         {}",
+                    tx[*k].0,
+                    clip(k, 200),
+                    clip(&tx[*k].1, 260),
+                    clip(&ty[*k].1, 260)
+                );
+            }
+            for (side, a, o) in [("X,Y", &tx, &ty), ("Y,X", &ty, &tx)] {
+                for (k, v) in a.iter().filter(|(k, _)| !o.contains_key(*k)).take(8) {
+                    println!("      only {side}: {:?} {}", v.0, clip(k, 230));
+                }
+            }
+        }
+    }
+}
