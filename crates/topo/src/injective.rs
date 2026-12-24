@@ -21398,13 +21398,16 @@ struct AboutCylinder {
 /// Then `(ψ∘Φ)_u` is the first over `|w|`, and `(ψ∘Φ)_uu` is the second
 /// less `(ψ∘Φ)_u²`, over `|w|`. These are the values [`Psi::rate`] and
 /// [`Psi::second`] enclose, regrouped, so the two enclosures are met.
+/// `|w|² = |s|² + 2r·s·e + r²·(|e|² − (a·e)²/|a|²)` is read the same way: off
+/// a turned wall's box the distance may reach zero.
 ///
 /// `e·e′` and `|e′|² − |e|²` are zero for a square frame of units. The
 /// stored one is that only to rounding, so neither is taken as zero, and
 /// `a·e`, `s·e` and their primes are formed from the frame's two axes before
 /// `u` is read: `e`'s own box holds nothing square to `a`. With
 /// `d = |Y|² − |X|²` and `m = X·Y` they are `½·sin 2u·d + cos 2u·m` and
-/// `cos 2u·d − 2·sin 2u·m`, each enclosed over every `u`.
+/// `cos 2u·d − 2·sin 2u·m`, and `|e|²` is `|X|² + sin² u·d + sin 2u·m`, each
+/// enclosed over every `u`.
 fn about_cylinder(
     psi: &Psi,
     p: &Presented<'_>,
@@ -21426,14 +21429,11 @@ fn about_cylinder(
         (x * cos + y * sin, y * cos - x * sin)
     };
     let s = square_to(a, frame.origin() - o) + square_to(a, frame.axis()) * iv(y);
-    let w = geom::Line {
-        origin: o,
-        dir: axis,
-    }
-    .distance(p.image(x, y));
     let ((ae, ae1), (se, se1), a2) = (round(a), round(s), a.norm_squared());
     let (d, m) = (fy.norm_squared() - fx.norm_squared(), fx.dot(fy));
     let any = iv((-1.0, 1.0));
+    let ee = fx.norm_squared() + iv((0.0, 1.0)) * d + any * m;
+    let w = (s.norm_squared() + r * se * at(2.0) + r.powi(2) * (ee - ae.powi(2) / a2)).sqrt();
     let across = any * d * at(0.5) + any * m;
     let apart = any * d + any * m * at(2.0);
     let rate = r * (se1 + r * (across - ae * ae1 / a2)) / w;
