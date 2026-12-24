@@ -670,6 +670,7 @@ failure-output = "immediate-final"
 # Unit rows of geom-brep's image and quadrature doors (hosted runner; the
 # starred ones read beside other rows, and not alone):
 #    0.61 s  geom-brep pcurve_cache::carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band
+#    0.26 s  geom-brep pcurve_cache::speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn
 #    0.37 s  geom-brep props::quad::trimmed::tests::q12_a_knot_inside_the_old_sliver_guard_is_still_cut
 #    1.06 s  geom-brep curve_pair::span_rows::a_box_read_as_its_witness_holds_no_member_placed_otherwise (a cloud box, scaled by the speed reference)
 #    0.40 s* geom-brep props::quad::trimmed::tests::an_area_no_level_narrows_is_read_once
@@ -3676,6 +3677,7 @@ not (
   (binary_id(topo::all) & (test(=a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_certifies_its_rows_and_refuses_its_volume_by_name) | test(=a_face_across_its_walls_seam_at_rest::a_face_of_iso_rows_across_its_walls_seam_refuses_its_volume_by_name) | test(=a_face_across_its_walls_seam_at_rest::a_split_across_the_seam_places_each_childs_row) | test(=a_face_across_its_walls_seam_at_rest::a_rim_across_the_seam_reads_the_crease_it_makes) | test(=a_face_across_its_walls_seam_at_rest::the_same_solid_cut_on_the_seam_finishes))) |
   (binary_id(topo) & (test(=chart_region::lane_rows::a_turned_pair_touching_at_every_member_leaves_no_escalation) | test(=chart_region::lane_rows::a_pair_a_member_laps_past_its_first_shared_run_escalates) | test(=chart_region::lane_rows::a_needle_hides_no_lap_of_some_member) | test(=chart_region::lane_rows::a_shallow_touch_reads_alike_over_a_box_and_at_its_members))) |
   (binary_id(geom-brep) & (test(=curve_pair::span_rows::a_box_read_as_its_witness_holds_no_member_placed_otherwise) | test(=pcurve_cache::carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band) | test(=props::quad::trimmed::tests::q12_a_knot_inside_the_old_sliver_guard_is_still_cut) | test(=props::quad::trimmed::tests::an_area_no_level_narrows_is_read_once) | test(=pcurve_cache::circle_lane_rows::the_torus_charge_holds_on_every_family) | test(=pcurve_cache::carrier_image_rows::the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut) | test(=pcurve_cache::speed_net_rows::a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are))) |
+  (binary_id(geom-brep) & test(=pcurve_cache::speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn)) |
   (binary_id(topo) & (test(=review_d18::valid_fixtures_never_refuse_a_kill_anchor) | test(=transform::chain_rows::a_brick_moved_forty_times_keeps_its_lines_unit_and_on_their_vertices))) |
   (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
   (binary_id(sweep::all) & test(=a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings)) |
