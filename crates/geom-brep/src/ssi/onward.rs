@@ -271,9 +271,9 @@ pub(crate) struct Stretch<'a> {
 /// reads its margin. The finer costs many times the other, and is asked
 /// only where it is needed.
 pub(crate) struct Across<'a> {
-    /// The section's direction, of either length: what most stretches are
-    /// read by.
-    pub(crate) direction: [Interval; 3],
+    /// The section's directions over the box: what most stretches are read
+    /// by.
+    heading: Option<Heading>,
     /// The crossing, read when first asked.
     pub(crate) crossing: LazyCell<Crossing, Box<dyn FnOnce() -> Crossing + 'a>>,
 }
@@ -281,7 +281,7 @@ pub(crate) struct Across<'a> {
 impl<'a> Across<'a> {
     pub(crate) fn new(direction: [Interval; 3], crossing: impl FnOnce() -> Crossing + 'a) -> Self {
         Self {
-            direction,
+            heading: Heading::of(&direction),
             crossing: LazyCell::new(Box::new(crossing)),
         }
     }
@@ -354,7 +354,7 @@ impl Run<'_, '_> {
             let Some(across) = &stretch.across else {
                 continue;
             };
-            let whole = Heading::of(&across.direction).filter(Heading::reads);
+            let whole = across.heading.filter(Heading::reads);
             let mut open: Vec<_> = parts(self.spans, stretch.params).collect();
             while let Some((s, part)) = open.pop() {
                 let heading = whole.or_else(|| self.heading(k, part));
@@ -376,13 +376,13 @@ const NODE_HALVINGS: usize = 16;
 /// The section's direction over a stretch: a unit axis, and the cone about
 /// it that holds the section's tangent over the box, by a lower bound on
 /// its cosine and an upper one on its sine; and the enclosure `tangent` of
-/// that tangent, not normalised, where one is read.
+/// that tangent, not normalised, with its length, where one is read.
 #[derive(Clone, Copy)]
 struct Heading {
     axis: [Interval; 3],
     cosine: f64,
     sine: f64,
-    tangent: Option<[Interval; 3]>,
+    tangent: Option<([Interval; 3], Interval)>,
 }
 
 impl Heading {
@@ -398,27 +398,28 @@ impl Heading {
         if !tangent.iter().all(|t| t.is_certified()) {
             return None;
         }
+        let norm = |v: &[Interval; 3]| Certification::sqrt(geom_core::interval::norm_sq(v));
+        let whole = norm(tangent);
         let mid = tangent.map(middle);
         let length = mid.iter().map(|m| m.powi(2)).sum::<f64>().sqrt();
         let any = Self {
             axis: [1.0, 0.0, 0.0].map(point),
             cosine: -1.0,
             sine: 1.0,
-            tangent: Some(*tangent),
+            tangent: Some((*tangent, whole)),
         };
         if !(length.is_finite() && length > 0.0) {
             return Some(any);
         }
         let axis = mid.map(|m| point(m / length));
-        let norm = |v: &[Interval; 3]| Certification::sqrt(geom_core::interval::norm_sq(v));
         let along = geom_core::interval::dot(&axis, tangent);
-        let cosine = low(point(low(along)) / point(high(norm(tangent))));
+        let cosine = low(point(low(along)) / point(high(whole)));
         if !(cosine.is_finite() && cosine > 0.0) {
             return Some(Self { axis, ..any });
         }
         let across = high(norm(&geom_core::interval::cross(&axis, tangent)));
         // `min` takes one where no length reads.
-        let sine = high(point(across) / point(low(norm(tangent)))).min(1.0);
+        let sine = high(point(across) / point(low(whole))).min(1.0);
         Some(Self {
             axis,
             cosine,
@@ -449,14 +450,13 @@ impl Heading {
         let cosine = Interval::hull(point(self.cosine), point(1.0));
         let part = along * cosine;
         let (least, most) = (low(part - room), high(part + room));
-        let Some(tangent) = &self.tangent else {
+        let Some((tangent, length)) = &self.tangent else {
             return (least, most);
         };
-        let length = Certification::sqrt(geom_core::interval::norm_sq(tangent));
         let product = geom_core::interval::dot(d, tangent);
         // Each end over the length that takes it farthest out.
         let over = |x: f64, length: f64| point(x) / point(length);
-        let (short, long) = (low(length), high(length));
+        let (short, long) = (low(*length), high(*length));
         let (lo, hi) = (low(product), high(product));
         let own_least = low(over(lo, if lo < 0.0 { short } else { long }));
         let own_most = high(over(hi, if hi < 0.0 { long } else { short }));
@@ -464,11 +464,19 @@ impl Heading {
         (least.max(own_least), most.min(own_most))
     }
 
+    /// Whether the move `d` is shown, off the tangent alone, to fall along
+    /// no direction the section takes. Moves that all advance add up to one
+    /// that does.
+    fn advances(&self, d: &[Interval; 3]) -> bool {
+        self.tangent
+            .is_some_and(|(t, _)| low(geom_core::interval::dot(d, &t)) >= 0.0)
+    }
+
     /// The other way along the section.
     fn turned(self) -> Self {
         Self {
             axis: self.axis.map(|a| -a),
-            tangent: self.tangent.map(|t| t.map(|t| -t)),
+            tangent: self.tangent.map(|(t, length)| (t.map(|t| -t), length)),
             ..self
         }
     }
@@ -514,7 +522,7 @@ pub(crate) fn backs_up(run: Run<'_, '_>, enough: f64, halvings: usize) -> Fall {
     };
     for (k, stretch) in run.stretches.iter().enumerate() {
         let along = match &stretch.across {
-            Some(across) => Heading::of(&across.direction).map_or(Along::Part, Along::Whole),
+            Some(across) => across.heading.map_or(Along::Part, Along::Whole),
             None => match run.at_node(k) {
                 Some(h) => Along::Node(h),
                 None => return Fall::Unread,
@@ -631,7 +639,7 @@ pub(crate) fn passes_start(
     // The farthest a whole box's carrier has stood from the start, and
     // whether the section has turned by less than square since.
     let mut farthest = 0.0f64;
-    let set_out = Heading::of(&setting_out.direction);
+    let set_out = setting_out.heading;
     let mut onward = true;
     let mut said = Closing::Once;
     for (k, stretch) in stretches.iter().enumerate() {
@@ -659,8 +667,8 @@ pub(crate) fn passes_start(
         let far = beside(slack);
         // Until the carrier has gone past every reach there is.
         if farthest <= far {
-            onward &= set_out
-                .is_some_and(|h| low(geom_core::interval::dot(&h.axis, &across.direction)) >= 0.0);
+            onward &=
+                set_out.is_some_and(|h| across.heading.is_some_and(|on| on.advances(&h.axis)));
         }
         // Past it no angle need be read.
         if whole > far {
@@ -791,21 +799,22 @@ impl Walk<'_, '_> {
         let points = s.points(part)?;
         let end = points.len().checked_sub(1)?;
         // The fall from a point here to a later one, and from the part's
-        // start, and to its last point; and the move from one to the other.
+        // start, and to its last point.
         let (mut fall, mut from_start, mut to_last) = (0.0f64, 0.0f64, 0.0f64);
-        let (mut net, mut at_most) = (0.0, 0.0);
-        for (i, p) in points.iter().enumerate() {
-            for (j, q) in points.iter().enumerate().skip(i + 1) {
-                let (least, most) = heading.moves(&less(q, p));
-                fall = fall.max(-least);
-                if i == 0 {
-                    from_start = from_start.max(-least);
-                }
-                if j == end {
-                    to_last = to_last.max(-least);
-                }
-                if (i, j) == (0, end) {
-                    (net, at_most) = (least, most);
+        let (net, at_most) = heading.moves(&less(points.last()?, points.first()?));
+        // Where each step advances so does the move between any two.
+        let mut steps = points.windows(2);
+        if !steps.all(|w| heading.advances(&less(&w[1], &w[0]))) {
+            for (i, p) in points.iter().enumerate() {
+                for (j, q) in points.iter().enumerate().skip(i + 1) {
+                    let (least, _) = heading.moves(&less(q, p));
+                    fall = fall.max(-least);
+                    if i == 0 {
+                        from_start = from_start.max(-least);
+                    }
+                    if j == end {
+                        to_last = to_last.max(-least);
+                    }
                 }
             }
         }
