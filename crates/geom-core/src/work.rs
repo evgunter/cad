@@ -19,6 +19,12 @@
 //! searches with a budget and no stall rule keep counters of their own
 //! ([`crate::bisect::Budget`] among them).
 //!
+//! **A search's floor and its cap.** Its floor is where what is left is
+//! too small for more work to change what it says; its cap is where it may
+//! do no more. A search that ends at both says the floor where what stands
+//! at it refuses whatever the rest would say, and the cap otherwise: the
+//! test is what more work could change.
+//!
 //! **A cap decides whether there is an answer, never which**, so nothing
 //! here can be read for a value, and the allowance enters no key.
 

@@ -93,7 +93,7 @@ fn probe_refit_seam_refuses_typed() {
             // something downstream objected — a different fact, and not
             // this probe's.
             let step_import::StepImportError::Interpretation {
-                refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+                refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
                 file,
                 ..
             } = &e
@@ -329,7 +329,7 @@ fn probe_arm_b_rim_off_wall_arc() {
     match import(&mutated) {
         Err(step_import::StepImportError::Interpretation {
             id,
-            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
+            refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
             ..
         }) => {
             eprintln!("PROBE rim-off-wall arc refused typed: #{id}, {reading} misses by {miss:e}");
