@@ -5222,7 +5222,7 @@ fn solve_corners<T: Decide>(
                     }) {
                         for &(is_start, seed) in &inc.ends {
                             let crossing = crate::offset_derive::line_crossing(
-                                line,
+                                (line, beside.span),
                                 &inc.carrier,
                                 seed,
                                 inc.span,

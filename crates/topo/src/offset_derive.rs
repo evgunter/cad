@@ -838,7 +838,10 @@ fn nearest<T: geom::StoresFoot>(
     let reach = |(c, span): &Branch<T>| {
         c.param_near(mid, T::zero()).map(|t| match *span {
             None => c.foot(mid, t, band).gap(),
-            Some(span) => c.foot_within(mid, span, t, band).gap(),
+            // A line's or a circle's foot runs on past the span.
+            Some(span) => c
+                .distance_within(mid, span)
+                .unwrap_or_else(|| c.foot_within(mid, span, t, band).gap()),
         })
     };
     let mut reached = Vec::with_capacity(candidates.len());
@@ -1332,18 +1335,36 @@ pub(crate) fn analytic_root<T: Decide>(
     Ok(Ok(t))
 }
 
-/// **Where a carrier crosses a line it meets**, nearest `seed`: the root
-/// along it of the plane that holds the line and stands square to the
-/// two at the seed ([`analytic_root`]). A carrier running along the line
-/// there grazes it. The caller holds the answer to the line, which the
-/// carrier may pass over.
+/// **Where a carrier crosses a line it meets**, nearest `seed`: on a
+/// conic whose plane the line cuts, the parameter of the cut, and
+/// otherwise the root along the carrier of the plane that holds the line
+/// and stands square to the two at the seed ([`analytic_root`]). A
+/// carrier running along the line there grazes it. The caller holds the
+/// answer to the line, which the carrier may pass over.
 pub(crate) fn line_crossing<T: Decide>(
-    line: geom::Line<T>,
+    (line, line_span): (geom::Line<T>, (T, T)),
     carrier: &Curve3<T>,
     seed: T,
     span: (T, T),
     band: Band,
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
+    if let Some(conic) = carrier.conic() {
+        let (at, _) = crate::ring_path::conic_plane(conic);
+        let plane = Surface::Plane {
+            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                at,
+                conic.axis_unit(),
+                conic.plane_basis().0,
+            )),
+        };
+        let on_line = Curve3::Line(line);
+        let near = line.param(carrier.eval(seed));
+        if let Ok(s) = analytic_root(&plane, &on_line, near, (&on_line, line_span), band)?
+            && let Some(t) = carrier.param_near(line.at(s), seed)
+        {
+            return Ok(Ok(t));
+        }
+    }
     let (at, tangent) = carrier.ders1(seed);
     let along = line.dir.get();
     let tangent = tangent.normalize();
@@ -2738,5 +2759,65 @@ mod graze_reach {
             matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
             "read at the root, a graze: got {got:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod branches {
+    use super::{Branch, SectionVerdict, nearest};
+    use core::f64::consts::{FRAC_PI_2, PI};
+    use geom::Curve3;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// The unit circle about the axis at height `z`.
+    fn circle(z: f64) -> Curve3<f64> {
+        let o = Point3::new(0.0, 0.0, z);
+        Curve3::circle(
+            o,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        )
+    }
+
+    /// The pick among `candidates` of an edge whose middle is the unit
+    /// circle's point at `angle`, `z = 0`.
+    fn pick(candidates: Vec<Branch<f64>>, angle: f64) -> Result<Curve3<f64>, SectionVerdict> {
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        nearest(candidates, &circle(0.0), (angle - 0.1, angle + 0.1), band).expect("decided")
+    }
+
+    /// The pick's height names which circle it is.
+    fn height(pick: Result<Curve3<f64>, SectionVerdict>) -> f64 {
+        pick.expect("a branch").eval(0.0).z
+    }
+
+    /// **An arc is measured on its span**: the circle through the edge's
+    /// middle whose arc lies elsewhere loses to the arc a tenth off, and
+    /// wins where nothing else is listed.
+    #[test]
+    fn an_arc_is_measured_on_its_own_span() {
+        let far = (circle(0.0), Some((FRAC_PI_2, PI)));
+        let beside = (circle(0.1), Some((-0.5, 0.5)));
+        assert_eq!(height(pick(vec![far.clone(), beside], 0.0)), 0.1);
+        assert_eq!(height(pick(vec![far], 0.0)), 0.0);
+    }
+
+    /// Two arcs of one curve do not tie away from their node, and an edge
+    /// whose middle stands on the node refuses.
+    #[test]
+    fn two_arcs_of_one_circle_tie_only_at_their_node() {
+        let arcs = || {
+            vec![
+                (circle(0.0), Some((-1.0, 0.0))),
+                (circle(0.0), Some((0.0, 1.0))),
+            ]
+        };
+        assert_eq!(height(pick(arcs(), 0.5)), 0.0);
+        assert!(matches!(
+            pick(arcs(), 0.0),
+            Err(SectionVerdict::BranchesTied)
+        ));
     }
 }

@@ -10,9 +10,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use geom_core::{Point3, Tol};
+use geom_core::{Point2, Point3, Tol};
 use sweep::blend::fillet_edges;
-use sweep::test_support::{block, finished};
+use sweep::test_support::{block, finished, prism};
 use topo::{Body, EdgeKey, FaceKey};
 
 /// The block and its rounds' radius, in metres.
@@ -159,4 +159,46 @@ fn one_bottom_edge_rounded_shells_open() {
 #[test]
 fn one_vertical_edge_rounded_shells_open() {
     shells(Rounded::OneVertical);
+}
+
+/// One round that touches the wall at one end and meets the wall at its
+/// other at a crease: the solid is axial about the round, and one of its
+/// two walls touches it while the other cuts it.
+#[test]
+fn one_round_beside_a_creased_wall_shells_closed() {
+    let tol = Tol::witness();
+    let (l, d, h, t) = (3.0, 3.0, 2.0, 0.2);
+    // The section `w` by `d` less what a round of radius `r`, starting at
+    // `x = l` and running `u` along `x`, takes off its corner.
+    let area = |w: f64, d: f64, r: f64, u: f64| {
+        let turn = (u / r).asin();
+        w * d - r * r * (turn.sin() - 0.5 * (turn + turn.sin() * turn.cos()))
+    };
+    for crease in [10.0_f64, 40.0, 60.0] {
+        let turn = (90.0 - crease).to_radians();
+        let (u, w) = (turn.sin(), l + turn.sin());
+        let section = vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(l, 0.0), (turn / 4.0).tan()),
+            (Point2::new(w, 1.0 - turn.cos()), 0.0),
+            (Point2::new(w, d), 0.0),
+            (Point2::new(0.0, d), 0.0),
+        ];
+        let body = finished("the bar", prism(section, h, tol), tol);
+        let shelled = topo::shell_open(&body, t, &[], tol)
+            .unwrap_or_else(|e| panic!("a crease of {crease} degrees: {e}"))
+            .body;
+        let props =
+            topo::mass_properties(&shelled, tol, topo::test_support::pinned_resolution(tol))
+                .unwrap_or_else(|e| panic!("a crease of {crease} degrees: {e:?}"))
+                .enclosure;
+        let cavity = area(w - 2.0 * t, d - 2.0 * t, 1.0 - t, u - t) * (h - 2.0 * t);
+        let want = area(w, d, 1.0, u) * h - cavity;
+        assert!(
+            (props.volume - want).abs() <= 1e-9 + props.volume_pad,
+            "a crease of {crease} degrees: volume {} (pad {}), want {want}",
+            props.volume,
+            props.volume_pad,
+        );
+    }
 }
