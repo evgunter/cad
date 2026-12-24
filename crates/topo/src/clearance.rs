@@ -135,7 +135,10 @@
 //! `Reading::Clear` on that alone. What it concedes there, all of it
 //! within the band in metres, is that function's to say ("What it
 //! concedes"). A touching pair of those faces that the departure splits is
-//! certified on the same reading.
+//! certified on the same reading. Two faces that wear one torus record have a
+//! reading of their own there: a pair the departure splits is certified where
+//! the two cells' tube angles alone put them past the band apart
+//! ([`one_torus`]), at `ClearanceRead::SelfGap`.
 //!
 //! # No ε here, and the funnelled compares
 //!
@@ -4126,6 +4129,14 @@ where
                             other => other,
                         }
                     };
+                    // Two faces on one torus record none of that parts may
+                    // still stand apart round its tube.
+                    let read = match read {
+                        Outcome::Split { .. } if !same && one_torus(&task, (x, y), band) => {
+                            Outcome::Certified { corner: false }
+                        }
+                        other => other,
+                    };
                     // A pair its own cells do not part may be parted on
                     // cells grown to a vertex its faces share alone.
                     let read = match read {
@@ -4937,6 +4948,68 @@ fn one_sphere<T: Real>(
         (radius.get(), band),
         &mut off,
     )
+}
+
+/// **Whether two faces on one torus record stand apart round its tube in the
+/// pair's cells**: the least distance [`tube_chord`] gives the two cells' tube
+/// angles is past the band, decided at `ClearanceRead::SelfGap` as every
+/// separation of the strict question is.
+///
+/// Its case is a thin tube's two halves, which share both seams. A cell off the
+/// seams and the partner's cell on one stand a good part of the tube's width
+/// apart, but on a tube a band or so wide no plane shows it: the plane through the
+/// seams has the cell off them at `r·sin(3π/8)` ([`shared_cut`]), and a cell along
+/// the tube bends off any plane leaned between the two by more than the gap. The
+/// chord reads the whole gap, and nothing along the tube loosens it.
+///
+/// It is asked last, of a pair the departure and the strip leave to be split, and
+/// it concedes nothing: the two cells are apart, whatever they hold. `false` for
+/// one face, two records (two surfaces, whatever their values, as
+/// [`one_sphere`] has it), a window read through a motion, a capped cell, whose
+/// enclosure holds a cap the chart does not, and a record that is no ring torus.
+///
+/// **Over a parameter box** the record is one torus at each realization, and the
+/// radius is read from below over them all, so the gap holds for each.
+fn one_torus<T: Real>(task: &Task, (x, y): (&Window<'_, T>, &Window<'_, T>), band: Band) -> bool {
+    let (a, b) = (task.pair.a, task.pair.b);
+    if x.face == y.face || a.capped || b.capped || x.placed.is_some() || y.placed.is_some() {
+        return false;
+    }
+    if !Body::one_surface_record((x.body, x.record), (y.body, y.record)) {
+        return false;
+    }
+    let Some(gap) = tube_chord(&x.surface, a.v, b.v) else {
+        return false;
+    };
+    let apart = Ask::Below {
+        bound: Interval::from_f64(0.0),
+        strict: true,
+    };
+    apart.cleared_from_below(ClearanceRead::SelfGap, gap, band)
+}
+
+/// **How far apart two points of the ring torus `surface` stand at least, their
+/// tube angles in `a` and in `b`**, from below: `2r·|sin(Δ/2)|` at the least it
+/// takes over the angles' differences `Δ`. `None` where `surface` is no ring
+/// torus.
+///
+/// **Why.** Let `ρ = R + r·cos v` be a point's distance from the axis and
+/// `z = r·sin v` its height. Two points whose azimuths differ by `Δu` stand apart
+/// by the root of `(ρ₁ − ρ₂)² + (z₁ − z₂)² + 2ρ₁ρ₂·(1 − cos Δu)`. On a ring torus
+/// `ρ > 0`, so the last term is never negative and drops out; the first two are
+/// the chord of the tube's circle between the two angles, `(2r·sin(Δ/2))²`. A
+/// spindle's sheet has `ρ ≤ 0` where its two sheets meet, and is another
+/// [`Surface`].
+///
+/// Angles that meet by whole turns give zero: `Δ`'s range then holds a multiple
+/// of `τ`, where the sine vanishes.
+fn tube_chord(surface: &Surface<Interval>, a: (f64, f64), b: (f64, f64)) -> Option<Interval> {
+    let Surface::Torus { ring, .. } = surface else {
+        return None;
+    };
+    let angles = |(lo, hi): (f64, f64)| Interval::from_bounds(lo, hi);
+    let half = (angles(a) - angles(b)) * Interval::from_f64(0.5);
+    Some(ring.minor_radius() * Interval::from_f64(2.0) * half.sin().abs())
 }
 
 /// One window's cell, as the injectivity arms read it.
@@ -10694,6 +10767,10 @@ mod cylinder_window_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod bound_tie_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod one_torus_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
