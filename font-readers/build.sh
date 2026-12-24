@@ -5,7 +5,7 @@
 #
 # The hash holds for the Rust version that DIR/rust-toolchain.toml pins, ON AN
 # x86_64-unknown-linux-gnu HOST: the same version on another host names its
-# symbols otherwise, and so builds other bytes.
+# symbols otherwise, and so builds other bytes. Any other host is refused.
 set -euo pipefail
 export LC_ALL=C
 [ $# -eq 2 ] || { sed -n '2,8p' "$0" >&2; exit 2; }
@@ -15,8 +15,10 @@ cd "$here/$1"
 
 host=$(rustc -vV | sed -n 's/^host: //p')
 commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
-[ "$host" = x86_64-unknown-linux-gnu ] ||
-  echo "warning: built on $host, so the bytes will not be the published ones" >&2
+[ "$host" = x86_64-unknown-linux-gnu ] || {
+  echo "ERROR: this host is $host, and a font reader is built on x86_64-unknown-linux-gnu alone: any other gives other bytes, and so another hash (font-readers/README.md)." >&2
+  exit 1
+}
 
 target=$(mktemp -d)
 trap 'rm -rf "$target"' EXIT

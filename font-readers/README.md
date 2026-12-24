@@ -24,8 +24,8 @@ Documents name it. Its source stays as it was built, its lockfile
 included, and CI builds it again whenever this directory changes. The
 hash holds for the Rust version in its `rust-toolchain.toml` **on an
 x86-64 Linux host**. The same version on another kind of machine builds
-other bytes, which answer alike. So on a Mac, `check.sh` needs a
-container.
+other bytes, so `build.sh` refuses any other host by name. On a Mac,
+`check.sh` needs an x86-64 Linux container.
 
 `build.sh` takes this machine's paths out of the file. Without it the
 bytes hold the builder's home directory.
