@@ -24368,19 +24368,20 @@ fn joint_box(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> bool {
     of(x, y) || of(y, x)
 }
 
-/// **Where `p`'s face holds the vertex `v` in its chart**, enclosed: each
-/// end at `v` of its edges' images, or, on a plane, whose edges store no
-/// image, the hull of `v`'s point and of those edges' ends, read in the
-/// plane's frame. Empty where the face has no edge at `v`.
+/// **Where `p`'s face holds the vertex `v` in its chart**, each place
+/// enclosed: every end at `v` of its edges' images, or, on a plane, whose
+/// edges store no image, `v`'s point and every such end's own point, read
+/// in the plane's frame. Empty where the face has no edge at `v`.
 fn joints_at(p: &Piece<'_>, v: VertexKey) -> Vec<Point2<Interval>> {
     let b = p.boundary;
-    let at_v = || {
-        b.edges
-            .iter()
-            .flat_map(|e| (0..2).filter(|&k| e.ends[k] == v).map(move |k| (e, k)))
-    };
+    let at_v: Vec<(&Rim, usize)> = b
+        .edges
+        .iter()
+        .flat_map(|e| (0..2).filter(|&k| e.ends[k] == v).map(move |k| (e, k)))
+        .collect();
     let Surface::Plane { frame } = p.surface else {
-        return at_v()
+        return at_v
+            .into_iter()
             .flat_map(|(e, k)| {
                 e.uses
                     .iter()
@@ -24388,25 +24389,20 @@ fn joints_at(p: &Piece<'_>, v: VertexKey) -> Vec<Point2<Interval>> {
             })
             .collect();
     };
-    let ends = at_v().filter_map(|(e, k)| {
-        let arc = e.arc.as_ref()?;
-        let (t0, t1) = arc.span();
-        Some(arc.carrier().eval(if k == 0 { t0 } else { t1 }))
-    });
-    let hull = |a: Interval, b: Interval| {
-        Interval::from_bounds(
-            min_bound(certified_lo(a), certified_lo(b)),
-            max_bound(certified_hi(a), certified_hi(b)),
-        )
-    };
-    if at_v().next().is_none() {
+    if at_v.is_empty() {
         return Vec::new();
     }
-    ends.chain(b.vertices.get(&v).copied())
-        .map(|point| frame.in_plane(point))
-        .reduce(|(x, y), (x2, y2)| (hull(x, x2), hull(y, y2)))
-        .map(|(x, y)| Point2::new(x, y))
-        .into_iter()
+    at_v.into_iter()
+        .filter_map(|(e, k)| {
+            let arc = e.arc.as_ref()?;
+            let (t0, t1) = arc.span();
+            Some(arc.carrier().eval(if k == 0 { t0 } else { t1 }))
+        })
+        .chain(b.vertices.get(&v).copied())
+        .map(|point| {
+            let (x, y) = frame.in_plane(point);
+            Point2::new(x, y)
+        })
         .collect()
 }
 
