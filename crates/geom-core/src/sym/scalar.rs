@@ -135,7 +135,12 @@ fn pair<T: Real>(entry: Pair, x: &[T]) -> [T; 2] {
 /// which is no number.
 pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
     Some(match op {
-        SymOp::Param | SymOp::Opaque | SymOp::Place | SymOp::Free | SymOp::Hull | SymOp::Group => {
+        SymOp::Param
+        | SymOp::Opaque
+        | SymOp::Numbered(_)
+        | SymOp::Free
+        | SymOp::Hull
+        | SymOp::Group => {
             return None;
         }
         // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — none of the four: a Lit
@@ -344,12 +349,25 @@ impl<T> Sym<T> {
     #[must_use]
     pub(super) fn place(value: T, x: f64) -> Self {
         let (scope, ordinal) = mint::take();
-        let node = SymNode::place(scope, ordinal, x);
+        let node = SymNode::numbered(super::Numbered::Place, scope, ordinal, x);
         #[cfg(feature = "sym-profile-testing")]
-        super::profile::record_place(node.place_indet());
+        super::profile::record_place(node.numbered_indet());
         Self {
             value,
             node: intern(node),
+            rests: Rests::NONE,
+        }
+    }
+
+    /// **A margin's bound** ([`crate::Real::from_bound`]): `value` is the
+    /// bound `x` at the lane scalar, named as [`Self::place`] names a
+    /// place, so two bounds are two unknowns whatever their numbers.
+    #[must_use]
+    pub(super) fn bound(value: T, x: f64) -> Self {
+        let (scope, ordinal) = mint::take();
+        Self {
+            value,
+            node: intern(SymNode::numbered(super::Numbered::Bound, scope, ordinal, x)),
             rests: Rests::NONE,
         }
     }

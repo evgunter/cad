@@ -5,6 +5,7 @@ title: raw_door_census is red on main: a multi-line #[allow] above sweep's test_
 status: closed
 opened: 2026-12-03
 closed: 2026-12-24
+pr: 10419
 ---
 
 
@@ -44,6 +45,6 @@ many lines it spans (or the `#[allow]` on one line), and a row in the
 census's own tests for a multi-line attribute between the cfg and the
 `mod`.
 
-## Closed (2026-12-24, tracker clean-up): merged into `main-red-the-raw-door-census-names-sixteen-lines-of-sweeps-test-support`
+## Closed by PR 10419 (2026-12-24)
 
-One red test. This row has its cause, which is carried there.
+`attributes_above` takes whole attributes by their brackets, however many lines each spans, and a row holds it.
