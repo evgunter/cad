@@ -430,11 +430,12 @@ fn a_side_in_band_beside_an_arc_that_leaves_it_refuses() {
 }
 
 /// **Nor is one whose light control points stand elsewhere in the net**:
-/// a wall 1 m by 100 m tilted by 0.4 ε, one row of its net 12 ε off the plane at
-/// weight 1e-3, on either side of the plane, along either direction of
-/// the chart, in the net's middle and next to each end of it. The wall is
-/// within ε everywhere, so each refuses in both orders. Red where the
-/// wall's band is read off its net.
+/// a wall 1 m by 100 m tilted by 0.4 ε, one row of its net 12 ε off the
+/// plane at weight 1e-3, on either side of the plane, along either direction
+/// of the chart, in the net's middle and next to each end of it. The wall is
+/// within ε everywhere, so each refuses in both orders. Red where the wall's
+/// band is read off its net, which on a square wall the sweep's own refusal
+/// would cover for.
 #[test]
 fn a_light_row_anywhere_in_the_net_clears_no_wall_within_the_band() {
     let b = band();

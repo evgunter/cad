@@ -1111,7 +1111,8 @@ mod tests {
     /// quarter circles of known offset `d` about the axis: up both nappes
     /// of a cone and near its apex, and round the tube of a ring torus,
     /// each to either side of the surface. The reading is never under `d`,
-    /// and over it by no more than the form's rounding and `O(d)` of it.
+    /// and over it by no more than the form's rounding and `O(d/y)` of it,
+    /// `y` the size [`ImplicitForm::foot_metres`] reads it against.
     /// Red against a distance read over the circle's control box alone, two
     /// to fourteen times over here.
     #[test]
@@ -1227,7 +1228,7 @@ mod tests {
                 1.0,
             )
         };
-        for k in [0.5, 0.95, 1.1, 3.0, 9.0, 9.9, -0.95, -3.0, -9.9] {
+        for k in [0.3, 0.5, 0.95, 1.1, 3.0, 9.0, 9.9, -0.3, -0.95, -3.0, -9.9] {
             match along(k * band.zero()) {
                 // Within ε the side may be read as near: the bounds are not
                 // closed on the band's inner edge.
@@ -1293,9 +1294,7 @@ mod tests {
     /// **A side just off the band's outer edge is answered on both sides of
     /// a sharply curved partner**: quarter circles about a cylinder of
     /// radius 1 mm at ε 1e-6, 9.9 and 10.1 ε outside it and inside it, where
-    /// the two roots of its form part by a hundredth of ε times the
-    /// distance. Red where the sign of the form is not read, which leaves
-    /// the edge between the bounds however far the side is halved.
+    /// the two roots of its form part by a hundredth of the distance.
     #[test]
     fn a_side_off_the_bands_edge_is_answered_outside_and_inside_a_thin_cylinder() {
         let band = Band::new(1e-6, 1e-5).unwrap();
@@ -1361,6 +1360,42 @@ mod tests {
                 "{side}: {past:?}"
             );
         }
+    }
+
+    /// **A stretch over two pieces is as far as its farthest**: a side 0.2 ε
+    /// off a cylinder along its first piece and rising to 3 ε over its
+    /// second. Limb 3 reads the first within ε and the whole not. Red where
+    /// the pieces' bounds are joined by the least, and where limb 3 takes a
+    /// stretch without asking its distance.
+    #[test]
+    fn a_stretch_over_two_pieces_is_as_far_as_its_farthest() {
+        use crate::ssi::boundary::{Reading, read_stretch_by};
+        use crate::ssi::exhaust::UvRect;
+        use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
+        let eps = 1e-9;
+        let frame = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        let cylinder = geom::Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let form = super::ImplicitForm::of(&cylinder).unwrap();
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+        let control = [(0.2, 0.0), (0.2, 0.5), (3.0, 1.0)]
+            .map(|(k, z)| [1.0 + k * eps, 0.0, z].map(geom_core::Interval::point));
+        let reader =
+            super::SectionReader::implicit_enclosed(&knots, &control, &[1.0; 3], &form).unwrap();
+        let far = reader.metres((0.0, 1.0));
+        assert!((2.99 * eps..3.01 * eps).contains(&far), "{far:e}");
+        let side = ChartSide {
+            fixed: ChartAxis::U,
+            end: ChartEnd::Low,
+        };
+        let read = |v: (f64, f64)| {
+            let r = UvRect { u: (0.0, 1.0), v };
+            read_stretch_by(&reader, (side, r), eps)
+        };
+        assert!(matches!(read((0.0, 0.5)), Reading::Within(_)));
+        assert_eq!(read((0.0, 1.0)), Reading::Unread);
     }
 
     /// **A gauged form is not read without its gauge**: the cone's and the
