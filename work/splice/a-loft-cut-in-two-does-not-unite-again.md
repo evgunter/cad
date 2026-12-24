@@ -126,7 +126,9 @@ meet 14. Halves that don't match were not run:
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
     the twist, cut at two heights into three pieces
-    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`).
+    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`). Answered for
+    unions in steps: the guard is handed a side that two walls share whole
+    (`spline_known::whole_side`). One n-ary union still refuses.
 16. **Two lofts built apart that share a wall**, in the join
     (`EulerOpError::DescriptionUncertified` on a minted edge,
     `CertifyError::Row` with `RowRefusal::Image`): the row that states the
@@ -152,7 +154,8 @@ it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
 dissolves the edge. 12 is answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
-has it in. 13 is answered by PR 10458. 14, 15 and 16 have no answer yet. The
+has it in. 13 is answered by PR 10458. 14, 16 and
+15's n-ary union have no answer yet. The
 answers to 6, 7, 9 and 12 are on main. All of 4 and on are met only once 1 is
 answered.
 
