@@ -131,7 +131,9 @@ one raise each states its question in full until then: `Period::decide`'s
   `SectorPairRead::{FaceDeparture, WallDeparture}`, and `DepartureRefusal`
   carries it.
 - `star::germ_line`'s reading: `SelfCheck::GermLine` in `insert.rs`,
-  `Sectors` in `vtxfac.rs`.
+  `Sectors` in `vtxfac.rs`. Split: the door takes its caller's reading,
+  `InsertRead::GermLine`, `VertexGlueRead::PierceGermLine` and the split's
+  `StarCutRead::Line`.
 
 **2a. The question also carries the declaration the site read**, which the
 reading does not determine. The family's map names the coincidence
@@ -189,7 +191,7 @@ escalation of the family that decided it.
 - geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.
 - topo's root: `TangentVerdict::InBand`, `RimUnread::InBand` and `rim_wedge`'s readings
   (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
-  `GermLineFault::Undecided`, `OrderFault`, `same_sense`,
+  `OrderFault`, `same_sense`,
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
   `link::Unread`, `census::WedgeRefusal::Undecided` and

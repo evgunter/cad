@@ -4098,6 +4098,7 @@ pub(in crate::boolean) mod tests {
             (R::NodeEdgeSector, sectors),
             (R::NodeRimWedge, sectors),
             (R::GermLine, sectors),
+            (R::PierceGermLine, sectors),
             (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
