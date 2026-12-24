@@ -177,11 +177,12 @@ Measured, for whoever sizes the caps:
   build: about 3 s for a wall's fit to reach its cap, and one to four
   minutes for the shell where the fits certify, in the sections between
   them.
-- No document was found whose shell is refused at the fit's cap and then
-  built at a larger factor. Eight lofts whose walls fit at 2 were tried, and
-  each stops at a section of the fitted walls instead
-  (`FootPointInconclusive` or `PairBoundaryUnresolved`), as do two that fit
-  at 1. So the factor is not the cause:
+- A shell refused at the fit's cap and built at a larger factor: `sweep`'s
+  twisted loft turned by 0.6, shelled at 0.05 m at ε 1e-9, on main as merged
+  on 2026-12-24. At 1 it is a reached cap after 2 s, and at 2 it builds in
+  400 s of a release build, so no test runs it. Others whose walls fit at 2
+  stop at a section of the fitted walls instead, as some that fit at 1 do
+  (turned by 0.5, or by 0.3 at ε 1.3e-10):
   `work/shell/a-shelled-loft-stops-at-a-section-of-its-fitted-walls.md`.
 
 Left for unit 6, none of it reached while the offset fit is the only

@@ -24,9 +24,9 @@ a work factor of 1, so neither is a cap:
   FromMiddle(PairBoundaryUnresolved { pieces: 262144, cause: Unresolved })
   } }`.
 
-Eight more lofts whose walls fit only at a work factor of 2 stop the same
-two ways. Where a shell gets through, tier 3 refuses the fitted face's
-volume
-(`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`). So
-no document shows today what a larger work factor gains on a shelled loft:
-the fit answers, and the shell refuses after it.
+Lofts whose walls fit only at a work factor of 2 stop the same two ways.
+Measured again on 2026-12-24, on a main that measures a fitted face's volume,
+all shelled at 0.05 m: the square turned by 0.5 at ε 1e-9, and by 0.3 at
+ε 1.3e-10, stop at the foot that never starts, both at a factor of 2. Turned
+by 0.6 at ε 1e-9 it builds there, in 400 s. So the stop goes by the pose and
+not by the size of the twist.
