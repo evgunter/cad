@@ -119,8 +119,11 @@ Tried in scratch trees with the finished faces' run at the door:
   sweep of drawn angles all build and stand at rest. In the typed set 91
   (78 at nine decimals, 13 at eight) move on to the rebased run, and of
   48 refusals of the table's kind 32 are left. **And 146 of the 17,615
-  fast rows go red, every one of them on `ContactContrary`, "the faces
-  touch along the whole edge, where its samples read them crossing"**:
+  fast rows go red.** 135 of them show `ContactContrary`, "the faces
+  touch along the whole edge, where its samples read them crossing"; 10
+  log only that a union or a cut failed; and one is the source-text pin
+  that lists these doors. Why the contact is read so is not traced. They
+  are
   ordinary bosses, bores and tubes, and the fillets and chamfers that
   are united with their body. The kinds of row, with one file of each:
   sections that close into rings (`split_section_rings`,
@@ -131,3 +134,38 @@ Tried in scratch trees with the finished faces' run at the door:
   `a_closed_conic_in_the_partners_face` are among them.
 - **The graft and the rebased run**: none of the 48 is left.
 - **All three**: the smaller boss inside the larger hole builds too.
+
+## Added 2026-12-24: a cure that holds in a scratch tree, not built
+
+Work on the cure stopped here: whether an edge whose curve its
+construction knows stores a class at all is under discussion, and a no
+would take these doors' question away. Tried on `f704d6d0c1`, all three
+doors together:
+
+- **The graft copies the source's certificate** and rewrites its handles,
+  as the disjoint graft does (`Bridge::RemapKeys`). It asks nothing again,
+  so the second operand is treated as the first is.
+- **The rebased run lets a refusal stand that the edge gives without the
+  move too**, as it does already for an endpoint, for the parallelism
+  check. The endpoints are checked before it, so an endpoint the move puts
+  off the carrier is still refused.
+- **`set_face_surfaces_certifying` reads the narrower face's run** where
+  the kernel writes, and the unfinished reach where a caller does.
+
+| the refusals the rebased run lets stand | unions, differences and intersections of a tangent wall and arc, 144 | fast rows red beyond the head's own |
+|---|---|---|
+| any | 144 build at each of 1e-9, 1e-6, 1e-12 | 2 at 1e-9; not finished at 1e-6, not run at 1e-12 |
+| parallelism, decided off (`ResidualExceeded`) | 139 build at each, 5 refuse at the rebased run | the same 2 at each |
+| parallelism, decided off or in band (`Escalated`) | not run | not run |
+
+The second line is not enough: the in-band form refuses the 5, and at 1e-9
+a line 0.02 into radius 0.2 with corners typed to nine decimals. The third
+is the rule to build, and lies between the two that ran.
+
+The two rows red are `tier3_tests::a_grafted_arc_past_a_turn_is_a_kernel_bug`,
+which expects the graft to certify again, and the source-text pin. Taking
+the first would change the graft's contract (`boolean/combine.rs`, module
+docs: "every certified carrier is re-certified").
+
+Not closed by any of it: `certify_edge_spec`, the fourth door above, which
+reads an operand's untrimmed faces.
