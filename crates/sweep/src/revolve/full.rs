@@ -50,7 +50,7 @@ use super::partial::{he_edge, sweep_loop};
 use super::runs::{Collapsed, collapse_runs};
 use super::surfaces::{revolved_strut_spec, wall_surface};
 use super::turn::{TurnEnds, sweep_turn};
-use super::upgrade::{upgrade_intersection, upgrade_meridian_wrap};
+use super::upgrade::upgrade_meridian_wrap;
 use super::{BandWall, Cavity, CavityOrigin, RevolveError, Revolved, RevolvedKind, SweptSeg};
 use crate::swept::{decide, face_surface_key, placed_segment_spec};
 use geom_core::Tol;

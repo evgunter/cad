@@ -16,7 +16,7 @@ Found by designer A on the cusp fork (#5354): "Witness 1 parts by
 3's arm, not in the profile." Filed by `paths/joint-reads-its-turn`,
 which pins the refusal
 (`crates/sweep/tests/a_tangent_joint_on_near_concentric_carriers.rs`,
-`a_join_whose_walls_part_in_band_refuses_its_sliver`).
+`a_cusp_whose_walls_part_in_band_refuses_its_sliver`).
 
 **The witness.** An arc of the unit circle into the joint `(1, 0)`
 and an arc of the circle about `(17ε, 0)` of radius `1 − 17.5ε` back
@@ -25,8 +25,8 @@ validates at every ε row, its second arc's far end 13–18ε clear of the
 first (the profile's far-end table,
 `crates/profile/tests/rejections.rs`,
 `a_tangent_cusps_far_end_draws_its_line`). Extruded to depth 1 it
-refuses `ExtrudeError::SliverJoin` at vertex 1 on
-`tangent_second_order`, margin 8.5ε, at `f64` and `Interval`, at
+refuses at tier 3 (`ExtrudeError::NotFinished`, a `SliverDihedral` of
+the strut's second order), margin 8.5ε, at `f64` and `Interval`, at
 1e-6, 1e-9 and 1e-12. The second-order margin is `κ_rel·arm²/2` with
 the arm from `geom_brep::folded_lever_arm`
 (`crates/geom-brep/src/dihedral.rs`): `min(curvature arms, reach)`,

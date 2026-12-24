@@ -64,29 +64,35 @@ impl Sketch {
             )
         })
         .map(|p| Point2::new(p.x + x, p.y));
-        let (dx, dy) = (q.x - p.x, q.y - p.y);
-        let chord = dx.hypot(dy);
-        let off = (r * r - chord * chord / 4.0).sqrt();
-        let arc = Arc2 {
-            centre: Point2::new(
-                f64::midpoint(p.x, q.x) - dy / chord * off,
-                f64::midpoint(p.y, q.y) + dx / chord * off,
-            ),
-            radius: r,
-            sweep: 2.0 * (chord / 2.0 / r).asin(),
-        };
-        Profile::new(
-            SketchPlane::xy(),
-            vec![ProfileLoop::new(vec![
-                (a, Segment::Line),
-                (p, Segment::Arc(arc)),
-                (q, Segment::Line),
-                (z, Segment::Line),
-            ])],
-        )
-        .validate(tol)
-        .ok()
+        through([a, p, q, z], r, tol)
     }
+}
+
+/// The loop through four corners, an arc of radius `r` from the second to
+/// the third and lines elsewhere. `None` where the profile refuses it.
+fn through([a, p, q, z]: [Point2<f64>; 4], r: f64, tol: Tol) -> Option<ValidatedProfile<f64>> {
+    let (dx, dy) = (q.x - p.x, q.y - p.y);
+    let chord = dx.hypot(dy);
+    let off = (r * r - chord * chord / 4.0).sqrt();
+    let arc = Arc2 {
+        centre: Point2::new(
+            f64::midpoint(p.x, q.x) - dy / chord * off,
+            f64::midpoint(p.y, q.y) + dx / chord * off,
+        ),
+        radius: r,
+        sweep: 2.0 * (chord / 2.0 / r).asin(),
+    };
+    Profile::new(
+        SketchPlane::xy(),
+        vec![ProfileLoop::new(vec![
+            (a, Segment::Line),
+            (p, Segment::Arc(arc)),
+            (q, Segment::Line),
+            (z, Segment::Line),
+        ])],
+    )
+    .validate(tol)
+    .ok()
 }
 
 /// The quanta a sketch is typed to: from ε up by tens to 0.1 mm, which at
@@ -410,6 +416,90 @@ fn a_joint_cut_across_and_joined_again_is_one_edge() {
         }
         Ok(())
     }));
+}
+
+/// `body` against a block it stands on and a block over its middle, each
+/// operation with `body` first and with the block first. A refusal is
+/// named by its operation and its order.
+fn either_first(body: &AtRestBody<f64>, at: Point2<f64>, tol: Tol) -> Result<(), String> {
+    let block = |z| {
+        let brick = brick::<f64>((-9.0, 9.0), (-9.0, 9.0), z, tol);
+        topo::finish(topo::Built::of(brick), tol).unwrap()
+    };
+    let (under, over) = (block((-1.0, 0.0)), block((0.25, 1.0)));
+    for (name, got) in [
+        ("body ∪ block", topo::union(body, &under, tol)),
+        ("block ∪ body", topo::union(&under, body, tol)),
+        ("body ∖ block", topo::subtract(body, &over, tol)),
+        ("block ∖ body", topo::subtract(&over, body, tol)),
+        ("body ∩ block", topo::intersect(body, &over, tol)),
+        ("block ∩ body", topo::intersect(&over, body, tol)),
+    ] {
+        let got = got.map_err(|e| format!("{name}: {e:?}"))?;
+        let whole = got.body().ok_or(format!("{name}: nothing is left"))?;
+        at_rest(&whole.body, tol).map_err(|e| format!("{name}: {e}"))?;
+        joint_is_the_shared_row(&whole.body, at).map_err(|e| format!("{name}: {e}"))?;
+    }
+    Ok(())
+}
+
+/// **No operation reads the order of its operands**: the operand whose edges
+/// are written again into the other's body is read no differently.
+#[test]
+fn an_operation_takes_a_typed_tangent_joint_in_either_operand() {
+    let tol = Tol::witness();
+    let (sketches, quanta) = one(tol);
+    none_refused(over((&sketches, &quanta), tol, |sketch, q, body| {
+        either_first(&body, sketch.joint(q), tol)
+    }));
+}
+
+/// The same over the scan's unturned sketches and one turn, typed to the
+/// two finest quanta and the coarsest.
+#[test]
+fn every_operation_takes_a_typed_tangent_joint_in_either_operand() {
+    let some: Vec<_> = scan()
+        .into_iter()
+        .filter(|s| s.turn == 0.0 || s.turn == 0.7)
+        .collect();
+    let tol = Tol::witness();
+    let all = quanta(tol);
+    let quanta = [all[0], all[1], all[all.len() - 1]];
+    none_refused(over((&some, &quanta), tol, |sketch, q, body| {
+        either_first(&body, sketch.joint(q), tol)
+    }));
+}
+
+/// **A joint the profile reads tangent is no different**: a line 0.05 long
+/// into an arc of radius 1, its end a quarter of ε aside. The walls' angle is
+/// in the band at the arc's radius, and either operand may hold them.
+#[test]
+fn a_joint_a_quarter_of_the_tolerance_aside_is_taken_in_either_operand() {
+    let tol = Tol::witness();
+    let sketch = Sketch {
+        l: 0.05,
+        r: 1.0,
+        s: 0.7,
+        turn: 0.0,
+    };
+    let Sketch { l, r, s, .. } = sketch;
+    let at = Point2::new(0.25 * tol.eps(), l);
+    let profile = through(
+        [
+            Point2::new(0.0, 0.0),
+            at,
+            Point2::new(r * s.cos() - r, l + r * s.sin()),
+            Point2::new(r * s.cos() - r - 0.3, 0.0),
+        ],
+        r,
+        tol,
+    )
+    .expect("the profile validates");
+    let body = extruded(&profile, tol).unwrap();
+    joint_is_the_shared_row(&body, at).unwrap();
+    let marks = topo::contact_marks(&body, tol).unwrap();
+    assert_eq!(marks[joints(&body, at)[0]], topo::ContactMark::Unmarked);
+    either_first(&body, at, tol).unwrap();
 }
 
 /// Every sketch of [`few`] at every quantum whose joint's class is not

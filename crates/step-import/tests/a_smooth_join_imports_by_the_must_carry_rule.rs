@@ -1,11 +1,7 @@
-//! **A definitely-smooth join imports as the must-carry rule says it
-//! stores**: the rule over the two surfaces (`geom_brep::reask_pair`)
-//! decides what the build's tangency is. A jet-determinate join adopts
-//! the intrinsic tangency, built as the pair's own tangent circle; an
-//! under-determined one, which a native body stores as the conventional
-//! pair, has no construction of its own and refuses not-yet-supported,
-//! naming the lane; an in-band one refuses typed through the rule; and a
-//! join the file puts off its surfaces refuses at interpretation.
+//! **A smooth join imports as a native body stores it**: as the row both
+//! its walls share, certified on each by incidence alone (DESIGN
+//! `[edges]`), whatever tier 3 then reads of its class. A join the file
+//! puts off its surfaces refuses at interpretation.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,9 +11,9 @@ use geom_core::{Band, Point2, Point3, Tol, Vec2, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
 use step_import::InterpretationReading;
-use step_import::{AdoptionCandidate, ImportOptions, StepImport, StepImportError};
+use step_import::{ImportOptions, StepImport, StepImportError};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use topo::{AtRestBody, Body};
+use topo::{AtRestBody, Body, ContactMark};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -129,38 +125,40 @@ fn bore_circles(r_bore: f64) -> impl Fn(&Curve3<f64>) -> bool + Copy {
     }
 }
 
-/// **The bore join round-trips as the rule describes it, on both sides
-/// of the band.** A margin of half the tube radius is jet-determinate:
-/// the native ring and the import both store the intrinsic tangency. A
-/// margin of half ε is under-determined: the native ring stores the
-/// pair, and the import, which builds every carrier from its
-/// description, has no construction for a join its surfaces
-/// under-determine, so it refuses naming the lane. The base rim is a
-/// corner throughout.
-#[test]
-fn a_bore_join_round_trips_as_the_rule_describes_it() {
-    let (ring, r_bore) = ring_at(TUBE / 2.0);
-    assert_eq!(
-        kinds(&ring, bore_circles(r_bore)),
-        ["Intersection", "TangentIntersection"],
-        "jet-determinate: the native ring stores the join as the rule says"
-    );
-    round_trips("jet-determinate", &ring, bore_circles(r_bore));
+/// How `body`'s edges over `pick` are marked at rest, sorted.
+fn marks(body: &AtRestBody<f64>, pick: impl Fn(&Curve3<f64>) -> bool) -> Vec<ContactMark> {
+    let marks = topo::contact_marks(body, tol()).expect("the body is tier-3 valid");
+    let mut found: Vec<_> = body
+        .edges()
+        .filter(|(_, e)| {
+            let curve = body.get_curve_geom(e.curve).and_then(|g| g.certified());
+            pick(curve.expect("a finished body's edge").carrier())
+        })
+        .map(|(k, _)| marks[k])
+        .collect();
+    found.sort_unstable_by_key(|m| format!("{m:?}"));
+    found
+}
 
-    let (ring, r_bore) = ring_at(band().zero() / 2.0);
-    assert_eq!(
-        kinds(&ring, bore_circles(r_bore)),
-        ["Intersection", "OnPair"],
-        "under-determined: the native ring stores the pair"
-    );
-    match import(&write(&ring)) {
-        Err(StepImportError::NotYetSupported { lane, .. }) => {
-            assert!(
-                lane.contains("under-determined smooth join"),
-                "under-determined: the refusal names the lane: {lane}"
-            )
-        }
-        other => panic!("under-determined: the join refuses not-yet-supported, got {other:?}"),
+/// **The bore join round-trips on both sides of the band and inside it.**
+/// Its sagitta is read determinate, under-determined, or neither, and the
+/// ring and its import store and mark it alike. The base rim is a corner.
+#[test]
+fn a_bore_join_round_trips_whatever_its_bend() {
+    let middle = (band().zero() * band().escalate()).sqrt();
+    for (margin, mark) in [
+        (TUBE / 2.0, ContactMark::Tangent),
+        (band().zero() / 2.0, ContactMark::SmoothUnderdetermined),
+        (middle, ContactMark::Unmarked),
+    ] {
+        let (ring, r_bore) = ring_at(margin);
+        let rims = bore_circles(r_bore);
+        assert_eq!(kinds(&ring, rims), ["Intersection"; 2], "{margin:e}");
+        round_trips(&format!("{margin:e}"), &ring, rims);
+        let got = marks(&ring, rims);
+        assert!(got.contains(&mark), "{margin:e}: {got:?}");
+        let imported = import(&write(&ring)).expect("read above");
+        assert_eq!(marks(&imported, rims), got, "{margin:e}");
     }
 }
 
@@ -184,63 +182,39 @@ fn in_hectometres(text: &str) -> String {
 /// in hectometres, with the bore radius in metres as the importer reads it.
 fn hecto_ring(margin: f64) -> (String, f64) {
     let (ring, r_bore) = ring_at(margin);
-    assert_eq!(
-        kinds(&ring, bore_circles(r_bore)),
-        ["Intersection", "OnPair"],
+    assert!(
+        marks(&ring, bore_circles(r_bore)).contains(&ContactMark::SmoothUnderdetermined),
         "the native join at {margin:e} is under-determined"
     );
     (in_hectometres(&write(&ring)), 1e2 * r_bore)
 }
 
-/// **The rule is read on the file as the import reads it, not on what
-/// the writer stored.** The same under-determined ring read a hundred
-/// times larger: from a native margin of `ε/2`, the scaled join's
-/// sagitta is definitely positive, so the rule demands the intrinsic
-/// tangency and the pair is not offered; from a native margin a
-/// hundredth of the band's middle, the scaled sagitta is in band, and
-/// the import refuses the join typed through the rule rather than
-/// adopting either description.
+/// **A join's class is read on the file as the import reads it, not on
+/// what the writer stored.** The same under-determined ring read a hundred
+/// times larger: from a native margin of `ε/2` the scaled join is
+/// determinate, and from a hundredth of the band's middle it is undecided.
+/// Either imports, on the row it states.
 #[test]
-fn a_scaled_join_is_read_by_the_rule_at_its_new_size() {
+fn a_scaled_join_is_marked_at_its_new_size() {
     let (zero, escalate) = (band().zero(), band().escalate());
     if 1e2 * zero / 2.0 <= 2.0 * escalate {
         test_utils::vacuity::stood_down(
             "a hundredfold scale",
-            "that a scaled join the rule reads determinate adopts the intrinsic tangency, and \
-             an in-band one refuses: ε/2 scaled does not clear the band at this K",
+            "that a scaled join is marked at its new size: ε/2 scaled does not clear the \
+             band at this K",
         );
         return;
     }
-    let (text, r_bore) = hecto_ring(zero / 2.0);
-    let imported = import(&text).unwrap_or_else(|e| panic!("the scaled ring reads back: {e}"));
-    assert_eq!(
-        topo::validate_geometric(&imported, tol()),
-        Ok(()),
-        "the scaled ring is tier-3 valid"
-    );
-    assert_eq!(
-        kinds(&imported, bore_circles(r_bore)),
-        ["Intersection", "TangentIntersection"],
-        "the scaled join is jet-determinate and adopts the intrinsic tangency"
-    );
-
     let middle = (zero * escalate).sqrt();
-    let (text, _) = hecto_ring(middle / 1e2);
-    match import(&text) {
-        Err(StepImportError::Adoption { attempts, .. }) => {
-            let last = attempts.last().expect("the build's description was tried");
-            assert_eq!(
-                last.candidate,
-                AdoptionCandidate::TangentIntersection,
-                "the tangency reports the rule's refusal: {attempts:?}"
-            );
-            assert!(
-                matches!(last.refusal, topo::EulerOpError::RestJoinUndecided { .. }),
-                "the rule reads the scaled join in band: {:?}",
-                last.refusal
-            );
-        }
-        other => panic!("an in-band join refuses its adoption, got {other:?}"),
+    for (margin, mark) in [
+        (zero / 2.0, ContactMark::Tangent),
+        (middle / 1e2, ContactMark::Unmarked),
+    ] {
+        let (text, r_bore) = hecto_ring(margin);
+        let imported = import(&text).unwrap_or_else(|e| panic!("the scaled ring reads back: {e}"));
+        assert_eq!(kinds(&imported, bore_circles(r_bore)), ["Intersection"; 2]);
+        let got = marks(&imported, bore_circles(r_bore));
+        assert!(got.contains(&mark), "{margin:e}: {got:?}");
     }
 }
 

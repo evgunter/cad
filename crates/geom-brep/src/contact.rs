@@ -2583,7 +2583,7 @@ fn carrier_pieces<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     band: Band,
-) -> Result<Option<Vec<(Homogeneous<T>, ParamMap<T>)>>, Indeterminate> {
+) -> Result<Option<Vec<SpanPiece<T>>>, Indeterminate> {
     match carrier {
         Curve3::Line(_) => Ok(Some(vec![(
             line_piece(carrier, (t0, t1)),

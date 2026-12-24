@@ -10102,9 +10102,9 @@ mod tests {
     }
 
     #[test]
-    fn tangent_intersection_is_refused() {
-        // Two planes meeting at the run-scaled sliver angle: the
-        // transversality check escalates (never a guess).
+    fn a_line_of_two_planes_is_refused_where_they_are_one() {
+        // Two planes meeting at the run-scaled sliver angle: they have one
+        // line, whatever their angle, and it lies in both.
         let theta = 3.0 * eps();
         let (keys, lookup) = table(vec![
             Surface::Plane {
@@ -10129,7 +10129,7 @@ mod tests {
             param_start: 0.0,
             param_end: 1.0,
         };
-        let err = EdgeCurve::certify(
+        EdgeCurve::certify(
             spec.clone(),
             p0,
             p1,
@@ -10138,17 +10138,7 @@ mod tests {
             band(),
             NurbsLane::certified(),
         )
-        .unwrap_err();
-        assert!(
-            matches!(
-                err,
-                CertifyError::Escalated {
-                    check: CertCheck::Transversality,
-                    ..
-                }
-            ),
-            "{err:?}"
-        );
+        .unwrap();
         // Exactly coincident planes: definitely smooth ⇒ NotTransverse.
         let (keys, lookup) = table(vec![
             Surface::Plane {

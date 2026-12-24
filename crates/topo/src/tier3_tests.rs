@@ -1727,35 +1727,45 @@ fn offset_plane_at_rest_fails_planar_residuals() {
     assert_eq!(off_plane, 2, "both pillow vertices reported: {errs:?}");
 }
 
-#[test]
-fn sliver_dihedral_at_rest_is_rejected() {
-    let tol = Tol::witness();
-    // Tilt one face's plane by the run-scaled sliver angle 3ε: both
-    // MappedCurve attachments were legal (conventional descriptions
-    // carry no dihedral requirement), but at rest the wedge is
-    // indeterminate — the material wedge-angle predicate escalates.
+/// [`coplanar_pillow`] with the split face's plane tilted by the
+/// run-scaled sliver angle 3ε about its chords, facing the way the seed's
+/// does (`turn` = 1) or against it (−1). The chart descriptions carry no
+/// dihedral requirement, so the edges stay legal as they were stored.
+fn tilted_pillow(turn: f64, tol: Tol) -> Body<f64> {
     let (mut body, split) = coplanar_pillow(tol);
-    let eps = tol.eps();
-    let theta = 3.0 * eps;
+    let theta = 3.0 * tol.eps();
     let surface_key = body.get_face(split.face).unwrap().surface;
     *body.surface_mut(surface_key).unwrap() = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, theta.sin(), theta.cos()),
+            Vec3::new(0.0, turn * theta.sin(), turn * theta.cos()),
             Vec3::unit_x(),
         ),
     };
-    let errs = validate_geometric(&body, tol).unwrap_err();
-    assert!(
-        errs.iter().any(|e| matches!(
+    body
+}
+
+/// Whether tier 3 finds a sliver wedge in `body`.
+fn finds_a_sliver_wedge(body: &Body<f64>, tol: Tol) -> bool {
+    validate_geometric(body, tol).unwrap_err().iter().any(|e| {
+        matches!(
             e,
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::Dihedral,
                 ..
             }
-        )),
-        "{errs:?}"
-    );
+        )
+    })
+}
+
+/// **An angle in the band refuses where the faces stand over each other**,
+/// their normals opposed, and is asked for nothing where the normals agree
+/// and the faces run on to opposite sides of the edge (DESIGN `[edges]`).
+#[test]
+fn a_sliver_wedge_is_rejected_where_the_normals_oppose() {
+    let tol = Tol::witness();
+    assert!(finds_a_sliver_wedge(&tilted_pillow(-1.0, tol), tol));
+    assert!(!finds_a_sliver_wedge(&tilted_pillow(1.0, tol), tol));
 }
 
 #[test]

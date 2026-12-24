@@ -64,10 +64,11 @@ pub fn analytic_shared_row<T: Decide>(
 /// ([`analytic_shared_row`]), for a door that writes an edge on a wall that
 /// moved, or on another record of its wall. A row's images are read in its
 /// walls' charts, so they follow the walls, as a chart image that a door
-/// derives does; the carrier and the interval stay as they are. A
-/// description that is no shared row of two analytic walls comes back as it
-/// is, and so does one whose carrier is no row of theirs, which its
-/// certificate then refuses.
+/// derives does; the carrier and the interval stay as they are. Where the
+/// two walls hold no row there any more, one of them a spline now, the
+/// edge is the pair's curve through its middle, which owes what any curve
+/// found on two walls does. A description that is no shared row, and a row
+/// of two spline walls, come back as they are.
 #[must_use]
 pub fn row_on_its_walls<T: Decide>(
     spec: crate::EdgeCurveSpec<T>,
@@ -85,13 +86,15 @@ pub fn row_on_its_walls<T: Decide>(
     let (Some(wa), Some(wb)) = (wall(ka), wall(kb)) else {
         return spec;
     };
-    let span = (spec.param_start, spec.param_end);
-    match analytic_shared_row(pair, [(ka, &wa), (kb, &wb)], &spec.carrier, span, band) {
-        Some(selector) => crate::EdgeCurveSpec {
-            description: crate::EdgeDescriptionSpec::Intersection { pair, selector },
-            ..spec
-        },
-        None => spec,
+    if wa.spline_chart().is_some() && wb.spline_chart().is_some() {
+        return spec;
+    }
+    let (t0, t1) = (spec.param_start, spec.param_end);
+    let selector = analytic_shared_row(pair, [(ka, &wa), (kb, &wb)], &spec.carrier, (t0, t1), band)
+        .unwrap_or_else(|| crate::CurveSelector::Witness(spec.carrier.mid_point(t0, t1)));
+    crate::EdgeCurveSpec {
+        description: crate::EdgeDescriptionSpec::Intersection { pair, selector },
+        ..spec
     }
 }
 
