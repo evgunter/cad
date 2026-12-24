@@ -529,3 +529,7 @@ pub(super) fn arc_clear_of_ball<T: Decide>(
 #[cfg(test)]
 #[path = "carrier_touch_rows.rs"]
 mod carrier_touch_rows;
+
+#[cfg(test)]
+#[path = "off_face_question_rows.rs"]
+mod off_face_question_rows;

@@ -48,7 +48,7 @@
 //! ([`ReplaceFaceError::NappeStraddles`]), never guessed.
 
 use geom::Surface;
-use geom_core::ladder::{Answering, Climb, Disagree, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Disagree, Refusal, Rung, climb, climb_agreeing};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign};
 
 use crate::body::Body;
@@ -234,15 +234,20 @@ fn read_group_nappe<T: Decide>(
     band: Band,
 ) -> Result<Nappe, ReplaceFaceError<T>> {
     // Every face's nappe, read as one ladder that checks its answers
-    // agree ([`climb_agreeing`]): a face read in band is kept, and
+    // agree ([`climb_agreeing`]): a face shown in band is kept, and
     // refuses only where no other face decides; one that does not resolve
-    // or straddles the apex stops the read.
+    // or straddles the apex stops the read. So does one a box leaves
+    // undecided for any other reason: some member of it may read that face
+    // across the apex, or on the other side of it, and refuse the group.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
         faces,
         |&face| match face_nappe(body, face, band) {
             Ok(here) => Rung::Answers(Ok((face, here))),
-            Err(e) => Rung::refused(e, ReplaceFaceError::refusal, Err),
+            Err(e) => match e.refusal() {
+                Ok(Refusal::Margin(cause)) if !cause.in_band() => Rung::Aborts(Err(e)),
+                _ => Rung::refused(e, ReplaceFaceError::refusal, Err),
+            },
         },
         |a, b| matches!((a, b), (Ok((_, x)), Ok((_, y))) if x == y),
     );

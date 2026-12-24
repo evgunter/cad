@@ -5,9 +5,9 @@
 //! midpoint as `settle_in_face` does.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::boolean::overlap::ladder_question_rows::{Draw, Tally, trial};
 use crate::test_support_fixtures::prism_z;
 use crate::{Body, FaceKey, VertexKey};
+use geom_core::test_support::members::{Draw, Tally, trial};
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 const L: [(f64, f64); 6] = [

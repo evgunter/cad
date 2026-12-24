@@ -696,4 +696,36 @@ mod rim_pinned_rows {
             "with every other row pinned, the row in band refuses"
         );
     }
+
+    #[test]
+    fn a_pinned_rim_records_what_every_member_records() {
+        use geom_core::test_support::members::{Draw, Tally, trial};
+        fn read<T: geom_core::Decide>(p: T, rows: &[(f64, f64)]) -> Option<bool> {
+            let at = |x: T| Point3::new(x, T::zero(), T::zero());
+            let a: Vec<_> = rows.iter().map(|_| at(T::zero())).collect();
+            let b: Vec<_> = rows
+                .iter()
+                .map(|&(c, k)| at(T::from_f64(c) + T::from_f64(k) * p))
+                .collect();
+            rim_pinned(&a, &b, Band::linear(Tol::witness()).expect("a valid band")).ok()
+        }
+        let mut draw = Draw(0x1050_4001);
+        let mut tally = Tally::default();
+        for _ in 0..12_000 {
+            let n = draw.pick(&[2usize, 3]);
+            let rows: Vec<(f64, f64)> = (0..n)
+                .map(|_| (draw.near(), draw.pick(&[0.0, 0.0, 1.0, -1.0])))
+                .collect();
+            let half = draw.pick(&[1e-10, 1e-8, 1e-6, 1e-4]);
+            trial(
+                &mut tally,
+                half,
+                |p| read(p, &rows),
+                |p| read(p, &rows),
+                || format!("{rows:?} ±{half:e}"),
+            );
+        }
+        eprintln!("rim_pinned: {tally:?}");
+        tally.holds("rim_pinned", 1000);
+    }
 }

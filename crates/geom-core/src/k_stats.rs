@@ -3977,6 +3977,14 @@ impl Real for Probe {
         ))
     }
 
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        f64::nearest_rotation(m.map(|c| c.map(|x| x.0))).map(|c| c.map(Self))
+    }
+
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        f64::nearest_unit(v.map(|x| x.0)).map(Self)
+    }
+
     fn axis_foot(
         at: [Self; 3],
         by: [Self; 3],

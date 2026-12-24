@@ -1,5 +1,7 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
+pub mod members;
+
 use crate::k_stats::Kept;
 use crate::{
     Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
@@ -298,6 +300,15 @@ pub fn admitted<T: Decide>(
     let band =
         Band::linear(tol).unwrap_or_else(|e| panic!("the run's tolerance forms no band: {e}"));
     RigidMotion::admitted_for_a_suite(map, band)
+}
+
+/// **[`admitted`] with no band to decide by**: the motion `map` states,
+/// its columns as given, where they are rigid within their own rounding
+/// ([`RigidMotion::check_rigid`]), and `None` where they are not.
+#[must_use]
+pub fn admitted_within_its_rounding(map: &Affine3<f64>) -> Option<RigidMotion<f64>> {
+    RigidMotion::check_rigid(map).ok()?;
+    RigidMotion::admitted_for_a_suite(map, Band::least()).ok()
 }
 
 /// The Bernstein row on `[a, b] ⊆ [0, 1]` of a `[0, 1]` row, by the

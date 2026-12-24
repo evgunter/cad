@@ -8353,3 +8353,7 @@ mod edge_on_carrier_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sector_overlap_rows.rs"]
+mod sector_overlap_rows;
