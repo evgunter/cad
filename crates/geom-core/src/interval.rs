@@ -1154,6 +1154,10 @@ impl Real for Interval {
         }
     }
 
+    fn between(lo: Self, hi: Self) -> Self {
+        Self(enclosure_hull_of(lo.0, hi.0))
+    }
+
     /// The decision door over enclosures ([`Real::select_le_zero`]).
     ///
     /// **Decided** when the comparison holds at every point of the

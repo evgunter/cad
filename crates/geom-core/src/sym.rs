@@ -5865,6 +5865,10 @@ impl<T: Real> Real for Sym<T> {
         Self::of(SymOp::Copysign, 0, [self, sign])
     }
 
+    fn between(lo: Self, hi: Self) -> Self {
+        Self::opaque(T::between(lo.own_number(), hi.own_number()))
+    }
+
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self {
         Self::of(SymOp::Select, 0, [self, when_le, when_gt])
     }

@@ -12,17 +12,19 @@
 //! sections as loci ([`Conic::pairing_gap`](crate::Conic::pairing_gap)),
 //! never their axes.
 //!
-//! [`Surface::over_ellipse`] is the door. Circular against elliptic is a
+//! [`Surface::over_ellipse`] is the door, and
+//! [`Surface::swept_from_conic`] the same door for a wall stated by a conic
+//! and the direction it is swept along. Circular against elliptic is a
 //! choice of form for one wall (`[verdicts.consumers]`), so it never
 //! refuses for being near.
 
 use geom_core::k_stats::decide;
 use geom_core::lift::{Lift, TryLift};
-use geom_core::{Band, Decide, Margin, Real, Sign, SizeRole};
+use geom_core::{Band, Decide, Margin, Real, RigidMotion, Sign, SizeRole, UnitVec3, Vec3};
 
 use crate::rows::RadiusMint;
 use crate::surfaces::{NotARadius, Radius, Surface};
-use crate::{Ellipse, Frame};
+use crate::{Conic, Ellipse, Frame};
 
 geom_core::decisions! {
     /// **The form the cylinder over an ellipse takes**, as
@@ -153,6 +155,16 @@ impl<T: Real> SectionAxes<T> {
     }
 }
 
+/// **Whether a circular cylinder stands in for a wall** whose semi-axes
+/// differ by `apart`: the one reading of the form
+/// ([`Surface::over_ellipse`]). In band and undecided it does not.
+fn reads_round<T: Decide>(apart: T, band: Band) -> bool {
+    matches!(
+        decide(CylinderForm::Round, Margin::of(apart), band),
+        Ok(Sign::Zero)
+    )
+}
+
 impl<T: Decide> Surface<T> {
     /// **The cylinder over an ellipse**: the wall ruled along `frame`'s
     /// axis whose section square to it has the semi-axes `semi_u` along
@@ -193,14 +205,79 @@ impl<T: Decide> Surface<T> {
         role: SizeRole,
         band: Band,
     ) -> Result<Self, NotARadius> {
-        let radius = |r: T| Radius::of(r, role, RadiusMint::Convention, band);
-        let round = decide(CylinderForm::Round, Margin::of(semi_u - semi_v), band);
-        if matches!(round, Ok(Sign::Zero)) {
-            return Ok(Self::Cylinder {
-                frame,
-                radius: radius((semi_u + semi_v) / T::from_f64(2.0))?,
-            });
+        if reads_round(semi_u - semi_v, band) {
+            return Self::round_wall(frame, semi_u + semi_v, role, band);
         }
+        Self::elliptic_wall(frame, (semi_u, semi_v), role, band)
+    }
+
+    /// **The wall a conic sweeps along a direction**, `conic` moved along
+    /// `along` as it is written, at any lean from the conic's plane: the
+    /// cylinder over the conic's shadow square to `along`, on
+    /// [`Self::over_ellipse`]'s one reading of the form. Its axis is
+    /// `along`, through the conic's centre.
+    ///
+    /// The shadow's semi-diameters are conjugate and not its axes. With `P`
+    /// and `Q` their squares and `R` their product, its semi-axes sum to
+    /// `√(P + Q + 2D)`, `D` the area they span over `π`, and differ by
+    /// `√((P − Q)² + 4R²)` over that sum: what the form is decided on, with
+    /// no direction read. Only a wall stored as an ellipse's reads its
+    /// principal directions, whose angle is defined wherever the two are
+    /// apart. A round one's `u_ref` is the first semi-diameter's shadow,
+    /// which means nothing beyond being a direction of it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::over_ellipse`]: a direction in the conic's plane flattens
+    /// the shadow, and its shorter semi-axis is not decided positive.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the axis through the conic's centre is the wall's own datum, and any point of it serves"
+    )]
+    pub fn swept_from_conic(
+        conic: &dyn Conic<T>,
+        along: UnitVec3<T>,
+        role: SizeRole,
+        band: Band,
+    ) -> Result<Self, NotARadius> {
+        let two = T::from_f64(2.0);
+        let w = along.get();
+        let shadow = |v: Vec3<T>| v - w * v.dot(w);
+        let (a, b) = conic.semi_diameters();
+        let (a, b) = (shadow(a), shadow(b));
+        let (p, q, r) = (a.norm_squared(), b.norm_squared(), a.dot(b));
+        let area = a.cross(b).norm();
+        let sum = (p + q + two * area).sqrt();
+        let apart = ((p - q).powi(2) + (two * r).powi(2)).sqrt() / sum;
+        let origin = conic.frame().origin();
+        let on =
+            |u: Vec3<T>| Frame::of_motion(&RigidMotion::squared_about_stated(origin, along, u));
+        if reads_round(apart, band) {
+            return Self::round_wall(on(a), sum, role, band);
+        }
+        // atan2: turn — twice the principal direction's angle from `a`, as
+        // the conjugate pair's parameter
+        let (s, c) = ((two * r).atan2(p - q) / two).sin_cos();
+        let first = a * c + b * s;
+        let length = first.norm();
+        Self::elliptic_wall(on(first), (length, area / length), role, band)
+    }
+
+    /// The circular cylinder that stands in for a wall whose semi-axes sum
+    /// to `sum`.
+    fn round_wall(frame: Frame<T>, sum: T, role: SizeRole, band: Band) -> Result<Self, NotARadius> {
+        let radius = Radius::of(sum / T::from_f64(2.0), role, RadiusMint::Convention, band)?;
+        Ok(Self::Cylinder { frame, radius })
+    }
+
+    /// The wall over the ellipse of these semi-axes, each decided positive.
+    fn elliptic_wall(
+        frame: Frame<T>,
+        (semi_u, semi_v): (T, T),
+        role: SizeRole,
+        band: Band,
+    ) -> Result<Self, NotARadius> {
+        let radius = |r: T| Radius::of(r, role, RadiusMint::Convention, band);
         Ok(Self::EllipticCylinder {
             frame,
             section: SectionAxes::new(radius(semi_u)?, radius(semi_v)?),
@@ -215,7 +292,7 @@ mod tests {
     use geom_core::{Band, Dual, Interval, Point3, Real, SizeRole, Sym, Tol, Vec3};
 
     use super::SectionAxes;
-    use crate::{Conic as _, Frame, NotARadius, Surface};
+    use crate::{Conic as _, Curve3, Ellipse, Frame, NotARadius, Surface};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the run's band")
@@ -268,6 +345,65 @@ mod tests {
             over(1.0, f64::INFINITY),
             Err(NotARadius::Unbounded(_))
         ));
+    }
+
+    /// **A swept conic's wall is the one it sweeps**: every point of the
+    /// conic, moved any way along the direction, is on it, at any lean and
+    /// from any phase; its section's area is the conic's by the lean's
+    /// cosine; and a direction in the conic's plane sweeps no wall.
+    ///
+    /// Mutants: the shadow's conjugate pair stored as its axes; the angle
+    /// not halved; the conic's own semi-axes stored.
+    #[test]
+    fn a_conic_sweeps_the_wall_over_its_shadow() {
+        let size = geom_core::Size::fixture;
+        let ellipse = Curve3::Ellipse(Ellipse::new(frame(), size(2.0), size(0.75)));
+        let circle = Curve3::Circle(crate::Circle::new(frame(), size(1.5)));
+        for (curve, area) in [(&ellipse, 1.5), (&circle, 2.25)] {
+            for (lean, turn) in [(0.0, 0.0), (0.4, 0.0), (0.9, 1.0), (1.3, 2.5), (2.5, -1.2)] {
+                let (s, c) = f64::sin_cos(lean);
+                let along = Vec3::new(s * f64::cos(turn), s * f64::sin(turn), c);
+                let along = geom_core::UnitVec3::stated(along).unwrap();
+                let conic = curve.conic().unwrap();
+                let wall =
+                    Surface::swept_from_conic(conic, along, SizeRole::Given, band()).unwrap();
+                let (a, b) = match &wall {
+                    Surface::Cylinder { radius, .. } => (radius.get(), radius.get()),
+                    s => elliptic(s).unwrap(),
+                };
+                assert!((a * b - area * c.abs()).abs() < 1e-14, "area at {lean}");
+                let f = wall.frame().unwrap();
+                for i in 0..16 {
+                    let t = f64::from(i) * 0.5;
+                    let q = curve.eval(t) + along.get() * (t - 3.0) - f.origin();
+                    let (x, y) = (q.dot(f.u_ref()) / a, q.dot(f.v_ref()) / b);
+                    assert!((x.hypot(y) - 1.0).abs() < 1e-13, "off at {lean} {turn} {t}");
+                }
+            }
+            let flat = geom_core::UnitVec3::stated(Vec3::unit_x()).unwrap();
+            assert!(matches!(
+                Surface::swept_from_conic(curve.conic().unwrap(), flat, SizeRole::Given, band()),
+                Err(NotARadius::NotPositive(_))
+            ));
+        }
+    }
+
+    /// **A circle swept at a lean seeded at zero** is round at the value,
+    /// and its radius's derivative is zero.
+    #[test]
+    fn a_sweep_leaned_from_zero_keeps_its_derivative() {
+        let lean = Dual::variable(0.0_f64);
+        let along = geom_core::UnitVec3::checked(Vec3::new(lean.sin(), Dual::zero(), lean.cos()));
+        let circle = Curve3::Circle(crate::Circle::new(
+            frame::<Dual<f64>>(),
+            geom_core::Size::fixture(Dual::constant(2.0)),
+        ));
+        let Ok(Surface::Cylinder { radius, .. }) =
+            Surface::swept_from_conic(circle.conic().unwrap(), along, SizeRole::Given, band())
+        else {
+            panic!("round at the value")
+        };
+        assert_eq!((radius.get().value, radius.get().deriv), (2.0, 0.0));
     }
 
     /// **At an enclosure and a symbol the form is the general one unless

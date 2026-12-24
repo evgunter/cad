@@ -149,6 +149,7 @@ mod convention;
 pub mod cover;
 pub mod curves;
 mod datum;
+mod ellipse_arc;
 mod frame;
 mod memo;
 mod net;
@@ -196,6 +197,7 @@ pub use curves::{
     spiric_regime, spiric_window, spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
+pub use ellipse_arc::{EllipseArc, SpeedIntegrals};
 pub use frame::{Frame, plane_offset};
 pub use geom_core::{bracket_mid, mid_param};
 pub use periodic::periodic_window_may_hold;

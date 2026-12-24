@@ -1078,6 +1078,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    fn between(lo: Self, hi: Self) -> Self {
+        Self {
+            value: T::between(lo.value, hi.value),
+            deriv: lo.deriv.zip(hi.deriv, T::between),
+        }
+    }
+
     /// `(select_le_zero(d, a, b), select_le_zero_kink(d) applied to (a', b'))` —
     /// the value channel is `T::select_le_zero` verbatim, poison rule
     /// included, and the tangent is the read arm's via

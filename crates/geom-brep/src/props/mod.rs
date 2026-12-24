@@ -139,6 +139,7 @@
 mod bracket;
 mod closure;
 mod curved;
+mod elliptic;
 mod loop_area;
 pub mod quad;
 pub mod rational_rim;

@@ -1329,6 +1329,21 @@ pub trait Real:
     ///   the value channel hulls.
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self;
 
+    /// **A real known only to lie between `lo` and `hi`**, `lo ≤ hi`: what
+    /// a limit read by a finite number of steps of a two-sided bracket is.
+    ///
+    /// - a point scalar (`f64`): `lo`. The caller runs the bracket until
+    ///   the two agree to rounding.
+    /// - `Interval`: the hull of the two, so whatever the bracket has not
+    ///   closed is in the enclosure.
+    /// - `Dual<T>`: each channel between its own two. The value's reading
+    ///   is `T`'s; a tangent is no bracket of the limit's, and is read as
+    ///   near as the steps have carried it.
+    /// - `Sym<T>`: an unknown of that value. Neither bound's expression is
+    ///   the limit's, so neither is claimed.
+    #[must_use]
+    fn between(lo: Self, hi: Self) -> Self;
+
     /// Range reduction into one period: `self − period·floor(self/period)`
     /// — for `period > 0`, the representative of `self` modulo `period`
     /// lying in `[0, period)` up to rounding (see below). The intended
@@ -3484,6 +3499,10 @@ impl Real for f64 {
         } else {
             f64::copysign(self, sign)
         }
+    }
+
+    fn between(lo: Self, _hi: Self) -> Self {
+        lo
     }
 
     /// The IEEE comparison `self <= 0.0` behind the trait's poison

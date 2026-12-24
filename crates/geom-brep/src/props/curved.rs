@@ -462,12 +462,14 @@ pub fn boundary_material_sign_holding<T: Decide>(
                 band,
             )
         }
+        Surface::EllipticCylinder { frame, section } => {
+            super::elliptic::material_sign(surface, &frame, section, loops, band)
+        }
         // As `curved_face_loops`: no closed form for a spline or for an
         // offset description over one.
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => Err(PropsError::Unimplemented),
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            Err(PropsError::Unimplemented)
+        }
     }
 }
 
@@ -1211,10 +1213,11 @@ pub fn require_one_chart_branch<T: Decide>(
         // A sheet's singular points end its `v` window, so no edge on
         // the sheet holds one inside its span.
         Surface::Torus { .. } | Surface::Spindle { .. } => Ok(()),
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => Err(PropsError::Unimplemented),
+        // As the cylinder: no chart singularity.
+        Surface::EllipticCylinder { .. } => Ok(()),
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            Err(PropsError::Unimplemented)
+        }
     }
 }
 
@@ -1912,7 +1915,7 @@ fn cylinder_face<T: Decide>(
 /// crossed with the lever (as far as the face's own extent) that would
 /// leave `ε·R·h` in the flux of a band whose vector area is zero: a
 /// needle's `R²·h` to `ε·h/R`.
-fn cylinder_vector_area<T: Decide>(
+pub(super) fn cylinder_vector_area<T: Decide>(
     loops: &[&[LoopEdge<T>]],
     lever: Point3<T>,
 ) -> Result<Vec3<T>, PropsError> {
@@ -2431,7 +2434,11 @@ fn cylinder_material_sign<T: Decide>(
 /// The material side a chart Green form's area encodes: its sign,
 /// metered as the mean width `2·A/P` of the face's `area` (in m²)
 /// over its boundary `length`. A face of no width encodes no side.
-fn chart_area_side<T: Decide>(area: T, length: T, band: Band) -> Result<MaterialSign, PropsError> {
+pub(super) fn chart_area_side<T: Decide>(
+    area: T,
+    length: T,
+    band: Band,
+) -> Result<MaterialSign, PropsError> {
     match mean_width_side(FaceRead::AreaSide, (area, length), band)? {
         Sign::Zero => Err(PropsError::DegenerateFace),
         side => Ok(MaterialSign::Encoded(side)),
@@ -2545,14 +2552,16 @@ pub fn curved_face_holding<T: Decide>(
                 band,
             )
         }
+        Surface::EllipticCylinder { frame, section } => {
+            super::elliptic::face(surface, &frame, section, loops, band)
+        }
         // The volume/area inventory is closed-form per analytic kind;
         // a spline has no entry and neither does an offset description
         // over one. `Approx` refuses here rather than answer as its
         // fitted kind would.
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => Err(PropsError::Unimplemented),
+        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            Err(PropsError::Unimplemented)
+        }
     }
 }
 
@@ -3595,27 +3604,40 @@ fn require_cone_conic_spans<T: Decide>(
                 let radius = circle.radius();
                 require_rim_span(e, radius, band)?;
             }
-            ref ellipse @ Curve3::Ellipse(..) => {
-                let Some(floor) = geom::carrier_speed::speed_floor(ellipse) else {
-                    unreachable!("`speed_floor` answers an ellipse")
-                };
-                let rows = crate::rows::PROPS_CONE_ELLIPSE_SPAN_WINDING;
-                require_span_within_period(
-                    (e.t0, e.t1),
-                    floor,
-                    |extent| {
-                        let rate = geom::carrier_speed::turn_defect_rate(ellipse, e.t0, extent);
-                        (rate, rows)
-                    },
-                    ConeFaceRead::EllipseSpanForward,
-                    band,
-                    |what| PropsError::ConeLoop { what },
-                )?;
+            Curve3::Ellipse(..) => {
+                require_ellipse_span(e, band, |what| PropsError::ConeLoop { what })?;
             }
             _ => {}
         }
     }
     Ok(())
+}
+
+/// **An ellipse arc's span, decided** at certification's ellipse rates:
+/// forward at the speed floor, its turn at the inf and the sup over the
+/// turn's defect. Asked by the cone ([`require_cone_conic_spans`]) and by
+/// an elliptic cylinder's face ([`super::elliptic`]), each refusing in its
+/// own variant.
+pub(super) fn require_ellipse_span<T: Decide>(
+    e: &LoopEdge<T>,
+    band: Band,
+    refuse: fn(&'static str) -> PropsError,
+) -> Result<Extent<T>, PropsError> {
+    let Some(floor) = geom::carrier_speed::speed_floor(&e.carrier) else {
+        unreachable!("`speed_floor` answers an ellipse")
+    };
+    let rows = crate::rows::PROPS_CONE_ELLIPSE_SPAN_WINDING;
+    require_span_within_period(
+        (e.t0, e.t1),
+        floor,
+        |extent| {
+            let rate = geom::carrier_speed::turn_defect_rate(&e.carrier, e.t0, extent);
+            (rate, rows)
+        },
+        ConeFaceRead::EllipseSpanForward,
+        band,
+        refuse,
+    )
 }
 
 /// An upper bound on a cone boundary edge's length: a conic's speed is
@@ -6033,7 +6055,7 @@ fn arc_point_margin<T: Decide>(arc: &SphereArc<T>, p: Point3<T>) -> Margin<T> {
 /// Asked by [`Rim::decided`] at every rim mint, and by
 /// [`require_cone_conic_spans`] wherever the cone reads a circle's span
 /// without minting a rim.
-fn require_rim_span<T: Decide>(
+pub(super) fn require_rim_span<T: Decide>(
     e: &LoopEdge<T>,
     r_c: T,
     band: Band,

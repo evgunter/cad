@@ -212,7 +212,8 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 }
 
 /// **`surface` with each datum its kind forgets re-anchored at `at`**
-/// ([`anchored_at`]): a plane's origin and a cylinder's axis origin.
+/// ([`anchored_at`]): a plane's origin and the axis origin of a cylinder of
+/// either kind.
 /// Every other datum is intrinsic (a sphere's or a torus's centre, a
 /// cone's apex) and stays, as does a spline's net.
 ///
@@ -257,7 +258,7 @@ pub fn surface_anchored_at<T: Real>(
                 at,
             ));
         }
-        geom::Surface::Cylinder { frame, .. } => {
+        geom::Surface::Cylinder { frame, .. } | geom::Surface::EllipticCylinder { frame, .. } => {
             *frame = frame.with_origin(anchored_at(
                 frame.origin(),
                 Forgets::Axis(frame.axis_unit()),
