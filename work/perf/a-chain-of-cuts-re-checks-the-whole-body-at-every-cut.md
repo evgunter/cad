@@ -2,13 +2,14 @@
 id: a-chain-of-cuts-re-checks-the-whole-body-at-every-cut
 kind: issue
 title: cutting holes one after another costs far more than the holes: every cut re-checks the whole body
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: X
 points: 20
 design: true
 refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs, a-unions-fold-of-a-family-grows-faster-than-its-members, naming-a-boolean-chain-is-theta-names-per-step]
+branch: perf/cut-quadratics
 ---
 
 Measured on main `312541cf0e` through the Python door, release build, ε 1e-9. Four
@@ -26,8 +27,9 @@ A 110 × 110 × 3 mm plate and N through-holes of radius 2 mm on a grid.
 | the N holes as loops of one profile | | | | 0.69 s |
 
 So the time for each cut grows with the holes already there: doubling
-from 50 to 100 costs about six times as much. Editing is fine: with a
-prior evaluation, one more hole on the 50-hole plate takes 0.39 s.
+from 50 to 100 costs about six times as much. With a prior evaluation,
+one more hole at the end of the 50-hole chain takes 0.39 s. An edit to an
+earlier hole runs every later cut again, each on the whole body.
 `a-unions-fold-of-a-family-grows-faster-than-its-members` (DOCTAIL)
 measures the same shape on a union of blocks that never touch.
 

@@ -353,7 +353,7 @@ pub struct PlacedPairOut<'p, F: topo::FinishedBody> {
 }
 
 impl Members {
-    /// **Run this union or intersect over its members**, in list order,
+    /// **Run this union, intersect or cut over its members**, in list order,
     /// each its body and its rank (`topo::NaryPlaced`).
     ///
     /// The bodies come in borrowed, finished and placed, as at
