@@ -79,3 +79,4 @@ LOFT-WALL	1	1	0	1	1	0	0	0	a plane's corner of about 80 degrees between two splin
 SPHERE-REFLEX	1	1	0	1	1	0	0	0	a ball's corner of about 281 degrees between a spline edge and its own circle	none	none	0	
 PRISM-1E-6	1	1	0	0	0	0	0	0	a planar union just past a trim edge runs out of cell pairs at 1e-6 alone	none	none	0	
 PLANE-WALL-INTERVAL	1	1	0	0	0	0	0	0	a plane through a node and its own wall, across the edge they share, at Interval alone	none	none	0	
+CONE-SEAM-1E-12	1	1	0	0	0	0	0	0	a cone and the plane that cuts it, across their ellipse, at the vertex where it meets the cone's seam, at 1e-12 alone	none	none	0	
