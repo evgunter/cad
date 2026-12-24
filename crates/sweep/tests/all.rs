@@ -1075,6 +1075,8 @@ mod s49_census_jurisdiction;
 mod shell_cavity_embedded;
 #[path = "shell_general_door.rs"]
 mod shell_general_door;
+#[path = "straight_lofts_stacked_on_a_shared_rim.rs"]
+mod straight_lofts_stacked_on_a_shared_rim;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
 
