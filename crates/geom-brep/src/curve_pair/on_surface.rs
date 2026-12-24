@@ -16,6 +16,10 @@
 //! plane the rule takes, and an edge is read across a surface square to
 //! the face along it instead ([`SurfaceCurve::square`]).
 //!
+//! On a plane record no plane of either crosses the surface along it, and
+//! the pair is met by the table's in-plane arms
+//! ([`InOnePlane`](super::InOnePlane)).
+//!
 //! A plane through a curve on the surface cuts the surface in that curve
 //! and a few others: a plane's square plane through a line of it in that
 //! line alone, a cylinder's plane through the axis in two rulings, a
@@ -1704,10 +1708,10 @@ impl<'a, T: Decide> OnSurface<'a, T> {
 
     /// **The plane the edge's carrier lies in**, as a frame whose axis is
     /// its unit normal: a circle's own frame, at its stored centre; an
-    /// ellipse's stored axis (its direction door, kept bit for bit) and its
+    /// ellipse's stored axis (its direction door) and its
     /// seam squared to it, standing at the edge's point at the middle of
     /// its span, which lies on the curve it states; a spiric's cutting
-    /// plane with the spiric's `u_ref` kept bit for bit as its axis. A line
+    /// plane with the spiric's `u_ref` as its axis. A line
     /// lies in no one plane (`None`).
     #[expect(
         clippy::disallowed_methods,

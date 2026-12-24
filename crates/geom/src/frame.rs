@@ -21,7 +21,7 @@
 
 use geom_core::{Point3, Real, RigidMotion, UnitVec3, Vec3};
 
-use crate::{Line, SquareFrame};
+use crate::Line;
 
 /// **A placement**: a point and a right-handed orthonormal basis
 /// `(u_ref, v_ref, axis)` ([module docs](self)), held as the
@@ -194,15 +194,6 @@ impl<T: Real> Frame<T> {
         Self::of_motion(&self.motion.reversed())
     }
 
-    /// **The same placement turned a quarter turn, its seam the
-    /// normalized `v_ref`** ([`RigidMotion::quarter_turned_renormalized`]):
-    /// the axis kept bit for bit and `u_ref` set to `v_ref().normalize()`
-    /// as given, nothing decided and nothing re-squared.
-    #[must_use]
-    pub fn quarter_turned_renormalized(&self) -> Self {
-        Self::of_motion(&self.motion.quarter_turned_renormalized())
-    }
-
     /// The same placement turned a quarter turn about its axis: `u_ref`
     /// becomes the old `v_ref`, and `v_ref` the old `−u_ref`.
     #[must_use]
@@ -249,12 +240,12 @@ impl<T: Real> Frame<T> {
         ))
     }
 
-    /// **The image under an improper isometry `map`**, kept right-handed
+    /// **The image under the reflection `map`**, kept right-handed
     /// by reversing its `negated` axis ([`RigidMotion::reflected_by`]):
     /// which one is the carrier kind's rule for its image (module docs),
     /// stated where the map is applied.
     #[must_use]
-    pub fn reflected(&self, map: &geom_core::Affine3<T>, negated: geom_core::Negated) -> Self {
+    pub fn reflected(&self, map: &geom_core::Reflection<T>, negated: geom_core::Negated) -> Self {
         Self::of_motion(&self.motion.reflected_by(map, negated))
     }
 
@@ -293,39 +284,6 @@ impl<T: Real> Frame<T> {
     {
         Some(Frame::of_motion(&self.motion.point_value()?))
     }
-
-    /// **How far this frame's stored axes may be from the rotation they
-    /// hold**, at this scalar: `(axis, seam)`, bounds on `‖axis − Rẑ‖` and
-    /// `‖u_ref − Rx̂‖`. `R` is the polar factor of the stored axes, the
-    /// rotation a frame means at every scalar
-    /// ([`RigidMotion::rounding`], whose doc carries the argument: zero
-    /// at an enclosure scalar, measured at a point scalar). A reader that
-    /// levers a frame charges these in place of reading the frame's
-    /// convention off its entries (fork 274 decision 1).
-    #[must_use]
-    pub fn rounding(&self) -> (T, T) {
-        self.motion.rounding()
-    }
-
-    /// **The basis squared** ([`SquareFrame`]): the axis over its length
-    /// and the seam taken as `a × (u_ref × a)` over the unit `a`. The
-    /// stored axes are already unit and square, so this moves them only
-    /// by rounding; it is kept as the arithmetic its readers' pins were
-    /// taken on.
-    #[must_use]
-    pub fn square(&self) -> SquareFrame<T> {
-        let axis = self.axis().normalize();
-        let across = axis.cross(self.u_ref().cross(axis));
-        let ((u_ref, len), (_, u_len)) = (
-            across.direction_and_length(),
-            self.u_ref().direction_and_length(),
-        );
-        SquareFrame {
-            axis,
-            u_ref,
-            width: len / u_len,
-        }
-    }
 }
 
 impl Frame<f64> {
@@ -353,8 +311,8 @@ impl Frame<f64> {
             linear: geom_core::Mat3::from_cols(u_ref, axis.cross(u_ref), axis),
             translation: origin - Point3::origin(),
         };
-        let motion = RigidMotion::check_rigid(&map).ok()?;
-        Some(Self::of_motion(&motion))
+        geom_core::test_support::admitted_within_its_rounding(&map)
+            .map(|motion| Self::of_motion(&motion))
     }
 }
 
@@ -438,77 +396,6 @@ mod tests {
             "the frame a motion places derives the motion's own v"
         );
     }
-    /// **A frame's `f64` rounding covers its distance from its polar factor
-    /// at every depth of composition, and is tight** ([`Frame::rounding`]):
-    /// 16 chains of random turns composed to depth 64. Each frame's
-    /// measured `(axis, seam)` is at least its exact distance from the
-    /// polar factor of its stored axes
-    /// ([`geom_core::test_support::polar_distance`], read independently of
-    /// the bound), and the median ratio of the two is at most `1.5`.
-    /// Composition adds rounding at every step, so no constant bounds it;
-    /// the measure follows it. Red, below, where the invariants are read
-    /// in plain `f64` with no charge, as `frame_defect` read them on main;
-    /// red, above, where the distance is read as `|A − 1|` and not halved.
-    #[test]
-    fn a_frames_rounding_covers_its_defect_through_a_chain_of_turns() {
-        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
-        let mut next = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            #[allow(clippy::cast_precision_loss)]
-            let x = (seed >> 11) as f64 / (1u64 << 53) as f64;
-            x
-        };
-        let band = Band::linear(Tol::witness()).unwrap();
-        let mut worst = (0.0f64, 0.0f64);
-        let mut ratios: Vec<(f64, f64)> = Vec::new();
-        // The oracle's own error: a few ulps of its size.
-        let under = |bound: f64, truth: f64| bound < truth * (1.0 - 8.0 * f64::EPSILON);
-        for chain in 0..16 {
-            let mut frame = tilted();
-            for depth in 0..64 {
-                let axis = Vec3::new(next() - 0.5, next() - 0.5, next() - 0.5);
-                let axis =
-                    UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, band).unwrap();
-                let turn = RigidMotion::rotation(axis, 6.0 * next()).unwrap();
-                frame = frame.moved(&turn);
-                let (d_axis, d_seam) = frame.rounding();
-                let (t_axis, t_seam) = geom_core::test_support::polar_distance(&frame.motion());
-                worst = (worst.0.max(t_axis), worst.1.max(t_seam));
-                if t_axis > 0.0 {
-                    ratios.push((d_axis / t_axis, f64::NAN));
-                }
-                if t_seam > 0.0 {
-                    ratios.push((f64::NAN, d_seam / t_seam));
-                }
-                assert!(
-                    !under(d_axis, t_axis) && !under(d_seam, t_seam),
-                    "chain {chain}, depth {depth}: rounding ({d_axis:e}, {d_seam:e}) under the \
-                     polar distance ({t_axis:e}, {t_seam:e})"
-                );
-            }
-        }
-        assert!(
-            worst.0 > 0.0 || worst.1 > 0.0,
-            "the chains carry a defect to cover"
-        );
-        let median = |mut v: Vec<f64>| {
-            v.retain(|x| x.is_finite());
-            v.sort_by(f64::total_cmp);
-            v[v.len() / 2]
-        };
-        let (axis, seam) = (
-            median(ratios.iter().map(|r| r.0).collect()),
-            median(ratios.iter().map(|r| r.1).collect()),
-        );
-        println!("rounding over polar distance: axis median {axis:.3}, seam median {seam:.3}");
-        assert!(
-            axis <= 1.5 && seam <= 1.5,
-            "the measure is tight: median ratios ({axis:.3}, {seam:.3}) past 1.5"
-        );
-    }
-
     /// **Whether an enclosure frame can hold a rotation**: each axis's
     /// squared length can be `1` and each pair's dot product `0` over the
     /// box, every range read exactly off the brackets' ends (each product
@@ -571,9 +458,56 @@ mod tests {
         unit && square_pairs
     }
 
+    /// **The second axis is `axis × u_ref`, never the stored `v`.** A
+    /// composed frame's stored `v` is its own rounded column; the frame
+    /// means the rotation, whose second column is the cross of the other
+    /// two, and every reader reads it so. Over a chain of compositions
+    /// each step's `v_ref` is that cross bit for bit, and at least one
+    /// step's stored `v` differs from it, so a `v_ref` read off the stored
+    /// `v` goes red here.
+    #[test]
+    fn the_second_axis_is_the_cross_of_the_axis_and_the_seam() {
+        let mut m = RigidMotion::<f64>::world();
+        let mut differs = 0;
+        for k in 0..64 {
+            let k = f64::from(k);
+            let axis = UnitVec3::new(
+                Vec3::new(1.0 + k.sin(), 0.3 * k - 2.0, (0.7 * k).cos()),
+                geom_core::test_support::StandIn::Reading,
+                Band::linear(Tol::witness()).unwrap(),
+            )
+            .unwrap();
+            m = RigidMotion::rotation(axis, 0.37 * k + 0.11)
+                .unwrap()
+                .compose(m)
+                .unwrap();
+            let frame = Frame::of_motion(&m);
+            let cross = frame.axis().cross(frame.u_ref());
+            let v_ref = frame.v_ref();
+            assert!(
+                [v_ref.x, v_ref.y, v_ref.z]
+                    .iter()
+                    .zip([cross.x, cross.y, cross.z])
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "step {k}: v_ref {v_ref:?} is axis × u_ref {cross:?}"
+            );
+            let stored = m.v().get();
+            if [stored.x, stored.y, stored.z]
+                .iter()
+                .zip([cross.x, cross.y, cross.z])
+                .any(|(a, b)| a.to_bits() != b.to_bits())
+            {
+                differs += 1;
+            }
+        }
+        assert!(
+            differs > 0,
+            "some composed frame's stored v differs from axis × u_ref, so the row can tell them apart"
+        );
+    }
+
     /// **At an enclosure scalar every mint can hold the rotation it
-    /// stands for** ([`Frame::rounding`] is zero there by that argument):
-    /// for each mint path the enclosure passes [`can_hold_a_rotation`],
+    /// stands for**: for each mint path the enclosure passes [`can_hold_a_rotation`],
     /// read exactly with no pad. The paths: the polar read of an `f64`
     /// frame (a walk), a stated frame squared (`Frame::new`), a turn
     /// by a boxed angle, a composition, an inverse, the turn helpers, a
@@ -625,7 +559,7 @@ mod tests {
             .spun_toward(geom_core::Vec2::new(box_(0.3, 0.31), box_(-0.7, -0.7)));
         holds("spun toward a direction", &Frame::of_motion(&toward));
         let read = f.included::<Interval>();
-        let mirror = geom_core::linalg::frame::mirror_across_plane(
+        let mirror = geom_core::Reflection::across(
             Point3::new(0.2, 0.1, -0.3).map(Interval::from_f64),
             lift(Vec3::new(3.0, -6.0, 2.0) / 7.0),
             Tol::witness(),

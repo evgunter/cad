@@ -4,6 +4,8 @@
 
 use super::*;
 use core::f64::consts::{PI, TAU};
+use geom_brep::props::{SegmentQ, SegmentTerm};
+use geom_core::Point3;
 use geom_core::interval::Interval;
 
 /// A spiric arc's term at `pieces`, `None` where it has none there.
@@ -225,8 +227,13 @@ fn a_loop_on_an_oval_winds_one_way_round_and_the_other() {
         assert!(
             matches!(
                 wound,
-                [Some(Ok(Sign::Positive)), Some(Ok(Sign::Negative))]
-                    | [Some(Ok(Sign::Negative)), Some(Ok(Sign::Positive))]
+                [
+                    LoopWinding::Wound(Ok(NonzeroSign::Positive)),
+                    LoopWinding::Wound(Ok(NonzeroSign::Negative))
+                ] | [
+                    LoopWinding::Wound(Ok(NonzeroSign::Negative)),
+                    LoopWinding::Wound(Ok(NonzeroSign::Positive))
+                ]
             ),
             "x = {d}: the two loops of one oval: {wound:?}"
         );
@@ -251,22 +258,21 @@ fn a_spiric_arc_with_no_enclosure_has_no_winding() {
     );
     let (a, b) = (carrier.eval(0.2), carrier.eval(0.9));
     let wound = |span: (f64, f64), forward: bool| {
-        Body::<f64>::enclosed_winding(
+        wind_steps(
             &[(a, Some(((&carrier, span), forward)))],
             b,
-            None,
             true,
             Vec3::unit_x(),
             band,
         )
     };
     assert!(
-        matches!(wound((0.2, 0.9), true), Ok(Ok(_))),
+        matches!(wound((0.2, 0.9), true), LoopWinding::Wound(Ok(_))),
         "the ascending arc winds: {:?}",
         wound((0.2, 0.9), true)
     );
     assert!(
-        matches!(wound((0.9, 0.2), false), Err(Unwound::Uncertified)),
+        wound((0.9, 0.2), false) == LoopWinding::Unsupported(Unwound::Uncertified),
         "the descending arc: {:?}",
         wound((0.9, 0.2), false)
     );
@@ -335,21 +341,20 @@ fn a_small_loop_near_the_pinch_winds_decided() {
             d,
         );
         let (ta, tb) = if forward { (t0, t1) } else { (t1, t0) };
-        let wound = Body::<f64>::enclosed_winding(
+        let wound = wind_steps(
             &[(carrier.eval(ta), Some(((&carrier, (t0, t1)), forward)))],
             carrier.eval(tb),
-            None,
             true,
             Vec3::unit_x(),
             band,
         );
         let want = if ratio > 0.0 {
-            Sign::Positive
+            NonzeroSign::Positive
         } else {
-            Sign::Negative
+            NonzeroSign::Negative
         };
         assert!(
-            matches!(wound, Ok(Ok(Decided { sign, .. })) if sign == want),
+            wound == LoopWinding::Wound(Ok(want)),
             "({big_r}, {r}) cut at {d}, {t0}..{t1} forward {forward} (area/perimeter \
              {ratio}): {wound:?}"
         );
@@ -382,22 +387,15 @@ fn a_spiric_with_no_term_at_the_first_count_winds_at_a_finer_one() {
             && spiric_segment_term((&lifted_carrier, span), true, ENCLOSURE_PIECES[1]).is_some(),
         "the fixture's premise: no term at the first count, one at the next"
     );
-    let wound = Body::<f64>::enclosed_winding(
+    let wound = wind_steps(
         &[(carrier.eval(t0), Some(((&carrier, (t0, t1)), true)))],
         carrier.eval(t1),
-        None,
         true,
         Vec3::unit_x(),
         band,
     );
     assert!(
-        matches!(
-            wound,
-            Ok(Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }))
-        ),
+        matches!(wound, LoopWinding::Wound(Ok(NonzeroSign::Positive))),
         "{wound:?}"
     );
 }

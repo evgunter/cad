@@ -229,7 +229,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The circle guard, both clauses (doc above).
     let pad = boxes::sweep_pad(band);
     let riding = |curve: &geom_brep::EdgeCurve<T>, rim: crate::rim_wedge::Rim<T>| {
-        crate::rim_wedge::rides(curve, crate::rim_wedge::Locus::Rim(rim), band) == Ok(true)
+        crate::rim_wedge::rides(curve, rim, band) == Ok(true)
     };
     // A face the circle does not cut: on the glued face's carrier, or
     // ending on the circle (a boundary edge riding it).
@@ -256,9 +256,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                         )
                 })
             });
-            let rides = edge.certified().map(|curve| {
-                crate::rim_wedge::rides(curve, crate::rim_wedge::Locus::Rim(rim), band)
-            });
+            let rides = edge
+                .certified()
+                .map(|curve| crate::rim_wedge::rides(curve, rim, band));
             match rides {
                 // A rim the circle runs along is the faces' own, save a
                 // seam of the glued carrier lying on the circle: it
@@ -490,7 +490,7 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
     if !ruled(kinds)
         && !geom_brep::coaxial_tangent_kinds(kinds.0, kinds.1)
         && !crate::rim_wedge::rim_exists(a, fa, b, fb, band)
-            .map_err(|diag| BooleanError::coincidence(super::Coincide::Rim, read, diag))?
+            .map_err(|why| BooleanError::with_read(why, Some(read)))?
     {
         return Ok(None);
     }

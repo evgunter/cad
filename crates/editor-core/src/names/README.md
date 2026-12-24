@@ -98,10 +98,10 @@ tells apart only what that variable holds.
   its index variables, because a family is one variable holding a body
   per index.
 - **What only passes an entity on adds no segment.** That is a
-  placement's copy, a mirror's image, an instance, a source, a split's
-  uncut entity. Copies are told apart by the variable each is in, and
-  where an operation gathers them, by `From { read, of }`, keyed by the
-  variable it read.
+  placement's copy, a mirror's image, a drafted body, an instance, a
+  source, a split's uncut entity. Copies are told apart by the variable
+  each is in, and where an operation gathers them, by
+  `From { read, of }`, keyed by the variable it read.
 
 **N1, the profile pieces: authored things are named by minted ids.**
 What the author made is named by the id it was minted with. A position
@@ -135,6 +135,7 @@ would rename everything after an insertion.
   | the fused fillet verbs | the same, and `RunOut` where the arrival is an arc; an arc they author is a run |
   | `circle_split` with `n` pieces | `Piece(k)`, from vertex `k`, at `phase + 2πk/n`, to `k + 1` |
   | `circle` | `Piece(0)`, `Piece(1)`: the split with `n = 2`, phase 0 |
+  | `ellipse` | `Piece(0)`: one turn, from the end of its first semi-axis |
   | `rectangle` | `Piece(0)` to `Piece(3)`: bottom, right, top, left |
 
   A fillet trims the legs it meets and takes none of their segments, so
@@ -289,8 +290,20 @@ one is held by the face over both. One is that face, several are their
 `Merged` set, and where several finished faces hold area of one, each
 takes `Borders`, unless it meets no divider, where what it holds already
 tells it apart. This is one rule for the union, the intersect and the
-subtract. It never reads the fold, so every member order names alike,
-and an edit renames only the faces whose own holdings or walls changed.
+subtract. **What the name says is defined by the finished body and the
+members.** A record that the fold kept may supply it and never decide
+it: what is read from one is the same whichever member came first. So
+every member order names alike, and an edit renames only the faces whose
+own holdings or walls changed.
+
+*Not yet*: at a union, which walls a piece cites can still turn on
+member order, silently. It happens where an edge that a wall ran along
+was joined to another
+(`work/borders/borders-records-a-join-twice-and-reads-lineage-three-ways.md`),
+where a third member covers the place that two lost regions meet
+(`work/borders/two-lost-regions-that-meet-under-a-third-member-are-two-obstacles.md`),
+and where a piece arrives after the region beside it was lost
+(`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`).
 
 **A conventional vertex.** A closed edge needs a vertex somewhere, and
 where is the kernel's convention (`crates/topo/README.md`, maximal
