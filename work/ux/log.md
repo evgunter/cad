@@ -4908,3 +4908,20 @@ orchestrator's read, as only tests change).
   judged.
 - **A row whose distances were written for one ε** (from PR 10277) was red at the
   other two. They are multiples of ε now.
+
+**2026-12-24 20:55Z. Every reader of a door's census logs what its counting decided**
+(PR 10762; one full review, since a pin that holds says nothing here: no corpus
+document has a node that reads such a door).
+
+- **The bug was old, and the serial walk hid it.** A `⊔`'s counting runs where
+  a reader first asks, and only that reader logged it. While nodes ran in one
+  order the first reader was always the same node. PR 10701 starts nodes as they
+  become ready, and a reviewer's drawn schedules found two records of one
+  document. So the cure lands first, and 10701 is green with it at that seed and
+  42 more.
+- **The rule for whoever keeps a result:** what a value works out late, for
+  whoever asks first, says the same and is recorded the same to every reader.
+  `Replayable::replay` is the door. Its steps are written out in three places
+  today, and the second PR (`ux/census-log-sym`) makes them one, beside the
+  symbolic record that is still its first reader's
+  (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).

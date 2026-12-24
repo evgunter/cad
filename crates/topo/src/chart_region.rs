@@ -6545,9 +6545,10 @@ mod inf_arms {
     /// refuses where its window reaches the cusp.
     #[test]
     fn a_ring_torus_certifies_and_a_degenerate_one_refuses() {
+        // The fixture's own mint decides it, so it is made before the watch.
+        let ring = torus(5.0, 1.0);
         let watch = geom_core::k_stats::margin_watch::watch(&[5.0 - 1.0]);
-        let (arm_u, arm_v) =
-            arm_values(certified_arms(&torus(5.0, 1.0), -3.0, 3.0, band())).unwrap();
+        let (arm_u, arm_v) = arm_values(certified_arms(&ring, -3.0, 3.0, band())).unwrap();
         assert_eq!(watch.finish(), [], "the ring half decided again");
         assert_eq!(arm_u, 4.0);
         assert_eq!(arm_v, 1.0);
