@@ -182,8 +182,8 @@ pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
     EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
     RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
-    WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row, sample_param,
-    schedule_param,
+    StraightEdge, WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row,
+    line_through, sample_param, schedule_param,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
@@ -416,7 +416,8 @@ pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLim
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
 pub use tangent::TangentRead;
 pub use tangent::{
-    TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet, tangent_span_bounds,
+    TangentJet, TangentSpanBounds, curve_touch_kappa, tangent_certificate_lane, tangent_jet,
+    tangent_span_bounds,
 };
 pub use within_band::WithinBandRead;
 pub use within_band::{

@@ -11331,7 +11331,7 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
             tied,
             band,
         )
-        .map_err(SectorUnread::Escalated)
+        .map_err(|why| SectorUnread::Escalated(why.erased()))
     }
 
     /// **Whether `sector`'s own turn reads**: a corner whose two sides
@@ -11604,14 +11604,13 @@ impl<T: Decide> WedgeSide<T> {
         names: (N, N),
         x: T,
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         match self.length {
             WedgeLength::Reach(l) => l.decide_levered(other.origin(), names, x, band),
             WedgeLength::Middle { a, b, chord } => {
                 SideLength::decide_middle((a, b), chord, other.origin(), names, x, band)
             }
         }
-        .map_err(N::erase)
     }
 }
 
@@ -11624,7 +11623,7 @@ fn wedge_holds<T: Decide>(
     b: WedgeSide<T>,
     d: WedgeSide<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, geom_core::Escalation<AtRestRead>> {
     wedge_holds_named(&PINCH_CORNER, n, a, b, d, band)
 }
 
@@ -11659,7 +11658,7 @@ pub(crate) fn wedge_holds_named<N: geom_core::decision::Names, T: Decide>(
     b: WedgeSide<T>,
     d: WedgeSide<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, N::Escalation> {
     wedge_holds_tied(names, n, a, b, d, TiedPairs::UNREAD, band)
 }
 
@@ -11727,7 +11726,7 @@ pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
         before,
     }: TiedPairs,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, N::Escalation> {
     let off = |x: WedgeSide<T>| move |y: WedgeSide<T>| n.dot(x.dir.get().cross(y.dir.get()));
     let read = |name: N, x: WedgeSide<T>, y: WedgeSide<T>| {
         y.decide(x, (name, names.straddle()), off(x)(y), band)
@@ -12419,8 +12418,8 @@ fn met_contact<T: geom::StoresFoot>(
     met: Result<geom_brep::curve_pair::Meetings<T>, geom_brep::curve_pair::MeetRefusal<T>>,
 ) -> RingOuterVerdict {
     let (ring_edge, outer_edge) = (r.edge, o.edge);
-    let (met, fault) = match met {
-        Ok(met) => (met, None),
+    let (met, fault, unplaced) = match met {
+        Ok(met) => (met, None, false),
         Err(refusal) => {
             let met = geom_brep::curve_pair::Meetings {
                 shared: refusal.shared,
@@ -12428,7 +12427,7 @@ fn met_contact<T: geom::StoresFoot>(
                 beside: refusal.beside,
                 undecided: Some(refusal.fault),
             };
-            (met, Some(refusal.fault))
+            (met, Some(refusal.fault), refusal.unplaced)
         }
     };
     if met.shares_a_run() {
@@ -12455,6 +12454,13 @@ fn met_contact<T: geom::StoresFoot>(
                 ring_edge,
                 outer_edge,
             },
+        });
+    }
+    // Inside both edges, wherever on them it is.
+    if unplaced {
+        return RingOuterVerdict::Contact(RingContact::EdgesMeet {
+            ring_edge,
+            outer_edge,
         });
     }
     let Some(fault) = fault else {
@@ -18916,10 +18922,7 @@ mod tests {
         );
         // Read at both, the wedge refuses with the straddle.
         let refused = wedge_holds(n, a, b, d, band).expect_err("the readings disagree");
-        assert_eq!(
-            refused.predicate,
-            Some(AtRestRead::PinchCornerStraddle.erased())
-        );
+        assert_eq!(refused.decision(), AtRestRead::PinchCornerStraddle);
     }
 
     fn recarry_line(body: &mut Body<f64>, edge: EdgeKey, tol: Tol) {
@@ -19579,14 +19582,13 @@ mod tests {
             let ring_loop = f.rings[0];
             let first = loop_cycle_of(&body, ring_loop).unwrap()[0];
             let rp = vertex_point(&body, body.get_half_edge(first).unwrap().start).unwrap();
+            let corners: Vec<_> = loop_cycle_of(&body, outer_loop)
+                .unwrap()
+                .into_iter()
+                .map(|he| vertex_point(&body, body.get_half_edge(he).unwrap().start).unwrap())
+                .collect();
             assert_eq!(
-                crate::containment::point_in_vertex_polygon(
-                    body.area_cycle(outer_loop).expect("a cycle"),
-                    normal,
-                    rp,
-                    band
-                )
-                .unwrap(),
+                crate::containment::polygon_walk(outer_loop, &corners, normal, rp, band).unwrap(),
                 crate::LoopContainment::Out,
                 "{name}: the polygon through the vertices places the ring outside"
             );
@@ -20316,6 +20318,7 @@ mod tests {
         let refused = |fault, found| MeetRefusal {
             fault,
             found,
+            unplaced: false,
             shared: None,
             beside: Box::default(),
         };
@@ -20364,6 +20367,16 @@ mod tests {
                 "{name}"
             );
         }
+        // One whose place is not held is a contact, inside both edges.
+        let unplaced = MeetRefusal {
+            unplaced: true,
+            ..refused(unsettled, Vec::new())
+        };
+        assert!(matches!(
+            met_contact(&r, &o, Err(unplaced)),
+            RingOuterVerdict::Contact(RingContact::EdgesMeet { ring_edge, outer_edge })
+                if ring_edge == r.edge && outer_edge == o.edge
+        ));
     }
 
     /// **A pair of edges whose reading did not finish refuses the face**,

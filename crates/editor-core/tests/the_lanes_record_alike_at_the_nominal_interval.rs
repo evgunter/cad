@@ -179,16 +179,21 @@ witnesses! {
     vessel: corpus::vessel::document() => Some((
         "geom_brep::SphereFaceRead::CircleOn:Zero:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
     ));
+    drafted_box: corpus::drafted_box::document() => None;
 }
 
 /// **The witnesses hold every node kind a document evaluates**: the
 /// corpus's roster less the kinds no document evaluates. Every registry
-/// document is driven above, and `cup` and `vessel` hold the `Shell`s
-/// the registry cannot.
+/// document is driven above, and `cup`, `vessel` and `drafted_box` hold
+/// the `Shell`s and the `Draft` the registry cannot.
 #[test]
 fn the_witnesses_hold_every_node_kind_a_document_evaluates() {
     let mut docs = corpus::documents();
-    docs.extend([corpus::cup::document(), corpus::vessel::document()]);
+    docs.extend([
+        corpus::cup::document(),
+        corpus::vessel::document(),
+        corpus::drafted_box::document(),
+    ]);
     let names: BTreeSet<_> = docs.iter().map(|d| d.name).collect();
     assert_eq!(
         names,
