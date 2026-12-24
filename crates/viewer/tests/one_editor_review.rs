@@ -261,6 +261,8 @@ mod driven {
                 !keeps,
                 "{kind:?} says after: {went}"
             );
+            // Not opened on the face, which the click would then let go of.
+            click(&mut d, "Extrude 1");
             open(&mut d, kind);
             if !keeps {
                 click_at(&mut d, at);
