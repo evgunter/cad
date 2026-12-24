@@ -212,6 +212,8 @@ geom_core::decisions! {
         OnRuling,
         /// Two germs' cones share an apex.
         ShareApex,
+        /// Two cones whose section a germ rides share an apex.
+        ConesShareApex,
         /// An apex is on the other's axis.
         ApexCoaxial,
         /// Which way a foot heads.
@@ -276,7 +278,7 @@ impl super::refusal_routes::OneQuestion for GermJoinRead {
             | Self::FootAhead
             | Self::EdgeHeading
             | Self::Facing => BooleanDecision::Coincidence(Coincide::Join, DeclarationRead::Moot),
-            Self::ApexCoaxial => {
+            Self::ConesShareApex | Self::ApexCoaxial => {
                 BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot)
             }
         }
@@ -2085,8 +2087,8 @@ impl<T: Decide> FootSpeed<T> {
 }
 
 /// A join coincidence the band cannot decide.
-fn join_escalate(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::coincidence(Coincide::Join, DeclarationRead::Moot, diag)
+fn join_escalate(margin: geom_brep::SiteMargin) -> BooleanError {
+    BooleanError::coincidence(Coincide::Join, DeclarationRead::Moot, margin.reading())
 }
 
 /// **Is `cand` nearer than `best` along ONE germ's line?** Both are
@@ -3151,7 +3153,7 @@ pub(super) fn straight_refusal<T: geom_core::Real>(
     b: (FaceKey, &geom::Surface<T>),
 ) -> BooleanError {
     match e {
-        StraightError::Escalated { decision, diag } => BooleanError::Escalated { decision, diag },
+        StraightError::Escalated(why) => why.into(),
         StraightError::Desync(what) => BooleanError::JoinDesync { what },
         StraightError::NoArm => BooleanError::GermFrameUnsupported {
             a_face: a.0,
@@ -3168,15 +3170,9 @@ pub(super) fn straight_refusal<T: geom_core::Real>(
 /// arenas.
 #[derive(Clone, Debug)]
 pub(super) enum StraightError {
-    /// A reading landed in the sliver band, refused as `decision`: a
-    /// section predicate as the faces' section undecided
-    /// ([`StraightError::section`]).
-    Escalated {
-        /// The decision the reading refuses as.
-        decision: BooleanDecision,
-        /// The reading's diagnostics.
-        diag: geom_core::Indeterminate,
-    },
+    /// Whether two cones share an apex, and so meet straight, landed in the
+    /// sliver band.
+    Escalated(geom_core::Escalation<GermJoinRead>),
     /// The classification contradicted the germ that was minted from
     /// it — a lockstep failure, not a frontier.
     Desync(&'static str),
@@ -3185,17 +3181,6 @@ pub(super) enum StraightError {
     /// definitely off the axis, or a cylinder pair whose locus is a
     /// space quartic: skew axes, or intersecting axes at unequal radii).
     NoArm,
-}
-
-impl StraightError {
-    /// A section predicate's in-band reading: where the two faces'
-    /// surfaces meet, undecided, which no declaration settles.
-    fn section(diag: geom_core::Indeterminate) -> Self {
-        Self::Escalated {
-            decision: BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
-            diag,
-        }
-    }
 }
 
 /// [`pair_section_straight_at`] for a pair handed without its faces.
@@ -3496,18 +3481,16 @@ pub(super) fn section_unbuilt(
         why,
     };
     match why {
-        // The cylinder pose's parallelism, the axes' own decision with
-        // its lever a turn.
-        Uncarried::Section(SectionError::Escalated(diag))
-            if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased()) =>
-        {
-            BooleanError::Escalated {
+        Uncarried::Section(SectionError::Escalated(margin)) => match margin.about() {
+            // The cylinder pose's parallelism, the axes' own decision with
+            // its lever a turn.
+            geom_brep::SectionQuestion::AxesParallel => BooleanError::Escalated {
                 decision: BooleanDecision::CylinderAxes,
-                diag: *diag,
-            }
-        }
-        Uncarried::Section(SectionError::Escalated(diag))
-        | Uncarried::Carry(CarryError::Escalated(diag)) => section_undecided(*diag),
+                diag: margin.reading(),
+            },
+            geom_brep::SectionQuestion::Pose => section_undecided(margin),
+        },
+        Uncarried::Carry(CarryError::Escalated(margin)) => section_undecided(margin),
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
@@ -3712,16 +3695,11 @@ pub(super) fn faces_section_unbuilt<T: geom_core::Real>(
 /// ([`carried_site_refusal`]).
 pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
     match e {
-        geom_brep::SiteRefusal::Escalated(diag) => section_undecided(diag),
+        geom_brep::SiteRefusal::Escalated(margin) => section_undecided(&margin),
         geom_brep::SiteRefusal::Desync(what) => BooleanError::JoinDesync { what },
         geom_brep::SiteRefusal::Unwalked(why) => JoinError::SectionUnwalked(why).into(),
     }
 }
-
-/// The gap of a site off its component's carrier, read in band: on a
-/// stood-in circle, the circle's miss off the section
-/// ([`carried_site_refusal`]).
-const SITE_GAP: geom_core::Predicate = geom::CarrierRead::Gap.erased();
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section
@@ -3770,7 +3748,8 @@ fn stood_in_circle_plane<T: crate::props::AtRestPolicy>(
 
 /// **[`site_refusal`] on `section`, the carried section of `a`'s face and
 /// `b`'s**, but for a site whose gap off a stood-in circle
-/// ([`stood_in_circle_plane`]) reads in band ([`SITE_GAP`]): the circle
+/// ([`stood_in_circle_plane`]) reads in band
+/// ([`geom_brep::SiteQuestion::CarrierGap`]): the circle
 /// misses the section by the plane's tilt off square, which the door read
 /// in its zero band, added to the site's own offset from the plane. Where
 /// that miss is the input's by the test a section's pin is read by
@@ -3796,7 +3775,9 @@ pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> impl Fn(geom_brep::SiteRefusal) -> BooleanError + 's {
     move |e| match e {
-        geom_brep::SiteRefusal::Escalated(diag) if diag.predicate == Some(SITE_GAP) => {
+        geom_brep::SiteRefusal::Escalated(margin)
+            if margin.about() == geom_brep::SiteQuestion::CarrierGap =>
+        {
             let resolution = section.components().iter().try_fold(T::zero(), |rho, c| {
                 // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
                 geom_brep::carrier_resolution::resolution(c.carrier(), c.span().0, c.span().1)
@@ -3804,15 +3785,15 @@ pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
             });
             match (
                 stood_in_circle_plane(sections, (body_a, face_a), (body_b, face_b)),
-                resolution.and_then(|rho| crate::chord_join::input_miss(&diag, rho, band)),
+                resolution.and_then(|rho| crate::chord_join::input_miss(&margin, rho, band)),
             ) {
                 (Some(face), Some(Ok(()))) => JoinError::SectionEndEscalated {
                     face,
                     reading: crate::chord_join::SectionEndReading::SquareToAxis,
-                    diag,
+                    diag: margin.reading(),
                 }
                 .into(),
-                _ => site_refusal(geom_brep::SiteRefusal::Escalated(diag)),
+                _ => section_undecided(&margin),
             }
         }
         e => site_refusal(e),
@@ -3820,12 +3801,20 @@ pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
 }
 
 /// Where two faces' surfaces meet, undecided: no declaration settles it.
-fn section_undecided(diag: geom_core::Indeterminate) -> BooleanError {
+/// Asked of a pair's pose, its carry and a site read against it alike.
+fn section_undecided(margin: &impl SectionReads) -> BooleanError {
     BooleanError::Escalated {
         decision: BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
-        diag,
+        diag: **margin,
     }
 }
+
+/// The section doors whose undecided margin [`section_undecided`] raises.
+trait SectionReads: core::ops::Deref<Target = geom_core::Indeterminate> {}
+
+impl SectionReads for geom_brep::SectionMargin {}
+impl SectionReads for geom_brep::CarryMargin {}
+impl SectionReads for geom_brep::SiteMargin {}
 
 /// **The pair-general straightness dispatch**, keyed on the germ
 /// pair's two surface KINDS and nothing else — no bodies, no keys, so
@@ -3851,8 +3840,13 @@ pub(super) fn pair_section_straight_at<T: Decide>(
         // so they meet in rulings through it, straight
         // (`fan::cones_share_apex`).
         (Sf::Cone { frame: f1, .. }, Sf::Cone { frame: f2, .. })
-            if super::fan::cones_share_apex(FanRead::ShareApex, f1.origin(), f2.origin(), band)
-                .map_err(|undecided| StraightError::section(undecided.erased()))? =>
+            if super::fan::cones_share_apex(
+                GermJoinRead::ConesShareApex,
+                f1.origin(),
+                f2.origin(),
+                band,
+            )
+            .map_err(StraightError::Escalated)? =>
         {
             Ok(())
         }
@@ -4124,7 +4118,7 @@ fn edge_foot<T: crate::props::AtRestPolicy>(
             FootRefusal::Site(geom_brep::SiteRefusal::Unwalked(why)) => {
                 JoinError::SectionUnwalked(why).into()
             }
-            FootRefusal::Site(geom_brep::SiteRefusal::Escalated(diag)) => join_escalate(diag),
+            FootRefusal::Site(geom_brep::SiteRefusal::Escalated(margin)) => join_escalate(margin),
             FootRefusal::Heading(undecided) => undecided.into(),
         })
 }
@@ -6624,8 +6618,8 @@ mod edge_foot_rows {
         let read = |p, d| {
             edge_foot_of(&edge.carrier, (d, p), band).map_err(|e| match e {
                 FootRefusal::Heading(undecided) => undecided.into(),
-                FootRefusal::Site(geom_brep::SiteRefusal::Escalated(diag)) => {
-                    super::join_escalate(diag)
+                FootRefusal::Site(geom_brep::SiteRefusal::Escalated(margin)) => {
+                    super::join_escalate(margin)
                 }
                 other => panic!("{other:?}"),
             })

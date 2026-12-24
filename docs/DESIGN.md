@@ -865,10 +865,8 @@ tiers".
   does not ask how thin the loop is: the finished body's pairs are asked
   that ([topology.census]). *Not yet:* the search misses such a point in
   some thin loops, which are then refused
-  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
-  on a spline face's chart the turn is read off the loop's mean width;
-  `certify_section_area` and the sweep's `loop_turn` keep copies of the
-  sum; and check 6 passes a loop whose turn is not read
+  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
+  and on a spline face's chart the turn is read off the loop's mean width
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it

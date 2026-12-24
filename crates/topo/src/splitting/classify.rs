@@ -53,7 +53,8 @@ geom_core::decisions! {
 /// them and not about how the body is turned.
 ///
 /// Every edge carrier passes: the crossing reading answers for each. A
-/// face whose surface key, or an edge whose curve key, does not resolve is a torn body and panics (the operand is a
+/// face whose surface key, or an edge whose curve key, does not resolve is
+/// a torn body and panics (the operand is a
 /// public body, at rest), and so does a null edge: every door that
 /// reaches here holds its body tier-2 clean first (a finished operand,
 /// or a test-support door's own read), and tier 2 refuses one.
@@ -1081,6 +1082,7 @@ mod tests {
                 else {
                     panic!("{label}: {got:?}");
                 };
+                let diag = diag.reading();
                 assert_eq!(
                     diag.predicate,
                     Some(geom_brep::EdgeFacePose::BellyGraze.erased()),
