@@ -2796,3 +2796,10 @@ seven are left with marks in the code, and two pieces of work cover six of them:
 
 What is left after those: `f64-data-left-lifted…`, less what PR 10797 did of it, and the parent's own
 step, that the dual has no such door at all.
+
+## 2026-12-24 22:15Z (SCALAR orchestrator)
+
+- The fix passes of PRs 10797 (`fff3b6bddbb`) and 10833 (`d0c42de19cc`) are read and sound. Both wait on their fast sets. 10833 conflicts with PR 10458 in `ssi.rs`: its lane merges main once more.
+- Part T has its code pushed (`73174a951f6`) and its table on the row; the places lane has its first group (`76b95d254d8`). The review briefs of both are on `scalar/briefs` @ `81bc94a392c`.
+- Design fork, a bound inside a margin's arithmetic: one of three first reports is in and filed on the analysis branch, unseen by the others.
+- My container sleeps between turns, and a detached process dies with it: the run on main at the least ε was lost at 22:11Z and started again as a tracked job. Long local runs go there.
