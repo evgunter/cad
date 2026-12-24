@@ -2,14 +2,11 @@
 id: a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart
 kind: issue
 title: A corner of two section curves, neither held on a chart axis, has no reading whose zero stops at the vertex, so two valid bodies refuse Departure
-status: closed
+status: open
 opened: 2026-12-23
 priority: P0
 cost: M
 refs: [two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator]
-closed: 2026-12-24
-pr: 10438
-branch: embedgate/edge-on-its-surfaces
 ---
 
 ## Finding
@@ -98,3 +95,24 @@ The angle past a half turn, on the same donut united with the box, is
 `a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-by-no-corner`.
 That the exit is this row's is read off `graph_read` and the cells, which close
 on the corner; the exit itself was not logged.
+
+## What PR 10438 reads, and what is left (2026-12-24)
+
+A corner under a straight angle is read in columns along its next edge, no curve
+read past its end (`injective::along_the_next_edge`), whether that edge is a
+spline, a spiric or a line. Where it is reflex it stays unread, and the pair is
+parted by the unread face's surface: the other face's side is a shared row, zero
+there by tier 3's fact that this face's image of the edge lies on that surface
+(`Tier3Facts::on_surface`, `edges_on_its_surface`).
+
+`f64`, ε 1e-9, against main `b077d375014`:
+- the two bodies this row was opened for are `Embedded` in every op
+  (`sweep::all a_corner_of_two_section_splines_is_embedded`, one op of each);
+- the box less the donut, above, is `Embedded` after 323 splits, where main
+  refuses after 1,397.
+
+**Left, and why this stays open**: the box with `y` from −12, both `∩` the donut
+and less it. The pair at the edge named above is parted. Each body now refuses
+`Departure` at a **vertex shared alone**, `22v1`: faces `4v3` and `6v1` after 246
+splits, `5v3` and `11v1` after 283. That is another reading's, and which corner is
+unread there was not traced. The draft was not asked again.
