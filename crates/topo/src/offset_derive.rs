@@ -24,7 +24,7 @@ use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use std::collections::BTreeMap;
 
 use geom_brep::ChartedNurbs;
-use geom_brep::SectionReading;
+use geom_brep::SectionAt;
 use geom_brep::ssi::{
     BoundarySection, ChartAxis, ChartEnd, SsiBoundaryContact, SsiDomain, SsiError,
 };
@@ -1077,7 +1077,7 @@ pub(crate) fn section_closed<T: geom::StoresFoot>(
     let candidates = match closed_candidates(new, held, old, span, region, extent, band) {
         Ok(Ok(candidates)) => candidates,
         Ok(Err(verdict)) => return Ok(Err(verdict)),
-        Err(geom_brep::SectionError::Escalated(source)) => return Err(source),
+        Err(geom_brep::SectionError::Escalated(margin)) => return Err(margin.reading()),
         Err(geom_brep::SectionError::RoutesToGeneralRung { .. }) => {
             return Ok(Err(SectionVerdict::Value(ValueAnswer::GeneralRung)));
         }
@@ -1654,21 +1654,24 @@ fn plane_wall_section<'w, 's>(
                 extent: extent.length(),
                 floor_scale: 1.0,
             };
-            let mut section = match geom_brep::ImplicitSection::of_charted(
+            // Read about the pair's own point, the branch written back
+            // (`geom_brep::ImplicitSection::read_about`).
+            let reading = match geom_brep::ImplicitSection::read_about(
                 plane,
                 (wall, chart_of(chart)),
                 domain,
                 band,
+                mid,
             ) {
-                Ok(s) => s,
+                Ok(r) => r,
                 Err(e @ SsiError::WrongLane { .. }) => {
                     mispaired("ImplicitSection::of_charted", "the plane's wall", &e)
                 }
                 Err(e) => return Ok(Err(SectionVerdict::Ssi(e))),
             };
-            let carrier = match section.branch_at(mid) {
-                Ok(SectionReading::Branch(branch)) => branch_carrier(branch),
-                Ok(SectionReading::Region(SsiBoundaryContact::Side { side, .. })) => {
+            let carrier = match reading {
+                Ok(SectionAt::Branch(branch)) => branch_carrier(&branch),
+                Ok(SectionAt::Region(SsiBoundaryContact::Side { side, .. })) => {
                     let (lo, hi) = match side.fixed {
                         ChartAxis::U => wall.knots_u_f64_interim().domain(),
                         ChartAxis::V => wall.knots_v_f64_interim().domain(),
@@ -1684,8 +1687,8 @@ fn plane_wall_section<'w, 's>(
                         }
                     }
                 }
-                Ok(SectionReading::Region(SsiBoundaryContact::Corner { corner, .. })) => {
-                    return Ok(Err(SectionVerdict::Corner { corner: *corner }));
+                Ok(SectionAt::Region(SsiBoundaryContact::Corner { corner, .. })) => {
+                    return Ok(Err(SectionVerdict::Corner { corner }));
                 }
                 Err(e) => return Ok(Err(seeded(e))),
             };
@@ -1779,20 +1782,23 @@ fn pair_section<'w, 's>(
         extent: extent.length(),
         floor_scale: 1.0,
     };
-    let mut section = match geom_brep::Section::of_charted(
+    // Read about the pair's own point, the branch written back
+    // (`geom_brep::Section::branch_about`).
+    let reading = match geom_brep::Section::branch_about(
         (a.net, chart_of(a.chart)),
         (b.net, chart_of(b.chart)),
         domain,
         band,
+        mid,
     ) {
-        Ok(s) => s,
+        Ok(r) => r,
         Err(e @ SsiError::WrongLane { .. }) => {
             mispaired("Section::of_charted", "the pair's walls", &e)
         }
         Err(e) => return Ok(Err(SectionVerdict::Ssi(e))),
     };
-    let carrier = match section.branch_at(mid) {
-        Ok(branch) => branch_carrier(branch),
+    let carrier = match reading {
+        Ok(branch) => branch_carrier(&branch),
         Err(e) => return Ok(Err(seeded(e))),
     };
     Ok(running_as(carrier, (mid, tangent), band)?.map(|(carrier, _)| carrier))
@@ -3099,13 +3105,16 @@ mod branches {
 
     /// **A far branch needs no foot.** Two spiric ovals of one plane and
     /// torus, and the point of the near one on the axis of symmetry they
-    /// share, a hair off it, from which the far oval's search stops at its
-    /// farthest point, at `f64` and over a box. Either order, one verdict.
-    /// Red where a branch with no foot found refuses the pick.
+    /// share, a hair off it. Whether the far oval's search stops at its
+    /// farthest point there turns on the last bit of the plane's place, so
+    /// the plane stands at forty, and some of them stop it, at `f64` and over
+    /// a box. Either order, the near oval and one verdict. Red where a branch
+    /// with no foot found refuses the pick.
     #[test]
     fn a_far_oval_is_ranked_without_its_foot() {
         use geom_core::Interval;
-        fn at<T: geom::StoresFoot>(name: &str) {
+        /// How many of the far oval's searches found no foot.
+        fn at<T: geom::StoresFoot>(name: &str) -> usize {
             let f = T::from_f64;
             let band = Band::linear(Tol::witness()).expect("the witness band");
             let oval = |flip: f64, offset: f64| -> Curve3<T> {
@@ -3120,32 +3129,41 @@ mod branches {
                 };
                 oval.fixture_at(geom_core::lift::Embed)
             };
-            let (near, far) = (oval(1.0, 0.036), oval(-1.0, 0.036));
-            // The near oval's own arc on a plane a hair off.
-            let old = oval(1.0, 0.036 + 1e-5);
-            for middle in [0.0, core::f64::consts::PI] {
-                let span = (f(middle - 0.5), f(middle + 0.5));
-                for (order, first) in [
-                    (vec![(near.clone(), None), (far.clone(), None)], true),
-                    (vec![(far.clone(), None), (near.clone(), None)], false),
-                ] {
-                    let bracket = geom_core::k_stats::Bracket::open();
-                    let got = nearest(order, &old, span, band);
-                    let log = bracket.finish();
-                    let label = format!("{name}, {middle}, near first {first}");
-                    let Ok(Ok(got)) = got else {
-                        panic!("{label}: {got:?}");
-                    };
-                    let q = near.eval(f(middle));
-                    let off = (got.eval(f(middle)) - q).norm();
-                    assert!(off.middle().is_some_and(|x| x < 1e-9), "{label}: {off:?}");
-                    assert_eq!(log.verdicts.len(), 1, "{label}");
-                    assert!(log.escalations.is_empty(), "{label}");
+            let mut unfound = 0;
+            for place in 0..40 {
+                let offset = 0.030 + 0.0002 * f64::from(place);
+                let (near, far) = (oval(1.0, offset), oval(-1.0, offset));
+                // The near oval's own arc on a plane a hair off.
+                let old = oval(1.0, offset + 1e-5);
+                for middle in [0.0, core::f64::consts::PI] {
+                    let span = (f(middle - 0.5), f(middle + 0.5));
+                    let mid = old.mid_point(span.0, span.1);
+                    let label = format!("{name}, plane at {offset}, {middle}");
+                    let seed = far.param_near(mid, f(0.0)).expect("an oval's angle");
+                    unfound += usize::from(far.foot(mid, seed, band).unsettled().is_some());
+                    for order in [[&near, &far], [&far, &near]] {
+                        let candidates = order.map(|c| (c.clone(), None)).to_vec();
+                        let bracket = geom_core::k_stats::Bracket::open();
+                        let got = nearest(candidates, &old, span, band);
+                        let log = bracket.finish();
+                        let Ok(Ok(got)) = got else {
+                            panic!("{label}: {got:?}");
+                        };
+                        let q = near.eval(f(middle));
+                        let off = (got.eval(f(middle)) - q).norm();
+                        assert!(off.middle().is_some_and(|x| x < 1e-9), "{label}: {off:?}");
+                        assert_eq!(log.verdicts.len(), 1, "{label}");
+                        assert!(log.escalations.is_empty(), "{label}");
+                    }
                 }
             }
+            unfound
         }
-        at::<f64>("f64");
-        at::<Interval>("a box");
+        let unfound = [at::<f64>("f64"), at::<Interval>("a box")];
+        assert!(
+            unfound.iter().all(|&n| n > 0),
+            "some search finds no foot, or the row shows nothing: {unfound:?}"
+        );
     }
 
     /// **Over a box a branch is ranked by what holds at every member**: an

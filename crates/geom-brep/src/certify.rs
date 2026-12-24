@@ -5635,7 +5635,8 @@ fn gap_orientation<T: Decide>(
             [crate::FaceSense::ALONG; 2],
             extent,
             band,
-        )?;
+        )
+        .map_err(|why| why.erased(Escalation::erased))?;
         reading
             .pairing()
             .map_err(Escalation::erased)
@@ -6350,12 +6351,7 @@ fn stated_refusal<T: Real>(
             }
             PcurveCheck::Envelope
             | PcurveCheck::EnvelopeTerm(
-                Term::Frame
-                | Term::Centre
-                | Term::Radius
-                | Term::Line
-                | Term::Drift
-                | Term::Incidence,
+                Term::Centre | Term::Radius | Term::Line | Term::Drift | Term::Incidence,
             ) => CertifyError::StatedImageUnsettled,
             PcurveCheck::ChartWinding
             | PcurveCheck::AzimuthPeriod
