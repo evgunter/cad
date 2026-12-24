@@ -805,16 +805,19 @@ fn two_nodes_with_one_records_content_read_as_one_record_on_every_schedule() {
         profile_a != profile_b && profile == record(profile_b),
         "two distinct nodes, one record's content"
     );
+    // The two extrudes finish bodies of one content at their own nodes, so
+    // their records are one content too.
+    let extrude = record(a);
+    assert!(
+        a != b && extrude.registrations() > 0 && extrude == record(b),
+        "two extrudes, one record's content"
+    );
     // The union reads each extrude's record and what it was built over (its
-    // profile's): the second profile's is the first's content, so one
-    // record, and the extrudes' are one each.
+    // profile's): one record of each kind, and the moved extrude's own.
     assert_eq!(
         record(union).read(),
-        profile.registrations()
-            + record(a).registrations()
-            + record(b).registrations()
-            + record(b_here).registrations(),
-        "the union reads the two profiles' one record once"
+        profile.registrations() + extrude.registrations() + record(b_here).registrations(),
+        "the union reads the two profiles' one record once, and the two extrudes' once"
     );
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let run = |parallel, memo, forced| {
