@@ -1,10 +1,12 @@
 //! **A loft's v-parameters are a function of its section SET**: every
 //! spelling of the same sections — which vertex each loop is written
 //! from, which sense it runs, which way its placement is rolled by one
-//! of its own symmetries — builds bit-identical parameters and walls.
-//! (The cap planes are fitted in the authored vertex order, so they
-//! can differ by ulps:
-//! `work/lathe/a-loft-caps-plane-is-summed-in-the-authored-vertex-order.md`.)
+//! of its own symmetries — builds bit-identical parameters and walls,
+//! and cap planes with bit-identical origins and normals. A cap is its
+//! station's frame, so its `u_ref` is the placement's own first axis:
+//! bit-identical too however a loop is written, and turned with a
+//! placement that is rolled
+//! (`work/lathe/a-loft-caps-plane-is-summed-in-the-authored-vertex-order.md`).
 //!
 //! Each fixture is chosen so that the strips of one section set carry
 //! DIFFERENT chord shares (a flared or off-centre middle section), so a
@@ -53,6 +55,33 @@ fn same_bits(a: &NurbsSurface<f64>, b: &NurbsSurface<f64>) -> bool {
             .iter()
             .zip(b.control())
             .all(|(p, q)| p.equals_exactly(*q))
+}
+
+/// A cap's plane as stored: its origin, normal and `u_ref`.
+fn cap(lofted: &Lofted<f64>, face: topo::FaceKey) -> [[f64; 3]; 3] {
+    let Ok(geom::Surface::Plane { frame }) = lofted.body.face_surface(face) else {
+        panic!("a cap is a plane")
+    };
+    let (o, n, u) = (frame.origin(), frame.axis(), frame.u_ref());
+    [[o.x, o.y, o.z], [n.x, n.y, n.z], [u.x, u.y, u.z]]
+}
+
+/// Both caps' planes, near then far.
+fn caps(lofted: &Lofted<f64>) -> [[[f64; 3]; 3]; 2] {
+    [lofted.bottom, lofted.top].map(|f| cap(lofted, f))
+}
+
+/// Asserts that `other`'s caps are `base`'s, bit for bit.
+fn assert_same_caps(base: &Lofted<f64>, other: &Lofted<f64>, what: &str) {
+    let bits = |l| caps(l).map(|c| c.map(|v| v.map(f64::to_bits)));
+    assert_eq!(
+        bits(other),
+        bits(base),
+        "{what}: the caps' (origin, normal, u_ref) must not move with the spelling: {:?} \
+         against {:?}",
+        caps(other),
+        caps(base)
+    );
 }
 
 /// The loft's walls at its own parameters, and its body.
@@ -116,12 +145,9 @@ fn a_loft_spelled_from_each_corner_builds_the_same_body() {
     };
     let base = spelled(0);
     for start in 1..4 {
-        assert_same_loft(
-            &base,
-            &spelled(start),
-            start,
-            &format!("written from corner {start}"),
-        );
+        let (what, other) = (format!("written from corner {start}"), spelled(start));
+        assert_same_loft(&base, &other, start, &what);
+        assert_same_caps(&base.1, &other.1, &what);
     }
 }
 
@@ -161,12 +187,17 @@ fn a_loft_whose_sections_are_rolled_by_their_own_symmetry_builds_the_same_body()
     // The rolled frame carries sketch vertex `j` to the world point the
     // unrolled frame carries vertex `j + 1` to, so rolled wall `j` is
     // unrolled wall `j + 1`.
-    assert_same_loft(
-        &base,
-        &build(&sections, &placed(true)),
-        1,
-        "every section rolled a quarter turn",
-    );
+    let rolled = build(&sections, &placed(true));
+    assert_same_loft(&base, &rolled, 1, "every section rolled a quarter turn");
+    // Each cap is its station's frame: the same origin and normal, and
+    // the first axis the roll turns with the placement.
+    for (near, ([o, n, u], [ro, rn, ru])) in [true, false]
+        .into_iter()
+        .zip(caps(&base.1).into_iter().zip(caps(&rolled.1)))
+    {
+        assert_eq!((ro, rn), (o, n), "near cap {near}: one origin and normal");
+        assert_eq!(ru, [-u[1], u[0], u[2]], "near cap {near}: u_ref rolls");
+    }
 }
 
 /// Asserts that `walls` is `base` cyclically shifted, bit for bit, at
@@ -284,6 +315,7 @@ fn a_loft_with_holes_is_the_same_under_every_spelling_and_its_holes_do_not_move_
                 other.1.section_params, base.1.section_params,
                 "{what}: the parameters must not move with the spelling"
             );
+            assert_same_caps(&base.1, &other.1, &what);
             for (l, walls) in other.0.walls.iter().enumerate() {
                 assert_cyclic_shift(&base.0.walls[l], walls, &format!("{what}, loop {l}"));
             }

@@ -690,16 +690,6 @@ fn error_paths_are_typed_and_leave_no_body() {
             if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.key())),
         "{err:?}"
     );
-    // Oblique vector: definite normal + definite in-plane component.
-    assert_eq!(
-        extrude(
-            &vp,
-            Extrusion::Vector(Vec3::new(0.5, 0.0, 1.0)),
-            Tol::witness()
-        )
-        .unwrap_err(),
-        ExtrudeError::ObliqueExtrusion
-    );
 }
 
 #[test]

@@ -2,7 +2,8 @@
 //! cavities leaves as one `BREP_WITH_VOIDS` (its voids
 //! `ORIENTED_CLOSED_SHELL(.F.)`s, `step-export`'s crate docs) and comes
 //! back, through the at-rest gate every import passes, as one solid
-//! with the same shell roles, the same census and the same volume.
+//! with the same shell roles, the same census and the same volume. A
+//! prism leaning off its base goes the same way, with no cavity.
 //!
 //! **The volume budget.** Both sides are certified enclosures of the
 //! same true volume, each read at the pinned resolution, so they
@@ -17,11 +18,11 @@ use crate::common;
 use std::f64::consts::PI;
 
 use common::arena_census;
-use geom_core::{Point2, Tol, Vec2};
+use geom_core::{Point2, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use step_export::{StepOptions, step_string};
 use step_import::{StepImport, import_step};
-use sweep::{Revolution, RevolveAxis, revolve};
+use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::test_support::{brick, finished};
 use topo::{AtRestBody, Body, BooleanResult, ShellRole};
 
@@ -448,4 +449,27 @@ fn open_cascade_hollow_solids_import_with_their_cavities() {
             "{file}: volume {v} ± {pad} against the closed form {want}"
         );
     }
+}
+
+/// A leaning prism with a hole through it: every face a plane, no wall
+/// square to a cap. The base's area, `6 − 1`, times the height.
+#[test]
+fn a_leaning_holed_prism_round_trips() {
+    let tol = Tol::witness();
+    let polygon =
+        |corners: [(f64, f64); 4]| ProfileLoop::polygon(corners.map(|(x, y)| Point2::new(x, y)));
+    let profile = Profile::new(
+        SketchPlane::xy(),
+        vec![
+            polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0)]),
+            polygon([(1.0, 0.5), (2.0, 0.5), (2.0, 1.5), (1.0, 1.5)]),
+        ],
+    )
+    .validate(tol)
+    .unwrap();
+    let body = extrude(&profile, Extrusion::Vector(Vec3::new(0.8, -1.1, 1.5)), tol)
+        .unwrap()
+        .body
+        .into_body();
+    round_trips("leaning prism", body, 0, 7.5);
 }

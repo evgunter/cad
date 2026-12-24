@@ -2,14 +2,13 @@
 //! executable form of the bound `extrude`'s two direction gates put on
 //! the cap–wall wedge, and of what happens below it.
 //!
-//! `extrude` admits only an extrusion vector trilean-parallel to the
-//! sketch plane's normal `n` (a definite in-plane component is
-//! `ObliqueExtrusion`, an in-band one escalates), so every cap is a
-//! plane of normal `±n`, an arc leg's wall is a cylinder ruled in `n`
-//! exactly, and a line leg's wall is a plane ruled in `w`, which the
-//! gates hold within a tilt of `1/K` of `n`. The cap–wall dihedral is
-//! therefore a right angle at every arc rim point and within `1/K` of
-//! one at every line rim point. The wedge is levered at the faces'
+//! Every cap is a plane of normal `±n`, `n` the sketch plane's. Where
+//! the profile holds an arc, `extrude` admits only a vector `w`
+//! trilean-parallel to `n` (a definite in-plane component is
+//! `ObliqueExtrusion`, an in-band one escalates), and an arc leg's wall
+//! is a cylinder ruled in `n` exactly, so its dihedral with a cap is a
+//! right angle. A line leg's wall is a plane ruled in `w`, which an
+//! all-line profile leans as far as the vector does. The wedge is levered at the faces'
 //! extent (`topo::wedge_reach`), at least the wall's distance to its
 //! far rim, and that distance times the dihedral's sine is the
 //! extrusion's height, which the gate decides past `K·ε`: so
@@ -325,6 +324,16 @@ fn every_extruded_cap_rim_is_transverse() {
             Extrusion::Vector(Vec3::new(tol.eps(), 0.0, 1.0)),
         ),
         (
+            "a far lean at a height of 2K*eps",
+            validated(plane, vec![square()]),
+            Extrusion::Vector(Vec3::new(1.0, 0.0, 2.0 * tol.k() * tol.eps())),
+        ),
+        (
+            "a far lean at unit height",
+            validated(plane, vec![square()]),
+            Extrusion::Vector(Vec3::new(-2.0, 1.5, 1.0)),
+        ),
+        (
             // A wall cylinder whose radius is four decades above ε —
             // and, at the tightest ε row, eight below the extrusion;
             // at ε = 1e-6 the same ratio puts it at 1e-2, two below.
@@ -365,16 +374,15 @@ fn every_extruded_cap_rim_is_transverse() {
     }
 }
 
-/// The two direction gates are what bound the cap–wall wedge, so their
-/// refusals are asserted beside the rows that rest on them: a definite
-/// in-plane
-/// component is `ObliqueExtrusion`, an in-band one escalates typed
-/// under its own predicate, and a sliver height escalates under the
-/// other. Neither builds a body, so neither reaches the rim upgrade.
+/// The direction gates are what bound the cap–wall wedge, so their
+/// refusals are asserted beside the rows that rest on them: under a
+/// profile that holds an arc a definite in-plane component is
+/// `ObliqueExtrusion` and an in-band one escalates typed under its own
+/// predicate, and a sliver height escalates under the other. Neither builds a body, so neither reaches the rim upgrade.
 #[test]
 fn the_direction_gates_refuse_before_the_arm() {
     let tol = Tol::witness();
-    let profile = || validated(SketchPlane::xy(), vec![square()]);
+    let profile = || validated(SketchPlane::xy(), vec![obround_loop()]);
     let err = extrude(&profile(), Extrusion::Vector(Vec3::new(0.5, 0.0, 1.0)), tol)
         .expect_err("a definitely oblique extrusion vector is refused");
     assert!(
