@@ -836,6 +836,17 @@ mod tests {
         assert!(read > 40, "the quadrature reads {read} arcs");
     }
 
+    /// An arc's two Green sums, by the quadrature of its five hundred parts.
+    fn in_parts(frame: &Frame<f64>, face: &ConeFace<'_, f64>, arc: &LoopEdge<f64>) -> (f64, f64) {
+        let step = (arc.t1 - arc.t0) / 500.0;
+        (0..500).fold((0.0, 0.0), |(area, bend), i| {
+            let t0 = arc.t0 + step * f64::from(i);
+            let part = LoopEdge::hand_built(arc.carrier.clone(), t0, t0 + step, true, 0, 1);
+            let part = ellipse_far(frame, face, &part);
+            (area + part.area, bend + part.bend)
+        })
+    }
+
     /// **An arc that runs most of the way to the apex is read by its
     /// closed form**, where eight pieces miss: each agrees with the
     /// quadrature of its five hundred parts, and one read by eight does
@@ -851,14 +862,7 @@ mod tests {
                 let what = format!("α {alpha}, steepness {steepness}");
                 let whole = ellipse_far(&frame, &face, &arc);
                 assert!(whole.proved <= 0.0, "{what}: the bound is proved");
-                let (mut area, mut bend) = (0.0, 0.0);
-                let step = 2.0 * PI / 500.0;
-                for i in 0..500 {
-                    let t0 = -PI + step * f64::from(i);
-                    let part = LoopEdge::hand_built(arc.carrier.clone(), t0, t0 + step, true, 0, 1);
-                    let part = ellipse_far(&frame, &face, &part);
-                    (area, bend) = (area + part.area, bend + part.bend);
-                }
+                let (area, bend) = in_parts(&frame, &face, &arc);
                 let read = ellipse(&frame, &face, &arc, 2.0 * PI);
                 let size = area.abs();
                 for (name, read, parts) in [("area", read.0, area), ("bend", read.1, bend)] {
@@ -1039,6 +1043,43 @@ mod tests {
         }
     }
 
+    /// **And where it runs down the cone and hardly turns**, a quarter turn
+    /// from the anchor: the ellipse is stored a micrometre up or down its
+    /// axis, so its offset from the cone is levered by its height and not
+    /// by its turn.
+    #[test]
+    fn a_closed_form_encloses_an_arc_that_runs_down_its_cone() {
+        for alpha in [0.05, 0.4, 0.8, 1.4] {
+            for off in [-1e-6, 1e-6] {
+                let (_, whole) = cut(alpha, 1.0, 0.999 / Real::tan(alpha), PI);
+                let arc = LoopEdge::hand_built(whole.carrier, 0.3, 2.6, true, 0, 1);
+                let (s, c) = Real::sin_cos(alpha);
+                let at = Vec3::new(0.0, s, c);
+                let azimuth = |t: f64| {
+                    let p = arc.carrier.eval(t);
+                    Real::atan2(p.y, p.x)
+                };
+                let du = azimuth(arc.t1) - azimuth(arc.t0);
+                let mut stored = face(alpha, at, &arc);
+                stored.apex = Point3::new(0.0, 0.0, off);
+                let (area, bend) = in_parts(&Frame::of(&stored).unwrap(), &stored, &arc);
+
+                let (at, wide) = enclosed(at, &arc);
+                let mut held = face(Interval::from_f64(alpha), at, &wide);
+                held.apex =
+                    Point3::new(Interval::zero(), Interval::zero(), Interval::from_f64(off));
+                let frame = Frame::of(&held).unwrap();
+                let near = ellipse_near(&frame, &held, &wide, Interval::from_f64(du));
+                for (name, near, parts) in [("area", near.0, area), ("bend", near.1, bend)] {
+                    assert!(
+                        near.lo() <= parts && parts <= near.hi(),
+                        "α {alpha} {off:+e}: {name} {near:?} misses {parts:e}"
+                    );
+                }
+            }
+        }
+    }
+
     /// **An enclosed arc is widened by what its rule leaves out**, in its
     /// area and in its bend.
     #[test]
@@ -1060,6 +1101,49 @@ mod tests {
                         && bare.hi() + 0.99 * left.lo() <= read.hi(),
                     "α {alpha}: the {name} {read:?} is not {bare:?} widened by {left:?}"
                 );
+            }
+        }
+    }
+
+    /// **An arc that all but passes through the apex is held to its
+    /// ellipse's own size**: a metre-long one whose near end stands within
+    /// a nanometre of the apex, down to where rounding puts it past. The
+    /// face holds the apex, so the quadrature's integrand is a
+    /// trigonometric polynomial and is the reference.
+    #[test]
+    fn an_arc_through_the_apex_is_enclosed_to_its_ellipses_size() {
+        for alpha in [0.4, 1.2] {
+            for near in [1e-6, 1e-9, 1e-12, 1e-17] {
+                for span in [0.4, PI] {
+                    // The near end's slant over the far end's.
+                    let slope = -(1.0 - near) / (1.0 + near) / Real::tan(alpha);
+                    let (at, arc) = cut(alpha, near, slope, span);
+                    let what = format!("α {alpha}, near end {near:e}, span {span}");
+                    let mut stored = face(alpha, at, &arc);
+                    stored.holds_apex = true;
+                    let frame = Frame::of(&stored).unwrap();
+                    let du = turn(&arc, span);
+                    let (area, bend) = ellipse_near(&frame, &stored, &arc, du);
+                    assert!(
+                        area.is_finite() && bend.is_finite(),
+                        "{what}: {area}, {bend}"
+                    );
+                    let far = ellipse_far(&frame, &stored, &arc);
+
+                    let (at, wide) = enclosed(at, &arc);
+                    let mut held = face(Interval::from_f64(alpha), at, &wide);
+                    held.holds_apex = true;
+                    let frame = Frame::of(&held).unwrap();
+                    let near = ellipse_near(&frame, &held, &wide, Interval::from_f64(du));
+                    for (name, near, far) in
+                        [("area", near.0, far.area), ("bend", near.1, far.bend)]
+                    {
+                        assert!(
+                            near.lo() <= far && far <= near.hi() && near.hi() - near.lo() < 4e-13,
+                            "{what}: {name} {near:?} against {far:e}"
+                        );
+                    }
+                }
             }
         }
     }
