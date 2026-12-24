@@ -82,8 +82,10 @@
 //!   near cell is grown first, and is a stretch only where its growth
 //!   reads nothing.
 //! - **Anything else** is halved, down to the floor (a cell no wider than
-//!   half the band's zero, or [`CELL_DEPTH`] halvings), where it is a
-//!   stretch.
+//!   half the band's zero), where it is a stretch. A cell still wider after
+//!   [`CELL_DEPTH`] halvings is a stretch too, on that cap
+//!   ([`Unsettled::Spent`]): the floor is asked first, so one that met both
+//!   says the floor.
 //!
 //! A crossing found is **narrowed**, part by part (a half, then the other
 //! way, then at three eighths; across a grown region's knot lines, a
@@ -115,8 +117,10 @@
 //!
 //! Nothing in a stretch is counted. A decision in the gap of a residual
 //! is the stretch's diagnostics; a cell whose weights are not shown
-//! positive is a refusal of the whole reading, and so is a walk past its
-//! budget. Every test on the way is one-sided and leaves nothing
+//! positive is a refusal of the whole reading, and so is a walk past the
+//! cells it may visit ([`CELL_VISITS`]), whatever stretches it had: the
+//! cells it left unread are why the rest of the line is not read. Every
+//! test on the way is one-sided and leaves nothing
 //! ([`geom_core::k_stats::one_sided`]); a refusal leaves what sent the walk
 //! to it, so one that leaves nothing undecided holds at every member of a
 //! box.
@@ -136,6 +140,7 @@ use geom::NurbsSurface;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
 use geom_core::spline::pieces::binomial;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
@@ -162,7 +167,15 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a cell is halved at most. The chart's cell walks'
+/// How many times a cell is halved at most.
+///
+/// **On an undecided cell, a cap**, whose spending refuses: a chart's
+/// parameters are told apart some twenty halvings further each way, so a
+/// patch more than about 2³² floors across comes here with its cells still
+/// narrowing. **On a found crossing (`narrowed`), part of the construction,
+/// and no cap**: the cell reached holds the crossing and is the rectangle
+/// placed against the trim, and the band ends the narrowing first, at
+/// about 40. The chart's cell walks'
 /// knobs differ by what each walk asks: this one halves until a crossing
 /// reads or a region is within the band, and narrows a found one to the
 /// band's escalation, about forty halvings below a metre-sized cell at
@@ -183,6 +196,22 @@ const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
 /// which visits the cells along its touch. Measured on the spout's walls
 /// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
 pub const CELL_VISITS: usize = 1 << 14;
+/// [`CELL_DEPTH`], as the refusal that spends it holds it.
+const DEPTH_CAP: Cap = Cap::new(
+    &Counted {
+        name: "patch_halvings",
+        unit: "halvings of a patch's cell",
+    },
+    CELL_DEPTH,
+);
+/// [`CELL_VISITS`], as the refusal that spends it holds it.
+const VISITS_CAP: Cap = Cap::new(
+    &Counted {
+        name: "patch_cells",
+        unit: "cells of a patch",
+    },
+    CELL_VISITS,
+);
 /// The cuts a found crossing's cell is narrowed by, in the order tried:
 /// across its longer way at the middle, across its shorter way, then the
 /// same at three eighths.
@@ -768,12 +797,15 @@ impl<T: Decide> Walk<T> {
     }
 
     /// A cell's extent: the diagonal of its control points' box, on their
-    /// brackets' middles (a place, deciding nothing); NaN for the poison.
+    /// brackets' middles (a place, deciding nothing); NaN where one is no
+    /// finite number.
     fn extent(cell: &Cell<T>) -> f64 {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for x in points(&cell.net) {
             for (k, c) in [x.x, x.y, x.z].into_iter().enumerate() {
-                let c = c.middle().unwrap_or(f64::NAN);
+                let Some(c) = c.middle().filter(|c| c.is_finite()) else {
+                    return f64::NAN;
+                };
                 lo[k] = lo[k].min(c);
                 hi[k] = hi[k].max(c);
             }
@@ -1146,7 +1178,8 @@ pub enum Closing {
     /// The scalar no longer tells the region's two ends apart along the
     /// line: the bracket is as short as the scalar states one.
     Spread,
-    /// The depth cap, with the ends still apart.
+    /// The closing's last halving ([`CLOSE_DEPTH`]), with the ends still
+    /// apart: the bracket keeps the length it came to.
     Depth,
     /// No cut of the region read one part holding the crossing and
     /// every other clear, with the first decision in the gap among them
@@ -1240,9 +1273,9 @@ pub fn read_measured<T: Decide>(
         measure.depth = measure.depth.max(cell.depth);
         if visits > CELL_VISITS {
             let _ = cut_for.rests();
-            return Err(PatchRefusal::Whole(MeetFault::Unsettled(
-                Unsettled::Exhausted,
-            )));
+            return Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(
+                Allowed::fixed(VISITS_CAP).ran_out(CELL_VISITS),
+            ))));
         }
         // A cell inside a claim holds no crossing but its claim's.
         if claims.iter().any(|c| inside(cell.rect, *c)) {
@@ -1265,14 +1298,16 @@ pub fn read_measured<T: Decide>(
                     Grown::Unhulled => return Err(unhulled(pending)),
                     Grown::Open => {
                         cut_for = cut_for.then(pending.all());
-                        undecided(&walk, &mut stack, &mut unread, region, pending);
+                        // question-mark: not-a-search — its one refusal is a net with no number in it, whole at any cell.
+                        undecided(&walk, &mut stack, &mut unread, region, pending)?;
                         continue;
                     }
                 }
             }
             Verdict::Open => {
                 cut_for = cut_for.then(pending.all());
-                undecided(&walk, &mut stack, &mut unread, region, pending);
+                // question-mark: not-a-search — its one refusal is a net with no number in it, whole at any cell.
+                undecided(&walk, &mut stack, &mut unread, region, pending)?;
                 continue;
             }
         };
@@ -1354,16 +1389,30 @@ fn unhulled<T>(pending: Pending) -> PatchRefusal<T> {
     })
 }
 
-/// An undecided cell (module docs): within the band, a stretch; at the
-/// floor (a cell no wider than half the band's zero, or [`CELL_DEPTH`]
-/// halvings), a stretch; else halved onto the stack.
+/// **Why a cell is cut no further**, or `None` where it is halved: the
+/// floor, asked first, where it is not `wide` (no wider than half the band's
+/// zero), then the halvings it may make ([`CELL_DEPTH`]).
+fn stopped(wide: bool, depth: usize) -> Option<Unsettled> {
+    if !wide {
+        return Some(Unsettled::Floor);
+    }
+    (depth >= CELL_DEPTH).then(|| Unsettled::Spent(Allowed::fixed(DEPTH_CAP).ran_out(depth)))
+}
+
+/// An undecided cell (module docs): within the band, a stretch; cut no
+/// further ([`stopped`]), a stretch; else halved onto the stack.
+///
+/// # Errors
+///
+/// The whole patch's, where the cell has a control point that is no finite
+/// number.
 fn undecided<T: Decide>(
     walk: &Walk<T>,
     stack: &mut Vec<(Cell<T>, Wanting)>,
     unread: &mut Vec<Unread<T>>,
     region: Region<T>,
     mut pending: Pending,
-) {
+) -> Result<(), PatchRefusal<T>> {
     if walk.within(&region, &mut pending) {
         if pending.sides.undecided().is_none() {
             // One residual is decided within the zero all over the region,
@@ -1373,25 +1422,30 @@ fn undecided<T: Decide>(
             pending.route = Wanting::default();
         }
         unread.push(stretch(walk, &region, pending, Unsettled::Tangency));
-        return;
+        return Ok(());
     }
     let Some(cell) = region.parts.into_iter().next() else {
-        return;
+        return Ok(());
     };
     let floor = Walk::<T>::extent(&cell);
-    // A NaN extent (the poison) is at the floor.
-    let wide = matches!(
-        floor.partial_cmp(&(0.5 * walk.band.zero())),
-        Some(core::cmp::Ordering::Greater | core::cmp::Ordering::Equal)
-    );
-    if cell.depth >= CELL_DEPTH || !wide {
-        unread.push(stretch(walk, &Region::of(cell), pending, Unsettled::Floor));
-        return;
+    if floor.is_nan() {
+        // No carrier to read a part of: the whole patch, whatever stretches
+        // it had.
+        let _ = pending.all().rests();
+        return Err(PatchRefusal::Whole(MeetFault::Unsupported {
+            pose: "a spline chart with a control point that is no finite number",
+        }));
+    }
+    let wide = floor >= 0.5 * walk.band.zero();
+    if let Some(why) = stopped(wide, cell.depth) {
+        unread.push(stretch(walk, &Region::of(cell), pending, why));
+        return Ok(());
     }
     let (a, b) = walk.halves(&cell, Fraction::Half, false);
     let before = pending.all();
     stack.push((b, before));
     stack.push((a, before));
+    Ok(())
 }
 
 /// A rectangle's width between two cuts, which are places: what brings the
@@ -1438,6 +1492,8 @@ fn overlap(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 
 /// An unread region's stretch, and what it rests on, on the record: its
 /// diagnostics where one of its sides fell in the gap, else the limit `why`.
+/// A cap is told only of a region with no side there: one with a side in the
+/// gap may be undecided at any size.
 /// What sent the walk here ([`Pending::before`], [`Pending::route`]) goes
 /// with either where a narrower box may decide it, so a stretch that leaves
 /// nothing undecided is one at every member.
@@ -1814,6 +1870,111 @@ mod rows {
         assert_eq!(region.parts.len(), 2, "a part of each cell");
         let shown = walk.one_to_one(&region, &mut Wanting::default());
         assert!(shown.is_some(), "the sheet is one-to-one");
+    }
+
+    /// **A cell's floor is asked before its halvings**: each stop says
+    /// itself, and a cell that met both says the floor. Mutant: the halvings
+    /// asked first.
+    #[test]
+    fn a_cell_at_its_floor_and_its_last_halving_says_the_floor() {
+        assert_eq!(stopped(true, CELL_DEPTH - 1), None);
+        assert_eq!(stopped(false, 3), Some(Unsettled::Floor));
+        assert_eq!(stopped(false, CELL_DEPTH), Some(Unsettled::Floor));
+        let Some(Unsettled::Spent(cap)) = stopped(true, CELL_DEPTH) else {
+            panic!("a wide cell at its last halving is out of halvings")
+        };
+        assert_eq!(
+            (cap.cap().name(), cap.spent()),
+            ("patch_halvings", CELL_DEPTH)
+        );
+    }
+
+    /// A square pyramid's flank pinched at its tip, the origin, `size`
+    /// across: one cell, its side `u = 1` one point.
+    fn pinched(size: f64) -> NurbsSurface<f64> {
+        let control = [[-0.5, -0.5, -0.7], [0.5, -0.5, -0.7], [0.0; 3], [0.0; 3]]
+            .map(|[x, y, z]| Point3::new(x * size, y * size, z * size))
+            .to_vec();
+        NurbsSurface::new(knots(1), knots(1), control, vec![1.0; 4]).unwrap()
+    }
+
+    /// **A net with a control point that is no number is refused whole**, as
+    /// unreadable and on no cap, whichever of the four it is. Mutant: the
+    /// extent's bounds taken past a NaN, which walks every cell and says the
+    /// cap.
+    #[test]
+    fn a_net_with_no_number_in_it_is_refused_whole() {
+        let through = line([0.1, 0.1, -1.0], [0.0, 0.0, 1.0]);
+        for bad in [f64::NAN, f64::INFINITY] {
+            for k in 0..4 {
+                let mut control = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]
+                    .map(|[x, y]| Point3::new(x, y, 0.0))
+                    .to_vec();
+                control[k].z = bad;
+                let net = NurbsSurface::new(knots(1), knots(1), control, vec![1.0; 4]).unwrap();
+                let got = read(&through, (0.0, 2.0), &net, band());
+                assert!(
+                    matches!(got, Err(PatchRefusal::Whole(MeetFault::Unsupported { .. }))),
+                    "{bad} at {k}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **A face says which end its walk met**, on a line `1.2` zeros past the
+    /// flank's tip, with a gap too narrow for a side to fall in. At `1` m the
+    /// cells come to the floor well inside their halvings; at `10¹⁰` m the
+    /// halvings run out above it; at `10⁹` m the last halving reaches it too,
+    /// and the floor is said. Mutants: the halvings asked first (`10⁹` says
+    /// the cap); the cap told as the floor (`10¹⁰` does).
+    #[test]
+    fn a_walk_past_a_tip_says_its_floor_or_its_cap() {
+        let tight = Band::new(1e-9, 1.0001e-9).unwrap();
+        let past = line([1.2e-9, -1.0, 0.0], [0.0, 1.0, 0.0]);
+        for (size, last, spent) in [(1.0, false, false), (1e9, true, false), (1e10, true, true)] {
+            let mut m = Measure::default();
+            let got = read_measured(&past, (0.0, 2.0), &pinched(size), tight, &mut m);
+            let Err(PatchRefusal::Stretches { unread, .. }) = got else {
+                panic!("{size:e}: a line within the band of a tip is not read: {got:?}")
+            };
+            assert_eq!(m.depth == CELL_DEPTH, last, "{size:e}: {m:?}");
+            let says = |want: fn(&Unsettled) -> bool| {
+                (unread.iter()).any(|u| matches!(&u.fault, MeetFault::Unsettled(why) if want(why)))
+            };
+            assert_eq!(
+                says(|why| matches!(why, Unsettled::Floor)),
+                !spent,
+                "{size:e}"
+            );
+            assert_eq!(
+                says(|why| matches!(why, Unsettled::Spent(_))),
+                spent,
+                "{size:e}"
+            );
+        }
+    }
+
+    /// **A line touching a bowl runs out of the cells a walk may visit**, and
+    /// the whole reading is refused on that cap, not on the stretches read
+    /// before it.
+    #[test]
+    fn a_walk_along_a_touch_that_runs_out_of_cells_says_so() {
+        // `z = x² + y²` over a unit square about the origin.
+        let row = [(-0.5, 0.25), (0.0, -0.25), (0.5, 0.25)];
+        let control = (row.iter())
+            .flat_map(|x| row.map(|y| Point3::new(x.0, y.0, x.1 + y.1)))
+            .collect();
+        let bowl = NurbsSurface::new(knots(2), knots(2), control, vec![1.0; 9]).unwrap();
+        let tight = Band::new(1e-9, 1.0001e-9).unwrap();
+        let touch = line([-1.0, 0.1, 0.01], [1.0, 0.0, 0.0]);
+        let got = read_measured(&touch, (0.0, 2.0), &bowl, tight, &mut Measure::default());
+        let Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(cap)))) = got else {
+            panic!("a touch is walked past its cells: {got:?}")
+        };
+        assert_eq!(
+            (cap.cap().name(), cap.spent()),
+            ("patch_cells", CELL_VISITS)
+        );
     }
 
     #[test]
