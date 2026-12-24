@@ -20,17 +20,17 @@
 //!   construction, and products and inverses of minted motions, read
 //!   per scalar (a motion carried across scalars means what its
 //!   crossing says, "Crossing scalars" below):
-//!   - at `f64`, rigid up to rounding;
+//!   - at `f64`, the rotation nearest the stored columns, which stand
+//!     off it by a few roundings however the motion was made ("The mint
+//!     invariant" below);
 //!   - at `Interval`, an enclosure of ONE rigid motion per point of
 //!     the box its inputs enclose: the entries are wide, and what is
 //!     rigid is each motion they enclose, not the box;
 //!   - at `Sym`, the same, with the expressions carried;
 //!   - at `Dual`, a rigid value channel with the tangent the
 //!     construction's own arithmetic transports.
-//! - **A motion ADMITTED at the `f64` door is rigid up to rounding**
-//!   too: [`RigidMotion::check_rigid`], at `f64` only, admits a map
-//!   whose seven rigidity margins are within their own rounding, as the
-//!   rotation nearest it, and refuses any other.
+//! - **A motion ADMITTED at the `f64` door** is the rotation nearest the
+//!   map it was given ([`RigidMotion::check_rigid`], "The `f64` door").
 //! - The origin and every entry are finite numbers: each mint and the
 //!   `f64` door ask it exactly at every scalar ([`Real::is_bounded`]:
 //!   both endpoints at an enclosure); a non-finite linear entry poisons
@@ -129,17 +129,17 @@
 //! # The decided mints
 //!
 //! - [`RigidMotion::gram_schmidt`] — a computed pair,
-//!   orthonormalized: `u` is normalized and KEPT, `v` yields its
+//!   orthonormalized: `u` keeps its direction, `v` yields its
 //!   component along `u`. Two decisions, under the caller's own
 //!   funnel name.
 //! - [`RigidMotion::from_aim_and_reference`] — an aim already held as
 //!   a witness plus an arbitrary reference: the reference's residual
 //!   perpendicular to the aim is decided into `u`, `v` is `aim × u`,
-//!   and the aim is `w`. It exists so that axis is not decided a second
-//!   time.
+//!   and `w` is the aim's direction. It exists so that axis is not
+//!   decided a second time.
 //! - [`RigidMotion::from_axis_and_reference`] — the same roles when
-//!   the axis is RAW: the axis is decided first and kept as `w`, the
-//!   reference yields to it.
+//!   the axis is RAW: the axis is decided first and its direction is
+//!   `w`'s, the reference yields to it.
 //! - [`RigidMotion::least_turn`] — the least turn carrying one
 //!   direction witness onto another, with no normalized axis and no
 //!   angle (the quaternion matrix near the pole, the Rodrigues form away
@@ -171,28 +171,16 @@
 //! rotation by its construction**: at a point scalar the numbers it
 //! stores stand within a few units of roundoff of that rotation, however
 //! many products made it, so no chain drifts and nothing measures how far
-//! off a frame is. The principle is structural: a frame's axes are a
-//! `held::Axes`, a type whose fields are private to one small module, so a
-//! mint cannot store axes any other way. Its current doors:
-//!
-//! - **The step** (`held::Axes::stepped`), for every image of a frame and
-//!   every turn: the columns `M` the arithmetic made, a rotation to its
-//!   rounding, taken one step of the polar iteration to the rotation
-//!   nearest them, `M − ½·M·(MᵀM − I)` (`nearest_rotation`). Where `M` is
-//!   off by `η` the step leaves `O(η²)`, so what is stored is off by the
-//!   step's own rounding. A factor that only permutes the axes and signs
-//!   them makes no rounding, and its product is stored as computed.
-//! - **The squaring** (`held::Axes::squared` and its siblings), for a
-//!   frame from an axis and a reference: every column over its own length,
-//!   the seam posed so it does not cancel (`square_part`), and the axis
-//!   too, however it was held.
-//! - **A held frame's own numbers**: its axes permuted and signed,
-//!   transposed, selected between two frames, or carried to another
-//!   scalar of one kind. No arithmetic is taken on them.
-//! - **The written world frames**, entries `0` and `±1` exactly.
-//! - **Poison**, and the suites' test door (`as_given`, compiled for
-//!   tests and `test-support` only), which admits a reflected or rounded
-//!   frame on purpose.
+//! off a frame is. (A symbolic form read at a second value of its
+//! parameters is no stored frame: `stepped` says what it is.) The
+//! principle is structural: a frame's axes are a `held::Axes`, a type
+//! whose fields are private to one small module, so a mint cannot store
+//! axes any other way, and that module's doc lists its doors. An image of
+//! a frame and a turn take one step of the polar iteration,
+//! `M − ½·M·(MᵀM − I)`: where the columns `M` are off by `η` the step
+//! leaves `O(η²)`, so what is stored is off by the step's own rounding.
+//! A frame from an axis and a reference has every column over its own
+//! length, the axis too, however it was held.
 //!
 //! **Over the reals neither correction moves anything**: the columns are
 //! a rotation already. So each is a posed reading of the scalar
@@ -202,9 +190,7 @@
 //! every value enclosed, the columns are stored as it made them.
 //! `mint_rows` holds
 //! every mint to `MINT_UNITS` against the exact distance of all three
-//! columns from their polar factor (`crate::test_support::polar_distances`):
-//! over eight thousand draws a mint the worst reads 1.6 u stepped and 2.5 u
-//! squared.
+//! columns from their polar factor (`crate::test_support::polar_distances`).
 //!
 //! # Crossing scalars
 //!
@@ -368,28 +354,43 @@ pub struct RigidMotion<T: Real> {
 /// [`RigidMotion`]'s axes can be, and its fields are private to this
 /// module, so every frame's axes come from one of its doors:
 ///
-/// - [`held::Axes::stepped`]: an image of a frame, or a turn's own
-///   columns, taken to its nearest rotation.
-/// - [`held::Axes::squared`], [`held::Axes::squared_about`],
-///   [`held::Axes::seamed`], [`held::Axes::aimed`],
-///   [`held::Axes::crossed`]: an axis and a reference, every column over
-///   its length.
+/// - [`held::Axes::image`]: one frame's axes through another's matrix or
+///   a reflection's, taken one step to the rotation nearest them, and
+///   exactly as computed where one factor only permutes and signs the axes.
+/// - [`held::Axes::turn`]: a turn's own columns, taken the same step.
+/// - [`held::Axes::squared`], [`held::Axes::squared_about`]: an axis and a
+///   reference, every column over its own length, the axis too, however it
+///   was held; the seam posed so it does not cancel ([`square_part`]).
+/// - [`held::Axes::seamed`], [`held::Axes::aimed`]: the same at a point
+///   scalar; at an enclosure the caller's columns, which enclose the
+///   frame's.
+/// - [`held::Axes::crossed`]: two unit axes as they are, and their cross
+///   product over its length.
 /// - [`held::Axes::enclosed`]: columns an enclosure scalar's own frame
 ///   construction enclosed.
+/// - [`held::Axes::about_at_an_enclosure`]: a held frame's `u` and `v`; at
+///   an enclosure the caller's own enclosure of the axis as `w`, at a point
+///   scalar the held frame whole.
 /// - [`held::Axes::world`], [`held::Axes::of_exact_pair`]: the world
 ///   frames, entries `0` and `±1` written exactly.
-/// - [`held::Axes::relabelled`], [`held::Axes::transposed`],
-///   [`held::Axes::selected`], [`held::Axes::carried`],
-///   [`held::Axes::point_value`], `held::Axes::signed_zeros_folded`: a
-///   held frame's own numbers, with no arithmetic taken on them.
+/// - [`held::Axes::relabelled`]: a held frame's axes permuted, and negated
+///   or subtracted from zero, exactly.
+/// - [`held::Axes::selected`]: one of two held frames, entry by entry
+///   ([`Real::select_le_zero`]), at a point scalar exactly that frame.
+/// - [`held::Axes::transposed`], [`held::Axes::carried`],
+///   [`held::Axes::point_value`], `held::Axes::signed_zeros_folded`: a held
+///   frame's nine numbers with no arithmetic taken on them, in other
+///   places, at another scalar of one kind, as `f64`s, and with a zero
+///   read `+0`.
 /// - [`held::Axes::poisoned`]: every entry poison.
 /// - `held::Axes::as_given`: the suites' test door alone (compiled for
 ///   tests and `test-support`), which admits a point box of a rounded
 ///   frame, or a reflected one, on purpose.
 ///
+/// This list is the one there is: the [module docs](self) state the rule.
 /// A new mint cannot store axes any other way.
 mod held {
-    use super::{nearest_rotation, nearest_unit, square_part};
+    use super::{Negated, over_its_length, permutes_axes, square_part, stepped};
     use crate::spline::SpanLocate;
     use crate::{Mat3, Real, UnitVec3, Vec3, Witness};
 
@@ -431,13 +432,40 @@ mod held {
             }
         }
 
-        /// **The columns `m` of a rotation, taken to the nearest one**
-        /// ([`nearest_rotation`]): `m` the product of two rotations
-        /// (`factors`), or a turn's own entries, where no product is
-        /// formed (`factors` empty).
-        pub(super) fn stepped(m: Mat3<T>, factors: &[&Mat3<T>]) -> Self {
-            let m = nearest_rotation(m, factors);
+        /// **A turn's own columns `m`, no product formed**, taken to the
+        /// rotation nearest them ([`stepped`]).
+        pub(super) fn turn(m: Mat3<T>) -> Self {
+            let m = stepped(m);
             Self::given(m.c0, m.c1, m.c2)
+        }
+
+        /// **`l`'s image of the axes `m`**, the product's columns `l·m` one
+        /// each through [`Mat3`]'s matrix-vector order, the `negated` one
+        /// reversed, taken to the rotation nearest them ([`stepped`]).
+        /// `l` and `m` are orthogonal matrices, and the columns so signed
+        /// are a rotation: `negated` is given where one of the two is a
+        /// reflection's.
+        ///
+        /// **A factor that permutes the axes and signs them**
+        /// ([`permutes_axes`]) makes no rounding: the product is the other
+        /// factor's own entries, permuted and signed, and is stored as
+        /// computed.
+        pub(super) fn image(l: Mat3<T>, m: Mat3<T>, negated: Option<Negated>) -> Self {
+            let column = |axis: Negated, c: Vec3<T>| {
+                let c = l * c;
+                if negated == Some(axis) { -c } else { c }
+            };
+            let product = Mat3::from_cols(
+                column(Negated::U, m.c0),
+                column(Negated::V, m.c1),
+                column(Negated::W, m.c2),
+            );
+            let stored = if permutes_axes(&l) || permutes_axes(&m) {
+                product
+            } else {
+                stepped(product)
+            };
+            Self::given(stored.c0, stored.c1, stored.c2)
         }
 
         /// **The frame about the direction of `w` seamed by `u`'s part
@@ -453,7 +481,7 @@ mod held {
         /// the unit vector nearest it however it was held
         /// ([`Real::nearest_unit`]).
         pub(super) fn squared_about(w: UnitVec3<T>, u: Vec3<T>) -> Self {
-            Self::seamed_about(nearest_unit(w), u)
+            Self::seamed_about(over_its_length(w), u)
         }
 
         /// The frame about `w` whose first axis is the direction `u`,
@@ -472,7 +500,7 @@ mod held {
 
         fn seamed_about(w: UnitVec3<T>, u: Vec3<T>) -> Self {
             let u = UnitVec3::squared(square_part(w.get(), u));
-            let v = nearest_unit(UnitVec3::cross_of_orthonormal(w, u));
+            let v = over_its_length(UnitVec3::cross_of_orthonormal(w, u));
             Self { u, v, w }
         }
 
@@ -489,7 +517,7 @@ mod held {
         /// The frame on two unit axes square to each other, `w` the unit
         /// vector nearest their cross product.
         pub(super) fn crossed(u: UnitVec3<T>, v: UnitVec3<T>) -> Self {
-            let w = nearest_unit(UnitVec3::cross_of_orthonormal(u, v));
+            let w = over_its_length(UnitVec3::cross_of_orthonormal(u, v));
             Self { u, v, w }
         }
 
@@ -670,20 +698,24 @@ use held::Signed;
 
 /// **The rotation nearest the columns `m`**, `m` a rotation over the
 /// reals ([`Real::nearest_rotation`], one step of the polar iteration at
-/// a point scalar): off a rotation by the step's own rounding alone,
-/// whatever number of products `m` ends. At a scalar that carries a form
-/// or a derivative the step moves the value alone, so a chain's form is
-/// its products' own.
-///
-/// **An exact arm has nothing to step** and is stored as computed: where
-/// a factor of the product (`factors`) is a signed permutation of the
-/// axes, or `m` is one itself, read off its entries, each `0` or `±1`
-/// ([`permutes_axes`]). The product is then the other factor's own
-/// entries, permuted and signed, exactly.
+/// a point scalar): off a rotation by the step's own rounding alone. At a
+/// scalar that carries a form or a derivative the step moves the value
+/// alone, so a chain's form is its products' own. An `m` that only
+/// permutes the axes and signs them ([`permutes_axes`]) has nothing to
+/// step and is answered as it is.
 ///
 /// It decides nothing, and measures nothing it stores.
-fn nearest_rotation<T: Real>(m: Mat3<T>, factors: &[&Mat3<T>]) -> Mat3<T> {
-    if permutes_axes(&m) || factors.iter().any(|f| permutes_axes(f)) {
+///
+/// **Which products are stepped is chosen at the value a form is built
+/// at**, here and at [`held::Axes::image`], and the form does not record
+/// the choice: a product built where a factor permutes the axes (a turn by
+/// a parameter that is zero there) is the plain product's form. Read at a
+/// second value of its parameters it is the product as computed, so a
+/// chain of such products then stands off a rotation by the roundings it
+/// added up. No kernel code reads a form at a second value: the
+/// re-valuation instrument (`sym::revalue`), compiled for tests, does.
+fn stepped<T: Real>(m: Mat3<T>) -> Mat3<T> {
+    if permutes_axes(&m) {
         return m;
     }
     let [a, b, c] = T::nearest_rotation([m.c0, m.c1, m.c2].map(|c| [c.x, c.y, c.z]))
@@ -691,8 +723,9 @@ fn nearest_rotation<T: Real>(m: Mat3<T>, factors: &[&Mat3<T>]) -> Mat3<T> {
     Mat3::from_cols(a, b, c)
 }
 
-/// The unit vector nearest `v` ([`Real::nearest_unit`]).
-fn nearest_unit<T: Real>(v: UnitVec3<T>) -> UnitVec3<T> {
+/// The unit vector nearest `v`: `v` over its length at a point scalar
+/// ([`Real::nearest_unit`]).
+fn over_its_length<T: Real>(v: UnitVec3<T>) -> UnitVec3<T> {
     let v = v.get();
     let [x, y, z] = T::nearest_unit([v.x, v.y, v.z]);
     UnitVec3::by_construction(Vec3::new(x, y, z))
@@ -1045,9 +1078,9 @@ impl<T: Real> RigidMotion<T> {
         self.axes.v()
     }
 
-    /// The frame's third axis, the image of `ẑ`: `u × v` as the
-    /// Gram–Schmidt and exact mints built it, or the aim the aim mints
-    /// took.
+    /// The frame's third axis, the image of `ẑ`: at a point scalar as
+    /// rounded as the other two, and the direction an aim mint was given,
+    /// not its bits.
     #[must_use]
     pub fn w(self) -> UnitVec3<T> {
         self.axes.w()
@@ -1210,22 +1243,21 @@ impl<T: Real> RigidMotion<T> {
 
     /// The motion whose linear part is `m`, a rotation by the CALLER's
     /// construction (a turn's Rodrigues form, a map the `f64` door
-    /// admitted), taken to its nearest one ([`nearest_rotation`]);
+    /// admitted), taken to its nearest one ([`stepped`]);
     /// private, so only the mints in this module are callers.
     fn from_linear(m: Mat3<T>, origin: Point3<T>) -> Self {
         Self {
             origin,
-            axes: held::Axes::stepped(m, &[]),
+            axes: held::Axes::turn(m),
         }
     }
 
-    /// **`l`'s image of the axes `m`**, both rotations, at `origin`: the
-    /// product's columns `l·m`, one each through [`Mat3`]'s matrix-vector
-    /// order, taken to their nearest rotation ([`nearest_rotation`]).
+    /// **`l`'s image of the axes `m`**, both rotations, at `origin`
+    /// ([`held::Axes::image`]).
     fn image(origin: Point3<T>, l: Mat3<T>, m: Mat3<T>) -> Self {
         Self {
             origin,
-            axes: held::Axes::stepped(Mat3::from_cols(l * m.c0, l * m.c1, l * m.c2), &[&l, &m]),
+            axes: held::Axes::image(l, m, None),
         }
     }
 
@@ -1383,7 +1415,7 @@ impl<T: Real> RigidMotion<T> {
     /// **`self ∘ inner`**: `inner` acts first. The product of two
     /// rigid motions is rigid, so nothing is decided again: the origin is
     /// `self` acting on `inner`'s, and the axes are the rotation nearest
-    /// the product of the two linear parts ([`nearest_rotation`]), so a
+    /// the product of the two linear parts ([`stepped`]), so a
     /// chain of compositions does not drift off rigid. A factor that only
     /// permutes the axes and signs them (a translation's identity, a
     /// written quarter turn) leaves the other's entries as they are: a
@@ -1860,7 +1892,7 @@ impl<T: Real> RigidMotion<T> {
     /// [`RigidMotion::transform_point`] and each axis through `by`'s
     /// linear part, a rigid image of a rigid frame, so nothing is
     /// decided. The axes stored are the rotation nearest that image
-    /// ([`nearest_rotation`]), so a chain of moves does not drift off
+    /// ([`stepped`]), so a chain of moves does not drift off
     /// rigid.
     #[must_use]
     pub fn carried_by(self, by: Self) -> Self {
@@ -1876,20 +1908,13 @@ impl<T: Real> RigidMotion<T> {
     /// [`Negated::W`]; a conic keeps its axis and parameter and reverses
     /// its `v`, [`Negated::V`]). Nothing is decided: a [`Reflection`] is an
     /// isometry by its construction. The axes stored are the rotation
-    /// nearest that image ([`nearest_rotation`]).
+    /// nearest that image ([`stepped`]).
     #[must_use]
     pub fn reflected_by(self, map: &Reflection<T>, negated: Negated) -> Self {
         let map = map.to_affine();
-        let (l, m) = (map.linear, self.linear());
-        let sign = |axis: Negated, c: Vec3<T>| if axis == negated { -c } else { c };
-        let image = Mat3::from_cols(
-            sign(Negated::U, l * m.c0),
-            sign(Negated::V, l * m.c1),
-            sign(Negated::W, l * m.c2),
-        );
         Self {
             origin: map.transform_point(self.origin),
-            axes: held::Axes::stepped(image, &[&l, &m]),
+            axes: held::Axes::image(map.linear, self.linear(), Some(negated)),
         }
     }
 
@@ -1907,7 +1932,7 @@ impl<T: Real> RigidMotion<T> {
     /// `(c, 0)` and `v` this frame turning `c`'s quarter turn, the origin
     /// kept. `c` and its quarter turn are a unit and perpendicular at every
     /// value of `c`'s inputs, so the image is a rotation of this one, and
-    /// the axes stored are the rotation nearest it ([`nearest_rotation`]):
+    /// the axes stored are the rotation nearest it ([`stepped`]):
     /// `u` is the placed sketch direction ([`RigidMotion::transform_vec`])
     /// and `w` this frame's, each to a rounding. A `c` along an axis of the
     /// plane leaves every entry as it is.
@@ -1919,15 +1944,7 @@ impl<T: Real> RigidMotion<T> {
         // reads a zero `+0`, as a difference of two placed points would.
         let left = Vec3::new(T::zero() - c.y, c.x, T::zero());
         let turn = Mat3::from_cols(along, left, Vec3::unit_z());
-        let image = Mat3::from_cols(
-            self.transform_vec(along),
-            self.transform_vec(left),
-            self.w().get(),
-        );
-        Self {
-            origin: self.origin,
-            axes: held::Axes::stepped(image, &[&self.linear(), &turn]),
-        }
+        Self::image(self.origin, self.linear(), turn)
     }
 }
 
@@ -2014,7 +2031,7 @@ impl<T: Real> RigidMotion<T> {
 
 impl RigidMotion<f64> {
     /// **The `f64` door**: a raw [`Affine3`] at `f64` admitted as the
-    /// rotation nearest it ([`nearest_rotation`]) and its translation, when
+    /// rotation nearest it ([`stepped`]) and its translation, when
     /// each of its seven rigidity margins is zero within its own rounding;
     /// otherwise refused [`RigidMotionError::NotRigid`], naming the first
     /// margin that is not. The one door from twelve numbers into the type,
@@ -2260,17 +2277,16 @@ impl<T: Decide> RigidMotion<T> {
         })
     }
 
-    /// **[`Self::gram_schmidt`] with the kept axis already decided**:
+    /// **[`Self::gram_schmidt`] with the first axis already decided**:
     /// the frame whose third axis is `aim` and whose first is the part
     /// of `reference` perpendicular to it.
     ///
-    /// The axis is not re-decided. Routing this through
-    /// [`Self::gram_schmidt`] instead would normalize a witness a
-    /// second time, and a witness's own norm is not exactly `1.0`, so
-    /// the axis the caller holds and the axis the frame carries would
-    /// differ in their last bits. A caller whose axis is still RAW
-    /// wants [`Self::from_axis_and_reference`], which decides it here
-    /// rather than at the call site.
+    /// The axis is not re-decided: it is a witness already, so the one
+    /// decision is the residual's. At a point scalar the frame stores the
+    /// axis over its length, which can differ from the caller's in its
+    /// last bits. A caller whose axis is still RAW wants
+    /// [`Self::from_axis_and_reference`], which decides it here rather
+    /// than at the call site.
     ///
     /// Evaluation order (fixed, D9): the residual
     /// `reference − aim·(reference·aim)` decided, then the frame the
@@ -2310,7 +2326,7 @@ impl<T: Decide> RigidMotion<T> {
     }
 
     /// **A raw axis and a raw reference**: the spine-and-radial
-    /// spelling, where the axis is KEPT as the frame's `w` and the
+    /// spelling, where the axis's direction is the frame's `w` and the
     /// reference yields whatever component of it lies along that axis.
     ///
     /// This is [`Self::gram_schmidt`]'s decision with the kept axis
@@ -2444,7 +2460,7 @@ impl<T: Decide> RigidMotion<T> {
     /// - the path sweep's station step (`crates/sweep/README.md`
     ///   `[sweep.frame]`): the step selects a station's roll as a reference
     ///   vector (fork 266), and each lane mints the station's frame from
-    ///   the tangent read there, aimed verbatim, so nothing claims the
+    ///   the tangent read there, aimed along it, so nothing claims the
     ///   step's landing;
     /// - a face's chart read before the extent it is consumed over exists
     ///   (`editor_core`'s `mate::value::Chart::selected`, DESIGN
@@ -4467,7 +4483,7 @@ mod motion_rows {
             0.9,
         );
         let admitted = RigidMotion::check_rigid(&turn).expect("a rotation is rigid");
-        let nearest = Affine3::from_parts(nearest_rotation(turn.linear, &[]), turn.translation);
+        let nearest = Affine3::from_parts(stepped(turn.linear), turn.translation);
         assert_eq!(bits12(&admitted.to_affine()), bits12(&nearest));
         // One ulp off unit is a rigid map in floating point, at every ε.
         assert!(
@@ -5387,7 +5403,7 @@ mod construction_mint_rows {
 
     /// **Where `c` reads non-negative the mint is the direct spelling's
     /// nearest rotation, bit for bit**: `k = a × b`, `1 + c`, the Rodrigues
-    /// columns ([`nearest_rotation`] of them), over
+    /// columns ([`stepped`] of them), over
     /// 4000 drawn pairs at `c ≥ 0`, through [`RigidMotion::least_turn`]
     /// itself (over the session box's lever, which admits every such pair:
     /// its chord is at least `√2`). So the near-opposed spelling moves no
@@ -5422,7 +5438,7 @@ mod construction_mint_rows {
             )
             .expect("a near-hemisphere pair builds")
             .linear();
-            let want = nearest_rotation(want, &[]);
+            let want = stepped(want);
             for (g, w) in [(got.c0, want.c0), (got.c1, want.c1), (got.c2, want.c2)] {
                 assert_eq!(
                     [g.x.to_bits(), g.y.to_bits(), g.z.to_bits()],
@@ -6005,11 +6021,52 @@ mod mint_rows {
         }
     }
 
+    /// How far `v`'s squared length stands off one, in units of roundoff.
+    fn off_unit(v: Vec3<f64>) -> f64 {
+        let v = v.to_array();
+        let mut e = crate::exact::Expansion::dot(v, v);
+        e.add(-1.0);
+        e.compressed().estimate().abs() / crate::UNIT_ROUNDOFF
+    }
+
+    /// **A squared frame's `v` is a cross product over its length**: its
+    /// squared length stands within 5 units of roundoff of one, as a
+    /// divided vector's does. The cross product of two rounded units need
+    /// not, and is within the mint invariant's bound all the same, so the
+    /// bound alone does not hold the division. Red with `v` stored as the
+    /// cross product; some drawn cross product is past the line, or the
+    /// row says nothing.
+    #[test]
+    fn a_squared_frames_v_is_a_cross_product_over_its_length() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::squared_v");
+        let mut undivided = 0.0_f64;
+        for _ in 0..fuzz::scaled(5_000) {
+            let (o, a, seam) = (point(&mut rng), unit(&mut rng), vec(&mut rng, 10.0));
+            for m in [
+                RigidMotion::squared(o, a.get() * 3.0, seam),
+                RigidMotion::squared_about(o, a, seam),
+            ] {
+                let off = off_unit(m.v().get());
+                assert!(
+                    off <= 5.0,
+                    "{off:.2}u off a unit: {m:?}; {}",
+                    fuzz::replay()
+                );
+                let product = UnitVec3::cross_of_orthonormal(m.w(), m.u());
+                undivided = undivided.max(off_unit(product.get()));
+            }
+        }
+        assert!(
+            undivided > 5.0,
+            "every drawn cross product is a unit already"
+        );
+    }
+
     /// **A chain of compositions stays within the mint invariant at every
     /// depth**: 12 chains of 10,000 random turns, each product
     /// [`RigidMotion::compose`]'s and, on alternate chains,
     /// [`RigidMotion::carried_by`]'s. Each is taken to its nearest rotation
-    /// ([`nearest_rotation`]), so no depth drifts past the bound. Red where
+    /// ([`stepped`]), so no depth drifts past the bound. Red where
     /// a product is stored as computed: the chain then drifts as the square
     /// root of its depth.
     #[test]
@@ -6040,25 +6097,65 @@ mod mint_rows {
         println!("chains: worst {worst:.2}u");
     }
 
+    /// **A chain of turns about the world's own axes stays within the mint
+    /// invariant**: such a turn has entries that are `0` and `1` and is no
+    /// permutation of the axes, so every product with one is stepped. Red
+    /// where a product is stored as computed, and where one such entry is
+    /// taken for a whole signed permutation ([`permutes_axes`]).
+    #[test]
+    fn a_chain_of_turns_about_the_world_axes_stays_within_the_bound() {
+        let mut rng = fuzz::start("rigid_motion::mint_rows::world_axis_chain");
+        let mut worst = 0.0_f64;
+        for _ in 0..4 {
+            let mut m = turn(&mut rng);
+            for depth in 0..1_000 {
+                let axis = [
+                    UnitVec3::exact_x(),
+                    UnitVec3::exact_y(),
+                    UnitVec3::exact_z(),
+                ][depth % 3];
+                let spin = RigidMotion::rotation(axis, rng.range(-7.0, 7.0)).unwrap();
+                m = if depth % 2 == 0 {
+                    m.compose(spin).unwrap()
+                } else {
+                    m.carried_by(spin)
+                };
+                if depth % 100 == 99 {
+                    worst = worst.max(units(&m));
+                }
+            }
+        }
+        println!("world-axis chains: worst {worst:.2}u");
+        assert!(
+            worst * crate::UNIT_ROUNDOFF <= bound(),
+            "a chain of turns about the world axes stands {worst:.2}u off its rotation; {}",
+            fuzz::replay()
+        );
+    }
+
     /// **One turn repeated a hundred times keeps a point a kilometre out
-    /// where it was**: over drawn axes and angles, the turn composed onto
-    /// itself, and the frame it carries, each hold the distance of a point
-    /// 1 km from the axis's anchor to within `2e-11` m. A stepped turn
-    /// keeps the least rounding one step leaves, which a hundred turns add
-    /// up: 200,000 draws read `1.4e-11` m, and as computed `9.1e-11`. Red
-    /// with a turn stored as computed.
+    /// where it was**: over drawn axes and angles, the image of a point
+    /// 1 km from the axis's anchor under the turn composed onto itself, and
+    /// the origin of a frame the turn carries from there, each hold that
+    /// distance to within `2e-11` m. Red with a turn, or a product, stored
+    /// as computed.
     #[test]
     fn a_turn_repeated_a_hundred_times_keeps_a_far_points_distance() {
         let mut rng = fuzz::start("rigid_motion::mint_rows::repeated_turn");
         let mut worst = 0.0_f64;
         for _ in 0..fuzz::scaled(400) {
             let turn = RigidMotion::rotation(unit(&mut rng), rng.range(-7.0, 7.0)).unwrap();
-            let start = unit(&mut rng).get() * 1e3;
-            let mut p = start;
+            let start = Point3::origin() + unit(&mut rng).get() * 1e3;
+            let mut frame = RigidMotion::world_at(start).unwrap();
+            let mut turned = RigidMotion::identity();
             for _ in 0..100 {
-                p = turn.transform_vec(p);
+                frame = frame.carried_by(turn);
+                turned = turn.compose(turned).unwrap();
             }
-            worst = worst.max((p.norm() - start.norm()).abs());
+            let out = |p: Point3<f64>| (p - Point3::origin()).norm();
+            for p in [frame.origin(), turned.transform_point(start)] {
+                worst = worst.max((out(p) - out(start)).abs());
+            }
         }
         println!("repeated turn: worst {worst:.2e} m");
         assert!(worst <= 2e-11, "{worst:e} m off; {}", fuzz::replay());
@@ -6069,14 +6166,14 @@ mod mint_rows {
     /// composed, carried or spun**: a
     /// factor whose nine entries are `0` and `±1` leaves the other's
     /// entries as they are. The drawn frames' own steps move bits
-    /// (`stepped` below), so the row reaches the case. Red with the step
+    /// (`moved` below), so the row reaches the case. Red with the step
     /// taken on every product.
     #[test]
     fn an_exact_factor_keeps_the_other_ones_bits() {
         let mut rng = fuzz::start("rigid_motion::mint_rows::exact_factor");
         let axes = |m: &RigidMotion<f64>| [m.u(), m.v(), m.w()].map(UnitVec3::get);
         let about_x = |v: Vec3<f64>| Vec3::new(v.x, -v.z, v.y);
-        let mut stepped = 0usize;
+        let mut moved = 0usize;
         for _ in 0..fuzz::scaled(400) {
             let f = turn(&mut rng);
             let shift = RigidMotion::translation(vec(&mut rng, 10.0)).unwrap();
@@ -6115,10 +6212,10 @@ mod mint_rows {
                 }
             }
             let m = f.linear();
-            let n = nearest_rotation(m, &[]);
-            stepped += usize::from(!same_bits(m.c0, n.c0) || !same_bits(m.c2, n.c2));
+            let n = stepped(m);
+            moved += usize::from(!same_bits(m.c0, n.c0) || !same_bits(m.c2, n.c2));
         }
-        assert!(stepped > 0, "no drawn frame's step moves a bit");
+        assert!(moved > 0, "no drawn frame's step moves a bit");
     }
 
     /// **Negating a column negates that column of the nearest rotation and
@@ -6131,11 +6228,11 @@ mod mint_rows {
         for _ in 0..fuzz::scaled(400) {
             let m = turn(&mut rng).linear() * turn(&mut rng).linear();
             let cols = |m: Mat3<f64>| [m.c0, m.c1, m.c2];
-            let want = cols(nearest_rotation(m, &[]));
+            let want = cols(stepped(m));
             for k in 0..3 {
                 let mut c = cols(m);
                 c[k] = -c[k];
-                let mut got = cols(nearest_rotation(Mat3::from_cols(c[0], c[1], c[2]), &[]));
+                let mut got = cols(stepped(Mat3::from_cols(c[0], c[1], c[2])));
                 got[k] = -got[k];
                 assert!(
                     got.iter().zip(want).all(|(g, w)| g.equals_exactly(w)),

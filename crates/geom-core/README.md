@@ -474,8 +474,10 @@ somewhere by a map, of the body where the map puts it.
 that rotation, and nothing measures how far off they are. At `Interval`
 the frame is the enclosure of it.
 
-An operation that can add stretch, as a product of two motions, takes
-one step back towards that rotation, `M − ½·M·(MᵀM − I)`. One that
+The one place that stores a frame's axes is `held::Axes`
+(`src/linalg/rigid_motion.rs`), whose doc lists every way in. An
+operation that can add stretch, as a product of two motions, takes one
+step back towards that rotation, `M − ½·M·(MᵀM − I)`. One that
 rounds nothing, a translation or a product with a factor whose entries
 are all 0 or ±1, stores what it computed, as does every product at an
 enclosure scalar. No axis is truer than another. So two frames that

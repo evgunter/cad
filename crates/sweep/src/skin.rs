@@ -2707,7 +2707,7 @@ impl PathCarry {
                 // The step is a selection at `f64` from the path alone: it
                 // selects the station's roll as a reference vector (fork 266),
                 // and each lane mints the station's frame from the tangent read
-                // there, aimed verbatim (`Self::minted`). No claim consumes the
+                // there, aimed along it (`Self::minted`). No claim consumes the
                 // step's landing, so it owes no conditioning: it decides the
                 // pole alone (`RigidMotion::least_turn_selected`), over the
                 // session box's lever, with no geometry in hand.

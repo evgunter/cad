@@ -1,8 +1,7 @@
 //! **Composed frames against the admission floor**: a point placed
-//! through two stored frames at the largest defect `check_rigid` admits,
-//! read at `f64` and at `Interval` a diagonal apart, holds its placement
-//! within the admission floor of both ends of the enclosure (the
-//! geom-core README, "Float rounding"). The read-back through both
+//! through two stored frames, read at `f64` and at `Interval` a diagonal
+//! apart, holds its placement within the admission floor of both ends of
+//! the enclosure (the geom-core README, "Float rounding"). The read-back through both
 //! transposes is printed beside it, not held.
 //!
 //! The chain is written here, step for step as PR 9031's composition
@@ -30,10 +29,6 @@ fn sub<T: Real>(a: V<T>, b: V<T>) -> V<T> {
 
 fn dot<T: Real>(a: V<T>, b: V<T>) -> T {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn along<T: Real>(a: V<T>, s: T) -> V<T> {
-    [a[0] * s, a[1] * s, a[2] * s]
 }
 
 fn norm<T: Real>(a: V<T>) -> T {
@@ -125,59 +120,31 @@ fn composed_frames<T: Real>(f: &Frames<T>) -> Vec<T> {
     w.into_iter().chain(sub(back, f.x)).collect()
 }
 
-/// A rotation's columns from two units, then pushed to the largest
-/// defect, in whole unit roundoffs, that `check_rigid` admits: the
-/// first column's norm and the first two columns' orthogonality each
-/// off by `k·u`.
-fn frame_at_the_admitted_defect(rng: &mut Rng) -> ([V<f64>; 3], u32) {
-    let a = unit(rng);
-    let b = unit(rng);
-    // Gram–Schmidt twice: one pass leaves `a·c1` past rounding where
-    // `b` nearly follows `a`.
-    let c1 = sub(b, along(a, dot(a, b)));
-    let c1 = sub(c1, along(a, dot(a, c1)));
-    let c1 = along(c1, 1.0 / norm(c1));
-    let c2 = [
-        a[1] * c1[2] - a[2] * c1[1],
-        a[2] * c1[0] - a[0] * c1[2],
-        a[0] * c1[1] - a[1] * c1[0],
-    ];
+/// The columns of a stored frame about a drawn axis, its seam a drawn
+/// reference.
+fn stored_frame(rng: &mut Rng) -> [V<f64>; 3] {
     let v = |x: V<f64>| geom_core::Vec3::new(x[0], x[1], x[2]);
-    for k in (0..=64_u32).rev() {
-        let d = f64::from(k) * UNIT_ROUNDOFF;
-        let r = [along(a, 1.0 + d), [0, 1, 2].map(|i| c1[i] + a[i] * d), c2];
-        let map = geom_core::Affine3::from_parts(
-            geom_core::Mat3 {
-                c0: v(r[0]),
-                c1: v(r[1]),
-                c2: v(r[2]),
-            },
-            v([0.0; 3]),
+    loop {
+        let (axis, reference) = (v(unit(rng)), v(unit(rng)));
+        let made = geom_core::RigidMotion::from_axis_and_reference(
+            geom_core::Point3::origin(),
+            axis,
+            reference,
+            "composed_frames",
+            geom_core::Band::least(),
         );
-        if geom_core::RigidMotion::check_rigid(&map).is_ok() {
-            return (r, k);
+        // Two directions that are one line state no frame: draw again.
+        if let Ok(m) = made {
+            return [m.u(), m.v(), m.w()].map(|c| c.get().to_array());
         }
     }
-    let map = geom_core::Affine3::from_parts(
-        geom_core::Mat3 {
-            c0: v(a),
-            c1: v(c1),
-            c2: v(c2),
-        },
-        v([0.0; 3]),
-    );
-    panic!(
-        "no defect admitted, not even the rotation's own: {:?}",
-        geom_core::RigidMotion::check_rigid(&map).err()
-    );
 }
 
 /// **Composed frames hold their reading within the floor at the
 /// diagonal; their own term is measured beside it.** The chart frame
 /// stands at a box corner and the point's world image at the opposite
-/// one, so the lever is about `D`; both frames sit at the largest defect
-/// `check_rigid` admits. The placement's rounding (the world point's
-/// `f64` spread from its enclosure) is held to the floor. The read-back
+/// one, so the lever is about `D`; both frames are as a mint stores
+/// them. The placement's rounding (the world point's `f64` spread from its enclosure) is held to the floor. The read-back
 /// through both transposes is two such chains, so its rounding is
 /// printed beside it, not held, and so is the frames' own term (the
 /// read-back's exact distance from the stored point), which is no
@@ -185,11 +152,9 @@ fn frame_at_the_admitted_defect(rng: &mut Rng) -> ([V<f64>; 3], u32) {
 #[test]
 fn composed_frames_hold_their_reading_within_the_floor_at_the_diagonal() {
     let mut rng = fuzz::start("composed_frames");
-    let (mut worst, mut trip, mut own, mut defect) = (0.0_f64, 0.0_f64, 0.0_f64, u32::MAX);
+    let (mut worst, mut trip, mut own) = (0.0_f64, 0.0_f64, 0.0_f64);
     for i in 0..fuzz::scaled(2_000) {
-        let (r1, k1) = frame_at_the_admitted_defect(&mut rng);
-        let (r2, k2) = frame_at_the_admitted_defect(&mut rng);
-        defect = defect.min(k1.min(k2));
+        let (r1, r2) = (stored_frame(&mut rng), stored_frame(&mut rng));
         let (p, q) = corners(&mut rng, 1.0);
         // The local point whose image is about `q`, through the frames
         // read as rotations, stored as its bits.
@@ -224,8 +189,7 @@ fn composed_frames_hold_their_reading_within_the_floor_at_the_diagonal() {
     }
     println!(
         "[family] composed_frames: worst {worst:.2} u·D of {:.0}; read back through the \
-         transposes, rounding up to {trip:.2} u·D and the frames' own term up to {own:.2} u·D, \
-         at defects of at least {defect} u",
+         transposes, rounding up to {trip:.2} u·D and the frames' own term up to {own:.2} u·D",
         budget()
     );
 }

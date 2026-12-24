@@ -545,14 +545,10 @@ fn a_posed_readings_value_meets_its_formulas_enclosure() {
         ),
         (
             "nearest_rotation",
-            r::nearest_rotation::<S>,
-            r::nearest_rotation::<Interval>,
+            r::read_rotation::<S>,
+            r::read_rotation::<Interval>,
         ),
-        (
-            "nearest_unit",
-            r::nearest_unit::<S>,
-            r::nearest_unit::<Interval>,
-        ),
+        ("nearest_unit", r::read_unit::<S>, r::read_unit::<Interval>),
     ];
     let mut checked = 0;
     for (what, at_sym, at_point) in rows {
