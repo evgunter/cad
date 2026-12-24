@@ -2159,7 +2159,7 @@ fn guard_refusal(op: BooleanOp, p: &PairVerdict) -> BooleanError {
 /// face then B's with their kinds: the refusal the join gives a germ pair
 /// whose held section refused so, standing and told by the cap
 /// ([`BooleanError::GermSectionUnbuilt`]).
-pub(crate) fn spent_section(
+pub(super) fn spent_section(
     (a_face, a_kind): (FaceKey, geom::SurfaceKind),
     (b_face, b_kind): (FaceKey, geom::SurfaceKind),
     cap: geom_core::work::RanOut,

@@ -670,6 +670,18 @@ fn certify_errors() -> Vec<CertifyError> {
                 channel: geom_brep::SectorChannel::Azimuth,
             },
         },
+        CertifyError::ImageSpent {
+            chart: geom::SurfaceKind::Nurbs,
+            carrier: geom::CurveKind::Circle,
+            out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                &geom_core::work::Counted {
+                    name: "image_knots",
+                    unit: "knots added to the wall's image",
+                },
+                4096,
+            ))
+            .ran_out(4090),
+        },
         CertifyError::Incidence(geom_brep::IncidenceRefusal::off_chart(
             geom::SurfaceKind::Plane,
             geom::CurveKind::Line,

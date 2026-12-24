@@ -4069,7 +4069,7 @@ pub enum SectionUnbuilt {
 impl SectionUnbuilt {
     /// The cap of the kernel's that ran out reading the section or
     /// marching it, or `None` where no cap stopped it.
-    pub(crate) const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+    const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
         match self {
             Self::Refused(geom_brep::SectionError::Spent(cap)) => Some(*cap),
             Self::Refused(_) => None,
