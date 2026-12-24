@@ -5031,7 +5031,7 @@ pub(crate) mod sphere_rect_rows {
         // (`work/pcert/a-km-sphere-zones-pcurve-envelope-escalates-its-radius-term-at-1e-12.md`).
         test_utils::pinned_red::row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "a_zone_axis_near_a_box_row_keeps_its_radial_share",
             &[
                 geom_brep::EnvelopeRead::Envelope.key(),

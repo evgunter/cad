@@ -38,9 +38,9 @@ const CENSUS_GOLDENS: &[(&str, &str, &str)] = &[
         "tests/golden/perf12_census_1e-9.txt",
     ),
     (
-        "1e-12",
-        include_str!("golden/perf12_census_1e-12.txt"),
-        "tests/golden/perf12_census_1e-12.txt",
+        "least",
+        include_str!("golden/perf12_census_least.txt"),
+        "tests/golden/perf12_census_least.txt",
     ),
 ];
 
@@ -98,7 +98,7 @@ fn census_text() -> String {
 
 #[test]
 fn the_import_census_verdicts_are_goldened_bit_exact() {
-    let eps = format!("{:e}", Tol::witness().eps());
+    let eps = test_utils::eps_row(Tol::witness().eps());
     let Some(&(_, golden, path)) = CENSUS_GOLDENS.iter().find(|(row, _, _)| *row == eps) else {
         panic!(
             "no committed import census golden for eps={eps}; the blessed rows are {}. Bless \

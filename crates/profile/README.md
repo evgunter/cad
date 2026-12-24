@@ -332,7 +332,7 @@ the offset curves touch, or one that turns clear of the class. Offset
 curves decided tangent are not in the class, as a slot's round end is
 not: they place one centre and read no crossing. The rest of the class
 is within `2·asin(box/reach)` of a half turn, for the session box and
-the rounding reach, which is 0.023° at ε = 1e-9 and 23° at ε = 1e-12,
+the rounding reach, which is 0.045° at ε = 1e-9 and 33° at the least ε,
 where it takes in a hairpin.
 
 
