@@ -32,3 +32,11 @@ rotation, where composing widens the plane's enclosure past the band
 while the own-frame read stays exact. Another is a lever on the rounding
 that composing adds, read at the witness. Whichever is chosen, it is a
 row red against a selection that composes the copy into the world.
+
+A third is a family of turned copies read whole, which `select_where`
+takes at the Rust door: each member's candidates are in a frame of their
+own, and the plane is one member's, so a read that skips the turn between
+them answers wrongly by metres and not by a rounding.
+`a_face_leans_against_a_pull::a_pull_turns_into_each_copys_own_frame`
+holds `FaceLean` to it so, and a `PlaneDistance` row on the same ring
+would.

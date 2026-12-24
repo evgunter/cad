@@ -675,6 +675,24 @@ fn crest_on_face<T: geom_brep::ScalarLanes>(
     .is_some()
 }
 
+/// **Whether `x`, a point of the face's surface, is decided inside the
+/// face**, off its boundary; `false` where nothing decides it.
+pub(crate) fn inside_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    x: Point3<T>,
+    band: Band,
+) -> bool {
+    use crate::contain::{CurvedPlacement, FaceContainment};
+    constraint(
+        || match crate::contain::placement_unheld(body, face, x, band) {
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), ..)) => Ok(()),
+            _ => Err(()),
+        },
+    )
+    .is_some()
+}
+
 /// Whether `crest` is placed definitely out of the face
 /// ([`crest_placement`]); `false` where nothing decides it.
 fn crest_off_face<T: geom_brep::ScalarLanes>(
@@ -2357,6 +2375,20 @@ pub(crate) fn bounded_chart_window<T: Decide>(
     } else {
         latitude_window(body, face, &loops, channels, allowance)
     }
+}
+
+/// **The normals of a face on a torus**, as the points of the unit sphere
+/// about its frame's origin at the same chart points: its chart window's
+/// patch of that sphere. The face is read where its stored rows put it
+/// ([`RowAllowance::as_stored`]). `None` where it has no window.
+pub(crate) fn torus_face_normals<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    frame: &geom::Frame<T>,
+) -> Option<Cover<T>> {
+    let window = bounded_chart_window(body, face, RowAllowance::as_stored())?;
+    let (u, v) = (window.u?.turn.window(), window.v?.window());
+    Cover::patch(frame, (T::zero(), T::one()), u, v)
 }
 
 /// **A face's latitude window**, on a carrier whose latitudes end at two

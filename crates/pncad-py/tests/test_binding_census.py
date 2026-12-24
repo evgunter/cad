@@ -1997,10 +1997,10 @@ FAMILIES: dict[str, str] = {
 #:   which holds names and never keys.
 #: - *Selector plumbing the audit already ruled on.* `TagPat` and
 #:   `Side` are Rust constructor plumbing covered by `SegPat.tag` /
-#:   `SegPat.group` / `SegPat.side`, and `CurveKindSet` and
-#:   `SurfaceKindSet` cross as
-#:   `kind | list[kind]` arguments to `GeomPred.curve_kind` and
-#:   `GeomPred.surface_kind`. That is the "deliberately NOT bound,
+#:   `SegPat.group` / `SegPat.side`, and `CurveKindSet`,
+#:   `SurfaceKindSet` and `LeanSet` cross as
+#:   `kind | list[kind]` arguments to `GeomPred.curve_kind`,
+#:   `GeomPred.surface_kind` and `GeomPred.face_lean`. That is the "deliberately NOT bound,
 #:   stated" clause of the audit's G13 row, restated here so the
 #:   census does not re-open it.
 #: - *Refusal payloads flattened to a tag.* Python's exceptions carry
@@ -2808,6 +2808,7 @@ NOT_BOUND = {
     "FaceKey": SHAPE,
     "ImportOptions": SHAPE,
     "InterrogateError": SHAPE,
+    "LeanSet": SHAPE,
     "LeanUnread": SHAPE,
     "LineTarget": SHAPE,
     # `continue_to`'s target trait, absorbed into the verb exactly as

@@ -5575,12 +5575,12 @@ class Cmp:
     Less: Final[Cmp]
 
 class Lean:
-    """Which way `GeomPred.face_lean` asks a face to lean against its
-    pull, by the normal pointing out of the material. Every face it
-    reads is exactly one: `With` the pull and nowhere against it (a
-    drafted wall), `Against` it and nowhere with it (an undercut),
-    `Parallel` to it (an undrafted wall), or `Both` in different parts
-    (a rod lying across the pull)."""
+    """How a face leans against `GeomPred.face_lean`'s pull, by the normal
+    pointing out of the material. Every face it reads is exactly one:
+    `With` the pull and nowhere against it (a drafted wall, the cap the
+    pull is named by), `Against` it and nowhere with it (an undercut
+    wall, the cap at the other end), `Parallel` to it (an undrafted
+    wall), or `Both` in different parts (a rod lying across the pull)."""
 
     With: Final[Lean]
     Against: Final[Lean]
@@ -5686,19 +5686,28 @@ class GeomPred:
         writes one refuses here: `EvalError`, `unlowered_name`."""
 
     @staticmethod
-    def face_lean(pull: str, lean: Lean) -> GeomPred:
-        """DECIDED: the face leans this way against a pull direction, the
-        way the planar face `pull` faces: its outward normal, so the
-        rule moves with the body. `pull` is named as `plane_distance`'s
-        `face` is, and refuses as it does. The opposite pull is asked
-        for by the opposite `Lean`.
+    def face_lean(pull: str, leans: Lean | list[Lean]) -> GeomPred:
+        """DECIDED: how the face leans against a pull direction is one of
+        these leans. A list is a set, and an empty list matches nothing:
+        `Lean.Parallel` is the walls still to draft,
+        `[Lean.Against, Lean.Both]` every face with any undercut (the cap
+        away from the pull among them), and `[Lean.With, Lean.Parallel]`
+        all that a half drawn off along the pull releases.
 
-        A face leans one way where it runs sideways by more than ε as it
-        leans that way: for a planar wall, the sine of its lean times
-        its extent up the slope. The whole face answers, never its
-        surface past its edges. A spline or a spindle face refuses
-        `SelectRefusal` (`lean_unread`): put `surface_kind` ahead of
-        this atom to leave such faces out."""
+        The pull is the way the planar face `pull` faces: its outward
+        normal, so the rule moves with the body. `pull` is named as
+        `plane_distance`'s `face` is, and refuses as it does. The
+        opposite pull is asked for by the opposite `Lean`s.
+
+        A face leans one way where one of its steepest lines moves more
+        than ε sideways as it leans that way: on a planar wall, the sine
+        of its lean times its longest such line. The whole face answers,
+        never its surface past its edges. Between ε and K·ε it refuses
+        `SelectRefusal` (`in_band`), and a spline or a spindle face
+        (`lean_unread`), wherever the answer could change whether the
+        face is in the set. Putting `surface_kind` ahead of this atom
+        leaves the faces of the other kinds out of the answer, so look at
+        them by themselves."""
 
 
 # Minting a revolve's role name: the four doors that ANSWER a name
@@ -6674,9 +6683,9 @@ class Evaluation:
 
         Raises `SelectRefusal`, typed, where the Rust door refuses:
         exact atoms are total, but a decided atom's in-band margin, a
-        tied name whose candidates disagree, or an unreadable
-        candidate refuse rather than silently including or dropping
-        anything."""
+        tied name whose candidates disagree, an unreadable candidate, or
+        a face whose lean nothing bounds refuse rather than silently
+        including or dropping anything."""
     def face_frame(self, node: NodeId | Var | IndexedRead, name: str) -> Pose:
         """Where the named face SITS — its carrier's frame, as of THIS
         evaluation. The forward twin of the materializers: they hand
