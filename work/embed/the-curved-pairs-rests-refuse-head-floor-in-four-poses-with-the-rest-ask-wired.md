@@ -2,11 +2,18 @@
 id: the-curved-pairs-rests-refuse-head-floor-in-four-poses-with-the-rest-ask-wired
 kind: issue
 title: The curved pair's rests refuse HeadFloor in four of its five poses at f64 with the rest ask wired onto today's main
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P1
 cost: M
 ---
+
+**Closed 2026-12-23.** Both rows of
+`a_curved_pair_parting_beside_a_shared_arc` are green with the rest ask
+wired, on `embed/rest-ask-wired` at `d0b18b5c6f` (opt level 1, 123 s for the
+two): the question is asked 20 times and every rest it asks clears. Which of the readings mended since
+took the four poses was not traced.
 
 Found by PR 9867's fix pass (2026-12-23), in a scratch merge of
 `embed/near-run-chord` (main at `9ab7ea79f4` merged in) with

@@ -113,6 +113,7 @@
 //! the same class, under its own kind.
 
 use geom::{NurbsSurface, Surface};
+use geom_core::interval::max_bound;
 use geom_core::{Band, LengthOutOfFormat, NoDirection, Point3, RigidMotion, Vec3};
 
 use crate::interpret::{FileBand, Read};
@@ -745,7 +746,7 @@ pub(crate) fn heal_collapsed_sides(
     let spread = |row: &[usize], from: Point3<f64>| {
         row.iter()
             .filter_map(|&i| control.get(i))
-            .fold(0.0_f64, |m, p| m.max((*p - from).norm()))
+            .fold(0.0_f64, |m, p| max_bound(m, (*p - from).norm()))
     };
     // Each side to heal or to heal against: its row, and whether the file
     // states it one point exactly.
@@ -822,7 +823,7 @@ pub(crate) fn heal_collapsed_sides(
             let by = row
                 .iter()
                 .map(|&i| (control[i] - healed.control()[i]).norm())
-                .fold(0.0_f64, f64::max);
+                .fold(0.0_f64, max_bound);
             (*side, by)
         })
         .filter(|&(side, by)| by > 0.0 || sides.iter().any(|&(s, _, exact)| s == side && !exact))
@@ -868,7 +869,7 @@ fn sphere_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame
         .control()
         .iter()
         .map(|p| (*p - s.point).norm())
-        .fold(0.0_f64, f64::max);
+        .fold(0.0_f64, max_bound);
     let sagitta = radius - (radius.powi(2) - half.powi(2)).max(0.0).sqrt();
     if !sagitta.is_finite() || file.read(Reading::RecognizedConditioning, sagitta) == Read::Zero {
         return None;

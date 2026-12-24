@@ -146,15 +146,11 @@ impl<T: SpanLocate> Chord<T> {
     ///
     /// Where the piece runs one way along its chord ([`runs_along`]), its
     /// points' feet on the chord's line lie between its two ends', and the
-    /// segment is the chord itself. Elsewhere the chord is run on to where
-    /// the piece may reach along it, the lesser of two bounds at either end:
-    /// - its cover's range along the chord, two supports read from the
-    ///   world's origin, whose rounding is about the distance out times the
-    ///   direction's width and grows as the piece shrinks;
-    /// - its cover's reach from each of its own two ends: a point within `R`
-    ///   of `p` lies no farther than `R` along any direction from it, and one
-    ///   within `R'` of `q` no more than `R'` short of it. Both are
-    ///   differences of points of the piece's own size.
+    /// segment is the chord itself. Elsewhere the chord
+    /// is run on to its cover's range along it, read from the piece's own
+    /// start ([`Cover::range_along`]). The direction's width grows as the
+    /// piece shrinks, and there it multiplies the cover's own size, not
+    /// the distance to the world's origin.
     fn curved(carrier: &Curve3<T>, (t0, t1): (T, T), cover: Option<Cover<T>>) -> Self {
         let (p, q) = (carrier.eval(t0), carrier.eval(t1));
         let dir = UnitVec3::chord(q - p).0;
@@ -176,15 +172,10 @@ impl<T: SpanLocate> Chord<T> {
                 bulge,
             };
         }
-        let u = line.dir.get();
-        let (range_lo, range_hi) = cover_range_from(&cover, p, u);
-        let long = (q - p).norm();
-        let reach = |from: Point3<T>| cover.farthest_from(&Site::Point(from));
-        let lo = range_lo.max(long - reach(q));
-        let hi = range_hi.min(reach(p));
+        let (lo, hi) = cover.range_along(p, line.dir.get());
         Self {
             a: line.at(lo.min(T::zero())),
-            b: line.at(hi.max(long)),
+            b: line.at(hi.max((q - p).norm())),
             dir,
             bulge,
         }
@@ -399,13 +390,7 @@ impl<T: SpanLocate> RunEdge<T> {
 impl<T: SpanLocate> RunStart<T> {
     fn of(edge: &RunEdge<T>) -> Self {
         let carrier = edge.carrier();
-        let round = carrier
-            .as_circle()
-            .zip(centre_line(carrier))
-            .map(|(circle, axis)| Core {
-                axis,
-                radius: circle.radius(),
-            });
+        let round = circle_core(carrier);
         let line = carrier.as_line().is_some();
         let turned = turned_span(carrier, edge.span());
         let whole = match turned {
@@ -551,7 +536,7 @@ fn turned_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<(
 /// The low end of `x`'s bracket, for ordering; poison reads lowest. A
 /// clamped bracket's end is read: every value read so is a distance
 /// (`geom::cover::low_end` says when that is a reading).
-fn key_lo<T: SpanLocate>(x: T) -> f64 {
+pub(super) fn key_lo<T: SpanLocate>(x: T) -> f64 {
     #[expect(
         clippy::disallowed_methods,
         reason = "domain: a distance, whose true value every defined value brackets"
@@ -561,7 +546,7 @@ fn key_lo<T: SpanLocate>(x: T) -> f64 {
 }
 
 /// The high end of `x`'s bracket, for ordering; poison reads highest.
-fn key_hi<T: SpanLocate>(x: T) -> f64 {
+pub(super) fn key_hi<T: SpanLocate>(x: T) -> f64 {
     #[expect(
         clippy::disallowed_methods,
         reason = "domain: a distance, whose true value every defined value brackets"
@@ -1551,8 +1536,8 @@ mod rows {
     /// stays under the gap. The splines have one span, five, 60 and 400, the
     /// last two as a boolean's section edge has: the sign of a spline's rate
     /// along a chord certifies only on a piece well under a knot spacing, and
-    /// elsewhere the piece is held by how far it reaches from its own two
-    /// ends. The splines of 60 and 400 spans are read to a hundred units:
+    /// elsewhere the piece is run on to its cover's range from its own start.
+    /// The splines of 60 and 400 spans are read to a hundred units:
     /// ten thousand out their points' rounding takes more than the bar
     /// leaves.
     ///
@@ -1560,14 +1545,10 @@ mod rows {
     /// cut proved is kept where the pieces at the cutter's floor read
     /// nothing.
     ///
-    /// Red where a piece is run on by its cover's range from the origin
-    /// alone: that range's rounding grows with the distance out and as the
-    /// piece shrinks, and the spline of 60 spans, a millimetre across and a
-    /// unit out, reads zero after a thousand cuts. Red where a piece is run
-    /// back by its reach from its far end and not by what that passes the
-    /// chord's length: the same spline takes twice the cuts. Red where a cut
-    /// pair's low is not passed to its halves, and where a cut makes a half
-    /// with no direction.
+    /// Red where the cover's range is read from the world's origin less the
+    /// start's height, where a piece is run back by its own length, where a
+    /// cut pair's low is not passed to its halves, and where a cut makes a
+    /// half with no direction.
     #[test]
     fn an_edge_is_parted_from_its_own_curve_run_on_however_far_out() {
         let ellipse = ellipse_at(

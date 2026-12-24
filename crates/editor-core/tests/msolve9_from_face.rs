@@ -497,7 +497,7 @@ fn a_face_read_under_an_analysis_evaluation_resolves() {
         &s.opts,
         Tol::witness(),
     );
-    let interval = editor_core::evaluate::<geom_core::Interval>(
+    let interval = editor_core::test_support::evaluate::<geom_core::Interval>(
         &s.doc,
         None,
         &CancelToken::new(),
@@ -723,7 +723,7 @@ fn a4_the_key_moves_under_an_edit_to_the_faces_part_and_holds_under_one_outside_
     assert!(at_translation(&placed(&s.doc, &s.opts), [0.0, 0.0, 1.0]));
 
     shorten_or_grow(&mut s, 1.3);
-    let second = editor_core::evaluate::<f64>(
+    let second = editor_core::test_support::evaluate::<f64>(
         &s.doc,
         Some(&first),
         &CancelToken::new(),
@@ -763,7 +763,7 @@ fn a4_the_key_moves_under_an_edit_to_the_faces_part_and_holds_under_one_outside_
         pose_bits(&cap_before),
         "the face did not move"
     );
-    let third = editor_core::evaluate::<f64>(
+    let third = editor_core::test_support::evaluate::<f64>(
         &s.doc,
         Some(&second),
         &CancelToken::new(),
@@ -788,7 +788,7 @@ fn a4_the_key_moves_under_an_edit_to_the_faces_part_and_holds_under_one_outside_
         s.doc.clone(),
         Node::Profile(fixture::desc(vec![square(0.0, 0.0, 0.5)])),
     );
-    let fourth = editor_core::evaluate::<f64>(
+    let fourth = editor_core::test_support::evaluate::<f64>(
         &doc,
         Some(&third),
         &CancelToken::new(),

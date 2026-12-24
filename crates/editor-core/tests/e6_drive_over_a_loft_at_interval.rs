@@ -199,7 +199,7 @@ fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
     use geom_core::Interval;
     use sweep::SkinError;
     let run = |doc: &editor_core::ProfileDoc| {
-        editor_core::evaluate::<Interval>(
+        editor_core::test_support::evaluate::<Interval>(
             doc,
             None,
             &editor_core::CancelToken::new(),
