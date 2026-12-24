@@ -13,8 +13,8 @@ cost: H
 `sweep::all sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`:
 a rod of radius 1 about `(1, 0)` under `z = y·tan t_a` and one of radius 2
 about the origin over `z = y·tan t_b`. The walls touch along the ruling
-`x = 2, y = 0`, and the rims cross at `(2, 0, 0)`, which in `A ∪ B` and
-`B ∖ A` is all that a face of each rod shares.
+`x = 2, y = 0`, and the rims cross at `(2, 0, 0)`, which in `B ∖ A` is all
+that a wall of each rod shares.
 
 One face's corner there is a straight angle, the other's the sector between
 the rims, inside it. The relative curvature is zero along the ruling alone,
@@ -31,3 +31,11 @@ of `embedgate/pinned-two-face-pair` do not give it: measured there, with
 those readings merged, none of the page's tests certified, and both of the
 corner's axes are tangent to the other surface. The same bodies need its
 causes 7, 8 and 10 as well.
+
+**`A ∪ B` holds another contact**, measured on PR 10175's branch at four of
+the row's tilts. Its two walls are refused at the same node with the same arm,
+but their corners lie on the two sides of `B`'s cut plane and overlap in no
+sector: each holds one half of the ruling, and tier 3 keeps two tied edges
+there and no tied faces. `B ∖ A` keeps the tied faces, both rims decided, at
+each of the four. A plane against a cylinder is refused at the node in every
+one of those `B ∖ A` as well, and in `A ∪ B` at `(0.45, 0.5)`.
