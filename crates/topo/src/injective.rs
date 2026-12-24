@@ -23170,6 +23170,8 @@ fn held_from_apex(
 struct Tangent {
     side: Sign,
     sine: Interval,
+    /// The way the tangent side runs from the vertex, where the face's part
+    /// lies on that way alone; `None` where it runs on through the vertex.
     toward: Option<Vec3<Interval>>,
 }
 
@@ -23198,6 +23200,10 @@ struct Tangent {
 /// nowhere further than the depth past the surface, a crossing DESIGN
 /// `[topology.tiers]` concedes however long it is. Both axes tangent is
 /// two faces tangent along a sector, which no order here reads.
+///
+/// **A corner's reading names the way its tangent side runs**
+/// ([`Tangent::toward`]): the part read lies on that way from `v`, so of the
+/// face's two ends along the surface there it holds the one that runs so.
 fn tangent_at(
     psi: &Psi,
     p: &Presented<'_>,
@@ -23706,12 +23712,20 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
 /// that keeps rising is parted from the surface at any height and over any
 /// length, and one that goes level is not read.
 ///
+/// **An edge that leaves the other way is not asked** (`toward`,
+/// [`Tangent::toward`]). The part read is a corner's, and its tangent side
+/// runs one way from `v`; an edge tangent to the surface that leaves against
+/// it is no edge of the part, and the reading says nothing of it. The face's
+/// part along that edge is read by its own piece, or parted from `sep` by a
+/// separator of its own ([`first_order`]). Against is decided off the
+/// enclosures, so an edge whose way is not read is asked. A part that runs on
+/// through `v` holds both ends, and every edge is asked.
+///
 /// **An edge along a part of the surface the face does not fill is asked
-/// too**, with a fact or without: DESIGN calls that the proof's tangency,
-/// where "tier 3 holds no fact" and the two readings are the only ones. It is
-/// refused here where no fact holds it: tier 3 reads an edge against a face
-/// inside the face's corner alone
-/// (`work/embedgate/a-tangency-outside-the-other-faces-corner-is-asked-for-a-tie.md`).
+/// too**, with a fact or without, of the piece on its way: DESIGN calls that
+/// the proof's tangency, where "tier 3 holds no fact" and the two readings
+/// are the only ones. This reading refuses it where no fact holds it, since
+/// tier 3 reads an edge against a face inside the face's corner alone.
 fn held_to_facts<'a>(
     of: &Piece<'a>,
     sep: &OnCarrier<'_, 'a>,
@@ -23737,11 +23751,11 @@ fn held_to_facts<'a>(
         held
     };
     let mut tangent = tangent_edges(of, psi, (v, q), extent, band);
-    if let Some(toward) = toward {
-        tangent.retain(|(_, _, ray)| {
-            enclosure_sign_as(ray.dot(toward), SELF_INTERSECTION_CORNER) != Some(Sign::Negative)
-        });
-    }
+    tangent.retain(|(_, _, ray)| {
+        toward.is_none_or(|way| {
+            enclosure_sign_as(ray.dot(way), SELF_INTERSECTION_CORNER) != Some(Sign::Negative)
+        })
+    });
     // A face none of whose edges is tangent to `psi` there is held by none.
     !tangent.is_empty() && tangent.iter().all(held)
 }
@@ -25209,8 +25223,14 @@ fn first_order(
         };
     }
     // At a vertex the pair shares alone, a piece read off the other face's
-    // own carrier, at order two and held to its ends' facts, is parted from
-    // every piece of that face; the pieces it leaves are each parted as above.
+    // own carrier at order two, and held to its ends' facts, is parted from
+    // every piece of that face at once: the pieces hold all of the face in
+    // the cell, and all of it lies on the carrier. The pairs left are each
+    // parted as above, so no pair rests on two separators, nor on more than
+    // the one depth its own concedes. This is where the other face's rim
+    // lies in this one's own plane, which then parts nothing, and one end of
+    // this one's edge leaves outside the other face's corner: the end tier 3
+    // holds a fact of is read off the carrier, the other by a plane.
     if two
         && creased
         && near.edges.is_empty()
@@ -25229,9 +25249,10 @@ fn first_order(
             qys.iter().map(|q| off(y, x, q)).collect(),
         );
         if (offx.contains(&true) || offy.contains(&true))
-            && qxs.iter().zip(&offx).all(|(qx, &ox)| {
-                ox || qys.iter().zip(&offy).all(|(qy, &oy)| oy || parted(qx, qy))
-            })
+            && qxs
+                .iter()
+                .zip(&offx)
+                .all(|(qx, &ox)| ox || qys.iter().zip(&offy).all(|(qy, &oy)| oy || parted(qx, qy)))
         {
             return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
@@ -39525,6 +39546,51 @@ mod presentation_rows {
             ..above
         };
         assert!(!read(&[far], up), "the other end");
+    }
+
+    /// **A corner's part is held to the edges that leave its own way**
+    /// ([`held_to_facts`], [`Tangent::toward`]): a face in `y = 0` whose edges
+    /// 2 and 3 leave vertex 1 opposite ways along the floor, 3 tied above it
+    /// and 2 with no fact. The part on 3's way is held and the part on 2's is
+    /// not, and neither is the part that runs through the vertex. A way that
+    /// may be square to an edge, or not against it, leaves the edge asked. Red
+    /// if the edge behind is asked, if the edge ahead is not, or if a way not
+    /// decided drops an edge.
+    #[test]
+    fn a_corners_part_is_held_to_the_edges_on_its_own_way() {
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let wall = plane_through_origin([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
+        let on = OnCarrier::of(&sep, band()).unwrap();
+        let extent = geom_core::test_support::fixture_lever(iv0(1.0));
+        let b = corner_at_vertex_1([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [2, 3]);
+        let ways: Vec<_> = b.edges.iter().map(|e| e.key).collect();
+        assert_eq!(ways, [edge(2), edge(3)]);
+        // Edge 3's own way, and the floor's edge 5 along it.
+        let tie = |ray: f64| Tie {
+            ray: Vec3::new(iv0(ray), iv0(0.0), iv0(0.0)),
+            ..tie_up([3, 5], -1.0)
+        };
+        let b = tied_at_1(b, &[tie(1.0)]);
+        let of = about_vertex_1(&wall, &b, &local, 0.5);
+        let at = (vertex(1), origin());
+        let tangent = tangent_edges(&of, &on.psi, at, extent, band());
+        let ray_of = |k: u64| tangent.iter().find(|t| t.0 == edge(k)).unwrap().2;
+        assert_eq!(tangent.len(), 2, "both along the floor");
+        let held = |toward: Option<Vec3<Interval>>| {
+            held_to_facts(&of, &on, at, (Sign::Positive, toward), (extent, band()))
+        };
+        assert!(held(Some(ray_of(3))), "the tied edge's way");
+        assert!(!held(Some(ray_of(2))), "the way of the one with no fact");
+        assert!(!held(None), "through the vertex");
+        let unread = Vec3::new(Interval::from_bounds(-1.0, 1.0), iv0(0.0), iv0(0.0));
+        assert!(!held(Some(unread)), "a way not decided");
+        assert!(
+            !held(Some(Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)))),
+            "square to both"
+        );
     }
 
     /// **A sheet proved from its apex alone is held to a tie of every edge
