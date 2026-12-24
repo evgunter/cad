@@ -794,7 +794,7 @@ fn a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge() {
         finished("tile", tile, t),
         finished("bar", bar, t),
     ];
-    let members: Vec<_> = (0..)
+    let members: Vec<NaryMember<'_, f64>> = (0..)
         .zip(&bodies)
         .map(|(rank, body)| NaryMember { body, rank })
         .collect();

@@ -1558,7 +1558,8 @@ pub fn cross<T: crate::ScalarLanes>(
 ///   is held at the other end or its run to it reads on, and its run to
 ///   this end reads on. An end in the gap is never held so: a run with a
 ///   point in the gap joins neither way;
-/// - otherwise the end is refused, a window of the escalation about it:
+/// - otherwise the end is refused, a window of the escalation about it
+///   (the whole span where it has none, [`super::escalation_reach`]):
 ///   escalated on its own reading where it is in the gap, and where it
 ///   is decided on, on the meter `CrossRead::EndOwed` (a meeting owed
 ///   the end that the door's method did not place).
@@ -1585,7 +1586,7 @@ fn owed_ends<T: Decide>(
     windows: &mut Vec<Undecided<T, CrossWhy>>,
     band: Band,
 ) {
-    let reach = super::escalation_reach(span, band);
+    let metered = super::escalation_reach(span, band).is_some();
     let speed = span.speeds().0.get();
     let ends: [(T, Point3<T>); 2] = {
         let mut ends = span.ends();
@@ -1601,7 +1602,9 @@ fn owed_ends<T: Decide>(
         .flat_map(|w| super::on_span(span, w.window, band))
         .collect();
     // A window holds `t` where `t` stands past neither of its edges by
-    // more than the band's zero (`WindowRead::Gap`).
+    // more than the band's zero (`WindowRead::Gap`). Where no gap meters
+    // ([`super::escalation_reach`]) every window is the whole span, and
+    // holds both ends.
     let within = |gap: T| {
         matches!(
             super::window_gap(gap, speed, band),
@@ -1611,7 +1614,7 @@ fn owed_ends<T: Decide>(
     let unwindowed = ends.map(|(t, _)| {
         !pieces
             .iter()
-            .any(|&(lo, hi)| within(lo - t) && within(t - hi))
+            .any(|&(lo, hi)| !metered || (within(lo - t) && within(t - hi)))
     });
     let period = span.carrier().period();
     // A meeting's run to the end at `t`, read on its copy nearest `t`.
@@ -1661,7 +1664,7 @@ fn owed_ends<T: Decide>(
             }
         };
         windows.push(Undecided {
-            window: (t - reach, t + reach),
+            window: super::widened(span, (t, t), band),
             why: CrossWhy::Method { door, fault },
         });
     }
@@ -2812,6 +2815,39 @@ mod owed_ends_rows {
     fn in_gap(fault: MeetFault) -> bool {
         matches!(fault, MeetFault::Escalated(diag)
             if diag.predicate == Some(crate::curve_face::carrier_distance::EndRunRead::At.erased()))
+    }
+
+    /// **An end owed on a span with no least speed is owed the whole
+    /// span**, and any window there holds both ends: the half of a hairpin
+    /// past its turn, which starts on the plane. Red where the escalation
+    /// is taken to parameters over the net's floor, which is negative and
+    /// gives a window of no parameter.
+    #[test]
+    fn an_end_owed_with_no_least_speed_is_owed_the_whole_span() {
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let net = [[-0.27, 0.0, 0.09], [0.63, 5e-4, -0.21], [-1.47, 1e-3, 0.49]];
+        let net = geom::NurbsCurve3::new(
+            Knots::from(knots),
+            net.map(|[x, y, z]| Point3::new(x, y, z)).to_vec(),
+            vec![1.0; 3],
+        );
+        let c = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+        let span = Span::new(&c, (0.3, 1.0));
+        assert!(span.speeds().0.get() < 0.0);
+        let off = |_: Run<f64>| RunReading::Off;
+        let mut windows = Vec::new();
+        let pass = |windows: &mut Vec<Undecided<f64, CrossWhy>>| {
+            let on = (&plane(), &off as &dyn Fn(Run<f64>) -> RunReading);
+            owed_ends(&span, on, Door::PlaneCrossing, &[], windows, band());
+        };
+        pass(&mut windows);
+        assert!(
+            matches!(&windows[..], [w] if w.window == (0.3, 1.0)),
+            "{windows:?}"
+        );
+        pass(&mut windows);
+        assert_eq!(windows.len(), 1, "the window holds both ends: {windows:?}");
     }
 
     /// **A gap end within `Kε` of the other end's meeting is held by its
