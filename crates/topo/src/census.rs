@@ -3203,7 +3203,8 @@ fn is_pending<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// runs along there, the point its reach is read from (its start), and
 /// the arm its sheets are levered at. A line edge
 /// is one all along ([`EdgeAt::line`]); a curved one is read at a point
-/// of its interior ([`curved_edge_at`]).
+/// of its interior ([`curved_edge_at`]), with where that point lies on the
+/// chart of each spline face beside it (`charts`, plus then minus).
 #[derive(Clone)]
 struct EdgeAt<T: Real> {
     key: EdgeKey,
@@ -3212,6 +3213,7 @@ struct EdgeAt<T: Real> {
     dir: Vec3<T>,
     from: Point3<T>,
     arm: T,
+    charts: [Option<(T, T)>; 2],
 }
 
 impl<T: Real> EdgeAt<T> {
@@ -3224,6 +3226,7 @@ impl<T: Real> EdgeAt<T> {
             dir: e.dir.get(),
             from: e.p0,
             arm: e.len,
+            charts: [None; 2],
         }
     }
 }
@@ -3236,31 +3239,44 @@ fn wedge<T: Decide>(
     at: Point3<T>,
     band: Band,
 ) -> Result<Wedge<T>, WedgeRefusal> {
-    let normal =
-        |face: FaceKey| match crate::face_normal::face_outward_normal_at(body, face, at, band) {
-            Ok(_) if is_pending(body, face) => {
-                Err(WedgeRefusal::Unread(e.key, TouchUnread::PendingFace))
+    use crate::face_normal::{NormalAtError, SplineNormalError};
+    let unreadable = || WedgeRefusal::Unread(e.key, TouchUnread::Curved(CurvedUnread::Unreadable));
+    let refused = |why: NormalAtError| match why {
+        NormalAtError::Escalated { diag, .. } => WedgeRefusal::Undecided(diag),
+        why => WedgeRefusal::Unread(
+            e.key,
+            match why.standing() {
+                Err(row) => TouchUnread::NormalFault(row),
+                Ok(_) => TouchUnread::Curved(CurvedUnread::Unreadable),
+            },
+        ),
+    };
+    let normal = |face: FaceKey, chart: Option<(T, T)>| {
+        if is_pending(body, face) {
+            return Err(WedgeRefusal::Unread(e.key, TouchUnread::PendingFace));
+        }
+        let read = match chart {
+            Some(uv) => {
+                crate::face_normal::spline_outward_normal_on_image(body, face, uv, at, band)
+                    .map(Some)
+                    .map_err(|why| match why {
+                        SplineNormalError::At(why) => refused(why),
+                        SplineNormalError::StaleFace
+                        | SplineNormalError::NotSpline
+                        | SplineNormalError::PendingChart => unreadable(),
+                    })
             }
-            Ok(Some(n)) => Ok(n),
-            Err(crate::face_normal::NormalAtError::Escalated { diag, .. }) => {
-                Err(WedgeRefusal::Undecided(diag))
+            None => {
+                crate::face_normal::face_outward_normal_at(body, face, at, band).map_err(refused)
             }
-            Ok(None) => Err(WedgeRefusal::Unread(
-                e.key,
-                TouchUnread::Curved(CurvedUnread::Unreadable),
-            )),
-            Err(why) => Err(WedgeRefusal::Unread(
-                e.key,
-                match why.standing() {
-                    Err(row) => TouchUnread::NormalFault(row),
-                    Ok(_) => TouchUnread::Curved(CurvedUnread::Unreadable),
-                },
-            )),
         };
+        read?.ok_or_else(unreadable)
+    };
     // The plus half runs along `e.dir` on `f_plus`, the minus half back
     // on `f_minus`; each sheet is the face's normal crossed with its
     // half's direction, which points into the face.
-    let (n_plus, n_minus) = (normal(e.f_plus)?, normal(e.f_minus)?);
+    let [plus, minus] = e.charts;
+    let (n_plus, n_minus) = (normal(e.f_plus, plus)?, normal(e.f_minus, minus)?);
     let own = UnitVec3::squared(n_plus.vec().cross(e.dir));
     let next = UnitVec3::squared(n_minus.vec().cross(-e.dir));
     // The wedge is levered at the edge's reach from its start
@@ -8315,9 +8331,11 @@ fn side_points<T: geom::StoresFoot>(
 /// **Curved edge `edge` as [`wedge`] reads it at its parameter `t`**:
 /// its faces, its carrier's unit tangent there, which its plus half runs
 /// along (the carrier's parameters run `he_plus` forward), and its
-/// extent from below as the arm. An edge with no certified curve, or a
-/// tangent with no direction (a zero or out-of-format speed), has no
-/// wedge here.
+/// extent from below as the arm. A spline face beside it is read where
+/// the edge's stored image on that face's chart puts `t`, which is on the
+/// face's own sheet; one with no stored image has no normal here. An edge
+/// with no certified curve, or a tangent with no direction (a zero or
+/// out-of-format speed), has no wedge here.
 fn curved_edge_at<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -8338,6 +8356,13 @@ fn curved_edge_at<T: Decide>(
         return Err(unread);
     };
     let (t0, t1) = curve.params();
+    let ends = body.edges.get(edge).ok_or(unread)?;
+    let chart = |face: FaceKey, half: HalfEdgeKey| {
+        let surface = body.face(face)?.surface().ok()?;
+        surface.spline_chart()?;
+        let uv = body.pcurve(half)?.pcurve().eval(t);
+        Some((uv.x, uv.y))
+    };
     Ok(EdgeAt {
         key: edge,
         f_plus,
@@ -8345,6 +8370,7 @@ fn curved_edge_at<T: Decide>(
         dir,
         from: curve.carrier().eval(t0),
         arm: geom_brep::edge_extent_inf(curve.carrier(), t0, t1).length(),
+        charts: [chart(f_plus, ends.he_plus), chart(f_minus, ends.he_minus)],
     })
 }
 

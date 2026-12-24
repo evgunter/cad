@@ -753,6 +753,34 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
     })
 }
 
+/// **[`spline_outward_normal_at`] at a chart point the model determines**:
+/// `uv` is read off the image, on `face`'s own chart, of an edge of `face`,
+/// at the parameter of `p` on that edge. It moves with the edge, so the
+/// normal carries its tangent, as the dihedral of a seam's does
+/// ([`geom_brep::SeamFace`]).
+///
+/// # Errors
+///
+/// [`spline_outward_normal_at`]'s; a fitted image that lies further than
+/// the band from the edge is off the surface.
+///
+/// # Panics
+///
+/// As [`spline_outward_normal_at`].
+pub(crate) fn spline_outward_normal_on_image<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    uv: (T, T),
+    p: Point3<T>,
+    band: Band,
+) -> Result<OutwardNormal<T>, SplineNormalError> {
+    let (surface, sense) = charted(body, face)?;
+    let chart = surface.spline_chart().ok_or(SplineNormalError::NotSpline)?;
+    placed_normal(chart, p, band, |reach| {
+        geom_brep::chart_point_normal(chart, sense, uv, p, reach, FaceNormalRead::OnSpline, band)
+    })
+}
+
 /// `face`'s surface and sense, for the spline door.
 fn charted<T: Decide>(
     body: &Body<T>,

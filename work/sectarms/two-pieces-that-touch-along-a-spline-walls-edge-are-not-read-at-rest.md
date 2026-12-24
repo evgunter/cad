@@ -2,10 +2,11 @@
 id: two-pieces-that-touch-along-a-spline-walls-edge-are-not-read-at-rest
 kind: issue
 title: Two pieces of a body that touch along an edge of a spline wall refuse at rest, their sides unread
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-24
 ---
 
 A square loft of degree 1 with half-widths 1.4, 1, 1.4 at z = 0, 1, 2, cut
@@ -36,3 +37,8 @@ curve; before it nothing would have read the pair.
 
 A level cut at a station is another pose and splits: z = 1 and 2, square and
 round, degrees 1 and 2, three to five stations, at the three eps.
+
+Closed: the gate reads each spline face where the edge's stored image on it
+puts the point (`census.rs`, `curved_edge_at`), and the cut gives the two
+solids again. The boolean's side of the pose refuses at another reader:
+`sectarms/a-boolean-with-a-spline-edge-in-the-others-face-reads-no-normal`.
