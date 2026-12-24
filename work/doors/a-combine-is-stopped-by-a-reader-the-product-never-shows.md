@@ -22,6 +22,6 @@ The review's other half, that the walk did not follow a union (`a − ∪(l)` wa
 - **A walk that stopped at a feature or another cut.** `a − (l − c)` and `a − shell(l)`, with `c` beside them: `c ∪ b` filled the hole (7 to 13, 8.3 to 13).
 - **Material lost.** `l − l` and `[l, d] − l`: `b ∪ d` put the result into `l`, where the cut takes it away again.
 
-**Closed by one rule** (`lists::kept`, `lists::shaping`, off the product's own walk): the result stands only where the product holds all of it, and a list that shapes the product gives no body up without the result in its place. The row is `lists_keep_their_entries::a_combine_keeps_what_the_product_holds`, by volume.
+**Closed by one rule** (`lists::holding`, `lists::shaping`, off the product's own walk): the result stands only where the product holds all of it, and a list that shapes the product gives no body up without the result in its place. The row is `lists_keep_their_entries::a_combine_keeps_what_the_product_holds`, by volume.
 
 **What it leaves as it was**: a body united out of a list that is cut leaves that cut behind. `l − a` beside `c`, `b` of `l` overlapping `a`: `c ∪ b` shows `b` whole. Nothing is lost, and the press named the uncut `b`.

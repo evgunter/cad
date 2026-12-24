@@ -464,6 +464,9 @@ pub enum Listed {
     Built(Box<SpokenNode>),
     /// The list is a tool that holds the whole body it would cut.
     Cuts,
+    /// The list shapes this cut or intersection, which would change without
+    /// the operand.
+    Shapes(Box<SpokenNode>),
     /// `reader` reads the list too, and would lose the body with it.
     ReadBy {
         /// What reads it.
@@ -1025,6 +1028,7 @@ impl Refusal {
                 list: Box::new(again(*list)),
                 why: match why {
                     Listed::Built(built) => Listed::Built(Box::new(again(*built))),
+                    Listed::Shapes(cut) => Listed::Shapes(Box::new(again(*cut))),
                     Listed::ReadBy { reader, out } => Listed::ReadBy {
                         reader: Box::new(again(*reader)),
                         out,
@@ -1927,6 +1931,15 @@ impl Refusal {
                     " holds ",
                     node(held),
                     ", so cutting by it would leave nothing"
+                ),
+                Listed::Shapes(cut) => say!(
+                    out,
+                    node(held),
+                    ", in ",
+                    node(list),
+                    ", shapes ",
+                    node(cut),
+                    ", which would change without it"
                 ),
                 Listed::ReadBy { reader, out: step } => {
                     let step = if *step {

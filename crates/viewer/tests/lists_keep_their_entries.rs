@@ -1366,12 +1366,12 @@ fn a_tool_of_a_cut_keeps_its_bodies() {
         let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(made), one(c)]));
         let (doc, copy) = placed(&doc, top, [0.0; 3]);
         let session = making(&doc, copy.into());
-        for spec in [joined(&[c, b]), joined(&[b, c]), cut(c, b)] {
+        for spec in [joined(&[c, b]), joined(&[b, c])] {
             held(
                 &session,
                 spec,
                 "a tool",
-                |why| matches!(why, Listed::ReadBy { reader, out: false } if reader.id() == made),
+                |why| matches!(why, Listed::Shapes(cut) if cut.id() == made),
             );
         }
     }
@@ -1450,6 +1450,196 @@ fn a_combine_keeps_what_the_product_holds() {
     let (next, l) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
     let (next, _) = minus(&next, plain(a), plain(l));
     check("d, and a - l unread", &next, d, c, Some(volume(B)));
+}
+
+/// **What shapes the product is found through a piece, an intersection, and
+/// an empty product**: a union that would take `b` out of a list that
+/// shapes a cut is refused, and names that cut. Red if a pick hides the list
+/// behind it, or if a cut that is drawn beside an empty product is passed
+/// over.
+#[test]
+fn a_shaping_list_is_found_wherever_the_product_reads_it() {
+    let tol = Tol::witness();
+    let (doc, [a, b, c, d]) = four();
+    let minus = |doc: &Doc<ProfileProgram>, tool: BodyRead<Formula>| {
+        let from = BodyRead::plain(Operand::Node(a));
+        let tool = Bodies::Spelled(vec![Spell::One(tool)]);
+        common::inserted(doc, Node::Subtract { from, tool }, tol)
+    };
+    let (doc, l) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let shown = |doc: &Doc<ProfileProgram>, of: &[RecipeNodeId]| {
+        let entries = of.iter().map(|&node| one(node)).collect();
+        let (doc, top) = listing(doc, Bodies::Spelled(entries));
+        let (doc, copy) = placed(&doc, top, [0.0; 3]);
+        making(&doc, copy.into())
+    };
+    let piece = |doc: &Doc<ProfileProgram>, copy: RecipeNodeId, of: RecipeNodeId| {
+        Operand::pick(copy, vec![doc.output(of, 0).expect("a body")])
+    };
+    let refused = |session: &DocSession, what: &str, by: RecipeNodeId| {
+        for spec in [joined(&[c, b]), joined(&[b, c])] {
+            held(
+                session,
+                spec,
+                what,
+                |why| matches!(why, Listed::Shapes(cut) if cut.id() == by),
+            );
+        }
+    };
+
+    // The tool is a piece of a copy, and the piece a list.
+    let space = doc.node_space(a).expect("a space");
+    let (next, group) = listing(&doc, Bodies::Spelled(vec![one(l)]));
+    let place = Node::place(
+        BodyRead::plain(Operand::Node(group)),
+        Operand::Var(space),
+        pncad::document::stand().bundle(),
+    );
+    let (next, copy) = common::inserted(&next, place, tol);
+    let of = BodyRead::plain(piece(&next, copy, l));
+    let (next, x) = minus(&next, of);
+    refused(&shown(&next, &[x, c]), "a - a piece", x);
+
+    // The product is a piece.
+    let (next, x) = minus(&doc, BodyRead::plain(Operand::Node(l)));
+    let (next, both) = listing(&next, Bodies::Spelled(vec![one(x), one(c)]));
+    let (next, copy) = placed(&next, both, [0.0; 3]);
+    let of = piece(&next, copy, x);
+    let mut session = making(&next, of);
+    let shapes = |why: &Listed| matches!(why, Listed::Shapes(cut) if cut.id() == x);
+    held(&session, joined(&[c, b]), "the product a piece", shapes);
+    // The product does not show `c`, so nothing is lost with the result in
+    // `b`'s place, where it goes on cutting.
+    let before = product_volume(&session, "a piece");
+    let op = combine(&session, joined(&[b, c]));
+    assert!(session.perform(op).refusal.is_none());
+    session.pump();
+    assert!(near(product_volume(&session, "a piece still"), before));
+
+    let members = Bodies::Spelled(vec![one(l), one(a)]);
+    let (next, x) = common::inserted(&doc, Node::Intersect { members }, tol);
+    refused(&shown(&next, &[x, c]), "l ∩ a", x);
+
+    // Nothing in the product: the cut is drawn, and `c` stands in a list.
+    let (next, x) = minus(&doc, BodyRead::plain(Operand::Node(l)));
+    let (next, _) = listing(&next, Bodies::Spelled(vec![one(c)]));
+    let mut session = common::inline_without_door(next, tol);
+    session.pump();
+    refused(&session, "an empty product", x);
+}
+
+/// **The result takes the place of the operand that the product lists
+/// itself**, before one that it shows only in a copy, whatever the order of
+/// the picks, so nothing that stands there goes from there. Red if `a` goes
+/// from where it stands and the result is only in the copy.
+#[test]
+fn the_result_stands_where_the_product_lists_an_operand_itself() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let (b, d) = (stage.b, stage.beside);
+    let (doc, group) = listing(&stage.doc, Bodies::Spelled(vec![one(d), one(b)]));
+    let (doc, copy) = common::inserted(&doc, common::world_place(group.into()), tol);
+    let doc = drawn::pinned(doc, copy, &drawn::translated([0.0, 0.0, 0.3]));
+    let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(copy), one(b)]));
+    let mut session = making(&doc, top.into());
+    let before = product_volume(&session, "the premise");
+    for picks in [[d, b], [b, d]] {
+        let op = combine(&session, joined(&picks));
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        session.pump();
+        let made = out.made.expect("a union");
+        assert_eq!(session.committed_doc().upstream(top), [copy, made]);
+        assert_eq!(session.committed_doc().upstream(group), [made]);
+        // `d` joins `b` where `b` stands.
+        let after = product_volume(&session, "united");
+        assert!(near(after, before + volume(D)), "{before} to {after}");
+        assert!(session.perform(SessionOp::Undo).refusal.is_none());
+        session.pump();
+    }
+}
+
+/// **No result stands in a list that shapes what it is made of**: `a − l`,
+/// `c` a drill of `l` and shown beside it. A union of `a` with `c` among the
+/// drills would cut `a` by itself, and a cut of `c` by `a` would fill the
+/// hole. Red if either lands.
+#[test]
+fn a_result_does_not_cut_what_it_is_made_of() {
+    let tol = Tol::witness();
+    let (doc, [a, b, c, _]) = four();
+    let (doc, l) = listing(&doc, Bodies::Spelled(vec![one(c), one(b)]));
+    let minus = Node::Subtract {
+        from: BodyRead::plain(Operand::Node(a)),
+        tool: Bodies::Spelled(vec![one(l)]),
+    };
+    let meet = Node::Intersect {
+        members: Bodies::Spelled(vec![one(l), one(a)]),
+    };
+    for (what, node) in [("a - l", minus), ("l ∩ a", meet)] {
+        let (doc, x) = common::inserted(&doc, node, tol);
+        let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(x), one(c)]));
+        let (doc, copy) = placed(&doc, top, [0.0; 3]);
+        let session = making(&doc, copy.into());
+        for spec in [joined(&[a, c]), joined(&[c, a]), cut(c, a)] {
+            held(
+                &session,
+                spec,
+                what,
+                |why| matches!(why, Listed::Shapes(cut) if cut.id() == x),
+            );
+        }
+        // Two drills are one drill.
+        assert!(session.combine_offer(&joined(&[b, c])).op.is_ok(), "{what}");
+    }
+}
+
+/// **A cut leaves its tool in a list that shapes the product**, where it
+/// goes on cutting, so one drill cuts two bodies: by one cut, by a second
+/// with the same tool, and by a cut of each member of a family. The body
+/// cut gives way to the result there as elsewhere. By volume. Red if the
+/// result takes the drill's place, which cuts the first body with it, or if
+/// the drill goes, which fills its hole.
+#[test]
+fn a_cut_leaves_its_tool_where_it_shapes_the_product() {
+    let tol = Tol::witness();
+    let (doc, [a, b, c, d]) = four();
+    let drilled = |doc: &Doc<ProfileProgram>, l: RecipeNodeId| {
+        let from = BodyRead::plain(Operand::Node(a));
+        let tool = Bodies::Spelled(vec![one(l)]);
+        common::inserted(doc, Node::Subtract { from, tool }, tol)
+    };
+    let (next, l) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    let (next, x) = drilled(&next, l);
+    let (next, top) = listing(&next, Bodies::Spelled(vec![one(x), one(c)]));
+    let (next, copy) = placed(&next, top, [0.0; 3]);
+    let mut session = making(&next, copy.into());
+    let before = product_volume(&session, "drilled");
+    for cut_body in [c, d] {
+        let reads = |session: &DocSession| session.committed_doc().upstream(l);
+        let op = combine(&session, cut(cut_body, b));
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        session.pump();
+        let made = out.made.expect("a cut");
+        let kept = if cut_body == d { [b, made] } else { [b, d] };
+        assert_eq!(reads(&session), kept, "the drill stays, and `d` gives way");
+        // Neither `c` nor `d` meets `b`.
+        let after = product_volume(&session, "again");
+        assert!(near(after, before), "{before} to {after}");
+    }
+
+    let stage = stage();
+    let entries = vec![all(stage.family), one(stage.b)];
+    let (doc, l) = listing(&stage.doc, Bodies::Spelled(entries));
+    let from = BodyRead::plain(Operand::Node(stage.beside));
+    let tool = Bodies::Spelled(vec![one(l)]);
+    let (doc, x) = common::inserted(&doc, Node::Subtract { from, tool }, tol);
+    let mut session = making(&doc, x.into());
+    let each = combine_each(&mut session, stage.family, stage.b);
+    let out = session.perform(each);
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    let made = out.made.expect("the cuts");
+    assert_eq!(session.committed_doc().upstream(l), [made, stage.b]);
 }
 
 /// **A piece is not cut by a list that holds it**, as a body is not. Red if
