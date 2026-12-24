@@ -59,7 +59,7 @@ fn pair(w: f64, wall: Wall, over: f64) -> Pair {
             Point3::new(iv0(v), iv0(0.5 * w - R * sin), iv0(down + R * cos))
         };
         Rim {
-            arc: Some(chord_segment(at(from.0), at(from.1))),
+            arc: Some(run_edge(chord_segment(at(from.0), at(from.1)))),
             uses: vec![Use {
                 plus,
                 image: Some([p2((u, from.0)), p2((u, from.1))]),
