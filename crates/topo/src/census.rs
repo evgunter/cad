@@ -3336,7 +3336,6 @@ pub(crate) fn collinear_overlaps<T: geom::StoresFoot + Bounds>(
                 let met = read.as_ref().ok().map(Option::as_ref);
                 (met_or_clear(met).0, read)
             });
-            // question-mark: not-a-search — every overlap is listed, so every pair is needed
             if let Some(span) = read.map_err(|why| (edges, why))? {
                 found.push(CollinearOverlap {
                     edges,
@@ -3352,11 +3351,13 @@ pub(crate) fn collinear_overlaps<T: geom::StoresFoot + Bounds>(
 /// along its line**, read as [`collinear_overlaps`] reads each pair
 /// ([`edges_overlap`]), against every other line edge
 /// rather than the sweep's candidates. `pair[0]` not a line edge reads
-/// `true`: nothing says its line is clear.
+/// `true`: nothing says its line is clear. One edge that overlaps answers,
+/// whatever another leaves undecided.
 ///
 /// # Errors
 ///
-/// The first pair a decision could not read, with the escalation.
+/// No edge overlaps and a pair could not be read: that pair, with the
+/// escalation.
 pub(crate) fn line_holds_another_edge<T: geom::StoresFoot>(
     body: &Body<T>,
     pair: [EdgeKey; 2],
@@ -3366,13 +3367,19 @@ pub(crate) fn line_holds_another_edge<T: geom::StoresFoot>(
     let Some(ea) = edges.iter().find(|e| e.key == pair[0]) else {
         return Ok(true);
     };
-    for eb in edges.iter().filter(|e| !pair.contains(&e.key)) {
-        let overlap = edges_overlap(body, ea, eb, band).map_err(|why| ([ea.key, eb.key], why))?;
-        if overlap.is_some() {
-            return Ok(true);
+    let others = edges.iter().filter(|e| !pair.contains(&e.key));
+    // any-climb: pin — an_undecided_edge_leaves_the_line_held_by_another
+    climb(Answering::Any, others, |eb| {
+        match edges_overlap(body, ea, eb, band) {
+            Ok(Some(_)) => Rung::Answers(()),
+            Ok(None) => Rung::Passes,
+            Err(why) => geom_core::ladder::Kept::of(why)
+                .map(|why| ([ea.key, eb.key], why))
+                .into(),
         }
-    }
-    Ok(false)
+    })
+    .into_reading()
+    .map(|held| held.is_some())
 }
 
 /// The escalation a reading pushed where it returned escalated: the
@@ -30619,6 +30626,49 @@ mod shallow_runs {
         assert_eq!(read(&body), [true; 3], "two records");
         body.faces[tb].surface = body.faces[ta].surface;
         assert_eq!(read(&body), [false; 3], "one record");
+    }
+
+    /// **An edge that overlaps a line answers past one left undecided**: a
+    /// neighbour whose length along the edge is five zeros, in the band's
+    /// gap, comes first in the arena, and one lying along half of it after.
+    /// Alone, the first leaves the line undecided. Red where the search
+    /// refuses at the first pair it cannot read.
+    #[test]
+    fn an_undecided_edge_leaves_the_line_held_by_another() {
+        let tol = Tol::witness();
+        let block = |x: (f64, f64), y: (f64, f64)| [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+        let hair = -1.0 + 5.0 * band().zero();
+        let blocks = [
+            block((-1.0, 1.0), (-1.0, 0.0)),
+            block((-1.5, hair), (0.0, 0.5)),
+            block((0.0, 1.0), (0.0, 0.5)),
+        ];
+        let read = |blocks: &[[(f64, f64); 4]]| {
+            let mut body = Body::<f64>::new();
+            for outline in blocks {
+                prism_ops(
+                    &mut body,
+                    outline,
+                    (-1.0, 0.0),
+                    identity_map,
+                    FaceGeometry::Certified,
+                    tol,
+                );
+            }
+            describe_as_intersections(&mut body, tol);
+            let along = snapshot(&body)
+                .edges
+                .iter()
+                .find(|e| {
+                    [e.p0, e.p1].iter().all(|p| p.y == 0.0 && p.z == 0.0)
+                        && (e.len - 2.0).abs() < 0.1
+                })
+                .expect("the first block's edge along y = 0")
+                .key;
+            line_holds_another_edge(&body, [along, along], band())
+        };
+        assert!(read(&blocks[..2]).is_err(), "five zeros are undecided");
+        assert_eq!(read(&blocks), Ok(true), "the third block's edge answers");
     }
 
     /// **A record's confirm reads the run along the edges**, not at a

@@ -66,6 +66,9 @@ whole meeting: an end of one edge near the other leaves a meeting undecided,
 and says nothing about an overlap. A pair on one record, the 348 among them,
 keeps the chain and follows with the parked row in `refs`.
 
+`line_holds_another_edge` also answers past a pair it cannot read, where
+another edge overlaps for certain. It refused at the first such pair.
+
 **What it changed, measured** (`f64`, ε = 1e-9, before and after on one
 build):
 
@@ -85,7 +88,8 @@ build):
 **Rows.** `census::shallow_runs::every_reader_of_an_overlap_reads_the_shallow_run_on_two_records`,
 `census::segment_fuzz::two_segments_overlap_exactly_where_their_meeting_is_a_run`,
 `…::an_end_in_the_gap_leaves_no_overlap_undecided`,
-`…::long_edges_end_to_end_do_not_overlap`, and
+`…::long_edges_end_to_end_do_not_overlap`,
+`census::shallow_runs::an_undecided_edge_leaves_the_line_held_by_another`, and
 `a_doubled_line_does_not_revert::a_brick_balanced_on_an_edge_at_a_shallow_angle_is_refused_its_revert`.
 
 The pair that builds in one order alone has a row of its own:
