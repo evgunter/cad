@@ -20,8 +20,11 @@ It exits 0 only where nothing that the base builds is lost: refused, crashed,
 timed out, invalid, not watertight, of another volume, or (`n1`) built in fewer
 member orders. It prints each loss, what timed out on the base and so was not
 compared, and the scenes whose names turn on member order.
-The set is 1328 scenes, each run on both builds. The ring scenes take up to
-about 20 s each, so expect well over ten minutes on four cores.
+The set is 1328 scenes, each run on both builds. A whole
+run takes 29 minutes on four cores. At `a21b4393bf` against main `a49f608ca5`
+it reads: 805 build on both, 256 newly build, 216 refuse on both, and 51 are
+lost, 25 to the split's panic (`n2 Cspcut`, `n4 sl45`, `n5`) and 26 to a second
+operation on a ring cut flat (`n2 Dflat_uover`, `n7 cap_`, `n8`).
 
 It does not hold: any ε but 1e-9 (set `CAD_TOLERANCE_EPS` and `EPS` alike, at
 1e-6; 1e-12 refuses at the default session size), ties that only the head has
