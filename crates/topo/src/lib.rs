@@ -159,6 +159,8 @@ mod lane_seal {
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
 }
 
+#[cfg(test)]
+mod admission_family_rows;
 pub mod attach;
 pub mod body;
 pub mod boolean;

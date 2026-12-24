@@ -296,6 +296,8 @@ mod a_sheath_grafted_on_its_blade;
 mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
+#[path = "a_slender_cone_halved_through_its_axis.rs"]
+mod a_slender_cone_halved_through_its_axis;
 #[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
@@ -340,6 +342,8 @@ mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 mod a_touching_pair_is_asked_no_gap_over_a_box;
 #[path = "a_tube_ending_on_a_ball.rs"]
 mod a_tube_ending_on_a_ball;
+#[path = "a_turned_drafted_revolve_keeps_its_volume.rs"]
+mod a_turned_drafted_revolve_keeps_its_volume;
 #[path = "a_turned_prism_with_a_flat_bulge_keeps_its_volume.rs"]
 mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
