@@ -47,3 +47,6 @@ Round 5: the tightened middle stands in A's report as an acceptable compromise a
 C, round 5: held the middle rule; could sign both others with records at rest (asked once second). By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 108, 'cache_creation_input_tokens': 1209343, 'cache_read_input_tokens': 9531128, 'output_tokens': 101217} 2026-12-24T20:42:59.269Z 2026-12-24T21:40:51.492Z
 
 B, round 5: moved to the middle rule. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 118, 'cache_creation_input_tokens': 729996, 'cache_read_input_tokens': 9002660, 'output_tokens': 88530} 2026-12-24T20:42:59.269Z 2026-12-24T21:40:59.503Z
+
+A, round 5: moved to the middle rule, with two conditions. All three agree. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 82, 'cache_creation_input_tokens': 885331, 'cache_read_input_tokens': 8617642, 'output_tokens': 68464} 2026-12-24T20:42:59.269Z 2026-12-24T21:41:32.253Z
+Harness figures at the last report: A 73,785 after a compaction (364,937 after round 4), B 298,459, C 222,982 after compactions (366,386 after round 1). The harness figure is a context size and not a sum; the by-message figures above are cumulative.
