@@ -3265,7 +3265,9 @@ fn a_cut_micrometres_off_a_node_keeps_no_side_and_refuses_nothing() {
 /// though main built the body before it read them
 /// (`work/embedcorner/a-valid-body-whose-edge-ends-within-the-touch-ball-of-a-tangent-corner-is-refused.md`).
 /// The gap at the edge's end goes as `off³`, so `off` goes as the cube root
-/// of ε. Red if a crease at the other rim is let stand for the open one, or
+/// of ε. What else the pose brings near goes otherwise, so at another ε the
+/// union may stop at a reading in band before any body is read; it never
+/// builds. Red if a crease at the other rim is let stand for the open one, or
 /// the farther plane is refused.
 #[test]
 fn a_plane_beside_the_walls_crossing_is_refused_where_they_never_part() {
@@ -3298,11 +3300,13 @@ fn a_plane_beside_the_walls_crossing_is_refused_where_they_never_part() {
             ("block ∪ rod", topo::union(&kept, &rod, tol)),
             ("rod ∪ block", topo::union(&rod, &kept, tol)),
         ] {
-            let narrow = r.as_ref().is_err_and(|e| {
+            let by_name = r.as_ref().is_err_and(|e| {
                 let said = format!("{e:?}");
-                said.contains("TiedFacesUnparted") && said.contains("cause: Narrow")
+                let narrow = said.contains("TiedFacesUnparted") && said.contains("cause: Narrow");
+                let in_band = matches!(e, topo::BooleanError::Escalated { .. });
+                narrow || (in_band && tol.eps() != 1e-9)
             });
-            assert_eq!(narrow, refused, "{off:e} off, {op}: {r:?}");
+            assert_eq!(by_name, refused, "{off:e} off, {op}: {r:?}");
             assert_eq!(r.is_err(), refused, "{off:e} off, {op}: {r:?}");
         }
     }
