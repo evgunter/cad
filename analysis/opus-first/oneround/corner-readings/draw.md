@@ -20,3 +20,7 @@
 - Bilateral: the periodic sheet's drop (R1 F1 MAJOR, R2 M1 MAJOR); the joint box (R1 F2 MAJOR, R2 M2 MAJOR); a wide end that names the edge (R1 F3 MINOR, R2 M3 MAJOR); the seam's window (R1 F4 MINOR, R2 M4 MAJOR); readers with no fast row (R1 F5, R2 N1); `rect_corners`' reason (R1 F6, R2 N2); stale sentences (R1 F8, R2 N4 and N5).
 - Unilateral, all MINOR or NOTE: R1 F7, F9, F10; R2 N3, T1, T2, T3.
 - Tally candidates: none, since no MAJOR is unilateral.
+
+## The blind coding's result, 2026-12-24T14:19Z
+
+Bilateral 8, unilateral A (R2) 4, unilateral B (R1) 3, tally 0. In `coding.md`. It confirms the correspondence above on every MAJOR. The coder was a fresh subagent that read the two stripped reports and the instrument.
