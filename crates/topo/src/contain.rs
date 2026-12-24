@@ -1238,7 +1238,7 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
                     origin: apex,
                     dir: axis,
                 },
-                half_angle.get(),
+                slope,
                 None,
                 q,
             );

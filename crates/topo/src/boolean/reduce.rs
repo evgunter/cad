@@ -6577,8 +6577,8 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
     nappe: Option<ConeNappe<T>>,
     band: Band,
 ) -> Result<Placed, BooleanError> {
-    if let Some((axis, half_angle, nappe)) = nappe {
-        let off = geom_brep::cone_elevation(axis, half_angle, Some(nappe), p);
+    if let Some((axis, slope, nappe)) = nappe {
+        let off = geom_brep::cone_elevation(axis, slope, Some(nappe), p);
         match decide(ConeNappeRead::Own, Margin::of(off), band) {
             Ok(Sign::Positive) => return Ok(Placed::OffNappe),
             Ok(Sign::Zero) => {}
@@ -7236,12 +7236,12 @@ fn crossing_decision<T: geom_core::Real>(
     }
 }
 
-/// A cone's axis line from its apex, its half-angle, and the nappe a face
+/// A cone's axis line from its apex, its slope, and the nappe a face
 /// of it lies on.
-pub(super) type ConeNappe<T> = (geom::Line<T>, T, geom_brep::Nappe);
+pub(super) type ConeNappe<T> = (geom::Line<T>, geom::ConeSlope<T>, geom_brep::Nappe);
 
 /// **The nappe a cone face lies on**, with the cone's apex, axis and
-/// half-angle, for telling a root of the double cone off it
+/// slope, for telling a root of the double cone off it
 /// ([`geom_brep::cone_elevation`]); `None` for any other kind, and for a
 /// face whose corners do not decide its nappe (corners on both sides of
 /// its apex), which leaves the question to its trim. A corner station in
@@ -7257,7 +7257,7 @@ pub(super) fn cone_nappe<T: Decide>(
         return Ok(None);
     };
     match crate::offset_nappe::face_nappe_reading(y, face, band) {
-        Ok(nappe) => Ok(Some((axis, half_angle.get(), nappe))),
+        Ok(nappe) => Ok(Some((axis, slope, nappe))),
         Err(NappeRefusal::Straddles { .. }) => Ok(None),
         Err(NappeRefusal::Escalated(source)) => Err(BooleanError::Escalated {
             decision: BooleanDecision::CONTAINMENT_UNNAMED,

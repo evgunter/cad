@@ -175,7 +175,7 @@ pub(crate) enum Quadric<T: Real> {
     /// `axis` from the apex.
     Cone {
         axis: geom::Line<T>,
-        slope: T,
+        slope: geom::ConeSlope<T>,
     },
     /// `axis` from the centre.
     Torus {
@@ -203,7 +203,7 @@ impl<T: Decide> Quadric<T> {
             }
             geom::Surface::Cone { slope, .. } => Some(Self::Cone {
                 axis: surface.axis_line()?,
-                slope: half_angle.get(),
+                slope,
             }),
             geom::Surface::Torus { ring, .. } => {
                 let major_radius = ring.major_radius();
@@ -243,7 +243,7 @@ impl<T: Decide> Quadric<T> {
                 slope,
             } => {
                 let (h, w) = line.param_and_offset(p);
-                let (s, c) = half_angle.sin_cos();
+                let (s, c) = slope.sin_cos();
                 w.normalize() * c - axis.get() * h.select_le_zero(-s, s)
             }
             Self::Torus { axis, major, .. } => {

@@ -3132,7 +3132,7 @@ fn cone_apex_plane<T: Decide>(
             ));
         }
     };
-    let m = geom_brep::cone_cone_apex_meeting(axes, (h1.get(), h2.get()));
+    let m = geom_brep::cone_cone_apex_meeting(axes, (h1, h2));
     UnitVec3::levered(
         m.base.cross(m.across),
         GermJoinUnraisedRead::ConeApexPlane,

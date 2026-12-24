@@ -283,7 +283,7 @@ pub(crate) fn carrier_desc_on<T: Decide>(
             Some(CarrierDesc::Cone {
                 apex,
                 axis,
-                slope: half_angle.get(),
+                slope: *slope,
                 outward: outward.same_sense(),
             })
         }
@@ -522,7 +522,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                half_angle.get(),
+                *slope,
                 nappe,
                 p,
             );

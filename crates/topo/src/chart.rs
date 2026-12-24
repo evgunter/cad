@@ -52,8 +52,8 @@ pub enum ChartKind<T: Real = f64> {
     },
     /// Cone; v = slant meters from the apex.
     Cone {
-        /// The half-angle α.
-        half_angle: T,
+        /// The slope `tan α`.
+        slope: geom::ConeSlope<T>,
     },
     /// Sphere of radius `r`; v = latitude.
     Sphere {
@@ -318,7 +318,7 @@ mod tests {
 
     /// `radial` reads the POINT, not `ChartKind` — which is what makes
     /// the cone work without a special case. A cone's radius is not in
-    /// its kind payload at all (only the half-angle is); it varies along
+    /// its kind payload at all (only the slope is); it varies along
     /// the loop, so one chart must yield different lever arms at
     /// different points. On a 45° cone from the origin, radius = height.
     #[test]

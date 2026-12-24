@@ -134,8 +134,8 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     /// The cone's frame, as its surface holds it: its origin the apex and
     /// its axis the cone's ([`Self::apex`], [`Self::axis`]).
     pub frame: geom::Frame<T>,
-    /// The half-angle between a ruling and the axis.
-    pub half_angle: geom::ConeSlope<T>,
+    /// The slope of a ruling off the axis.
+    pub slope: geom::ConeSlope<T>,
     /// The face's `sense` bit.
     pub sense: geom_brep::FaceSense,
 }
@@ -165,7 +165,7 @@ impl<T: geom_core::Real> ConeApex<T> {
     ) -> Self {
         Self {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
-            half_angle: geom::ConeSlope::fixture_half_angle(half_angle),
+            slope: geom::ConeSlope::fixture_half_angle(half_angle),
             sense,
         }
     }
@@ -176,7 +176,7 @@ impl<T: Decide> ConeApex<T> {
     pub(crate) fn surface(&self) -> geom::Surface<T> {
         geom::Surface::Cone {
             frame: self.frame,
-            slope: self.half_angle,
+            slope: self.slope,
         }
     }
 
@@ -252,10 +252,10 @@ impl<T: Decide> ConeApex<T> {
     /// `from`'s nappe.
     pub(crate) fn ruling_from(&self, from: Vec3<T>, azimuth: T) -> Vec3<T> {
         let (e1, e2) = self.sweep_frame(from);
-        // A cone's half-angle lies inside `(0, π/2)`, held by its type, so
+        // A cone's slope is positive and finite, held by its type, so
         // `cos α > 0` and scaling the nappe axis by it keeps the nappe.
-        let along = self.nappe_axis(from).get() * self.half_angle.cos();
-        along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * self.half_angle.sin()
+        let along = self.nappe_axis(from).get() * self.slope.cos();
+        along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * self.slope.sin()
     }
 
     /// The sweep's frame square to the axis at the ruling along `from`:
@@ -461,7 +461,7 @@ pub(crate) fn resolve<T: Decide>(
                     face,
                     at_vertex: VertexFace::Apex(ConeApex {
                         frame,
-                        half_angle,
+                        slope,
                         sense,
                     }),
                     carrier: SectorCarrier::Cone,

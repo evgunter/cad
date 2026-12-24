@@ -23624,7 +23624,7 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
             Axis::V,
         ) => {
             let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
-            let (s, c) = half_angle.sin_cos();
+            let (s, c) = slope.sin_cos();
             Some(ring(cone_frame, apex + axis * (b * c), b * s))
         }
         // A kind and axis [`iso_is_circle`] answers for and no arm
@@ -24595,7 +24595,7 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         }
         Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            let (sin, cos) = half_angle.sin_cos();
+            let (sin, cos) = slope.sin_cos();
             let positive = nappe(piece.boundary, apex, axis.get(), band)?;
             Implicit::Cone {
                 apex,

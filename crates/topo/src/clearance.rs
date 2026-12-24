@@ -6641,7 +6641,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             // homologous, on the punctured nappe, to the whole boundary,
             // which would wind once. So a boundary winding nowhere
             // leaves the apex off the face, or `0` inside `slant`.
-            let slant = offset(apex, axis) / half_angle.cos();
+            let slant = offset(apex, axis) / slope.cos();
             let (lo, hi) = (certified_lo(slant), certified_hi(slant));
             let v = if winds_nowhere(body, f) {
                 (lo, hi)

@@ -1602,10 +1602,10 @@ fn transport_curve<T: Decide>(
                     origin: apex,
                     dir: axis,
                 },
-                half_angle.get(),
+                *slope,
                 d,
             );
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             match curve {
                 // A chart line is a generator, and the action's
                 // displacement is constant along one (the azimuth does
@@ -2462,7 +2462,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                     origin: apex,
                     dir: axis,
                 },
-                half_angle.cos(),
+                slope.cos(),
             )
             .ok_or(ReplaceFaceError::ApexWindowUnknown { face })?;
             // The nappe decides which end of the window is the one
@@ -2586,7 +2586,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                     origin: apex,
                     dir: axis,
                 },
-                half_angle.cos(),
+                slope.cos(),
             );
             window = Some(match window {
                 None => (lo, hi),
@@ -2818,7 +2818,7 @@ fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
                     origin: apex,
                     dir: axis,
                 },
-                half_angle.get(),
+                *slope,
                 d,
             )
             .shift()

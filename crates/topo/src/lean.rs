@@ -247,7 +247,7 @@ impl<T: geom_brep::ScalarLanes> Shape<T> {
                 cone: false,
             }),
             Surface::Cone { frame, slope } => {
-                let (sin, cos) = half_angle.sin_cos();
+                let (sin, cos) = slope.sin_cos();
                 Self::Ruled(Ruled {
                     base: frame.origin(),
                     axis: frame.axis(),
