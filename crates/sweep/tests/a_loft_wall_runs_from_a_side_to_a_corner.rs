@@ -7,16 +7,16 @@
 //! ([`spanned_volume`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
-use profile::{ProfileLoop, RawLoop, SketchPlane};
+use profile::{ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::test_support::{
     lift_places, lift_sections, loft_body_construction, rectangle_to_circle, rigid_places,
     stacked_at, turn_about, vertex_struts,
 };
 use sweep::{
     LoftError, LoftMatch, Lofted, MatchError, OneWall, Rim, SkinError, Strut, StrutEnd, Struts,
-    loft_body,
+    loft_body, loft_geometry, loft_parameters,
 };
 
 fn tol() -> Tol {
@@ -453,6 +453,76 @@ fn a_wall_comes_to_a_corner_at_every_scalar() {
     }
 }
 
+/// **A refusal that says the struts have two orders names a match that
+/// builds**, in both of its shapes.
+#[test]
+fn the_match_an_undecided_order_asks_for_builds() {
+    let v = StrutEnd::Vertex;
+    let half = |side| StrutEnd::Within {
+        side,
+        fraction: 0.5,
+    };
+    let loft = |sections: &[Vec<ProfileLoop<f64>>], ends: &[[StrutEnd<f64>; 2]]| {
+        let struts = ends.iter().map(|e| Strut {
+            loop_index: 0,
+            ends: e.to_vec(),
+        });
+        loft_body::<f64>(
+            sections,
+            &stacked_at(&[0.0, 5.0]),
+            &LoftMatch::Struts(struts.collect()),
+            1,
+            tol(),
+        )
+    };
+    let refused = |got: Result<Lofted<f64>, LoftError>| match got {
+        Err(LoftError::Skin(SkinError::Match(
+            e @ MatchError::WallsUndecided { one_point, .. },
+        ))) => (one_point, e.to_string()),
+        other => panic!("two orders fit, got {other:?}"),
+    };
+    let circle = |r: f64| {
+        profile::test_support::bulge_loop(vec![
+            (Point2::new(r, 0.0), 1.0),
+            (Point2::new(-r, 0.0), 1.0),
+        ])
+    };
+    // Two points on each section, every pair joined.
+    let circles = [vec![circle(4.0)], vec![circle(3.0)]];
+    let (at, said) = refused(loft(
+        &circles,
+        &[[v(0), v(0)], [v(0), v(1)], [v(1), v(1)], [v(1), v(0)]],
+    ));
+    assert_eq!(at, None, "{said}");
+    assert!(
+        said.contains("end each strut at a point of its own"),
+        "{said}"
+    );
+    let l = loft(
+        &circles,
+        &[[v(0), v(0)], [half(0), v(1)], [v(1), v(1)], [half(1), v(0)]],
+    )
+    .unwrap_or_else(|e| panic!("each strut has a point of the first circle: {e}"));
+    watertight("two circles", &l);
+    // One vertex on the first section.
+    let one = RawLoop::new([(
+        Point2::new(4.0, 0.0),
+        Segment::Arc(Arc2 {
+            centre: Point2::new(0.0, 0.0),
+            radius: 4.0,
+            sweep: core::f64::consts::TAU,
+        }),
+    )]);
+    let triangle = [(1.0, 1.7), (-2.0, 0.0), (1.0, -1.7)];
+    let sections = [vec![one], vec![polygon(&triangle)]];
+    let (at, said) = refused(loft(&sections, &[[v(0), v(0)], [v(0), v(1)], [v(0), v(2)]]));
+    assert_eq!(at, Some(0), "{said}");
+    assert!(said.contains("part way along its side"), "{said}");
+    let l = loft(&sections, &[[v(0), v(0)], [half(0), v(1)], [v(0), v(2)]])
+        .unwrap_or_else(|e| panic!("the circle has a second point: {e}"));
+    watertight("a circle of one vertex", &l);
+}
+
 /// **A hole's walls run to corners as the outer loop's do**: a square
 /// hole that ends as a triangle, in a square bar.
 #[test]
@@ -525,11 +595,11 @@ fn what_no_wall_can_be_built_on_refuses() {
     assert!(
         matches!(
             got,
-            Err(LoftError::StrutsShareASlab {
+            Err(LoftError::Skin(SkinError::StrutsShareASlab {
                 wall: 2,
                 slab: 0,
                 ..
-            })
+            }))
         ),
         "one edge for two struts refuses, got {got:?}"
     );
@@ -546,14 +616,34 @@ fn what_no_wall_can_be_built_on_refuses() {
     assert!(
         matches!(
             got,
-            Err(LoftError::CornerRimDegree {
+            Err(LoftError::Skin(SkinError::CornerRimDegree {
                 wall: 2,
                 section: 2,
                 ..
-            })
+            }))
         ),
         "v-degree 2 refuses, got {got:?}"
     );
+    // The doors that build no body refuse the same match.
+    let geometry = loft_geometry(&stack, &up, &struts, 2, &[0.0, 0.5, 1.0], tol());
+    let parameters = loft_parameters(&stack, &up, &struts, 2, tol());
+    for (door, got) in [
+        ("loft_geometry", geometry.map(|_| ()).err()),
+        ("loft_parameters", parameters.map(|_| ()).err()),
+    ] {
+        assert!(
+            matches!(
+                got,
+                Some(SkinError::CornerRimDegree {
+                    wall: 2,
+                    section: 2,
+                    ..
+                })
+            ),
+            "{door} refuses as the body does, got {got:?}"
+        );
+    }
+    assert!(loft_geometry(&stack, &up, &struts, 1, &[0.0, 0.5, 1.0], tol()).is_ok());
     // The two sections meet at corner 2 of both, where side 1 of the
     // square ends, and the wall over that side runs to that corner.
     let triangle = [(2.0, -1.0), (2.0, 1.0), (-3.0, 0.0)];

@@ -87,6 +87,7 @@
 //! comparisons below are structure selection under C6.
 
 use core::num::NonZeroUsize;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::strut::{LoftMatch, MatchError, RimPiece, Struts, cut_sections, resolve};
@@ -327,6 +328,30 @@ pub enum SkinError {
     },
     /// The loft's match does not decide its walls.
     Match(MatchError),
+    /// Two consecutive struts share a point on both sections of a slab,
+    /// so they are one line there and the wall between them has no width.
+    /// The wall opens in another slab, and that is not built: the slab's
+    /// one edge would be both struts.
+    StrutsShareASlab {
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// The wall: from strut `wall` to the next.
+        wall: usize,
+        /// The slab — the pair [`crate::loft::SlabPair`] names.
+        slab: usize,
+    },
+    /// Section `section` gives a wall one corner, under a skin of
+    /// v-degree 2 or more. The skin of one wall through every section is
+    /// decided by how the sections' curves are written, and a corner is
+    /// written in no way of its own, so nothing says which wall is meant.
+    CornerRimDegree {
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// The wall.
+        wall: usize,
+        /// The first section that gives it a corner.
+        section: usize,
+    },
     /// A loft was given placements that are not one per section.
     PlacementCount {
         /// The sections given.
@@ -553,6 +578,28 @@ impl core::fmt::Display for SkinError {
                  more sections"
             ),
             Self::Match(e) => write!(f, "{e}"),
+            Self::StrutsShareASlab {
+                loop_index,
+                wall,
+                slab,
+            } => write!(
+                f,
+                "both struts of wall {wall} of loop {loop_index} between {} join the same two points, so it has no width there. \
+                 Recourse: give the two struts different points on one of those sections, or \
+                 write one strut in place of both",
+                crate::loft::SlabPair(*slab)
+            ),
+            Self::CornerRimDegree {
+                loop_index,
+                wall,
+                section,
+            } => write!(
+                f,
+                "section {} gives wall {wall} of loop {loop_index} one point and no side, and at \
+                 v-degree 2 or more a wall through every section is not built from one. \
+                 Recourse: loft at v-degree 1",
+                geom_core::ordinal(*section)
+            ),
             Self::PlacementCount {
                 sections,
                 placements,
@@ -1675,12 +1722,12 @@ pub fn loft_geometry<L: SectionLoop>(
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     check_parameters(params, sections.len())?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, matching, tol)?;
+    let struts = resolve(&sides, matching, v_degree, tol)?;
     let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
     skin_strips(
         validated,
         struts,
-        compatible_strips(&curves)?,
+        grid_rows(&compatible_strips(&curves)?)?,
         v_degree,
         params,
         None,
@@ -1830,7 +1877,8 @@ fn stretch_curve<T: SpanLocate>(stretch: &SweptSeg<T>) -> Result<NurbsCurve3<T>,
     }
 }
 
-/// What a section gives a wall ([`RimPiece`]), as the skin takes it.
+/// What a section gives a wall ([`RimPiece`]), as the skin takes it. A
+/// corner stays a corner until a wall's row is written of it ([`row`]).
 #[derive(Clone, Debug)]
 #[allow(clippy::large_enum_variant)] // one a wall and section, dropped with the skin
 pub(crate) enum RimCurve<T: Real> {
@@ -1838,6 +1886,30 @@ pub(crate) enum RimCurve<T: Real> {
     Side(NurbsCurve3<T>),
     /// The corner's point.
     Corner(Point3<T>),
+}
+
+impl<T: Real> RimCurve<T> {
+    /// The curve, and `None` for a corner.
+    const fn side(&self) -> Option<&NurbsCurve3<T>> {
+        match self {
+            Self::Side(curve) => Some(curve),
+            Self::Corner(_) => None,
+        }
+    }
+
+    /// The control point at `at` of its row, a corner's being its one
+    /// point.
+    fn point(&self, at: usize) -> Point3<T> {
+        match self {
+            Self::Side(curve) => curve.control()[at],
+            Self::Corner(p) => *p,
+        }
+    }
+
+    /// The last index of its row, for [`Self::point`].
+    fn last(&self) -> usize {
+        self.side().map_or(0, |curve| curve.control().len() - 1)
+    }
 }
 
 /// One section's curves and corners, `[loop][wall]`, in its sketch
@@ -1925,45 +1997,36 @@ pub(crate) fn on_stations<T: Real>(
         .collect()
 }
 
-/// The compatible section curves of every strip, `[loop][wall]`, each
-/// strip one curve per section, from what each section gives each wall
-/// `[section][loop][wall]`.
-///
-/// A section that gives a wall a corner has no curve there: its row is
-/// the corner's one point at every control point ([`corner_row`]), on
-/// the knots the wall's sides are brought to.
+/// What each section gives each strip, `[loop][wall][section]`.
+pub(crate) type RimGrid<T> = Vec<Vec<Vec<RimCurve<T>>>>;
+
+/// Every strip's rims, its sides brought to one knot vector, from what
+/// each section gives each wall `[section][loop][wall]`. A corner has no
+/// curve to bring there, and is written on the sides' knots with its row
+/// ([`row`]).
 pub(crate) fn compatible_strips<T: SpanLocate>(
     sections: &[Vec<Vec<RimCurve<T>>>],
-) -> Result<CurveGrid<T>, SkinError> {
+) -> Result<RimGrid<T>, SkinError> {
     let strip = |l: usize, wall: usize| {
         let rims = || sections.iter().map(move |s| &s[l][wall]);
-        let sides: Vec<NurbsCurve3<T>> = rims()
-            .filter_map(|rim| match rim {
-                RimCurve::Side(curve) => Some(curve.clone()),
-                RimCurve::Corner(_) => None,
-            })
-            .collect();
+        let sides: Vec<NurbsCurve3<T>> = rims().filter_map(RimCurve::side).cloned().collect();
         // One side beside corners is compatible as it is.
         let sides = if sides.len() == 1 && sections.len() > 1 {
             sides
         } else {
             make_compatible(&sides)?
         };
-        let mut in_order = sides.iter();
-        let mut beside = sides
-            .first()
-            .unwrap_or_else(|| unreachable!("a wall has a side on one of two adjacent sections"));
-        rims()
+        let mut sides = sides.into_iter();
+        Ok(rims()
             .map(|rim| match rim {
-                RimCurve::Side(_) => {
-                    beside = in_order
+                RimCurve::Side(_) => RimCurve::Side(
+                    sides
                         .next()
-                        .unwrap_or_else(|| unreachable!("one compatible curve per side"));
-                    Ok(beside.clone())
-                }
-                RimCurve::Corner(at) => corner_row(*at, beside),
+                        .unwrap_or_else(|| unreachable!("one compatible curve per side")),
+                ),
+                RimCurve::Corner(at) => RimCurve::Corner(*at),
             })
-            .collect::<Result<Vec<_>, _>>()
+            .collect())
     };
     (0..sections[0].len())
         .map(|l| {
@@ -1974,22 +2037,50 @@ pub(crate) fn compatible_strips<T: SpanLocate>(
         .collect()
 }
 
-/// **A corner as a wall's row**: the one point `at` at every control
-/// point, with the knots and the weights of `beside`, the side the wall
-/// runs to. Weights of a row of one point move none of its points, and
-/// under the side's own the wall is `(1 − v)·at + v·side(u)`, the cone
-/// over the side's curve in its own parameter, whatever weights the side
-/// is written in.
-fn corner_row<T: SpanLocate>(
-    at: Point3<T>,
+/// **The row of control points a rim gives a wall that runs to `beside`**:
+/// a side's own curve, and for a corner its one point at every control
+/// point, with the knots and the weights of `beside`. Weights of a row of
+/// one point move none of its points, and under the side's own the wall
+/// is `(1 − v)·corner + v·side(u)`, the cone over the side's curve in its
+/// own parameter, whatever weights the side is written in.
+fn row<'a, T: SpanLocate>(
+    rim: &'a RimCurve<T>,
     beside: &NurbsCurve3<T>,
-) -> Result<NurbsCurve3<T>, SkinError> {
-    NurbsCurve3::new(
-        beside.knot_values().clone(),
-        vec![at; beside.control().len()],
-        beside.weights().to_vec(),
-    )
-    .map_err(built)
+) -> Result<Cow<'a, NurbsCurve3<T>>, SkinError> {
+    match rim {
+        RimCurve::Side(curve) => Ok(Cow::Borrowed(curve)),
+        RimCurve::Corner(at) => NurbsCurve3::new(
+            beside.knot_values().clone(),
+            vec![*at; beside.control().len()],
+            beside.weights().to_vec(),
+        )
+        .map(Cow::Owned)
+        .map_err(built),
+    }
+}
+
+/// A strip as one curve per section: each corner's [`row`] beside the
+/// last side before it, or the first after it where none is.
+fn strip_rows<T: SpanLocate>(strip: &[RimCurve<T>]) -> Result<Vec<NurbsCurve3<T>>, SkinError> {
+    let mut beside = strip
+        .iter()
+        .find_map(RimCurve::side)
+        .unwrap_or_else(|| unreachable!("a wall has a side on one of two adjacent sections"));
+    strip
+        .iter()
+        .map(|rim| {
+            beside = rim.side().unwrap_or(beside);
+            row(rim, beside).map(Cow::into_owned)
+        })
+        .collect()
+}
+
+/// Every strip as one curve per section ([`strip_rows`]).
+pub(crate) fn grid_rows<T: SpanLocate>(strips: &RimGrid<T>) -> Result<CurveGrid<T>, SkinError> {
+    strips
+        .iter()
+        .map(|lp| lp.iter().map(|strip| strip_rows(strip)).collect())
+        .collect()
 }
 
 /// A loft's v-parameters: Book Eq. 10.8 over every compatible control
@@ -2072,34 +2163,38 @@ fn skin_strips<T: SpanLocate>(
 /// [`SkinError::Structure`] where a curve rebuilt with the point is refused,
 /// which a curve of the counts it was read from cannot be.
 fn pin_strips<T: SpanLocate>(
-    strips: &mut [Vec<Vec<NurbsCurve3<T>>>],
+    strips: &mut [Vec<Vec<RimCurve<T>>>],
     pinned: &dyn Fn(usize, usize, usize) -> bool,
     joint: &dyn Fn(usize, usize, usize, usize) -> bool,
     columns: &[Vec<Vec<usize>>],
 ) -> Result<(), SkinError> {
-    let with_point = |c: &NurbsCurve3<T>, at: usize, p: Point3<T>| {
+    let with_point = |rim: &RimCurve<T>, at: usize, p: Point3<T>| {
+        let RimCurve::Side(c) = rim else {
+            return Ok(RimCurve::Corner(p));
+        };
         let mut control = c.control().to_vec();
         control[at] = p;
-        NurbsCurve3::new(c.knot_values().clone(), control, c.weights().to_vec()).map_err(built)
+        NurbsCurve3::new(c.knot_values().clone(), control, c.weights().to_vec())
+            .map(RimCurve::Side)
+            .map_err(built)
     };
     for (l, lp) in strips.iter_mut().enumerate() {
         let n = lp.len();
         let k = lp.first().map_or(0, Vec::len);
         for j in 0..n {
             let prev = (j + n - 1) % n;
-            let starts: Vec<Point3<T>> = lp[j].iter().map(|c| c.control()[0]).collect();
-            for (curve, point) in lp[prev].iter_mut().zip(starts) {
-                let last = curve.control().len() - 1;
-                *curve = with_point(curve, last, point)?;
+            let starts: Vec<Point3<T>> = lp[j].iter().map(|rim| rim.point(0)).collect();
+            for (rim, point) in lp[prev].iter_mut().zip(starts) {
+                *rim = with_point(rim, rim.last(), point)?;
             }
             for s in 0..k.saturating_sub(1) {
                 if !pinned(l, j, s) {
                     continue;
                 }
-                let point = lp[j][s].control()[0];
+                let point = lp[j][s].point(0);
                 for section in [s, s + 1] {
                     lp[j][section] = with_point(&lp[j][section], 0, point)?;
-                    let last = lp[prev][section].control().len() - 1;
+                    let last = lp[prev][section].last();
                     lp[prev][section] = with_point(&lp[prev][section], last, point)?;
                 }
             }
@@ -2108,7 +2203,7 @@ fn pin_strips<T: SpanLocate>(
                     if !joint(l, j, i, s) {
                         continue;
                     }
-                    let point = lp[j][s].control()[at];
+                    let point = lp[j][s].point(at);
                     lp[j][s + 1] = with_point(&lp[j][s + 1], at, point)?;
                 }
             }
@@ -2122,12 +2217,12 @@ fn pin_strips<T: SpanLocate>(
 /// scalar) and otherwise [`loft_parameters`]' answer over the
 /// compatible strips.
 fn section_parameters<T: SpanLocate>(
-    strips: &[Vec<Vec<NurbsCurve3<T>>>],
+    strips: &RimGrid<T>,
     shares: Option<StationShares>,
 ) -> Result<Vec<T>, SkinError> {
     match shares {
         Some(shares) => Ok(shares.iter().map(T::share).collect()),
-        None => strip_parameters(strips),
+        None => strip_parameters(&grid_rows(strips)?),
     }
 }
 
@@ -2178,7 +2273,7 @@ fn stated_knots<T: SpanLocate>(
 /// [`skin_on`]'s past its parameter check, and [`pin_strips`]';
 /// [`compatible_strips`]' answer is the caller's to have taken.
 pub(crate) fn body_walls<T: SpanLocate>(
-    mut strips: CurveGrid<T>,
+    mut strips: RimGrid<T>,
     v_degree: usize,
     shares: Option<StationShares>,
     pinned: &dyn Fn(usize, usize, usize) -> bool,
@@ -2199,7 +2294,7 @@ pub(crate) fn body_walls<T: SpanLocate>(
                     if v_degree == 1 && strip.len() >= 3 {
                         strip.windows(2).map(section_slab).collect()
                     } else {
-                        skin_with(strip, v_degree, &params, stated.as_ref())
+                        skin_with(&strip_rows(strip)?, v_degree, &params, stated.as_ref())
                             .map(|w| vec![Arc::new(w)])
                     }
                 })
@@ -2209,34 +2304,24 @@ pub(crate) fn body_walls<T: SpanLocate>(
     Ok((walls, params))
 }
 
-/// The ruled wall between two section curves of one compatible strip,
+/// The ruled wall between two sections' rims of one compatible strip,
 /// `pair[0]` its row `v = 0` and `pair[1]` its row `v = 1`: their poles
-/// and weights copied but for the weights of a corner's row
-/// ([`corner_row`]), the `u` knots `pair[0]`'s. The pole counts are
-/// checked and the `u` knots are not: [`compatible_strips`] refines a
-/// strip's curves onto one knot vector, and comparing two curves' knots
-/// here would read them as `f64` past the carrier's interim funnel
-/// (`scripts/gates/knots-f64-interim.sh`).
-fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurface<T>>, SkinError> {
+/// and weights copied, a corner's being the [`row`] it gives beside the
+/// other, and the `u` knots `pair[0]`'s. So a section that is a corner
+/// between two slabs is written in each beside that slab's side. The pole
+/// counts are checked and the `u` knots are not: [`compatible_strips`]
+/// refines a strip's curves onto one knot vector, and comparing two
+/// curves' knots here would read them as `f64` past the carrier's interim
+/// funnel (`scripts/gates/knots-f64-interim.sh`).
+fn section_slab<T: SpanLocate>(pair: &[RimCurve<T>]) -> Result<Arc<NurbsSurface<T>>, SkinError> {
     let [lower, upper] = pair else {
         unreachable!("`windows(2)` yields pairs")
     };
-    let n = lower.control().len();
-    // A row that is one corner takes the weights of the side this slab
-    // runs it to, not those of the slab across it.
-    let one = |c: &NurbsCurve3<T>| geom_brep::chart_singularity::one_stored_row(c.control());
-    let (held_lower, held_upper);
-    let (lower, upper) = match (one(lower), one(upper)) {
-        (true, false) => {
-            held_lower = corner_row(lower.control()[0], upper)?;
-            (&held_lower, upper)
-        }
-        (false, true) => {
-            held_upper = corner_row(upper.control()[0], lower)?;
-            (lower, &held_upper)
-        }
-        _ => (lower, upper),
+    let Some(side) = lower.side().or(upper.side()) else {
+        unreachable!("a slab's wall has a side on one of its sections ([`resolve`])")
     };
+    let (lower, upper) = (row(lower, side)?, row(upper, side)?);
+    let n = lower.control().len();
     if upper.control().len() != n {
         return Err(SkinError::NotCompatible {
             section: 1,
@@ -2249,7 +2334,7 @@ fn section_slab<T: SpanLocate>(pair: &[NurbsCurve3<T>]) -> Result<Arc<NurbsSurfa
         geom_core::spline::Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
     let rows = |c: &NurbsCurve3<T>, i: usize| (c.control()[i], c.weights()[i]);
     let (control, weights) = (0..n)
-        .flat_map(|i| [rows(lower, i), rows(upper, i)])
+        .flat_map(|i| [rows(&lower, i), rows(&upper, i)])
         .unzip();
     NurbsSurface::new(lower.knot_values().clone(), knots_v, control, weights)
         .map(Arc::new)
@@ -2345,9 +2430,9 @@ pub fn loft_parameters<L: SectionLoop>(
 ) -> Result<Vec<f64>, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, matching, tol)?;
+    let struts = resolve(&sides, matching, v_degree, tol)?;
     let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
-    strip_parameters(&compatible_strips(&curves)?)
+    strip_parameters(&grid_rows(&compatible_strips(&curves)?)?)
 }
 
 // ---------------------------------------------------------------------
@@ -2401,9 +2486,9 @@ pub fn sweep_geometry<L: SectionLoop>(
         .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
     let stations = on_stations(&validated, &places);
     let sides = station_sides(&validated, places.len())?;
-    let struts = resolve(&sides, &LoftMatch::InOrder, tol)?;
+    let struts = resolve(&sides, &LoftMatch::InOrder, v_degree, tol)?;
     let one = cut_sections(&sides[..1], &struts);
-    let compat = compatible_strips(&swept_curves(&one[0], &places)?)?;
+    let compat = grid_rows(&compatible_strips(&swept_curves(&one[0], &places)?)?)?;
     // The carry's parameters are its station shares, `i / (stations −
     // 1)`: exactly 0 and 1 at the ends and strictly ascending by
     // construction, so they pass the fit's rule unchecked.

@@ -210,11 +210,11 @@ fn a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded() {
             let surface = pinned.face_surface(fk).unwrap();
             let row = ChartRow::of(&pinned, fk, surface, &bounds).unwrap();
             let lift = pinned.face_lift(fk, band).unwrap();
-            let (singular, polygon) = super::face_polygon(&PolygonOf {
+            let (_, singular, polygon) = super::face_polygon(PolygonOf {
                 body: &pinned,
                 fk,
                 surface,
-                row: &row,
+                row,
                 lift: &lift,
                 creases: None,
                 chords: &chords,
@@ -446,11 +446,11 @@ fn a_lune_walks_both_its_collapsed_sides() {
     let surface = body.face_surface(fk).unwrap();
     let row = ChartRow::of(&body, fk, surface, &bounds).unwrap();
     let lift = body.face_lift(fk, band).unwrap();
-    let (singular, polygon) = super::face_polygon(&PolygonOf {
+    let (row, singular, polygon) = super::face_polygon(PolygonOf {
         body: &body,
         fk,
         surface,
-        row: &row,
+        row,
         lift: &lift,
         creases: None,
         chords: &chords,
@@ -521,11 +521,11 @@ fn a_vertex_in_a_sides_band_is_on_it_and_meshes_as_the_vertex_on_its_point() {
     let (chords, shared, bounds) = crate::chords::tests::witness_pass(&off, 1e-2);
     let row = ChartRow::of(&off, fk, surface, &bounds).unwrap();
     let lift = off.face_lift(fk, band).unwrap();
-    let (singular, polygon) = super::face_polygon(&PolygonOf {
+    let (_, singular, polygon) = super::face_polygon(PolygonOf {
         body: &off,
         fk,
         surface,
-        row: &row,
+        row,
         lift: &lift,
         creases: None,
         chords: &chords,

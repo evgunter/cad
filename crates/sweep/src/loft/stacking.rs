@@ -14,7 +14,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::SketchPlane;
 
 use super::{LoftError, LoopSegment, PinnedSite};
-use crate::strut::RimPiece;
+use crate::strut::{RimPiece, Struts};
 use crate::swept::{decide, placed_segment_spec};
 
 /// The compatible strips the door reads, `[loop][segment][section]`:
@@ -166,7 +166,8 @@ fn rim_pinned<T: Decide>(
 ///
 /// # Errors
 ///
-/// The arms above, [`LoftError::ClearanceUndecided`] and
+/// [`LoftError::Band`] for a tolerance with no band, the arms above,
+/// [`LoftError::ClearanceUndecided`] and
 /// [`LoftError::ClearanceFault`] from the clearance, and
 /// [`LoftError::SectionStructure`] for a `places`/`stretches`/`strips`
 /// disagreement or a section count below two, which `build`'s callers
@@ -174,12 +175,13 @@ fn rim_pinned<T: Decide>(
 pub(super) fn stacking_door<T: geom::StoresFoot>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
+    struts: &Struts<T>,
     strips: &Strips<T>,
     joints: &Joints,
     v_degree: usize,
-    band: Band,
     tol: Tol,
 ) -> Result<Pinned, LoftError> {
+    let band = Band::linear(tol).map_err(LoftError::Band)?;
     let k = places.len();
     let shaped = stretches.len() == k
         && stretches.iter().all(|s| {
@@ -218,7 +220,7 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
     };
     for slab in 0..slabs {
         classify(strips, stretches, joints, &mut pinned, slab, band)?;
-        flat_wall(stretches, &pinned, slab)?;
+        flat_wall(struts, &pinned, slab)?;
         if v_degree >= 2 {
             retraced(&pinned, slab)?;
         }
@@ -321,15 +323,12 @@ fn classify<T: Decide>(
 /// # Errors
 ///
 /// [`LoftError::CornerRimFlat`], naming the first such wall.
-fn flat_wall<T: Decide>(
-    stretches: &[Vec<Vec<RimPiece<T>>>],
-    pinned: &Pinned,
-    slab: usize,
-) -> Result<(), LoftError> {
-    for (l, (near, far)) in stretches[slab].iter().zip(&stretches[slab + 1]).enumerate() {
-        let n = near.len();
+fn flat_wall<T: Decide>(struts: &Struts<T>, pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
+    for l in 0..struts.loops() {
+        let (near, far) = (struts.round(l, slab), struts.round(l, slab + 1));
+        let n = near.struts();
         for j in 0..n {
-            let corner = near[j].side().is_none() || far[j].side().is_none();
+            let corner = near.is_corner(j) || far.is_corner(j);
             if corner && (pinned.at(l, j, slab) || pinned.at(l, (j + 1) % n, slab)) {
                 return Err(LoftError::CornerRimFlat {
                     loop_index: l,

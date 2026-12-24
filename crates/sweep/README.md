@@ -134,18 +134,30 @@ number of such walls may meet at one vertex, on either section.
 - **The struts are ordered by the sections where they are apart.** A
   section says nothing of the order of the struts that share its point,
   so the walls are those of the one order that takes every section round
-  once. Where two orders do, as where one section is a single point, the
-  match refuses `WallsUndecided`.
+  once. Where two orders do, the match refuses `WallsUndecided`. One order
+  is left once every strut has a point of its own on one section and no
+  section holds them all at one.
 - **In every slab a wall has a side on one section at least.** Two
   struts that join the same points on every section are one strut written
-  twice. Two that do so across one slab and part in another refuse
-  `StrutsShareASlab`: the one edge they share there is not built.
+  twice. *Not yet:* two that do so across one slab and part in another,
+  whose one edge there would be both struts
+  (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
+  They refuse `StrutsShareASlab`.
 - **Only at v-degree 1**, where each slab is ruled between its two
-  sections. A higher degree refuses `CornerRimDegree`: a smooth wall
-  through all the sections is read off how their curves are written, and
-  a corner is written in no way of its own.
+  sections. *Not yet:* a higher degree
+  (`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`).
+  It refuses `CornerRimDegree`: a smooth wall through all the sections is
+  read off how their curves are written, and a corner is written in no
+  way of its own.
 - **A wall flat in its section refuses** (`CornerRimFlat`): it runs from
   a side to a point that is one end of that side.
+
+*Not yet:* **nothing checks that a loft's walls keep clear of each
+other** (`work/lathe/self-overlapping-spines-build-and-validate.md`).
+Struts that run ahead on one section before the other can build a body
+that crosses itself, and nothing says so. Any loft can do this, and these
+walls meet it more often: a triangle has no twisted seam, so the refusal
+that stops many crossed four-sided walls never fires.
 
 *Not yet:* a Boolean that cuts the apex off such a wall refuses
 (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).

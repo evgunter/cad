@@ -37,13 +37,13 @@ match `struts` with two ends at one point.
 ## What the walls refuse with three or more sections
 
 - **At v-degree 2 or more, any wall with a corner for a rim**
-  (`LoftError::CornerRimDegree`). A smooth wall through every section
+  (`SkinError::CornerRimDegree`). A smooth wall through every section
   depends on the weights its sections' curves are written in, which is
   LATHE's open question on PR 10406, and a corner has none of its own.
   Between polygons no weight enters, so those could build before it is
   answered.
 - **At v-degree 1, two struts that join the same two points across one
-  slab and part in another** (`LoftError::StrutsShareASlab`). It can be
+  slab and part in another** (`SkinError::StrutsShareASlab`). It can be
   told what is right: one edge there, and no wall. It is not built,
   because that edge would be both struts, and so would need one name for
   two. `wrap` meets it where two sections have parallel sides and a third
@@ -52,8 +52,11 @@ match `struts` with two ends at one point.
 ## To settle in the build
 
 - Holes. Each hole wraps the same way, but two holes that differ in size
-  and place can wrap to a wall that leaves the outer one. The loft's own
-  self-crossing check should refuse it. Verify that it does.
+  and place can wrap to a wall that leaves the outer one, or crosses
+  another hole's. Nothing refuses it: the loft has no check that its walls
+  keep clear of each other, and
+  `work/lathe/self-overlapping-spines-build-and-validate.md` parks the
+  one that would.
 
 The designers' worked numbers are on PR 9154. For a 20 × 10 rectangle to
 a centred circle: 4 triangles and 4 cone pieces, the struts at 0°, 90°,

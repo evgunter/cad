@@ -147,6 +147,25 @@ impl<T: Real> Round<T> {
         self.points[self.at[k] % self.points.len()]
     }
 
+    /// Whether the section gives the wall from strut `k` to the next a
+    /// corner: both struts pass through one point of it.
+    #[must_use]
+    pub fn is_corner(&self, k: usize) -> bool {
+        matches!(self.rim(k), Rim::Point(_))
+    }
+
+    /// The last of the struts that share strut `k`'s point, walking on
+    /// from it: the one that starts the side leaving that point, so each
+    /// point has one.
+    #[must_use]
+    pub fn leaving(&self, k: usize) -> usize {
+        let n = self.struts();
+        (0..n)
+            .map(|step| (k + step) % n)
+            .find(|&at| !self.is_corner(at))
+            .unwrap_or_else(|| unreachable!("the walls hold every side of the loop"))
+    }
+
     /// What the wall from strut `k` to the next has on the section.
     #[must_use]
     pub fn rim(&self, k: usize) -> Rim<T> {
@@ -336,6 +355,10 @@ pub enum MatchError {
     WallsUndecided {
         /// The loop, in canonical order.
         loop_index: usize,
+        /// The first section with one vertex there and no strut's end
+        /// apart from it, so that any wall could go the whole way round
+        /// it; `None` where no section is.
+        one_point: Option<usize>,
     },
     /// Which of two ends on one side comes first is in the band
     /// ([`StrutRead::EndsApart`]).
@@ -586,20 +609,32 @@ impl MatchError {
                 strut(a),
                 strut(b)
             ),
-            Self::WallsUndecided { loop_index } => {
+            Self::WallsUndecided {
+                loop_index,
+                one_point,
+            } => {
                 out.write_str("the struts of ")?;
                 name(
                     out,
                     MatchSite::Loop {
-                        section: 0,
+                        section: one_point.unwrap_or(0),
                         loop_index,
                     },
                 )?;
-                out.write_str(
-                    " share so many points that they can be taken round the sections in more \
-                     than one order, and the walls would differ. Recourse: add a strut that ends \
-                     part way along a side of every section",
-                )
+                out.write_str(match one_point {
+                    None => {
+                        " share so many points that they can be taken round the sections in more \
+                         than one order, and the walls would differ. Recourse: on one section, end \
+                         each strut at a point of its own, part way along a side where another \
+                         strut has the vertex"
+                    }
+                    Some(_) => {
+                        " all end at its one vertex, so any one wall could go the whole way round \
+                         it. Recourse: on each section with one vertex, end one strut part way \
+                         along its side, and on another section end each strut at a point of its \
+                         own"
+                    }
+                })
             }
             Self::EndsUndecided {
                 struts: [a, b],
@@ -664,11 +699,15 @@ impl core::error::Error for MatchError {}
 ///
 /// # Errors
 ///
-/// [`SkinError::Section`] for a section with no loops, and
-/// [`SkinError::Match`] where the match does not decide the walls.
+/// [`SkinError::Section`] for a section with no loops,
+/// [`SkinError::Match`] where the match does not decide the walls, and
+/// what no skin of `v_degree` is built with: [`SkinError::StrutsShareASlab`]
+/// for a wall that two adjacent sections both give a corner, and
+/// [`SkinError::CornerRimDegree`] for a corner at v-degree 2 or more.
 pub(crate) fn resolve<T: Decide>(
     sections: &[Sides<T>],
     matching: &LoftMatch<T>,
+    v_degree: usize,
     tol: Tol,
 ) -> Result<Struts<T>, SkinError> {
     if let Some(section) = sections.iter().position(|s| s.is_empty()) {
@@ -678,7 +717,29 @@ pub(crate) fn resolve<T: Decide>(
         });
     }
     let band = Band::linear(tol).map_err(SkinError::Band)?;
-    decided(sections, matching, band).map_err(SkinError::Match)
+    let struts = decided(sections, matching, band).map_err(SkinError::Match)?;
+    for loop_index in 0..struts.loops() {
+        for wall in 0..struts.walls(loop_index) {
+            let corner = |i: usize| struts.round(loop_index, i).is_corner(wall);
+            if let Some(slab) = (0..sections.len() - 1).find(|&s| corner(s) && corner(s + 1)) {
+                return Err(SkinError::StrutsShareASlab {
+                    loop_index,
+                    wall,
+                    slab,
+                });
+            }
+            if v_degree >= 2
+                && let Some(section) = (0..sections.len()).find(|&i| corner(i))
+            {
+                return Err(SkinError::CornerRimDegree {
+                    loop_index,
+                    wall,
+                    section,
+                });
+            }
+        }
+    }
+    Ok(struts)
 }
 
 /// [`resolve`] over sections that each have a loop.
@@ -892,7 +953,12 @@ fn rounds<T: Real>(
     }
     let at = match orders.search() {
         Found::One(at) => at,
-        Found::Several => return Err(MatchError::WallsUndecided { loop_index }),
+        Found::Several => {
+            return Err(MatchError::WallsUndecided {
+                loop_index,
+                one_point: walks.iter().position(|walk| walk.len() == 1),
+            });
+        }
         Found::None { struts, section } => {
             return Err(MatchError::StrutsCross {
                 struts,
@@ -1317,7 +1383,10 @@ mod tests {
         ] {
             assert_eq!(
                 refused(sections),
-                MatchError::WallsUndecided { loop_index: 3 },
+                MatchError::WallsUndecided {
+                    loop_index: 3,
+                    one_point: sections.iter().position(|s| s.len() == 1),
+                },
                 "{sections:?}"
             );
         }

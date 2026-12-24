@@ -48,18 +48,20 @@ fn unresolved(rim: EdgeKey, l: usize, v: usize) -> ! {
 /// body and a bundle from ONE mint, which is true by call-site
 /// inspection and not by any type here. Under that premise a swept wall
 /// meets each cap along one rim by construction, so any other
-/// cardinality means the body and the bundle disagree.
+/// cardinality means the body and the bundle disagree. A loft's wall that
+/// comes to a corner on a cap has no rim there, and no caller asks for
+/// one.
 #[track_caller]
 fn cap_rim_contradicted(wall: FaceKey, cap: FaceKey, found: RimShare) -> ! {
     match found {
         RimShare::NotAdjacent => unreachable!(
             "swept wall {wall:?} and cap {cap:?} share no edge, though the sweep mints each \
-             wall meeting each cap along one rim, in the body it hands over with them"
+             wall that has a rim on a cap meeting it there, in the body it hands over with them"
         ),
         RimShare::Several => unreachable!(
             "swept wall {wall:?} and cap {cap:?} share more than one edge, though the sweep \
-             mints each wall meeting each cap along one rim, in the body it hands over with \
-             them"
+             mints each wall meeting a cap along one rim at most, in the body it hands over \
+             with them"
         ),
     }
 }
@@ -130,14 +132,15 @@ struct Sections<'a, T: Real> {
 
 /// **Two adjacent slab walls that do not share exactly one edge**: the
 /// loft builds the walls of one segment slab on slab, each meeting the
-/// next along one rim of the section between them, so any other
+/// next along one rim of the section between them where the section gives
+/// the segment a side (nobody asks where it gives a corner), so any other
 /// cardinality means the body and the bundle disagree (the premise is
 /// [`cap_rim_contradicted`]'s).
 #[track_caller]
 fn section_rim_contradicted(below: FaceKey, above: FaceKey, found: RimShare) -> ! {
     unreachable!(
         "loft slab walls {below:?} and {above:?} share {} edge, though the loft mints each \
-         slab wall meeting the next along one rim of the section between them",
+         slab wall meeting the next along the side the section between them gives both",
         match found {
             RimShare::NotAdjacent => "no",
             RimShare::Several => "more than one",
@@ -161,16 +164,6 @@ impl<T: Real> Sections<'_, T> {
             CapEnd::Start => 0,
             CapEnd::End => self.pieces.len() - 1,
         }
-    }
-
-    /// The first wall from `k` on, round loop `l`, that section `i` gives
-    /// a side: the one whose rim there leaves the point strut `k` ends at.
-    fn leaving(&self, i: usize, l: usize, k: usize) -> usize {
-        let n = self.struts.walls(l);
-        (0..n)
-            .map(|step| (k + step) % n)
-            .find(|&w| self.side(i, l, w).is_some())
-            .unwrap_or_else(|| unreachable!("a section's loop has a side"))
     }
 
     /// The sections slab `s` of `slabs` spans: every section where it is
@@ -755,7 +748,7 @@ fn name_loft_topology<T: Decide>(
                     ent(0, EntityKey::Edge(strut)),
                 )?;
             }
-            let from = swept.leaving(0, l, j);
+            let from = swept.struts.round(l, 0).leaving(j);
             let rim = cap_rim(l, from, 0, CapEnd::Start, start_cap);
             for (vtx, at) in walk_corner(body, slabs, rim) {
                 let role = match at {
@@ -793,7 +786,7 @@ fn name_loft_topology<T: Decide>(
                         ent(0, EntityKey::Edge(strut)),
                     )?;
                 }
-                let from = swept.leaving(0, l, k);
+                let from = swept.struts.round(l, 0).leaving(k);
                 let first = if from == k { i + 1 } else { 0 };
                 let rim = cap_rim(l, from, first, CapEnd::Start, start_cap);
                 for (vtx, at) in walk_corner(body, slabs, rim) {

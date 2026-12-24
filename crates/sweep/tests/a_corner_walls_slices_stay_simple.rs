@@ -601,8 +601,8 @@ fn a_loft_whose_walls_cross_builds_and_says_nothing() {
 /// **What settles two orders of four struts between two circles of two
 /// points each**: a strut part way along a side of one circle, to a point
 /// of the other. Every wall there has a side on one circle alone, so a
-/// strut part way along a side of both, which is the recourse the refusal
-/// states, crosses the four whichever sides it joins.
+/// strut part way along a side of both crosses the four whichever sides it
+/// joins.
 #[test]
 fn two_orders_between_two_points_each_are_settled_at_a_point_of_one() {
     use sweep::{LoftError, LoftMatch, MatchError, SkinError, Strut, StrutEnd};

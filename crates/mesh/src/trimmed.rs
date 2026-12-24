@@ -662,18 +662,18 @@ pub(crate) fn tessellate_trimmed(
     let row = ChartRow::of(body, fk, surface, bounds)?;
     // A spline chart's C⁰ creases; an analytic chart has none.
     let creases = match row {
-        ChartRow::Spline { grid } => match surface.spline_chart() {
+        ChartRow::Spline { grid, .. } => match surface.spline_chart() {
             Some(chart) => Creases::of(grid, chart, fk)?,
             None => None,
         },
         ChartRow::Analytic(_) => None,
     };
     let spline = matches!(row, ChartRow::Spline { .. });
-    let (singular, polygon) = face_polygon(&PolygonOf {
+    let (row, singular, polygon) = face_polygon(PolygonOf {
         body,
         fk,
         surface,
-        row: &row,
+        row,
         lift,
         creases: creases.as_ref(),
         chords,
@@ -753,7 +753,7 @@ pub(crate) fn tessellate_trimmed(
                 },
             )
         }
-        ChartRow::Spline { grid } => {
+        ChartRow::Spline { grid, .. } => {
             let (mut cand, stats) = per_cell_candidates(
                 grid,
                 (u0, u1),
@@ -884,7 +884,7 @@ pub(crate) fn tessellate_trimmed(
     // columns describe the attempt the face exited on — for a refusal
     // that is the attempt that lost, which is the only mesh there was.
     if crate::budget::armed()
-        && let (Some(stats), ChartRow::Spline { grid }) = (nurbs_stats, &row)
+        && let (Some(stats), ChartRow::Spline { grid, .. }) = (nurbs_stats, &row)
     {
         let patch = grid.patch();
         let budget = crate::nurbs_cert::lattice_budget(tol.delta);
@@ -1203,7 +1203,7 @@ impl TrimmedFace<'_> {
     /// columns its loop meets it at.
     fn off_the_apex_row(&self, corners: [Corner; 3]) -> [[f64; 2]; 3] {
         let mut uv = corners.map(|c| c.uv);
-        if self.polygon.spline_apex.is_some()
+        if self.row.spline_apex().is_some()
             && let Some(k) = corners.iter().position(|c| c.is_singular(self.singular))
         {
             uv[k][0] = geom::mid_param(uv[(k + 1) % 3][0], uv[(k + 2) % 3][0]);
@@ -1718,10 +1718,7 @@ impl TrimmedFace<'_> {
                     a_fold = true;
                     measure.folded.push(corners);
                 }
-                let bound = match (self.row, self.polygon.spline_apex) {
-                    (ChartRow::Spline { grid }, Some(apex)) => grid.cert_about(uv, apex),
-                    _ => self.row.cert(tri, uv, singular),
-                };
+                let bound = self.row.cert(tri, uv, singular);
                 // The attempt's verdict takes the triangle in, its worst bound
                 // a NaN kept once met (`cert::FaceVerdict`): what a refusal
                 // reports is what refused.
@@ -1759,7 +1756,7 @@ impl TrimmedFace<'_> {
                             );
                             // The surface's point the certificate reads
                             // this one against.
-                            let u = match self.polygon.spline_apex {
+                            let u = match self.row.spline_apex() {
                                 Some(apex) if v != apex => {
                                     (b0 * (uv[0][1] - apex) * uv[0][0]
                                         + b1 * (uv[1][1] - apex) * uv[1][0]
@@ -2397,7 +2394,7 @@ enum CdtPlane {
     /// `sin α`, the face's nappe `σ = ±1` ([`nappe`]), and the `v` of the
     /// apex, from which the slant length is measured: zero on a cone, the
     /// collapsed row's on a spline chart, whose `sin α` is a chosen
-    /// opening ([`TrimPolygon::spline_apex`]).
+    /// opening ([`ChartRow::spline_apex`]).
     Development {
         sin_alpha: f64,
         nappe: f64,
@@ -2418,7 +2415,7 @@ impl CdtPlane {
                 },
                 None => Self::Lattice { metric },
             },
-            ChartRow::Spline { .. } => match polygon.spline_apex {
+            ChartRow::Spline { apex, .. } => match *apex {
                 Some(apex) => {
                     let (lo, hi) = polygon
                         .points
@@ -2807,7 +2804,7 @@ struct PolygonOf<'a> {
     body: &'a Body<f64>,
     fk: FaceKey,
     surface: &'a Surface<f64>,
-    row: &'a ChartRow<'a>,
+    row: ChartRow<'a>,
     lift: &'a FaceLift<f64>,
     creases: Option<&'a Creases>,
     chords: &'a ChordPass,
@@ -2836,7 +2833,12 @@ struct PolygonOf<'a> {
 /// collapsed sides walked at the face's chord steps at `delta`
 /// ([`SidePoints`]), the steps its rims are chorded at. Every loop has at
 /// least three points: the chord pass's short-loop floor (`chords`).
-fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), TessellateError> {
+///
+/// The row comes back with the collapsed row its development opens about
+/// ([`ChartRow::about`]), which the singular vertices decide.
+fn face_polygon(
+    of: PolygonOf<'_>,
+) -> Result<(ChartRow<'_>, HashSet<u32>, TrimPolygon), TessellateError> {
     let PolygonOf {
         body,
         fk,
@@ -2848,10 +2850,10 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
         shared,
         band,
         delta,
-    } = *of;
+    } = of;
     let sides = CollapsedSides::of(surface);
     let singular = match row {
-        ChartRow::Analytic(a) if !a.singular_points().is_empty() => {
+        ChartRow::Analytic(ref a) if !a.singular_points().is_empty() => {
             singular_vertices(body, fk, lift, chords, shared, |p| a.is_singular(p, band))?
         }
         ChartRow::Spline { .. } if !sides.is_empty() => {
@@ -2859,18 +2861,19 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
         }
         ChartRow::Analytic(_) | ChartRow::Spline { .. } => HashSet::new(),
     };
-    let spline_apex = match row {
+    let apex = match row {
         // Affine in `v`, by its certified bound: a cone over its side.
         #[allow(clippy::float_cmp)] // an exact zero is proved, never rounded to
-        ChartRow::Spline { grid } if creases.is_none() && grid.patch().mvv == 0.0 => {
+        ChartRow::Spline { grid, .. } if creases.is_none() && grid.patch().mvv == 0.0 => {
             sides.apex_row(shared, &singular, band)
         }
         ChartRow::Spline { .. } | ChartRow::Analytic(_) => None,
     };
+    let row = row.about(apex);
     let walk = match row {
         // The development holds every copy of the row's vertex as one
         // point, so nothing stands between them.
-        ChartRow::Spline { .. } if spline_apex.is_some() => SidePoints::default(),
+        ChartRow::Spline { .. } if row.spline_apex().is_some() => SidePoints::default(),
         ChartRow::Spline { .. } if !singular.is_empty() => {
             sides.points(shared, &singular, row.steps(delta), band)
         }
@@ -2878,12 +2881,11 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
     };
     let spline = matches!(row, ChartRow::Spline { .. });
     let mut polygon = trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?;
-    polygon.spline_apex = spline_apex;
-    if let ChartRow::Analytic(a) = row {
+    if let ChartRow::Analytic(ref a) = row {
         on_their_rows(&mut polygon, &singular, a.singular_points());
     }
     let polygon = one_location_per_branch(polygon, surface.angle_periods(), &singular);
-    Ok((singular, polygon))
+    Ok((row, singular, polygon))
 }
 
 /// **A singular vertex's chart points lie on its row.** The vertex is
@@ -3716,8 +3718,15 @@ impl CollapsedSides {
     /// `v`, which is then a cone over its opposite side with its apex at
     /// that vertex: its columns are rulings, and the chart's own
     /// triangulation can join the vertex to two points of one ruling with
-    /// no area between them (module docs, "The development"). `None`
-    /// leaves the face to the walk ([`Self::points`]).
+    /// no area between them (module docs, "The development").
+    ///
+    /// `None` leaves the face to the walk ([`Self::points`]), and so does a
+    /// vertex the band cannot part from a second collapsed side's point.
+    /// That refuses nothing here because it decides nothing about the
+    /// face: the vertex is on the singular set either way
+    /// ([`singular_vertices`]), the walk reads the same sides at the same
+    /// band and walks no vertex that is not decided on one alone, and every
+    /// triangle of the chart's lattice is certified or refused there.
     fn apex_row(&self, shared: &[Point3<f64>], singular: &HashSet<u32>, band: Band) -> Option<f64> {
         let mut held = None;
         for side in &self.0 {
@@ -3907,10 +3916,6 @@ struct TrimPolygon {
     /// Where each loop ends in `points`, outer loop first: loop `k` is
     /// `ends[k − 1]..ends[k]`, the first from `0`.
     ends: Vec<usize>,
-    /// **The `v` of a spline chart's collapsed row the loops pass**, where
-    /// the face's CDT runs in a development about it
-    /// ([`CollapsedSides::apex_row`]).
-    spline_apex: Option<f64>,
 }
 
 impl TrimPolygon {
@@ -3921,7 +3926,6 @@ impl TrimPolygon {
             points,
             edges,
             ends,
-            spline_apex: None,
         }
     }
 
@@ -7178,7 +7182,6 @@ pub(super) mod tests {
                 points: vec![(span.0, 0.0, 100), (span.1, 0.0, 101)],
                 edges: vec![edge, edge],
                 ends: vec![2],
-                spline_apex: None,
             };
             let corner = |id: u32, uv: [f64; 2]| Corner {
                 id: PatchVertex::Shared(id),

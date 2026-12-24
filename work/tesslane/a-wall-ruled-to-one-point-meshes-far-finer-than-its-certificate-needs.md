@@ -4,7 +4,7 @@ kind: issue
 title: a spline wall ruled to one point is sampled at the general net's bound, so a flat triangle meshes to thousands
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -37,3 +37,11 @@ chords are finer than that where the neighbouring face asks for it.
 The lattice step of such a face sized from what `cert_about` charges:
 nothing along a ruling, and across it only the rim's curvature. The walls
 are right as they are, and only cost more than they need.
+
+## Why P1
+
+`crates/mesh/README.md` `[mesh.sizing]` asks for the coarsest step the
+certificate grants, and a gap that a design page discloses is at least P1
+unless its effect is measured and small. This one is measured and large:
+the first duct a document can now loft from a rectangle to a circle is
+over 800 000 triangles at a delta of 1e-3, on flat triangles and cones.
