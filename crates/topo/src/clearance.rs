@@ -69,8 +69,8 @@
 //!
 //! A verdict is loose in two places: the window, read one way, and a
 //! face's part of a cell (a plane face's, a sphere cell's slivers at its
-//! poles, or two faces on one sphere record read as one chart), read the
-//! other.
+//! poles, or two faces on one sphere or spline record read as one chart),
+//! read the other.
 //!
 //! The inner subdivision runs over each face's **carrier window** — the
 //! rectangle of surface parameters derived in `window_of`. A window
@@ -138,7 +138,10 @@
 //! `Reading::Clear` on that alone. What it concedes there, all of it
 //! within the band in metres, is that function's to say ("What it
 //! concedes"). A touching pair of those faces that the departure splits is
-//! certified on the same reading.
+//! certified on the same reading. So is a touching pair of two faces that
+//! wear one spline record, by that chart's own argument
+//! ([`crate::injective::one_wall`]): the chart one to one over both cells,
+//! and the faces' parts of them apart in it but for the edges they share.
 //!
 //! # No ε here, and the funnelled compares
 //!
@@ -4018,6 +4021,18 @@ where
                             other => other,
                         }
                     };
+                    // Two faces of one spline wall no separator parts may
+                    // still meet only on what they share, read in the
+                    // wall's one chart.
+                    let read = if !same
+                        && matches!(read, Outcome::Split { .. })
+                        && one_spline_wall((x, y), (&pair.a, &pair.b), band).is_some_and(
+                            |periods| injective::one_wall((&px, &py), near, periods, band, faces),
+                        ) {
+                        Outcome::Certified { corner: false }
+                    } else {
+                        read
+                    };
                     // A pair of two faces the certificate splits may be
                     // shown to cross instead; no pair the certificate
                     // certifies or refuses is asked.
@@ -4451,6 +4466,42 @@ where
         self.locals.age();
         ControlFlow::Continue(())
     }
+}
+
+/// **The laps two faces of one spline wall are read in** by
+/// [`injective::one_wall`]: in each channel the wall closes in, its lap, where
+/// the cells `ca` and `cb` stand more than half of one apart; a channel in
+/// which they don't is read as it stands, and is not asked whether it closes.
+/// `None` for two faces that wear two records, or one no spline chart's, or
+/// are read through a motion.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
+fn one_spline_wall<T: Decide + CertifiedBounds>(
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    (ca, cb): (&Cell, &Cell),
+    band: Band,
+) -> Option<[Option<Interval>; 2]> {
+    if x.placed.is_some()
+        || y.placed.is_some()
+        || !matches!(
+            (&x.surface, &y.surface),
+            (Surface::Nurbs(_), Surface::Nurbs(_))
+        )
+        || !Body::one_surface_record((x.body, x.record), (y.body, y.record))
+    {
+        return None;
+    }
+    let stored = x.body.face(x.face)?.surface().ok()?.spline_chart()?;
+    let lap = |axis, domain: (T, T), (a, b): ((f64, f64), (f64, f64))| {
+        let lap = Interval::from_certified(domain.1) - Interval::from_certified(domain.0);
+        let apart = (geom::mid_param(a.0, a.1) - geom::mid_param(b.0, b.1)).abs();
+        (2.0 * apart > mid_of(lap) && geom_brep::spline_net_closes(stored, axis, band))
+            .then_some(lap)
+    };
+    Some([
+        lap(ChartAxis::U, stored.knot_values_u().domain(), (ca.u, cb.u)),
+        lap(ChartAxis::V, stored.knot_values_v().domain(), (ca.v, cb.v)),
+    ])
 }
 
 /// **A common point of two cells, sought**: Gauss–Newton on
@@ -10596,6 +10647,10 @@ mod buried_rows {
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]
 mod cylinder_window_rows;
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used)]
+mod one_wall_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]

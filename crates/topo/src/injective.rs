@@ -2569,6 +2569,138 @@ pub(crate) fn certify_cells(
     departure_of(x, y, near, band, true, faces, Some(kept))
 }
 
+/// **Two faces of one spline wall, read in the wall's one chart**: whether
+/// the parts of `x` and `y`, faces on one surface record, meet only on what
+/// they share. `periods` is each channel's lap, where the wall closes in it.
+/// That the two wear one record is the caller's to establish.
+///
+/// **Why.** Let `p` in `x`'s cell and `q` in `y`'s be points of the two
+/// faces with one image.
+///
+/// 1. `y`'s cell is laid in `x`'s lap: moved, in each closed channel, the
+///    whole laps that bring its middle nearest `x`'s. `q` moved with it is
+///    `q'`, a chart point of the same point of the wall (C4). Any whole
+///    number of laps would do: the choice decides nothing.
+/// 2. The wall is one to one over the hull `H` of `x`'s cell and `y`'s so
+///    laid ([`monotone`], on `x`'s net, whose knot domain holds `H`). So
+///    `p = q'`.
+/// 3. Each face's part of its cell lies in its presented rectangles
+///    ([`Presented`]). Every pair of them, `y`'s laid with its cell, stands
+///    apart along a channel, and then `p = q'` is no point of both; or
+/// 4. the two are pressed together along it ([`pressed`]): the one ends
+///    where the other starts, but for an overlap decided zero in metres, and
+///    the side each presents there lies on edges the two faces share. So
+///    `p` is within that overlap of a shared edge's line.
+///
+/// **What it concedes** is step 4's overlap, once: the shared edge's two
+/// images are each on it only to the edge's own error, so two rectangles that
+/// end on it may overlap by that. A wider one is not certified.
+///
+/// **What it does not read**: an edge between the two that is no line of the
+/// chart, whose rectangle has no side on it; two rectangles that touch along
+/// a side on an edge the faces don't share, or at a corner alone; and two
+/// faces of two senses, which are two sides of one wall and no pair of
+/// neighbours on it. Each is left to the separators, which part it or not as
+/// they did.
+pub(crate) fn one_wall(
+    (x, y): (&Piece<'_>, &Piece<'_>),
+    near: &Near,
+    periods: [Option<Interval>; 2],
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> bool {
+    if x.boundary.sense != y.boundary.sense {
+        return false;
+    }
+    let Some(domain) = crate::cell_region::spline_domain(x.surface) else {
+        return false;
+    };
+    // Step 1.
+    let middle = |(lo, hi): (f64, f64)| geom::mid_param(lo, hi);
+    let laid_by = |k: usize| {
+        let (at_x, at_y) = match k {
+            0 => (middle(x.u), middle(y.u)),
+            _ => (middle(x.v), middle(y.v)),
+        };
+        let lap = periods[k]?;
+        let laps = ((at_x - at_y) / mid(lap)).round();
+        (laps != 0.0).then(|| lap * at(laps))
+    };
+    let by = [laid_by(0), laid_by(1)];
+    let laid = |k: usize, (lo, hi): (f64, f64)| match by[k] {
+        None => (lo, hi),
+        Some(by) => (certified_lo(at(lo) + by), certified_hi(at(hi) + by)),
+    };
+    // Step 2.
+    let hull = hull_of(x.rect(), (laid(0, y.u), laid(1, y.v)));
+    let held = |(lo, hi): (f64, f64), (from, to): (f64, f64)| from <= lo && hi <= to;
+    if !(held(hull.0, domain[0]) && held(hull.1, domain[1])) {
+        return false;
+    }
+    if !monotone(x.surface, hull.0, hull.1) {
+        return false;
+    }
+    // Steps 3 and 4.
+    let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    let (Ok(px), Ok(py)) = (
+        present(x, &near.side(false), &near.vertices, band, &sx),
+        present(y, &near.side(true), &near.vertices, band, &sy),
+    ) else {
+        return false;
+    };
+    let shared: Vec<EdgeKey> = (near.edges.iter())
+        .filter_map(|&(i, _)| Some(x.boundary.edges.get(i)?.key))
+        .collect();
+    let (su, sv, _) = rect_jet(x.surface, hull.0, hull.1);
+    let speed = |axis: Axis| match axis {
+        Axis::U => su.norm(),
+        Axis::V => sv.norm(),
+    };
+    every_piece_pair(&px.pieces(), &py.pieces(), |qx, qy| {
+        if !matches!((&qx.map, &qy.map), (Map::Chart, Map::Chart)) {
+            return false;
+        }
+        let ry = [laid(0, qy.x), laid(1, qy.y)];
+        [(Axis::U, qx.x, ry[0]), (Axis::V, qx.y, ry[1])]
+            .into_iter()
+            .any(|(axis, a, b)| {
+                pressed((qx, a), (qy, b), (axis, &shared), |over| {
+                    zero_at(InjectiveRead::ChartConcession, speed(axis) * over, band)
+                })
+            })
+    })
+}
+
+/// Whether two presented rectangles that span `a` and `b` of `axis` in one
+/// chart stand apart along it, or are pressed together on edges in `shared`:
+/// the overlap `conceded`, and each one's side there on those edges alone
+/// ([`one_wall`]).
+fn pressed(
+    (qx, a): (&Presented<'_>, (f64, f64)),
+    (qy, b): (&Presented<'_>, (f64, f64)),
+    (axis, shared): (Axis, &[EdgeKey]),
+    conceded: impl Fn(Interval) -> bool,
+) -> bool {
+    if a.1 < b.0 || b.1 < a.0 {
+        return true;
+    }
+    let x_below = a.1 - b.0 <= b.1 - a.0;
+    let over = if x_below {
+        at(a.1) - at(b.0)
+    } else {
+        at(b.1) - at(a.0)
+    };
+    let on_shared = |q: &Presented<'_>, high: bool| {
+        q.zero.on_side(Side::of(axis, !high)).is_some_and(|along| {
+            along.vertex.is_none()
+                && !along.open
+                && !along.edges.is_empty()
+                && along.edges.iter().all(|e| shared.contains(e))
+        })
+    };
+    on_shared(qx, x_below) && on_shared(qy, !x_below) && conceded(over)
+}
+
 /// **The strip**: a pair of two faces that share an edge, whose two
 /// cells hold no shared feature in common (`Near::of` of their locals is
 /// empty: one piece may hold the edge and the other not), certified on
@@ -4465,6 +4597,18 @@ impl Zero {
         match *self {
             Self::Side(s, _) | Self::Past(s, _) | Self::Through(s, ..) => Some(s),
             Self::None | Self::Corner(..) | Self::Point(..) | Self::Curve(..) => None,
+        }
+    }
+
+    /// What the zero's side `side` lies on, where it is on the shared cell
+    /// and runs on past it nowhere.
+    fn on_side(&self, side: Side) -> Option<&Along> {
+        match self {
+            Self::Side(s, a) => (*s == side).then_some(a),
+            Self::Corner((s, a), (t, b)) => (*s == side).then_some(a).or((*t == side).then_some(b)),
+            Self::None | Self::Past(..) | Self::Point(..) | Self::Through(..) | Self::Curve(..) => {
+                None
+            }
         }
     }
 
