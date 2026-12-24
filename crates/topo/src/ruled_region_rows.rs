@@ -929,10 +929,10 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// some, and one that some answered is answered in all. With a cone's
 /// rulings asked before its parallels, 46. With a ruling's direction read
 /// off the frame and the half-angle, and not off the point it starts at,
-/// 45. Every answer on every frame is also the window's own by its closed form, so a count that
-/// moves by an answer on the wrong side is red for that. What is left is the
-/// rulings, whose origin is their locus, and the frame a curve carries
-/// in its section
+/// 45. Every answer on every frame is also the window's own by its closed
+/// form, so a count that moves by an answer on the wrong side is red for
+/// that. What is left is the rulings, whose origin is their locus, and the
+/// frame a curve carries in its section
 /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
 #[test]
 fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
