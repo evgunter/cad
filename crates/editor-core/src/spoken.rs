@@ -291,7 +291,7 @@ impl<P> Doc<P> {
         let of = self.defined_by(id).map(|(node, _)| {
             (
                 self.spoken(node),
-                matches!(self.node(node), Some(Node::Space)),
+                self.node(node).is_some_and(Node::is_new_space),
             )
         });
         SpokenSpace {

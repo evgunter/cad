@@ -1028,10 +1028,7 @@ pub(super) fn scaled<T: Real>(
     if forward {
         (circle, rc.t0, rc.t1)
     } else {
-        let back = circle
-            .reversed()
-            .unwrap_or_else(|| unreachable!("a circle reverses"));
-        (back, -rc.t1, -rc.t0)
+        (circle.reversed(), -rc.t1, -rc.t0)
     }
 }
 

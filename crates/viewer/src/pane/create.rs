@@ -19,7 +19,7 @@ use crate::drafts::{
     CommitFault, CountOf, Drafts, PROFILE_NOUN, PlacementField, PlacementFields, TO_CROSSING,
     unentered,
 };
-use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
+use crate::forms::{PatternLayoutChoice, boolean_op_label};
 use crate::frame::{self, Tone};
 use crate::marks::{PairRole, Referent, Shown};
 use crate::nodes;
@@ -224,7 +224,7 @@ fn halves_drawn(
             // One button per half the KERNEL has, in its order: the row
             // offers the vocabulary, never a copy of it.
             for half in SplitHalf::ALL {
-                if crate::widgets::clicked_away(&ui.button(split_half_label(half))) {
+                if crate::widgets::clicked_away(&ui.button(half.name())) {
                     chosen = Some((i, half));
                 }
             }
@@ -307,6 +307,26 @@ pub(crate) struct MemberRow {
 /// **What a member row's click chose**: the pick, and one member by its
 /// index values, or every member (`None`).
 pub(crate) type MemberChoice = (usize, Option<Vec<i64>>);
+
+/// What the placement editor says ahead of why its draft is **pending**:
+/// shown over the document and not in it, until a later change makes it
+/// pass or it is discarded.
+pub(crate) const PENDING: &str = "pending, not in the document:";
+
+/// The control that drops a pending draft.
+pub(crate) const DISCARD: &str = "Discard pending changes";
+
+/// **The placement editor's one way out of a pending draft**: drawn only
+/// while the editor has changes the document does not (`pending`), which
+/// never landed; with nothing pending there is nothing to discard.
+/// Answers whether it was clicked.
+pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
+    pending
+        && crate::widgets::losing(ui, "discard", (), |ui| {
+            ui.button(DISCARD)
+                .on_hover_text("drop the pending changes and show it as the document has it")
+        })
+}
 
 /// The words of the member row's way back to the family whole.
 pub(crate) const EVERY_MEMBER: &str = "every member";
@@ -2261,7 +2281,7 @@ impl ViewerBehavior<'_> {
         // hover (G4).
         let way_out = self.session.way_out(&edited);
         let pending = |rest: Sentence| {
-            let mut line = Sentence::from(format!("{} ", crate::pane::profile::PENDING));
+            let mut line = Sentence::from(format!("{PENDING} "));
             line.append(rest);
             line
         };
@@ -2326,7 +2346,7 @@ impl ViewerBehavior<'_> {
             .clicked();
             let loses =
                 edited.closing_loses().is_some() || self.drafts.placement_text_loses().is_some();
-            let discard = crate::pane::profile::discard_control(ui, loses);
+            let discard = discard_control(ui, loses);
             (close, discard)
         })
         .inner;
@@ -4480,6 +4500,20 @@ mod tests {
     use pncad::select::SplitHalf;
     use pncad::topo::BooleanOp;
 
+    /// **The discard control is there only while something is
+    /// pending**, and says what it drops.
+    #[test]
+    fn discard_is_drawn_only_while_a_draft_is_pending() {
+        let idle = painted_text(|ui| {
+            let _clicked = super::discard_control(ui, false);
+        });
+        assert!(!idle.contains(super::DISCARD), "nothing pending: {idle}");
+        let held = painted_while_hovering(super::DISCARD, 0, |ui| {
+            let _clicked = super::discard_control(ui, true);
+        });
+        assert!(held.contains("drop the pending changes"), "{held}");
+    }
+
     /// **The assertion form asks for the measure and nothing about the
     /// bound's shape**: one create button, which inserts at least
     /// (`AssertionTool::relation`); the shape is the requirement's own
@@ -4658,15 +4692,14 @@ mod tests {
         let mut tool = crate::combine::SplitTool::new();
         tool.pick(&doc, split);
         let mut chosen = None;
-        let drawn =
-            painted_after_clicking(crate::nodes::split_half_label(SplitHalf::Below), |ui| {
-                let by = Speaker::of(&doc);
-                if let Some(choice) =
-                    seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
-                {
-                    chosen = Some(choice);
-                }
-            });
+        let drawn = painted_after_clicking(SplitHalf::Below.name(), |ui| {
+            let by = Speaker::of(&doc);
+            if let Some(choice) =
+                seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
+            {
+                chosen = Some(choice);
+            }
+        });
         assert!(drawn.contains("half not chosen"), "{drawn}");
         assert_eq!(chosen, Some((0, SplitHalf::Below)), "{drawn}");
     }

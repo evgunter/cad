@@ -812,6 +812,28 @@ pub fn path_shape(steps: &[StepForm]) -> Result<ChainShape, ShapeFault> {
     shape_ending(steps, End::Open)
 }
 
+/// **The chain `steps`, walked with values erased as far as its steps
+/// follow one another**: the shape of the steps before the one
+/// [`chain_shape`] refuses, or of all of them, and that refusal, `None`
+/// where the chain closes. The shape of a chain that has not closed
+/// holds the pieces its steps have filled, and settles no seam.
+#[must_use]
+pub fn chain_so_far(steps: &[StepForm]) -> (ChainShape, Option<ShapeFault>) {
+    let mut walker = Walker::new();
+    for &step in steps {
+        if let Err(fault) = walker.step(step) {
+            // A step refused for its order may have filled a piece on
+            // the way, which the replay that refuses it never draws.
+            return (chain_so_far(&steps[..fault.step]).0, Some(fault));
+        }
+    }
+    let shape = ChainShape {
+        schedule: walker.schedule().clone(),
+        entered: walker.entered.clone(),
+    };
+    (shape, walker.end(End::Closed).err())
+}
+
 fn shape_ending(steps: &[StepForm], end: End) -> Result<ChainShape, ShapeFault> {
     let mut entered = Vec::with_capacity(steps.len());
     let (schedule, straight) = walk_chain(steps, end, &mut entered)?;

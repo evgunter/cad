@@ -159,6 +159,9 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// [`Self::nodes`] ([`Self::written`]); filled by profile evaluation
     /// alone. **Not persisted.**
     pub(crate) written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
+    /// The outlines that are only unfinished and that nothing reads
+    /// ([`Self::unfinished`]). **Not persisted.**
+    pub(crate) unfinished: BTreeSet<RecipeNodeId>,
     /// Completed, canceled or exhausted (spec D5's typed partial result).
     pub outcome: EvalOutcome,
     /// How many nodes actually ran their op this evaluation (spec D4's
@@ -619,6 +622,19 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         self.written.get(&id).map(|loops| &**loops)
     }
 
+    /// **Whether `id` is an outline that is only unfinished, and that
+    /// nothing reads**: a node with no value because its steps have not
+    /// made a loop, or a path, yet ([`NodeErrorKind::is_unfinished`]),
+    /// or a profile with no loop written, whose value is the empty
+    /// region. A surface says it quietly. Once
+    /// something in the document reads it, it is a failure: this node's,
+    /// where it has no value, and the reader's, where the region it reads
+    /// is empty.
+    #[must_use]
+    pub fn unfinished(&self, id: RecipeNodeId) -> bool {
+        self.unfinished.contains(&id)
+    }
+
     /// **A scalar variable's value in this run** (D10): at this run's
     /// scalar, each measured value under it the one its measure computed
     /// here, every other input the lane environment's
@@ -681,7 +697,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
                 doc.observed_outputs(var)
                     .first()
                     .and_then(|out| doc.operation_of(*out)),
-                crate::Sentence::from(source.to_string()),
+                crate::spoken::spoken_by(&source, doc),
             ),
         })
     }
@@ -1715,6 +1731,7 @@ impl Evaluation<f64> {
             order,
             nodes,
             written: BTreeMap::new(),
+            unfinished: BTreeSet::new(),
             outcome: EvalOutcome::Completed,
             reused: 0,
             part_evaluations: 0,
@@ -1926,6 +1943,16 @@ pub(crate) mod phrase {
 }
 
 impl<T: topo::AtRestPolicy + Decide> ValuePayload<T> {
+    /// **Whether this is a profile with no loop written**: the outline
+    /// nobody has started, whose value is the empty region.
+    #[must_use]
+    pub fn is_empty_outline(&self) -> bool {
+        matches!(
+            self,
+            Self::Profile(profile) if profile.written.written_steps().is_empty()
+        )
+    }
+
     /// **This value as one body**: its body (a `Body` value or a
     /// boolean's non-empty result), `Some(None)` for a boolean's empty
     /// result, `None` for a value that is no body. The one rule for
@@ -2127,7 +2154,7 @@ pub enum WrittenLoop {
     Closed(profile::ConstructedLoop<f64>),
     /// The loop's replay refused at a step. `drawn` is the prefix before
     /// it the edit preview draws too
-    /// ([`profile::path::prefix::drawable_prefix`]), `None` where no
+    /// ([`profile::path::prefix::Short`]), `None` where no
     /// leg before it draws; `anchor` is where the loop starts
     /// ([`profile::path::prefix::loop_anchor`]), the place a loop that
     /// drew nothing is at.
@@ -2145,6 +2172,22 @@ pub enum WrittenLoop {
         /// Where the loop is.
         anchor: Option<geom_core::Point2<f64>>,
     },
+}
+
+impl WrittenLoop {
+    /// `steps` as read by [`profile::path::prefix::read_loop`].
+    pub(crate) fn of(
+        read: Result<profile::path::prefix::LoopRead, Box<profile::path::prefix::Short>>,
+        steps: &[profile::Step<f64>],
+    ) -> Self {
+        match read {
+            Ok((lp, ..)) => Self::Closed(lp),
+            Err(short) => Self::Cut {
+                drawn: short.prefix,
+                anchor: profile::path::prefix::loop_anchor(steps),
+            },
+        }
+    }
 }
 
 /// **A place a refusal names on the loops a failed profile wrote**
@@ -2399,9 +2442,11 @@ pub enum NodeErrorKind {
     },
     /// A profile loop's program refused at REPLAY (LIB-SWITCH §4b) —
     /// the driver's typed refusal carried unaltered, with the loop
-    /// coordinate ([`profile::ReplayError`] carries the step). The
-    /// geometry class is V1 class 2: legal at rest, refused under this
-    /// binding.
+    /// coordinate ([`profile::ReplayError`] carries the step): a step
+    /// that does not follow the one before it, a chain that ends before
+    /// it closes ([`Self::is_unfinished`]), or geometry that refuses
+    /// under this binding. Every one is legal at rest. Of several loops
+    /// refused, the first refused for more than being unfinished.
     ProfileReplay {
         /// The refusing loop (program order).
         loop_: u32,
@@ -3099,6 +3144,26 @@ impl NodeErrorKind {
         }
     }
 
+    /// **Whether the node is an outline that is only unfinished**: a
+    /// profile or path that ends before it makes the loop or the path,
+    /// whose steps, at every member, follow one another and can each be
+    /// drawn, and whose closed loops have no fault that stands whatever
+    /// the open ones become. A fault of
+    /// these is said first, so an outline refused for being unfinished
+    /// has none. **Whether an open chain's sides cross, or cross a loop
+    /// beside it, is asked once it closes**, and not here. The answer
+    /// depends on values: a step whose geometry refuses, refuses at this
+    /// binding ([`profile::path::prefix::Short`]). Whether it is said as
+    /// a failure is [`Evaluation::unfinished`]'s.
+    #[must_use]
+    pub fn is_unfinished(&self) -> bool {
+        match self {
+            Self::ProfileReplay { error, .. } => error.is_unfinished(),
+            Self::MemberRefused { source, .. } => source.is_unfinished(),
+            _ => false,
+        }
+    }
+
     /// **Where this refusal stands**, in its operands' names
     /// ([`SiteEntry`]): a boolean's and a blend's own site, a fold
     /// step's refusal's. Empty for every other arm, and for a refusal
@@ -3202,14 +3267,30 @@ impl crate::spoken::Say for NodeErrorKind {
                 member,
                 error,
             } => {
+                let path = error.vocabulary() == profile::Vocabulary::Path;
+                // The step order in the words of the person who writes
+                // it; the geometry in its own sentence.
+                if let Some(order) = profile::path::words::Order::of(error) {
+                    if path {
+                        f.write_str("the path")?;
+                    } else {
+                        write!(f, "profile loop {loop_}{}", AtMember(member))?;
+                    }
+                    return write!(
+                        f,
+                        "{order}. {}",
+                        crate::sentence::Recourse(order.recourse())
+                    );
+                }
                 let told = crate::spoken::ToldText::new(error.clone());
-                match error.vocabulary() {
-                    profile::Vocabulary::Path => say!(f, "the path refused at ", told),
-                    _ => say!(
+                if path {
+                    say!(f, "the path refused at ", told)
+                } else {
+                    say!(
                         f,
                         format_args!("profile loop {loop_}{} refused at ", AtMember(member)),
                         told
-                    ),
+                    )
                 }
             }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
@@ -6483,6 +6564,14 @@ where
     // result DAG — canceled prefixes resolve what completed and report
     // the rest as typed losses carrying their standing.
     let resolved_appearance = resolve_appearance(doc, &order, &nodes);
+    let unfinished = (nodes.iter())
+        .filter(|(_, result)| match (result.value(), result.error()) {
+            (Some(value), _) => value.payload.is_empty_outline(),
+            (None, refused) => refused.is_some_and(|e| e.kind.is_unfinished()),
+        })
+        .map(|(&id, _)| id)
+        .filter(|&id| doc.read_by(id).is_empty())
+        .collect();
     Evaluation {
         epoch: opts.epoch,
         document: doc.id(),
@@ -6495,6 +6584,7 @@ where
         order,
         nodes,
         written,
+        unfinished,
         outcome,
         recomputed,
         reused,
@@ -6790,6 +6880,7 @@ where
         order,
         nodes,
         written: BTreeMap::new(),
+        unfinished: BTreeSet::new(),
         outcome: EvalOutcome::Completed,
         recomputed: 0,
         reused: 0,
@@ -7585,7 +7676,9 @@ where
                                     )
                                 });
                                 let on = drawn.as_ref().map(|d| d.on.clone());
-                                wire::written_loops(&loops, &kind, on, tol, T::motion_f64)
+                                wire::ProfileRefused::unresolved(kind.clone(), loops, tol)
+                                    .written(on, tol, T::motion_f64)
+                                    .1
                             })
                             .flatten();
                         return failed(bracket, kind, written.map(Arc::new));
@@ -7593,23 +7686,13 @@ where
                 };
             let pre = match wire::prepare_profile(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
-                Err(kind) => {
+                Err(refused) if first_pass => {
                     // What the refused program wrote is drawn in its
                     // place, on the frame it is drawn on.
-                    let loops: Vec<_> = resolved.loops.iter().cloned().map(Ok).collect();
-                    let written = first_pass
-                        .then(|| {
-                            wire::written_loops(
-                                &loops,
-                                &kind,
-                                drawn.map(|d| d.on),
-                                tol,
-                                T::motion_f64,
-                            )
-                        })
-                        .flatten();
+                    let (kind, written) = refused.written(drawn.map(|d| d.on), tol, T::motion_f64);
                     return failed(bracket, kind, written.map(Arc::new));
                 }
+                Err(refused) => return fail(bracket, refused.kind),
             };
             // The lane's form: the first pass's validated form where the
             // `f64` lane IS the first pass (`ProfileLane`), and otherwise
