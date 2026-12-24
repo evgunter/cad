@@ -1,0 +1,257 @@
+diff --git a/crates/topo/src/offset_derive.rs b/crates/topo/src/offset_derive.rs
+index eb4c255c09..f023dda90c 100644
+--- a/crates/topo/src/offset_derive.rs
++++ b/crates/topo/src/offset_derive.rs
+@@ -1186,6 +1186,7 @@ pub(crate) fn node_near<T: Decide>(
+         .iter()
+         .map(|n| (n.point, n.point.distance(p)))
+         .collect();
++    if r2m("nodeany") { return Ok(Ok(section.nodes().first().map(|n| n.point))); }
+     let cmp = |x: &(Point3<T>, T), y: &(Point3<T>, T)| {
+         decide(OffsetDeriveRead::SectionBranch, Margin::of(x.1 - y.1), band)
+             .map_err(|e| Undecided::of(e.erased()))
+@@ -1266,6 +1267,8 @@ fn section_marched<T: geom::StoresFoot>(
+             Ok(here) => here,
+             Err(verdict) => return Ok(Err(verdict)),
+         };
++        if r2m("trace") { eprintln!("R2 comps {} pick {here:?}", components.len()); }
++        if r2m("part") && picked.is_some() { continue; }
+         if picked.is_some_and(|before| before != here) {
+             return Ok(Err(SectionVerdict::BranchesPart));
+         }
+@@ -1275,7 +1278,7 @@ fn section_marched<T: geom::StoresFoot>(
+         unreachable!("the old edge has three quarter points, and each picked")
+     };
+     let carrier = components[i].carrier.clone();
+-    let carrier = if back { run_back(&carrier) } else { carrier };
++    let carrier = if back && !r2m("runback") { run_back(&carrier) } else { carrier };
+     let over = feet_of_span(&carrier, old, span, band);
+     Ok(Ok(Sectioned {
+         carrier,
+@@ -1343,19 +1346,19 @@ fn continuing_at<T: geom::StoresFoot>(
+         return Ok(Err(SectionVerdict::Tangent));
+     };
+     let mut passing = Vec::with_capacity(components.len());
+-    for (component, c) in components.iter().enumerate() {
++    for (component, c) in components.iter().enumerate().filter(|(i, _)| *i == 0 || !r2m("pick0")) {
+         let (t, gap) = passes_nearest(&c.carrier, c.span, p, band);
+         let (q, tangent) = c.carrier.ders1(t);
+         let Some(its_back) = turn_of(tangent, q)? else {
+             return Ok(Err(SectionVerdict::Tangent));
+         };
+-        let back = its_back != old_back;
++        let back = if r2m("turn") { tangent.dot(d).point_value().unwrap_or(0.0) < 0.0 } else { its_back != old_back };
+         let cosine = along(if back { -tangent } else { tangent }, d);
+         // Decided against the old edge, it is a crossing beside it.
+         // question-mark: not-a-search — every component's sense is needed.
+         if decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
+             .map_err(Escalation::erased)?
+-            == Sign::Negative
++            == Sign::Negative && !r2m("sense")
+         {
+             continue;
+         }
+@@ -1378,6 +1381,7 @@ fn continuing_at<T: geom::StoresFoot>(
+         Ok(Some(best)) => best,
+         Ok(None) => return Ok(Err(SectionVerdict::NoBranch)),
+         Err(unpicked) => {
++            if r2m("tie") { return Ok(Ok((0, false))); }
+             return match unpicked.carried() {
+                 Ok(diag) => Err(diag),
+                 Err(Uncarried::Tied(_)) => Ok(Err(SectionVerdict::BranchesTied)),
+@@ -1391,7 +1395,7 @@ fn continuing_at<T: geom::StoresFoot>(
+         band,
+     )
+     .map_err(Escalation::erased)?
+-        != Sign::Positive
++        != Sign::Positive && !r2m("cross")
+     {
+         return Ok(Err(SectionVerdict::Unsupported {
+             what: "the section crosses the old edge rather than running along it",
+@@ -1400,7 +1404,9 @@ fn continuing_at<T: geom::StoresFoot>(
+     let slide = (geom_brep::implicit_residual(a, p).abs()
+         + geom_brep::implicit_residual(b, p).abs())
+         / way(p).norm();
+-    let within = T::from_f64(SLIDE_REACH) * slide - best.gap;
++    let sr = if r2m("slideoff") { 1e9 } else if r2m("slide1") { 1.0 } else if r2m("slide.7") { 0.7 } else { SLIDE_REACH };
++    if r2m("trace") { eprintln!("R2 slide ratio {:?}", (best.gap / slide).point_value()); }
++    let within = T::from_f64(sr) * slide - best.gap;
+     Ok(
+         match decide(OffsetDeriveRead::SectionSlide, Margin::of(within), band)
+             .map_err(Escalation::erased)?
+@@ -1463,8 +1469,8 @@ fn feet_of_span<T: geom::StoresFoot>(
+         let t = t0 + (t1 - t0) * T::share(geom_core::Share::of(k, SPAN_STEPS));
+         let at = foot(t);
+         last = match c.period() {
+-            Some(turn) => turn.near(at, last),
+-            None => at,
++            Some(turn) if !r2m("feetturn") => turn.near(at, last),
++            _ => at,
+         };
+     }
+     (start, last)
+@@ -3320,3 +3326,9 @@ mod branches {
+         ));
+     }
+ }
++
++/// Review mutant switch.
++pub(crate) fn r2m(n: &str) -> bool {
++    static M: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("R2_MUT").unwrap_or_default().split(',').map(str::to_owned).collect()).iter().any(|m| m == n)
++}
+diff --git a/crates/topo/src/replace_face.rs b/crates/topo/src/replace_face.rs
+index 5c4c871381..b19e38711e 100644
+--- a/crates/topo/src/replace_face.rs
++++ b/crates/topo/src/replace_face.rs
+@@ -240,7 +240,7 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, SolidKey, VertexKey};
+ use crate::euler::EulerOpError;
+ use crate::geometry::{SurfaceKey, SurfaceMiss, SurfaceSlot};
+ use crate::live::{dangling_link, linked, proven};
+-use crate::offset_derive::{SectionMarches, WallSlot};
++use crate::offset_derive::{SectionMarches, WallSlot, r2m};
+ use crate::validate::ValidationError;
+ 
+ geom_core::decisions! {
+@@ -2533,7 +2533,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
+         let rooted = |v| corners.rooted.contains(&v);
+         if plan.ends.is_none() {
+             end_derived(plan, &moved, band, tol, T::spline_foot())?;
+-            if turned_over(plan, band) {
++            if !r2m("over") && turned_over(plan, band) {
+                 let moved_by = charts.iter().find(|c| plan.sides.contains(&c.old_key));
+                 let Some(chart) = moved_by else {
+                     unreachable!("{:?} was planned, so a chart beside it moves", plan.edge)
+@@ -3773,7 +3773,9 @@ fn carried_alike<T: Decide>(
+     let exact = |c: &MovedChart<'_, T>| match c.old_surface {
+         Surface::Nurbs(_) | Surface::Approx(_) | Surface::Spindle { .. } => false,
+         Surface::Cylinder { .. } | Surface::Cone { .. } => {
+-            !matches!(old, Curve3::Nurbs(_) | Curve3::Periodic(_))
++            if r2m("trace") && matches!(old, Curve3::Periodic(_)) { eprintln!("R2 alike-periodic"); }
++            if r2m("alike") { !matches!(old, Curve3::Nurbs(_)) } else {
++            !matches!(old, Curve3::Nurbs(_) | Curve3::Periodic(_)) }
+         }
+         Surface::Plane { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
+     };
+@@ -3954,7 +3956,8 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
+         };
+         if let (1.., Some(ball)) = (k, read_over) {
+             // question-mark: premise — a pose no arm serves has no section to read.
+-            posed(&geom_brep::Reach::Ball(ball))?;
++            if r2m("trace") { eprintln!("R2 wider ball {k}"); }
++            if !r2m("wideposed") { posed(&geom_brep::Reach::Ball(ball))?; }
+         }
+         let section = crate::offset_derive::section_of(
+             || marches.walls.ok_or_else(unlaned),
+@@ -3975,7 +3978,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
+     // cut can land in the band wherever the ball's edge happens to fall:
+     // the ball is this door's choice, so a wider one is read then.
+     let ruled = |k| matches!(k, geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone);
+-    let widths = if marches.general.is_some() && ruled(kind) && ruled(other_kind) {
++    let widths = if !r2m("widths") && marches.general.is_some() && ruled(kind) && ruled(other_kind) {
+         REGION_WIDTHS
+     } else {
+         1
+@@ -5068,7 +5071,7 @@ fn corner_of_root<T: Decide>(
+             near_gap,
+             near: true,
+         }) if bound_within_eps::<T>(near_gap, tol, band)? => Ok(Ok((end, 0.0))),
+-        Ok(SplineRoot::Short { .. }) if marched => Ok(Err(CornerVerdict::NoRoot)),
++        Ok(SplineRoot::Short { .. }) if marched && !r2m("short") => Ok(Err(CornerVerdict::NoRoot)),
+         Ok(SplineRoot::Short {
+             near_gap,
+             near: true,
+@@ -5501,11 +5504,19 @@ fn place_on_pair<T: geom::StoresFoot>(
+     .map_err(|e| esc(e.erased()))?
+     {
+         Sign::Positive => {
++            if r2m("trace") { eprintln!("R2 foot"); }
++            if r2m("nofoot") { return Ok(None); }
+             let (t, _) =
+                 crate::offset_derive::passes_nearest(&first.carrier, first.span, old, band);
+-            Ok(Some(first.carrier.eval(t)))
++            Ok(Some(first.carrier.eval(if r2m("footend") { first.span.0 } else { t })))
+         }
+         Sign::Zero | Sign::Negative => {
++            if r2m("trace") { eprintln!("R2 node"); }
++            if r2m("nonode") { return Ok(None); }
++            if r2m("nodefoot") {
++                let (t, _) = crate::offset_derive::passes_nearest(&first.carrier, first.span, old, band);
++                return Ok(Some(first.carrier.eval(t)));
++            }
+             let Some(plan) = plans.iter().find(|p| p.edge == first.edge) else {
+                 unreachable!("{:?} is derived, so it was planned", first.edge)
+             };
+@@ -5554,7 +5565,8 @@ fn edge_crossings<T: Decide>(
+             continue;
+         };
+         for inc in incident {
+-            let spline = matches!(inc.carrier, Curve3::Nurbs(_) | Curve3::Periodic(_));
++            if r2m("trace") && matches!(inc.carrier, Curve3::Periodic(_)) { eprintln!("R2 crossings-periodic"); }
++            let spline = matches!(inc.carrier, Curve3::Nurbs(_)) || (matches!(inc.carrier, Curve3::Periodic(_)) && !r2m("crossings"));
+             if inc.edge == beside.edge || spline {
+                 continue;
+             }
+@@ -5681,7 +5693,7 @@ fn net_about<T: Decide>(
+ ) -> Result<Option<Arc<NurbsCurve3<T>>>, ReplaceFaceError<T>> {
+     let over = match carrier {
+         Curve3::Periodic(turn) => {
+-            let lo = near - geom_core::period::Period::new(turn.period()).half();
++            let lo = if r2m("netcentre") { near } else { near - geom_core::period::Period::new(turn.period()).half() };
+             (lo, lo + turn.period())
+         }
+         _ => (near, near),
+@@ -5743,7 +5755,7 @@ fn read_ends<T: Decide>(
+             let (t0, r0) = foot(p_start, lo)?;
+             let (t1, r1) = match carrier.period() {
+                 // One vertex on a loop: the edge is the whole turn from it.
+-                Some(turn) if plan.start == plan.end => (t0 + turn.length(), r0),
++                Some(turn) if plan.start == plan.end && !r2m("wholeturn") => (t0 + turn.length(), r0),
+                 _ => foot(p_end, hi)?,
+             };
+             alongs = (r0, r1);
+@@ -5881,6 +5893,10 @@ fn moved_region<T: Decide>(
+         + geom_brep::implicit_residual(b, mid).abs())
+         / sine;
+     let radius = (ball.radius() + T::from_f64(2.0) * slide) * wide;
++    if r2m("trace") {
++        let far = (0..=64).map(|k| old.eval(t0 + (t1 - t0) * T::from_f64(f64::from(k) / 64.0)).distance(ball.center()).point_value().unwrap_or(f64::NAN)).fold(0.0, f64::max);
++        eprintln!("R2 region old ball {:?} old far {far:e} slide {:?} wide {:?}", ball.radius().point_value(), slide.point_value(), wide.point_value());
++    }
+     // A move past the float range: the range readings downstream refuse
+     // it (`VertexBeyondRange`, the mint's), and this reading is not read.
+     if !geom_core::is_finite_length(radius) {
+@@ -5970,12 +5986,24 @@ fn inside_its_reading<T: Decide>(
+     let cover = reach.ball();
+     let margin =
+         read_over.radius() - ((cover.center() - read_over.center()).norm() + cover.radius());
++    let margin = if r2m("insidefar") {
++        crate::cover::arc_cover(&plan.spec.carrier, (plan.spec.param_start, plan.spec.param_end))
++            .map_or(margin, |c| read_over.radius() - c.distance_range(&geom::cover::Site::Point(read_over.center())).1)
++    } else {
++        margin
++    };
++    if r2m("trace") {
++        let (c, a, b) = (&plan.spec.carrier, plan.spec.param_start, plan.spec.param_end);
++        let far = (0..=64).map(|k| c.eval(a + (b - a) * T::from_f64(f64::from(k) / 64.0)).distance(read_over.center()).point_value().unwrap_or(f64::NAN)).fold(0.0, f64::max);
++        eprintln!("R2 inside {:?}: ball {:?} far {far:e} cover off {:?} r {:?} span {:?} {:?}", plan.edge, read_over.radius().point_value(), (cover.center() - read_over.center()).norm().point_value(), cover.radius().point_value(), a.point_value(), b.point_value());
++    }
+     match decide(ReplaceFaceRead::MovedEdgeInRegion, Margin::of(margin), band).map_err(
+         |source| ReplaceFaceError::Escalated {
+             source: source.erased(),
+         },
+     )? {
+         Sign::Positive => Ok(()),
++        Sign::Zero | Sign::Negative if r2m("inside") => Ok(()),
+         Sign::Zero | Sign::Negative => Err(ReplaceFaceError::MovedEdgeOffRegion {
+             edge: plan.edge,
+             cause: MovedEdgeCause::OffItsReading,
+@@ -6056,6 +6084,8 @@ fn move_mapped_endpoint<T: geom_core::spline::SpanLocate>(
+             place,
+         } => (segment, place),
+         geom_brep::MappedSource::ExtrudedPoint { vec, .. } => {
++            if r2m("nostrut") { return Err(MovedEndRefusal::NotStraight); }
++            if r2m("strutkeep") { return Ok(mapped); }
+             let end = mapped.eval(if is_start { T::zero() } else { T::one() });
+             let travel = Some((point - end).dot(vec) / vec.norm_squared());
+             let range = if is_start {

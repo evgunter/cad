@@ -1,0 +1,101 @@
+
+running 1 test
+kind cone.1 r4 off0 a1.57 t0.3 false   14.6s REFUSED Face { face: FaceKey(3v1), error: MovedEdgeOffRegion { edge: EdgeKey(6v5), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+kind cone.1 r4 off0 a1.57 t0.3 true   25.7s ok rel 3.03e-12 valid true
+kind cone.1 r4 off0 a1.57 t1 false   22.3s ok rel -3.68e-15 valid true
+kind cone.1 r4 off0 a1.57 t1 true    24.0s ok rel 8.42e-15 valid true
+kind cone.1 r4 off1 a1.22 t0.3 false   19.3s ok rel 2.91e-11 valid true
+test probes2 has been running for over 60 seconds
+kind cone.1 r4 off1 a1.22 t0.3 true   24.5s ok rel 3.02e-11 valid true
+kind cone.1 r4 off1 a1.22 t1 false   20.5s ok rel -1.49e-12 valid true
+kind cone.1 r4 off1 a1.22 t1 true    20.4s ok rel 6.99e-13 valid true
+kind cone.1 r6 off-2 a1.92 t0.3 false   23.8s ok rel 2.91e-11 valid true
+kind cone.1 r6 off-2 a1.92 t0.3 true   17.5s REFUSED Face { face: FaceKey(3v1), error: MovedEdgeOffRegion { edge: EdgeKey(8v5), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+kind cone.1 r6 off-2 a1.92 t1 false   27.2s ok rel -3.05e-11 valid true
+kind cone.1 r6 off-2 a1.92 t1 true   28.5s ok rel -4.54e-11 valid true
+kind cone.1 r2 off3 a1.05 t0.3 false   17.6s ok rel 1.43e-12 valid true
+kind cone.1 r2 off3 a1.05 t0.3 true   20.7s ok rel 5.33e-12 valid true
+kind cone.1 r2 off3 a1.05 t1 false   17.4s ok rel 4.08e-13 valid true
+kind cone.1 r2 off3 a1.05 t1 true    19.5s ok rel 5.53e-13 valid true
+kind cone.1 r3 off2 a1.57 t0.3 false   22.1s ok rel 5.43e-14 valid true
+kind cone.1 r3 off2 a1.57 t1 false   20.1s ok rel -1.50e-15 valid true
+kind cone.1 r3 off2 a1.57 t0.3 true   24.6s ok rel 1.40e-11 valid true
+kind cone.1 r3 off2 a1.57 t1 true    19.4s ok rel 2.68e-13 valid true
+kind cone.5 r4 off0 a1.57 t0.3 false   23.3s ok rel -2.07e-12 valid true
+kind cone.5 r4 off0 a1.57 t0.3 true   26.0s ok rel 7.84e-12 valid true
+kind cone.5 r4 off0 a1.57 t1 false   23.7s ok rel 1.24e-15 valid true
+kind cone.5 r4 off0 a1.57 t1 true    24.0s ok rel 5.08e-14 valid true
+kind cone.5 r4 off1 a1.22 t0.3 false   25.4s ok rel 3.09e-13 valid true
+kind cone.5 r4 off1 a1.22 t1 false   14.5s REFUSED Face { face: FaceKey(6v5), error: CornerSection { vertex: VertexKey(5v3), edge: EdgeKey(1v3), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+kind cone.5 r4 off1 a1.22 t0.3 true   24.7s ok rel 5.15e-12 valid true
+kind cone.5 r4 off1 a1.22 t1 true    16.5s REFUSED Face { face: FaceKey(6v5), error: CornerSection { vertex: VertexKey(5v3), edge: EdgeKey(1v3), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+kind cone.5 r6 off-2 a1.92 t0.3 false   13.4s REFUSED Face { face: FaceKey(9v5), error: CornerSection { vertex: VertexKey(9v1), edge: EdgeKey(8v3), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+kind cone.5 r6 off-2 a1.92 t0.3 true   16.8s REFUSED Face { face: FaceKey(9v5), error: CornerSection { vertex: VertexKey(9v1), edge: EdgeKey(8v3), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+kind cone.5 r6 off-2 a1.92 t1 false   17.3s REFUSED Face { face: FaceKey(9v5), error: CornerSection { vertex: VertexKey(10v1), edge: EdgeKey(5v1), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+kind cone.5 r6 off-2 a1.92 t1 true   18.1s REFUSED Face { face: FaceKey(9v5), error: CornerSection { vertex: VertexKey(10v1), edge: EdgeKey(5v1), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+kind cone.5 r2 off3 a1.05 t0.3 false   18.4s ok rel 5.23e-16 valid true
+kind cone.5 r2 off3 a1.05 t0.3 true   20.3s ok rel -9.01e-14 valid true
+kind cone.5 r2 off3 a1.05 t1 false   16.9s ok rel 1.35e-15 valid true
+kind cone.5 r2 off3 a1.05 t1 true    17.8s ok rel 3.50e-14 valid true
+kind cone.5 r3 off2 a1.57 t0.3 false   18.5s ok rel 1.55e-11 valid true
+kind cone.5 r3 off2 a1.57 t1 false   20.4s ok rel 2.79e-15 valid true
+kind cone.5 r3 off2 a1.57 t0.3 true   22.7s ok rel 3.16e-12 valid true
+kind cone.5 r3 off2 a1.57 t1 true    25.4s ok rel 1.12e-12 valid true
+kind cone+.5 r4 off0 a1.57 t0.3 false   27.6s ok rel -3.26e-12 valid true
+kind cone+.5 r4 off0 a1.57 t1 false   21.2s ok rel 8.26e-16 valid true
+kind cone+.5 r4 off0 a1.57 t0.3 true   25.8s ok rel -1.20e-11 valid true
+kind cone+.5 r4 off0 a1.57 t1 true   22.6s ok rel 2.12e-12 valid true
+kind cone+.5 r4 off1 a1.22 t0.3 false   25.6s ok rel -6.24e-12 valid true
+kind cone+.5 r4 off1 a1.22 t1 false   23.4s ok rel 1.80e-14 valid true
+kind cone+.5 r4 off1 a1.22 t0.3 true   28.8s ok rel -7.46e-12 valid true
+kind cone+.5 r4 off1 a1.22 t1 true   21.7s ok rel -1.33e-12 valid true
+kind cone+.5 r6 off-2 a1.92 t0.3 false   21.5s ok rel 3.11e-11 valid true
+kind cone+.5 r6 off-2 a1.92 t1 false   13.1s ok rel 4.95e-12 valid true
+kind cone+.5 r6 off-2 a1.92 t0.3 true   13.9s ok rel 3.14e-11 valid true
+kind cone+.5 r2 off3 a1.05 t0.3 false    8.3s ok rel -2.61e-11 valid true
+kind cone+.5 r2 off3 a1.05 t0.3 true    9.5s ok rel 2.27e-12 valid true
+kind cone+.5 r6 off-2 a1.92 t1 true   18.6s ok rel 5.07e-12 valid true
+kind cone+.5 r2 off3 a1.05 t1 false    8.0s ok rel -1.06e-12 valid true
+kind cone+.5 r2 off3 a1.05 t1 true    8.7s ok rel 1.82e-12 valid true
+kind cone+.5 r3 off2 a1.57 t0.3 false   12.7s ok rel -4.83e-12 valid true
+kind cone+.5 r3 off2 a1.57 t0.3 true   13.7s ok rel -2.54e-12 valid true
+kind cone+.5 r3 off2 a1.57 t1 false   12.0s ok rel 1.08e-15 valid true
+kind ball r4 off0 a1.57 t0.3 false    0.1s ok rel -8.99e-16 valid true
+kind ball r4 off0 a1.57 t0.3 true     0.1s ok rel 4.86e-15 valid true
+kind ball r4 off0 a1.57 t1 false      0.1s ok rel 3.51e-16 valid true
+kind ball r4 off0 a1.57 t1 true       0.1s ok rel -5.62e-15 valid true
+kind cone+.5 r3 off2 a1.57 t1 true   12.7s ok rel 1.76e-13 valid true
+kind ball r4 off1 a1.22 t0.3 false    7.5s ok rel -8.95e-16 valid true
+kind ball r4 off1 a1.22 t0.3 true     8.2s ok rel 4.30e-15 valid true
+kind ball r4 off1 a1.22 t1 false      9.0s ok rel -1.17e-16 valid true
+kind ball r4 off1 a1.22 t1 true      10.2s ok rel 0.00e0 valid true
+kind ball r6 off-2 a1.92 t0.3 false   13.6s ok rel -4.39e-16 valid true
+kind ball r6 off-2 a1.92 t0.3 true   15.1s ok rel 3.51e-15 valid true
+kind ball r6 off-2 a1.92 t1 false    10.2s REFUSED Face { face: FaceKey(1v5), error: ReanchorCollapse { edge: EdgeKey(8v1), offset: -0.001 } }
+        | a face could not be offset inward: a wall 0.001 m thick reaches or passes the far end of an edge beside the face, which would leave that edge no length. Recourse: use a wall thinner than that edge is long
+kind ball r6 off-2 a1.92 t1 true     11.1s REFUSED Face { face: FaceKey(1v5), error: ReanchorCollapse { edge: EdgeKey(8v1), offset: -0.001 } }
+        | a face could not be offset inward: a wall 0.001 m thick reaches or passes the far end of an edge beside the face, which would leave that edge no length. Recourse: use a wall thinner than that edge is long
+kind ball r2 off3 a1.05 t0.3 false    8.3s ok rel -1.11e-15 valid true
+kind ball r2 off3 a1.05 t0.3 true     9.3s ok rel -1.49e-14 valid true
+kind ball r2 off3 a1.05 t1 false      7.8s ok rel -5.90e-16 valid true
+kind ball r2 off3 a1.05 t1 true       6.2s ok rel -6.49e-15 valid true
+kind ball r3 off2 a1.57 t0.3 false    8.2s ok rel 2.00e-16 valid true
+kind ball r3 off2 a1.57 t1 false      1.7s union: CurvedPierceEscalated { operand: A, face: FaceKey(4v1), edge: EdgeKey(1v1), decision: ArcCylinderRoots, diag: Indeterminate { margin: MarginDiag(Value(2.6663193260571783e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::ConicQuadricRead::SubSide") } }
+kind ball r3 off2 a1.57 t1 true       1.5s union: CurvedPierceEscalated { operand: A, face: FaceKey(4v1), edge: EdgeKey(1v1), decision: ArcCylinderRoots, diag: Indeterminate { margin: MarginDiag(Value(2.6663193260571783e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::ConicQuadricRead::SubSide") } }
+kind ball r3 off2 a1.57 t0.3 true     8.8s ok rel -1.80e-15 valid true
+kind manifold crossing               23.5s REFUSED Face { face: FaceKey(12v1), error: CornerSection { vertex: VertexKey(5v5), edge: EdgeKey(19v3), verdict: Unsupported { what: "a moved surface's root along a spline edge is solved for a plane only" } } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: a moved surface's root along a spline edge is solved for a plane only. There is no way through yet
+kind manifold beside                 28.6s ok rel -1.15e-13 valid true
+test probes2 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 686.92s
+
+done

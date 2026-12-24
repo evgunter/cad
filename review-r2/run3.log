@@ -1,0 +1,178 @@
+
+running 1 test
+wall t0.02 r9 off0 st0.4             17.2s ok rel -3.31e-11 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.02 r9 off0 st0               18.6s ok rel -8.79e-11 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.02 r9 off0 st0.9             15.6s ok rel 4.05e-11 union rel 1.1e-12 valid true open [true, true, true, true]
+wall t0.02 r9 off0 st1.3             16.9s ok rel -1.74e-11 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.02 r9.5 off0 st0.4           19.9s ok rel -6.65e-12 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.02 r9.5 off0 st0             24.1s ok rel -2.54e-12 union rel 6.9e-13 valid true open [true, true, true, true]
+test probes2 has been running for over 60 seconds
+wall t0.02 r9.5 off0 st1.3           15.4s ok rel 2.86e-11 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.02 r9.5 off0 st0.9           17.8s ok rel -8.26e-11 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.02 r9.9 off0 st0.4           18.4s ok rel 6.28e-10 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.02 r9.9 off0 st0             23.1s ok rel 5.88e-10 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.02 r9.9 off0 st0.9           30.8s ok rel 2.41e-10 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.02 r9.9 off0 st1.3           31.0s ok rel 4.28e-10 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.02 r9.99 off0 st0            23.8s REFUSED(union rel 2.2e-13, ends 3) Face { face: FaceKey(3v1), error: MovedEdgeOffRegion { edge: EdgeKey(9v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r9.99 off0 st0.4          35.2s ok rel 7.70e-10 union rel 1.4e-13 valid true open [true, true, true, true]
+wall t0.02 r9.99 off0 st0.9          28.5s ok rel 1.25e-10 union rel 1.1e-13 valid true open [true, true, true, true]
+wall t0.02 r6 off3 st0               22.3s ok rel -9.68e-11 union rel 1.8e-12 valid true open [true, true, true, true]
+wall t0.02 r9.99 off0 st1.3          38.4s ok rel 7.10e-10 union rel 1.7e-13 valid true open [true, true, true, true]
+wall t0.02 r6 off3 st0.4             11.0s REFUSED(union rel 1.8e-12, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(10v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3 st1.3             13.7s REFUSED(union rel 1.8e-12, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3 st0.9             24.9s ok rel -4.84e-11 union rel 1.8e-12 valid true open [true, true, true, true]
+wall t0.02 r6 off3.5 st0.4           14.2s REFUSED(union rel 1.0e-12, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(10v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3.5 st0             27.0s ok rel -8.37e-11 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.02 r6 off3.5 st0.9           14.3s REFUSED(union rel 1.0e-12, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(11v5), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3.5 st1.3           13.1s REFUSED(union rel 1.0e-12, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3.8 st0.4           15.8s REFUSED(union rel 3.4e-13, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(10v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3.8 st0             30.8s ok rel -2.07e-10 union rel 3.4e-13 valid true open [true, true, true, true]
+wall t0.02 r6 off3.8 st0.9           18.2s REFUSED(union rel 3.4e-13, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3.8 st1.3           19.0s REFUSED(union rel 3.4e-13, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3.9 st0.4           19.7s REFUSED(union rel -1.3e-13, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(10v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3.9 st0             42.5s ok rel -2.72e-10 union rel -1.2e-13 valid true open [true, true, true, true]
+wall t0.02 r6 off3.9 st0.9           19.6s REFUSED(union rel -1.3e-13, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r6 off3.9 st1.3           15.2s REFUSED(union rel -1.2e-13, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r3 off6 st0.4             13.3s REFUSED(union rel -1.8e-13, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r3 off6 st0               25.2s ok rel -1.92e-11 union rel -1.8e-13 valid true open [true, true, true, true]
+wall t0.02 r3 off6 st0.9             11.6s REFUSED(union rel -1.8e-13, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r3 off6 st1.3             11.2s REFUSED(union rel -1.8e-13, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r3 off6.8 st0.4           13.7s REFUSED(union rel -1.6e-12, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r3 off6.8 st0             28.4s ok rel -1.08e-10 union rel -1.6e-12 valid true open [true, true, true, true]
+wall t0.02 r3 off6.8 st0.9           14.8s REFUSED(union rel -1.6e-12, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r3 off6.8 st1.3           13.6s REFUSED(union rel -1.6e-12, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.02 r9 off0.9 st0             43.0s ok rel -3.03e-10 union rel -1.1e-13 valid true open [true, true, true, true]
+wall t0.02 r9 off0.9 st0.4           35.6s ok rel -3.47e-10 union rel -1.2e-13 valid true open [true, true, true, true]
+wall t0.02 r9 off0.9 st0.9           30.2s ok rel -4.28e-10 union rel -1.2e-13 valid true open [true, true, true, true]
+wall t0.02 r9 off0.9 st1.3           28.2s ok rel -1.85e-10 union rel -1.1e-13 valid true open [true, true, true, true]
+wall t0.1 r9 off0 st0                29.7s ok rel -1.25e-11 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.1 r9 off0 st0.4              28.9s ok rel -1.21e-11 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.1 r9 off0 st0.9              26.4s ok rel 4.37e-12 union rel 1.1e-12 valid true open [true, true, true, true]
+wall t0.1 r9 off0 st1.3              26.0s ok rel -9.44e-12 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.1 r9.5 off0 st0.4            31.0s ok rel 1.76e-11 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.1 r9.5 off0 st0              37.3s ok rel 6.89e-13 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.1 r9.5 off0 st1.3            31.3s ok rel 1.05e-12 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.1 r9.5 off0 st0.9            36.6s ok rel -7.96e-12 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.1 r9.9 off0 st0              32.1s REFUSED(union rel 1.7e-12, ends 3) Face { face: FaceKey(3v1), error: MovedEdgeOffRegion { edge: EdgeKey(9v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r9.9 off0 st0.4            45.6s ok rel 9.84e-11 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.1 r9.9 off0 st0.9            37.4s ok rel 4.11e-11 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.1 r9.9 off0 st1.3            34.4s ok rel 1.22e-10 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.1 r9.99 off0 st0.4           28.0s REFUSED(union rel 1.4e-13, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(12v5), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r9.99 off0 st0             58.3s ok rel -4.82e-10 union rel 2.2e-13 valid true open [true, true, true, true]
+wall t0.1 r9.99 off0 st0.9           41.7s ok rel 4.77e-11 union rel 1.1e-13 valid true open [true, true, true, true]
+wall t0.1 r9.99 off0 st1.3           41.2s ok rel 7.24e-11 union rel 1.7e-13 valid true open [true, true, true, true]
+wall t0.1 r6 off3 st0                22.5s ok rel -1.13e-11 union rel 1.8e-12 valid true open [true, true, true, true]
+wall t0.1 r6 off3 st0.4              11.4s REFUSED(union rel 1.8e-12, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(10v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r6 off3 st0.9              10.8s REFUSED(union rel 1.8e-12, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(11v5), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r6 off3 st1.3              20.3s ok rel -3.63e-12 union rel 1.8e-12 valid true open [true, true, true, true]
+wall t0.1 r6 off3.5 st0              23.0s ok rel -1.37e-11 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.1 r6 off3.5 st0.4            12.0s REFUSED(union rel 1.0e-12, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(10v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r6 off3.5 st0.9            10.7s REFUSED(union rel 1.0e-12, ends 3) Face { face: FaceKey(6v3), error: MovedEdgeOffRegion { edge: EdgeKey(11v5), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r6 off3.8 st0              12.0s REFUSED(union rel 3.4e-13, ends 3) Face { face: FaceKey(5v3), error: MovedEdgeOffRegion { edge: EdgeKey(10v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r6 off3.5 st1.3            17.9s ok rel -1.57e-11 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.1 r6 off3.8 st0.9            15.6s REFUSED(union rel 3.4e-13, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r6 off3.8 st0.4            31.2s ok rel 1.52e-12 union rel 3.4e-13 valid true open [true, true, true, true]
+wall t0.1 r6 off3.8 st1.3            29.1s ok rel -3.62e-11 union rel 3.4e-13 valid true open [true, true, true, true]
+wall t0.1 r6 off3.9 st0              34.6s ok rel 2.19e-12 union rel -1.2e-13 valid true open [true, true, true, true]
+wall t0.1 r6 off3.9 st0.4            33.6s ok rel 7.88e-13 union rel -1.3e-13 valid true open [true, true, true, true]
+wall t0.1 r6 off3.9 st1.3            15.4s REFUSED(union rel -1.2e-13, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r6 off3.9 st0.9            32.4s ok rel 1.59e-12 union rel -1.3e-13 valid true open [true, true, true, true]
+wall t0.1 r3 off6 st0                25.1s ok rel -7.34e-12 union rel -1.8e-13 valid true open [true, true, true, true]
+wall t0.1 r3 off6 st0.4              24.3s ok rel -1.78e-12 union rel -1.8e-13 valid true open [true, true, true, true]
+wall t0.1 r3 off6 st0.9              13.5s REFUSED(union rel -1.8e-13, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r3 off6 st1.3              11.9s REFUSED(union rel -1.8e-13, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r3 off6.8 st0.4            24.6s ok rel 1.46e-12 union rel -1.6e-12 valid true open [true, true, true, true]
+wall t0.1 r3 off6.8 st0              28.3s ok rel 2.34e-12 union rel -1.6e-12 valid true open [true, true, true, true]
+wall t0.1 r3 off6.8 st0.9            14.0s REFUSED(union rel -1.6e-12, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r3 off6.8 st1.3            13.1s REFUSED(union rel -1.6e-12, ends 3) Face { face: FaceKey(4v1), error: MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r9 off0.9 st0              20.6s REFUSED(union rel -1.1e-13, ends 3) Face { face: FaceKey(5v3), error: MovedEdgeOffRegion { edge: EdgeKey(10v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.1 r9 off0.9 st0.4            35.5s ok rel -5.24e-11 union rel -1.2e-13 valid true open [true, true, true, true]
+wall t0.1 r9 off0.9 st0.9            32.2s ok rel -8.27e-11 union rel -1.2e-13 valid true open [true, true, true, true]
+wall t0.1 r9 off0.9 st1.3            25.7s ok rel -7.84e-11 union rel -1.1e-13 valid true open [true, true, true, true]
+wall t0.3 r9 off0 st0                12.2s REFUSED(union rel 1.0e-12, ends 3) Face { face: FaceKey(3v1), error: MovedEdgeOffRegion { edge: EdgeKey(9v3), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.3 r9 off0 st0.4              11.0s REFUSED(union rel 1.0e-12, ends 3) Face { face: FaceKey(7v1), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.3 r9 off0 st0.9              19.4s ok rel 3.32e-13 union rel 1.1e-12 valid true open [true, true, true, true]
+wall t0.3 r9 off0 st1.3              18.4s ok rel -2.03e-12 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.3 r9.5 off0 st0.4             6.5s REFUSED(union rel 6.9e-13, ends 3) Face { face: FaceKey(7v1), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.3 r9.5 off0 st0              17.0s ok rel -8.27e-12 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.3 r9.5 off0 st0.9            12.7s ok rel -5.76e-12 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.3 r9.5 off0 st1.3            12.4s ok rel -9.51e-13 union rel 6.9e-13 valid true open [true, true, true, true]
+wall t0.3 r9.9 off0 st0.4            16.6s ok rel -1.52e-11 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.3 r9.9 off0 st0              21.6s ok rel -1.49e-11 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.3 r9.9 off0 st0.9            16.8s ok rel 2.24e-11 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.3 r9.9 off0 st1.3            14.7s ok rel 3.75e-11 union rel 1.7e-12 valid true open [true, true, true, true]
+wall t0.3 r9.99 off0 st0.4           17.5s ok rel -7.94e-11 union rel 1.4e-13 valid true open [true, true, true, true]
+wall t0.3 r9.99 off0 st0             19.1s ok rel -7.92e-11 union rel 2.2e-13 valid true open [true, true, true, true]
+wall t0.3 r9.99 off0 st0.9           17.5s ok rel 4.81e-12 union rel 1.1e-13 valid true open [true, true, true, true]
+wall t0.3 r9.99 off0 st1.3           17.3s ok rel 1.68e-11 union rel 1.7e-13 valid true open [true, true, true, true]
+wall t0.3 r6 off3 st0                 7.8s ok rel 1.44e-12 union rel 1.8e-12 valid true open [true, true, true, true]
+wall t0.3 r6 off3 st0.4               7.7s ok rel 1.13e-12 union rel 1.8e-12 valid true open [true, true, true, true]
+wall t0.3 r6 off3 st0.9               7.7s ok rel 1.52e-12 union rel 1.8e-12 valid true open [true, true, true, true]
+wall t0.3 r6 off3 st1.3               8.0s ok rel 2.81e-13 union rel 1.8e-12 valid true open [true, true, true, true]
+wall t0.3 r6 off3.5 st0               8.3s ok rel 1.87e-12 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.3 r6 off3.5 st0.4             8.1s ok rel 1.80e-12 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.3 r6 off3.5 st0.9             8.0s ok rel 1.85e-12 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.3 r6 off3.5 st1.3             7.9s ok rel -2.42e-12 union rel 1.0e-12 valid true open [true, true, true, true]
+wall t0.3 r6 off3.8 st0               8.9s ok rel 2.44e-12 union rel 3.4e-13 valid true open [true, true, true, true]
+wall t0.3 r6 off3.8 st0.4             8.3s ok rel 2.23e-12 union rel 3.4e-13 valid true open [true, true, true, true]
+wall t0.3 r6 off3.8 st1.3             3.9s REFUSED(union rel 3.4e-13, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.3 r6 off3.8 st0.9             7.8s ok rel 2.47e-12 union rel 3.4e-13 valid true open [true, true, true, true]
+wall t0.3 r6 off3.9 st0               9.1s ok rel 5.25e-13 union rel -1.2e-13 valid true open [true, true, true, true]
+wall t0.3 r6 off3.9 st0.4             9.2s ok rel 1.11e-13 union rel -1.3e-13 valid true open [true, true, true, true]
+wall t0.3 r6 off3.9 st1.3             4.3s REFUSED(union rel -1.2e-13, ends 3) Face { face: FaceKey(7v5), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.3 r6 off3.9 st0.9             9.0s ok rel 2.09e-13 union rel -1.3e-13 valid true open [true, true, true, true]
+wall t0.3 r3 off6 st0                 6.7s ok rel 1.05e-12 union rel -1.8e-13 valid true open [true, true, true, true]
+wall t0.3 r3 off6 st0.4               6.7s ok rel 6.69e-13 union rel -1.8e-13 valid true open [true, true, true, true]
+wall t0.3 r3 off6 st0.9               8.6s ok rel 4.92e-13 union rel -1.8e-13 valid true open [true, true, true, true]
+wall t0.3 r3 off6 st1.3               9.8s ok rel 4.82e-13 union rel -1.8e-13 valid true open [true, true, true, true]
+wall t0.3 r3 off6.8 st0              13.1s ok rel 1.72e-12 union rel -1.6e-12 valid true open [true, true, true, true]
+wall t0.3 r3 off6.8 st0.4            12.1s ok rel 1.10e-12 union rel -1.6e-12 valid true open [true, true, true, true]
+wall t0.3 r3 off6.8 st0.9            11.5s ok rel 8.25e-13 union rel -1.6e-12 valid true open [true, true, true, true]
+wall t0.3 r3 off6.8 st1.3            10.9s ok rel 8.28e-13 union rel -1.6e-12 valid true open [true, true, true, true]
+wall t0.3 r9 off0.9 st0               9.1s REFUSED(union rel -1.1e-13, ends 3) Face { face: FaceKey(7v1), error: MovedEdgeOffRegion { edge: EdgeKey(18v1), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+wall t0.3 r9 off0.9 st0.4            13.4s ok rel 6.94e-12 union rel -1.2e-13 valid true open [true, true, true, true]
+wall t0.3 r9 off0.9 st0.9            15.0s ok rel -2.73e-11 union rel -1.2e-13 valid true open [true, true, true, true]
+wall t0.3 r9 off0.9 st1.3            13.5s ok rel -3.01e-11 union rel -1.1e-13 valid true open [true, true, true, true]
+test probes2 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1320.41s
+
+done

@@ -1,0 +1,80 @@
+== turn
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 101.83s
+== sense
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 100.96s
+== tie
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 81.43s
+== cross
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 66.94s
+== slideoff
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 58.72s
+== slide1
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 67.95s
+== slide.7
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 30 filtered out; finished in 51.74s
+test verbs_offd::a_cone_moves_along_its_cone_neighbour ... FAILED
+== part
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 72.45s
+== runback
+test result: FAILED. 4 passed; 5 failed; 0 ignored; 0 measured; 30 filtered out; finished in 44.93s
+test shell_pipe_tee::a_cross_with_offset_axes_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_near_pinched_tee_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_pipe_tee_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_rod_on_a_ball_shells ... FAILED
+test shell_pipe_tee::a_rod_on_a_cone_shells ... FAILED
+== feetturn
+test result: FAILED. 4 passed; 5 failed; 0 ignored; 0 measured; 30 filtered out; finished in 45.36s
+test shell_pipe_tee::a_cross_with_offset_axes_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_near_pinched_tee_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_pipe_tee_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_rod_on_a_ball_shells ... FAILED
+test shell_pipe_tee::a_rod_on_a_cone_shells ... FAILED
+== alike
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 78.17s
+== crossings
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 77.80s
+== widths
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 78.32s
+== over
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 30 filtered out; finished in 83.37s
+test shell_pipe_tee::a_shell_that_slides_one_seam_past_another_refuses ... FAILED
+== short
+test crossing_equal_rods::offsetting_the_mitred_wall_alone_parts_its_corner ... FAILED
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 30 filtered out; finished in 75.73s
+== nofoot
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 59.98s
+== nonode
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 30 filtered out; finished in 61.29s
+test shell_pipe_tee::an_equal_tee_shells_closed_and_open ... FAILED
+== nodefoot
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 57.45s
+== nodeany
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 53.79s
+== netcentre
+test result: FAILED. 5 passed; 4 failed; 0 ignored; 0 measured; 30 filtered out; finished in 38.81s
+test shell_pipe_tee::a_cross_with_offset_axes_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_near_pinched_tee_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_rod_on_a_ball_shells ... FAILED
+test shell_pipe_tee::a_shell_that_slides_one_seam_past_another_refuses ... FAILED
+== wholeturn
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 53.66s
+== inside
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 65.41s
+== nostrut
+test result: FAILED. 2 passed; 7 failed; 0 ignored; 0 measured; 30 filtered out; finished in 41.68s
+test shell_pipe_tee::a_cross_with_offset_axes_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_near_pinched_tee_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_pipe_tee_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_rod_on_a_ball_shells ... FAILED
+test shell_pipe_tee::a_rod_on_a_cone_shells ... FAILED
+test shell_pipe_tee::a_shell_that_slides_one_seam_past_another_refuses ... FAILED
+test shell_pipe_tee::an_equal_tee_shells_closed_and_open ... FAILED
+== strutkeep
+test result: FAILED. 3 passed; 6 failed; 0 ignored; 0 measured; 30 filtered out; finished in 41.87s
+test shell_pipe_tee::a_cross_with_offset_axes_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_near_pinched_tee_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_pipe_tee_shells_closed_and_open ... FAILED
+test shell_pipe_tee::a_rod_on_a_ball_shells ... FAILED
+test shell_pipe_tee::a_rod_on_a_cone_shells ... FAILED
+test shell_pipe_tee::an_equal_tee_shells_closed_and_open ... FAILED
+done

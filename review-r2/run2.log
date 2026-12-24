@@ -1,0 +1,143 @@
+
+running 1 test
+grow tee big+1                        8.3s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow tee big-1                       11.9s ok rel 3.32e-12 valid true
+grow tee thin+1                       8.5s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow tee thin-1                      11.4s ok rel 5.52e-12 valid true
+grow tee big+5                       11.0s ok rel 6.31e-12 valid true
+grow tee thin-3                      11.8s ok rel 2.41e-12 valid true
+grow tee big-3                       15.4s ok rel 5.26e-13 valid true
+grow tee b-1t-1                      15.2s ok rel 3.11e-12 valid true
+grow tee t-1b-1                      15.1s ok rel 3.45e-12 valid true
+grow tee b+1t+1b-1t-1                 8.3s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(11v1), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+test probes2 has been running for over 60 seconds
+grow off big+1                        8.4s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(11v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow off big-1                       12.9s ok rel 5.53e-12 valid true
+grow off thin+1                      14.0s ok rel 2.41e-12 valid true
+grow off thin-1                      14.2s ok rel 3.05e-12 valid true
+grow off big+5                       16.2s ok rel 3.68e-12 valid true
+grow off thin-3                      13.9s ok rel 3.37e-12 valid true
+grow off big-3                       10.0s step 0 REFUSED CornerSection { vertex: VertexKey(12v1), edge: EdgeKey(7v3), verdict: NoRoot }
+        | a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+grow off b-1t-1                      15.9s ok rel 2.89e-12 valid true
+grow off t-1b-1                      15.6s ok rel 2.86e-12 valid true
+grow off b+1t+1b-1t-1                 9.2s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(11v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow cross big+1                     25.4s ok rel 9.64e-12 valid true
+grow cross big-1                     25.7s ok rel 1.09e-11 valid true
+grow cross thin+1                    17.6s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(16v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow cross thin-1                    24.6s ok rel 7.60e-12 valid true
+grow cross big+5                     28.7s ok rel 7.59e-12 valid true
+grow cross thin-3                    25.0s ok rel 3.69e-12 valid true
+grow cross big-3                     29.2s ok rel 3.63e-12 valid true
+grow cross b-1t-1                    31.4s ok rel 7.71e-12 valid true
+grow cross t-1b-1                    30.2s ok rel 6.53e-12 valid true
+grow cross b+1t+1b-1t-1              24.8s step 2 REFUSED MovedEdgeOffRegion { edge: EdgeKey(16v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow ang big+1                       18.0s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(15v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow ang big-1                       20.0s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(15v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow ang thin+1                      17.3s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(15v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow ang thin-1                      26.4s ok rel -2.99e-13 valid true
+grow ang big+5                       32.5s ok rel -1.35e-12 valid true
+grow ang thin-3                      28.7s ok rel 7.78e-13 valid true
+grow ang b-1t-1                      19.9s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(15v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow ang big-3                       34.6s ok rel -1.25e-11 valid true
+grow ang b+1t+1b-1t-1                19.6s step 0 REFUSED MovedEdgeOffRegion { edge: EdgeKey(15v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow ang t-1b-1                      35.1s ok rel -2.91e-12 valid true
+grow near big-1                      31.9s step 0 REFUSED EdgeSection { edge: EdgeKey(16v5), kind: Cylinder, other_kind: Cylinder, verdict: BranchesPart }
+        | the offset cylindrical face meets a cylindrical neighbour along a curve the kernel cannot state: parts of the edge lie nearest different branches of the moved surfaces' section. There is no way through yet
+grow near big+1                      43.7s ok rel 2.45e-12 valid true
+grow near thin+1                     28.3s step 0 REFUSED EdgeSection { edge: EdgeKey(27v1), kind: Cylinder, other_kind: Cylinder, verdict: BranchesPart }
+        | the offset cylindrical face meets a cylindrical neighbour along a curve the kernel cannot state: parts of the edge lie nearest different branches of the moved surfaces' section. There is no way through yet
+grow near thin-1                     39.0s ok rel 3.15e-12 valid true
+grow near big+5                      45.0s ok rel 7.11e-12 valid true
+grow near thin-3                     41.6s ok rel 5.27e-12 valid true
+grow near big-3                      30.1s step 0 REFUSED EdgeSection { edge: EdgeKey(16v5), kind: Cylinder, other_kind: Cylinder, verdict: BranchesPart }
+        | the offset cylindrical face meets a cylindrical neighbour along a curve the kernel cannot state: parts of the edge lie nearest different branches of the moved surfaces' section. There is no way through yet
+grow near b-1t-1                     28.1s step 0 REFUSED EdgeSection { edge: EdgeKey(16v5), kind: Cylinder, other_kind: Cylinder, verdict: BranchesPart }
+        | the offset cylindrical face meets a cylindrical neighbour along a curve the kernel cannot state: parts of the edge lie nearest different branches of the moved surfaces' section. There is no way through yet
+grow near t-1b-1                     34.3s step 1 REFUSED MovedEdgeOffRegion { edge: EdgeKey(16v5), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+grow near b+1t+1b-1t-1               34.7s step 1 REFUSED MovedEdgeOffRegion { edge: EdgeKey(27v1), cause: OffItsReading }
+        | an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+cut branch-end tee                   29.2s ok rel -1.24e-13 valid true
+glue branch-end tee                  23.7s V14 E20 F8 ok rel -1.62e-12 valid true
+glue branch-end cross                55.6s V20 E29 F11 ok rel -1.13e-11 valid true
+cut branch-end cross                 70.9s ok rel 4.92e-13 valid true
+cut branch-end tee0                  36.3s ok rel -1.05e-13 valid true
+glue branch-end tee0                 28.4s V12 E18 F8 ok rel -1.60e-12 valid true
+glue branch-mid-notch tee             9.9s uni: Join(BooleanJoin(SectionLoopUndecided { face: FaceKey(6v19) }))
+cut branch-mid-notch tee             31.6s ok rel -1.21e-13 valid true
+glue branch-mid-notch cross          23.1s uni: Join(BooleanJoin(SectionLoopUndecided { face: FaceKey(14v11) }))
+cut branch-mid-notch cross           75.3s ok rel 4.80e-13 valid true
+cut branch-mid-notch tee0            40.7s ok rel -1.03e-13 valid true
+glue branch-mid-notch tee0           12.6s uni: Join(BooleanJoin(SectionLoopUndecided { face: FaceKey(6v21) }))
+cut loop-half tee                    30.2s ok rel 4.35e-11 valid true
+glue loop-half tee                   26.7s V11 E18 F9 REFUSED Face { face: FaceKey(9v15), error: VertexDisagreement { vertex: VertexKey(13v7), gap: 0.00022568532441133907 } }
+        | a face could not be offset inward: two edges move one corner of the face to points 0.0002256853 m apart, so the corner has no one place to go. There is no way through yet
+glue loop-half cross                 51.2s V16 E26 F12 REFUSED Face { face: FaceKey(15v3), error: VertexDisagreement { vertex: VertexKey(18v3), gap: 0.00022770221060667396 } }
+        | a face could not be offset inward: two edges move one corner of the face to points 0.0002277022 m apart, so the corner has no one place to go. There is no way through yet
+cut loop-half cross                  59.7s ok rel -2.50e-12 valid true
+cut loop-half tee0                   29.7s ok rel 4.35e-11 valid true
+glue loop-half tee0                  26.5s V11 E18 F9 REFUSED Face { face: FaceKey(8v7), error: VertexDisagreement { vertex: VertexKey(9v7), gap: 0.0002256853243045364 } }
+        | a face could not be offset inward: two edges move one corner of the face to points 0.0002256853 m apart, so the corner has no one place to go. There is no way through yet
+glue loop-side tee                   14.6s int: ResultInvalid { findings: NotFinished { findings: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(13v7), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(33v7), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }] } }
+cut loop-side tee                    31.1s ok rel -1.57e-14 valid true
+cut loop-side cross                  59.2s ok rel 4.80e-12 valid true
+glue loop-side cross                 50.5s V12 E20 F10 REFUSED Face { face: FaceKey(22v5), error: VertexDisagreement { vertex: VertexKey(11v3), gap: 2.0901742962565536e-5 } }
+        | a face could not be offset inward: two edges move one corner of the face to points 2.09017e-5 m apart, so the corner has no one place to go. There is no way through yet
+glue loop-side tee0                  14.3s int: ResultInvalid { findings: NotFinished { findings: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(34v1), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(33v1), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }] } }
+cut loop-side tee0                   31.6s ok rel -1.53e-14 valid true
+glue loop-corner tee                 13.9s int: ResultInvalid { findings: NotFinished { findings: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(42v1), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(41v1), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }] } }
+cut loop-corner tee                  28.8s REFUSED Face { face: FaceKey(15v5), error: MovedEdgeOffRegion { edge: EdgeKey(29v5), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+glue loop-corner cross               27.8s int: ResultInvalid { findings: NotFinished { findings: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(43v5), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(36v9), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(26v7), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(35v9), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are
+cut loop-corner tee0                 27.5s REFUSED Face { face: FaceKey(15v5), error: MovedEdgeOffRegion { edge: EdgeKey(27v5), cause: OffItsReading } }
+        | a face could not be offset inward: an edge of the offset face cannot be placed soundly: the moved edge left the region its section was read over. There is no way through yet
+glue loop-corner tee0                14.9s int: ResultInvalid { findings: NotFinished { findings: [Pcurve { finding: Certify { half_edge: HalfEdgeKey(38v1), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }, Pcurve { finding: Certify { half_edge: HalfEdgeKey(37v1), error: ImageMismatch { image: Projected, why: "the stored net's knots or weights are not the carrier's" } } }] } }
+cut loop-corner cross                79.3s ok rel 4.59e-12 valid true
+glue run-low tee                     32.8s V12 E19 F9 ok rel -1.62e-12 valid true
+cut run-low tee                      39.2s ok rel -1.39e-13 valid true
+glue run-low cross                   63.1s V18 E28 F12 ok rel -1.13e-11 valid true
+cut run-low cross                    82.0s ok rel 5.40e-13 valid true
+cut run-low tee0                     37.1s ok rel -1.19e-13 valid true
+equal sb0 st0 false                   0.3s ok rel -2.90e-8 union rel -2.3e-8 valid true open [true, true, true, true]
+equal60 sb0 st0 false                 0.3s ok rel -1.80e-8 union rel -1.3e-8 valid true open [true, true, true, true]
+equal sb0 st0 true                    0.6s ok rel -4.66e-8 union rel -3.6e-8 valid true open [true, true, true, true]
+equal60 sb0 st0 true                  0.7s ok rel -2.91e-8 union rel -2.1e-8 valid true open [true, true, true, true]
+equal sb90 st0 false                  0.3s ok rel -2.90e-8 union rel -2.3e-8 valid true open [true, true, true, true]
+equal60 sb90 st0 false                0.8s ok rel -1.80e-8 union rel -1.3e-8 valid true open [true, true, true, true]
+equal sb90 st0 true                   0.5s ok rel -4.66e-8 union rel -3.6e-8 valid true open [true, true, true, true]
+equal60 sb90 st0 true                 0.6s ok rel -2.91e-8 union rel -2.1e-8 valid true open [true, true, true, true]
+equal sb0 st90 false                  0.7s ok rel -2.90e-8 union rel -2.3e-8 valid true open [true, true, true, true]
+equal60 sb0 st90 false                0.3s ok rel -1.80e-8 union rel -1.3e-8 valid true open [true, true, true, true]
+equal sb0 st90 true                   0.5s ok rel -4.66e-8 union rel -3.6e-8 valid true open [true, true, true, true]
+equal60 sb0 st90 true                 0.6s ok rel -2.91e-8 union rel -2.1e-8 valid true open [true, true, true, true]
+equal sb90 st90 false                 0.2s ok rel -5.15e-7 union rel -4.0e-7 valid true open [true, true, true, true]
+equal60 sb90 st90 false               0.3s ok rel -3.20e-7 union rel -2.4e-7 valid true open [true, true, true, true]
+equal sb90 st90 true                  0.3s ok rel -8.28e-7 union rel -6.4e-7 valid true open [true, true, true, true]
+equal60 sb90 st90 true                0.8s ok rel -5.16e-7 union rel -3.8e-7 valid true open [true, true, true, true]
+equal sb30 st50 false                 0.4s ok rel -4.41e-8 union rel -3.4e-8 valid true open [true, true, true, true]
+equal60 sb30 st50 false               0.4s ok rel -1.78e-8 union rel -1.3e-8 valid true open [true, true, true, true]
+glue run-low tee0                    29.4s V10 E17 F9 ok rel -1.60e-12 valid true
+equal sb30 st50 true                  0.7s ok rel -7.08e-8 union rel -5.4e-8 valid true open [true, true, true, true]
+equal sb89.9999 st0 false             0.1s union: Join(BooleanJoin(SectionArcTangent { arc: Minted { face: FaceKey(4v1), ends: (VertexKey(5v1), VertexKey(16v1)) } }))
+equal60 sb89.9999 st0 false           0.1s union: CurvedBooleanUnsupported { operand: A, face: FaceKey(3v1), kind: Cylinder }
+equal sb89.9999 st0 true              0.1s union: Join(BooleanJoin(SectionArcTangent { arc: Minted { face: FaceKey(3v1), ends: (VertexKey(9v1), VertexKey(22v1)) } }))
+equal60 sb89.9999 st0 true            0.1s union: Join(BooleanJoin(SectionArcTangent { arc: Minted { face: FaceKey(3v1), ends: (VertexKey(7v1), VertexKey(21v1)) } }))
+equal60 sb30 st50 true                0.8s ok rel -2.88e-8 union rel -2.1e-8 valid true open [true, true, true, true]
+test probes2 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1234.05s
+
+done

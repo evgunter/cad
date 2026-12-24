@@ -1,0 +1,38 @@
+== turn
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 120.16s
+== sense
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 123.83s
+== tie
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 120.10s
+== cross
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 123.27s
+== slideoff
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 84.71s
+== slide1
+test replace_face::pose_reach_rows::an_edge_no_one_loop_continues_refuses ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 68.56s
+== slide.7
+test replace_face::pose_reach_rows::an_edge_no_one_loop_continues_refuses ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 60.98s
+== part
+test replace_face::pose_reach_rows::an_edge_no_one_loop_continues_refuses ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 49.51s
+== runback
+test replace_face::pose_reach_rows::an_edge_on_a_marched_section_continues_on_the_moved_one ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 10.57s
+== feetturn
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 51.03s
+== short
+test replace_face::spline_corner::a_marched_sections_end_bounds_no_edge ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 50.94s
+== nostrut
+test replace_face::move_mapped_endpoint_rows::a_moved_end_onto_the_other_is_refused ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 51.57s
+== strutkeep
+test replace_face::move_mapped_endpoint_rows::a_moved_end_onto_the_other_is_refused ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 50.99s
+== widths
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 51.09s
+== wideposed
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 5384 filtered out; finished in 51.32s
+done

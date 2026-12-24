@@ -1,0 +1,136 @@
+
+running 1 test
+base                                  7.3s ok rel -1.60e-12 union rel 2.4e-12 valid true open [true, true, true, true]
+ang75                                 9.1s ok rel -1.30e-12 union rel 1.0e-12 valid true open [true, true, true, true]
+ang75 off2 spin                      10.0s ok rel -9.53e-13 union rel -3.0e-12 valid true open [true, true, true, true]
+ang75 through open                   16.1s ok rel 7.95e-13 union rel 2.0e-12 valid true open [false, false, false, false]
+ang60                                10.2s ok rel -8.74e-12 union rel -5.6e-12 valid true open [true, true, true, true]
+ang60 off2 spin                      11.1s ok rel -1.14e-11 union rel -9.2e-12 valid true open [true, true, true, true]
+ang60 through open                   18.1s ok rel -7.04e-12 union rel -1.7e-12 valid true open [false, false, false, false]
+ang45                                12.0s ok rel -3.84e-11 union rel -2.4e-11 valid true open [true, true, true, true]
+test probes has been running for over 60 seconds
+ang45 off2 spin                      17.2s ok rel -3.54e-11 union rel -2.6e-11 valid true open [true, true, true, true]
+ang45 through open                   32.3s ok rel -3.68e-11 union rel -2.1e-11 valid true open [false, false, false, false]
+ang30                                26.4s ok rel -1.30e-10 union rel -8.4e-11 valid true open [true, true, true, true]
+ang30 off2 spin                      22.4s ok rel -1.22e-10 union rel -9.0e-11 valid true open [true, true, true, true]
+ratio5 t1                            13.3s ok rel 2.54e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+ang30 through open                   38.6s ok rel -1.85e-10 union rel -1.1e-10 valid true open [false, false, false, false]
+ratio5 t1 spun off                   17.3s ok rel 1.10e-11 union rel 4.9e-12 valid true open [true, true, true, true]
+ratio2 t0.5                          12.9s ok rel 4.74e-12 union rel 1.6e-12 valid true open [true, true, true, true]
+ratio2 t0.5 spun off                 14.7s ok rel 2.60e-12 union rel 1.5e-12 valid true open [true, true, true, true]
+ratio1 t0.3                          11.8s ok rel 2.81e-12 union rel 7.5e-13 valid true open [true, true, true, true]
+ratio1 t0.3 spun off                 11.2s ok rel 1.31e-12 union rel 7.6e-13 valid true open [true, true, true, true]
+ratio0.5 t0.2                        10.0s ok rel 4.54e-12 union rel 4.7e-13 valid true open [true, true, true, true]
+ratio0.5 t0.2 spun off                9.3s ok rel 1.01e-12 union rel 3.7e-13 valid true open [true, true, true, true]
+ratio0.5 t0.05                        9.5s ok rel 8.99e-12 union rel 4.7e-13 valid true open [true, true, true, true]
+ratio0.5 t0.05 spun off               9.0s ok rel -6.03e-12 union rel 3.7e-13 valid true open [true, true, true, true]
+thick0.001                           18.6s ok rel -6.41e-9 union rel 2.4e-12 valid true open [true, true, true, true]
+thick0.001 spun                      18.6s ok rel -4.02e-9 union rel 2.4e-12 valid true open [true, true, true, true]
+thick0.01                            18.1s ok rel -5.73e-10 union rel 2.4e-12 valid true open [true, true, true, true]
+thick0.01 spun                       17.5s ok rel -3.86e-10 union rel 2.4e-12 valid true open [true, true, true, true]
+thick0.1                             16.9s ok rel -5.50e-11 union rel 2.4e-12 valid true open [true, true, true, true]
+thick0.1 spun                        15.8s ok rel -5.25e-11 union rel 2.4e-12 valid true open [true, true, true, true]
+thick3 spun                          12.9s REFUSED(union rel 2.4e-12, ends 3) Face { face: FaceKey(7v7), error: CornerSection { vertex: VertexKey(8v1), edge: EdgeKey(8v1), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+thick3                               19.3s ok rel -1.15e-12 union rel 2.4e-12 valid true open [true, true, true, true]
+thick5 spun                          12.7s REFUSED(union rel 2.4e-12, ends 3) Face { face: FaceKey(7v7), error: CornerSection { vertex: VertexKey(8v1), edge: EdgeKey(8v1), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+thick5                               15.5s ok rel 2.54e-12 union rel 2.4e-12 valid true open [true, true, true, true]
+thick5.9 spun                        10.6s REFUSED(union rel 2.4e-12, ends 3) Face { face: FaceKey(7v7), error: CornerSection { vertex: VertexKey(8v1), edge: EdgeKey(8v1), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+thick5.9                             14.5s ok rel 2.69e-12 union rel 2.4e-12 valid true open [true, true, true, true]
+thick5.99 spun                        8.9s REFUSED(union rel 2.4e-12, ends 3) Face { face: FaceKey(7v7), error: CornerSection { vertex: VertexKey(8v1), edge: EdgeKey(8v1), verdict: NoRoot } }
+        | a face could not be offset inward: a corner of the face has no place on an edge beside it: the moved surface does not meet the edge near the corner. There is no way through yet
+thick5.99                            14.0s ok rel 2.70e-12 union rel 2.4e-12 valid true open [true, true, true, true]
+scale0.00001                          7.0s ok rel -1.78e-10 union rel 4.2e-10 valid true open [true, true, true, true]
+scale0.0001                          11.1s ok rel -1.62e-11 union rel 2.6e-11 valid true open [true, true, true, true]
+scale0.01                            33.5s ok rel 6.57e-13 union rel 2.8e-13 valid true open [true, true, true, true]
+far0.1                               20.8s ok rel -1.60e-12 union rel 2.4e-12 valid true open [true, true, true, true]
+scale0.1                             60.0s ok rel 7.04e-14 union rel 3.4e-14 valid true open [true, true, true, true]
+far0.1 pose                          21.3s ok rel -6.87e-12 union rel 3.8e-12 valid true open [true, true, true, true]
+far1                                 16.9s ok rel -1.61e-12 union rel 2.4e-12 valid true open [true, true, true, true]
+far1 pose                            19.9s ok rel -6.86e-12 union rel 3.8e-12 valid true open [true, true, true, true]
+far10                                16.7s ok rel -1.62e-12 union rel 2.4e-12 valid true open [true, true, true, true]
+far10 pose                           19.8s ok rel -6.89e-12 union rel 3.7e-12 valid true open [true, true, true, true]
+far100                               16.8s ok rel -1.91e-12 union rel 2.3e-12 valid true open [true, true, true, true]
+open[0]                              20.4s ok rel -1.69e-12 union rel 2.4e-12 valid true open [true, false, true, true]
+far100 pose                          21.4s ok rel -6.49e-12 union rel 3.7e-12 valid true open [true, true, true, true]
+open[1]                              17.7s ok rel -1.69e-12 union rel 2.4e-12 valid true open [false, true, true, true]
+open[2]                              18.3s ok rel -1.66e-12 union rel 2.4e-12 valid true open [true, true, false, true]
+open[0, 1]                           18.4s ok rel -1.78e-12 union rel 2.4e-12 valid true open [false, false, true, true]
+open[0, 2]                           18.4s ok rel -1.76e-12 union rel 2.4e-12 valid true open [true, false, false, true]
+open[1, 2]                           18.4s ok rel -1.76e-12 union rel 2.4e-12 valid true open [false, true, false, true]
+open[0, 1, 2]                        18.4s ok rel -1.84e-12 union rel 2.4e-12 valid true open [false, false, false, true]
+revolved1                            15.0s ok rel 5.02e-12 union rel 2.5e-12 valid true open [true, true, true, true]
+revolved1 spun open                  16.0s ok rel 5.71e-12 union rel 2.5e-12 valid true open [false, false, false, true]
+revolved2                            14.7s ok rel -2.83e-12 union rel -7.4e-13 valid true open [true, true, true, true]
+revolved2 spun open                  17.4s ok rel -3.25e-12 union rel -7.4e-13 valid true open [false, false, false, true]
+revolved3                            15.4s ok rel 3.79e-12 union rel -6.5e-13 valid true open [true, true, true, true]
+revolved3 spun open                  19.3s ok rel 4.37e-12 union rel -6.4e-13 valid true open [false, false, false, true]
+dirrev                               15.9s ok rel -2.83e-12 union rel -7.4e-13 valid true open [true, true, true, true]
+dirrev open                          16.2s ok rel -3.25e-12 union rel -7.4e-13 valid true open [false, false, false, true]
+flip                                 18.5s ok rel 4.18e-12 union rel 3.4e-12 valid true open [true, true, true, true]
+flip off open                        20.6s ok rel 2.09e-11 union rel 6.5e-12 valid true open [false, false, false, true]
+near9 s0                             47.9s ok rel -8.92e-13 union rel 1.2e-12 valid true open [true, true, true, true]
+near9 s.4                            47.9s ok rel -1.01e-12 union rel 1.2e-12 valid true open [true, true, true, true]
+near9.9 s0                           69.0s ok rel 3.80e-12 union rel 2.1e-12 valid true open [true, true, true, true]
+near9.9 s.4                          61.6s ok rel 3.84e-12 union rel 2.0e-12 valid true open [true, true, true, true]
+near9.99 s.4                         74.4s ok rel -1.15e-10 union rel 1.4e-13 valid true open [true, true, true, true]
+near9.99 s0                          80.0s ok rel -1.15e-10 union rel 2.5e-13 valid true open [true, true, true, true]
+near9.999 s0                         90.2s ok rel -1.47e-11 union rel 6.5e-13 valid true open [true, true, true, true]
+near9.99999 s0                        0.1s union: Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(-9.999999999940612e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::CcDecision::CrossingNest") } }
+near9.99999 s.4                       0.0s union: Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(-9.999999999940612e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::CcDecision::CrossingNest") } }
+near10 s0                             0.3s ok rel -3.44e-8 union rel -2.6e-8 valid true open [true, true, true, true]
+near10 s.4                            1.4s ok rel -2.01e-8 union rel -1.5e-8 valid true open [true, true, true, true]
+near10.00001 s0                       0.0s union: Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(-9.999999999940612e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::CcDecision::CrossingNest") } }
+near10.00001 s.4                      0.0s union: Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Value(-9.999999999940612e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::CcDecision::CrossingNest") } }
+near9.999 s.4                        92.2s ok rel -1.46e-11 union rel 5.8e-13 valid true open [true, true, true, true]
+near10.001 s.4                       76.7s ok rel 1.31e-11 union rel 4.5e-12 valid true open [true, true, true, true]
+near10.001 s0                        80.4s ok rel 1.27e-11 union rel 4.6e-12 valid true open [true, true, true, true]
+near10.01 s.4                        43.4s ok rel -1.96e-10 union rel -3.1e-11 valid true open [true, true, true, true]
+near10.01 s0                         46.2s ok rel -1.96e-10 union rel -3.0e-11 valid true open [true, true, true, true]
+near10.1 s.4                         34.8s ok rel -1.09e-9 union rel -5.4e-10 valid true open [true, true, true, true]
+near10.1 s0                          36.4s ok rel -1.09e-9 union rel -5.4e-10 valid true open [true, true, true, true]
+near11 s0                            25.1s ok rel -7.62e-8 union rel -1.1e-8 valid true open [true, true, true, true]
+near11 s.4                           25.1s ok rel -7.62e-8 union rel -1.1e-8 valid true open [true, true, true, true]
+edge-off3                             9.3s ok rel 1.76e-12 union rel 1.8e-12 valid true open [true, true, true, true]
+edge-off3.9                           5.9s REFUSED(union rel -1.3e-13, ends 3) Face { face: FaceKey(4v3), error: ReanchorCollapse { edge: EdgeKey(13v1), offset: -0.001 } }
+        | a face could not be offset inward: a wall 0.001 m thick reaches or passes the far end of an edge beside the face, which would leave that edge no length. Recourse: use a wall thinner than that edge is long
+edge-off3 through                    19.2s ok rel 3.04e-12 union rel 3.2e-12 valid true open [true, true, true, true]
+edge-off3.99                          6.2s REFUSED(union rel 2.0e-12, ends 3) Face { face: FaceKey(4v3), error: ReanchorCollapse { edge: EdgeKey(13v1), offset: -0.001 } }
+        | a face could not be offset inward: a wall 0.001 m thick reaches or passes the far end of an edge beside the face, which would leave that edge no length. Recourse: use a wall thinner than that edge is long
+edge-off3.9 through                  11.2s REFUSED(union rel -2.3e-13, ends 4) Face { face: FaceKey(5v3), error: ReanchorCollapse { edge: EdgeKey(20v1), offset: -0.001 } }
+        | a face could not be offset inward: a wall 0.001 m thick reaches or passes the far end of an edge beside the face, which would leave that edge no length. Recourse: use a wall thinner than that edge is long
+edge-off4                             0.0s union: CurvedPierceEscalated { operand: B, face: FaceKey(4v1), edge: EdgeKey(2v1), decision: ArcCylinderRoots, diag: Indeterminate { margin: MarginDiag(Value(-1.6834087604249669e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::ConicQuadricRead::SubSide") } }
+edge-off4 through                     0.0s union: GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cylinder, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(Unminted(Pinch)) }
+spin0 st0.13 off2                     8.3s ok rel 1.45e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+edge-off3.99 through                 12.6s REFUSED(union rel 3.5e-12, ends 4) Face { face: FaceKey(5v3), error: ReanchorCollapse { edge: EdgeKey(20v1), offset: -0.001 } }
+        | a face could not be offset inward: a wall 0.001 m thick reaches or passes the far end of an edge beside the face, which would leave that edge no length. Recourse: use a wall thinner than that edge is long
+spinB0 sb0.13                         7.9s ok rel 2.58e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin1 st0.39 off2                     5.0s REFUSED(union rel 5.6e-12, ends 3) Face { face: FaceKey(3v3), error: ReanchorCollapse { edge: EdgeKey(13v1), offset: -0.001 } }
+        | a face could not be offset inward: a wall 0.001 m thick reaches or passes the far end of an edge beside the face, which would leave that edge no length. Recourse: use a wall thinner than that edge is long
+spinB1 sb0.39                         8.3s ok rel 8.26e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin2 st0.65 off2                     9.0s ok rel 1.46e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+spinB2 sb0.65                         7.2s ok rel 2.60e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin3 st0.91 off2                    11.7s ok rel 1.46e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+spinB3 sb0.91                        14.2s ok rel 2.58e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin4 st1.17 off2                    13.7s ok rel 1.46e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+spinB4 sb1.17                         7.5s ok rel 2.58e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin5 st1.43 off2                     8.8s ok rel 1.36e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+spinB5 sb1.43                         7.1s ok rel 2.57e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spinB6 sb1.69                         7.7s ok rel 2.59e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin6 st1.69 off2                    11.5s ok rel 1.45e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+spin7 st1.95 off2                    17.9s ok rel 1.45e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+spinB7 sb1.95                        14.9s ok rel 2.60e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spinB8 sb2.21                        13.8s ok rel 2.60e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin8 st2.21 off2                    17.3s ok rel 1.46e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+spinB9 sb2.47                        14.0s ok rel 2.58e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin9 st2.47 off2                    17.5s ok rel 1.47e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+spinB10 sb2.73                       19.7s ok rel 9.53e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin10 st2.73 off2                   21.4s ok rel 1.47e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+spinB11 sb2.99                       19.5s ok rel 1.88e-13 union rel 5.5e-12 valid true open [true, true, true, true]
+spin11 st2.99 off2                   22.1s ok rel 1.46e-11 union rel 5.6e-12 valid true open [true, true, true, true]
+test probes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1216.02s
+

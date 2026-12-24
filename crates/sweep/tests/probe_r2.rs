@@ -292,7 +292,24 @@ fn shelled(body: &AtRestBody<f64>, t: f64, want: f64) -> Result<String, String> 
     let tol = Tol::witness();
     match topo::shell(body, t, tol) {
         Ok(o) => Ok(report(volume(&o.body), want, topo::validate_geometric(&o.body, tol).is_ok())),
-        Err(e) => Err(format!("REFUSED {}\n        | {e}", trunc(&format!("{e:?}")))),
+        Err(e) => {
+            let mut at = String::new();
+            if let topo::ShellError::Face { error, .. } = &e {
+                if let topo::ReplaceFaceError::CornerSection { vertex, edge, .. } = &**error {
+                    let p = body.vertex_points().find(|(k, _)| k == vertex).map(|(_, p)| p);
+                    at = format!(" vertex at {p:?}");
+                    for v in body.edge_views() {
+                        let (s, z) = (v.key(), v.certified());
+                        if let Some(c) = z {
+                            let (a, b) = c.params();
+                            let near = p.is_some_and(|p| c.carrier().eval(a).distance(p) < 1e-8 || c.carrier().eval(b).distance(p) < 1e-8);
+                            if near || s == *edge { at += &format!("\n          {s:?} {} {} from {:?} to {:?}", if s == *edge { "NAMED" } else { "" }, match c.carrier() { geom::Curve3::Line(_) => "line", geom::Curve3::Nurbs(_) => "nurbs", geom::Curve3::Periodic(_) => "periodic", _ => "conic" }, c.carrier().eval(a), c.carrier().eval(b)); }
+                        }
+                    }
+                }
+            }
+            Err(format!("REFUSED {}\n        | {e}{at}", trunc(&format!("{e:?}"))))
+        }
     }
 }
 fn verts_on_two(b: &Body<f64>) -> String {
@@ -358,6 +375,86 @@ fn more() -> Vec<(String, F)> {
             let c = C { big: 10., thin: 10., sb: f64::to_radians(sb), st: f64::to_radians(st), through, ang: 60., half: 60., reach: 50., pose: true, ..d() };
             v.push((format!("equal60 sb{sb} st{st} {through}"), Box::new(move || c.go())));
         }
+    }
+    // A seam that slides off the loop, or past the other seam, at thin walls.
+    for (n, sb, st, off, t) in [
+        ("off .5", 0.595f64.asin(), 0.3, 0.0, 0.5),
+        ("off .2", 0.598f64.asin(), 0.3, 0.0, 0.2),
+        ("off .1", 0.599f64.asin(), 0.3, 0.0, 0.1),
+        ("off -.5", -(0.595f64.asin()), 0.3, 0.0, 0.5),
+        ("past .5", 0.152f64.asin(), 0.95f64.asin(), -3.9, 0.5),
+        ("past .1", 0.152f64.asin(), 0.95f64.asin(), -3.9, 0.1),
+        ("past .3", 0.152f64.asin(), 0.95f64.asin(), -3.9, 0.3),
+        ("past .35", 0.152f64.asin(), 0.95f64.asin(), -3.9, 0.35),
+        ("past .4", 0.152f64.asin(), 0.95f64.asin(), -3.9, 0.4),
+    ] {
+        let c = C { sb, st, off, t, ..d() };
+        v.push((format!("seam {n}"), Box::new(move || {
+            let b = c.body()?;
+            let mut lens: Vec<f64> = b.edges().filter_map(|(k, _)| {
+                let e = b.edge_views().find(|v| v.key() == k)?;
+                let cv = e.certified()?;
+                if !matches!(cv.carrier(), geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)) { return None; }
+                let (a, z) = cv.params();
+                let n = 2000;
+                Some((0..n).map(|i| cv.carrier().eval(a + (z - a) * i as f64 / n as f64).distance(cv.carrier().eval(a + (z - a) * (i + 1) as f64 / n as f64))).sum::<f64>() * 1e3)
+            }).collect();
+            lens.sort_by(f64::total_cmp);
+            let r = c.go();
+            let f = |s: String| format!("loop edges mm {lens:.3?} {s}");
+            r.map(f).map_err(f)
+        })));
+    }
+    for t in [0.02, 0.1, 0.3] {
+        for (r, off) in [(9.0, 0.0), (9.5, 0.0), (9.9, 0.0), (9.99, 0.0), (6.0, 3.0), (6.0, 3.5), (6.0, 3.8), (6.0, 3.9), (3.0, 6.0), (3.0, 6.8), (9.0, 0.9)] {
+            for st in [0.0, 0.4, 0.9, 1.3] {
+                let c = C { thin: r, off, st, sb: 0.05, t, ..d() };
+                v.push((format!("wall t{t} r{r} off{off} st{st}"), Box::new(move || c.go())));
+            }
+        }
+    }
+    // Curved walls of other kinds, held to the union of the inset operands.
+    let k = 1e-3;
+    let cone = move |slope: f64, t: f64| {
+        let r = move |y: f64| 12.0 + slope * y - t * (1.0 + slope * slope).sqrt();
+        let (a, b) = (t - 15.0, 15.0 - t);
+        let v = [(0.0, a), (r(a), a), (r(b), b), (0.0, b)].map(|(x, y)| (Point2::new(x * k, y * k), 0.0)).to_vec();
+        finished("cone", revolved_about_y(v, sweep::Revolution::Full, Tol::witness()), Tol::witness())
+    };
+    let ball = move |t: f64| finished("ball", ball_poled_z((10.0 - t) * k, Vec3::new(0.0, 0.0, 0.0), Tol::witness()), Tol::witness());
+    let arm = move |r: f64, t: f64, off: f64, ang: f64, st: f64, turn: f64| {
+        let b = rod((r - t) * k, 0.0, (40.0 - t) * k, false, false);
+        moved(&b, rot(Vec3::unit_y(), turn) * Affine3::translation(Vec3::new(0.0, off * k, 0.0)) * rot(Vec3::unit_z(), PI / 2.0 - ang) * rot(Vec3::unit_y(), PI / 2.0) * rot(Vec3::unit_z(), st))
+    };
+    for (n, slope) in [("cone.1", -0.1), ("cone.5", -0.5), ("cone+.5", 0.5), ("ball", 0.0)] {
+        for (r, off, ang, st) in [(4.0, 0.0, 90.0f64, 0.0), (4.0, 1.0, 70.0, 0.7), (6.0, -2.0, 110.0, 1.2), (2.0, 3.0, 60.0, 2.0), (3.0, 2.0, 90.0, 2.6)] {
+            for t in [0.3, 1.0] {
+                for pose in [false, true] {
+                    let ang = ang.to_radians();
+                    v.push((format!("kind {n} r{r} off{off} a{ang:.2} t{t} {pose}"), Box::new(move || {
+                        let of = |t: f64| unite(&if n == "ball" { ball(t) } else { cone(slope, t) }, &arm(r, t, off, ang, st, 0.4));
+                        let mut b = of(0.0)?;
+                        let want = volume(&b) - volume(&of(t)?);
+                        if pose { b = moved(&b, Affine3::translation(Vec3::new(1.0, 2.0, -0.5)) * rot(Vec3::unit_x(), 0.7) * rot(Vec3::unit_y(), -1.1)); }
+                        shelled(&b, t * k, want)
+                    })));
+                }
+            }
+        }
+    }
+    // A manifold: two branches on one run, the second crossing the first or beside it.
+    for (n, z, st) in [("beside", 14.0, 0.3), ("crossing", 5.0, 0.3)] {
+        v.push((format!("kind manifold {n}"), Box::new(move || {
+            let of = |t: f64| {
+                let run = rod((10.0 - t) * k, (t - 30.0) * k, (30.0 - t) * k, false, false);
+                let one = |z: f64, turn: f64, r: f64| moved(&rod((r - t) * k, 0.0, (30.0 - t) * k, false, false), Affine3::translation(Vec3::new(0.0, 0.0, z * k)) * rot(Vec3::unit_z(), turn) * rot(Vec3::unit_y(), PI / 2.0) * rot(Vec3::unit_z(), st));
+                let a = unite(&run, &one(-z / 2.0, 0.0, 6.0))?;
+                unite(&a, &one(z / 2.0, 0.6, 5.0))
+            };
+            let b = of(0.0)?;
+            let want = volume(&b) - volume(&of(1.0)?);
+            shelled(&b, k, want)
+        })));
     }
     for t in [0.05, 0.1] {
         for x0 in [0.5, 0.2] {
