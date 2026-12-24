@@ -79,52 +79,52 @@
 //! # Predicates (all K-tagged through the Q1 funnel; meters, but for the
 //! volume's sign, which is read against no length)
 //!
-//! - **`bool_point_in_solid_plane`**: signed elevation of `q` off a
+//! - **`SolidPointRead::OnPlane`**: signed elevation of `q` off a
 //!   face's carrier (boundary pre-pass; Zero ⇒ on the carrier ⇒ trim
 //!   test). On a plane, an in-band elevation refuses only where `q`'s
 //!   foot on the plane is not definitely outside the face: a point in
 //!   band of a carrier far from its face is off that face.
-//! - **`bool_point_in_solid_sphere`**: the same pre-pass question on a
+//! - **`SolidPointRead::OnSphere`**: the same pre-pass question on a
 //!   sphere face, the linearized radial residual `(|q − c|² − r²)/2r`
 //!   (metres).
-//! - **`bool_point_in_solid_denom`**: the parallel-ray gate, a length:
+//! - **`SolidPointRead::Denom`**: the parallel-ray gate, a length:
 //!   `d·n` per planar face, and a wall's `|d⊥|` (the line × quadric
-//!   door's `curve_face_pose_axis_parallel`), each levered by how
+//!   door's `geom_brep::EdgeFacePose::AxisParallel`), each levered by how
 //!   far from `q` the selection's ball reaches (`selection_ball`), so the
 //!   margin is how far the ray rises off the plane, or drifts off its
 //!   distance from the axis, over every length at which it could meet
 //!   the face.
 //!   Zero ⇒ the ray runs along the carrier: it skips the face where `q`
-//!   is definitely off the carrier (`bool_point_in_solid_clearance`) or,
+//!   is definitely off the carrier (`SolidPointRead::Clearance`) or,
 //!   on a plane, the face lies definitely beside the ray
-//!   (`bool_point_in_solid_beside`); otherwise the ray is abandoned. The
+//!   (`SolidPointRead::Beside`); otherwise the ray is abandoned. The
 //!   wall arm's outward sign at a root is read off the decided
 //!   discriminant, never re-decided.
-//! - **`bool_point_in_solid_clearance`**: `|elev|`, the unsigned
+//! - **`SolidPointRead::Clearance`**: `|elev|`, the unsigned
 //!   distance of `q` off a carrier a ray runs along within the band (a
 //!   plane's elevation, a wall's linearized residual). Positive ⇒ the
 //!   ray cannot reach the face; Zero ⇒ graze; in band ⇒ the ray is
 //!   abandoned. Unsigned because the side is not the question: which
 //!   side `q` is on decides nothing here.
-//! - **`bool_point_in_solid_beside`**: for a ray running along a planar
+//! - **`SolidPointRead::Beside`**: for a ray running along a planar
 //!   face's carrier, the face's clearance off the plane through the ray
 //!   normal to that carrier (the larger of its two sides'), over the
 //!   hull of its outer loop. Positive ⇒ the ray passes beside the face.
-//! - **`bool_point_in_solid_advance`**: the crossing's advance `t`
+//! - **`SolidPointRead::Advance`**: the crossing's advance `t`
 //!   along the ray (Zero ⇒ crossing at `q` — graze, retry).
-//! - **`bool_cone_partial_reach`**: a point's distance from a cone's
+//! - **`SolidPointRead::ConePartialReach`**: a point's distance from a cone's
 //!   apex against the ball an untrimmable cone face lies in (Positive ⇒
 //!   that face cannot hold the point; anything else refuses or sets the
 //!   ray aside).
 //! - The in-face walk's rows are its own module's (`point_in_loop_*`
 //!   for a loop of lines, `point_in_arc_loop_*` for a loop with arcs —
 //!   [`crate::containment::point_in_loop`] lists them).
-//! - **`bool_point_in_solid_order`**: two crossings' advances, the
+//! - **`SolidPointRead::Order`**: two crossings' advances, the
 //!   least found and every other asked against it (Zero ⇒ a tie with
 //!   the closest ⇒ graze, retry). The winning crossing's
 //!   already-decided `denom` sign is the In/Out verdict — no second
 //!   decision on the same margin.
-//! - **`curve_face_pose_disc`**: the ray/sphere discriminant, metered
+//! - **`geom_brep::EdgeFacePose::Disc`**: the ray/sphere discriminant, metered
 //!   as a length (`disc / 2r`; `√disc` is the half-chord in metres).
 //!   Zero ⇒ a tangent ray — graze, retry; Negative ⇒ definite miss.
 //!   The outward sign at each root is read off the SAME decided
@@ -135,54 +135,54 @@
 //!   inside the ball holding the face. A run at the apex, a ray parallel
 //!   to a generator, a tangency or a root the meter cannot place grazes,
 //!   retry; a definite miss is a miss.
-//! - **`bool_ray_cone_nappe`**: the hit's height over the apex along
+//! - **`SolidPointRead::RayConeNappe`**: the hit's height over the apex along
 //!   the axis, which says the nappe whose outward normal the hit is read
 //!   by. Zero ⇒ the hit is at the apex, where the SURFACE (not merely
 //!   the chart) is singular and no outward normal exists: the crossing
 //!   is offered sideless, and grazes where it counts.
 //! - **`bool_ruled_region_*`**: whether a cylinder or cone hit lies in
 //!   the face, its region read from its edges ([`crate::ruled_region`]).
-//! - **`bool_ray_cone_incidence`**: `d·n̂` at a cone hit, levered by the
+//! - **`SolidPointRead::RayConeIncidence`**: `d·n̂` at a cone hit, levered by the
 //!   local radius — the cone's analogue of the plane arm's `denom`.
-//! - **`line_quadric_torus_disc`**: the ray×torus QUARTIC's discriminant,
+//! - **`geom_brep::LineQuadricRead::TorusDisc`**: the ray×torus QUARTIC's discriminant,
 //!   metered over `(R + r)¹¹` (a length: for a monic quartic the
 //!   discriminant is the squared product of root gaps), read exactly on
 //!   the coefficients. Zero ⇒ a repeated root — graze, retry. Its two
 //!   companions
-//!   **`line_quadric_torus_shape`** and **`line_quadric_torus_depth`** split the
+//!   **`geom_brep::LineQuadricRead::TorusShape`** and **`geom_brep::LineQuadricRead::TorusDepth`** split the
 //!   positive-discriminant case into four real roots and none; a Zero on
 //!   either leaves the count uncertain, which this door never answers
-//!   on. **`line_quadric_torus_odd`** selects the biquadratic closed form,
-//!   **`line_quadric_torus_split_lead`** and **`line_quadric_torus_split`** are
+//!   on. **`geom_brep::LineQuadricRead::TorusOdd`** selects the biquadratic closed form,
+//!   **`geom_brep::LineQuadricRead::TorusSplitLead`** and **`geom_brep::LineQuadricRead::TorusSplit`** are
 //!   the factorization's own certifications. A constructed root set
 //!   that disagrees with the certified count
 //!   ([`Unsettled::CountDisagrees`]) blocks the ray, carrying both
 //!   counts ([`PointInSolidError::RootCountDisagrees`]).
-//! - **`bool_ray_torus_incidence`**: `d·n̂` at a torus hit, levered by
+//! - **`SolidPointRead::RayTorusIncidence`**: `d·n̂` at a torus hit, levered by
 //!   the tube radius.
 //! - A torus face outside a closed group is read from its boundary
 //!   edges by [`crate::torus_region`], under its own rows
-//!   (`bool_torus_region_*`, `bool_torus_frame_radius`).
+//!   (`bool_torus_region_*`, `TorusRegionRead::FrameRadius`).
 //! - A cylinder or cone face is read from its boundary edges by
 //!   [`crate::ruled_region`], under its own rows (`bool_ruled_region_*`),
 //!   except a cylinder face held by the turn of its loops
 //!   ([`wall_crosses_by_turn`], under `_winding`).
 //!   One whose region cannot be read refuses only within a ball holding
-//!   it: **`bool_wall_outline_reach`** on a wall, **`bool_cone_partial_reach`**
+//!   it: **`SolidPointRead::WallOutlineReach`** on a wall, **`SolidPointRead::ConePartialReach`**
 //!   on a cone (a distance less a radius, metres).
-//! - **`bool_point_in_solid_vertex`**: a ray's distance from a vertex of
+//! - **`SolidPointRead::Vertex`**: a ray's distance from a vertex of
 //!   an edge it is read against (metres); in band ⇒ a corner, Zero ⇒ a
-//!   graze. **`bool_point_in_solid_edge`**: the lower end of the
+//!   graze. **`SolidPointRead::Edge`**: the lower end of the
 //!   enclosed gap between the ray and a line edge's line, read by the
 //!   census's closest read (`census::line_passes`); not Positive ⇒ the
-//!   ray meets the edge where **`bool_point_in_solid_edge_span`** puts
+//!   ray meets the edge where **`SolidPointRead::EdgeSpan`** puts
 //!   the closest point definitely inside the edge.
-//!   **`bool_point_in_solid_winding`**: the turn of a face's loops about
+//!   **`SolidPointRead::Winding`**: the turn of a face's loops about
 //!   the ray's hit (a planar face's, or a cylinder face's on an image of
 //!   its wall), less `π`, levered by the reach; Positive ⇒ the hit is
 //!   inside the face. Read through the unlogged door, as it is definite
 //!   by construction.
-//! - **`side_at_infinity_advance`**, **`_denom`**, **`_clearance`**,
+//! - **`SideAtInfinityRead::Advance`**, **`_denom`**, **`_clearance`**,
 //!   **`_beside`**, **`_order`**, **`_vertex`**, **`_edge`**,
 //!   **`_edge_span`** and **`_winding`**: the planar rows above, as a ray aimed
 //!   from beyond the selection decides them
@@ -196,14 +196,14 @@
 //!   the selection at a face, 10° off its normal, reads it off its count
 //!   on the rows above; only where no
 //!   face offers an aim that reads,
-//!   **`bool_point_in_solid_infinity_enclosure`**, the sign of the
+//!   **`SolidPointRead::AtInfinityEnclosure`**, the sign of the
 //!   selection's volume, does.
-//! - **`bool_point_past_every_reach`**: where the ray test has no arm for
+//! - **`SolidPointRead::PastEveryReach`**: where the ray test has no arm for
 //!   a face of the selection, or a spline face's trim does not read in
 //!   its chart, how far `q` stands past the hull of every
 //!   face's reach along a direction that turns with the body, less the
 //!   sweep pad (metres); Positive ⇒ the side at infinity
-//!   ([`past_every_reach`]). **`bool_point_axis`**: the offset from the
+//!   ([`past_every_reach`]). **`SolidPointRead::Axis`**: the offset from the
 //!   faces' anchor to `q`, before it is read as one of those directions.
 
 pub(crate) use crate::rows::RayRows;
@@ -240,6 +240,60 @@ use crate::surface_group::surface_group;
 use crate::torus_region::{TorusFaceRegion, torus_face_region};
 use geom::Surface;
 use geom_core::Tol;
+
+geom_core::decisions! {
+    /// Where a point lies against a solid.
+    pub enum SolidPointRead {
+        /// The question the scheduled rays read in turn
+        /// ([`ray_walk::walk`]): which side of the selection's material a
+        /// point off its boundary lies.
+        Read,
+        /// The point stands past every face.
+        PastEveryReach,
+        /// The point stands off the faces' anchor.
+        Axis,
+        /// Which side of a planar face's plane the point is on.
+        OnPlane,
+        /// The point is on a sphere face's carrier.
+        OnSphere,
+        /// The point is within a wall's outline.
+        WallOutlineReach,
+        /// A ray's meeting with a wall is a crossing.
+        WallTurnTrue,
+        /// The point is within a partial cone's reach.
+        ConePartialReach,
+        /// A ray's root is on the face's nappe.
+        RayConeNappe,
+        /// Which way a ray crosses a cone.
+        RayConeIncidence,
+        /// Which way a ray crosses a torus.
+        RayTorusIncidence,
+        /// A crossing is ahead along the ray.
+        Advance,
+        /// The ray crosses a face's plane.
+        Denom,
+        /// The ray stands clear of a face's boundary.
+        Clearance,
+        /// A face lies to one side of the ray.
+        Beside,
+        /// Which of two crossings comes first.
+        Order,
+        /// The ray meets a vertex.
+        Vertex,
+        /// The ray meets an edge.
+        Edge,
+        /// The ray meets an edge within its span.
+        EdgeSpan,
+        /// Which way the boundary winds about the ray.
+        Winding,
+        /// An edge the ray meets stands for the crossing.
+        MetEdgeRepresents,
+        /// An edge the ray meets is within reach.
+        MetEdgeReaches,
+        /// Which side of the boundary infinity is on.
+        AtInfinityEnclosure,
+    }
+}
 
 /// The trilean answer: is `q` in the solid's **material**?
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1238,14 +1292,6 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// K name: how far a point stands past the hull of a selection's face
-/// reaches, along one candidate direction (metres).
-const PAST_EVERY_REACH: &str = "bool_point_past_every_reach";
-
-/// K name: the offset from a selection's anchor to a point (metres),
-/// before it is read as a unit axis.
-pub(crate) const POINT_AXIS: &str = "bool_point_axis";
-
 /// **The hull of a selection's face reaches** (`census::face_reach_in`,
 /// the box rules' one map), read along directions that turn with the
 /// body: each planar face's outward normal, and the axis from the
@@ -1298,7 +1344,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
             let at = dir.get().dot(Vec3::new(q.x, q.y, q.z));
             let past = |m: T| {
                 matches!(
-                    decide(PAST_EVERY_REACH, Margin::of(m - pad), band),
+                    decide(SolidPointRead::PastEveryReach, Margin::of(m - pad), band),
                     Ok(Sign::Positive)
                 )
             };
@@ -1313,7 +1359,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         }
         let Some(dir) = self
             .anchor
-            .and_then(|a| UnitVec3::new(q - a, POINT_AXIS, band).ok())
+            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis.key(), band).ok())
         else {
             return false;
         };
@@ -1880,7 +1926,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     // (`missed_side`), which says how the ray's reading ranks.
     let read = MissedRead::new();
     ray_walk::walk(
-        POINT_READ,
+        SolidPointRead::Read,
         &SCHEDULE,
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
@@ -1919,7 +1965,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             // answers the same whichever way the normal points,
             // and `point_in_face` below is ray parity (ditto).
             let elev = geom::plane_offset(origin, normal, q);
-            match decide("bool_point_in_solid_plane", Margin::of(elev), band) {
+            match decide(SolidPointRead::OnPlane, Margin::of(elev), band) {
                 // In-plane: ON the boundary iff within the face
                 // region (a loop-boundary graze is also ON).
                 Ok(Sign::Zero) => match point_in_face(body, face, normal, q, band)? {
@@ -1934,8 +1980,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
                 // elevation; otherwise the elevation is the answer.
                 Err(diag) => match point_in_face(body, face, normal, q - normal * elev, band) {
                     Ok(Some(false)) => {}
-                    Ok(Some(true) | None) => return Err(escalate(diag)),
-                    Err(e) if e.in_band() => return Err(escalate(diag)),
+                    Ok(Some(true) | None) => return Err(escalate(diag.erased())),
+                    Err(e) if e.in_band() => return Err(escalate(diag.erased())),
                     Err(e) => return Err(e),
                 },
             }
@@ -1951,11 +1997,11 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ..
         } => {
             if decide(
-                "bool_point_in_solid_plane",
+                SolidPointRead::OnPlane,
                 Margin::of(wall_elevation(wall, radius, q)),
                 band,
             )
-            .map_err(escalate)?
+            .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 match region.contains(q, band).map_err(|e| e.of_face(face))? {
@@ -1976,7 +2022,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ..
         } => {
             let elev = geom_brep::cone_elevation(cone, half_angle, None, q);
-            if decide("bool_point_in_solid_plane", Margin::of(elev), band).map_err(escalate)?
+            if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 match region.contains(q, band).map_err(|e| e.of_face(face))? {
@@ -2009,14 +2056,15 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ball,
         } => {
             let elev = geom_brep::cone_elevation(cone, half_angle, None, q);
-            if decide("bool_point_in_solid_plane", Margin::of(elev), band).map_err(escalate)?
+            if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
                 && decide(
-                    "bool_cone_partial_reach",
+                    SolidPointRead::ConePartialReach,
                     Margin::of(ball.stand_off(q)),
                     band,
                 )
-                .map_err(escalate)?
+                .map_err(|e| escalate(e.erased()))?
                     != Sign::Positive
             {
                 return Err(PointInSolidError::PartialConeFace { face });
@@ -2028,18 +2076,18 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ball,
         } => {
             if decide(
-                "bool_point_in_solid_plane",
+                SolidPointRead::OnPlane,
                 Margin::of(wall_elevation(wall, radius, q)),
                 band,
             )
-            .map_err(escalate)?
+            .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
                 && decide(
-                    "bool_wall_outline_reach",
+                    SolidPointRead::WallOutlineReach,
                     Margin::of(ball.stand_off(q)),
                     band,
                 )
-                .map_err(escalate)?
+                .map_err(|e| escalate(e.erased()))?
                     != Sign::Positive
             {
                 return Err(PointInSolidError::WallOutlineUnsupported { face });
@@ -2060,7 +2108,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
                 return Ok(false);
             }
             let elev = ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius);
-            if decide("bool_point_in_solid_sphere", Margin::of(elev), band).map_err(escalate)?
+            if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 return Ok(true);
@@ -2077,7 +2126,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             sense: _, // a residual against Zero: orientation-free
         } => {
             let elev = ((q - center).norm_squared() - radius.powi(2)) / (T::from_f64(2.0) * radius);
-            if decide("bool_point_in_solid_sphere", Margin::of(elev), band).map_err(escalate)?
+            if decide(SolidPointRead::OnSphere, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 match region.contains(q, band).map_err(|e| e.of_face(face))? {
@@ -2106,7 +2156,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
                 return Ok(false);
             }
             let elev = torus_elevation(torus, major_radius, minor_radius, q);
-            if decide("bool_point_in_solid_plane", Margin::of(elev), band).map_err(escalate)?
+            if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 return Ok(true);
@@ -2122,7 +2173,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ..
         } => {
             let elev = torus_elevation(torus, major_radius, minor_radius, q);
-            if decide("bool_point_in_solid_plane", Margin::of(elev), band).map_err(escalate)?
+            if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
+                .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
             {
                 match region.contains(q, band).map_err(|e| e.of_face(face))? {
@@ -2319,18 +2371,18 @@ fn torus_crossings<T: Decide>(
 /// zero band; an in-band elevation abandons the ray. An interval
 /// enclosure that straddles a band edge decides nothing, and abandons it
 /// too.
-fn clear_of_carrier<T: Decide>(
+fn clear_of_carrier<N: geom_core::decision::Names, T: Decide>(
     elev: T,
     face: FaceKey,
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
 ) -> Result<bool, RayFault<PointInSolidError>> {
     match decide(rows.clearance(), Margin::of(elev.abs()), band) {
         Ok(Sign::Zero) => Ok(false),
         Ok(_) => Ok(true),
         Err(diag) => Err(RayFault::InBand(PointInSolidError::Escalated {
             face,
-            diag,
+            diag: N::erase(diag),
         })),
     }
 }
@@ -2342,16 +2394,16 @@ fn clear_of_carrier<T: Decide>(
 /// of its outer loop's vertices and its edges' covers
 /// ([`loop_hull`](crate::containment::loop_hull)), so when
 /// every one of them is definitely on one side of that plane, no point
-/// of the face is on the ray. `bool_point_in_solid_beside` decides the
+/// of the face is on the ray. `SolidPointRead::Beside` decides the
 /// larger of the two sides' clearances; anything but Positive abandons
 /// the ray, and a loop that does not read is the body's refusal.
-fn ray_passes_beside<T: Decide>(
+fn ray_passes_beside<N: geom_core::decision::Names, T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     ray: &geom::Ray<T>,
     normal: Vec3<T>,
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
 ) -> Result<bool, RayFault<PointInSolidError>> {
     let geom::Line { origin: q, dir: d } = ray.line();
     let area = body
@@ -2382,17 +2434,18 @@ fn ray_passes_beside<T: Decide>(
     let (Some(above), Some(below)) = (above, below) else {
         unreachable!("a cycle loop has a vertex")
     };
-    Ok(decide(rows.beside(), Margin::of(above.max(below)), band)
-        .map_err(|diag| RayFault::InBand(PointInSolidError::Escalated { face, diag }))?
-        == Sign::Positive)
+    Ok(
+        decide(rows.beside(), Margin::of(above.max(below)), band).map_err(|diag| {
+            RayFault::InBand(PointInSolidError::Escalated {
+                face,
+                diag: N::erase(diag),
+            })
+        })? == Sign::Positive,
+    )
 }
 
-/// The question the scheduled rays read in turn ([`ray_walk::walk`]):
-/// which side of the selection's material a point off its boundary lies.
-pub(crate) const POINT_READ: &str = "bool_point_in_solid_read";
-
 /// A schedule ray's rows (module docs).
-const SCHEDULE_ROWS: RayRows = crate::rows::SCHEDULE_RAY;
+const SCHEDULE_ROWS: RayRows<SolidPointRead> = crate::rows::SCHEDULE_RAY;
 
 /// One ray of the sweep: the side its running count reads
 /// ([`Crossings::first_count_as`]), or `None` where it crosses nothing
@@ -2548,11 +2601,11 @@ impl<T: Copy> RayHit<T> {
     ///
     /// [`RayFault::InBand`] with the pair's first face, its gap and the
     /// other face; [`RayFault::Graze`] at a tie.
-    pub(crate) fn pair_as<U: Decide>(
+    pub(crate) fn pair_as<N: geom_core::decision::Names, U: Decide>(
         &self,
         body: &Body<U>,
         other: &Self,
-        order: &'static str,
+        order: N,
         band: Band,
     ) -> Result<(), RayFault<(FaceKey, Indeterminate, FaceKey)>>
     where
@@ -2577,7 +2630,7 @@ impl<T: Copy> RayHit<T> {
             Margin::of((self.at - other.at).abs() - self.slack - other.slack),
             band,
         );
-        if along == Ok(Sign::Positive) {
+        if along.is_ok_and(|s| s == Sign::Positive) {
             return Ok(());
         }
         for a in self.faces() {
@@ -2586,7 +2639,7 @@ impl<T: Copy> RayHit<T> {
                     continue;
                 }
                 return Err(match along {
-                    Err(diag) => RayFault::InBand((a, diag, b)),
+                    Err(diag) => RayFault::InBand((a, N::erase(diag), b)),
                     Ok(_) => RayFault::Graze,
                 });
             }
@@ -2633,12 +2686,12 @@ type SplineRoot<T> = ((Value<T>, Value<T>), RootSide);
 
 /// **Whether advance `at`, on the value channel, lies ahead of `ray`'s
 /// start**: [`geom::Ray::ahead`] read on the value channel.
-fn ahead_of<T: Decide>(
+fn ahead_of<N: geom_core::decision::Names, T: Decide>(
     ray: &geom::Ray<T>,
     at: Value<T>,
-    site: &'static str,
+    site: N,
     band: Band,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     let past = if geom_core::is_exact_zero(ray.start()) {
         at
     } else {
@@ -2774,13 +2827,13 @@ enum RootSide {
 /// A mark matters only where the count reaches it
 /// ([`Crossings::first_count_as`]).
 #[allow(clippy::too_many_arguments)] // the ray, the planes and the rows, no less
-fn edge_meets<T: Decide>(
+fn edge_meets<N: geom_core::decision::Names, T: Decide>(
     body: &Body<T>,
     planes: &[PlaneCross<T>],
     ray: &geom::Ray<T>,
     reach: T,
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
 ) -> Result<EdgeMeets<T>, RayFault<PointInSolidError>> {
     let geom::Line { origin: q, dir: d } = ray.line();
     let crossed = |f: FaceKey| planes.iter().any(|c| c.face == f);
@@ -2810,11 +2863,10 @@ fn edge_meets<T: Decide>(
         meets.lines.insert(pass.edge);
         meets.read.insert(pass.edge);
         meets.clear.insert(pass.edge);
-        let Some(gap) = Reach::of(geom_core::k_stats::decide_magnitude(
-            rows.edge(),
-            Margin::of(pass.gap[0]),
-            band,
-        ))
+        let Some(gap) = Reach::of(
+            geom_core::k_stats::decide_magnitude(rows.edge(), Margin::of(pass.gap[0]), band)
+                .map_err(N::erase),
+        )
         .met() else {
             continue;
         };
@@ -2830,12 +2882,12 @@ fn edge_meets<T: Decide>(
         let mut inside = true;
         for [lo, hi] in pass.reach {
             // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            if decide(rows.edge_span(), Margin::of(lo), band) == Ok(Sign::Positive) {
+            if decide(rows.edge_span(), Margin::of(lo), band).is_ok_and(|s| s == Sign::Positive) {
                 continue;
             }
             inside = false;
             // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-            if decide(rows.edge_span(), Margin::of(hi), band) != Ok(Sign::Negative) {
+            if !decide(rows.edge_span(), Margin::of(hi), band).is_ok_and(|s| s == Sign::Negative) {
                 meets.mark(faces, at, Mark::Graze);
             }
             break;
@@ -2870,14 +2922,14 @@ impl<T: Decide> EdgeMeets<T> {
     /// closest to it. Its distance from the ray, a short chain on in-box
     /// coordinates, is decided as read: its rounding is the run's
     /// (`geom_core::tolerance::admissible`), not charged here.
-    fn vertex(
+    fn vertex<N: geom_core::Names>(
         &mut self,
         body: &Body<T>,
         v: crate::entity::VertexKey,
         faces: [FaceKey; 2],
         (ray, top): (&geom::Ray<T>, T),
         band: Band,
-        rows: RayRows,
+        rows: RayRows<N>,
     ) -> Result<(), RayFault<PointInSolidError>> {
         if self.vertices.contains(&v) {
             return Ok(());
@@ -2905,7 +2957,7 @@ impl<T: Decide> EdgeMeets<T> {
             Err(gap) => self.mark(
                 faces,
                 along,
-                Mark::SetAside(crate::side_reader::MarkKind::Corner, gap),
+                Mark::SetAside(crate::side_reader::MarkKind::Corner, N::erase(gap)),
             ),
         }
         Ok(())
@@ -2931,9 +2983,9 @@ impl<T: Decide> EdgeMeets<T> {
 /// What a turn of a face's loops is read under: the band and the ray's
 /// rows.
 #[derive(Clone, Copy)]
-struct TurnRay {
+struct TurnRay<N> {
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
 }
 
 /// **Whether a ray crosses planar `face` at `p`**, off the turn of its
@@ -2946,12 +2998,12 @@ struct TurnRay {
 /// face and `0` outside it, to rounding: `|turn| − π` is `±π`, definite
 /// by construction ([`turned_inside`]). No auxiliary direction is cast,
 /// so no tie the face's geometry does not hold is ever decided.
-fn crosses_by_turn<T: Decide>(
+fn crosses_by_turn<N: geom_core::Names, T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (normal, p): (Vec3<T>, Point3<T>),
     arm: Lever<T>,
-    ray: TurnRay,
+    ray: TurnRay<N>,
 ) -> Result<Option<bool>, RayFault<PointInSolidError>> {
     match loop_turn(body, face, normal, p, |x| x)? {
         Some(turn) => turned_inside(face, turn, arm, ray).map(Some),
@@ -2975,19 +3027,19 @@ fn crosses_by_turn<T: Decide>(
 /// it only where the face is met at no edge and every edge bounding it is
 /// one the ray was decided clear of ([`EdgeMeets::clear`]), so `p` lies
 /// off every one; `None` too where `p` lies nearer an edge than twice how
-/// far the edge is off its ruling or parallel (`bool_wall_turn_true`,
+/// far the edge is off its ruling or parallel (`SolidPointRead::WallTurnTrue`,
 /// below). The turn is read as a planar face's is ([`turned_inside`]): no
 /// path is walked.
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn wall_crosses_by_turn<T: Decide>(
+fn wall_crosses_by_turn<N: geom_core::Names, T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (origin, axis, radius): (Point3<T>, UnitVec3<T>, T),
     (p, arm): (Point3<T>, Lever<T>),
-    ray: TurnRay,
+    ray: TurnRay<N>,
 ) -> Result<Option<bool>, RayFault<PointInSolidError>> {
     let band = ray.band;
     let axis = UnitVec3::squared(axis.get());
@@ -3007,7 +3059,7 @@ fn wall_crosses_by_turn<T: Decide>(
     // The image carries a ruling to a segment, and a circle to a circle,
     // exactly where the ruling lies along the axis and the circle is a
     // parallel. Tier 3 admits an edge off that by its band's zero
-    // (`props_cylinder_circle_tilt`, `props_meridian_axial`), so off it by
+    // (`geom_brep::CylinderFaceRead::CircleTilt`, `geom_brep::MeridianRead::Axial`), so off it by
     // up to `√(2εr)` along the axis: where `p` lies nearer the edge than
     // twice how far the edge is off, the image may misplace it, and the
     // face is not read so here. For an edge on its line or parallel the
@@ -3060,7 +3112,7 @@ fn wall_crosses_by_turn<T: Decide>(
             return Ok(None);
         };
         if decide(
-            "bool_wall_turn_true",
+            SolidPointRead::WallTurnTrue,
             Margin::of(clear - off * T::from_f64(2.0)),
             band,
         ) != Ok(Sign::Positive)
@@ -3085,11 +3137,11 @@ fn wall_crosses_by_turn<T: Decide>(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F23): the winding's undecided outcome ends the ray, an attempt of the side reader's door or the ray walk's, whose frame holds it"
 )]
-fn turned_inside<T: Decide>(
+fn turned_inside<N: geom_core::Names, T: Decide>(
     face: FaceKey,
     turn: T,
     arm: Lever<T>,
-    ray: TurnRay,
+    ray: TurnRay<N>,
 ) -> Result<bool, RayFault<PointInSolidError>> {
     Ok(geom_core::k_stats::check_unlogged(
         ray.rows.winding(),
@@ -3097,8 +3149,12 @@ fn turned_inside<T: Decide>(
         ray.band,
         "F23",
     )
-    .map_err(|diag| RayFault::InBand(PointInSolidError::Escalated { face, diag }))?
-        == Sign::Positive)
+    .map_err(|diag| {
+        RayFault::InBand(PointInSolidError::Escalated {
+            face,
+            diag: N::erase(diag),
+        })
+    })? == Sign::Positive)
 }
 
 /// **`n̂·(u × w)` and `u·w` of two vectors across the unit `normal`**,
@@ -3443,12 +3499,12 @@ fn cone_door<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// A graze, or a decision in band.
-fn carrier_roots<T: geom_brep::ScalarLanes>(
+fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
     geos: &[(FaceKey, FaceGeo<T>)],
     ray: &geom::Ray<T>,
     reach: T,
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
 ) -> Result<CarrierRoots<T>, RayFault<PointInSolidError>> {
     let q = ray.line().origin;
     let (mut roots, mut missed) = (Vec::new(), Vec::new());
@@ -3713,13 +3769,15 @@ fn root_outward<T: Decide>(
             let p = solved()?;
             let wp = p - apex;
             let hp = wp.dot(axis.get());
-            if decide("bool_ray_cone_nappe", Margin::of(hp), band).map_err(escalate)? == Sign::Zero
+            if decide(SolidPointRead::RayConeNappe, Margin::of(hp), band)
+                .map_err(|e| escalate(e.erased()))?
+                == Sign::Zero
             {
                 return Ok(Sign::Zero);
             }
             Ok(oriented(
                 decide(
-                    "bool_ray_cone_incidence",
+                    SolidPointRead::RayConeIncidence,
                     Margin::levered(
                         d.get().dot(chart_normal(body, face, p)?),
                         geom_brep::curvature_lever_arm(
@@ -3729,7 +3787,7 @@ fn root_outward<T: Decide>(
                     ),
                     band,
                 )
-                .map_err(escalate)?,
+                .map_err(|e| escalate(e.erased()))?,
                 sense,
             ))
         }
@@ -3737,14 +3795,14 @@ fn root_outward<T: Decide>(
             let p = solved()?;
             Ok(oriented(
                 decide(
-                    "bool_ray_torus_incidence",
+                    SolidPointRead::RayTorusIncidence,
                     Margin::levered(
                         d.get().dot(chart_normal(body, face, p)?),
                         geom_brep::uniform_curvature_arm(body.proven_face(face).expect_described()),
                     ),
                     band,
                 )
-                .map_err(escalate)?,
+                .map_err(|e| escalate(e.erased()))?,
                 sense,
             ))
         }
@@ -3841,17 +3899,17 @@ fn reach_margin<T: Decide>(
 /// A comparison that no subdivision of a box can leave in band (an
 /// enclosure straddling it), or one a poisoned normal makes invalid (a
 /// root at a singular point of the carrier); a face with no carrier.
-fn reaches_root_in_band<T: Decide>(
+fn reaches_root_in_band<N: geom_core::decision::Names, T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     ray: &geom::Ray<T>,
     m: &Met<T>,
     root: T,
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
 ) -> Result<bool, RayFault<PointInSolidError>> {
     let margin = reach_margin(body, face, ray, m, root)?;
-    edge_gap::shown(decide(rows.reaches(), Margin::of(margin), band))
+    edge_gap::shown(decide(rows.reaches(), Margin::of(margin), band).map_err(N::erase))
         .map_err(|diag| edge_gap::set_aside(face, diag))
 }
 
@@ -3986,12 +4044,12 @@ fn root_held<T: geom_brep::ScalarLanes>(
 /// an image of its wall says ([`wall_crosses_by_turn`]). A ray within the band of a vertex,
 /// or a wedge, is marked there and reads nothing where its count reaches
 /// the mark ([`RayHit::mark`]).
-pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
+pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geos: &[(FaceKey, FaceGeo<T>)],
     (ball, d, start): (SelectionBall<T>, UnitVec3<T>, T),
     band: Band,
-    rows: RayRows,
+    rows: RayRows<N>,
 ) -> Result<RayCrossings<T>, RayFault<PointInSolidError>> {
     // The ray's line runs through the ball's centre, so the window every
     // crossing is searched in is the radius either side of it, and the
@@ -4008,8 +4066,9 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
             face: hit.face,
             diag,
         };
-        let ahead = ray_walk::crossing_side(ahead_of(ray, hit.at, rows.advance(), band))
-            .map_err(|f| f.map(escalate))?;
+        let ahead =
+            ray_walk::crossing_side(ahead_of(ray, hit.at, rows.advance(), band).map_err(N::erase))
+                .map_err(|f| f.map(escalate))?;
         if ahead == Sign::Positive {
             crossings.push_span(hit.at, span, hit, sideless);
         }
@@ -4038,7 +4097,8 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         // the face ([`selection_ball`]).
         // question-mark: not-a-search — ray_crossings' denominator: a crossing count needs every
         // face (point_in_faces' on-face reads climb).
-        let outward = decide(rows.denom(), Margin::levered(denom, arm), band).map_err(escalate)?;
+        let outward = decide(rows.denom(), Margin::levered(denom, arm), band)
+            .map_err(|e| escalate(N::erase(e)))?;
         if outward == Sign::Zero {
             // A ray parallel to the plane within the band rises off it
             // by at most the band's zero over the reach, so it stands as
@@ -4162,11 +4222,10 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 // Near where the offset is within the band. One that is
                 // unread is not near: the crossing then stands only
                 // where the face holds it, the reading that asks more.
-                let near = Reach::of(geom_core::k_stats::decide_magnitude(
-                    rows.represents(),
-                    Margin::of(off),
-                    band,
-                ))
+                let near = Reach::of(
+                    geom_core::k_stats::decide_magnitude(rows.represents(), Margin::of(off), band)
+                        .map_err(N::erase),
+                )
                 .within();
                 let held = match (c, plane) {
                     _ if near => Ok(Some(true)),
@@ -4203,7 +4262,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         // behind.
         let ahead = [ta, tb]
             .iter()
-            .all(|&t| ahead_of(ray, t, rows.advance(), band) == Ok(Sign::Positive));
+            .all(|&t| ahead_of(ray, t, rows.advance(), band).is_ok_and(|s| s == Sign::Positive));
         if !stands || !ahead || sa == 0 || sb == 0 {
             for at in [at, ta, tb] {
                 offer(RayHit::marked([a, b], at, Mark::Graze), (at, at), true)?;
@@ -4385,18 +4444,20 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     continue;
                 };
                 for (t, _) in ts {
-                    let ahead = ray_walk::crossing_side(ray.ahead(t, rows.advance(), band))
-                        .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
+                    let ahead = ray_walk::crossing_side(
+                        ray.ahead(t, rows.advance(), band).map_err(N::erase),
+                    )
+                    .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
                     if ahead == Sign::Negative {
                         continue;
                     }
                     let p = q + d.get() * t;
                     match decide(
-                        "bool_cone_partial_reach",
+                        SolidPointRead::ConePartialReach,
                         Margin::of(ball.stand_off(p)),
                         band,
                     )
-                    .map_err(escalate)?
+                    .map_err(|e| escalate(e.erased()))?
                     {
                         Sign::Positive => {}
                         Sign::Zero => return Err(RayFault::Graze),
@@ -4429,17 +4490,19 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     WallRoots::Two(ts) => ts,
                 };
                 for t in ts {
-                    let ahead = ray_walk::crossing_side(ray.ahead(t, rows.advance(), band))
-                        .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
+                    let ahead = ray_walk::crossing_side(
+                        ray.ahead(t, rows.advance(), band).map_err(N::erase),
+                    )
+                    .map_err(|f| f.map(|diag| PointInSolidError::Escalated { face, diag }))?;
                     if ahead == Sign::Negative {
                         continue;
                     }
                     match decide(
-                        "bool_wall_outline_reach",
+                        SolidPointRead::WallOutlineReach,
                         Margin::of(ball.stand_off(q + d.get() * t)),
                         band,
                     )
-                    .map_err(escalate)?
+                    .map_err(|e| escalate(e.erased()))?
                     {
                         Sign::Positive => {}
                         Sign::Zero => return Err(RayFault::Graze),
@@ -4894,9 +4957,8 @@ fn unread_refusal(unread: &crate::props::RoleUnread, first: FaceKey) -> PointInS
 
 /// The side-at-infinity decision's name, which its escalation carries;
 /// the side reader's door keeps its attempts, this one among them, off
-/// the record. The suffix distinguishes nothing: the name stays as it was
-/// recorded so that a baseline compares across versions.
-const AT_INFINITY: &str = "bool_point_in_solid_infinity_enclosure";
+/// the record.
+const AT_INFINITY: &str = SolidPointRead::AtInfinityEnclosure.key();
 
 /// **A face holding the point answers past a face read in band**
 /// ([`point_in_faces`]'s pre-pass climbs its faces): `OnBoundary` is the
@@ -4949,7 +5011,7 @@ mod boundary_pre_pass_climbs {
             diag: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a valid band"),
-                predicate: Some("bool_point_in_solid_plane"),
+                predicate: Some(crate::solid_contain::SolidPointRead::OnPlane.key()),
                 terminal_sliver: false,
             },
         }
@@ -5274,7 +5336,7 @@ mod per_solid_entry_tests {
     /// mouth into the second cube near the first's top edge. The ray can
     /// pass the two cubes' edges in band of each other along it, while
     /// their faces' planes it crosses at least `g` apart: it reads, or is
-    /// set aside, and never refuses on a pair (`bool_point_in_solid_order`
+    /// set aside, and never refuses on a pair (`SolidPointRead::Order`
     /// in band).
     #[test]
     fn two_edges_of_faces_definite_apart_are_no_pair() {
@@ -5308,7 +5370,7 @@ mod per_solid_entry_tests {
                 !matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order())
+                        if diag.predicate == Some(SCHEDULE_ROWS.order().key())
                 ),
                 "cubes {m}ε apart: the ray refuses on a pair, {got:?}"
             );
@@ -5425,7 +5487,7 @@ mod per_solid_entry_tests {
                 let pair = matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order())
+                        if diag.predicate == Some(SCHEDULE_ROWS.order().key())
                 );
                 assert!(
                     !pair && !matches!(got, Ok(Some(Strict::Out))),
@@ -5574,14 +5636,14 @@ mod pair_margin_rows {
         let far = RayHit::crossing(b, 5.0 + 1e-8, 1e-7, -1);
         assert!(
             matches!(
-                near.pair_as(&body, &far, "bool_point_in_solid_order", band),
+                near.pair_as(&body, &far, SolidPointRead::Order, band),
                 Err(RayFault::Graze)
             ),
             "two faces that do not meet, within each other's slack, tie"
         );
         let same = RayHit::crossing(a, 5.0 + 1e-8, 1e-7, -1);
         assert!(
-            near.pair_as(&body, &same, "bool_point_in_solid_order", band)
+            near.pair_as(&body, &same, SolidPointRead::Order, band)
                 .is_ok(),
             "one face's two crossings within each other's slack are summed"
         );
@@ -5715,6 +5777,7 @@ fn a_short_arc_edges_room_is_its_distance() {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod escalated_ending_rows {
+    use crate::ruled_region::RuledRegionRead;
     use geom_core::{MarginDiag, UNREADABLE_MARGIN_NOTE};
 
     use super::*;
@@ -5735,7 +5798,7 @@ mod escalated_ending_rows {
             let diag = Indeterminate {
                 margin,
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("bool_ruled_region_cross"),
+                predicate: Some(RuledRegionRead::Cross.key()),
                 terminal_sliver: false,
             };
             let contfp = ContainError::Escalated {
@@ -6149,7 +6212,7 @@ mod reach_tests {
                     decided += 1;
                     assert_eq!(reached, Some(true), "off {off:e}: decided, reached");
                 }
-                Err(diag) if crate::validate::in_band(&diag) => {
+                Err(diag) if crate::validate::in_band(diag.source()) => {
                     in_band += 1;
                     assert_eq!(
                         reached,

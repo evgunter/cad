@@ -848,7 +848,7 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
   surface that crosses itself.
 - **A cone always has an offset**, since none of its numbers
   degenerates. Whether the *face* reaches the moved apex is asked by the
-  one who holds the face (`offset_apex_window`), and so is which way
+  one who holds the face (`ReplaceFaceRead::ApexWindow`), and so is which way
   "outward" turns the distance on a cone's other nappe
   (`offset_nappe::face_nappe`).
 - **A NURBS refuses** `NotClosedUnderOffset`, and goes to O2.
@@ -924,11 +924,42 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). The closed shell is made first. Then the
-cavity's side of each chosen face is moved back out to that face, and
-the pair becomes one ring, in which the wall's thickness shows. The
-result is as closed as any body. What opens is the shape, and not the
-topology.
+*Opened* (`shell_open`). **A shell is the walls of the faces that are
+kept.** An opened face is one that has none, so what an opening looks
+like follows from what a wall is:
+
+- **The wall of a set of faces** is those faces thickened by `t` along
+  their inward normals. At an edge between two of them it is found again
+  where the moved surfaces meet, as in the closed shell. At an edge that
+  only one of them has, it ends on that face's normals there: square.
+- **`shell(B, t, open)` is the wall of the faces of `B` that are not
+  opened.** With none opened, that is the closed shell.
+
+An opened face is not read at all, so nothing asks whether two faces meet
+smoothly, or at what angle:
+
+- The rim is always at right angles to its wall. It lies in the opened
+  face only where the two faces meet at 90°. Where a mouth narrows, its
+  inner edge lies below the opened face, and where a mouth widens, above
+  it, outside `B`. A flat rim is a second step, a cut by a plane.
+- Where two walls that lean differently meet at the rim, their ends stand
+  at different heights, and a small face along the joint between the two
+  closes the step.
+- An edge between two opened faces bounds no wall, and is gone from the
+  result.
+
+**One routine makes a set of faces thick**, and shell is its caller. Any
+other operation that thickens faces calls the same one. The result is as
+closed as any body. What opens is the shape, and not the topology.
+
+*Not yet*: the square end. The cavity is made closed first, and the
+opened face's side of it is moved back out to that face, so every rim
+lies in the opened face, one that has no such rim refuses, and an opened
+face still needs an offset of its own. An opening of several faces that
+share an edge refuses too. A square end along an edge that is neither
+straight nor a circle, and one that would run into another part of the
+body, will refuse at first
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, two parallel planar walls closer than `2t`

@@ -28,12 +28,12 @@
 //!
 //! - **No crossing** where every coefficient of one residual, over every
 //!   part, is decided past the band on one side
-//!   (`spline_face_past_the_band`): the residual is past the band over
+//!   (`SplineFaceRead::PastTheBand`): the residual is past the band over
 //!   the region, so no point of it is on the line; or every along-line
 //!   coefficient is decided past the band behind the span's start or
-//!   ahead of its end (`spline_face_past_the_end`).
+//!   ahead of its end (`SplineFaceRead::PastTheEnd`).
 //! - **At most one crossing** where the residuals' gradients lie in
-//!   cones apart (`spline_face_line_cone`): the hulls of the quotient-rule
+//!   cones apart (`LinePatchRead::Cone`): the hulls of the quotient-rule
 //!   numerators `w·∂N − N·∂w` (the gradient times `w²`, whose sign it is
 //!   since `w > 0`), met over every part, bound each gradient to a box,
 //!   and the determinant of every pair of box corners is proved one side
@@ -59,7 +59,7 @@
 //!   its coefficients' signs, each decided past the band: clear of the ray
 //!   where its offset across it is of one sign or its reach along it
 //!   behind, crossed as its ends' sides say where its reach is ahead,
-//!   halved otherwise (`spline_face_line_winding`). One-to-one, the
+//!   halved otherwise (`LinePatchRead::Winding`). One-to-one, the
 //!   boundary is a Jordan curve and the region its inside, so an odd
 //!   count is the one crossing, and an even one none. The boundary is
 //!   read past the band, not by exact signs: a crossing on a halving's
@@ -86,20 +86,20 @@
 //! A crossing found is **narrowed**, part by part (a half, then the other
 //! way, then at three eighths; across a grown region's knot lines, a
 //! cell's part), until its along-line coefficients' spread is not decided
-//! past the band (`spline_face_line_narrow`) or no part can be shown to
+//! past the band (`LinePatchRead::Narrow`) or no part can be shown to
 //! hold it. A part of a one-to-one region is one-to-one, so its cone is
 //! not read again.
 //!
 //! The narrowed region is then **closed on**: cut the same ways, each
 //! part's sides read by proved signs
-//! (`spline_face_line_narrow_clear`, `spline_face_line_narrow_winding`),
+//! (`LinePatchRead::NarrowClear`, `LinePatchRead::NarrowWinding`),
 //! keeping the part shown to hold the crossing while every other is
 //! shown clear of it. Where a residual vanishes is no question the band
 //! governs: a part whose every coefficient of one residual is proved one
 //! side holds no point of the line, and a part whose boundary winds
 //! round the origin by proved signs holds the crossing. It stops where
 //! the scalar no longer tells the region's ends apart along the line
-//! (`spline_face_line_narrow_spread`) or no cut reads so: at `f64` about
+//! (`LinePatchRead::NarrowSpread`) or no cut reads so: at `f64` about
 //! the resolution of the chart's points, at an enclosure scalar where
 //! the members' crossings spread. A crossing on a cut reads in neither
 //! part, and that cut is not taken; the band's reading above is what
@@ -125,7 +125,9 @@
 //! may be decided on (ordered, placed against the span's ends); it is not
 //! a value the body may store.
 
+use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
 use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -134,29 +136,25 @@ use crate::curve_pair::MeetFault;
 use crate::pcurve_cache::spline_incidence::{Cell, Control, Cut, Fraction};
 use crate::roots::Unsettled;
 
-/// A residual's coefficient against the band: whether a region's points
-/// all stand off one plane through the line. The spline face door's own
-/// name for a box's clearance (`spline_face`'s).
-const PAST_THE_BAND: &str = "spline_face_past_the_band";
-/// An along-line coefficient against the span's ends: whether a region
-/// lies wholly past one.
-const PAST_THE_END: &str = "spline_face_past_the_end";
-/// A corner determinant of the gradients' boxes, proved one sign: whether
-/// the region is one-to-one onto the residuals' plane.
-const CONE: &str = "spline_face_line_cone";
-/// A boundary row's coefficient against the parity ray.
-const WINDING: &str = "spline_face_line_winding";
-/// A found crossing's along-line coefficients' spread against the band.
-const NARROW: &str = "spline_face_line_narrow";
-/// A residual's coefficient's sign, proved: whether a part of a found
-/// crossing's region stands off one plane through the line.
-const NARROW_CLEAR: &str = "spline_face_line_narrow_clear";
-/// A boundary row's coefficient's sign against the parity ray, proved,
-/// on a part of a found crossing's region.
-const NARROW_WINDING: &str = "spline_face_line_narrow_winding";
-/// A found crossing's along-line coefficients' spread, proved positive:
-/// whether the scalar still tells its region's ends apart along the line.
-const NARROW_SPREAD: &str = "spline_face_line_narrow_spread";
+geom_core::decisions! {
+    /// What a line's crossings of a spline patch read, region by region.
+    pub enum LinePatchRead {
+        /// A region is one-to-one onto the residuals' plane.
+        Cone,
+        /// A boundary row's side of the parity ray.
+        Winding,
+        /// A crossing is placed within the band along the line.
+        Narrow,
+        /// A part of a crossing's region stands off the line.
+        NarrowClear,
+        /// A boundary row's side of the parity ray, on a part of a
+        /// crossing's region.
+        NarrowWinding,
+        /// The scalar still tells a region's ends apart along the
+        /// line.
+        NarrowSpread,
+    }
+}
 
 /// How many times a cell is halved at most. The chart's cell walks'
 /// knobs differ by what each walk asks: this one halves until a crossing
@@ -317,15 +315,15 @@ enum Read {
 
 impl Read {
     /// `x`'s side: under `name` past the band, under `proved` on its sign.
-    fn side_as<T: Decide>(
+    fn side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: Decide>(
         self,
-        name: &'static str,
-        proved: &'static str,
+        name: N,
+        proved: P,
         x: T,
     ) -> Result<Sign, Indeterminate> {
         match self {
-            Self::Past(band) => decide(name, Margin::of(x), band),
-            Self::Proved => prove(proved, Margin::sign_of(x)),
+            Self::Past(band) => decide(name, Margin::of(x), band).map_err(N::erase),
+            Self::Proved => prove(proved, Margin::sign_of(x)).map_err(P::erase),
         }
     }
 }
@@ -333,9 +331,9 @@ impl Read {
 /// Every value read on one side ([`Read::side_as`], under `name` past
 /// the band or under `proved` on the sign): that side, or `None`, with
 /// the first decision in the gap.
-fn one_side_as<T: Decide>(
-    name: &'static str,
-    proved: &'static str,
+fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: Decide>(
+    name: N,
+    proved: P,
     values: impl Iterator<Item = T>,
     read: Read,
     pending: &mut Option<Indeterminate>,
@@ -571,8 +569,8 @@ impl<T: Decide> Walk<T> {
         let Frame { d, n1, n2 } = self.frame;
         for n in [n1, n2] {
             if one_side_as(
-                PAST_THE_BAND,
-                NARROW_CLEAR,
+                SplineFaceRead::PastTheBand,
+                LinePatchRead::NarrowClear,
                 self.points(region).map(|x| x.dot(n)),
                 read,
                 pending,
@@ -588,15 +586,15 @@ impl<T: Decide> Walk<T> {
             // The span's ends are read past the band alone.
             let band = Read::Past(self.band);
             let behind = one_side_as(
-                PAST_THE_END,
-                PAST_THE_END,
+                SplineFaceRead::PastTheEnd,
+                SplineFaceRead::PastTheEnd,
                 self.points(region).map(|x| x.dot(d) - lo),
                 band,
                 pending,
             );
             let past = one_side_as(
-                PAST_THE_END,
-                PAST_THE_END,
+                SplineFaceRead::PastTheEnd,
+                SplineFaceRead::PastTheEnd,
                 self.points(region).map(|x| x.dot(d) - hi),
                 band,
                 pending,
@@ -623,7 +621,7 @@ impl<T: Decide> Walk<T> {
             self.points(region).all(|x| {
                 !matches!(
                     // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-                    decide(PAST_THE_BAND, Margin::of(x.dot(n)), self.band),
+                    decide(SplineFaceRead::PastTheBand, Margin::of(x.dot(n)), self.band),
                     Ok(Sign::Positive | Sign::Negative)
                 )
             })
@@ -650,7 +648,7 @@ impl<T: Decide> Walk<T> {
                 for bu in [b_u.0, b_u.1] {
                     for bv in [b_v.0, b_v.1] {
                         let det = au * bv - av * bu;
-                        match prove(CONE, Margin::sign_of(det)) {
+                        match prove(LinePatchRead::Cone, Margin::sign_of(det)) {
                             Ok(s @ (Sign::Positive | Sign::Negative))
                                 if sign.is_none_or(|k| k == s) =>
                             {
@@ -792,7 +790,7 @@ impl<T: Decide> Walk<T> {
         let read = Read::Past(self.band);
         loop {
             let (lo, hi) = self.advance(&region);
-            if decide(NARROW, Margin::of(hi - lo), self.band) != Ok(Sign::Positive)
+            if decide(LinePatchRead::Narrow, Margin::of(hi - lo), self.band) != Ok(Sign::Positive)
                 || region.depth() >= CELL_DEPTH
             {
                 return Ok(region);
@@ -831,7 +829,7 @@ impl<T: Decide> Walk<T> {
     /// on, each part's sides read by proved signs, keeping the part
     /// shown to hold the crossing while every other is shown clear of
     /// it, until the scalar no longer tells the region's ends apart along
-    /// the line (`spline_face_line_narrow_spread`) or no cut reads so.
+    /// the line (`LinePatchRead::NarrowSpread`) or no cut reads so.
     /// The region it is handed holds the crossing, and each part kept
     /// does, so what is returned does: a cut that reads otherwise (two
     /// parts holding, or none) is one the scalar does not resolve, and
@@ -840,7 +838,7 @@ impl<T: Decide> Walk<T> {
     fn closed(&self, mut region: Region<T>, incidence: Sign) -> (Region<T>, Closing) {
         loop {
             let (lo, hi) = self.advance(&region);
-            if prove(NARROW_SPREAD, Margin::sign_of(hi - lo)) != Ok(Sign::Positive) {
+            if prove(LinePatchRead::NarrowSpread, Margin::sign_of(hi - lo)) != Ok(Sign::Positive) {
                 return (region, Closing::Spread);
             }
             if region.depth() >= CLOSE_DEPTH {
@@ -995,13 +993,25 @@ fn row_parity<T: Decide>(row: &[[T; 3]], read: Read, depth: usize) -> Option<boo
     // A decision in the gap is the cut's, not the line's: it reads
     // nothing, and is not reported.
     let side = |values: &mut dyn Iterator<Item = T>| {
-        one_side_as(WINDING, NARROW_WINDING, values, read, &mut None)
+        one_side_as(
+            LinePatchRead::Winding,
+            LinePatchRead::NarrowWinding,
+            values,
+            read,
+            &mut None,
+        )
     };
     if side(&mut y()).is_some() || side(&mut x()) == Some(Sign::Negative) {
         return Some(false);
     }
     if side(&mut x()) == Some(Sign::Positive) {
-        let end = |h: &[T; 3]| read.side_as(WINDING, NARROW_WINDING, h[1] / h[2]);
+        let end = |h: &[T; 3]| {
+            read.side_as(
+                LinePatchRead::Winding,
+                LinePatchRead::NarrowWinding,
+                h[1] / h[2],
+            )
+        };
         if let (Some(first), Some(last)) = (row.first(), row.last()) {
             match (end(first), end(last)) {
                 (
@@ -1208,7 +1218,7 @@ pub fn read_measured<T: Decide>(
         // the walk found it in.
         let (t0, t1) = span;
         let (s0, s1) = (t0.min(t1), t0.max(t1));
-        let reach = |x: T| decide(PAST_THE_END, Margin::of(x), band);
+        let reach = |x: T| decide(SplineFaceRead::PastTheEnd, Margin::of(x), band);
         match (reach(advance.0 - s0), reach(advance.1 - s1)) {
             (Ok(Sign::Positive), Ok(Sign::Negative)) => found.push(PatchCrossing {
                 advance: Advance {
@@ -1225,7 +1235,7 @@ pub fn read_measured<T: Decide>(
                 unread.push(stretch(
                     &walk,
                     &narrow,
-                    gap.or(pending),
+                    gap.map(Escalation::erased).or(pending),
                     Unsettled::Tangency,
                 ));
             }

@@ -1,5 +1,5 @@
 //! Dimensional-metering pins for the iso-rectangle predicate
-//! (`props_rim_level`, S58/#714), the shape door's
+//! (`geom_brep::RimRead::Level`, S58/#714), the shape door's
 //! ([`geom_brep::require_iso_rectangle`]).
 //!
 //! It decides a difference of `RimLevel`s, and a `RimLevel` carries its
@@ -43,7 +43,7 @@ use geom_core::k_stats::{self, Probe};
 use geom_core::test_support::twins::{Pairing, Streams, Twins, streams};
 
 // ---------------------------------------------------------------------
-// `props_rim_level` — the S58 iso-rectangle predicate (#714)
+// `geom_brep::RimRead::Level` — the S58 iso-rectangle predicate (#714)
 // ---------------------------------------------------------------------
 
 /// `cone_trunc`'s cone (apex at the origin, axis +z, `tan α = 0.5`,
@@ -51,7 +51,7 @@ use geom_core::test_support::twins::{Pairing, Streams, Twins, streams};
 /// rim runs
 /// `u ∈ [0, u1]` at slant `va`, an INTERIOR rim at slant `vm` steps
 /// out to `u2`, and the top rim at `vb` returns. The interior rim is
-/// what `props_rim_level` refuses, and its margin is the quantity
+/// what `geom_brep::RimRead::Level` refuses, and its margin is the quantity
 /// these rows are about: the SLANT SEPARATION from the nearer extreme,
 /// bare — a length already, never `× arm`.
 fn cone_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<Probe>>) {
@@ -166,12 +166,12 @@ fn rim_level_streams(surface: &Surface<Probe>, edges: &[LoopEdge<Probe>]) -> (St
     (streams(k_stats::take_samples()), got.is_err())
 }
 
-/// [`rim_level_streams`]' nonzero `props_rim_level` margins (absolute),
+/// [`rim_level_streams`]' nonzero `geom_brep::RimRead::Level` margins (absolute),
 /// and whether the door refused.
 fn rim_level_margins(surface: &Surface<Probe>, edges: &[LoopEdge<Probe>]) -> (Vec<f64>, bool) {
     let (streams, refused) = rim_level_streams(surface, edges);
     let margins = streams
-        .get("props_rim_level")
+        .get(geom_brep::RimRead::Level.key())
         .map_or(&[][..], Vec::as_slice)
         .iter()
         .map(|s| s.margin.abs())
@@ -180,7 +180,7 @@ fn rim_level_margins(surface: &Surface<Probe>, edges: &[LoopEdge<Probe>]) -> (Ve
     (margins, refused)
 }
 
-/// The decisive `props_rim_level` margin pairs of two twins of one rim,
+/// The decisive `geom_brep::RimRead::Level` margin pairs of two twins of one rim,
 /// asserted to scale by `1e3` (rel `1e-12`); `what` names the rim.
 fn rim_level_scales_linearly(
     what: &str,
@@ -191,10 +191,11 @@ fn rim_level_scales_linearly(
         rim_level_streams(&surface, &edges).0
     };
     let (mm, m) = (read(1e-3), read(1.0));
-    let pairs = Twins::of("props_rim_level", &mm, &m).decisive_pairs(Pairing::Rank, |_| true);
+    let pairs =
+        Twins::of(geom_brep::RimRead::Level.key(), &mm, &m).decisive_pairs(Pairing::Rank, |_| true);
     assert!(
         !pairs.is_empty(),
-        "{what}: the twins decide no props_rim_level margin"
+        "{what}: the twins decide no geom_brep::RimRead::Level margin"
     );
     for (a, b) in pairs {
         let ratio = b / a;
@@ -421,17 +422,17 @@ fn whole_rim(scale: f64, h: f64, forward: bool) -> Vec<LoopEdge<Probe>> {
 #[test]
 fn the_cone_flux_lane_decides_lengths_at_both_scales() {
     const LENGTHS: &[&str] = &[
-        "props_cone_nappe",
-        "props_cone_area_side",
-        "props_cone_loop_off_apex",
-        "props_cone_arc_sense",
-        "props_chart_loop_turns",
-        "props_chart_loop_sense",
-        "props_cone_loop_vertex",
-        "props_cone_apex_loop_net",
-        "props_cone_apex_loop_sweep",
-        "props_cone_loop_vertex_sheet",
-        "props_cone_outer_side",
+        geom_brep::ConeFaceRead::Nappe.key(),
+        geom_brep::ConeFaceRead::AreaSide.key(),
+        geom_brep::ConeFaceRead::LoopOffApex.key(),
+        geom_brep::ConeFaceRead::ArcSense.key(),
+        geom_brep::ChartLoopRead::LoopTurns.key(),
+        geom_brep::ChartLoopRead::LoopSense.key(),
+        geom_brep::ConeFaceRead::LoopVertex.key(),
+        geom_brep::ConeFaceRead::ApexLoopNet.key(),
+        geom_brep::ConeFaceRead::ApexLoopSweep.key(),
+        geom_brep::ConeFaceRead::LoopVertexSheet.key(),
+        geom_brep::ConeFaceRead::OuterSide.key(),
     ];
     let surface = |scale: f64| cone_interior_rim(scale, 0.5).0;
     let faces = |scale: f64| -> Vec<Vec<Vec<LoopEdge<Probe>>>> {
@@ -509,10 +510,10 @@ fn the_cone_flux_lane_decides_lengths_at_both_scales() {
 }
 
 // ---------------------------------------------------------------------
-// `props_torus_axis` — a carrier axis's length, levered
+// `geom_brep::MeridianRead::TorusAxis` — a carrier axis's length, levered
 // ---------------------------------------------------------------------
 
-/// The `props_torus_axis` margins of a torus about `z` with major radius
+/// The `geom_brep::MeridianRead::TorusAxis` margins of a torus about `z` with major radius
 /// `3·scale` and minor radius `scale`, read through one meridian edge
 /// centred on its major circle.
 fn torus_axis_margins(scale: f64) -> Vec<f64> {
@@ -539,7 +540,7 @@ fn torus_axis_margins(scale: f64) -> Vec<f64> {
     geom_brep::require_iso_rectangle(&torus, &edges, band()).expect("one meridian edge");
     k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == "props_torus_axis")
+        .filter(|s| s.predicate == geom_brep::MeridianRead::TorusAxis.key())
         .map(|s| s.margin)
         .collect()
 }
