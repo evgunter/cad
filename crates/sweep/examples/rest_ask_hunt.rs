@@ -57,6 +57,13 @@ fn donut(big: f64, r: f64) -> B {
     let d = rev(&[(big + r, 0., 1.0), (big - r, 0., 1.0)]);
     mv(d, Vec3::unit_x(), FRAC_PI_2, [0., 0., 0.])
 }
+/// The donut of `torus_doors_join`: parted along its top and bottom circles
+/// into an inner and an outer half, where [`donut`] is parted along its
+/// equators.
+fn donut_io(big: f64, r: f64) -> B {
+    let d = rev(&[(big, -r, 1.0), (big, r, 1.0)]);
+    mv(d, Vec3::unit_x(), FRAC_PI_2, [0., 0., 0.])
+}
 fn mv(a: B, axis: Vec3<f64>, by: f64, s: [f64; 3]) -> B {
     let m = RigidMotion::rotation_about_normalized_axis(Point3::new(0., 0., 0.), axis, by)
         .and_then(|m| m.translated(Vec3::new(s[0], s[1], s[2])))
@@ -195,6 +202,16 @@ fn families() -> Vec<Fam> {
         for (n, x, rc) in [("equator", 1.225, 0.1), ("equator-thin", 1.24, 0.03), ("deep", 1.15, 0.2), ("round", 1.0, 0.1)] {
             fam!(format!("donuty-{n}{o}"), move |z| op(o, donut(z, 0.25 * z), at(along_y(rod(rc * z, 0.5 * z)), [x * z, 0., 0.])));
         }
+    }
+    for o in ['+', '-', '&'] {
+        for (n, x, y, rc) in [
+            ("shadow", 1.0, 0.0, 0.1), ("shadow-wide", 1.0, 0.0, 0.2), ("offline", 0.95, 0.25, 0.1),
+            ("across", 1.0, 0.0, 0.35), ("across-tight", 1.0, 0.0, 0.27), ("across-off", 1.05, 0.0, 0.35),
+            ("across-wide", 1.0, 0.0, 0.45), ("inner", 0.75, 0.0, 0.1), ("outer", 1.25, 0.0, 0.1),
+        ] {
+            fam!(format!("iodonutz-{n}{o}"), move |z| op(o, donut_io(z, 0.25 * z), at(rod(rc * z, 0.5 * z), [x * z, y * z, 0.])));
+        }
+        fam!(format!("iodonuty-equator{o}"), move |z| op(o, donut_io(z, 0.25 * z), at(along_y(rod(0.05 * z, 0.5 * z)), [1.225 * z, 0., 0.])));
     }
     // Pipes.
     for o in ['+', '-', '&'] {
@@ -383,7 +400,14 @@ fn asked(what: &str, body: &AtRestBody<f64>, mode: &str, cap: u64, later: Vec<St
             std::process::exit(0);
         }
     });
-    let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+    let mut faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+    // `ONLY=i,j`: the torus faces of those places alone, as
+    // `torus_doors_join`'s last row asks two.
+    if let Ok(only) = std::env::var("ONLY") {
+        faces.retain(|&f| topo::query::face_surface_kind(body, f) == Some(geom::SurfaceKind::Torus));
+        println!("TORUS FACES {faces:?}");
+        faces = only.split(',').filter_map(|i| faces.get(i.parse::<usize>().unwrap()).copied()).collect();
+    }
     let r = embedded(
         &body.geometric(),
         faces,
