@@ -66,6 +66,8 @@ mod a_ball_beside_a_lemon_unites;
 mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
+#[path = "a_bands_edges_read_as_its_description_says.rs"]
+mod a_bands_edges_read_as_its_description_says;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
 mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
