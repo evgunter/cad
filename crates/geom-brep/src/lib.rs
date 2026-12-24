@@ -76,6 +76,7 @@ pub mod curve_pair;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
+mod door_margin;
 pub mod edge_crossing;
 pub mod edge_nurbs;
 pub mod edge_wedge;
@@ -212,15 +213,15 @@ pub use description::{
 };
 pub use dihedral::WedgeRead;
 pub use dihedral::{
-    AlignmentReading, Convexity, Corner, DIHEDRAL_ARM, DIHEDRAL_ARM_CLAUSE, DIHEDRAL_ARM_NOUN,
-    DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass, GradientAlignment, MATERIAL_PAIRING,
-    MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations, MustCarryDescription,
-    MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict, PairRefusal, RestLocus,
-    SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, Tangency, WedgeEnd,
-    WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported, classify_seam,
-    folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel, must_carry_description,
-    must_carry_over_edge, must_carry_reads, reask_chart, reask_pair, rest_locus,
-    tangent_second_order,
+    AlignmentReading, AlignmentUnread, Convexity, Corner, DIHEDRAL_ARM, DIHEDRAL_ARM_CLAUSE,
+    DIHEDRAL_ARM_NOUN, DIHEDRAL_WEDGE_ROWS, Dihedral, DihedralClass, GradientAlignment,
+    MATERIAL_PAIRING, MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations,
+    MustCarryDescription, MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict,
+    PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder, SmoothJoin, Station, Tangency,
+    WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
+    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, material_kappa_rel,
+    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
+    rest_locus, tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
@@ -278,20 +279,20 @@ pub use intersect::{
     ApartAxes, ApexFansMeeting, AxesPose, ConeCylinderSection, ConeSphereSection, ConeTorusSection,
     ConicArcError, ConicBranch, EqualCylinderSection, OpenConic, OpenConicSection, PairRoute,
     ParallelAxes, PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite,
-    PlaneSphereSection, PlaneTorusSection, Rung, SectionError, SectionPlane, SphereSphereSection,
-    cone_cone_apex_meeting, cone_cylinder_section, cone_plane_apex_extrema, cone_sphere_section,
-    cone_torus_section, cylinder_axes_coplanar, cylinder_axes_parallel, cylinder_cylinder_section,
-    parallel_axes_at, plane_cone_apex_extrema, plane_cone_section, plane_cylinder_section,
-    plane_cylinder_section_read, plane_plane_section, plane_sphere_section,
-    plane_torus_axis_normal, plane_torus_section, route, route_pose, sphere_sphere_section,
-    tilted_section_major,
+    PlaneSphereSection, PlaneTorusSection, Rung, SectionError, SectionMargin, SectionPlane,
+    SectionQuestion, SphereSphereSection, cone_cone_apex_meeting, cone_cylinder_section,
+    cone_plane_apex_extrema, cone_sphere_section, cone_torus_section, cylinder_axes_coplanar,
+    cylinder_axes_parallel, cylinder_cylinder_section, parallel_axes_at, plane_cone_apex_extrema,
+    plane_cone_section, plane_cylinder_section, plane_cylinder_section_read, plane_plane_section,
+    plane_sphere_section, plane_torus_axis_normal, plane_torus_section, route, route_pose,
+    sphere_sphere_section, tilted_section_major,
 };
 pub use intersect::{ConicArcRead, SectionPoseRead};
 pub use keys::{CurveKey, PENDING_SURFACE, PointKey, SurfaceKey, SurfaceMiss, SurfacePair};
 pub use locus::LocusRead;
 pub use locus::{
-    Crossed, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus, tangent_locus_kinds,
-    tangent_locus_of_faces,
+    Crossed, LocusMargin, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus,
+    tangent_locus_kinds, tangent_locus_of_faces,
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{
@@ -402,13 +403,13 @@ pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane,
     Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection,
-    JetFrame, ReachBound, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionReading,
-    SectionRoot, SettlingRefusal, SplineRect, SsiBoundaryContact, SsiBranch, SsiCertificate,
+    JetFrame, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionAt, SectionReading,
+    SectionRoot, SettleStop, SplineRect, SsiBoundaryContact, SsiBranch, SsiCertificate,
     SsiDecision, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiTube, StepFault,
-    StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, boundary_section,
-    certify_rung3, cone_torus_ssi, cylinder_sphere_ssi, cylinder_torus_ssi, idealized_trace_r3,
-    march_cone_torus, march_cylinder_torus, march_torus_torus, plane_nurbs_ssi, sphere_torus_ssi,
-    spline_is_c1_in, spline_jet, torus_torus_ssi, trace_plane_nurbs_uncertified,
+    StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, Unsettled,
+    boundary_section, certify_rung3, cone_torus_ssi, cylinder_sphere_ssi, cylinder_torus_ssi,
+    idealized_trace_r3, march_cone_torus, march_cylinder_torus, march_torus_torus, plane_nurbs_ssi,
+    sphere_torus_ssi, spline_is_c1_in, spline_jet, torus_torus_ssi, trace_plane_nurbs_uncertified,
 };
 pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLimbRead};
 #[cfg(any(test, feature = "test-support"))]
@@ -416,7 +417,8 @@ pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLim
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};
 pub use tangent::TangentRead;
 pub use tangent::{
-    TangentJet, TangentSpanBounds, tangent_certificate_lane, tangent_jet, tangent_span_bounds,
+    TangentJet, TangentSpanBounds, curve_touch_kappa, tangent_certificate_lane, tangent_jet,
+    tangent_span_bounds,
 };
 pub use within_band::WithinBandRead;
 pub use within_band::{

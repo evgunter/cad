@@ -15,10 +15,9 @@
 //! for one toward it. The depth is that, in metres through
 //! `metres_per_unit`. What `r` is, is the caller's: [`depth_within`] takes the
 //! first derivative's larger magnitude, whichever way it runs, and
-//! [`depth`] the size it is given: the rate against the bend (the quadric
-//! between two spline faces, `injective/quadric.rs`), or the size of the
-//! difference of two sides' slopes (the tie's plane, `sides_parted` in
-//! `injective.rs`). Neither knows what the piece and the function are.
+//! [`depth`] the rate against the bend that it is given (the quadric between
+//! two spline faces, `injective/quadric.rs`). Neither knows what the piece
+//! and the function are.
 
 use geom_core::{Band, Bounds, Interval, Margin, Real, Sign};
 

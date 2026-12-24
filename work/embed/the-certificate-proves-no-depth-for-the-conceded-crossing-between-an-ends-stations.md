@@ -2,13 +2,16 @@
 id: the-certificate-proves-no-depth-for-the-conceded-crossing-between-an-ends-stations
 kind: issue
 title: the certificate proves no depth for the conceded crossing between an end's stations
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
 cost: M
 rides_with: no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question
 design: true
 refs: [8533]
+pr: 8634
+branch: embed/contact-depth
+closed: 2026-12-14
 ---
 
 
@@ -46,12 +49,6 @@ and agree:
   curvature tends to zero. The sagitta at the run never bounded it
   either.
 
-- **At a seam** (added 2026-12-24, PR 10578): tier 3 decides the rate
-  zero at the folded arm `a` and passes the seam whatever its bend, so the
-  second order is `injective::curves_off`'s alone, a sagitta past the band
-  at the pair's run `L`. The depth is then at most ε/(4K)·(L/a)² at tier
-  3's stations, past ε where `L > a·√(4K)`. Between them it is as above.
-
 No body is known that reaches it. It is not shown unreachable.
 
 ## The fix, and where it waits
@@ -61,3 +58,14 @@ as a distance over each cell, decided within ε, which is the lengths
 fork's question to Ev. If Ev takes it, the unit this row rides with
 builds it (its second part), and this row closes with it. The
 correction to what Ev was told is stated in that PR's body.
+
+## 2026-12-14: the depth is read (`embed/contact-depth`, PR 8634)
+
+`injective::contact_depth` reads, over each cell beside an `End` (and a
+`Seam`) edge, `sine² / (2·κ_least)` and decides it within ε through
+`order_two::depth_within`, the sine enclosed along the contact
+(`sine_along`), not over the cell; a corner point by `corner_depth`.
+The contact's point is read first and a failure there refuses at once
+(`EngineRefusal::TangentContact`). `curving` no longer stands alone:
+its strict sign is one of the two readings, and the run's sagitta is
+gone. The fix this row waited on is that unit's.
