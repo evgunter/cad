@@ -2,12 +2,13 @@
 id: tangent-arc-to-retires-into-arc-to-end
 kind: unit
 title: tangent_arc_to retires: every caller becomes arc_to(End), Step and ProgramStep TangentArcTo go, the corpus re-blesses
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
 blocked_on: [arc-to-gains-the-end-mode]
+branch: smooth/retire-tangent-arc-to
 ---
 
 
