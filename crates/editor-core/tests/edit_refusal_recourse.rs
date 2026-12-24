@@ -318,7 +318,7 @@ const WORDLESS: &[(&str, &[geom_core::Predicate])] = &[
             topo::BoundSideRead::ChordSide.erased(),
             topo::ContainRead::Edge.erased(),
             topo::ContainRead::EdgeLength.erased(),
-            topo::StarCutRead::Line.erased(),
+            topo::VertexGlueRead::PierceGermLine.erased(),
             topo::GermJoinRead::Chord.erased(),
             topo::GermJoinRead::Facing.erased(),
             topo::GermJoinRead::Nearest.erased(),

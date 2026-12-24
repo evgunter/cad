@@ -2481,7 +2481,9 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
 /// `u ≤ ½` of the twisted patch, asked at the other half's points, on the
 /// carrier and in the band's gap off it. Red where the walk takes a cell
 /// it cannot place for one outside the trim, where it reads the ball's
-/// centre alone, and where it asks the carrier.
+/// centre alone, where it asks the carrier, and where a ball not shown
+/// clear leaves no word of the reading the band left undecided, or one
+/// shown clear leaves any.
 #[test]
 fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
     let chart = twisted(0.3);
@@ -2491,8 +2493,22 @@ fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
     let eps = band().zero();
     let clear = |u: f64, off: f64, r: f64| {
         let q = chart.eval_at(u, 0.4) + Vec3::new(0.0, 0.0, off);
-        super::none_within(&cells, &trim, (q, r), band())
+        let bracket = geom_core::k_stats::Bracket::open();
+        let clear = super::none_within(&cells, &trim, (q, r), band());
+        let log = bracket.finish();
+        let ball = Some(super::SplineRegionRead::Ball.erased());
+        let left = log.escalations.iter().any(|e| e.source.predicate == ball);
+        let decided = log.verdicts.iter().any(|v| Some(v.predicate) == ball);
+        assert!(!decided && !(clear && left), "the ball's tests are route");
+        (clear, left)
     };
+    let gap = clear(0.3, 5.0 * eps, 0.0);
+    assert_eq!(
+        gap,
+        (false, true),
+        "it refuses on what the band left undecided"
+    );
+    let clear = |u, off, r| clear(u, off, r).0;
     for off in [0.0, 5.0 * eps] {
         // The face's edge lies `0.1` away, along the chart's flat rows.
         assert!(clear(0.6, off, 0.0), "off {off:e}");
