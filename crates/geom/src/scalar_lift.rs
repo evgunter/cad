@@ -454,7 +454,6 @@ macro_rules! reads {
     )*};
 }
 reads!(
-    Curve3,
     Surface,
     NurbsCurve2,
     NurbsCurve3,
@@ -462,6 +461,25 @@ reads!(
     NurbsSurface,
     Frame
 );
+/// A carrier's brackets are the ones its spline payload holds
+/// ([`NurbsCurve3::held_brackets`]), so two reads of one stored curve are
+/// one curve, and share its certified meters; a closed form is read
+/// afresh.
+impl<T: Real> geom_core::scalar_map::Reads<T> for Curve3<T> {
+    fn read_brackets(&self) -> Curve3<geom_core::Interval>
+    where
+        T: geom_core::CertifiedEnclosure,
+    {
+        match self {
+            Curve3::Nurbs(n) => Curve3::Nurbs(n.held_brackets()),
+            Curve3::Periodic(n) => Curve3::Periodic(n.held_brackets()),
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                let uncertified = core::cell::Cell::new(false);
+                self.read_brackets_noting(&uncertified)
+            }
+        }
+    }
+}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Line<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Circle<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Ellipse<T> {}

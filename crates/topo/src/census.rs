@@ -15764,7 +15764,7 @@ fn run_ends<T: Decide>(on: &CarrierSpan<'_, T>, from: &CarrierSpan<'_, T>) -> Ve
 /// (`pm_census_arc_cut_order`): two cuts the band reads as one point
 /// keep either order, and `false` where a step escalated.
 fn along<T: Decide>(curve: &geom::Curve3<T>, cuts: &mut [T], band: Band) -> bool {
-    let (_, sup) = geom::carrier_speed::speed_range(curve);
+    let sup = geom::carrier_speed::speed_sup(curve);
     for i in 1..cuts.len() {
         let mut j = i;
         while j > 0 {

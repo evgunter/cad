@@ -402,8 +402,40 @@ impl<T: SpanLocate> LoopEdge<T> {
 /// **A loop edge read by name** ([`geom_core::scalar_map::Reads`]): its
 /// carrier, interval and vertex points, geometry with no certificate.
 /// Its carrier holds a direction or a frame, so its brackets are read and
-/// its `f64` shadow only at a point scalar.
-impl<T: Real> geom_core::scalar_map::Reads<T> for LoopEdge<T> {}
+/// its `f64` shadow only at a point scalar. Its brackets are its fields'
+/// own reads, so a spline carrier's are the ones the curve holds
+/// ([`Curve3`]'s read): the edge of two faces, or of two readings of one
+/// face, is one certified curve.
+impl<T: Real> geom_core::scalar_map::Reads<T> for LoopEdge<T> {
+    fn read_brackets(&self) -> LoopEdge<geom_core::Interval>
+    where
+        T: geom_core::CertifiedEnclosure,
+    {
+        let Self {
+            carrier,
+            carrier_id,
+            t0,
+            t1,
+            forward,
+            start,
+            end,
+            vertices,
+            lifted,
+        } = self;
+        LoopEdge {
+            carrier: carrier.read_brackets(),
+            carrier_id: *carrier_id,
+            t0: t0.read_brackets(),
+            t1: t1.read_brackets(),
+            forward: *forward,
+            start: *start,
+            end: *end,
+            vertices: vertices.read_brackets(),
+            lifted: lifted.read_brackets(),
+        }
+    }
+}
+impl<T: Real> geom_core::scalar_map::Reads<T> for LiftedEnd<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for VertexPoints<T> {}
 impl<T: Real> geom_core::scalar_map::HoldsNoDirection for VertexPoints<T> {}
 

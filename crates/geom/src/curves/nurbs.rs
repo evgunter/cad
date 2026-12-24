@@ -222,6 +222,8 @@ struct Memo<T: Real> {
     scale: OnceLock<f64>,
     /// [`NurbsCurve3::held_projection`]; a 2-D curve's is never read.
     projection: OnceLock<Arc<NurbsCurve3<T::Value>>>,
+    /// [`NurbsCurve3::held_brackets`]; a 2-D curve's is never read.
+    brackets: OnceLock<Arc<NurbsCurve3<Interval>>>,
 }
 
 impl<T: Real> Default for Memo<T> {
@@ -233,6 +235,7 @@ impl<T: Real> Default for Memo<T> {
             accel_spans: OnceLock::new(),
             scale: OnceLock::new(),
             projection: OnceLock::new(),
+            brackets: OnceLock::new(),
         }
     }
 }
@@ -2233,6 +2236,19 @@ impl<T: Real> NurbsCurve3<T> {
             Arc::new(geom_core::scalar_map::MapScalar::projected(self))
         })
     }
+
+    /// **The curve's brackets, held with it**: its read at `Interval`
+    /// ([`geom_core::scalar_map::Reads::read_brackets`]), made once per
+    /// curve value outside a symbolic session, so what the read remembers
+    /// of itself (its certified meters) lasts as long as the curve.
+    pub(crate) fn held_brackets(&self) -> Arc<NurbsCurve3<Interval>>
+    where
+        T: geom_core::CertifiedEnclosure,
+    {
+        session_memo(&self.memo.brackets, || {
+            Arc::new(geom_core::scalar_map::Reads::read_brackets(self))
+        })
+    }
 }
 
 impl<T: SpanLocate> NurbsCurve3<T> {
@@ -2760,12 +2776,14 @@ mod tests {
         let _ = (early.speed_lower_bound(), early.accel_upper_bound());
         let _ = (c.speed_upper_bound(), c.accel_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
+        let _ = early.held_brackets();
         for of in [&c, &early] {
             assert!(of.memo.speed.get().is_some(), "the speed's lower bound");
             assert!(of.memo.speed_sup.get().is_some(), "the speed's upper bound");
             assert!(of.memo.accel.get().is_some(), "the acceleration bound");
             assert!(of.memo.accel_spans.get().is_some(), "its spans");
             assert!(of.memo.projection.get().is_some(), "the projection");
+            assert!(of.memo.brackets.get().is_some(), "the brackets");
             assert_eq!(
                 of.held_scale(|| 3.0).to_bits(),
                 2.0f64.to_bits(),

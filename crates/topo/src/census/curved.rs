@@ -119,7 +119,7 @@ fn read<T: Decide>(
     };
     let carrier = curve.carrier().clone();
     let span = curve.params();
-    let hi = geom::carrier_speed::speed_range(&carrier).1;
+    let hi = geom::carrier_speed::speed_sup(&carrier);
     // The floor over the span itself: a conic's speed about the span,
     // never below its global floor, so a short arc on a steep ellipse's
     // flank meters at its own speed and not the minor semi-axis; every

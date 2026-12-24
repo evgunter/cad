@@ -11,7 +11,7 @@
 test_utils::gated_to!["crates/geom/src/carrier_speed.rs"];
 
 use geom::Curve3;
-use geom::carrier_speed::{speed_range, turn_defect_speed_hi, turn_defect_speed_lo};
+use geom::carrier_speed::{speed_range, speed_sup, turn_defect_speed_hi, turn_defect_speed_lo};
 use geom_core::period::{Bounded, Extent, Period, Turn, TurnRows};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, InfSpeed, Interval, Point3, Real, SupSpeed, Vec3};
@@ -305,7 +305,7 @@ fn r2_spiric_sup_is_finite_on_whole_ovals_and_bounds_the_speed() {
     }
     // At the tangent limit |d| = R − r the sup is not finite.
     let c = spiric(1.0, 0.5, 0.5);
-    let (_, hi) = speed_range(&c);
+    let hi = speed_sup(&c);
     eprintln!("r2 spiric at |d| = R - r: sup {}", hi.get());
     let band = Band::new(1e-9, 1e-8).unwrap();
     let extent = Extent::forward("r2_fwd", 0.0, TAU, InfSpeed::new(0.5), band).unwrap();
@@ -581,7 +581,7 @@ fn a_spirics_defect_sup_bounds_the_speed_there_and_is_local() {
     ] {
         let c = spiric(major, minor, offset);
         let c_iv = c.fixture_at(geom_core::lift::Embed);
-        let period_sup = speed_range(&c).1.get();
+        let period_sup = speed_sup(&c).get();
         for centre in [0.0, 1.0, 2.5, pi - 0.1, pi - 1e-4, pi, 4.0] {
             for gap in [0.0, 1e-12, -1e-9, 1e-6, -1e-3, 0.1, -1.0] {
                 let x = TAU - gap;

@@ -190,6 +190,9 @@ pub struct PeriodicNurbs3<T: Real> {
     /// [`Self::held_projection`], filled on first read, on the same terms
     /// as `scale`.
     projection: OnceLock<Arc<PeriodicNurbs3<T::Value>>>,
+    /// [`Self::held_brackets`], filled on first read, on the same terms
+    /// as `scale`.
+    brackets: OnceLock<Arc<PeriodicNurbs3<geom_core::Interval>>>,
 }
 
 impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
@@ -203,6 +206,7 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
             flipped,
             scale: _,
             projection: _,
+            brackets: _,
         } = self;
         f.debug_struct("PeriodicNurbs3")
             .field("knots", knots)
@@ -314,6 +318,7 @@ impl PeriodicNurbs3<f64> {
             flipped: false,
             scale: OnceLock::new(),
             projection: OnceLock::new(),
+            brackets: OnceLock::new(),
         })
     }
 
@@ -439,6 +444,16 @@ impl<T: Real> PeriodicNurbs3<T> {
         })
     }
 
+    /// The loop's brackets, held with it ([`NurbsCurve3::held_brackets`]).
+    pub(crate) fn held_brackets(&self) -> Arc<PeriodicNurbs3<geom_core::Interval>>
+    where
+        T: geom_core::CertifiedEnclosure,
+    {
+        crate::memo::session_memo(&self.brackets, || {
+            Arc::new(geom_core::scalar_map::Reads::read_brackets(self))
+        })
+    }
+
     /// The period, in the parameter.
     pub fn period(&self) -> T {
         self.period
@@ -462,6 +477,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             flipped: !self.flipped,
             scale: OnceLock::new(),
             projection: OnceLock::new(),
+            brackets: OnceLock::new(),
         }
     }
 
@@ -488,6 +504,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             flipped: self.flipped,
             scale: OnceLock::new(),
             projection: OnceLock::new(),
+            brackets: OnceLock::new(),
         }
     }
 
@@ -506,6 +523,7 @@ impl<T: Real> PeriodicNurbs3<T> {
             flipped: self.flipped,
             scale: OnceLock::new(),
             projection: OnceLock::new(),
+            brackets: OnceLock::new(),
         }
     }
 

@@ -118,7 +118,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         return Ok(false);
     };
     let carrier = span.carrier();
-    let speed = geom::carrier_speed::speed_range(carrier).1;
+    let speed = geom::carrier_speed::speed_sup(carrier);
     let half = T::from_f64(0.5);
     let escalate = band.escalate_width().at::<T>();
     // A piece's ball: about its middle's foot on the carrier, holding
@@ -259,7 +259,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         Walk {
             carrier,
             surface,
-            speed: geom::carrier_speed::speed_range(carrier).1,
+            speed: geom::carrier_speed::speed_sup(carrier),
             bend,
             rho,
             floor: certified_hi(geom_core::bisect::tangency_floor(

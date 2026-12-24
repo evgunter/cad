@@ -187,7 +187,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// not above zero covers every parameter, and reads the whole
     /// carrier's bound.
     fn curvature_near(&self, u: T, reach: T, arcs: Arcs) -> T {
-        let lo = geom::carrier_speed::speed_range(self.curve()).0.get();
+        let lo = geom::carrier_speed::speed_inf(self.curve()).get();
         let width = reach / lo.max(T::zero());
         if !geom_core::is_finite_length(width) {
             return self.curvature;

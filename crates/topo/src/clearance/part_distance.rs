@@ -2742,7 +2742,7 @@ fn nearest_foot(
     }
     // from_f64: concrete — a parameter place the reading chose, an exact f64
     let place = Interval::from_f64;
-    let speed = geom::carrier_speed::speed_range(edge).1;
+    let speed = geom::carrier_speed::speed_sup(edge);
     let (mut found, mut least, mut read) = (None, level, 0);
     let walked = edge.point_walk(*p, (place(a), place(b)), speed, |piece| {
         read += 1;

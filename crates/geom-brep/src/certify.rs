@@ -5661,7 +5661,7 @@ fn decide_turn<T: Decide>(
             // short span at an ellipse's fast vertex reads its arc at up
             // to `sup/inf` less at the floor, and the chord does not
             // (`Extent::forward_by_arc`).
-            let sup = geom::carrier_speed::speed_range(periodic).1;
+            let sup = geom::carrier_speed::speed_sup(periodic);
             let chord = periodic.eval(t1) - periodic.eval(t0);
             let extent = Extent::forward_by_arc(
                 (FORWARD_ROW, FORWARD_CHORD_ROW, FORWARD_SENSE_ROW),

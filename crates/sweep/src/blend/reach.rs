@@ -3410,7 +3410,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 // exact triangle certifies it for its cap.
                 let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
                 let depth_in = |core: &[Bound<T>], c: &Curve3<T>, span| {
-                    let speed = geom::carrier_speed::speed_range(c).1.get();
+                    let speed = geom::carrier_speed::speed_sup(c).get();
                     curve_in_core(speed, &|t| c.eval(t), span, core, band)
                 };
                 let in_core = |c: &Curve3<T>, span| depth_in(&reach.core, c, span);

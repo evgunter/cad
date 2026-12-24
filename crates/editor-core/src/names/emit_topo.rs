@@ -4133,7 +4133,7 @@ impl<T: Decide> Track<T> {
             (false, _) => t1 - t0,
         };
         let mid = geom::mid_param(t0, t1);
-        let rate = geom::carrier_speed::speed_range(&carrier).1;
+        let rate = geom::carrier_speed::speed_sup(&carrier);
         Ok(Track {
             edge: e,
             carrier,

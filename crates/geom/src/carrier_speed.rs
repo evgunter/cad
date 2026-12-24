@@ -1,5 +1,6 @@
 //! **A carrier's speed**, the metres one step of its parameter covers.
-//! [`speed_range`] bounds it over every parameter on every kind: a line's
+//! [`speed_range`] bounds it over every parameter on every kind
+//! ([`speed_inf`] and [`speed_sup`] are its two halves): a line's
 //! `|dir|`, a conic's semi-axes ([`crate::Conic::speed_lo`],
 //! [`crate::Conic::speed_hi`]), a spiric's and a
 //! spline's bounds. [`turn_defect_rate`] bounds it over one stretch, a
@@ -45,8 +46,22 @@ pub fn speed_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<T> {
 /// read below zero where the hodograph runs near the origin). A rational spline's bounds are certified at `Interval`;
 /// at `f64` they are the same expressions in round-to-nearest, not a
 /// bound at extreme weights.
+///
+/// **For a reader of both.** On a spline each half is a pass over its
+/// whole net on the first read, so a reader of one half asks
+/// [`speed_inf`] or [`speed_sup`].
 pub fn speed_range<T: SpanLocate>(carrier: &crate::Curve3<T>) -> (InfSpeed<T>, SupSpeed<T>) {
     Kind::of(carrier).range()
+}
+
+/// [`speed_range`]'s bound from below, alone.
+pub fn speed_inf<T: SpanLocate>(carrier: &crate::Curve3<T>) -> InfSpeed<T> {
+    Kind::of(carrier).inf()
+}
+
+/// [`speed_range`]'s bound from above, alone.
+pub fn speed_sup<T: SpanLocate>(carrier: &crate::Curve3<T>) -> SupSpeed<T> {
+    Kind::of(carrier).sup()
 }
 
 /// **The speed floor a span on a periodic carrier is decided at**, the
@@ -341,28 +356,38 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
     }
 
     fn range(&self) -> (InfSpeed<T>, SupSpeed<T>) {
-        let (lo, hi) = match *self {
-            Self::Line(dir) => (dir.norm(), dir.norm()),
-            Self::Conic(c) => (c.speed_lo(), c.speed_hi()),
+        (self.inf(), self.sup())
+    }
+
+    fn inf(&self) -> InfSpeed<T> {
+        InfSpeed::new(match *self {
+            Self::Line(dir) => dir.norm(),
+            Self::Conic(c) => c.speed_lo(),
+            Self::Spiric { minor, .. } => minor,
+            Self::Nurbs(n) => return n.speed_lower_bound(),
+            Self::Loop(p) => return p.speed_lower_bound(),
+        })
+    }
+
+    fn sup(&self) -> SupSpeed<T> {
+        SupSpeed::new(match *self {
+            Self::Line(dir) => dir.norm(),
+            Self::Conic(c) => c.speed_hi(),
             Self::Spiric {
                 major,
                 minor,
                 offset,
-            } => (
-                minor,
-                crate::spiric_period_rate_bounds(major, minor, offset).0,
-            ),
-            Self::Nurbs(n) => return (n.speed_lower_bound(), n.speed_upper_bound()),
-            Self::Loop(p) => return (p.speed_lower_bound(), p.speed_upper_bound()),
-        };
-        (InfSpeed::new(lo), SupSpeed::new(hi))
+            } => crate::spiric_period_rate_bounds(major, minor, offset).0,
+            Self::Nurbs(n) => return n.speed_upper_bound(),
+            Self::Loop(p) => return p.speed_upper_bound(),
+        })
     }
 
     /// The greatest speed of a line or a conic; `None` on a spiric or a
     /// spline.
     fn closed_hi(&self) -> Option<T> {
         match self {
-            Self::Line(_) | Self::Conic(_) => Some(self.range().1.get()),
+            Self::Line(_) | Self::Conic(_) => Some(self.sup().get()),
             Self::Spiric { .. } | Self::Nurbs(_) | Self::Loop(_) => None,
         }
     }
@@ -386,7 +411,7 @@ impl<'a, T: SpanLocate> Kind<'a, T> {
             Self::Line(_) => T::zero(),
             Self::Conic(c) => c.curvature_hi(),
             Self::Spiric { .. } | Self::Nurbs(_) | Self::Loop(_) => {
-                self.accel_hi() / self.range().0.get().max(T::zero()).powi(2)
+                self.accel_hi() / self.inf().get().max(T::zero()).powi(2)
             }
         }
     }

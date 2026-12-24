@@ -1479,7 +1479,7 @@ fn speed_bound<T: Decide>(carrier: &Curve3<T>) -> Option<T> {
     {
         return None;
     }
-    let speed = geom::carrier_speed::speed_range(carrier).1.get();
+    let speed = geom::carrier_speed::speed_sup(carrier).get();
     (!speed.is_poison()
         && matches!(
             decide(

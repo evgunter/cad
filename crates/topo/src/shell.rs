@@ -5626,7 +5626,7 @@ fn moved_walls<T: Decide>(
                             | geom::Curve3::Nurbs(_)
                             | geom::Curve3::Periodic(_) => EdgeArc::Arc(ArcPiece::along(
                                 curve.carrier(),
-                                geom::carrier_speed::speed_range(curve.carrier()).1,
+                                geom::carrier_speed::speed_sup(curve.carrier()),
                                 cover
                                     .as_ref()
                                     .and_then(|c| c.as_ref().ok())
@@ -6493,7 +6493,7 @@ mod tests {
                     end,
                     curve: EdgeArc::Arc(ArcPiece::along(
                         carrier,
-                        geom::carrier_speed::speed_range(carrier).1,
+                        geom::carrier_speed::speed_sup(carrier),
                         carrier
                             .cover_over(geom::cover::ParamWindow::new(params.0, params.1))
                             .ok()

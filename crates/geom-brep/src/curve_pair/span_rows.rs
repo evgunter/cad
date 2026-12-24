@@ -854,7 +854,7 @@ fn a_window_the_walk_cannot_place_is_the_whole_span() {
             .unwrap(),
         ))
     };
-    let greatest = |c: &Curve3<f64>| geom::carrier_speed::speed_range(c).1.get();
+    let greatest = |c: &Curve3<f64>| geom::carrier_speed::speed_sup(c).get();
     let loose = spline(
         [
             Point3::new(0.0, 0.0, 0.0),
