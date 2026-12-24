@@ -872,7 +872,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// which reads a part beside a face it is clear of by its feet, a run at a
 /// time, where the walk placed a station of the torus face for each of its
 /// cells: six fewer frames, eight fewer grazes, two fewer parallels and
-/// seven fewer extremes at the default ε, tier 3's again alone.
+/// seven fewer extremes at every ε, tier 3's again alone.
 const READINGS: [[(usize, usize); 4]; 2] = [[(0, 0); 4], [(49, 0), (27, 1), (4, 0), (22, 0)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`

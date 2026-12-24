@@ -817,6 +817,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("census.rs: signed_zero_reading: name", FORWARDS),
     ("census.rs: span_clear_as: [T::zero(), reach]", NOT_FIRST),
     ("census.rs: span_clear_as: name", FORWARDS),
+    ("census.rs: wall_comes_back: name", CLOSURE_FORWARDS),
     ("census/curved.rs: decided_as: name", FORWARDS),
     (
         "census/pierce_rows.rs: a_rounding_long_spans_clearance_over_a_box_is_decided: pair.body",
@@ -871,7 +872,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
-    ("injective.rs: zero_as: site", FORWARDS),
     ("injective.rs: collapse_reach_within: site", FORWARDS),
     ("injective.rs: present_plane: x", CLOSURE_FORWARDS),
     ("injective.rs: zero_at: site", FORWARDS),
