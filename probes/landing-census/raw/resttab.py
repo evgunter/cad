@@ -2,7 +2,7 @@
 import json,csv,collections,sys
 S='/tmp/claude-0/s/804891962778/scratchpad/'; sys.path.insert(0,S); P='/home/user/cad/probes/landing-census/'
 from cls import why
-R={x['test']:x for x in csv.DictReader(open(P+'reds.tsv'),delimiter='\t',quoting=csv.QUOTE_NONE)}
+R={x['test']:x for x in csv.DictReader((l for l in open(P+'reds.tsv') if l[0]!='#'),delimiter='\t',quoting=csv.QUOTE_NONE)}
 rd=lambda f:[json.loads(l) for l in open(S+f)] if __import__('os').path.exists(S+f) else []
 L=set(open(S+'rest.txt').read().split('\n'))|set(open(S+'hid.txt').read().split('\n')); M={x[0]:x for x in rd('rrt-amain.jsonl')}; B={x[0]:x for x in rd('rrt-mb.jsonl')}; O={x[0]:x for x in rd('rrt-oom.jsonl')}
 bad=collections.Counter()

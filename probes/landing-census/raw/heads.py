@@ -26,8 +26,9 @@ def head(run):
     if run in('local',) or run.startswith(('p_','5116','5118','5120')): return '9053a00a6d'
     return 'not known'
 def fix(name,key,first):
-    rows=list(csv.reader(open(P+name),delimiter='\t',quoting=csv.QUOTE_NONE)); h=rows[0]
+    rows=[r for r in csv.reader(open(P+name),delimiter='\t',quoting=csv.QUOTE_NONE) if not r[0].startswith('#')]; h=rows[0]
     n=h.index('head') if 'head' in h else len(h); h=h[:n]; i=h.index('test'); o=open(P+name,'w')
+    if name=='reds.tsv': o.write('# NOT A WHOLE COUNT: the slow set has been read at the default eps alone, on any gate head. A slow test red only at 1e-6 or 1e-12 is not here unless a lane met it. The fast sets were read at the three. To close with merge 4.\n')
     o.write('\t'.join(h+['head','latest reading, default eps','head of the latest','to be asked again'])+'\n'); U=[]
     for r in rows[1:]:
         r=r[:n]; hd=first(dict(zip(h,r))); a,b=L.get(r[i],('',''))

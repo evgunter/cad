@@ -1,3 +1,4 @@
+# NOT A WHOLE COUNT: the slow set has been read at the default eps alone, on any gate head. A slow test red only at 1e-6 or 1e-12 is not here unless a lane met it. The fast sets were read at the three. To close with merge 4.
 class	cause	set	test	red legs	run	refusal	face (and shared edge) kinds	why	at b000da9d4a, default eps	head	latest reading, default eps	head of the latest	to be asked again
 a		slow set	editor-core::all a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip	default	p_f2	text only		red on main nightly 3cee88e99a, green on 206ab86912	not run there: read at the head in "run"	9053a00a6d	as first read	9053a00a6d	
 a		slow set	editor-core::all coincidence_door::a_bushing_stacked_on_its_own_axis_glues_its_walls	default	p_f2	text only		red on main nightly 3cee, 206a	not run there: read at the head in "run"	9053a00a6d	as first read	9053a00a6d	
