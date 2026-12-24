@@ -2812,3 +2812,7 @@ step, that the dual has no such door at all.
 - **The fork on a bound inside arithmetic at the scalar: all three first reports are in**, and the second round went out at 22:39Z (`briefs/fork-bound/round-2.md`, `scalar/briefs` @ `018dc03c722`). All three hold that a bound never becomes a `T`, that the rounding reach is a constant with a door of its own, and that check 4's envelope is stored as an `f64`. They differ on where check 4's arithmetic runs, on a bound among several readings in one margin, on the volume's store and on the words. One difference was a matter of fact, and I looked it up: no production caller of `least_turn` passes an arm read at `T`.
 - **PR 10875 (a number the code chose, or found, enters as what it is) in review** since 22:40Z, single, frozen at `a63c9823f86`: 16 of 24 marks. Three are no place and stay on their rows; five wait for PRs 10797 and 10835.
 - **PR 10835's fix pass read** at `88dd4fd5cdf`, and sound: a walk and its look for a floor read a piece by one closure, and the look runs only where its word is told. It merges on the lane's report, as 10797 and 10833 do.
+
+## 2026-12-24 22:44Z: PRs 10672, 10664 and 10693 are held on main
+
+`revalue_cut_cylinder` passes on main (`f5fdd8adbf5`, 56 s), the last run owed for them; the rows at ε 1.37e-12 passed at 22:25Z. Nothing of theirs is open. In the fork, B's second report is in and filed; A and C are at theirs.
