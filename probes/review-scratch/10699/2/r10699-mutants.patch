@@ -1,0 +1,219 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index ea5cb07851e..5938bfc5d89 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -7558,7 +7558,8 @@ impl Pieces {
+         start: bool,
+     ) -> Option<(EdgeKey, bool)> {
+         let last = self.lined.get(&e)?.names.len().checked_sub(2)?;
+-        let (least, piece, turned) = self.class(e, if start { 0 } else { last });
++        let (least, piece, turned) = self.class(e, if start != crate::tied_vertex::r10699("endswap") { 0 } else { last });
++        let turned = turned && !crate::tied_vertex::r10699("endturn");
+         Some((piece_key(body, least, piece)?, start != turned))
+     }
+ 
+@@ -7747,7 +7748,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
+             .iter()
+             .filter(|foot| {
+                 let [a, b] = foot.tie.edges().map(&on_face);
+-                a != b
++                a != b || crate::tied_vertex::r10699("ownties")
+             })
+             .collect();
+         start.extend(
+@@ -7779,8 +7780,9 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
+             let ([a, b], [x, y]) = (foot.tie.edges(), foot.tie.from_start());
+             let side = |e: EdgeKey, along: bool, inside: bool| {
+                 if inside {
+-                    pieces.leaving(body, e, name, along)
++                    pieces.leaving(body, e, name, along != crate::tied_vertex::r10699("swap"))
+                 } else if ties.is_pieced(e) {
++                    if crate::tied_vertex::r10699("noend") { return Some((e, along)); }
+                     pieces.leaving_end(body, e, along)
+                 } else {
+                     let (class, turned) = ties.edge_class(e);
+diff --git a/crates/topo/src/rest_facts.rs b/crates/topo/src/rest_facts.rs
+index a04d16ae690..9b268b652ff 100644
+--- a/crates/topo/src/rest_facts.rs
++++ b/crates/topo/src/rest_facts.rs
+@@ -1185,7 +1185,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
+         for foot in &mut records.feet {
+             foot.tie.reflected(body, map)?;
+             // The tie's sides change places.
+-            foot.inside.reverse();
++            if !crate::tied_vertex::r10699("norev") { foot.inside.reverse(); }
+         }
+         for (_, facts) in &mut moved.edges_along {
+             for fact in facts {
+diff --git a/crates/topo/src/tied_vertex.rs b/crates/topo/src/tied_vertex.rs
+index 45e7d5ad4c2..b3a94eeb753 100644
+--- a/crates/topo/src/tied_vertex.rs
++++ b/crates/topo/src/tied_vertex.rs
+@@ -917,6 +917,12 @@ pub(crate) struct FootTie<T: geom_core::Real> {
+     pub(crate) inside: [bool; 2],
+ }
+ 
++/// r10699 scratch: the mutant asked for at run time.
++#[allow(clippy::all)]
++pub(crate) fn r10699(m: &str) -> bool {
++    std::env::var("R10699").is_ok_and(|v| v == m)
++}
++
+ /// Where a side read at a tied point runs to: its edge's end, or a point
+ /// inside the edge the question cuts it at, a tied vertex's foot or a meeting
+ /// by its place among the record ties'.
+@@ -995,7 +1001,7 @@ pub(crate) fn ties_at_feet<T: Decide>(
+         (Far::Vertex(v), Far::Vertex(w)) => {
+             v == w || class_of(v).is_some_and(|c| classes[c].contains(&w))
+         }
+-        (Far::Meeting(i), Far::Meeting(j)) => i == j,
++        (Far::Meeting(i), Far::Meeting(j)) => i == j && !r10699("meetone"),
+         _ => false,
+     };
+     let point = |v: VertexKey| body.points.get(body.vertices.get(v)?.point).copied();
+@@ -1017,7 +1023,7 @@ pub(crate) fn ties_at_feet<T: Decide>(
+         }
+         for (i, meeting) in records.meetings.iter().enumerate() {
+             for (&on, &t) in meeting.edges.iter().zip(&meeting.params) {
+-                if on == e {
++                if on == e && !r10699("nomeet") {
+                     cuts.push((Far::Meeting(i), t));
+                 }
+             }
+@@ -1108,7 +1114,7 @@ pub(crate) fn ties_at_feet<T: Decide>(
+                 };
+                 for (x, x_far) in &a.sides {
+                     for (y, y_far) in &b.sides {
+-                        let lune = one(*x_far, *y_far) && !one(*x_far, here);
++                        let lune = one(*x_far, *y_far) && (!one(*x_far, here) || r10699("herelune")) && !r10699("nolune");
+                         if lune {
+                             continue;
+                         }
+@@ -1162,6 +1168,8 @@ fn kept_tie<T: Decide>(
+ 
+ #[cfg(test)]
+ mod across_rows;
++#[cfg(test)]
++mod r10699_rows;
+ 
+ #[cfg(test)]
+ #[allow(clippy::unwrap_used, clippy::expect_used)]
+diff --git a/crates/topo/src/tied_vertex/across_rows.rs b/crates/topo/src/tied_vertex/across_rows.rs
+index 13855ae76e5..79de7be316c 100644
+--- a/crates/topo/src/tied_vertex/across_rows.rs
++++ b/crates/topo/src/tied_vertex/across_rows.rs
+@@ -12,30 +12,30 @@ use geom::Curve3;
+ use geom_core::interval::Interval;
+ use geom_core::{Affine3, Band, Decide, Point3, Tol, Vec3};
+ 
+-fn tol() -> Tol {
++pub(super) fn tol() -> Tol {
+     Tol::witness()
+ }
+ 
+-fn band() -> Band {
++pub(super) fn band() -> Band {
+     Band::linear(tol()).unwrap()
+ }
+ 
+ /// Whether `x` is `want` to a thousandth.
+-fn about<T: Decide>(x: T, want: f64) -> bool {
++pub(super) fn about<T: Decide>(x: T, want: f64) -> bool {
+     let band = Band::new(1e-3, 1e-2).unwrap();
+     let off = geom_core::Margin::of(x - T::from_f64(want));
+     crate::validate::decide(super::TiedVertexRead::Ray, off, band) == Ok(geom_core::Sign::Zero)
+ }
+ 
+ /// `body` moved by `map`, a rigid motion.
+-fn placed<T: Decide>(body: &Body<T>, map: &Affine3<T>) -> Body<T> {
++pub(super) fn placed<T: Decide>(body: &Body<T>, map: &Affine3<T>) -> Body<T> {
+     crate::transform_rigid(body, &geom_core::test_support::rigid(map, tol())).unwrap()
+ }
+ 
+ /// `part` grafted into `body`'s one solid, as a shell of it: a pinched
+ /// solid as a union leaves it, whose two rims keep a vertex each. Asked of
+ /// the question directly, never finished.
+-fn joined<T: Decide + geom_brep::ScalarLanes>(mut body: Body<T>, part: &Body<T>) -> Body<T> {
++pub(super) fn joined<T: Decide + geom_brep::ScalarLanes>(mut body: Body<T>, part: &Body<T>) -> Body<T> {
+     let keep = body.solids().map(|(s, _)| s).next().unwrap();
+     let gone = crate::instance::graft_disjoint(&mut body, part).unwrap();
+     for sh in body.solids.remove(gone).unwrap().shells {
+@@ -60,7 +60,7 @@ fn at_touch<T: Decide>(body: &Body<T>, p: [f64; 3]) -> [VertexKey; 2] {
+ }
+ 
+ /// No offset from the touch.
+-const HERE: [f64; 3] = [0.0; 3];
++pub(super) const HERE: [f64; 3] = [0.0; 3];
+ 
+ /// **The unit drum and a drum of radius `r` standing on its top plane, the
+ /// two rims touching at `(1, 0, 1)`**, the vertex of each: inside the unit
+@@ -94,7 +94,7 @@ fn arm(r: f64) -> f64 {
+ }
+ 
+ /// The side the rim at `v` leaves its start by.
+-fn side<T: Decide>(body: &Body<T>, v: VertexKey) -> Leaving<T> {
++pub(super) fn side<T: Decide>(body: &Body<T>, v: VertexKey) -> Leaving<T> {
+     body.half_edges
+         .iter()
+         .filter(|(_, h)| h.start == v)
+@@ -357,7 +357,7 @@ fn two_arcs_tied_at_both_ends_keep_no_tie() {
+     );
+ }
+ 
+-fn straight(body: &Body<f64>, e: EdgeKey) -> bool {
++pub(super) fn straight(body: &Body<f64>, e: EdgeKey) -> bool {
+     matches!(
+         body.edge(e).unwrap().certified().unwrap().carrier(),
+         Curve3::Line(_)
+@@ -407,13 +407,13 @@ fn asked(
+ /// What a pair with no tie is asked on: ten times the cell pairs any of the
+ /// tied pairs here embeds in. On the gate's own it refuses as well, at
+ /// thousands, a minute's walk at 1e-6.
+-const CONTROL: crate::clearance::Budgets = crate::clearance::Budgets {
++pub(super) const CONTROL: crate::clearance::Budgets = crate::clearance::Budgets {
+     max_cell_pairs: 512,
+     ..crate::clearance::GATE_BUDGETS
+ };
+ 
+ /// The flat and the round face the rim at `v` lies on.
+-fn beside(body: &Body<f64>, v: VertexKey) -> [FaceKey; 2] {
++pub(super) fn beside(body: &Body<f64>, v: VertexKey) -> [FaceKey; 2] {
+     let he = side(body, v).he;
+     let mate = crate::validate::mate(body, he).unwrap();
+     let mut faces = [he, mate].map(|he| body.face_of_half_edge(he).unwrap());
+@@ -678,7 +678,7 @@ fn faces_that_overlap_at_a_recorded_pair_are_not_embedded() {
+ 
+ /// [`drums`] with the unit drum turned by `turn` first, so that the second's
+ /// vertex rests inside its rim: the body, that vertex, and the unit rim.
+-fn resting<T: Decide + crate::AtRestPolicy>(
++pub(super) fn resting<T: Decide + crate::AtRestPolicy>(
+     r: f64,
+     outside: bool,
+     off: [f64; 3],
+@@ -736,7 +736,7 @@ fn drums_on<T: Decide + crate::AtRestPolicy>(
+ 
+ /// The record ties of vertices resting inside edges alone, with what is read
+ /// of them.
+-fn at_rest_on<T: Decide>(
++pub(super) fn at_rest_on<T: Decide>(
+     body: &Body<T>,
+     on_edges: &[(VertexKey, EdgeKey)],
+     read: bool,
+@@ -752,7 +752,7 @@ fn at_rest_on<T: Decide>(
+ }
+ 
+ /// The ties at `body`'s feet on `on_edges`.
+-fn feet<T: Decide>(body: &Body<T>, on_edges: &[(VertexKey, EdgeKey)]) -> Vec<FootTie<T>> {
++pub(super) fn feet<T: Decide>(body: &Body<T>, on_edges: &[(VertexKey, EdgeKey)]) -> Vec<FootTie<T>> {
+     at_rest_on(body, on_edges, true).feet
+ }
+ 
+@@ -1047,7 +1047,7 @@ fn a_vertex_off_its_foot_is_read_within_the_band() {
+ }
+ 
+ /// [`asked`] of `body` with the record ties `ties`.
+-fn asked_on(
++pub(super) fn asked_on(
+     body: &Body<f64>,
+     ties: crate::rest_facts::RecordTies<f64>,
+     whole: bool,

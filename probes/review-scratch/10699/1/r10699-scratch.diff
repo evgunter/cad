@@ -1,0 +1,175 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index ea5cb07851e..da166195e4c 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -7274,8 +7274,8 @@ impl<T: Real> PointTies<T> {
+ 
+     /// Whether a tie has the question read `e` as pieces.
+     fn is_pieced(&self, e: EdgeKey) -> bool {
+-        self.resting.contains_key(&e)
+-            || self.meetings.contains_key(&e)
++        !crate::tied_vertex::r10699("unpieced") && self.resting.contains_key(&e)
++            || !crate::tied_vertex::r10699("unpieced") && self.meetings.contains_key(&e)
+             || self.spans.iter().any(|s| s.edges.contains(&e))
+             || self.slits.iter().any(|s| s.edge == e)
+     }
+@@ -7558,7 +7558,8 @@ impl Pieces {
+         start: bool,
+     ) -> Option<(EdgeKey, bool)> {
+         let last = self.lined.get(&e)?.names.len().checked_sub(2)?;
+-        let (least, piece, turned) = self.class(e, if start { 0 } else { last });
++        let (least, piece, mut turned) = self.class(e, if start != crate::tied_vertex::r10699("endswap") { 0 } else { last });
++        if crate::tied_vertex::r10699("endturn") { turned = false; }
+         Some((piece_key(body, least, piece)?, start != turned))
+     }
+ 
+@@ -7747,7 +7748,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
+             .iter()
+             .filter(|foot| {
+                 let [a, b] = foot.tie.edges().map(&on_face);
+-                a != b
++                a != b || crate::tied_vertex::r10699("bothon")
+             })
+             .collect();
+         start.extend(
+@@ -7778,7 +7779,9 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
+             let name = ties.class(foot.at);
+             let ([a, b], [x, y]) = (foot.tie.edges(), foot.tie.from_start());
+             let side = |e: EdgeKey, along: bool, inside: bool| {
+-                if inside {
++                if inside && crate::tied_vertex::r10699("leaveswap") {
++                    pieces.leaving(body, e, name, !along).map(|(k, s)| (k, !s))
++                } else if inside {
+                     pieces.leaving(body, e, name, along)
+                 } else if ties.is_pieced(e) {
+                     pieces.leaving_end(body, e, along)
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 1089048882a..d35e2f9c9bd 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -1804,6 +1804,7 @@ impl Facts {
+     /// two ways hold nothing, and neither stands in for the other.
+     pub(crate) fn recording(mut self, ties: &RecordedTies) -> Self {
+         for (&v, brought) in ties {
++            if crate::tied_vertex::r10699("replace") { self.ties.remove(&v); }
+             self.ties.entry(v).or_default().extend(brought);
+         }
+         self
+@@ -87954,3 +87955,44 @@ mod carrier_lap_rows {
+         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
+     }
+ }
++
++/// r10699: every tie of every boundary against the geometry at its named ends.
++#[cfg(test)]
++pub(crate) fn r10699_oracle(all: &[(crate::FaceKey, Boundary)]) -> Result<(usize, usize), String> {
++    let mut at_end: BTreeMap<(EdgeKey, bool), (VertexKey, Vec3<f64>, Vec3<f64>, f64)> = BTreeMap::new();
++    for (_, b) in all {
++        for r in &b.edges {
++            let Some((c, span)) = r.arc.as_ref().map(|a| { let (c, s) = a.parts(); (c.clone(), *s) }) else { continue };
++            let arm = mid(geom_brep::edge_extent_inf(&c, span.0, span.1).length());
++            for start in [true, false] {
++                let t = if start { span.0 } else { span.1 };
++                let t = at(mid(t));
++                let (d, d2) = (vmid(c.deriv(t)), vmid(c.deriv2(t)));
++                let out = d * (if start { 1.0 } else { -1.0 } / d.norm());
++                let k = geom_brep::curvature_vector(d, d2);
++                at_end.insert((r.key, start), (r.ends[usize::from(!start)], out, k, arm));
++            }
++        }
++    }
++    let (mut n, mut unresolved) = (0, 0);
++    for (face, b) in all {
++        for (&v, ties) in b.facts.iter().flat_map(|f| &f.ties) {
++            for t in ties {
++                let get = |i: usize| at_end.get(&(t.edges[i], matches!(t.ends[i], End::Start)));
++                let (Some(x), Some(y)) = (get(0), get(1)) else { unresolved += 1; continue };
++                n += 1;
++                let ray = vmid(t.ray);
++                for s in [x, y] {
++                    if s.0 != v { return Err(format!("{face:?}: end at {:?} not {v:?}", s.0)); }
++                    if s.1.dot(ray) < 1.0 - 1e-6 { return Err(format!("{face:?}: leaves {:?} against {ray:?}", s.1)); }
++                }
++                let p = y.2 - x.2;
++                let p = p - ray * p.dot(ray);
++                if (p - vmid(t.parting)).norm() > 1e-6 { return Err(format!("{face:?}: parting {:?} not {p:?}", vmid(t.parting))); }
++                let arm = x.3.min(y.3);
++                if (arm - mid(t.arm.length())).abs() > 1e-6 { return Err(format!("{face:?}: arm {:?} not {arm:?}", mid(t.arm.length()))); }
++            }
++        }
++    }
++    Ok((n, unresolved))
++}
+diff --git a/crates/topo/src/rest_facts.rs b/crates/topo/src/rest_facts.rs
+index a04d16ae690..29bde1175d2 100644
+--- a/crates/topo/src/rest_facts.rs
++++ b/crates/topo/src/rest_facts.rs
+@@ -1185,7 +1185,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
+         for foot in &mut records.feet {
+             foot.tie.reflected(body, map)?;
+             // The tie's sides change places.
+-            foot.inside.reverse();
++            if !crate::tied_vertex::r10699("noreverse") { foot.inside.reverse(); }
+         }
+         for (_, facts) in &mut moved.edges_along {
+             for fact in facts {
+diff --git a/crates/topo/src/tied_vertex.rs b/crates/topo/src/tied_vertex.rs
+index 45e7d5ad4c2..6d07d391256 100644
+--- a/crates/topo/src/tied_vertex.rs
++++ b/crates/topo/src/tied_vertex.rs
+@@ -77,6 +77,10 @@ use crate::body::Body;
+ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+ use crate::rest_facts::{TiedVertex, Tier3Facts};
+ 
++pub(crate) fn r10699(name: &str) -> bool {
++    std::env::var("R10699").is_ok_and(|v| v == name)
++}
++
+ geom_core::decisions! {
+     /// Whether two edges leave a vertex along one direction, and part one
+     /// order down.
+@@ -1015,7 +1019,7 @@ pub(crate) fn ties_at_feet<T: Decide>(
+                 cuts.push((Far::Vertex(v), foot(v, e)?));
+             }
+         }
+-        for (i, meeting) in records.meetings.iter().enumerate() {
++        for (i, meeting) in records.meetings.iter().enumerate().filter(|_| !r10699("nomeet")) {
+             for (&on, &t) in meeting.edges.iter().zip(&meeting.params) {
+                 if on == e {
+                     cuts.push((Far::Meeting(i), t));
+@@ -1032,8 +1036,10 @@ pub(crate) fn ties_at_feet<T: Decide>(
+         let (plus, curve) = (view.record().he_plus == he, view.certified()?);
+         let (t0, t1) = curve.params();
+         let cuts = cuts(e)?;
++        let all = cuts.clone();
++        let cuts = if r10699("vend") && from.is_none() || r10699("allend") { Vec::new() } else { cuts };
+         let at = match from {
+-            Some(from) => cuts.iter().find(|&&(c, _)| one(c, from))?.1,
++            Some(from) => all.iter().find(|&&(c, _)| one(c, from))?.1,
+             None if plus => t0,
+             None => t1,
+         };
+@@ -1106,9 +1112,11 @@ pub(crate) fn ties_at_feet<T: Decide>(
+                 let Some(gap) = apart(a.at, b.at, band) else {
+                     continue;
+                 };
++                if r10699("nofootfoot") && a.foot && b.foot { continue; }
++                let gap = if r10699("gap0") { T::zero() } else { gap };
+                 for (x, x_far) in &a.sides {
+                     for (y, y_far) in &b.sides {
+-                        let lune = one(*x_far, *y_far) && !one(*x_far, here);
++                        let lune = !r10699("nolune") && one(*x_far, *y_far) && !one(*x_far, here);
+                         if lune {
+                             continue;
+                         }
+diff --git a/crates/topo/src/tied_vertex/across_rows.rs b/crates/topo/src/tied_vertex/across_rows.rs
+index 13855ae76e5..51e1c177f3e 100644
+--- a/crates/topo/src/tied_vertex/across_rows.rs
++++ b/crates/topo/src/tied_vertex/across_rows.rs
+@@ -1118,3 +1118,6 @@ fn a_tie_at_a_foot_moves_with_the_body() {
+         }
+     }
+ }
++
++#[path = "r10699_rows.rs"]
++mod r10699_rows;
