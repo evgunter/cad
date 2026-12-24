@@ -1089,6 +1089,14 @@ pub enum CandidateRead {
     Stands,
 }
 
+impl CandidateRead {
+    /// The answer of a search that asks one yes or no of its candidates,
+    /// where `stands` is its yes and every no was decided.
+    pub const fn of(stands: bool) -> Self {
+        if stands { Self::Stands } else { Self::Clear }
+    }
+}
+
 /// **Opens one query of a search** ([`Mark`], [`MarkItem::Searched`]),
 /// before its candidates are read ([`read_candidate`]). It says that the
 /// search ran and nothing of what its boxes handed on: which candidates a

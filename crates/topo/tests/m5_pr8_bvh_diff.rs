@@ -18,6 +18,7 @@ use crate::common;
 
 use common::{brick, finished};
 use geom_core::Tol;
+use geom_core::k_stats::{Bracket, Mark, Verdict};
 use topo::{
     AtRestBody, Body, BooleanOp, BooleanResult, PlantedDegradation, SweepStrategy, boolean_op_with,
     sweep_traces, sweep_traces_with_pad,
@@ -110,13 +111,37 @@ fn disjoint_bodies_are_pruned() {
     assert!(i_ab.examined().len() + i_ba.examined().len() > 0);
 }
 
+/// A boolean run, and what its record holds a leaf of a drive to: its
+/// decisions, and the candidates its searches left standing.
+type Recorded = (
+    Result<BooleanResult<f64>, topo::BooleanError>,
+    (Vec<Verdict>, Vec<Mark>),
+);
+
+fn recorded(
+    op: BooleanOp,
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+    strategy: SweepStrategy,
+) -> Recorded {
+    let bracket = Bracket::open();
+    let out = boolean_op_with(op, a, b, strategy, Tol::witness());
+    let mut record = bracket.finish();
+    record.marks.retain(Mark::stands);
+    (out, (record.verdicts, record.marks))
+}
+
 /// Pin 2: full boolean results bit-equal through either strategy —
 /// same bodies, same bytes (`Debug` form, the D9 pin), for every op
 /// and scenario, declared flush contacts included. Split per the fix
 /// pass (item 4): known-good rows must be `Ok` and their PAYLOADS
 /// byte-equal — a both-`Err` row can no longer pass silently; the
 /// explicitly-listed expected refusals must be `Err` on BOTH sides
-/// with byte-equal refusals.
+/// with byte-equal refusals. **The records are equal too**: the
+/// idealized sweep reads every pair the tree passes by, and reads each
+/// clear, so neither it nor a wide leaf's boxes leave a decision the
+/// realized sweep lacks. Red where a clear pair is kept, or where a pair
+/// the sweep builds from is called clear.
 #[test]
 fn results_bit_equal_realized_vs_idealized() {
     // Typed refusals, listed by hand and re-derived if a scenario
@@ -130,8 +155,13 @@ fn results_bit_equal_realized_vs_idealized() {
     ];
     for (name, a, b) in scenarios() {
         for op in [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract] {
-            let real = boolean_op_with(op, &a, &b, SweepStrategy::Realized, Tol::witness());
-            let ideal = boolean_op_with(op, &a, &b, SweepStrategy::Idealized, Tol::witness());
+            let (real, kept) = recorded(op, &a, &b, SweepStrategy::Realized);
+            let (ideal, kept_ideal) = recorded(op, &a, &b, SweepStrategy::Idealized);
+            assert_eq!(
+                kept, kept_ideal,
+                "{name} / {op:?}: a pair the boxes pass by left its decisions where the \
+                 sweep read it"
+            );
             let refusal_row = expected_refusals.contains(&(name, op));
             match (&real, &ideal) {
                 (Ok(r), Ok(i)) => {

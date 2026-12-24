@@ -73,15 +73,17 @@ impl FaceBoxes {
     }
 
     /// The faces whose box meets the closed box `[lo, hi]`, each with its
-    /// own box, in arena order, its candidates marked under the caller's
-    /// `site`. A poison query box meets every face.
+    /// place among the body's and its own box, in arena order: the
+    /// candidates of the caller's search `site`, each to be read through
+    /// [`geom_core::k_stats::read_candidate`]. A poison query box meets
+    /// every face.
     #[must_use]
     pub fn meeting(
         &self,
-        site: geom_core::k_stats::QuerySite,
+        site: geom_core::k_stats::SearchSite,
         lo: [f64; 3],
         hi: [f64; 3],
-    ) -> Vec<(FaceKey, FaceBox)> {
+    ) -> Vec<(usize, FaceKey, FaceBox)> {
         let query = Aabb {
             min_x: lo[0],
             min_y: lo[1],
@@ -90,11 +92,12 @@ impl FaceBoxes {
             max_y: hi[1],
             max_z: hi[2],
         };
-        let hits = self.tree.overlapping(site, &query);
+        let hits = self.tree.searched(site, &query);
         hits.into_iter()
             .map(|i| {
                 let b = &self.boxes[i];
                 (
+                    i,
                     self.faces[i],
                     ([b.min_x, b.min_y, b.min_z], [b.max_x, b.max_y, b.max_z]),
                 )
@@ -108,8 +111,8 @@ impl FaceBoxes {
 mod tests {
     use super::*;
 
-    const SITE: geom_core::k_stats::QuerySite =
-        geom_core::k_stats::QuerySite::new("face_boxes_test", "the test's query");
+    const SITE: geom_core::k_stats::SearchSite =
+        geom_core::k_stats::SearchSite::new("face_boxes_test", "the test's query");
     use geom_core::Tol;
 
     /// A query near one face of a brick meets that face and the four

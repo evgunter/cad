@@ -33,7 +33,10 @@
 //! keeps the caller's conservative verdict.
 
 use geom::cover::{Cover, CoverSpan};
-use geom_core::k_stats::{check_unlogged, unlogged};
+use geom_core::k_stats::{
+    AttemptEnd, Ended, Unanswered, answered, check_unlogged, read_in_turn, unlogged,
+    unlogged_but_escalations,
+};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
 use crate::body::Body;
@@ -50,6 +53,8 @@ geom_core::decisions! {
         Normal,
         /// The two stand apart along the direction.
         Gap,
+        /// Some direction holds the two apart ([`apart_by`]'s answer).
+        Apart,
         /// Two candidate axes are one direction.
         ///
         /// How far two candidate axes part two points of the faces they
@@ -220,6 +225,12 @@ pub(crate) fn planar_axis<T: Decide>(
 /// gap along it), so a stage whose bodies are split between two reads
 /// keeps the first read's axes: the split faces lie on the carriers
 /// that gave them.
+///
+/// **They leave no verdict**, so that the first pair to ask holds none a
+/// later one lacks: they are the directions proposed, and what a pair
+/// rests on is the gap decided along one (ledger row F61). A normal the
+/// band did not read does leave its escalation: a narrower box may read
+/// it, and offer the direction.
 pub(crate) struct OperandAxes<T: Real>(std::cell::OnceCell<Vec<UnitVec3<T>>>);
 
 impl<T: Decide> OperandAxes<T> {
@@ -230,10 +241,15 @@ impl<T: Decide> OperandAxes<T> {
 
     /// The axes of the pair `a`, `b`: read now on the first call, and
     /// the first call's thereafter.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F61): the directions proposed to every pair, read once for all of them"
+    )]
     pub(crate) fn of(&self, a: &Body<T>, b: &Body<T>, band: Band) -> &[UnitVec3<T>] {
         self.0.get_or_init(|| {
             let faces = a.faces().map(|(f, _)| (a, f));
-            face_axes(faces.chain(b.faces().map(|(f, _)| (b, f))), band)
+            let faces = faces.chain(b.faces().map(|(f, _)| (b, f)));
+            unlogged_but_escalations("F61", || face_axes(faces, band), |_| true)
         })
     }
 }
@@ -268,6 +284,12 @@ pub(crate) type FaceCoverAlong<'r, T> =
 /// [`apart`], with each face's cover along a direction read by
 /// `face_cover`.
 ///
+/// **One question, its directions tried in turn**: the record holds its
+/// answer (`SeparatingRead::Apart`) and none of the directions tried, so a
+/// wide box that tries more of them than its members do leaves the record
+/// they leave. Where none parts the two and one did not decide, the record
+/// holds that escalation instead, and a narrower box may decide it.
+///
 /// # Panics
 ///
 /// As [`apart`], and as `face_cover`.
@@ -280,15 +302,37 @@ pub(crate) fn apart_by<T: Decide>(
     // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
     face_cover: &FaceCoverAlong<'_, T>,
 ) -> bool {
-    let between = match (anchor(x, xi), anchor(y, yi)) {
-        (Some(p), Some(q)) => UnitVec3::new(q - p, SeparatingRead::Axis, band).ok(),
-        _ => None,
+    // The axis between the two anchors first, then the ones handed in.
+    let directions = core::iter::once(None).chain(axes.iter().copied().map(Some));
+    let unparted = || Ended {
+        ending: AttemptEnd::Unread,
+        report: (),
     };
-    // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
-    between
-        .iter()
-        .chain(axes)
-        .any(|&dir| apart_along(x, xi, y, yi, dir, pad, band, face_cover))
+    let read = read_in_turn(SeparatingRead::Apart, directions, |dir| {
+        let dir = match dir {
+            Some(dir) => Some(dir),
+            None => anchor(x, xi)
+                .zip(anchor(y, yi))
+                .and_then(|(p, q)| UnitVec3::new(q - p, SeparatingRead::Axis, band).ok()),
+        };
+        // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
+        let parts = dir.is_some_and(|dir| apart_along(x, xi, y, yi, dir, pad, band, face_cover));
+        Ok::<_, core::convert::Infallible>(if parts {
+            Ok(Sign::Positive)
+        } else {
+            Err(unparted())
+        })
+    });
+    match read {
+        Ok(Ok(_)) => true,
+        Ok(Err(Unanswered::Escalated { .. })) => false,
+        // Every direction was decided, and none parts the two.
+        Ok(Err(Unanswered::Unrecorded { .. })) => {
+            answered(SeparatingRead::Apart, Sign::Negative);
+            false
+        }
+        Err(never) => match never {},
+    }
 }
 
 /// [`apart_by`] along one direction.

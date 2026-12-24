@@ -93,7 +93,7 @@ fn a_long_wall_tilted_off_a_short_ones_carrier_is_read() {
         &piercing,
         &pierced,
         &|_, _| true,
-        &plan,
+        (0, &plan),
         band,
     )
     .expect("the plan has a run");

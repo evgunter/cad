@@ -58,6 +58,7 @@
 //! lies on another surface reads nothing.
 
 use geom_core::UnitVec3;
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
 use geom_core::{Band, Decide, Point3, Tol, Vec3};
 use slotmap::SecondaryMap;
 
@@ -800,6 +801,10 @@ pub(crate) fn witness_insides_everywhere<T: Decide + crate::props::AtRestPolicy>
     }
 }
 
+/// [`insides_at`]'s search.
+const SHELL_ENCLOSERS: SearchSite =
+    SearchSite::new("shell_enclosers", "the shells that may enclose another");
+
 /// One witness `q` of shell `reads[i]` probed against every other shell
 /// `may_enclose` admits (module docs): per shell, whether `q` lies
 /// inside its closed surface.
@@ -824,8 +829,20 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     // `Witness` read the other way up from the witness ladder's table
     // (`witness_rung`): here `On` answers and a side passes.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    mark_search(SHELL_ENCLOSERS);
     let on = climb_evidence(Answering::Any, probed, |(t, other)| {
-        match Witness::of(point_in_solid_faces(&other.sel, q, band, tol)) {
+        // Clear where the witness is outside the shell, which is what a
+        // caller's screen says of one it rules out.
+        let probed = read_candidate(SHELL_ENCLOSERS, [i, t], || {
+            let probed = Witness::of(point_in_solid_faces(&other.sel, q, band, tol));
+            let outside = match other.role {
+                ShellRole::Outer => Strict::Out,
+                ShellRole::Void => Strict::In,
+            };
+            let clear = matches!(&probed, Ok(Witness::Side(side)) if *side == outside);
+            (CandidateRead::of(!clear), probed)
+        });
+        match probed {
             Ok(Witness::Side(side)) => {
                 inside[t] = match side {
                     Strict::In => other.role == ShellRole::Outer,

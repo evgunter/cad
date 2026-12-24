@@ -27,6 +27,7 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use geom_core::interval::certified_hi;
+use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::{Band, Bounds, Decide};
 
 use super::PairVerdict;
@@ -363,25 +364,36 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         kept.pairs.retain(|d| !guarded(d));
         return Ok(Cow::Owned(kept));
     }
-    for (fa, fb) in overlapping_pairs(GLUE_PAIRS, a, b, |_| true, band)? {
+    for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a, b, |_| true, band)? {
         if declared(fa, fb) {
             continue;
         }
-        match carrier_pair_decided(a, fa, b, fb, band) {
-            Ok(Ok(PairVerdict::One(verdict))) => {
-                ones.push((found.len(), fa, fb, verdict));
-                found.push(None);
+        // Clear where no reading glues the pair: it adds nothing to
+        // `found` or `ones`, as a pair the boxes pass by adds nothing.
+        read_candidate(GLUE_PAIRS, place, || {
+            let read = match carrier_pair_decided(a, fa, b, fb, band) {
+                Ok(Ok(PairVerdict::One(verdict))) => {
+                    ones.push((found.len(), fa, fb, verdict));
+                    found.push(None);
+                    Ok(CandidateRead::Stands)
+                }
+                Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
+                | Err(PairUnread::OutsideInventory) => {
+                    distinct(a, fa, b, fb, band).map(|(read, glue)| {
+                        let glue = glue.filter(|glue| !unglued(fa, fb, glue));
+                        found.extend(glue.map(|glue| Some(GluedPair::distinct(fa, fb, glue))));
+                        read
+                    })
+                }
+                // In band, or unread: left to the stage that meets the pair
+                // (module doc).
+                Ok(Err(_)) | Err(PairUnread::Extent(_)) => Ok(CandidateRead::Stands),
+            };
+            match read {
+                Ok(read) => (read, Ok(())),
+                Err(refused) => (CandidateRead::Stands, Err(refused)),
             }
-            Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
-            | Err(PairUnread::OutsideInventory) => found.push(
-                distinct(a, fa, b, fb, band)?
-                    .filter(|glue| !unglued(fa, fb, glue))
-                    .map(|glue| GluedPair::distinct(fa, fb, glue)),
-            ),
-            // In band, or unread: left to the stage that meets the pair
-            // (module doc).
-            Ok(Err(_)) | Err(PairUnread::Extent(_)) => {}
-        }
+        })?;
     }
     // A one-carrier pair's verdict is the one read over every face it
     // moves, under the census of the pairs this glue leaves on one record:
@@ -465,6 +477,10 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// never reaches a later stage unglued on a reading the door could not
 /// take (C8).
 ///
+/// Beside the glue, whether the pair stands ([`read_candidate`]): one with
+/// a glue does, and so does a junction the routing places outside what
+/// the zip builds, whose two faces do meet along a rim.
+///
 /// # Errors
 ///
 /// That refusal, typed.
@@ -478,7 +494,7 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
     b: &Body<T>,
     fb: FaceKey,
     band: Band,
-) -> Result<Option<super::DistinctGlue<T>>, BooleanError> {
+) -> Result<(CandidateRead, Option<super::DistinctGlue<T>>), BooleanError> {
     let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
     let read = DeclarationRead::Moot;
     let kinds = (kind(a, fa), kind(b, fb));
@@ -487,14 +503,15 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
         && !crate::rim_wedge::rim_exists(a, fa, b, fb, band)
             .map_err(|diag| BooleanError::coincidence(super::Coincide::Rim, read, diag))?
     {
-        return Ok(None);
+        return Ok((CandidateRead::Clear, None));
     }
     match verify_distinct(a, fa, b, fb, read, band) {
-        Ok(glue) => Ok(Some(glue)),
+        Ok(glue) => Ok((CandidateRead::Stands, Some(glue))),
         Err(TangencyFailure::Refused(e)) => Err(e),
-        Err(
-            TangencyFailure::NotTangent | TangencyFailure::Unsupported | TangencyFailure::Unrouted,
-        ) => Ok(None),
+        Err(TangencyFailure::Unrouted) => Ok((CandidateRead::Stands, None)),
+        Err(TangencyFailure::NotTangent | TangencyFailure::Unsupported) => {
+            Ok((CandidateRead::Clear, None))
+        }
     }
 }
 
@@ -510,8 +527,8 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
 
 /// **The cross pairs whose face boxes overlap**: each face of `a` against
 /// each face of `b` that `keep` admits, in `a`'s face order and `b`'s
-/// within each — the candidates both of this door's scans read, marked
-/// under the caller's `site`.
+/// within each: the candidates of the caller's search `site`, each to be
+/// read through [`read_candidate`] under the place it is given here.
 ///
 /// # Errors
 ///
@@ -520,12 +537,12 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
 pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
-    site: geom_core::k_stats::QuerySite,
+    site: SearchSite,
     a: &Body<T>,
     b: &Body<T>,
     keep: impl Fn(&geom::Surface<T>) -> bool,
     band: Band,
-) -> Result<Vec<(FaceKey, FaceKey)>, BooleanError> {
+) -> Result<Vec<FacePair>, BooleanError> {
     let pad = boxes::sweep_pad(band);
     let boxed = |body: &Body<T>| -> Result<Vec<(FaceKey, bvh::Aabb)>, BooleanError> {
         // cover-reader: prunes — both operands' face boxes feed the glue sweep: a loose box only adds pairs the carrier ladder reads and leaves apart
@@ -538,36 +555,41 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
 }
 
 /// [`decided_glue`]'s face pairs.
-const GLUE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const GLUE_PAIRS: SearchSite = SearchSite::new(
     "bool_glue_pairs",
     "the face pairs whose boxes meet, read for glue",
 );
 /// [`section_door`]'s face pairs the section reads.
-const SECTION_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const SECTION_PAIRS: SearchSite = SearchSite::new(
     "bool_section_pairs",
     "the face pairs whose boxes meet, read for their sections",
 );
+/// A face pair a search hands on, `(A face, B face)`, beside its place in
+/// the two lists the search reads.
+pub(super) type FacePair = ([usize; 2], (FaceKey, FaceKey));
+
 /// **The cross pairs among two lists of face boxes whose boxes
-/// overlap**, in `a`'s order and `b`'s within each.
+/// overlap**, in `a`'s order and `b`'s within each, each with its place in
+/// the two lists.
 ///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] where the face tree returns
 /// an index past its input.
 fn pairs_among(
-    site: geom_core::k_stats::QuerySite,
+    site: SearchSite,
     a: &[(FaceKey, bvh::Aabb)],
     b: &[(FaceKey, bvh::Aabb)],
-) -> Result<Vec<(FaceKey, FaceKey)>, BooleanError> {
+) -> Result<Vec<FacePair>, BooleanError> {
     let b_boxes: Vec<bvh::Aabb> = b.iter().map(|&(_, bx)| bx).collect();
     let tree = bvh::Bvh::build(&b_boxes);
     let mut out = Vec::new();
-    for &(fa, box_a) in a {
-        for i in tree.overlapping(site, &box_a) {
-            let &(fb, _) = b.get(i).ok_or(BooleanError::ClassificationInvariant {
+    for (i, &(fa, box_a)) in a.iter().enumerate() {
+        for j in tree.searched(site, &box_a) {
+            let &(fb, _) = b.get(j).ok_or(BooleanError::ClassificationInvariant {
                 what: "the glue door: the face tree returned an index past its input",
             })?;
-            out.push((fa, fb));
+            out.push(([i, j], (fa, fb)));
         }
     }
     Ok(out)
@@ -690,7 +712,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     };
     let mut table = SectionTable::reader(lane, region, band);
     let mut rows = Vec::new();
-    for (fa, fb) in pairs_among(
+    for (place, (fa, fb)) in pairs_among(
         SECTION_PAIRS,
         &served(a, &a_boxes, b),
         &served(b, &b_boxes, a),
@@ -703,18 +725,31 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             table.hold((ka, &sa), (kb, &sb));
             continue;
         }
-        // A refusal adds no row: where the faces meet, a later reading of
-        // the pair refuses (`honeone/coaxiality-of-two-revolution-carriers-is-tested-five-ways`).
-        let Some(Ok(section)) = table.read((ka, &sa), (kb, &sb)) else {
-            continue;
-        };
-        if recorded {
-            for (decided, margin) in section.coincidences() {
-                if let Some((relation, site)) = coincidence_site(decided) {
-                    rows.push(row((fa, fb), relation, site, margin));
+        // The door asks a pair for its coincidences, and one with none is
+        // clear. Its section stays in the table, which no stage walks: a
+        // stage that asks for the pair is handed the section with the
+        // decisions it stands on ([`super::section_table`]), and a pair
+        // the boxes passed by is one no stage asks for.
+        read_candidate(SECTION_PAIRS, place, || {
+            let before = rows.len();
+            // A refusal adds no row: where the faces meet, a later reading of
+            // the pair refuses (`honeone/coaxiality-of-two-revolution-carriers-is-tested-five-ways`).
+            if let Some(Ok(section)) = table.read((ka, &sa), (kb, &sb))
+                && recorded
+            {
+                for (decided, margin) in section.coincidences() {
+                    if let Some((relation, site)) = coincidence_site(decided) {
+                        rows.push(row((fa, fb), relation, site, margin));
+                    }
                 }
             }
-        }
+            let read = if rows.len() == before {
+                CandidateRead::Clear
+            } else {
+                CandidateRead::Stands
+            };
+            (read, ())
+        });
     }
     Ok((table.finish(), rows))
 }

@@ -93,6 +93,7 @@
 use crate::boolean::reduce::ReduceRead;
 use crate::contain::ContainRead;
 use geom_brep::{OutwardNormal, SectionPick};
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
 use geom_core::ladder::{Answering, Differing, Evidence, Rung, climb_differing, climb_evidence};
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
@@ -3548,13 +3549,13 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
     // and every other refusal is kept until every later read is taken.
     let mut reads: Vec<HeldRead<T>> = Vec::new();
     let mut kept = Evidence::default();
-    for plan in plans {
+    for (nth, plan) in plans.iter().copied().enumerate() {
         let held = held_reads(
             sections,
             &*piercing_body,
             pierced_body,
             box_holds,
-            plan,
+            (nth, plan),
             band,
         )?;
         let climbed = climb_evidence(Answering::First, held, |read| {
@@ -3636,6 +3637,12 @@ struct HeldRead<T: geom_core::Real> {
     on: geom_core::MarginDiag,
 }
 
+/// [`held_reads`]' search.
+const HELD_PIERCES: SearchSite = SearchSite::new(
+    "bool_held_pierces",
+    "the faces of the piercing body that hold a pierce point",
+);
+
 /// [`faces_holding_pierce`]'s reading of `plan`'s point against every
 /// face of `piercing_body`, writing nothing: each face that holds the
 /// point, or that refuses. The outer error is the plan's own.
@@ -3644,7 +3651,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
     piercing_body: &Body<T>,
     pierced_body: &Body<T>,
     box_holds: &dyn Fn(crate::entity::FaceKey, geom_core::Point3<T>) -> bool,
-    plan: &RingPlan<T>,
+    (nth, plan): (usize, &RingPlan<T>),
     band: Band,
 ) -> Result<Vec<Result<HeldRead<T>, BooleanError>>, BooleanError> {
     let (p, piercing, pierced) = (plan.point, plan.piercing, plan.contact.face);
@@ -3916,10 +3923,19 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
             on,
         }))
     };
+    // Clear where the face is read not to hold the point, which is what
+    // `box_holds` says of one it passes by.
+    mark_search(HELD_PIERCES);
     Ok(faces
         .into_iter()
-        .filter(|face| !own.contains(face))
-        .filter_map(|face| read_face(face).transpose())
+        .enumerate()
+        .filter(|(_, face)| !own.contains(face))
+        .filter_map(|(at, face)| {
+            read_candidate(HELD_PIERCES, [nth, at], || {
+                let read = read_face(face).transpose();
+                (CandidateRead::of(read.is_some()), read)
+            })
+        })
         .collect())
 }
 
