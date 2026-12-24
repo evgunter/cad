@@ -91,7 +91,7 @@ END-ISO-10303-21;
 /// **The seamless frustum imports to a body the box admits at the
 /// origin**, whatever its taper: 0.1 m over 10 m (apex 100 m off) and
 /// 1 mm over 10 m (apex 10 km off, past the box), its volume the
-/// frustum's own. At ε = 1e-12 the seam's residual on the cone whose apex
+/// frustum's own. At the least ε the seam's residual on the cone whose apex
 /// is 10 km off is that apex's rounding, which the band does not decide, and
 /// the import refuses it. *Breaks if* the box refuses such a wall, or the
 /// door does.
@@ -104,7 +104,10 @@ fn a_seamless_frustum_wall_imports_inside_the_box() {
         if r1 == 999.0 && tol.eps() < 1e-11 {
             let refusal = imported.err().map(|e| e.render()).unwrap_or_default();
             assert!(
-                refusal.contains("residual") && refusal.contains("lies inside the ambiguity band"),
+                refusal.contains(
+                    "a face's boundary could not be mapped onto its surface: the boundary is \
+                     undecided"
+                ),
                 "{what}: the seam's residual is in the band: {refusal}"
             );
             continue;

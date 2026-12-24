@@ -11,7 +11,7 @@ cost: M
 Found on `low_cost_robot/gripper_trigger.step` (committed in the wild
 corpus) once its tangency at `#393` was built (PR 10467) and its sections
 were past `#351` (PR 10265). At its declared ε_in of 1e-5 m it refuses at
-the run ε 1e-9 and 1e-12:
+the run ε 1e-9 and 1.37e-12:
 
 > entity #422: a LINE edge whose end projects at or before its start
 

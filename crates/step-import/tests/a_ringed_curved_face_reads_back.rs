@@ -539,6 +539,40 @@ fn two_united_crossing_rods_read_back() {
     holds_the_volume("two crossing rods", &read, &native);
 }
 
+/// **A donut and a ball a hair wider than its tube read back**: the ball's
+/// centre stands off the tube's centre line, so the two share no circle of
+/// the tube and every edge between them is marched. Red if the ball is held
+/// to such a circle, whose reading the 3 ε leave undecided. At a finer ε
+/// than 1e-9 the kernel's own union takes many minutes, and nothing is read.
+#[test]
+fn a_ball_across_a_donut_reads_back() {
+    if tol().get().eps < 1e-9 {
+        test_utils::vacuity::stood_down("a ball across a donut", "its union at a fine ε");
+        return;
+    }
+    let circle = RawLoop::new([(
+        Point2::new(1.25, 0.0),
+        Segment::Arc(Arc2 {
+            centre: Point2::new(1.0, 0.0),
+            radius: 0.25,
+            sweep: core::f64::consts::TAU,
+        }),
+    )]);
+    let section = Profile::new(SketchPlane::xy(), vec![circle])
+        .validate(tol())
+        .unwrap();
+    let axis = sweep::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: geom_core::Vec2::new(0.0, 1.0),
+    };
+    let donut = sweep::revolve(&section, axis, Revolution::Full, tol()).unwrap();
+    let wide = 0.25 + 3.0 * tol().eps();
+    let ball = ts::ball_poled_z(wide, Vec3::new(0.6, 0.0, 0.0), tol());
+    let native = joined(&at_rest(&donut.body), &at_rest(&ball));
+    let back = read(&exported(&native)).unwrap();
+    holds_the_volume("a ball across a donut", &back, &native);
+}
+
 /// A length of the crossing bodies below, in metres to their unit.
 const CENTI: f64 = 0.01;
 
@@ -557,7 +591,7 @@ fn rod_about_y(r: f64, h: f64) -> AtRestBody<f64> {
 /// the cut then lands inside the edge.
 ///
 /// At a coarse ε the bodies refuse at a section read in the band
-/// (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`),
+/// (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`),
 /// and the refusal is what is held there. At a finer one the marches of the
 /// kernel's own booleans take many minutes, and nothing is read.
 #[test]
