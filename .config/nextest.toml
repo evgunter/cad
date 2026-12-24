@@ -3389,6 +3389,12 @@ failure-output = "immediate-final"
 #    9 s     editor-core::all crossing_review_a::a_flat_side_across_a_curved_wall_is_no_caution_under_any_verb
 #    3 s     editor-core::all review_10277_b_scenes::the_persons_cuts_are_quiet_and_save_as_documents
 #    2 s     editor-core::all review_10277_b_scenes::a_second_cut_through_a_minted_vertex_says_so
+# Corners that the offset places at a touch, each part shelled, meshed and held to
+# its closed form (this box, dev, four at a time):
+#   19 s     sweep::all shell_drafted_cup::a_drafted_cup_with_rounded_corners_shells_at_every_size
+#    5.9 s   sweep::all shell_part_rounded_prism::a_kite_with_some_bottom_edges_rounded_shells
+#    5.6 s   sweep::all shell_part_rounded_prism::a_hexagon_with_some_bottom_edges_rounded_shells
+#    4.7 s   sweep::all shell_part_rounded_prism::a_triangle_with_some_bottom_edges_rounded_shells
 # A box rounded on some of its edges, then shelled closed and open, each
 # volume to its closed form (this box, debug):
 #   4.1 s    sweep::all shell_rounded_box::vertical_and_bottom_edges_rounded_shell_open
@@ -4441,6 +4447,7 @@ not (
   (binary_id(step-import::all) & test(=a_split_edge_on_a_spline_wall_is_one_edge::a_diagonal_cut_in_two_imports_as_one_edge)) |
   (binary_id(step-import::all) & (test(=a_bent_pipe_round_trips::a_bent_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_hollow_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_rounded_hose_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_bend_out_of_the_first_ones_plane_imports) | test(=a_bent_pipe_round_trips::a_taper_at_either_end_of_a_bend_imports_on_its_circles) | test(=a_bent_pipe_round_trips::a_ball_on_a_bends_end_comes_back_on_its_circle))) |
   (binary_id(topo) & test(=boolean::edge_join::spline_face::a_vertex_where_the_wall_turns_tangent_is_joined_only_past_the_band)) |
+  (binary_id(sweep::all) & (test(=shell_drafted_cup::a_drafted_cup_with_rounded_corners_shells_at_every_size) | test(=shell_part_rounded_prism::a_hexagon_with_some_bottom_edges_rounded_shells) | test(=shell_part_rounded_prism::a_kite_with_some_bottom_edges_rounded_shells) | test(=shell_part_rounded_prism::a_triangle_with_some_bottom_edges_rounded_shells))) |
   (binary_id(sweep::all) & (test(=shell_rounded_box::vertical_and_bottom_edges_rounded_shell_open) | test(=shell_rounded_box::bottom_edges_rounded_shell_open) | test(=shell_rounded_box::two_bottom_edges_that_meet_rounded_shell_open) | test(=shell_rounded_box::one_bottom_edge_rounded_shells_open) | test(=shell_rounded_box::one_vertical_edge_rounded_shells_open) | test(=shell_rounded_box::one_round_beside_a_creased_wall_shells_closed))) |
   (binary_id(topo) & test(=boolean::reduce::crossed_end_rows::a_dip_within_the_band_of_a_spline_face_is_never_two_crossings)) |
   (binary_id(topo) & test(=boolean::reduce::inside_touch_rows::an_ellipse_near_a_circle_it_does_not_meet_refuses)) |
