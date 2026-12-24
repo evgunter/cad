@@ -1204,6 +1204,35 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
     }
 }
 
+/// **At a dual the gap at a chosen parameter carries the whole
+/// derivative**, the choice's zero tangent costing it nothing: a point
+/// on the circle's axis moving along it, read over intervals, against
+/// `z/gap`, which no choice of the parameter enters. The parameter is
+/// claimed for nobody's (`Foot::nearest` is `None`).
+#[test]
+fn at_a_dual_a_chosen_parameters_gap_carries_its_derivative() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{DualInterval, Interval, Real};
+    let c = circle().fixture_at(geom_core::lift::Stated(DualInterval::from_f64));
+    let near = Interval::from_bounds(-1e-12, 1e-12);
+    let still = Interval::from_f64(0.0);
+    let q = Point3::new(
+        DualInterval::new(near, still),
+        DualInterval::new(near, still),
+        DualInterval::new(Interval::from_f64(2.5), Interval::from_f64(1.0)),
+    );
+    let foot = c.foot(q, DualInterval::from_f64(0.4), band());
+    assert!(foot.nearest().is_none(), "no parameter is nearest there");
+    let gap = foot.gap();
+    // The circle is at z = 1 with radius 2, so the gap is 2.5.
+    for (what, got, want) in [("gap", gap.value, 2.5), ("rate", gap.deriv, 1.5 / 2.5)] {
+        assert!(
+            got.lo() <= want && want <= got.hi() && got.hi() - got.lo() < 1e-9,
+            "{what}: {got:?}, want {want}"
+        );
+    }
+}
+
 /// **A point on a circle's axis names no nearest parameter, at every
 /// scalar**: [`Curve3::nearest`] answers [`super::Nearest::Every`] with
 /// the point's one distance, `√(r² + h²)`, as [`super::Foot::nearest`]
