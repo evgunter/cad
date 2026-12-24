@@ -332,13 +332,13 @@ const COPY_PICKS: [&str; 4] = [
     "geom_core::PeriodRow::NearMark",
     "geom_core::PeriodRow::RunBehind",
     "geom_core::PeriodRow::WindowEnd",
-    "azimuth_near_cut_side",
+    geom::AzimuthCut::Near.key(),
 ];
 
 /// The reading that names which copy it was handed: the side of a span's
 /// end on which a point past the span lies. It is past one end on one
 /// copy and past the other end on the other, past the span on either.
-const READS_THE_COPY: &str = "curve_pair_span_end_side";
+const READS_THE_COPY: &str = geom_brep::SpanRead::EndSide.key();
 
 /// How far from zero rounding alone leaves a margin that is zero in ℝ: a
 /// few units in the last place of a turn, the greatest number the walks'
@@ -959,10 +959,10 @@ fn holds_until_parting(
 /// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
 /// Tier 3 then reads whether an edge runs along a face inside its corner at
 /// a vertex (`topo::edge_in_corner`, PR 9885): 248 more checks before the
-/// checks' first difference, 72 `edge_along_face_ray`, 96 of a corner's
-/// turn and sides (`edge_in_corner_*`), 64 of the edges tied there
-/// (`tied_vertex_ray`, `tied_vertex_sense`) and 16 of the face's normal
-/// (`bool_pierce_normal_on_chart`).
+/// checks' first difference, 72 `topo::EdgeAlongFaceRead::Ray`, 96 of a
+/// corner's turn and sides, 64 of the edges tied there
+/// (`topo::TiedVertexRead`'s `Ray` and `Sense`) and 16 of the face's normal
+/// (`topo::FaceNormalRead::OnChart`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(

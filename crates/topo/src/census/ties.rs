@@ -388,7 +388,7 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
 /// where it escalates or a tangent does not read.
 ///
 /// Two lines that meet at one point are read apart by the census's
-/// reading already (`pm_census_ee_parallel`), so the pair reads `true`
+/// reading already ([`super::CensusRead::EdgesParallel`]), so the pair reads `true`
 /// without a second decision. A curved edge can meet another tangent
 /// to it, the two faces then parting only to second order, which the
 /// question's shared-vertex departure does not read.

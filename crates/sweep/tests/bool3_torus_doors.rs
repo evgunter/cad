@@ -669,13 +669,13 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 ///
 /// Readings of the half's value as the inner equator's parallel are
 /// named, per run. Tier 3 reads one, where the brick cuts the tube: the
-/// inner equator's belly past the cut (`curve_face_pose_belly_graze`). The
+/// inner equator's belly past the cut (`EdgeFacePose::BellyGraze`). The
 /// boolean reads that and more, from the at-rest ask's walk of the torus
 /// face from a station on the inner equator: its leg's frame
-/// (`on_surface_circle_frame`), its reach past a profile meridian's plane
-/// (`curve_face_pose_belly_graze`), its nearer extreme's distance from an
+/// (`OnSurfaceRead::CircleFrame`), its reach past a profile meridian's plane
+/// (`EdgeFacePose::BellyGraze`), its nearer extreme's distance from an
 /// edge's plane (`OnSurfaceRead::LegClear`) and its swing across the
-/// brick side's oval plane (`curve_face_pose_plane_parallel`). Each count is
+/// brick side's oval plane (`EdgeFacePose::PlaneParallel`). Each count is
 /// pinned exactly ([`READINGS`]), so a new reading of the value, or one
 /// moved to another row, is red. The station itself is off the axis by
 /// the ring's decision and read at its own coordinates, so the region's
@@ -866,7 +866,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// at every ε and leaves tier 3's alone; `(57, 0), (45, 1), (4, 0)` until
 /// main `1f6c5958fc`, whose merge (PR 9689) reads two fewer frames and ten
 /// fewer grazes and two more parallels at every ε, tier 3's again alone.
-/// The fourth was `bool_torus_region_component`, `(44, 1)`, until main
+/// The fourth was `TorusRegionRead::Component`, `(44, 1)`, until main
 /// `49b271874d`, which reads the leg's nearer extreme from the plane instead.
 /// `(55, 0), (35, 1), (6, 0), (29, 0)` until main `84130734a7` (PR 10051),
 /// which reads a part beside a face it is clear of by its feet, a run at a

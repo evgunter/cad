@@ -281,7 +281,7 @@ fn cyclic_sum<T: Decide>(points: &[Point3<T>], centroid: Point3<T>) -> Vec3<T> {
 
 /// **The plane through `centroid` along the normal sum `normal_sum`**,
 /// charted with `u_ref`'s in-plane component, certified: every one of
-/// `points` within the band of it (`newell_plane_residual`), checked in
+/// `points` within the band of it ([`NewellRead::PlaneResidual`]), checked in
 /// vertex order.
 #[expect(
     clippy::disallowed_methods,
