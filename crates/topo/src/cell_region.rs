@@ -373,6 +373,45 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     place(body, face, surface, station, (band, band))
 }
 
+/// **Where `face` holds the place `(u, v)` of its stored chart**, on the
+/// sheet that place lies on: what the walk admits a crossing's stations by.
+///
+/// [`station_region`] asks of the place's point, and a spline carrier may meet
+/// itself, so that point can be in the face by another sheet while the place
+/// lies off the trim. A crossing names places, and one off the trim is no
+/// place of the face. So a spline face's station is placed in its chart
+/// ([`crate::spline_region::spline_chart_placement`]). Within the band of the
+/// trim, where the chart names no side, the place is within the band of the
+/// face's boundary on its own sheet, and the point's answer is taken. So it is
+/// on an analytic face, whose chart is one to one off its singular points, up
+/// to its turns.
+///
+/// It is not [`witness`], which places a station of a set already cleared of
+/// the trim and gives no answer for one on it.
+///
+/// # Panics
+///
+/// As [`station_region`] does.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+pub fn station_on_its_sheet<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    uv: (f64, f64),
+    band: Band,
+) -> Option<FaceContainment> {
+    if body.face(face)?.surface().ok()?.spline_chart().is_some() {
+        let bands = crate::spline_trim::ChartBands {
+            chart: band,
+            clear: None,
+        };
+        if let Ok(read) = crate::spline_region::spline_chart_placement(body, face, uv, bands) {
+            return read;
+        }
+    }
+    station_region(body, face, uv, band)
+}
+
 /// `held` is the band the station's premise (it lies on the face's own
 /// carrier) is checked at, the verdict's; `band` the one the door places
 /// it at ([`placement_band`]).

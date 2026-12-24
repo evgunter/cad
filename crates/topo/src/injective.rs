@@ -6534,7 +6534,7 @@ pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 /// **What it concedes.** The boxes are read with no slack: a box within
 /// rounding of a copy is not apart, and the cell is then read whole. Two
 /// things are not this reader's to decide. The station's placement is
-/// the point door's, decided at `band` (`cell_region::station_region`):
+/// the point door's, decided at `band` (`cell_region::station_on_its_sheet`):
 /// a face passing within the band of the station but not through it, with
 /// no row in the band, is not a face P admits. And the rows and joints
 /// are P's, the lift's reading of the face's edges, not the edges

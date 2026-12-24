@@ -239,6 +239,151 @@ pub fn barrel_solid_windowed(
     capped(body, ends, tol)
 }
 
+/// **[`straight_barrel`] passing through itself**: the side about `u = 0.2`
+/// is pushed at mid-height through the side across the axis, about `u = 0.7`,
+/// out through it and back along one closed curve. The two columns moved
+/// reach no rim, and no `u` past 5/16.
+#[must_use]
+pub fn speared_barrel() -> NurbsSurface<f64> {
+    let wall = straight_barrel();
+    let mut control = wall.control().to_vec();
+    for (k, x, y) in [(3, -1.0, -4.0), (4, -1.5, -4.0)] {
+        control[3 * k + 1] = Point3::new(x, y, 0.5);
+    }
+    let (u, v) = (wall.knot_values_u().clone(), wall.knot_values_v().clone());
+    NurbsSurface::new(u, v, control, wall.weights().to_vec()).unwrap()
+}
+
+/// Two places `u` of the [`speared_barrel`]'s wall that are one point at
+/// mid-height, the first on the side pushed through and the second on the
+/// side it passes through: Newton's steps on the two sections' difference.
+#[must_use]
+pub fn where_the_spear_meets() -> (f64, f64) {
+    let wall = speared_barrel();
+    let (mut p, mut q) = (0.14, 0.76);
+    for _ in 0..50 {
+        let gap = wall.eval(p, 0.5) - wall.eval(q, 0.5);
+        let along = |u: f64| (wall.eval(u + 1e-7, 0.5) - wall.eval(u - 1e-7, 0.5)) * 5e6;
+        let (a, b) = (along(p), along(q));
+        let turn = b.x * a.y - a.x * b.y;
+        p += (gap.x * b.y - gap.y * b.x) / turn;
+        q += (gap.x * a.y - gap.y * a.x) / turn;
+    }
+    (p, q)
+}
+
+/// **The solid between a [`straight_barrel`]'s wall over `[a, b]` and the
+/// plane through its two generators there**, from `z = 0` to `z = 1`,
+/// `0 ≤ a < b < period`: one wall face, and three flat ones. The rest of the
+/// wall is no part of it.
+///
+/// `wall` may be a net of its own between the two rims, as long as its rims
+/// and its generators at `a` and `b` are the straight barrel's.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_segment(wall: &NurbsSurface<f64>, (a, b): (f64, f64), tol: Tol) -> Body<f64> {
+    use crate::test_support_fixtures::line;
+    let mut body = Body::<f64>::new();
+    let [foot_a, foot_b] = [a, b].map(|u| at(wall, u, 0.0));
+    let [head_a, head_b] = [a, b].map(|u| at(wall, u, 1.0));
+    let seed = body.mvfs(foot_a, FaceSense::ALONG).unwrap();
+    let key = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Nurbs(Arc::new(wall.clone())),
+                sense: FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let chords = |he1, he2| MefSite::Chords { he1, he2 };
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let first = body
+        .mev(lone, foot_b, rim(wall, key, ChartAxis::U, (a, b), 0.0), tol)
+        .unwrap();
+    let floor = body
+        .mef(
+            chords(first.he_minus, first.he_plus),
+            line(foot_b, foot_a),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    // The seed face keeps the side the generators rise on.
+    let up_a = body
+        .mev(
+            fan(first.he_plus),
+            head_a,
+            generator(wall, key, ChartAxis::U, a),
+            tol,
+        )
+        .unwrap();
+    let up_b = body
+        .mev(
+            fan(floor.he_plus),
+            head_b,
+            generator(wall, key, ChartAxis::U, b),
+            tol,
+        )
+        .unwrap();
+    let curved = body
+        .mef(
+            chords(up_a.he_minus, up_b.he_minus),
+            rim(wall, key, ChartAxis::U, (a, b), 1.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    let back = body
+        .mef(
+            chords(up_b.he_minus, curved.he_plus),
+            line(head_b, head_a),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    let run = foot_a - foot_b;
+    let run = run * run.norm().recip();
+    let flat = |z: f64, n: Vec3<f64>| Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), n, Vec3::unit_x()),
+    };
+    let chord = Surface::Plane {
+        frame: geom::Frame::new(foot_b, run.cross(Vec3::unit_z()), run),
+    };
+    body.set_face_surfaces_describing(
+        vec![
+            Rechart::new(flat(0.0, -Vec3::unit_z()), floor.face, FaceSense::ALONG),
+            Rechart::new(flat(1.0, Vec3::unit_z()), seed.face, FaceSense::ALONG),
+            Rechart::new(chord, back.face, FaceSense::ALONG),
+        ],
+        &[],
+        tol,
+    )
+    .unwrap();
+    for (edge, (p, q), pair) in [
+        (floor.edge, (foot_b, foot_a), [back.face, floor.face]),
+        (back.edge, (head_b, head_a), [back.face, seed.face]),
+    ] {
+        let [s1, s2] = pair.map(|f| body.get_face(f).unwrap().surface);
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(s1, s2),
+                selector: geom_brep::CurveSelector::Witness(p.lerp(q, 0.5)),
+            },
+            ..line(p, q)
+        };
+        body.set_edge_curve(edge, spec, tol).unwrap();
+    }
+    crate::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
 /// [`barrel_solid`] before its ends are planes and its rows minted, beside
 /// its floor and top and the wall face across the seam.
 fn walled(
