@@ -427,7 +427,7 @@ fn refused_exactly(error: geom_brep::CertifyError) -> BooleanError {
 /// kernel's defect.
 #[test]
 fn an_undescribed_edges_ending_blames_what_was_measured() {
-    let ending = |check| uncertified(check).to_string();
+    let ending = |check| uncertified(check).render(geom_brep::recourse::Reading::Build);
     let angle = ending(geom_brep::CertCheck::Transversality);
     assert!(angle.contains("cross at a clearer angle"), "{angle}");
     let bound = ending(geom_brep::CertCheck::TransversalityTube);
