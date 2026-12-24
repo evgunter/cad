@@ -2338,3 +2338,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10129** met main by hand twice (CIW's names, PR 10191's ring); its landing commit is made, and runs once more with 10104 beside it.
 - PR 10241's author falsified a claim of the orchestrator's fix brief: the share of open *cells* can fall with nothing closed, so the progress of a fit with no bound yet is the open share of its chart's *area*.
 - **PR 10173 slows no row**: the injectivity row that took 5,626 s on it takes 5,507 s on its base, on the same machine.
+
+## 2026-12-24 01:26Z: PR 10129 is on main
+
+- **PR 10129 merged** (`f57fda23e0b`, 01:26Z): a stored meeting keeps its tangent, or says to what the tangent is good. Its two rows are closed. On its merge with main and PR 10104: clippy, gates, the fast sets of `geom`, `geom-brep` and `topo` 10,237 of 10,237, and 59 slow rows; clippy and gates again on main as of 01:20Z, past CIW's PR 10273. PRs 10161 and 10180 landed in the last minutes before it and were not run with it; main is being run whole now.
+- **CLEAR's PR 10161 is on main** (`f53fdb898fe`), so PR 10173 waits on its own fix pass alone; its lane is told.
