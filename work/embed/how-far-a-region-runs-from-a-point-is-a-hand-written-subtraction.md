@@ -19,7 +19,8 @@ other: the length is out by that distance times the width of `dir`. Where
 `dir` comes from a short piece its width grows as the piece shrinks, and a run
 between two section edges half a metre off the origin read nothing
 (`a-run-between-two-section-edges-reads-nothing-off-the-origin-however-far-it-is-cut`).
-Each new reader copied the subtraction, and `near_run::Chord::curved` held three
+Each new reader copied the subtraction (`curve_face::pose::lies_in_plane` did
+while this was being built), and `near_run::Chord::curved` held three
 readings of one length, each brought in to mend the one before.
 
 **The mend.** The reading takes the point, `Cover::range_along(p, dir)`, and
