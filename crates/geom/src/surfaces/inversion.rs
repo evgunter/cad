@@ -449,20 +449,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         }
         let (p_u, p_v) = (self.knot_values_u().degree(), self.knot_values_v().degree());
         let (_, nv) = self.control_counts();
-        let points: Vec<[Interval; 3]> = self
-            .control()
-            .iter()
-            .map(|q| [lift(q.x), lift(q.y), lift(q.z)])
-            .collect();
-        let lifted: Vec<Hom> = points
-            .iter()
-            .zip(self.weights())
-            .map(|(q, w)| {
-                let w = lift(*w);
-                [q[0] * w, q[1] * w, q[2] * w, w]
-            })
-            .collect();
-        let (su, sv) = (
+        let (su, mut sv) = (
             knot_cells(self.knot_values_u()),
             knot_cells(self.knot_values_v()),
         );
@@ -471,6 +458,32 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             _ => 0.0,
         };
         let same = (INVERT_SAME_FOOT * width(&su), INVERT_SAME_FOOT * width(&sv));
+        // PROTOTYPE: a screw climbs evenly, so a foot stands within the
+        // radius of the point's own height, and one span more.
+        if let (Some(k), Some(z)) = (self.screw(), target[2].middle()) {
+            let domain = self.knots_v_f64_interim().domain();
+            let (a, b) = (k.param(domain, z - radius), k.param(domain, z + radius));
+            let first = sv.partition_point(|c| c.b < a).saturating_sub(1);
+            let last = (sv.partition_point(|c| c.a <= b) + 1).min(sv.len());
+            sv = sv[first..last.max(first)].to_vec();
+        }
+        let reached = match (sv.first(), sv.last()) {
+            (Some(a), Some(b)) => a.span - p_v..=b.span,
+            _ => 0..=0,
+        };
+        let zero = Interval::zero();
+        let (mut points, mut lifted) = (
+            vec![[zero; 3]; self.control().len()],
+            vec![[zero; 4]; self.control().len()],
+        );
+        for (at, (q, w)) in self.control().iter().zip(self.weights()).enumerate() {
+            if !reached.contains(&(at % nv)) {
+                continue;
+            }
+            let (q, w) = ([lift(q.x), lift(q.y), lift(q.z)], lift(*w));
+            points[at] = q;
+            lifted[at] = [q[0] * w, q[1] * w, q[2] * w, w];
+        }
         let mut out = SurfaceInversion {
             feet: Vec::new(),
             unsettled: Vec::new(),

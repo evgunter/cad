@@ -846,6 +846,25 @@ impl ChartArmCells {
     /// chart.
     pub fn of(net: &geom::surfaces::NurbsSurface<Interval>) -> Result<Self, ChartArmRefusal> {
         let splits = crate::patch_bound::RATIONAL_CERT_SPLITS;
+        // PROTOTYPE: a screw's one span, kept once and read for all.
+        if let Some(one) = net.screw_span() {
+            type Cells = Option<std::rc::Rc<Vec<PatchCell>>>;
+            std::thread_local! {
+                static MEMO: core::cell::RefCell<std::collections::HashMap<Vec<u64>, Cells>> =
+                    core::cell::RefCell::default();
+            }
+            let key = chart_key(&one);
+            let held = MEMO.with_borrow(|m| m.get(&key).cloned());
+            let cells = held.unwrap_or_else(|| {
+                let v = net.knots_v_f64_interim().domain();
+                let cells = crate::patch_bound::cells_refined(&one, splits).ok().map(|cells| {
+                    std::rc::Rc::new(cells.iter().map(|c| every_span(c, v)).collect::<Vec<_>>())
+                });
+                MEMO.with_borrow_mut(|m| m.insert(key, cells.clone()));
+                cells
+            });
+            return Ok(Self::on(net, cells.ok_or(ChartArmRefusal::PatchBound)?));
+        }
         // Not `patch_cells_across_creases` alone: it reads an integral
         // chart's raw spans, coarser than the refined schedule a turning
         // span needs.
