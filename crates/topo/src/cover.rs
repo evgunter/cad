@@ -565,8 +565,8 @@ fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> 
 }
 
 /// **Whether `f` has an outline** ([`FaceView::area_loops`]): a face
-/// with none (a lone-vertex outer loop) bounds no region, so no hull of
-/// its boundary holds it.
+/// with none ([`crate::NoOutline`]) may be all of its surface, so no hull
+/// of its boundary holds it.
 pub(crate) fn outer_bounds<T: Real>(f: FaceView<'_, T>) -> bool {
     f.area_loops().is_ok()
 }
@@ -578,9 +578,9 @@ pub(crate) fn outer_bounds<T: Real>(f: FaceView<'_, T>) -> bool {
 /// its carrier's region where that is bounded; where it is not (a plane,
 /// a cylinder, a cone), in the region its boundary bounds on that carrier
 /// ([`Surface::face_region`]: the boundary's convex hull, with a cone's
-/// apex unless `apex` is [`Apex::Off`]). `outer_cycle` is whether its
-/// outer loop is a cycle ([`outer_bounds`]); a lone-vertex loop bounds
-/// no hull. It reads no decision; the session box's first stage reads it
+/// apex unless `apex` is [`Apex::Off`]). `outlined` is whether it
+/// has an outline ([`outer_bounds`]); one with none is in no hull of its
+/// boundary. It reads no decision; the session box's first stage reads it
 /// with [`Apex::MayHold`].
 ///
 /// # Errors
@@ -589,12 +589,12 @@ pub(crate) fn outer_bounds<T: Real>(f: FaceView<'_, T>) -> bool {
 /// region, with the boundary's.
 pub(crate) fn face_cover_unproven<T: Decide>(
     surface: &Surface<T>,
-    outer_cycle: bool,
+    outlined: bool,
     apex: Apex,
     boundary: impl FnOnce() -> BoundaryCovered<T>,
 ) -> FaceCovered<T> {
     let carrier = surface.cover().map_err(FaceUncovered::of_carrier);
-    if !outer_cycle {
+    if !outlined {
         return carrier;
     }
     carrier.or_else(|mut why| match boundary() {
@@ -835,9 +835,8 @@ fn carrier_crests<T: Decide>(surface: &Surface<T>, dirs: &[Vec3<T>]) -> Option<V
 /// net), so the bound can stand past the face, which a reader that
 /// proves a support from it reads as a support not proven.
 ///
-/// `None` where it is not read: a face with no outline (a lone-vertex
-/// loop bounds no region, and the face can reach past its one point
-/// without bound), crests not read (a spline), a placeholder
+/// `None` where it is not read: a face with no outline
+/// ([`crate::NoOutline`]: it can reach past its boundary without bound), crests not read (a spline), a placeholder
 /// surface, a boundary edge with no cover, or a bound that is no finite
 /// number.
 pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
@@ -1027,9 +1026,10 @@ fn reach_below<T: Decide>(
 }
 
 /// **How far a point of a face stands from `pivot`**: a lone vertex, or a
-/// closed carrier's farthest point ([`face_reach_below`]); the one place
+/// closed carrier's farthest point ([`face_reach_below`]), or a corner's
+/// from the line its wall turns about (`crate::draft`); the one place
 /// a face's reach from below is read off a point.
-fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
+pub(crate) fn point_reach<T: Decide>(point: Point3<T>, pivot: Point3<T>) -> geom_core::Lever<T> {
     // census-origin: crates/topo/src/link/second_order.rs (`second_order::reach`'s
     // point door, now a point of the face read as the point it is).
     geom_brep::ExtentBall::point(point).lever_from(pivot)

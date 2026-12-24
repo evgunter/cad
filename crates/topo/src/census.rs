@@ -6638,7 +6638,7 @@ fn boundary_crossings<T: geom::StoresFoot>(
             NAMES_ONLY_LIVE,
         )
     };
-    // A lone ring holds no edge to cross: an edge through its vertex is
+    // A point ring holds no edge to cross: an edge through its vertex is
     // a vertex-edge contact, which pass 2 reads over every vertex
     // ([`sweep_vertex_edge`]). A face with no outline has no boundary
     // edge to read.
@@ -6737,9 +6737,9 @@ struct BoundarySide<T: Real> {
 /// any other its certified carrier's — each meeting on both interiors a
 /// cut there. A meeting at a boundary edge's end is a boundary vertex,
 /// which the vertex cuts take; one at an end of `e` is that end's own
-/// cut; a shared run is a collinear boundary rest, the edge-edge overlap
-/// pass's finding. `None` where the reading refused (pushed, about
-/// `face`).
+/// cut; a shared run, over which the two stand within the zero of each
+/// other, is a rest on the boundary, the edge-edge pass's finding. `None`
+/// where the reading refused (pushed, about `face`).
 fn edge_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
@@ -7288,7 +7288,8 @@ fn settle_in_band<T: Decide>(
 /// extent is its chord, both bounds one value). On a short partial
 /// overlap of two near-collinear spans, the definite sign sends to the
 /// crossing reading a pair that stands within the band over that
-/// overlap; that reading then meets them at a point
+/// overlap; that reading then meets them at a point, where the curve-pair
+/// table reads the run they share ([`geom_brep::curve_pair::Pose::Run`])
 /// (`parallel_reading_rows`).
 fn parallel_reading<T: Decide>(
     a: &impl Spans<T>,
@@ -10204,8 +10205,8 @@ impl Undecided {
             }
             Self::CorruptInstance => "one part's topology could not be walked",
             Self::LoneLoop => {
-                "one part has a face with a loop that is a lone vertex, which the check does \
-                 not read"
+                "one part has a face with a loop that is a single point or not drawn yet, \
+                 which the check does not read"
             }
             Self::OffPlane => {
                 "the check could not read a flat face of one in that face's own plane"
@@ -12141,7 +12142,7 @@ impl<T: Decide> Germ<T> {
 
 impl<T: Decide> Link<T, crate::link::Dir<T>> {
     /// **The faces holding `p` as `holds` say ([`gather`]), as their
-    /// tangent cones** ([`FaceSector::tangent`]), over any carrier. A
+    /// tangent cones** ([`FaceSector::tangent_on`]), over any carrier. A
     /// face is read at every pass of its loops through the point, a
     /// corner before an edge before its inside, and every face of the
     /// link is read so, planar or curved, so that each bound of the cone
@@ -12183,7 +12184,7 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
 /// **Face `f`'s tangent sectors at `p`**, held as `holds` say
 /// ([`Link::tangent_of`]): one per pass of its loops through a corner it
 /// is held at (a horn where a cusp corner is one,
-/// [`crate::link::FaceSector::tangent`], and a lobe where the corner is
+/// [`crate::link::FaceSector::tangent_on`], and a lobe where the corner is
 /// its cone's apex, [`crate::link::ApexLobe`]), then one per pass along
 /// an edge it is held inside whose ends are no such corner, and where
 /// neither holds it, its whole tangent plane. A pass along an edge gives the
@@ -12209,6 +12210,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         Err(crate::SurfaceMiss::Stale) => return Err(TouchUnread::Corrupt),
         Err(crate::SurfaceMiss::Pending) => return Err(TouchUnread::PendingFace),
     };
+    let carrier = || (Some(face.surface), surface.clone());
     let corner = |v: VertexKey| holds.contains(&Held::Corner(v));
     // A lone-vertex loop has no sector to give but at a corner held.
     let mut cycles = Vec::new();
@@ -12273,8 +12275,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 ],
                 spur: back == he,
             };
-            out.push(FaceSector::tangent(
-                surface.clone(),
+            out.push(FaceSector::tangent_on(
+                carrier(),
                 face.sense,
                 normal,
                 apex,
@@ -12330,8 +12332,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     bounds: [own, next],
                     spur: false,
                 };
-                out.push(FaceSector::tangent(
-                    surface.clone(),
+                out.push(FaceSector::tangent_on(
+                    carrier(),
                     face.sense,
                     normal,
                     p,
@@ -12351,8 +12353,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 .then(|| line_ends(body, geo, he))
                 .transpose()?,
         };
-        out.push(FaceSector::tangent(
-            surface.clone(),
+        out.push(FaceSector::tangent_on(
+            carrier(),
             face.sense,
             foot_normal(body, f, p, band)?,
             p,
@@ -12366,8 +12368,13 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             reach: reach()?,
             frame: carrier_frame(&surface).ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?,
         };
-        out.push(FaceSector::tangent(
-            surface, face.sense, normal, p, fan, band,
+        out.push(FaceSector::tangent_on(
+            carrier(),
+            face.sense,
+            normal,
+            p,
+            fan,
+            band,
         )?);
     }
     if out.is_empty() {

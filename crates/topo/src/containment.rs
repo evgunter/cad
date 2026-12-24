@@ -137,7 +137,7 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, LoopKey};
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
-use crate::live::{CycleLoop, NoCycle};
+use crate::live::{AreaCycle, NoArea};
 use crate::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
 use crate::ray_walk::{self, ParityRows, RayFault, SegmentRows};
 use crate::spiric_arc::SpiricArc;
@@ -416,9 +416,12 @@ pub enum PointInLoopError {
         /// The loop.
         r#loop: LoopKey,
     },
-    /// The loop is a lone vertex, which bounds no region to place a point
-    /// in. Tier 1 admits it; tier 2 refuses it at rest
-    /// ([`ScaffoldingEmptyLoop`](crate::ValidationError::ScaffoldingEmptyLoop)).
+    /// The loop has no extent, so bounds no region to place a point in:
+    /// it is one point (a lone vertex, or placeholders alone), or holds a
+    /// self-loop whose curve has not arrived. Tier 1 admits it; tier 2
+    /// refuses it at rest
+    /// ([`ScaffoldingEmptyLoop`](crate::ValidationError::ScaffoldingEmptyLoop),
+    /// [`NoCarrierAtRest`](crate::ValidationError::NoCarrierAtRest)).
     /// Its standing is the crate's one lone-loop standing
     /// (`live::LONE_LOOP_REFUSAL`).
     LoneLoop {
@@ -597,7 +600,7 @@ impl PointInLoopError {
             ),
             Self::LoneLoop { .. } => write!(
                 f,
-                "{subject} cannot be read: {LONE_VERTEX}. {}",
+                "{subject} cannot be read: {NO_EXTENT}. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
             Self::OffPlane(o) => write!(f, "{subject} cannot be read: {o}. Recourse: {recourse}"),
@@ -607,8 +610,8 @@ impl PointInLoopError {
 
 /// What a loop that does not walk is, in words.
 const NOT_WALKABLE: &str = "the loop is not walkable";
-/// What a lone-vertex loop is, in words.
-const LONE_VERTEX: &str = "the loop is a lone vertex, which bounds no region";
+/// What a loop with no extent is, in words.
+const NO_EXTENT: &str = "the loop is a single point or not drawn yet, so it bounds no region";
 
 impl PointInLoopError {
     /// This refusal's payload with its loop said in words, as a loop of
@@ -637,7 +640,7 @@ impl PointInLoopError {
                 whose, u
             ),
             Self::CorruptLoop { .. } => write!(f, "a loop of {whose}: {NOT_WALKABLE}"),
-            Self::LoneLoop { .. } => write!(f, "a loop of {whose}: {LONE_VERTEX}"),
+            Self::LoneLoop { .. } => write!(f, "a loop of {whose}: {NO_EXTENT}"),
             Self::Escalated { .. } | Self::OffPlane(_) => self.write(f, at),
         }
     }
@@ -672,7 +675,10 @@ impl PointInLoopError {
                 write!(f, "loop {loop} is not walkable")
             }
             Self::LoneLoop { r#loop } => {
-                write!(f, "loop {loop} is a lone vertex, which bounds no region")
+                write!(
+                    f,
+                    "loop {loop} is a single point or not drawn yet, so it bounds no region"
+                )
             }
             Self::Uncrossable(u) => write!(
                 f,
@@ -1404,17 +1410,18 @@ fn step_cover<T: Decide>(
 /// conic wound past a period; [`PointInLoopError::Escalated`] for an
 /// ellipse's span the band cannot place.
 pub(crate) fn carrier_loop<N: geom_core::decision::Names, T: Decide>(
-    lp: CycleLoop<'_, T>,
+    lp: AreaCycle<'_, T>,
     conic: ConicRows<N>,
     band: Band,
 ) -> Result<CarrierLoop<T>, PointInLoopError> {
-    let (body, r#loop) = (lp.body(), lp.key());
+    let (cycle, r#loop) = (lp.cycle_loop(), lp.key());
+    let body = cycle.body();
     let corrupt = || PointInLoopError::CorruptLoop { r#loop };
     let face = body
-        .linked_face(lp.face(), EntityId::Loop(r#loop), "face")
+        .linked_face(cycle.face(), EntityId::Loop(r#loop), "face")
         .record()
         .surface;
-    let steps = cycle_steps(body, lp.first());
+    let steps = cycle_steps(body, cycle.first());
     let mut verts = Vec::new();
     let mut keys = Vec::new();
     let mut edges = Vec::new();
@@ -1644,10 +1651,11 @@ impl<T: Decide> ArcPieces<'_, T> {
 /// decision: every vertex, and each edge's [`step_cover`].
 #[allow(clippy::type_complexity)] // two lists, each named at its reader
 pub(crate) fn loop_hull<T: Decide>(
-    lp: CycleLoop<'_, T>,
+    lp: AreaCycle<'_, T>,
 ) -> Result<(Vec<Point3<T>>, Vec<Cover<T>>), PointInLoopError> {
-    let (body, r#loop) = (lp.body(), lp.key());
-    let steps = cycle_steps(body, lp.first());
+    let (cycle, r#loop) = (lp.cycle_loop(), lp.key());
+    let body = cycle.body();
+    let steps = cycle_steps(body, cycle.first());
     let mut covers = Vec::new();
     for step in &steps {
         covers.extend(step_cover(body, r#loop, step)?);
@@ -1802,7 +1810,7 @@ enum Boundary<'a> {
 ///
 /// [`PointInLoopError`] — an escalation, exhaustion, a loop key that
 /// does not resolve or does not walk ([`PointInLoopError::CorruptLoop`]),
-/// a lone-vertex loop ([`PointInLoopError::LoneLoop`]), a spiric or
+/// a loop with no extent ([`PointInLoopError::LoneLoop`]), a spiric or
 /// spline edge whose reading ran out, or a broken precondition
 /// ([`PointInLoopError::OffPlane`]).
 pub fn point_in_loop<T: geom_brep::ScalarLanes>(
@@ -1813,9 +1821,9 @@ pub fn point_in_loop<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<LoopContainment, PointInLoopError> {
     let normal = plane.axis();
-    let lp = body.cycle_loop(r#loop).map_err(|miss| match miss {
-        NoCycle::Stale | NoCycle::Torn => PointInLoopError::CorruptLoop { r#loop },
-        NoCycle::Lone(_) => PointInLoopError::LoneLoop { r#loop },
+    let lp = body.area_cycle(r#loop).map_err(|miss| match miss {
+        NoArea::Torn => PointInLoopError::CorruptLoop { r#loop },
+        NoArea::Point | NoArea::Undescribed => PointInLoopError::LoneLoop { r#loop },
     })?;
     certify_plane(lp, normal, q, band)?;
     point_in_loop_projected(lp, normal, q, band)
@@ -1832,9 +1840,10 @@ pub fn point_in_loop<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// As [`point_in_loop`], but never [`PointInLoopError::OffPlane`], and
-/// never a lone or an unwalkable loop, which the [`CycleLoop`] rules out.
+/// never one for a loop with no extent or an unwalkable one, which the
+/// [`AreaCycle`] rules out.
 pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
-    cycle: CycleLoop<'_, T>,
+    cycle: AreaCycle<'_, T>,
     normal: Vec3<T>,
     q: Point3<T>,
     band: Band,
@@ -1868,16 +1877,17 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
 /// `Zero` refuses. An edge is read at its cover's range along the
 /// normal (`crate::cover::edge_cover`); null scaffolding at its vertex.
 fn certify_plane<T: Decide>(
-    lp: CycleLoop<'_, T>,
+    lp: AreaCycle<'_, T>,
     normal: Vec3<T>,
     q: Point3<T>,
     band: Band,
 ) -> Result<(), PointInLoopError> {
-    let (body, r#loop) = (lp.body(), lp.key());
+    let (cycle, r#loop) = (lp.cycle_loop(), lp.key());
+    let body = cycle.body();
     let corrupt = || PointInLoopError::CorruptLoop { r#loop };
     let escalate = PointInLoopError::on_margin(r#loop, LoopDecision::Plane);
     let off_plane = |cause| PointInLoopError::OffPlane(OffPlane { r#loop, cause });
-    let steps = cycle_steps(body, lp.first());
+    let steps = cycle_steps(body, cycle.first());
     let origin = steps.first().ok_or_else(corrupt)?.point;
     // One identity over every datum ([`read_identity`]): every point and
     // axis of the loop's carriers lies on the plane, and so does `q`. Any
