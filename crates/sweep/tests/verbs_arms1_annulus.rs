@@ -35,28 +35,15 @@ use core::f64::consts::FRAC_1_SQRT_2;
 
 use crate::common::approx::band;
 use geom::Surface;
-use geom_core::{Point2, Tol};
-use sweep::Revolution;
+use geom_core::Tol;
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, chain_g1};
 use sweep::test_support::dome_rims::EQUATOR;
-use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed, revolved_about_y};
+use sweep::test_support::{RevolvedBody, assert_naming_totality, keyed};
 use topo::{Body, EdgeKey, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
-}
-
-/// The dome's profile, verbatim from the R1 probe suite: a sphere zone
-/// from the equator up 45°, on a flat base annulus, bored on-axis so the
-/// profile stays annular and the full revolve mints CLOSED latitude
-/// rims.
-fn dome_profile(r: f64) -> Vec<(Point2<f64>, f64)> {
-    sweep::test_support::dome_profile(r)
-}
-
-fn revolved(verts: Vec<(Point2<f64>, f64)>, rev: Revolution<f64>) -> Body<f64> {
-    revolved_about_y(verts, rev, tol())
 }
 
 fn dome(r: f64) -> RevolvedBody<f64> {
