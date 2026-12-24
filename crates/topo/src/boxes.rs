@@ -189,10 +189,11 @@
 //!   (`geom_brep::Reach`'s module docs); the cover is the face's reach
 //!   there to its constructions' looseness, as its boundary edges'
 //!   covers are. A cover TIGHTER than its face is the unsound direction.
-//! - the carrier doors' face ball (`carrier_pair::face_ball`, the ball
+//! - the carrier doors' face ball (`face_balls::face_ball`, the ball
 //!   of [`face_cover`]) sizes the consumed extent their tilts are
 //!   levered over: a bigger ball REFUSES more, and a face with no cover
-//!   refuses its pair (`PairUnread::Extent`).
+//!   refuses its pair (`PairUnread::Extent`). Two splines' nets are
+//!   compared whole, over no ball.
 //! - the tangent witness's span (`boolean::witness_span`, each face's
 //!   cover's range along the line) bounds the overlap the glue door and
 //!   the at-rest confirm read the line over: a bigger range admits a
@@ -279,7 +280,7 @@ use crate::entity::{EdgeKey, FaceKey};
 /// against the sweep's accept conditions in `reduce`):
 ///
 /// - an event point classifies ON the face plane / boundary only
-///   within `band.zero()` (`ReduceRead::VertexFaceSide`, `contfp`'s
+///   within `band.zero()` (`VertexFaceRead`, `contfp`'s
 ///   `bool_contact_*` sites) — one `zero` for the point-to-face gap;
 /// - vertices sit on their carriers only up to attachment-time
 ///   certification (`Certificate::max_residual` and `limb_sup` ≤ ε, the same run
@@ -5030,7 +5031,7 @@ pub(crate) mod sphere_rect_rows {
         // (`work/pcert/a-km-sphere-zones-pcurve-envelope-escalates-its-radius-term-at-1e-12.md`).
         test_utils::pinned_red::row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "a_zone_axis_near_a_box_row_keeps_its_radial_share",
             &[
                 geom_brep::EnvelopeRead::Envelope.key(),

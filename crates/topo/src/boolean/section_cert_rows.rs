@@ -412,7 +412,12 @@ fn a_general_torus_pose_is_read_from_its_march() {
             );
             // Closeness: the witness lies on the carrier, within its
             // certified limb-2 bound of each surface.
-            let sup = k.certificate.as_ref().expect("a fitted loop").hull_sup;
+            let sup = k
+                .certificate()
+                .expect("a fitted loop")
+                .limbs()
+                .unwrap()
+                .hull_sup;
             for surface in [&donut(), &partner] {
                 let d = metric_distance(surface, w);
                 assert!(
@@ -542,8 +547,7 @@ fn intractable_poses_refuse_on_reach() {
 /// So along every ray from the axis the cone starts above the bump and
 /// crosses it once: one loop, about the axis, reaching no side of the
 /// bump, whose corners the cone passes under. The loop is essential on the
-/// cone, which a spline pair's arm does not read, so it claims it on
-/// neither (module docs, "an arm that does not read it claims none").
+/// cone, and claimed on it alone.
 #[test]
 fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
     let angle = 0.4;
@@ -551,9 +555,17 @@ fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
         half_angle: geom::HalfAngle::fixture(angle),
     };
-    for (what, s) in [
-        ("the cone and the bump", classify(&cone, &bump())),
-        ("the bump and the cone", classify(&bump(), &cone)),
+    for (what, s, essential) in [
+        (
+            "the cone and the bump",
+            classify(&cone, &bump()),
+            (true, false),
+        ),
+        (
+            "the bump and the cone",
+            classify(&bump(), &cone),
+            (false, true),
+        ),
     ] {
         let Section::Components { parts, single } = &s else {
             panic!("{what}: {s:?}")
@@ -565,7 +577,11 @@ fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
             *single && !part.unbounded && part.reaches.is_none(),
             "{what}: {s:?}"
         );
-        assert!(!part.essential_f && !part.essential_g, "{what}: {s:?}");
+        assert_eq!(
+            (part.essential_f, part.essential_g),
+            essential,
+            "{what}: {s:?}"
+        );
         let w = part.witness.expect("a loop has its witness");
         let off_cone = w.x.hypot(w.y) * angle.cos() - (3.0 - w.z) * angle.sin();
         let off_bump = w.z - 18.0 * (0.25 - w.x * w.x / 16.0) * (0.25 - w.y * w.y / 16.0);
