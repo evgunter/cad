@@ -393,13 +393,7 @@ impl<T: SpanLocate> RunEdge<T> {
 impl<T: SpanLocate> RunStart<T> {
     fn of(edge: &RunEdge<T>) -> Self {
         let carrier = edge.carrier();
-        let round = carrier
-            .as_circle()
-            .zip(centre_line(carrier))
-            .map(|(circle, axis)| Core {
-                axis,
-                radius: circle.radius(),
-            });
+        let round = circle_core(carrier);
         let line = carrier.as_line().is_some();
         let turned = turned_span(carrier, edge.span());
         let whole = match turned {

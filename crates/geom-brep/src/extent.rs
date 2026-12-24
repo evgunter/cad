@@ -2598,6 +2598,14 @@ pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
     })
 }
 
+/// **The whole circle a circle carrier is**, as a region is measured about
+/// it ([`Core`]), its axis read off its own points ([`centre_line`]) and
+/// not off its stored frame; `None` for any other carrier.
+pub(crate) fn circle_core<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Core<T>> {
+    let radius = carrier.as_circle()?.radius();
+    centre_line(carrier).map(|axis| Core { axis, radius })
+}
+
 /// **The middle of a centred oval's points at `0` and `π`**: an end of
 /// each of its axes of symmetry, so its centre ([`is_centred_oval`]),
 /// read off the curve and never off a stored centre.
@@ -2752,16 +2760,9 @@ impl<T: SpanLocate> Locus<T> {
         };
         match carrier {
             Curve3::Line(line) => Self::About(Around::Line(*line)),
-            // A circle's axis is read off its own points, as any closed
-            // curve's centre line is, and not off its stored frame.
-            Curve3::Circle(circle) => centre_line(carrier).map_or_else(
+            Curve3::Circle(_) => circle_core(carrier).map_or_else(
                 || pieced(one_turn()),
-                |axis| {
-                    Self::About(Around::Circle(Core {
-                        axis,
-                        radius: circle.radius(),
-                    }))
-                },
+                |core| Self::About(Around::Circle(core)),
             ),
             Curve3::Ellipse(ellipse) => Self::Ellipse(*ellipse),
             Curve3::Spiric { .. } => pieced(one_turn()),

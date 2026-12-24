@@ -775,6 +775,7 @@ use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
 };
 use crate::roots::{Roots, Unsettled};
+use geom::cover::{Around, ParamWindow};
 use geom::{Conic, ConicPoly};
 use geom_core::ladder::read_identity;
 
@@ -794,6 +795,8 @@ geom_core::decisions! {
         PlaneApart,
         /// The two stand apart where they pass.
         Gap,
+        /// The two spans stand apart, from where each can lie.
+        SpanClear,
         /// The two run alike or opposite.
         Sense,
         /// A conic swings through the other's plane.
@@ -1578,22 +1581,38 @@ enum Route {
     Level,
 }
 
-/// **The router** of two lines, or of a line and a conic's plane (module
-/// docs, "The router"): `tilt` the sine of the pair's angle, whose
+/// **The router's screens** of two lines, or of a line and a conic's plane
+/// (module docs, "The router"): `rate` the sine of the pair's angle, whose
 /// magnitude is the most metres the offset moves per metre along the
-/// first line for every caller, `offset`
-/// the second's distance (or the plane's height) at the overlap's middle,
-/// `at` the overlap ([`OnOneLine`], carrying its own rounding), `lever`
-/// the farther span's reach from the overlap's middle from below and
-/// `over` the nearer's from above ([`span_reaches`]).
+/// first line for every caller, `offset` the second's distance (or the
+/// plane's height) at the overlap's middle, and `at` the overlap
+/// ([`OnOneLine`], carrying its own rounding).
 ///
 /// The parallel argument runs first: where the offset less `rate` times
 /// the overlap's half, its rounding and twice the escalation decides positive
 /// (`EdgePairPose::Parallel`), no point meets, whatever the
 /// tilt reads. Then the gap: where the projections are disjoint and
 /// their gap decides positive (`EdgePairPose::Gap`), no point meets.
-/// Only otherwise does the tilt route: zero over the nearer span's
-/// reach, level where the offset reads zero, and [`Unsettled::Meter`]
+/// `None` where neither decides, and [`route`] answers.
+fn screened<T: Decide>(rate: T, offset: T, at: &OnOneLine<T>, band: Band) -> Option<Route> {
+    let length = at.extent().max(T::zero());
+    let e = band.escalate_width().at::<T>();
+    let half = length * T::from_f64(0.5) + at.noise + e * T::from_f64(2.0);
+    let parallel = Margin::of(offset - rate.abs() * half);
+    if decide(EdgePairPose::Parallel, parallel, band) == Ok(Sign::Positive) {
+        return Some(Route::Parallel);
+    }
+    if decide(EdgePairPose::Gap, Margin::of(at.apart()), band) == Ok(Sign::Positive) {
+        return Some(Route::Apart);
+    }
+    None
+}
+
+/// **The router's tilt**, of a pair its screens ([`screened`]) left:
+/// `tilt` and `offset` as they read them, `lever`
+/// the farther span's reach from the overlap's middle from below and
+/// `over` the nearer's from above ([`span_reaches`]). Zero over the nearer
+/// span's reach, level where the offset reads zero, and [`Unsettled::Meter`]
 /// where it does not, the parallel margin having not decided; otherwise
 /// definite over the farther span's reach, a crossing.
 ///
@@ -1612,20 +1631,9 @@ enum Route {
 fn route<T: Decide>(
     tilt: T,
     (offset, offset_is): (T, Offset),
-    at: OnOneLine<T>,
     (lever, over): (Lever<T>, Lever<T>),
     band: Band,
 ) -> Result<Route, MeetFault> {
-    let length = at.extent().max(T::zero());
-    let e = band.escalate_width().at::<T>();
-    let half = length * T::from_f64(0.5) + at.noise + e * T::from_f64(2.0);
-    let parallel = Margin::of(offset - tilt.abs() * half);
-    if decide(EdgePairPose::Parallel, parallel, band) == Ok(Sign::Positive) {
-        return Ok(Route::Parallel);
-    }
-    if decide(EdgePairPose::Gap, Margin::of(at.apart()), band) == Ok(Sign::Positive) {
-        return Ok(Route::Apart);
-    }
     if decide(EdgePairPose::Tilt, Margin::levered(tilt, over), band) != Ok(Sign::Zero) {
         return if definite_as(EdgePairPose::Tilt, Margin::levered(tilt, lever), band)? {
             Ok(Route::Crossing)
@@ -1741,7 +1749,11 @@ fn line_line<T: Decide>(
             root: Root::Crossing,
         }])
     };
-    match route(s, (off, Offset::Distance), at, (arm, over), band)? {
+    let routed = match screened(s, off, &at, band) {
+        Some(clear) => clear,
+        None => route(s, (off, Offset::Distance), (arm, over), band)?,
+    };
+    match routed {
         Route::Apart => Ok(Pose::Apart),
         Route::Parallel => Ok(Pose::Parallel),
         Route::Crossing => Ok(crossing()),
@@ -1794,7 +1806,12 @@ fn line_conic<T: geom::StoresFoot>(
     let mid = o + u.get() * at.mid();
     let height = k.height_of(mid);
     let (arm, over) = span_reaches(a, b, mid);
-    match route(den, (height.abs(), Offset::Height), at, (arm, over), band)? {
+    let routed = match screened(den, height.abs(), &at, band) {
+        Some(clear) => clear,
+        None if known.is_empty() && spans_apart((a, n), (b, n), band) => Route::Apart,
+        None => route(den, (height.abs(), Offset::Height), (arm, over), band)?,
+    };
+    match routed {
         Route::Apart => return Ok(Pose::Apart),
         Route::Parallel => return Ok(Pose::Parallel),
         Route::Crossing => {
@@ -2165,6 +2182,80 @@ impl<T: Decide> Over<T> {
     }
 }
 
+/// **A carrier as a cover is measured about it**: a line or a circle
+/// itself, `None` for an ellipse, which no cover reads a distance about
+/// (`work/ovoid/a-cover-reads-no-distance-about-an-ellipse.md`).
+fn about<T: Decide>(c: &Curve3<T>) -> Option<Around<T>> {
+    c.as_line()
+        .map(Around::Line)
+        .or_else(|| crate::extent::circle_core(c).map(Around::Circle))
+}
+
+/// **Whether `holds` of some lower bound on the distance between two spans,
+/// read from where each can lie** (module docs, "Two spans apart"): each
+/// bound holds alone, and they are read in turn until one does. Each span
+/// comes with the normal of its own plane, a line with the other's. No
+/// bound where a span has no cover.
+fn some_apart_bound<T: Decide>(
+    (a, na): (&Span<'_, T>, Vec3<T>),
+    (b, nb): (&Span<'_, T>, Vec3<T>),
+    mut holds: impl FnMut(T) -> bool,
+) -> bool {
+    let cover = |s: &Span<'_, T>| {
+        let (t0, t1) = s.params();
+        s.carrier().cover_over(ParamWindow::new(t0, t1)).ok()
+    };
+    let Some((ca, cb)) = cover(a).zip(cover(b)) else {
+        return false;
+    };
+    // The carriers' own terms, which the run's admission does not hold: a
+    // conic's points are read from its centre, and a line's from its origin.
+    let terms = |s: &Span<'_, T>| {
+        let (t0, t1) = s.params();
+        let conic = s.carrier().conic().map(|k| k.speed_hi());
+        conic.unwrap_or_else(|| t0.abs() + t1.abs())
+    };
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+    let charge = geom_core::rounding_charge(terms(a) + terms(b));
+    let ranged = [(&ca, b), (&cb, a)]
+        .into_iter()
+        .filter_map(|(cover, other)| Some(cover.range_about(&about(other.carrier())?).0));
+    let mid = |s: &Span<'_, T>| {
+        let (t0, t1) = s.params();
+        s.carrier().eval(geom::mid_param(t0, t1))
+    };
+    let across = [(a, na), (b, nb)].into_iter().filter_map(|(s, n)| {
+        let mut ends = s.ends().map(|(_, q)| q);
+        Some(n.cross(ends.next()? - ends.next()?))
+    });
+    let parted = core::iter::once_with(|| mid(b) - mid(a))
+        .chain(across)
+        .chain([na, nb])
+        .map(|dir| {
+            let dir = dir.normalize();
+            let ((a0, a1), (b0, b1)) = (ca.range_along(dir), cb.range_along(dir));
+            (b0 - a1).max(a0 - b1)
+        });
+    ranged.chain(parted).any(|gap| holds(gap - charge))
+}
+
+/// **Whether two spans are proved apart from where each can lie**
+/// (`EdgePairPose::SpanClear`; module docs, "Two spans apart"): some
+/// bound of [`some_apart_bound`] decided past the band. Any other reading
+/// says nothing, and the carriers' readings answer.
+fn spans_apart<T: Decide>(
+    a: (&Span<'_, T>, Vec3<T>),
+    b: (&Span<'_, T>, Vec3<T>),
+    band: Band,
+) -> bool {
+    some_apart_bound(a, b, |gap| {
+        first_road(Sign::Positive, || {
+            decide(EdgePairPose::SpanClear, Margin::of(gap), band)
+                .map_err(geom_core::Escalation::erased)
+        })
+    })
+}
+
 /// Two conics, `a` the one parametrized in one plane (module docs).
 fn conic_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
@@ -2192,6 +2283,9 @@ fn conic_conic<T: geom::StoresFoot>(
         ) {
             return Ok(Pose::Apart);
         }
+    }
+    if known.is_empty() && spans_apart((a, ka.axis()), (b, kb.axis()), band) {
+        return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
     // not depend on which conic comes first. A conic whose swing reads
