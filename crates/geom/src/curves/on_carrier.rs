@@ -91,7 +91,8 @@
 //! - a spline: the certified piece walk ([`geom_core::bisect`]) over the
 //!   whole domain. A piece is cleared when its middle point's distance
 //!   less its reach (its half-span times the greatest speed over the
-//!   knot spans it meets, [`crate::carrier_speed`]) decides positive (`CarrierRead::PieceClear`).
+//!   knot spans it meets, [`crate::carrier_speed`]) decides positive
+//!   (`CarrierRead::PieceClear`).
 //!   The point is off only where every piece clears, so the walk stops
 //!   at the first piece that does not clear with its reach within the
 //!   band (`CarrierRead::Piece`): no later piece can make it off. A
