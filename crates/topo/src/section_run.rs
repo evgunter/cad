@@ -254,7 +254,21 @@ impl<T: Decide> Rim<T> {
         let again = match own.carrier.conic() {
             Some(conic) => own.conic_again(conic, station),
             None if own.carrier.kind() == geom::CurveKind::Line => far,
-            None => nearest(&own.carrier.pieces_over(&own.rest_beside(station))),
+            None => {
+                let rest = own.rest_beside(station);
+                let pieces = own.carrier.pieces_over(&rest);
+                if std::env::var_os("METER_DEBUG").is_some() {
+                    let near = pieces.nearest_from(&Site::Point(p));
+                    let along = pieces.range_along(tau);
+                    for ((w, n), a) in rest.iter().zip(near).zip(along) {
+                        let n = n.map(|n| n.structure_bracket());
+                        if !matches!(n, Some(Some((lo, _))) if lo > 1e-6) {
+                            eprintln!("    piece {w:?} near {n:?} along {a:?} level {level:?}");
+                        }
+                    }
+                }
+                nearest(&pieces)
+            }
         };
         let run = others.min(again);
         if std::env::var_os("METER_DEBUG").is_some() {
