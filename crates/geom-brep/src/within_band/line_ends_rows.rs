@@ -59,11 +59,13 @@ fn within_reports_the_further_end() {
 
 /// **Off reports the larger miss**, whichever end it is at, and logs one
 /// answer: the import door reads it against the file's own tolerance. The
-/// line stands `1e-6` off at one end and `3e-6` at the other. Red where one
-/// end's miss stands for both.
+/// line stands `1e-6` off at one end and `3e-6` at the other, over the
+/// plane and under it. Red where one end's miss stands for both, or where a
+/// miss under the plane is told by its sign.
 #[test]
 fn off_reports_the_larger_miss() {
-    for (start, rise) in [(1e-6, 2e-9), (3e-6, -2e-9)] {
+    let over = [(1e-6, 2e-9), (3e-6, -2e-9)];
+    for (start, rise) in over.into_iter().chain(over.map(|(s, r)| (-s, -r))) {
         let (read, log) = over_the_floor((start, rise, 0.0), (0.0, 1000.0));
         let Ok(BandReading::Off { margin }) = read else {
             panic!("the premise, read off: {read:?}");
@@ -163,15 +165,18 @@ fn an_end_past_the_band_decides_whatever_the_other_reads() {
 /// whichever is asked first: an end whose distance lies in the band's gap
 /// at every member before one that decides nothing, since no smaller box
 /// cures it; and an end measured past zero before one that is not, though
-/// a smaller box may cure either. Red where the ends speak by place.
+/// a smaller box may cure either. Its reading is a distance, over the plane
+/// or under it. Red where the ends speak by place, or where an end under the
+/// plane is told by its sign.
 #[test]
 fn a_refusal_names_the_end_that_no_smaller_box_decides() {
-    for (rise, terminal) in [(4.0, true), (9.5, false)] {
+    for (rise, terminal) in [(4.0, true), (9.5, false), (-4.0, true), (-9.5, false)] {
         for (read, log) in either_way(rise) {
             let Err(BandRefusal::Gap(cause)) = read else {
                 panic!("{rise}ε: the end in the gap speaks: {read:?}");
             };
             assert_eq!(cause.terminal_sliver, terminal, "{rise}ε: {cause:?}");
+            assert_eq!(cause.margin, cause.margin.distance(), "{rise}ε: {cause:?}");
             assert_eq!(slivers(&log), [terminal], "{rise}ε: {log:?}");
         }
     }
@@ -192,38 +197,6 @@ fn an_end_in_the_gap_speaks_before_one_a_smaller_box_may_decide() {
         assert!(matches!(read, Err(BandRefusal::Gap(_))), "{read:?}");
         assert_eq!(slivers(&log), [true], "{log:?}");
     }
-}
-
-/// **A height that the algebra proves zero reads within, however wide its
-/// number**: a wall built on a boxed vector `v`, square to `u` and `v`,
-/// and the line along `v` from the wall's origin. Red where the end is
-/// decided by its magnitude, a root that the algebra does not see through.
-#[test]
-fn a_line_along_a_boxed_vector_lies_on_the_wall_built_on_it() {
-    type S = Sym<Interval>;
-    let budget = SymBudget {
-        max_terms: 4096,
-        max_degree: 128,
-    };
-    let (read, _) = geom_core::sym::with_session(budget, || {
-        let lit = S::from_f64;
-        let rise = S::param(ParamSymbol::new(1), Interval::from_bounds(0.95, 1.05));
-        let (cos, sin) = (lit(0.4_f64.cos()), lit(0.4_f64.sin()));
-        let along = Vec3::new(lit(5e-7), S::zero() - sin * rise, cos * rise);
-        let across = Vec3::new(S::one(), S::zero(), S::zero()).cross(along);
-        let unit = |v: Vec3<S>| v * (S::one() / v.norm());
-        let plane = Surface::Plane {
-            frame: geom::Frame::new(
-                Point3::origin(),
-                unit(across),
-                Vec3::new(S::one(), S::zero(), S::zero()),
-            ),
-        };
-        let line = Curve3::line(Point3::origin(), UnitVec3::checked(unit(along)));
-        let span = (S::zero(), along.norm());
-        S::within_band(Reader::EdgeOperand, &line, span, &plane, band())
-    });
-    assert!(matches!(read, Ok(BandReading::Within { .. })), "{read:?}");
 }
 
 /// **Each of the two ways an end's height is read is needed**

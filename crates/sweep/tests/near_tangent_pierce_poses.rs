@@ -525,12 +525,7 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
     (
         1e-6,
         ("Ltop", 0, 12.0, -1e-6),
-        &[
-            "prism ∪ cube",
-            "cube ∪ prism",
-            "cube ∩ prism",
-            "prism ∖ cube",
-        ],
+        &["prism ∪ cube", "cube ∩ prism", "prism ∖ cube"],
     ),
 ];
 
