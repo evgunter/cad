@@ -2676,6 +2676,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
         match read {
             Ok(Ok(answered)) => Ok(answered.answer),
             Ok(Err(unanswered)) => {
+                // reader_door: refusal — the cone's own refusal is handed on; no answer is read off it
                 let mut refusals = unanswered.into_attempts().into_iter();
                 match refusals.find_map(|(_, why)| why) {
                     Some(why) => Err(why),
