@@ -1944,7 +1944,9 @@ mod tests {
             panic!("an approximating surface lifted to another variant");
         };
         assert_eq!(lifted.window(), ApproxWindow::of(&*fit));
-        let SurfaceDescription::Offset { d, .. } = lifted.description();
+        let SurfaceDescription::Offset { d, .. } = lifted.description() else {
+            panic!("the fixture describes an offset")
+        };
         assert_eq!(d.value, 0.25);
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
             let p = sd.eval(Dual::constant(u), Dual::constant(v));
