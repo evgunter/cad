@@ -192,6 +192,8 @@ mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
 mod a_one_band_face_covers_its_face;
 #[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
 mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
+#[path = "a_parted_edge_keeps_its_tangent.rs"]
+mod a_parted_edge_keeps_its_tangent;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
