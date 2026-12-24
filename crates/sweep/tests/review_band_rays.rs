@@ -269,6 +269,10 @@ fn curved_at<T: Decide + topo::AtRestPolicy>(which: usize, tol: Tol) -> Option<B
 
 /// [`review_a_box_that_answers_holds_its_members`] for curved bodies, and
 /// for straight ones at the symbolic scalar: the aim alone moves.
+///
+/// One difference of record is allowed, a decided `SpanRead::On` that says
+/// the ray is off an edge's carrier
+/// (`work/attempts/a-ray-clear-of-a-curved-edge-leaves-which-reading-cleared-it-on-the-record.md`).
 #[test]
 fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
     use geom_core::{ParamSymbol, Sym, SymBudget, SymRules};
@@ -281,6 +285,15 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(200);
     let polys = polys(eps);
+    // A point the carrier's clearance leaves open is read off the span, and
+    // that verdict stays on the box's record alone.
+    let route = |log: &[(geom_core::Predicate, Sign)]| -> Vec<_> {
+        let off = (
+            geom_core::decision::Names::predicate(geom_brep::SpanRead::On),
+            Sign::Positive,
+        );
+        log.iter().copied().filter(|v| *v != off).collect()
+    };
     let mut wrong = 0;
     let lines: Vec<(String, [usize; 5], Vec<String>)> = std::thread::scope(|s| {
         let jobs: Vec<_> = (0..5 + polys.len())
@@ -408,7 +421,9 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                                     "SIDE clean={clean} {what}: box {said} member {}",
                                     member.3
                                 ));
-                            } else if clean && (member.1 != of_box.1 || member.2 != 0) {
+                            } else if clean
+                                && (route(&member.1) != route(&of_box.1) || member.2 != 0)
+                            {
                                 tally[4] += 1;
                                 let first =
                                     member.1.iter().zip(&of_box.1).position(|(a, b)| a != b);
