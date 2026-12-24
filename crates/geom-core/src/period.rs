@@ -348,29 +348,29 @@ impl<T: Real> Period<T> {
     }
 }
 
-/// **The first `i ≥ 1` at which `ask` fails, with what it failed on**,
-/// for an `ask` that holds at 0 and is monotone (holds below some `i*`,
-/// fails from it on): it gallops out 1, 2, 4, ... to the first failure,
-/// then bisects between it and the last success, so it asks O(log i*)
-/// and, out to 2, in a step-by-step walk's order. `None` where `ask`
-/// holds through `i32::MAX`.
-fn first_failing<S>(mut ask: impl FnMut(i32) -> Result<(), S>) -> Option<(i32, S)> {
+/// **The first `i ≥ 1` at which `holds` fails**, for a `holds` true at 0
+/// and monotone (true below some `i*`, false from it on): it gallops out
+/// 1, 2, 4, ... to the first failure, then bisects between it and the
+/// last success, asking O(log i*). `None` where `holds` holds through
+/// `i32::MAX`. [`Period::decide`] walks its marks the same way by hand,
+/// keeping the decision it stops on.
+fn first_failing(mut holds: impl FnMut(i32) -> bool) -> Option<i32> {
     let (mut held, mut failed) = (0, 1);
-    let mut stop = loop {
-        match ask(failed) {
-            Err(why) => break why,
-            Ok(()) if failed == i32::MAX => return None,
-            Ok(()) => (held, failed) = (failed, failed.saturating_mul(2)),
+    while holds(failed) {
+        if failed == i32::MAX {
+            return None;
         }
-    };
+        (held, failed) = (failed, failed.saturating_mul(2));
+    }
     while failed - held > 1 {
         let mid = held + (failed - held) / 2;
-        match ask(mid) {
-            Ok(()) => held = mid,
-            Err(why) => (failed, stop) = (mid, why),
+        if holds(mid) {
+            held = mid;
+        } else {
+            failed = mid;
         }
     }
-    Some((failed, stop))
+    Some(failed)
 }
 
 impl<T: Decide> Period<T> {
@@ -515,15 +515,31 @@ impl<T: Decide> Period<T> {
                 (sign, false) => return across(0, false, sign),
             },
         };
-        // Mark 0 is cleared; the marks the gap clears are those nearer
-        // zero, so the walk stops on the first uncleared from zero.
-        match first_failing(|i| match mark(i, up) {
-            (_, true) => Ok(()),
-            (sign, false) => Err(sign),
-        }) {
-            Some((stop, sign)) => across(stop, up, sign),
-            None => Err(unnamed()),
+        // Mark 0 is cleared. Gallop out (marks 1, 2, 4, 8, ...) to the
+        // first the gap does not clear, then bisect between it and the
+        // last it clears: the marks it clears are those nearer zero, so
+        // the mark found is the first uncleared from zero, and the walk
+        // asks O(log k) marks however far out the gap lies.
+        let (mut cleared, mut probe) = (0, 1);
+        let mut stop = loop {
+            let (sign, past) = mark(probe, up);
+            if !past {
+                break (probe, sign);
+            }
+            if probe == i32::MAX {
+                return Err(unnamed());
+            }
+            cleared = probe;
+            probe = probe.saturating_mul(2);
+        };
+        while stop.0 - cleared > 1 {
+            let mid = cleared + (stop.0 - cleared) / 2;
+            match mark(mid, up) {
+                (_, true) => cleared = mid,
+                (sign, false) => stop = (mid, sign),
+            }
         }
+        across(stop.0, up, stop.1)
     }
 
     /// **`t` renamed by whole periods to within half a period of
@@ -710,9 +726,9 @@ impl<T: Decide> Period<T> {
             }
         };
         let least = if ahead_of(0) {
-            first_failing(|i| if ahead_of(-i) { Ok(()) } else { Err(()) }).map(|(i, ())| 1 - i)
+            first_failing(|i| ahead_of(-i)).map(|i| 1 - i)
         } else {
-            first_failing(|i| if ahead_of(i) { Err(()) } else { Ok(()) }).map(|(i, ())| i)
+            first_failing(|i| !ahead_of(i))
         };
         match (tie, least) {
             (Some(k), _) => on_start(k),

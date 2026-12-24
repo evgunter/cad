@@ -109,8 +109,10 @@ tie falls, and that makes one enclosure sound that was not: one wider than
 half a period whose least copy ahead reaches past `from + P` (`to =
 [0.97, 8.63]` from 0) ran unclamped, missing its points' runs under 0.97;
 it now ties on the copy below and runs `[0, P]`. The gallop and bisect is
-`period.rs`'s `first_failing`, shared with `Period::decide`, which asks the
-marks it asked before. F31's `run_from` entry in
+`period.rs`'s `first_failing`. `Period::decide` keeps its own hand-written
+one: sharing it through a closure that carries the stop's decision made
+`m10_5_clearance_interval::a_band_whose_upper_bound_answers_at_the_root_splits_as_its_lower_alone`
+about 10% slower in a debug build (20.3 s against 18.5 s, three runs each). F31's `run_from` entry in
 `docs/predicate-dimension-audit.md` says so.
 
 **Pins.**
