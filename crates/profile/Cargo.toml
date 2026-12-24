@@ -83,3 +83,7 @@ geom-brep = { path = "../geom-brep", features = ["read-pins-testing", "test-supp
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "review_10743_diff"
+path = "tests/review_10743_diff.rs"

@@ -128,3 +128,11 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "review_10743"
+path = "tests/review_10743.rs"
+
+[[test]]
+name = "review_10743_rows"
+path = "tests/a_round_ellipse_sweeps_as_a_circle.rs"
