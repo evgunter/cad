@@ -9340,15 +9340,19 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
 
 /// **A metric bound still reads a violation past a refusal.** The
 /// plate's top against the four faces of its void, asked `≥ 0.2`, beside
-/// two bricks 30ε across grafted onto the plate's body `5ε` short of
-/// `0.2` apart, one on each side of the ask: the bricks' facing cells
-/// come to lie wholly in the band short of the bound, where it neither
-/// holds nor is violated, a sliver no refinement decides, on the first
-/// levels, before the pair at the void's apex is confirmed closer than
-/// the bound. The verdict is the violation, and the walk ends at it,
-/// which is why pairs are left abandoned. Red, refused as a sliver, where
-/// the metric question ends at its first refusal as the embedding
-/// question does.
+/// two bricks some 30ε across grafted onto the plate's body `5ε` short of
+/// `0.2` apart, one on each side of the ask: the bricks' facing cells lie
+/// wholly in the band short of the bound, where it neither holds nor is
+/// violated, a sliver no refinement decides, on the first levels, before
+/// the pair at the void's apex is confirmed closer than the bound. The
+/// verdict is the violation, and the walk ends at it, which is why pairs
+/// are left abandoned. Red, refused as a sliver, where the metric question
+/// ends at its first refusal as the embedding question does.
+///
+/// The bricks' side is a power of two and the first stands at `5`, so
+/// their edges are exact: a side of `3e-11` rounded in its corners turns
+/// its faces' planes by `1e-5` at `Interval`, and their cells, a
+/// thousandth of a millimetre deep, are no sliver at `ε = 1e-12`.
 #[test]
 fn a_metric_bound_reads_a_violation_past_a_refusal() {
     fn at<T: Scalar>() -> String {
@@ -9358,7 +9362,10 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
         // the void's four follow.
         let faces: Vec<FaceKey> = plate.faces().map(|(k, _)| k).collect();
         let (top, void) = (faces[0], faces[6..].to_vec());
-        let s = 30.0 * tol().eps();
+        let mut s = 1.0;
+        while s > 32.0 * tol().eps() {
+            s *= 0.5;
+        }
         let mut graft = |x0: f64| -> Vec<FaceKey> {
             let before: BTreeSet<FaceKey> = plate.faces().map(|(k, _)| k).collect();
             let tiny = finished(
