@@ -146,6 +146,14 @@ impl<'r, T: Real> ReachBounds<'r, T> {
         Self { cap, ..self }
     }
 
+    /// The greater of two folds of one reach, as [`Self::least`] is the
+    /// lesser: no longer capped where either is not.
+    #[must_use]
+    pub(crate) fn greatest(self, other: Self) -> Self {
+        let cap = self.cap.zip(other.cap).map(|(a, b)| a.max(b));
+        Self { cap, ..self }
+    }
+
     /// The bound from below: the points' reach, folded. The length a
     /// gate that passes only a definite sign is levered at
     /// ([`gate_at_reach`]), and the one a refusal quotes.
