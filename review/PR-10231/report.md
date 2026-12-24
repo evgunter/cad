@@ -48,8 +48,8 @@ The rest of the bullet stands: I found no at-rest *rendering* of an `f64` import
 
 **M2. The new sample test does not see most nested arms, including arms this PR moved.** `sure`, DEMONSTRATED.
 `crates/topo/src/validate.rs:15300-15366`.
-I put the old constant back at the import door in two places, one build each switched by an
-environment variable:
+I put the old constant back at the import door in two places, each switched on by an
+environment variable in one build:
 - `MassPropsError::NoOutline` (`crates/topo/src/props.rs`, one of the arms the PR changed): the test
   stays green, as do the 375 tests of `props`, `validate`, `merge_faces` and the ending rows. The variant *is* in the roster,
   but under `VolumeUncomputable`, which writes its own words for it; `ShellRoleUndecided`, which
@@ -144,8 +144,8 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8. **The first three matter mo
   and `NormalAbort` has one variant. `NormalFault(_)` would take a second one silently as the kernel's, in a crate that elsewhere writes its matches out in full. `likely`.
 - **S7 (Q3).** `crates/topo/src/census/same_side_undecided.rs:304` derives the expected `fault` by comparing `what` with
   `FLUSH_NORMAL_FAULT`. The test restates the pairing it should pin, and a new sentence with a fault would expect `None`. `sure`.
-- **S8 (Q3).** `at_the_import_door_no_finding_blames_the_kernel` ends with `named > 100`. That is a floor on a roster of about 790, so most
-  samples could stop ending in the file's defect before it reds. `sure`.
+- **S8 (Q5).** The doc comment of `at_the_import_door_no_finding_blames_the_kernel` says the samples hold every variant, "so an arm added with a
+  constant ending fails here". That is true of `ValidationError`'s own variants and not of what they carry (M2), and the comment draws no such line. `sure`.
 - **S9 (Q8).** `ValidationError::particulars` and its classifiers now thread a door through a file of 22,764 lines, and `Option<ReadAt>` appears
   in 47 signatures or bindings across the two crates. Each step is reasonable; together it is a parameter that has become ambient. `likely`.
 - **S10 (Q1).** `LaminaWedge`, `StaleContactDeclaration`, `JoinDesync`, the unread contact and `mint.rs`'s `builders` closure each branch on
@@ -178,7 +178,7 @@ All in the dev or release profile at default features and ε = 1e-9, on this mac
 - **The same 3,449 mutants on head and merge base**, verdicts compared line by line.
 - **Sample dump** (`probes/topo-samples.patch`) on head and merge base. My first comparison was void: both worktrees shared a target directory, and the merge base's `topo` had linked the head's `geom-brep`. The result above is from a separate target with the merge base's own crates rebuilt.
 - **Planted faults** (`probes/plants.patch`): a panic in `SizedDecision::words`, and a kernel ending in `NoOutline` and in `MergeCoplanarError::Op`.
-- **Two-box assemblies**: 24 gaps and overlaps at two uncertainties, and 72 offsets, read with `{}` and `render()`.
+- **Two-box assemblies**: 12 gaps and overlaps at each of two uncertainties, and 72 offsets, read with `{}` and `render()`.
 - Single files for N2, N3 and an inside-out cube.
 - I did not rerun the suites the body lists.
 
