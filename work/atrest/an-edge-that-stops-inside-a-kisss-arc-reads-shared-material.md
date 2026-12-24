@@ -48,8 +48,9 @@ stops there, and not whether the two are also tangent.
 **A fix**, as that lane recommends it: `AtEnd` carries the touch's arc where
 its end lies in one, and the corner reading asks `meet` about each edge of
 the corner against the edge that the vertex is on. Where one has an arc, that
-ray is read at the arc's end on its own side, as `touch_shares` reads a whole
-touch, and not by its tangent at the vertex. Whether profile validation needs
+ray lies on the side of the other edge that the touch says (`Parting`), as
+`touch_shares` reads a whole touch, and not where its tangent at the vertex
+points. Whether profile validation needs
 the same arc is not known; OVOID's
 `the-seg-differential-agrees-with-the-plane-instance` will say.
 
