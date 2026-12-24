@@ -587,7 +587,10 @@ fn a_moved_gather_logs_one_vector_at_f64_and_interval() {
         );
         if what == "turned" {
             assert!(
-                matches!(&moved[..], [v] if v.predicate == geom_brep::SessionBoxRead::Reach.erased()),
+                moved.iter().all(|v| {
+                    v.predicate == geom_brep::SessionBoxRead::Reach.erased()
+                        || v.predicate == geom_brep::SessionBoxRead::StoredReach.erased()
+                }),
                 "a rigid motion asks the session box alone: {moved:?}"
             );
         }

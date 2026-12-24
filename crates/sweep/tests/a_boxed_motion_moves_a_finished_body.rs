@@ -90,7 +90,13 @@ fn a_boxed_turn_decides_the_session_box_and_nothing_of_tier_3() {
             "{lane}: the move runs no finish"
         );
         let asked: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
-        assert_eq!(asked, [geom_brep::SessionBoxRead::Reach.erased()], "{lane}");
+        // The body's reach, then the length each of its carriers stores.
+        let [reach, stored] = [
+            geom_brep::SessionBoxRead::Reach.erased(),
+            geom_brep::SessionBoxRead::StoredReach.erased(),
+        ];
+        assert_eq!(asked[0], reach, "{lane}");
+        assert!(asked[1..].iter().all(|&p| p == stored), "{lane}: {asked:?}");
     }
     let (lo, hi) = (-0.01, 0.01);
     moved("Interval", Interval::from_bounds(lo, hi));

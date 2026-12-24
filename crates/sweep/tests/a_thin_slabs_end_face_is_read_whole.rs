@@ -18,9 +18,8 @@
 //! finish, on those two walls or one of them and undecided
 //! ([`Slab::may_refuse`]). At `f64` it finishes as built, so do its
 //! turned and mirrored copies, and one refused elsewhere is not asked, no
-//! door handing on its body. At `Interval` it is asked all the same,
-//! through `ConstructionFacts::geometric_but_self_near`, but where it is
-//! placed at the least `ε`.
+//! door handing on its body. At `Interval` its enclosure straddles the
+//! band's edge as built, so the extrude door refuses it and none is asked.
 //!
 //! **What "turned" is, slab by slab** ([`Pose::ExtrudedTurned`],
 //! [`Pose::Turned`]). Past the band at `f64` the slab is extruded in the
@@ -157,15 +156,15 @@ const AT_F64: Row = Row {
     ],
 };
 
-/// At `Interval` the enclosures straddle the band's edge in every
-/// placement but as built.
+/// At `Interval` the enclosures straddle the band's edge as built, and the
+/// extrude door's finish refuses the slab in every placement.
 const AT_INTERVAL: Row = Row {
     at_the_band: [
-        (Pose::AsBuilt, Reads::Embedded),
-        (Pose::Turned, Reads::BandGap),
-        (Pose::Far, Reads::BandGap),
-        (Pose::OffGrid, Reads::BandGap),
-        (Pose::Mirrored, Reads::BandGap),
+        (Pose::AsBuilt, Reads::Unfinished),
+        (Pose::Turned, Reads::Unfinished),
+        (Pose::Far, Reads::Unfinished),
+        (Pose::OffGrid, Reads::Unfinished),
+        (Pose::Mirrored, Reads::Unfinished),
     ],
     past_it: [
         Pose::AsBuilt,
@@ -189,17 +188,16 @@ impl Row {
 /// A slab as its doors leave it.
 enum Placed<T: topo::AtRestPolicy> {
     Finished(AtRestBody<T>),
-    /// Its finish refuses, with these findings: the body, where the extrude
-    /// door hands one on that its taker finishes (`Interval`) and it can be
-    /// asked, and none where the door finishes it itself (`f64`).
-    Refused(Option<Body<T>>, Vec<ValidationError>),
+    /// The extrude door's finish refuses, with these findings, and hands on
+    /// no body.
+    Refused(Vec<ValidationError>),
 }
 
 impl<T: topo::AtRestPolicy> Placed<T> {
     fn body(&self) -> Option<&Body<T>> {
         match self {
             Self::Finished(body) => Some(body),
-            Self::Refused(body, _) => body.as_ref(),
+            Self::Refused(_) => None,
         }
     }
 
@@ -207,7 +205,7 @@ impl<T: topo::AtRestPolicy> Placed<T> {
     fn found(&self) -> &[ValidationError] {
         match self {
             Self::Finished(_) => &[],
-            Self::Refused(_, found) => found,
+            Self::Refused(found) => found,
         }
     }
 }
@@ -271,12 +269,12 @@ macro_rules! placed {
             Pose::Mirrored => Some(Isometry::Improper(mirror)),
             Pose::AsBuilt | Pose::ExtrudedTurned | Pose::Far | Pose::OffGrid => None,
         };
-        let refused = |body, found: NotFinished| -> Placed<$t> {
+        let refused = |found: NotFinished| -> Placed<$t> {
             assert_eq!(height, Height::AtTheBand, "{pose:?} finishes: {found:?}");
-            Placed::Refused(body, found.as_slice().to_vec())
+            Placed::Refused(found.as_slice().to_vec())
         };
         match extrude(&profile, Extrusion::Vector(along), tol) {
-            Err(ExtrudeError::NotFinished { findings }) => Ok(refused(None, findings)),
+            Err(ExtrudeError::NotFinished { findings }) => Ok(refused(findings)),
             Err(refusal) => Err(refusal),
             Ok(built) => Ok(Placed::Finished(match motion {
                 Some(to) => built
@@ -512,8 +510,15 @@ fn hold(got: &[Reading<'_>], row: &Row) {
                 reads(faces, verdict)
             }
         };
+        // Whether the row's door refuses this placement at the band's edge.
+        let refused = slab.1 == Height::AtTheBand
+            && row.at_the_band.contains(&(*pose, Reads::Unfinished))
+            && read == Some(Reads::Unfinished);
         if *pose == Pose::AsBuilt {
-            assert_eq!(read, Some(Reads::Embedded), "as built it is whole: {what}");
+            assert!(
+                refused || read == Some(Reads::Embedded),
+                "as built it is whole: {what}"
+            );
         }
         if slab.1 == Height::AtTheBand {
             // Turned generically, a bracket a few ulps wide holds the band's
@@ -522,7 +527,8 @@ fn hold(got: &[Reading<'_>], row: &Row) {
             // the least `ε` its finish may refuse it unasked.
             if [Pose::Turned, Pose::Mirrored].contains(pose) {
                 assert!(
-                    read == Some(Reads::BandGap)
+                    refused
+                        || read == Some(Reads::BandGap)
                         || (Tol::witness().eps() == test_utils::least_eps()
                             && read == Some(Reads::Unfinished)),
                     "the part is asked: {what}"
