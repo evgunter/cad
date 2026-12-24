@@ -217,7 +217,7 @@ impl<T: Real> Bend<T> {
     /// The section circle that this bend and `wall` may share: at the one of
     /// `places`, the bend's own sections, where the two walls' stand
     /// closest. `None` for a wall that has no section of its own.
-    fn nearest<const N: usize>(
+    fn placed<const N: usize>(
         &self,
         wall: &Surface<T>,
         places: [Section<T>; N],
@@ -248,7 +248,7 @@ impl<T: Real> Bend<T> {
         })
     }
 
-    /// [`Self::nearest`]'s circle, where both walls are read to hold it.
+    /// [`Self::placed`]'s circle, where both walls are read to hold it.
     fn shared<const N: usize>(
         &self,
         wall: &Surface<T>,
@@ -258,7 +258,7 @@ impl<T: Real> Bend<T> {
     where
         T: Decide,
     {
-        self.nearest(wall, places)
+        self.placed(wall, places)
             .map_or(Ok(None), |circle| circle.shared(band))
     }
 }
@@ -396,7 +396,7 @@ pub fn crossing_section_circles<T: Real>(a: &Surface<T>, b: &Surface<T>) -> Vec<
     };
     match *other {
         Surface::Cone { frame, .. } => bend
-            .nearest(other, bend.ends(frame.axis()))
+            .placed(other, bend.ends(frame.axis()))
             .into_iter()
             .collect(),
         Surface::Sphere { frame, radius } => balls(&bend, frame.origin(), radius.get()).to_vec(),
