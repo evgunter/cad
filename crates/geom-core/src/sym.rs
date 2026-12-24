@@ -975,7 +975,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
 use crate::real::{Bounds, CertifiedEnclosure, Real};
 use crate::spline::{KnotVector, SpanLocate, SpanSet};
 use crate::tolerance::Tol;
@@ -6006,14 +6006,14 @@ impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
     /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s,
     /// at [`Asks::HullBound`].
-    fn decide_sign(self, asks: Asks, band: Band) -> Result<Decided, Indeterminate> {
+    fn decide_sign(self, asks: Asks, against: Against) -> Result<Decided, Indeterminate> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
-        let numeric = self.own_number().sign_within(band);
+        let numeric = self.own_number().sign_within(against);
         if let Some(deferred) = deferred::defer(
             self.node(),
             self.rests(),
@@ -6042,7 +6042,7 @@ impl<T: Decide> Sym<T> {
         } else if asks == Asks::HullBound {
             self.own_number()
                 .over_a_box()
-                .and_then(|over| read::read_first_order(self.node(), over, band))
+                .and_then(|over| read::read_first_order(self.node(), over, against))
         } else {
             None
         };
@@ -6091,7 +6091,7 @@ impl<T: Decide> Sym<T> {
         // invalid (`sym::read`'s `an_invalid_value_read_defined_and_straddling_is_undecided`).
         let outcome = if numeric.is_err()
             && let Some(over) = self.own_number().over_a_box()
-            && let Some(read) = read::read(self.node(), over, band)
+            && let Some(read) = read::read(self.node(), over, against)
         {
             let read = read.map(unasked);
             if read.is_ok() {
@@ -6128,7 +6128,7 @@ mod bracket_rows;
 mod tests {
     use super::*;
     use crate::interval::Interval;
-    use crate::predicate::Margin;
+    use crate::predicate::{Band, Margin};
     use crate::tolerance::Tol;
 
     crate::decisions! {
@@ -8610,7 +8610,7 @@ mod reading_rows {
     //! form, the walks and the registry read a reading as its child.
 
     use super::*;
-    use crate::predicate::Margin;
+    use crate::predicate::{Band, Margin};
     use crate::tolerance::Tol;
 
     fn budget() -> SymBudget {
