@@ -224,7 +224,7 @@ fn along<T: geom_brep::ScalarLanes>(
     let at = crate::validate::vertex_point(body, vertex)?;
     let clear = |arm, outward| {
         let face = (surface, record.sense());
-        clears(body, side, face, (at, arm), outward, band)
+        clears(body, side, face, (at, None, arm), outward, band)
     };
     let read = match read {
         // It leaves the face, so nothing is kept of it: a lune is refused.
@@ -401,7 +401,7 @@ fn clears<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: &Leaving<T>,
     (surface, sense): (&geom::Surface<T>, geom_brep::FaceSense),
-    (at, arm): (geom_core::Point3<T>, Lever<T>),
+    (at, inside, arm): (geom_core::Point3<T>, Option<T>, Lever<T>),
     outward: bool,
     band: Band,
 ) -> bool {
@@ -409,9 +409,15 @@ fn clears<T: geom_brep::ScalarLanes>(
         return false;
     };
     let from_start = side.leaves_edge_start();
-    let speed = curve.walk_tangents(from_start).0.norm();
     let (t0, t1) = curve.params();
-    let run = (arm.length() / speed).min(t1 - t0);
+    let (from, end) = match (inside, from_start) {
+        (Some(t), true) => (t, t1),
+        (Some(t), false) => (t, t0),
+        (None, true) => (t0, t1),
+        (None, false) => (t1, t0),
+    };
+    let speed = curve.walk_tangent_at(from_start, from).norm();
+    let run = (arm.length() / speed).min((end - from).abs());
     let want = if outward {
         Sign::Positive
     } else {
@@ -425,13 +431,9 @@ fn clears<T: geom_brep::ScalarLanes>(
             .filter(move |k| h == *HALVINGS.start() || k % 2 == 1)
             .map(move |k| (k, n))
     });
-    let (vertex, end) = if from_start {
-        (t0, t0 + run)
-    } else {
-        (t1, t1 - run)
-    };
+    let end = if from_start { from + run } else { from - run };
     points.into_iter().any(|(k, n)| {
-        let p = curve.carrier().eval(T::station(vertex, end, k, n));
+        let p = curve.carrier().eval(T::station(from, end, k, n));
         let past = crate::validate::decide(
             EdgeAlongFaceRead::OnArm,
             Margin::of(arm.length() - (p - at).norm()),
@@ -444,6 +446,62 @@ fn clears<T: geom_brep::ScalarLanes>(
         );
         !matches!(past, Ok(Sign::Negative)) && height.is_ok_and(|s| s == want)
     })
+}
+
+/// **An edge that touches a face at a point inside both, decided off it each
+/// way along the edge** ([`crate::rest_facts::EdgeTouch`]): the two facts
+/// tier 3 would keep of it were the point a vertex, by its two readings
+/// ([`bends`], [`clears`]). The point is `at`, at the parameter `t` of the
+/// edge's carrier. The arm each way is the extent of the edge's stretch from
+/// there that stays within the face's rim's distance of the point
+/// ([`crate::census::rim_clearance`]), so that the face runs under all of it.
+/// Past it nothing here says where the edge runs.
+///
+/// # Errors
+///
+/// Why one of the two is not decided.
+pub(crate) fn touch_sides<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (edge, face): (EdgeKey, FaceKey),
+    (at, t): (geom_core::Point3<T>, T),
+    band: Band,
+) -> Result<[EdgeAlongFace; 2], AlongRefused> {
+    let unread = || AlongRefused::Unread;
+    let record = body.edges.get(edge).ok_or_else(unread)?;
+    let f = body.face(face).ok_or_else(unread)?;
+    let surface = f.surface().map_err(|_| unread())?;
+    let normal = crate::face_normal::face_outward_normal_at_foot(body, face, at, band)
+        .ok()
+        .flatten()
+        .ok_or_else(unread)?
+        .vec();
+    let curve = body.edge(edge).and_then(|e| e.certified());
+    let curve = curve.ok_or_else(unread)?;
+    let (t0, t1) = curve.params();
+    let clear = crate::census::rim_clearance(body, face, at).map_err(|_| unread())?;
+    let read = |he: HalfEdgeKey| {
+        let side = crate::tied_vertex::leaving_inside(body, he, t).ok_or_else(unread)?;
+        let section = crate::bound_side::FaceBend::at(surface, f.sense(), at)
+            .section(side.dir, normal)
+            .ok_or_else(unread)?;
+        // The stretch no longer than the clearance, so no point of it is
+        // farther off.
+        let speed = curve.walk_tangent_at(side.leaves_edge_start(), t).norm();
+        let short = |whole: T| clear.map_or(whole, |c| whole.min(c / speed));
+        let (lo, hi) = if side.leaves_edge_start() {
+            (t, t + short(t1 - t))
+        } else {
+            (t - short(t - t0), t)
+        };
+        let arm = geom_brep::edge_extent_inf(curve.carrier(), lo, hi);
+        let reach = geom_brep::edge_extent_sup(curve.carrier(), lo, hi);
+        let fact = bends(&side, (face, normal, section), (arm, reach), band)?;
+        let on = (surface, f.sense());
+        clears(body, &side, on, (at, Some(t), arm), fact.outward, band)
+            .then_some(fact)
+            .ok_or(AlongRefused::NeverClear)
+    };
+    Ok([read(record.he_plus)?, read(record.he_minus)?])
 }
 
 /// Whether the edge lies on the face's carrier over its whole span, by the
@@ -770,7 +828,7 @@ mod rows {
                 let at = crate::validate::vertex_point(&body, start).unwrap();
                 let side = leaving(&body, he).unwrap();
                 let clear = |arm: f64, outward| {
-                    clears(&body, &side, face, (at, lever(arm)), outward, band())
+                    clears(&body, &side, face, (at, None, lever(arm)), outward, band())
                 };
                 assert!(clear(1.0, false), "{what}: behind the floor");
                 assert!(!clear(1.0, true), "{what}: outside it");

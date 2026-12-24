@@ -769,6 +769,23 @@ of both faces:
     parts two faces of one plane that touch at a point
     (`work/embedgate/two-faces-tangent-to-a-plane-through-their-vertex-have-no-separator.md`).
 
+- **A circle's edge that touches a face at one point inside both** is one
+  vertex with that point: the edge's rim is cut there on both its faces,
+  and the face touched is punctured there. The edge–face record names the
+  tie, as it does a slit's, and tier 3′'s own confirm of it says which of
+  the two it states, where the point is, and the edge's parameter there.
+  - The edge is tangent to the face, so what parts the edge's faces from it
+    is second order, and the tie brings the fact that holds them, as a
+    tangent meeting's does: which side of the face the edge stands off to,
+    each way along it, read as tier 3 reads an edge along a face at a
+    vertex. Each way has its own arm, the edge's stretch that way that is
+    nearer to the point than any part of the face's rim, so that the face
+    runs under all of it. Beyond it the fact says nothing,
+    and the question reads the edge and the face there like any others.
+  - It is made only from that confirm. A touch not decided to one side both
+    ways refuses (`EdgeFaceFlat`), and so does an edge the question cannot
+    cut or a face it cannot puncture (`EdgeFaceOffPlanes`).
+
 - **Two faces that touch along a straight line** inside both part beside
   that line. No edge is minted on it.
   - *Beside the line* each cell of one face is read against the other's

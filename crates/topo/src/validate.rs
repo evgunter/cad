@@ -3278,6 +3278,10 @@ pub enum UnreadTie {
     /// face's interior, and so in the face there too, where the body holds no
     /// record of it on the face: a tie is never inferred from two others.
     EdgeFaceUnrecordedPair,
+    /// A curved edge touching a face at one point inside both where the edge
+    /// is not decided to one side of the face each way along it: no tie is
+    /// made of a touch whose sides are not decided.
+    EdgeFaceFlat,
     /// Two faces touching along a line where an end of the line is named by
     /// no record or shared vertex. A tie is never inferred from where the
     /// line leaves a face.
@@ -3343,6 +3347,9 @@ impl UnreadTie {
             }
             Self::EdgeFaceUnrecordedPair => {
                 "an edge on a face, tied to an edge lying there, that no record of its own ties"
+            }
+            Self::EdgeFaceFlat => {
+                "an edge touching a face at a point where it is not shown to part from it both ways"
             }
             Self::FaceFaceEndUnrecorded => {
                 "two faces touching along a line where no record names an end of it"

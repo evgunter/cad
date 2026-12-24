@@ -167,6 +167,15 @@ fn leaving_from<T: Decide>(
     })
 }
 
+/// `he` leaving the point of its edge at the parameter `t`, inside it.
+pub(crate) fn leaving_inside<T: Decide>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    t: T,
+) -> Option<Leaving<T>> {
+    leaving_from(body, he, Some(t))
+}
+
 /// **How two edges that meet at one point inside both, not shown to cross
 /// there at first order, part one order down** (`crate::census::self_ties`):
 /// a tie each way along their tangent, first the way `edges[0]`'s parameter

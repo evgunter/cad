@@ -1332,7 +1332,11 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                     &w.named.tied,
                 ),
             );
-            w.boundary.facts = Some(facts.recording(&w.named.ties).touching(&w.named.touches));
+            w.boundary.facts = Some(
+                facts
+                    .recording(&w.named.ties, &w.named.along)
+                    .touching(&w.named.touches),
+            );
         }
         self
     }
@@ -7137,6 +7141,9 @@ pub(crate) struct Named {
     /// A point of the line the face touches another along, by the other
     /// ([`PointTies::touches`]).
     touches: BTreeMap<FaceKey, Point3<Interval>>,
+    /// The sides the face's edges stand off to where a record ties one to
+    /// another face at a point ([`PointTies::edge_touches`]).
+    along: injective::RecordedSides,
 }
 
 impl Named {
@@ -7199,13 +7206,16 @@ pub(crate) struct PointTies<T: Real> {
     /// Each line edge a record ties at a point inside it to another, with
     /// each such meeting: its place among the record ties' meetings and
     /// the edge's parameter there.
-    meetings: BTreeMap<EdgeKey, Vec<(usize, T)>>,
+    meetings: BTreeMap<EdgeKey, Vec<(crate::rest_facts::TiePoint, T)>>,
     /// Each meeting whose edges are tangent there, by its place among the
     /// record ties' meetings, with its two ties
     /// ([`crate::rest_facts::MeetingPart::Tangent`]).
     tangencies: Vec<(usize, [crate::TiedVertex<T>; 2])>,
     /// The pairs of faces a record ties along a straight line.
     touches: Vec<crate::rest_facts::TouchTie<T>>,
+    /// The edges a record ties to a face at a point, by their places among
+    /// the record ties' ([`crate::rest_facts::RecordTies::edge_touches`]).
+    edge_touches: Vec<crate::rest_facts::EdgeTouch<T>>,
 }
 
 /// **The classes of vertices the question reads as one**, each of two or
@@ -7252,6 +7262,7 @@ impl<T: Real> Default for PointTies<T> {
             meetings: BTreeMap::new(),
             tangencies: Vec::new(),
             touches: Vec::new(),
+            edge_touches: Vec::new(),
         }
     }
 }
@@ -7291,8 +7302,13 @@ impl<T: Real> PointTies<T> {
                 tangencies.push((i, ties));
             }
             for (&e, &t) in m.edges.iter().zip(&m.params) {
-                meetings.entry(e).or_default().push((i, t));
+                let at = crate::rest_facts::TiePoint::Meeting(i);
+                meetings.entry(e).or_default().push((at, t));
             }
+        }
+        for (i, touch) in records.edge_touches.iter().enumerate() {
+            let at = crate::rest_facts::TiePoint::Touch(i);
+            meetings.entry(touch.edge).or_default().push((at, touch.t));
         }
         Self {
             vertices,
@@ -7304,6 +7320,7 @@ impl<T: Real> PointTies<T> {
             meetings,
             tangencies,
             touches: records.touches.clone(),
+            edge_touches: records.edge_touches.clone(),
         }
     }
 
@@ -7392,8 +7409,7 @@ impl<T: Real> PointTies<T> {
         // A meeting's cut is where the edge's own carrier is at its
         // parameter: the parameter is the reading's, and an isometry of
         // the body leaves it alone.
-        let meeting = ms.into_iter().flatten().map(|&(i, t)| {
-            let tie = crate::rest_facts::TiePoint::Meeting(i);
+        let meeting = ms.into_iter().flatten().map(|&(tie, t)| {
             let t = scalar(t);
             inside(t).then_some(Cut {
                 t,
@@ -7432,7 +7448,7 @@ impl Cut {
     fn own(&self) -> Option<VertexKey> {
         match self.point {
             crate::rest_facts::TiePoint::Vertex(v) => Some(v),
-            crate::rest_facts::TiePoint::Meeting(_) => None,
+            crate::rest_facts::TiePoint::Meeting(_) | crate::rest_facts::TiePoint::Touch(_) => None,
         }
     }
 }
@@ -7786,7 +7802,27 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 .collect::<Option<Vec<_>>>()?;
             named.ties.insert(name, read);
         }
-        if ties.punctures.contains_key(&face) && !crate::census::puncturable(body, face) {
+        for (i, touch) in ties.edge_touches.iter().enumerate() {
+            if !pieced.contains(&touch.edge) {
+                continue;
+            }
+            let name = crate::rest_facts::TiePoint::Touch(i).key(body)?;
+            let read = touch
+                .sides
+                .iter()
+                .map(|side| {
+                    let at = pieces.leaving(body, side.edge(), name, side.from_start())?;
+                    Some(injective::KeptAlong::at(side, at))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            named.along.insert(name, read);
+        }
+        let touched: Vec<_> = (ties.edge_touches.iter().enumerate())
+            .filter(|(_, touch)| touch.face == face)
+            .collect();
+        if (ties.punctures.contains_key(&face) || !touched.is_empty())
+            && !crate::census::puncturable(body, face)
+        {
             return None;
         }
         for (lk, members, role) in f.boundary_by_loop() {
@@ -8084,6 +8120,14 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             named.vertices.entry(name).or_default().insert(own);
             pts.push(at);
         }
+        for (i, touch) in touched {
+            let name = crate::rest_facts::TiePoint::Touch(i).key(body)?;
+            let at = point(&touch.at);
+            if out.vertices.insert(name, at).is_some() {
+                return None;
+            }
+            pts.push(at);
+        }
         // Each slit of the face: the part of a line edge a record ties along
         // its interior, read as rims of no loop, one piece of the edge each,
         // with a use each way, one for each side of the face along it
@@ -8098,7 +8142,8 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             let at = |end: crate::rest_facts::TiePoint| {
                 let name = match end {
                     crate::rest_facts::TiePoint::Vertex(v) => ties.class(v),
-                    crate::rest_facts::TiePoint::Meeting(_) => end.key(body)?,
+                    crate::rest_facts::TiePoint::Meeting(_)
+                    | crate::rest_facts::TiePoint::Touch(_) => end.key(body)?,
                 };
                 line.names.iter().position(|&n| n == name)
             };

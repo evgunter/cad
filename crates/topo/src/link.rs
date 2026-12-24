@@ -1184,6 +1184,11 @@ pub(crate) enum Along {
     /// The line a record says the face touches another along, inside both
     /// ([`Link::cut_at_touches`]): no edge, and both faces hold it.
     Touch,
+    /// The ray a whole plane cut at a touch line is parted at behind it
+    /// ([`FaceSector::cut_whole_at`]). **It says nothing of the body**: the
+    /// two parts are joined there again before anything is judged
+    /// ([`rest::lensed`]), and a link that still holds one refuses.
+    Seam,
 }
 
 impl From<EdgeKey> for Along {
@@ -1206,6 +1211,13 @@ pub(crate) struct Bound<T: Real> {
     pub(crate) bend: Vec3<T>,
 }
 
+impl<T: Real> Tangent<T> {
+    /// Whether either bound is a seam ([`Along::Seam`]).
+    fn seamed(self) -> bool {
+        (self.bounds).is_some_and(|b| b.iter().any(|b| b.edge == Along::Seam))
+    }
+}
+
 mod dir;
 pub(crate) use dir::Dir;
 
@@ -1217,6 +1229,14 @@ impl<T: Real> Bound<T> {
             line: true,
             circle: false,
             bend: Vec3::zero(),
+        }
+    }
+
+    /// A seam's bound ([`Along::Seam`]): a ray of one plane.
+    fn seam() -> Self {
+        Self {
+            edge: Along::Seam,
+            ..Self::touch()
         }
     }
 
@@ -3399,12 +3419,29 @@ impl<T: Decide> Link<T, Dir<T>> {
     /// [`crate::CurvedUnread::Unreadable`] where either face does not hold
     /// the ray inside exactly one of its sectors, or another sector holds
     /// it, inside or on a bound: cut there, a sheet crossing the two along
-    /// the line would no longer be read crossing them. A reading in band is
-    /// [`TouchUnread::InBand`].
+    /// the line would no longer be read crossing them. A face that holds the
+    /// point inside it, a whole plane, is cut behind the line too
+    /// ([`FaceSector::cut_whole_at`]), and refuses where that ray is not
+    /// clear of the link by the same reading: held by any other sector or
+    /// along any horn, or beside a cone's nappe, which is read apart. A
+    /// reading in band is [`TouchUnread::InBand`].
     pub(crate) fn cut_at_touches(
+        self,
+        faces: Vec<FaceKey>,
+        touches: &[TouchRay<T>],
+        band: Band,
+    ) -> Result<Self, TouchUnread> {
+        self.cut_behind(faces, touches, Dir::opposite, band)
+    }
+
+    /// [`Self::cut_at_touches`], a whole plane parted behind each line's ray
+    /// at the ray `behind` makes of it: the opposite one, or a row's turned
+    /// from that.
+    fn cut_behind(
         mut self,
         mut faces: Vec<FaceKey>,
         touches: &[TouchRay<T>],
+        behind: impl Fn(Dir<T>) -> Dir<T>,
         band: Band,
     ) -> Result<Self, TouchUnread> {
         let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
@@ -3431,13 +3468,24 @@ impl<T: Decide> Link<T, Dir<T>> {
             let [Some(i), Some(j)] = held else {
                 return Err(unread);
             };
+            let back = behind(touch.along);
+            for k in [i, j] {
+                if self.cone.sectors[k].bounds().is_none() {
+                    self.clear_of(k, back, rd)?;
+                }
+            }
             let (p, horns, lobes) = (self.cone.p, self.horns, self.lobes);
             let mut pieces = Vec::new();
             let mut named = Vec::new();
             for (k, (sector, face)) in self.cone.sectors.into_iter().zip(self.faces).enumerate() {
                 let whole = FaceSector { sector, face };
                 if k == i || k == j {
-                    for half in whole.cut_at(touch.along, band)? {
+                    let halves = if whole.sector.bounds().is_none() {
+                        whole.cut_whole_at(touch.along, back)?
+                    } else {
+                        whole.cut_at(touch.along, band)?
+                    };
+                    for half in halves {
                         pieces.push(TangentPiece::Sector(half));
                         named.push(faces[k]);
                     }
@@ -3453,14 +3501,61 @@ impl<T: Decide> Link<T, Dir<T>> {
         }
         Ok(self)
     }
+
+    /// Whether every sector but `k`, and every horn, is clear of the ray `r`
+    /// ([`Self::cut_at_touches`]).
+    fn clear_of(&self, k: usize, r: Dir<T>, rd: Reading<T>) -> Result<(), TouchUnread> {
+        let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+        if !self.lobes.is_empty() {
+            return Err(unread);
+        }
+        let others = (self.cone.sectors.iter().enumerate())
+            .filter(|&(n, _)| n != k)
+            .map(|(_, s)| s);
+        for s in others {
+            match self.cone.side(s, r, rd.into()) {
+                Some(Sign::Zero) => match s.place(self.cone.p, r, rd.into()) {
+                    Ok(Place::Outside) => {}
+                    Ok(_) => return Err(unread),
+                    Err(_) => return Err(TouchUnread::InBand),
+                },
+                Some(_) => {}
+                None => return Err(TouchUnread::InBand),
+            }
+        }
+        // A horn is its ray to first order, read in the cut plane.
+        let m = self.cone.sectors[k].outward;
+        for horn in &self.horns {
+            let ray = horn.ends[0].0;
+            match Picture::turn(r, self.cone.p, m, ray, rd.into()).ok() {
+                Some(Sign::Zero) => {}
+                Some(_) => continue,
+                None => return Err(TouchUnread::InBand),
+            }
+            match Picture::ahead(r, self.cone.p, ray, rd.into()).ok() {
+                Some(Sign::Negative) => {}
+                Some(_) => return Err(unread),
+                None => return Err(TouchUnread::InBand),
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a sheet of the link is still parted where nothing of the body
+    /// parts it ([`Along::Seam`]).
+    fn seamed(&self) -> bool {
+        self.faces
+            .iter()
+            .any(|f| f.tangent.is_some_and(|t| t.seamed()))
+    }
 }
 
 impl<T: Decide> FaceSector<T, Dir<T>> {
     /// **This sector's two sides of a touch line's ray `r`**, which it holds
     /// inside it ([`Link::cut_at_touches`]): from its first ray round to
     /// `r`, and from `r` round to its last, each a corner's fan
-    /// ([`corner_fan`]). A whole plane has no first ray: it is cut nowhere,
-    /// and refuses.
+    /// ([`corner_fan`]). A whole plane has no first ray, and is
+    /// [`Self::cut_whole_at`]'s.
     fn cut_at(self, r: Dir<T>, band: Band) -> Result<[Self; 2], TouchUnread> {
         let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
         let Some(tangent) = self.face.tangent else {
@@ -3492,6 +3587,45 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
             }
         };
         Ok([side((d0, r), [b0, touch])?, side((r, d1), [touch, b1])?])
+    }
+
+    /// **This whole plane's two sides of a touch line's ray `r`**, parted
+    /// behind it at `back`: from `r` counterclockwise round to `back`, and
+    /// from there on round to `r`. `back` is where two parts of one sheet
+    /// meet and nothing else ([`Along::Seam`]), `r` turned half round, or
+    /// near it: each part is two wedges, met at the ray square to `r`. A
+    /// face on no plane of its own refuses, since only one stored plane says
+    /// that the two parts are one again (`rest::stitched`).
+    fn cut_whole_at(self, r: Dir<T>, back: Dir<T>) -> Result<[Self; 2], TouchUnread> {
+        let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+        let tangent = (self.face.tangent)
+            .filter(|t| t.plane_exact && t.carrier.is_some())
+            .ok_or(unread)?;
+        let reach = self.sector.wedges.first().ok_or(unread)?.0.arm();
+        let m = self.sector.outward;
+        let across = Dir::on_face(UnitVec3::squared(m.cross(r.unit().get())), reach);
+        let back = Dir::on_face(back.unit(), reach);
+        let part = |wedges, bounds| Self {
+            sector: Sector {
+                outward: m,
+                apex: self.sector.apex,
+                wedges,
+                closed: false,
+            },
+            face: LinkFace {
+                tangent: Some(Tangent {
+                    bounds: Some(bounds),
+                    ..tangent
+                }),
+                ..self.face.clone()
+            },
+        };
+        let (touch, seam) = (Bound::touch(), Bound::seam());
+        let past = across.opposite();
+        Ok([
+            part(vec![(r, across), (across, back)], [touch, seam]),
+            part(vec![(back, past), (past, r)], [seam, touch]),
+        ])
     }
 
     /// **A face as its tangent cone at the point**: the sector of its
@@ -5742,12 +5876,19 @@ pub(crate) mod rest {
         // A link with lenses or lunes reads its horns against its
         // remainder, which their doubled sheets do not cloud. Where they do
         // not read, a crossing decided elsewhere in the link is one still.
+        // Not in a link that parts a sheet where the body does not: nothing
+        // is judged of one ([`super::Along::Seam`]).
         let or_crossing = |unread: TouchVerdict| match sectors_material(link, rd) {
+            _ if link.seamed() => unread,
             TouchVerdict::Crossing => TouchVerdict::Crossing,
             _ => unread,
         };
         match super::second_order::lenses(link, rd) {
-            Ok(lenses) if lenses.is_empty() => {}
+            Ok(lenses) if lenses.is_empty() => {
+                if link.seamed() {
+                    return TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
+                }
+            }
             Ok(lenses) => {
                 return match lensed(link, &lenses, band, rd) {
                     unread @ TouchVerdict::Unread(_) => or_crossing(unread),
@@ -6062,8 +6203,18 @@ pub(crate) mod rest {
                 })
             }))
             .collect();
+        // Each sheet parted at a seam is whole again before anything is read
+        // of the remainder; one that is not refuses.
+        let seams = seams(&kept);
         let open = lenses.iter().flat_map(|w| w.open.iter().copied());
-        let pieces: Vec<_> = stitched(p, kept, open, rd)
+        let kept = stitched(p, kept, open.chain(seams), rd);
+        if kept
+            .iter()
+            .any(|s| s.face.tangent.is_some_and(|t| t.seamed()))
+        {
+            return unread;
+        }
+        let pieces: Vec<_> = kept
             .into_iter()
             .map(super::TangentPiece::Sector)
             .chain(
@@ -6093,7 +6244,13 @@ pub(crate) mod rest {
             let s = &sectors[w.own];
             let others: Vec<usize> = (0..sectors.len()).filter(|&k| k != i && k != j).collect();
             if crosses_in_ball(link, &others, &rays, (a, b), rd, &mut notes) {
-                return TouchVerdict::Crossing;
+                // Read among this link's own sectors, two of them parts of
+                // one sheet where a seam parts it: no verdict of its own.
+                return if link.seamed() {
+                    unread
+                } else {
+                    TouchVerdict::Crossing
+                };
             }
             // A horn whose ray reaches the closed wedge, or is read in band
             // of it, may enter the lens one order down, which nothing here
@@ -6171,6 +6328,17 @@ pub(crate) mod rest {
         }
     }
 
+    /// The rays `sectors` end at where a whole plane was parted
+    /// ([`super::Along::Seam`]).
+    fn seams<T: Decide>(sectors: &[super::FaceSector<T, Dir<T>>]) -> Vec<Dir<T>> {
+        let last = |s: &super::FaceSector<T, Dir<T>>| {
+            let [_, bound] = s.face.tangent?.bounds?;
+            let [_, ray] = s.sector.bounds()?;
+            (bound.edge == super::Along::Seam).then_some(ray)
+        };
+        sectors.iter().filter_map(last).collect()
+    }
+
     /// **`sectors` with each two that run on into each other across an open
     /// end's ray joined** ([`lensed`]): two sectors of planar faces on **one
     /// stored surface, one way up**, one ending at the ray and the other
@@ -6188,7 +6356,11 @@ pub(crate) mod rest {
         open: impl Iterator<Item = Dir<T>>,
         rd: Reading<T>,
     ) -> Vec<super::FaceSector<T, Dir<T>>> {
-        let on = |m, r: Dir<T>, x: Dir<T>| super::on_ray(p, m, r, x, rd.into());
+        // Each on the plane of `m` and along the other: a ray off it, drawn
+        // onto it, may run along a bound that it is no ray of.
+        let on = |m, r: Dir<T>, x: Dir<T>| {
+            super::on_ray(p, m, r, x, rd.into()) && super::on_ray(p, m, x, r, rd.into())
+        };
         let plane = |s: &super::FaceSector<T, Dir<T>>| {
             let tangent = s.face.tangent.filter(|t| t.plane_exact)?;
             Some((tangent.carrier?, s.face.sense))

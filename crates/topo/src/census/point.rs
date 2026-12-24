@@ -425,11 +425,24 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Read {
+    edge_touch(body, edge, face, band, errors).0
+}
+
+/// [`edge_face`], with the point where the two touch and the edge's parameter
+/// there, whatever is made of it: the gate's tie of the record takes both
+/// from here (`super::ties`).
+pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    face: FaceKey,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> (Read, Option<(Point3<T>, T)>) {
     use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, PoseRefusal, cross};
     use geom_brep::curve_pair::MeetKind;
     let subject = CensusSubject::Entity(EntityId::Edge(edge));
     let Some(span) = curved::span_of(body, edge, band, errors) else {
-        return Read::Pushed;
+        return (Read::Pushed, None);
     };
     let Some(surface) = body.face(face).and_then(|f| f.surface().ok().cloned()) else {
         errors.push(refused(
@@ -437,20 +450,22 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
             "a point-touch record on a face with no surface",
             crate::contact::ContactReach::Unread,
         ));
-        return Read::Pushed;
+        return (Read::Pushed, None);
     };
+    let mut found_at = None;
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
             Pose::Tangent(touch) => match found.meetings.first() {
                 // The pose's touch is a closed form: solved. A proposal
                 // here is a kernel fault, never a miss.
                 Some(m) if matches!(m.on_span, OnSpan::Inside) => {
-                    let Some((_, point)) = m.place.solved() else {
+                    let Some((t, point)) = m.place.solved() else {
                         unreachable!(
                             "the census was handed a Tangent pose's touch as a searched \
                              crossing: the pose places its touch in closed form"
                         );
                     };
+                    found_at = Some((point, t));
                     Touch::At(point)
                 }
                 // A touch the end rule gives an end by its run: its
@@ -462,18 +477,21 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 // the vertex's, and a chord in the band's gap escalates.
                 Some(m) if matches!(m.on_span, OnSpan::Joined { .. }) => {
                     match span.span().place_param(touch.at, band) {
-                        Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
+                        Ok(geom_brep::curve_pair::Place::Inside) => {
+                            found_at = Some((touch.point, touch.at));
+                            Touch::At(touch.point)
+                        }
                         Ok(_) => Touch::Apart,
                         Err(cause) => {
                             errors.push(ValidationError::CensusEscalated { cause });
-                            return Read::Pushed;
+                            return (Read::Pushed, None);
                         }
                     }
                 }
                 _ => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
-            Pose::Lies(_) => return Read::Lies,
+            Pose::Lies(_) => return (Read::Lies, None),
             Pose::Through(_) => {
                 errors.push(refused(
                     subject,
@@ -481,7 +499,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                      plane at, read by the apex vertex's records",
                     crate::contact::ContactReach::Unread,
                 ));
-                return Read::Pushed;
+                return (Read::Pushed, None);
             }
         },
         Err(refusal) => {
@@ -505,10 +523,10 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 },
                 |cause| ValidationError::CensusEscalated { cause },
             ));
-            return Read::Pushed;
+            return (Read::Pushed, None);
         }
     };
-    read(
+    let answer = read(
         Some(touch),
         |p, errors| {
             super::in_both(
@@ -518,7 +536,8 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
             )
         },
         errors,
-    )
+    );
+    (answer, found_at)
 }
 
 /// **A curved edge lying on a face's carrier, read in the carrier for a

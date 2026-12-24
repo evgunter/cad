@@ -1619,12 +1619,31 @@ pub(crate) type RecordedTies = BTreeMap<VertexKey, Vec<Tie>>;
 /// vertex and one clear point against the face's carrier, and nothing of the
 /// edge between or after ([`crate::EdgeAlongFace::outward`]).
 #[derive(Clone, Copy, Debug)]
-struct KeptAlong {
+pub(crate) struct KeptAlong {
     edge: EdgeKey,
     end: End,
     face: FaceKey,
     outward: bool,
 }
+
+impl KeptAlong {
+    /// `kept` as the end of `edge` it names, by whether that is its start:
+    /// the kept side's own, or the piece a tie cuts its edge into.
+    pub(crate) fn at(kept: &crate::EdgeAlongFace, (edge, from_start): (EdgeKey, bool)) -> Self {
+        Self {
+            edge,
+            end: End::leaving(from_start),
+            face: kept.face(),
+            outward: kept.outward(),
+        }
+    }
+}
+
+/// **The sides a face's record ties bring off other faces**, by the name of
+/// the point: where a record ties an edge of the face to another at a point
+/// inside both, one each way along the edge, of the pieces it is cut into
+/// there (`clearance::boundary_of`).
+pub(crate) type RecordedSides = BTreeMap<VertexKey, Vec<KeptAlong>>;
 
 #[cfg(test)]
 impl Tie {
@@ -1769,12 +1788,7 @@ impl Facts {
                     let along = own(v)
                         .into_iter()
                         .flat_map(|o| kept.edges_along(o))
-                        .map(|a| KeptAlong {
-                            edge: a.edge(),
-                            end: End::leaving(a.from_start()),
-                            face: a.face(),
-                            outward: a.outward(),
-                        })
+                        .map(|a| KeptAlong::at(a, (a.edge(), a.from_start())))
                         .collect::<Vec<_>>();
                     (v, along)
                 })
@@ -1816,8 +1830,10 @@ impl Facts {
     /// These facts with the ties the face's record ties bring. Each is
     /// under a name that is no vertex of the body's, so tier 3 keeps none
     /// there.
-    pub(crate) fn recording(mut self, ties: &RecordedTies) -> Self {
+    pub(crate) fn recording(mut self, ties: &RecordedTies, sides: &RecordedSides) -> Self {
         self.ties.extend(ties.iter().map(|(&v, t)| (v, t.clone())));
+        self.along
+            .extend(sides.iter().map(|(&v, s)| (v, s.clone())));
         self
     }
 
