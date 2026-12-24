@@ -4,7 +4,7 @@ S='/tmp/claude-0/s/804891962778/scratchpad/'; sys.path.insert(0,S); P='/home/use
 from cls import why
 R={x['test']:x for x in csv.DictReader(open(P+'reds.tsv'),delimiter='\t',quoting=csv.QUOTE_NONE)}
 rd=lambda f:[json.loads(l) for l in open(S+f)] if __import__('os').path.exists(S+f) else []
-L=set(open(S+'rest.txt').read().split('\n'))|set(open(S+'hid.txt').read().split('\n')); M={x[0]:x for x in rd('rrt-amain.jsonl')}; O={x[0]:x for x in rd('rrt-oom.jsonl')}
+L=set(open(S+'rest.txt').read().split('\n'))|set(open(S+'hid.txt').read().split('\n')); M={x[0]:x for x in rd('rrt-amain.jsonl')}; B={x[0]:x for x in rd('rrt-mb.jsonl')}; O={x[0]:x for x in rd('rrt-oom.jsonl')}
 bad=collections.Counter()
 for l in open(S+'rrt.jsonl.asks.tsv',errors='replace'):
     p=l.split('\t')
@@ -18,5 +18,5 @@ for x in rd('rrt.jsonl'):
     st=W.get(x[1],x[1])
     if x[0] in O: st+=f"; with 13 GB: {W.get(O[x[0]][1],O[x[0]][1])}"
     C[x[1]+(' over a refusal' if x[1]=='PASS' and b else '')]+=1
-    m=M.get(x[0]); o.write('\t'.join([x[0],(r['class']+' '+r['cause']).strip() if r else '',st,(why(x[3]) or 'not printed') if x[1]=='FAIL' else '',str(b),str(x[2]),(W.get(m[1],m[1])+(': '+' '.join(m[3].split('\n')[1:2])[:140] if m[1]=='FAIL' else '')) if m else ''])+'\n')
+    m=M.get(x[0]); o.write('\t'.join([x[0],(r['class']+' '+r['cause']).strip() if r else '',st,(why(x[3]) or 'not printed') if x[1]=='FAIL' else '',str(b),str(x[2]),(W.get(m[1],m[1])+(': '+' '.join(m[3].split('\n')[1:2])[:140] if m[1]=='FAIL' else '')+(', and on main 49b271874d '+('passes' if B[x[0]][1]=='PASS' else 'red as here') if x[0] in B else '')) if m else ''])+'\n')
 print(C)

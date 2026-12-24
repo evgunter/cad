@@ -78,12 +78,12 @@ sweep::all review_5956_r1_probes::r1_other_half_angles	t UNTRACED	passes		4	543.
 sweep::all review_6020_seam_probes::review_6020_seam_poses	t UNTRACED	passes		0	503.5	
 sweep::all torus_doors_join::a_rod_across_the_inner_bound_builds_at_its_volume	t UNTRACED	red	Budget/Decisions	1	359.3	
 sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_difference_is_refused	t UNTRACED	red	Budget/Decisions	1	350.5	
-mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest	a	red	not printed	0	96.1	passes
+mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest	a	red	not printed	0	96.1	passes, and on main 49b271874d red as here
 sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_intersection_is_refused	t UNTRACED	red	Budget/Decisions	1	357.1	
 sweep offer_rows::every_sphere_offer_passes_just_below_it	a	red	Pass	0	5.5	
 sweep::all a_cone_apex_meets_a_vertex::an_hourglass_touches_at_the_apex_alone	a	red	ClassUnheld	0	0.2	red: 30° against 30° turned over, tilted 0, tipped, a ∪ b: ClassUnheld { refusal: ClassUnheld { kept: FaceKey(2v1), cell: Face(FaceKey(1v3)), rea
 sweep::all a_cone_apex_meets_a_vertex::the_body_two_tipped_cones_share_is_refused_within_a_few_splits	a	red	not printed	0	1.4	red: refused at Departure: Embedded
-mesh::all d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads	a	red	not printed	0	98.8	passes
+mesh::all d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads	a	red	not printed	0	98.8	passes, and on main 49b271874d red as here
 sweep::all torus_touch_off_faces::near_misses_answer_by_the_closed_form_distance	t UNTRACED	no verdict in 900 CPU s		1	899.8	
 sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.5	
 sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_moved_cones_apex_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.6	
@@ -97,13 +97,13 @@ sweep::all a_plane_through_a_cones_apex::a_plane_through_a_60_degree_cones_apex_
 sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_narrow_cone_crossing_the_cones_side_builds_with_k_second_but_its_difference	t UNTRACED	red	Departure at Edge	2	130.1	
 sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_brick_inside_a_lofted_walls_face_closes_a_ring_on_the_wall	t UNTRACED	passes		2	834.1	
 sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_moved_rod_crossing_a_moved_cones_side_builds_in_every_order	t UNTRACED	red	Departure at Edge	2	719.3	
-sweep::all an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_a_hair_off_tangency_reads_no_side_inside_out	a	red	Budget/Pairs	1	135.2	passes
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_a_hair_off_tangency_reads_no_side_inside_out	a	red	Budget/Pairs	1	135.2	passes, and on main 49b271874d passes
 sweep::all bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order	a	red	not printed	1	4.4	red: assertion `left == right` failed: the rim's vertex beyond B's cap, 30000 zeros off: the cells that refuse the arc
 sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_a_cones_side_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.8	
 sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_turned_in_the_tangent_plane_builds_in_every_order	t UNTRACED	no verdict in 900 CPU s		1	899.8	
 sweep::all germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join	t UNTRACED	passes		0	95.1	
 sweep::all germ_plane_torus_chord::a_comb_across_a_torus_of_one_face_pair_builds_its_true_body	t UNTRACED	passes		0	460.0	
-sweep::all pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders	a	red	not printed	0	1.4	passes
+sweep::all pi_seam_and_kiss_through_the_boolean::a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders	a	red	not printed	0	1.4	passes, and on main 49b271874d red as here
 sweep::all pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates	a	red	Departure at Edge	1	3.5	red: Lbot cyl fib4 psi=0.9 seam cp S: tessellate refuses: Triangulation { face: FaceKey(7v5) }
 sweep::all review_4781_r1_probes::review_4781_touch_pairs_every_op	a	red	not printed	0	12.1	red: eps 1e-9 box on seam, full height s=3e2 ab coarse=false past_headroom=false | Union: REFUSED CurvedPierceUnsupported CurvedPierceUnsupported
 sweep::all review_arm_vs_reach_probes::review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor	a	red	not printed	0	3.1	red: lb=0.04: A ∪ B: the solid SolidKey(1v1) refuses at the departure arm at a shared edge past the depth floor; it now reads Embedded, so re-pin
@@ -140,7 +140,7 @@ topo::all a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_thei
 topo::all coincident_line_wedges::asymmetric_keels_subtract_as_a_valid_slit	a	red	not printed	0	30.3	red: at rest, shallow+steep, ring: the slit's walls meet, read Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(7v3), b: FaceKe
 topo::all review_cleave_nurbs_lane::a_disjoint_union_with_the_m7_8_cube_grafts_its_carriers	a	red	Departure at Edge	1	4.1	red: the unminted M7-8 cube is not a finished body: AtRestBody { body: Body { solids: SlotMap { slots: [Slot { version: 0, next_free: 0 }, Slot {
 topo::all review_cleave_nurbs_lane::subtracting_an_enclosed_m7_8_cube_refuses_before_the_void_door	a	red	Departure at Edge	1	4.5	red: the unminted M7-8 cube is not a finished body: AtRestBody { body: Body { solids: SlotMap { slots: [Slot { version: 0, next_free: 0 }, Slot {
-topo::all shell_role_reader::a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void	a	red	not printed	0	2.3	passes
+topo::all shell_role_reader::a_needle_cavity_builds_at_every_definite_width_and_holds_it_as_a_void	a	red	not printed	0	2.3	passes, and on main 49b271874d red as here
 sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs	t UNTRACED	red	Budget/Pairs	1	420.3	
 mesh::all reach_probes::crossing_rods_mesh_manifold	t UNTRACED	passes		0	465.0	
 topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded		no verdict in 900 CPU s		0	899.8	
