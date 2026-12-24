@@ -36,6 +36,9 @@ fn bits(q: Point2<f64>) -> (u64, u64) {
 
 type LegEnd = Result<PartialPath<f64, HasPos<WithIncoming>, NoAng>, PathError<f64>>;
 
+/// A leg to a point, from one tip.
+type LegTo = dyn Fn(Point2<f64>) -> LegEnd;
+
 /// How a leg came out: the vertex it ends at, or its refusal's class.
 fn outcome(leg: LegEnd) -> Result<(u64, u64), PathErrorKind> {
     match leg {
@@ -73,7 +76,7 @@ fn a_target_is_checked_against_a_written_heading() {
             .line_to(q, tol())
     };
     let turned = |q| east_leg().turn(FRAC_PI_2, tol()).unwrap().line_to(q, tol());
-    let legs: [(&str, &dyn Fn(Point2<f64>) -> LegEnd); 3] = [
+    let legs: [(&str, &LegTo); 3] = [
         ("from the entry", &from_the_entry),
         ("at a corner", &at_a_corner),
         ("after a turn", &turned),
@@ -108,7 +111,8 @@ fn a_target_is_checked_against_a_written_heading() {
 /// **A corner's turn is classified over the leg drawn**, as `line(len)`
 /// from the same tip classifies it: a turn definite over the arriving
 /// metre is zero over a leg too short to show it, in band over a longer
-/// one, and a corner past that.
+/// one, and a corner past that. The corner it draws is `line(len)`'s,
+/// undeclared.
 #[test]
 fn a_corner_is_read_over_the_leg_to_the_point() {
     let (eps, k) = (tol().eps(), tol().k());
@@ -132,6 +136,21 @@ fn a_corner_is_read_over_the_leg_to_the_point() {
         assert_eq!(to_point.err(), want, "to a point {len:e} on");
         assert_eq!(by_length.err(), want, "by the length {len:e}");
     }
+    let corner = || east_leg().toward(0.0, 1.0, tol()).unwrap();
+    let closed = |tip: LegEnd| {
+        tip.unwrap()
+            .line_to(p(0.0, 2.0), tol())
+            .unwrap()
+            .line_to(Start, tol())
+            .unwrap()
+            .loop_
+    };
+    let drawn = closed(corner().line_to(p(1.0, 2.0), tol()));
+    assert_eq!(drawn.constructed_joints(), &[] as &[usize]);
+    assert_eq!(
+        format!("{drawn:?}"),
+        format!("{:?}", closed(corner().line(2.0, tol())))
+    );
 }
 
 /// **A cusp's leg runs back along its ray**: off a straight leg it lies
@@ -257,6 +276,7 @@ fn a_directed_leg_closes_at_the_start() {
     };
     let lp = corner(south).expect("the entry is on the ray").loop_;
     assert_eq!(lp.vertices().len(), 4, "the close mints no vertex");
+    assert_eq!(lp.constructed_joints(), &[] as &[usize]);
     assert_eq!(
         corner((0.1, -1.0)).map(|_| ()).map_err(|e| e.kind()),
         Err(PathErrorKind::ContinuationTargetOffRay)
@@ -373,7 +393,8 @@ fn a_continuation_is_a_declared_leg_to_the_point() {
         to(-2.0, 0.0),
         to(-1.0, 0.0),
     ];
-    let builds: [(&[Step<f64>], Target<f64>, &[Step<f64>]); 6] = [
+    type Row<'a> = (&'a [Step<f64>], Target<f64>, &'a [Step<f64>]);
+    let builds: [Row; 6] = [
         (&line, Target::Point(p(2.0, 0.0)), &past),
         (&line, Target::Point(p(2.0, -0.5 * eps)), &past),
         (&arc, Target::Point(off_the_arc), &past),
