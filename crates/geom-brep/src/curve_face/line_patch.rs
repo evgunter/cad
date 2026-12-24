@@ -129,7 +129,7 @@ use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
-use geom_core::spline::pieces::binomial;
+use geom_core::spline::pieces::binomial_at;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
@@ -407,34 +407,36 @@ impl<T: Real> Form<T> {
 
     /// The product's coefficients, of the degrees' sums: each the sum of
     /// the factors' products weighted by binomials, over the product's.
+    /// Each binomial enters as the integer or its enclosure
+    /// ([`binomial_at`]), so at an enclosure scalar the coefficients
+    /// enclose the exact ones at every degree.
     fn times(&self, other: &Self) -> Self {
         let (du, dv) = (self.du + other.du, self.dv + other.dv);
+        let row = |n: usize| -> Vec<T> { (0..=n).map(|k| binomial_at(n, k)).collect() };
+        // `C(m, i)·C(n, k)`, row-major in `i`.
+        let pairs = |m: usize, n: usize| -> Vec<T> {
+            let (a, b) = (row(m), row(n));
+            a.iter()
+                .flat_map(|x| b.iter().map(move |y| *x * *y))
+                .collect()
+        };
+        let (wu, wv) = (pairs(self.du, other.du), pairs(self.dv, other.dv));
         let mut c = vec![T::zero(); (du + 1) * (dv + 1)];
         for i in 0..=self.du {
             for j in 0..=self.dv {
                 for k in 0..=other.du {
                     for l in 0..=other.dv {
-                        let w = binomial(self.du, i)
-                            * binomial(other.du, k)
-                            * binomial(self.dv, j)
-                            * binomial(other.dv, l);
+                        let w = wu[i * (other.du + 1) + k] * wv[j * (other.dv + 1) + l];
                         let at = (i + k) * (dv + 1) + (j + l);
-                        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a
-                        //   constant (a count held as f64): a product of four binomial
-                        //   coefficients, an exact small integer
-                        c[at] = c[at] + T::from_f64(w) * self.at(i, j) * other.at(k, l);
+                        c[at] = c[at] + w * self.at(i, j) * other.at(k, l);
                     }
                 }
             }
         }
-        for i in 0..=du {
-            for j in 0..=dv {
-                let at = i * (dv + 1) + j;
-                let over = binomial(du, i) * binomial(dv, j);
-                // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a
-                //   count held as f64): a product of two binomial coefficients, an exact small
-                //   integer
-                c[at] = c[at] / T::from_f64(over);
+        let (ou, ov) = (row(du), row(dv));
+        for (line, u) in c.chunks_exact_mut(dv + 1).zip(&ou) {
+            for (x, v) in line.iter_mut().zip(&ov) {
+                *x = *x / (*u * *v);
             }
         }
         Self { du, dv, c }
@@ -1460,6 +1462,34 @@ mod rows {
         let h = core::f64::consts::FRAC_1_SQRT_2;
         let weights = vec![1.0, 1.0, h, h, 1.0, 1.0];
         NurbsSurface::new(knots(2), knots(1), control, weights).unwrap()
+    }
+
+    /// **A form's product encloses the exact one past the binomials an
+    /// `f64` holds.** Forms of ones, whose product's coefficients are one,
+    /// at the degrees a patch of degree 14, 16, 30 and 64 both ways reads
+    /// its gradient at: every coefficient holds one at `Interval`, to
+    /// rounding, and reads it at `f64`.
+    #[test]
+    fn a_forms_product_encloses_at_every_degree() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        fn ones<T: Real>(du: usize, dv: usize) -> Form<T> {
+            Form {
+                du,
+                dv,
+                c: vec![T::one(); (du + 1) * (dv + 1)],
+            }
+        }
+        for (p, q) in [(14, 14), (16, 16), (30, 2), (64, 1)] {
+            let held = ones::<Interval>(p, q).times(&ones(p - 1, q));
+            assert_eq!((held.du, held.dv), (2 * p - 1, 2 * q));
+            for x in &held.c {
+                assert!(x.lo() <= 1.0 && 1.0 <= x.hi(), "({p}, {q}): {x:?}");
+                assert!(x.hi() - x.lo() < 1e-12, "({p}, {q}): {x:?}");
+            }
+            let read = ones::<f64>(p, q).times(&ones(p - 1, q));
+            assert!(read.c.iter().all(|x| (x - 1.0).abs() < 1e-12), "({p}, {q})");
+        }
     }
 
     #[test]

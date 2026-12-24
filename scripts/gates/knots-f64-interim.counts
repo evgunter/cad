@@ -46,7 +46,9 @@ crates/geom 200
 # from the net held and not from the knots (SCALAR).
 crates/geom-brep 219
 crates/geom-core 18
-crates/mesh 27
+# mesh 27 -> 26: a rational carrier's second-order bound has no degree
+# ceiling to read the knots for (QUAD, the quotient statement).
+crates/mesh 26
 crates/step-export 9
 # step-import 39 -> 37: recognize.rs's chart_flipped reads the patch's
 # midpoint jet through patch_jet_mid, the plane arm's one reader (EXCH).

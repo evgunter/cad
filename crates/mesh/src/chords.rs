@@ -387,29 +387,19 @@ fn nurbs_chord_count(
 /// point, so the bound's upper end is certified. `C″ = M/W³` on each
 /// dyadic piece of each span (halved from `M` and `W³` formed once over
 /// the span), and the bound is the largest
-/// `‖m_k‖/b_k` over them. A refusal (a degree above the statement's
-/// ceiling, a poisoned piece) refuses typed.
+/// `‖m_k‖/b_k` over them. A poisoned piece refuses typed.
 ///
 /// # Errors
 ///
-/// [`TessellateError::UnsupportedCurve`] — a degree above 18 (`C″`'s
-/// quotient sits at `3p`, past [`geom_core::spline::QUOTIENT_MAX_DEGREE`]),
-/// or a bound that does not certify: a weight spread wide enough at a
-/// high enough degree lets the weight power's coefficient enclosures
-/// reach zero (`geom_core::spline::derivative`'s module docs, "The
-/// practical ceiling").
+/// [`TessellateError::UnsupportedCurve`] — a bound that does not certify:
+/// a weight spread wide enough at a high enough degree lets the weight
+/// power's coefficient enclosures reach zero
+/// (`geom_core::spline::derivative`'s module docs, "Binomials, and what
+/// refuses").
 fn rational_carrier_m_bound(
     n: &geom::NurbsCurve3<f64>,
     ek: EdgeKey,
 ) -> Result<f64, TessellateError> {
-    if 3 * n.knots_f64_interim().degree() > geom_core::spline::QUOTIENT_MAX_DEGREE {
-        return Err(TessellateError::UnsupportedCurve {
-            edge: ek,
-            note: "rational B-spline carrier of degree above 18, past the degree its \
-                   second-derivative bound reaches (three times the degree, at most 56); \
-                   describe the edge at degree 18 or below",
-        });
-    }
     let bound =
         geom_core::scalar_map::Included::included::<geom_core::Interval>(n).accel_upper_bound();
     bound
@@ -2742,29 +2732,43 @@ pub(crate) mod tests {
         NurbsCurve3::new(kv, pts, w).expect("legal rational cubic")
     }
 
-    /// **A rational carrier past the second-order ceiling refuses
-    /// typed.** A rational Bézier of degree 19 reads `C″` at
-    /// `3 · 19 = 57`, past the statement's `56`: the chord pass names the
-    /// ceiling rather than sizing a count from a `NaN` bound.
+    /// **A rational carrier's second-order bound is read past the
+    /// binomials an `f64` holds.** A rational Bézier of degree 19 reads
+    /// `C″` at `3 · 19 = 57`. It is a circle's quarter times a positive
+    /// factor of degree 17, which moves no point, so the count the
+    /// quarter asks for is the count in closed form of its parameter's
+    /// speed: at least the unit circle's own `θ/√(8δ)`, and within a
+    /// small multiple of the degree-2 carrier's.
     #[test]
-    fn a_rational_carrier_past_the_ceiling_refuses_typed() {
-        let kv = KnotVector::clamped([vec![0.0; 20], vec![1.0; 20]].concat(), 19).unwrap();
-        let pts = (0..20)
-            .map(|i| {
-                let t = f64::from(i) / 19.0;
-                Point3::new(t, t * t, 0.0)
-            })
-            .collect();
-        let mut w = vec![1.0; 20];
-        w[3] = 2.0;
-        let n = NurbsCurve3::new(kv, pts, w).unwrap();
-        match nurbs_chord_count(&n, 1.0, 1e-3, EdgeKey::default()) {
-            Err(TessellateError::UnsupportedCurve { note, .. }) => assert!(
-                note.contains("degree above 18") && note.contains("56"),
-                "{note}"
-            ),
-            other => panic!("a degree-19 rational carrier was not refused typed: {other:?}"),
-        }
+    fn a_rational_carrier_of_high_degree_is_counted() {
+        let w = core::f64::consts::FRAC_1_SQRT_2;
+        let raised = |extra: usize| {
+            let mut rows = [vec![1.0, w, 0.0], vec![0.0, w, 1.0], vec![1.0, w, 1.0]];
+            for _ in 0..extra {
+                rows = rows
+                    .map(|r| geom_core::spline::derivative::row_product(&r, &[1.0, 1.02]).unwrap());
+            }
+            let [x, y, w] = rows;
+            let p = w.len() - 1;
+            let kv = KnotVector::bezier(p, (0.0, 1.0)).unwrap();
+            let pts = (0..=p)
+                .map(|i| Point3::new(x[i] / w[i], y[i] / w[i], 0.0))
+                .collect();
+            NurbsCurve3::new(kv, pts, w).unwrap()
+        };
+        let count = |n: &NurbsCurve3<f64>| {
+            nurbs_chord_count(n, 1.0, 1e-3, EdgeKey::default()).expect("a certified bound")
+        };
+        let (low, high) = (count(&raised(0)), count(&raised(17)));
+        #[allow(clippy::cast_precision_loss)]
+        let least = core::f64::consts::FRAC_PI_2 / (8.0f64 * 1e-3).sqrt();
+        #[allow(clippy::cast_precision_loss)]
+        let high_f = high as f64;
+        assert!(
+            high_f >= least.floor(),
+            "{high} chords, {least} at the least"
+        );
+        assert!(high <= 4 * low, "{high} chords at degree 19, {low} at 2");
     }
 
     /// **A rational carrier with an empty span is bounded.** The

@@ -583,53 +583,34 @@ fn a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate() {
     }
 }
 
-/// **Past the exact binomials' degree the composite arm refuses, typed.**
-/// The straight segment of the ring row (10 m by 1 m, sine `10⁻²`) as a
-/// Bézier carrier of rising degree: against a torus the composite has
-/// four times the carrier's degree and its slope row `N′D − ND′` twice
-/// that less one, which the exact binomials
-/// ([`geom_core::spline::derivative::QUOTIENT_MAX_DEGREE`]) hold through
-/// carrier degree 7 (a slope row of degree 55). Degree 7 is crossed
-/// inside the span; degree 8, the next on the torus's step of four, and
-/// degree 9 are refused with the arm's own reason, as is degree 40,
-/// whose slope row's binomials would pass even a `u128` fold. None
-/// panics, and none is read from wrapped weights.
+/// **The composite arm answers at every carrier degree.** The straight
+/// segment of the ring row (10 m by 1 m, sine `10⁻²`) as a Bézier
+/// carrier of rising degree: against a torus the composite has four
+/// times the carrier's degree and its slope row `N′D − ND′` twice that
+/// less one, so an `f64` holds its binomials through carrier degree 7.
+/// Degrees 7, 8, 9 and 20 describe the one segment, and each crosses
+/// once inside the span, at the one place.
 #[test]
-fn past_the_exact_binomials_the_composite_arm_refuses_typed() {
+fn the_composite_arm_answers_at_every_carrier_degree() {
     let (ring, cubic, _) = leaving_the_equator(10.0, 1.0, 1e-2);
     let (a, b) = (cubic.eval(0.0), cubic.eval(1.0));
-    let answer = |degree: usize| {
+    let mut at = None;
+    for degree in [7, 8, 9, 20] {
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(segment(degree, a, b)));
-        cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band())
-    };
-    match answer(7) {
-        Ok(found) => assert!(
-            matches!(found.meetings[..], [m] if matches!(m.on_span, OnSpan::Inside)),
-            "degree 7: one crossing inside: {:?}",
-            found.meetings
-        ),
-        Err(refused) => panic!("degree 7 is within the exact binomials: {refused:?}"),
-    }
-    for degree in [8, 9, 40] {
-        let refused = match answer(degree) {
-            Ok(found) => panic!("degree {degree} is past the exact binomials: {found:?}"),
-            Err(refused) => refused,
+        let found = cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band())
+            .unwrap_or_else(|refused| panic!("degree {degree}: {refused:?}"));
+        let [m] = &found.meetings[..] else {
+            panic!("degree {degree}: one crossing: {:?}", found.meetings);
         };
         assert!(
-            refused.found.is_empty()
-                && matches!(
-                    refused.windows[..],
-                    [ref w] if matches!(
-                        w.why,
-                        CrossWhy::Method {
-                            fault: MeetFault::Unsupported {
-                                pose: "the composite's degree passes the exact binomials' degree"
-                            },
-                            ..
-                        }
-                    )
-                ),
-            "degree {degree}: refused for the binomials' degree: {refused:?}"
+            matches!(m.on_span, OnSpan::Inside),
+            "degree {degree}: {m:?}"
+        );
+        let here = m.place.point();
+        let first = *at.get_or_insert(here);
+        assert!(
+            here.distance(first) < 1e-9,
+            "degree {degree}: {here:?}, {first:?}"
         );
     }
 }

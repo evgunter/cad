@@ -531,8 +531,8 @@ pub struct NurbsSurface<T: Real> {
     /// [`NurbsSurface::stretch_floor`] along `u` and `v`, memoised as
     /// `stretch` is.
     axis_floors: OnceLock<(T, T)>,
-    /// [`NurbsSurface::area_floor`], memoised apart: its pieces reach
-    /// degree 18 per axis where the per-axis floors reach 28.
+    /// [`NurbsSurface::area_floor`], memoised apart: its pieces cost
+    /// more than the per-axis floors', which most readers stop at.
     area_floor: OnceLock<T>,
     /// What [`NurbsSurface::with_rect_memo`] keeps; `None` keeps
     /// nothing.
@@ -635,7 +635,7 @@ impl<T: Real> NurbsSurface<T> {
     /// and `S_v` (the `geom_core::spline::derivative` module docs hold
     /// the derivation). At `Interval` certified, at `f64` the same
     /// expression in round-to-nearest; poison where the statement
-    /// refuses (a degree above 28 along either axis). Memoised outside a
+    /// refuses. Memoised outside a
     /// symbolic session only, as
     /// [`crate::curves::NurbsCurve3::speed_upper_bound`] is.
     pub fn stretch_sup(&self) -> (geom_core::SupSpeed<T>, geom_core::SupSpeed<T>) {
@@ -673,9 +673,7 @@ impl<T: Real> NurbsSurface<T> {
 
     /// A lower bound on the area element `‖S_u × S_v‖` over the whole
     /// domain, signed: [`Self::stretch_floor`]'s reading of
-    /// `S_u × S_v = M̃/W³`; poison as there, and above degree 18 along
-    /// either axis, where `3p` passes the statement's ceiling (the
-    /// per-axis floors still read there). Memoised as
+    /// `S_u × S_v = M̃/W³`; poison as there. Memoised as
     /// [`Self::stretch_sup`] is.
     pub fn area_floor(&self) -> T {
         session_memo(&self.area_floor, || {
