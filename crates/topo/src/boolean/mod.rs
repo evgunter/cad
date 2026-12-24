@@ -356,6 +356,7 @@ pub use zip::{SharedClass, swap_split_roles, take_shared_points};
 // verify door — descriptions, oriented sources and the verification
 // arm in one function, shared by verify-at-use and the detector's
 // candidate-generation mode BY CONSTRUCTION.
+use crate::contact::TangentInBand;
 pub use crate::side_reader::AimedPair;
 pub use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
@@ -367,7 +368,7 @@ pub use carrier_pair::{
     carrier_pair_relation, cylinder_pair_data, flush_pair_relation, held_pair_decided,
     seated_pair_decided, seated_planes_over_ball,
 };
-pub use contact_verify::{TangentInBand, TangentMargin, rest_pair_verdict, tangent_pair_relation};
+pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
     VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, insert_void, insert_voids,
 };
@@ -826,7 +827,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::join::GermJoinRead as R;
         return Some(match read {
-            R::ApexCoaxial => Coincide::Sectors.subject(),
+            R::ConesShareApex | R::ApexCoaxial => Coincide::Section.subject(),
             R::FootSpeed
             | R::Chord
             | R::FootTravel
@@ -6091,6 +6092,17 @@ impl BooleanError {
         )
     }
 
+    /// The raise of a margin a lower door left undecided, under the one
+    /// coincidence the Boolean asks of that door
+    /// ([`refusal_routes::MarginQuestion`]), with what the site read of the
+    /// declaration ahead of it.
+    pub(in crate::boolean) fn of_margin<M: refusal_routes::MarginQuestion>(
+        margin: M,
+        read: DeclarationRead,
+    ) -> Self {
+        Self::coincidence(margin.coincidence(), read, *margin)
+    }
+
     /// [`Self::with_read`], the read looked up by `read` under the
     /// reading's own coincidence, for a site that reads the declaration
     /// only to refuse on it: the site names no coincidence.
@@ -9816,8 +9828,10 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     })?;
     let line = match line {
         Ok(line) => line,
-        Err(geom_brep::TangentLocusError::Escalated(diag)) => {
-            return Err(ContactRefusal::Escalated { diag });
+        Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+            return Err(ContactRefusal::Escalated {
+                diag: margin.reading(),
+            });
         }
         Err(geom_brep::TangentLocusError::NotTangent { apart, decided, .. }) => {
             return Ok(RestTangent::NotTangent(
@@ -10305,7 +10319,9 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
             })
         }
         Ok(None) => Ok(RestTangent::NoLocus { skew: false }),
-        Err(geom_brep::SectionError::Escalated(diag)) => Err(ContactRefusal::Escalated { diag }),
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(ContactRefusal::Escalated {
+            diag: margin.reading(),
+        }),
         Err(_) => Err(ContactRefusal::NotCertifiable {
             what: "a face-face record's coaxial pose did not read",
             reach: crate::contact::ContactReach::Unread,
@@ -10565,12 +10581,8 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             };
             (line.carrier, t0, t1, None, line.gap, Some(line.overlap))
         }
-        Err(geom_brep::TangentLocusError::Escalated(diag)) => {
-            return Err(Refused(BooleanError::coincidence(
-                Coincide::TangentLocus,
-                read,
-                diag,
-            )));
+        Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+            return Err(Refused(BooleanError::of_margin(margin, read)));
         }
         Err(geom_brep::TangentLocusError::NotTangent { .. }) => return Err(NotTangent),
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
@@ -10776,10 +10788,10 @@ fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
 ) -> Result<CoaxialCircle<T>, BooleanError> {
     match coaxial_circle(carriers, reach, band)? {
         Ok(circle) => Ok(circle),
-        Err(geom_brep::SectionError::Escalated(diag)) => Err(BooleanError::coincidence(
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(BooleanError::coincidence(
             Coincide::TangentLocus,
             read,
-            diag,
+            margin.reading(),
         )),
         Err(_) => Err(BooleanError::TangencyUnsupported),
     }

@@ -1253,12 +1253,8 @@ pub(super) fn tangent_lump<T: Decide>(
         Ok(TangentLocus::Line { .. }) => {}
         Err(TangentLocusError::Unsupported { .. })
             if matches!(glued, Some(geom::Curve3::Circle(_))) => {}
-        Err(TangentLocusError::Escalated(diag)) => {
-            return Err(BooleanError::coincidence(
-                Coincide::TangentLocus,
-                read,
-                diag,
-            ));
+        Err(TangentLocusError::Escalated(margin)) => {
+            return Err(BooleanError::of_margin(margin, read));
         }
         // The sector pair read geometrically ON while the carriers are
         // definitely apart or crossing: the same self-contradiction

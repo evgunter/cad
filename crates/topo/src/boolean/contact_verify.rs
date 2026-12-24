@@ -64,7 +64,7 @@ use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Sign};
 use crate::body::Body;
 use crate::contact::{
     ContactRefusal, ContactVerifyRead, ContactVerifyUnraisedRead, RestRow, RestRuling, RestVerdict,
-    TangentRow, TangentRuling, TangentVerdict, Uncertified,
+    TangentInBand, TangentMargin, TangentRow, TangentRuling, TangentVerdict, Uncertified,
 };
 use crate::entity::FaceKey;
 
@@ -391,7 +391,7 @@ fn table_extent<T: Decide>(
         // no second order along it is read.
         geom_brep::SharedRun::NoLength => (SecondArm::LocusOnly, None),
         geom_brep::SharedRun::InBand(diag) => (
-            SecondArm::Sliver(TangentInBand::Lower(TangentMargin(diag))),
+            SecondArm::Sliver(TangentInBand::Lower(TangentMargin::of(diag))),
             None,
         ),
         geom_brep::SharedRun::Straddles => return Err(Uncertified::RunStraddles),
@@ -400,7 +400,7 @@ fn table_extent<T: Decide>(
     Ok((locus.max(reach.whole), second, far))
 }
 
-/// **Whether the table's in-band reading `diag` is a bend that changes
+/// **Whether the table's reading `in_band` is a bend that changes
 /// sign along `carrier`**: the table refused on its second-order row
 /// (`ContactVerifyRead::SecondOrder`), and on the certification schedule over `[t0, t1]`
 /// the signed relative curvature `κ_rel` reads definitely positive at one
@@ -682,7 +682,7 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
     };
     let unread = |refusal| match refusal {
         Refusal::Escalated { cause, .. } | Refusal::Stalled { cause, .. } => {
-            TangentVerdict::InBand(TangentInBand::Lower(TangentMargin(cause)))
+            TangentVerdict::InBand(TangentInBand::Lower(TangentMargin::of(cause)))
         }
         _ => TangentVerdict::NotCertifiable(Uncertified::WitnessUnbounded),
     };
@@ -723,37 +723,6 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
 /// span bound refuses: sixty-four spans to each of the nine-sample
 /// schedule's, the sag down by 4096.
 pub const REFINE_HALVINGS: u32 = 6;
-
-/// **What the table read in band** ([`TangentVerdict::InBand`]): one of
-/// its own readings, or the margin of a door below it, kept apart so that
-/// neither is raised as the other.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum TangentInBand {
-    /// One of the table's own readings.
-    Read(geom_core::Escalation<ContactVerifyRead>),
-    /// The two normals read square over an extent not decided to have any
-    /// length, which reads every pair square: the locus's length, and not
-    /// the contact.
-    NoLength(TangentMargin),
-    /// The faces' run off the locus, or the witness between samples.
-    Lower(TangentMargin),
-}
-
-/// A margin a door below the table left undecided. Only the table builds
-/// one, from that door's refusal.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TangentMargin(Indeterminate);
-
-impl TangentInBand {
-    /// The undecided reading.
-    #[must_use]
-    pub fn diag(self) -> Indeterminate {
-        match self {
-            Self::Read(why) => why.erased(),
-            Self::NoLength(TangentMargin(diag)) | Self::Lower(TangentMargin(diag)) => diag,
-        }
-    }
-}
 
 /// Why a pass of the table did not settle.
 enum Unsettled {
@@ -843,7 +812,7 @@ fn tangent_pass<T: Decide>(
             Unsettled::InBand(match why {
                 geom_brep::AlignmentUnread::Cosine(why) => TangentInBand::Read(why),
                 geom_brep::AlignmentUnread::Lever(why) => {
-                    TangentInBand::NoLength(TangentMargin(why.erased()))
+                    TangentInBand::NoLength(TangentMargin::of(why.erased()))
                 }
             })
         })?;

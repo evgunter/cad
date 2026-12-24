@@ -962,10 +962,10 @@ pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
                 band,
             )
             .map_err(|e| match e {
-                SectionError::Escalated(source) => BlendError::Escalated {
+                SectionError::Escalated(margin) => BlendError::Escalated {
                     site: BlendSite::Joint { vertex },
                     decision: BlendDecision::MitreSection,
-                    source,
+                    source: margin.reading(),
                 },
                 _ => unbuilt(),
             })?;
