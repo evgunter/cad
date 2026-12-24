@@ -210,7 +210,7 @@ fn a_block_whose_edge_ends_on_the_rim_builds_in_every_operation() {
 /// **An edge that runs past the rim before its line crosses the wall, clear
 /// of the frustum**: at ε 1e-9 the four operations build.
 ///
-/// At ε 1e-6 and 1e-12 the pose refuses, and is not read here.
+/// At ε 1e-6 and at the least ε the pose refuses, and is not read here.
 #[test]
 fn a_block_whose_edge_passes_the_rim_beside_its_crossing_builds_clear_of_it() {
     let tol = Tol::witness();

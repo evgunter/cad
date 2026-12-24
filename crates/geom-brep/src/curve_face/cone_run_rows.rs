@@ -543,7 +543,7 @@ fn a_run_beside_the_apex_is_read_by_how_far_it_stands_off() {
 /// least distance, read as a quotient by the line's rate across the axis,
 /// rounds by more than the dip.
 ///
-/// Mutant: that quotient read, red at ε 1e-12.
+/// Mutant: that quotient read, red at the least ε.
 #[test]
 fn a_dip_in_the_gap_under_a_needle_cone_is_not_on() {
     let eps = band().zero();

@@ -691,6 +691,8 @@ impl<T: Decide> ConeLine<T> {
             _ => {}
         }
         let crossing = T::zero() - self.height / self.along;
+        // A level line's end is itself within the band's zero, so `open` is
+        // `None` here: no answer turns on passing it.
         if !crossing.is_bounded() && self.level(run, band) {
             return as_the_ends(open);
         }
@@ -1147,7 +1149,7 @@ fn ends_then<T: Decide>(
 /// distance's range ([`piece_range`], its second-order bound taken where
 /// the piece is decided clear of the surface's medial axis,
 /// `EndRunRead::OffAxis`) bounds it. The speed is
-/// [`geom::carrier_speed::speed_between`]'s over the run: on a rational
+/// [`geom::carrier_speed::speed_sup_between`]'s over the run: on a rational
 /// spline that bound is certified at `Interval`; at `f64` it is the same
 /// expression in round-to-nearest, not a bound at extreme weights, and the
 /// run's certificate is as good as it. Each piece's middle is read
@@ -1173,7 +1175,7 @@ fn walk_pieces<T: Decide>(
     run: (T, T),
     band: Band,
 ) -> Between {
-    let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
+    let speed = geom::carrier_speed::speed_sup_between(carrier, run.0, run.1);
     let bend = geom::carrier_speed::curvature_hi_over(carrier, run);
     // The bound scaled so the band's escalation stands at its zero: a
     // scaled bound within the zero is one within the escalation.
@@ -1410,7 +1412,7 @@ fn cone_reach<T: Decide>(
     let frame = surface
         .frame()
         .filter(|_| surface.kind() == geom::SurfaceKind::Cone)?;
-    let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
+    let speed = geom::carrier_speed::speed_sup_between(carrier, run.0, run.1);
     let from_apex = carrier.eval(geom::mid_param(run.0, run.1)) - frame.origin();
     let off_axis = from_apex.cross(frame.axis()).norm();
     let up = from_apex.dot(frame.axis()).abs();
