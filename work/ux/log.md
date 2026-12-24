@@ -4501,3 +4501,172 @@ run as PRs 10087 and 10098. The report is `reviews/10092.md` on `ux/briefs`.
   and why.
 - New rows: `a-kernel-refusal-writes-glyphs-the-viewer-cannot-draw`,
   `a-placement-values-refused-text-goes-unsaid-with-its-row`.
+
+**18:02Z. Three PRs landed as one tree, and three reviews are out.** PRs 10087,
+10098 and 10092 changed the same six files, so they were merged with one another
+first, tested once, and landed as three fast-forwards of docs over that tree.
+
+- **Class:** git called the merge of the last two clean, and it did not compile:
+  one took away a field that the other had begun to read. A merge is compiled
+  before it is pushed, conflict or none.
+- **Class:** the local gate had left out rustdoc, and a broken link stood on
+  main for some hours because of it (PR 10094's, fixed with this landing). The local
+  gate runs it now.
+- In review, one full review each: PR 10145 (`ux/measure-faces`), PR 10158
+  (`ux/planes-drawn`), and the kernel half of PR 10160 (`ux/outline-held`),
+  whose reviewer reads the profile editor too once it is built. Still being
+  built: `ux/part-version`'s fixes, `ux/frame-cost`, `ux/narrow-window`.
+
+**20:18Z. A measure of two faces is offered where it would answer** (PR 10145, one
+full review, and my own read of its fixes). Landed on the same local run as PR
+10158. The report is `reviews/10145.md` on `ux/briefs`.
+
+- **The tool asks the kernel's own measure, before there is a node**
+  (`entity_measure`), so what is greyed and what would fail cannot part.
+- **Class:** one pair of faces was made twice, by the tool and by the pane that
+  shows the number, and the two had drifted: a pattern's copy was noted in one
+  and not in the other. Both make it by `combine::face_pair` now.
+- **Class:** a sentence claimed more than its test asked ("through material",
+  where the test was which way the two faces look). A sentence says what was
+  asked, or the test asks more.
+- New rows: `a-count-in-a-form-cuts-its-fraction`,
+  `the-profile-editors-arc-menus-say-nothing-of-their-choices`.
+
+**20:18Z. Split and mirror draw the plane they take** (PR 10158, one full review,
+and my own read of its fixes). Landed on the same local run as PR 10145. The
+report is `reviews/10158.md` on `ux/briefs`.
+
+- **Drawn is what the commit takes**: each plane drawn over the review's
+  bodies, copies and mirrors was compared with the one that landed.
+- **My brief was wrong on one point**: it asked that a plane the picture is
+  behind on is not drawn. The body on screen is as far behind, so the plane went
+  out and came back at every step of a drag. The two are read off one landed run
+  now, and are drawn together.
+- **Class:** a mark asked where a body is and not where the picture draws it, so
+  a body drawn only as its copy got no plane.
+- New rows: `a-failure-callout-is-drawn-over-a-profiles-step-numbers`,
+  `a-committed-split-or-mirror-does-not-show-its-plane`,
+  `a-re-picked-plane-is-not-drawn`.
+
+**20:51Z. A test ran out of stack on CI and nowhere else** (filed as
+`a-coincidence-proof-takes-two-megabytes-of-stack`, P1, lane `ux/stack-room`).
+
+- One hosted job gives a test thread 2 MiB. The others, and every lane, set 8, so
+  no local run could show it.
+- PR 10158's second hosted run was red for two reasons, and the report named
+  the known one (main's slow-set line). **A red with a known reason is still read
+  to the end of its log**: the other was the kernel's, and may be able to end the
+  browser page.
+
+**21:37Z. A narrow window cuts no button, and a dropped file opens** (PR 10166, one
+full review and a narrow second look, both on `ux/briefs`: `reviews/10166.md`,
+`reviews/10166-second.md`).
+
+- **One place says what does not fit in a row** (`widgets::place`), where six
+  rules had each decided for themselves, and what is asked for is what is drawn.
+- **Class:** the first test held a written list of what to look at, and passed
+  over four rows that it did not name. The test walks what egui would press now,
+  in every tool and every node's form, and what it does not reach is in the
+  README. The second look found two more in a state that the walk had not
+  opened: a walk says which states it reaches, as a list does.
+- **An open number keeps its seat.** A second press on a number wrote the number
+  beside it, on main too, because the row wrapped anew between the two.
+
+**21:41Z. Four more lanes, on the small rows.** The P1 rows that can be dispatched
+are all in flight, so the rows that this sitting's context makes cheap go out
+beside them: `ux/easy-said`
+(eight), `ux/easy-picks` (six), `ux/combine-offers` (three) and
+`ux/blend-size` (three). A single review each: what they change is words, marks
+and offers, except the re-pick of a pattern member's edges, whose claim is
+falsified in full.
+
+## 2026-12-23 22:40Z — a person's two reports: false warnings, and a sphere that is hard to make
+
+- **"Why is this getting unproven coincidence warnings?"** They are false. A flat cut across a rounded edge records its own crossing as a coincidence. Filed on heldrecords as `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` (P1), and worked here on `ux/crossing-read-back`. A rectangle's straight edges do not get it.
+- **"You can't select the axis by just clicking the straight part of the semicircle."** This is `the-revolve-axis-is-not-drawn`, parked behind three large SELFREF units that its kernel half turns out not to need. U7 is worked now, on `ux/axis-line`; the viewer's pick follows on its types.
+- Filed `making-a-sphere-takes-a-half-disc-and-an-axis-typed-by-hand` (P2, design) for what is left once the axis can be picked.
+
+**23:20Z. A document keeps what is derived from it** (PR 10171, one full review, and
+my own read of its fixes). The report is `reviews/10171.md` on `ux/briefs`.
+
+- **`Doc`'s nodes, variables and names are written only through `nodes_mut`,
+  `vars_mut` and `var_names_mut`** (`editor-core/src/kept.rs`), each of which
+  drops the kept tables first, so no table can be stale. That binds everyone who
+  writes a door in `editor-core`: doctail's log says it too.
+- **My brief asked for a count of the steps that a frame makes, and got one built
+  into a product type**, against `[simple.checks]`. What is counted now is each
+  derivation, by one line where it starts. A brief that asks for a measurement
+  says that nothing is added to the code for it.
+- **Class:** a guard named what it watched and missed two kinds of the same walk,
+  a family's members among them: they were bound anew for each member at each
+  read.
+
+**23:47Z. Placing a source whose body was deleted refuses** (PR 10194, one full
+review, and my own read of its fixes).
+
+- **Class: a check put on every operand that is written refuses edits that do not
+  touch the dead one.** The first head refused in the check that all operand reads
+  share, and so refused to add a member to a union that already held such a
+  source, or to delete another member of it. A delete can leave a dead read
+  standing, so a door asks only about what it is given now, and evaluation refuses
+  the rest.
+- Filed from the second review of PR 10107: `naming-one-unnamed-space-walks-every-other`
+  (P1, worked now on `ux/space-names`), and evidence on refs'
+  `a-part-name-in-the-host-is-spelled-in-the-parts-ids`, raised to P1: a delete in
+  the host breaks a fillet on a copy. It is worked here, after PR 10107 lands.
+- `ux/axis-line` migrates nothing at load. My brief had asked it to, against
+  DESIGN's Band 4.
+
+**23:50Z. The P0 from Ev is dispatched**, `an-expensive-operation-makes-unrelated-actions-slow`,
+on `ux/unrelated-edits`. It is measured first, and its table is reported before the fix.
+**Dual review**: what it will reuse is answers about geometry, and a wrong reuse draws
+a wrong picture. It stood on this slate for an hour and a half unseen: I had merged main into
+my branch before I ran `work.py incoming`, which then has nothing to show. The rule's order
+(`incoming`, then the merge) is there for that.
+
+**2026-12-24 00:46Z. What is lit, and what can be picked again** (PR 10254, one full review,
+and my own read of its fixes). Six rows, and a P1 row of doctail's.
+
+- **Class: a count taken from one census and released from another.** The two
+  differed in what a selection reads, so an unnamed index outlived its last
+  reader and the save refused the document. The review found nothing wrong with
+  the fix in thousands of random edits, by a reachability walk of its own.
+- **Class: a selection that names a node where one of its bodies was meant.**
+  `Selection::Body` is the one body of several that a node draws. No click
+  makes one yet.
+
+**2026-12-24 01:14Z. A part that has moved on is said, and a copy's entity in its part's
+words** (PR 10107, three reviews, and my own read of the last fixes).
+
+- **Class: an unknown site taken as the host.** A stable name carries only an id,
+  and a part can share its ids with the document that holds it. Whoever says,
+  lights or offers by such a name has to know where it is read. A speaker now
+  carries that (`SiteSpeaker`), and what is read nowhere says so (`unread()`)
+  in place of guessing the host.
+- The same mistake at a *delete* loses work, on main as well: refs'
+  `a-part-name-in-the-host-is-spelled-in-the-parts-ids` (P1), worked next.
+
+**2026-12-24 01:50Z. Eight things said wrongly, or not said, are said** (PR 10235, one
+full review, and my own read of its fixes).
+
+- **Class: refused text kept beside its field, and not by what it is typed
+  at.** Each editor kept its own copy and its own way of letting go, so a text
+  was lost without a word, or stood at another count. One store holds it now
+  (`Refused` in `drafts.rs`), keyed by what the text is of, and says it as it
+  goes.
+- `a_fitted_picture_says_every_stand_in_it_shows` overflows a 2 MiB stack on
+  main itself (5c6ea8357fb, run here), and so on every viewer PR's hosted run,
+  until `a-coincidence-proof-takes-two-megabytes-of-stack` is closed.
+
+**2026-12-24 02:39Z. A proof fits its stack** (PR 10313, my own read: the diff is one type
+behind a box).
+
+- An edge's chart image is 156 scalars, and every call that mints an edge kept
+  several by value. No shipped build overflowed; a developer's did, and so
+  `viewer app feature` was red on main for a day.
+- **Class: a build's own setting read off another job's.** The lane first
+  measured the row at `opt-level` 1, where main passes as well, and had to take
+  back "it passes here". What a job builds is read in the job.
+- What still grows with the document is a chain of poses, held by doctail's
+  `a-pose-chain-written-deeper-than-the-load-doors-envelope-does-not-load`.
+- 2026-12-24 — **From LATHE (PR 10342):** `lathe/document-slides` adds `slide x` and `slide y` to an extrude's properties, and a line drawn along its direction while a slanted one is selected. The Extrude button does not change. (LATHE orchestrator)

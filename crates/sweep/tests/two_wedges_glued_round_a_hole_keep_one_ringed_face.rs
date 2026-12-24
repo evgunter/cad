@@ -71,7 +71,10 @@ macro_rules! row {
                     "{what}, {order}: faces, rings, skipped merges ({:?})",
                     made.naming.merge_skipped
                 );
-                let asked = |name: Option<&str>| name.is_some_and(|n| n.starts_with("ring_place_"));
+                let asked = |name: Option<&str>| {
+                    name.and_then(<topo::RingPlaceRead as geom_core::decision::Decision>::of_key)
+                        .is_some()
+                };
                 let mut held: Vec<_> = log
                     .verdicts
                     .iter()
@@ -81,7 +84,10 @@ macro_rules! row {
                 held.sort_unstable();
                 assert_eq!(
                     held,
-                    [("ring_place_outline", false), ("ring_place_outline", true)],
+                    [
+                        (topo::RingPlaceRead::Outline.key(), false),
+                        (topo::RingPlaceRead::Outline.key(), true)
+                    ],
                     "{what}, {order}: one answer per slot on the record, at every scalar"
                 );
                 assert_eq!(

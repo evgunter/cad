@@ -45,6 +45,8 @@ use crate::session::SessionOp;
 pub enum NodeKindWanted {
     /// A `Node::Profile`.
     Profile,
+    /// A `Node::Path`.
+    Path,
     /// A read of ONE body — the combining seats' kind: a node whose one
     /// output is a body, or a split's half read by its port
     /// ([`admits_read`]).
@@ -92,7 +94,7 @@ pub fn admits(doc: &Doc<ProfileProgram>, node: RecipeNodeId, wanted: NodeKindWan
                     .read_of_node(node)
                     .is_some_and(|var| doc.family_through_sources(var))
         }
-        NodeKindWanted::Profile => held.and_then(seat_kind) == Some(wanted),
+        NodeKindWanted::Profile | NodeKindWanted::Path => held.and_then(seat_kind) == Some(wanted),
     }
 }
 
@@ -115,7 +117,7 @@ pub fn admits_read(doc: &Doc<ProfileProgram>, read: &Operand, wanted: NodeKindWa
         NodeKindWanted::Body => holds_body(doc, var),
         // A member is read of a family a binder yields.
         NodeKindWanted::Instances => var.is_some_and(|var| doc.family_through_sources(var)),
-        NodeKindWanted::Profile => false,
+        NodeKindWanted::Profile | NodeKindWanted::Path => false,
     }
 }
 
@@ -134,15 +136,15 @@ fn holds_body(doc: &Doc<ProfileProgram>, var: Option<VarId>) -> bool {
 }
 
 /// **Which seat kind a node is by its kind alone**, or `None` for a
-/// node no profile seat takes — the one
+/// node no profile or path seat takes — the one
 /// classification [`admits`] reads for every kind but the two read off
 /// the variable a node named alone defines ([`NodeKindWanted::Body`],
 /// [`NodeKindWanted::Instances`]).
 pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
     match node {
         Node::Profile(_) => Some(NodeKindWanted::Profile),
-        Node::Path(_)
-        | Node::Split { .. }
+        Node::Path(_) => Some(NodeKindWanted::Path),
+        Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Extrude { .. }
         | Node::Revolve { .. }
@@ -172,6 +174,7 @@ impl NodeKindWanted {
     pub fn name(self) -> &'static str {
         match self {
             Self::Profile => "a profile",
+            Self::Path => "a path",
             Self::Body => "a body",
             Self::Instances => "a pattern",
         }
@@ -755,6 +758,9 @@ pub enum Refusal {
         space: Box<SpokenSpace>,
         /// How many of its constraints read that space.
         reading: usize,
+        /// What the button that removes them all reads, in the editor
+        /// this opens ([`crate::spaces::remove_readers`]).
+        button: Box<str>,
         /// The space it would move into, `None` for a new space.
         into: Option<Box<SpokenSpace>>,
         /// The target the editor opens with.
@@ -953,11 +959,13 @@ impl Refusal {
                 placement,
                 space,
                 reading,
+                button: _,
                 into,
                 target,
             } => Self::TargetHeld {
                 copy: again(copy),
                 placement,
+                button: crate::spaces::remove_readers(doc, reading, space.id()).into(),
                 space: Box::new(doc.spoken_space(space.id())),
                 reading,
                 into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
@@ -1086,12 +1094,12 @@ impl Refusal {
     /// its field keeps it and says why under it: the one rule for a
     /// slot's field and a variable's row. It is text that did not parse
     /// ([`Self::parse_error`]), that reads as another kind of value than
-    /// its field takes, that names no number, or that no definition can
-    /// be.
+    /// its field takes, that names no number or none a count is
+    /// ([`Self::Dimension`]), or that no definition can be.
     pub fn keeps_text(&self) -> bool {
         use pncad::document::EditError;
         match self {
-            Self::Parse(_) | Self::ConstantRefused { .. } => true,
+            Self::Parse(_) | Self::ConstantRefused { .. } | Self::Dimension(_) => true,
             Self::Edit(error) => matches!(
                 **error,
                 EditError::SlotDimensionMismatch { .. }
@@ -1283,6 +1291,15 @@ impl Refusal {
             | Self::WrongGesture
             | Self::NothingToDo { .. } => 2,
         }
+    }
+
+    /// **Whether this refuses a move or a release for want of a drag**: it
+    /// follows a press that was refused, or a drag that was let go of.
+    pub(crate) fn is_of_no_drag(&self) -> bool {
+        matches!(
+            self,
+            Self::NoGesture | Self::Display(DisplayFault::NoFreeMove)
+        )
     }
 
     /// The refusal a frame should show, given the one it already has.
@@ -1784,6 +1801,7 @@ impl Refusal {
                 copy,
                 space: from,
                 reading,
+                button,
                 into,
                 ..
             } => say!(
@@ -1802,7 +1820,7 @@ impl Refusal {
                  target set to ",
                 into.as_ref()
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
-                ": re-pick or strike the marked rows"
+                format_args!(": re-pick the marked rows, or press \"{button}\"")
             ),
             Self::OperandInAnotherSpace {
                 operand,
@@ -2180,7 +2198,7 @@ impl AnywayChoice {
 
 /// A path as a label names it: its file name, both files of a
 /// [`SaveChoice`] being in one folder.
-fn file_name(path: &Path) -> std::borrow::Cow<'_, str> {
+pub(crate) fn file_name(path: &Path) -> std::borrow::Cow<'_, str> {
     path.file_name()
         .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
 }

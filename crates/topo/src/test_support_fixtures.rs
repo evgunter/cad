@@ -2871,7 +2871,8 @@ pub(crate) fn whole_period_gap_over_a_box<R>(
 /// that does not certify lifts to through
 /// `geom_core::Interval::from_certified`.
 pub fn trv(x: f64) -> geom_core::Interval {
-    use geom_core::{Bounds, Real};
+    use geom_core::Real;
+    use geom_core::test_support::RawEnds as _;
     let refused =
         geom_core::Interval::from_bounds(x, x) + geom_core::Interval::from_bounds(-1.0, 0.0).sqrt();
     assert!(
@@ -2992,7 +2993,7 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Chart {
                     surface: plane,
-                    image: Some(bezier_arc_image(mx, h)),
+                    image: Some(Box::new(bezier_arc_image(mx, h))),
                     wrap: false,
                     declared: None,
                 },

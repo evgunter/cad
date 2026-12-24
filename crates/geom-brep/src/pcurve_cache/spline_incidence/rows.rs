@@ -16,7 +16,8 @@ test_utils::gated_to!["crates/geom-brep/src/pcurve_cache/spline_incidence.rs"];
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Tol, Vec3};
 use std::sync::Arc;
 
 use super::{Net, Read};
@@ -359,7 +360,12 @@ fn a_sample_on_a_sheared_chart_reads_on_it() {
     let q = chart.eval(0.123, 0.746);
     reads_on::<f64>(&chart, q, "the folded chart");
     reads_on::<Interval>(&chart, q, "the folded chart");
-    let door = super::spline_point_incidence_as("pin", &chart, q, run_band());
+    let door = super::spline_point_incidence_as(
+        geom_core::test_support::StandIn::Reading,
+        &chart,
+        q,
+        run_band(),
+    );
     assert!(
         matches!(door, Ok(super::Incidence::On)),
         "the folded chart, at the door: {door:?}"
@@ -670,9 +676,18 @@ fn at_a_dual_a_point_reads_what_it_reads_at_f64_across_the_band() {
         let up = normal(&plain, u, v);
         for lift in [0.0, 2e-10, 5e-9, 2e-8, 1e-3] {
             let q = foot + up * lift;
-            let at_f64 = super::spline_point_incidence_as("pin", &plain, q, band);
-            let at_dual =
-                super::spline_point_incidence_as("pin", &dual, q.map(Dual64::variable), band);
+            let at_f64 = super::spline_point_incidence_as(
+                geom_core::test_support::StandIn::Reading,
+                &plain,
+                q,
+                band,
+            );
+            let at_dual = super::spline_point_incidence_as(
+                geom_core::test_support::StandIn::Reading,
+                &dual,
+                q.map(Dual64::variable),
+                band,
+            );
             let (f, d) = (format!("{at_f64:?}"), format!("{at_dual:?}"));
             assert_eq!(
                 f, d,

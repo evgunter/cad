@@ -5,7 +5,8 @@
 //! `u·a`, `1e-7` m), the same arc held at a general phase, and
 //! conics held at their centres.
 
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Vec3};
 
 use super::{Conic, Ellipse, Frame, Held};
 use crate::Curve3;
@@ -394,7 +395,7 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
 /// row F49). Red where the two sides' hull is taken
 /// (a `w` straddling zero, each root's enclosure most of the turn): the
 /// frustum's tilted base cut reads its section arc against the base rim
-/// there and refused on `curve_pair_pose_root_gap`.
+/// there and refused on `geom_brep::EdgePairPose::RootGap`.
 #[test]
 fn roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero() {
     let e = Ellipse::anchored(

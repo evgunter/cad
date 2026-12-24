@@ -8,8 +8,9 @@
 use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, ErrorTextReading, Tol};
-use geom_core::{Bounds, Interval, Point2, Real, Vec3};
+use geom_core::{Interval, Point2, Real, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
@@ -83,11 +84,7 @@ fn f2_every_corner_face_of_a_hexagonal_prism_is_tier3_valid() {
     assert_eq!(f.corner_faces.len(), 12, "one octant per prism vertex");
     assert_eq!(f.blend_faces.len(), 18, "one blend per prism edge");
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&f.body),
-            Tol::witness(),
-        ),
+        &f.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -167,7 +164,7 @@ fn f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon() {
             Err(e @ BlendError::FaceClearanceUncertified { margin, gap, .. }) => {
                 assert_eq!(
                     margin.predicate,
-                    sweep::blend::BlendDecision::FaceClearance.key()
+                    sweep::blend::BlendDecision::FaceClearance.erased()
                 );
                 assert!(
                     margin

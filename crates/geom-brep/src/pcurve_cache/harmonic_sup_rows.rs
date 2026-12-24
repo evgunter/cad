@@ -14,7 +14,8 @@
 
 use core::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
 
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol};
 
 use super::*;
 
@@ -741,7 +742,11 @@ fn the_closed_forms_are_the_sampled_sup() {
         ("scalar", harmonic_sup_scalar(fuzz, fuzz)),
     ] {
         assert_eq!(
-            decide("harmonic_sup_rows", Margin::of(value), band()),
+            decide(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(value),
+                band()
+            ),
             Ok(Sign::Zero),
             "{what}: a rounding-width pair decides Zero"
         );
@@ -843,7 +848,7 @@ fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
 
 /// **An in-band class on the sphere takes the projected lane** (D3's lane
 /// choice): a circle exactly on the sphere, tilted off a parallel so its
-/// axial reading (`pcurve_sphere_chart_axial`) sits mid-band, is neither
+/// axial reading (`ChartClass::SphereAxial`) sits mid-band, is neither
 /// decided a parallel on that margin nor refused: the incidence test
 /// reads it on the sphere, and it takes the general lane, the projected
 /// image, which certifies over the turn, at `f64` and at `Interval`. Three

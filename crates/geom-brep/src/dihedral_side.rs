@@ -83,13 +83,14 @@
 //! so on a crease this door refuses; a corner has one: the two edges
 //! bounding it leave the vertex into the chart, and each one's pcurve box
 //! over its edge's half at the vertex lies past the crease line on one
-//! side (`dihedral_side_crease_side`). Where both name one side the normal
+//! side (`SideRead::CreaseSide`). Where both name one side the normal
 //! is that side's one-sided limit, read on the span beside the line
 //! ([`geom::NurbsSurface::ders_beside`]). A corner that may hold both
 //! sides reads only where the two one-sided normals are decided one
-//! (`dihedral_side_crease_fold`), as on a flat chart with a knot crease.
+//! (`SideRead::CreaseFold`), as on a flat chart with a knot crease.
 
 use geom::{NurbsSurface, RunSide, SpanBeside, Surface, SurfaceJet};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::Magnitude;
 use geom_core::{
     Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Real, UnitVec3, Vec3,
@@ -102,6 +103,44 @@ use crate::certify::NurbsLaneOf;
 use crate::curvature_arm::curvature_lever_arm;
 use crate::enters::{EntersMaterial, LeverEscalation, OutwardNormal, enters_material_reported};
 use crate::implicit::implicit_outward_normal;
+
+geom_core::decisions! {
+    /// What a spline face's chart reads at a station of an edge's wedge.
+    pub enum WedgeChartRead {
+        /// The chart's two directions stand apart.
+        Conditioning,
+        /// A station lies on a line the normal breaks across.
+        Line,
+        /// The chart closes at its seam.
+        Closed,
+        /// The walk crosses the line, and which way.
+        Crossing,
+        /// Which side of a line the face's loop lies on.
+        LoopSide,
+        /// A station has an image on the chart.
+        Image,
+        /// The wedge's class holds over the whole span.
+        Span,
+    }
+}
+
+geom_core::decisions! {
+    /// What a spline face's normal reads at a point: defined, continuous,
+    /// and on which side of a crease.
+    pub enum SideRead {
+        /// A stopped search's point is on the face.
+        Foot,
+        /// The point stands off every point where the normal is
+        /// undefined.
+        Regular,
+        /// The point stands off every line the normal breaks across.
+        Crease,
+        /// Which side of a crease a box lies on.
+        CreaseSide,
+        /// The normals on a crease's two sides differ.
+        CreaseFold,
+    }
+}
 
 /// Which of an edge's two half-edges walks it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -298,9 +337,12 @@ fn foot_normal<T: Decide>(
     // decide, as for a foot.
     let foot = foot.map_err(|e| {
         match e.best.map(|best| {
-            crate::dihedral::decide_reported("dihedral_side_foot", Margin::of(best.distance), band)
+            crate::dihedral::decide_reported(SideRead::Foot, Margin::of(best.distance), band)
         }) {
-            Some(Err(diag)) => SideEscalation::FootUndecided { role, diag },
+            Some(Err(diag)) => SideEscalation::FootUndecided {
+                role,
+                diag: diag.erased(),
+            },
             _ => SideEscalation::FootInconclusive {
                 role,
                 last_distance: crate::stopped_foot::best_distance(&e),
@@ -311,7 +353,7 @@ fn foot_normal<T: Decide>(
     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
     //   the side's normal is read at, to decide; a place held at T
     let uv = (T::from_computed(foot.u), T::from_computed(foot.v));
-    chart_point_normal(chart, sense, uv, p, reach, "dihedral_side_foot", band).map_err(|refusal| {
+    chart_point_normal(chart, sense, uv, p, reach, SideRead::Foot, band).map_err(|refusal| {
         match refusal {
             ChartPointRefusal::Irregular(reading) | ChartPointRefusal::Crease(reading) => {
                 SideEscalation::Crease { role, reading }
@@ -353,13 +395,13 @@ pub enum ChartPointRefusal {
 /// # Errors
 ///
 /// [`ChartPointRefusal`], as its variants say.
-pub fn chart_point_normal<T: Decide>(
+pub fn chart_point_normal<N: geom_core::decision::Names, T: Decide>(
     chart: &NurbsSurface<T>,
     sense: crate::FaceSense,
     (u, v): (T, T),
     p: Point3<T>,
     reach: Lever<T>,
-    name: &'static str,
+    name: N,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), ChartPointRefusal> {
     let jet =
@@ -368,7 +410,7 @@ pub fn chart_point_normal<T: Decide>(
     {
         Ok((Magnitude::Zero, _)) => {}
         Ok((Magnitude::Positive, margin)) => return Err(ChartPointRefusal::Apart(margin)),
-        Err(diag) => return Err(ChartPointRefusal::Undecided(diag)),
+        Err(diag) => return Err(ChartPointRefusal::Undecided(N::erase(diag))),
     }
     chart_normal_at(chart, sense, &jet, (u, v), reach, band).map_err(ChartPointRefusal::Crease)
 }
@@ -440,13 +482,13 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 /// # Errors
 ///
 /// [`chart_point_normal`]'s.
-pub fn chart_point_normal_at<T: Decide<Value = T>>(
+pub fn chart_point_normal_at<N: geom_core::decision::Names, T: Decide<Value = T>>(
     chart: &NurbsSurface<T>,
     sense: crate::FaceSense,
     (u, v): (f64, f64),
     p: Point3<T>,
     reach: Lever<T>,
-    name: &'static str,
+    name: N,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), ChartPointRefusal> {
     chart_point_normal(
@@ -481,7 +523,7 @@ pub fn regular_jet<T: Decide>(
     band: Band,
 ) -> Result<SurfaceJet<T>, CreaseReading> {
     let jet = chart.ders(u, v);
-    match near_as("dihedral_side_regular", irregular_reach(&jet, reach), band) {
+    match near_as(SideRead::Regular, irregular_reach(&jet, reach), band) {
         Some(reading) => Err(reading),
         None => Ok(jet),
     }
@@ -518,11 +560,15 @@ pub fn chart_normal_at<T: Decide>(
 
 /// A length the foot lies within: `Some` with its reading where the band
 /// does not decide it positive (zero or in band), `None` past the band.
-fn near_as<T: Decide>(name: &'static str, distance: T, band: Band) -> Option<CreaseReading> {
+fn near_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    distance: T,
+    band: Band,
+) -> Option<CreaseReading> {
     match crate::dihedral::decide_magnitude_reported(name, Margin::of(distance), band) {
         Ok((Magnitude::Positive, _)) => None,
         Ok((Magnitude::Zero, margin)) => Some(Ok(margin)),
-        Err(diag) => Some(Err(diag)),
+        Err(diag) => Some(Err(N::erase(diag))),
     }
 }
 
@@ -632,7 +678,7 @@ fn creases_near<T: Decide>(
     (u, v): (T, T),
     band: Band,
 ) -> Vec<CreaseLine<T>> {
-    let near = |d: T| near_as("dihedral_side_crease", d, band);
+    let near = |d: T| near_as(SideRead::Crease, d, band);
     crease_distances(chart, at, (u, v))
         .into_iter()
         .filter_map(|line| {
@@ -729,16 +775,18 @@ pub(crate) enum Runs {
 /// unreadable. It is taken back from the funnel door, which records it
 /// on the frame's log as it records any unreadable margin; an unreadable
 /// margin never classifies positive.
-pub(crate) fn unread(name: &'static str, band: Band) -> Indeterminate {
-    crate::dihedral::decide_positive(name, Margin::of(f64::NAN), band)
-        .err()
-        .unwrap_or_else(|| unreachable!("an unreadable margin never classifies positive"))
+pub(crate) fn unread<N: geom_core::decision::Names>(name: N, band: Band) -> Indeterminate {
+    N::erase(
+        crate::dihedral::decide_positive(name, Margin::of(f64::NAN), band)
+            .err()
+            .unwrap_or_else(|| unreachable!("an unreadable margin never classifies positive")),
+    )
 }
 
 /// `jet`, gated where its normal is defined and well-conditioned: past
 /// the band of an irregular point by [`irregular_reach`]'s estimate
-/// (`"dihedral_side_regular"`), and with `S_u` and `S_v` apart by more
-/// than the band over `reach` (`"wedge_chart_conditioning"`: the sine of
+/// (`geom_brep::SideRead::Regular`), and with `S_u` and `S_v` apart by more
+/// than the band over `reach` (`geom_brep::WedgeChartRead::Conditioning`: the sine of
 /// their angle, levered at `reach`), so the normal's direction is not
 /// read off two nearly parallel tangents.
 fn conditioned<T: Decide>(
@@ -746,10 +794,15 @@ fn conditioned<T: Decide>(
     reach: T,
     band: Band,
 ) -> Result<SurfaceJet<T>, Indeterminate> {
-    let gate = |name, length: T| crate::dihedral::decide_positive(name, Margin::of(length), band);
-    gate("dihedral_side_regular", irregular_reach(&jet, reach))?;
+    crate::dihedral::decide_positive(
+        SideRead::Regular,
+        Margin::of(irregular_reach(&jet, reach)),
+        band,
+    )
+    .map_err(Escalation::erased)?;
     let sine = jet.du.cross(jet.dv).norm() / (jet.du.norm() * jet.dv.norm());
-    gate("wedge_chart_conditioning", sine * reach)?;
+    crate::dihedral::decide_positive(WedgeChartRead::Conditioning, Margin::of(sine * reach), band)
+        .map_err(Escalation::erased)?;
     Ok(jet)
 }
 
@@ -766,21 +819,21 @@ type LineSide<T> = (T, SpanBeside);
 ///
 /// A line is an interior crease run, or a closed chart's seam (its two
 /// domain ends decided one line where the station is, by the distance
-/// between them, `"wedge_chart_closed"`); an open chart's end is no line,
+/// between them, `geom_brep::WedgeChartRead::Closed`); an open chart's end is no line,
 /// its one side being the face. Whether an end closes is asked only
 /// where the walk reads a side past it: a side inside the domain is the
 /// station's own jet whether or not the chart closes. The station lies on a line where its own
 /// parameter lies within the band of the line's, metered at the chart's
-/// speed across it (`"wedge_chart_line"`). There the face is read at the
+/// speed across it (`geom_brep::WedgeChartRead::Line`). There the face is read at the
 /// line, on the side the walk reaches it from and the side it leaves on:
 /// an edge crossing the line (its image's rate across the line decided,
-/// `"wedge_chart_crossing"`) reads the span it comes from before and the
+/// `geom_brep::WedgeChartRead::Crossing`) reads the span it comes from before and the
 /// span it enters after, and one running along it reads the span its
 /// loop's material lies in, by `runs` and `sense`, both times
-/// (`"wedge_chart_loop_side"`). A side past a closed chart's end is read
+/// (`geom_brep::WedgeChartRead::LoopSide`). A side past a closed chart's end is read
 /// at its other end. A line within the band of the station in space but
 /// not in the chart is another sheet of it, and escalates: the station's
-/// own jet would not be read beside it (`"dihedral_side_crease"`).
+/// own jet would not be read beside it (`geom_brep::SideRead::Crease`).
 ///
 /// # Errors
 ///
@@ -817,7 +870,7 @@ pub(crate) fn chart_station_jets<T: Decide>(
             ChartDir::U => chart.ders(c, v).point,
             ChartDir::V => chart.ders(u, c).point,
         };
-        let in_chart = |c: T| near_as("wedge_chart_line", (p - c).abs() * speed, band).is_some();
+        let in_chart = |c: T| near_as(WedgeChartRead::Line, (p - c).abs() * speed, band).is_some();
         let runs_at: Vec<T> = knots.breakpoints().collect();
         let last = runs_at.len() - 1;
         let mut lines: Vec<(usize, T)> = Vec::new();
@@ -827,10 +880,11 @@ pub(crate) fn chart_station_jets<T: Decide>(
                 lines.push((r, c));
             } else {
                 crate::dihedral::decide_positive(
-                    "dihedral_side_crease",
+                    SideRead::Crease,
                     Margin::of((on_line(c) - at).norm()),
                     band,
-                )?;
+                )
+                .map_err(Escalation::erased)?;
             }
         }
         let (c0, c1) = (runs_at[0], runs_at[last]);
@@ -855,7 +909,7 @@ pub(crate) fn chart_station_jets<T: Decide>(
                     .fold(T::from_f64(0.0), |m, d| m.max(d)),
             };
             crate::dihedral::decide_magnitude_reported(
-                "wedge_chart_closed",
+                WedgeChartRead::Closed,
                 Margin::of((on_line(c0) - on_line(c1)).norm().max(rows)),
                 band,
             )
@@ -875,19 +929,20 @@ pub(crate) fn chart_station_jets<T: Decide>(
             // question-mark: not-a-search — every crease run the station is not on must lie off it
             // in space, in both chart directions (another sheet escalates); every line is needed,
             // so the first refusal is as good as any.
-            crate::dihedral::decide_positive("dihedral_side_crease", Margin::of(far), band)?;
+            crate::dihedral::decide_positive(SideRead::Crease, Margin::of(far), band)
+                .map_err(Escalation::erased)?;
             None
         };
         let (run, c, seam) = match (lines.as_slice(), end) {
             ([], None) => continue,
             (&[(run, c)], None) => (run, c, None),
             ([], Some((run, c, other))) => (run, c, Some(other)),
-            (&[(run, c)], Some(_)) if !closed()? => (run, c, None),
-            _ => return Err(unread("wedge_chart_line", band)),
+            (&[(run, c)], Some(_)) if !closed().map_err(Escalation::erased)? => (run, c, None),
+            _ => return Err(unread(WedgeChartRead::Line, band)),
         };
         let (across, other) = dir.pick(((a, b), (b, a)));
         let crossing = crate::dihedral::decide(
-            "wedge_chart_crossing",
+            WedgeChartRead::Crossing,
             Margin::of(across * speed * lever),
             band,
         );
@@ -900,8 +955,10 @@ pub(crate) fn chart_station_jets<T: Decide>(
                     Runs::Against => T::from_f64(-1.0),
                     // An end of a chart that does not close there is the
                     // face's one side, whichever side the loop is on.
-                    Runs::Unknown if seam.is_some() && !closed()? => continue,
-                    Runs::Unknown => return Err(unread("wedge_chart_loop_side", band)),
+                    Runs::Unknown if seam.is_some() && !closed().map_err(Escalation::erased)? => {
+                        continue;
+                    }
+                    Runs::Unknown => return Err(unread(WedgeChartRead::LoopSide, band)),
                 };
                 // The loop's left, `(−b, a)` rotated from its direction,
                 // read across the line.
@@ -911,10 +968,11 @@ pub(crate) fn chart_station_jets<T: Decide>(
                 } * walks;
                 let other_speed = dir.pick((own.dv.norm(), own.du.norm()));
                 let side = crate::dihedral::decide_nonzero(
-                    "wedge_chart_loop_side",
+                    WedgeChartRead::LoopSide,
                     Margin::of(left * other_speed * lever),
                     band,
-                )?;
+                )
+                .map_err(Escalation::erased)?;
                 let up = (side == geom_core::NonzeroSign::Positive) == sense.same_sense();
                 [up, up]
             }
@@ -924,7 +982,7 @@ pub(crate) fn chart_station_jets<T: Decide>(
         // there, and an end that does not close is no line.
         if seam.is_some() {
             let inside = |up: bool| (run == 0) == up;
-            if increasing.into_iter().all(inside) || !closed()? {
+            if increasing.into_iter().all(inside) || !closed().map_err(Escalation::erased)? {
                 continue;
             }
         }
@@ -952,7 +1010,7 @@ pub(crate) fn chart_station_jets<T: Decide>(
 }
 
 /// Which side of `line` the box `[lo, hi]` (its parameter range across
-/// the line) lies on, if one (`dihedral_side_crease_side`): for an
+/// the line) lies on, if one (`SideRead::CreaseSide`): for an
 /// interior line, the side the box reaches past the line on, and not the
 /// other; for a seam, the domain end the box touches (beside the first
 /// run, above it, or the last, below it), and not the other, or, for a box
@@ -978,12 +1036,12 @@ fn side_of_line<T: Decide>(
         let jet = chart.ders_beside(u, v, line.dir.beside(run, side));
         let speed = line.dir.pick((jet.du, jet.dv)).norm();
         crate::dihedral::decide(
-            "dihedral_side_crease_side",
+            SideRead::CreaseSide,
             Margin::metered(m, geom_core::InfSpeed::new(speed)),
             band,
         )
         .map(|sign| sign == geom_core::Sign::Positive)
-        .map_err(Err)
+        .map_err(|cause| Err(cause.erased()))
     };
     let above = (line.run, RunSide::Above);
     Ok(match line.seam_end {
@@ -1027,7 +1085,7 @@ fn normal_of_jet<T: Decide>(
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
     if let Some(reading) = near_as(
-        "dihedral_side_regular",
+        SideRead::Regular,
         irregular_reach(jet, reach.length()),
         band,
     ) {
@@ -1054,7 +1112,7 @@ fn normal_of_jet<T: Decide>(
 /// takes them), the jet is read on the span beside each line there
 /// ([`geom::NurbsSurface::ders_beside`]). Otherwise the sector may hold
 /// both sides, and it reads only if the one-sided normals on every side
-/// it may hold are decided one (`dihedral_side_crease_fold`, their angle
+/// it may hold are decided one (`SideRead::CreaseFold`, their angle
 /// levered at `reach`), as on a flat chart. Each jet read is checked
 /// regular ([`regular_jet`]'s reading). Off every crease it is
 /// [`regular_jet`] then [`chart_normal_at`].
@@ -1165,13 +1223,13 @@ pub fn chart_normal_beside<T: Decide>(
             };
             let turn = (side.0.vec() - first.vec()).norm();
             match crate::dihedral::decide_magnitude_reported(
-                "dihedral_side_crease_fold",
+                SideRead::CreaseFold,
                 Margin::levered(turn, reach),
                 band,
             ) {
                 Ok((Magnitude::Zero, _)) => {}
                 Ok((Magnitude::Positive, _)) => return Err(fold),
-                Err(diag) => return Err(Err(diag)),
+                Err(diag) => return Err(Err(diag.erased())),
             }
         }
     }
@@ -1233,8 +1291,14 @@ mod tests {
         let elsewhere: Vec<std::path::PathBuf> = sources
             .into_iter()
             .filter(|path| {
-                !path.ends_with("dihedral_side.rs")
-                    && test_utils::source::code_only(&std::fs::read_to_string(path).unwrap())
+                if path.ends_with("dihedral_side.rs") {
+                    return false;
+                }
+                // A file whose text holds no `at_place` has none in its
+                // code, so only the files that do are lexed.
+                let raw = std::fs::read_to_string(path).unwrap();
+                test_utils::source::holds(&raw, "at_place")
+                    && test_utils::source::code_only(&raw)
                         .split(|c: char| !(c.is_alphanumeric() || c == '_'))
                         .any(|word| word == "at_place")
             })
@@ -1277,7 +1341,7 @@ mod tests {
             uv,
             p,
             reach,
-            "a_row",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();
@@ -1289,7 +1353,7 @@ mod tests {
             uv,
             p.map(seeded).map(Real::without_tangent),
             reach,
-            "a_row",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .unwrap();
@@ -1308,7 +1372,7 @@ mod tests {
             (Dual64::constant(uv.0), Dual64::constant(uv.1)),
             p.map(seeded),
             fixture_lever(Dual64::constant(1.0)),
-            "a_row",
+            geom_core::test_support::StandIn::Reading,
             band(),
         )
         .unwrap()

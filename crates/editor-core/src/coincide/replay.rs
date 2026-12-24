@@ -21,6 +21,11 @@
 //! build's, and the identity tier is run only on the margins a rung
 //! asks about.
 //!
+//! **A proof answers for the Zeros it rests on** ([`Standing`]): a closed
+//! form taken because a margin read Zero marks its numbers with that
+//! Zero ([`geom_core::sym::resting`]), and whichever rung proves a row,
+//! every Zero the proof read must be an identity too.
+//!
 //! Either is a theorem for every value at which the construction takes
 //! the decisions it took here (ERROR-DESIGN E12). A replay that refuses,
 //! escalates or takes other decisions at the row's node proves nothing.
@@ -57,6 +62,7 @@ use std::collections::BTreeMap;
 
 use geom_brep::CarrierRelation;
 use geom_core::sym::deferred;
+use geom_core::sym::resting::Rests;
 use geom_core::{Band, BandError, Sym, SymBudget, SymRules, Tol};
 use topo::FaceKey;
 
@@ -136,8 +142,8 @@ pub(super) struct Left {
     /// For two cells with an axis, the first component of one axis, one
     /// radius and one sense it did not establish.
     pub(super) component: Option<Component>,
-    /// The two variables whose difference the row's gap is a constant
-    /// times ([`gap`]): read as one, they prove it.
+    /// The two variables whose difference each open Zero of the row is a
+    /// constant times ([`gap`]): read as one, they prove it.
     pub(super) gap: Option<[crate::VarId; 2]>,
     /// The pose a mate reads off each of the row's two faces
     /// ([`pose_kinds`]).
@@ -388,11 +394,20 @@ impl Open<'_> {
         let Ok(band) = self.band else {
             return false;
         };
-        asks(doc, node, row)
-            && (heading.is_some_and(|heading| {
-                pair_arm(&replay.0, row, band)
-                    .is_some_and(|arm| swept_along(doc, &replay.0, heading, arm, band, self.tol))
-            }) || matches!(carrier_verdict(&replay.0, row, band, stated), Some(Ok(()))))
+        if !asks(doc, node, row) {
+            return false;
+        }
+        let ev = &replay.0;
+        // The edited document's own Zeros: each mark is read off the
+        // bodies this replay built, and no residual is read here.
+        let standing = Standing::of((doc, ev), row, [None; 2]);
+        let whole = |read| standing.settle(read).is_ok();
+        heading
+            .and_then(|heading| {
+                swept_along(doc, ev, heading, pair_arm(ev, row, band)?, band, self.tol)
+            })
+            .is_some_and(whole)
+            || matches!(carrier_verdict(ev, row, band, stated), Some(Ok(read)) if whole(read))
     }
 
     /// **Whether `replay` proves `row`** as [`rungs`] would, for a row
@@ -529,6 +544,7 @@ fn prove_row(
             ..Left::unread(why)
         }))
     };
+    let standing = Standing::of((doc, ev), row, reads);
     if row.site == topo::DecisionSite::CensusAtRest {
         if let Some(why) = at_rest_unbuilt(ev, row) {
             return left(why);
@@ -538,17 +554,13 @@ fn prove_row(
             return left(Unreplayed::Refused);
         };
         return Ok(match carrier_verdict(ev, row, band, stated) {
-            Some(Ok(())) => Ok(Rung::CarrierVerdict),
-            Some(Err(CarrierFail::Undischarged(why, ball))) => Err(Left {
-                gap: ball.and_then(|ball| gap(doc, ball)),
-                reads,
-                ..Left::of(numeric(why))
-            }),
-            Some(Err(CarrierFail::Left(component, why))) => Err(Left {
-                component: Some(component),
-                reads,
-                ..Left::of(unestablished(why))
-            }),
+            Some(Ok(read)) => standing.settle(read).map(|()| Rung::CarrierVerdict),
+            Some(Err(CarrierFail::Undischarged(why, ball))) => {
+                Err(standing.open(numeric(why), None, ball))
+            }
+            Some(Err(CarrierFail::Left(component, why, read))) => {
+                Err(standing.open(unestablished(why), Some(component), read))
+            }
             Some(Err(CarrierFail::Frame)) => return left(Unreplayed::Frame),
             None => return left(Unreplayed::OtherDecisions),
         });
@@ -568,50 +580,110 @@ fn prove_row(
     };
     if let (Some(heading), Ok(band)) = (heading, band)
         && let Some(arm) = pair_arm(ev, row, band)
-        && swept_along(doc, ev, heading, arm, band, tol)
+        && let Some(read) = swept_along(doc, ev, heading, arm, band, tol)
+        && standing.settle(read).is_ok()
     {
         return Ok(Ok(Rung::MarginIdentity));
     }
-    let (mut component, mut residual) = (None, replayed.margin);
+    let deciding = Rests::on(replayed.margin);
+    let (mut component, mut residual) = (None, Some(deciding));
     if let Ok(band) = band {
         match carrier_verdict(ev, row, band, stated) {
-            Some(Ok(())) => return Ok(Ok(Rung::CarrierVerdict)),
+            Some(Ok(read)) => return Ok(standing.settle(read).map(|()| Rung::CarrierVerdict)),
             Some(Err(CarrierFail::Frame)) => return left(Unreplayed::Frame),
-            Some(Err(CarrierFail::Left(left, _))) => component = Some(left),
-            Some(Err(CarrierFail::Undischarged(_, Some(ball)))) => residual = ball,
+            Some(Err(CarrierFail::Left(left, _, read))) => {
+                (component, residual) = (Some(left), read);
+            }
+            Some(Err(CarrierFail::Undischarged(_, Some(ball)))) => residual = Some(ball),
             Some(Err(CarrierFail::Undischarged(_, None))) | None => {}
         }
     }
     if cancel.is_canceled() {
         return Err(Canceled);
     }
-    Ok(deferred::discharge_or_why(replayed.margin)
-        .map(|()| Rung::MarginIdentity)
-        .map_err(|why| Left {
-            component,
-            // Where a carrier component is left, the deciding margin is
-            // not the row's whole residual.
-            gap: match component {
-                None => gap(doc, residual),
-                Some(_) => None,
-            },
-            reads,
-            ..Left::of(numeric(why))
-        }))
+    Ok(match deferred::discharge_or_why(replayed.margin) {
+        Ok(()) => standing.settle(deciding).map(|()| Rung::MarginIdentity),
+        Err(why) => Err(standing.open(numeric(why), component, residual)),
+    })
 }
 
-/// **The two variables a deciding margin is the difference of**: where
-/// its form is a constant times the difference of two symbols
-/// ([`deferred::difference_of_two_symbols`]), each a free variable of
-/// `doc` ([`crate::analysis::symbol_in`]), the two of one kind. Their
-/// values are equal: each binds its value plus its symbol
-/// ([`crate::analysis::var_env_symbolic`]), so the two values cancelled
-/// in the form. `None` for any other margin.
-fn gap(
-    doc: &crate::doc::Doc<ProfileProgram>,
-    margin: geom_core::MarginDiag,
-) -> Option<[crate::VarId; 2]> {
-    let [a, b] = deferred::difference_of_two_symbols(margin)?;
+/// **What a row is left with where a proof of it is not whole**, read
+/// once for every rung.
+struct Standing<'a> {
+    doc: &'a crate::doc::Doc<ProfileProgram>,
+    /// The Zeros the radii rest on, of a row that decides two cylinders
+    /// one; `None` for any other row.
+    radii: Option<Rests>,
+    reads: [Option<crate::VarKind>; 2],
+}
+
+impl<'a> Standing<'a> {
+    fn of(
+        (doc, ev): (&'a crate::doc::Doc<ProfileProgram>, &ReadEvaluation<Lane>),
+        row: &NamedCoincidence,
+        reads: [Option<crate::VarKind>; 2],
+    ) -> Self {
+        let radius = |cell| {
+            let (body, face) = face_of(ev, cell)?;
+            match body.body().face_surface(face).ok()? {
+                geom::Surface::Cylinder { radius, .. } => Some(radius.get().rests()),
+                _ => None,
+            }
+        };
+        let radii = match (row.relation, row.cells.as_slice()) {
+            (topo::Relation::SameOriented | topo::Relation::SameOpposite, [a, b]) => {
+                radius(a).zip(radius(b)).map(|(a, b)| a.and(b))
+            }
+            _ => None,
+        };
+        Self { doc, radii, reads }
+    }
+
+    /// **The one conjunction every rung passes**: whether each Zero the
+    /// proof `read` is an identity; what the row is left where one is
+    /// not. A Zero a surface's form was chosen on marks the numbers it
+    /// gave the surface, and a verdict that two surfaces are one reads
+    /// every number that places either, so `read` holds each of them.
+    /// Two cylinders are left their radius where a radius rests on the
+    /// Zero, which a wall's other end does not share, else their axis.
+    fn settle(&self, read: Rests) -> Result<(), Left> {
+        deferred::rests_or_why(read).map_err(|why| {
+            let component = self.radii.map(|radii| match deferred::rests_or_why(radii) {
+                Err(_) => Component::Radius,
+                Ok(()) => Component::Axis,
+            });
+            self.open(numeric(why), component, Some(read))
+        })
+    }
+
+    /// The row left open: its first component `component`, and the edit
+    /// that closes every Zero of `residual` at once, where they are one
+    /// pair's difference ([`gap`]); `None` where the row's residual was
+    /// not read whole.
+    fn open(
+        &self,
+        why: (Unreplayed, Recourse),
+        component: Option<Component>,
+        residual: Option<Rests>,
+    ) -> Left {
+        Left {
+            component,
+            gap: residual.and_then(|read| gap(self.doc, read)),
+            reads: self.reads,
+            ..Left::of(why)
+        }
+    }
+}
+
+/// **The two variables every open Zero of `rests` is the difference
+/// of**: where each one's form is a constant times the difference of one
+/// pair of symbols ([`deferred::difference_of_two_symbols`]), each a
+/// free variable of `doc` ([`crate::analysis::symbol_in`]), the two of
+/// one kind. Their values are equal: each binds its value plus its
+/// symbol ([`crate::analysis::var_env_symbolic`]), so the two values
+/// cancelled in the form. `None` for any other set.
+fn gap(doc: &crate::doc::Doc<ProfileProgram>, rests: Rests) -> Option<[crate::VarId; 2]> {
+    let [a, b] = deferred::difference_of_two_symbols(rests)?;
     let scope = crate::analysis::symbol_scope(doc.id(), None);
     let var = |symbol| {
         doc.free_vars()
@@ -647,17 +719,19 @@ geom_core::decisions! {
         /// A traced sweep's heading off its traced face's axis
         /// ([`swept_along`]).
         SweptAlong,
-        /// [`one_cylinder`]'s metre data: the second axis's offset at
-        /// the foot of the pair's extent, the radii's differences.
+        /// [`one_cylinder`]'s second axis's offset at the foot of the
+        /// pair's extent.
         OneCylinder,
+        /// The difference of [`one_cylinder`]'s radii.
+        OneCylinderRadius,
         /// [`one_cylinder`]'s axis parallelism: the axes' tilt
         /// `|da × db|`, levered at the pair's reach.
         OneCylinderAxis,
     }
 }
 
-/// **Whether a traced sweep runs along the face its piece leaves**, the
-/// heading the trace statement leaves to the replay
+/// **The Zeros that show a traced sweep runs along the face its piece
+/// leaves**, the heading the trace statement leaves to the replay
 /// ([`super::Traced::HeadingUnread`]): the face, read as the profile
 /// reads it through its decided frame ([`ReadEvaluation::traced_faces_of`]), on a cylinder whose axis,
 /// carried into the sketch's coordinates, has no component across the
@@ -669,7 +743,7 @@ geom_core::decisions! {
 /// a sine levered at `arm`, the reach of the two faces the row decided
 /// ([`pair_arm`]), which a tilt of the sweep turns its wall across. A
 /// face on any other carrier, or one the replay does not read, is not
-/// shown so.
+/// shown so: `None`.
 fn swept_along(
     doc: &crate::doc::Doc<ProfileProgram>,
     ev: &ReadEvaluation<Lane>,
@@ -677,13 +751,11 @@ fn swept_along(
     arm: geom_core::Lever<Lane>,
     band: Band,
     tol: Tol,
-) -> bool {
+) -> Option<Rests> {
     let Some(Ok(faces)) = ev.traced_faces_of(doc, heading.profile, tol) else {
-        return false;
+        return None;
     };
-    let Some(across) = faces.get(heading.face).and_then(axis_in_sketch) else {
-        return false;
-    };
+    let across = faces.get(heading.face).and_then(axis_in_sketch)?;
     // Unsourced lever: the pair's reach (`carrier_pair_arm`), entered as the
     // power of two at or above it. A positive constant factor leaves a
     // margin zero as a polynomial exactly where its sine is, so the tier
@@ -694,7 +766,7 @@ fn swept_along(
     //   at or above a decided pair's reach, a lever's scale: a positive constant factor, so the
     //   margin it levers is zero as a polynomial exactly where its sine is
     let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(libm::exp2(
-        libm::log2(geom_core::Bounds::hi(arm.length())).ceil(),
+        libm::log2(geom_core::interval::certified_hi(arm.length())).ceil(),
     )));
     let zero = |component: Lane| {
         geom_core::k_stats::decide_reported(
@@ -702,9 +774,11 @@ fn swept_along(
             geom_core::Margin::levered(component, arm),
             band,
         )
-        .is_ok_and(|d| deferred::discharge(d.margin))
+        .ok()
+        .filter(|d| deferred::discharge(d.margin))
+        .map(|d| Rests::on(d.margin))
     };
-    zero(across.x) && zero(across.y)
+    Some(zero(across.x)?.and(zero(across.y)?))
 }
 
 /// **The arm a row's angular datum is levered at**: the reach of the
@@ -794,18 +868,20 @@ fn why_no_value(ev: &ReadEvaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
 }
 
 /// Why a carrier verdict the replay reads is not proven.
+#[derive(Debug)]
 enum CarrierFail {
     /// Its Zero over the faces is not discharged, for this reason; and,
-    /// for two planes, the margin of their verdict over the ball
-    /// enclosing them ([`topo::boolean::seated_planes_over_ball`]),
-    /// itself not discharged.
-    Undischarged(deferred::Undischarged, Option<geom_core::MarginDiag>),
+    /// for two planes, what their verdict over the ball enclosing them
+    /// ([`topo::boolean::seated_planes_over_ball`]) stands on, itself not
+    /// discharged.
+    Undischarged(deferred::Undischarged, Option<Rests>),
     /// One cell's body could not be read into the other's frame.
     Frame,
     /// Two cylinders, read as one axis, one radius and one sense
-    /// ([`one_cylinder`]): this component is not established, for this
-    /// reason.
-    Left(Component, Unestablished),
+    /// ([`one_cylinder`]): this component, the first, is not established,
+    /// for this reason; and what all of them stand on, `None` where one
+    /// was not read or no Zero would establish it.
+    Left(Component, Unestablished, Option<Rests>),
 }
 
 /// Why [`one_cylinder`] did not establish a component.
@@ -830,8 +906,8 @@ fn unestablished(why: Unestablished) -> (Unreplayed, Recourse) {
 }
 
 /// **The kernel's carrier-pair verdict on the row's two cells**, where
-/// the row decided two faces one carrier: whether every Zero it stands
-/// on is proven, or why the first that is not keeps, or that one cell
+/// the row decided two faces one carrier: the Zeros it stands on, its own
+/// margin's proven, or why the first that is not keeps, or that one cell
 /// could not be read into the frame the verdict is decided in; `None`
 /// where the replay reads no such verdict (not two faces, a face it did
 /// not build, or another relation decided). A meeting of cells at a
@@ -853,7 +929,7 @@ fn carrier_verdict(
     row: &NamedCoincidence,
     band: Band,
     stated: bool,
-) -> Option<Result<(), CarrierFail>> {
+) -> Option<Result<Rests, CarrierFail>> {
     let wanted = match row.relation {
         topo::Relation::SameOriented => CarrierRelation::SameOriented,
         topo::Relation::SameOpposite => CarrierRelation::SameOpposite,
@@ -880,19 +956,21 @@ fn carrier_verdict(
     // a variable edit is read from.
     let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
         Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => Some(
-            deferred::discharge_or_why(verdict.margin()).or_else(|why| match over_ball() {
-                Some(ball) if deferred::discharge(ball) => Ok(()),
-                ball => Err(CarrierFail::Undischarged(why, ball)),
-            }),
+            deferred::discharge_or_why(verdict.margin())
+                .map(|()| Rests::on(verdict.margin()))
+                .or_else(|why| match over_ball() {
+                    Some(ball) if deferred::discharge(ball) => Ok(Rests::on(ball)),
+                    ball => Err(CarrierFail::Undischarged(why, ball.map(Rests::on))),
+                }),
         ),
         _ => None,
     };
     match one_cylinder((a_in, fa), (b_in, fb), wanted, band, stated) {
         None => kernel(),
-        Some(Ok(())) => Some(Ok(())),
-        Some(Err((component, why))) => match kernel() {
-            Some(Ok(())) => Some(Ok(())),
-            _ => Some(Err(CarrierFail::Left(component, why))),
+        Some(Ok(read)) => Some(Ok(read)),
+        Some(Err(left)) => match kernel() {
+            Some(Ok(read)) => Some(Ok(read)),
+            _ => Some(Err(left)),
         },
     }
 }
@@ -900,27 +978,25 @@ fn carrier_verdict(
 /// **Two faces on cylinders, read as one axis, one radius and one
 /// sense**: the axis as stated where `stated`, else the two axes one
 /// line in the symbols; the radii's difference zero in the symbols (one
-/// `Length` read twice), and each face's rims ([`rim_radii`]) its own
-/// cylinder's radius, so a wall a revolve read as a cylinder from the
-/// values of its meridian's two ends is not one radius by that reading
-/// alone; the material sides' bits giving `wanted`. The first component
-/// not established and why; `None` where either face is not on a
-/// cylinder.
+/// `Length` read twice); the material sides' bits giving `wanted`. The
+/// Zeros the components stand on, or the first component not established,
+/// why, and those Zeros where all were read; `None` where either face is
+/// not on a cylinder. That each wall is a cylinder at all is the Zero
+/// its radius is marked with, so the radii read it however the axis is.
 ///
 /// Where the axis is decided, its tilt and offset and the radii's
 /// difference are the kernel's own data (`topo::boolean::cylinder_pair_data`),
 /// read over the pair's extent and decided under the replay's names; an
 /// extent that does not read leaves the axis unestablished, with the pair
 /// door's reason. Where the mates state the axis, the radii's difference
-/// is read as it stands, with no extent. The rims and the sense are the
-/// replay's.
+/// is read as it stands, with no extent. The sense is the replay's.
 fn one_cylinder(
     (a, fa): (topo::Seat<'_, Lane>, FaceKey),
     (b, fb): (topo::Seat<'_, Lane>, FaceKey),
     wanted: CarrierRelation,
     band: Band,
     stated: bool,
-) -> Option<Result<(), (Component, Unestablished)>> {
+) -> Option<Result<Rests, CarrierFail>> {
     use geom_brep::CarrierDesc::Cylinder;
     let (
         Some(Cylinder {
@@ -940,86 +1016,67 @@ fn one_cylinder(
     else {
         return None;
     };
-    let zero_as = |read: ReplayRead, m: geom_core::Margin<Lane>| {
-        geom_core::k_stats::decide_reported(read, m, band)
-            .map_or(Err(deferred::Undischarged::Otherwise), |d| {
-                deferred::discharge_or_why(d.margin)
-            })
-            .map_err(Unestablished::Undischarged)
-    };
-    let established = || {
-        // Where the axis is decided, the pair's data as the kernel's
-        // ladder reads them (`topo::boolean::cylinder_pair_data`): the
-        // tilt `|da × db|` levered at the pair's reach, the second axis's
-        // offset at the foot of that extent, and the radii's difference,
-        // so the replay and the kernel decide one cylinder's data alike.
-        // Where the mates state the axis, nothing is read over the
-        // extent, and the radii's difference is read as it stands.
-        let radii = if stated {
-            geom_core::Margin::of(ra - rb)
-        } else {
-            let data = match topo::boolean::cylinder_pair_data((a, fa), (b, fb), band) {
-                Ok(Some(data)) => data,
-                Ok(None) => unreachable!("two faces on cylinders read a cylinder pair's data"),
-                Err(unread) => {
-                    return Err((Component::Axis, Unestablished::ExtentUnread(unread)));
-                }
-            };
-            zero_as(ReplayRead::OneCylinderAxis, data.tilt)
-                .map_err(|why| (Component::Axis, why))?;
-            zero_as(ReplayRead::OneCylinder, data.offset).map_err(|why| (Component::Axis, why))?;
-            data.radius
-        };
-        let radius = |why| (Component::Radius, why);
-        for ((seat, face), r) in [((a, fa), &ra), ((b, fb), &rb)] {
-            let rims = rim_radii(seat.body(), face);
-            if rims.len() < 2 {
-                return Err(radius(Unestablished::Undischarged(
-                    deferred::Undischarged::Otherwise,
+    // Where the axis is decided, the pair's data as the kernel's ladder
+    // reads them (`topo::boolean::cylinder_pair_data`): the tilt
+    // `|da × db|` levered at the pair's reach, the second axis's offset at
+    // the foot of that extent, and the radii's difference, so the replay
+    // and the kernel decide one cylinder's data alike. Where the mates
+    // state the axis, nothing is read over the extent, and the radii's
+    // difference is read as it stands.
+    let components = if stated {
+        vec![(
+            Component::Radius,
+            ReplayRead::OneCylinderRadius,
+            geom_core::Margin::of(ra - rb),
+        )]
+    } else {
+        let data = match topo::boolean::cylinder_pair_data((a, fa), (b, fb), band) {
+            Ok(Some(data)) => data,
+            Ok(None) => unreachable!("two faces on cylinders read a cylinder pair's data"),
+            Err(unread) => {
+                return Some(Err(CarrierFail::Left(
+                    Component::Axis,
+                    Unestablished::ExtentUnread(unread),
+                    None,
                 )));
             }
-            for rim in rims {
-                zero_as(ReplayRead::OneCylinder, geom_core::Margin::of(rim - *r))
-                    .map_err(radius)?;
-            }
-        }
-        zero_as(ReplayRead::OneCylinder, radii).map_err(radius)?;
-        if (sa == sb) != (wanted == CarrierRelation::SameOriented) {
-            return Err((
-                Component::Sense,
-                Unestablished::Undischarged(deferred::Undischarged::Otherwise),
-            ));
-        }
-        Ok(())
+        };
+        vec![
+            (Component::Axis, ReplayRead::OneCylinderAxis, data.tilt),
+            (Component::Axis, ReplayRead::OneCylinder, data.offset),
+            (
+                Component::Radius,
+                ReplayRead::OneCylinderRadius,
+                data.radius,
+            ),
+        ]
     };
-    Some(established())
-}
-
-/// **The radii of the circles bounding `face`**: a revolved wall's
-/// rims, each the radius of the meridian end it turns, where the
-/// wall's cylinder reads one end's alone.
-fn rim_radii(body: &topo::Body<Lane>, face: FaceKey) -> Vec<Lane> {
-    let Some(f) = body.face(face) else {
-        return Vec::new();
-    };
-    // A lone vertex bounds no rim, and has no cycle.
-    f.half_edges()
-        .into_iter()
-        .filter_map(|he| {
-            let he = body.get_half_edge(he)?;
-            match body
-                .edge(he.edge)
-                .and_then(topo::EdgeView::certified)
-                .map(geom_brep::EdgeCurve::carrier)
-            {
-                Some(geom::Curve3::Circle(circle)) => {
-                    let radius = circle.radius();
-                    Some(radius)
-                }
-                _ => None,
-            }
-        })
-        .collect()
+    let (mut stands, mut left) = (Some(Rests::NONE), None);
+    for (component, name, margin) in components {
+        let decided = geom_core::k_stats::decide_reported(name, margin, band).ok();
+        let why = decided.map_or(Err(deferred::Undischarged::Otherwise), |d| {
+            deferred::discharge_or_why(d.margin)
+        });
+        stands = stands
+            .zip(decided)
+            .map(|(all, d)| all.and(Rests::on(d.margin)));
+        if let Err(why) = why {
+            left.get_or_insert((component, Unestablished::Undischarged(why)));
+        }
+    }
+    // A sense is a bit, which no Zero establishes.
+    if (sa == sb) != (wanted == CarrierRelation::SameOriented) {
+        left.get_or_insert((
+            Component::Sense,
+            Unestablished::Undischarged(deferred::Undischarged::Otherwise),
+        ));
+        stands = None;
+    }
+    Some(match (left, stands) {
+        (None, Some(stands)) => Ok(stands),
+        (Some((component, why)), stands) => Err(CarrierFail::Left(component, why, stands)),
+        (None, None) => unreachable!("a component not read is left"),
+    })
 }
 
 /// The face `cell` names, as the replay built it: the body of the read
@@ -1096,13 +1153,13 @@ mod tests {
         let offset: Vec<_> = recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == ReplayRead::OneCylinder.key())
+            .filter(|v| v.predicate == ReplayRead::OneCylinder.erased())
             .collect();
         assert!(offset.is_empty(), "no projection decided Zero: {offset:?}");
         let escalated: Vec<_> = recorded
             .escalations
             .iter()
-            .filter(|e| e.predicate() == ReplayRead::OneCylinder.key())
+            .filter(|e| e.predicate() == ReplayRead::OneCylinder.erased())
             .map(|e| e.source.margin)
             .collect();
         let dx = d / 2f64.sqrt();
@@ -1113,7 +1170,7 @@ mod tests {
             recorded.escalations
         );
         assert!(
-            matches!(read, Some(Err((Component::Axis, _)))),
+            matches!(read, Some(Err(CarrierFail::Left(Component::Axis, ..)))),
             "the axis is not established: {read:?}"
         );
     }
@@ -1147,7 +1204,7 @@ mod tests {
                         (topo::Seat::own(&b), fb),
                         band,
                     )
-                    .map(|arm| <Lane as geom_core::Bounds>::hi(arm.length()));
+                    .map(|arm| geom_core::test_support::RawEnds::hi(arm.length()));
                     let read = one_cylinder(
                         (topo::Seat::own(&a), fa),
                         (topo::Seat::own(&b), fb),
@@ -1169,12 +1226,12 @@ mod tests {
             .recorded()
             .verdicts
             .iter()
-            .filter(|v| v.predicate == ReplayRead::OneCylinderAxis.key())
+            .filter(|v| v.predicate == ReplayRead::OneCylinderAxis.erased())
             .map(|v| v.sign)
             .collect();
         assert_eq!(axis, [geom_core::Sign::Zero], "one tilt, read at the reach");
         assert!(
-            matches!(read, Some(Err((Component::Axis, _)))),
+            matches!(read, Some(Err(CarrierFail::Left(Component::Axis, ..)))),
             "a numeric tilt does not discharge: {read:?}"
         );
     }

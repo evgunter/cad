@@ -77,7 +77,11 @@ const NOTCHED: &[(f64, f64)] = &[
 
 /// The three rungs this probe exists for — one name set, shared by
 /// both lanes since #652.
-const SECTOR_PREDICATES: [&str; 3] = ["sector_arm", "sector_reflex", "sector_straight"];
+const SECTOR_PREDICATES: [geom_core::Predicate; 3] = [
+    geom_brep::SectorRead::Arm.erased(),
+    geom_brep::SectorRead::Reflex.erased(),
+    geom_brep::SectorRead::Straight.erased(),
+];
 
 fn bx(s: f64, x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> topo::Body<Probe> {
     let f = |v: f64| v * s;
