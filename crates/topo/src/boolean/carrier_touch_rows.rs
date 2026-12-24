@@ -478,7 +478,7 @@ fn floor_reads(carrier: &Curve3<f64>, span: (f64, f64), at: Point3<f64>) -> (boo
     let cover = crate::cover::arc_cover(carrier, span).unwrap();
     let floor = crate::containment::arc_distance_floor(carrier, span, at).unwrap();
     (
-        clear(cover.distance_range(&geom::cover::Site::Point(at)).0),
+        clear(cover.nearest_from(&geom::cover::Site::Point(at))),
         floor.clears(clear),
     )
 }
@@ -523,8 +523,7 @@ fn the_touch_gate_clears_an_elliptic_edge_of_a_ball_inside_the_ellipse_away_from
     );
     let near = crate::cover::arc_cover(&carrier, (0.3, 1.2))
         .unwrap()
-        .distance_range(&geom::cover::Site::Point(at))
-        .0;
+        .nearest_from(&geom::cover::Site::Point(at));
     assert!(
         (near - 0.0096).abs() < 1e-4,
         "the cover reads the ball inside the ellipse at {near}, not its gauge's 0.0096"
