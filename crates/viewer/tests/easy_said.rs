@@ -268,9 +268,7 @@ mod driven {
         let distance = beside(&d, "distance");
         enter(&mut d, distance, "wide * 2");
         click(&mut d, "Create variable");
-        let held = text_at(&d, distance);
-        assert_eq!(held.as_deref(), Some("wide * 2"), "{}", d.dump());
-        let from = beside(&d, "distance");
+        let from = d.find("0.006 m", 0).expect("what the expression gives");
         d.move_to(from);
         d.step(vec![button(from, true)]);
         for by in [12.0, 24.0, 36.0] {

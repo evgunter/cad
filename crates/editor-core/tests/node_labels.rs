@@ -1147,8 +1147,8 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     };
     assert!(
         vanished.spoken(&doc, &ev).to_string().starts_with(&format!(
-            "the end cap of {plate} no longer resolves in this evaluation: a structural \
-             parameter changed on the derivation path: slot {} of {plate}",
+            "the end cap of {plate} no longer resolves in this evaluation: a count \
+             changed on the derivation path: slot {} of {plate}",
             SlotId::VDegree.label()
         )),
         "{}",

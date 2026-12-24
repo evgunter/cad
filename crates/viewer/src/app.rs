@@ -5392,7 +5392,19 @@ mod tests {
     fn a_move_that_lands_clears_what_an_earlier_one_was_refused_for() {
         use pncad::document::Frame;
         let tol = pncad::tolerance::witness();
-        let (doc, [block, _], _) = crate::test_support::two_blocks_apart(tol);
+        let (doc, profile) = crate::test_support::inserted(
+            &pncad::document::Doc::empty_derived("moved-alone", tol),
+            crate::test_support::rectangle([0.0, 0.0], 0.01, 0.01),
+            tol,
+        );
+        let (doc, block) = crate::test_support::inserted(
+            &doc,
+            pncad::document::Node::Extrude {
+                profile: profile.into(),
+                distance: crate::test_support::len(0.01),
+            },
+            tol,
+        );
         let mut app = ViewerApp::assemble_on_plate(&egui::Context::default(), tol)
             .expect("startup that needs no graphics device");
         app.session = crate::session::DocSession::inline(doc, tol);
