@@ -285,9 +285,17 @@ fn a_gathers_record_is_its_doors_at_every_lane_and_no_reader_repeats_it() {
             }};
         }
         let witness = records!(f64);
-        assert!(witness[0].1 > 0, "f64: the gate's census is on its node");
-        for (node, (_, ran)) in nodes.iter().zip(&witness).skip(1) {
-            assert_eq!(*ran, 0, "f64: {node:?} repeats the census");
+        let asked = |record: &[String]| record.iter().any(|v| census_question(v));
+        assert!(
+            witness[0].1 > 0 && asked(&witness[0].0),
+            "f64: the gate's census is on its node: {:?}",
+            witness[0]
+        );
+        for (node, (record, ran)) in nodes.iter().zip(&witness).skip(1) {
+            assert!(
+                *ran == 0 && !asked(record),
+                "f64: {node:?} repeats the census: {record:?}"
+            );
         }
         assert_eq!(records!(Interval), witness, "Interval");
         let (symbolic, _) = geom_core::sym::with_session(budget, || records!(Sym<Interval>));
@@ -317,7 +325,10 @@ fn a_census_verdict_read_of_a_gather_logs_none_of_its_gate() {
         }};
     }
     let witness = read!(f64);
-    assert_eq!(witness.1, 0, "f64: the read asks no census question");
+    assert!(
+        witness.1 == 0 && !witness.0.iter().any(|v| census_question(v)),
+        "f64: the read asks no census question: {witness:?}"
+    );
     assert_eq!(read!(Interval), witness, "Interval");
     let budget = DriveConfig::default().symbolic.budget();
     let (symbolic, _) = geom_core::sym::with_session(budget, || read!(Sym<Interval>));
