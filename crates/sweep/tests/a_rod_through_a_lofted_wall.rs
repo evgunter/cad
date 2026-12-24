@@ -918,9 +918,13 @@ impl OnTheWall<'_> {
 /// A point left unplaced because no ray is read across a marched edge: what
 /// `point_in_solid` answers of some points at the least ε
 /// (`work/sectcone/the-moved-rods-meets-answer-no-point-within-them-at-the-least-eps.md`).
-fn uncrossable(e: &topo::ContainError) -> bool {
+fn uncrossable(e: &topo::PointInSolidError) -> bool {
     let said = format!("{e:?}");
     said.contains("cause: Uncrossable") && said.contains("carrier: Spline")
+}
+
+fn never(_: &BooleanError) -> bool {
+    false
 }
 
 /// The post's rows: a round post about `y`, and a ball of radius `r` about a

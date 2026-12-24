@@ -7,8 +7,8 @@
 
 use geom_core::{Band, Point3, Tol};
 use topo::{
-    AtRestBody, ContactRecords, ContainError, SolidContainment, point_in_solid, validate_geometric,
-    validate_pseudomanifold,
+    AtRestBody, ContactRecords, PointInSolidError, SolidContainment, point_in_solid,
+    validate_geometric, validate_pseudomanifold,
 };
 
 /// A region, read as a signed margin: positive inside, negative outside.
@@ -84,7 +84,7 @@ pub fn holds_the_points(
     region: &dyn Fn(Point3<f64>) -> f64,
     (lo, hi): (Point3<f64>, Point3<f64>),
     n: usize,
-) -> Vec<(Point3<f64>, ContainError)> {
+) -> Vec<(Point3<f64>, PointInSolidError)> {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let span = hi - lo;
