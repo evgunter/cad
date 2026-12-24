@@ -128,8 +128,9 @@ fn a_height_with_no_value_at_some_member_is_not_within() {
 /// **An end with no finite height is told as a line with no enclosure**, at
 /// every scalar, and not as one that a smaller box or less rounding cures:
 /// the line's start is no number, or is infinite, or the span ends at no
-/// number, or the plane's normal may be zero over the box. Red where it is
-/// told as the kernel's limit or as undecided.
+/// number, or the plane's normal may be zero over the box, or the start is
+/// any height over the plane. Red where it is told as the kernel's limit or
+/// as undecided.
 #[test]
 fn an_end_with_no_finite_height_is_a_line_with_no_enclosure() {
     let refused = |what: &str, read: Result<BandReading, BandRefusal>| {
@@ -174,6 +175,10 @@ fn an_end_with_no_finite_height_is_a_line_with_no_enclosure() {
     let line = Curve3::line(Point3::origin(), UnitVec3::checked(along));
     let read = Interval::within_band(Reader::EdgeOperand, &line, (zero, one), &plane, band());
     refused("a normal that may be zero", read);
+
+    let any_height = Interval::from_bounds(0.0, f64::INFINITY);
+    let (read, _) = over_the_floor((any_height, zero, zero), (zero, one));
+    refused("a start at any height", read);
 }
 
 /// Whether each escalation on `log` is a terminal sliver.
@@ -242,6 +247,8 @@ fn a_refusal_names_the_end_that_no_smaller_box_decides() {
 /// - and from `2ε` to `54ε` at the other: the upper half of the box is off
 ///   by that end alone, so the box divides.
 ///
+/// Each is asked over the plane and under it.
+///
 /// Red where the end in the gap speaks whatever the other can read, or
 /// where it never does.
 #[test]
@@ -249,11 +256,13 @@ fn an_end_in_the_gap_speaks_only_where_the_other_is_short_of_the_band_s_edge() {
     let eps = band().zero();
     let point = |x: f64| Interval::from_bounds(x, x);
     let (near, far) = (point(0.0), point(10.0));
-    let line = |lo: f64, hi: f64, params| {
-        let rise = Interval::from_bounds((lo - 4.0) * 0.1 * eps, (hi - 4.0) * 0.1 * eps);
-        over_the_floor((point(4.0 * eps), rise, point(0.0)), params)
-    };
-    for params in [(near, far), (far, near)] {
+    let sides = [1.0, -1.0].map(|side| [(side, (near, far)), (side, (far, near))]);
+    for (side, params) in sides.into_iter().flatten() {
+        let line = |lo: f64, hi: f64, params| {
+            let [a, b] = [lo, hi].map(|end| side * (end - 4.0) * 0.1 * eps);
+            let rise = Interval::from_bounds(a.min(b), a.max(b));
+            over_the_floor((point(side * 4.0 * eps), rise, point(0.0)), params)
+        };
         for (lo, hi, terminal) in [(0.5, 9.0, true), (2.0, 54.0, false)] {
             let (read, log) = line(lo, hi, params);
             assert!(matches!(read, Err(BandRefusal::Gap(_))), "{read:?}");

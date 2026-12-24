@@ -153,17 +153,18 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     // included, since those are its cause. The symbolic scalar's own
     // decision tables (`Sym`'s session counts) are not this log: they
     // count every decision each stage took, answering or not.
-    let read = match (carrier, surface) {
+    let (answer, recorded) = match (carrier, surface) {
         (Curve3::Line(line), Surface::Plane { frame }) => line_on_plane(line, params, frame, band),
         _ => {
             let (answer, recorded) =
                 geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
-            answer.map_err(|refusal| (refusal, recorded))
+            (answer, Some(recorded))
         }
     };
-    let reading = read.map_err(|(refusal, its_recording)| {
-        geom_core::k_stats::splice(its_recording);
-        refusal
+    let reading = answer.inspect_err(|_| {
+        if let Some(its_recording) = recorded {
+            geom_core::k_stats::splice(its_recording);
+        }
     })?;
     geom_core::k_stats::answered(
         WithinBandRead::Within,
@@ -348,9 +349,8 @@ fn closed_form_lies<T: Decide>(
 /// another. A line turning about a point off the plane is off it at every
 /// member, and neither end is: that is refused, and a smaller box answers.
 ///
-/// # Errors
-///
-/// The refusal, with the recording of the one end it rests on ([`read`]).
+/// A refusal comes with the recording of the one end that it rests on, and
+/// an answer with none ([`read`]).
 // bounds: within-band — PR 7898 (2026-11-30), the within-band reader: read's own bound split off
 // it, which a point scalar's data are lifted by
 #[expect(
@@ -362,7 +362,10 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
     (t0, t1): (T, T),
     frame: &geom::Frame<T>,
     band: Band,
-) -> Result<BandReading, (BandRefusal, geom_core::k_stats::Detached)> {
+) -> (
+    Result<BandReading, BandRefusal>,
+    Option<geom_core::k_stats::Detached>,
+) {
     let [(start, at_start), (stop, at_stop)] = [t0, t1].map(|t| {
         geom_core::k_stats::detached(|| match T::WITNESS {
             geom_core::Witness::Exact => {
@@ -402,9 +405,9 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
         }
     };
     match rests_on([start, stop]) {
-        RestsOn::Answer(reading) => Ok(reading),
-        RestsOn::Start(cause) => Err((refuse(cause), at_start)),
-        RestsOn::Stop(cause) => Err((refuse(cause), at_stop)),
+        RestsOn::Answer(reading) => (Ok(reading), None),
+        RestsOn::Start(cause) => (Err(refuse(cause)), Some(at_start)),
+        RestsOn::Stop(cause) => (Err(refuse(cause)), Some(at_stop)),
     }
 }
 
