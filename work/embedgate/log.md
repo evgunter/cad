@@ -1685,3 +1685,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 05:19Z **PR 10310 reviewed: APPROVE-WITH-FIXES, 0/3/4, 4/4/4;** 653 crossing bodies, none passed. Five points sent, ahead of the combination on 10376; the main one: a good body whose edge has a slit in each of two coplanar faces is refused. **Ruled:** a meeting passes where it ends one of the edge's slits and lies inside none of the others. Merge order in the gate: 10310, then 10311 (both change `ties.rs`).
 
 2026-12-24 05:20Z **PR 10384's review runs here too**, off the host's list, now A, E, G.
+
+2026-12-24 05:26Z **The host session has a machine (05:25Z);** its list is A (10353's second), E (10333), G (10398), then 10395's two. **PR 10395 frozen at a202aef91d**, H, two concurrent reviews, drawn. **PR 10243 reviewed: APPROVE-WITH-FIXES 0/2/3, 3/3/4**, no wrong certificate; six points sent, the main one a corner at a straight angle that now splits to the floor where it was refused at once; its fixes come before the apex notch's draft.
