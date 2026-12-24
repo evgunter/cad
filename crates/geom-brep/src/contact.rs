@@ -3638,6 +3638,7 @@ mod tests {
                 ],
                 &line([0.0; 3], [0.0, 1.0, 0.0]),
                 (-1.0, 1.0),
+                Ends::Vertices,
                 arm,
             );
             let cause = got.expect_err("no arm decides the crossing");
@@ -3707,6 +3708,7 @@ mod tests {
         faces: [&Surface<T>; 2],
         carrier: &Curve3<T>,
         span: (f64, f64),
+        ends: Ends,
         arm: Option<f64>,
     ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
         let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)));
@@ -3722,7 +3724,7 @@ mod tests {
                     T::one(),
                 )),
             },
-            Ends::Vertices,
+            ends,
             band(),
         )
         .expect("two analytic faces along a line or a conic");
@@ -3744,6 +3746,7 @@ mod tests {
                 [&flat, &near],
                 &line([0.0; 3], [0.0, 1.0, 0.0]),
                 (-1.0, 1.0),
+                Ends::Vertices,
                 None,
             );
             let cause = got.expect_err("the sine is in band");
@@ -3776,6 +3779,7 @@ mod tests {
                     [&ball, &lid],
                     &circle(0.5, 0.75_f64.sqrt()),
                     (0.1, 3.0),
+                    Ends::Vertices,
                     arm,
                 );
                 let cause = got.expect_err("no arm decides the crossing");
@@ -3788,6 +3792,8 @@ mod tests {
     /// **The cause quotes the reading that left the crossing open**, whichever sign the
     /// faces cross with. Two unit cylinders at right angles, along their
     /// ellipse from `5e-9` short of a node: the sine at that end is in band.
+    /// At an end of the edge that refutes no crease; over a cover with no
+    /// ends it leaves the crossing open.
     /// Swapping the faces turns the crossing's sign and nothing else, and
     /// either way the cause offers a tolerance. Red where the cause quotes the first
     /// attempt whatever it ended on: with the crossing negative that is the
@@ -3807,7 +3813,9 @@ mod tests {
         let q = core::f64::consts::FRAC_PI_2;
         let span = (q - 1.0, q - 5.0 * band().zero());
         for faces in [[&x, &z], [&z, &x]] {
-            let (got, log) = logged(faces, &carrier, span, Some(1.0));
+            let (read, _) = logged(faces, &carrier, span, Ends::Vertices, Some(1.0));
+            assert!(crossing(&read), "an end of the edge: {read:?}");
+            let (got, log) = logged(faces, &carrier, span, Ends::None, Some(1.0));
             let cause = got.expect_err("the end's sine is in band");
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]));
             assert_eq!(cause.margin.rejected_sign(), None, "{cause:?}");
