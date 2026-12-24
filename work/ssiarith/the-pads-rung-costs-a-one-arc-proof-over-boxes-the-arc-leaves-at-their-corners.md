@@ -79,3 +79,41 @@ fraction of the narrowest box would read nearly the same pad for a
 cheaper proof. Which rung the pad is read off is Ev's decision on
 PR 7056 ("the narrowest rung that still proves one arc"), so that is a
 question for Ev and not a tuning.
+
+## 2026-12-24: an elbow and a taper pay it, in a release build (IMPORTGATE lane)
+
+A 0.25 m tube bent one radian round a 1 m radius, united with a frustum
+on its end (0.25 m narrowing from 0.4 m over 0.5 m). The two walls meet
+in one circle. `--release`, one run each on an otherwise idle machine:
+
+| ε | `topo::union` |
+|---|---|
+| 1e-6 | 2.0 s |
+| 1e-9 | 6.9 s |
+| 1e-12 | 14.1 s |
+
+97 % and more of the gdb samples (65 to 70 per ε) are under
+`march_over_the_ball` for the cone × torus pair. It carries three
+branches, and all but a little of each is the one-arc walk. The walk's
+probes, timed and its face pieces counted by a scratch counter, since
+reverted, on runs of 2.0, 7.3 and 16.9 s:
+
+| ε | boxes, by branch | tube rung's three probes | narrowest rung's three | the second's share of the union |
+|---|---|---|---|---|
+| 1e-6 | 228, 168, 106 | 0.24 s | 1.40 s | 70 % |
+| 1e-9 | 1026, 949, 581 | 0.82 s | 5.61 s | 77 % |
+| 1e-12 | 5772, 5337, 3271 | 5.78 s | 6.70 s | 40 % |
+
+- **One branch is most of the second rung.** At 1e-6 and 1e-9 the middle
+  one takes 1.18 of the 1.40 s and 4.42 of the 5.61 s. Its walk reads
+  729 and 487 face pieces a box, where the other two read 44 to 63. At
+  its tube rung it reads 67 and 39. So this is a few hard boxes or a
+  hard pose, not a dear reading. Which boxes was not looked into.
+- **The growth with ε is the march's samples.** The branches' samples go
+  183 → 1027 → 5773, 5.6 times for each thousandth of ε, which is
+  ε^(−1/4): a cubic fit's error falls as the fourth power of its step.
+  Each gap is a box, and the tube rung's walk grows with the boxes. The
+  narrow rung's grows less from 1e-9 to 1e-12, where the ladder's
+  narrowest rung is the same 5.96e-7.
+- At 1e-12 the tube's own walk is a third of the union. That part is
+  `the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did`'s.

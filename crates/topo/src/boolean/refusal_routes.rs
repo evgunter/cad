@@ -3895,6 +3895,36 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// A vertex's side of a face asks one of three coincidences, each
+    /// reading one, and looks the declaration up under its own.
+    #[test]
+    fn a_vertex_face_reading_raises_under_its_own_question() {
+        use crate::VertexFaceRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for (reading, which) in [
+            (R::Plane, Coincide::VertexOnFace),
+            (R::Curved, Coincide::VertexOnCurvedFace),
+            (R::Covered, Coincide::VertexOnCoveredFace),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            let raised = BooleanError::reading(escalation, |asked| {
+                assert_eq!(asked, which, "{reading:?} looks its own coincidence up");
+                spent
+            });
+            assert_eq!(
+                raised.escalated(),
+                Some((
+                    BooleanDecision::Coincidence(which, spent),
+                    escalation.erased()
+                )),
+                "{reading:?}"
+            );
+        }
+    }
+
     /// The vertex section's readings ask one coincidence, with the read
     /// their site hands over.
     #[test]

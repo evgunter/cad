@@ -356,6 +356,8 @@ struct FaceRead<'a> {
     face: FaceKey,
     surface: &'a Surface<Interval>,
     boundary: &'a Boundary,
+    /// The carrier's singular set ([`Window::singular`]).
+    singular: &'a [SingularLine],
     root: Cell,
     posed: bool,
     side_b: bool,
@@ -769,6 +771,7 @@ impl<'w, T: Real> Window<'w, T> {
             face: self.face,
             surface: &self.surface,
             boundary: &self.boundary,
+            singular: &self.singular,
             root: Cell::of(self),
             posed: self.placed.is_some(),
             side_b,
@@ -5845,7 +5848,7 @@ struct Window<'b, T: Real> {
     /// touching split reads a collapse off ([`Axes::Metric`]). It is the
     /// carrier's, not clipped to the window: a line outside the window
     /// meets none of its cells.
-    singular: Vec<(Axis, (f64, f64))>,
+    singular: Vec<SingularLine>,
     /// **The body the face is read from**, which [`cell_region`](crate::cell_region::cell_region) reads
     /// the face's region off: a cell the door decides
     /// [`CellRegion::Outside`] holds no point of the FACE, so
@@ -5931,6 +5934,12 @@ struct RegionMemo {
     /// The witness stations the point doors were asked to place, by the
     /// same bitwise key, and where they placed them.
     stations: BTreeMap<(bool, usize, u64, u64), Option<FaceContainment>>,
+    /// The sides stations were asked for ([`Self::side`]), by the same key: a
+    /// head asks one again where its course and its own end stand at one
+    /// place. Not [`Self::stations`]: that door places a witness at the
+    /// sweep's band and says which cell holds it, and this one says the side
+    /// at the trim's own error.
+    sides: BTreeMap<(bool, usize, u64, u64), CellRegion>,
     /// Each window's boundary lifted, once: every cell of the window
     /// reads it.
     lifted: BTreeMap<(bool, usize), Vec<BoundaryStop>>,
@@ -5942,6 +5951,7 @@ impl RegionMemo {
             band,
             seen: BTreeMap::new(),
             stations: BTreeMap::new(),
+            sides: BTreeMap::new(),
             lifted: BTreeMap::new(),
         }
     }
@@ -6043,7 +6053,11 @@ impl RegionMemo {
         if w.placed.is_some() {
             return CellRegion::Undecided;
         }
-        match w.region {
+        let key = (side_b, index, uv.0.to_bits(), uv.1.to_bits());
+        if let Some(&known) = self.sides.get(&key) {
+            return known;
+        }
+        let side = match w.region {
             Region::Whole => CellRegion::Inside,
             Region::Trimmed => match w.body.face(w.face).map(|f| f.surface()) {
                 None | Some(Err(_)) => CellRegion::Undecided,
@@ -6055,7 +6069,9 @@ impl RegionMemo {
                     crate::cell_region::witness(w.body, w.face, (stored, boundary), uv, self.band)
                 }
             },
-        }
+        };
+        self.sides.insert(key, side);
+        side
     }
 
     /// **Whether `path` of window `index`'s chart lies in the face**
@@ -6485,6 +6501,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     })
 }
 
+/// A chart line that a carrier sends to one point ([`singular_lines`]): the
+/// axis square to it, and its enclosed coordinate there.
+type SingularLine = (Axis, (f64, f64));
+
 /// **A carrier's singular set as chart lines**, each enclosed: every
 /// point [`geom_brep::chart_singularity::singular_points`] places on the
 /// carrier, as the iso of the window `(u, v)` it is the whole of. A
@@ -6503,7 +6523,7 @@ fn singular_lines<T: Real>(
     stored: &Surface<T>,
     chart: &Surface<Interval>,
     (u, v): ParamRect,
-) -> Vec<(Axis, (f64, f64))> {
+) -> Vec<SingularLine> {
     use core::f64::consts::FRAC_PI_2;
     use geom_brep::chart_singularity::Singularity;
     use geom_brep::ssi::ChartEnd;
@@ -8892,7 +8912,7 @@ fn meets_singular_set<T: Real>(cell: Cell, root: &Window<'_, T>) -> bool {
 
 /// Whether `cell` meets any of `lines`: a closed cell and an enclosed
 /// line meet where their ranges on the line's axis overlap.
-fn meets(lines: &[(Axis, (f64, f64))], cell: Cell) -> bool {
+fn meets(lines: &[SingularLine], cell: Cell) -> bool {
     lines.iter().any(|&(axis, (lo, hi))| {
         let (a, b) = cell.along(axis);
         a <= hi && lo <= b

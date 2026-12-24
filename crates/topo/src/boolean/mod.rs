@@ -96,8 +96,8 @@ pub use ops::interior_cuts::InteriorCutRead;
 pub use overlap::OverlapRead;
 pub use point_touch::PairTouchRead;
 pub use recl::ReclassifyRead;
-pub use reduce::ReduceRead;
 pub use reduce::factored_crossing::{CrossingsApartRead, FactoredCrossingRead};
+pub use reduce::{ReduceRead, VertexFaceRead};
 pub use section_cert::SectionCertRead;
 pub use sectors::{DeclaredSectorRead, SectorPairRead, SectorUnaskedRead};
 pub use spline_known::SplineKnownRead;
@@ -660,10 +660,15 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
+        use crate::boolean::reduce::VertexFaceRead as R;
+        return Some(match read {
+            R::Plane | R::Curved | R::Covered => Coincide::VertexOnFace.subject(),
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::reduce::ReduceRead as R;
         return Some(match read {
-            // The coincidences these names decide.
-            R::VertexFaceSide => Coincide::VertexOnFace.subject(),
+            // The coincidence this name decides.
             R::SheetsPart => Coincide::Sectors.subject(),
             R::InPlaneCornerSide
             | R::SheetsPartStraddle
@@ -6078,6 +6083,17 @@ impl BooleanError {
             read.unwrap_or(DeclarationRead::Moot),
             escalation.erased(),
         )
+    }
+
+    /// [`Self::with_read`], the read looked up by `read` under the
+    /// reading's own coincidence, for a site that reads the declaration
+    /// only to refuse on it: the site names no coincidence.
+    pub(in crate::boolean) fn reading<D: refusal_routes::CoincidenceQuestion>(
+        escalation: geom_core::Escalation<D>,
+        read: impl FnOnce(Coincide) -> DeclarationRead,
+    ) -> Self {
+        let which = escalation.decision().coincidence();
+        Self::with_read(escalation, Some(read(which)))
     }
 
     /// A refusal escalated on `diag` under the question `decision`, for a
