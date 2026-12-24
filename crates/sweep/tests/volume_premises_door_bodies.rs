@@ -500,7 +500,7 @@ where
         let claim = |lo: f64, hi: f64| topo::Settle::Contains {
             lo: c(lo),
             hi: c(hi),
-            name: "review_probe_contains",
+            name: geom_core::test_support::StandIn::Reading.erased(),
         };
         let holds = moved.measure(
             claim(v * (1.0 - 1e-4), v * (1.0 + 1e-4)).within(topo::test_support::pinned_budget()),
