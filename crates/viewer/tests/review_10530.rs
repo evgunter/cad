@@ -1336,3 +1336,254 @@ fn k8_is_a_split_of_each_drawn() {
         );
     }
 }
+
+/// Random lists, copies and features over four world bodies, a random
+/// product, and combines of what is there. One line a press, the same
+/// documents on every build, so that two builds can be compared.
+fn sweep(seed: u64, rounds: usize) {
+    let mut state = seed;
+    let mut below = |n: usize| {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        usize::try_from((state >> 33) % (n as u64)).expect("small")
+    };
+    let (start, world) = four_in_world();
+    for round in 0..rounds {
+        let mut doc = start.clone();
+        let mut all_of: Vec<(String, RecipeNodeId)> = ["a", "b", "c", "d"]
+            .iter()
+            .zip(world)
+            .map(|(n, id)| ((*n).to_owned(), id))
+            .collect();
+        for _ in 0..2 + below(3) {
+            let first = below(all_of.len());
+            let mut second = below(all_of.len());
+            if second == first {
+                second = (first + 1) % all_of.len();
+            }
+            let ((n1, x), (n2, y)) = (all_of[first].clone(), all_of[second].clone());
+            let name = format!("n{}", all_of.len());
+            let pair = || Bodies::Spelled(vec![one(x), one(y)]);
+            let (node, said) = match below(8) {
+                0..=3 => (Node::Assemble { members: pair() }, format!("[{n1},{n2}]")),
+                4 => (common::world_place(x.into()), format!("copy({n1})")),
+                5 => (Node::Union { members: pair() }, format!("{n1}∪{n2}")),
+                6 => (
+                    Node::Subtract {
+                        from: BodyRead::plain(x),
+                        tool: Bodies::Spelled(vec![one(y)]),
+                    },
+                    format!("{n1}-{n2}"),
+                ),
+                _ => (
+                    Node::Assemble {
+                        members: Bodies::Spelled(vec![one(x)]),
+                    },
+                    format!("[{n1}]"),
+                ),
+            };
+            let copy = matches!(node, Node::Place { .. });
+            let (mut next, id) = common::inserted(&doc, node, t());
+            if copy {
+                next = drawn::pinned(next, id, &drawn::translated([0.0, 0.0, 0.3]));
+            }
+            doc = next;
+            all_of.push((format!("{name}={said}"), id));
+        }
+        let shown = 4 + below(all_of.len() - 4);
+        let mut s = session(&slot(&doc, all_of[shown].1));
+        if vol(&s).contains("FAULT") {
+            continue;
+        }
+        let said: Vec<_> = all_of[4..].iter().map(|(n, _)| n.as_str()).collect();
+        let head = format!(
+            "{} product {}",
+            said.join(" "),
+            all_of[shown].0.split('=').next().expect("a name")
+        );
+        for _ in 0..4 {
+            let first = below(all_of.len());
+            let mut second = below(all_of.len());
+            if second == first {
+                second = (first + 1) % all_of.len();
+            }
+            let ((n1, x), (n2, y)) = (&all_of[first], &all_of[second]);
+            let short = |n: &str| n.split('=').next().expect("a name").to_owned();
+            let (spec, op) = match below(3) {
+                0 => (u(&[*x, *y]), "∪"),
+                1 => (cut(*x, &[*y]), "-"),
+                _ => (u(&[*y, *x]), "∪'"),
+            };
+            let was = vol(&s);
+            let what = format!("#{seed}.{round} {head} | {}{op}{}", short(n1), short(n2));
+            let out = match combine(&s, spec.clone()) {
+                Err(_) => {
+                    let why = s
+                        .perform(SessionOp::AddBoolean {
+                            spec,
+                            relates: Vec::new(),
+                        })
+                        .refusal;
+                    format!("NO {}", why.map_or_else(|| "?".into(), |w| w.to_string()))
+                }
+                Ok(op) => {
+                    let before = s.committed_doc().clone();
+                    let out = s.perform(op);
+                    s.pump();
+                    let now = out
+                        .refusal
+                        .map_or_else(|| vol(&s), |r| format!("REFUSED {r}"));
+                    s.perform(SessionOp::Undo);
+                    s.pump();
+                    let same = s.committed_doc().bit_eq(&before);
+                    format!(
+                        "{was} -> {}{}",
+                        now.chars().take(60).collect::<String>(),
+                        if same { "" } else { " UNDO DIFFERS" }
+                    )
+                }
+            };
+            println!("@@ {what} => {out}");
+        }
+    }
+}
+#[test]
+fn n1_sweep() {
+    sweep(11, 45);
+}
+#[test]
+fn n2_sweep() {
+    sweep(222, 45);
+}
+#[test]
+fn n3_sweep() {
+    sweep(3333, 45);
+}
+#[test]
+fn n4_sweep() {
+    sweep(44444, 45);
+}
+
+/// Readers of an operand `⊔` that the lane may not have thought of.
+#[test]
+fn n5_readers() {
+    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    let (doc, [a, b, c, d]) = four_in_world();
+    let (doc, l) = list(&doc, vec![one(b), one(c)]);
+    let (doc, top) = list(&doc, vec![one(l), one(d)]);
+    let doc = slot(&doc, top);
+    let mut variants: Vec<(&str, D)> = vec![("nothing else", doc.clone())];
+    let (dd, p) = place(&doc, l, [0.0, 0.0, 0.3]);
+    let (dd, _) = place(&dd, p, [0.0, 0.0, 0.6]);
+    variants.push(("a copy of a copy", dd));
+    let mut s = session(&doc);
+    s.perform(row(l.into(), TargetAxis::Y, 2, 0.5));
+    s.pump();
+    variants.push(("a pattern of l", s.committed_doc().clone()));
+    let (dd, _) = common::inserted(
+        &doc,
+        Node::shell(BodyRead::plain(Operand::Node(l)), len(0.001), Vec::new()),
+        t(),
+    );
+    variants.push(("an unread shell of l", dd));
+    let (dd, sp) = common::inserted(&doc, common::world_place(a.into()), t());
+    let _ = sp;
+    variants.push(("an unrelated copy of a", dd));
+    let named = common::inserted(
+        &doc,
+        Node::Union {
+            members: Bodies::Spelled(vec![one(Operand::source(BodyRead::plain(l))), one(a)]),
+        },
+        t(),
+    )
+    .0;
+    variants.push(("a union reading l through a source", named));
+    let mut s = session(&doc);
+    let o = s.perform(SessionOp::AssertSolids {
+        of: viewer::session::AssertedSeat::Body(Operand::Node(l)),
+        relation: pncad::document::AssertionRelation::Equal,
+        bound: Formula::count(2),
+    });
+    println!("== assertion made: {:?}", o.refusal.map(|r| r.to_string()));
+    s.pump();
+    variants.push(("an assertion on l", s.committed_doc().clone()));
+    let mut s = session(&doc);
+    let cap = |node, end| StableName {
+        kind: EntityKind::Face,
+        node,
+        path: vec![RoleSeg::Cap(end)],
+    };
+    let _ = cap;
+    let _ = CapEnd::End;
+    s.pump();
+    for (what, doc) in variants {
+        let mut s = session(&doc);
+        for (w, spec) in [
+            ("l ∪ b", u(&[l, b])),
+            ("b ∪ l", u(&[b, l])),
+            ("l - b", cut(l, &[b])),
+        ] {
+            let op = s.perform(SessionOp::AddBoolean {
+                spec: spec.clone(),
+                relates: Vec::new(),
+            });
+            match op.refusal {
+                Some(r) => println!("== {what}: {w}: NO {r}"),
+                None => {
+                    s.perform(SessionOp::Undo);
+                    s.pump();
+                    go(&mut s, spec, &format!("{what}: {w}"));
+                }
+            }
+        }
+    }
+}
+
+/// A list that is a tool of a cut, through a union, and a mirror of it.
+#[test]
+fn n6_shapes() {
+    let (doc, [a, b, c, d]) = four_in_world();
+    let (doc, l) = list(&doc, vec![one(b), one(d)]);
+    let sub = |doc: &D, tool: RecipeNodeId| {
+        common::inserted(
+            doc,
+            Node::Subtract {
+                from: BodyRead::plain(Operand::Node(a)),
+                tool: Bodies::Spelled(vec![one(tool)]),
+            },
+            t(),
+        )
+    };
+    let (d1, cut1) = sub(&doc, l);
+    let (d2, x) = common::inserted(
+        &doc,
+        Node::Union {
+            members: Bodies::Spelled(vec![one(l)]),
+        },
+        t(),
+    );
+    let (d2, cut2) = sub(&d2, x);
+    for (what, doc, k) in [("a - l", d1, cut1), ("a - ∪(l)", d2, cut2)] {
+        let (doc, top) = list(&doc, vec![one(k), one(c)]);
+        let mut s = session(&slot(&doc, top));
+        for (w, spec) in [
+            ("c ∪ b", u(&[c, b])),
+            ("b ∪ c", u(&[b, c])),
+            ("c - b", cut(c, &[b])),
+        ] {
+            let r = s.perform(SessionOp::AddBoolean {
+                spec: spec.clone(),
+                relates: Vec::new(),
+            });
+            match r.refusal {
+                Some(r) => println!("== product [{what}, c]: {w}: NO {r}"),
+                None => {
+                    s.perform(SessionOp::Undo);
+                    s.pump();
+                    go(&mut s, spec, &format!("product [{what}, c]: {w}"));
+                }
+            }
+        }
+    }
+}
