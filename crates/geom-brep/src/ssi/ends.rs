@@ -755,8 +755,8 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let cubic = |t: f64| -> [f64; N] {
             let s = 1.0 - t;
             core::array::from_fn(|k| {
-                s * s * (1.0 + 2.0 * t) * x[k]
-                    + t * t * (3.0 - 2.0 * t) * c[k]
+                s.powi(2) * (1.0 + 2.0 * t) * x[k]
+                    + t.powi(2) * (3.0 - 2.0 * t) * c[k]
                     + length * s * t * (s * forward[k] - t * end[k])
             })
         };
