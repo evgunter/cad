@@ -4095,12 +4095,14 @@ where
                     let read = if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
-                        // A routed pair is asked twice: on the strip, the
+                        // A routed pair is asked on the strip first, the
                         // two pieces grown to a shared edge, which holds
                         // the edge their faces part along; where that does
                         // not certify, on its own cells. Its `near` is the
                         // faces' shared edges, or where they share none
-                        // their shared vertices, which no strip is grown to.
+                        // their shared vertices: no strip is grown to those,
+                        // and where its own cells split, it is asked grown to
+                        // one of them below, as any pair that splits is.
                         injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
                             injective::certify_cells(&px, &py, near, band, faces, kept)
                         })
@@ -4123,6 +4125,15 @@ where
                             }
                             other => other,
                         }
+                    };
+                    // A pair its own cells do not part may be parted on
+                    // cells grown to a vertex its faces share alone.
+                    let read = match read {
+                        Outcome::Split { .. } if !same => {
+                            let corners = self.locals.corners(task.i, task.j);
+                            injective::to_vertex(&px, &py, sh, band, faces, corners).unwrap_or(read)
+                        }
+                        read => read,
                     };
                     // A pair of two faces the certificate splits may be
                     // shown to cross instead; no pair the certificate
@@ -4711,6 +4722,9 @@ struct LocalMemo {
     /// Each window's cells as the certificate presented them
     /// ([`injective::kept::KeptCells`]).
     presented: BTreeMap<(bool, usize), Rc<injective::kept::KeptCells>>,
+    /// Whether each pair of windows may be parted at a vertex their faces
+    /// share ([`injective::Corners`]).
+    corners: BTreeMap<(usize, usize), injective::Corners>,
 }
 
 /// A cell of one side's window: the side, the window's index on it, and
@@ -4725,6 +4739,12 @@ impl LocalMemo {
     /// The store the certificate keeps a window's presentations in.
     fn presented(&mut self, side_b: bool, index: usize) -> Rc<injective::kept::KeptCells> {
         self.presented.entry((side_b, index)).or_default().clone()
+    }
+
+    /// What the windows `i` and `j`, one a side, were found to be at the
+    /// vertices their faces share.
+    fn corners(&mut self, i: usize, j: usize) -> &mut injective::Corners {
+        self.corners.entry((i, j)).or_default()
     }
 
     /// The walk goes on to its next level.
@@ -9931,9 +9951,11 @@ pub struct EmbeddingReport {
 /// within the band (`Enclosure::joins`) is one point of the boundary
 /// there, so it is passed over for the next. Between two faces that
 /// share an edge or a vertex, distance only clears a pair of cells: what
-/// it does not clear is the certificate's (`injective::strip` first where
-/// they share an edge), which certifies it,
-/// or splits it unless the pair is shown to cross by a change of side
+/// it does not clear is the certificate's: on the two cells, and on the two
+/// grown to what the faces share, an edge first (`injective::strip`) or,
+/// where the cells split and the faces share vertices alone, a vertex
+/// after (`injective::to_vertex`). It certifies the pair, refuses it, or
+/// splits it unless the pair is shown to cross by a change of side
 /// (`injective::shown_to_cross`), the other witness, a [`SideChange`].
 ///
 /// **`band` beside a verdict decided at a tolerance.** Nothing ties the
@@ -19792,8 +19814,8 @@ pub(crate) mod vertex_alone_rows {
     ///   Red where the touching rule leaves the pair to distance.
     /// - cells across each wall's corner at the apex, holding both its
     ///   edges there and not the apex: certified, by the plane through the
-    ///   apex. Red where the routed pair is read near nothing
-    ///   ([`Shared::as_near`] dropping the vertex).
+    ///   apex, and so without growing either to it. Red where the routed
+    ///   pair is read near nothing ([`Shared::as_near`] dropping the vertex).
     #[test]
     fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
         use super::{
@@ -19860,9 +19882,10 @@ pub(crate) mod vertex_alone_rows {
             let foot = Point3::new(x, y_wall, 0.0);
             apex + (foot - apex) * (t / (foot - apex).norm())
         };
+        let band = Band::linear(tol()).unwrap();
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
-            band: Band::linear(tol()).unwrap(),
+            band,
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 1 << 16,
@@ -19976,6 +19999,21 @@ pub(crate) mod vertex_alone_rows {
         assert_eq!(
             receipt.certified, 1,
             "the plane through the apex parts them: {receipt:?}"
+        );
+        // By that plane on the cells themselves, and not on the two grown
+        // to the apex, which are asked where these split.
+        let locals = [(x, corner(x)), (y, corner(y))]
+            .map(|(w, c)| super::Local::of(&w.boundary, super::ball_of(&w.surface, c), band));
+        let on_its_cells = crate::injective::certify_pair_in(
+            &super::piece_of(x, corner(x), &locals[0]),
+            &super::piece_of(y, corner(y), &locals[1]),
+            &shared[0].as_near(),
+            band,
+            (&x.poses, &y.poses),
+        );
+        assert!(
+            matches!(on_its_cells, crate::injective::Outcome::Certified { .. }),
+            "near the apex, on their own cells: {on_its_cells:?}"
         );
     }
 
