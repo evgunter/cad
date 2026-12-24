@@ -8,6 +8,7 @@ priority: P1
 cost: M
 closed: 2026-12-24
 branch: onecopy/k-floor
+pr: 10343
 ---
 
 Ev ratified on PR 6625 (2026-11-16, "ok sounds good!") that K's admitted floor is **strictly above 2**. At K > 2 the at-rest gate alone makes a point's piece unique, at any chain length. At K = 2 two non-meeting pieces exactly 2ε apart still tie. DESIGN `[verdicts]` now says so, but the code still admits any K > 1.
