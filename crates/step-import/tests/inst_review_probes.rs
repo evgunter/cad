@@ -27,14 +27,14 @@ fn base_text() -> String {
     freecad_fixture("twobody_importexport")
 }
 
-fn solid_body(r: step_import::StepImport) -> topo::Body<f64> {
+fn solid_body(r: step_import::StepImport) -> topo::AtRestBody<f64> {
     match r {
-        StepImport::Solid { body, .. } => body.into_body(),
+        StepImport::Solid { body, .. } => body,
         StepImport::Wireframe { .. } => panic!("expected a solid"),
     }
 }
 
-fn import(text: &str) -> topo::Body<f64> {
+fn import(text: &str) -> topo::AtRestBody<f64> {
     solid_body(import_step(text, &ImportOptions::default(), Tol::witness()).expect("import"))
 }
 
@@ -189,13 +189,8 @@ fn three_instances_of_one_component() {
     }
     let v_box = (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]);
     let v_sphere = 4.0 / 3.0 * std::f64::consts::PI * 0.5f64.powi(3);
-    let got = topo::test_support::pinned_volume(
-        "mass properties",
-        &topo::test_support::finished("the measured body", body.clone(), Tol::witness()),
-        Tol::witness(),
-    )
-    .volume
-        * 1e9;
+    let got =
+        topo::test_support::pinned_volume("mass properties", &body, Tol::witness()).volume * 1e9;
     let want = 3.0 * v_box + v_sphere;
     assert!(
         (got - want).abs() <= 1e-6 * want,

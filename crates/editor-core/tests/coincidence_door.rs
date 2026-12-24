@@ -2911,11 +2911,13 @@ fn matches_f64(cd: &crate::corpus::CorpusDoc, iv: &editor_core::NodeValue<geom_c
     fn counts<T: geom_core::Real>(b: &topo::Body<T>) -> (usize, usize, usize) {
         (b.faces().count(), b.edges().count(), b.vertices().count())
     }
-    let f = topo::test_support::finished(
-        cd.name,
-        fv.payload.output_body(0).expect("one body").body().clone(),
-        tol,
-    );
+    let f = fv
+        .payload
+        .output_body(0)
+        .expect("one body")
+        .holding()
+        .at_f64()
+        .clone();
     let i = topo::test_support::finished(
         cd.name,
         iv.payload.output_body(0).expect("one body").body().clone(),

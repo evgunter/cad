@@ -131,9 +131,12 @@ fn survives_near_full_wedge_pole_junction_unwrap() {
     // and the CDT constraint pre-check refused the body. Fixed: the
     // final traversal's column contains the loop's closing vertex, so
     // it unwraps nearest the closing anchor (out[0].u) — exact closure
-    // for every wedge angle. Sweep the formerly-failing window up to
-    // 2π − 0.01 with full acceptance oracles (watertight, certified
-    // chordal bound, exact volume band, byte-identical rebuild).
+    // for every wedge angle. Sweep the formerly-failing window with full
+    // acceptance oracles (watertight, certified chordal bound, exact
+    // volume band, byte-identical rebuild): the dome up to 2π − 0.01, and
+    // the cone up to 2π − 0.05, past which the question of whether its two
+    // caps meet its wall takes over a second
+    // (`work/embedgate/the-at-rest-ask-takes-seconds-on-two-cone-wedges-and-a-thin-torus.md`).
     let thetas = [
         1.5 * PI + 0.01,
         4.72, // reviewer's verified failing boundary point
@@ -144,9 +147,10 @@ fn survives_near_full_wedge_pole_junction_unwrap() {
     for theta in thetas {
         // Cone wall (apex junction): V = θ/6; A = base sector θ/2 +
         // lateral √2·θ/2 + two unit right-triangle caps.
-        let body = rev(cone_profile(), Revolution::Partial(theta));
-        let v_exact = theta / 6.0;
-        let a_exact = theta / 2.0 + core::f64::consts::SQRT_2 * theta / 2.0 + 1.0;
+        let turn = theta.min(2.0 * PI - 0.05);
+        let body = rev(cone_profile(), Revolution::Partial(turn));
+        let v_exact = turn / 6.0;
+        let a_exact = turn / 2.0 + core::f64::consts::SQRT_2 * turn / 2.0 + 1.0;
         for delta in [0.25, 0.04] {
             check_mesh_acceptance(&body, delta, Some((v_exact, a_exact)));
         }

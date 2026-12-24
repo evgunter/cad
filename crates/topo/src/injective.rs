@@ -1313,7 +1313,8 @@ pub(crate) struct Facts {
     /// **Each vertex of the face tier 3 kept a tie at**, with the ties
     /// the question reads there: those whose arm crossed onto its lane.
     /// An empty list would be a vertex whose every kept tie's arm failed
-    /// to cross. Tier 3 produces none today: it keeps a tie only once the
+    /// to cross. Beside them, each tie a record brings ([`RecordedTies`]).
+    /// Tier 3 produces no empty list today: it keeps a tie only once the
     /// funnel decided the sagitta at that same arm ([`crate::tied_vertex`]),
     /// and the funnel refuses exactly the arms the crossing drops (a NaN
     /// at `f64`, an enclosure decorated below `Def` at `Interval`). Only a
@@ -1374,7 +1375,8 @@ fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
         .map_or_else(|| vec![e], |o| o.iter().copied().collect())
 }
 
-/// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
+/// **A tie kept at a vertex of the face, or brought by a record at a point
+/// that is none** ([`crate::TiedVertex`], [`RecordedTies`]),
 /// as the question reads it: the two edges leaving the vertex along one
 /// ray, the direction the second stands past the first, and the arm the
 /// parting was decided at. The direction is the whole parting's
@@ -1389,7 +1391,7 @@ fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
 /// at a vertex both ends of a closed edge are, the one fact of which of
 /// them the tie is.
 #[derive(Clone, Copy, Debug)]
-struct Tie {
+pub(crate) struct Tie {
     edges: [EdgeKey; 2],
     ends: [End; 2],
     ray: Vec3<Interval>,
@@ -1397,6 +1399,50 @@ struct Tie {
     parting_dir: Vec3<Interval>,
     arm: Lever<Interval>,
 }
+
+impl Tie {
+    /// `kept` on this lane, between the ends of `edges`, each with whether
+    /// it leaves the vertex at its start: the kept tie's own, or the pieces
+    /// a tie cuts them into. `None` where its arm does not cross.
+    pub(crate) fn crossed<T: geom_core::CertifiedBounds>(
+        kept: &crate::TiedVertex<T>,
+        edges: [(EdgeKey, bool); 2],
+    ) -> Option<Self> {
+        let arm = kept.arm().certified();
+        arm.length().is_certified().then(|| Self {
+            edges: edges.map(|(e, _)| e),
+            ends: edges.map(|(_, from_start)| End::leaving(from_start)),
+            ray: kept.ray().map(Interval::from_certified),
+            parting: kept.parting().map(Interval::from_certified),
+            parting_dir: kept.parting_dir().map(Interval::from_certified),
+            arm,
+        })
+    }
+}
+
+/// **One side of a kept tie, as the boundary's own edge of it takes it**
+/// ([`Boundary::tie_sides`]), for a row.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TieSide {
+    /// The edge is a line.
+    pub(crate) straight: bool,
+    /// The tie's direction out of the point.
+    pub(crate) ray: Vec3<f64>,
+    /// The cosine between the way the edge leaves its end that the tie names
+    /// and [`Self::ray`]; `None` where that end is not at the tie's point.
+    pub(crate) leaves: Option<f64>,
+    /// The tie's other edge's curvature vector less this one's.
+    pub(crate) parting: Vec3<f64>,
+    /// The length the parting was decided at.
+    pub(crate) arm: f64,
+}
+
+/// **The ties the face's record ties bring**, by the name of the point:
+/// where a record ties two edges tangent at a point inside both, one each
+/// way along their tangent, between the pieces they are cut into there
+/// (`clearance::boundary_of`).
+pub(crate) type RecordedTies = BTreeMap<VertexKey, Vec<Tie>>;
 
 /// **An edge tier 3 decided off a face it leaves a vertex along**
 /// ([`crate::EdgeAlongFace`]), as the question reads it: the edge, which of
@@ -1541,14 +1587,8 @@ impl Facts {
                         .into_iter()
                         .flat_map(ties)
                         .filter_map(|t| {
-                            Some(Tie {
-                                edges: t.edges(),
-                                ends: t.from_start().map(End::leaving),
-                                ray: t.ray().map(Interval::from_certified),
-                                parting: t.parting().map(Interval::from_certified),
-                                parting_dir: t.parting_dir().map(Interval::from_certified),
-                                arm: lever(t.arm())?,
-                            })
+                            let ([a, b], [x, y]) = (t.edges(), t.from_start());
+                            Tie::crossed(t, [(a, x), (b, y)])
                         })
                         .collect();
                     (v, ties)
@@ -1590,6 +1630,14 @@ impl Facts {
                 })
                 .collect(),
         }
+    }
+
+    /// These facts with the ties the face's record ties bring. Each is
+    /// under a name that is no vertex of the body's, so tier 3 keeps none
+    /// there.
+    pub(crate) fn recording(mut self, ties: &RecordedTies) -> Self {
+        self.ties.extend(ties.iter().map(|(&v, t)| (v, t.clone())));
+        self
     }
 
     /// How many ties the question reads at `v`.
@@ -1699,6 +1747,33 @@ impl Boundary {
             walk: None,
             facts: None,
         }
+    }
+
+    /// Every kept tie as each of its edges the boundary holds takes it, for
+    /// a row ([`TieSide`]).
+    #[cfg(test)]
+    pub(crate) fn tie_sides(&self) -> Vec<TieSide> {
+        let ties = self.facts.iter().flat_map(|f| &f.ties);
+        ties.flat_map(|(&v, ties)| ties.iter().map(move |t| (v, t)))
+            .flat_map(|(v, t)| {
+                (0..2).filter_map(move |i| {
+                    let rim = &self.edges[self.index(t.edges[i])?];
+                    let (carrier, span) = rim.arc.as_ref()?;
+                    let end = t.ends[i];
+                    let out = vmid(carrier.deriv(end.pick(*span))) * end.away();
+                    let ray = vmid(t.ray);
+                    let at_v = end.pick((rim.ends[0], rim.ends[1])) == v;
+                    let parting = vmid(t.parting);
+                    Some(TieSide {
+                        straight: carrier.as_line().is_some(),
+                        ray,
+                        leaves: at_v.then(|| out.dot(ray) / (out.norm() * ray.norm())),
+                        parting: if i == 0 { parting } else { -parting },
+                        arm: mid(t.arm.length()),
+                    })
+                })
+            })
+            .collect()
     }
 
     /// Whether each end of `rim` holds the end pin a composed corner read
@@ -20264,7 +20339,7 @@ fn leaves_line(
     }
 }
 
-/// **Every tie tier 3 kept at `v` between an edge `first` holds and an
+/// **Every tie the face holds at `v`, tier 3's or a record's, between an edge `first` holds and an
 /// edge `second` holds** ([`Facts::ties`]), in either stored order: each
 /// tie, with `Positive` where it is stored `first`'s edge first,
 /// `Negative` where `second`'s is. Two faces that touch at a vertex may
@@ -24575,7 +24650,7 @@ fn tangent_edges(
         .collect()
 }
 
-/// **Every tie tier 3 kept at `v` between the end `(e, end)` of an edge of
+/// **Every tie held at `v` ([`ties_between`]) between the end `(e, end)` of an edge of
 /// `of` there and an edge of `sep`**, each with whether it is stored `of`'s
 /// edge first ([`ties_between`]). A closed edge has two ends at one vertex,
 /// and only the tie of the end asked is its.
@@ -24624,7 +24699,7 @@ enum Fact<'a> {
     Side(&'a KeptAlong),
 }
 
-/// **Every fact tier 3 kept at `v` of the end `(e, end)` of an edge of `of`
+/// **Every fact held at `v` of the end `(e, end)` of an edge of `of`
 /// against `sep`**: its ties with `sep`'s edges ([`ties_of_end`]), then its
 /// sides off `sep`'s face ([`along_of_end`]). The one spelling of whether an
 /// end has a fact, for the reading held to them ([`held_to_facts`]) and the
@@ -24694,9 +24769,11 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
 }
 
 /// **A face proved on `side` of another's surface, tangent to it at the
-/// vertex `v`, held to tier 3's facts** (DESIGN `[topology.tiers]`: "That
-/// the two curvatures are apart is tier 3's fact"; "Where tier 3 has not
-/// read a tangency of the body, the question refuses").
+/// vertex `v`, held to the facts kept there** (DESIGN `[topology.tiers]`:
+/// where two leave along a common tangent direction, "tier 3 reads one order
+/// down", "and the side is kept as a fact"): tier 3's, or, at a point a
+/// record ties two edges tangent at, the ones the record's tie brings
+/// ([`RecordedTies`]). Where none is kept, the face is not held.
 ///
 /// The proof reads the sign of the bend and what it concedes, never how far
 /// the two stand apart: an edge that hugs the surface for metres has a sign
@@ -24752,10 +24829,10 @@ impl<'p, 'b> OnCarrier<'p, 'b> {
 /// `[topology.tiers]`; `crates/topo/README.md`, "The embedding question").
 ///
 /// **An edge along a part of the surface the face does not fill is asked
-/// too**, with a fact or without: DESIGN calls that the proof's tangency,
-/// where "tier 3 holds no fact" and the two readings are the only ones. It is
-/// refused here where no fact holds it: tier 3 reads an edge against a face
-/// inside the face's corner alone
+/// too**, with a fact or without: there the two faces are not tangent, and
+/// the proof's own reading against the carrier is. It is refused here where
+/// no fact holds it: tier 3 reads an edge against a face inside the face's
+/// corner alone
 /// (`work/embedgate/a-tangency-outside-the-other-faces-corner-is-asked-for-a-tie.md`).
 fn held_to_facts<'a>(
     of: &Piece<'a>,

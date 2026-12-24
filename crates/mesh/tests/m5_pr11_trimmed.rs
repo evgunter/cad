@@ -15,8 +15,8 @@ use geom_core::{Point2, Point3, Vec3};
 use mesh::validate::{check_mesh, signed_volume, triangle_count};
 use profile::{Profile, SketchPlane, ValidatedProfile, test_support::bulge_loop};
 use sweep::{Extrusion, extrude};
-use topo::Body;
 use topo::splitting::{SplitPart, split};
+use topo::{AtRestBody, Body};
 
 const R: f64 = 1.0;
 const H: f64 = 2.5;
@@ -33,12 +33,12 @@ fn disc_of(r: f64) -> ValidatedProfile<f64> {
         .unwrap()
 }
 
-fn halves() -> (Body<f64>, Body<f64>) {
+fn halves() -> (AtRestBody<f64>, AtRestBody<f64>) {
     halves_of(R)
 }
 
 /// [`halves`] at cylinder radius `r` (same height, same cut).
-fn halves_of(r: f64) -> (Body<f64>, Body<f64>) {
+fn halves_of(r: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
     let cylinder = extrude(
         &disc_of(r),
         Extrusion::Distance {
@@ -59,7 +59,7 @@ fn halves_of(r: f64) -> (Body<f64>, Body<f64>) {
     let (SplitPart::Body(above), SplitPart::Body(below)) = (&result.above, &result.below) else {
         panic!("both sides carry material");
     };
-    (Body::clone(above), Body::clone(below))
+    (AtRestBody::clone(above), AtRestBody::clone(below))
 }
 
 /// Every cylinder-face triangle of `mesh` winds outward: its normal
@@ -99,12 +99,7 @@ fn tilted_halves_tessellate_watertight_across_the_delta_schedule() {
     for (label, body) in [("above", &above), ("below", &below)] {
         let mut last_err = f64::INFINITY;
         for delta in DELTAS {
-            let mesh = mesh::tessellate(
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-                delta,
-                Tol::witness(),
-            )
-            .unwrap_or_else(|e| {
+            let mesh = mesh::tessellate(body, delta, Tol::witness()).unwrap_or_else(|e| {
                 panic!("{label}: the PR 11 chart lane tessellates at {delta}: {e:?}")
             });
             check_mesh(&mesh)
@@ -148,12 +143,8 @@ fn a_wide_tilted_cylinder_meshes_at_every_delta() {
         for k in 0..20 {
             // The review's twenty δ, log-spaced 5e-2 → 3e-4, scaled by r.
             let delta = r * 5e-2 * (3e-4f64 / 5e-2).powf(f64::from(k) / 19.0);
-            let mesh = mesh::tessellate(
-                &topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()),
-                delta,
-                Tol::witness(),
-            )
-            .unwrap_or_else(|e| panic!("r = {r}, δ = {delta:e}: {e:?}"));
+            let mesh = mesh::tessellate(&above, delta, Tol::witness())
+                .unwrap_or_else(|e| panic!("r = {r}, δ = {delta:e}: {e:?}"));
             check_mesh(&mesh).unwrap_or_else(|e| panic!("r = {r}, δ = {delta:e}: {e:?}"));
             assert_cylinder_outward(&format!("r = {r}, δ = {delta:e}"), &above, &mesh);
             let rel = (signed_volume(&mesh) - exact).abs() / exact;
@@ -172,12 +163,7 @@ fn a_wide_tilted_cylinder_meshes_at_every_delta() {
 #[test]
 fn shared_edges_consume_one_chord_set() {
     let (above, _) = halves();
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()),
-        0.01,
-        Tol::witness(),
-    )
-    .unwrap();
+    let mesh = mesh::tessellate(&above, 0.01, Tol::witness()).unwrap();
     let mut uses: HashMap<(u32, u32), u32> = HashMap::new();
     for patch in &mesh.patches {
         for t in &patch.triangles {
@@ -206,18 +192,8 @@ fn shared_edges_consume_one_chord_set() {
 #[test]
 fn trimmed_lane_is_bit_deterministic() {
     let (above, _) = halves();
-    let a = mesh::tessellate(
-        &topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()),
-        0.01,
-        Tol::witness(),
-    )
-    .unwrap();
-    let b = mesh::tessellate(
-        &topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()),
-        0.01,
-        Tol::witness(),
-    )
-    .unwrap();
+    let a = mesh::tessellate(&above, 0.01, Tol::witness()).unwrap();
+    let b = mesh::tessellate(&above, 0.01, Tol::witness()).unwrap();
     assert_eq!(a.positions.len(), b.positions.len());
     for (p, q) in a.positions.iter().zip(&b.positions) {
         assert_eq!(p.x.to_bits(), q.x.to_bits());
@@ -239,7 +215,7 @@ fn trimmed_lane_is_bit_deterministic() {
 #[test]
 fn a_body_stripped_of_its_rows_finishes_and_meshes_as_it_did() {
     let (above, _) = halves();
-    let mut stripped = above.clone();
+    let mut stripped = Body::clone(&above);
     let hes: Vec<_> = stripped.pcurves().map(|(he, _)| he).collect();
     for he in hes {
         stripped.detach_pcurve(he);
@@ -262,7 +238,6 @@ fn a_body_stripped_of_its_rows_finishes_and_meshes_as_it_did() {
         lifted(&above),
         "the finish minted every row the half stores"
     );
-    let above = topo::test_support::finished("the half", above, tol);
     let (got, want) = (
         mesh::tessellate(&stripped, 0.01, tol).expect("the finished body meshes"),
         mesh::tessellate(&above, 0.01, tol).expect("the half meshes"),

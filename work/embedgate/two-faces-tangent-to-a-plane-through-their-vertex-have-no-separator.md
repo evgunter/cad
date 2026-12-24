@@ -17,6 +17,8 @@ The order-two reading at a vertex two faces share alone (`tangent_at` in `crates
 
 Three pairs at a cylinder's node (`crates/sweep/tests/rim_star_nodes.rs`) were first filed here as parted by the plane of their two tangent lines. They are not: one face's rim bends back across it. They are the arc-return lane's shape.
 
+**The same with the two arcs bending apart, at a record's tie.** Two drums, one standing on the plane of the other's top and beside it, their two rims of that plane tangent at a point inside both. The record ties, and its parting is read each way. The question then refuses `Uncertified`, `Departure`, on the two faces of the plane, at radii 1 and 1 and at 0.3 and 3. Pinned by `record_ties::two_tangent_rims_of_one_plane_tie_and_are_refused_by_the_question`. Here a plane does part the two faces: the one square to theirs through the common tangent, off which each rim bends to its own side.
+
 ## Fixed by
 
 `rim_cylinder_read` in `crates/topo/src/injective.rs`: the cylinder a plane face's circular rim sweeps about its axis is a separator. The face is read off its rim by value, the other face at order two, held to tier 3's ties. In the two tests the touch is two vertices a contact record joins, so it stands on the ties tier 3′ keeps across a record (`tied_vertex::ties_across`).

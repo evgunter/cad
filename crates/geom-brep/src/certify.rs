@@ -4199,11 +4199,19 @@ impl<T: Decide> EdgeCurve<T> {
     /// Neither is normalized.
     pub fn walk_tangents(&self, he_plus: bool) -> (geom_core::Vec3<T>, geom_core::Vec3<T>) {
         let (t0, t1) = self.params();
-        if he_plus {
-            (self.stored.deriv(t0), self.stored.deriv(t1))
-        } else {
-            (-self.stored.deriv(t1), -self.stored.deriv(t0))
-        }
+        let (leaves, arrives) = if he_plus { (t0, t1) } else { (t1, t0) };
+        (
+            self.walk_tangent_at(he_plus, leaves),
+            self.walk_tangent_at(he_plus, arrives),
+        )
+    }
+
+    /// The carrier's derivative at `t` in the direction of travel
+    /// ([`Self::walk_tangents`]' walk), not normalized: a point the walk
+    /// passes, or an end.
+    pub fn walk_tangent_at(&self, he_plus: bool, t: T) -> geom_core::Vec3<T> {
+        let up = self.stored.deriv(t);
+        if he_plus { up } else { -up }
     }
 
     /// The carrier's second derivative where a walk along the edge
@@ -4212,7 +4220,13 @@ impl<T: Decide> EdgeCurve<T> {
     /// `d²/dτ² = c″(t₁)`.
     pub fn walk_departure_deriv2(&self, he_plus: bool) -> geom_core::Vec3<T> {
         let (t0, t1) = self.params();
-        self.stored.deriv2(if he_plus { t0 } else { t1 })
+        self.walk_deriv2_at(if he_plus { t0 } else { t1 })
+    }
+
+    /// The carrier's second derivative at `t`, the same whichever way the
+    /// edge is walked ([`Self::walk_departure_deriv2`]).
+    pub fn walk_deriv2_at(&self, t: T) -> geom_core::Vec3<T> {
+        self.stored.deriv2(t)
     }
 }
 
