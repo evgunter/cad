@@ -271,7 +271,7 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         // This and the two below: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
         ("cut_cylinder", 0x313a_09a9_9603_bdf1),
         ("boss_union", 0xf118_02e9_679b_6ce5),
-        ("kitchen_sink", 0xdd9e_b0a5_225d_8c55),
+        ("kitchen_sink", 0x4aba_d1db_f333_add7),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {

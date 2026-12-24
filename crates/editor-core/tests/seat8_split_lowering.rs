@@ -178,7 +178,7 @@ fn the_split_documents_evaluate_to_their_committed_digests() {
         // its `Instances` value fed `instances` (every per-member node is
         // `Stand::Family`); fed `instances` instead, the old pin holds.
         ("part_select", 0x72c3_2b21_afea_8c70),
-        ("kitchen_sink", 0xdd9e_b0a5_225d_8c55),
+        ("kitchen_sink", 0x4aba_d1db_f333_add7),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()

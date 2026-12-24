@@ -113,7 +113,7 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 // Every tag moved when an extrude came to hold its far end's two slides;
 // with each tag masked, all 41 060 lines are the same, in the same order.
 // Main's, unjudged, as [`NAME_WORDS`].
-const SAID_DIGEST: u64 = 0x3f72_6335_83c6_2e1c;
+const SAID_DIGEST: u64 = 0x9bca_eb6e_8e0a_adfd;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a

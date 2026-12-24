@@ -90,6 +90,10 @@ fn digest(ev: &editor_core::Evaluation<f64>) -> u64 {
 /// digest spells such an id by its ordinal
 /// (`work/fixture/a-fixture-digest-feeds-the-ordinals-of-minted-ids.md`).
 /// With the ordinals left out, all 35 rows are what they were.
+///
+/// The eight documents that hold a revolve moved with them: main had come
+/// to store the line a revolve turns about as a variable, one more id.
+/// What this row reads without the ids did not move by that either.
 const PINNED: &[(&str, u64)] = &[
     ("die", 0xbaf71c9eab9d3d9b),
     ("corner_table", 0x93fcc031c9fd6a42),
@@ -100,21 +104,21 @@ const PINNED: &[(&str, u64)] = &[
     ("nested_islands_106_depth2", 0x1935602737ffdc9b),
     // Main's, unjudged: `work/green/main-red-declared-tangencys-name-table-moved-on-12-06.md`.
     ("declared_tangency", 0xfcce6326a3788c6e),
-    ("kitchen_sink", 0x4ac24442cceb00f1),
+    ("kitchen_sink", 0x5cd42a237f8ef33d),
     ("cut_cylinder", 0xd81414dc378fad1b),
     ("measured_web", 0x7ba7494a1a957976),
     ("boss_union", 0x045cd1ed5bdea1c5),
     ("die_fillet", 0x41d71c6486db7e9d),
     ("die_chamfer", 0x41d71c6486db7e9d),
-    ("die_pips", 0xf30272bc6a2033b7),
+    ("die_pips", 0x9a212a17c7c54411),
     ("heat_sink_fins", 0x6192f4ad05eef0c6),
-    ("die_tool", 0xf96da5130f58f2ee),
+    ("die_tool", 0x6a2d026d005c4b60),
     ("face_sketch", 0x661c745ddde7659b),
     ("part_select", 0xcb4ae1ef49bb2da2),
     ("symmetric_plate", 0x2ffe148352d01f30),
     ("loft_prism", 0x0f4f5fb2ac6ac7ac),
-    ("die_composed", 0x12d279f23b36cfbc),
-    ("die_composed_tour", 0x95a21a6aa7085f9b),
+    ("die_composed", 0x7ee048c8f0baea47),
+    ("die_composed_tour", 0x0872adedd5169b8d),
     ("plate_param", 0xda00cc7e7ce3c4b9),
     ("kiss_carry", 0x82cb2f9ce97fdd60),
     ("tube_ring", 0xb33f785634fb18d3),
@@ -122,10 +126,10 @@ const PINNED: &[(&str, u64)] = &[
     ("hollow_tube_elbow", 0xebcf59f4b929c23d),
     ("hollow_tube_ring", 0xc8b8154003bbf363),
     ("reshaped_rod", 0x4e2b9be2e9d5c5c6),
-    ("pin_in_bore", 0x608f7fa16579fe28),
-    ("axis_projection", 0x6b49b2843959b06d),
+    ("pin_in_bore", 0x7dc9d7c04b60214b),
+    ("axis_projection", 0xfd24fadf9ce850f5),
     ("blocks_on_one_floor", 0x0ae2904b7cbb9d47),
-    ("revolves_on_one_axis", 0x22ae7f88d671b250),
+    ("revolves_on_one_axis", 0x9ab209fbc3ee0b84),
     ("path_sweeps", 0x301f9dc705d58508),
 ];
 
