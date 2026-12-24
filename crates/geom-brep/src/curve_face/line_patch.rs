@@ -29,7 +29,10 @@
 //! - **No crossing** where every coefficient of one residual, over every
 //!   part, is decided past the band on one side
 //!   (`SplineFaceRead::PastTheBand`): the residual is past the band over
-//!   the region, so no point of it is on the line; or every along-line
+//!   the region, so no point of it is on the line. Any plane through the
+//!   line has such a residual, so the two are read and then the region's
+//!   own two: the plane that it lies nearest along, seen along the line,
+//!   and the one square to that. Or every along-line
 //!   coefficient is decided past the band behind the span's start or
 //!   ahead of its end (`SplineFaceRead::PastTheEnd`).
 //! - **At most one crossing** where the map to the two residuals is shown
@@ -596,7 +599,7 @@ impl<T: Decide> Walk<T> {
             return Verdict::Unhulled;
         }
         let Frame { d, n1, n2 } = self.frame;
-        for n in [n1, n2] {
+        for n in [n1, n2].into_iter().chain(self.own_across(region)) {
             if one_side_as(
                 SplineFaceRead::PastTheBand,
                 LinePatchRead::NarrowClear,
@@ -642,11 +645,39 @@ impl<T: Decide> Walk<T> {
         }
     }
 
+    /// **The region's own two planes through the line**: their unit
+    /// normals, the first the way that the region's points spread least
+    /// about, seen along the line. A region that the line runs along is
+    /// thin that way, and in no other, so it is read clear, or within the
+    /// band, at the size where it is flat to the band. The directions are
+    /// places: a turn of the frame about the line, by any angle.
+    fn own_across(&self, region: &Region<T>) -> impl Iterator<Item = Vec3<T>> + use<T> {
+        let Frame { n1, n2, .. } = self.frame;
+        let seen: Vec<[f64; 2]> = self
+            .points(region)
+            .map(|x| [n1, n2].map(|n| x.dot(n).middle().unwrap_or(f64::NAN)))
+            .collect();
+        let count = seen.iter().fold(0.0, |n, _| n + 1.0);
+        let mean = [0, 1].map(|k| seen.iter().map(|p| p[k]).sum::<f64>() / count);
+        let spread = |i: usize, j: usize| -> f64 {
+            seen.iter()
+                .map(|p| (p[i] - mean[i]) * (p[j] - mean[j]))
+                .sum()
+        };
+        let along = 0.5 * (2.0 * spread(0, 1)).atan2(spread(0, 0) - spread(1, 1));
+        let own = along.is_finite().then(|| {
+            let (s, c) = T::from_place(along).sin_cos();
+            [n2 * c - n1 * s, n1 * c + n2 * s]
+        });
+        own.into_iter().flatten()
+    }
+
     /// Whether every coefficient of one residual over the region is within
     /// the band (module docs, *Within the band*).
     fn within(&self, region: &Region<T>) -> bool {
         let Frame { n1, n2, .. } = self.frame;
-        [n1, n2].into_iter().any(|n| {
+        let own = self.own_across(region);
+        [n1, n2].into_iter().chain(own).any(|n| {
             self.points(region).all(|x| {
                 !matches!(
                     // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
