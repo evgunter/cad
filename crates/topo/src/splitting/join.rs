@@ -1677,6 +1677,7 @@ mod torn_hop_rows {
                     edge_pieces: crate::lineage::SplitEdgeDivisions::new(
                         crate::lineage::LineageRows::EdgeDivisions(None),
                     ),
+                    edge_cuts: Vec::new(),
                 };
                 fixed_partners(&red, &above, band()).map(|p| p.len())
             },

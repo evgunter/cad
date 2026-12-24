@@ -355,6 +355,20 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     Ok((sides, on_vertices, on_margins, on_plane))
 }
 
+/// What [`insert_crossings`] split, and what it found in the plane.
+#[derive(Debug)]
+pub(super) struct CrossingSplits {
+    /// Each piece a split minted with the edge it was split from, `(new
+    /// edge, divided-from edge)` in mint order, checked as each was minted.
+    pub(super) pieces: crate::lineage::SplitEdgeDivisions,
+    /// The vertex each of those splits minted, in the same order.
+    pub(super) cuts: Vec<VertexKey>,
+    /// Each edge the reading found lying in the plane, with the margin
+    /// that decided it (`Pose::Lies`), which the split's row of the edge
+    /// carries (`super::edge_in_plane`).
+    pub(super) lies: BTreeMap<crate::entity::EdgeKey, geom_core::MarginDiag>,
+}
+
 /// **Crossing insertion**: every edge's carrier read against the plane
 /// by the curve × face crossing reading ([`cross()`]), independent of the
 /// vertex sides:
@@ -393,13 +407,8 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
 /// the parameter and the children's re-certification). New vertices are
 /// ON by the decision that placed them: a crossing root lies on the
 /// plane, and a touch within the band of it by the pose's `Tangent`.
-/// Their verdicts are cached without re-measuring. Returns each piece a
-/// split minted with the edge it was split from, `(new edge,
-/// divided-from edge)` in mint order, each checked as it was minted
-/// ([`SplitReduceError::LineageRow`] where an earlier row names it), and
-/// each edge the reading found lying in the plane with the margin that
-/// decided it (`Pose::Lies`), which the split's row of the edge carries
-/// (`super::edge_in_plane`).
+/// Their verdicts are cached without re-measuring. A piece that an
+/// earlier split names refuses [`SplitReduceError::LineageRow`].
 pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     plane: &SplitPlane<T>,
@@ -409,14 +418,9 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         &SecondaryMap<VertexKey, ()>,
     ),
     tol: Tol,
-) -> Result<
-    (
-        crate::lineage::SplitEdgeDivisions,
-        BTreeMap<crate::entity::EdgeKey, geom_core::MarginDiag>,
-    ),
-    SplitReduceError,
-> {
+) -> Result<CrossingSplits, SplitReduceError> {
     let mut lies = BTreeMap::new();
+    let mut cuts = Vec::new();
     let mut pieces =
         crate::lineage::SplitEdgeDivisions::new(crate::lineage::LineageRows::EdgeDivisions(None));
     let band = geom_core::Band::linear(tol)?;
@@ -531,10 +535,11 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             pieces
                 .push((created.new_edge, target))
                 .map_err(SplitReduceError::LineageRow)?;
+            cuts.push(created.vertex);
             target = created.new_edge;
         }
     }
-    Ok((pieces, lies))
+    Ok(CrossingSplits { pieces, cuts, lies })
 }
 
 /// **A crossing the split stores**: a solved root as the table read it,
@@ -870,7 +875,7 @@ mod tests {
             );
             let got =
                 super::insert_crossings(&mut body, &plane, (&mut sides, &mut on, &on_plane), tol);
-            let Ok((_, lies)) = &got else {
+            let Ok(super::CrossingSplits { lies, .. }) = &got else {
                 panic!("{k} zeros: the split inserts its crossings: {got:?}")
             };
             assert_eq!(

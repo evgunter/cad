@@ -191,9 +191,6 @@ of touch it is follows from the two cells.
   unless it closes. An end with none is `UnrecordedContact`. *Not yet*:
   the gate does not ask it of two faces that touch along a line
   (`work/censusread/a-two-carrier-curve-touch-has-no-bounded-locus.md`).
-  A split that merges away a seam lying along such a touch writes no
-  record at the end it makes
-  (`work/reachhold/a-split-that-merges-a-seam-away-loses-the-touch-at-its-cut.md`).
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside

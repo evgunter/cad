@@ -394,6 +394,9 @@ pub struct SplitReduction<T: Real> {
     /// Each piece a crossing split minted, `(new edge, divided-from
     /// edge)` in mint order, checked as each was minted.
     pub edge_pieces: crate::lineage::SplitEdgeDivisions,
+    /// The vertex each of those splits minted, one per row of
+    /// [`Self::edge_pieces`] and in its order.
+    pub edge_cuts: Vec<VertexKey>,
 }
 
 /// **The reduce's coincidence rows** (D10): what a split records, on the
@@ -1203,7 +1206,11 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let tips = crate::sector_shape::SlitTips::of(&body);
     let (mut sides, mut on_vertices, on_margins, on_plane) =
         classify::classify_vertices_margined(&body, plane, &tips, band)?;
-    let (edge_pieces, lies) = classify::insert_crossings(
+    let classify::CrossingSplits {
+        pieces: edge_pieces,
+        cuts: edge_cuts,
+        lies,
+    } = classify::insert_crossings(
         &mut body,
         plane,
         (&mut sides, &mut on_vertices, &on_plane),
@@ -1263,6 +1270,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
             one_run,
         },
         edge_pieces,
+        edge_cuts,
     })
 }
 
