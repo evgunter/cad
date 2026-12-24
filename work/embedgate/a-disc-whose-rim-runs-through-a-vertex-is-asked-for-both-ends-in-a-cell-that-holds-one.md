@@ -2,8 +2,9 @@
 id: a-disc-whose-rim-runs-through-a-vertex-is-asked-for-both-ends-in-a-cell-that-holds-one
 kind: issue
 title: A disc whose rim runs through a shared vertex is asked for both ends' facts in a cell that holds one end, and the other end has no separator
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 ---
 
@@ -28,3 +29,9 @@ Must refuse: the disc's rim bent out past the wall on either side; the disc's ce
 ## Behind it
 
 With these refusals passed over, the same test stops at "tangent inside, the boss's at 1, one segment, pocket: A ∪ B": the body builds at its closed form and passes tier 2, tier 3′ and the certificate, but its union with a far brick refuses (`operand=false`). Not traced.
+
+## Closed (2026-12-24)
+
+The face is cut at the vertex, not the cell: along the curve's own column there, each half over one arc of the rim (`injective::halves_part`). The half over a tied arc is read by the curve and held to that arc's fact alone; the other half is read as the cut corner's quadrant and parted by a plane (`cut_corner`, shared with `present_cut_corner`). So both of the cells above are read, and it does not matter where the walk cuts.
+
+The first refusal behind it, `operand=false`, is `a-vertex-tied-inside-an-edge-or-a-face-keeps-no-tie-with-it`, which lists what each of the three boss tests still needs.
