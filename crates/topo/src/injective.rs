@@ -71523,9 +71523,10 @@ mod presentation_rows {
     /// ([`rim_to_cut_at`], [`misses`]): the 45° cone, its face all round, two
     /// rulings and three, two of them a few ulps apart in either order or not,
     /// one of them shared, or two, or all; in cells about each, between them,
-    /// and beside one by two ulps. Every point of a
-    /// cell read is in a part. A cell that holds two rulings' lines is `Local`,
-    /// or read, where one of the two is not shared and no sector is lost.
+    /// and beside one by two ulps. Every point of a cell read is in a part. A
+    /// cell that is `Local`, as one that holds two rulings' lines is, is read in
+    /// four halvings at most. Only a cell that holds two a few ulps apart is
+    /// refused at every depth.
     ///
     /// Red if the cell is cut at the first shared ruling, in the cell or not,
     /// and if a sector that holds none of the cell is asked of its lines: the
@@ -71548,12 +71549,11 @@ mod presentation_rows {
             let b = slit_cone(&rulings);
             let local = local_at_the_apex(&b);
             let near_to = |u: &f64| rulings.iter().filter(|r| (*r - u).abs() < 1e-9).count();
-            let close = rulings.iter().any(|u| near_to(u) > 1);
             for shared in 1..1_usize << rulings.len() {
                 let near: Vec<usize> = (0..rulings.len())
                     .filter(|&i| shared >> i & 1 == 1)
                     .collect();
-                for (lo, hi) in [
+                let cells = [
                     (-0.05, 0.05),
                     (0.25, 0.35),
                     (0.1, 0.2),
@@ -71564,16 +71564,21 @@ mod presentation_rows {
                     (-0.05, 0.4),
                     (0.3_f64.next_up().next_up(), 0.35),
                     (0.25, 0.3_f64.next_down().next_down()),
-                ] {
+                ];
+                let mut todo: Vec<_> = cells.iter().map(|&cell| (cell, 0)).collect();
+                while let Some(((lo, hi), depth)) = todo.pop() {
                     let piece = at_the_apex(&cone, &b, (&local, (lo, hi)));
                     let read = present_chart(&piece, &near, &[vertex(1)], band());
                     let in_cell = |u: &&f64| (lo..=hi).contains(*u);
-                    let held = rulings.iter().filter(in_cell).count();
+                    let one_of_two = rulings.iter().filter(in_cell).any(|u| near_to(u) > 1);
                     let what = format!("{rulings:?}, shared {near:?}, the cell ({lo}, {hi})");
                     let read = match read {
-                        Err(Unpresented::Local(_)) if held > 1 => continue,
-                        // Two rulings a few ulps apart are in no order.
-                        Err(Unpresented::Structural(_)) if held > 1 && close => continue,
+                        Err(_) if one_of_two => continue,
+                        Err(Unpresented::Local(_)) if depth < 4 => {
+                            let m = geom::mid_param(lo, hi);
+                            todo.extend([((lo, m), depth + 1), ((m, hi), depth + 1)]);
+                            continue;
+                        }
                         read => read.unwrap_or_else(|e| panic!("{what}: {e:?}")),
                     };
                     for k in 0..=20 {
