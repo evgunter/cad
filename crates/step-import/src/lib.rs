@@ -266,6 +266,8 @@ mod recognize_curve;
 mod signed_zero;
 mod snap;
 mod stand_off;
+#[cfg(test)]
+mod stand_off_probe;
 mod units;
 
 pub use error::{
