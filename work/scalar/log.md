@@ -2855,3 +2855,7 @@ The lane ran the 54 slow `editor-core` rows on its merge base's own tree: the sa
 ## 2026-12-24 23:52Z: PR 10892 in review
 
 The unit on the last numbers with no tangent opened as **PR 10892**, frozen at `6ac750375f1`; single full review, brief `briefs/review-the-last-numbers-with-no-tangent.md`. Two of its three marks go; the third is INLANE's, whose row says why it cannot be taken alone. Its scratch draft closed `from_computed` to the dual by type: 38 lines fail and every one is marked, so the marks hide nothing. Three marks of `places-held-at-t-re-enter-through-from-computed` have nobody yet (`pair_held`, `pair_section`'s `witness`, one of `Link::lowest_on`): a unit after PR 10875.
+
+## 2026-12-24 23:54Z: PR 10835's last runs are in
+
+No red is the PR's: gates, doc gate, demos under clippy, the klein tour, and the slow rows `d2_reached_variants` and `d2_no_input_reaches_a_panic` pass at `bf52ae441`; `sweep` fast 3106 of 3106, `editor-core`, `pncad` and `viewer` 5305 of 5307 with two reds of main's that GREEN has. A blend refused as not certified clear costs about 40% more in a debug build (135-162 ms to 190-218 ms); one that builds costs nothing more. The lines that no row pins are now on the tracker row. Lane archived.
