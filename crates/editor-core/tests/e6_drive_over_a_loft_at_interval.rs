@@ -233,7 +233,20 @@ fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
 
 /// A rectangle with a vertex in the middle of its lower side, moved by `sag`.
 fn sagged(sag: f64) -> LoopProgram<Formula> {
-    LoopProgram::polygon([(0.0, 0.0), (1.0, sag), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]).unwrap()
+    let point = |x: f64, y: f64| editor_core::ProgramTarget::Point([len(x), len(y)]);
+    let on = if sag == 0.0 {
+        editor_core::ProgramStep::ContinueTo(point(2.0, 0.0))
+    } else {
+        editor_core::ProgramStep::LineTo(point(2.0, 0.0))
+    };
+    LoopProgram::Chain(vec![
+        editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::LineTo(point(1.0, sag)),
+        on,
+        editor_core::ProgramStep::LineTo(point(2.0, 1.0)),
+        editor_core::ProgramStep::LineTo(point(0.0, 1.0)),
+        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+    ])
 }
 
 /// SCRATCH: a loft through three sections whose lower joint opens as `v²` or as `v`.
