@@ -6337,7 +6337,7 @@ impl ChordJoiner {
 /// pierce point ([`is_pierce_ring`]), which lies on the carrier of the
 /// face holding it, the carrier `newf` shares. So the ring's anchor is
 /// the ring's one point, within the band of that carrier by the contact
-/// that decided the pierce ([`crate::held::Held::in_band`]). A point
+/// that decided the pierce ([`crate::held::Held::settled`]). A point
 /// the door reads off that carrier contradicts the premise, so it is a
 /// defect, not an outside (`fate::rehome` reads it as `Out`; this reads
 /// it as a kernel fault, which is the louder choice).
@@ -6375,7 +6375,7 @@ fn strut_in_run<T: geom_brep::ScalarLanes>(
         return Ok(None);
     }
     let p = ring_representative(body, ring).map_err(JoinError::Corrupt)?;
-    let held = crate::held::Held::in_band(p);
+    let held = crate::held::Held::settled(p);
     match crate::contain::placement_on_carrier(body, newf, held, band) {
         Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => Ok(Some(true)),
         Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => Ok(Some(false)),

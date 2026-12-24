@@ -1028,11 +1028,11 @@ fn off_its_plane<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
 
 /// **Where a point the caller holds on `face`'s carrier lies against
 /// the face** ([`crate::held::Held`]): its premise checked where
-/// debug assertions are on, then [`placement_unheld`]'s dispatch with the
-/// carrier not read ([`Asked::Held`]): a point held in band would refuse
-/// there on what its caller has settled. Only a spline face, whose foot is
-/// what places the point, can still answer `OffCarrier`, and what that
-/// means at a held point is the caller's to say, at the call.
+/// debug assertions are on, then the placement every point gets. An
+/// analytic curved face reads its carrier only for a point nothing has
+/// settled ([`crate::held::Held::is_settled`]), and a spline face always,
+/// since the point's foot on it is what places it. What `OffCarrier` means
+/// at a held point is the caller's to say, at the call.
 ///
 /// # Errors
 ///
@@ -1047,7 +1047,7 @@ pub(crate) fn placement_on_carrier<T: geom_brep::ScalarLanes>(
     if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
         held.check(surface, band);
     }
-    placement_asked(body, face, held.point(), band, Asked::Held)
+    placement_asked(body, face, held.point(), band, Asked::of(held))
 }
 
 /// **Where a point the caller holds on a curved `face`'s carrier lies in
@@ -1069,7 +1069,7 @@ pub(crate) fn interior_placement_on_carrier<T: geom_brep::ScalarLanes>(
     if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
         held.check(surface, band);
     }
-    curved_interior_placement(body, face, held.point(), band, Asked::Held).map(|(at, _)| at)
+    curved_interior_placement(body, face, held.point(), band, Asked::of(held)).map(|(at, _)| at)
 }
 
 /// **Where a point lies against `face`, with nothing said of its
@@ -1096,12 +1096,12 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
 /// which of the face's cycles bound the region it reads.
 #[derive(Clone, Copy)]
 enum Asked<'a> {
-    /// A point nothing is known of: the carrier is decided first, and a
-    /// point off it is `OffCarrier`.
+    /// A point nothing has settled on the carrier: the carrier is decided
+    /// first, and a point off it is `OffCarrier`.
     Unheld,
-    /// A point its caller holds on the carrier ([`crate::held::Held`]):
+    /// A point settled on the carrier ([`crate::held::Held::is_settled`]):
     /// the face's region, no carrier decision.
-    Held,
+    Settled,
     /// A point on the carrier against the region these surface cycles bound
     /// alone ([`crate::region::Region::keep_cycles`], [`cycle_side`]): no
     /// carrier decision.
@@ -1109,6 +1109,15 @@ enum Asked<'a> {
 }
 
 impl Asked<'_> {
+    /// What a point its caller holds on the carrier is asked.
+    fn of<T: Decide>(held: crate::held::Held<T>) -> Self {
+        if held.is_settled() {
+            Self::Settled
+        } else {
+            Self::Unheld
+        }
+    }
+
     /// Whether the point is decided on the carrier before the region.
     const fn decides_carrier(self) -> bool {
         matches!(self, Self::Unheld)
@@ -1550,7 +1559,7 @@ pub(crate) fn cycle_side<T: geom_brep::ScalarLanes>(
 fn cut_to<T: Decide, R: crate::region::Region<T>>(region: R, asked: Asked<'_>) -> R {
     match asked {
         Asked::Cycles(keep) => region.keep_cycles(keep),
-        Asked::Unheld | Asked::Held => region,
+        Asked::Unheld | Asked::Settled => region,
     }
 }
 
@@ -1672,6 +1681,61 @@ mod tests {
         let region = placement_unheld(&body, top, over, band).unwrap_err();
         let kept = placement_region_first(&body, top, over, band).unwrap_err();
         assert_eq!(format!("{kept:?}"), format!("{region:?}"));
+    }
+
+    /// **A curved face measures a point nothing has settled, and no other**
+    /// ([`crate::held::Held::is_settled`]): over a wall, a point in band of
+    /// it and inside its trim is placed where another decision settled it
+    /// there, and refuses on the wall's own reading where its offset is all
+    /// that speaks for it, through both held doors. A plane places both.
+    #[test]
+    fn a_point_settled_on_a_wall_is_not_measured_and_one_in_band_is() {
+        use crate::held::Held;
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let off = f64::midpoint(band.zero(), band.escalate());
+        let mut wall = Body::<f64>::new();
+        let frame = CylFrame::canonical(1.0);
+        let face = cyl_wall_sheet(&mut wall, frame, (-0.5, 0.5), (0.0, 1.0), tol);
+        set_sheet_sense(&mut wall, face, geom_brep::FaceSense::ALONG, tol);
+        let at = Point3::new(1.0 + off, 0.0, 0.5);
+        let doors = |held: Held<f64>| {
+            [
+                placement_on_carrier(&wall, face, held, band).map(|(at, ..)| at),
+                interior_placement_on_carrier(&wall, face, held, band),
+            ]
+        };
+        for read in doors(Held::settled(at)) {
+            assert!(
+                matches!(read, Ok(CurvedPlacement::Trim(Some(FaceContainment::In)))),
+                "settled: {read:?}"
+            );
+        }
+        for read in doors(Held::in_band(at)) {
+            assert!(
+                matches!(
+                    read,
+                    Err(ContainError::Escalated {
+                        decision: Some(ContainDecision::Carrier),
+                        ..
+                    })
+                ),
+                "in band: {read:?}"
+            );
+        }
+
+        let block =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = crate::test_support_fixtures::face_facing(&block, 1.0);
+        let over = Point3::new(0.5, 0.5, 1.0 + off);
+        for held in [Held::settled(over), Held::in_band(over)] {
+            let read = placement_on_carrier(&block, top, held, band).map(|(at, ..)| at);
+            assert!(
+                matches!(read, Ok(CurvedPlacement::Trim(Some(FaceContainment::In)))),
+                "over a plane: {read:?}"
+            );
+        }
     }
 
     /// **A sheet's carrier distance is the distance to its arc**

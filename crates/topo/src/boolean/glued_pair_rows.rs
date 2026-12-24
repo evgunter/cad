@@ -145,6 +145,20 @@ fn a_glued_sectors_divider_in_band_at_its_arm_lies_in_the_partner() {
     unites_as_glued_though_tilted_in_band(&around, &chevron, (c, [0.0, 1.0, 0.0]));
 }
 
+/// **A glued sector's edge, its tilt at its arm in band.** The first row's
+/// two triangles, the upper one turned about the line square to its first
+/// side: that side leaves its first corner `1.1·ε` off the lower top at the
+/// unit arm, in band, and bounds a face glued to it, so it lies in the top
+/// by the record. A pierce that measured the side there would refuse.
+#[test]
+fn a_glued_sectors_edge_in_band_at_its_arm_lies_in_the_partner() {
+    let h = 3f64.sqrt() / 2.0;
+    let tri = [(0.0, 0.0), (1.0, 0.0), (0.5, h)];
+    let c = [0.5, h / 3.0, 0.0];
+    let scaled = tri.map(|(x, y)| (c[0] + 1.05 * (x - c[0]), c[1] + 1.05 * (y - c[1])));
+    unites_as_glued_though_tilted_in_band(&scaled, &tri, (c, [0.0, 1.0, 0.0]));
+}
+
 /// A unit-high prism on `upper` rests on one on `lower`, turned about the
 /// line `about` in its base by `1.1·ε`: the door glues the two, `Rest`,
 /// the tilt at a unit arm is in band, and the two unite in either order.

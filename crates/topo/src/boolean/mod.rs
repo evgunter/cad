@@ -3095,6 +3095,22 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         Self::key(o1, f1, o2, f2).is_some_and(|k| self.verified.one_carrier.contains_key(&k))
     }
 
+    /// **Whether a cell of operand `x_is` that bounds `faces` lies on the
+    /// carrier of `face`, the other's, by the glue's record** (C4): one of
+    /// `faces` is glued one carrier with it. The one reading of the record
+    /// for an edge, by its two faces, a vertex, by those of its corners, and
+    /// a pierced face's sectors, each by its own.
+    pub(crate) fn bounded_on(
+        &self,
+        x_is: Operand,
+        faces: impl IntoIterator<Item = FaceKey>,
+        face: FaceKey,
+    ) -> bool {
+        faces
+            .into_iter()
+            .any(|f| self.verified_one_carrier(x_is, f, x_is.other(), face))
+    }
+
     /// **The crossing layer's one-sided cover** (C4): is the PARENT
     /// face `f1`'s carrier certified to lie in one closed side of the
     /// target `f2`'s, and which side? Directed: the answer for

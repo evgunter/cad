@@ -1710,7 +1710,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 x_is,
                                 y,
                                 u,
-                                held_on(pu, on1),
+                                held_by(pu, on1),
                                 face,
                                 contacts,
                                 band,
@@ -1722,7 +1722,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 x_is,
                                 y,
                                 v,
-                                held_on(pv, on2),
+                                held_by(pv, on2),
                                 face,
                                 contacts,
                                 band,
@@ -1919,7 +1919,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             what: "planar lane: the one-sided touch lost its sides",
                         });
                     };
-                    let held = held_on(pw, on);
+                    let held = held_by(pw, on);
                     if vertex_on_face(x_is, y, w, held, face, contacts, band, tol)?
                         && let Some(tr) = trace.as_deref_mut()
                     {
@@ -2353,7 +2353,7 @@ fn curved_midpoint<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<FaceContainment, BooleanError> {
     use crate::contain::CurvedPlacement;
-    let held = crate::held::Held::in_band(mid);
+    let held = crate::held::Held::settled(mid);
     match crate::contain::placement_on_carrier(y, face, held, band) {
         Ok((CurvedPlacement::Trim(Some(at)), ..)) => Ok(at),
         Ok((CurvedPlacement::Trim(None), ..)) => Err(BooleanError::CurvedBooleanUnsupported {
@@ -4761,7 +4761,7 @@ fn riding<T: Decide + crate::props::AtRestPolicy>(
         let off = geom_brep::implicit_residual(y.proven_face(face).expect_described(), pw);
         let on = OnFace::Glue(quoted(VertexFaceRead::Curved, off, band));
         let (at, _) =
-            vertex_on_curved_face_at(x_is, y, w, held_on(pw, on), face, contacts, band, tol)?;
+            vertex_on_curved_face_at(x_is, y, w, held_by(pw, on), face, contacts, band, tol)?;
         *slot = Some(at);
     }
     let on = OnCurved {
@@ -4788,13 +4788,10 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
     face: FaceKey,
     declared: &super::GluedPairs<T>,
 ) -> bool {
-    [
-        x.face_of_half_edge(edge.he_plus),
-        x.face_of_half_edge(edge.he_minus),
-    ]
-    .into_iter()
-    .flatten()
-    .any(|pf| declared.verified_one_carrier(x_is, pf, x_is.other(), face))
+    let parents = [edge.he_plus, edge.he_minus]
+        .into_iter()
+        .filter_map(|he| x.face_of_half_edge(he));
+    declared.bounded_on(x_is, parents, face)
 }
 
 /// [`on_declared_shared_carrier`] for a vertex: is `w` of `x` a corner of
@@ -4807,10 +4804,11 @@ fn vertex_on_shared_carrier<T: crate::props::AtRestPolicy>(
     face: FaceKey,
     declared: &super::GluedPairs<T>,
 ) -> bool {
-    x.vertex_orbit_linked(w).into_iter().any(|he| {
-        let corner = crate::sector_face::face_of(x, w, he);
-        declared.verified_one_carrier(x_is, corner, x_is.other(), face)
-    })
+    let corners = x
+        .vertex_orbit_linked(w)
+        .into_iter()
+        .map(|he| crate::sector_face::face_of(x, w, he));
+    declared.bounded_on(x_is, corners, face)
 }
 
 /// **An edge against a spline face** (C5's curve × face clause): the
@@ -5528,13 +5526,13 @@ const TOUCH_SHEETS_PART: geom_brep::ReachRows<TouchSheetsRead, geom_brep::ZeroAs
         acts: geom_brep::ZeroAsPositive,
     };
 
-/// The two ends of a curve read lying on a face's carrier, each held there
-/// in band: the reading bounds the curve off the carrier, and a stored end
+/// The two ends of a curve read lying on a face's carrier, each settled
+/// there: the reading bounds the curve off the carrier, and a stored end
 /// stands off the curve by its own gap.
 fn ends_of_a_lying_curve<T: Decide>(
     ends: [(VertexKey, Point3<T>); 2],
 ) -> [(VertexKey, crate::held::Held<T>); 2] {
-    ends.map(|(w, p)| (w, crate::held::Held::in_band(p)))
+    ends.map(|(w, p)| (w, crate::held::Held::settled(p)))
 }
 
 /// An arc of `x` lying on `face`'s carrier, as [`lying_on`] reads it.
@@ -7471,8 +7469,8 @@ enum Landing {
 /// in the face's trim** ([`crate::contain::placement_on_carrier`]).
 ///
 /// The certificate decides another quantity than `p`'s offset (a root's
-/// slack along its curve, an apex's gap from it, a glue), so `p` is held
-/// in band ([`crate::held::Held::in_band`]).
+/// slack along its curve, an apex's gap from it, a glue), so `p` is settled
+/// there ([`crate::held::Held::settled`]).
 ///
 /// `Unplaced` is the chart door's honest remainder (a ringed face, a
 /// boundary outside its outline classes, a full-period window outside
@@ -7490,7 +7488,7 @@ fn landing<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     band: Band,
 ) -> Result<Landing, BooleanError> {
-    let crossing = crate::held::Held::in_band(p);
+    let crossing = crate::held::Held::settled(p);
     match crate::contain::placement_on_carrier(y, face, crossing, band) {
         // OffCarrier → Unplaced (contradicts the crossing's certificate).
         Ok((CurvedPlacement::OffCarrier | CurvedPlacement::Trim(None), _, _)) => {
@@ -7772,10 +7770,10 @@ fn quoted<T: Decide>(name: VertexFaceRead, off: T, band: Band) -> MarginDiag {
 /// **A vertex at `p` held on a face's surface** by `on`. The glue's record
 /// is another decision's zero, which the vertex's own offset need not
 /// repeat: it may stand its face's error past the glue's.
-fn held_on<T: Decide>(p: Point3<T>, on: OnFace) -> crate::held::Held<T> {
+fn held_by<T: Decide>(p: Point3<T>, on: OnFace) -> crate::held::Held<T> {
     match on {
         OnFace::Read(margin) => crate::held::Held::decided(p, margin),
-        OnFace::Glue(margin) => crate::held::Held::in_band_by(p, margin),
+        OnFace::Glue(margin) => crate::held::Held::settled_by(p, margin),
     }
 }
 
@@ -8435,7 +8433,7 @@ fn read_on_plane<T: Decide + crate::props::AtRestPolicy>(
     if sign != Sign::Zero {
         return Ok(false);
     }
-    let held = held_on(p, on);
+    let held = held_by(p, on);
     vertex_on_face(x_is, y, w, held, face, contacts, band, tol)
 }
 
@@ -8563,7 +8561,7 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                     x_is,
                     y,
                     w,
-                    held_on(p, on),
+                    held_by(p, on),
                     face,
                     contacts,
                     band,
@@ -10636,7 +10634,7 @@ mod spline_face_rows {
         ContactAcc, CurvedEvent, LyingIn, curved_face_arm, edge_ends, read_lying_in, twin_edge,
     };
     use crate::body::Body;
-    use crate::boolean::{BooleanError, Glue, GluedPairs, Operand};
+    use crate::boolean::{BooleanError, Glue, GluedPair, GluedPairs, Operand};
     use crate::entity::{EdgeKey, FaceKey};
     use crate::null::CurveGeom;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism};
@@ -10701,8 +10699,32 @@ mod spline_face_rows {
         face: FaceKey,
         acc: &mut ContactAcc,
     ) -> Result<CurvedEvent<f64>, BooleanError> {
+        let none = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
+        arm_under(x, ek, y, face, &none, acc)
+    }
+
+    /// The record that a face `ek` bounds is glued one carrier with `face`.
+    fn glued_along(x: &Body<f64>, ek: EdgeKey, face: FaceKey) -> GluedPairs<f64> {
+        let edge = x.get_edge(ek).unwrap();
+        let bounds = x.face_of_half_edge(edge.he_plus).unwrap();
+        let pair = GluedPair::new(bounds, face, crate::contact::GlueClass::Rest);
+        let glue = Glue {
+            pairs: vec![pair],
+            ..Glue::none()
+        };
+        GluedPairs::of_one_carrier(&glue, [(bounds, face)].into_iter().collect())
+    }
+
+    /// [`arm`] under the glue `declared`.
+    fn arm_under(
+        x: &Body<f64>,
+        ek: EdgeKey,
+        y: &mut Body<f64>,
+        face: FaceKey,
+        declared: &GluedPairs<f64>,
+        acc: &mut ContactAcc,
+    ) -> Result<CurvedEvent<f64>, BooleanError> {
         let ((u, pu), (v, pv)) = edge_ends(x, ek).unwrap();
-        let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
         curved_face_arm(
             x,
             y,
@@ -10713,11 +10735,86 @@ mod spline_face_rows {
             face,
             pu,
             pv,
-            &declared,
+            declared,
             acc,
             band(),
             Tol::witness(),
         )
+    }
+
+    /// **A spline edge that bounds a face glued to a cylinder wall is read
+    /// on it by the record**: one along a ruling of the wall, inside the
+    /// trim, has its two ends recorded in the face and no crossing searched
+    /// for. With no record the search meets the wall along the whole edge
+    /// and refuses.
+    #[test]
+    fn a_spline_edge_of_a_glued_face_lies_on_a_wall_by_the_record() {
+        let tol = Tol::witness();
+        // The edge runs from `(1, 1, 0)` to `(1, 1, 1)`.
+        let (x, [ek, _]) = crate::test_support_fixtures::two_cubes_on_one_spline_edge(tol);
+        let read = |glued: bool| {
+            let mut y = Body::<f64>::new();
+            let frame = CylFrame {
+                origin: Point3::new(0.0, 1.0, 0.0),
+                ..CylFrame::canonical(1.0)
+            };
+            let face = cyl_wall_sheet(&mut y, frame, (-0.5, 0.5), (-1.0, 2.0), tol);
+            let sense = geom_brep::FaceSense::ALONG;
+            crate::test_support_fixtures::set_sheet_sense(&mut y, face, sense, tol);
+            let mut acc = ContactAcc::default();
+            let event = if glued {
+                arm_under(&x, ek, &mut y, face, &glued_along(&x, ek, face), &mut acc)
+            } else {
+                arm(&x, ek, &mut y, face, &mut acc)
+            };
+            (event, acc.records.on(Operand::A).count())
+        };
+        let (event, recorded) = read(true);
+        assert!(
+            matches!(event, Ok(CurvedEvent::Lies { recorded: true, .. })),
+            "{event:?}"
+        );
+        assert_eq!(recorded, 2, "both ends are in the face");
+        let (event, _) = read(false);
+        assert!(event.is_err(), "{event:?}");
+    }
+
+    /// **An edge that bounds a face glued to a spline face is read on it by
+    /// the record**: a line lying in a flat spline top, inside its trim, has
+    /// its two ends recorded there. With no record the search for a meeting
+    /// of the line and the chart finds no box clear and refuses.
+    #[test]
+    fn an_edge_of_a_glued_face_lies_on_a_spline_face_by_the_record() {
+        let tol = Tol::witness();
+        let base = [(0.3, 0.3), (0.6, 0.35), (0.4, 0.7)];
+        let x = crate::test_support_fixtures::prism_z::<f64>(&base, 1.0, 2.0, tol).body;
+        let on_top = |v| {
+            let p = x.get_point(x.get_vertex(v).unwrap().point).unwrap();
+            p.z == 1.0
+        };
+        let (ek, _) = x
+            .edges()
+            .find(|&(k, _)| {
+                x.edge_vertices(k)
+                    .is_some_and(|(u, v)| on_top(u) && on_top(v))
+            })
+            .unwrap();
+        let read = |glued: bool| {
+            let top = crate::test_support_fixtures::raised_top(0.0);
+            let (mut y, face) = crate::test_support_fixtures::cube_topped_by(top);
+            let mut acc = ContactAcc::default();
+            let event = if glued {
+                arm_under(&x, ek, &mut y, face, &glued_along(&x, ek, face), &mut acc)
+            } else {
+                arm(&x, ek, &mut y, face, &mut acc)
+            };
+            (event, acc.records.on(Operand::A).count())
+        };
+        let (event, recorded) = read(true);
+        assert!(matches!(event, Ok(CurvedEvent::Recorded)), "{event:?}");
+        assert_eq!(recorded, 2, "both ends are in the face");
+        let (event, _) = read(false);
+        assert!(event.is_err(), "{event:?}");
     }
 
     /// **A quoted offset is a margin whatever it reads**: on the face, in

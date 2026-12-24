@@ -960,8 +960,8 @@ fn locus_param<T: Decide>(locus: Locus<T>, p: Point3<T>) -> T {
 /// `true`, `Out` is `false`, and a point the read does not place is
 /// `None`. The locus was decided one with the face's boundary carrier
 /// (a decision on the carriers' data, not a construction, and no margin
-/// of the point itself is in hand), so the midpoint is held in band
-/// ([`crate::held::Held::in_band`]) and no on-plane margin is decided
+/// of the point itself is in hand), so the midpoint is settled there
+/// ([`crate::held::Held::settled`]) and no on-plane margin is decided
 /// again. A reading definitely off a curved face's carrier (a planar
 /// face's placement never says so) contradicts that decision, a fault.
 ///
@@ -979,7 +979,7 @@ fn contains<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     band: Band,
 ) -> Result<Option<bool>, RimUnread> {
-    let held = crate::held::Held::in_band(p);
+    let held = crate::held::Held::settled(p);
     let read = match placement_on_carrier(body, face, held, band).map(|(at, _, _)| at) {
         Ok(read) => read,
         // The boundary pass placed the point at an arc's end and clear of

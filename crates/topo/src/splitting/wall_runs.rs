@@ -498,7 +498,7 @@ fn clear_of<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), WallSectionFault> {
     let at = at.ok_or(WallSectionFault::LoopUnplaced)?;
-    match placement_on_carrier(body, face, crate::held::Held::in_band(at), band) {
+    match placement_on_carrier(body, face, crate::held::Held::settled(at), band) {
         Ok((
             CurvedPlacement::Trim(Some(FaceContainment::Out | FaceContainment::OnEdge(_))),
             ..,

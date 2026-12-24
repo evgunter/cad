@@ -12,14 +12,24 @@ cost: M
 holds a point on a face's carrier, and named what would flip the choice to
 deciding: a trusting site that reads a point non-`Zero`. That has happened
 (`the-boolean-holds-another-cells-point-on-a-carrier-by-construction`). Its
-sites now state the premise that is true, `Held::in_band`, and the premise
-is still only a debug check.
+sites now state the premise that is true, and the premise is still only a
+debug check.
+
+**What is settled is not asked again (PR 10706).** The premise a site states
+is one of two. `Held::settled`: another quantity decided the point `Zero`, or
+a record did, so nothing measures it again and a curved face reads its region
+alone. `Held::in_band`: the point's own offset did not decide, which settles
+nothing. Four sites hold a point so: the two readings of a face at a pierce
+(`crates/topo/src/boolean/vtxfac.rs`), a section's witness
+(`boolean::ops::place_witness`) and a tangency's node (`boolean::node::placed`).
+A curved face reads its carrier there and refuses in band. What is below is
+about these points, and a plane's.
 
 **What is left open.**
 
 - **A planar point in band is placed silently.** `contain::placement_unheld`
   asks a plane's `contfp_decided`, which reads the region and never the
-  offset. A curved face reads its carrier and refuses. So the same premise
+  offset. A curved face reads its carrier and refuses. So `Held::in_band`
   answers `In` on a plane and escalates on a cylinder. The review of
   PR 10354 swept `vertex_on_face`: 24 holds in band, and all 24 unions ended
   in a typed refusal, but by a neighbouring crossing and not by the vertex's

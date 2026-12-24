@@ -931,7 +931,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .map(|n| crate::star::Datum::Plane(n.vec()))
         .into_iter()
         .collect();
-    let glued = |own| declared.verified_one_carrier(piercing, own, pierced_op, contact.face);
+    let glued = |own| declared.bounded_on(piercing, [own], contact.face);
     let partners = |own| glued(own).then_some(contact.face).into_iter().collect();
     let sectors = build_sectors(
         orbit_body,
