@@ -2010,7 +2010,9 @@ failure-output = "immediate-final"
 #   54.0 s  geom-brep::all cone_pair_section::a_moved_cone_pairs_crossing_is_carried_to_it (two motions of the narrow cone pair; escalated at 1e-6)
 # The rod across the unit cone, its arcs inside a ball and its two crossings
 # past it, marched and carried (sectcone/tangent-ruling-clear's fix pass,
-# this box, alone, debug, default ε: both frames, both orders):
+# this box, alone, debug, default ε: both frames, both orders; 4.3 s on
+# hosted probe 51615029021 beside 1 360 rows, 0.55 s at 1e-6 and 19.1 s at
+# 1.37e-12, probes 51615025302 and 51615033017):
 #   14.2 s  geom-brep::all a_tangency_the_region_does_not_reach_is_no_verdict::arcs_inside_the_region_beside_crossings_past_it_carry
 # The walls' step to a place, checked against this file's own reading
 # (PR 7481's gate, hosted, alone; the diff respells the file's pose
