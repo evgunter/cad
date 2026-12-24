@@ -195,3 +195,9 @@ measured regression, the ruling it forced, and the shell grain).
   - **Together,** instructions on `main` at `c060071bba`: one more hole in a plate with 99 costs 8.98G to 2.29G; the union of two bricks 24.3M to 18.7M, `extrude` 8.28M to 6.77M, `validate` 9.02M to 8.20M, `revolve` 14.29M to 13.22M. A chain of 100 holes, four threads: 33 s to 14 s.
   - **Left, on the row:** the whole-body copy for each curved merge group, and `BoundaryStations::run_from` reading every station of both faces for each edge. Both are quadratic, and next.
   - The day's file is `days/2026-12-23.md` on `analysis/speed/daily`.
+- 2026-12-24 — **PR 10490 is merged** (`0a23bc65da`): day two's two units. 100 holes cut one by one take 14 s, from 33. It went in past three red checks that are not its own, each named on the PR.
+- 2026-12-24 — **The scaling question is with Ev, PR 10510**: an operation does work only for what it changed, and one that continues a body passes on the names of what it keeps. The fork's reports are on `analysis/design-fork/perf-chain`. Decided here, and not asked:
+  - **Grouping is not built.** It exists only because a door costs the whole body, and it would be a second way to compute what the chain defines.
+  - **Narrowing the tier-1 check at a door's end is not proposed.** Both designers recommended it, and it is quadratic along a chain as the rest is. But it walks keys only, Ev chose it once per door (PR 2305), and nothing has measured it on a long chain. `perf/cut-quadratics` measures it, and the storage copy.
+  - **The containers are means**: the index, and how storage is shared.
+- 2026-12-24 — **For whoever takes `a-unions-fold-of-a-family-grows-faster-than-its-members` (DOCTAIL):** a designer read the same two candidates and adds that the fold finishes its whole accumulation at every step, which `[operations.local]` in PR 10510 would end.

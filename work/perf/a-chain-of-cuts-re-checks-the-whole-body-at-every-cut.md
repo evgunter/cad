@@ -27,8 +27,9 @@ A 110 × 110 × 3 mm plate and N through-holes of radius 2 mm on a grid.
 | the N holes as loops of one profile | | | | 0.69 s |
 
 So the time for each cut grows with the holes already there: doubling
-from 50 to 100 costs about six times as much. Editing is fine: with a
-prior evaluation, one more hole on the 50-hole plate takes 0.39 s.
+from 50 to 100 costs about six times as much. With a prior evaluation,
+one more hole at the end of the 50-hole chain takes 0.39 s. An edit to an
+earlier hole runs every later cut again, each on the whole body.
 `a-unions-fold-of-a-family-grows-faster-than-its-members` (DOCTAIL)
 measures the same shape on a union of blocks that never touch.
 
