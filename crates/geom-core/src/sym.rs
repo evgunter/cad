@@ -6026,7 +6026,7 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
 /// **What a margin's number says of its node**, for the check on a proven
 /// zero ([`discharge_checked`]).
 #[derive(Clone, Copy, Debug)]
-enum Beside {
+pub(crate) enum Beside {
     /// The node's own value, enclosed where the lane reads an enclosure
     /// (`Decide::enclosure_probe`).
     ItsNodes(Option<(f64, f64)>),
