@@ -9,12 +9,14 @@ from pncad import (
     EntityKind,
     EvaluationError,
     Formula,
+    NamePat,
     Node,
-    Placement,
+    Placed,
     Selector,
     VarName,
     evaluate,
     m,
+    product_named,
     solve_document,
 )
 
@@ -52,10 +54,10 @@ class TestAStoppedRun(unittest.TestCase):
         """What was asked about is what is named, though another node is
         the first that the run owes."""
         copy = self.doc.insert(
-            Node.place(self.cube, self.doc.world, Placement().bundle())
+            Node.place(self.cube, self.doc.world, Placed.unmated([]).bundle())
         )
         name = evaluate(self.doc).all_faces(copy)[0]
-        self.doc.set_label(copy, "asked about")
+        self.doc.apply(DocEdit.set_label(copy, "asked about"))
         ev = evaluate(self.doc, member_budget=0)
         found = ev.resolve(copy, name)
         self.assertEqual(
@@ -76,8 +78,8 @@ class TestAStoppedRun(unittest.TestCase):
             ("all_edges",),
             ("all_vertices",),
             ("all_bodies",),
-            ("select", Selector.of_kind(EntityKind.Face)),
-            ("select_where", Selector.of_kind(EntityKind.Face), []),
+            ("select", Selector.of(NamePat.of_kind(EntityKind.Face))),
+            ("select_where", Selector.of(NamePat.of_kind(EntityKind.Face)), []),
             ("denotation", self.face),
             ("face_frame", self.face),
             ("edge_frame", edge),
@@ -100,7 +102,7 @@ class TestAStoppedRun(unittest.TestCase):
             ("all_edges",),
             ("all_vertices",),
             ("all_bodies",),
-            ("select", Selector.of_kind(EntityKind.Face)),
+            ("select", Selector.of(NamePat.of_kind(EntityKind.Face))),
             ("denotation", self.face),
             ("face_frame", self.face),
             ("face_carrier_kind", self.face),
@@ -129,7 +131,7 @@ class TestAStoppedRun(unittest.TestCase):
         ran out does when it is asked for, and a larger budget reaches
         it."""
         first = self.doc.insert(
-            Node.place(self.cube, self.doc.world, Placement().bundle())
+            Node.place(self.cube, self.doc.world, Placed.unmated([]).bundle())
         )
         many = self.doc.linear_pattern(
             70_000,
@@ -151,6 +153,21 @@ class TestAStoppedRun(unittest.TestCase):
                 ask(many)
             self.assertEqual(raised.exception.reason, "node_not_evaluated")
             self.assertEqual(raised.exception.node, many)
+
+    def test_the_product_that_settled_is_handed_out(self):
+        """`product` reads the slot's one node. Red if a row that the
+        product does not read keeps it back."""
+        self.doc = Doc()
+        cube = unit_cube(self.doc)
+        part = self.doc.insert(
+            Node.place(cube, self.doc.world, Placed.unmated([]).bundle())
+        )
+        self.doc.set_product(part)
+        row_of(self.doc, cube, 3)
+        ev = evaluate(self.doc, member_budget=0)
+        self.assertTrue(ev.exhausted and ev.succeeded(part))
+        names = product_named(self.doc, evaluate(self.doc))[1]
+        self.assertEqual(product_named(self.doc, ev)[1], names)
 
     def test_solve_document_takes_the_budget_its_refusal_names(self):
         few = solve_document(self.doc, member_budget=0)

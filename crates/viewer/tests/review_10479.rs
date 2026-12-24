@@ -296,6 +296,31 @@ fn an_edit_that_reads_the_row_that_ran_out_is_said_to_be_untried() {
     }
 }
 
+/// **A mate the document refuses is refused for its own reason**, past the
+/// budget as inside it: lowering the count would not make it. Red where a
+/// mate that the door does not take is told as one that could not be tried.
+#[test]
+fn a_mate_the_document_refuses_says_why_past_its_budget() {
+    let refusals = [false, true].map(|over| {
+        let mut s = around(over);
+        let (_, copy) = s.copies[BEFORE];
+        [(s.plate, copy), (s.other, copy), (s.plate, s.plate)].map(|(on, to)| {
+            let mate = Box::new(crate::fixture::rest(
+                Operand::select(Operand::Node(on), vec![cap(s.plate, CapEnd::Start)]),
+                Operand::select(Operand::Node(to), vec![cap(s.plate, CapEnd::End)]),
+            ));
+            let op = SessionOp::AddMate {
+                placement: copy,
+                mate,
+                values: Vec::new(),
+            };
+            let refusal = s.session.perform(op).refusal.expect("no such mate");
+            refusal.to_string()
+        })
+    });
+    assert_eq!(refusals[1], refusals[0]);
+}
+
 #[cfg(feature = "app")]
 mod driven {
     use eframe::egui::{self, Modifiers, Vec2};
