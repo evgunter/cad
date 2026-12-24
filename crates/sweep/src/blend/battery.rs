@@ -3013,8 +3013,9 @@ pub fn cap_transverse<T: Decide + Bounds>(
 ) -> Result<EndSection<T>, BlendError> {
     let (n, tau) = (cap_normal.normalize(), ruling.normalize());
     let tilt = tau.cross(n);
-    match cap_departure(vertex, tilt, lever, band)?.sign {
-        Sign::Zero => Ok(EndSection::Circle),
+    let departure = cap_departure(vertex, tilt, lever, band)?;
+    match departure.sign {
+        Sign::Zero => Ok(EndSection::Circle(departure.margin)),
         // The margin is a norm: Negative is unreachable, and both
         // definite verdicts are the departure.
         Sign::Positive | Sign::Negative => {
