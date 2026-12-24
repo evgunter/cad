@@ -22,4 +22,4 @@ Found by the unit `doors/lists-keep-their-entries`. The product lists `P[1]` and
 
 *Built (the implementer):* `lists::members_shown` answers which members of a family a list shows, and the button, the pane and a group's list ask it. `lists::with_members` and `lists::without_member` write the entry back. `group::body_picked` answers the member of a listed family that a name is of.
 
-**Left open.** A press that adds a body to a *group* reads the group's list by its variables still (`the-groups-walk-a-lists-variables-and-not-what-its-entries-show`), so a member taken out of a group's family is not offered back by a click on it.
+**Left open.** A press that adds a body to a *group* reads the group's list by its variables still (`the-groups-walk-a-lists-variables-and-not-what-its-entries-show`), so what a click offers on a member that was taken out of a *group's* family is not covered, and I did not drive it.
