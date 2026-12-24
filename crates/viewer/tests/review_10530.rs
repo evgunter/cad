@@ -788,3 +788,551 @@ fn h2_cut_by_its_own_list() {
         "H2 b - l",
     );
 }
+
+/// One line a press: the product's volume before and after, bodies the
+/// product draws more than once, and whether undo and a reopen agree.
+fn line(s: &mut DocSession, op: Result<SessionOp, String>, what: &str) -> Option<RecipeNodeId> {
+    let op = match op {
+        Ok(op) => op,
+        Err(why) => {
+            println!(
+                "== {what}: HELD {}",
+                why.chars().take(150).collect::<String>()
+            );
+            return None;
+        }
+    };
+    let (before, was) = (s.committed_doc().clone(), vol(s));
+    let out = s.perform(op);
+    if let Some(r) = out.refusal {
+        println!("== {what}: REFUSED {r}");
+        return None;
+    }
+    s.pump();
+    let doc = s.committed_doc().clone();
+    let picture = viewer::world::Picture::of(&doc, &s.run_standing());
+    let mut seen = std::collections::BTreeMap::new();
+    for d in picture.drawn.iter().filter(|d| !d.within.is_empty()) {
+        for b in 0..6 {
+            if d.covers.covers(b) && !picture.is_outside(d.node, b) {
+                *seen.entry((kind(&doc, d.node), b)).or_insert(0) += 1;
+            }
+        }
+    }
+    let twice: Vec<_> = seen.iter().filter(|(_, n)| **n > 1).collect();
+    let stray: Vec<_> = picture
+        .drawn
+        .iter()
+        .filter(|d| doc.node_space(d.node) == Some(VarId::WORLD) && picture.is_outside(d.node, 0))
+        .map(|d| kind(&doc, d.node))
+        .collect();
+    let now = vol(s);
+    let dir = common::tempdir("rv10530b");
+    let path = dir.join("a.pncad");
+    assert!(s.perform(SessionOp::Save(path.clone())).refusal.is_none());
+    let mut r = common::inline_without_door(Doc::empty_derived("elsewhere", t()), t());
+    r.perform(SessionOp::Open(path));
+    r.pump();
+    let same = vol(&r) == now && r.committed_doc().bit_eq(&doc);
+    std::fs::remove_dir_all(&dir).expect("rm");
+    s.perform(SessionOp::Undo);
+    s.pump();
+    let undone = s.committed_doc().bit_eq(&before) && vol(s) == was;
+    println!(
+        "== {what}: {was} -> {now}{}{}  world-outside {stray:?}{}",
+        if twice.is_empty() {
+            String::new()
+        } else {
+            format!("  TWICE {twice:?}")
+        },
+        if same && undone {
+            ""
+        } else {
+            "  REOPEN/UNDO DIFFERS"
+        },
+        s.product_fault().map(|_| " FAULT").unwrap_or("")
+    );
+    out.made
+}
+fn go(s: &mut DocSession, spec: BooleanSpec, what: &str) -> Option<RecipeNodeId> {
+    let op = combine(s, spec);
+    line(s, op, what)
+}
+fn u(of: &[RecipeNodeId]) -> BooleanSpec {
+    BooleanSpec::Union(of.iter().map(|&n| n.into()).collect())
+}
+fn cut(from: RecipeNodeId, tool: &[RecipeNodeId]) -> BooleanSpec {
+    BooleanSpec::Subtract {
+        from: from.into(),
+        tool: tool.iter().map(|&n| n.into()).collect(),
+    }
+}
+/// The four bodies of [`four`], each placed into the world.
+fn four_in_world() -> (D, [RecipeNodeId; 4]) {
+    let (mut doc, ids) = four();
+    let ids = ids.map(|n| {
+        let (dd, p) = common::inserted(&doc, common::world_place(n.into()), t());
+        doc = dd;
+        p
+    });
+    (doc, ids)
+}
+
+/// A `⊔` united with a body it lists, while something else shows or reads
+/// that `⊔`.
+#[test]
+fn k1_the_list_is_read_elsewhere() {
+    // A group's list, drawn by its copy.
+    let (doc, [a, b, c, d]) = four();
+    let (doc, l) = list(&doc, vec![one(b), one(c)]);
+    let (doc, p) = place(&doc, l, [0.0; 3]);
+    let mut s = session(&slot(&doc, p));
+    go(
+        &mut s,
+        u(&[l, b]),
+        "K1 group's list l=[b,c], product its copy: l ∪ b",
+    );
+    go(&mut s, u(&[b, l]), "K1 same: b ∪ l");
+    go(&mut s, cut(l, &[b]), "K1 same: l - b");
+    go(&mut s, u(&[l, a]), "K1 same: l ∪ a (a not listed)");
+    go(&mut s, u(&[b, a]), "K1 same: b ∪ a");
+    go(&mut s, cut(a, &[b]), "K1 same: a - b");
+    let (doc2, m) = list(&doc, vec![one(a), one(d)]);
+    let (doc2, p2) = place(&doc2, m, [0.0, 0.0, 0.3]);
+    let (doc2, top) = list(&doc2, vec![one(p), one(p2)]);
+    let mut s = session(&slot(&doc2, top));
+    go(&mut s, u(&[l, b]), "K1 two groups: l ∪ b");
+    go(&mut s, u(&[l, m]), "K1 two groups: l ∪ m");
+    go(&mut s, u(&[l, a]), "K1 two groups: l ∪ a (a in the other)");
+    // The world: l in the product and placed again beside it.
+    let (doc, [a, b, c, d]) = four_in_world();
+    let (doc, l) = list(&doc, vec![one(b), one(c)]);
+    let (doc3, p) = place(&doc, l, [0.0, 0.0, 0.3]);
+    let (doc3, top) = list(&doc3, vec![one(l), one(p)]);
+    let mut s = session(&slot(&doc3, top));
+    go(&mut s, u(&[l, b]), "K1 product [l, a copy of l]: l ∪ b");
+    go(&mut s, u(&[b, l]), "K1 product [l, a copy of l]: b ∪ l");
+    go(&mut s, cut(l, &[b]), "K1 product [l, a copy of l]: l - b");
+    // The product shows what another feature made of l.
+    let (doc4, x) = common::inserted(
+        &doc,
+        Node::Union {
+            members: Bodies::Spelled(vec![one(l), one(d)]),
+        },
+        t(),
+    );
+    let mut s = session(&slot(&doc4, x));
+    go(&mut s, u(&[l, b]), "K1 product x = l ∪ d: l ∪ b");
+    go(&mut s, cut(l, &[b]), "K1 product x = l ∪ d: l - b");
+    go(&mut s, u(&[a, b]), "K1 product x = l ∪ d: a ∪ b, a nowhere");
+    let (doc5, m) = list(&doc4, vec![one(a)]);
+    let mut s = session(&slot(&doc5, x));
+    go(
+        &mut s,
+        u(&[a, b]),
+        "K1 product x = l ∪ d, a in an unread list: a ∪ b",
+    );
+    go(
+        &mut s,
+        u(&[b, a]),
+        "K1 product x = l ∪ d, a in an unread list: b ∪ a",
+    );
+    go(
+        &mut s,
+        cut(a, &[b]),
+        "K1 product x = l ∪ d, a in an unread list: a - b",
+    );
+    println!("{m:?}");
+}
+
+/// One operand shown several times, and operands across several lists.
+#[test]
+fn k2_several_lists() {
+    let (doc, [a, b, c, d]) = four();
+    let build = |lists: &[(Vec<RecipeNodeId>, [f64; 3], bool)]| {
+        let mut doc = doc.clone();
+        let mut top = Vec::new();
+        for (of, at, shown) in lists {
+            let (dd, l) = list(&doc, of.iter().map(|&n| one(n)).collect());
+            let (dd, p) = place(&dd, l, *at);
+            doc = dd;
+            if *shown {
+                top.push(one(p));
+            }
+        }
+        let (doc, t) = list(&doc, top);
+        session(&slot(&doc, t))
+    };
+    let far = [0.0, 0.0, 0.3];
+    let o = [0.0; 3];
+    for (what, lists) in [
+        (
+            "[a,c] [a,d]@far",
+            vec![(vec![a, c], o, true), (vec![a, d], far, true)],
+        ),
+        (
+            "[a,c] [b,d]@far",
+            vec![(vec![a, c], o, true), (vec![b, d], far, true)],
+        ),
+        (
+            "[a,b] [b,d]@far",
+            vec![(vec![a, b], o, true), (vec![b, d], far, true)],
+        ),
+        (
+            "[a] [b]@far",
+            vec![(vec![a], o, true), (vec![b], far, true)],
+        ),
+        (
+            "unshown [a,c], shown [b,d]",
+            vec![(vec![a, c], far, false), (vec![b, d], o, true)],
+        ),
+    ] {
+        let mut s = build(&lists);
+        for (w, spec) in [
+            ("a ∪ b", u(&[a, b])),
+            ("b ∪ a", u(&[b, a])),
+            ("a - b", cut(a, &[b])),
+            ("b - a", cut(b, &[a])),
+            ("a ∩ b", BooleanSpec::Intersect(vec![a.into(), b.into()])),
+        ] {
+            go(&mut s, spec, &format!("K2 {what}: {w}"));
+        }
+    }
+    let mut s = build(&[
+        (vec![a], o, true),
+        (vec![b], far, true),
+        (vec![c, d], o, true),
+    ]);
+    go(
+        &mut s,
+        u(&[a, b, c]),
+        "K2 three operands in three lists: a ∪ b ∪ c",
+    );
+    go(
+        &mut s,
+        u(&[c, b, a]),
+        "K2 three operands in three lists: c ∪ b ∪ a",
+    );
+    go(
+        &mut s,
+        cut(a, &[b, c]),
+        "K2 three operands in three lists: a - b - c",
+    );
+}
+
+/// Nested lists, a list as an operand, and one body twice in one list.
+#[test]
+fn k3_nested() {
+    let (doc, [a, b, c, d]) = four_in_world();
+    let (doc, l) = list(&doc, vec![one(b), one(c)]);
+    let (doc, m) = list(&doc, vec![one(l), one(d)]);
+    let (doc1, top) = list(&doc, vec![one(m), one(a)]);
+    let mut s = session(&slot(&doc1, top));
+    for (w, spec) in [
+        ("m ∪ b", u(&[m, b])),
+        ("b ∪ m", u(&[b, m])),
+        ("m ∪ a", u(&[m, a])),
+        ("a ∪ m", u(&[a, m])),
+        ("a - m", cut(a, &[m])),
+        ("m - a", cut(m, &[a])),
+        ("l ∪ a", u(&[l, a])),
+        ("a - l", cut(a, &[l])),
+        ("m ∪ l", u(&[m, l])),
+        ("l ∪ m", u(&[l, m])),
+        ("b - m", cut(b, &[m])),
+        ("m - b", cut(m, &[b])),
+        ("m ∩ b", BooleanSpec::Intersect(vec![m.into(), b.into()])),
+        ("m ∪ b ∪ a", u(&[m, b, a])),
+        ("m ∪ b ∪ c", u(&[m, b, c])),
+        ("m ∪ l ∪ d", u(&[m, l, d])),
+        ("m - l - b", cut(m, &[l, b])),
+    ] {
+        go(
+            &mut s,
+            spec,
+            &format!("K3 product [m, a], m=[l, d], l=[b, c]: {w}"),
+        );
+    }
+    let twice = Operand::source(BodyRead::plain(b));
+    let (doc2, t2) = list(&doc, vec![one(b), one(c), one(twice)]);
+    let mut s = session(&slot(&doc2, t2));
+    go(&mut s, u(&[b, a]), "K3 one body twice in one list: b ∪ a");
+    // l placed as well as listed.
+    let (doc3, p) = place(&doc, l, [0.0, 0.0, 0.3]);
+    let (doc3, top) = list(&doc3, vec![one(m), one(p)]);
+    let mut s = session(&slot(&doc3, top));
+    go(&mut s, u(&[m, b]), "K3 product [m, copy of l]: m ∪ b");
+    go(&mut s, u(&[b, a]), "K3 product [m, copy of l]: b ∪ a");
+}
+
+/// Each member, the tool in the product and the family out of it.
+#[test]
+fn k4_each_member() {
+    let Fam {
+        doc,
+        fam,
+        b,
+        beside,
+    } = fam();
+    let each = |s: &mut DocSession, tool: RecipeNodeId| {
+        let r = s.perform(SessionOp::AddBoolean {
+            spec: cut(fam, &[tool]),
+            relates: Vec::new(),
+        });
+        match r.refusal {
+            Some(viewer::session::Refusal::WrongNodeKind { each: Some(e), .. }) => {
+                Ok(SessionOp::EachMember(e.creation))
+            }
+            o => Err(format!("{o:?}")),
+        }
+    };
+    let m = |i| Spell::One(member(fam, i));
+    for (what, product, other) in [
+        ("product [b, beside]", vec![one(b), one(beside)], None),
+        (
+            "product [b, beside], an unread list [P1]",
+            vec![one(b), one(beside)],
+            Some(vec![m(1)]),
+        ),
+        (
+            "product [b, beside, P1]",
+            vec![one(b), one(beside), m(1)],
+            None,
+        ),
+        (
+            "product [P1], an unread list [P, b]",
+            vec![m(1)],
+            Some(vec![all(fam), one(b)]),
+        ),
+        ("product [P, b]", vec![all(fam), one(b)], None),
+    ] {
+        let mut doc = doc.clone();
+        if let Some(o) = other {
+            doc = list(&doc, o).0;
+        }
+        let (doc, l) = list(&doc, product);
+        let mut s = session(&slot(&doc, l));
+        let op = each(&mut s, b);
+        line(&mut s, op, &format!("K4 {what}: each P - b"));
+    }
+    // A split of each, one half of one member used, split again, recount.
+    let (doc, l) = list(&doc, vec![m(1), m(2), one(beside)]);
+    let mut s = session(&slot(&doc, l));
+    let plane = common::cut_across(&s, beside, 0.005);
+    let op = SessionOp::EachMember(EachMember::Split {
+        target: fam.into(),
+        plane: plane.clone(),
+    });
+    let made = line(&mut s, Ok(op.clone()), "K4 [P1,P2,beside]: split each");
+    println!("{made:?}");
+    let made = s.perform(op).made.expect("split");
+    s.pump();
+    show(&s, "K4 after the split");
+    let half = |port, i| {
+        BodyRead::indexed(
+            Operand::Output { node: made, port },
+            vec![Formula::count(i)],
+        )
+    };
+    for (p, i) in [(0, 1), (1, 1), (1, 2), (0, 0)] {
+        go(
+            &mut s,
+            BooleanSpec::Union(vec![half(p, i), beside.into()]),
+            &format!("K4 half {p} of member {i} ∪ beside"),
+        );
+    }
+    go(
+        &mut s,
+        BooleanSpec::Union(vec![half(0, 1), half(1, 1)]),
+        "K4 both halves of member 1",
+    );
+    go(
+        &mut s,
+        BooleanSpec::Union(vec![
+            Operand::Output {
+                node: made,
+                port: 0,
+            }
+            .into(),
+            beside.into(),
+        ]),
+        "K4 half 0 of every ∪ beside",
+    );
+    let lower = common::cut_across(&s, beside, 0.0025);
+    for port in [0, 1] {
+        let again = SessionOp::EachMember(EachMember::Split {
+            target: Operand::Output { node: made, port },
+            plane: lower.clone(),
+        });
+        line(&mut s, Ok(again), &format!("K4 half {port} split again"));
+    }
+    let k = s.committed_doc().binders();
+    println!("{:?}", format!("{k:?}").len());
+}
+
+/// A piece as the body cut by a list that holds it.
+#[test]
+fn k5_a_piece_and_its_list() {
+    let (doc, [_, b, c, d]) = four();
+    let (doc, g) = list(&doc, vec![one(b), one(c)]);
+    let (doc, p) = place(&doc, g, [0.0; 3]);
+    let (doc, dw) = place(&doc, d, [0.0; 3]);
+    let piece = || Operand::pick(Operand::Node(p), vec![doc.output(b, 0).expect("b")]);
+    let (doc2, l) = list(&doc, vec![one(piece()), one(dw)]);
+    let mut s = session(&slot(&doc2, l));
+    go(
+        &mut s,
+        BooleanSpec::Subtract {
+            from: piece().into(),
+            tool: vec![l.into()],
+        },
+        "K5 piece - l, l lists it",
+    );
+    go(
+        &mut s,
+        BooleanSpec::Union(vec![piece().into(), l.into()]),
+        "K5 piece ∪ l",
+    );
+    go(
+        &mut s,
+        BooleanSpec::Union(vec![l.into(), piece().into()]),
+        "K5 l ∪ piece",
+    );
+    let (doc3, t3) = list(&doc, vec![one(p), one(dw)]);
+    let mut s = session(&slot(&doc3, t3));
+    go(
+        &mut s,
+        BooleanSpec::Union(vec![piece().into(), dw.into()]),
+        "K5 product [copy of g, d]: a piece ∪ d",
+    );
+    go(
+        &mut s,
+        BooleanSpec::Union(vec![dw.into(), piece().into()]),
+        "K5 product [copy of g, d]: d ∪ a piece",
+    );
+    go(
+        &mut s,
+        BooleanSpec::Subtract {
+            from: dw.into(),
+            tool: vec![piece().into()],
+        },
+        "K5 product [copy of g, d]: d - a piece",
+    );
+}
+
+/// Every entry of a list united with the list.
+#[test]
+fn k6_the_list_and_all_it_lists() {
+    let (doc, [_, b, c, d]) = four_in_world();
+    let (doc, l) = list(&doc, vec![one(b), one(c)]);
+    let mut s = session(&slot(&doc, l));
+    go(&mut s, u(&[l, b, c]), "K6 product l=[b,c]: l ∪ b ∪ c");
+    go(&mut s, u(&[b, c, l]), "K6 product l=[b,c]: b ∪ c ∪ l");
+    go(&mut s, cut(l, &[b, c]), "K6 product l=[b,c]: l - b - c");
+    let (doc, one_left) = list(&doc, vec![one(d)]);
+    let mut s = session(&slot(&doc, one_left));
+    go(&mut s, u(&[one_left, d]), "K6 product m=[d]: m ∪ d");
+}
+
+/// Files for the app: a family split member by member where the product
+/// lists two of three, and a group in the product.
+#[test]
+fn z2_files() {
+    let dir = std::path::PathBuf::from(std::env::var("RV_OUT").unwrap_or_else(|_| "/tmp".into()));
+    let save = |s: &mut DocSession, name: &str| {
+        let d = dir.join(name);
+        std::fs::create_dir_all(&d).expect("dir");
+        assert!(
+            s.perform(SessionOp::Save(d.join("part.pncad")))
+                .refusal
+                .is_none()
+        );
+    };
+    let Fam {
+        doc, fam, beside, ..
+    } = fam();
+    let (doc, l) = list(
+        &doc,
+        vec![
+            Spell::One(member(fam, 1)),
+            Spell::One(member(fam, 2)),
+            one(beside),
+        ],
+    );
+    let mut s = session(&slot(&doc, l));
+    save(&mut s, "unsplit");
+    let plane = common::cut_across(&s, beside, 0.005);
+    s.perform(SessionOp::EachMember(EachMember::Split {
+        target: fam.into(),
+        plane,
+    }));
+    s.pump();
+    save(&mut s, "split");
+    let (doc, [_, b, c, _]) = four();
+    let (doc, l) = list(&doc, vec![one(b), one(c)]);
+    let (doc, p) = place(&doc, l, [0.0; 3]);
+    let mut s = session(&slot(&doc, p));
+    save(&mut s, "group");
+}
+
+/// A half of one member taken out of the product, the halves listed by
+/// member.
+#[test]
+fn k7_take_a_half_out() {
+    let Fam {
+        doc, fam, beside, ..
+    } = fam();
+    let (doc, l) = list(
+        &doc,
+        vec![
+            Spell::One(member(fam, 1)),
+            Spell::One(member(fam, 2)),
+            one(beside),
+        ],
+    );
+    let mut s = session(&slot(&doc, l));
+    let plane = common::cut_across(&s, beside, 0.005);
+    let split = s
+        .perform(SessionOp::EachMember(EachMember::Split {
+            target: fam.into(),
+            plane,
+        }))
+        .made
+        .expect("split");
+    s.pump();
+    for body in [None, Some(0), Some(1), Some(2), Some(3)] {
+        line(
+            &mut s,
+            Ok(SessionOp::TakeFromProduct { node: split, body }),
+            &format!("K7 take out split body {body:?}, each half 4"),
+        );
+    }
+}
+
+/// The scene's own answer for a split of each member: what the viewport
+/// says it cannot draw, with the family in the product and in none.
+#[test]
+fn k8_is_a_split_of_each_drawn() {
+    let Fam {
+        doc, fam, beside, ..
+    } = fam();
+    let (listed, l) = list(&doc, vec![all(fam), one(beside)]);
+    let (other, m) = list(&doc, vec![one(beside)]);
+    let dir = std::path::PathBuf::from(std::env::var("RV_OUT").unwrap_or_else(|_| "/tmp".into()));
+    for (name, doc) in [("k8listed", slot(&listed, l)), ("k8none", slot(&other, m))] {
+        let mut s = session(&doc);
+        let plane = common::cut_across(&s, beside, 0.005);
+        s.perform(SessionOp::EachMember(EachMember::Split {
+            target: fam.into(),
+            plane,
+        }));
+        s.pump();
+        let d = dir.join(name);
+        std::fs::create_dir_all(&d).expect("dir");
+        assert!(
+            s.perform(SessionOp::Save(d.join("part.pncad")))
+                .refusal
+                .is_none()
+        );
+    }
+}
