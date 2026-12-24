@@ -71,7 +71,7 @@ naming it fails on the two sides swapped.
 
 `Span::branch` stays for what is held to a span or decided inside it. Its
 reader `Span::witness_params` has the same tie
-(`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
+(`work/boxfinish/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
 
 **`topo`'s `ring_path` had the same fault.** Its in-span reading put a sign for
 each end on the record, on a parameter named about the span's middle. It is

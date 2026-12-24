@@ -1069,22 +1069,40 @@ impl<'a, T: Decide> Span<'a, T> {
     /// of two spans of one curve ends at ends of this span and at feet
     /// inside it, so it holds one of either span's.
     ///
+    /// Whichever ends bound it, one lies halfway along it: `[t0, foot]`
+    /// and `[foot, t1]` have theirs, and an overlap between two feet is all
+    /// of the other span and one between `t0` and `t1` all of this one, whose
+    /// middles are read. A foot at an end of this span bounds what that end
+    /// bounds.
+    ///
     /// They find a run and no more: one at an end is a point, and an
-    /// overlap too short to be read inside is read by its ends
-    /// (`Found::finish`). So a foot at an end or past it gives none.
-    /// Halfway from it to one end of the span is the middle, or lies on the
-    /// span only by accident, and to the other is that end, which the pair
-    /// has read already. A foot whose place is undecided is by an end, and
-    /// an overlap from there is as short as the band or holds the middle;
-    /// its escalation is on the record. An endless span has its middle
-    /// alone, since an ended one's overlap with it is that span.
+    /// overlap too short to be read inside, its ends within the band of each
+    /// other, is read by its ends (`Found::finish`). So a foot at an end or
+    /// past it gives none. Halfway from it to one end of the span is the
+    /// middle, or lies on the span only by accident, and to the other is
+    /// that end, which the pair has read already.
+    ///
+    /// **No answer rests on a foot whose place is undecided**, so it gives
+    /// none and its escalation is superseded. It is the foot of an end that
+    /// the pair has read on this span. A run found is one whatever that end
+    /// is. Where none is found, that end is undecided and refuses, or is
+    /// a meeting, and an overlap from it to another refuses as two meetings
+    /// in one stretch.
+    ///
+    /// An endless span has its middle alone, since an ended one's overlap
+    /// with it is that span.
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
         if !self.ended {
             return ts;
         }
         for t in feet {
-            if self.place_param(t, band) == Ok(Place::Inside) {
+            let place = k_stats::step(
+                "a run that a foot in the band's gap would witness is read by its ends",
+                || self.place_param(t, band),
+                Result::is_err,
+            );
+            if place == Ok(Place::Inside) {
                 let t = self.branch(t);
                 ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
             }
