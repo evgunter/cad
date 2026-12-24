@@ -398,7 +398,8 @@ pub(super) fn coaxial_touches<T: Decide>(
         AxisPose::Parallel { .. } | AxisPose::Other => return Ok(none()),
     }
     let below = lever(cone_axis.origin, ring.ball());
-    let (section, touched_on) = cone_torus_section_read(cone, torus, below, band)?;
+    let (section, rows) = cone_torus_section_read(cone, torus, below, band)?;
+    let touched_on = rows.tangent.iter().map(|&m| rows.coaxial.jointly(m));
     Ok(super::CoaxialTouches {
         meet_elsewhere: !section.crossing.is_empty(),
         circles: section.tangent.into_iter().zip(touched_on).collect(),
