@@ -166,6 +166,12 @@ pub(crate) fn counts<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> (u64
     memo.with(|m| m.borrow().counts)
 }
 
+/// What `memo` holds on this thread, weighed ([`read_weighed`]).
+#[cfg(test)]
+pub(crate) fn weight<K, V>(memo: &'static LocalKey<RefCell<Memo<K, V>>>) -> usize {
+    memo.with(|m| m.borrow().weight)
+}
+
 /// Empties this thread's `memo`, so the next read of every key
 /// computes.
 #[cfg(test)]

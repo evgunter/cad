@@ -8038,6 +8038,98 @@ mod tests {
         )
     }
 
+    /// **The remainder's column and the slopes are the bits of the reads
+    /// they gather**, and the value's two orders of collapse meet: on drawn
+    /// polynomial and rational charts, at a piece's box in `u` from wide to
+    /// thin, `∫ f`, `∫ f_u` and `∫ f_uu` are what the same nodes read one
+    /// integrand at a time through [`flux_at`] and [`grid_vec`], `v` first.
+    /// Red where a held read is another grid's or another order's.
+    #[test]
+    fn a_columns_gathered_reads_are_the_bits_of_each_read_alone() {
+        let mut rng = test_utils::fuzz::start("column-reads");
+        for round in 0..test_utils::fuzz::scaled(24) {
+            let (p, q) = (1 + rng.below(3), 1 + rng.below(3));
+            let ws: Vec<f64> = (0..12).map(|_| rng.range(0.4, 2.5)).collect();
+            let rational = round % 2 == 1;
+            let chart = curved_rational((p, q), (&[0.5], &[0.3, 0.6]), &|i, _| {
+                if rational { ws[i] } else { 1.0 }
+            });
+            let (ku, kv, control) = net_of(&chart);
+            let net = patch(&ku, &kv, &control, &chart.weights);
+            let whole = Interval::hull(pt(0.0), pt(1.0));
+            let read = Chart::of(&net, whole, whole).unwrap();
+            let poly = match &read {
+                Chart::Polynomial(c) => c.integrand(),
+                Chart::Rational(q) => q.integrand().homogeneous,
+            };
+            let nc = exact_inner(q).unwrap();
+            let vbreaks: Vec<f64> = kv.breakpoints().collect();
+            let mid = rng.range(0.05, 0.45);
+            let half = rng.log_uniform(1e-9, 0.04);
+            for wide in [0.0, half] {
+                let bu = Interval::from_bounds(mid - wide, mid + wide);
+                let u = Collapse::AtSpan { mid, t: &bu };
+                let column = Column::under(&vbreaks, (vbreaks[1], vbreaks[2]));
+                let top = pt(rng.range(0.31, 0.59));
+                let (s, su, sv, k) = (poly.s, poly.su, poly.sv, &poly.k);
+                let alone =
+                    |f: &dyn Fn(Collapse<'_>) -> Interval| column_integral(&nc, &column, top, f);
+                let want = [
+                    alone(&|v| flux_at(s, su, sv, u, v)),
+                    alone(&|v| {
+                        let (d, _) = normal_partials(
+                            &grid_vec(su, u, v),
+                            &grid_vec(sv, u, v),
+                            &grid_vec(k.suu, u, v),
+                            &grid_vec(k.suv, u, v),
+                            &grid_vec(k.svv, u, v),
+                        );
+                        dot(&s.vec(u, v), &d)
+                    }),
+                    alone(&|v| {
+                        flux_uu_of(
+                            [
+                                Some(s),
+                                su,
+                                sv,
+                                k.suu,
+                                k.suv,
+                                k.suuu.as_ref(),
+                                k.suuv.as_ref(),
+                            ]
+                            .map(|g| grid_vec(g, u, v)),
+                        )
+                    }),
+                ];
+                let got = poly.column_partials(u, &nc, &column, top);
+                let bits = |x: Interval| x.ends().map(|e| (e.lo().to_bits(), e.hi().to_bits()));
+                assert_eq!(
+                    got.map(bits),
+                    want.map(bits),
+                    "{}",
+                    test_utils::fuzz::replay()
+                );
+                let v = Collapse::At(rng.range(0.31, 0.59));
+                let [h_su, h_sv, suu, suv, svv] =
+                    [su, sv, k.suu, k.suv, k.svv].map(|g| grid_vec(g, u, v));
+                let (d_u, d_v) = normal_partials(&h_su, &h_sv, &suu, &suv, &svv);
+                let (f, (f_u, f_v)) = poly.flux_and_slopes(u, v);
+                let h = s.vec(u, v);
+                assert_eq!(
+                    [f, f_u, f_v].map(bits),
+                    [flux_at(s, su, sv, u, v), dot(&h, &d_u), dot(&h, &d_v)].map(bits),
+                    "{}",
+                    test_utils::fuzz::replay()
+                );
+                let value = flux_column([Some(s), su, sv], u, &nc, &column, top);
+                assert!(
+                    value.lo() <= want[0].hi() && want[0].lo() <= value.hi(),
+                    "two enclosures of one integral meet"
+                );
+            }
+        }
+    }
+
     /// **A column's nodes read each grid once, and `∫ f`'s share one `u`
     /// collapse**, counted in lines collapsed and no clock, by what two
     /// legs more cost, on a polynomial chart and on a rational one whose

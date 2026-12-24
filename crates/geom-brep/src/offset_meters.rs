@@ -2102,6 +2102,42 @@ mod tests {
         }
     }
 
+    /// **A held chart weighs its cells, and its weights are in its key**:
+    /// one rational span cell weighs its 256 cells and a refused chart one,
+    /// and a chart apart in one weight's last bit is bounded for itself.
+    /// Red where a chart weighs as one whatever its cells, so that nothing
+    /// bounds what is held, and where the weights are left out of the key.
+    #[test]
+    fn a_held_chart_weighs_its_cells_and_is_keyed_by_its_weights() {
+        let kv = |knots: Vec<f64>| geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
+        let point = |u: usize, v: usize| geom_core::Point3::new(u as f64, v as f64, 0.0);
+        let ruled = |weight: f64| {
+            let k = || kv(vec![0.0, 0.0, 1.0, 1.0]);
+            let control = (0..4).map(|k| point(k / 2, k % 2)).collect();
+            geom::surfaces::NurbsSurface::new(k(), k(), control, vec![1.0, 1.0, 1.0, weight])
+                .unwrap()
+                .included()
+        };
+        crate::memo::clear(&ARM_CELLS);
+        ChartArmCells::of(&ruled(0.8)).unwrap();
+        assert_eq!(crate::memo::weight(&ARM_CELLS), 256);
+        let before = crate::memo::counts(&ARM_CELLS).1;
+        ChartArmCells::of(&ruled(0.8_f64.next_up())).unwrap();
+        assert_eq!(crate::memo::counts(&ARM_CELLS).1 - before, 1);
+        assert_eq!(crate::memo::weight(&ARM_CELLS), 512);
+        // A degree-1 chart's interior knot is a crease, which refuses it.
+        let creased = geom::surfaces::NurbsSurface::new(
+            kv(vec![0.0, 0.0, 0.5, 1.0, 1.0]),
+            kv(vec![0.0, 0.0, 1.0, 1.0]),
+            (0..6).map(|k| point(k / 2, k % 2)).collect(),
+            vec![1.0; 6],
+        )
+        .unwrap()
+        .included();
+        assert!(ChartArmCells::of(&creased).is_err());
+        assert_eq!(crate::memo::weight(&ARM_CELLS), 513);
+    }
+
     /// **A moving cell is no farther than its nearest member's**: the chart
     /// `(u + v, −u − v, u)` over the unit square moving by `±0.1` along each
     /// axis at once, read 0.5 off its low corner along `x`, which climbs in
