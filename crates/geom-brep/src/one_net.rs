@@ -95,24 +95,26 @@ struct Fit<T> {
     charts_agree: bool,
 }
 
-/// Every [`Fit`] of `b` onto `a`.
+/// Every [`Fit`] between `a` and `b`, the same whichever is named first.
+/// Reversing a parameter and mapping its domain round the knots, so each map
+/// is read twice, once turning each net, and the larger part is kept: either
+/// bounds how far the two stand apart.
 fn fits<T: Decide>(a: &NurbsSurface<T>, b: &NurbsSurface<T>) -> Vec<Fit<T>> {
     let mut out = Vec::new();
     for swapped in [false, true] {
-        let turned = swapped.then(|| b.transposed());
-        let b = turned.as_ref().unwrap_or(b);
-        if a.control_counts() != b.control_counts() {
-            continue;
-        }
         for back_u in [false, true] {
-            let turned = back_u.then(|| b.reversed_u());
-            let b = turned.as_ref().unwrap_or(b);
             for back_v in [false, true] {
-                let turned = back_v.then(|| b.reversed_v());
-                let b = turned.as_ref().unwrap_or(b);
-                if let Some(part) = part_on_one_basis(a, b) {
+                // `b` swapped and then reversed is `a` where `a` reversed and
+                // then swapped is `b`.
+                let turned_b = reversed(turned(b, swapped), back_u, back_v);
+                let turned_a = turned(&reversed(a.clone(), back_u, back_v), swapped);
+                let parts = [
+                    part_on_one_basis(a, &turned_b),
+                    part_on_one_basis(b, &turned_a),
+                ];
+                if let [Some(one), Some(other)] = parts {
                     out.push(Fit {
-                        part,
+                        part: one.max(other),
                         charts_agree: !(swapped ^ back_u ^ back_v),
                     });
                 }
@@ -122,12 +124,30 @@ fn fits<T: Decide>(a: &NurbsSurface<T>, b: &NurbsSurface<T>) -> Vec<Fit<T>> {
     out
 }
 
+/// `net`, its parameters swapped where `swapped`.
+fn turned<T: Decide>(net: &NurbsSurface<T>, swapped: bool) -> NurbsSurface<T> {
+    if swapped {
+        net.transposed()
+    } else {
+        net.clone()
+    }
+}
+
+/// `net`, each parameter reversed as named.
+fn reversed<T: Decide>(net: NurbsSurface<T>, back_u: bool, back_v: bool) -> NurbsSurface<T> {
+    let net = if back_u { net.reversed_u() } else { net };
+    if back_v { net.reversed_v() } else { net }
+}
+
 /// How far `a` and `b` part at equal parameters, each domain mapped onto
 /// `[0, 1]`: [`farthest_pair`] and the knots' charge. `None` where the
 /// degrees, multiplicities or weights differ.
 fn part_on_one_basis<T: Decide>(a: &NurbsSurface<T>, b: &NurbsSurface<T>) -> Option<T> {
     let weights = a.weights().iter().zip(b.weights());
-    if a.weights().len() != b.weights().len() || !weights.into_iter().all(|(&w, &x)| same(w, x)) {
+    if a.control_counts() != b.control_counts()
+        || a.weights().len() != b.weights().len()
+        || !weights.into_iter().all(|(&w, &x)| same(w, x))
+    {
         return None;
     }
     let charges = [

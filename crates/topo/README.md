@@ -929,7 +929,10 @@ comes from structure is one record already.
   as the input's fault (`ClassUnheld`). It names the worst cell and the
   two ways out: a smaller tolerance, or other geometry. Leaving out one
   link would be a guess at which. Every record is tried, so the order
-  does not decide *whether* the class glues.
+  does not decide *whether* the class glues. *Not yet*: a spline
+  record is chosen by the nets' gap alone, and a cell that then fails by
+  its certificate refuses the class with no later record tried
+  (`work/sectarms/a-class-refused-by-a-certificate-does-not-try-its-next-record.md`).
 - **`[topo.one-record.act]` One act moves the faces**
   (`Body::one_record`), and only with a token. Each sense is restated so
   that the material stays on its side, stranded edges are restated, and
