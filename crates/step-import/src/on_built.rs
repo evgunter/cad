@@ -12,9 +12,9 @@
 //! evidence of, never its parameter or its kind's choice of arm. Each arm
 //! is a whole-trim inequality, no sampling:
 //!
-//! - **any printed carrier on a built line**: the far end of the
-//!   distance range from the line of the printed carrier's cover over its
-//!   trim ([`geom::Curve3::cover_over`] at the certification scalar: a
+//! - **any printed carrier on a built line**: the farthest from the
+//!   line of the printed carrier's cover over its trim
+//!   ([`geom::Curve3::cover_over`] at the certification scalar: a
 //!   spline's pieces' nets over the window, a line's segment, a conic's
 //!   arc), which holds every point of the trim. The distance from a line
 //!   is convex, so a net's farthest vertex bounds its hull;
@@ -174,15 +174,13 @@ fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<
 }
 
 /// **The printed carrier's farthest from a built line over its trim**:
-/// the far end of its trim cover's distance range from the line
-/// ([`geom::cover::Cover::distance_range`]), read outward. Every printed
+/// its trim cover's farthest from the line
+/// ([`geom::cover::Cover::farthest_from`]), read outward. Every printed
 /// point lies in the cover, so none stands farther. `NaN` where no cover
 /// is read.
 fn printed_off_line(spec: &EdgeSpec, line: geom::Line<f64>) -> f64 {
     let site = geom::cover::Site::Line(exact_line(line.origin, line.dir));
-    trim_cover(spec).map_or(f64::NAN, |cover| {
-        certified_hi(cover.distance_range(&site).1)
-    })
+    trim_cover(spec).map_or(f64::NAN, |cover| certified_hi(cover.farthest_from(&site)))
 }
 
 /// **The printed carrier's farthest from the segment `[a, b]` over its
@@ -202,9 +200,13 @@ pub(crate) fn printed_on_segment(spec: &EdgeSpec, (a, b): (Point3<f64>, Point3<f
         Point3::new(x, y, z)
     };
     let site = geom::cover::Site::Line(geom::Line::chord(at(a), at(b)).0);
-    let across = cover.distance_range(&site).1;
+    let across = cover.farthest_from(&site);
     let [dx, dy, dz] = sub(pt(b), pt(a));
-    segment_reach(across, cover.range_along(Vec3::new(dx, dy, dz)), (a, b))
+    segment_reach(
+        across,
+        cover.range_along(at(a), Vec3::new(dx, dy, dz)),
+        (a, b),
+    )
 }
 
 /// A certified upper bound on the distance of the exact point `p` from
@@ -213,16 +215,16 @@ pub(crate) fn printed_on_segment(spec: &EdgeSpec, (a, b): (Point3<f64>, Point3<f
 pub(crate) fn point_segment_sup(p: Point3<f64>, (a, b): (Point3<f64>, Point3<f64>)) -> f64 {
     let d = sub(pt(b), pt(a));
     let across = Interval::point(norm_sup(&cross(&sub(pt(p), pt(a)), &d)));
-    let along = geom_core::interval::dot(&pt(p), &d);
+    let along = geom_core::interval::dot(&sub(pt(p), pt(a)), &d);
     let length = geom_core::interval::norm_sq(&d).sqrt();
     segment_reach(across / length, (along, along), (a, b))
 }
 
 /// **The farthest a region stands from the segment `[a, b]`**: `hypot`
 /// of `across`, its farthest from the segment's line (metres), and how
-/// far its range `along` the unnormalized direction `b − a` runs past
-/// either end, outward. `NaN` where the segment is not certified to have
-/// a length.
+/// far its range `along` the unnormalized direction `b − a`, read from
+/// `a`, runs past either end, outward. `NaN` where the segment is not
+/// certified to have a length.
 fn segment_reach(
     across: Interval,
     (lo, hi): (Interval, Interval),
@@ -233,10 +235,9 @@ fn segment_reach(
     if !length2.ends().is_some_and(|l| l.lo() > 0.0) {
         return f64::NAN;
     }
-    let start = geom_core::interval::dot(&pt(a), &d);
     let length = length2.sqrt();
-    let before = certified_hi((Interval::zero() - (lo - start)) / length);
-    let after = certified_hi((hi - start - length2) / length);
+    let before = certified_hi((Interval::zero() - lo) / length);
+    let after = certified_hi((hi - length2) / length);
     let past = max_bound(max_bound(before, after), 0.0);
     certified_hi((Interval::point(certified_hi(across)).sqr() + Interval::point(past).sqr()).sqrt())
 }

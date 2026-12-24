@@ -304,11 +304,12 @@ pub struct BoundaryReading<T: geom_core::Real> {
     /// meetings, those beside the run where the span shares one with it
     /// ([`crate::curve_pair::Meetings::beside`]).
     pub meetings: Vec<BoundaryMeeting<T>>,
-    /// The edges, by index in the walk, whose carrier the meeting reader
-    /// read as the span's own curve ([`crate::curve_pair::Meetings::shared`]), each with
+    /// The edges, by index in the walk, that the meeting reader read as one
+    /// curve with the span ([`crate::curve_pair::Meetings::shared`]: over
+    /// both, or over the run they share and no farther), each with
     /// whether they share a run of positive length
-    /// ([`crate::curve_pair::Meetings::shares_a_run`]). The run's witnesses
-    /// are not in `meetings`.
+    /// ([`crate::curve_pair::Meetings::shares_a_run`]). The points
+    /// listed along a run are not in `meetings`.
     pub shared: Vec<(usize, bool)>,
 }
 
@@ -679,8 +680,10 @@ fn pass<T: geom::StoresFoot>(
         if met.shared.is_some() {
             pass.reading.shared.push((i, met.shares_a_run()));
         }
-        // Along a run the points are its witnesses; the meetings are those
-        // beside it.
+        // Along a run the points are the ends that meet, read as the walk's
+        // vertices, and the run's witnesses; the meetings are those beside it.
+        // An edge ends at its vertex, up to a zero from its carrier's end, so
+        // the vertex's reading decides there and `met.undecided` is not read.
         let points = if met.shared.is_some() {
             &*met.beside
         } else {
@@ -821,6 +824,8 @@ pub mod composite;
 pub mod stretch;
 // The conic rows' shared test oracles (test builds, and through
 // `test-support` this crate's integration tests, `topo`'s and `sweep`'s).
+#[cfg(test)]
+mod cone_run_rows;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[allow(

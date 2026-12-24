@@ -353,7 +353,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     let mut doc = r.doc.clone();
     let mut evs: Vec<(i64, Evaluation<f64>, String)> = Vec::new();
-    let first = evaluate::<f64>(&doc, None, &cancel, &opts, tol);
+    let first = evaluate::<f64>(&doc, None, &cancel, &opts, tol).expect("nothing stops the run");
     let names_at_first = first
         .table_at(r.group)
         .expect("the blade group evaluates")
@@ -378,7 +378,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         )
         .expect("the blade count edits");
         doc = applied.doc;
-        let ev = evaluate::<f64>(&doc, Some(&evs[prior].1), &cancel, &opts, tol);
+        let ev = evaluate::<f64>(&doc, Some(&evs[prior].1), &cancel, &opts, tol)
+            .expect("nothing stops the run");
         let caption = format!(
             "blades -> {n} in ONE parameter edit: recomputed {} node(s), reused {}",
             ev.recomputed, ev.reused

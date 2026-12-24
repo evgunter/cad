@@ -7,6 +7,14 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+test_utils::gated_to![
+    "crates/viewer/src/lists.rs",
+    "crates/viewer/src/session.rs",
+    "crates/viewer/src/session/",
+    "crates/viewer/src/world.rs",
+    "crates/viewer/tests/common/",
+];
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::common::{self, drawn, len, near, session_insert};
@@ -122,7 +130,7 @@ fn making(doc: &Doc<ProfileProgram>, product: Operand) -> DocSession {
 type Rows = Vec<(RecipeNodeId, viewer::world::Covers, bool)>;
 
 fn listed(doc: &Doc<ProfileProgram>) -> Rows {
-    viewer::lists::product(doc)
+    viewer::lists::of_the_product(doc)
         .iter()
         .map(|entry| {
             let read = viewer::lists::shows(doc, RecipeNodeId::WORLD, &entry.reads)
@@ -624,7 +632,7 @@ fn adding_and_removing_a_body_leaves_every_other_entry() {
         let mut session = making(&doc, list.into());
         let before = listed(session.committed_doc());
         let stored = |doc: &Doc<ProfileProgram>| -> Vec<_> {
-            let entries = viewer::lists::product(doc).into_iter();
+            let entries = viewer::lists::of_the_product(doc).into_iter();
             entries.map(|entry| entry.reads).collect()
         };
         let stood = stored(session.committed_doc());
@@ -704,7 +712,7 @@ fn the_last_entry_left_stays_as_it_was() {
     );
 
     let (doc, _, _) = mixed(&stage);
-    let list = viewer::lists::product(making(&doc, last_list(&doc).into()).committed_doc());
+    let list = viewer::lists::of_the_product(making(&doc, last_list(&doc).into()).committed_doc());
     let (piece, shows) = (list[2].written.kept.clone(), "a piece");
     let (doc, pair) = listing(
         &doc,
@@ -757,7 +765,7 @@ fn a_piece_in_the_product_is_the_piece_it_names() {
         "the first and not the other"
     );
     let mut session = making(&doc, piece.written.afresh.read().read.clone());
-    let read = &viewer::lists::product(session.committed_doc())[0].reads;
+    let read = &viewer::lists::of_the_product(session.committed_doc())[0].reads;
     let seen = viewer::lists::shows(session.committed_doc(), RecipeNodeId::WORLD, read);
     assert_eq!(seen.expect("a body").node, copy, "the product shows it");
     assert!(near(product_volume(&session, "a piece"), volume(D)));
@@ -784,7 +792,7 @@ fn deleting_a_feature_puts_its_entry_back_alone() {
     let (doc, list, held) = mixed(&stage);
     let mut session = making(&doc, list.into());
     let reads = |session: &DocSession| -> Vec<_> {
-        let entries = viewer::lists::product(session.committed_doc()).into_iter();
+        let entries = viewer::lists::of_the_product(session.committed_doc()).into_iter();
         entries.map(|entry| entry.reads).collect()
     };
     let before = reads(&session);
@@ -802,7 +810,7 @@ fn deleting_a_feature_puts_its_entry_back_alone() {
     let delete = SessionOp::DeleteNode { node: shell };
     let out = Out::Nothing;
     pressed(&mut session, delete, "deleted", held, out, |doc, _| {
-        let entries = viewer::lists::product(doc).into_iter();
+        let entries = viewer::lists::of_the_product(doc).into_iter();
         let after: Vec<_> = entries.map(|entry| entry.reads).collect();
         assert_eq!(after, before, "the body is back, and the others stand");
     });
@@ -1213,7 +1221,7 @@ fn the_product_less_a_member_follows_the_count_and_a_delete_restores_it() {
         }
         let more = if with { volume(D) } else { 0.0 };
         let mut session = session;
-        let before: Vec<_> = viewer::lists::product(session.committed_doc())
+        let before: Vec<_> = viewer::lists::of_the_product(session.committed_doc())
             .into_iter()
             .map(|entry| entry.reads)
             .collect();
@@ -1251,7 +1259,7 @@ fn the_product_less_a_member_follows_the_count_and_a_delete_restores_it() {
         assert!(deleted.refusal.is_none(), "{form}: {:?}", deleted.refusal);
         session.pump();
         let doc = session.committed_doc();
-        let after = viewer::lists::product(doc).into_iter();
+        let after = viewer::lists::of_the_product(doc).into_iter();
         let after: Vec<_> = after.map(|entry| entry.reads).collect();
         assert_eq!(after, before, "{form}: the member rejoins its family");
         assert_eq!(doc.product(), slot, "{form}: the slot reads what it read");
@@ -1677,7 +1685,7 @@ fn a_half_of_a_member_goes_from_a_list_that_leaves_one_out() {
         want,
         Out::Nothing,
         |doc, made| {
-            let shown: Vec<_> = viewer::lists::product(doc)
+            let shown: Vec<_> = viewer::lists::of_the_product(doc)
                 .iter()
                 .map(|entry| viewer::lists::shows(doc, RecipeNodeId::WORLD, &entry.reads))
                 .map(|read| read.expect("a body"))
@@ -1732,7 +1740,7 @@ fn a_member_stays_in_a_list_that_a_feature_reads() {
         );
     }
     let joined = || BooleanSpec::Union(vec![list.into(), of_it()]);
-    let reader = |why: &Listed| matches!(why, Listed::ReadBy(by) if by.id() == x);
+    let reader = |why: &Listed| matches!(why, Listed::ReadBy { reader, .. } if reader.id() == x);
     held(&session, joined(), "read by x", reader);
     let mut alone = making(&unread, list.into());
     let press = combine(&alone, joined());
@@ -1823,9 +1831,46 @@ fn a_list_read_elsewhere_is_not_emptied_by_a_combine_of_it() {
                 &session,
                 spec,
                 what,
-                |why| matches!(why, Listed::ReadBy(by) if by.id() == reader),
+                |why| matches!(why, Listed::ReadBy { reader: by, .. } if by.id() == reader),
             );
         }
+    }
+}
+
+/// **Another list of the `⊔` that is an operand loses nothing**: the result
+/// takes the `⊔`'s place there too, so a union of the `⊔` with a body that
+/// it lists leaves that list the volume it had, and a cut takes the body
+/// cut away and no more. Red if the list keeps the `⊔`, which gave the body
+/// up.
+#[test]
+fn another_list_of_a_list_takes_the_result() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let (b, family) = (stage.b, stage.family);
+    let (doc, list) = listing(&stage.doc, Bodies::Spelled(vec![one(b), one(stage.beside)]));
+    let apart = Spell::One(member(family, 2));
+    let (doc, other) = listing(&doc, Bodies::Spelled(vec![one(list), apart]));
+    let mut session = making(&doc, list.into());
+    let all = volume(A) + volume(B) + volume(D);
+    assert!(near(common::body_volume(&mut session, other, tol), all));
+    for (spec, stands) in [
+        (joined(&[list, b]), all),
+        (joined(&[b, list]), all),
+        (cut(list, b), all - volume(B)),
+    ] {
+        let what = format!("{spec:?}");
+        let op = combine(&session, spec);
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{what}: {:?}", out.refusal);
+        let made = out.made.expect("a result");
+        assert_eq!(
+            session.committed_doc().upstream(other),
+            [made, family],
+            "{what}"
+        );
+        let got = common::body_volume(&mut session, other, tol);
+        assert!(near(got, stands), "{what}: {got} for {stands}");
+        assert!(session.perform(SessionOp::Undo).refusal.is_none());
     }
 }
 
@@ -1878,6 +1923,86 @@ fn a_list_picked_with_all_it_lists_is_refused() {
         held(&session, joined(&picks), "all of it", |why| {
             *why == Listed::Emptied
         });
+    }
+}
+
+/// **A refusal advises only a step that there is**: a member of a group in
+/// the product can be taken out of it, and then the combine lands; where a
+/// feature reads the list there is no such press, and the reader is named
+/// alone. A list whose every body is a tool is said to be cut away. Red if
+/// the words send a person to a control that is not there.
+#[test]
+fn a_held_list_advises_only_what_can_be_done() {
+    let (doc, [_, b, c, d]) = four();
+    let (doc, list) = listing(&doc, Bodies::Spelled(vec![one(b), one(c)]));
+    let (group, copy) = placed(&doc, list, [0.0; 3]);
+    let said = |session: &DocSession, spec: BooleanSpec| {
+        let held = session.combine_offer(&spec).op;
+        held.expect_err("it is held").to_string()
+    };
+    let mut session = making(&group, copy.into());
+    let why = said(&session, joined(&[list, b]));
+    assert!(why.ends_with("out of the product first"), "{why}");
+    let taken = session.perform(SessionOp::TakeFromProduct {
+        node: b,
+        body: None,
+    });
+    assert!(taken.refusal.is_none(), "{:?}", taken.refusal);
+    session.pump();
+    let offered = session.combine_offer(&joined(&[list, b])).op;
+    assert!(offered.is_ok(), "the step advised is enough: {offered:?}");
+
+    let feature = Node::Union {
+        members: Bodies::Spelled(vec![one(list), one(d)]),
+    };
+    let (feature_doc, feature) = common::inserted(&doc, feature, Tol::witness());
+    let (feature_doc, shown) = placed(&feature_doc, feature, [0.0; 3]);
+    let session = making(&feature_doc, shown.into());
+    let why = said(&session, joined(&[list, b]));
+    assert!(why.ends_with("with it"), "{why}");
+
+    let session = common::inline_without_door(doc, Tol::witness());
+    let every = BooleanSpec::Subtract {
+        from: list.into(),
+        tool: vec![b.into(), c.into()],
+    };
+    held(&session, every, "all of it cut", |why| {
+        *why == Listed::CutAway
+    });
+}
+
+/// **A list that is a tool of a cut gives no body up without a result in
+/// its place**, itself or through a union: the cut would be filled where
+/// the body was. Red if the press lands and the product gains what was cut
+/// away.
+#[test]
+fn a_tool_of_a_cut_keeps_its_bodies() {
+    let tol = Tol::witness();
+    let (doc, [a, b, c, d]) = four();
+    let (doc, list) = listing(&doc, Bodies::Spelled(vec![one(b), one(d)]));
+    for through_a_union in [false, true] {
+        let (doc, tool) = if through_a_union {
+            let members = Bodies::Spelled(vec![one(list)]);
+            common::inserted(&doc, Node::Union { members }, tol)
+        } else {
+            (doc.clone(), list)
+        };
+        let cut_by = Node::Subtract {
+            from: BodyRead::plain(Operand::Node(a)),
+            tool: Bodies::Spelled(vec![one(tool)]),
+        };
+        let (doc, made) = common::inserted(&doc, cut_by, tol);
+        let (doc, top) = listing(&doc, Bodies::Spelled(vec![one(made), one(c)]));
+        let (doc, copy) = placed(&doc, top, [0.0; 3]);
+        let session = making(&doc, copy.into());
+        for spec in [joined(&[c, b]), joined(&[b, c]), cut(c, b)] {
+            held(
+                &session,
+                spec,
+                "a tool",
+                |why| matches!(why, Listed::ReadBy { reader, out: false } if reader.id() == made),
+            );
+        }
     }
 }
 
@@ -1948,7 +2073,7 @@ fn a_half_of_one_member_taken_leaves_the_other_halves() {
     let entries = halves.map(|(port, at)| Spell::One(half(port, at)));
     let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries.to_vec()));
     let mut session = making(&doc, list.into());
-    let before = viewer::lists::product(session.committed_doc());
+    let before = viewer::lists::of_the_product(session.committed_doc());
     let union = combine(
         &session,
         BooleanSpec::Union(vec![half(0, 1), beside.into()]),
@@ -1961,7 +2086,7 @@ fn a_half_of_one_member_taken_leaves_the_other_halves() {
         all + volume(D),
         Out::Nothing,
         |doc, made| {
-            let after = viewer::lists::product(doc);
+            let after = viewer::lists::of_the_product(doc);
             assert_eq!(after.len(), before.len());
             for (at, (was, now)) in before.iter().zip(&after).enumerate() {
                 if at == 2 {
@@ -1988,7 +2113,134 @@ fn a_half_of_one_member_taken_leaves_the_other_halves() {
             };
             let mut rest = reads(&before);
             rest.remove(2);
-            assert_eq!(reads(&viewer::lists::product(doc)), rest);
+            assert_eq!(reads(&viewer::lists::of_the_product(doc)), rest);
         },
     );
+}
+
+/// **No combine over random lists loses a body that it does not name**:
+/// boxes in the world, lists of them and of each other, copies of those and
+/// features on them, and a product of any. Every box that the press does
+/// not name is in the product as often as before, and one that is named
+/// goes from it only for the result. Red if a list
+/// that something else reads gives a body up, or if the result goes where
+/// the product does not look.
+#[test]
+fn random_combines_lose_no_body_they_do_not_name() {
+    let mut rng = test_utils::fuzz::start("lists-combines");
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("random", tol), tol);
+    let boxes = [0.0, 0.1, 0.2, 0.3].map(|up| {
+        let made = common::xy_box_in(&mut session, D);
+        let (doc, copy) = common::world_copy(session.committed_doc(), made, tol);
+        let doc = drawn::pinned(doc, copy, &drawn::translated([0.0, up, 0.0]));
+        session = common::inline_without_door(doc, tol);
+        copy
+    });
+    let base = session.committed_doc().clone();
+    let (mut landed, mut refused) = (0, 0);
+    for round in 0..test_utils::fuzz::scaled(24) {
+        // Two lists of boxes, then lists, features and copies of any of
+        // these, each mostly of what came last, so that chains form.
+        let (mut doc, mut bodies) = (base.clone(), boxes.to_vec());
+        for step in 0..2 + 1 + rng.below(4) {
+            let mut some = BTreeSet::from([bodies[bodies.len() - 1 - rng.below(2)]]);
+            while some.len() < 2 {
+                some.insert(bodies[rng.below(bodies.len())]);
+            }
+            let members = Bodies::Spelled(some.into_iter().map(one).collect());
+            let node = match rng.below(4) {
+                0 if step > 1 => Node::Union { members },
+                1 if step > 1 => common::world_place(bodies[bodies.len() - 1].into()),
+                _ => Node::Assemble { members },
+            };
+            let (next, made) = common::inserted(&doc, node, tol);
+            (doc, bodies) = (next, bodies.into_iter().chain([made]).collect());
+        }
+        let last = bodies.len() - 1;
+        let mut session = making_unread(&doc, bodies[last - rng.below(2)].into());
+        let lists = |&at: &RecipeNodeId| matches!(doc.node(at), Some(Node::Assemble { .. }));
+        let lists: Vec<RecipeNodeId> = bodies.iter().copied().filter(lists).collect();
+        let list = lists[rng.below(lists.len())];
+        // One of the boxes it holds, or any body.
+        let within: Vec<usize> = boxes_of(&doc, list, &boxes).into_iter().collect();
+        let other = if rng.below(4) == 0 {
+            bodies[rng.below(bodies.len())]
+        } else {
+            boxes[within[rng.below(within.len())]]
+        };
+        let (first, second) = if rng.below(2) == 0 {
+            (list, other)
+        } else {
+            (other, list)
+        };
+        let cuts = rng.below(2) == 0;
+        let spec = if cuts {
+            cut(first, second)
+        } else {
+            joined(&[first, second])
+        };
+        let what = format!("round {round}: {spec:?} ({})", test_utils::fuzz::replay());
+        let Ok(op) = session.combine_offer(&spec).op else {
+            refused += 1;
+            continue;
+        };
+        landed += 1;
+        let before = held_boxes(session.committed_doc(), &boxes);
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{what}: {:?}", outcome.refusal);
+        let after = held_boxes(session.committed_doc(), &boxes);
+        let named = |node| boxes_of(&doc, node, &boxes);
+        let (first, second) = (named(first), named(second));
+        let made = outcome.made.expect("a result");
+        let doc = session.committed_doc();
+        let result = common::times_in_the_product(doc, |_| true).contains_key(&(made, 0));
+        for at in 0..boxes.len() {
+            let (was, now) = (before[at], after[at]);
+            if !first.contains(&at) && !second.contains(&at) {
+                assert_eq!(now, was, "{what}: box {at} is not named");
+            }
+            // What is cut may be cut away, and a tool is in no result.
+            assert!(now >= was || result, "{what}: box {at} went for no result");
+            assert!(cuts || now > 0 || was == 0, "{what}: box {at} is gone");
+        }
+    }
+    eprintln!("{landed} landed, {refused} refused");
+}
+
+/// [`making`], for a product that need not gather.
+fn making_unread(doc: &Doc<ProfileProgram>, product: Operand) -> DocSession {
+    let edit = DocEdit::SetProduct {
+        product: Some(product),
+    };
+    let doc = pncad::document::apply(doc, &edit, Tol::witness()).expect("the slot");
+    let mut session = common::inline_without_door(doc.doc, Tol::witness());
+    session.pump();
+    session
+}
+
+/// How often the product holds each of `boxes`.
+fn held_boxes(doc: &Doc<ProfileProgram>, boxes: &[RecipeNodeId]) -> Vec<usize> {
+    let times = common::times_in_the_product(doc, |_| true);
+    let of = |node: &RecipeNodeId| times.get(&(*node, 0)).copied().unwrap_or_default();
+    boxes.iter().map(of).collect()
+}
+
+/// Which of `boxes` the body of `node` is made of.
+fn boxes_of(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    boxes: &[RecipeNodeId],
+) -> BTreeSet<usize> {
+    let mut found = BTreeSet::new();
+    let mut next = vec![node];
+    while let Some(at) = next.pop() {
+        found.extend(boxes.iter().position(|&of| of == at));
+        next.extend(
+            viewer::world::made_of(doc, at)
+                .into_iter()
+                .map(|read| read.node),
+        );
+    }
+    found
 }

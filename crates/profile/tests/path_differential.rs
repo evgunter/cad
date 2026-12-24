@@ -1199,9 +1199,14 @@ fn line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner() {
                 p: Start,
             },
             Tol::witness(),
-        )
-        .unwrap();
-    let algebra = pinned_constructed(algebra);
+        );
+    if refuses_near_a_half_turn_at_the_least_eps(
+        "line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner",
+        &algebra,
+    ) {
+        return;
+    }
+    let algebra = pinned_constructed(algebra.unwrap());
     let hand = recorded(
         "line_by_arc_carrier_fillet_matches_loopbuilder_fillet_corner",
         &algebra,
@@ -1227,9 +1232,14 @@ fn the_advance_gate_discards_the_root_at_the_incoming_anchor() {
                 p: Start,
             },
             Tol::witness(),
-        )
-        .unwrap();
-    let lowered = pinned(lowered);
+        );
+    if refuses_near_a_half_turn_at_the_least_eps(
+        "the_advance_gate_discards_the_root_at_the_incoming_anchor",
+        &lowered,
+    ) {
+        return;
+    }
+    let lowered = pinned(lowered.unwrap());
     // Vertex 1 is the trim point on the straight side: it must sit
     // short of the FAR corner (4, 0), not of the discarded one at the
     // origin (which would have put it behind the entry).
@@ -1348,4 +1358,25 @@ fn an_arc_carrier_arrival_refuses_carriers_that_never_meet() {
         ),
         "a ray clear of the circle names no corner: {err:?}"
     );
+}
+
+/// **At the least ε, a corner near a half turn refuses** where the other
+/// rows build: `profile::Gate::FilletHalfTurn` reads the run's rounding reach, which
+/// the admission floor puts at half main's, so at 1.37e-12 the turn onto
+/// the far arc of these two rows (chord ≈ 0.425) is past it. `true` where
+/// the row stands down on that typed refusal.
+fn refuses_near_a_half_turn_at_the_least_eps<L: core::fmt::Debug, E: core::fmt::Debug>(
+    row: &str,
+    got: &Result<L, E>,
+) -> bool {
+    if test_utils::eps_row(Tol::witness().eps()) != "least" {
+        return false;
+    }
+    let said = format!("{got:?}");
+    assert!(
+        said.contains("NearHalfTurn"),
+        "{row}: at the least ε the corner refuses near a half turn: {said}"
+    );
+    test_utils::vacuity::stood_down(row, "the fillet refuses near a half turn at the least ε");
+    true
 }

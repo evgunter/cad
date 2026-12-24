@@ -8,8 +8,9 @@ use crate::fixture;
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, Node, NodeErrorKind, ProfileDoc, ValuePayload, evaluate,
+    CancelToken, EvalOptions, Evaluation, Node, NodeErrorKind, ProfileDoc, ValuePayload,
 };
 use fixture::{ang, insert, len, on_frame};
 use geom_core::Tol;

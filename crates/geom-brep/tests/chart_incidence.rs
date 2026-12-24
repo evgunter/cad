@@ -1425,20 +1425,22 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
     // rounds off unit), about an ulp wide at each entry where the stated
     // f64 frame read as points had none, so the enclosure of the distance
     // widens with the distance slid times that width (measured under the
-    // polar lift summed exactly: 19 and 22 at 1e-9, 9 and 12 at 1e-12, 29
+    // polar lift summed exactly: 19 and 22 at 1e-9, 9 and 12 at 1e-12 (9
+    // and 13 at the least ε, measured 2026-12-19), 29
     // and none at 1e-6; summed in interval arithmetic 18, 21, 8, 11, 28
     // and none; the point frame read 20, 24, 10, 14, 30 and 31). So it
     // reads the placement on below the `k`
     // where that width passes the zero band, in band from there, never
     // off: the row pins the measured `k` at each ε row CI runs, and that
     // one transition at any other.
-    let boundary = |shape: usize| match (shape, e) {
-        (0, 1e-9) => Some(19),
-        (0, 1e-12) => Some(9),
-        (0, 1e-6) => Some(29),
-        (1, 1e-9) => Some(22),
-        (1, 1e-12) => Some(12),
-        (1, 1e-6) => Some(31),
+    let row = test_utils::eps_row(e);
+    let boundary = |shape: usize| match (shape, row.as_str()) {
+        (0, "1e-9") => Some(19),
+        (0, "least") => Some(9),
+        (0, "1e-6") => Some(29),
+        (1, "1e-9") => Some(22),
+        (1, "least") => Some(13),
+        (1, "1e-6") => Some(31),
         _ => None,
     };
     for shape in [0, 1] {
@@ -1487,19 +1489,21 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
 }
 
 /// **The certification reads a carrier as its mint read it** (N2): a
-/// stored row's check 4 re-derives the image on the chart's
-/// orthonormalised twin, and takes the stored chart's incidence read
-/// there rather than reading the carrier again on the twin, where a
-/// second read could round across the band's edge: a row its mint imaged
-/// on the face would be read in band at its own certification.
+/// stored row's check 4 re-derives the image on the stored chart, and
+/// takes the incidence read the certification already took there rather
+/// than reading the carrier a second time. A second read of an `Interval`
+/// chart, on a chart re-built from the stored one, reads wider, so a row
+/// its mint imaged on the face could be read in band at its own
+/// certification.
 ///
 /// The family is the far-anchor row's above: a rim `2ᵏ` m up a cylinder
 /// on a tilted axis, and a circle `2ᵏ` m along a tilted plane, `k` to
 /// 30, at `f64` and `Interval`. Wherever the mint images the carrier,
 /// `PcurveCache::certify` of that image over the full turn reads no
-/// incidence refusal. With check 4's twin re-reading the carrier
-/// instead, the `Interval` rim escalates `ChartIncidence` in `certify` at
-/// `2¹⁸` and `2¹⁹` at ε 1e-9, where the mint images it (measured).
+/// incidence refusal. With check 4 re-reading the carrier on the
+/// orthonormal re-build of the chart it once used, the `Interval` rim
+/// escalated `ChartIncidence` in `certify` at `2¹⁸` and `2¹⁹` at ε 1e-9,
+/// where the mint images it (measured then).
 #[test]
 fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
     use geom_brep::PcurveCache;
@@ -1749,10 +1753,10 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
             ),
         ]
     };
-    let k0 = match e {
-        1e-9 => Some(22),
-        1e-12 => Some(12),
-        1e-6 => Some(31),
+    let k0 = match test_utils::eps_row(e).as_str() {
+        "1e-9" => Some(22),
+        "least" => Some(13),
+        "1e-6" => Some(31),
         _ => None,
     };
     let mut first_in_band = [None; 2];
