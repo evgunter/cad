@@ -1243,7 +1243,7 @@ pub(crate) mod jp {
                 .map(str::to_owned)
                 .collect()
         });
-        on.iter().any(|x| x == what || (x == "door" && what != "spline" && what != "onedges" && what != "undergraph"))
+        on.iter().any(|x| x == what || (x == "door" && what != "spline" && what != "onedges" && what != "undergraph" && what != "linecorner"))
     }
     fn log() -> Option<&'static str> {
         static LOG: OnceLock<Option<String>> = OnceLock::new();
@@ -9561,7 +9561,10 @@ fn present_chart_in<'a>(
         }
         Ok(zero) => zero,
         Err(e) => match partial_zero(piece.surface, b, &merged, near_edges, near_vertices) {
-            Some((side, along)) => Zero::Past(side, along),
+            Some((side, along)) => {
+                jp::note("zero past", 0.0);
+                Zero::Past(side, along)
+            }
             None => return Err(e),
         },
     };
@@ -18052,7 +18055,25 @@ fn present_line_corner<'a>(
         y: reach.y,
         zero: Zero::Side(
             Side::of(held, sigma > 0.0),
-            Along::over(surface, b, c.read, false, || iso_params(surface, e, along)),
+            Along::over(
+                surface,
+                b,
+                c.read,
+                {
+                    // PROBE: whether the side lies on its edge, read as
+                    // `present_chart_in` reads its sides.
+                    let lines = Lines::of(surface);
+                    let ranges = line_ranges(b, lines, &[c.read], held);
+                    let on = ranges
+                        .as_ref()
+                        .is_some_and(|r| covered(along, r, lines.periodic[moving.index()]));
+                    jp::say("line corner", || {
+                        format!("along {along:?} ranges {ranges:?} vertex {vm:?} covered {on}")
+                    });
+                    on && jp::on("linecorner")
+                },
+                || iso_params(surface, e, along),
+            ),
         ),
         corner: true,
         cache: Cache::default(),
