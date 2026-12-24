@@ -109,6 +109,12 @@ fn cone_faces(body: &Body<f64>) -> Vec<(f64, f64, f64)> {
 /// is not the binding parameter: `1..1.0000001` over an axial 1 is a
 /// half-angle of `1e-7` with `nv_old = 2`. What binds is the patch's
 /// slant-extent-to-radius aspect, `vspan/(ρ_max·hu)`.
+///
+/// That `1e-7` wall stores its apex `1e7` m out, past the run's rounding
+/// reach, and the doors now refuse it by its apex
+/// (`geom_brep::session_box::stored_past_reach`). The `1..1.001` wall,
+/// a half-angle of `1e-3`, stores its apex `1e3` m out, within the reach
+/// at every admitted ε, and is the in-box cone the row mints.
 #[test]
 fn a_public_door_mints_the_removed_refusal() {
     println!("MESH-5 R1 reach probe: cone shapes minted through sweep::revolve");
@@ -127,6 +133,7 @@ fn a_public_door_mints_the_removed_refusal() {
         (0.5, 1.0, 1.0e6),
         (0.5, 1.0, 2.0e7),
         (1.0, 1.000_000_1, 1.0),
+        (1.0, 1.001, 1.0),
     ] {
         let theta = 0.3;
         let body = match frustum_wedge(r0, r1, h, theta) {

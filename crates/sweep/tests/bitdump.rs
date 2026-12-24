@@ -357,9 +357,15 @@ fn bitdump_shell_open_box_corpus() {
 
     let mut text = String::new();
     let _ = writeln!(text, "== box cup (top designated, t = 0.25) ==");
-    let cup = topo::shell_open(&finished("the operand", body.clone(), tol), 0.25, &top, tol)
-        .unwrap()
-        .body;
+    let cup = topo::shell_open(
+        &finished("the operand", body.clone(), tol),
+        0.25,
+        &top,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap()
+    .body;
     text.push_str(&dump(&cup));
     let _ = writeln!(text, "== box tube (both caps designated, t = 0.25) ==");
     let tubey = topo::shell_open(
@@ -367,14 +373,20 @@ fn bitdump_shell_open_box_corpus() {
         0.25,
         &both,
         tol,
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap()
     .body;
     text.push_str(&dump(&tubey));
     let _ = writeln!(text, "== the SEALED box (t = 0.25) ==");
-    let sealed = topo::shell(&finished("the operand", body.clone(), tol), 0.25, tol)
-        .unwrap()
-        .body;
+    let sealed = topo::shell(
+        &finished("the operand", body.clone(), tol),
+        0.25,
+        tol,
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap()
+    .body;
     text.push_str(&dump(&sealed));
     save(&dir, "shell_open_box_corpus", &text);
 }
@@ -526,9 +538,9 @@ fn bitdump_extrude_revolve_corpus() {
         ),
     ];
     // `Extrusion::Vector` takes a different door into the same rim
-    // upgrade than `Distance` does (`sweep::ExtrusionRead::Obliquity` /
-    // `sweep::ExtrusionRead::NormalComponent` against `n · d`), and an extrusion
-    // AGAINST the normal flips which cap is which — both reach `upgrade_rim`
+    // upgrade than `Distance` does (`sweep::ExtrusionRead::NormalComponent`
+    // of a vector against `n · d`), and an extrusion AGAINST the normal
+    // flips which cap is which — both reach `upgrade_rim`
     // with the caps' orientations swapped, so both belong in a corpus
     // whose subject is what that pass stores.
     rows.push(extruded_by(

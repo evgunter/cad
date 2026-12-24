@@ -7,7 +7,7 @@ use geom_core::{Band, Tol, Vec3};
 use test_utils::fuzz::Rng;
 
 /// The run's linear band.
-pub(super) fn band() -> Band {
+pub(in crate::boolean) fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 

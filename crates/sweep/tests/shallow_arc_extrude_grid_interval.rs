@@ -81,10 +81,10 @@ fn outcome(off: f64, l: f64, b: f64) -> Outcome {
 fn the_shallow_arc_grid_census_is_mains_at_every_eps_row() {
     let eps = Tol::witness().eps();
     // (certifies, profile refuses, extrude refuses, geometry refuses)
-    let want: (usize, usize, usize, usize) = match eps {
-        1e-6 => (51, 9, 0, 0),
-        1e-9 => (54, 6, 0, 0),
-        1e-12 => (28, 21, 11, 0),
+    let want: (usize, usize, usize, usize) = match test_utils::eps_row(eps).as_str() {
+        "1e-6" => (51, 9, 0, 0),
+        "1e-9" => (54, 6, 0, 0),
+        "least" => (29, 18, 13, 0),
         _ => return,
     };
     let mut got = (0, 0, 0, 0);

@@ -2,8 +2,10 @@
 id: connectedness-counts-outer-shells-where-it-could-count-solids
 kind: issue
 title: The Connectedness check counts solids but still walks every shell's sign, only to refuse a body whose shell role it cannot read
-status: dispatched
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
+pr: 10517
 priority: P1
 cost: M
 branch: perf/count-solids
@@ -51,3 +53,11 @@ evaluation (measured on `newverbs/thread-scale-probe`, the check alone and
 not in the app). Everything else that is checked takes under 5 ms. So an
 advisory check costs more than the rest of an edit, and I raised this row
 from P3. The time is the certified volume integral.
+
+## Closed
+
+PR 10517. The check counts a finished body's solids and classifies no
+shell: the finish read the roles already, and refused a body where one does
+not read. `CheckEvidence::Escalated` and `Unsupported` are gone, through the
+Python binding. Left over:
+`work/coincide/the-check-registrys-certified-bound-has-no-reader-left.md`.

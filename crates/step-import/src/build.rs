@@ -15,7 +15,8 @@
 //!    periodic face's wrap edge, or a curve one surface holds.
 //! 2. **Carriers.** Each description's carrier is constructed at the run's
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
-//!    the pair section for the pairs it serves), the tangent locus
+//!    the pair section for the pairs it serves,
+//!    [`geom_brep::crossing_section_circles`] first), the tangent locus
 //!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
 //!    [`geom_brep::shared_section_circle`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
@@ -507,6 +508,17 @@ fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepI
     )
 }
 
+/// The escalation at the run's band of a reading that edge `id`'s
+/// surfaces cross along the circle that it is an arc of.
+fn uncrossed(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Crossing,
+        source,
+    )
+}
+
 /// The build's escalation of `question` for an entity of either kind.
 fn escalated_at(
     file: FileBand,
@@ -677,9 +689,11 @@ fn read_section(
     // across it through its seed's middle: seeded at the world origin
     // along the printed direction, the anchor is the line's own point
     // nearest the origin, which the two planes alone fix, so the line's
-    // construction reads no digit the file printed but its sense.
+    // construction reads no digit the file printed but its sense
+    // ([`anchored_by_its_surfaces`]).
     let canonical;
-    let seed = if plane_normals(sa, sb).is_some() {
+    let planes = plane_normals(sa, sb).is_some();
+    let seed = if planes {
         // A printed line's own direction, which its import adopted
         // (`unit_direction`); another carrier's tangent squared, its sense
         // all the seed reads.
@@ -695,14 +709,60 @@ fn read_section(
     } else {
         (&spec.carrier, (spec.t0, spec.t1))
     };
-    topo::section_near(
+    let section = topo::section_near(
         Some(topo::SectionLane::f64()),
         (sa, sb),
         seed,
         region,
         extent,
         band,
-    )
+    )?;
+    Ok(section.map(|carrier| match carrier {
+        Curve3::Line(line) if planes => Curve3::Line(anchored_by_its_surfaces(line)),
+        carrier => carrier,
+    }))
+}
+
+/// **A line its surfaces state, stored in the session box**: `line` as it
+/// is where the box holds its origin, and otherwise from its point nearest
+/// the world's origin, of those the box holds. The session-box door asks a
+/// line's stored point ([`geom_brep::session_box::stored_past_reach`]), and
+/// a slender cone's apex, a cylinder's stated axis point or the point
+/// nearest the origin of a line past a corner can stand outside the box
+/// while the edge is in it; a line with an edge in the box has a point
+/// there.
+///
+/// It reads the line alone, never where the edge's printed carrier or its
+/// vertices stand: the export prints the anchor, and one computed from a
+/// printed anchor or from a vertex built on the line moves by a rounding
+/// at each round trip. The box is one box at every ε, so the anchor is too.
+fn anchored_by_its_surfaces(line: geom::Line<f64>) -> geom::Line<f64> {
+    const E: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
+    let (o, d) = (line.origin, line.dir.get());
+    let axes = [(o.x, d.x), (o.y, d.y), (o.z, d.z)];
+    if axes.iter().all(|(at, _)| at.abs() <= E) {
+        return line;
+    }
+    // The parameters at which every coordinate is in the box.
+    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    for (at, rate) in axes {
+        if rate != 0.0 {
+            let (a, b) = ((-E - at) / rate, (E - at) / rate);
+            lo = lo.max(a.min(b));
+            hi = hi.min(a.max(b));
+        } else if at.abs() > E {
+            return line;
+        }
+    }
+    // A line that misses the box has no point to store there.
+    if lo > hi {
+        return line;
+    }
+    let nearest = (Point3::origin() - o).dot(d);
+    geom::Line {
+        origin: o + d * nearest.clamp(lo, hi),
+        dir: line.dir,
+    }
 }
 
 /// A spline wall in the pair: the plane × wall or wall × wall section,
@@ -883,6 +943,11 @@ fn analytic_pair(
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
     use topo::SectionVerdict as V;
+    if let Some(circle) = section_circle(id, spec, (sa, sb), (file, eps_band))? {
+        let carrier = running_with(id, circle, spec, file)?;
+        on_description(id, spec, &carrier, file)?;
+        return Ok(Chosen::built(Description::Intersection, carrier));
+    }
     // The section builds on its pose readings' definite signs.
     let read = |band| read_section(spec, (sa, sb), region, extent.below(), band);
     // An escalation at the file's band is the file's ambiguity: its
@@ -944,6 +1009,42 @@ fn analytic_pair(
             },
         ),
     }
+}
+
+/// **The section circle a taper or a ball and a bend cross along**
+/// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
+/// arc of one. **The edge is read on the circle before the circle is asked
+/// of**: each is one component of the pair's section, so a printed edge
+/// clear of them is another's, and the section readings answer it, as they
+/// do an edge on a circle that the walls clearly do not share. They answer an edge too whose
+/// distance from the circle has no bound, which is no evidence either way.
+fn section_circle(
+    id: u64,
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    (file, eps_band): (FileBand, geom_core::Band),
+) -> Result<Option<Curve3<f64>>, StepImportError> {
+    let nearest = geom_brep::crossing_section_circles(sa, sb)
+        .into_iter()
+        .map(|crossing| (description_gap(spec, crossing.circle()), crossing))
+        .min_by(|(a, _), (b, _)| a.total_cmp(b));
+    let Some((gap, crossing)) = nearest.filter(|(gap, _)| gap.is_finite()) else {
+        return Ok(None);
+    };
+    let on_it = file.agree_at(id, Reading::EdgeOnDescription, gap);
+    if let Err(StepImportError::Interpretation {
+        refusal: crate::interpret::Refusal::EvidenceMiss { .. },
+        ..
+    }) = &on_it
+    {
+        return Ok(None);
+    }
+    let shared = crossing
+        .shared(eps_band)
+        .map_err(|source| uncrossed(file, id, source))?;
+    // An edge the file leaves undecided on it is refused only on a circle
+    // that the walls share.
+    shared.map(|circle| on_it.map(|()| circle)).transpose()
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.
@@ -1358,6 +1459,11 @@ fn deferred_carrier(
 /// is no size ([`geom_core::Size::new`]: a sphere's at a pole, where the
 /// station's cosine underflows, or a torus's past the floats) is not
 /// offered: it is no curve.
+///
+/// A ruling is held at the point the surface states, the cylinder's axis
+/// point moved out to the wall or the cone's apex, or in the session box
+/// where that is outside it ([`anchored_by_its_surfaces`]): `p` gives its azimuth
+/// and no part of its anchor.
 fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>> {
     let Some(frame) = surface.frame() else {
         return Vec::new();
@@ -1371,24 +1477,24 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
     };
     match *surface {
         Surface::Cylinder { frame, radius, .. } => {
-            let origin = frame.origin();
+            let origin = frame.origin() + radial * radius.get();
             // A direction not unit to rounding has no generator to offer.
             geom_core::UnitVec3::stated(axis)
-                .map(|axis| Curve3::line(origin + radial * radius.get(), axis))
+                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
                 .into_iter()
                 .collect()
         }
         Surface::Cone {
             frame, half_angle, ..
         } => {
-            let apex = frame.origin();
+            let origin = frame.origin();
             // The ruling from the apex to `p`: along `+axis` on the nappe
             // that opens that way, against it on the mirror nappe (the
             // kernel's cone is the complete double-nappe locus).
             let (s, c) = half_angle.sin_cos();
             let c = if along < 0.0 { -c } else { c };
             geom_core::UnitVec3::stated(axis * c + radial * s)
-                .map(|ruling| Curve3::line(apex, ruling))
+                .map(|dir| Curve3::Line(anchored_by_its_surfaces(geom::Line { origin, dir })))
                 .into_iter()
                 .collect()
         }
@@ -2924,6 +3030,91 @@ mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
 
+    /// **A section circle takes only the edge that lies on it**: where the
+    /// walls hold one, or are three ε from holding it, an edge clear of it
+    /// or with no bound on how far it stands off is left to the section's
+    /// other readings; an edge on it is its arc, or refuses undecided.
+    ///
+    /// Mutants: the printed edge not asked; the circle's own reading asked
+    /// before the edge.
+    #[test]
+    fn a_section_circle_takes_only_the_edge_that_lies_on_it() {
+        let tol = geom_core::Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let e = eps_band.zero();
+        let file = FileBand::test(1e-9);
+        let bend = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 0.0, 0.0),
+                Vec3::unit_y(),
+                Vec3::unit_x() * -1.0,
+            ),
+            ring: geom::RingTorus::fixture(1.0, 0.25, tol),
+        };
+        // As wide as the tube, but for `off`, where the spine leaves the
+        // origin along the ball's tangent.
+        let ball = |off: f64| Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.1), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.25_f64.hypot(0.1) + off, tol),
+        };
+        let edge = |carrier, t1| EdgeSpec {
+            start: 1,
+            end: 2,
+            carrier,
+            t0: 0.0,
+            t1,
+            reversed: false,
+            curve: None,
+        };
+        let arc = |z: f64, radius: f64| {
+            edge(
+                Curve3::circle(
+                    Point3::new(0.0, 0.0, z),
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(radius),
+                    Vec3::unit_x(),
+                ),
+                1.0,
+            )
+        };
+        let unbounded = arc(f64::NAN, 0.25);
+        let read = |spec: &EdgeSpec, off: f64| {
+            section_circle(7, spec, (&bend, &ball(off)), (file, eps_band))
+        };
+        for off in [0.0, 3.0 * e] {
+            for (name, spec) in [
+                ("off along the ball", &arc(-0.2, 0.25)),
+                ("another component's", &arc(0.0, 0.1)),
+                ("unbounded", &unbounded),
+            ] {
+                let circle = read(spec, off);
+                assert!(
+                    matches!(circle, Ok(None)),
+                    "{name}, {off:e} wide: {circle:?}"
+                );
+            }
+        }
+        // Near the circle at the file's band, which the walls do not share.
+        let near = read(&arc(0.0, 0.25 + 3e-9), 1e4 * e);
+        assert!(
+            matches!(near, Ok(None)),
+            "near a circle of neither: {near:?}"
+        );
+        assert!(matches!(
+            read(&arc(0.0, 0.25 + 3e-9), 0.0),
+            Err(StepImportError::Interpretation { .. })
+        ));
+        let on = arc(0.0, 0.25);
+        assert!(matches!(read(&on, 0.0), Ok(Some(Curve3::Circle(_)))));
+        assert!(matches!(
+            read(&on, 3.0 * e),
+            Err(StepImportError::BuildEscalated {
+                question: BuildQuestion::Crossing,
+                ..
+            })
+        ));
+    }
+
     /// **A spline edge's root against a plane, read as an import reads it**
     /// (`root_read(root_on(..))`): a quadratic touching the plane `z = 0`,
     /// the touch moved 10ε below it (two roots the band does not part),
@@ -3912,9 +4103,50 @@ mod tests {
         );
     }
 
+    /// **A line is stored in the session box where the box holds a point
+    /// of it, and as stated otherwise**: bit for bit where its origin is
+    /// in the box; where it is outside, at the line's point nearest the
+    /// world's origin, or at the face of the box where that is outside too;
+    /// as stated where the line passes the box by, askew or along an axis. *Breaks if* the anchor of a line stated in the box
+    /// moves, or a far one is left outside.
+    #[test]
+    fn a_line_is_held_in_the_box_where_the_box_holds_a_point_of_it() {
+        let line = |o: [f64; 3], d: [f64; 3]| geom::Line {
+            origin: Point3::new(o[0], o[1], o[2]),
+            dir: geom_core::UnitVec3::squared(Vec3::new(d[0], d[1], d[2])),
+        };
+        let sig = |l: geom::Line<f64>| carrier_sig(&Curve3::Line(l));
+        let held = |l: geom::Line<f64>| {
+            let h = anchored_by_its_surfaces(l);
+            assert_eq!(carrier_sig(&Curve3::line(l.origin, h.dir)), sig(l));
+            h
+        };
+        for stated in [
+            line([1.0, 2.0, 3.0], [0.3, -0.4, 0.5]),
+            line([1000.0, -1000.0, 0.0], [1.0, 1.0, 0.0]),
+            line([1200.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            line([1500.0, 1500.0, 0.0], [1.0, -1.0, 0.0]),
+        ] {
+            assert_eq!(sig(held(stated)), sig(stated), "as stated: {stated:?}");
+        }
+        for (o, d, want) in [
+            ([0.0, 3.0, -5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
+            ([0.0, 3.0, 5000.0], [0.0, 0.0, 1.0], [0.0, 3.0, 0.0]),
+            ([1300.0, 600.0, 0.0], [1.0, -1.0, 0.0], [950.0, 950.0, 0.0]),
+            // Nearest the origin at (1080, 540, 0), past the box.
+            ([1200.0, 300.0, 0.0], [1.0, -2.0, 0.0], [1000.0, 700.0, 0.0]),
+        ] {
+            let at = held(line(o, d)).origin;
+            let want = Point3::new(want[0], want[1], want[2]);
+            assert!(at.distance(want) < 1e-12, "{o:?}: held at {at:?}");
+        }
+    }
+
     /// **A wrap edge is the surface's own generator through the printed
     /// seam**: a cylinder's ruling at the printed azimuth (not its chart's
-    /// `u = 0`), and a torus's two isos through a point, each on the torus.
+    /// `u = 0`), a slender cone's held in the session box and not at its
+    /// apex 1,000 km off, and a torus's two isos through a point, each on
+    /// the torus. *Breaks if* the cone's ruling is stored at the apex.
     #[test]
     fn the_generators_through_a_point_lie_on_their_surface() {
         let cylinder = Surface::Cylinder {
@@ -3935,6 +4167,29 @@ mod tests {
         assert!(
             gap_to(&rulings[0], p) < 1e-15,
             "the ruling passes through the point"
+        );
+        // A cone 10 m about its axis at the point, tapering 10 µm a metre:
+        // its apex 1,000 km below, its ruling held in the box.
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -1e6),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            half_angle: geom::HalfAngle::fixture(1e-5),
+        };
+        let p = Point3::new(0.0, 10.0, 0.0);
+        let rulings = generators_through(&cone, p);
+        let [Curve3::Line(ruling)] = &rulings[..] else {
+            panic!("a cone has one generator through a point: {rulings:?}");
+        };
+        assert!(
+            (ruling.origin - p).norm() < 1e-3,
+            "held at its point nearest the origin, not at the apex: {ruling:?}"
+        );
+        assert!(
+            (ruling.dir.get().z.abs() - 1.0).abs() < 1e-9 && gap_to(&rulings[0], p) < 1e-8,
+            "along the wall, through the point: {ruling:?}"
         );
         let torus = Surface::Torus {
             frame: geom::Frame::new(

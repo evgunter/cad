@@ -77,6 +77,27 @@ so it reads the face nearer the feature the crossing is near, and at
 `Interval` it is a box as wide as the fraction's own enclosure along
 the chord. Shrinking the span shrinks both.
 
+## A body a verb builds: a leaning L (2026-12-24)
+
+Found by PR 10404's review, at f64 and ε = 1e-9. The L
+`(0,0) (1,0) (1,.3) (.3,.3) (.3,1) (0,1)` on `xy`, extruded along
+`(100·cos .05, 100·sin .05, 0.0079432)`, is a correct body: no two walls
+without a common corner come closer than 2.4e-5 m, and its volume is right to
+rounding. `extrude` finishes it, and `validate_pseudomanifold` refuses it with
+one finding, `CensusEscalated` at `CensusRead::EdgesParallel`, margin 2.2e-9.
+Traced: a rim crosses a wall at a grazing angle, the crossing's placement span
+is 2.2e-9 long, and `span_clear_as` (under `sweep_edge_face`) reads that span
+against the wall's struts.
+
+- STEP import refuses the body's own export, `TierInvalid`, on the same
+  finding, and the census refuses its union or cut with a brick.
+- The census refuses the same L at a run of 900 and a height of 0.71 m too, a
+  slope of 1 in 1270, its walls 2.4e-4 m apart, so no length in the pose is
+  near the band. That refusal's cause was not traced.
+- `work/restfront/a-finished-body-is-gated-at-tier-3-alone-so-a-body-the-census-refuses-finishes.md`
+  would put the census into the finish, where `extrude` would refuse this
+  body.
+
 ## Direction
 
 Read the residuals to `u·|rᵢ|`, not `u·|pᵢ − o|`: compensated `p − o`

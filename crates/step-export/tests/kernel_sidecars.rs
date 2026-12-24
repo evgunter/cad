@@ -21,7 +21,8 @@
 //! each committed literal must be byte-identical to
 //! `step_export::fmt_real`'s output for the live certified value
 //! (× 1e9 mm³/m³), and that printer's pinned property is that its
-//! output parses back to the identical f64 bits — so the byte equality
+//! output parses back to the identical f64 bits, but for a `-0.0`,
+//! which no volume is — so the byte equality
 //! asserted here IS the bit-exact round-trip.
 //!
 //! The volume pair is pinned AT THE CORPUS'S DECLARED UNCERTAINTY

@@ -74,7 +74,7 @@ fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door()
     // member five, on a hole loop it cannot place (`work/lathe/the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the tour's die with two pips run together",
         &[
             "the pips' union builds and names: the fold refused at the step that folds in member 5",

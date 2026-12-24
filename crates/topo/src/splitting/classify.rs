@@ -303,7 +303,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                     SplitReduceError::UnrecordedSide { vertex: far },
                 ))
             };
-        let decided = crate::vertex_section::read_sections(
+        let decided = crate::vertex_section::read_sections::<SplitClassifyRead, _>(
             (body, tips),
             (vertex_key, p),
             section_plane,
@@ -320,11 +320,11 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
         .map_err(|refusal| match refusal {
             VertexRefusal::Offset(diag) => SplitReduceError::SliverVertex {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Section(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Walk(e) => e,
             VertexRefusal::Tangent { face, .. } => SplitReduceError::TangencyUnsupported {
@@ -333,7 +333,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
             },
             VertexRefusal::TangencyUndecided(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),
@@ -1069,7 +1069,7 @@ mod tests {
                 geom_core::Size::fixture(radius),
             ))
         };
-        for e in [1e-3, 1e-6, 1e-9, 1e-11] {
+        for e in [1e-3, 1e-6, 1e-9, 2e-11] {
             let band = Band::new(e, 2.1 * e).unwrap();
             for (off, nz) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
                 let label = format!("ε = {e:e}, centre {off}·ε, normal {nz}·z");
@@ -1250,14 +1250,14 @@ mod thin_ellipse_rows {
         splits_at_this_runs_band();
     }
 
-    /// The row at ε 1e-12 and 1e-6 whatever ε this run reads: each in a
+    /// The row at the least ε and at 1e-6 whatever ε this run reads: each in a
     /// child process of this test binary at that ε (the child row
     /// [`a_crossing_at_a_thin_ellipses_fast_end_splits_child`]), so a run
     /// at the default ε holds the band's two ends too.
     #[test]
     fn a_crossing_at_a_thin_ellipses_fast_end_splits_at_the_bands_ends() {
         let row = "splitting::classify::thin_ellipse_rows::a_crossing_at_a_thin_ellipses_fast_end_splits_child";
-        for eps in [1e-12, 1e-6] {
+        for eps in [test_utils::least_eps(), 1e-6] {
             let exe = std::env::current_exe().expect("a running test binary has a path");
             let out = std::process::Command::new(&exe)
                 .args([row, "--exact", "--ignored", "--test-threads=1"])

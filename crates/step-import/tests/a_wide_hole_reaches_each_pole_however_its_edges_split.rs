@@ -198,7 +198,7 @@ fn a_groove_round_both_poles_imports_alike_however_its_arcs_split() {
     for from in [PI / 6.0, -5.0 * PI / 6.0] {
         for pieces in [1, 8] {
             let name = format!("slot from {from:.3} rad, {pieces} edge(s) per arc");
-            let imported = import_step(&slot_ball(from, pieces), &ImportOptions::default(), tol)
+            let imported = import_step(slot_ball(from, pieces), &ImportOptions::default(), tol)
                 .unwrap_or_else(|e| panic!("{name}: {}", e.render()));
             let StepImport::Solid {
                 body,
@@ -393,7 +393,7 @@ fn a_crescent_round_both_poles_imports_alike_however_its_arcs_split() {
         for pieces in [1, 6] {
             let name = format!("crescent τ {tau}, β {beta}, {pieces} edge(s) per arc");
             let imported = import_step(
-                &crescent_ball(tau, beta, pieces),
+                crescent_ball(tau, beta, pieces),
                 &ImportOptions::default(),
                 tol,
             )

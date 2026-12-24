@@ -172,7 +172,7 @@ fn curve(net: NurbsCurve3<f64>) -> Curve3<f64> {
 
 /// The least speed the carrier's net bounds.
 fn floor(carrier: &Curve3<f64>) -> f64 {
-    geom::carrier_speed::speed_range(carrier).0.get()
+    geom::carrier_speed::speed_inf(carrier).get()
 }
 
 type Answer = Result<Crossings<f64>, CrossRefusal<f64>>;

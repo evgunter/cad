@@ -41,11 +41,14 @@ test_utils::gated_to![
 
 use crate::common::oracles::chamfered_cube_volume;
 use geom::Surface;
+#[cfg(feature = "probe")]
 use geom_core::decision::Decision as _;
 use geom_core::{Point2, Point3, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::blend::{BlendDecision, BlendError};
+#[cfg(feature = "probe")]
+use sweep::blend::BlendDecision;
+use sweep::blend::BlendError;
 use sweep::chamfer::chamfer_edges;
 use sweep::{Extrusion, extrude};
 use test_utils::fuzz;

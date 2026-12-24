@@ -2,7 +2,8 @@
 id: a-ringed-face-on-a-wall-closed-in-v-refuses-its-area
 kind: issue
 title: A ringed face across the seam of a polynomial wall closed in v refuses its area, and the same wall closed in u measures
-status: open
+status: closed
+closed: 2026-12-24
 priority: P1
 opened: 2026-12-24
 ---
@@ -47,3 +48,17 @@ the measure.
 
 - A windowed `barrel_solid_split_on_the_seam` closed in `v`, beside the row
   `a_face_across_its_walls_seam_with_a_ring_has_its_volume`.
+
+## Closed
+
+The area's columns start at the region's own lowest `v`
+(`geom-brep/src/props/quad/trimmed.rs`, `chord_polygon_area`): a closed
+loop's sum is the same from any start, and the chart below the region was
+width and nothing else. The direction a net is read in stays as it was. Over
+104 distinct faces of topo's and sweep's spline rows, read at round 0, the
+moved start widened none; the other direction widened 21, up to 2.4 times,
+and took the (2, 1) rational calls twice as long.
+
+Held by `a_ringed_faces_area_reads_alike_on_either_closed_channel`
+(`props/quad/cover.rs`) and, on a body,
+`a_face_across_its_walls_seam_with_a_ring_has_its_volume`.

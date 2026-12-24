@@ -182,9 +182,8 @@ Branch `tang/pinch-u2b-node-split`. A seam through a node builds.
   Two seams near a node of a shallow pair, neither through it, fault
   in one order
   (`a-seam-pair-near-a-node-at-a-shallow-angle-faults-at-the-split-edges-end`).
-- **A rod in a bore as extruded** builds, and its union's self-touches
-  at the nodes are unread at tier 3′
-  (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
+- **A rod in a bore as extruded** builds, and its union passes tier 3′: its
+  self-touches at the nodes are read across the seam since 2026-12-23.
 
 ## Built: U2c (2026-11-30)
 

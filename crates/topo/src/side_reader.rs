@@ -169,20 +169,19 @@ pub(crate) enum MarkKind {
 /// Why an aimed ray read nothing ([`SetAside`]).
 ///
 /// **NOT carried to the façade's curated list, and that is a
-/// decision rather than an omission** (`scripts/payload-rung-sweep.py`
-/// names this rung; the disposition table cites this paragraph as its
-/// home). A Rust caller can already name and match it — `pncad`
-/// re-exports `topo` whole — and the Python door says which refusal it
-/// rides in (`orientation_undecided`, a shell's `corner`) and carries
-/// its sentence, which names each ray set aside and why. Publishing it
+/// decision rather than an omission.** No refusal on those lists holds
+/// it directly, so `scripts/payload-rung-sweep.py` does not name it. A
+/// Rust caller can already name and match it — `pncad` re-exports `topo`
+/// whole — and the Python door says which refusal it rides in
+/// (`orientation_undecided`) and carries its sentence, which names each
+/// ray set aside and why. Publishing it
 /// owes the CUR3 property row
 /// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
 /// Python word per arm, both the façade crate's to write.
 ///
 /// **The falsifier is a Python caller who must tell a corner from
 /// a crossing in band of a face's boundary** without reading the
-/// sentence. When the façade carries the reading, delete this paragraph
-/// and the disposition row with it.
+/// sentence. When the façade carries the reading, delete this paragraph.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SetAsideWhy {
     /// It passes within the band of a vertex, and reads nothing (D10,

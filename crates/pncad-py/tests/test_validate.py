@@ -640,8 +640,15 @@ def oversized_round_loft_refusal():
 # The unmet-resolution row's child: a 64 m tapered round loft at the
 # eps its parent sets, its pinned measurement and a deciding predicate run
 # out on the same walls, reported as JSON.
+def _least_eps():
+    """The least eps the tree's rows run at, named once in `.config/least-eps`."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "..", "..", ".config", "least-eps"), encoding="utf-8") as f:
+        return f.read().strip()
+
+
 _UNMET_RESOLUTION = """
-import json, math
+import json, math, os
 from pncad import Doc, Settle, ValidationError, circle_split, m, rad
 from test_validate import stacked_loft
 
@@ -653,7 +660,7 @@ body = stacked_loft(
     64.0,
     lambda t: circle_split((0.0 * m, 0.0 * m), (r0 * (1 - t) + r1 * t) * m, 2, 0.0 * rad),
 )
-meas = body.mass_properties(Settle.resolution(1.28e-10 * m).within(64.0))
+meas = body.mass_properties(Settle.resolution(1024.0 * float(os.environ["CAD_TOLERANCE_EPS"]) / 8.0 * m).within(64.0))
 e = meas.enclosure
 said = {
     "frustum": math.pi * 64.0 * (r0 ** 2 + r0 * r1 + r1 ** 2) / 3.0,
@@ -751,10 +758,10 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
         is all check 7 reads) and still stop short of a resolution: a
         rational wall stops at the budget, its removable width still
         dominant there. The reporting target is `1024 * eps`, a LENGTH that
-        shrinks with the run's tolerance; at eps = 1e-12 the 64 m tapered
-        tube (the largest the session box holds there) meets that target
+        shrinks with the run's tolerance; at the least eps a run admits
+        (`.config/least-eps`) the 64 m tapered tube meets that target
         since its walls are quarter turns, so the row asks for an eighth
-        of it, 1.28e-10 m, where it stops (at the default eps only a part
+        of it, `128 * eps`, where it stops (at the default eps only a part
         far past the session box does). The resolution is a property of
         today's meter, as the sweep crate's `TUBE` scale is: a change to
         the quadrature or to how a wall is cut moves it. The door answers the bracket it reached, with the stop
@@ -770,7 +777,7 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
             timeout=600,
             check=False,
             cwd=os.path.dirname(os.path.abspath(__file__)),
-            env={**os.environ, "CAD_TOLERANCE_EPS": "1e-12"},
+            env={**os.environ, "CAD_TOLERANCE_EPS": _least_eps()},
         )
         self.assertEqual(child.returncode, 0, child.stderr[-3000:])
         said = json.loads(child.stdout)

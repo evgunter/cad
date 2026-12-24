@@ -52,6 +52,10 @@ pub fn sphere_meridian<T: Real>(
 /// other, at the azimuth `u`. A caller holding an axis and an azimuth
 /// squares the azimuth about the axis first
 /// ([`RigidMotion::squared_about`]).
+///
+/// **The line is held at the apex**, for a piece that starts there. A
+/// slender cone's apex stands far off the rest of its wall, so an edge on
+/// a wall that does not reach it holds its line near itself.
 pub fn cone_generator<T: Real>(frame: RigidMotion<T>, half_angle: T) -> Curve3<T> {
     let (s, c) = half_angle.sin_cos();
     Curve3::line(frame.origin(), frame.swing(c, s))

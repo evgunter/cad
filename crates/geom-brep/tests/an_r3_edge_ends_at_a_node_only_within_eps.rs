@@ -10,14 +10,18 @@
 //! the chain ending in the node's cube. Past ε, on either side, both
 //! refuse and name limb 3: the tube's transverse enclosure holds the node,
 //! where the two gradients are parallel (a crossing) or the cone has none
-//! (an apex).
+//! (an apex). The one pose another limb reaches first is the edge's end
+//! past an apex: it stands on the other nappe, `off` ε from the face's own,
+//! and limb 2 refuses it there.
 //!
 //! Red, each with the pose it reds at, under:
 //!
 //! - an apex, or a crossing, taken as the end's wherever it is found, 40 ε
 //!   off (`1.1` past, and every pose past ε after it);
 //! - the band's escalation read for its zero (`1.1`);
-//! - no end taken as at a node (`0` to `0.9`).
+//! - no end taken as at a node (`0` to `0.9`);
+//! - the apex, a point of the nappe, not read as one by limb 2 (`0.9`,
+//!   past the apex and within ε of it).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -153,7 +157,7 @@ fn at_rest(
 fn ends_at_the_node_within_eps(
     partner: &Surface<f64>,
     carrier: fn(&[f64]) -> NurbsCurve3<f64>,
-    names_the_node: fn(&SsiError, &CertifyError) -> bool,
+    names_the_node: fn(f64, &SsiError, &CertifyError) -> bool,
 ) {
     let cone = cone();
     for off in [0.0, 0.9, -0.9, 1.1, 35.0, -1.1, -10.0] {
@@ -185,7 +189,7 @@ fn ends_at_the_node_within_eps(
                 panic!("{off} ε past the node, both doors refuse: {section:?}, {edge:?}");
             };
             assert!(
-                names_the_node(section, edge),
+                names_the_node(off, section, edge),
                 "{off} ε past the node, the tube is refused: {section:?}, {edge:?}"
             );
         }
@@ -193,15 +197,19 @@ fn ends_at_the_node_within_eps(
 }
 
 /// The cone has no gradient at its apex, so every rung of the tube's
-/// ladder is refused there.
+/// ladder is refused there. The edge's face is one nappe, so an end past
+/// the apex is limb 2's refusal against the cone.
 #[test]
 fn an_edge_ends_at_an_apex_only_within_eps_of_it() {
-    ends_at_the_node_within_eps(&plane(), ruling, |section, edge| {
-        matches!(section, SsiError::TubeProbeSilent { rungs, refused } if rungs == refused)
-            && matches!(
-                edge,
-                CertifyError::AnalyticRung3(AnalyticRung3Refusal::Tube(_))
-            )
+    ends_at_the_node_within_eps(&plane(), ruling, |off, section, edge| {
+        let named = match edge {
+            CertifyError::AnalyticRung3(AnalyticRung3Refusal::Tube(_)) => off < 0.0,
+            CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit { operand, .. }) => {
+                off > 0.0 && *operand == geom::SurfaceKind::Cone
+            }
+            _ => false,
+        };
+        named && matches!(section, SsiError::TubeProbeSilent { rungs, refused } if rungs == refused)
     });
 }
 
@@ -209,7 +217,7 @@ fn an_edge_ends_at_an_apex_only_within_eps_of_it() {
 /// transversality straddles zero there.
 #[test]
 fn an_edge_ends_at_a_crossing_only_within_eps_of_it() {
-    ends_at_the_node_within_eps(&rod(), ellipse, |section, edge| {
+    ends_at_the_node_within_eps(&rod(), ellipse, |_, section, edge| {
         matches!(
             section,
             SsiError::CertificateEscalated {

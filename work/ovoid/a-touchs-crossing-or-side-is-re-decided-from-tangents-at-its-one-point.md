@@ -2,8 +2,9 @@
 id: a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point
 kind: issue
 title: A touch's crossing-or-touch and its sides are re-decided from tangents at its one point
-status: dispatched
+status: closed
 opened: 2026-11-16
+closed: 2026-12-24
 priority: P0
 cost: H
 branch: ovoid/meeting-kind
@@ -55,3 +56,28 @@ one change here; PLANAR builds nothing of it.
 
 Review: **dual**, letter H. A wrong kind flips a parity or hides a
 contact without a word, and every reader of `meet` stands on it.
+
+## Closed (2026-12-24)
+
+`ovoid/meeting-kind` (PR 10332). A `Meeting` carries its kind
+(`curve_pair::MeetingKind`), decided once: a crossing, a touch with the
+side of each curve that the other runs on and the ends of its arc, a span's
+end, a shared run, or undecided. `spline_crossings`, pass 5′, the
+shared-interior witness and `arc_interiors_meet` read it, and none takes
+tangents at a meeting's point.
+
+**Can a verdict still depend on which point is reported?** At a meeting's
+own point, no. Three places near one stay open, each with a row:
+
+- `work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material.md`
+  (P0, a failing pose);
+- `work/atrest/a-pieces-midpoint-can-fall-inside-a-touchs-arc.md` (P0, the
+  overlap witness);
+- `work/splice/a-slits-division-stands-a-vertex-at-a-touchs-reported-point.md`
+  (P2).
+
+A fourth reads the arc and not the point: of two conics the second's arc
+can be too short, and an arc beside a small slanted ellipse then reads a
+kiss as shared material, loudly:
+`work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md`
+(P1).
