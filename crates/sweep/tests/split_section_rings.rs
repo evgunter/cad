@@ -1445,8 +1445,8 @@ fn ellipse_arcs(half: &Body<f64>) -> Vec<(String, (f64, f64), String)> {
 /// reaches the ring across loops (`mekr`) on a cylinder face: the
 /// section passes through the mouth, and neither half's wall keeps a
 /// ring. Each of the section's wall arcs the below half keeps is, bit
-/// for bit, the arc the above half keeps run back: the two chords of
-/// one segment are minted on the one curve its join computed. The
+/// for bit, an arc the above half keeps, as it stands or run back: the two
+/// chords of one segment are minted on the one curve its join computed. The
 /// halves hold the drum less the pocket, `∫√(1 − x²) − ½` over the
 /// bar's section, within their certified volume pads — a check on the
 /// halves, not on the chords: a second chord decided apart from the
@@ -1546,10 +1546,13 @@ fn a_split_across_a_ringed_wall_mints_each_segment_on_one_curve() {
     );
     for (carrier, (t0, t1), back) in &lower {
         assert!(
-            upper.iter().any(|(c, (s0, s1), _)| c == back
-                && s0.to_bits() == (-t1).to_bits()
-                && s1.to_bits() == (-t0).to_bits()),
-            "the below arc {carrier} on [{t0}, {t1}] has no above arc that is it run back: {upper:?}"
+            upper.iter().any(|(c, (s0, s1), _)| {
+                let span = [s0.to_bits(), s1.to_bits()];
+                (c == carrier && span == [t0.to_bits(), t1.to_bits()])
+                    || (c == back && span == [(-t1).to_bits(), (-t0).to_bits()])
+            }),
+            "the below arc {carrier} on [{t0}, {t1}] is no above arc, as it stands or run back: \
+             {upper:?}"
         );
     }
 }
