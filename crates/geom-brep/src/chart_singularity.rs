@@ -2155,6 +2155,36 @@ mod axis_rows {
         assert_eq!(said, ["cap", "floor", "in band"]);
     }
 
+    /// **A floor said with the cuts spent is no floor of the answer**: a
+    /// point on the arc is refused at the floor by a few cuts, and read on
+    /// the arc by a few more, since the walk reached one span's floor before
+    /// it read the sample beside the point.
+    #[test]
+    fn a_floor_said_past_the_cap_can_be_answered_by_more_cuts() {
+        let circle = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let edge = LoopEdge::hand_built(circle, -0.5, 0.5, true, 0, 1);
+        let x = Point3::new(0.3_f64.cos(), 0.3_f64.sin(), 0.0);
+        let read = |cuts: u32| {
+            let cap = geom_core::work::Cap::new(
+                &geom_core::work::Counted {
+                    name: "sampled_carrier_cuts",
+                    unit: "bisections of a carrier",
+                },
+                1,
+            );
+            let times = core::num::NonZeroU32::new(cuts).unwrap();
+            let allowed = geom_core::work::WorkAllowance::times(times).of(cap);
+            sampled_near(&edge, x, band(), allowed)
+        };
+        assert!(matches!(read(24), Near::Unsettled(CarrierUnread::Floor)));
+        assert!(matches!(read(400), Near::On { .. }));
+    }
+
     fn thin(p: Point3<f64>) -> Point3<Interval> {
         Point3::new(
             Interval::from_f64(p.x),
