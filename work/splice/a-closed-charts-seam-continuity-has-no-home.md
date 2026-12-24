@@ -4,7 +4,7 @@ kind: issue
 title: No statement of a closed chart's seam continuity exists beside crease_runs, so a tangent-continuous seam reads as a crease
 status: open
 opened: 2026-10-26
-priority: P3
+priority: P1
 cost: E
 refs: [the-side-of-a-spline-face-is-read-by-no-dihedral]
 ---
@@ -45,3 +45,19 @@ only where the edge is the closure row itself.
 Moved from SPLICE to SPLICESEAM on 2026-10-28, by `git mv` in SPLICE's split along its seams (Track size; Ev, in chat, 2026-10-28).
 
 Moved from SPLICESEAM to SPLICE on 2026-11-02, by `git mv`, when SPLICESEAM merged back into SPLICE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the four tracks of SPLICE's 2026-10-28 split came in under one budget.
+
+## A rim arc's witness does land there (SECTARMS, 2026-12-24)
+
+Found by the reviewer of PR 10397, and driven again on its head at ε 1e-9.
+A straight spline wall closed in `u`, radius 1, cut into two faces by
+generators at `u` = 0.05 and 0.95, less the half space above `y = 0.59`,
+refuses `EdgeUndescribed { failure: Crease }`; the half space above
+`y = -0.59` builds. The rim arc of the face that lies across the seam is
+kept whole by the first cut and runs from 0.95 to 1.05, so its middle is on
+the seam to the last bit, and that is where its witness reads the normal.
+Generators at 0.05 and 0.93, or at 0.06 and 0.95, build at `y = 0.59` with
+the volume in its bracket, and so does a cut at `y = 0.2`, which shortens the arc.
+
+So the end of the section above holds for an image inside one period and not
+for one carried past a seam. Raised from P3: any face split evenly about its
+wall's seam meets it, and the seam is tangent continuous.

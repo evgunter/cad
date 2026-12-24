@@ -420,6 +420,7 @@ impl<T: Copy> Banked<T> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
