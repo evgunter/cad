@@ -525,7 +525,11 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     // The corpus the census is over.
     assert_eq!(all.len(), 1711, "rows in the committed baseline");
     assert_eq!(sized.len(), 80, "of them sized");
-    assert_eq!(sized_scenes(&rows).len(), 18, "scenes carrying a sized face");
+    assert_eq!(
+        sized_scenes(&rows).len(),
+        18,
+        "scenes carrying a sized face"
+    );
 
     // The census over the SIZED rows — the one that matters, because
     // an unsized swap costs rule 2 nothing.
