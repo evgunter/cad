@@ -7,7 +7,7 @@
 //! near the origin and placed with `far = 450` (its largest coordinate near 900 m), inside the session box. The corner's edges point off
 //! the post (a rest), into it or across it (a crossing), along the
 //! wall's ruling (a line the wall keeps), along an arc's tangent (a
-//! tangency the bends part one order down, [`crate::link::FaceSector::tangent`]'s
+//! tangency the bends part one order down, [`crate::link::FaceSector::tangent_on`]'s
 //! second-order reading: off the post or under it a rest, into it
 //! refused), or along the wall's circle's tangent (a rest: one order
 //! down the wall bends away under the corner's faces).
@@ -1082,6 +1082,269 @@ fn two_thorns_tip_to_tip_are_read_with_no_vertex_there() {
             let crossed = verdict(round(way));
             assert_eq!(crossed, TouchVerdict::Crossing, "{far} off, round {way}");
         }
+    }
+}
+
+/// **A block bored so that the rim is tangent, at `c`, to a line across its
+/// top**: `z` from `c − 1` to `c`, `y` down to −1, and the bore of radius
+/// [`A`] about the axis through `c + (0, A, 0)`. With `seam` the top is cut
+/// along the line `y = 0` into two faces on one carrier, so that the strip
+/// between the line and the rim is pinched at `c`, and the edge that pinches
+/// it is a seam. The body, and its edges through `c`.
+fn block_with_a_tangent_rim(c: Point3<f64>, seam: bool) -> (Body<f64>, Vec<EdgeKey>) {
+    use crate::test_support_fixtures::{FaceGeometry, prism_ops};
+    let tol = Tol::witness();
+    let h = A - (A * A - 1.0).sqrt();
+    let mut body = Body::<f64>::new();
+    prism_ops(
+        &mut body,
+        &[
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 0.0),
+            (1.0, h),
+            (-1.0, h),
+            (-1.0, 0.0),
+        ],
+        (-1.0, 0.0),
+        |x, y, z| c + Vec3::new(x, y, z),
+        FaceGeometry::Certified,
+        tol,
+    );
+    let vertex = |body: &Body<f64>, x: f64, y: f64, z: f64| {
+        let want = c + Vec3::new(x, y, z);
+        let near = |v: VertexKey| (body.points[body.vertices[v].point] - want).norm() < 1e-9;
+        body.vertices.keys().find(|&v| near(v)).unwrap()
+    };
+    let half_edge = |body: &Body<f64>, a: VertexKey, b: VertexKey| {
+        body.faces()
+            .find_map(|(f, _)| body.find_half_edge(f, a, b).map(|he| (f, he)))
+            .unwrap()
+    };
+    let axis = |z: f64| c + Vec3::new(0.0, A, z);
+    let mut rim = None;
+    for z in [-1.0, 0.0] {
+        let (a, b) = (vertex(&body, 1.0, h, z), vertex(&body, -1.0, h, z));
+        let e = body.half_edges[half_edge(&body, a, b).1].edge;
+        let spec = arc_on(&body, e, axis(z), Vec3::unit_z(), A);
+        body.set_edge_curve(e, spec, tol).unwrap();
+        rim = Some(e);
+    }
+    let rim = rim.unwrap();
+    // The rim's two faces: the wall runs it one way and the top the other.
+    let (a, b) = (vertex(&body, 1.0, h, 0.0), vertex(&body, -1.0, h, 0.0));
+    let ((top, _), (wall, _)) = (half_edge(&body, a, b), half_edge(&body, b, a));
+    body.set_face_surface(
+        wall,
+        crate::euler::FaceSurface::New {
+            surface: geom::Surface::Cylinder {
+                frame: geom::Frame::new(axis(0.0), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(A, tol),
+            },
+            sense: geom_brep::FaceSense::AGAINST,
+        },
+    )
+    .unwrap();
+    let mut through = vec![rim];
+    if seam {
+        let (l, r) = (vertex(&body, -1.0, 0.0, 0.0), vertex(&body, 1.0, 0.0, 0.0));
+        let out = |body: &Body<f64>, v: VertexKey| {
+            let cycles = body.proven_face(top).cycles();
+            cycles
+                .flat_map(|(_, cycle)| cycle)
+                .find(|&he| body.half_edges[he].start == v)
+                .unwrap()
+        };
+        let cut = crate::euler::MefSite::Chords {
+            he1: out(&body, l),
+            he2: out(&body, r),
+        };
+        let cut = body.mef_chord(cut, tol).unwrap();
+        assert_eq!(
+            body.faces[cut.face].surface, body.faces[top].surface,
+            "one carrier"
+        );
+        through.push(cut.edge);
+    }
+    (body, through)
+}
+
+/// **[`double_thorn`] with its curved face cut along a seam through `c`**,
+/// a third circle on the sphere between the other two: the two halves are on
+/// one carrier, each pinched at `c` between the seam and an edge of the
+/// thorns. The body and the four edges through `c`.
+fn double_thorn_cut(c: Point3<f64>) -> (Body<f64>, Vec<EdgeKey>) {
+    use crate::euler::FaceSurface;
+    let tol = Tol::witness();
+    let x = Vec3::unit_x();
+    let near = |q: Point3<f64>, r: Point3<f64>| (q - r).norm() < 1e-9;
+    // The sphere's circles through `c` along `x`, by the direction their
+    // centres lie in, and where each stands a unit along `x`.
+    let circles = [0.0_f64, 0.8, core::f64::consts::FRAC_PI_2].map(|turn| {
+        let toward = Vec3::new(0.0, turn.cos(), turn.sin());
+        let radius = toward.dot(Vec3::new(0.0, A, B));
+        (
+            toward,
+            radius,
+            toward * (radius - (radius * radius - 1.0).sqrt()),
+        )
+    });
+    let mut body = Body::<f64>::new();
+    let profile: Vec<(f64, f64)> = core::iter::once((0.0, 0.0))
+        .chain(circles.map(|(_, _, at)| (at.y, at.z)))
+        .collect();
+    crate::test_support_fixtures::prism_ops(
+        &mut body,
+        &profile,
+        (-1.0, 1.0),
+        |y, z, x| c + Vec3::new(x, y, z),
+        crate::test_support_fixtures::FaceGeometry::Certified,
+        tol,
+    );
+    let at = |body: &Body<f64>, v: VertexKey| body.points[body.vertices[v].point];
+    // Which circle a point stands on; the line's points stand on none.
+    let on = |q: Point3<f64>| {
+        let side = x * (q - c).x;
+        circles
+            .iter()
+            .position(|&(.., rise)| near(q, c + side + rise))
+    };
+    let mut through = Vec::new();
+    for e in body.edges.keys().collect::<Vec<_>>() {
+        let he = body.edges[e].he_plus;
+        let (p, q) = (
+            at(&body, body.half_edges[he].start),
+            at(&body, body.half_edge_end(he).unwrap()),
+        );
+        let along = (p - c).x;
+        let long = along * (q - c).x < 0.0;
+        if long {
+            through.push(e);
+        }
+        let (centre, axis, radius) = match (on(p), on(q)) {
+            (Some(k), Some(_)) if long => {
+                let (toward, radius, _) = circles[k];
+                (c + toward * radius, x.cross(toward), radius)
+            }
+            (Some(_), Some(_)) => (c + Vec3::new(along, A, B), x, (A * A + B * B - 1.0).sqrt()),
+            _ => continue,
+        };
+        let spec = arc_on(&body, e, centre, axis, radius);
+        body.set_edge_curve(e, spec, tol).unwrap();
+    }
+    let sphere = body.add_surface(geom::Surface::Sphere {
+        frame: geom::Frame::new(c + Vec3::new(0.0, A, B), x, Vec3::unit_y()),
+        radius: geom::Radius::fixture((A * A + B * B).sqrt(), tol),
+    });
+    let mut halves = 0;
+    for f in body.faces().map(|(f, _)| f).collect::<Vec<_>>() {
+        let cycles = body.proven_face(f).cycles();
+        let held: Vec<Point3<f64>> = cycles
+            .flat_map(|(_, cycle)| cycle)
+            .map(|he| at(&body, body.half_edges[he].start))
+            .collect();
+        if held.iter().all(|&q| on(q).is_some()) {
+            halves += 1;
+            let surface = FaceSurface::Shared {
+                key: sphere,
+                sense: geom_brep::FaceSense::AGAINST,
+            };
+            body.set_face_surface(f, surface).unwrap();
+        }
+    }
+    assert_eq!((halves, through.len()), (2, 4), "two halves, four edges");
+    (body, through)
+}
+
+/// **A pinched face whose edge there is a seam too never reads against the
+/// sheet it is a strip of** ([`tangent_sectors`], `second_order::joined`).
+/// Such a strip is horns, which are no sectors, so the seam joins nothing,
+/// and it can cost the reading. It gives no other.
+///
+/// - [`double_thorn`] whole: a corner clear of the thorns rests and one round
+///   either crosses. With its curved face cut ([`double_thorn_cut`]) each is
+///   unread: the seam's bend lies between its neighbours', on their line, so
+///   the thorn's section has a corner of half a turn.
+/// - [`block_with_a_tangent_rim`]: a corner clear of the block rests on it
+///   with its top whole. With the top cut along the line that touches the
+///   rim it is unread: the strip's horns stand between two half planes.
+///
+/// Red where a pinched face is a half plane beside each of its edges.
+#[test]
+fn a_face_pinched_at_a_seam_never_reads_against_its_whole_sheet() {
+    let clear = [
+        Vec3::new(0.0, -0.3, 0.1),
+        Vec3::new(0.1, 0.1, -0.3),
+        Vec3::new(-0.1, 0.1, -0.3),
+    ];
+    let round = |way: f64| {
+        [
+            Vec3::new(0.3 * way, 0.3, -0.1),
+            Vec3::new(0.3 * way, -0.1, 0.3),
+            Vec3::new(0.3 * way, -0.2, -0.2),
+        ]
+    };
+    let above = [
+        Vec3::new(0.3, 0.0, 0.1),
+        Vec3::new(-0.2, 0.2, 0.2),
+        Vec3::new(-0.1, -0.2, 0.3),
+    ];
+    let verdict = |mut body: Body<f64>, through: Vec<EdgeKey>, c, edges| {
+        let corner = corner_at(&mut body, c, edges);
+        let ties = Ties {
+            ve: through.into_iter().map(|e| (corner, e)).collect(),
+            ..Ties::default()
+        };
+        read(&body, corner, &ties).1
+    };
+    let unread = || TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
+    for far in [0.0, 4.5e2] {
+        let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
+        for cut in [false, true] {
+            let thorns = |edges| {
+                let (body, through) = if cut {
+                    double_thorn_cut(c)
+                } else {
+                    let (body, _, through) = double_thorn(c);
+                    (body, through)
+                };
+                verdict(body, through, c, edges)
+            };
+            let got = [clear, round(1.0), round(-1.0)].map(thorns);
+            if cut {
+                assert_eq!(
+                    got,
+                    [(); 3].map(|()| unread()),
+                    "{far} off, the curved face cut"
+                );
+            } else {
+                assert!(
+                    matches!(
+                        got,
+                        [
+                            TouchVerdict::Rest(_),
+                            TouchVerdict::Crossing,
+                            TouchVerdict::Crossing
+                        ]
+                    ),
+                    "{far} off, whole: {got:?}"
+                );
+            }
+        }
+        let block = |seam| {
+            let (body, through) = block_with_a_tangent_rim(c, seam);
+            verdict(body, through, c, above)
+        };
+        let whole = block(false);
+        assert!(
+            matches!(whole, TouchVerdict::Rest(_)),
+            "{far} off, the top whole: {whole:?}"
+        );
+        assert_eq!(
+            block(true),
+            unread(),
+            "{far} off, the top cut at its rim's tangent"
+        );
     }
 }
 

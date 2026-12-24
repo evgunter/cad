@@ -13,10 +13,12 @@
 //! [`solve_document`] never raises. A refusing bundle must not fail
 //! an unrelated one, so the refusal is recorded per placement and read back
 //! through [`SolvedPoses::fault`] as a [`MateFault`] value. The one
-//! door that RAISES is [`SolvedPoses::placement`], which must answer
-//! with a frame or not at all — and it raises `MateError` carrying
-//! that same value under `fault`, so there is one payload vocabulary
-//! rather than a value type and an exception type that can disagree.
+//! door that raises a FAULT is [`SolvedPoses::placement`], which must
+//! answer with a frame or not at all — and it raises `MateError`
+//! carrying that same value under `fault`, so there is one payload
+//! vocabulary rather than a value type and an exception type that can
+//! disagree. A placement that a run out of its member budget did not
+//! reach has no answer of any kind, and raises wherever it is asked for.
 
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -1037,8 +1039,29 @@ fn pose_err(
 /// It keeps a copy of the document as it solved it: a fault is the
 /// solve's, recorded over that version, so its words are spoken from it
 /// even after the document is edited.
+///
+/// Where the run it was read off stopped, it keeps that run too, and a
+/// placement the run did not reach raises in every door here, as it does
+/// in `Evaluation.value`: neither its pose nor its fault is known.
 #[pyclass(frozen, module = "pncad")]
-pub(crate) struct SolvedPoses(d::SolvedPoses, Arc<d::ProfileDoc>, Arc<d::Evaluation<f64>>);
+pub(crate) struct SolvedPoses {
+    poses: d::SolvedPoses,
+    doc: Arc<d::ProfileDoc>,
+    /// The run at every node it settled.
+    evaluation: Arc<d::Evaluation<f64>>,
+    stopped: Option<d::Underway<f64>>,
+}
+
+impl SolvedPoses {
+    /// Raises `EvaluationError` `node_not_evaluated` where the run stopped
+    /// before `placement`.
+    fn settled(&self, py: Python<'_>, placement: NodeId) -> PyResult<()> {
+        match self.stopped.as_ref().and_then(|run| run.owed(placement.0)) {
+            Some(owed) => Err(super::value::owed_err(py, &self.doc, placement, owed)),
+            None => Ok(()),
+        }
+    }
+}
 
 #[pymethods]
 impl SolvedPoses {
@@ -1049,19 +1072,19 @@ impl SolvedPoses {
     /// about, and against every placement pinned to it that
     /// consequently has no pose — a refusal reaches the copies it
     /// actually affects and no further.
-    fn fault(&self, placement: &NodeId) -> Option<MateFault> {
-        self.0
-            .fault(placement.0)
-            .cloned()
-            .map(|fault| MateFault(fault, Voice::Doc(Arc::clone(&self.1))))
+    fn fault(&self, py: Python<'_>, placement: &NodeId) -> PyResult<Option<MateFault>> {
+        self.settled(py, *placement)?;
+        let fault = self.poses.fault(placement.0).cloned();
+        Ok(fault.map(|fault| MateFault(fault, Voice::Doc(Arc::clone(&self.doc)))))
     }
 
     /// **The placement's solved pose in its target space**: where its
     /// copy sits in that space's coordinates — the world's for a copy
     /// placed into the world. `None` when the solve placed nothing there: a node
     /// that is no placement, or a placement whose bundle refused.
-    fn pose(&self, placement: &NodeId) -> Option<Frame> {
-        self.0.relative(placement.0).map(Frame)
+    fn pose(&self, py: Python<'_>, placement: &NodeId) -> PyResult<Option<Frame>> {
+        self.settled(py, *placement)?;
+        Ok(self.poses.relative(placement.0).map(Frame))
     }
 
     /// **The placement's world pose, at the document's own
@@ -1088,10 +1111,16 @@ impl SolvedPoses {
         doc: &super::doc::Doc,
         placement: &NodeId,
     ) -> PyResult<Frame> {
-        self.0
-            .placement(&doc.inner, placement.0)
-            .map(Frame)
-            .map_err(|refusal| pose_err(py, *placement, &refusal, &self.1, &self.2, &doc.inner))
+        let said = self.poses.placement(&doc.inner, placement.0);
+        said.map(Frame).map_err(|refusal| {
+            if matches!(refusal, d::PoseRefusal::Unevaluated { .. })
+                && let Err(owed) = self.settled(py, *placement)
+            {
+                return owed;
+            }
+            let (solved, run) = (&self.doc, &*self.evaluation);
+            pose_err(py, *placement, &refusal, solved, run, &doc.inner)
+        })
     }
 
     fn __repr__(&self) -> String {
@@ -1114,24 +1143,35 @@ impl SolvedPoses {
 /// `None`, under which a placement over a part's instance refuses in
 /// the resolver's own voice (`part_no_resolver`) rather than reading
 /// nothing.
+///
+/// `member_budget` is `evaluate`'s. Where it runs out, every placement
+/// the run had settled answers, and each one it had not raises when it is
+/// asked for ([`SolvedPoses`]).
 #[pyfunction]
-#[pyo3(signature = (doc, *, resolver=None))]
+#[pyo3(signature = (doc, *, resolver=None, member_budget=None))]
 pub(crate) fn solve_document(
     doc: &super::doc::Doc,
     resolver: Option<&super::store::Workspace>,
+    member_budget: Option<u64>,
 ) -> SolvedPoses {
     let tol = Tol::witness();
+    let defaults = d::EvalOptions::default();
     let opts = d::EvalOptions {
         resolver: super::doc::seam(resolver),
-        ..d::EvalOptions::default()
+        member_budget: member_budget.unwrap_or(defaults.member_budget),
+        ..defaults
     };
-    let evaluation: d::Evaluation<f64> =
-        d::evaluate(&doc.inner, None, &d::CancelToken::new(), &opts, tol);
-    SolvedPoses(
-        d::SolvedPoses::of(&doc.inner, &evaluation),
-        Arc::new(doc.inner.clone()),
-        Arc::new(evaluation),
-    )
+    let ran = d::evaluate(&doc.inner, None, &d::CancelToken::new(), &opts, tol);
+    let (evaluation, stopped): (d::Evaluation<f64>, _) = match ran {
+        Ok(evaluation) => (evaluation, None),
+        Err(run) => (run.reads_settled().into_evaluation(), Some(run)),
+    };
+    SolvedPoses {
+        poses: d::SolvedPoses::of(&doc.inner, &evaluation),
+        doc: Arc::new(doc.inner.clone()),
+        evaluation: Arc::new(evaluation),
+        stopped,
+    }
 }
 
 /// The **relative-freedom partition**: the recipe's components over its

@@ -101,30 +101,30 @@ fn ball_inside_the_prism(r: f64, (below, above): (f64, f64), inside: f64) -> f64
         .sum()
 }
 
-/// The volume half-width each run of the two ball rows reads at ε `1e-12`,
+/// The volume half-width each run of the two ball rows reads at the least ε,
 /// `1e-9` and `1e-6`, asked [`topo::test_support::pinned_resolution`].
 ///
 /// On the flat wall and the close arcs the prism's first order reads the
 /// wider enclosure and the ball's the narrower; on the flared wall the two
 /// swap. The wider one refines until the resolution is met and no further,
 /// so its half-width follows the resolution, not the knots of the wall's
-/// trim image. At `1e-12` the wider ones of the flat wall and the close
-/// arcs stop at the kernel's work first ([`WALLED`]), at about twice and
-/// seven times the half-width the resolution asks; four times that work
+/// trim image. At the least ε the wider ones of the flat wall and the close
+/// arcs stop at the kernel's work first ([`WALLED`]), at about 1.5 and
+/// five times the half-width the resolution asks; four times that work
 /// meets it on both.
 /// The ball less the prism at the flared wall stops there too.
 const BALL_PADS: [(&str, [f64; 3]); 13] = [
     ("the flat wall: prism ∪ ball", [2.30e-8, 5.21e-6, 4.48e-3]),
-    ("the flat wall: ball ∪ prism", [7.10e-14, 1.22e-11, 2.43e-8]),
+    ("the flat wall: ball ∪ prism", [6.97e-14, 1.22e-11, 2.43e-8]),
     ("the flat wall: prism ∖ ball", [2.30e-8, 5.21e-6, 4.48e-3]),
     (
         "the flared wall: prism ∪ ball",
-        [1.49e-13, 9.61e-11, 2.86e-7],
+        [2.24e-13, 9.61e-11, 2.86e-7],
     ),
-    ("the flared wall: ball ∪ prism", [1.19e-8, 1.12e-5, 1.76e-4]),
+    ("the flared wall: ball ∪ prism", [1.20e-8, 1.12e-5, 1.76e-4]),
     (
         "the flared wall: prism ∖ ball",
-        [1.49e-13, 9.61e-11, 2.86e-7],
+        [2.24e-13, 9.61e-11, 2.86e-7],
     ),
     ("the flat wall: prism ∩ ball", [5.99e-14, 1.22e-11, 2.43e-8]),
     ("the flat wall: ball ∖ prism", [6.03e-14, 1.22e-11, 2.43e-8]),
@@ -136,15 +136,15 @@ const BALL_PADS: [(&str, [f64; 3]); 13] = [
         "the flared wall: ball ∖ prism",
         [9.04e-10, 2.05e-7, 1.76e-4],
     ),
-    ("the close arcs: prism ∪ ball", [4.50e-8, 2.78e-6, 2.26e-3]),
-    ("the close arcs: prism ∖ ball", [4.50e-8, 2.78e-6, 2.26e-3]),
+    ("the close arcs: prism ∪ ball", [4.49e-8, 2.78e-6, 2.26e-3]),
+    ("the close arcs: prism ∖ ball", [4.49e-8, 2.78e-6, 2.26e-3]),
     (
         "the close arcs: ball ∪ prism",
-        [5.19e-14, 2.51e-12, 6.36e-8],
+        [4.85e-14, 2.51e-12, 6.36e-8],
     ),
 ];
 
-/// The runs whose reading stops at the kernel's work at ε `1e-12`, short of
+/// The runs whose reading stops at the kernel's work at the least ε, short of
 /// the resolution asked. Every other run meets it at every ε.
 const WALLED: [&str; 5] = [
     "the flared wall: ball ∖ prism",
@@ -165,7 +165,7 @@ fn volume_holds(what: &str, body: &topo::AtRestBody<f64>, want: f64, t: Tol) {
         measured.stop
     );
     topo::test_support::assert_volume_near(what, volume, pad, want, 1e-9);
-    let walled = t.eps() <= 1e-12 && WALLED.contains(&what);
+    let walled = t.eps() <= test_utils::least_eps() && WALLED.contains(&what);
     let stop = if walled {
         topo::Stop::Wall
     } else {
@@ -176,7 +176,10 @@ fn volume_holds(what: &str, body: &topo::AtRestBody<f64>, want: f64, t: Tol) {
         .iter()
         .find(|(run, _)| *run == what)
         .unwrap_or_else(|| panic!("{what}: no measured pad"));
-    if let Some(column) = [1e-12, 1e-9, 1e-6].iter().position(|&e| e == t.eps()) {
+    if let Some(column) = [test_utils::least_eps(), 1e-9, 1e-6]
+        .iter()
+        .position(|&e| e == t.eps())
+    {
         let guard = 4.0 * pads[column];
         assert!(
             pad <= guard,
@@ -265,7 +268,7 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
 /// of radius `0.21` about `(0.3, 0.95, 0.2)` cuts a wall in two rim arcs
 /// about a rung apart. Either union and the prism less the ball build, at
 /// rest, each at its volume within its quadrature's own bracket of the
-/// closed forms and [`ball_inside_the_prism`]. At `ε = 1e-12` the carried
+/// closed forms and [`ball_inside_the_prism`]. At the least ε the carried
 /// arc's image holds some thousands of knots, which the measure's cost
 /// does not follow. That each arc's
 /// sites are read in its own cells is `geom-brep`'s to show

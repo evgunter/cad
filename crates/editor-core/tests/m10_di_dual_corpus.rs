@@ -65,7 +65,7 @@ use crate::fixture::value_channel::{body_digest, value_digest};
 
 use corpus::{CorpusDoc, cone, documents, eval, failures};
 use editor_core::eval::KeyHasher;
-use editor_core::{CancelToken, EvalOptions, EvalOutcome, eval::ContentKey, product_recorded};
+use editor_core::{CancelToken, EvalOptions, eval::ContentKey, product_recorded};
 use geom_core::{Dual64, Tol};
 
 /// The gather-door witnesses (module docs): they gather at `Dual64`
@@ -106,12 +106,6 @@ fn every_document_evaluates_at_dual64_with_the_f64_value_channel() {
             doc.name,
             bad.len(),
             bad.join("\n")
-        );
-        assert_eq!(
-            ev_d.outcome,
-            EvalOutcome::Completed,
-            "{}: outcome",
-            doc.name
         );
         assert_eq!(ev_f.order, ev_d.order, "{}: evaluation order", doc.name);
         assert_eq!(
@@ -244,7 +238,7 @@ fn at_rest_census_verdicts_match_f64_at_interval() {
         if doc.name == "loft_prism" {
             test_utils::pinned_red::row(
                 Tol::witness().eps(),
-                &test_utils::pinned_red::EVERY_ROW,
+                &test_utils::pinned_red::every_row(),
                 "loft_prism's census",
                 &[
                     "loft_prism: the census disagreed across certifying scalars \
