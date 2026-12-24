@@ -1037,9 +1037,9 @@ comes from structure is one record already.
 - **`[topo.one-record.boolean]` A boolean** proposes pairs at its glue
   door, each read over both faces and every face that would move. A pair
   that fails there is not glued, and the stage that meets it refuses. Two
-  faces shown apart are not proposed, however near their planes: a face that
-  the other operand never touches keeps its record.
-  The output's merge then reads each class, by the operation's lineage
+  faces shown apart have no meeting ([coincidence.booleans]), so the pair
+  decides no coincidence, however near their surfaces, and moves nothing by
+  itself. The output's merge then reads each class, by the operation's lineage
   and never by its records.
 - **`[topo.one-record.nary]` An n-ary operation decides each class once,
   before its first step**, across all the members. Every step then sees

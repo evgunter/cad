@@ -2233,7 +2233,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
     /// then B's ([`glue::GlueCensus`]).
     fn one_carrier_faces(&self) -> glue::Decided {
         let mut decided = glue::Decided::default();
-        let one = |p: &&GluedPair<T>| p.class().is_one_carrier() && !p.is_parted();
+        let one = |p: &&GluedPair<T>| p.one_carrier_glue().is_some();
         for pair in self.pairs.iter().filter(one) {
             decided[0].insert(pair.a);
             decided[1].insert(pair.b);
@@ -2298,10 +2298,15 @@ enum Glued<T: geom_brep::ScalarLanes> {
         /// the census the verdict was read under took
         /// ([`glue::GlueCensus`]).
         kept: Operand,
-        /// Whether the two faces are shown apart
-        /// ([`GluedPair::is_parted`]).
-        parted: bool,
     },
+    /// **One carrier, and the two faces shown apart**
+    /// ([`crate::census::one_carrier`]): no meeting, so no coincidence. No
+    /// record moves for the pair and it leaves no row. It is held for its
+    /// fact, that an edge of either face lies on the other's carrier, which
+    /// the crossing layer reads of an edge that also bounds a face that does
+    /// meet the other's. Only the operation that decides its pairs holds
+    /// one: a fold step is given the pairs that left a row.
+    Parted(SameCarrier<T>),
     /// Distinct carriers tangent along a locus the witness lane
     /// certified ([`verify_distinct`]).
     Tangent(Tangency<T>),
@@ -2352,7 +2357,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
     /// The coincidence the pair glues as.
     pub(crate) fn class(&self) -> GlueClass {
         match self.origin {
-            Origin::Decided(Glued::OneCarrier { ref verdict, .. }) => {
+            Origin::Decided(Glued::OneCarrier { ref verdict, .. } | Glued::Parted(ref verdict)) => {
                 GlueClass::one_carrier(verdict.aligned())
             }
             Origin::Decided(Glued::Tangent(_)) => GlueClass::Tangent,
@@ -2363,17 +2368,18 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
         }
     }
 
-    /// **What the pair is one carrier on**: the face-pair door's
+    /// **What the pair is glued as one carrier on**: the face-pair door's
     /// verdict, for a pair the glue door decided; for a pair a fold step
     /// was given under a one-carrier class (and a test row's bare pair),
     /// the orientation the decision carries, with no reading in this
-    /// operation. None for a tangency or a junction.
+    /// operation. None for a tangency or a junction, and for two faces on one
+    /// carrier that are shown apart, which are not glued ([`Glued::Parted`]).
     pub(in crate::boolean) fn one_carrier_glue(&self) -> Option<OneCarrierGlue<T>> {
         match &self.origin {
             Origin::Decided(Glued::OneCarrier { verdict, .. }) => {
                 Some(OneCarrierGlue::read(verdict.clone()))
             }
-            Origin::Decided(Glued::Tangent(_) | Glued::Junction(_)) => None,
+            Origin::Decided(Glued::Parted(_) | Glued::Tangent(_) | Glued::Junction(_)) => None,
             Origin::Given(_) => self.class().aligned().map(OneCarrierGlue::given),
             #[cfg(test)]
             Origin::Bare(class) => class.aligned().map(OneCarrierGlue::given),
@@ -2399,19 +2405,6 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
             _ => None,
         };
         glue::GlueCensus::of((a, self.a), (b, self.b), decided, kept)
-    }
-
-    /// **Whether the pair's two faces are one carrier and shown apart**
-    /// ([`crate::census::one_carrier`]). No act is taken on such a pair: no
-    /// record moves for it and no row is kept. It is held for its fact
-    /// alone, that an edge of either face lies on the other's carrier, which
-    /// the crossing layer reads of an edge that also bounds a face that does
-    /// meet the other's.
-    pub(in crate::boolean) fn is_parted(&self) -> bool {
-        matches!(
-            self.origin,
-            Origin::Decided(Glued::OneCarrier { parted: true, .. })
-        )
     }
 
     /// What the glue door decided; none for a given pair.
@@ -2491,25 +2484,17 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
         Self {
             a,
             b,
-            origin: Origin::Decided(Glued::OneCarrier {
-                verdict,
-                kept,
-                parted: false,
-            }),
+            origin: Origin::Decided(Glued::OneCarrier { verdict, kept }),
         }
     }
 
-    /// A one-carrier pair whose two faces are shown apart
-    /// ([`Self::is_parted`]).
+    /// A pair on one carrier whose two faces are shown apart
+    /// ([`Glued::Parted`]).
     pub(in crate::boolean) fn parted(a: FaceKey, b: FaceKey, verdict: SameCarrier<T>) -> Self {
         Self {
             a,
             b,
-            origin: Origin::Decided(Glued::OneCarrier {
-                verdict,
-                kept: glue::FIRST_WRITTEN,
-                parted: true,
-            }),
+            origin: Origin::Decided(Glued::Parted(verdict)),
         }
     }
 
@@ -9458,11 +9443,15 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
                 verified
                     .one_carrier
                     .insert((fa, fb), OneCarrierGlue::read(verdict));
-                if !pair.is_parted() {
-                    verified
-                        .coincidences
-                        .push(one_carrier_row(a, fa, b, fb, pair.class(), margin));
-                }
+                verified
+                    .coincidences
+                    .push(one_carrier_row(a, fa, b, fb, pair.class(), margin));
+            }
+            // The fact, and no row.
+            (Some(Glued::Parted(verdict)), _) => {
+                verified
+                    .one_carrier
+                    .insert((fa, fb), OneCarrierGlue::read(verdict));
             }
             (
                 None,

@@ -42,7 +42,9 @@ fn faces_and_records(
 /// nothing.** A prism beside the unit cube on one ground plane, its top 0.4 ε
 /// above the cube's, that meets it over a side, in an edge on a side, or in
 /// two edges, and is then moved off by a gap. The gap inside the band is
-/// refused by the readings that place one body's cells on the other's.
+/// refused by the readings that place one body's cells on the other's, and
+/// was before the glue door asked whether two faces meet: those lines hold
+/// that a gap the door leaves unread is still refused by a later stage.
 #[test]
 fn a_gap_past_the_band_glues_nothing_and_a_touch_glues() {
     let eps = Tol::witness().eps();
@@ -62,6 +64,8 @@ fn a_gap_past_the_band_glues_nothing_and_a_touch_glues() {
             assert_eq!(beside(sides, gap), None, "{sides:?} at {gap} ε");
         }
     }
+    // Not `at_an_edge`: its slanted side passes 2.7 ε from the cube's edge
+    // where the gap is 11 ε, so it is still in the band.
     for (sides, own) in [(over_a_side, 12), (on_a_side, 11)] {
         assert_eq!(beside(sides, 11.0), Some((own, own)), "{sides:?} apart");
     }

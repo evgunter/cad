@@ -2,12 +2,15 @@
 //! boundary included, on a plane or a curved carrier alike. A touch along an
 //! edge or at a corner is a meeting, as an overlap is.
 //!
-//! **Both answers are proofs**, so a box that some member parts and another
-//! does not gets neither.
+//! **Each answer is shown, and neither is what is left when the other
+//! fails**, so a box that some member parts and another does not gets
+//! neither.
 //!
 //! - *They meet* where one point is read on both: a vertex of either placed
 //!   in the other or on its boundary ([`placement_unheld`]), or a meeting of
-//!   an edge of each ([`geom_brep::curve_pair::meet`]).
+//!   an edge of each ([`geom_brep::curve_pair::meet`]). A vertex is placed by
+//!   its projection to the other's carrier, so this is loose by how far the
+//!   two carriers lie apart, which is within the band's zero.
 //! - *They are apart* where a direction parts them
 //!   ([`crate::separating::apart`], [`super::faces_apart`]), or where no edge
 //!   of one meets an edge of the other and each loop of either has a vertex
@@ -16,13 +19,16 @@
 //!   outside the other face. Were the common part not empty, it would be
 //!   closed, and it would have a boundary point on the carrier, since each
 //!   face has a boundary; that point is on one face's boundary and in the
-//!   other face, which no loop is.
+//!   other face, which no loop is. (`super::in_plane` parts two faces on one
+//!   plane by this argument too. It reads each edge pair by directions, and
+//!   all of them in one reading; here each pair is an attempt of its own,
+//!   which can also answer that the two meet.)
 //!
 //! Each reading is the band's: a gap within its zero is a touch, and a gap
 //! that no reading decides leaves the question undecided, and on the record
 //! as undecided, whether it stopped on a margin or on a limit.
 
-use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn_after};
+use geom_core::k_stats::{AttemptEnd, Earlier, Ended, read_in_turn_after, step};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Sign};
 
 use crate::body::Body;
@@ -90,19 +96,80 @@ enum Probe {
     Edges(usize, usize),
     /// No edge pair meets, and every loop has a vertex outside.
     Boundaries,
-    /// Every direction the census reads a face pair along.
+    /// Every reading the census parts a face pair by. It reads the loops
+    /// again, with each edge pair parted by the two edges' covers, so it can
+    /// answer where the edge-pair table does not read one of the edges.
     Directions,
     /// No reading is left: where one stopped on no margin, that is said.
     Limit,
 }
 
-/// What a reading that does not answer says to the one after them.
+/// What a reading that does not answer says to the ones after them.
+#[derive(Debug)]
 enum Report {
     /// This loop of this side has a vertex outside the other face.
     Outside(usize, usize),
-    /// An edge pair may meet.
-    EdgesOpen,
+    /// An edge pair was read.
+    Edges,
     Nothing,
+}
+
+/// A reading's ending where it decided and does not answer the question.
+fn clear(report: Report) -> Ended<Report> {
+    Ended {
+        ending: AttemptEnd::Unread,
+        report,
+    }
+}
+
+/// A reading's ending where it did not decide.
+fn open(report: Report) -> Ended<Report> {
+    Ended {
+        ending: AttemptEnd::Unsettled,
+        report,
+    }
+}
+
+/// **Whether the readings before show the two faces apart by their
+/// boundaries** (module docs): no edge pair meets, and each of the `loops` of
+/// either side has a vertex outside the other face.
+///
+/// **An answer built from abandoned attempts**, which the reader door allows
+/// only where the record misses nothing by it. It counts none but those that
+/// ended [`AttemptEnd::Unread`]. The door leaves that ending to an attempt
+/// whose frame holds no escalation, and turns every other into
+/// [`AttemptEnd::Undecided`]. So each finding counted here was decided, over
+/// every member of a box, and the answer rests on nothing undecided that the
+/// record does not say.
+fn parted_by_boundaries(loops: [usize; 2], earlier: &Earlier<'_, Report>) -> bool {
+    let decided = |end: &AttemptEnd| *end == AttemptEnd::Unread;
+    let outside = |of: usize, at: usize| {
+        earlier.any(|end, report| {
+            decided(end) && matches!(*report, Report::Outside(s, l) if (s, l) == (of, at))
+        })
+    };
+    !earlier.any(|end, report| matches!(report, Report::Edges) && !decided(end))
+        && (0..2).all(|of| (0..loops[of]).all(|at| outside(of, at)))
+}
+
+/// **The ending of a question that no reading is left for**: undecided on no
+/// margin, where some reading stopped on a limit and none on a margin (a
+/// spline edge whose meetings are not read, say). Nothing is shown then, and
+/// a leaf that certified would claim that every member is glued.
+fn stopped_on_a_limit(earlier: &Earlier<'_, Report>, band: Band) -> Ended<Report> {
+    let stopped = earlier.any(|end, _| *end == AttemptEnd::Unsettled);
+    if !stopped || earlier.any(|end, _| matches!(end, AttemptEnd::Undecided(_))) {
+        return clear(Report::Nothing);
+    }
+    Ended {
+        ending: AttemptEnd::Undecided(Indeterminate {
+            margin: MarginDiag::INVALID,
+            band,
+            predicate: None,
+            terminal_sliver: false,
+        }),
+        report: Report::Nothing,
+    }
 }
 
 /// **Whether the faces `fa` and `fb`, decided on one carrier, meet**
@@ -119,14 +186,22 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
             (0..l.points.len()).map(move |at| Probe::Vertex { of, r#loop, at })
         })
     });
-    // Read only where no vertex answers.
+    // Each edge's span, read once, where no vertex answers. Its readings are
+    // left on no attempt: a span that reads rests on decided ones alone, and
+    // one that does not is read again by the attempt that wants it.
     let spans = std::cell::OnceCell::new();
-    let spans = || -> &[Vec<Option<EdgeSpan<T>>>; 2] {
+    let spans = || -> &[Vec<(EdgeKey, Option<EdgeSpan<T>>)>; 2] {
         spans.get_or_init(|| {
-            [(a, &bounds[0]), (b, &bounds[1])].map(|(body, loops)| {
-                let edges = loops.iter().flat_map(|l| &l.edges);
-                edges.map(|&e| edge_span(body, e, band)).collect()
-            })
+            step(
+                "a span that does not read is read again by each attempt that wants it",
+                || {
+                    [(a, &bounds[0]), (b, &bounds[1])].map(|(body, loops)| {
+                        let edges = loops.iter().flat_map(|l| &l.edges);
+                        edges.map(|&e| (e, edge_span(body, e, band))).collect()
+                    })
+                },
+                |_| true,
+            )
         })
     };
     let count = |side: usize| bounds[side].iter().map(|l| l.edges.len()).sum::<usize>();
@@ -137,18 +212,6 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
         .chain(edges)
         .chain([Probe::Boundaries, Probe::Directions, Probe::Limit]);
     let pad = sweep_pad(band);
-    let clear = |report| {
-        Err(Ended {
-            ending: AttemptEnd::Unread,
-            report,
-        })
-    };
-    let open = |report| {
-        Err(Ended {
-            ending: AttemptEnd::Unsettled,
-            report,
-        })
-    };
     let read = read_in_turn_after(OneCarrierRead::Apart, readings, |reading, earlier| {
         Ok::<_, core::convert::Infallible>(match reading {
             Probe::Axis => {
@@ -156,73 +219,55 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
                 if apart(x, y, &[], pad, band) {
                     Ok(Sign::Positive)
                 } else {
-                    clear(Report::Nothing)
+                    Err(clear(Report::Nothing))
                 }
             }
             Probe::Vertex { of, r#loop, at } => {
                 let (body, face) = sides[1 - of];
                 match placement_unheld(body, face, bounds[of][r#loop].points[at], band) {
                     Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), ..)) => {
-                        clear(Report::Outside(of, r#loop))
+                        Err(clear(Report::Outside(of, r#loop)))
                     }
                     Ok((CurvedPlacement::Trim(Some(_)), ..)) => Ok(Sign::Zero),
                     Ok((CurvedPlacement::Trim(None) | CurvedPlacement::OffCarrier, ..))
-                    | Err(_) => open(Report::Nothing),
+                    | Err(_) => Err(open(Report::Nothing)),
                 }
             }
             Probe::Edges(i, j) => {
                 let [of_a, of_b] = spans();
-                let (Some(x), Some(y)) = (&of_a[i], &of_b[j]) else {
-                    return Ok(open(Report::EdgesOpen));
+                let ((ea, x), (eb, y)) = (&of_a[i], &of_b[j]);
+                let (Some(x), Some(y)) = (x, y) else {
+                    for (body, e, span) in [(a, *ea, x), (b, *eb, y)] {
+                        if span.is_none() {
+                            let _ = edge_span(body, e, band);
+                        }
+                    }
+                    return Ok(Err(open(Report::Edges)));
                 };
                 // Unjoined ([`EdgeSpan::joined_with`]): the two edges are of
                 // two bodies, whose point keys are not one body's.
                 match meet_unlogged(&x.span(), &y.span(), MeetingAsked::Whether, band) {
                     Ok(met) if !met.points.is_empty() || !met.beside.is_empty() => Ok(Sign::Zero),
-                    Ok(met) if met.undecided.is_none() => clear(Report::Nothing),
+                    Ok(met) if met.undecided.is_none() => Err(clear(Report::Edges)),
                     Err(refusal) if !refusal.found.is_empty() => Ok(Sign::Zero),
-                    Ok(_) | Err(_) => open(Report::EdgesOpen),
+                    Ok(_) | Err(_) => Err(open(Report::Edges)),
                 }
             }
             Probe::Boundaries => {
-                let outside = |of: usize, r#loop: usize| {
-                    earlier
-                        .any(|_, r| matches!(*r, Report::Outside(s, l) if (s, l) == (of, r#loop)))
-                };
-                let clear_edges = !earlier.any(|_, r| matches!(r, Report::EdgesOpen));
-                let every_loop = (0..2).all(|of| (0..bounds[of].len()).all(|l| outside(of, l)));
-                if clear_edges && every_loop {
+                if parted_by_boundaries([bounds[0].len(), bounds[1].len()], &earlier) {
                     Ok(Sign::Positive)
                 } else {
-                    clear(Report::Nothing)
+                    Err(clear(Report::Nothing))
                 }
             }
             Probe::Directions => {
                 if super::faces_apart((a, fa), (b, fb), &[], pad, band) {
                     Ok(Sign::Positive)
                 } else {
-                    clear(Report::Nothing)
+                    Err(clear(Report::Nothing))
                 }
             }
-            // A spline edge whose meetings are not read, say. Nothing is
-            // shown then, and a leaf that certified would claim that every
-            // member is glued.
-            Probe::Limit => {
-                let stopped = earlier.any(|end, _| matches!(end, AttemptEnd::Unsettled));
-                if stopped && !earlier.any(|end, _| matches!(end, AttemptEnd::Undecided(_))) {
-                    Err(Ended {
-                        ending: AttemptEnd::Undecided(Indeterminate {
-                            margin: MarginDiag::INVALID,
-                            band,
-                            predicate: None,
-                            terminal_sliver: false,
-                        }),
-                        report: Report::Nothing,
-                    })
-                } else {
-                    clear(Report::Nothing)
-                }
-            }
+            Probe::Limit => Err(stopped_on_a_limit(&earlier, band)),
         })
     });
     match read {
@@ -230,5 +275,114 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
         Ok(Ok(Sign::Zero | Sign::Negative)) => Stand::Meet,
         Ok(Err(_)) => Stand::Unread,
         Err(never) => match never {},
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rows {
+    use geom_core::k_stats::{AttemptEnd, Bracket, Ended, Unanswered, read_in_turn_after};
+    use geom_core::{Band, Margin, Sign};
+
+    use super::{OneCarrierRead, Report, clear, open, parted_by_boundaries, stopped_on_a_limit};
+    use crate::separating::SeparatingRead;
+
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    /// Reads `endings`, each after deciding a margin in band where its flag
+    /// says so, and then `last`; the answer, and how many escalations the
+    /// record holds.
+    fn asked(
+        endings: impl IntoIterator<Item = (Ended<Report>, bool)>,
+        last: impl Fn(&super::Earlier<'_, Report>) -> Result<Sign, Ended<Report>>,
+    ) -> (Result<Sign, Unanswered<Report>>, usize) {
+        let endings = endings.into_iter().map(Some).chain([None]);
+        let frame = Bracket::open();
+        let read = read_in_turn_after(OneCarrierRead::Apart, endings, |ending, earlier| {
+            Ok::<_, core::convert::Infallible>(match ending {
+                Some((ending, caught)) => {
+                    if caught {
+                        let margin = Margin::of(5e-9);
+                        let _ = crate::validate::decide(SeparatingRead::Gap, margin, band());
+                    }
+                    Err(ending)
+                }
+                None => last(&earlier),
+            })
+        });
+        let escalations = frame.finish().escalations.len();
+        match read {
+            Ok(read) => (read, escalations),
+            Err(never) => match never {},
+        }
+    }
+
+    fn by_boundaries(earlier: &super::Earlier<'_, Report>) -> Result<Sign, Ended<Report>> {
+        if parted_by_boundaries([1, 1], earlier) {
+            Ok(Sign::Positive)
+        } else {
+            Err(clear(Report::Nothing))
+        }
+    }
+
+    /// **The boundaries part two faces only by readings that decided.** Each
+    /// face has one loop with a vertex outside the other, and the one edge
+    /// pair is clear. Where any of the three caught a reading in band and
+    /// said that it decided, the question is undecided and on the record.
+    /// Red where the ending of an earlier attempt is not asked.
+    #[test]
+    fn a_boundary_reading_that_caught_a_margin_in_band_parts_nothing() {
+        let endings = |caught: Option<usize>| {
+            [Report::Outside(0, 0), Report::Outside(1, 0), Report::Edges]
+                .into_iter()
+                .enumerate()
+                .map(move |(k, report)| (clear(report), caught == Some(k)))
+        };
+        let (read, escalations) = asked(endings(None), by_boundaries);
+        assert_eq!((read.unwrap(), escalations), (Sign::Positive, 0));
+        for k in 0..3 {
+            let (read, escalations) = asked(endings(Some(k)), by_boundaries);
+            assert!(matches!(read, Err(Unanswered::Escalated { .. })), "{k}");
+            assert_eq!(escalations, 1, "{k}");
+        }
+    }
+
+    /// An edge pair that no reading settled, and a loop with no vertex shown
+    /// outside, part nothing either.
+    #[test]
+    fn an_open_edge_pair_or_an_unplaced_loop_parts_nothing() {
+        let outside = |of| (clear(Report::Outside(of, 0)), false);
+        for last in [(open(Report::Edges), false), (clear(Report::Edges), false)] {
+            let settled = last.0.ending == AttemptEnd::Unread;
+            let (read, _) = asked([outside(0), outside(1), last], by_boundaries);
+            assert_eq!(read.is_ok(), settled);
+        }
+        let (read, _) = asked([outside(0), (clear(Report::Edges), false)], by_boundaries);
+        assert!(read.is_err());
+    }
+
+    /// **A question that ends on a limit alone is undecided on the record**,
+    /// so no leaf certifies on it. One that ends on a margin says that margin,
+    /// and one whose readings all decided says nothing.
+    #[test]
+    fn a_question_that_stops_on_a_limit_is_undecided_on_the_record() {
+        let limit = |earlier: &super::Earlier<'_, Report>| Err(stopped_on_a_limit(earlier, band()));
+        let (read, escalations) = asked([(open(Report::Edges), false)], limit);
+        let Err(Unanswered::Escalated { escalation, .. }) = read else {
+            panic!("a limit is undecided: {escalations} escalations");
+        };
+        assert!(escalation.margin.is_invalid());
+        assert_eq!(escalations, 1);
+        let both = [(open(Report::Edges), false), (open(Report::Edges), true)];
+        let (read, escalations) = asked(both, limit);
+        let Err(Unanswered::Escalated { escalation, .. }) = read else {
+            panic!("a margin is undecided: {escalations} escalations");
+        };
+        assert!(!escalation.margin.is_invalid(), "the margin speaks");
+        let (read, escalations) = asked([(clear(Report::Nothing), false)], limit);
+        assert!(matches!(read, Err(Unanswered::Unrecorded { .. })));
+        assert_eq!(escalations, 0);
     }
 }

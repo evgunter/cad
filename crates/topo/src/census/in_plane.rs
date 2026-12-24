@@ -17,16 +17,10 @@
 //! - **`B` on `P`**: the carrier reading decides the two planes one
 //!   carrier, a margin decided Zero, either sense (the planar face-pair
 //!   arm's Door 1, [`crate::boolean::carrier_pair_decided`]),
-//!   which the census reads as one plane wherever it decides it. On that
-//!   plane the two faces are compact regions. Where no edge of one meets
-//!   an edge of the other, each boundary loop lies wholly inside or
-//!   wholly outside the other face: it is connected, and misses that
-//!   face's boundary. Where the regions meet, their intersection is a
-//!   nonempty compact set of the plane, so it has a boundary point; that
-//!   point lies on one face's boundary and in the other face, off the
-//!   other's boundary, so in its interior, and the loop through it lies
-//!   inside. So every edge pair apart, and one point of every loop of each
-//!   face placed `Out` of the other, put the faces apart. This is not the
+//!   which the census reads as one plane wherever it decides it. The two
+//!   are apart where every edge pair is, and one point of every loop of
+//!   either face is placed `Out` of the other: the boundary argument of
+//!   [`super::one_carrier`], which holds the proof. This is not the
 //!   planar face-pair arm's interiors reading
 //!   (`census::planar_interiors_meet`): that one asks whether two
 //!   polygons' interiors meet, on aligned faces, and a shared boundary

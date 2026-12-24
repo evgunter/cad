@@ -7374,7 +7374,6 @@ impl GluedClasses {
         let links: Vec<Link> = decls
             .pairs
             .iter()
-            .filter(|pair| !pair.is_parted())
             .filter_map(|pair| {
                 let glue = pair.one_carrier_glue()?;
                 let (fa, fb) = (a.get_face(pair.a)?, b.face(pair.b)?);

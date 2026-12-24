@@ -13,12 +13,13 @@
 //! (C4): the consumers read which side each lies on.
 //!
 //! **Two faces on one carrier are glued only where they meet**
-//! ([`crate::census::one_carrier`]): a face that the other operand never
-//! touches keeps its own record, however near its plane the other's is. A
-//! pair shown apart is held for its fact alone, that the two lie on one
-//! carrier ([`GluedPair::is_parted`]), and nothing is done on it. One that
-//! no reading places, a gap in band, is glued, and the stage that places
-//! one face's cells on the other's refuses it.
+//! ([`crate::census::one_carrier`]). Two shown apart have no meeting, so the
+//! pair decides no coincidence, however near their surfaces, and moves
+//! nothing by itself. (Either face still moves with a class that another
+//! pair puts it in.) It is held for its fact alone, that the two lie on one
+//! carrier (`Glued::Parted`). A pair that no reading places, a gap in band,
+//! is glued, and the stage that places one face's cells on the other's
+//! refuses it.
 //!
 //! From there the pair takes the arm its class opens, the declaration door
 //! records the decision ([`crate::coincidence`]), and every consuming site

@@ -10940,12 +10940,12 @@ pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
 pub(crate) use face_pair::faces_apart;
-pub(crate) mod one_carrier;
 #[cfg(test)]
 mod depth_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
+pub(crate) mod one_carrier;
 mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
