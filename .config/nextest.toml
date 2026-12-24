@@ -2962,6 +2962,15 @@ failure-output = "immediate-final"
 # A plate cut from two posts and a boss over an arc of its hole (a local
 # run, 0.23 to 0.29 s alone):
 #   0.29 s  editor-core::all emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls
+# A fitted component's chords, its loop and its arc each marched (local
+# debug run, alone):
+#    4.4 s  topo chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate
+# and a split arc's children, certified at both scalars:
+#   0.65 s  geom-brep::all analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars
+# and a huge ball beside a spline strip, whose branches read their proof's limbs:
+#   0.42 s  geom-brep::all implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs
+# and a cone's boolean with a ball, marched:
+#   11.0 s  sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::a_cone_and_a_balls_arcs_are_proved_by_one_operand_alone
 # Rows in files PR 10147 edits, timed by its gate (hosted runner, alone, on
 # the bar's scale):
 #    0.41 s  sweep::all reach_cone_split::cuts_through_a_cap_and_the_apex_region
@@ -3047,6 +3056,10 @@ failure-output = "immediate-final"
 #    0.27 s  topo boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal
 default-filter = """
 not (
+  (binary_id(topo) & test(=chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate)) |
+  (binary_id(geom-brep::all) & test(=analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars)) |
+  (binary_id(geom-brep::all) & test(=implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs)) |
+  (binary_id(sweep::all) & test(=a_ball_and_rod_boolean_reads_what_its_doors_keep::a_cone_and_a_balls_arcs_are_proved_by_one_operand_alone)) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
   (binary_id(topo) & (test(=chord_join::sphere_island_rows::a_re_homing_no_path_decides_escalates_with_the_first_reading) | test(=link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between))) |
