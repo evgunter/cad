@@ -1036,6 +1036,16 @@ impl super::refusal_routes::OneQuestion for BoundSideRead {
     }
 }
 
+/// How a conic bound bends off a face's plane is one question, whichever
+/// of its readings is undecided.
+impl super::refusal_routes::OneQuestion for geom_brep::ConicBendRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::Flat | Self::Bend | Self::Side => BooleanDecision::ConicBend,
+        }
+    }
+}
+
 /// The boolean's refusal of a bound's side the reading did not decide.
 fn bound_refusal<T: Decide>(fault: BoundSideFault<T>, band: Band) -> BooleanError {
     match fault {
@@ -1062,10 +1072,7 @@ fn read_refusal<T: Decide>(fault: ReadFault<T>, band: Band) -> BooleanError {
             DeclarationRead::Moot,
             at_departure(escalation, arm, departure, band),
         ),
-        ReadFault::Bend(diag) => BooleanError::Escalated {
-            decision: BooleanDecision::ConicBend,
-            diag,
-        },
+        ReadFault::Bend(why) => why.into(),
         ReadFault::Parting(escalation) => {
             BooleanError::of_lever(LeverArm::SectorCurving, DeclarationRead::Moot, escalation)
         }

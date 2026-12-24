@@ -3826,6 +3826,7 @@ pub(in crate::boolean) mod tests {
         ));
         raises::<crate::FateRead>(sectors);
         raises::<crate::LineWedgeRead>(BooleanDecision::LineWedges);
+        raises::<geom_brep::ConicBendRead>(BooleanDecision::ConicBend);
         raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
             Coincide::EdgeOnCurvedFace,
             DeclarationRead::Moot,
@@ -4228,7 +4229,29 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// The pierce's readings ask two questions, each reading one.
+    /// A touch's overlap raises under its locus's coincidence, with the read
+    /// its site hands over.
+    #[test]
+    fn a_touchs_overlap_raises_under_its_locus() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        let escalation = crate::validate::decide(
+            crate::TouchLocusRead::LineOverlap,
+            geom_core::Margin::of(mid),
+            b,
+        )
+        .expect_err("a margin inside the band");
+        assert_eq!(
+            BooleanError::with_read(escalation, Some(spent)).escalated(),
+            Some((
+                BooleanDecision::Coincidence(Coincide::TangentLocus, spent),
+                escalation.erased()
+            ))
+        );
+    }
+
+    /// The pierce's readings ask three questions, each reading one.
     #[test]
     fn a_pierce_reading_raises_under_its_own_question() {
         use crate::VertexGlueRead as R;
@@ -4243,6 +4266,10 @@ pub(in crate::boolean) mod tests {
             (R::PierceGermLine, sectors),
             (R::NodeCapsParallel, sectors),
             (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
+            (
+                R::HeldOnCurved,
+                BooleanDecision::Coincidence(Coincide::VertexOnFace, DeclarationRead::Moot),
+            ),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
                 .expect_err("a margin inside the band");
