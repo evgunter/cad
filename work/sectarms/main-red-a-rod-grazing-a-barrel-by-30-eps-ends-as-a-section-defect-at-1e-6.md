@@ -4,6 +4,8 @@ kind: issue
 title: Main red (slow set, ε 1e-6): a rod grazing a barrel's bulge by 30 ε ends its union as a SectionInvariant defect
 status: open
 opened: 2026-12-24
+priority: P1
+cost: M
 ---
 
 
