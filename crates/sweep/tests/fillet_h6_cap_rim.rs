@@ -392,7 +392,7 @@ fn the_direction_gates_refuse_before_the_arm() {
         matches!(
             &err,
             ExtrudeError::ExtrusionEscalated { source }
-                if source.predicate == Some("extrusion_obliquity")
+                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.key())
         ),
         "expected the obliquity escalation, got {err:?}",
     );
@@ -410,7 +410,7 @@ fn the_direction_gates_refuse_before_the_arm() {
         matches!(
             &err,
             ExtrudeError::ExtrusionEscalated { source }
-                if source.predicate == Some("extrusion_normal_component")
+                if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.key())
         ),
         "expected the normal-component escalation, got {err:?}",
     );

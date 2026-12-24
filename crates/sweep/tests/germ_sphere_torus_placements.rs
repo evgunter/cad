@@ -432,7 +432,7 @@ fn a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded(
     let rod = placed(&rod, Vec3::unit_z(), 0.7, Vec3::new(0.1, 0.0, 0.0));
     let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
     let kinds = [SurfaceKind::Sphere, SurfaceKind::Cylinder];
-    a_loop_cut_in_two_is_embedded(&ball0, &rod, kinds, 2, 1);
+    a_loop_cut_in_two_is_embedded(&ball0, &rod, kinds, 2, 0);
 }
 
 /// **A ball and one half of a wall that share one half of their section are

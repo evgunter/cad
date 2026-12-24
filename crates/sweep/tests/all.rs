@@ -60,6 +60,8 @@ mod seam_region_common;
 
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
+#[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
+mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
@@ -76,6 +78,8 @@ mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
 #[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
 mod a_boxed_fillets_joints_are_read_by_the_census;
+#[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
+mod a_boxed_lofts_finish_reads_every_crease;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
@@ -224,6 +228,8 @@ mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
+#[path = "a_reversed_bodys_stated_images_are_its_own.rs"]
+mod a_reversed_bodys_stated_images_are_its_own;
 #[path = "a_revolve_takes_a_profile_on_either_side_of_its_axis.rs"]
 mod a_revolve_takes_a_profile_on_either_side_of_its_axis;
 #[path = "a_revolved_torus_holds_the_ring_its_wall_decided.rs"]
@@ -709,6 +715,8 @@ mod blend_band_reach_rows;
 mod blend_bore_two_rims;
 #[path = "blend_carrier_frames_refuse.rs"]
 mod blend_carrier_frames_refuse;
+#[path = "blend_decision_endings.rs"]
+mod blend_decision_endings;
 #[path = "blend_dual_tangent.rs"]
 mod blend_dual_tangent;
 #[path = "blend_margin_payload_interval.rs"]
@@ -899,8 +907,6 @@ mod reach_split_gate_window;
 mod reach_wall_chord_rows;
 #[path = "readback_doors.rs"]
 mod readback_doors;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_4704_r1_probes.rs"]
 mod review_4704_r1_probes;
 #[path = "review_4781_r1_probes.rs"]
@@ -1575,6 +1581,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_corner_of_two_section_splines_is_embedded.rs"]
+mod a_corner_of_two_section_splines_is_embedded;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
 mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]
@@ -1694,3 +1702,5 @@ mod completion_refuses_a_stale_row;
 mod separation_reads_turned_directions;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
+#[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+mod two_curved_rims_tangent_at_a_vertex_alone;

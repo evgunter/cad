@@ -395,7 +395,10 @@ fn near_limit_radii_refuse_typed() {
     // a root of it.
     match fillet_edges(&body, &[rim], 0.51, tol()).map_err(|r| r.error) {
         Err(BlendError::BallDoesNotFit { margin, radius, .. }) => {
-            assert_eq!(margin.predicate, "fillet3_ball_room");
+            assert_eq!(
+                margin.predicate,
+                sweep::blend::BlendDecision::BallRoom.key()
+            );
             assert_eq!(margin.sign, geom_core::Sign::Negative);
             let m = margin
                 .reading

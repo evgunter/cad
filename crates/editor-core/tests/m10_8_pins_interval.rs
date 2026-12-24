@@ -114,7 +114,7 @@ fn a0_alone() -> SymRules {
 ///
 /// Numeric rose by four in both tiers (265 -> 269, 257 -> 261) when the
 /// profile's joint pass began reading each joint's turn
-/// (`path_junction_turn`) after carrier identity: the slab's four
+/// (`profile::Gate::PathJunctionTurn`) after carrier identity: the slab's four
 /// line/line joints each decide one more, numerically. They rose by
 /// three more (269 -> 272, 261 -> 264) when the path door began reading
 /// each junction a departing leg follows again at the shorter of its
@@ -125,7 +125,7 @@ fn a0_alone() -> SymRules {
 /// ε row. Symbolic and frozen do not move, and neither does A0's yield.
 /// They rose by twelve (270 -> 282, 262 -> 274) when the simplicity pass
 /// began reading each line/line pair's gap along either one first
-/// (`segment_gap`).
+/// (`profile::Gate::SegmentGap`).
 ///
 /// Under limb 2 for every carrier (C2, fork row 204) the slab no longer
 /// certifies its box in one leaf: plain 456/282 → 2898/1668, shipped

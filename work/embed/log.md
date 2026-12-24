@@ -2393,6 +2393,15 @@ still calls the bar less the ring untraced — the carrier moves it.
   body").
   Your row that stops the census searching within one solid keeps its
   scope; the search between solids goes when REACHHOLD's build lands.
+- 2026-12-23 (from EMBEDGATE, lane arc-return): the part ask has a second reading of a
+  pair from below, along the cell's normal (`part_distance::along_the_normal`), and
+  the stall counts a cut below zero as paid once it halves how far the two ranges
+  overlap (`BELOW_ZERO_SHARE`). `STALL_CUTS` stays 256. **Why:** a part beside a
+  curved face at a slant was read by two axis-aligned boxes, which part only once each is
+  as short as the gap is wide. A bowed strip 20,000 times as long as it is thick
+  spent `RUN_CUTS`, or stalled first. With the new reading its longest idle run before a
+  paying cut is 393 with lows clipped at zero and 24 with the share. Raising the
+  constant to 1024 instead turns the slit ring's row red.
 
 ## 2026-12-23 06:20Z — the near run's chord is merged; what still stands under the rest ask (orchestrator)
 
@@ -2432,6 +2441,7 @@ still calls the bar less the ring untraced — the carrier moves it.
     - `embed/head-by-a-guess`, a head's end found by plain values and then certified in one piece, for the heads' cost: dual, letter M. A mistake here refuses valid bodies or lets a rest start too late, and the argument is short.
     - `embed/rest-beside-a-spline`, for `lily_leaf_a` and the teapot vessel's spline edge: dual, letter H. It is a new bound from below on a spline, where a mistake clears a real contact.
   - **Order under the wiring**: the feet's run, PR 9992, PR 9999, the cone's door, the heads' cost, the spline's rest. Then the rest ask lands (single, full, letter M).
+- 2026-12-23 — (EMBEDGATE, `held-plane-images`) **Seam note.** `injective.rs`'s `Rim` keeps the image its face's plane derives of a curved edge (`PlaneImage`); `plane_curve` reads through it. `a-plane-faces-image-of-a-curved-edge-is-derived-again-at-every-presentation` closed.
 
 - 2026-12-23 11:17Z — From EMBEDGATE: two slow rows of `a_thin_slabs_end_face_is_read_whole` are red on main since PR 9890 (bisected to its merge). A mirrored slab's loose pair spends its run cuts where the rows pin a bracket; refused either way. Filed P1: `main-red-a-thin-slabs-loose-faces-spend-the-run-cuts-since-pr-9890`.
 
@@ -2459,3 +2469,28 @@ still calls the bar less the ring untraced — the carrier moves it.
   - **The two tipped cones hold** in the wired tree, and PR 10050's door is what cures them.
   - **The teapot vessel**: with PR 9992 and a trim error on its spline faces supposed, every rest of it clears, and it is still refused later, for a departure at a torus/torus edge. Main is being asked for its own verdict. If main refuses it too, it does not gate the rest ask.
   - **PRs 8537 and 8634 are merged with main.** `EngineRefusal::OpensWithinBand` goes with 8537: the proof behind it leans on the lever that PR 8452 retired, and PR 9735's sentence admits a refusal at once only where no split could show either answer.
+
+- 2026-12-23, 12:35Z to 14:55Z (EMBED orchestrator):
+  - **PR 10050 is on main**: a cone's door counts two rulings. With the rest ask wired, it is what lets the two tipped cones' common body stand.
+  - **The same wrong side on a cone**: a leg along a cone's parallel reads a plane section's edge at the wrong place (1,152 of 14,760 stations on faces steeper than 70°). P0, `embed/leg-by-the-cones-parallel`, stacked on the crest's unit. Tier: dual, letter M, for the crest unit's reason.
+  - **One surface for all of them was tried and does not hold.** A sphere square to the face along the leg serves the cone and the sphere faces. On a torus of 200 m it leaves up to all of the legs near an equator without a reading, so the torus and the spindle sheet keep the crest unit's three arms.
+  - **PR 9992 lands after the crest's unit.** Through `cell_region` on a torus face moved within its error, main reads 12 of 256 cells on the wrong side and PR 9992 alone 28. The two together read all 1,024 right.
+  - **For GERM**: `ring_path.rs` reads a loop arc by its plane with the same term missing. A wrong side shows at `path_parity`, on steep cone faces, and no door is shown to ask it. The row is `a-ring-paths-piece-is-read-across-a-loop-arcs-plane-with-no-term-for-the-arcs-stand-off-its-surface`; it is P0 if one can.
+  - **The spline trim's error** is the worst sampled error, held above a floor, plus each station's measured distance from its own lift. The tour's 84 bodies keep their verdicts.
+  - **PR 10051's reviews** raised no major finding on either side. Its slow set shows 16 reds, each main's with the same first message.
+  - **The slow set, by a new rule.** The whole of `sweep`'s takes about a day on one box, so a lane runs the rows that its change can move, and compares a red one with the last nightly in place of a run on main. The whole set runs once, on the final merged head.
+  - **Class**: the `ci` profile skips the rosters (`recourse_roster::…`), which are in the slow set. A new const that names a decision reds them only on the hosted slow set or at night. A lane that adds one runs its crate's roster by name.
+  - **Main's kernel gate** was red for every PR reaching topo, since a slow-set entry stood twice in `.config/nextest.toml` after a merge. PR 10103 took one out.
+
+- 2026-12-23, 14:55Z to 17:47Z (EMBED orchestrator):
+  - **On main**: PR 10052, a leg read across an edge's plane with the edge's stand in its reach. PR 10095, which mends the slab's red: a straight edge is read as it runs. PR 10131, this log to 14:55Z. PR 10136, which moves a 6 s row of PR 9843's to the slow set, since it failed the gate's time bar for every PR on topo.
+  - **In review**, each on a frozen head with its tier set before the draw:
+    - PR 10152, a torus's parallel leg by the crest: dual, letter M.
+    - PR 10153, the spline trim's error: dual, letter M.
+    - PRs 8537 and 8634, no length on the certificate and no run at tier 3: dual, letter H, one concurrent pair for the two.
+  - **PR 10124's review raised one major finding**: a head's end that is found by plain values can stop inside the band on an edge of uneven speed. It is being mended, and a second review follows on the mended head.
+  - **PRs 8537 and 8634 keep PR 9903's rates.** `tied_vertex::parting_along` in `injective::arc_pencil` decides past the band at the tie's own arm. It stands in for the side that tier 3 keeps as a fact (PR 9909's ruling), and is no length on the certificate. EMBEDGATE and EMBEDCORNER: it goes when that fact is kept, by `embedcorner/tier-3-keeps-no-tie-at-a-lens-node`.
+  - **A bore beside a face was refused in the wired tree**, for a guard at a quarter of the reach in `cuts_in_one_piece`. On a plane, a cylinder, a sphere and a ring torus the piece is one wherever the reach reads above zero, so the guard goes, in PR 10051.
+  - **The rest ask, with everything in**: no demo body that main accepts is refused. `sweep`'s rows on bodies are being read with the ask on, 632 of them, each red one again with the ask off.
+  - **The coil springs** are accepted in the wired tree. PR 10051's last head holds them, by the lane's first reading; its last switch is being tried.
+  - **Class**: a gate run without its base compares nothing and passes. `GATE_BASE` is set to main's commit when `scripts/gates` runs in a lane; PR 10152's head went to review with one gate red that way.

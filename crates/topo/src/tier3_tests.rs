@@ -4715,3 +4715,28 @@ fn a_refused_recite_leaves_a_finished_body_its_records() {
     assert_eq!(refused, Err("no"));
     assert_eq!(kiss.records(), &held, "the refusal changed nothing");
 }
+
+/// **A body whose net volume is zero through a quadrature is unresolved
+/// at the quadrature's limit by check 7**: a domed cube beside its own
+/// reverse in one solid. No aimed ray reads its side, and its volume's
+/// enclosure holds zero by the dome's quadrature width. Red with the
+/// quadrature's width read as the body's own rounding.
+#[test]
+fn a_net_zero_domed_body_is_unresolved_at_the_quadratures_limit() {
+    let tol = Tol::witness();
+    let (domed, _) = crate::test_support_fixtures::domed_cube();
+    let mut body = domed.clone();
+    crate::graft_disjoint_all_keyed(&mut body, &domed.revert().unwrap()).unwrap();
+    body.merge_all_solids().unwrap();
+    let errors = validate_geometric(&body, tol).unwrap_err();
+    assert!(
+        errors.iter().any(|e| matches!(
+            e,
+            ValidationError::VolumeSignUnresolved {
+                limit: crate::props::SignLimit::Quadrature,
+                ..
+            }
+        )),
+        "{errors:?}"
+    );
+}
