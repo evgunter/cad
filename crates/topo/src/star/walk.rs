@@ -241,12 +241,16 @@ impl<T: Decide> Sector<T> {
     ) -> Option<Vec<Vec3<T>>> {
         let reach = self.seam.length().middle()?;
         let read = (band.zero() / reach, band.escalate() / reach);
-        let ray = |angle: f64| match self.at {
-            StarFace::Tangent(normal) => {
-                start * T::from_f64(angle.cos())
-                    + normal.vec().cross(start) * T::from_f64(angle.sin())
+        let ray = |angle: f64| {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: the turn a divider was placed at, any of which divides the corner
+            let angle = T::from_f64(angle);
+            match self.at {
+                StarFace::Tangent(normal) => {
+                    start * angle.cos() + normal.vec().cross(start) * angle.sin()
+                }
+                StarFace::Apex(apex) => apex.ruling_from(start, angle),
             }
-            StarFace::Apex(apex) => apex.ruling_from(start, T::from_f64(angle)),
         };
         Some(
             dividers(around, ray, end, read)?

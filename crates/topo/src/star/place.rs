@@ -22,7 +22,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use geom_core::{Decide, Vec3};
+use geom_core::{Decide, Real, Vec3};
 
 /// **What the corners at one point are read against**: the directions of
 /// the edges leaving it, and the normals of the plane faces and tangent
@@ -92,18 +92,22 @@ impl Around {
         let mut angles = Vec::new();
         for x in &self.edges {
             let (a, b, _) = wave(x);
-            if a.hypot(b) > flat {
-                angles.push(b.atan2(a));
+            if (a * a + b * b).sqrt() > flat {
+                // atan2: turn — the phase of a wave in the turning ray's angle
+                angles.push(Real::atan2(b, a));
             }
         }
         for n in &self.planes {
             let (a, b, c) = wave(n);
-            let (r, peak) = (a.hypot(b), b.atan2(a));
+            // atan2: turn — the phase of a wave in the turning ray's angle
+            let (r, peak) = ((a * a + b * b).sqrt(), Real::atan2(b, a));
             if r > flat && c.abs() < r {
-                let off = (-c / r).acos();
+                let off = Real::acos(-c / r);
                 angles.extend([peak - off, peak + off]);
             }
         }
+        // period: angle — an angle by construction at f64, where Period::angle() would read the
+        // same τ
         Some(angles.into_iter().map(|t| t.rem_euclid(TAU)).collect())
     }
 }
@@ -140,6 +144,8 @@ pub(super) fn dividers<T: Decide>(
     let turn = *own.beside(&ray, 0.0)?.first()?;
     // A divided corner is no less than a half turn but by the band, so an
     // end read just past the start stands a whole turn round.
+    // period: angle — an angle by construction at f64, where Period::angle() would read the
+    // same τ
     let turn = if turn < FRAC_PI_2 { TAU } else { turn };
     let beside = around.beside(&ray, flat)?;
     let one = widest(&beside, (turn - PI).max(0.0), turn.min(PI));
@@ -156,7 +162,7 @@ pub(super) fn dividers<T: Decide>(
     let wave = wave(&ray)?;
     let along = |n: &Vec3<f64>| {
         let (a, b, _) = wave(n);
-        a.hypot(b) <= flat
+        (a * a + b * b).sqrt() <= flat
     };
     for angle in &placed {
         if around.least(value(ray(*angle))?, along) < clear {
@@ -178,7 +184,12 @@ fn widest(beside: &[f64], lo: f64, hi: f64) -> (f64, f64) {
     stops.sort_by(f64::total_cmp);
     stops
         .windows(2)
-        .map(|gap| (0.5 * (gap[0] + gap[1]), 0.5 * (gap[1] - gap[0])))
+        .map(|gap| {
+            (
+                geom_core::mid_param(gap[0], gap[1]),
+                0.5 * (gap[1] - gap[0]),
+            )
+        })
         .reduce(|a, b| if b.1 > a.1 { b } else { a })
         .unwrap_or((lo, 0.0))
 }
@@ -290,7 +301,7 @@ mod tests {
                     {
                         let apart = (x - y).cos().clamp(-1.0, 1.0).acos();
                         assert!(
-                            apart < 1e-7 || apart > PI / 24.0,
+                            !(1e-7..=PI / 24.0).contains(&apart),
                             "turned {turn}, {beside:?}: {apart} apart"
                         );
                     }
