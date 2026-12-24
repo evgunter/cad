@@ -36,8 +36,10 @@
 //! place are read as real numbers (DESIGN `[simple.conditioned]`) only
 //! where their lever is within the session box, at a rounded scalar
 //! (`f64`, a dual's value channel; an enclosure's proved sign holds its
-//! own rounding). The slope's verdict past its lever ([`slope_lever`]) is
-//! a window (`CompositeRead::Posed`); so is every crossing where the
+//! own rounding). Where the slope's verdict is past its lever
+//! ([`slope_levers`]) at one end of the piece the piece is cut, and where
+//! it is past it all along the piece is a window
+//! (`CompositeRead::Posed`); so is every crossing where the
 //! numbers the residual is formed from pass the box themselves
 //! ([`lever_length`]). A crossing whose place's lever (`L` over a lower
 //! bound on its sine, [`root_lever`]) is within the box is **steep**: its
@@ -322,8 +324,16 @@ fn read<T: crate::ScalarLanes>(
             else {
                 return cut(piece, floor, &read).map(Step::Halve);
             };
-            // The monotone verdict is read only where its own pose holds.
-            if !posed(slope_lever(&piece, &slope)) {
+            // The monotone verdict is read only where its own pose holds. A
+            // carrier flat at one end of the piece fails it there alone: the
+            // piece is cut while some coefficient's sign is posed, as one
+            // whose slope changes sign is. Where none is, no part of the
+            // piece has a sign to read.
+            let [least, most] = slope_levers(&piece, &slope);
+            if !posed(least) {
+                if posed(far) && posed(most) {
+                    return cut(piece, floor, &read).map(Step::Halve);
+                }
                 return Err(Unsettled::Meter {
                     row: CompositeRead::Posed.erased(),
                 }
@@ -837,7 +847,7 @@ fn cut<T: Decide>(
 ///   (the form and the residual read the band apart by their rounding, so
 ///   where the form first reads past the band the residual can still read
 ///   inside it). The piece's slope is posed one-signed across `outer`
-///   ([`slope_lever`]), so the bracket holds one meeting.
+///   ([`slope_levers`]), so the bracket holds one meeting.
 /// - **joined** (shallow, `joined` naming an end of `[lo, hi]` that is a
 ///   span end): that end read within the band, its side not decided, and
 ///   the other decided past it. Band-decided sides cannot show that the
@@ -993,7 +1003,7 @@ impl geom_core::scalar_map::HoldsNoScalar for Closing {}
 /// run has at least the box of; `R` replaces the box here once a `Tol`
 /// reaches the walk. The one comparison the walk's poses read: a
 /// crossing's place ([`root_lever`]) and its slope's verdict
-/// ([`slope_lever`]).
+/// ([`slope_levers`]).
 fn posed<T: crate::ScalarLanes>(lever: T) -> bool {
     // An enclosure's proved sign holds its own rounding: the pose
     // governs only rounded signs.
@@ -1098,16 +1108,22 @@ fn root_lever<T: Decide>(
 /// sixteen units of it stay under the slope's least coefficient `m`:
 /// `ADMISSION_FLOOR · 2n · M · max|D| ÷ m` within the box ([`posed`]).
 /// The lever does not read ε: no band enters a sign.
-fn slope_lever<T: Decide>(piece: &Piece<T>, slope: &[T]) -> T {
-    let least = slope.iter().map(|v| v.abs()).fold(slope[0].abs(), T::min);
+///
+/// The second is the same lever over the row's **greatest** coefficient:
+/// within the box, the row's rounding leaves that one its sign, and a cut
+/// parts it from the ones it swamps.
+fn slope_levers<T: Decide>(piece: &Piece<T>, slope: &[T]) -> [T; 2] {
+    let first = slope[0].abs();
+    let least = slope.iter().map(|v| v.abs()).fold(first, T::min);
+    let greatest = slope.iter().map(|v| v.abs()).fold(first, T::max);
     let most = piece.den.iter().map(|v| v.abs()).fold(T::zero(), T::max);
     let n = T::integer(piece.num.len().saturating_sub(1));
-    T::lit(geom_core::lit!(geom_core::tolerance::ADMISSION_FLOOR))
+    let rounding = T::lit(geom_core::lit!(geom_core::tolerance::ADMISSION_FLOOR))
         * T::integer(2_usize)
         * n
         * piece.terms
-        * most
-        / least
+        * most;
+    [rounding / least, rounding / greatest]
 }
 
 /// **A continuation's side's lever**, as a length: the length `L` the
@@ -1116,7 +1132,7 @@ fn slope_lever<T: Decide>(piece: &Piece<T>, slope: &[T]) -> T {
 /// the side is read at. The side is read only where sixteen units of the
 /// grown rounding stay under that distance: `ADMISSION_FLOOR · L · growth
 /// ÷ |metres|` within the box ([`posed`]). As the slope's
-/// ([`slope_lever`]), it does not read ε.
+/// ([`slope_levers`]), it does not read ε.
 fn continued_lever<T: Decide>(length: T, growth: T, metres: T) -> T {
     T::lit(geom_core::lit!(geom_core::tolerance::ADMISSION_FLOOR)) * length * growth / metres.abs()
 }

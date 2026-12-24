@@ -200,6 +200,8 @@ mod review_r2_rows;
 #[cfg(test)]
 mod end_window_rows;
 #[cfg(test)]
+mod flat_at_a_knot_rows;
+#[cfg(test)]
 mod flattening_end_rows;
 
 #[cfg(any(test, feature = "test-support"))]

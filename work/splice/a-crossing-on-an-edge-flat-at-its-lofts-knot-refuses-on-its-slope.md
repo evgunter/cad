@@ -48,6 +48,7 @@ as one of mixed sign is, and only a piece at the floor refuses. The rows
 that pin `CompositeRead::Posed` for a curve that is shallow all along
 (`enclosure_rows.rs`) would then say what such a curve refuses with.
 
-Not in reach of PR 10397 (its one file of `curve_face/` is
-`spline_face.rs`) or PR 10186 (none of `curve_face/`), by their file lists;
-neither was run.
+PR 10365's head (`walk.rs`, "A piece too short for its own slope row is
+read off its knot span") keeps this refusal: a one-signed row whose lever is
+not posed is still a window there, by reading; its earlier head was run and
+refuses all eight. PRs 10397 and 10186 change nothing in this reading.
