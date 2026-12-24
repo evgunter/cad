@@ -15414,8 +15414,20 @@ enum Declined {
 /// 2. In reach of `R` nothing bounds the face but `E` and `O`, and `V` is
 ///    the only vertex; no copy of either by whole turns but the one through
 ///    `V` meets it ([`only_copy_through`]).
-/// 3. `E` strictly advances across the columns wherever it is in `R`, one
-///    run from `V` ([`leaves_line`]), and reaches the far column inside `R`.
+/// 3. `E` is decided past the far column somewhere (`t₁`, sought at
+///    [`PLACES_ALONG`]), within `R`'s reach along the columns up to there; and
+///    over its **whole** span, wherever it is in `R`, it strictly advances
+///    across the columns, one run from `V` ([`leaves_line`]).
+///
+/// **Why `E` in `R` is one graph over the columns, whatever it does past
+/// them.** From `V` to `t₁` it is within `R`'s reach along the columns, so it
+/// is in `R` until it first meets the far column, at `t*`. The pieces that
+/// meet `R` are one run from `V`, over which it advances, so past `t*` it is
+/// past the column, and out of `R`, as far as the run goes; and after the run
+/// no piece meets `R`. So `E` in `R` is `E` from `V` to `t*`, once in every
+/// column. Which crossing `t₁` is does not matter: had `E` come back into `R`
+/// before it or after it, there would be a second run or a retreat, and the
+/// corner is not read.
 ///
 /// **Why the region holds the face's part of the cell.** Take a point `p`
 /// of the face in `R`, which is convex and holds `V`, and the segment from
@@ -15519,6 +15531,18 @@ fn along_the_next_edge<'a>(
     Err(why)
 }
 
+/// **Where along the shared edge a point past the far column is sought**
+/// ([`in_columns`]), as shares of its span from the vertex: the far end, where
+/// an edge that runs on is, and then by halves, which find where one that
+/// turns back is out. One past it at none of these is not read, though it may
+/// cross between them; and one past even the vertex's column at none of them
+/// is refused at once ([`Declined::Always`]), though a cell narrower than what
+/// it is out by between them could read it.
+const PLACES_ALONG: [f64; 16] = [
+    1.0, 0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875, 0.0625, 0.1875, 0.3125, 0.4375, 0.5625,
+    0.6875, 0.8125, 0.9375,
+];
+
 /// [`along_the_next_edge`] in the frame about `vc` with the axes `A`,
 /// across the columns, and `B`, along them; `straight` where `B` is the
 /// next edge's own direction.
@@ -15547,16 +15571,38 @@ fn in_columns<'a>(
     let (across, along) = (ends(cell[0])?, ends(cell[1])?);
     let start = ends(beside.at(next.t_v)[0])?;
     let x = past_line(across.lo().min(0.0), across.hi().max(0.0));
-    // `E`'s parameters from `V` to one past the far column.
+    // `E`'s parameters from `V` to one decided past the far column: its far
+    // end, or, where `E` has turned back by then, as one side of a lens
+    // does, one on the way there.
     let far = shared.end.pick((shared.span.1, shared.span.0));
-    let past = |t: f64| curve.at(at(t))[0].ends().is_some_and(|c| c.lo() >= x.1);
+    let across_at = |t: f64| curve.at(at(t))[0].ends().map_or(f64::NAN, |c| c.lo());
+    let past = |t: f64| across_at(t) >= x.1;
     let t0 = shared.end.pick(shared.span);
-    if !(x.1 > 0.0 && (far - t0).is_finite() && past(far)) {
-        return Err(Declined::Here);
+    if !(x.1 > 0.0 && (far - t0).is_finite()) {
+        return Err(Declined::Always);
     }
+    let mut leaves = false;
+    let Some(crossed) = PLACES_ALONG.into_iter().find_map(|share| {
+        let t = if share == 1.0 {
+            far
+        } else {
+            t0 + (far - t0) * share
+        };
+        let c = across_at(t);
+        leaves |= c > 0.0;
+        (c >= x.1).then_some(t)
+    }) else {
+        // A smaller cell's far column is nearer `V`'s, and one of these
+        // places past `V`'s is past it.
+        return Err(if leaves {
+            Declined::Here
+        } else {
+            Declined::Always
+        });
+    };
     // Any one past it does, so it is found only to a 64th of the stretch it
     // ends: each step reads the curve, which restricts a spline's net.
-    let (mut short, mut long) = (t0, far);
+    let (mut short, mut long) = (t0, crossed);
     while (long - short).abs() * 64.0 > (long - t0).abs() {
         let m = geom::mid_param(short, long);
         if m == short || m == long {
@@ -41416,6 +41462,72 @@ mod presentation_rows {
             let why = got.map(|_| ()).err();
             assert_eq!(why, (!read).then_some(Declined::Here), "up to {top}");
         }
+    }
+
+    /// What [`along_the_next_edge`] reads of [`spline_corner`]'s corner at
+    /// `(1, 0)`, its columns along `u`, in the cell `(0.95, 1.05) × (−0.01,
+    /// top)`: the shared cubic of these control points, and the line back to
+    /// the origin.
+    fn cubic_along_the_line(net: [(f64, f64); 4], top: f64) -> Result<(), Declined> {
+        let b = spline_corner(
+            &net,
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            Vec::new(),
+        );
+        let (s, local) = (floor(), at_the_corner());
+        let piece = Piece {
+            u: (0.95, 1.05),
+            v: (-0.01, top),
+            ..piece_on(&s, &b, &local, 1)
+        };
+        along_the_next_edge(&piece, 0, 1, vertex(1), band()).map(|_| ())
+    }
+
+    /// **A shared curve that crosses the columns and comes back past them is
+    /// read up to where it crosses** ([`along_the_next_edge`], step 3): one
+    /// side of a lens, whose far end is on the line again, a unit away. Its
+    /// mid-point is its farthest across, at 0.45. A cell that ends well short
+    /// of that is read; one that ends at it, where the curve grazes the far
+    /// column and is decided past it nowhere, is not, and a smaller one may
+    /// be. Red if the curve's far end alone is asked, or if a graze is taken
+    /// for a crossing.
+    #[test]
+    fn one_side_of_a_lens_is_read_up_to_where_it_crosses_the_columns() {
+        let lens = [(1.0, 0.0), (1.0, 0.6), (0.0, 0.6), (0.0, 0.0)];
+        for top in [0.01, 0.05, 0.1] {
+            assert_eq!(cubic_along_the_line(lens, top), Ok(()), "up to {top}");
+        }
+        assert_eq!(cubic_along_the_line(lens, 0.45), Err(Declined::Here));
+    }
+
+    /// **A shared curve that crosses the columns and comes back into the cell
+    /// is not read** ([`along_the_next_edge`], step 3): a cubic that leaves the
+    /// corner up `u = 1`, turns over far above the cell, and comes down
+    /// through it at `u ≈ 1.03`. The face is left of it going up and right of
+    /// it coming down, so the cell holds face points past the returning
+    /// branch, on the wrong side of the first: a region over the first
+    /// crossing alone would hide a partner that crosses the face there. With
+    /// the returning branch outside the cell's reach the corner is read. Red
+    /// if the curve past its first crossing is not looked at.
+    #[test]
+    fn a_shared_curve_that_comes_back_into_the_cell_is_not_read() {
+        for (back, read) in [(1.03, false), (1.5, true)] {
+            let net = [(1.0, 0.0), (1.0, 1.0), (back, 1.0), (back, -0.5)];
+            for top in [0.01, 0.05] {
+                let got = cubic_along_the_line(net, top);
+                assert_eq!(got.is_ok(), read, "back at {back}, up to {top}: {got:?}");
+            }
+        }
+    }
+
+    /// **A shared curve that is past the next edge's line nowhere it is asked
+    /// is refused at once** ([`Declined::Always`], [`PLACES_ALONG`]): one that
+    /// comes out by about 1e-6 at the corner and runs on behind it. Red if such a corner
+    /// is split.
+    #[test]
+    fn a_shared_curve_past_the_next_edges_line_nowhere_is_not_split() {
+        let net = [(1.0, 0.0), (1.0, 1e-4), (1.2, -0.5), (1.4, -0.9)];
+        assert_eq!(cubic_along_the_line(net, 0.05), Err(Declined::Always));
     }
 
     /// Whether a presentation's rectangle holds the chart point `(x, y)`.
