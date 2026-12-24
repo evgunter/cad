@@ -731,6 +731,7 @@ which is what actually moves the number.
 | validate.rs:1795 | tangent_second_order | κ_rel × arm²/2 | m | OK |
 | validate.rs (check 6's planar arm, through `Body::planar_loop_winding`) | bool_ring_run_winding | (outward · Newell sum, each curved edge's bulge added) / loop perimeter | m | FIXED (F4) |
 | validate.rs (check 7, `PLUS_V_SIGN` → `props::role_walk_set` → `props::read_sign`) | positive_volume_exact | the solid's volume, its certified enclosure's sign alone: `Margin::sign_of` against `Band::enclosure_sign()` (D10's bandless sign read) | — | OK (no length is held against the band, so there is no dimension to convert) |
+| props/settle.rs (`Claim::step` → `relation_step`, `Claim::checked`) | the caller's name (`Settle::AtMost`, `AtLeast`, `Contains`; the kernel asks none of itself) | what a claim on a volume leaves: `bound + tolerance` less the certified volume, widened by what a move of the boundary's points by less than ε changes (`geom_brep::boundary_move`); and, before a volume is read, the tolerance and `hi − lo` themselves. Each is a volume read for its sign alone: `Margin::sign_of` against `Band::enclosure_sign()` | — | OK (no length is held against the band, so there is no dimension to convert; it was `(bound − V)/A`, a mean thickness, against the band) |
 | geom-brep sector_shape.rs (the three rungs) | sector_arm / sector_reflex / sector_straight | arm = shorter bounding chord (m); sin/cos × arm | m | OK — ONE implementation since the S5 sector-predicate unit, and since #652 ONE name set: the former `bool_sector_*` / `split_sector_*` pairs were the same computation on the same quantity, which is why this was already one row |
 | sector_shape.rs (`apex_shape`) | sector_apex_tilt / sector_apex_window | `sin α·‖n_r‖` levered by the arm (m): how far the plane's side varies round a cone's apex rulings; `2 sin α·sin(Δφ/2)` levered by the arm (m): the chord between two rulings' points a lever out, the window's width and an extremal ruling's distance in from each bound | m | OK (SPLITDOOR) |
 | face_normal.rs (`cone_point`) | cone_off_axis / cone_at_apex | a point's distance off a cone's axis, and from its apex (m), through `Margin::norm3` | m | OK (SPLITDOOR; `cone_off_axis` was `bool_cone_off_axis`) |
@@ -2775,6 +2776,21 @@ Flagged, NOT fixed here (dispositions):
   band, its tie taking the lesser run. Its K samples reach the sink
   under `pm_census_ef_wall_over`. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
+
+- **F63** (added by SCALAR's volume-tolerance unit)
+  `topo/src/props/settle.rs` `probe_reads`: whether a narrower enclosure
+  could hold a claim on a volume, whether one could fail it, and whether a
+  containment is wide enough for any volume to clear both its ends, each
+  under the claim's own name and each a volume read for its sign alone.
+  They steer the walk and settle no claim: a claim holds or fails by the
+  two readings `relation_step` logs (`V_hi + δ` and `V_lo − δ` against the
+  bound), and these say only whether to refine again. Read as could not,
+  they end the walk in `MassPropsError::Undetermined`, a refusal the log's
+  own two readings show undecided. Logged, they put two more questions a
+  round under a name that asked one. **Carried as
+  `k_stats::unlogged("F63", ..)`**. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
+  `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

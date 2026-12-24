@@ -16,12 +16,12 @@ two spline walls and two analytic walls already have
 C2's structural paragraph). PR 9418 (`sectarms/rimzero`) builds the
 certificate without a new selector arm: the three readings (the row's
 distance decided Zero, the wall's slope across it one-signed with a
-margin, no exact branch reading apart from it) are the boundary pass's
-`Side` region at build (`Pass::side_region`,
+margin) are the boundary pass's `Side` region at build, which also asks
+that no exact branch read apart from it (`Pass::side_region`,
 `crates/geom-brep/src/ssi/boundary.rs`) and limb 3's side arm at rest
 (`side_stretch`, same file; `one_arc.rs` `side_piece`). Both read one
-per-surface reader (`side_cover`, `read_stretch_by`, `clears`,
-`stretch_clear`), so build and rest agree, but the edge still resolves
+per-surface reader and one strip bound (`read_stretch_by`,
+`strip_pieces`, `ends_short`), but the edge still resolves
 through the residual witness and limb 3, not as `Structural`.
 
 A `Structural` arm for spline × implicit would need tube-based cells in

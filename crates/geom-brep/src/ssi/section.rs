@@ -31,9 +31,8 @@
 //!
 //! The SSI's boundary pass calls this on the four sides of a wall's
 //! knot rectangle (`super::boundary`). Limb 3's side arm reads any
-//! stretch of a side through [`SectionReader`]: the same pieces cut to
-//! the stretch ([`Stretch`]), its distance and its refined sign read as
-//! the whole side's are.
+//! stretch of a side through [`SectionReader`]: the same pieces, each cut
+//! to the stretch, and its distance read over them.
 
 use crate::ssi::boundary::BoundaryRead;
 use geom::NurbsCurve3;
@@ -477,11 +476,7 @@ impl Pieces {
         // `W` from the same scaled weights as `h`: `φ = h/W` only when
         // both carry the one factor.
         let w: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
-        let add: Vec<f64> = kv
-            .interior_knots()
-            .flat_map(|(k, mult)| core::iter::repeat_n(k, p.saturating_sub(mult)))
-            .collect();
-        let refinement = RingRefinement::new(kv, &add).ok()?;
+        let refinement = to_beziers(kv)?;
         let (h, w) = (refinement.refine(&h), refinement.refine(&w));
         let knots = refinement.knots();
         let breaks: Vec<f64> = knots.breakpoints().collect();
@@ -552,6 +547,17 @@ impl Pieces {
             })
             .collect()
     }
+}
+
+/// The refinement that cuts a curve on `kv` into its Bézier pieces: every
+/// interior knot raised to multiplicity `p`.
+fn to_beziers(kv: &geom_core::spline::KnotVector) -> Option<RingRefinement> {
+    let p = kv.degree();
+    let add: Vec<f64> = kv
+        .interior_knots()
+        .flat_map(|(k, mult)| core::iter::repeat_n(k, p.saturating_sub(mult)))
+        .collect();
+    RingRefinement::new(kv, &add).ok()
 }
 
 /// The hull of the Bernstein ratios `h_i/W_i` of pieces (every weight
@@ -674,55 +680,12 @@ impl SectionReader {
         self.pieces.metres_over(a, b)
     }
 
-    /// Whether `φ` is the plane's distance read by its origin and normal,
-    /// whose slope per metre is a sine, never above 1.
-    pub(crate) fn is_distance(&self) -> bool {
-        self.pieces.scale.is_none()
-    }
-
-    /// The stretch `[a, b]` of the curve: its pieces cut to it.
-    pub(crate) fn stretch(&self, (a, b): (f64, f64)) -> Stretch {
-        Stretch {
-            pieces: self.pieces.over(a, b),
-            lift: self.pieces.lift,
-        }
-    }
-
-    /// The plane distance `φ` over the stretch `[a, b]` of the curve,
-    /// enclosed.
-    pub(crate) fn over(&self, t: (f64, f64)) -> Interval {
-        self.stretch(t).distance()
-    }
-}
-
-/// A stretch of a curve, as the Bernstein coefficients of `h` and `W`
-/// over its pieces cut to it ([`SectionReader::stretch`]).
-pub(crate) struct Stretch {
-    pieces: Vec<(Vec<Interval>, Vec<Interval>)>,
-    /// The stored partner's `φ` less the one read ([`Pieces`]'s).
-    lift: Interval,
-}
-
-impl Stretch {
-    /// The plane distance `φ` over the stretch, enclosed as
-    /// [`Pieces::distance`] encloses the whole curve's.
-    pub(crate) fn distance(&self) -> Interval {
-        ratio_hull(self.pieces.iter().map(|(hc, wc)| (hc, wc)))
-    }
-
-    /// The sign of `φ` over the stretch, read on its refined hull as
-    /// [`boundary_section`] reads a whole side's, spending `budget`'s
-    /// halvings.
-    ///
-    /// # Errors
-    ///
-    /// As [`refined_sign`].
-    pub(crate) fn sign(&self, budget: &mut usize) -> Result<Option<bool>, SignBudget> {
-        stored_sign(
-            self.pieces.iter().map(|(hc, wc)| (hc, wc)),
-            self.lift,
-            budget,
-        )
+    /// The partner's `φ` over the stretch `[a, b]` of the curve, enclosed
+    /// over its pieces cut to it, as [`Pieces::distance`] encloses the
+    /// whole curve's.
+    pub(crate) fn over(&self, (a, b): (f64, f64)) -> Interval {
+        let pieces = self.pieces.over(a, b);
+        ratio_hull(pieces.iter().map(|(hc, wc)| (hc, wc)))
     }
 }
 
