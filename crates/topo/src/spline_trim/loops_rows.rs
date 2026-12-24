@@ -100,6 +100,42 @@ fn a_face_with_holes_bounds_one_region() {
     assert_eq!(read(METRE, &turned), Ok(()));
 }
 
+/// An outline whose sides stand where the cut that reaches them from the
+/// chart's own side rounds short of them, round a hole.
+#[test]
+fn an_outline_whose_cuts_round_short_of_it_is_read() {
+    let ([l, r], [b, t]) = (
+        [0.083_333_333_333_333_31, 0.916_666_666_666_666_6],
+        [0.083_333_333_333_333_33, 0.549_999_999_999_999_9],
+    );
+    let outline = polygon(&[[l, b], [r, b], [r, t], [l, t]]);
+    let ring = hole(square([0.5, 0.3], 0.1));
+    assert_eq!(read(METRE, &[outline, ring]), Ok(()));
+}
+
+/// **A cell cut to a rectangle holds all of it**, whatever the cuts round
+/// to, and reaches no further past it than they do.
+#[test]
+fn a_cell_cut_to_a_rectangle_holds_it() {
+    let cell = &bezier_cells(&chart(METRE)).unwrap()[0];
+    let at = |k: u32| f64::from(k + 1).sin().abs();
+    for k in 0..2000 {
+        let side = |k| {
+            let (a, b) = (at(k), at(k + 7));
+            (a.min(b), a.max(b))
+        };
+        let want = Rect {
+            u: side(k),
+            v: side(k + 3),
+        };
+        let got = cell.restricted(want).rect;
+        for ((w0, w1), (g0, g1)) in [(want.u, got.u), (want.v, got.v)] {
+            assert!(g0 <= w0 && w1 <= g1, "{want:?} is cut to {got:?}");
+            assert!(w0 - g0 < 1e-15 && g1 - w1 < 1e-15, "{want:?}, {got:?}");
+        }
+    }
+}
+
 #[test]
 fn a_ring_wound_as_its_outer_loop_refuses() {
     let ring = polygon(&square([0.3, 0.3], 0.1));
@@ -188,7 +224,7 @@ fn a_side_by_side_gap_is_read_in_metres() {
     };
     assert_eq!(slant(30.0, 1.0), Ok(()), "clear by 30 ε");
     let near = Err(LoopsUnread::Near([0, 1]));
-    let in_band = |read| matches!(read, Err(LoopsUnread::InBand(_)));
+    let in_band = |read| matches!(read, Err(LoopsUnread::InBand(..)));
     assert!(in_band(slant(5.0, 1.0)), "5 ε: {:?}", slant(5.0, 1.0));
     for gap in [0.5, 0.0, -5.0] {
         assert_eq!(slant(gap, 1.0), near, "{gap} ε");
@@ -298,7 +334,7 @@ fn a_diagonal_gap_is_read_as_the_crow_flies() {
             &[outer, hole(vec![[c, c], [0.7, c], [0.7, 0.7], [c, 0.7]])],
         )
     };
-    assert!(matches!(read(9.0), Err(LoopsUnread::InBand(_))), "9 ε");
+    assert!(matches!(read(9.0), Err(LoopsUnread::InBand(..))), "9 ε");
     assert_eq!(read(11.0), Ok(()), "11 ε");
     let box_at = |u: f64, v: f64| Rect {
         u: (u, u + 1.0),
