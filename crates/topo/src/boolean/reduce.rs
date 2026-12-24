@@ -10301,6 +10301,9 @@ mod spline_face_rows {
         let sheet = |r: f64, u, v| {
             let mut body = Body::<f64>::new();
             let face = cyl_wall_sheet(&mut body, CylFrame::canonical(r), u, v, tol);
+            // The face's loop as its sense has it: the face is the window.
+            let sense = geom_brep::FaceSense::ALONG;
+            crate::test_support_fixtures::set_sheet_sense(&mut body, face, sense, tol);
             (body, face)
         };
         let read = |rule| {

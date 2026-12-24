@@ -138,9 +138,9 @@ fn a_glued_sector_with_an_in_band_tilt_at_its_arm_lumps_as_glued() {
 fn a_glued_sectors_divider_in_band_at_its_arm_lies_in_the_partner() {
     let s = core::f64::consts::FRAC_1_SQRT_2;
     let chevron = [(0.0, 0.0), (-s, -s), (0.2, 0.0), (-s, s)];
-    let around = [(-0.75, -0.8), (0.3, -0.05), (0.3, 0.05), (-0.75, 0.8)];
-    // The centre of the chevron's box, 0.84 in half-diagonal: the ball the
-    // door reads the pair on is the one about the operands' box overlap.
+    let around = [(-0.72, -0.73), (0.215, -0.03), (0.215, 0.03), (-0.72, 0.73)];
+    // The centre of the chevron's box. The lower top's own is 0.87 in
+    // half-diagonal, so over it the tilt is under the zero band.
     let c = [(0.2 - s) / 2.0, 0.0, 0.0];
     unites_as_glued_though_tilted_in_band(&around, &chevron, (c, [0.0, 1.0, 0.0]));
 }
@@ -178,7 +178,8 @@ fn unites_as_glued_though_tilted_in_band(
         .find(|p| p.class() == GlueClass::Rest)
         .unwrap_or_else(|| {
             panic!(
-                "the door glues the top against the tilted bottom, Rest: {:?}",
+                "the door glues the top against the tilted bottom, Rest: {:?}, {:?}",
+                decls.pairs,
                 super::union(&lower, &upper, tol()).err()
             )
         });
