@@ -154,7 +154,9 @@ fn recorded(b: &S, l: Line) -> Vec<f64> {
                     _ => {}
                 }
                 let o = p(y);
-                p(x).into_iter().filter(|a| o.iter().any(|b| near(*a, *b))).collect()
+                p(x).into_iter()
+                    .filter(|a| o.iter().any(|b| near(*a, *b)))
+                    .collect()
             }
             (Cell::Edge(e), Cell::Face(_)) | (Cell::Face(_), Cell::Edge(e)) => {
                 let (u, v) = b.edge_vertices(e).unwrap();
@@ -262,20 +264,46 @@ fn battery(name: &str, b: &S, l: Line, (lo, hi): (f64, f64)) {
         let axis = x.cross(y);
         let o = l.o + l.d * at(0.5) + x * off + axis * -3.0;
         let p = sketch_from_axes(o, x, y, tol());
-        tools.push((w.into(), done(extruded(p, vec![circle((0.0, 0.0), r, 0.4)], 6.0, tol()))));
+        tools.push((
+            w.into(),
+            done(extruded(p, vec![circle((0.0, 0.0), r, 0.4)], 6.0, tol())),
+        ));
     }
     let notch = |s0: f64, s1: f64| {
         let p = sketch_from_axes(l.o + l.d * s0, l.n, m, tol());
-        let flip = if l.n.cross(m).dot(l.d) > 0.0 { 1.0 } else { -1.0 };
-        let p = if flip > 0.0 { p } else { sketch_from_axes(l.o + l.d * s0, m, l.n, tol()) };
-        done(extruded(p, vec![rect(-0.05, -0.06, 0.07, 0.08)], s1 - s0, tol()))
+        let flip = if l.n.cross(m).dot(l.d) > 0.0 {
+            1.0
+        } else {
+            -1.0
+        };
+        let p = if flip > 0.0 {
+            p
+        } else {
+            sketch_from_axes(l.o + l.d * s0, m, l.n, tol())
+        };
+        done(extruded(
+            p,
+            vec![rect(-0.05, -0.06, 0.07, 0.08)],
+            s1 - s0,
+            tol(),
+        ))
     };
     tools.push(("notch".into(), notch(at(0.4), at(0.6))));
-    tools.push(("ball".into(), done(ball_poled_z(0.1, l.o + l.d * at(0.5) - Point3::origin(), tol()))));
+    tools.push((
+        "ball".into(),
+        done(ball_poled_z(
+            0.1,
+            l.o + l.d * at(0.5) - Point3::origin(),
+            tol(),
+        )),
+    ));
     let ball = tools.last().unwrap().1.clone();
     tools.rotate_left(10);
     let only = std::env::var("ONLY").unwrap_or_default();
-    for (w, t) in tools.iter().filter(|(w, _)| w.contains(&only) && (!only.is_empty() || !w.starts_with("bore"))) {
+    for (w, t) in tools
+        .iter()
+        .filter(|(w, _)| w.contains(&only) && (!only.is_empty() || !w.starts_with("bore")))
+    {
         let less = say(&format!("{name} less {w}"), topo::subtract(b, t, tol()), l);
         say(&format!("{name} meet {w}"), topo::intersect(b, t, tol()), l);
         if w == "square" || w == "tilt m" {
@@ -283,19 +311,45 @@ fn battery(name: &str, b: &S, l: Line, (lo, hi): (f64, f64)) {
         }
         if let (Some(b), true) = (less, ["square", "tilt mn", "bore n"].contains(&w.as_str())) {
             let next = ortho(at(0.2), -l.d);
-            say(&format!("{name} less {w} less bottom"), topo::subtract(&b, &next, tol()), l);
+            say(
+                &format!("{name} less {w} less bottom"),
+                topo::subtract(&b, &next, tol()),
+                l,
+            );
             let next = ortho(at(0.25), l.n * 0.2 - l.d + m * 0.4);
-            say(&format!("{name} less {w} less tilted bottom"), topo::subtract(&b, &next, tol()), l);
+            say(
+                &format!("{name} less {w} less tilted bottom"),
+                topo::subtract(&b, &next, tol()),
+                l,
+            );
             split(&format!("{name} less {w} split"), &b, l, at(0.3), l.d);
         }
     }
     if !only.is_empty() {
         return;
     }
-    say(&format!("{name} plus notch"), topo::union(b, &notch(at(0.4), at(0.6)), tol()), l);
-    say(&format!("{name} plus ball"), topo::union(b, &ball, tol()), l);
-    say(&format!("{name} plus notch over the end"), topo::union(b, &notch(at(0.8), hi + 0.05), tol()), l);
-    for (w, n) in [("square", l.d), ("tilt m", l.d + m), ("tilt n", l.d + l.n * 0.5), ("tilt mn", l.d + m * 0.7 + l.n * 0.3), ("steep", l.d * 0.1 + m)] {
+    say(
+        &format!("{name} plus notch"),
+        topo::union(b, &notch(at(0.4), at(0.6)), tol()),
+        l,
+    );
+    say(
+        &format!("{name} plus ball"),
+        topo::union(b, &ball, tol()),
+        l,
+    );
+    say(
+        &format!("{name} plus notch over the end"),
+        topo::union(b, &notch(at(0.8), hi + 0.05), tol()),
+        l,
+    );
+    for (w, n) in [
+        ("square", l.d),
+        ("tilt m", l.d + m),
+        ("tilt n", l.d + l.n * 0.5),
+        ("tilt mn", l.d + m * 0.7 + l.n * 0.3),
+        ("steep", l.d * 0.1 + m),
+    ] {
         split(&format!("{name} split {w}"), b, l, at(0.45), n);
     }
 }
@@ -335,7 +389,14 @@ fn r3_boss() {
 #[test]
 fn r3_bore() {
     for (n, seam) in [("rod in bore off", PI / 2.0), ("rod in bore on", 0.0)] {
-        let ring = prism(vec![rect(-3.0, -3.0, 3.0, 3.0), circle((0.0, 0.0), 1.0, PI / 2.0)], 0.0, 1.0);
+        let ring = prism(
+            vec![
+                rect(-3.0, -3.0, 3.0, 3.0),
+                circle((0.0, 0.0), 1.0, PI / 2.0),
+            ],
+            0.0,
+            1.0,
+        );
         let rod = prism(vec![circle((0.7, 0.0), 0.3, seam)], 0.2, 0.6);
         both(n, &ring, &rod, Z(), (0.2, 0.8));
     }
@@ -366,16 +427,27 @@ fn r3_cone_block() {
     let m = l.d.cross(l.n);
     let p = sketch_from_axes(l.o, l.d, m, tol());
     let flip = l.d.cross(m).dot(l.n) > 0.0;
-    let p = if flip { p } else { sketch_from_axes(l.o, m, l.d, tol()) };
-    let r = if flip { rect(0.2, -0.3, 0.8, 0.4) } else { rect(-0.3, 0.2, 0.4, 0.8) };
+    let p = if flip {
+        p
+    } else {
+        sketch_from_axes(l.o, m, l.d, tol())
+    };
+    let r = if flip {
+        rect(0.2, -0.3, 0.8, 0.4)
+    } else {
+        rect(-0.3, 0.2, 0.4, 0.8)
+    };
     let b = done(extruded(p, vec![r], 0.6, tol()));
     both("cone block", &cone(), &b, l, (0.2, 0.8));
 }
 #[test]
 fn r3_cones() {
     let l = cone_line();
-    let turn = Affine3::translation(l.d * 0.1) * Affine3::rotation_about_axis(l.o, UnitVec3::squared(l.d).get(), PI);
-    let b = done(topo::transform_rigid(&cone(), &geom_core::test_support::rigid(&turn, tol())).unwrap());
+    let turn = Affine3::translation(l.d * 0.1)
+        * Affine3::rotation_about_axis(l.o, UnitVec3::squared(l.d).get(), PI);
+    let b = done(
+        topo::transform_rigid(&cone(), &geom_core::test_support::rigid(&turn, tol())).unwrap(),
+    );
     let k = 1.25f64.sqrt();
     both("cones", &cone(), &b, l, (0.1, k));
 }
@@ -387,7 +459,11 @@ fn r3_cost() {
     loops.extend((0..n).map(|i| circle((f64::from(i) * 3.0 + 1.0, 1.0), 1.0, 0.3)));
     let plate = prism(loops, 0.0, 1.0);
     for k in [0.0, 0.3] {
-        let l = Line { o: Point3::new(0.0, 0.0, 0.5), d: Vec3::unit_z(), n: Vec3::unit_x() };
+        let l = Line {
+            o: Point3::new(0.0, 0.0, 0.5),
+            d: Vec3::unit_z(),
+            n: Vec3::unit_x(),
+        };
         let t = half(l, 0.0, Vec3::new(k, 0.1 * k, 1.0));
         let start = std::time::Instant::now();
         let got = topo::subtract(&plate, &t, tol());
@@ -408,8 +484,20 @@ fn whole(c: (f64, f64), r: f64, at: f64) -> ProfileLoop<f64> {
 fn r3_mixed() {
     let one = |s: f64| prism(vec![circle((0.0, 0.0), 1.0, s)], 0.0, 1.0);
     let two = |s: f64| prism(vec![circle((1.5, 0.0), 0.5, s)], 0.2, 0.6);
-    both("disc on, rod off", &one(0.0), &two(PI / 2.0), Z(), (0.2, 0.8));
-    both("disc off, rod on", &one(PI / 2.0), &two(PI), Z(), (0.2, 0.8));
+    both(
+        "disc on, rod off",
+        &one(0.0),
+        &two(PI / 2.0),
+        Z(),
+        (0.2, 0.8),
+    );
+    both(
+        "disc off, rod on",
+        &one(PI / 2.0),
+        &two(PI),
+        Z(),
+        (0.2, 0.8),
+    );
 }
 #[test]
 fn r3_whole() {
@@ -432,7 +520,10 @@ fn r3_plate() {
     let seams = [2.5, 3.7];
     let ring = |l| prism(vec![l], 0.0, 1.0);
     for (n, l) in [
-        ("plate", crate::line_contact_support::circle_at((0.0, 0.0), 1.0, &seams)),
+        (
+            "plate",
+            crate::line_contact_support::circle_at((0.0, 0.0), 1.0, &seams),
+        ),
         ("plate whole", whole((0.0, 0.0), 1.0, 3.0)),
     ] {
         let plate = prism(vec![rect(-3.0, -1.5, -0.5, 1.5)], 0.0, 0.5);
@@ -441,11 +532,21 @@ fn r3_plate() {
         let b = prism(vec![circle((1.4, 0.0), 0.4, PI / 2.0)], 0.2, 0.6);
         both(n, &a, &b, Z(), (0.2, 0.8));
         for (o, p, q) in [("ab", &a, &b), ("ba", &b, &a)] {
-            let Some(u) = say(n, topo::union(p, q, tol()), Z()) else { continue };
+            let Some(u) = say(n, topo::union(p, q, tol()), Z()) else {
+                continue;
+            };
             for (w, dir) in [("up", 1.0), ("down", -1.0)] {
                 let t = half(Z(), 0.5, Z().d * dir);
-                say(&format!("{n}/{o} less level {w}"), topo::subtract(&u, &t, tol()), Z());
-                say(&format!("{n}/{o} meet level {w}"), topo::intersect(&u, &t, tol()), Z());
+                say(
+                    &format!("{n}/{o} less level {w}"),
+                    topo::subtract(&u, &t, tol()),
+                    Z(),
+                );
+                say(
+                    &format!("{n}/{o} meet level {w}"),
+                    topo::intersect(&u, &t, tol()),
+                    Z(),
+                );
             }
             split(&format!("{n}/{o} split level"), &u, Z(), 0.5, Z().d);
         }
@@ -457,8 +558,15 @@ fn r3_plate() {
 fn r3_tee() {
     let bar = prism(vec![circle((0.0, 0.0), 1.0, PI / 2.0)], 0.0, 4.0);
     for n in [1, 3] {
-        let loops = (0..n).map(|i| circle((0.03, 0.7 + f64::from(i)), 0.3, 0.4)).collect();
-        let at = sketch_from_axes(Point3::new(-2.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_z(), tol());
+        let loops = (0..n)
+            .map(|i| circle((0.03, 0.7 + f64::from(i)), 0.3, 0.4))
+            .collect();
+        let at = sketch_from_axes(
+            Point3::new(-2.0, 0.0, 0.0),
+            Vec3::unit_y(),
+            Vec3::unit_z(),
+            tol(),
+        );
         let tool = if n == 1 {
             done(extruded(at, loops, 4.0, tol()))
         } else {
@@ -487,40 +595,95 @@ fn r3_tee() {
 fn r3_flush() {
     for tilt in [0.0, 0.3] {
         let up = Vec3::new(0.0, -tilt, 1.0).normalize();
-        let line = Line { o: Point3::new(0.0, 0.0, 1.0), d: Vec3::unit_x(), n: up };
+        let line = Line {
+            o: Point3::new(0.0, 0.0, 1.0),
+            d: Vec3::unit_x(),
+            n: up,
+        };
         for wall in ["whole", "seamed"] {
-            let col = |r: f64| if wall == "whole" { whole((0.0, 0.0), r, 4.5) } else { circle((0.0, 0.0), r, 0.2) };
+            let col = |r: f64| {
+                if wall == "whole" {
+                    whole((0.0, 0.0), r, 4.5)
+                } else {
+                    circle((0.0, 0.0), r, 0.2)
+                }
+            };
             let below = half(line, 0.0, -up);
             let above = half(line, 0.0, up);
             let body = |what: &str, r| match r {
                 Ok(BooleanResult::Body(r)) => Some(r.body),
-                Ok(_) => { println!("{what}: empty"); None }
-                Err(e) => { println!("{what}: {}", format!("{e:?}").chars().take(200).collect::<String>()); None }
+                Ok(_) => {
+                    println!("{what}: empty");
+                    None
+                }
+                Err(e) => {
+                    println!(
+                        "{what}: {}",
+                        format!("{e:?}").chars().take(200).collect::<String>()
+                    );
+                    None
+                }
             };
-            let Some(plate) = body("plate", topo::intersect(&prism(vec![col(2.0)], -1.0, 5.0), &below, tol())) else { continue };
+            let Some(plate) = body(
+                "plate",
+                topo::intersect(&prism(vec![col(2.0)], -1.0, 5.0), &below, tol()),
+            ) else {
+                continue;
+            };
             let m = up.cross(line.d);
             let at = sketch_from_axes(line.o + up * 0.5 - line.d * 0.5, m, up, tol());
-            let at = if m.cross(up).dot(line.d) > 0.0 { at } else { sketch_from_axes(line.o + up * 0.5 - line.d * 0.5, up, m, tol()) };
+            let at = if m.cross(up).dot(line.d) > 0.0 {
+                at
+            } else {
+                sketch_from_axes(line.o + up * 0.5 - line.d * 0.5, up, m, tol())
+            };
             let rod = done(extruded(at, vec![circle((0.0, 0.0), 0.5, 0.7)], 1.0, tol()));
-            let Some(both) = body("rod on cap", topo::union(&plate, &rod, tol())) else { continue };
+            let Some(both) = body("rod on cap", topo::union(&plate, &rod, tol())) else {
+                continue;
+            };
             for off in [0.0, 2e-10, 5e-10, 8e-10, -5e-10, 9.9e-10] {
                 let seg = prism(vec![col(2.0 + off)], -1.0, 5.0);
                 let side = prism(vec![rect(-3.0, 1.0, 3.0, 3.0)], -2.0, 5.0);
-                let Some(seg) = body("seg", topo::intersect(&seg, &side, tol())) else { continue };
-                let Some(seg) = body("seg", topo::intersect(&seg, &above, tol())) else { continue };
+                let Some(seg) = body("seg", topo::intersect(&seg, &side, tol())) else {
+                    continue;
+                };
+                let Some(seg) = body("seg", topo::intersect(&seg, &above, tol())) else {
+                    continue;
+                };
                 let what = format!("tilt {tilt} {wall} off {off:e}");
                 for (o, p, q) in [("ab", &both, &seg), ("ba", &seg, &both)] {
-                    for (op, got) in [("∪", topo::union(p, q, tol())), ("−", topo::subtract(p, q, tol()))] {
+                    for (op, got) in [
+                        ("∪", topo::union(p, q, tol())),
+                        ("−", topo::subtract(p, q, tol())),
+                    ] {
                         let got = got.map(|r| match r {
                             BooleanResult::Body(r) => r.body.records().rows().len(),
                             _ => 0,
                         });
-                        println!("flush {what} {o} {op}: {}", format!("{got:?}").chars().take(230).collect::<String>());
+                        println!(
+                            "flush {what} {o} {op}: {}",
+                            format!("{got:?}").chars().take(230).collect::<String>()
+                        );
                     }
                 }
-                let members: Vec<topo::NaryMember<'_, f64>> = [&rod, &seg, &plate].into_iter().zip(0..).map(|(body, rank)| topo::NaryMember { body, rank }).collect();
-                let run = topo::nary_boolean(topo::NaryOp::Union, &members, topo::SweepStrategy::Realized, tol());
-                println!("flush {what} nary: {}", format!("{:?}", run.end).chars().take(260).collect::<String>());
+                let members: Vec<topo::NaryMember<'_, f64>> = [&rod, &seg, &plate]
+                    .into_iter()
+                    .zip(0..)
+                    .map(|(body, rank)| topo::NaryMember { body, rank })
+                    .collect();
+                let run = topo::nary_boolean(
+                    topo::NaryOp::Union,
+                    &members,
+                    topo::SweepStrategy::Realized,
+                    tol(),
+                );
+                println!(
+                    "flush {what} nary: {}",
+                    format!("{:?}", run.end)
+                        .chars()
+                        .take(260)
+                        .collect::<String>()
+                );
             }
         }
     }

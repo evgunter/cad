@@ -5021,7 +5021,10 @@ impl Incidence {
             })
             .collect();
         if std::env::var_os("RTIME").is_some() {
-            println!("incidence: {sections} section cells, twins in {:?}", started.elapsed());
+            println!(
+                "incidence: {sections} section cells, twins in {:?}",
+                started.elapsed()
+            );
         }
         Self {
             vertex,
