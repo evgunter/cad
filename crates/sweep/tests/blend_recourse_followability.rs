@@ -832,17 +832,44 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         0.05,
         "an arc of a latitude rim ending at flat faces that hold its axis",
     );
-    // All three edges at one of its ends, requested together.
-    let (end, _) = wedge.edge_vertices(arc).unwrap();
-    let corner: Vec<_> = query::all_edges(&wedge)
+    // An octant of a ball, each of whose edges builds alone, with all
+    // three at one of its corners requested together.
+    let octant = sweep::test_support::revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), (core::f64::consts::PI / 8.0).tan()),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        sweep::Revolution::Partial(core::f64::consts::FRAC_PI_2),
+        tol(),
+    );
+    let at_corner = |v| {
+        let p = octant.get_vertex(v).unwrap().point;
+        (octant.get_point(p).unwrap().x - 1.0).abs() < 1e-9
+    };
+    let corner: Vec<_> = query::all_edges(&octant)
         .into_iter()
         .filter(|&e| {
-            let (a, b) = wedge.edge_vertices(e).unwrap();
-            a == end || b == end
+            let (a, b) = octant.edge_vertices(e).unwrap();
+            at_corner(a) || at_corner(b)
         })
         .collect();
-    assert_eq!(corner.len(), 3, "the arc's end is trivalent");
-    let err = refusal(&wedge, &corner, 0.05, "a corner on a latitude arc", false);
+    assert_eq!(corner.len(), 3, "the octant's corner is trivalent");
+    for &edge in &corner {
+        builds(
+            &octant,
+            &[edge],
+            0.05,
+            "an edge of the octant's corner alone",
+        );
+    }
+    let err = refusal(
+        &octant,
+        &corner,
+        0.05,
+        "a corner of an octant of a ball",
+        false,
+    );
     // The refusal is pinned by its exact detail, not by a substring that
     // several other `UnsupportedChain` arms also satisfy.
     assert!(

@@ -23,7 +23,7 @@
 //!    (`straight_edges_meter_bit_identically_to_the_endpoint_chord`).
 //! 4. **#554's pair goes honest, and stays honest across the
 //!    dihedral** — a full revolve's transverse latitude rim and the
-//!    partial revolve of the same profile refuse the SAME class, over
+//!    partial revolve of the same profile both build, over
 //!    a randomized range of dihedral angles
 //!    (`the_554_pair_agrees_across_a_randomized_dihedral`).
 //! 5. **The detector survived** — a co-surface seam still reads Zero
@@ -68,7 +68,7 @@ use geom_core::{Point2, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{BlendError, BlendRequest, Convexity, run_battery};
+use sweep::blend::{BlendRequest, Convexity, run_battery};
 use sweep::test_support::revolved_about_y;
 use sweep::{Extrusion, Revolution, extrude};
 use test_utils::fuzz;
@@ -322,15 +322,9 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
 /// collapsed lever on the closed leg and reported `KnifeEdge` on a
 /// transverse corner; that is what a revert reds here, at every draw.
 ///
-/// The legs no longer end in one place, and where they part is the
-/// finding: the CLOSED rim is a one-edge band the cylinder×cone arm
-/// builds, and the OPEN arc ends at the revolve's cut faces, where an
-/// open chain's curved link has no built end (`UnsupportedChain`). Both are
-/// decisions taken after the dihedral was classified — which is the
-/// claim this row exists for, and it is asserted directly rather than
-/// through the class agreement that used to stand in for it (agreement
-/// alone would be satisfied by a kernel that broke both legs the same
-/// way).
+/// Both legs build once the dihedral is classified, the open one cut off
+/// in the revolve's cut faces, and that neither reads as tangent is
+/// asserted directly.
 #[test]
 fn the_554_pair_agrees_across_a_randomized_dihedral() {
     let mut rng = fuzz::start("verbs_rim_554_pair");
@@ -376,9 +370,9 @@ fn the_554_pair_agrees_across_a_randomized_dihedral() {
              once the dihedral has decided, got {closed_verdict:?}"
         );
         assert!(
-            matches!(open_verdict, Err(BlendError::UnsupportedChain { edge, .. }) if edge == open),
-            "open rim at half-angle {half_angle} rad: the arc ends at the revolve's cut \
-             faces, where an open chain's curved link has no built end, got {open_verdict:?}"
+            open_verdict.is_ok(),
+            "open rim at half-angle {half_angle} rad: the band is cut off in the revolve's \
+             cut faces, got {open_verdict:?}"
         );
     }
 }

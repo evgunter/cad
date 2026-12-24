@@ -862,7 +862,7 @@ fn record<T: Real>(
 /// band's face, the mitre's end, which at a mixed corner's odd edge
 /// with one other stands `s(1 + tan(φ/2))` along the pair edge, past
 /// the trimlines' crossing on the shared face. So they are read the same
-/// way. A torus or frustum link's chords run between two junctions' feet, its own
+/// way. A torus or frustum link's chords run between its two ends' feet, its own
 /// trim's window ends, so it is not read here. Nor is a turn's `Mitre`
 /// station, the trimlines' crossing on the shared face: a link too short
 /// for it lands that foot past its far end, which the cut-off's foot
