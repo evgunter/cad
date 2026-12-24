@@ -2,11 +2,11 @@
 id: the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam
 kind: issue
 title: The loft door builds bodies with a mixed dihedral along a ruled seam, which tier 3 refuses
-status: open
+status: dispatched
 opened: 2026-12-14
 priority: P1
 cost: H
-design: true
+branch: loftmatch/turning-seam-build
 ---
 
 
@@ -144,7 +144,7 @@ measured, so whether a cut would build it is open.
 
 ## Weighed (2026-12-24)
 
-Two designers, one round, and a throwaway kernel probe. They agree, and
+Ev approved it the same day (PR 10571). Two designers, one round, and a throwaway kernel probe. They agree, and
 what they agree on is in DESIGN `[topology.conventions]` ("An edge ends
 where…") and geom-brep's C7 ("A crease changes sign at a vertex…"). The
 reports are on the branch `analysis/design-fork/loft-mixed-seam`.
