@@ -71,7 +71,7 @@ failure-output = "immediate-final"
 #   64 s  topo::all a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume
 #   12 s  topo::all a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused
 # A flat moved three ways on a round-rimmed disc (one shared box, opt 0, alone):
-#   1.2 s  sweep::all a_flat_on_a_round_rimmed_disc_moves::the_flat_on_a_round_rimmed_disc_moves_either_way
+#   2.5 s  sweep::all a_flat_on_a_round_rimmed_disc_moves::the_flat_on_a_round_rimmed_disc_moves_either_way
 # A nearly osculating sphere read, carried and certified at rest at its node
 # (this box, opt 1, alone; 4.2 s at ε 1e-12), and the same node a millimetre
 # from the wall's side, carried to at five sizes and refused at two:
