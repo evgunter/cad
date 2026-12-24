@@ -1743,19 +1743,19 @@ gate_norm_path() {
 #     are named here, so the raw read is one line long and cannot pick up
 #     a mount the code view does not have.
 #
-# `gate_declaration_shapes FILE LINE:NAME...` answers every declaration
-# FILE carries in ONE pass, one query per `LINE:NAME` (the declaration's
-# statement line and module name). The module chain and the brace depth
-# are a property of the file, the same whichever declaration is asked
-# about; what is per declaration is when it is reached and the `#[path]`
-# it carries, so each query keeps those and is answered at the first
-# delimiter after its own name, exactly where a pass for it alone would
-# stop.
+# `gate_declaration_shapes LINE:NAME:FILE...` answers every declaration
+# in ONE pass over the files that carry them, one query each (the
+# declaration's statement line, module name and file). The module chain
+# and the brace depth are a property of the file, the same whichever
+# declaration is asked about; what is per declaration is when it is
+# reached and the `#[path]` it carries, so each query keeps those and is
+# answered at the first delimiter after its own name, exactly where a
+# pass for it alone would stop.
 #
-# Prints `LINE:NAME|KIND|CHAIN|PATH_LINE|PATH_INDEX|PATH_COUNT` for each
-# query placed — `|` and not a tab, because a tab is IFS whitespace and
-# `read` folds a run of it, so an empty CHAIN would shift every field
-# after it by one.
+# Prints `N|KIND|CHAIN|PATH_LINE|PATH_INDEX|PATH_COUNT` for each query
+# placed, N its place among the arguments, from 0 — `|` and not a tab,
+# because a tab is IFS whitespace and `read` folds a run of it, so an
+# empty CHAIN would shift every field after it by one.
 # KIND is `attr` (a `#[path]` mount), `default` (rustc's positional
 # rule), `inline` (no file) or `refuse` (an enclosing brace that is not a
 # module, where rustc mounts a non-inline module only through `#[path]`).
@@ -1763,9 +1763,17 @@ gate_norm_path() {
 # means the code view does not place the declaration the statement view
 # reported — also a refusal, and the caller says so.
 gate_declaration_shapes() {
-  local file=$1; shift
-  gate_rust_code "$file" \
-    | gate_record_awk -v queries="$*" '
+  local decl file
+  local -a files=()
+  local -A seen=()
+  for decl in "$@"; do
+    file=${decl#*:}; file=${file#*:}
+    [ -z "${seen[$file]+set}" ] || continue
+    seen[$file]=1
+    files+=("$file")
+  done
+  gate_rust_code "${files[@]}" \
+    | gate_record_awk '
     # THE ANSWER IS HELD TO `END`, NOT PRINTED AND EXITED ON. This `awk`
     # reads a pipe, and exiting at the last declaration closes it while
     # the shared reader upstream is still writing: that write fails, the
@@ -1773,64 +1781,75 @@ gate_declaration_shapes() {
     # job as a pipeline that broke. Whether it lands is a race between
     # two processes, which is the worst way for a gate to be wrong —
     # green on one machine and red on the next over the same tree.
-    BEGIN {
-      nq = split(queries, qs, " ")
-      for (q = 1; q <= nq; q++) {
-        split(qs[q], qf, ":"); start[q] = qf[1] + 0; name[q] = qf[2]
-      }
-      live = nq
+    #
+    # The queries come first, one line each; the records follow on stdin.
+    function enter(f,   i, qf) {
+      file = f; depth = 0; pending = ""
+      nq = split(asked[f], q, " "); live = nq
     }
-    function emit(q, kind,   i, c) {
-      done[q] = 1; live--
+    function emit(n, kind,   i, c) {
+      done[n] = 1; live--
       c = ""
       for (i = 1; i <= depth; i++) {
-        if (chain[i] == "") { out[q] = "refuse||0|0|0"; return }
+        if (chain[i] == "") { out[n] = "refuse||0|0|0"; return }
         c = (c == "") ? chain[i] : c "/" chain[i]
       }
-      out[q] = sprintf("%s|%s|%d|%d|%d", kind, c, pline[q], pidx[q], pcount[q])
+      out[n] = sprintf("%s|%s|%d|%d|%d", kind, c, pline[n], pidx[n], pcount[n])
     }
-    live == 0 { next }
+    FILENAME == ARGV[1] {
+      match($0, /^[0-9]+:/); start[total + 0] = substr($0, 1, RLENGTH - 1) + 0
+      rest = substr($0, RLENGTH + 1); at = index(rest, ":")
+      name[total + 0] = substr(rest, 1, at - 1); f = substr(rest, at + 1)
+      asked[f] = asked[f] " " (total + 0); total++
+      next
+    }
     {
       if (!gate_record_split($0)) next
+      if (GR_FILE != file) enter(GR_FILE)
+      if (live == 0) next
       s = GR_TEXT
       ln = GR_LINE + 0
       k = 0; t = s
-      while (match(t, /#\[[ \t]*path[ \t]*=/)) { k++; t = substr(t, RSTART + RLENGTH) }
+      if (index(s, "path") > 0)
+        while (match(t, /#\[[ \t]*path[ \t]*=/)) { k++; t = substr(t, RSTART + RLENGTH) }
       if (k > 0)
-        for (q = 1; q <= nq; q++)
-          if (!done[q] && ln >= start[q] && pline[q] == 0) { pline[q] = ln; pidx[q] = 1; pcount[q] = k }
-      i = 1; L = length(s)
-      while (i <= L) {
-        c = substr(s, i, 1)
+        for (i = 1; i <= nq; i++) {
+          n = q[i]
+          if (!done[n] && ln >= start[n] && pline[n] == 0) { pline[n] = ln; pidx[n] = 1; pcount[n] = k }
+        }
+      # From one delimiter or `mod NAME` to the next: nothing between
+      # them decides anything.
+      before = ""
+      while (match(s, /[{};]|mod[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
+        c = substr(s, RSTART, 1); w = substr(s, RSTART, RLENGTH)
+        if (RSTART > 1) before = substr(s, RSTART - 1, 1)
         if (c == "{") {
-          for (q = 1; q <= nq; q++) if (!done[q] && want[q]) emit(q, "inline")
-          depth++; chain[depth] = pending; pending = ""; i++; continue
-        }
-        if (c == ";") {
-          for (q = 1; q <= nq; q++) if (!done[q] && want[q]) emit(q, pline[q] > 0 ? "attr" : "default")
-          pending = ""; i++; continue
-        }
-        if (c == "}") {
+          for (i = 1; i <= nq; i++) { n = q[i]; if (!done[n] && want[n]) emit(n, "inline") }
+          depth++; chain[depth] = pending; pending = ""
+        } else if (c == ";") {
+          for (i = 1; i <= nq; i++) { n = q[i]; if (!done[n] && want[n]) emit(n, pline[n] > 0 ? "attr" : "default") }
+          pending = ""
+        } else if (c == "}") {
           # The declaration was found and neither delimiter followed it —
           # a shape this reader cannot place, so it says nothing and the
           # caller refuses.
-          for (q = 1; q <= nq; q++) if (!done[q] && want[q]) { done[q] = 1; live--; out[q] = "" }
+          for (i = 1; i <= nq; i++) { n = q[i]; if (!done[n] && want[n]) { done[n] = 1; live--; out[n] = "" } }
           if (depth > 0) { chain[depth] = ""; depth-- }
-          pending = ""; i++; continue
-        }
-        r = substr(s, i)
-        if (match(r, /^mod[ \t]+[A-Za-z_][A-Za-z0-9_]*/) &&
-            (i == 1 || substr(s, i - 1, 1) !~ /[A-Za-z0-9_]/)) {
-          w = substr(r, RSTART, RLENGTH); sub(/^mod[ \t]+/, "", w)
-          i += RLENGTH
+          pending = ""
+        } else if (before ~ /[A-Za-z0-9_]/) {
+          before = "m"; s = substr(s, RSTART + 1); continue
+        } else {
+          nx = RSTART + RLENGTH
+          sub(/^mod[ \t]+/, "", w)
           pending = w
-          for (q = 1; q <= nq; q++) if (!done[q] && ln >= start[q] && w == name[q]) want[q] = 1
+          for (i = 1; i <= nq; i++) { n = q[i]; if (!done[n] && ln >= start[n] && w == name[n]) want[n] = 1 }
+          before = substr(s, nx - 1, 1); s = substr(s, nx)
           continue
         }
-        i++
+        before = c; s = substr(s, RSTART + 1)
       }
     }
-    END { for (q = 1; q <= nq; q++) if (out[q] != "") print qs[q] "|" out[q] }'
+    END { for (n = 0; n < total; n++) if (out[n] != "") print n "|" out[n] }' <(printf '%s\n' "$@") -
 }
 
 # THE MOUNT'S PAYLOAD, from the one raw line the code view named. This
@@ -1873,7 +1892,7 @@ gate_refuse_declaration() {
 # is a whole path, a DIRECTORY entry ends in `/` and is a path prefix.
 gate_test_only_mounts() {
   local file line name shape kind chain pline pidx pcount
-  local base payload target narrowed=() cands=()
+  local base payload target n narrowed=() cands=()
   [ $# -gt 0 ] || return 0
   if gate_view_cache_applies && [ -f "$GATE_VIEW_CACHE/mounts.key" ] \
       && [ "$(gate_view_cache_mounts_key "$@" 2>/dev/null)" = "$(cat "$GATE_VIEW_CACHE/mounts.key")" ]; then
@@ -1910,8 +1929,8 @@ gate_test_only_mounts() {
   # fields before it are a line number and a `mod` name, neither of
   # which can hold a colon by the shapes that produced them.
   local -a decls=()
-  local -A queries=() shapes=()
-  local decl answer answers
+  local -a shapes=()
+  local answer answers
   # THE NARROWING IS THE DECLARATION'S TAIL AND NOTHING ELSE. It used to
   # be `-oE "$GATE_RECORD_PREFIX_RE.*[[:space:]]mod …$"`, which is the
   # record prefix asked to say where the FILE column ends: a record from
@@ -1931,30 +1950,19 @@ gate_test_only_mounts() {
           sub(/^.*[[:space:]]mod[[:space:]]+/, "", name)
           print GR_LINE ":" name ":" GR_FILE
         }')
-  for decl in ${decls[@]+"${decls[@]}"}; do
-    IFS=: read -r line name file <<<"$decl"
-    [ -n "$file" ] || continue
-    queries[$file]+=" $line:$name"
-  done
-  for decl in ${decls[@]+"${decls[@]}"}; do
-    IFS=: read -r line name file <<<"$decl"
-    [ -n "$file" ] || continue
-    # ONE READ PER DECLARING FILE, answering all its declarations, taken
-    # when the first of them is reached.
-    if [ -n "${queries[$file]}" ]; then
-      # A READER THAT DIED IS NOT AN ANSWER either, and captured in a
-      # command substitution it would otherwise die under errexit with
-      # its status thrown away and no diagnosis at all.
-      # shellcheck disable=SC2086
-      if ! answers=$(gate_declaration_shapes "$file" ${queries[$file]}); then
-        gate_refuse_declaration "reading $file to place its \`mod $name;\` failed, so where that module lives was not decided"
-      fi
-      queries[$file]=
-      while IFS= read -r answer; do
-        [ -n "$answer" ] && shapes[$file$'\n'${answer%%|*}]=${answer#*|}
-      done <<<"$answers"
-    fi
-    shape=${shapes[$file$'\n'$line:$name]:-}
+  [ "${#decls[@]}" -gt 0 ] || return 0
+  # A READER THAT DIED IS NOT AN ANSWER either, and captured in a command
+  # substitution it would otherwise die under errexit with its status
+  # thrown away and no diagnosis at all.
+  if ! answers=$(gate_declaration_shapes "${decls[@]}"); then
+    gate_refuse_declaration "reading the files that declare a test-only module, to place it, failed, so where those modules live was not decided"
+  fi
+  while IFS= read -r answer; do
+    [ -z "$answer" ] || shapes[${answer%%|*}]=${answer#*|}
+  done <<<"$answers"
+  for n in "${!decls[@]}"; do
+    IFS=: read -r line name file <<<"${decls[$n]}"
+    shape=${shapes[$n]:-}
     IFS='|' read -r kind chain pline pidx pcount <<<"$shape"
     case "$kind" in
       inline) continue ;;

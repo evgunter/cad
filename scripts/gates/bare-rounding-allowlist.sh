@@ -122,8 +122,14 @@ from measure_door_census import marker_line  # noqa: E402
 
 live_path, production = sys.argv[1], sys.argv[2:]
 RUNNING, LIB = "crates/geom-core/src/running.rs", "crates/geom-core/src/lib.rs"
-FIXED = re.compile(r"\bf64::EPSILON\b|\bcarrier_resolution::resolution\s*\(")
-USE = re.compile(r"\buse\s+([^;]*);")
+# A word is tested for its start after it is found (`use(?<!\wuse)` is
+# `\buse`): the search then jumps from one spelling to the next, where a
+# leading `\b` stops it at every character.
+FIXED = (re.compile(r"f64::EPSILON(?<!\wf64::EPSILON)\b"),
+         re.compile(r"carrier_resolution::resolution(?<!\wcarrier_resolution::resolution)\s*\("))
+USE = re.compile(r"use(?<!\wuse)\s+([^;]*);")
+EXTERN = re.compile(r"extern(?<!\wextern)\s+crate\s+geom_core\s+as\s+(\w+)")
+ALIAS = re.compile(r"type(?<!\wtype)\s+(\w+)\s*(?:<[^=]*>)?\s*=\s*((?:\w+\s*::\s*)*\w+)")
 CLASSES = ("re-pose", "pose", "far-centre", "exact-arith")
 MARKER = "// bare-rounding:"
 MARKED = re.compile(r"//\s*bare-rounding:\s*(\S+)\s+—\s*\S")
@@ -303,17 +309,18 @@ def bindings(text):
     def in_scope(pairs, at):
         return {name for name, (lo, hi) in pairs if lo <= at < hi}
 
-    for m in re.finditer(r"\bextern\s+crate\s+geom_core\s+as\s+(\w+)", text):
+    uses = [(m.start(), use_items(m.group(1))) for m in USE.finditer(text)]
+    for m in EXTERN.finditer(text):
         crates.append((m.group(1), scope_of(spans, m.start(), n)))
-    for m in USE.finditer(text):
-        for segs, alias in use_items(m.group(1)):
+    for start, items in uses:
+        for segs, alias in items:
             if alias and lead(segs) and lead(segs)[-1] == "geom_core":
-                crates.append((alias, scope_of(spans, m.start(), n)))
-    for m in USE.finditer(text):
-        scope = scope_of(spans, m.start(), n)
-        crate_names = in_scope(crates, m.start())
-        module_names = in_scope(modules, m.start())
-        for segs, alias in use_items(m.group(1)):
+                crates.append((alias, scope_of(spans, start, n)))
+    for start, items in uses:
+        scope = scope_of(spans, start, n)
+        crate_names = in_scope(crates, start)
+        module_names = in_scope(modules, start)
+        for segs, alias in items:
             segs = lead(segs)
             if segs and segs[-1] == "self":
                 segs = segs[:-1]
@@ -330,7 +337,7 @@ def bindings(text):
                 names.append((alias or last, last, scope))
             elif head in crate_names and len(segs) == 2 and last in ROOT:
                 names.append((alias or last, ROOT[last], scope))
-    for m in re.finditer(r"\btype\s+(\w+)\s*(?:<[^=]*>)?\s*=\s*((?:\w+\s*::\s*)*\w+)", text):
+    for m in ALIAS.finditer(text):
         segs = lead(re.findall(r"\w+", m.group(2)))
         bound = {local: door for local, door, (lo, hi) in names if lo <= m.start() < hi}
         crate_names = in_scope(crates, m.start())
@@ -351,13 +358,17 @@ def declared_elsewhere():
     """Door names (and root re-export names) some other file of the tree
     declares too: a bare one of those is read only where an import binds
     it."""
-    alt = "|".join(map(re.escape, set(DOORS) | set(ROOT)))
-    decl = re.compile(r"\b(?:fn|const|static|struct|enum|union|type|trait|mod)\s+(" + alt + r")\b")
+    names = set(DOORS) | set(ROOT)
+    decl = re.compile(r"\b(?:fn|const|static|struct|enum|union|type|trait|mod)\s+(" + "|".join(map(re.escape, names)) + r")\b")
     found = set()
     for path in glob.glob("crates/*/**/*.rs", recursive=True) + glob.glob("interval-transcendentals/**/*.rs", recursive=True):
         if path == RUNNING or "/target/" in path:
             continue
-        found |= set(decl.findall(read_stripped(path)))
+        # Only a file that spells a name not yet found can add one.
+        with open(path, encoding="utf-8") as fh:
+            raw = fh.read()
+        if any(name in raw for name in names - found):
+            found |= set(decl.findall(read_stripped(path)))
     return found
 
 
@@ -388,7 +399,7 @@ def sites(text):
     names, modules, crates = bindings(text)
     code = USE.sub(lambda m: " " * len(m.group(0)), text)
     n = len(code)
-    at = {m.start() for m in FIXED.finditer(code)}
+    at = {m.start() for shape in FIXED for m in shape.finditer(code)}
     # A charging method (`Rounded::with_…`) is a site at every call: it
     # adds a charge to a bound without constructing one.
     for name in METHODS:
