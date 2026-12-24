@@ -235,6 +235,41 @@ fn a_search_finer_than_the_curve_is_known_ends() {
     );
 }
 
+/// **A stretch shorter than its ends are known to is read from an end**: a
+/// curve that stands still over a knot span, its controls there one point
+/// 10 m out at uneven weights, and points a metre off that. Red if such a
+/// chord is asked for its foot: a length that may be zero divides, and the
+/// span is proved nothing of.
+#[test]
+fn a_span_a_curve_stands_still_over_is_read() {
+    let still = Point3::new(8.292004748216923, 3.777806881832576, 10.32651539935043);
+    let curve = rational(
+        2,
+        vec![0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0],
+        vec![
+            still,
+            still,
+            still,
+            still + Vec3::new(0.3, 0.0, 0.0),
+            still + Vec3::new(0.5, 0.1, 0.0),
+        ],
+        vec![
+            1.1949865131626431,
+            1.6119974420840877,
+            0.5678061918040186,
+            1.3,
+            0.9,
+        ],
+    );
+    for off in [Vec3::new(-1.0, 0.2, 0.0), Vec3::new(0.0, -0.4, 0.9)] {
+        let found = nearest(&mut NearestOn::whole(&curve), still + off, None);
+        assert!(
+            found.lower > found.upper * (1.0 - 1.0 / 64.0),
+            "{off:?}: {found:?}"
+        );
+    }
+}
+
 /// A point of the Bézier piece over a span both whose ends have full
 /// multiplicity, at the share `s` of it, by de Casteljau on its own controls:
 /// a point of the curve whether a parameter names it or not.
@@ -255,7 +290,8 @@ fn on_piece(control: &[Point3<f64>], weights: &[f64], s: f64) -> Point3<f64> {
 }
 
 /// **Random splines, and points beside points of them**: degree 1 to 9,
-/// weights over a decade, knots repeated and spans one ulp wide. Any draw
+/// weights over a decade or six, controls and knots repeated and spans one ulp
+/// wide. Any draw
 /// whose lower bound passes a known point is a counterexample.
 #[test]
 fn fuzz_the_bounds_hold_the_known_points() {
@@ -286,18 +322,21 @@ fn fuzz_the_bounds_hold_the_known_points() {
         }
         multiplicity[spans] = degree;
         let count = knots.len() - degree - 1;
-        let mut at = Point3::new(0.0, 0.0, 0.0);
+        // Controls repeat, so the curve rests, or stands still over a span.
+        let mut still = fuzz::Rng::from_seed(rng.next_u64());
+        let mut at = Point3::new(3.0, -5.0, 7.0);
         let mut step = |reach: f64| {
             let mut axis = || rng.range(-reach, reach);
             Vec3::new(axis(), axis(), axis())
         };
         let control: Vec<_> = (0..count)
             .map(|_| {
-                at = at + step(0.5);
+                at = at + step([0.5, 0.5, 0.0][still.below(3)]);
                 at
             })
             .collect();
-        let weights: Vec<f64> = (0..count).map(|_| 10.0_f64.powf(step(0.5).x)).collect();
+        let decades = [0.5, 3.0][walk % 2];
+        let weights: Vec<f64> = (0..count).map(|_| 10.0_f64.powf(step(decades).x)).collect();
         let start = knots[0];
         let curve = rational(degree, knots, control.clone(), weights.clone());
         let mut on = NearestOn::whole(&curve);

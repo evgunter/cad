@@ -502,8 +502,15 @@ impl NearestOn {
         if radius.is_infinite() {
             return 0.0;
         }
-        let near = tube_nearest((ends[0], ends[1]), point(*radius), &Site::Point(p));
-        certified_lo(near).max(0.0)
+        let [a, b] = *ends;
+        let near = certified_lo(tube_nearest((a, b), point(*radius), &Site::Point(p)));
+        if near > 0.0 {
+            return near;
+        }
+        // A chord no longer than its ends are known to has no foot to read:
+        // no point of it is farther from an end than its length.
+        let from_end = (p - a).norm() - (b - a).norm() - point(*radius);
+        certified_lo(from_end).max(0.0)
     }
 }
 
