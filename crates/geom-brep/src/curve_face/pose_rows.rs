@@ -1085,15 +1085,16 @@ fn a_line_with_an_end_in_the_gap_is_refused_at_that_end() {
 }
 
 /// **A line that ends on a plane far from the world's origin meets it at
-/// that end**: a metre along `x`, falling the band's escalation and a little
-/// more onto a plane `700` m up. Its root is the end to its chord, and not a
+/// that end**: a metre along `x`, falling one to seven times the band's
+/// escalation onto a plane `700` m up. Its root is the end to its chord, and not a
 /// point beside it that a run joins to the end. Red where the line's height
 /// is read off a point formed first, which rounds at the size of its
 /// coordinates and moves so shallow a root by microns.
 #[test]
 fn a_line_ending_on_a_plane_far_out_meets_it_at_that_end() {
     let up = 700.0;
-    for fall in [1.03, 1.7, 19.0].map(|k| k * band().escalate()) {
+    for step in 0..16 {
+        let fall = (1.03 + 0.37 * f64::from(step)) * band().escalate();
         let start = Point3::new(0.0, 0.0, up + fall);
         let along = Point3::new(1.0, 0.0, up) - start;
         let carrier = Curve3::line(start, geom_core::UnitVec3::squared(along));
