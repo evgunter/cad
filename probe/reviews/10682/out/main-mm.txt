@@ -1,0 +1,64 @@
+@mouth0S2.floor +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth0S2.floor -1 RIGHT 1.7723763:3f2e2v 4.2778886:11f25e17v
+@mouth0S2.roof +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth0S2.roof -1 RIGHT 3.5745269:11f25e17v 2.4757381:3f2e2v
+@mouth0S2.mid +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth0S2.mid -1 RIGHT 2.9848815:11f25e17v 3.0653835:11f25e17v
+@mouth0S2.tilt +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth0S2.tilt -1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth1S2.floor +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth1S2.floor -1 RIGHT 1.4600991:3f2e2v 4.5505907:11f25e17v
+@mouth1S2.roof +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth1S2.roof -1 RIGHT 3.3578471:11f25e17v 2.6528427:3f2e2v
+@mouth1S2.mid +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth1S2.mid -1 RIGHT 2.9304646:11f25e17v 3.0802253:11f25e17v
+@mouth1S2.tilt +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth1S2.tilt -1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth2W1.floor +1 RIGHT 4.7425548:8f18e12v 1.3685553:4f6e4v
+@mouth2W1.floor -1 RIGHT 1.3685553:4f6e4v 4.7425548:8f18e12v
+@mouth2W1.roof +1 RIGHT 2.1183788:4f6e4v 3.9927314:8f18e12v
+@mouth2W1.roof -1 RIGHT 3.9927314:8f18e12v 2.1183788:4f6e4v
+@mouth2W1.mid +1 RIGHT 3.0786263:8f18e12v 3.0324838:8f18e12v
+@mouth2W1.mid -1 RIGHT 3.0324838:8f18e12v 3.0786263:8f18e12v
+@mouth2W1.tilt +1 RIGHT 3.0712050:8f18e12v 3.0399051:8f18e12v
+@mouth2W1.tilt -1 RIGHT 3.0399052:8f18e12v 3.0712050:8f18e12v
+@mouth3S1.floor +1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth3S1.floor -1 REFUSE Join/Euler/FaceHasRings/FaceKey
+@mouth3S1.roof +1 REFUSE Finish/UnplacedHole/UnplacedHole/FaceKey
+@mouth3S1.roof -1 REFUSE Finish/UnplacedHole/UnplacedHole/FaceKey
+@mouth3S1.mid +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth3S1.mid -1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth3S1.tilt +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth3S1.tilt -1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth4S1.floor +1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth4S1.floor -1 REFUSE Join/Euler/FaceHasRings/FaceKey
+@mouth4S1.roof +1 REFUSE Finish/UnplacedHole/UnplacedHole/FaceKey
+@mouth4S1.roof -1 REFUSE Finish/UnplacedHole/UnplacedHole/FaceKey
+@mouth4S1.mid +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth4S1.mid -1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth4S1.tilt +1 RIGHT 3.0560750:7f13e9v 3.1246263:7f13e9v
+@mouth4S1.tilt -1 RIGHT 3.1246263:7f13e9v 3.0560750:7f13e9v
+@mouth5S2.floor +1 RIGHT 4.2770532:11f25e17v 1.6134591:3f2e2v
+@mouth5S2.floor -1 RIGHT 1.6134591:3f2e2v 4.2770532:11f25e17v
+@mouth5S2.roof +1 RIGHT 1.3606196:3f2e2v 4.5298927:11f25e17v
+@mouth5S2.roof -1 RIGHT 4.5298927:11f25e17v 1.3606196:3f2e2v
+@mouth5S2.mid +1 RIGHT 2.9302546:11f25e17v 2.9602577:11f25e17v
+@mouth5S2.mid -1 RIGHT 2.9602577:11f25e17v 2.9302546:11f25e17v
+@mouth5S2.tilt +1 RIGHT 2.9360677:11f25e17v 2.9544446:11f25e17v
+@mouth5S2.tilt -1 RIGHT 2.9544446:11f25e17v 2.9360677:11f25e17v
+@mouth6S1.floor +1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth6S1.floor -1 REFUSE Join/Euler/FaceHasRings/FaceKey
+@mouth6S1.roof +1 REFUSE Finish/UnplacedHole/UnplacedHole/FaceKey
+@mouth6S1.roof -1 REFUSE Finish/UnplacedHole/UnplacedHole/FaceKey
+@mouth6S1.mid +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth6S1.mid -1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth6S1.tilt +1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth6S1.tilt -1 REFUSE Finish/CellOffItsSide/Above/Vertex
+@mouth7S2.floor +1 RIGHT 4.4375668:11f25e17v 1.4425197:3f2e2v
+@mouth7S2.floor -1 RIGHT 1.4425197:3f2e2v 4.4375668:11f25e17v
+@mouth7S2.roof +1 RIGHT 1.5855031:3f2e2v 4.2945834:11f25e17v
+@mouth7S2.roof -1 RIGHT 4.2945834:11f25e17v 1.5855031:3f2e2v
+@mouth7S2.mid +1 RIGHT 2.9488963:11f25e17v 2.9311902:11f25e17v
+@mouth7S2.mid -1 RIGHT 2.9311902:11f25e17v 2.9488963:11f25e17v
+@mouth7S2.tilt +1 RIGHT 2.9519906:11f25e17v 2.9280959:11f25e17v
+@mouth7S2.tilt -1 RIGHT 2.9280959:11f25e17v 2.9519906:11f25e17v

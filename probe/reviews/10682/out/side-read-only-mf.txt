@@ -1,0 +1,24 @@
+@mouth3S1.floor +1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth3S1.floor -1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth3S1.roof +1 REFUSE Join/Euler/FaceHasRings/FaceKey
+@mouth3S1.roof -1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth3S1.mid +1 RIGHT 3.0915159:7f13e9v 3.0519426:7f13e9v
+@mouth3S1.mid -1 RIGHT 3.0519426:7f13e9v 3.0915159:7f13e9v
+@mouth3S1.tilt +1 RIGHT 3.0857922:7f13e9v 3.0576663:7f13e9v
+@mouth3S1.tilt -1 RIGHT 3.0576663:7f13e9v 3.0857922:7f13e9v
+@mouth4S1.floor +1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth4S1.floor -1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth4S1.roof +1 REFUSE Join/Euler/FaceHasRings/FaceKey
+@mouth4S1.roof -1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth4S1.mid +1 RIGHT 3.0719486:7f13e9v 3.1087526:7f13e9v
+@mouth4S1.mid -1 RIGHT 3.1087526:7f13e9v 3.0719486:7f13e9v
+@mouth4S1.tilt +1 RIGHT 3.0560750:7f13e9v 3.1246263:7f13e9v
+@mouth4S1.tilt -1 RIGHT 3.1246263:7f13e9v 3.0560750:7f13e9v
+@mouth6S1.floor +1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth6S1.floor -1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth6S1.roof +1 REFUSE Join/Euler/FaceHasRings/FaceKey
+@mouth6S1.roof -1 REFUSE Finish/Euler/DescriptionUncertified/Keyed
+@mouth6S1.mid +1 RIGHT 3.0845236:7f13e9v 3.0299364:7f13e9v
+@mouth6S1.mid -1 RIGHT 3.0299364:7f13e9v 3.0845236:7f13e9v
+@mouth6S1.tilt +1 RIGHT 3.0719510:7f13e9v 3.0425090:7f13e9v
+@mouth6S1.tilt -1 RIGHT 3.0425090:7f13e9v 3.0719510:7f13e9v

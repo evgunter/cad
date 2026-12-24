@@ -1,0 +1,82 @@
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index 3a3bb2c0bd..e763db3846 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -2669,7 +2669,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
+         };
+     }
+     let (ctx, read) = match lane {
+-        JoinLane::Split(ctx, read) => (ctx, read.cloned()),
++        JoinLane::Split(ctx, read) => (ctx, if mutant("reread") { None } else { read.cloned() }),
+         JoinLane::Carried(ctx) => {
+             return carried_chord_spec(body, band, face, ctx, (u1, u2), leave).map(Some);
+         }
+@@ -3847,6 +3847,11 @@ impl<T: Decide> SegmentEdge<'_, T> {
+     }
+ }
+ 
++pub(crate) fn mutant(name: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("MUT").unwrap_or_default()).split(',').any(|m| m == name)
++}
++
+ /// Whether the (real) edge under `he` IS the section segment over its
+ /// whole span, the split lane's adjacency-skip question
+ /// ([`SegmentEdge::InPlane`]): `None` = escalated. Null scaffolding
+@@ -3894,7 +3899,7 @@ fn between_edge_is_section<T: Decide>(
+                 curve.mid_point(),
+             ));
+             match decide(ChordJoinRead::ConicInPlaneMid, margin, band) {
+-                Ok(Sign::Zero) => Ok(Some(true)),
++                Ok(Sign::Zero) => Ok(Some(!mutant("noskip"))),
+                 Ok(Sign::Positive | Sign::Negative) => Ok(Some(false)),
+                 Err(_) => Ok(None),
+             }
+@@ -4625,7 +4630,7 @@ impl<T: Decide> IslandReading<T> {
+             .position(on)
+             .ok_or(invariant("a face a chord walls off is not bounded by it"))?;
+         // The chord's arc last, the one [`Self::read`] arrives on.
+-        cycle.rotate_left(at + 1);
++        if !mutant("norotate") { cycle.rotate_left(at + 1); }
+         let he = cycle[cycle.len() - 1];
+         let h = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
+         let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
+@@ -5539,7 +5544,7 @@ impl JoinPlan {
+             .ok_or_else(|| corrupt_face(self.face))?;
+         let (l1, l2) = (on(self.halves.0)?, on(self.halves.1)?);
+         Ok(Self {
+-            unsided: l1 == l2 && l1 != face.outer,
++            unsided: l1 == l2 && l1 != face.outer && !mutant("nosided"),
+             ..self
+         })
+     }
+diff --git a/crates/topo/src/splitting/join.rs b/crates/topo/src/splitting/join.rs
+index 72a68a3a27..ed741e2800 100644
+--- a/crates/topo/src/splitting/join.rs
++++ b/crates/topo/src/splitting/join.rs
+@@ -165,6 +165,16 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
+     }
+ 
+     let mut pairs = pair_crossings(red, &above_set, band)?;
++    if crate::chord_join::mutant("recsort") {
++        let at = |h: HalfEdgeKey| {
++            let e = red.body.get_half_edge(h).map(|x| x.edge);
++            red.null_edges.iter().position(|r| Some(r.edge) == e)
++        };
++        pairs.sort_by_key(|p| at(p.halves.0).max(at(p.halves.1)));
++    }
++    if crate::chord_join::mutant("last") {
++        pairs.reverse();
++    }
+     let mut st = Sweep {
+         open: pairs
+             .iter()
+@@ -300,7 +310,7 @@ fn next_pair<T: Decide>(body: &Body<T>, pairs: &[Pair<T>]) -> Result<usize, Join
+     };
+     for (k, pair) in pairs.iter().enumerate() {
+         let (a, b) = pair.halves;
+-        if on(a)? != on(b)? {
++        if on(a)? != on(b)? && !crate::chord_join::mutant("record") {
+             return Ok(k);
+         }
+     }
