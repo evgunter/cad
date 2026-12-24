@@ -75,7 +75,7 @@ fn a_near_touch_of_two_tori_off_both_faces_is_nothing_to_them() {
     let torus = |body: &Body<f64>, face| {
         body.face_surface(face).expect("a face").kind() == SurfaceKind::Torus
     };
-    let verdicts: Vec<_> = topo::test_support::no_event_section_report(&a, &b, tol())
+    let verdicts: Vec<_> = topo::test_support::no_event_section_report(&a, &b, &[], tol())
         .expect("the section pass reads every pair")
         .into_iter()
         .filter(|(f, g, _)| torus(&a, *f) && torus(&b, *g))
@@ -179,7 +179,7 @@ fn curved(a: &Body<f64>, b: &Body<f64>) -> Vec<String> {
     let flat = |body: &Body<f64>, face| {
         body.face_surface(face).expect("a face").kind() == SurfaceKind::Plane
     };
-    topo::test_support::no_event_section_report(&a, &b, tol())
+    topo::test_support::no_event_section_report(&a, &b, &[], tol())
         .expect("the section pass reads every pair")
         .into_iter()
         .filter(|(f, g, _)| !flat(&a, *f) && !flat(&b, *g))

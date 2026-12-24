@@ -223,8 +223,18 @@ accounting of the whole domain shows that none was missed.
 - **What is searched is always bounded**, and never by a face's outline.
   A spline's own rectangle bounds it. Two analytic surfaces are searched
   in a ball that holds their whole section where the pose gives one, cut
-  by one region for the whole operation. So two faces on one carrier get
-  one answer. *Not yet*: the box a caller hands to the search in space
+  by the region that the pair's faces can share in the operation: every
+  point where a face on one carrier can meet a face on the other, taken
+  over all of those faces together. So two faces on one carrier get one
+  answer, and a point that none of the pair's faces reaches, such as the
+  apex of a frustum's cone, is not read. *Today's means*: the region is
+  the hull of where the covers of each of the pair's face pairs meet,
+  padded by the band, and it is held as a cover. A cone reads it as a
+  window along its axis from its apex, and a pose levered over a ball
+  reads the cover's ball. *Not yet*: every pair is read over one ball
+  for the whole operation
+  (`work/sectcone/the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face.md`).
+  *Not yet*: the box a caller hands to the search in space
   can still cut a branch
   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
 - **A branch is closed, or ends on that boundary, or ends at a node**
@@ -234,8 +244,12 @@ accounting of the whole domain shows that none was missed.
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this
   is so only for a shared row or corner that the caller names, and any
-  other refuses. A section that is tangent to a side refuses, and names
-  the side.
+  other refuses. What the section does beside a named row is proved, and
+  not assumed: the walls cross there at an angle, or they leave the row to
+  opposite sides of a plane, so that each solution is on it to ε. The
+  second holds where the walls run on smoothly into one another
+  (`src/ssi/apart.rs`). A section that is tangent to a side refuses, and
+  names the side.
 - **More samples go only where the certificate asked for them.** When
   limb 1 or 2 refuses, it names the spans it refused, and those are
   halved. If halving does not help, the certificate's refusal stands,
@@ -408,6 +422,9 @@ arcs meet.
   - A component that reaches the edge of a spline's rectangle is not
     inside the face, where each side that it reaches is an edge of the
     face.
+  - Two spline walls are read with what their faces share handed in from
+    the topology: each edge that runs along a side of both, or the stretch
+    of it that does, and each corner.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where
