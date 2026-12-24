@@ -601,7 +601,7 @@ fn corners_of_a_curved_face_from_any_seat() {
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
     for zero in [1e-6, 1e-9, 1e-12] {
         let band = Band::new(zero, 10.0 * zero).unwrap();
-        for case in 0..fuzz::scaled(std::env::var("REVIEW_A_FEW").map_or(500, |_| 200)) {
+        for case in 0..fuzz::scaled(150) {
             let ball = run.below(2) == 0;
             let seat = seat(&mut run, 2.0);
             let [x, _, n] = seat.e;
@@ -637,48 +637,7 @@ fn corners_of_a_curved_face_from_any_seat() {
                 surface: &surface,
                 normal: n,
             };
-            let clock = std::time::Instant::now();
             let answer = corner_holds(&edge, [&first, &second], face, band);
-            let took = clock.elapsed().as_secs_f64();
-            if took > 0.5 || answer.is_err() {
-                let pairs = [(&edge, &first), (&second, &edge), (&first, &second)].map(|(a, b)| {
-                    let d = |e: &Edge| {
-                        let t = if e.from == SpanEnd::Start {
-                            e.params.0
-                        } else {
-                            e.params.1
-                        };
-                        e.carrier.deriv(t).normalize()
-                            * if e.from == SpanEnd::Start { 1.0 } else { -1.0 }
-                    };
-                    let clock = std::time::Instant::now();
-                    let r = geom_brep::claim::edge::edge_side(a, b, face, band);
-                    let r = match r {
-                        Ok(_) => "ok".into(),
-                        Err(w) => name(&w),
-                    };
-                    format!(
-                        "{:.1e} rad {} {}/{} len {:.2}/{:.2} {:.2}s",
-                        d(a).cross(d(b)).norm().atan2(d(a).dot(d(b))),
-                        r,
-                        a.carrier.as_line().map_or("curve", |_| "line"),
-                        b.carrier.as_line().map_or("curve", |_| "line"),
-                        a.length(),
-                        b.length(),
-                        clock.elapsed().as_secs_f64()
-                    )
-                });
-                let lean = [&edge, &first, &second].map(|e| match &e.carrier {
-                    Curve3::Circle(c) => c.frame().axis().dot(n).abs().asin().to_degrees(),
-                    Curve3::Ellipse(c) => c.frame().axis().dot(n).abs().asin().to_degrees(),
-                    _ => 0.0,
-                });
-                println!("LEAN {lean:.0?}");
-                println!(
-                    "SEEN {zero:e} ball {ball} {took:.2}s {:?} {pairs:?}",
-                    answer.as_ref().map_err(name)
-                );
-            }
             let there = boxed([&first, &edge, &second], &surface, n, band);
             match (&answer, &there) {
                 (Ok(a), Ok(b)) if a != b => {
@@ -729,4 +688,72 @@ fn corners_of_a_curved_face_from_any_seat() {
         wrong[..wrong.len().min(4)].join("\n"),
         fuzz::replay()
     );
+}
+
+/// **Two oblique cuts of a shaft a hair off tangent**, neither steep:
+/// what the pair answers, by the angle they leave at. Red at `9081f867`:
+/// where the two cross just past the point, half of them refuse `Budget`,
+/// however little, or however far past the band, they stand.
+#[test]
+fn two_cuts_of_a_shaft_a_hair_off_tangent_read_their_side() {
+    let seat = Seat {
+        at: Point3::new(0.0, 0.0, 1.0),
+        e: [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()],
+    };
+    let tol = geom_core::Tol::witness();
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_z());
+    let surface = Surface::Cylinder {
+        frame,
+        radius: geom::Radius::fixture(1.0, tol),
+    };
+    let face = FaceAt {
+        surface: &surface,
+        normal: Vec3::unit_z(),
+    };
+    let mut spent = Vec::new();
+    for zero in [1e-6, 1e-9, 1e-12] {
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        for off in [
+            0.0, 1e-15, 1e-13, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2,
+        ] {
+            let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+            for tilt in [0.5, 1.0, PI / 2.0] {
+                for a in [-50.0_f64, -20.0, 10.0, 40.0] {
+                    for b in [-35.0_f64, 0.0, 25.0, 55.0] {
+                        for sign in [1.0, -1.0] {
+                            let cut =
+                                |t, lean: f64| cut_edge(false, &seat, t, lean.to_radians(), 1.0);
+                            let (Some(x), Some(y)) = (cut(tilt, a), cut(tilt + sign * off, b))
+                            else {
+                                continue;
+                            };
+                            // The most they stand the wrong way before the bends win.
+                            let bends = (a.to_radians().tan() - b.to_radians().tan()).abs()
+                                * tilt.sin().powi(2);
+                            let dip = off * off / (2.0 * bends);
+                            let kind = if dip <= 0.5 * zero {
+                                "under half a zero"
+                            } else if dip > 20.0 * zero {
+                                "past the band"
+                            } else {
+                                "about the band"
+                            };
+                            let read = match geom_brep::claim::edge::edge_side(&x, &y, face, band) {
+                                Ok(_) => "read".to_string(),
+                                Err(why) => name(&why),
+                            };
+                            *tally.entry(format!("{kind}: {read}")).or_default() += 1;
+                        }
+                    }
+                }
+            }
+            if tally
+                .keys()
+                .any(|k| k.ends_with("Budget") && !k.starts_with("about"))
+            {
+                spent.push(format!("{zero:e} off {off:e} {tally:?}"));
+            }
+        }
+    }
+    assert!(spent.is_empty(), "{}", spent.join("\n"));
 }

@@ -27,7 +27,7 @@ type P = (f64, f64);
 /// its second: each edge's heading, its curvature (positive to its left)
 /// and its length.
 #[derive(Clone, Copy, Debug)]
-pub struct Corner {
+struct Corner {
     pub edges: [(f64, f64, f64); 2],
     /// The radius of the polygon that closes it.
     pub out: f64,
