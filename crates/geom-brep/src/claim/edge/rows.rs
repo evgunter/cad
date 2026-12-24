@@ -177,7 +177,7 @@ fn read_lifted(
 fn side(first: &Edge, second: &Edge, name: &str) -> Option<bool> {
     let one = |a, b| match read(a, b) {
         Ok(EdgeSide::Clear(clear)) => Some(clear.side() == NonzeroSign::Positive),
-        Ok(EdgeSide::Together(_) | EdgeSide::Apart) => None,
+        Ok(EdgeSide::Together(_) | EdgeSide::Apart | EdgeSide::Over(_)) => None,
         Err(why) => panic!("{name}: {why:?}"),
     };
     let (there, back) = (one(first, second), one(second, first));
@@ -635,6 +635,7 @@ fn a_side_read_is_the_side_the_edges_stand_on() {
                     assert!(samples[at] * sign > 0.0, "{name}: clear the other way");
                 }
             }
+            EdgeSide::Over(_) => panic!("{name}: over an edge of its own plane"),
             EdgeSide::Together(_) => {
                 let most = samples.iter().fold(0.0, |m: f64, d| m.max(d.abs()));
                 assert!(most < 1.01 * zero, "{name}: {most:e} apart");

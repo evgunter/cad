@@ -388,17 +388,24 @@ pub fn wall<T: Decide>(
     }
 }
 
-/// **A line's or a circle's [`wall`], and the surface through it square to
-/// that one all along it**: a point's distance from the curve is the root
-/// of the sum of the squares of its distances from the two on a line, and
-/// at most that on a circle. `None` where [`wall`] has none, and where the
-/// second's frame or radius is not decided.
+/// **A curve's [`wall`], and the surface through it square to that one all
+/// along it**: a point's distance from the curve is the root of the sum of
+/// the squares of its distances from the two on a line, and at most that on
+/// a circle. An ellipse's is the plane it lies in, and it has no second.
+/// `None` where the curve has no wall, and where a frame or a radius is not
+/// decided.
 pub fn walls<T: Decide>(
     curve: &geom::Curve3<T>,
     n: Vec3<T>,
     at: Point3<T>,
     band: Band,
-) -> Option<[geom::Surface<T>; 2]> {
+) -> Option<(geom::Surface<T>, Option<geom::Surface<T>>)> {
+    if let geom::Curve3::Ellipse(ellipse) = curve {
+        let frame = ellipse.frame();
+        let axis = frame.axis_unit().get();
+        let own = plane_through(frame.origin(), axis, frame.u_ref(), band)?;
+        return Some((own, None));
+    }
     let own = wall(curve, n, at, band)?;
     let across = if let Some(line) = curve.as_line() {
         let dir = line.dir.get();
@@ -410,7 +417,7 @@ pub fn walls<T: Decide>(
             _ => plane_of(circle, band)?,
         }
     };
-    Some([own, across])
+    Some((own, Some(across)))
 }
 
 /// The plane a circle lies in, positive along its axis.

@@ -903,12 +903,14 @@ fn an_interval_side_is_the_f64_side() {
             Ok(EdgeSide::Clear(c)) => word(Some(c.side()), ""),
             Ok(EdgeSide::Together(_)) => "together".into(),
             Ok(EdgeSide::Apart) => "apart".into(),
+            Ok(EdgeSide::Over(_)) => "over".into(),
             Err(_) => "refused".into(),
         };
         let at_interval = match read_lifted(up, &a, &b, band) {
             Ok(EdgeSide::Clear(c)) => word(Some(c.side()), ""),
             Ok(EdgeSide::Together(_)) => "together".into(),
             Ok(EdgeSide::Apart) => "apart".into(),
+            Ok(EdgeSide::Over(_)) => "over".into(),
             Err(_) => "refused".into(),
         };
         let decided = |w: &str| w != "refused";

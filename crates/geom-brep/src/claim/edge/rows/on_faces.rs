@@ -383,6 +383,7 @@ fn an_answer_on_a_curved_face_is_the_edges_own() {
             Ok(EdgeSide::Clear(_)) => "clear".to_owned(),
             Ok(EdgeSide::Together(_)) => "together".to_owned(),
             Ok(EdgeSide::Apart) => "apart".to_owned(),
+            Ok(EdgeSide::Over(_)) => "over".to_owned(),
             Err(EdgeSideRefusal::InBand(_)) => "in band".to_owned(),
             Err(EdgeSideRefusal::Unread(why)) => format!("{why:?}").chars().take(24).collect(),
         };
@@ -488,6 +489,8 @@ fn an_answer_on_a_curved_face_is_the_edges_own() {
                     }
                 }
             }
+            // Both edges lie in the face.
+            Ok(EdgeSide::Over(_)) => wrong.push(format!("{name}: over")),
             _ => {}
         }
     }
@@ -760,6 +763,106 @@ fn an_edge_stated_twice_runs_together_on_every_face() {
                     assert!(
                         matches!(answer, Ok(EdgeSide::Together(_))),
                         "{name}, {share} of it: {answer:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **An edge that leaves the face over the other is to neither side of
+/// it**: a circle standing on a plate against a line and a circle in it,
+/// and on a shaft and a ball against their rims, `tilt` off the wall. Where
+/// it leans, or the edge under it bends away, it leaves to that side. Stored
+/// either way it answers alike.
+#[test]
+fn a_circle_kissing_a_face_stands_over_the_edge_it_leaves_along() {
+    let (o, up, out) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let (side, p) = (Vec3::unit_y(), Point3::new(1.0, 0.0, 0.0));
+    let rim = |span| conic((o, out, side), p, side, span, false);
+    let floor = plane(p, up);
+    // How far each bends to its left, a square metre out.
+    let bases = [
+        (
+            "line on a plate",
+            0.0,
+            floor.clone(),
+            up,
+            straight(p, side, 1.0, false),
+        ),
+        ("circle on a plate", 0.5, floor, up, rim(1.0)),
+        (
+            "ruling on a shaft",
+            0.0,
+            unit_cylinder(),
+            out,
+            straight(p, up, 1.0, false),
+        ),
+        ("rim on a shaft", 0.0, unit_cylinder(), out, rim(1.0)),
+        ("circle on a ball", 0.0, unit_sphere(), out, rim(1.0)),
+    ];
+    for (name, bend, surface, n, base) in bases {
+        let ahead = base.heading(base.outward().0);
+        let left = n.cross(ahead);
+        for tilt in [0.0, 0.3, -0.3] {
+            for back in [false, true] {
+                let leans = f64::sin(tilt) / (2.0 * 0.4) - bend;
+                let toward = n * f64::cos(tilt) + left * f64::sin(tilt);
+                let standing = conic(
+                    (p + toward * 0.4, -toward * 0.4, ahead * 0.4),
+                    p,
+                    ahead,
+                    1.5,
+                    back,
+                );
+                let want = |flip: bool| match (leans == 0.0, (leans > 0.0) != flip) {
+                    (true, _) => "over",
+                    (_, true) => "left",
+                    (_, false) => "right",
+                };
+                for flip in [false, true] {
+                    let answer = if flip {
+                        read_on(&surface, n, &base, &standing)
+                    } else {
+                        read_on(&surface, n, &standing, &base)
+                    };
+                    let got = match &answer {
+                        Ok(EdgeSide::Over(_)) => "over",
+                        Ok(EdgeSide::Clear(c)) if c.side() == NonzeroSign::Positive => "left",
+                        Ok(EdgeSide::Clear(_)) => "right",
+                        _ => "neither",
+                    };
+                    assert_eq!(
+                        got,
+                        want(flip),
+                        "{name}, {tilt}, {back}, {flip}: {answer:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **Two oblique cuts of one shaft leave their common point to a side**,
+/// which neither a common plane nor a wall square to the other's bears:
+/// each lies in its own plane.
+#[test]
+fn two_oblique_cuts_of_a_shaft_read_their_side() {
+    let (p, out, side) = (Point3::new(1.0, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y());
+    let cut = |rise: f64, lean: f64, back| {
+        let ahead = (side + Vec3::unit_z() * rise).normalize();
+        let m = ahead.cross(out + side.cross(out) * lean).normalize();
+        conic(cylinder_cut(p, m).unwrap(), p, ahead, 1.0, back)
+    };
+    for (low, high) in [(0.0, 0.2), (-0.3, 0.3), (0.1, 0.9)] {
+        for back in [false, true] {
+            let (a, b) = (cut(high, 0.2, back), cut(low, -0.1, false));
+            for (n, sign) in [(out, NonzeroSign::Positive), (-out, NonzeroSign::Negative)] {
+                for (a, b, sign) in [(&a, &b, sign), (&b, &a, sign.flip())] {
+                    let answer = read_on(&unit_cylinder(), n, a, b);
+                    assert!(
+                        matches!(&answer, Ok(EdgeSide::Clear(c)) if c.side() == sign),
+                        "{low} and {high}: {answer:?}"
                     );
                 }
             }

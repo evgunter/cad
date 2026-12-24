@@ -179,6 +179,7 @@ fn check(
         Err(EdgeSideRefusal::InBand(_)) => tally.in_band += 1,
         Err(EdgeSideRefusal::Unread(_)) => tally.unread += 1,
         Ok(EdgeSide::Apart) => tally.apart += 1,
+        Ok(EdgeSide::Over(_)) => return Err(format!("{name}: over an edge of its own face")),
         Ok(EdgeSide::Clear(clear)) => {
             tally.clear += 1;
             let known = clear.known().point().point();
@@ -495,6 +496,7 @@ fn the_interval_lane_answers_as_f64_or_refuses() {
             Ok(EdgeSide::Clear(c)) => format!("clear {:?}", c.side()),
             Ok(EdgeSide::Together(_)) => "together".into(),
             Ok(EdgeSide::Apart) => "apart".into(),
+            Ok(EdgeSide::Over(_)) => "over".into(),
             Err(_) => "refused".into(),
         };
         let plain = edge_side(
@@ -510,6 +512,7 @@ fn the_interval_lane_answers_as_f64_or_refuses() {
             Ok(EdgeSide::Clear(c)) => format!("clear {:?}", c.side()),
             Ok(EdgeSide::Together(_)) => "together".into(),
             Ok(EdgeSide::Apart) => "apart".into(),
+            Ok(EdgeSide::Over(_)) => "over".into(),
             Err(_) => "refused".into(),
         };
         assert!(wide == summary(&plain) || wide == "refused", "{name}");

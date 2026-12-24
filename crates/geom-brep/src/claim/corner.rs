@@ -46,7 +46,8 @@ pub enum Holds {
     In,
     /// Outside it.
     Out,
-    /// Together with one of its bounds over the whole part where both run.
+    /// Together with one of its bounds over the whole part where both run, or
+    /// over it along the face's normal: to neither side of it.
     Along(Bound),
     /// Apart from both bounds, which run together over the whole part
     /// where both run: one edge, about which the corner is nothing or the
@@ -61,7 +62,7 @@ enum Turn {
     Near(bool),
     /// By their directions: left or right, unread near a half turn.
     Far(Option<bool>),
-    /// Not at all: the two run together.
+    /// Not at all: the two run together, or one leaves over the other.
     Together,
 }
 
@@ -84,7 +85,7 @@ pub fn corner_holds<T: crate::ScalarLanes>(
     let turn = |from: &EdgeRun<T>, to: &EdgeRun<T>| {
         Ok::<_, EdgeSideRefusal>(match edge_side(to, from, face, band)? {
             EdgeSide::Clear(clear) => Turn::Near(clear.side() == NonzeroSign::Positive),
-            EdgeSide::Together(_) => Turn::Together,
+            EdgeSide::Together(_) | EdgeSide::Over(_) => Turn::Together,
             EdgeSide::Apart => {
                 let (from, to) = (heading(from), heading(to));
                 // Past 120° the sine is no surer than the directions are.

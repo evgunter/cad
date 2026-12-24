@@ -30,7 +30,8 @@
 //!   the two edges' curvature over the piece. What each edge stands off
 //!   the plane counts in a distance that has to be Zero.
 //! - *One of the two a line or a circle*, on a curved face or where the
-//!   walk spends its budget: the other's departure from its wall
+//!   walk spends its budget, or an ellipse against an edge of neither kind
+//!   out of the face's plane: the other's departure from its wall
 //!   ([`crate::curve_face::carrier_distance::wall`]), the surface through
 //!   it squarer to the face. Its crossings with the wall are found, so no
 //!   point is stepped over. A side is read only where the wall is shown to
@@ -39,7 +40,11 @@
 //!   from the line or the circle itself, by both surfaces square to each
 //!   other through it ([`crate::curve_face::carrier_distance::walls`]): a
 //!   point on the face within the zero of a wall that meets it at `θ`
-//!   stands up to `1/sin θ` times that off the edge.
+//!   stands up to `1/sin θ` times that off the edge. An ellipse's one wall
+//!   is the plane it lies in, which bounds no such distance.
+//! - *An edge that keeps to the wall and leaves the other along it* is read
+//!   against the second surface. Where that is no wall, being along the
+//!   face, the edge leaves over the other: [`EdgeSide::Over`].
 //!
 //! **An edge that comes back.** The other edge's points beyond the foot's
 //! own neighbourhood are read against the whole part: none is nearer to a
@@ -282,6 +287,11 @@ pub enum EdgeSide<T: Real> {
     Clear(Clear<T>),
     /// The two run together over the whole part where both run.
     Together(Together<T>),
+    /// The two stand clear of each other along the face's normal, and to
+    /// neither side: the point known on one of them is past the band off the
+    /// other, straight over its foot within the band's zero. Two edges that
+    /// bound no common face can, where their faces touch and part.
+    Over(SomeNonzero<T, EdgeRun<T>>),
     /// The two leave 60° or more apart and stand clear of each other over
     /// a run from the point. It says nothing past that run, and it holds no
     /// side: near a straight angle the order of the two directions turns on
@@ -371,7 +381,6 @@ pub fn edge_side<T: crate::ScalarLanes>(
         let [a, b] = values.each_ref().map(EdgeRun::length);
         usize::from(at_least(b, a))
     };
-    let walls = values.each_ref().map(EdgeRun::has_a_wall);
     let level = (values[longer].start() - Point3::origin()).dot(normal);
     let lifts = [
         off_plane(&values[0], normal, level)?,
@@ -379,6 +388,15 @@ pub fn edge_side<T: crate::ScalarLanes>(
     ];
     let most_off = lifts[0].max(lifts[1]);
     let planar = at_least(band.zero_width().at(), most_off);
+    // The edges with a wall. An ellipse's plane bounds a side and no
+    // distance, so a line or a circle is preferred, and an ellipse in the
+    // face's own plane has none.
+    let walls = match values.each_ref().map(EdgeRun::has_a_wall) {
+        [false, false] if !planar => values
+            .each_ref()
+            .map(|e| matches!(e.carrier, Curve3::Ellipse(_))),
+        walls => walls,
+    };
     // The edge read, and the one it is read against.
     let mut roles = (1 - longer, longer);
     // Two edges stated alike are read by their data, whatever the face: no
@@ -434,7 +452,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
             .map_err(|_| EdgeSideRefusal::from(Unread::NoRegion))
     };
     let Some(Found {
-        side,
+        stands,
         at,
         floor,
         margin,
@@ -457,6 +475,16 @@ pub fn edge_side<T: crate::ScalarLanes>(
     };
     let Some(&point) = point else {
         return Err(Unread::NoRegion.into());
+    };
+    let Stood::Beside(side) = stands else {
+        return Ok(EdgeSide::Over(SomeNonzero {
+            point,
+            against,
+            band,
+            side: None,
+            floor,
+            margin,
+        }));
     };
     Ok(EdgeSide::Clear(Clear {
         side: if read == 0 { side } else { side.flip() },
@@ -482,10 +510,19 @@ pub fn edge_side<T: crate::ScalarLanes>(
 /// that was decided at.
 #[derive(Clone, Copy, Debug)]
 struct Found<V> {
-    side: NonzeroSign,
+    stands: Stood,
     at: V,
     floor: V,
     margin: MarginDiag,
+}
+
+/// Where a known point stands clear of the other edge.
+#[derive(Clone, Copy, Debug)]
+enum Stood {
+    /// To one side of it.
+    Beside(NonzeroSign),
+    /// Along the face's normal, to neither side.
+    Over,
 }
 
 fn half<T: Real>() -> T {
@@ -850,10 +887,11 @@ fn beside<V: StoresFoot<Value = V>>(part: &EdgeRun<V>, against: &EdgeRun<V>, ban
     SHARES
 }
 
-/// **The edge `part` against the wall of `against`**, a line's or a
-/// circle's: its departure from the wall, whose crossings with it are
-/// found, over the part up to where the first of the two ends. Its share,
-/// and the known point, `None` where the whole part is Zero.
+/// **The edge `part` against the walls of `against`** ([`walls`]): its
+/// departure from the first, whose crossings with it are found, over the
+/// part up to where the first of the two ends. An edge that keeps to that
+/// one and not to the edge leaves along it, and its departure from the
+/// second is read.
 fn against_wall<T: crate::ScalarLanes>(
     part: &EdgeRun<T>,
     against: &EdgeRun<T>,
@@ -861,8 +899,28 @@ fn against_wall<T: crate::ScalarLanes>(
     band: Band,
 ) -> Result<Walked<T::Value>, EdgeSideRefusal> {
     let at = against.start();
-    let [surface, across] = walls(&against.carrier, face.normal, at, band).ok_or(Unread::Wall)?;
-    let (values, across) = (surface.value_view(), across.value_view());
+    let (own, across) = walls(&against.carrier, face.normal, at, band).ok_or(Unread::Wall)?;
+    if let Some(walked) = by_wall((part, against), (&own, across.as_ref()), false, face, band)? {
+        return Ok(walked);
+    }
+    let across = across.ok_or(Unread::Wall)?;
+    by_wall((part, against), (&across, Some(&own)), true, face, band)?.ok_or(Unread::Budget.into())
+}
+
+/// The edge against one wall of the other, `across` the one square to it:
+/// the share of it read, and the known point, none where the whole part is
+/// Zero. `None` where it keeps to the wall and not to the edge. A wall that
+/// is not square to the face gives a side only to an edge that `kept` to
+/// the other wall and stands over the edge ([`Stood::Over`]).
+fn by_wall<T: crate::ScalarLanes>(
+    (part, against): (&EdgeRun<T>, &EdgeRun<T>),
+    (surface, across): (&Surface<T>, Option<&Surface<T>>),
+    kept: bool,
+    face: FaceAt<'_, T>,
+    band: Band,
+) -> Result<Option<Walked<T::Value>>, EdgeSideRefusal> {
+    let values = surface.value_view();
+    let across = across.map(Surface::value_view);
     let (whole, against) = (part.value(), against.value());
     let upto = beside(&whole, &against, band);
     let on = whole.cut(upto);
@@ -878,14 +936,20 @@ fn against_wall<T: crate::ScalarLanes>(
         .sine(on.start(), &read.foot(on.start()), read.normals.normal)
         .ok_or(Unread::Wall)?;
     let sided = if at_least(sine, half()) {
-        NonzeroSign::Positive
+        Some(NonzeroSign::Positive)
     } else if at_least(-sine, half()) {
-        NonzeroSign::Negative
+        Some(NonzeroSign::Negative)
+    } else if kept {
+        None
     } else {
         return Err(Unread::Wall.into());
     };
     let (near, far) = on.outward();
-    let from_edge = |run, side| most_off_both([&values, &across], &on.carrier, run, side, band);
+    let from_edge = |run, side| match &across {
+        Some(across) => most_off_both([&values, across], &on.carrier, run, side, band),
+        // An ellipse's plane alone bounds no distance from it.
+        None => Err(DepartureRefusal::Unread),
+    };
     // The whole part beside the edge first: the crossings are read against
     // the whole carrier, and refuse where it leaves the wall past the part.
     let all = from_edge(on.params, None);
@@ -896,25 +960,18 @@ fn against_wall<T: crate::ScalarLanes>(
         // stations are points: this shows it goes no further between two.
         read.beside_to(far, None)?;
         let found = together(most, band)?;
-        return Ok(Walked::Read { upto, found });
+        return Ok(Some(Walked::Read { upto, found }));
     }
     let cut = part.cut(upto);
     let span = Span::new(&cut.carrier, cut.params);
-    let found = departed(&span, cut.from, &surface, band).map_err(|why| match why {
+    let found = departed(&span, cut.from, surface, band).map_err(|why| match why {
         DepartureRefusal::InBand(diag) => EdgeSideRefusal::InBand(diag),
         DepartureRefusal::Unproved => Unread::Budget.into(),
         DepartureRefusal::Cross(why) => Unread::Crossings(why).into(),
         DepartureRefusal::Unread => Unread::Wall.into(),
     })?;
     let Departed::Off { mut at, start, .. } = found else {
-        // It keeps to the wall, and not to the edge.
-        return match all {
-            Ok(most) => {
-                let found = together(most, band)?;
-                Ok(Walked::Read { upto, found })
-            }
-            Err(_) => Err(Unread::Budget.into()),
-        };
+        return Ok(None);
     };
     let off = |t| distance(&values, on.carrier.eval(t)).map(|(off, _, _)| off);
     // The stretch from `start` stands on one side throughout, so any point
@@ -923,7 +980,7 @@ fn against_wall<T: crate::ScalarLanes>(
     // counted.
     let past = |t| off(t).is_some_and(|off| at_least(off.abs(), band.escalate_width().at()));
     let mut halvings = 0;
-    while let Err(why) = read.beside_to(at, Some(sided)) {
+    while let Err(why) = read.beside_to(at, sided) {
         at = geom::mid_param(start, at);
         halvings += 1;
         if halvings > HALVINGS || !past(at) {
@@ -946,18 +1003,46 @@ fn against_wall<T: crate::ScalarLanes>(
             band,
         )?;
     }
-    Ok(Walked::Read {
-        upto,
-        found: Some(Found {
-            side: match sided {
+    // How far the known point stands to the left of its foot. An edge that
+    // leaves the face may stand off the wall one way and to the edge's other
+    // side, which the wall's sine does not tell.
+    let beside = {
+        let q = on.carrier.eval(at);
+        let foot = read.foot(q);
+        let normal = read
+            .normals
+            .over(foot.at, T::Value::zero(), T::Value::integer(2) * length)
+            .ok_or(Unread::Wall)?
+            .normal;
+        (q - foot.at).dot(normal.cross(foot.heading))
+    };
+    let stands = match sided {
+        Some(sided) => {
+            let side = match sided {
                 NonzeroSign::Positive => above,
                 NonzeroSign::Negative => above.flip(),
-            },
+            };
+            if !at_least(beside * side.unit::<T::Value>(), T::Value::zero()) {
+                return Err(Unread::Wall.into());
+            }
+            Stood::Beside(side)
+        }
+        None => match decide("edge_side_over", Margin::of(beside), band)
+            .map_err(EdgeSideRefusal::InBand)?
+        {
+            Sign::Zero => Stood::Over,
+            Sign::Positive | Sign::Negative => return Err(Unread::Wall.into()),
+        },
+    };
+    Ok(Some(Walked::Read {
+        upto,
+        found: Some(Found {
+            stands,
             at,
             floor: off.abs(),
             margin: stood.margin,
         }),
-    })
+    }))
 }
 
 /// No point of the part stands off its side's other way by more than
@@ -1377,7 +1462,7 @@ fn clear<V: StoresFoot<Value = V>>(
     // this decision of it, and not on the bounds that steered.
     one_sided(most[k], pair.band)?;
     Ok(Found {
-        side,
+        stands: Stood::Beside(side),
         at: pair.part.param(share),
         // The point beside it whose true foot this is stands `off`.
         floor: stands.off.abs() - stands.foot.along.abs(),
