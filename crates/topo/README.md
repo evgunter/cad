@@ -46,7 +46,7 @@ Each module's header has its own rules and what it does not do yet.
 |---|---|
 | Arenas, entities, provenance | `body.rs`, `entity.rs`, `geometry.rs`, `provenance.rs`, `live.rs`, `unresolved.rs` (a key that names nothing) |
 | Euler operators | `euler.rs`, `euler_kill.rs`, `euler_ring.rs`, `strut.rs`, `split.rs`, `movefac.rs`, `revert.rs`, `attach.rs` |
-| Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs` |
+| Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a planar face's boundary against itself) |
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
@@ -103,7 +103,9 @@ section:
 
 **In a boolean, zero glues and the band refuses** (D10). A margin
 decided zero is a coincidence, and is recorded where the two faces meet,
-for the document's lint. No flag, mode or setting changes what glues.
+for the document's lint. A point where an edge passes through a face is
+not one: the crossing puts it there, and no margin decides it. No flag,
+mode or setting changes what glues.
 
 **At rest, records and touches must match.** A record with no touch is
 `StaleContactDeclaration`. A touch between two solids that one operation
@@ -566,12 +568,19 @@ promises. Here is how each is checked.
   whether a vertex is there
   (`geom_brep::chart_singularity::vertex_at_singular_point`), and STEP
   import goes through it too.
-- **A face is one region** (`one_region.rs`), and its cycles do not
-  meet. *Not yet*: two cycles that meet where neither has a vertex pass
-  on a spiric, spline or periodic edge
+- **A face is one region** (`one_region.rs`): its cycles do not meet, and
+  no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
+  loop only touches itself, tier 3 hands the touch to the gate, which
+  refuses it (`UnrecordedContact`) where no record of its two cells is
+  handed over. *Not yet*, on a spiric, spline or periodic edge: two cycles
+  that meet where neither has a vertex
   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-  and on any edge off the plane
-  (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+  and a loop against itself
+  (`work/restfront/the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges.md`).
+  *Not yet*, off the plane: two cycles that meet so
+  (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
+  and a curved face's loop against itself
+  (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read
@@ -589,8 +598,8 @@ yet*, against that:
 - a record of a kind that the census has no reading for is held on its
   citation alone, a false one included
   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`);
-- no gate looks for a touch that no record names, so a body handed no
-  record is finished at tier 3
+- a gate asks for the record of only the touches that tier 3 hands it,
+  so any other touch that no record names is finished at tier 3
   (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
   It waits on the census, which cannot yet read shapes that the
   operations build
@@ -774,7 +783,10 @@ it.
 - The rest is what the lower orders leave, which are zero only as well
   as the stored data is. The most by which it can win is one distance,
   and is conceded within ε. At second order that is the **depth**: (the
-  first derivative left over)² ÷ (2 × the least second derivative).
+  first derivative left over)² ÷ (2 × the least second derivative). Only
+  a first derivative that runs against the second can win. Between two
+  spline faces it is read so, and elsewhere by its size, which is no
+  less.
 - The error of the shared vertex or edge itself is held within ε
   separately.
 - Orders one and two are read. *Not yet*: a contact of order three
