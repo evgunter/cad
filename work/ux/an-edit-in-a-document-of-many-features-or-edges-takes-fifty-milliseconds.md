@@ -16,7 +16,7 @@ two; from the control to the picture):
 | Document | Extrude | Type a value | Rename | Undo | Add a profile |
 |---|---|---|---|---|---|
 | a plate with 64 holes, each its own feature | 60 to 143 ms | 49 | 46 to 50 | 39 to 41 | 42 to 48 |
-| a prism of 400 edges with one hole | 44 to 56 | TYPED | 36 to 40 | 31 | 33 to 40 |
+| a prism of 400 edges with one hole | 40 to 56 | 122 to 147 | 31 to 40 | 25 to 31 | 25 to 40 |
 
 A frame is 16 ms.
 
@@ -38,6 +38,11 @@ Read off spans in one run of each, typing a value:
 - **The prism's profile is reused, and it costs 10 to 16 ms to find that it may be**, in the run of
   every one of these edits (a rename: 9 nodes reused, none built, and 13 ms in this one).
 - **The frames** of the plate are 16 to 20 ms where the picture changes.
+
+- **A typed value in the prism is slower than its other edits**, mostly by about four frames of 30 to
+  45 ms on the window's own thread while the run is out, where a rename has none over 16. Not
+  explained. The offered variables' labels were suspected
+  (`props.rs`, `offered_for`); making them cheap did not change it.
 
 ## What would help
 

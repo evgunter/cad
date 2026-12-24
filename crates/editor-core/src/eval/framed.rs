@@ -389,12 +389,14 @@ impl<T: topo::AtRestPolicy> Framed<T> {
         if !geom_core::sym::decisions_are_thread_portable() {
             return ask();
         }
-        self.countable.0.get_or_init(ask).clone()
-    }
-
-    /// Whether the two are one body in one frame, each by its `Arc`.
-    pub(crate) fn same(&self, other: &Self) -> bool {
-        self.body.same(&other.body) && self.frame.same(&other.frame)
+        if let Some(kept) = self.countable.0.get() {
+            return kept.clone();
+        }
+        // Asked before the cell is taken, so no asker waits on another
+        // that may hold work of its own to share out (`eval/store.rs`,
+        // *Why no leaf waits*): two at once may both ask, to one answer.
+        let asked = ask();
+        self.countable.0.get_or_init(|| asked).clone()
     }
 
     /// **The body, in its own coordinates.** A reader that relates it to

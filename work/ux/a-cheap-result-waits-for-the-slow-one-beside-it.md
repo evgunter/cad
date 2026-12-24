@@ -22,7 +22,9 @@ new extrude while the operation ran, from the typing to the picture.
 | a bar with one crossed bore | 11.5 s | 4.5 s |
 | a plate with 36 holes | 7.6 s | 3.3 s |
 
-Main ran the operation twice. What is left is one run of it, and all of that is this row's.
+Main ran the operation twice. What is left is one run of it, and all of that is this row's. Both
+operations are the document's own: one inside a part is still run again by each edit
+(`work/ux/an-edit-throws-away-a-parts-finished-work-when-it-stops-the-run.md`).
 
 ## Where it is
 
