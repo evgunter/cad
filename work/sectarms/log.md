@@ -2439,3 +2439,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   refusal is right: the union leaves a hole touching its outer loop where the
   face owes one cycle.
 - 2026-12-24 05:14Z — Safety check: no lane has failed; main merged into this branch. The container limit still holds 10397's and 10392's reviewers; the idle lanes wait on their own builds. 10319's lane is told to merge main, not rebase. (SECTARMS orchestrator)
+- 2026-12-24 05:17Z — 10397's Fable reviewer has started; 10281's is refused again, next try 05:31Z. (SECTARMS orchestrator)
