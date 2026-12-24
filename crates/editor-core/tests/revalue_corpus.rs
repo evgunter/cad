@@ -796,6 +796,11 @@ fn holds_until_parting(
 /// The session box's doors then asked each carrier's stored extent
 /// (`geom_brep::SessionBoxRead::StoredReach`): 106 of the decisions compared are its,
 /// and the checks rose by 88, at every ε row.
+/// Then an edge's limb on a plane stopped asking its distance bound
+/// (`geom_brep::SectionLimbRead::HullSup`, PR 10346: 72 fewer), and more
+/// of a run's ends are read as points (`geom_brep::EndRunRead::At`, PR
+/// 9793: 22 more), at every ε row. The checks pair further, to one that
+/// reads exactly 0 at `p0` and not at `p1`.
 ///
 /// Among the checks are 20 of the reader of a loop's turn, for the
 /// sixteen loops tier 3 asks it of: one each, and a second for the four
@@ -888,9 +893,9 @@ fn revalue_boss_union_apart_to_its_parting() {
                 at_least: 1750,
             },
             PerRow {
-                at_1e6: 6210,
-                at_1e9: 5965,
-                at_least: 6059,
+                at_1e6: 4600,
+                at_1e9: 4630,
+                at_least: 4604,
             },
         ),
         &[],
@@ -950,8 +955,8 @@ rows! {
 /// most, which the row cannot tell from a laundering. At 1e-6 and 1e-12 the
 /// move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
-/// The in-step comparison's count includes the session box's ask of
-/// each certified edge and of each carrier's stored extent: @@CC compared. Which
+/// The count includes the session box's ask of each certified edge and of
+/// each carrier's stored extent: 2513 compared. Which
 /// way a loop turns is no choice among them: its reader records the
 /// answer, and here only what its attempts read, as checks (`topo`'s
 /// `loop_winding::turn`).
@@ -963,10 +968,10 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the predicates whose margin re-values away from the p1 build",
-            "compared: 2483,",
+            "compared: 2513,",
             "geom_brep::PlacementRead::ChartPlacement",
             "flips: [], mode: Some(Apart)",
-            "unread: 1775,",
+            "unread: 234,",
             "right: {}",
         ],
         || {
@@ -976,9 +981,9 @@ fn revalue_cut_cylinder() {
                 1302,
                 Owes {
                     unread: PerRow {
-                        at_1e6: 1736,
-                        at_1e9: 1775,
-                        at_least: 513,
+                        at_1e6: 9,
+                        at_1e9: 234,
+                        at_least: 27,
                     },
                     ..Owes::default()
                 },
@@ -990,20 +995,12 @@ fn revalue_cut_cylinder() {
 /// In step: moved apart, the builds part
 /// (`revalue_boss_union_apart_to_its_parting`).
 ///
-/// Its two ties are one reading on two rims, the boss's top and bottom:
-/// whether a vertex of the rim it makes in the plate's top is on the
-/// boss rim's arc over `(0, 2π/3)` (`topo`'s `ConicArc::hit`). Each rim is
-/// cut in three, so the vertex at `4π/3` is opposite that arc's middle,
-/// on a mark of `Period::near`. Its angle is an `atan2` of the moved
-/// lengths, which keeps the mark at some steps and is one place off it at
-/// others: off it at 1e-6 and 1e-12, on it at the default ε. Both are
-/// steps off the record, and the steps after each are left unread.
-///
-/// No side is read there. Each boss rim stands 0.5 m from the plate's
-/// top, and `Span::read` answers a point off the carrier before it reads
-/// an end's side or anything else off the copy. So this is not the reader
-/// ledger row F31 marks *Not yet*, `Span::witness_params`, whose
-/// witnesses can turn on a tie.
+/// Steps off the record turn here at every ε, each a `PeriodRow` mark an
+/// angle stands on to its last place: a rim cut in three has a vertex
+/// opposite each arc's middle, and an `atan2` of the moved lengths keeps
+/// the mark at some steps and is one place off it at others. No decision on
+/// the record turns with them. A build off a mark asks a step or two more,
+/// and what is left unread is those, under one in a hundred of the steps.
 #[test]
 fn revalue_boss_union() {
     holds(
@@ -1012,9 +1009,9 @@ fn revalue_boss_union() {
         3236,
         Owes {
             unread: PerRow {
-                at_1e6: 4,
-                at_1e9: 0,
-                at_least: 0,
+                at_1e6: 59,
+                at_1e9: 54,
+                at_least: 52,
             },
             ..Owes::default()
         },

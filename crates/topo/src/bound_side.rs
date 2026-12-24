@@ -719,7 +719,7 @@ pub(crate) enum ReadFault<T: geom_core::Real> {
     },
     /// A conic's lift off a plane lies in the band of its first-order
     /// residue, or is not certified (a spiric or a spline).
-    Bend(Indeterminate),
+    Bend(Escalation<geom_brep::ConicBendRead>),
     /// The bound's parting from the face it is tied with is not read:
     /// its arm in the band, or the parting poisoned or straddling the
     /// zero band (no gap of [`Unresolved::Gap`]'s).
@@ -751,7 +751,8 @@ impl<T: geom_core::Real> ReadFault<T> {
     pub(crate) fn diag(self) -> Indeterminate {
         match self {
             Self::Chord(escalation) | Self::Witness(escalation) => escalation.erased(),
-            Self::Bend(diag) | Self::Unwitnessed(diag) => diag,
+            Self::Bend(escalation) => escalation.erased(),
+            Self::Unwitnessed(diag) => diag,
             Self::Departure { escalation, .. } | Self::Parting(escalation) => escalation.diag(),
             Self::Charge(Classified { margin, band }) => Indeterminate {
                 margin,
@@ -1217,7 +1218,7 @@ impl<T: Decide> Tie<T> {
                         Some(_) if over_slack => slack,
                         Some(side) => Descent::Leaves(side),
                     }),
-                    Err(diag) => Err(ReadFault::Bend(diag)),
+                    Err(escalation) => Err(ReadFault::Bend(escalation)),
                 };
             }
             (FaceBend::Plane, BoundSupport::Chord { .. } | BoundSupport::Extent(_)) => {

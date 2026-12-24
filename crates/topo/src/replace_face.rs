@@ -1390,7 +1390,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "the offset carries the line where two flat faces meet across a curved face, \
                  which gives the body a new edge and splits those faces, and this offset keeps \
-                 the body's faces and edges as they were. Recourse: choose an offset that \
+                 the body's faces and edges. Recourse: choose an offset that \
                  leaves that line on the side of the curved face it started on"
             ),
             Self::TogetherConicArc { conic, .. } => write!(
@@ -3390,8 +3390,10 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         let reach = region_reach(edge, crate::cover::arc_cover(&carrier, (t0, t1)))?;
         let posed = pose_route(new_surface, other_surface, &reach, band).map_err(
             |e| match e {
-                geom_brep::SectionError::Escalated(source)
-                | geom_brep::SectionError::ApexStandOff(source) => {
+                geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+                    source: margin.reading(),
+                },
+                geom_brep::SectionError::ApexStandOff(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
                 // `route_pose` returns only an escalation or a
@@ -3928,8 +3930,10 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     // pose, over the edge's region.
     let region = region?;
     let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(source)
-        | geom_brep::SectionError::ApexStandOff(source) => {
+        geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+            source: margin.reading(),
+        },
+        geom_brep::SectionError::ApexStandOff(source) => {
             ReplaceFaceError::Escalated { source }
         }
         // As at `neighbour_section`: every other variant is answered
@@ -4645,10 +4649,15 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                 )?
             }
             // An image is asked the same, between the edge's faces.
-            chart @ EdgeDescriptionSpec::Chart { wrap: false, .. } => body
-                .reask_chart_on(edge, &carrier, (t0, t1), band)
-                .map_err(|refusal| crate::offset_restate::pair_refusal(edge, refusal))?
-                .unwrap_or(chart),
+            chart @ EdgeDescriptionSpec::Chart { wrap: false, .. } => Body::reask_chart_on(
+                &crate::wedge_reach::FacePoints::of(body),
+                edge,
+                &carrier,
+                (t0, t1),
+                band,
+            )
+            .map_err(|refusal| crate::offset_restate::pair_refusal(edge, refusal))?
+            .unwrap_or(chart),
             other @ (EdgeDescriptionSpec::Chart { .. } | EdgeDescriptionSpec::Scaffold(_)) => other,
         };
         // A line or a clamped spline has no turn to choose, so a span
@@ -5840,9 +5849,9 @@ fn pair_over_its_span<T: Decide>(
             what: "the plane meets the cone in a line pair over the old edge but not over \
                    the new one",
         })),
-        Err(geom_brep::SectionError::Escalated(source)) => {
-            Err(ReplaceFaceError::Escalated { source })
-        }
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(ReplaceFaceError::Escalated {
+            source: margin.reading(),
+        }),
         Err(e) => Err(refused(crate::offset_derive::SectionVerdict::Closed(e))),
     }
 }
