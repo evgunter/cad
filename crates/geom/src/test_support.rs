@@ -23,8 +23,8 @@ use geom_core::spline::{KnotVector, Knots, SpanLocate};
 use geom_core::{Point3, UnitVec3, Vec3};
 use std::sync::Arc;
 
-/// How many times `f` cut a spline into its speed pieces at `Interval` on
-/// this thread, and its answer: a pass over the whole net each, which a
+/// How many times `f` cut a spline into its speed pieces on this thread
+/// at a scalar that proves ([`geom_core::Witness::Exact`]), and its answer: a pass over the whole net each, which a
 /// certified speed bound's first read takes.
 #[cfg(feature = "test-support")]
 pub fn certified_speed_cuts_by<R>(f: impl FnOnce() -> R) -> (u64, R) {

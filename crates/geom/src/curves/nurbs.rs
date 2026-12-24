@@ -269,12 +269,13 @@ pub(crate) mod speed_cuts {
 
     pub(super) fn one<T: geom_core::Real>() {
         TAKEN.with(|n| n.set(n.get() + 1));
-        if core::any::TypeId::of::<T>() == core::any::TypeId::of::<geom_core::Interval>() {
+        if T::WITNESS == geom_core::Witness::Exact {
             CERTIFIED.with(|n| n.set(n.get() + 1));
         }
     }
 
-    /// The cuts `f` takes at `Interval` on this thread, and its answer.
+    /// The cuts `f` takes on this thread at a scalar that proves
+    /// ([`geom_core::Witness::Exact`]), and its answer.
     #[cfg(feature = "test-support")]
     pub(crate) fn certified_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
         let before = CERTIFIED.with(Cell::get);
