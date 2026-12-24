@@ -3784,6 +3784,17 @@ impl Indeterminate {
         self.margin.edge_reach(self.band)
     }
 
+    /// **Whether some value the reading holds may lie in the band's zero**.
+    /// A point margin the classifier left undecided lies past it, as does an
+    /// enclosure with both its ends on one side of it, whether or not it
+    /// reaches the escalation. A poisoned reading holds nothing, and may be
+    /// zero.
+    #[must_use]
+    pub fn may_be_zero(&self) -> bool {
+        let nearest = self.margin.magnitudes().map(|(near, _)| near);
+        nearest.is_none_or(|near| near <= self.band.zero)
+    }
+
     /// **Whether the reading lies in the band**: a point margin the
     /// classifier left undecided, or an enclosure wholly inside one sliver
     /// band. One straddling the band's edge is not, nor is a poisoned
