@@ -8903,10 +8903,7 @@ impl Recording<'_, crate::ProfileProgram> {
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> &'r crate::Evaluation<f64> {
         let held = |ev: &crate::Evaluation<f64>, id| {
-            !matches!(
-                ev.stand(id),
-                Err(crate::NodeStanding::NotInDocument { .. })
-            )
+            !matches!(ev.stand(id), Err(crate::NodeStanding::NotInDocument { .. }))
         };
         match self.served {
             Some(ev)

@@ -125,9 +125,7 @@ use geom_core::{Dual64, Readable, Tol};
 use crate::analysis::{AnalyzedBox, MeasureUnavailable, ParamBox};
 use crate::doc::Doc;
 use crate::drive::{CertifiedLeaf, MeasureAccounting, ParamBoxVerdict, Receipt};
-use crate::eval::{
-    ContentKey, EvalOptions, Evaluation, NodeErrorKind, NodeStanding, evaluate,
-};
+use crate::eval::{ContentKey, EvalOptions, Evaluation, NodeErrorKind, NodeStanding, evaluate};
 use crate::node::RecipeNodeId;
 use crate::program::ProfileProgram;
 use crate::resolve::VerdictVectorKey;

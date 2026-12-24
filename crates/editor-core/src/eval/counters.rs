@@ -1,6 +1,4 @@
-//! **What the evaluator built, counted on this thread** ([`EvalCounters`]):
-//! a run's steps count on the thread that asked for the run, whichever
-//! thread each ran on ([`aside`]).
+//! **What the evaluator built, counted on this thread** ([`EvalCounters`]).
 //!
 //! `cfg(debug_assertions)`-gated, as `crate::product::gathers_on_this_thread`
 //! is and for the same reason: this workspace's release profile keeps
@@ -58,7 +56,7 @@ pub struct EvalCounters {
     pub evaluations: u64,
     /// Nodes evaluated rather than taken from a memo, in every
     /// evaluation this thread ran: one of its own, the `f64` rebuild
-    /// beside it, and a part's.
+    /// beside it, and a part's, whichever worker the node ran on.
     pub nodes_run: u64,
 }
 
@@ -75,15 +73,6 @@ impl EvalCounters {
         }
     }
 
-    /// These as this thread's counts.
-    #[cfg(debug_assertions)]
-    fn set(self) {
-        RIGID_MAPS.with(|n| n.set(self.rigid_maps));
-        JUDGEMENTS.with(|n| n.set(self.judgements));
-        EVALUATIONS.with(|n| n.set(self.evaluations));
-        NODES_RUN.with(|n| n.set(self.nodes_run));
-    }
-
     /// What `self` counted since `before`.
     #[must_use]
     pub fn since(self, before: Self) -> Self {
@@ -94,37 +83,4 @@ impl EvalCounters {
             nodes_run: self.nodes_run - before.nodes_run,
         }
     }
-}
-
-/// `work`, and what it counted, which is taken off this thread's counts:
-/// a step whose run is on another thread hands its counts back to it
-/// ([`count`]).
-pub(crate) fn aside<R>(work: impl FnOnce() -> R) -> (R, EvalCounters) {
-    #[cfg(debug_assertions)]
-    {
-        let before = EvalCounters::on_this_thread();
-        let out = work();
-        let counted = EvalCounters::on_this_thread().since(before);
-        before.set();
-        (out, counted)
-    }
-    #[cfg(not(debug_assertions))]
-    (work(), EvalCounters::default())
-}
-
-/// `counted`, on this thread's counts.
-pub(crate) fn count(counted: EvalCounters) {
-    #[cfg(debug_assertions)]
-    {
-        let now = EvalCounters::on_this_thread();
-        EvalCounters {
-            rigid_maps: now.rigid_maps.saturating_add(counted.rigid_maps),
-            judgements: now.judgements.saturating_add(counted.judgements),
-            evaluations: now.evaluations.saturating_add(counted.evaluations),
-            nodes_run: now.nodes_run.saturating_add(counted.nodes_run),
-        }
-        .set();
-    }
-    #[cfg(not(debug_assertions))]
-    let _ = counted;
 }

@@ -567,8 +567,7 @@ pub fn placed_against_in(
 ) -> crate::Placed {
     use crate::pose::{PoseDef, PoseRole, RoleRead};
     use crate::{Coord, TargetAxis};
-    let ev: crate::Evaluation<f64> =
-        evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
+    let ev: crate::Evaluation<f64> = evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
     // The first planar face by id on the body's own xy: its name, the
     // sign of its outward normal's z there, and its outward normal and a
     // point of it where the body stands in its space, which is where a
@@ -893,8 +892,7 @@ pub fn frame_on_in(
     use crate::{FrameMove, TargetAxis};
     use geom_core::UnitVec3;
     let band = geom_core::predicate::Band::linear(tol).expect("a band");
-    let ev: crate::Evaluation<f64> =
-        evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
+    let ev: crate::Evaluation<f64> = evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
     // A copy's body is its source's, in the source's coordinates.
     let (node, framed, table, _) =
         crate::mate::corner::read_of(doc, &ev, body).expect("the body has a value");
