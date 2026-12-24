@@ -49,8 +49,8 @@ fn read(
     let (a, b) = (Span::new(a, s), Span::new(b, t));
     let back = Span::new(&back, (-t.1, -t.0));
     let told = |got: &Result<bool, BooleanError>| match got {
-        Err(BooleanError::Escalated { decision, diag }) => {
-            format!("{decision:?} on {:?}", diag.predicate)
+        Err(BooleanError::Escalated(asked)) => {
+            format!("{:?} on {:?}", asked.decision(), asked.predicate)
         }
         got => format!("{got:?}"),
     };
@@ -104,12 +104,10 @@ fn a_copy_near_the_band_is_one_run_or_refuses() {
     let refused = moved(gap);
     assert!(
         matches!(
-            refused,
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::CurveMeeting,
-                ..
-            })
-        ),
+                   refused,
+                   Err(BooleanError::Escalated(asked))
+        if matches!(asked.decision(), BooleanDecision::CurveMeeting)
+               ),
         "in the gap: {refused:?}"
     );
     // Past the band the walk reads two curves close along their length,
@@ -196,12 +194,10 @@ fn an_end_apart_answers_past_one_in_the_gap() {
         let got = read((&c, (0.2, 0.8)), (&copy, t));
         assert!(
             matches!(
-                got,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::CurveMeeting,
-                    ..
-                })
-            ),
+                           got,
+                           Err(BooleanError::Escalated(asked))
+            if matches!(asked.decision(), BooleanDecision::CurveMeeting)
+                       ),
             "{t:?}: {got:?}"
         );
     }
