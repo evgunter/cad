@@ -5,7 +5,8 @@ title: An elliptic cylinder has no section with a curved surface
 status: open
 opened: 2026-12-24
 priority: P2
-cost: M
+cost: H
+refs: [a-general-curve-on-an-elliptic-cylinder-has-no-lane, two-elliptic-cylinders-on-parallel-axes-have-no-section]
 ---
 
 `geom_brep::intersect::route` (`crates/geom-brep/src/intersect.rs`) and
@@ -14,8 +15,12 @@ elliptic cylinder with a plane, and refuse it as not built with every
 curved kind. Pulling the pair back through the stretch along the section's
 axis makes the wall round, but takes a sphere to a spheroid and a round
 cylinder to an elliptic one, so it gains nothing for them. Two walls on
-parallel axes meet in rulings, at the roots of a quartic in the section
-plane. The others take the certified sweep.
+parallel axes meet in rulings
+(`two-elliptic-cylinders-on-parallel-axes-have-no-section`). The others take
+the certified sweep, whose edges on the wall are splines, so
+`a-general-curve-on-an-elliptic-cylinder-has-no-lane` comes first. **A round
+hole drilled through a leaned post is this row's pair**, and an everyday
+part.
 
 **An extruded body states such a pair** (`lathe/oblique-arcs`): two arcs
 that meet, leaned, meet along a ruling of both walls. The body builds,
@@ -25,6 +30,9 @@ leaf of two arcs refuses there as not built yet.
 
 ## Done when
 
-A pair of two elliptic cylinders, and one of each with a cylinder, a cone,
-a sphere, a torus and a spline, classifies and carries, or a row of its own
-says why it does not.
+A pair of two elliptic cylinders whose axes cross, and one of each with a
+cylinder, a cone, a sphere, a torus and a spline, classifies and carries, or
+a row of its own says why it does not; and a round hole drilled through a
+leaned post holds its volume against a quadrature of its sections.
+The shear that straightens the post makes the hole elliptic, so the round
+lanes are no oracle here.
