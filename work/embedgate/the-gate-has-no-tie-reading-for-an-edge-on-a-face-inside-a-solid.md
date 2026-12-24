@@ -106,9 +106,10 @@ visit cut in two where the slit ends on the rim (`injective::Boundary::visits_of
 row on the wall, so its ruling is read off its two ends (`clearance::slit_on_a_cylinder`).
 
 It freed `sweep::all a_pierce_held_in_a_curved_face`'s
-`a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order`, and
+`a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order`,
+`a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last`, and
 `a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order` with PR 10301, which reads the
-sides where a line crosses the wall's rim. Both hold a square prism's edge on a rod's wall.
+sides where a line crosses the wall's rim. Each holds a square prism's edge on a rod's wall.
 
 `EdgeFaceOffPlanes` still refuses an edge on any other curved face, a curved edge, and an
 edge with a curved face of its own.
