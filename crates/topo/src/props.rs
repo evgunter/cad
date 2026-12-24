@@ -2962,7 +2962,15 @@ enum FaceRead<'r, T: Real> {
 #[derive(Clone, Debug)]
 pub(crate) struct EnteredFace<T: Real> {
     entered: geom_brep::props::quad::EnteredFaceQ,
-    area: quad_lane::ChartArea<T>,
+    area: ChartArea<T>,
+}
+
+/// **What the chart term `o·A⃗` is read from** (`geom_brep::props::quad::ChartTermQ`):
+/// the chart's origin, and the closed-form edges' vector area about it.
+#[derive(Clone, Copy, Debug)]
+struct ChartArea<T: Real> {
+    origin: Point3<T>,
+    va: geom_core::Vec3<T>,
 }
 
 /// A face's side as the lane reads it, and the face as it was entered to

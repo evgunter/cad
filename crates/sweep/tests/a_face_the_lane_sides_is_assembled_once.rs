@@ -65,6 +65,7 @@ fn a_walls_side_and_volume_read_one_assembly() {
     // A resolution this coarse is met by each face's first round, where
     // the sign was read too.
     let coarse = topo::test_support::resolution(1.0);
+    // Raw door: tier 3 passes this body (above), and the measurement of it alone is the subject, against the one check 7 reads.
     let alone = topo::test_support::measure_unvalidated(&cut, tol, coarse).unwrap();
     let ends = |e: topo::VolumeEnclosure<f64>| {
         [e.volume_lo, e.volume_hi, e.surface_area].map(f64::to_bits)

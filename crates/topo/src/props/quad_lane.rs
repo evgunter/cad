@@ -719,17 +719,9 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
 }
 
-/// **What the chart term `o·A⃗` is read from** ([`quad::ChartTermQ`]):
-/// the chart's origin, and the closed-form edges' vector area about it.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct ChartArea<T: geom_core::Real> {
-    origin: Point3<T>,
-    va: geom_core::Vec3<T>,
-}
-
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-impl<T: Decide + geom_core::CertifiedBounds> ChartArea<T> {
+impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
     /// The term's closed part and its lever, for a flux about `centre`
     /// (the world origin where `None`).
     ///
@@ -761,14 +753,14 @@ impl<T: Decide + geom_core::CertifiedBounds> ChartArea<T> {
 /// the face's sense or the point its flux is about: the face is read
 /// along its chart's normal and about the world origin, and
 /// [`quad::RotationalFaceQ::placed`] moves it to a caller's, off the
-/// [`ChartArea`] beside it.
+/// [`super::ChartArea`] beside it.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
 fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
     loops: &[super::FlatLoop<T>],
-) -> Result<(quad::RotationalFaceQ, ChartArea<T>), PropsError> {
+) -> Result<(quad::RotationalFaceQ, super::ChartArea<T>), PropsError> {
     #[cfg(any(test, feature = "test-support"))]
     super::read_points::assembled(body);
     let iv = Interval::from_certified;
@@ -848,7 +840,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             }
         }
     }
-    let area = ChartArea { origin, va };
+    let area = super::ChartArea { origin, va };
     let (closed, lever) = area.about(None);
     let mut terms = Vec::with_capacity(loops.len());
     // The carriers' half of the ribbon between them and their images, the
@@ -2256,16 +2248,11 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
         geom_brep::chart_singularity::vertex_at_singular_point(a, b, band)
     };
     // The chart's singular points, north first: a sphere's poles, and
-    // none on a cylinder.
+    // none on a cylinder. Any other kind refuses at `rotational_face`, a
+    // torus at the side's own reading.
     let unread = (Ok(geom_brep::props::MaterialSign::Unencoded), None);
-    let poles = match surface {
-        Surface::Cylinder { .. } => [false; 2],
-        Surface::Sphere { .. } => {
-            let [(_, north), (_, south)] =
-                geom_brep::chart_singularity::singular_points(surface)[..]
-            else {
-                return unread;
-            };
+    let poles = match geom_brep::chart_singularity::singular_points(surface)[..] {
+        [(_, north), (_, south)] => {
             let clear = loops.iter().flat_map(|(edges, _)| edges).all(|e| {
                 [north, south]
                     .iter()
@@ -2277,24 +2264,23 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
                     .collect::<Result<Vec<_>, _>>()
             };
             match (clear, holds(north), holds(south)) {
-                (true, Ok(n), Ok(s)) => [n.contains(&true), s.contains(&true)],
+                (true, Ok(n), Ok(s)) => Some([n.contains(&true), s.contains(&true)]),
                 _ => return unread,
             }
         }
-        _ => {
-            return (
-                Err(PropsError::QuadratureUnsupported {
-                    what: "a face's side read by the rotational lane off the cylinder and the \
-                           sphere",
-                }),
-                None,
-            );
-        }
+        _ => None,
     };
-    let entered = rotational_face(body, surface, loops).and_then(|(face, area)| {
-        quad::EnteredFaceQ::for_side(face, poles)
-            .map(|entered| super::EnteredFace { entered, area })
-    });
+    let (face, area) = match rotational_face(body, surface, loops) {
+        Ok(read) => read,
+        Err(refusal) => return (Err(refusal), None),
+    };
+    let poles = match (poles, &face.chart) {
+        (Some(poles), _) => poles,
+        (None, quad::RotationalChartQ::Sphere { .. }) => return unread,
+        (None, _) => [false; 2],
+    };
+    let entered = quad::EnteredFaceQ::for_side(face, poles)
+        .map(|entered| super::EnteredFace { entered, area });
     match entered {
         Ok(face) => (
             quad::rotational_material_sign::<T>(&face.entered, poles, band),
