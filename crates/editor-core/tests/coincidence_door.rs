@@ -393,9 +393,10 @@ fn a_unions_rows_follow_its_member_order() {
 }
 
 /// **A family's members are placed apart.** The walk reads each
-/// member's placement off its `Member` segment, so member 1's top and
-/// member 2's are two constructions even though one extrude minted
-/// both, while one member's top read twice is one.
+/// member's placement off its `Member` segment, so member 1's side
+/// and member 2's are two constructions even though one extrude minted
+/// both, while one member's top read twice is one. Their tops are two as
+/// well, and the replay shows them one plane.
 #[test]
 fn a_familys_members_are_two_constructions_of_one_minted_face() {
     let doc = ProfileDoc::empty_derived("coincide-pattern", Tol::witness());
@@ -426,9 +427,19 @@ fn a_familys_members_are_two_constructions_of_one_minted_face() {
         Proof::Structural(Rung::SameConstruction),
         "one member read twice"
     );
-    let two = row([
+    let tops = row([
         entity(out(&doc, first), &top_at(first, 3.5)),
         entity(out(&doc, second), &top_at(second, 6.5)),
+    ]);
+    assert_eq!(
+        proof(&doc, second, &tops),
+        Proof::Structural(Rung::CarrierVerdict),
+        "one plane at any spacing along it, though no node decided the row"
+    );
+    let side_at = |node, x: f64| face_on(&ev, node, [x, 0.5, 0.5], [1.0, 0.0, 0.0]);
+    let two = row([
+        entity(out(&doc, first), &side_at(first, 4.0)),
+        entity(out(&doc, second), &side_at(second, 7.0)),
     ]);
     let Proof::Unproven { residual, .. } = proof(&doc, second, &two) else {
         panic!("two members are two placements")
@@ -436,7 +447,7 @@ fn a_familys_members_are_two_constructions_of_one_minted_face() {
     let [Ok(a), Ok(b)] = residual.constructions.as_slice() else {
         panic!("both cells walk to the box: {residual:?}")
     };
-    assert_eq!(a.origin, b.origin, "one extrude minted both tops");
+    assert_eq!(a.origin, b.origin, "one extrude minted both sides");
     assert_ne!(a.maps, b.maps, "placed by two members");
     assert_eq!(
         residual.to_string(),
