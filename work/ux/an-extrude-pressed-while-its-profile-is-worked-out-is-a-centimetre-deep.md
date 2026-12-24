@@ -4,6 +4,8 @@ kind: issue
 title: An extrude pressed while its profile is still being worked out is a centimetre deep, whatever its size
 status: open
 opened: 2026-12-24
+priority: P2
+cost: E
 ---
 
 The Extrude button's depth is a quarter of the profile's longer side, read off the landed run. While a run is awaited there is no size to read (`crates/viewer/src/pane/create.rs:3369`), so the depth is `NOTHING_DRAWN`, a centimetre, and nobody is told. A person who types a width and presses Extrude before the run lands gets a depth that has nothing to do with the profile. The slower the document, the wider that gap.

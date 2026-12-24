@@ -17,10 +17,12 @@ ATTRIBUTES, never as prose to be parsed.
 Profile authoring is the PATHS lattice (`Open`, `PathOpen`,
 `PathPoint`, `PathDirectedPoint`, `PathAngle`, `PathDirected`,
 the arrival builders, `Start`, `circle`,
-`circle_split`, `rectangle`) plus the straight-segment shortcut `Node.polygon`;
+`circle_split`, `ellipse`, `rectangle`) plus the straight-segment shortcut
+`Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
-`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`).
+`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
+`ellipse_to(Stretched(...))`.
 
 Selection is materialize-then-store: the `Evaluation.all_*` doors
 answer a whole kind, and `Evaluation.select` / `select_where` narrow
@@ -1511,7 +1513,8 @@ class ClosedLoop:
     @property
     def step(self) -> AuthoredStep:
         """The handle of the loop's last step — the closing verb's, or
-        the one step of a `circle`, `circle_split` or `rectangle`."""
+        the one step of a `circle`, `circle_split`, `ellipse` or
+        `rectangle`."""
 
 class OpenPath:
     """An ended path: the open chain and the program that produced it."""
@@ -1570,6 +1573,22 @@ class Center(Generic[_T]):
 
     def __init__(
         self, c: tuple[Length, Length], winding: ArcSweep, p: _T
+    ) -> None: ...
+
+class Stretched(Generic[_T]):
+    """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
+    the circle about `c` through the tip, stretched by `factor` along
+    `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
+    is checked, never moved. A factor whose ellipse the tolerance reads
+    as a circle refuses: `arc_to` writes one."""
+
+    def __init__(
+        self,
+        c: tuple[Length, Length],
+        along: tuple[float, float],
+        factor: float,
+        winding: ArcSweep,
+        p: _T,
     ) -> None: ...
 
 class Radius:
@@ -1762,6 +1781,12 @@ class PathPoint:
     @overload
     def arc_to(self, spec: _PointClose) -> ClosedLoop: ...
     @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
+    @overload
     def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
     @overload
     def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
@@ -1823,6 +1848,12 @@ class PathDirectedPoint:
     def arc_to(self, spec: _PointLeg) -> PathDirectedPoint: ...
     @overload
     def arc_to(self, spec: _PointClose) -> ClosedLoop: ...
+    @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
     @overload
     def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
     @overload
@@ -1904,6 +1935,12 @@ class PathDirected:
     def tangent_arc_to(self, target: tuple[Length, Length]) -> PathDirectedPoint: ...
     @overload
     def tangent_arc_to(self, target: _Close) -> ClosedLoop: ...
+    @overload
+    def ellipse_to(self, spec: Stretched[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def ellipse_to(
+        self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
 
 Start: Final[StartToken]
 
@@ -1923,6 +1960,20 @@ def circle_split(
     """The circle as `n` arcs of equal sweep, the first vertex at
     `phase` from x. Its arguments are read as `circle`'s are; `n` is
     structural, a plain integer."""
+def ellipse(
+    centre: tuple[_LengthArg, _LengthArg],
+    along: tuple[_ScalarArg, _ScalarArg],
+    a: _LengthArg,
+    b: _LengthArg,
+) -> ClosedLoop:
+    """The whole ellipse as one step: its semi-axis `a` lies along
+    `along`, and `b` across it, either the longer. Only the ratio of
+    `along` is read, but its length is checked as a length in metres is:
+    one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
+    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
+    refuse, naming `circle`. Its arguments are read as `circle`'s are.
+    Not yet: a profile of an ellipse and another loop refuses, and so
+    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -2032,7 +2083,7 @@ class Role:
     @staticmethod
     def piece(k: int) -> Role:
         """Piece `k` of a complete-loop form (`circle`, `circle_split`,
-        `rectangle`)."""
+        `ellipse`, `rectangle`)."""
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
@@ -2355,8 +2406,8 @@ class Node:
     @staticmethod
     def path(path: OpenPath) -> Node:
         """The path an ended PATHS chain authors, drawn on its own xy:
-        one open chain of line and arc legs. Built from the chain's
-        RECORDED program, as `Node.profile` is from a closed loop's. A
+        one open chain of line, arc and ellipse arc legs. Built from the
+        chain's RECORDED program, as `Node.profile` is from a closed loop's. A
         path builds no body; `Node.sweep` reads it."""
     @staticmethod
     def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:

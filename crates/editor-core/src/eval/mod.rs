@@ -2344,6 +2344,13 @@ pub enum PathSweepRefusal {
         /// The drawn leg the path doubles back into, from zero.
         leg: usize,
     },
+    /// The path has an ellipse arc, and the chain sweep carries a section
+    /// along lines and circles' arcs alone: an ellipse turns the section
+    /// about no one axis.
+    EllipseLeg {
+        /// The drawn leg that is an ellipse arc, from zero.
+        leg: usize,
+    },
     /// The section is not wholly outside a corner's bend: the corner
     /// pivots the section about the axis through the path there, and
     /// the section reaches across it, touches it, or lies wholly inside
@@ -2378,6 +2385,12 @@ impl PathSweepRefusal {
                 "the path turns back on itself into leg {}, a cusp, so the section has no \
                  side to turn toward there. Recourse: turn the path by a corner or an arc \
                  instead",
+                leg + 1
+            ),
+            Self::EllipseLeg { leg } => write!(
+                f,
+                "leg {} of the path is an ellipse arc, and a section is swept along lines and \
+                 circular arcs only. Recourse: draw the leg as a line or a circular arc",
                 leg + 1
             ),
             Self::Corner { after, source } => write!(
@@ -9794,6 +9807,7 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         // the verbs in between.
         V::ContinueTo => 42,
         V::ArcTo => 18,
+        V::EllipseTo => 45,
         V::TangentArcTo => 21,
         V::ArcOnto => 43,
         V::Fillet => 22,
@@ -9804,6 +9818,7 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::FilletArc => 38,
         V::ArcFillet => 39,
         V::ArcFilletArc => 40,
+        V::Ellipse => 46,
         V::Rectangle => 44,
     }
 }
@@ -9987,6 +10002,21 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
             target(h, t)
         }
         Step::ArcTo(data) => spec(h, data),
+        Step::EllipseTo {
+            c,
+            along,
+            factor,
+            winding: w,
+            target: t,
+        } => {
+            f(h, c.x);
+            f(h, c.y);
+            f(h, along.x);
+            f(h, along.y);
+            f(h, *factor);
+            winding(h, *w);
+            target(h, t);
+        }
         Step::Fillet { radius } => f(h, *radius),
         Step::FilletArc { radius, spec: sp } => {
             f(h, *radius);
@@ -10024,6 +10054,19 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
             h.write_tag(tag::step::COUNT);
             h.write_u64(*n as u64);
             f(h, *phase);
+        }
+        Step::Ellipse {
+            centre,
+            along,
+            a,
+            b,
+        } => {
+            f(h, centre.x);
+            f(h, centre.y);
+            f(h, along.x);
+            f(h, along.y);
+            f(h, *a);
+            f(h, *b);
         }
         Step::Rectangle {
             centre,
@@ -10109,6 +10152,19 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             target(h, t)
         }
         Step::ArcTo(s) => spec(h, s),
+        Step::EllipseTo {
+            c,
+            along,
+            factor,
+            target: t,
+            ..
+        } => {
+            pt(h, c);
+            f(h, &along.x);
+            f(h, &along.y);
+            f(h, factor);
+            target(h, t);
+        }
         Step::Fillet { radius } => f(h, radius),
         Step::FilletArc { radius, spec: s } => {
             f(h, radius);
@@ -10141,6 +10197,18 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             pt(h, centre);
             f(h, radius);
             f(h, phase);
+        }
+        Step::Ellipse {
+            centre,
+            along,
+            a,
+            b,
+        } => {
+            pt(h, centre);
+            f(h, &along.x);
+            f(h, &along.y);
+            f(h, a);
+            f(h, b);
         }
         Step::Rectangle {
             centre,
