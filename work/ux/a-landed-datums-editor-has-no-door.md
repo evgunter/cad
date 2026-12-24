@@ -2,11 +2,13 @@
 id: a-landed-datums-editor-has-no-door
 kind: issue
 title: a datum has no 'edit placement', so a mate cannot be added to one after its editor closes
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 branch: ux/easy-picks
 cost: E
+closed: 2026-12-24
+pr: 10254
 ---
 
 ## Finding
@@ -27,3 +29,7 @@ way in, a finding's own offer to edit the placement
 A datum's Properties offers its editor as a copy's does. Settle its words
 with it: "edit placement" is the label where one body is copied, and a
 datum copies none.
+
+## Closed (2026-12-24)
+
+PR 10254. Its Properties have an `edit datum` button.
