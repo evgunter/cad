@@ -650,7 +650,7 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// - past every edge lies one and the same other surface, and the two are
     ///   a plane and a cylinder, a cone or a sphere, whose meet is one conic.
     ///   Arcs that each derive their circle, as a bulge's do, round apart and
-    ///   state no one conic. A plane and a torus may meet in two circles that
+    ///   do not state one. A plane and a torus may meet in two circles that
     ///   cross, whose arcs bound a lens, so they are read by the first case.
     ///
     /// And it is walked one way round ([`turns_ahead`]): a closed walk along a
@@ -1134,15 +1134,15 @@ mod wedge_reach_rows {
             let plane = body.add_surface(Surface::Plane {
                 frame: Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
             });
-            let sphere = body.add_surface(Surface::Sphere {
-                frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                radius: geom::Radius::fixture(1.0, tol),
-            });
             let on = |key| FaceSurface::Shared {
                 key,
                 sense: FaceSense::ALONG,
             };
             body.set_face_surface(seed.face, on(plane)).unwrap();
+            let sphere = body.add_surface(Surface::Sphere {
+                frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(1.0, tol),
+            });
             let arc = |axis: Vec3<f64>, u: Vec3<f64>, from: f64| EdgeCurveSpec {
                 description: EdgeDescriptionSpec::OnPair {
                     pair: SurfacePair::new(sphere, plane),
