@@ -1146,7 +1146,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// with it is that span.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F65): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
+        reason = "reader door, dropped (ledger row F67): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
     )]
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
@@ -1155,7 +1155,7 @@ impl<'a, T: Decide> Span<'a, T> {
         }
         for t in feet {
             let place = k_stats::unlogged_but_escalations(
-                "F65",
+                "F67",
                 || self.place_param(t, band),
                 Result::is_err,
             );

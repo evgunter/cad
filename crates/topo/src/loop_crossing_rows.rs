@@ -431,14 +431,14 @@ fn splined_chord(body: &mut Body<f64>, edge: EdgeKey, chart: crate::SurfaceKey) 
     let geom::Surface::Plane { frame } = body.get_surface(chart).unwrap() else {
         unreachable!("a planar chart")
     };
-    let knots = || geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+    let basis = || geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
     let poles = [p, p + (q - p) * 0.5, q];
     let images = poles.map(|p| {
         let (u, v) = frame.in_plane(p);
         geom_core::Point2::new(u, v)
     });
-    let carrier = geom::NurbsCurve3::new(knots(), poles.to_vec(), vec![1.0; 3]).unwrap();
-    let image = geom::NurbsCurve2::new(knots(), images.to_vec(), vec![1.0; 3]).unwrap();
+    let carrier = geom::NurbsCurve3::new(basis(), poles.to_vec(), vec![1.0; 3]).unwrap();
+    let image = geom::NurbsCurve2::new(basis(), images.to_vec(), vec![1.0; 3]).unwrap();
     body.set_edge_curve(
         edge,
         geom_brep::EdgeCurveSpec {
@@ -1157,6 +1157,43 @@ fn the_census_finds_each_touch() {
             .collect();
         for touch in &touches {
             assert!(found.contains(&touch), "{label}: {touch:?} among {found:?}");
+        }
+    }
+}
+
+/// **A tip that lies along an edge refuses at its outer corners**: the arm's
+/// tip on the slab's top cut into three vertices, the two arcs between them in
+/// the zero of the top from end to end. Each arc meets the top once, named at
+/// its own end, so the middle vertex may go unnamed. Its corner has both sides
+/// in the zero. The corners either side of it are named, and each has one: no
+/// reading tells which side of the top it lies, and neither face passes.
+#[test]
+fn a_tip_along_an_edge_refuses_by_its_outer_corners() {
+    let zero = Band::linear(tol()).unwrap().zero();
+    for long in [1e4, 30.0].map(|n| n * zero) {
+        let r = long * long / (4.0 * zero);
+        let (half, down) = ((long / 2.0 / r).asin(), -FRAC_PI_2);
+        // An arc from `x - long/2` to `x + long/2`, bulging half the zero over
+        // the top, or under it.
+        let arc = |edge, x: f64, over: f64| {
+            let conic = Conic {
+                center: (x, 2.0 - over * r * half.cos()),
+                axes: (r, r),
+                ccw: over < 0.0,
+                x: 1.0,
+            };
+            (edge, conic, (down - half, down + half))
+        };
+        for (first, second) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+            let mut outline = tip_on_a_slab(0.0);
+            outline.splice(4..5, [(3.0 - long, 2.0), (3.0, 2.0), (3.0 + long, 2.0)]);
+            let arcs = [
+                arc(4, 3.0 - long / 2.0, first),
+                arc(5, 3.0 + long / 2.0, second),
+            ];
+            let (body, ..) = sheet(&outline, &arcs);
+            let what = format!("arcs {long:e} long, bulging {first} and {second}");
+            assert!(only_undecided(&body), "{what}: {:?}", arm(&body));
         }
     }
 }

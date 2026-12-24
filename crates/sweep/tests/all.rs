@@ -240,6 +240,8 @@ mod a_plane_through_a_pole_cuts_a_cap;
 mod a_point_past_a_spline_solids_reach;
 #[path = "a_pole_and_an_apex_join_nothing.rs"]
 mod a_pole_and_an_apex_join_nothing;
+#[path = "a_profile_of_lines_extrudes_along_any_lean.rs"]
+mod a_profile_of_lines_extrudes_along_any_lean;
 #[path = "a_profile_swept_along_a_chain_is_one_body.rs"]
 mod a_profile_swept_along_a_chain_is_one_body;
 #[path = "a_profile_touching_its_axis_twice_revolves.rs"]
@@ -644,6 +646,8 @@ mod the_door_reads_seam_regions_as_tier_3_does;
 mod the_lift_reads_one_held_line;
 #[path = "the_nary_door_reads_a_cut_in_accumulation_through_its_pieces.rs"]
 mod the_nary_door_reads_a_cut_in_accumulation_through_its_pieces;
+#[path = "the_two_faces_asked_first.rs"]
+mod the_two_faces_asked_first;
 #[path = "tilted_sphere_pair.rs"]
 mod tilted_sphere_pair;
 #[path = "tilted_sphere_pair_k_rows.rs"]
@@ -1717,6 +1721,8 @@ mod a_cylinder_resting_on_a_box_top_grazes_along_a_line;
 mod a_join_on_one_description_records_nothing;
 #[path = "a_joined_runs_extruded_volume_is_its_polygons.rs"]
 mod a_joined_runs_extruded_volume_is_its_polygons;
+#[path = "a_loop_a_few_eps_thin_is_extruded_and_cut.rs"]
+mod a_loop_a_few_eps_thin_is_extruded_and_cut;
 #[path = "a_near_collinear_run_extrudes_at_every_joined_offset.rs"]
 mod a_near_collinear_run_extrudes_at_every_joined_offset;
 #[path = "a_plane_near_a_needle_cones_apex.rs"]

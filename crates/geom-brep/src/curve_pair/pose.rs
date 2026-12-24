@@ -447,9 +447,13 @@
 //! **The across-planes touch and the walk's are not held here**:
 //! `work/onecopy/a-touch-point-read-across-planes-or-by-the-walk-carries-an-unheld-spread.md`.
 //!
-//! Whether one point may stand for the whole in-band arc, where a
-//! reader's question straddles the arc, is a separate question, open on
-//! PR 6570.
+//! The point stands for the touch's whole in-band arc only where a reader
+//! asks what every point of it answers alike. What the arc could straddle
+//! the touch carries ([`Root::Contact`], [`Parting`]): which side of each
+//! curve the other runs on, which the residual's extreme says, and where the
+//! two have parted, the angles where the residual reads twice the escalation
+//! either side, solved in closed form by the first harmonics and bisected on
+//! the convex piece by the subdivision.
 //!
 //! # Across planes: the closest pair
 //!
@@ -775,12 +779,24 @@
 //! held by the ring of a meeting across the extreme, only `E`'s own gap stands for
 //! `z` in the walk to it.)
 //!
-//! **The band is a premise:** `e ≥ √5·z`. By 1 and 2 a `P` within the zero has
-//! `|R| ≤ z` and `|H| ≤ 2z` at `Q`, so `E` is within `e` of the arc there, and is on
-//! the list or held: by 2 a near miss alone is passed over, and never a meeting.
-//! By 5 `|R| ≤ z` too, and `N` is within `e`, so `Q` is within `√(e² + z²)` or so of
-//! `E`. A meeting is passed over only where the arc stops between `N` and `Q` with
-//! the two in that last part of `e`; no pose is known that does.
+//! **It never passes over a meeting, where `e ≥ 4z`**, as the kernel's `K` of 10
+//! gives. Let `P` be within the zero, so that `|R_P|` and `|H_P|` are at most `z`.
+//!
+//! - Where `E` is an end of the conic's span, its partner is its foot on the line,
+//!   and on the line's span. So it is no farther from the span than from the
+//!   carrier: within `e`, it is on the list or held.
+//! - Where `E` is an end of the line's, its partner `Q` is on the arc, and `E` is
+//!   within `4z` of the arc, on the list or held whatever is nearest it on the
+//!   carrier. For by 1 `|R_Q| ≤ z`, and the two are level (the router): `σr ≤ z`,
+//!   with `r` the nearer span's reach from the overlap's middle, so any two points
+//!   of that span are within `2r`.
+//!   - The arc the nearer: `P` and `Q` are within `2r`, and `H` moves by at most
+//!     `σ` for each metre between them. So `|H_Q| ≤ 3z`, and `E` is within `√10·z`
+//!     of `Q`.
+//!   - The line the nearer: the feet of `P` and `Q` are within `2r`, and `H` moves
+//!     by `σ/√(1 − σ²)` for each metre between them. Up to `σ² = 1/2` that is
+//!     `|H_Q| ≤ (1 + 2√2)z`, and `E` is within `4z` of `Q`. Past it `2r ≤ 2√2·z`,
+//!     and `E` is within `4z` of `P` itself.
 //!
 //! # A found meeting need not be a root
 //!
@@ -925,7 +941,7 @@ use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
 
 use super::span::Span;
-use super::{Arm, BandEdge, MeetFault, Method, OpenDistance};
+use super::{Arm, BandEdge, Flank, MeetFault, Method, OpenDistance, Parting};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
 };
@@ -1009,6 +1025,8 @@ geom_core::decisions! {
         Across,
         /// The points a touch may lie at are one.
         TouchSpread,
+        /// Two touching curves run the same way at the touch.
+        TouchAlike,
         /// A found meeting's arc stays off the band's far edge.
         FoundRun,
         /// A found meeting is the only one on its stretch.
@@ -1078,9 +1096,9 @@ pub enum Root<T: geom_core::Real> {
     /// A crossing: the reading decided the two curves at an angle there.
     Crossing,
     /// A double root the band cannot split, of two curves in the plane of
-    /// this normal: they touch. Their curvatures there differ, decided by
-    /// the reading that found the root (`super::tangent`).
-    Contact(Vec3<T>),
+    /// the parting's normal: they touch. Their curvatures there differ,
+    /// decided by the reading that found the root (`super::tangent`).
+    Contact(Parting<T>),
     /// The reading that found it decided no angle between the curves.
     Unread,
     /// The walk's witness of a meeting, a point of one span with its foot on
@@ -1249,7 +1267,10 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
         ta: c.tb,
         tb: c.ta,
         bound: c.bound,
-        root: c.root,
+        root: match c.root {
+            Root::Contact(parting) => Root::Contact(parting.swapped()),
+            root @ (Root::Own | Root::Crossing | Root::Unread | Root::Beside) => root,
+        },
     }
 }
 
@@ -2229,6 +2250,31 @@ fn line_line<T: Decide>(
     }
 }
 
+/// **Where a line that touches a conic stands `clear` of it at least**: how
+/// far along the unit direction `u` from `at`, a point of the line, before
+/// the touch and after it.
+///
+/// They are where the line leaves the conic scaled about its centre by
+/// `1 + clear/b`, `b` the smaller semi-axis. That holds every point within
+/// `clear` of the conic: the scaling moves its tangent in each direction out
+/// by `clear/b` of that tangent's distance from the centre, which is `b` at
+/// least. On a circle, and about the side of an ellipse, the line stands
+/// `clear` away there to first order, and about a tip further. The conic
+/// bounds a convex region, so the line is within `clear` of it over one
+/// stretch, which these two hold.
+fn line_clear_of<T: Decide>(k: &impl Conic<T>, (at, u): (Point3<T>, Vec3<T>), clear: T) -> [T; 2] {
+    let (a, b) = k.semi_axes();
+    let grown = clear / a.abs().min(b.abs());
+    let past = grown * (T::from_f64(2.0) + grown);
+    // The conic's level along the line, `level + 2·half·x + bend·x²`.
+    let (level, (gx, gy)) = k.level_at(at);
+    let (wx, wy) = k.unit_of(u);
+    let bend = wx.powi(2) + wy.powi(2);
+    let half = (gx * wx * a + gy * wy * b) / T::from_f64(2.0);
+    let reach = (half.powi(2) + bend * (past - level)).sqrt();
+    [(-half - reach) / bend, (reach - half) / bend]
+}
+
 /// A line `a` and a conic `b` (module docs).
 fn line_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
@@ -2380,8 +2426,39 @@ fn line_conic<T: geom::StoresFoot>(
         // A touch whose extreme is within the zero is one run, read at the
         // extreme; otherwise the zero set may part about the two roots,
         // and both are read (module docs, "A slanted pair in one plane").
-        Harmonic::Touch(theta) if zero_proof(level.gap(theta), band) == Ok(Sign::Positive) => {
-            match place(theta, Root::Contact(n))? {
+        Harmonic::Touch(theta, extreme)
+            if zero_proof(level.gap(theta), band) == Ok(Sign::Positive) =>
+        {
+            // The residual is along the line's own left, and the conic turns
+            // left about its axis with the line outside it.
+            let (of_first, of_second) = match extreme {
+                Extreme::Trough => (Flank::Left, Flank::Right),
+                Extreme::Crest => (Flank::Right, Flank::Right),
+            };
+            // Each curve's ends are its own: where a slanted ellipse stands
+            // clear of the line, its feet can both lie past the touch.
+            let [before, after] = extreme.about(big_r.roots(extreme.clear_level(band)));
+            let foot = o + u.get() * unit.param(k.point_at(theta));
+            let [enters, leaves] = line_clear_of(
+                &k,
+                (foot, u.get()),
+                crate::half_angle::clear_of_a_touch(band),
+            )
+            .map(|x| line.param(foot + u.get() * x));
+            // In the order the line runs, which is the conic's where the
+            // two run alike.
+            let ends = if of_first == of_second {
+                [(enters, after), (leaves, before)]
+            } else {
+                [(enters, before), (leaves, after)]
+            };
+            let parting = Root::Contact(Parting {
+                normal: n,
+                of_first,
+                of_second,
+                ends,
+            });
+            match place(theta, parting)? {
                 Some(c) => {
                     spread_held(angle_spread(k.speed_hi(), c.tb), band)?;
                     Pose::Tangent(c)
@@ -2389,7 +2466,7 @@ fn line_conic<T: geom::StoresFoot>(
                 None => Pose::Apart,
             }
         }
-        Harmonic::Touch(_) => {
+        Harmonic::Touch(..) => {
             let (lo, hi) = level.roots();
             let mut out = Vec::with_capacity(2);
             for theta in [lo, hi] {
@@ -2903,7 +2980,7 @@ fn transverse<T: geom::StoresFoot>(
     };
     Ok(match harmonic_roots(ka, &range, extremes, band)? {
         Harmonic::Apart => Pose::Apart,
-        Harmonic::Touch(theta) => match near(theta)? {
+        Harmonic::Touch(theta, _) => match near(theta)? {
             Some(c) => Pose::Tangent(c),
             None => Pose::Apart,
         },
@@ -3023,29 +3100,34 @@ fn coplanar_circles<T: Decide>(
         };
     }
     // `|C₁(θ) − c₂|² = r₁² + |w|² + 2r₁d·cos(θ − θ_hi)`, `θ_hi` the angle of
-    // `across`: a first harmonic of swing `4r₁d`. `excess` is how far it stands
-    // past `r₂²` at an extreme, with no root taken, and `metres` is that over a
-    // divisor which makes it the distance past `r₂`; only its scale away from
-    // zero is the divisor's.
-    let excess = |x: T| (x - rb) * (x + rb) + along.powi(2);
-    let metres = |x: T| excess(x) / ((x.powi(2) + along.powi(2)).sqrt() + rb);
+    // `across`: a first harmonic of swing `4r₁d`. It is read against the
+    // circle `level` outside the second, of radius `rim` (inside it where
+    // `level` is negative), and against the second itself at level zero.
+    // `excess` is how far it stands past `rim²` at an extreme, with no root
+    // taken, and `metres` is that over a divisor which makes it the distance
+    // past `rim`; only its scale away from zero is the divisor's.
     let (near, far) = ((ra - d).abs(), ra + d);
-    let (lo, hi) = (metres(near), metres(far));
     let swing = T::from_f64(4.0) * ra * d;
+    let past = |level: T, at_hi: T| {
+        let rim = rb + level;
+        let excess = |x: T| (x - rim) * (x + rim) + along.powi(2);
+        let metres = |x: T| excess(x) / ((x.powi(2) + along.powi(2)).sqrt() + rim);
+        Range {
+            lo: metres(near),
+            hi: metres(far),
+            at_hi,
+            roots: RootsFrom::Crossings {
+                cross_lo: (T::zero() - excess(near)) / swing,
+                cross_hi: excess(far) / swing,
+            },
+        }
+    };
     let toward = Azimuth::of(
         across.dot(ka.plane_basis().1),
         across.dot(ka.plane_basis().0),
     )
     .principal_as(EdgePairPose::Branch, Band::least());
-    let range = Range {
-        lo,
-        hi,
-        at_hi: toward,
-        roots: RootsFrom::Crossings {
-            cross_lo: (T::zero() - excess(near)) / swing,
-            cross_hi: excess(far) / swing,
-        },
-    };
+    let range = past(T::zero(), toward);
     let touches = |extreme: T, at: T| {
         let height = kb.height_of(ka.point_at(at));
         in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band)
@@ -3057,9 +3139,10 @@ fn coplanar_circles<T: Decide>(
     };
     Ok(match harmonic {
         Harmonic::Apart => Pose::Apart,
-        Harmonic::Touch(theta) => {
+        Harmonic::Touch(theta, extreme) => {
             spread_held(angle_spread(ra, theta), band)?;
-            Pose::Tangent(place(theta, Root::Contact(kb.axis())))
+            let ends = extreme.about(past(extreme.clear_level(band), toward).roots());
+            Pose::Tangent(contact((ka, kb), theta, extreme.of_second(), ends, place))
         }
         Harmonic::Cross(thetas) => {
             Pose::Generic(thetas.into_iter().map(|t| place(t, crossed)).collect())
@@ -3067,12 +3150,37 @@ fn coplanar_circles<T: Decide>(
     })
 }
 
+/// **A touch at the first conic's angle `theta`**, the first on the second's
+/// side `of_second`, the two clear at the first's angles `ends`
+/// ([`Parting`]), each place paired with its foot on the second as `place`
+/// finds it. Where the two's ways round do not read, over a box, the
+/// candidate says that nothing was decided ([`Root::Unread`]).
+fn contact<T: Decide>(
+    (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
+    theta: T,
+    of_second: Flank,
+    ends: [T; 2],
+    place: &impl Fn(T, Root<T>) -> Candidate<T>,
+) -> Candidate<T> {
+    let at = |theta: T| {
+        let c = place(theta, Root::Own);
+        (c.ta, c.tb)
+    };
+    let c = place(theta, Root::Unread);
+    let runs = (ka.derivative_at(c.ta), kb.derivative_at(c.tb));
+    let parting = Parting::read(kb.axis(), of_second, runs, ends.map(at));
+    Candidate {
+        root: parting.map_or(Root::Unread, Root::Contact),
+        ..c
+    }
+}
+
 /// A coplanar pair's roots and touches from the certified subdivision
 /// (module docs, "A touch in the subdivision"), each placed as a
 /// candidate: none is [`Pose::Apart`], one touch alone is
 /// [`Pose::Tangent`], and a refusal is typed.
 fn subdivided<T: Decide>(
-    n: Vec3<T>,
+    conics: (&dyn Conic<T>, &dyn Conic<T>),
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
@@ -3087,7 +3195,12 @@ fn subdivided<T: Decide>(
         &COPLANAR_TOUCH,
         band,
     )?;
-    let touches = Root::Contact(n);
+    // The residual is positive outside the second.
+    let touch = |t: &crate::half_angle::Touch<T>| {
+        let of_second = if t.above { Flank::Right } else { Flank::Left };
+        let (before, after) = t.clear;
+        contact(conics, t.at, of_second, [before, after], place)
+    };
     let roots: &[T] = match &found.roots {
         Roots::Miss => &[],
         Roots::Certified(r) => r.roots(),
@@ -3098,12 +3211,12 @@ fn subdivided<T: Decide>(
     }
     Ok(match (roots, &found.touches[..]) {
         ([], []) => Pose::Apart,
-        ([], &[touch]) => Pose::Tangent(place(touch.at, touches)),
+        ([], [one]) => Pose::Tangent(touch(one)),
         _ => Pose::Generic(
             roots
                 .iter()
                 .map(|&t| place(t, Root::Crossing))
-                .chain(found.touches.iter().map(|t| place(t.at, touches)))
+                .chain(found.touches.iter().map(touch))
                 .collect(),
         ),
     })
@@ -3163,7 +3276,7 @@ fn coplanar_ellipses<T: Decide>(
     };
     let residual = |theta: T| geom::level_clearance(kb.level_at(ka.point_at(theta)), small);
     subdivided(
-        kb.axis(),
+        (ka, kb),
         Terms::Local(local),
         &residual,
         &frame,
@@ -3543,13 +3656,52 @@ fn angle_spread<T: Decide>(radius: T, theta: T) -> T {
     radius * geom_core::width(theta)
 }
 
+/// Which extreme of a first harmonic a touch is at.
+#[derive(Clone, Copy, Debug)]
+enum Extreme {
+    /// The greatest: the residual is negative off the touch.
+    Crest,
+    /// The least: it is positive off the touch.
+    Trough,
+}
+
+impl Extreme {
+    /// The residual where the two are clear of the touch
+    /// ([`crate::half_angle::clear_of_a_touch`]), on the side it lies.
+    fn clear_level<T: Decide>(self, band: Band) -> T {
+        let level = crate::half_angle::clear_of_a_touch::<T>(band);
+        match self {
+            Self::Crest => T::zero() - level,
+            Self::Trough => level,
+        }
+    }
+
+    /// A harmonic's two `roots`, `[θ_hi + ψ, θ_hi − ψ]` ([`Range::roots`]),
+    /// as the one before this extreme and the one after.
+    fn about<T>(self, [ahead, behind]: [T; 2]) -> [T; 2] {
+        match self {
+            Self::Crest => [behind, ahead],
+            Self::Trough => [ahead, behind],
+        }
+    }
+
+    /// The side of a conic the other curve runs on, the residual positive
+    /// outside the conic.
+    fn of_second(self) -> Flank {
+        match self {
+            Self::Crest => Flank::Left,
+            Self::Trough => Flank::Right,
+        }
+    }
+}
+
 /// What a first harmonic's extremes and root gap decide.
 enum Harmonic<T> {
     /// No root: the extremes definitely one-signed.
     Apart,
     /// A touch at this angle: a double root, or an extreme in the zero
     /// band that has not crossed.
-    Touch(T),
+    Touch(T, Extreme),
     /// Crossings: two, or those left once the found meetings' roots are
     /// divided out (module docs, "deflation").
     Cross(Vec<T>),
@@ -3581,7 +3733,7 @@ fn reflected<T: Decide>(
     // both roots are read.
     let open = match super::ring([j.point], k.point_at(mirror), band) {
         super::Ring::Out => return true,
-        super::Ring::In => None,
+        super::Ring::In(_) => None,
         super::Ring::Open(open) => Some(open),
     };
     let tau = T::pi() + T::pi();
@@ -3687,8 +3839,8 @@ fn harmonic_roots<T: Decide>(
         (Sign::Zero, Sign::Zero) => return Err(MeetFault::Unsettled(Unsettled::Tangency)),
         // An extreme in the zero band is a touch at the extreme (module
         // docs, "A first harmonic's roots").
-        (Sign::Zero, Sign::Positive) => return Ok(Harmonic::Touch(at_lo)),
-        (Sign::Negative, Sign::Zero) => return Ok(Harmonic::Touch(r.at_hi)),
+        (Sign::Zero, Sign::Positive) => return Ok(Harmonic::Touch(at_lo, Extreme::Trough)),
+        (Sign::Negative, Sign::Zero) => return Ok(Harmonic::Touch(r.at_hi, Extreme::Crest)),
         // Two definite crossings ([`Range::roots`]).
         (Sign::Negative, Sign::Positive) => {}
     }
