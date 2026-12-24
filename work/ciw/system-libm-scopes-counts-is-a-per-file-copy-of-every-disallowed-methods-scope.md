@@ -2,11 +2,12 @@
 id: system-libm-scopes-counts-is-a-per-file-copy-of-every-disallowed-methods-scope
 kind: issue
 title: system-libm-scopes.counts pins every disallowed_methods scope per file, a copy of the tree the census rule rules out
-status: open
+status: closed
 priority: P3
 cost: E
 refs: [8965, 9047]
 opened: 2026-12-13
+closed: 2026-12-24
 ---
 
 Found by BOXFINISH's `boxfinish/anchor-place` (PR 9047). That PR shaped
@@ -28,3 +29,7 @@ What it guards, a scope that hides a system-libm call from a plain
 clippy run, could be read from the scope's own `reason` (a class such
 as `libm:`), or by the census reading which listed method each scope
 fires on. That decision is CIW's.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-system-libm-gates-do-not-hold-a-scope-by-what-it-covers`
+
+Its (iii) is this finding, and its closing removes the per-file pin that this row objects to.

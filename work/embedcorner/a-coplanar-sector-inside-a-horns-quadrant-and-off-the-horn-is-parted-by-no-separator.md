@@ -2,8 +2,9 @@
 id: a-coplanar-sector-inside-a-horns-quadrant-and-off-the-horn-is-parted-by-no-separator
 kind: issue
 title: A coplanar sector inside a plane horn's quadrant at a vertex shared alone, and off the horn, is parted by no separator
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -42,3 +43,10 @@ A horn's presentation at `V` narrower than the quadrant: a wedge from
 sector off the horn's own wedge.
 
 No measured body asks it yet.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+A horn at a vertex shared alone is now presented as the wedge under its curve and not as its
+quadrant (PR 9617). `a_horn_and_a_coplanar_sector_at_a_vertex_alone_are_parted` asserts that
+the 10° to 80° sector, inside the quadrant and off the horn, is parted, and that a sector
+over the horn is not.

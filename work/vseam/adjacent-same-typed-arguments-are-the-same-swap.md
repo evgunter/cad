@@ -1,11 +1,11 @@
 ---
 id: adjacent-same-typed-arguments-are-the-same-swap
 kind: issue
-title: the adjacent-swappable-argument class extends past bool and viewer/src has a dozen, transform_node's two [Expr; 3] worst
+title: Adjacent same-typed arguments in viewer/src can be swapped without a compile error, at about six sites
 status: open
 opened: 2026-09-06
 priority: P3
-cost: D
+cost: E
 ---
 
 
@@ -121,3 +121,7 @@ P1 → P3. A class of silent transpositions, none known to have happened: toolin
 ## Update (2026-11-02, PLACING, branch `placing/bundle-editor-transform`)
 
 The worst hit is gone: `TransformTool`, `SessionOp::AddTransform` and `Session::add_transform` retired, and the Place tool opens the placement editor, whose values are typed per freedom (`Coord`).
+
+## What is left (2026-12-24, tracker clean-up)
+
+`transform_node`, `add_transform`, `add_revolve(profile, axis)` and `add_boolean(op, a, b)` are gone, and `add_split` takes an operand and a plane of different types. Still two adjacent parameters of one type, where a swap would give a plausible wrong answer: `derives_from(node, source)` (`display.rs`), `self_instance(open, id)` (`session/refuse.rs`), `prefs_path_in(config_home, home)` (`platform.rs`), `clamp_distance(distance, scene_radius)` (`camera.rs`) and `arc_points(radius, theta, chord)` (`sketch.rs`).

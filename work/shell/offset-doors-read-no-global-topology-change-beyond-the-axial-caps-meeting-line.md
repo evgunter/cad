@@ -5,6 +5,7 @@ title: The offset doors read no change of global topology beyond the axial door'
 status: open
 opened: 2026-12-06
 priority: P2
+cost: H
 ---
 
 

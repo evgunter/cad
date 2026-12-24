@@ -5,6 +5,7 @@ title: Blend-band seams that main stores as TangentIntersection read under-deter
 status: open
 priority: P1
 opened: 2026-11-24
+cost: H
 ---
 
 

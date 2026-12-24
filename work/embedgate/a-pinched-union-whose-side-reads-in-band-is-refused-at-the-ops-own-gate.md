@@ -26,6 +26,8 @@ builds, pinched at that corner.
 
 The refusal is typed and says nothing false. Two unions that main builds are
 turned away.
+Main returns both with tier 3′ undecided, so they go on the list of known
+losses of the PR that lands the gate.
 
 Pinned at `crates/sweep/tests/near_tangent_pierce_poses.rs`,
 `UNION_SIDE_IN_BAND`.

@@ -12,8 +12,10 @@
 //! the status line the frame would compose from that outcome through
 //! `frame::outcome_notices` — the call `app` makes per operation.
 //!
-//! Nothing here evaluates: a report is a statement about the edit, and
-//! the session's inline evaluator runs only inside `pump`.
+//! Nothing here evaluates but
+//! [`an_edit_that_breaks_an_outline_undoes_and_redoes_whole`]: a report
+//! is a statement about the edit, and the session's inline evaluator
+//! runs only inside `pump`.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -1171,4 +1173,75 @@ fn the_delete_button_is_never_a_document_behind() {
     check(&other, 0, "opening the bare document");
     perform(&mut other, SessionOp::Open(file));
     check(&other, 1, "an open");
+}
+
+/// **An edit that breaks an outline in its middle undoes and redoes
+/// whole.** The square's right wall is what a shell opens. Its middle
+/// steps are left out and one that cannot follow put in, so the profile
+/// is refused at that step, nothing downstream has a value, and the
+/// shell's face name is stranded. Undo and redo each bring back the same
+/// document, the same status on every row and the same name on the shell.
+///
+/// Red if a step's identity is minted again on the way back, or a row
+/// keeps what it said of the other state.
+#[test]
+fn an_edit_that_breaks_an_outline_undoes_and_redoes_whole() {
+    let doc: Doc<ProfileProgram> = Doc::empty_derived("maint-broken-middle", Tol::witness());
+    let (doc, profile, extrude) = extruded(&doc, vec![corner(false)]);
+    let right = wall(&doc, extrude, 0, 1);
+    let (doc, carrier) = shell_on(&doc, extrude, right);
+    let Some(Node::Profile(base)) = doc.node(profile) else {
+        panic!("the fixture's profile")
+    };
+    let base = viewer::sketch::written_program(&doc, base);
+    let (mut loops, mut ids) = (base.loops.clone(), base.kept_in_place());
+    let LoopProgram::Chain(steps) = &mut loops[0] else {
+        panic!("a chain")
+    };
+    // `turn by` after `head toward`, with the right wall's two steps gone.
+    steps.splice(2..5, [ProgramStep::Turn(Formula::zero(Dimension::Angle))]);
+    ids[0].splice(2..5, [None]);
+    let mut session = DocSession::inline(doc, Tol::witness());
+    let stood = |session: &mut DocSession| {
+        session.pump();
+        let doc = session.committed_doc().clone();
+        let rows: Vec<String> = (session.node_rows().iter())
+            .map(|row| format!("{:?}", row.status))
+            .collect();
+        let name = format!("{:?}", doc.node(carrier));
+        (doc, rows, name)
+    };
+    let whole = stood(&mut session);
+    let outcome = session.perform(SessionOp::EditProfile {
+        node: profile,
+        base,
+        loops,
+        ids,
+    });
+    assert_eq!(
+        crate::fixture::without_anonymous(&outcome.maintenance).len(),
+        1,
+        "the shell's face is stranded"
+    );
+    let broken = stood(&mut session);
+    let refused = "refused at step 2: \\\"turn by\\\" cannot come after \\\"head toward\\\"";
+    assert!(
+        broken.1.iter().any(|said| said.contains(refused)),
+        "{:#?}",
+        broken.1
+    );
+    assert!(!whole.0.bit_eq(&broken.0) && whole.1 != broken.1);
+    for (op, then) in [
+        (SessionOp::Undo, &whole),
+        (SessionOp::Redo, &broken),
+        (SessionOp::Undo, &whole),
+        (SessionOp::Redo, &broken),
+    ] {
+        let outcome = session.perform(op.clone());
+        assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
+        let (doc, rows, name) = stood(&mut session);
+        assert!(doc.bit_eq(&then.0), "{op:?}");
+        assert_eq!(rows, then.1, "{op:?}");
+        assert_eq!(name, then.2, "{op:?}");
+    }
 }

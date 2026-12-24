@@ -1143,7 +1143,7 @@ fn survives_error_paths_extended() {
         .unwrap_err();
         assert!(
             matches!(err, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.key())),
+                if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.erased())),
             "{err:?}"
         );
     }

@@ -29,3 +29,41 @@ back. It refuses `Interpretation{Ambiguous{EdgeOnDescription, gap
 plain pipe tee does not survive its own round trip. The probe is on
 `canal/survey-probes`. Whether it has this row's cause was not checked.
 (CANAL orchestrator)
+
+## The cause (2026-12-23, `importgate/spline-runs-back`)
+
+Traced on a second file, `low_cost_robot/gripper_trigger.step` (committed
+under `crates/step-import/tests/fixtures/wild/`), whose edge `#351` refuses
+in the same way: `9.999999998390214e-5` m at its declared 1e-5 m, and just
+under ten times ε_in again at 5e-6, 2e-6, 1e-6 and 1e-7.
+
+- **The number is not a distance from the edge.** `ambiguous`
+  (`crates/step-import/src/build.rs`) reports any reading of the section
+  that escalates at the file's band as `Reading::EdgeOnDescription`. The
+  reading here is `ruling_cut` (`Row::Cut`,
+  `crates/geom-brep/src/pair_section/ruling.rs`): how far a meeting on a
+  cell of the ruling sweep stands past the region's ball.
+- **Why it sits at the band's top edge.** `Sweeper::tiled` places the first
+  32 cuts where the discriminant decides, and does not ask whether the
+  ball's side decides there. The region is the edge's own ball, so its
+  sphere passes through the edge's ends. `#351` ends on the plane of the
+  two axes, and the first cut `k = 16` (`φ = π`) lies on that plane. One
+  sheet's meeting there is that end, so it reads within 1e-15 m of the
+  sphere and the cut stands in the band at every ε. (The cut `φ = 0` lies
+  on the same plane and decides on both sheets.)
+  `off_a_zero`'s doc says what follows: a cut in the band holds
+  the cells it ends undecided at any width. `Sweeper::leaf` halves them to
+  the floor, where the reading left is the band's edge.
+- **Checked.** With `tiled` also asking that both sheets' side of the ball
+  decide at a cut (through the same `decided_at` ladder, falling back to
+  the discriminant alone), both files get past the refusal:
+  `AeroFrame_Cap.step`'s `#923` then refuses because its built spline is
+  one the printed middle does not project onto, and `gripper_trigger.step`
+  refuses at `#393`
+  (`an-imported-tangency-with-no-closed-form-locus-refuses`). That change
+  was an experiment on those two files only, and is not in the tree: the
+  sweep is every ruled pair's, so it wants its own rows and its own review.
+
+**Done when** a first cut on the ball's sphere holds no cell undecided, and
+an escalated section reading is reported as what it read and not as a
+distance between the edge and its description.

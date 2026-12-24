@@ -1,10 +1,10 @@
 ---
 id: the-cancelling-mid-run-row-checks-its-prefix-less-often-on-a-faster-wheel
 kind: issue
-title: test_cancellation's mid-run cancel row sleeps 20 ms before cancelling, so on a faster wheel the run finishes first more often and the prefix invariant goes unchecked
+title: test_cancellation's two timing rows weaken as the wheel gets faster: the mid-run cancel and the GIL-release window
 status: open
 opened: 2026-11-22
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -20,3 +20,9 @@ Swapping the sleep for an event alone (cancel the moment the borrow is taken) is
 ## Fix
 
 Stop the run partway by construction rather than by the clock: for example, cancel from a point the run is known to have passed (a node count observed through a hook the binding already has, if one exists), or size the document so the run outlasts the delay at the fastest profile the gate builds. Or add a floor: count how often the row is canceled across runs, and fail loud if it never is.
+
+## Merged from `the-gil-release-rows-window-narrows-with-the-wheels-speed` (2026-12-24)
+
+`test_the_evaluating_thread_releases_the_gil` wants a 1 ms stamp in the middle half of the `evaluate` window. Under about 4 ms of evaluation there is room for none, and a released GIL reads as held: a false red. Size the document so that the run is long at any opt level, or count stamps over the whole window less its margins. One longer document serves both rows.
+
+- 2026-12-24, tracker clean-up: P4, from P3: it is about how steady a test is.

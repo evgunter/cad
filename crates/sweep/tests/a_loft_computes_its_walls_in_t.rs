@@ -110,7 +110,7 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
             let none = |_: ParamSymbol| None::<f64>;
             let rim_zeros: Vec<_> = decisions
                 .iter()
-                .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.key())
+                .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.erased())
                 .filter(|d| d.sign == Some(geom_core::Sign::Zero))
                 .filter(|d| revalue(d.node, &none).is_none())
                 .collect();
@@ -125,7 +125,7 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge_row() {
             windings.expect("the arc wall's loop winds");
             let winding_nodes: Vec<_> = read
                 .iter()
-                .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.key())
+                .filter(|d| d.predicate == geom_brep::IsoImageRead::Boundary.erased())
                 .filter(|d| d.sign == Some(geom_core::Sign::Zero))
                 .filter(|d| revalue(d.node, &none).is_none())
                 .map(|d| d.node)

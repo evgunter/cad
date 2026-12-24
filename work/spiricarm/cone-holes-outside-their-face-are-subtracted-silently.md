@@ -2,8 +2,9 @@
 id: cone-holes-outside-their-face-are-subtracted-silently
 kind: issue
 title: A cone face's hole outside the loops that bound it is subtracted silently, not refused
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [4822, a-cone-face-whose-rings-leave-or-overlap-its-region-measures-silently, validate-tier3-curved-boundary-containment]
@@ -66,3 +67,9 @@ that arm lands, the cone's own half-decisions of region (`HolesExceedFace`
 and the hole winding) are FLUX's to retire, per that decision.
 
 Moved from CONEARM to SPIRICARM on 2026-11-20, by `git mv`, when CONEARM merged into SPIRICARM: CONEARM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one SPIRICARM carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `props-cone-region-guards-retire-onto-the-region-arm`
+
+The three probes are refused at tier 3 now
+(`crates/sweep/tests/one_region_rows.rs`, P09, P47 and P49). The lane's
+own half-decision, `require_cone_holes`, is that row's to retire.

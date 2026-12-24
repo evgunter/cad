@@ -409,7 +409,7 @@ mod tests {
                 assert!(matches!(got, Ok(Some(1))), "gap {frac}: {got:?}");
             } else {
                 assert!(
-                    matches!(got, Err(d) if d.predicate == Some(geom::SpiricSite::CurveFaceTwoOvals.key())),
+                    matches!(got, Err(d) if d.predicate == Some(geom::SpiricSite::CurveFaceTwoOvals.erased())),
                     "gap {frac}: {got:?}"
                 );
             }

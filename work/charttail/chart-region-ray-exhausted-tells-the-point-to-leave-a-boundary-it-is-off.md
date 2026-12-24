@@ -2,8 +2,9 @@
 id: chart-region-ray-exhausted-tells-the-point-to-leave-a-boundary-it-is-off
 kind: issue
 title: chart-region's RayExhausted tells the point to move off a boundary its pre-pass already placed it off
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -32,3 +33,7 @@ The text says what happened (the point is off the boundary, and every
 scheduled ray grazed a vertex or edge of it) and drops "the boundary it
 grazes". Whatever pins it is updated to match.
 
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`ChartRegionError::RayExhausted` writes `ray_walk::NoRaySettled`, which says
+that the point is off its boundary and that no test ray from it settled.

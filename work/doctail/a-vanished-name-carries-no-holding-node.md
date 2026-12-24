@@ -6,7 +6,6 @@ status: open
 opened: 2026-10-06
 priority: P3
 cost: M
-blocked_on: []
 ---
 
 

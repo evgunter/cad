@@ -1,7 +1,7 @@
 ---
 id: an-offset-read-twice-through-its-own-foot-or-axial-part-widens-over-a-box-in-twenty-five-generic-readings
 kind: issue
-title: Twenty-five generic readings take a norm or dot of an offset built from a box input and a parameter derived from that input (x − a·(x·a), x + d·t at a foot), so over a box the input is read twice
+title: Over a box, a margin that holds an opaque value is read on its own interval, so readings that take an offset twice (x - a(x.a), x + d t at a foot) stay undecided there
 status: open
 opened: 2026-11-28
 priority: P2
@@ -144,3 +144,21 @@ All reach one. `side_at_infinity_vertex` is a site of the list above
 curve sites ask through. So the class still costs decisions there. Not
 shown: how many of these a narrower spelling would decide, which is the
 first thing to measure at a site before it is re-spelled.
+
+## Merged from `the-ray-walks-curved-and-fallback-readings-subtract-an-aim-from-a-carriers-own-origin` and `three-values-read-wide-over-a-box-make-half-the-tour-drives-undecided-asks` (2026-12-24, tracker clean-up)
+
+All three rows were re-judged on 2026-12-23 and stay open for one reason: where a margin holds an opaque value, the read door declines and the site's own interval is the read. All three were measured on one body, the slab `1 ± h` less a round rod leaning half a radian, by `topo::subtract` at `Sym<Interval>`. Its undecided asks, beyond the ones above:
+
+| predicate | undecided, `h = 0.25` | `h = 0.45` | widest |
+|---|---|---|---|
+| `side_at_infinity_edge` | 4 | 4 | 1.3 |
+| `side_at_infinity_edge_span` | 0 | 2 | 7.1 |
+| `side_at_infinity_winding` | 0 | 2 | 5.1 |
+| `side_at_infinity_vertex` | 3 | 0 | 0.50 |
+| `curve_carrier_clear` | 102 | 0 | 3.2 |
+| `curve_pair_span_end_chord` | 63 | 0 | 3.5 |
+| `curve_carrier_gap` | 45 | 0 | 5.5 |
+
+- **More sites of the class**, read from the code: the ray walk's carrier roots, `wall_crosses_by_turn`, `edge_clearance`, `root_outward`, `curved_edges::passes`, `ray_passes_beside` and `EdgeMeets::vertex` (`crates/topo/src/solid_contain.rs`), and the fallback aim (`crates/topo/src/stands.rs` `planar_interior_point`).
+- **First step:** on that body, measure which of these asks a narrower spelling would decide. No site is re-spelled before that.
+- **Beside it:** `an-opaque-value-that-encloses-its-real-over-the-box-is-not-told-from-an-iterate` (READREACH) is the door's half.

@@ -1,7 +1,7 @@
 ---
 id: a-line-rims-placed-segment-frame-rolls-off-the-world-axes
 kind: issue
-title: adopt::line_frame keeps a PlacedSegment frame whose roll is picked off the world axes
+title: adopt::line_frame completes a PlacedSegment's frame by a seed rule of its own, off the world axes, so its roll is no function of the inputs
 status: open
 opened: 2026-11-20
 priority: P3
@@ -33,3 +33,7 @@ contract (`geom_brep::MappedSource::PlacedSegment`) as unread.
 The kept frame does not go through `crate::signed_zero` either: its
 columns are stored as `gram_schmidt` returns them, signed zeros
 included.
+
+## Merged from `line-frame-is-a-third-frame-completion-seed-rule` (2026-12-24)
+
+`line_frame` is also a third rule for completing a frame from one direction in step-import, beside `first_proj_axis` (`entities.rs`, for a line's direction) and `RigidMotion::from_axis_and_reference` (for an `AXIS2_PLACEMENT_3D`), so a line's direction and its placed segment's frame can be completed from different seeds. Whatever reference is chosen, build it through that shared constructor.

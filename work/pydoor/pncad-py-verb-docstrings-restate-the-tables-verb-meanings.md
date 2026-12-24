@@ -4,7 +4,7 @@ kind: issue
 title: pncad-py's path-verb docstrings restate each verb's meaning in their own words, beside profile's Verb::meaning
 status: open
 opened: 2026-12-04
-priority: P3
+priority: P4
 cost: M
 ---
 
@@ -37,3 +37,5 @@ Two constraints on a fix:
   `#[doc = profile::verb_meaning!(Cusp)]` here (check that pyo3's doc
   collection accepts a macro-expanded attribute value). `pncad.pyi` is
   a static file and would need a census instead.
+
+- 2026-12-24, tracker clean-up: P4, from P3: it is prose in two places, and neither copy is said to be wrong.

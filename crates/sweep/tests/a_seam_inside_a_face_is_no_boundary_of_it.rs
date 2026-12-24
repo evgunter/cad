@@ -76,7 +76,12 @@ fn truth(q: Point3<f64>) -> (bool, f64) {
 fn a_turned_tube_reads_its_side_in_its_seam_plane() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the band");
-    let z = UnitVec3::new(Vec3::new(0.0, 0.0, 1.0), "the turn's axis", band).unwrap();
+    let z = UnitVec3::new(
+        Vec3::new(0.0, 0.0, 1.0),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     for slit in [false, true] {
         for angle in [0.3_f64, core::f64::consts::FRAC_PI_4, 1.0, -0.7, 2.0] {
             let what = format!("slit {slit}, turned {angle}");

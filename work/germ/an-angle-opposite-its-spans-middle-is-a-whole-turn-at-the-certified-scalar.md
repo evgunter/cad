@@ -2,8 +2,9 @@
 id: an-angle-opposite-its-spans-middle-is-a-whole-turn-at-the-certified-scalar
 kind: issue
 title: An angle opposite its span's middle is read as a whole turn at the certified scalar, outside the torus door's point readings
-status: open
+status: closed
 opened: 2026-11-01
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [torus-windows-a-hair-apart-in-tube-angle-are-undecided-at-the-certified-scalar]
@@ -82,3 +83,7 @@ The region doors' items in the list above changed with the landings move to the 
 - the torus meridian-leg × circle arm is gone.
 
 Every edge root the doors read is now the plane door's, renamed onto the span by `Period::near`, which keeps an enclosure at its input's width at the middle's antipode (`plane_crossing.rs`, `near_span`). The torus door's placement of a leg root is `Azimuth::near` (`TorusFaceRegion::arc_place`). `sphere_region::a_root_opposite_its_arcs_middle_or_on_its_phase_cut_reads_tight` still passes on that route. `circle_torus.rs` reads `Period::near` too (main's angle-reads). Whether the row closes is GERM's to judge.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 6491. Every edge root the region doors read is placed by `Period::near`, or `Azimuth::near` on the torus, which keep an enclosure's width at the antipode of the span's middle. The readers named (`ruled_region`'s `Conic::angle`, the sphere's landings) are gone.

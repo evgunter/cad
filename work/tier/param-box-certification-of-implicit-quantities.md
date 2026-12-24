@@ -5,7 +5,8 @@ title: certification over a parameter box for IMPLICIT quantities (the frontier 
 status: open
 opened: 2026-09-03
 priority: P2
-cost: D
+cost: H
+design: true
 ---
 
 
@@ -99,3 +100,5 @@ successor because what it bounds is the tier's reach. A design conversation befo
 it is a unit.
 
 From `work/m10/` at M10's close (`docs/DOC-LEDGER.md` sweep 13; the walk and the directory are recoverable at the SHA it names). The id is unchanged.
+
+**2026-12-24 (tracker clean-up):** Item (1), the census, is done, and the paragraph on an arc rim's endpoint is moot (an arc stores its radius as its construction decided it, and the plate certifies to its flip). What is owed is (2) and (3): the certificate over a box for a marched point, a projection foot and an offset corner found by a root solve, and the named refusal until then. ERROR-DESIGN E12 cites this row as its *Not yet*. It wants a design conversation first, hence `design`.

@@ -58,7 +58,7 @@
 //! as one curve ([`crate::census::curved_overlap`]), are one locus over
 //! the shorter.
 //! Tier 3 keeps no fact of the pair and refuses nothing for it: it hands
-//! the pair on ([`crate::rest_facts::Coincident`]), and the at-rest gate
+//! the pair on ([`crate::rest_facts::SelfTouch`]), and the at-rest gate
 //! refuses it where no record backs it, and reads the sides of one a
 //! record backs as it confirms the record. Two arcs that curve alike on
 //! two curves refuse [`TieRefused::CurveAlike`].
@@ -74,7 +74,7 @@ use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Sign, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
-use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::rest_facts::{TiedVertex, Tier3Facts};
 
 geom_core::decisions! {
@@ -136,6 +136,11 @@ impl<T: geom_core::Real> Leaving<T> {
     pub(crate) fn leaves_edge_start(&self) -> bool {
         self.plus
     }
+
+    /// Its curvature vector where it leaves.
+    pub(crate) fn bend(&self) -> Vec3<T> {
+        self.bend
+    }
 }
 
 /// `he`'s side out of its start; `None` where a key does not resolve or
@@ -157,22 +162,45 @@ fn leaving_from<T: Decide>(
     let view = body.edge(h.edge)?;
     let (record, curve) = (view.record(), view.certified()?);
     let plus = record.he_plus == he;
-    let carrier = curve.carrier();
-    let (t0, t1) = curve.params();
+    let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+    let [deriv, deriv2] = match inside {
+        Some(t) if plus => [carrier.deriv(t), carrier.deriv2(t)],
+        Some(t) => [-carrier.deriv(t), carrier.deriv2(t)],
+        None => [
+            curve.walk_tangents(plus).0,
+            curve.walk_departure_deriv2(plus),
+        ],
+    };
     let at = inside.unwrap_or(if plus { t0 } else { t1 });
     let to = to.unwrap_or(if plus { t1 } else { t0 });
-    let span = if plus { (at, to) } else { (to, at) };
-    let deriv = curve.walk_tangent_at(plus, at);
+    let over = if plus { (at, to) } else { (to, at) };
     Some(Leaving {
         he,
         edge: h.edge,
         plus,
         dir: deriv.normalize(),
-        bend: geom_brep::curvature_vector(deriv, curve.walk_deriv2_at(at)),
-        extent: geom_brep::edge_extent_inf(carrier, span.0, span.1),
-        reach: geom_brep::edge_extent_sup(carrier, span.0, span.1),
+        bend: geom_brep::curvature_vector(deriv, deriv2),
+        extent: geom_brep::edge_extent_inf(carrier, over.0, over.1),
+        reach: geom_brep::edge_extent_sup(carrier, over.0, over.1),
         straight: matches!(carrier, geom::Curve3::Line(_)),
     })
+}
+
+/// The two sides out of a point inside `he`'s edge, at the carrier's
+/// parameter `t`: `he`'s, the way it runs, and its mate's, each as
+/// [`leaving`] reads one out of its start, over the part of the edge ahead
+/// of it; with the carrier's derivative there along `he`. `None` as there.
+pub(crate) fn leaving_inside<T: Decide>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    t: T,
+) -> Option<([Leaving<T>; 2], Vec3<T>)> {
+    let mate = crate::validate::mate(body, he)?;
+    let ahead = leaving_from(body, he, Some(t), None)?;
+    let behind = leaving_from(body, mate, Some(t), None)?;
+    let along = body.edge(ahead.edge)?.certified()?.carrier().deriv(t);
+    let deriv = if ahead.plus { along } else { -along };
+    Some(([ahead, behind], deriv))
 }
 
 /// **How two edges that meet at one point inside both, not shown to cross
@@ -202,25 +230,22 @@ pub(crate) fn read_meeting<T: Decide>(
     params: [T; 2],
     band: Band,
 ) -> Option<[TiedVertex<T>; 2]> {
-    let side = |k: usize, up: bool| {
-        let edge = body.edges.get(edges[k])?;
-        let he = if up { edge.he_plus } else { edge.he_minus };
-        leaving_from(body, he, Some(params[k]), None)
+    let sides = |k: usize| {
+        let up = body.edges.get(edges[k])?.he_plus;
+        Some(leaving_inside(body, up, params[k])?.0)
     };
     let at = |k: usize| {
         let edge = body.edge(edges[k])?;
         Some(edge.certified()?.carrier().eval(params[k]))
     };
     let gap = (at(1)? - at(0)?).norm();
-    let way = |up: bool| {
-        let x = side(0, up)?;
-        let y = [true, false]
-            .into_iter()
-            .filter_map(|up| side(1, up))
-            .find(|y| same_way(&x, y, band))?;
-        read_tie_off(&x, &y, Some(gap), None, band).ok()
+    let (first, second) = (sides(0)?, sides(1)?);
+    let way = |x: &Leaving<T>| {
+        let y = second.iter().find(|y| same_way(x, y, band))?;
+        read_tie_off(x, y, Some(gap), None, band).ok()
     };
-    Some([way(true)?, way(false)?])
+    let [up, down] = &first;
+    Some([way(up)?, way(down)?])
 }
 
 /// Whether `x` and `y` leave their vertex along one ray: `false` only
@@ -260,7 +285,7 @@ fn sense<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> Result<Sign, 
 /// rung; the disposition table cites this paragraph), as `WedgeCheck` is
 /// not: `pncad` re-exports `topo` whole, so a Rust caller can match it,
 /// and the prelude row and the Python word are the façade crate's to
-/// write (`work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md`).
+/// write (`work/bind/payload-rungs-behind-struct-payloads.md`).
 ///
 /// **The falsifier is a Python caller who must tell apart an in-band
 /// tie, a curvature that did not read, two sides that curve alike, and
@@ -406,6 +431,11 @@ fn zero_cause<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) ->
     }
 }
 
+/// Whether `x` and `y` are both straight.
+pub(crate) fn both_straight<T: geom_core::Real>(x: &Leaving<T>, y: &Leaving<T>) -> bool {
+    x.straight && y.straight
+}
+
 /// Whether `x` and `y` leave their vertex the same way ([`sense`]
 /// decided Positive).
 fn same_way<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
@@ -455,10 +485,7 @@ fn lune<T: Decide>(
     })?;
     Some(
         match geom_brep::extent::decide_between(
-            (
-                TiedVertexRead::LuneWidth.key(),
-                TiedVertexRead::LuneWidthStraddle.key(),
-            ),
+            (TiedVertexRead::LuneWidth, TiedVertexRead::LuneWidthStraddle),
             height.lower,
             height.upper,
             band,
@@ -526,10 +553,7 @@ fn read_tie_off<T: Decide>(
     let (direction, size) = square.direction_and_length();
     let (arm, reach) = (x.extent.min(y.extent), x.reach.min(y.reach));
     match geom_brep::extent::decide_at_lever_off(
-        (
-            TiedVertexRead::Parting.key(),
-            TiedVertexRead::PartingStraddle.key(),
-        ),
+        (TiedVertexRead::Parting, TiedVertexRead::PartingStraddle),
         geom_brep::LeverBounds::Between {
             below: arm,
             above: reach,
@@ -785,7 +809,7 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
                 let one_carrier = || {
                     if x.straight {
                         same_way(x, y, band)
-                            && crate::census::line_overlap(body, x.edge, y.edge, band)
+                            && crate::census::line_overlap(body, x.edge, y.edge, band).is_some()
                     } else {
                         crate::census::curved_overlap(body, x.edge, y.edge, band).is_some()
                     }
@@ -793,10 +817,14 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
                 match settle(x, y, decided, one_carrier) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
                     Settled::StraightNotOneLine => {}
-                    Settled::Coincident => handed.hand_on(crate::rest_facts::Coincident {
-                        vertex,
-                        edges: crate::census::ordered(x.edge, y.edge),
-                    }),
+                    Settled::Coincident => {
+                        let [a, b] = crate::census::ordered(x.edge, y.edge);
+                        let at = body.linked_vertex_point(vertex, EntityId::Edge(a), "end");
+                        handed.hand_on(crate::rest_facts::SelfTouch {
+                            contact: crate::CensusContact::EdgeEdgeOverlap { a, b },
+                            witness: crate::census::witness(at),
+                        });
+                    }
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
@@ -1037,7 +1065,7 @@ pub(crate) fn ties_at_feet<T: Decide>(
             None if plus => t0,
             None => t1,
         };
-        let speed = curve.walk_tangent_at(true, at).norm();
+        let speed = curve.carrier().deriv(at).norm();
         // How `t` lies past `from` the way `he` runs.
         let order = |t: T, from: T| {
             let on = if plus { t - from } else { from - t };
@@ -1166,7 +1194,10 @@ mod across_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod rows {
-    use super::{Leaving, Settled, TieGap, TieRefused, read_at_corner, read_tie, settle, tied};
+    use super::{
+        Leaving, Settled, TieGap, TieRefused, leaving_inside, read_at_corner, read_tie, settle,
+        tied,
+    };
     use crate::entity::FaceKey;
     use geom_brep::WedgeEnd;
     use geom_core::interval::Interval;
@@ -1218,6 +1249,52 @@ mod rows {
     /// margin there is in band.
     fn in_band() -> f64 {
         0.5 * (band().zero() + band().escalate())
+    }
+
+    /// **At a point inside an edge each half's side runs to the end that
+    /// half walks to**, the half asked for first and the rest of the edge
+    /// behind it, whichever of the two is asked: a point a short way on
+    /// lies along the side's direction, and its extent is that part's, a
+    /// third of the edge or the two thirds left. On a brick's lines and a
+    /// sphere cap's rim. Red if a side of the reversed half runs the
+    /// carrier's way, or is levered over the other part.
+    #[test]
+    fn a_point_inside_an_edge_has_a_side_out_to_each_end_whichever_half_is_asked() {
+        use crate::test_support_fixtures::{brick, sphere_cap};
+        let one = (0.0, 1.0);
+        let block: crate::Body<f64> = brick(one, one, one, Tol::witness());
+        let (cap, _) = sphere_cap(0.5, Tol::witness());
+        let mut kinds = [0, 0];
+        for body in [&block, &cap] {
+            for (key, edge) in body.edges() {
+                let view = body.edge(key).unwrap();
+                let curve = view.certified().unwrap();
+                let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+                kinds[usize::from(carrier.is_curved())] += 1;
+                let t = t0 + (t1 - t0) / 3.0;
+                let halves = [(edge.he_plus, t1), (edge.he_minus, t0)];
+                for [asked, other] in [halves, [halves[1], halves[0]]] {
+                    let (sides, deriv) = leaving_inside(body, asked.0, t).unwrap();
+                    assert!(
+                        sides[0].dir.dot(deriv) > 0.0,
+                        "{key:?}: along the half asked"
+                    );
+                    for (side, (he, end)) in sides.iter().zip([asked, other]) {
+                        assert_eq!((side.he, side.edge), (he, key));
+                        assert_eq!(side.leaves_edge_start(), he == edge.he_plus);
+                        let on = carrier.eval(t + (end - t) * 1e-3) - carrier.eval(t);
+                        assert!(
+                            on.dot(side.dir) > 0.999 * on.norm(),
+                            "{key:?}, {he:?}: runs to its own end"
+                        );
+                        let part = geom_brep::edge_extent_inf(carrier, t.min(end), t.max(end));
+                        assert_eq!(side.extent.length(), part.length(), "{key:?}, {he:?}");
+                    }
+                    assert_ne!(sides[0].extent.length(), sides[1].extent.length());
+                }
+            }
+        }
+        assert!(kinds[0] > 0 && kinds[1] > 0, "lines and arcs: {kinds:?}");
     }
 
     /// **A small decided angle is no tie; one inside the band is.** Two

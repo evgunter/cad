@@ -2,8 +2,9 @@
 id: committing-a-blend-with-no-edges-is-silent
 kind: issue
 title: committing a blend with no edges picked does nothing and says nothing
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -20,3 +21,7 @@ click "Commit blend"
 settle
 dump
 ```
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+With no edge held the commit is disabled and says why, on its hover and in plain view under the row. `SeatError::NoEdges` is a `CommitFault::Seat`, which withholds the commit (`CommitFault::withholds`, `crates/viewer/src/drafts.rs`), and the blend panel draws its commit through `tool_commit_row` and so through `withheld_commit_row` (`crates/viewer/src/pane/create.rs`).

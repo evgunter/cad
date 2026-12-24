@@ -40,3 +40,10 @@ wall, or the chart-to-metre conversion's speed bound. A rung the hull
 reads tighter (fewer, lower-degree spans) may certify where the finest
 does not; `general_chart_image` keeps its finest rung on a miss, never a
 coarser one the certificate would take.
+
+## Clean-up (2026-12-24)
+
+The image is `geom_brep::carrier_image`'s now, refined by knots and not
+climbed by degree, and the refusal stands:
+`carrier_image_rows::the_bending_carriers_refine` asserts that the line on
+the uneven wall certifies only at `band().zero() >= 1e-10`.

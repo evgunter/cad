@@ -22,8 +22,7 @@ Found by the FULL review of PR 8688 (HELDRECORDS `rim-wrap`, 2026-12-07).
   edge a division divides, over any number of crossings.
 - `crossing_named`'s `EndOnBoundary`: an edge-edge record whose meeting
   is the rider's own end, which is the first site's configuration under
-  another record kind
-  (`a-crossing-at-a-riders-own-end-refuses-end-on-boundary.md`).
+  another record kind (merged below).
 
 Since PR 8688 the first two share `Resting`, `on_span`'s place,
 `parting_order` and the refusal words (`Unplaced`, `AtACrossing`), but
@@ -55,3 +54,7 @@ The delta review mutated that guard away (`if false && made.contains(&g)`)
 and all 92 rows stayed green. That guard owes a pin as well; it needs a
 fixture that parts twice in one run, with the second rider resting on the
 first's kept edge. Leaving it unguarded costs the same fixture.
+
+## Merged from a-crossing-at-a-riders-own-end-refuses-end-on-boundary (2026-12-24)
+
+The third site. `crossing_named` reads the meeting with `meet`, and where it lies at the rider's own end (`Hit::End`, not `Hit::On`) it returns `EdgeInFaceGap::EndOnBoundary`. The same touch named by a vertex-on-edge record is rested on a vertex of the boundary and builds. No suite reached the arm when it was filed: every pose refusing `EndOnBoundary` in `a_closed_rider_lying_in_a_face`, `a_tube_ending_on_a_ball` and `pi_seam_and_kiss_through_the_boolean` carried a vertex-on-edge record. Owed with the unification: a pose whose carry records the touch edge-edge, which then rests the end as the other two do, or a pin of the refusal with why the record kind changes the answer.

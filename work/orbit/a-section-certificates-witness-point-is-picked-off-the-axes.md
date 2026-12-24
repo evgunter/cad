@@ -2,8 +2,9 @@
 id: a-section-certificates-witness-point-is-picked-off-the-axes
 kind: issue
 title: The section certificate's witness on a sphere section circle is picked off the axes, so which point decides can follow the computing frame
-status: open
+status: closed
 opened: 2026-10-21
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -28,3 +29,7 @@ the operands (the sphere's own `u_ref`, as `geom_brep::plane_sphere_section`
 derives its circle's) instead.
 
 Moved from `work/issues/` to `work/orbit/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Outside tests, `crates/topo/src/boolean/section_cert.rs` calls no `orthonormal_basis`, and `sphere_plane`, `sphere_sphere` and the ruling reader's scratch chart are gone. A section circle's point now comes from the section value (`geom_brep::pair_section`), whose circle takes its reference from the sphere's own `u_ref` or axis (`plane_sphere_section`), as this row proposed. A null loop's witness is read in the meridian (`PlaneTorusMeridian::null_witness`).

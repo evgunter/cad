@@ -4,7 +4,7 @@ kind: issue
 title: The ALL-census idiom forces a visit to the row, not an update to the list, at every site it has
 status: open
 opened: 2026-09-11
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -266,7 +266,7 @@ place, and the census or instrument that cannot see one of the spellings*
 rather than a renderer: three copies of one pin, and the thing the pin claims
 to catch is exactly what it cannot see. Its slate already carries the same
 shape in `inert-deny-unknown-fields-on-unit-enums` (a guard that does not
-guard) and `the-field-brace-fingerprint-is-spelled-at-eight-sites-in-six-crates`.
+guard).
 No single path owns the row: the three sites are WIRE's
 (`crates/verbs/src/verb.rs`), REACH's (`crates/topo/src/boolean/mod.rs`) and
 unowned (`crates/topo/src/param_source.rs` is in no open program's `paths`).
@@ -351,3 +351,5 @@ For a closed fieldless enum that mirrors another enum, the derive is a
 fourth answer to this row's question: no list exists to forget.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+- 2026-12-24, tracker clean-up: P4, from P3: it improves the code or its own guards, and no caller meets it.

@@ -71,8 +71,8 @@ macro_rules! row {
                     "{what}, {order}: faces, rings, skipped merges ({:?})",
                     made.naming.merge_skipped
                 );
-                let asked = |name: Option<&str>| {
-                    name.and_then(<topo::RingPlaceRead as geom_core::decision::Decision>::of_key)
+                let asked = |name: Option<geom_core::Predicate>| {
+                    name.and_then(<topo::RingPlaceRead as geom_core::decision::Decision>::of)
                         .is_some()
                 };
                 let mut held: Vec<_> = log
@@ -85,8 +85,8 @@ macro_rules! row {
                 assert_eq!(
                     held,
                     [
-                        (topo::RingPlaceRead::Outline.key(), false),
-                        (topo::RingPlaceRead::Outline.key(), true)
+                        (topo::RingPlaceRead::Outline.erased(), false),
+                        (topo::RingPlaceRead::Outline.erased(), true)
                     ],
                     "{what}, {order}: one answer per slot on the record, at every scalar"
                 );

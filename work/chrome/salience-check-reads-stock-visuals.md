@@ -2,7 +2,8 @@
 id: salience-check-reads-stock-visuals
 kind: issue
 title: The actionable-salience check reads egui's stock Visuals, not the viewer's installed style
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-10-01
 priority: P4
 cost: E
@@ -29,3 +30,8 @@ Fix: have the check read the visuals the viewer installs, through one
 `app` function that both the application and the test call (for
 example, a `pub` `Visuals` for a `Polarity`), instead of egui's
 constructors.
+
+## Closed
+
+The palette's suite reads the visuals back off a context that
+`app::apply_polarity` has set, so it measures what the viewer installs.

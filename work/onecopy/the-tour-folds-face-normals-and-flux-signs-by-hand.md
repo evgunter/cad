@@ -2,8 +2,9 @@
 id: the-tour-folds-face-normals-and-flux-signs-by-hand
 kind: issue
 title: demos/tour folds a face's sense bit by hand (teapot normals, patch_quadrature's flux sign) beside the public door it uses elsewhere
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -37,3 +38,7 @@ scalar at its point of use. If a door is missing for a demo's natural
 spelling (for example, a NURBS face's outward normal at a chart point from
 outside `topo`), file that gap and cite it here. Re-pin any tour output that
 moves, with the cause.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+A face's sense is the type `geom_brep::FaceSense` (`crates/geom-brep/src/face_sense.rs`; `work/ciw/census-face-sense-is-a-type.md`, closed): it is no `bool`, so `if sense { v } else { -v }` does not compile. Both sites (`teapot.rs`, `patch_quadrature.rs`) read `FaceSense::signed`, the named door for a signed scalar.

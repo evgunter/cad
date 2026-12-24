@@ -412,7 +412,7 @@ fn a_meridian_carrier_within_the_closure_slack_measures_and_past_it_escalates() 
     match curved_face(&sphere::<f64>(), &edges, geom_brep::FaceSense::ALONG, band) {
         Err(PropsError::Escalated { cause, .. }) => assert_eq!(
             cause.predicate,
-            Some(geom_brep::SphereFaceRead::LoopClosed.key()),
+            Some(geom_brep::SphereFaceRead::LoopClosed.erased()),
             "the lean escalates at the loop's closure"
         ),
         other => panic!("a lean of 2·zero/R must escalate at the closure, got {other:?}"),

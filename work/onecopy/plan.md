@@ -18,8 +18,7 @@ Wave 1 has no order inside it: no row builds on another's output.
 |---|---|---|
 | `the-boolean-holds-another-cells-point-on-a-carrier-by-construction` | E | a union panics on main: state the true premise at each of the eight sites |
 | `boss-unions-body-moved-at-6710-and-is-pinned-unjudged`, `the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged` (with the P2 `the-composed-dies-step-bytes-…`) | E | whether each moved body is right; a wrong one is P0 |
-| the two `main-red-…` rows | M | whether the escalation, and the two flips, are owed |
-| `ks-admitted-floor-rises-above-2` | M | ratified on PR 6625; the code follows |
+| `main-red-revalue-boss-union-…-since-6482` | M | whether the two flips are owed |
 | `a-touch-point-read-across-planes-or-by-the-walk-carries-an-unheld-spread` | H | measure the spread first, then hold it |
 | `census-pass-5-reads-two-lines-through-its-own-reader-beside-the-tables-line-line-arm` | M | whether the table's answer carries all that pass 5 reads |
 | `the-canonical-composite-is-spelled-five-times` | M | one home for the form and its polynomial kit |

@@ -2,8 +2,9 @@
 id: rim-identity-decides-centre-radius-and-axis-one-at-a-time
 kind: issue
 title: rim_wedge's same_circle decides a rim's centre, radius and axis one at a time, not their sum
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -35,3 +36,7 @@ shrunk toward zero by the tilt, the tilt row kept only to route.
 - Moved to HONEROOT (`work/honeroot/`) by `git mv`, id and body unchanged: whose charter is the boolean's root doors and sector readers and their margins. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged into GERM: HONEROOT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GERM carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-shared-rims-identity-is-three-epsilon-rows-of-one-displacement`
+
+One function, `rim_wedge::same_circle`, and one defect: three rows for one displacement. That row also names the reading to use.
