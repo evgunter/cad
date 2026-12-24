@@ -11,6 +11,13 @@ use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 /// but [`Self::pair`], which reads each pair as its search's candidate and
 /// sees what it left. So a run that comes back with no pair noted
 /// ([`Self::unclean`]) decided every pair clear, whatever its sweeps are.
+///
+/// That it left nothing undecided rests on the sweeps: the door sees what
+/// is decided while it reads, and not a decision taken before it. **So a
+/// sweep decides nothing about a pair outside it.** What a sweep passes a
+/// pair by on before it is topology (two cells that share an end, an edge
+/// bounding the face), or a confirmed pair of faces that answers for it,
+/// which decides nothing.
 pub(super) struct PairReads {
     findings: Vec<ValidationError>,
     pass: UnreadPass,
@@ -81,7 +88,8 @@ impl PairReads {
         (self.findings, self.pass)
     }
 
-    /// One cell of each pair not decided clear, of a run that notes them ([`Self::noting`]).
+    /// One cell of each pair not decided clear, of a run that notes them
+    /// ([`Self::noting`]).
     pub(super) fn unclean(self) -> Vec<EntityId> {
         self.unclean
             .unwrap_or_else(|| unreachable!("a run that reports is asked for its findings"))

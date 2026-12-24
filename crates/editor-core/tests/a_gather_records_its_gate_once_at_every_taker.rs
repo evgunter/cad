@@ -377,7 +377,7 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
 fn a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through() {
     use editor_core::analysis::{BoxAxis, ParamBox};
     let tol = Tol::witness();
-    let (doc, _, takers) = gathered(0.4, 1);
+    let (doc, _, takers) = gathered(united, 0.4, 1);
     let theta = doc.var_named("theta").expect("theta");
     let witness: Evaluation<f64> = evaluate(
         &doc,
