@@ -1391,24 +1391,24 @@ fn end_read_factor<T: Decide>(
     end: End,
     band: Band,
 ) -> Option<NonzeroSign> {
-    use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, read_in_turn};
     let arm = f.crossing.get()?;
     let coefficients: Vec<T> = match end {
         End::Start => f.form.0.clone(),
         End::Finish => f.form.0.iter().rev().copied().collect(),
     };
     let n = coefficients.len() - 1;
-    // Whether the faces leave the end with `sign`: the orders below `order`
-    // conceded, and that one decided off zero.
-    let leaves = |order: usize, sign: NonzeroSign| -> Result<bool, Indeterminate> {
+    for order in [1, 2] {
         if order > n {
-            return Ok(false);
+            break;
         }
         let lower = coefficients[..order]
             .iter()
             .fold(T::zero(), |m, b| m.max(b.abs()));
-        if touch(norms.magnitude(lower), conceding, band)? != Magnitude::Zero {
-            return Ok(false);
+        if !matches!(
+            touch(norms.magnitude(lower), conceding, band),
+            Ok(geom_core::k_stats::Magnitude::Zero)
+        ) {
+            return None;
         }
         let quotient = Bern(
             (0..=n - order)
@@ -1419,38 +1419,42 @@ fn end_read_factor<T: Decide>(
                 .collect(),
         );
         let (lo, hi) = quotient.hull();
-        let x = match sign {
-            NonzeroSign::Positive => lo,
-            NonzeroSign::Negative => -hi,
-        };
-        geom_core::k_stats::decide_passing(
+        // The quotient's sign, tried positive (its least bounded off zero)
+        // and then negative (its greatest): the reader door's question,
+        // which records its answer once. Every `ContactRead::EndOrder`
+        // decision is one of its attempts, so the door's name is the
+        // decision's.
+        let read = geom_core::k_stats::read_in_turn(
             ContactRead::EndOrder,
-            Margin::levered(x * norms.least, arm).hull_bound(),
-            band,
-            geom_core::SizedPass::Positive,
-        )
-        .map(|read| read.sign == Sign::Positive)
-        .map_err(Escalation::erased)
-    };
-    let tried = [1, 2]
-        .into_iter()
-        .flat_map(|order| [NonzeroSign::Positive, NonzeroSign::Negative].map(|sign| (order, sign)));
-    let read = read_in_turn(ContactRead::EndOrder, tried, |(order, sign)| {
-        let ended = |ending| Err(Ended { ending, report: () });
-        Ok::<_, core::convert::Infallible>(match leaves(order, sign) {
-            Ok(true) => Ok(sign.into()),
-            Ok(false) => ended(AttemptEnd::Unread),
-            Err(open) => ended(open.into()),
-        })
-    });
-    match read {
-        Ok(Ok(Sign::Positive)) => Some(NonzeroSign::Positive),
-        Ok(Ok(Sign::Negative)) => Some(NonzeroSign::Negative),
-        Ok(Ok(Sign::Zero)) => unreachable!("an attempt answers the nonzero sign it asked"),
-        // No order answered: the piece stays undecided.
-        Ok(Err(_)) => None,
-        Err(never) => match never {},
+            [(Sign::Positive, lo), (Sign::Negative, -hi)],
+            |(sign, x)| {
+                Ok::<_, core::convert::Infallible>(
+                    crate::dihedral::decide_positive(
+                        ContactRead::EndOrder,
+                        Margin::levered(x * norms.least, arm).hull_bound(),
+                        band,
+                    )
+                    .map(|_| sign)
+                    .map_err(|cause| geom_core::k_stats::Ended {
+                        ending: cause.erased().into(),
+                        report: (),
+                    }),
+                )
+            },
+        );
+        match read {
+            Ok(Ok(Sign::Positive)) => return Some(NonzeroSign::Positive),
+            Ok(Ok(Sign::Negative)) => return Some(NonzeroSign::Negative),
+            Ok(Ok(Sign::Zero)) => {
+                unreachable!("an attempt answers the nonzero sign it asked")
+            }
+            // Neither sign answered at this order: the next order is read,
+            // or the piece stays undecided.
+            Ok(Err(_)) => {}
+            Err(never) => match never {},
+        }
     }
+    None
 }
 
 /// **A piece that touches an end of the edge, read one order down
