@@ -63,6 +63,7 @@
 //! at `T = Interval`.
 
 use geom::Surface;
+use geom_brep::RunEdge;
 use geom_core::interval::Interval;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Margin, Point3, Sign, Vec3};
 
@@ -458,14 +459,9 @@ impl Ball {
         self.clear_as(CellRegionRead::VertexGap, (p - self.centre).norm(), band)
     }
 
-    /// Is the arc of `carrier` over `params` decided clear of the ball?
-    pub(crate) fn clear_of_arc_as(
-        self,
-        carrier: &geom::Curve3<Interval>,
-        params: (Interval, Interval),
-        band: Band,
-    ) -> bool {
-        held_arc_floor(carrier, params, self.centre)
+    /// Is the edge decided clear of the ball?
+    pub(crate) fn clear_of_edge(self, edge: &RunEdge<Interval>, band: Band) -> bool {
+        held_arc_floor(edge, self.centre)
             .is_some_and(|floor| floor.clears_as(ARC_ROWS, |row, d| self.clear_as(row, d, band)))
     }
 }
@@ -513,9 +509,6 @@ fn clear_of_singular(
     points_clear && axis_clear
 }
 
-/// An edge's carrier and its parameter span, lifted.
-type LiftedArc = Box<(geom::Curve3<Interval>, (Interval, Interval))>;
-
 /// One stop of a face's boundary walk, lifted to the interval scalar:
 /// what [`clear_of_boundary`] decides, in the order it decides it.
 #[derive(Debug, Clone)]
@@ -525,7 +518,7 @@ pub(crate) enum BoundaryStop {
     Vertex(Point3<Interval>, StopError),
     /// A non-seam edge's carrier and parameter span, and the trim's
     /// certified error along it ([`StopError`]).
-    Arc(LiftedArc, StopError),
+    Arc(RunEdge<Interval>, StopError),
     /// A face that does not resolve: never clear.
     Unreadable,
 }
@@ -556,7 +549,7 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
     // a corner, not only the one that starts at it).
     let mut at_vertex: std::collections::BTreeMap<crate::VertexKey, StopError> =
         std::collections::BTreeMap::new();
-    let mut edges: Vec<Option<(Option<LiftedArc>, StopError)>> = Vec::new();
+    let mut edges: Vec<Option<(Option<RunEdge<Interval>>, StopError)>> = Vec::new();
     for member in f.boundary() {
         let BoundaryMember::Edge { edge: e, .. } = member else {
             edges.push(None);
@@ -566,10 +559,10 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         // Null scaffolding has no carrier: its locus is its vertex.
         let arc = e.certified().map(|curve| {
             let (t0, t1) = curve.params();
-            Box::new((
+            RunEdge::new(
                 geom_core::scalar_map::Reads::read_brackets(curve.carrier()).with_span_memo(),
                 (Interval::from_certified(t0), Interval::from_certified(t1)),
-            ))
+            )
         });
         let errors = match (e.certified(), &arc, surface) {
             (Some(curve), Some(arc), Some(surface)) => {
@@ -718,7 +711,7 @@ impl EdgeErrors {
     // Interval::from_certified
     fn of<T: Decide + CertifiedBounds>(
         curve: &geom_brep::EdgeCurve<T>,
-        arc: &(geom::Curve3<Interval>, (Interval, Interval)),
+        arc: &RunEdge<Interval>,
         surface: &geom::Surface<T>,
         ends: [Option<Point3<Interval>>; 2],
         band: Band,
@@ -738,8 +731,8 @@ impl EdgeErrors {
                 certified_error(certificate),
             )
         } else {
-            let (carrier, (t0, t1)) = arc;
-            let pin = [*t0, *t1]
+            let (carrier, (t0, t1)) = (arc.carrier(), arc.span());
+            let pin = [t0, t1]
                 .into_iter()
                 .zip(ends)
                 .map(|(t, end)| magnitude((carrier.eval(t) - end?).norm()))
@@ -768,12 +761,12 @@ impl EdgeErrors {
         reason = "reader door, dropped: the outcome is read, and what it can do is widen a stop from its certified error to the band, never the reverse; a body at rest reads its certificates and records nothing here, so with this dropped its log and a moved body's stay the same"
     )]
     fn derived(
-        (carrier, params): &(geom::Curve3<Interval>, (Interval, Interval)),
+        arc: &RunEdge<Interval>,
         surface: &geom::Surface<Interval>,
         band: Band,
     ) -> Option<f64> {
         let (read, _) = geom_core::k_stats::detached(|| {
-            geom_brep::edge_operand(carrier, *params, surface, band)
+            geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
         });
         match read {
             Ok(geom_brep::BandReading::Within { .. }) => {
@@ -835,13 +828,11 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
             *error,
             band,
         ),
-        BoundaryStop::Arc(arc, error) => {
-            held_arc_floor(&arc.0, arc.1, station).is_some_and(|floor| {
-                floor.clears_as(ARC_ROWS, |row, d| {
-                    stop_clear(row, d, ball.reach, *error, band)
-                })
+        BoundaryStop::Arc(arc, error) => held_arc_floor(arc, station).is_some_and(|floor| {
+            floor.clears_as(ARC_ROWS, |row, d| {
+                stop_clear(row, d, ball.reach, *error, band)
             })
-        }
+        }),
         BoundaryStop::Unreadable => false,
     })
 }
@@ -862,12 +853,17 @@ const NEAR_CUTS: u32 = 64;
 #[derive(Clone, Debug)]
 pub(crate) enum NearPiece {
     /// A carrier over a span.
-    Span(Box<(geom::Curve3<Interval>, (Interval, Interval))>),
+    Span(RunEdge<Interval>),
     /// A point.
     Point(Point3<Interval>),
 }
 
 impl NearPiece {
+    /// The piece of `carrier` over `span`.
+    pub(crate) fn over(carrier: geom::Curve3<Interval>, span: (Interval, Interval)) -> Self {
+        Self::Span(RunEdge::new(carrier, span))
+    }
+
     /// **The segment between two points**; the hull of the
     /// two where its length is not decided within a factor of two (two
     /// points about as near each other as their enclosures are wide).
@@ -893,7 +889,7 @@ impl NearPiece {
         if decided {
             let line = geom::Curve3::line(ends[0], dir);
             let span = (Interval::from_bounds(0.0, 0.0), length);
-            Self::Span(Box::new((line, span)))
+            Self::over(line, span)
         } else {
             Self::Point(Point3::new(
                 ends[0].x.enclosure_hull(ends[1].x),
@@ -906,7 +902,10 @@ impl NearPiece {
     /// The length of a [`Self::chord`], from below; zero of a point.
     fn length_floor(&self) -> f64 {
         match self {
-            Self::Span(arc) => (arc.1.1 - arc.1.0).ends().map_or(0.0, geom_core::Ends::lo),
+            Self::Span(edge) => {
+                let (t0, t1) = edge.span();
+                (t1 - t0).ends().map_or(0.0, geom_core::Ends::lo)
+            }
             Self::Point(_) => 0.0,
         }
     }
@@ -914,7 +913,7 @@ impl NearPiece {
     /// The piece as a near run reads from it.
     fn run_from(&self) -> geom_brep::RunFrom<'_, Interval> {
         match self {
-            Self::Span(arc) => geom_brep::RunFrom::Span(&arc.0, arc.1),
+            Self::Span(edge) => geom_brep::RunFrom::Edge(edge),
             Self::Point(p) => geom_brep::RunFrom::Point(*p),
         }
     }
@@ -922,7 +921,10 @@ impl NearPiece {
     /// A point of the piece, enclosed: its middle, or the point.
     fn middle(&self) -> Point3<Interval> {
         match self {
-            Self::Span(arc) => arc.0.mid_point(arc.1.0, arc.1.1),
+            Self::Span(arc) => {
+                let (t0, t1) = arc.span();
+                arc.carrier().mid_point(t0, t1)
+            }
             Self::Point(p) => *p,
         }
     }
@@ -1083,6 +1085,7 @@ pub(crate) fn clears_every_stop(
     let reach = Interval::from_bounds(within, within);
     let apart = Interval::from_bounds(apart, apart);
     let clear = |target: RunPart<'_, Interval>, error: StopError| {
+        // The caller's own distance first: a stop it clears is not run to.
         if stop_clear(CellRegionRead::NearGap, apart, reach, error, band) {
             return true;
         }
@@ -1120,7 +1123,7 @@ pub(crate) fn clears_every_stop(
     }
     boundary.iter().all(|stop| match stop {
         BoundaryStop::Vertex(p, error) => clear(RunPart::Vertex(*p), *error),
-        BoundaryStop::Arc(arc, error) => clear(RunPart::Edge(&arc.0, arc.1), *error),
+        BoundaryStop::Arc(edge, error) => clear(RunPart::Edge(edge), *error),
         BoundaryStop::Unreadable => false,
     })
 }
@@ -1331,6 +1334,7 @@ fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod margin_rows {
     use geom::Surface;
+    use geom_brep::RunEdge;
     use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Tol, Vec3};
 
     use super::{
@@ -1518,7 +1522,10 @@ pub(crate) mod margin_rows {
                 face,
                 (stored, &surface, &boundary),
                 &Near {
-                    piece: NearPiece::Span(Box::new(exact_segment(a, z))),
+                    piece: {
+                        let (line, span) = exact_segment(a, z);
+                        NearPiece::over(line, span)
+                    },
                     reach: Reach::of(within),
                 },
                 uv(mid),
@@ -1617,9 +1624,55 @@ pub(crate) mod margin_rows {
         }
     }
 
+    /// **A stop's edge is started at the first set that is run to it, and
+    /// not before, and the set's piece with it** ([`RunEdge`]): on the
+    /// cube's top face, whose four edges are its stops, a set the caller's
+    /// own distance clears of every stop starts neither them nor its piece,
+    /// and one it does not clear starts all five, each kept where the
+    /// caller holds it. Red where a boundary's lift starts its edges, where
+    /// the caller's distance is read after the run is made, or where a run
+    /// is handed an edge of its own and not the one that is held.
+    #[test]
+    fn a_stops_edge_is_started_at_the_first_set_run_to_it() {
+        use super::NearPiece;
+        let body = cube(true);
+        let boundary = lift_boundary(&body, top(&body), band());
+        let started = || {
+            boundary
+                .iter()
+                .filter(
+                    |stop| matches!(stop, super::BoundaryStop::Arc(edge, _) if edge.is_started()),
+                )
+                .count()
+        };
+        let piece = segment([0.4, 0.5, 1.0], [0.6, 0.5, 1.0]);
+        let NearPiece::Span(of_the_piece) = &piece else {
+            unreachable!("a segment is a span")
+        };
+        let clears = |apart, runs| {
+            let reach = super::Reach {
+                within: 1e-9,
+                apart,
+                runs,
+            };
+            super::clears_every_stop(&piece, &boundary, reach, band())
+        };
+        assert!(clears(0.4, true), "every stop is 0.4 off");
+        assert!(!clears(0.0, false), "nothing known, and no run asked");
+        assert_eq!(started(), 0, "no run was made");
+        assert!(!of_the_piece.is_started(), "nor one from the piece");
+        assert!(
+            clears(0.0, true),
+            "the runs find what the caller did not say"
+        );
+        assert_eq!(started(), 4, "each edge was run to");
+        assert!(of_the_piece.is_started(), "each run was from the piece");
+    }
+
     /// A segment of exact ends, as a piece.
     fn segment(a: [f64; 3], z: [f64; 3]) -> super::NearPiece {
-        super::NearPiece::Span(Box::new(exact_segment(a, z)))
+        let (line, span) = exact_segment(a, z);
+        super::NearPiece::over(line, span)
     }
 
     /// **A set whose piece comes within the stops' error of the trim
@@ -1846,7 +1899,7 @@ pub(crate) mod margin_rows {
                     Vec3::new(toward[0], toward[1], toward[2]),
                 ));
             let at = |x: f64| Interval::from_bounds(x, x);
-            super::NearPiece::Span(Box::new((circle, (at(span.0), at(span.1)))))
+            super::NearPiece::over(circle, (at(span.0), at(span.1)))
         };
         let t = 0.6f64.acos();
         let standing = || arc([0.5, 0.0, 0.7], 0.5, [0.0, 0.0, 1.0], (-t, t));
@@ -2465,11 +2518,11 @@ pub(crate) mod margin_rows {
             let surface = body.face(face).unwrap().surface().unwrap();
             let (t0, t1) = curve.params();
             let at = |t: f64| Interval::from_bounds(t, t);
-            let arc = (
+            let arc = RunEdge::new(
                 geom_core::scalar_map::Reads::read_brackets(curve.carrier()),
                 (at(t0), at(t1)),
             );
-            let ends = [t0, t1].map(|t| Some(arc.0.eval(at(t))));
+            let ends = [t0, t1].map(|t| Some(arc.carrier().eval(at(t))));
             for (ends, held) in [
                 (ends, true),
                 ([None, ends[1]], false),
