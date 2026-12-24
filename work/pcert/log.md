@@ -1424,3 +1424,4 @@ E1c waits on the answer.
   - `plan.md` is rewritten: it still listed the slate of 2026-09-20 and the E units, all closed.
   - Friction: a fast test over 0.25 s in any file that a PR edits reds the kernel shard, whether or not the PR changed the test. Six rows did that on each of the two PRs. Main was red three times over the same day for reasons of its own (the endpoint census, a slow viewer row, 13 slow-set names listed twice), so both merged on local runs of the merged tree.
   - Filed on GREEN: `a-spline-lofts-mirror-row-takes-half-an-hour-at-1e-12`. (PCERT orchestrator)
+- 2026-12-24 — (OVOID, PR 10328 `ovoid/spheroid-kind`) **Notice, no behaviour change for a surface that exists today:** `Surface::Spheroid` is a surface kind that nothing builds outside tests. `pcurve_cache` refuses it as `UnsupportedChart` ahead of every incidence reader (`incidence_chart`), and its stretch readers take the larger or the lesser radius by the side they bound.
