@@ -14,7 +14,7 @@ Holds, at ε = 1e-12, topo's
 `a_vertex_read_by_two_sector_passes::a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose`
 on the at-rest gate (`fa3f767035`, PRs 10399 and 10464 in). The body is the union
 `x ∪ y` of the partner inside the lying pyramid, the pyramid 100ε off the top, at
-rest. It is valid.
+rest. It is built as valid; not checked on its own.
 
 Two pairs, mirror images, each `Uncertified`, `Departure`:
 

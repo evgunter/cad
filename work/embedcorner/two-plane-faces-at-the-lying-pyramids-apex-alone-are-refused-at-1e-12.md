@@ -10,7 +10,8 @@ priority: P2
 
 ## Finding, untraced
 
-Holds, at ε = 1e-12, the same topo test and the same valid body as
+Holds, at ε = 1e-12, the same topo test and the same body (built as
+valid; not checked on its own) as
 `the-grooves-end-wall-lies-on-both-sides-of-the-pyramids-faces-at-1e-12`, once the
 pairs named there are passed over. Whether more stands behind it is not known.
 
