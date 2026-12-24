@@ -24,6 +24,13 @@ macro_rules! door_margin {
             pub(crate) const fn of(reading: geom_core::Indeterminate) -> Self {
                 Self(reading)
             }
+
+            /// A margin a row states.
+            #[cfg(any(test, feature = "test-support"))]
+            #[must_use]
+            pub const fn fixture(reading: geom_core::Indeterminate) -> Self {
+                Self(reading)
+            }
         }
 
         /// Reads as the reading it holds.

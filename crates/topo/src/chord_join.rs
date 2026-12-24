@@ -901,7 +901,10 @@ impl OrderDecision {
 impl From<(FaceKey, geom_brep::SiteRefusal)> for JoinError {
     fn from((face, refused): (FaceKey, geom_brep::SiteRefusal)) -> Self {
         match refused {
-            geom_brep::SiteRefusal::Escalated(diag) => Self::Escalated { face, diag },
+            geom_brep::SiteRefusal::Escalated(margin) => Self::Escalated {
+                face,
+                diag: margin.reading(),
+            },
             geom_brep::SiteRefusal::Desync(what) => Self::SectionInvariant { face, what },
             geom_brep::SiteRefusal::Unwalked(why) => Self::SectionUnwalked(why),
         }

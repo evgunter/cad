@@ -910,7 +910,7 @@ impl<T: Decide> SectionNode<T> {
                 Margin::levered(dir.cross(ray).norm(), lever),
                 band,
             )
-            .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+            .map_err(|e| SiteRefusal::undecided(e.erased()))?;
             if sine != Sign::Zero {
                 continue;
             }
@@ -919,7 +919,7 @@ impl<T: Decide> SectionNode<T> {
                 Margin::levered(dir.dot(ray), lever),
                 band,
             )
-            .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+            .map_err(|e| SiteRefusal::undecided(e.erased()))?;
             if sense == Sign::Positive && along.replace(j).is_some() {
                 return Err(SiteRefusal::Desync(
                     "a direction leaving a node runs along two of its rays",
@@ -2233,7 +2233,7 @@ const TUBE_PADS_NO_BAND: &str = "a component's tube pads no band";
 #[derive(Clone, Debug, PartialEq)]
 pub enum SiteRefusal {
     /// The reading in the band or poisoned.
-    Escalated(Indeterminate),
+    Escalated(SiteMargin),
     /// The site lies on no component, or on two: the site was not read
     /// from this section.
     Desync(&'static str),
@@ -2244,10 +2244,69 @@ pub enum SiteRefusal {
     Unwalked(geom::PieceWalkRefusal),
 }
 
+/// **What a site's reading left undecided** ([`SiteRefusal::Escalated`]):
+/// the reading, and which of a consumer's questions it answers. Only this
+/// crate builds one, from a reading of a site against its section.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SiteMargin {
+    reading: Indeterminate,
+    about: SiteQuestion,
+}
+
+/// What an undecided site reading is about, for a consumer that asks its
+/// own question of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SiteQuestion {
+    /// The site's gap off its component's carrier (`geom::CarrierRead::Gap`).
+    CarrierGap,
+    /// Anything else of where the site stands on its section.
+    Place,
+}
+
+impl SiteMargin {
+    /// The undecided reading.
+    #[must_use]
+    pub const fn reading(&self) -> Indeterminate {
+        self.reading
+    }
+
+    /// What it is about.
+    #[must_use]
+    pub const fn about(&self) -> SiteQuestion {
+        self.about
+    }
+
+    /// A margin a row states.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub const fn fixture(reading: Indeterminate, about: SiteQuestion) -> Self {
+        Self { reading, about }
+    }
+}
+
+/// Reads as the reading it holds.
+impl core::ops::Deref for SiteMargin {
+    type Target = Indeterminate;
+
+    fn deref(&self) -> &Indeterminate {
+        &self.reading
+    }
+}
+
+impl SiteRefusal {
+    /// The refusal of a site whose place an undecided reading leaves open.
+    const fn undecided(reading: Indeterminate) -> Self {
+        Self::Escalated(SiteMargin {
+            reading,
+            about: SiteQuestion::Place,
+        })
+    }
+}
+
 impl From<SiteRefusal> for CarryError {
     fn from(refusal: SiteRefusal) -> Self {
         match refusal {
-            SiteRefusal::Escalated(diag) => Self::Escalated(diag),
+            SiteRefusal::Escalated(margin) => Self::undecided(margin.reading()),
             SiteRefusal::Desync(what) => Self::Desync(what),
             SiteRefusal::Unwalked(why) => Self::Refused(CarryRefusal::Unwalked(why)),
         }
@@ -2256,9 +2315,19 @@ impl From<SiteRefusal> for CarryError {
 
 impl From<geom::CarrierRefusal> for SiteRefusal {
     fn from(refusal: geom::CarrierRefusal) -> Self {
-        refusal
-            .escalation()
-            .map_or_else(Self::Unwalked, Self::Escalated)
+        use geom::{CarrierEscalation, CarrierRefusal};
+        match refusal {
+            CarrierRefusal::Escalated(CarrierEscalation::Gap(reading)) => {
+                Self::Escalated(SiteMargin {
+                    reading,
+                    about: SiteQuestion::CarrierGap,
+                })
+            }
+            CarrierRefusal::Escalated(
+                CarrierEscalation::InBand(reading) | CarrierEscalation::Straddle(reading),
+            ) => Self::undecided(reading),
+            CarrierRefusal::Unwalked(why) => Self::Unwalked(why),
+        }
     }
 }
 
@@ -2712,12 +2781,12 @@ impl<T: Decide> PairSection<T> {
                 Margin::of((p - end).norm() - (p - start).norm()),
                 band,
             )
-            .map_err(|e| CarryError::Escalated(e.erased()))?;
+            .map_err(|e| CarryError::undecided(e.erased()))?;
             let at_start = match side.sign {
                 Sign::Positive => true,
                 Sign::Negative => false,
                 Sign::Zero => {
-                    return Err(CarryError::Escalated(
+                    return Err(CarryError::undecided(
                         geom_core::k_stats::gate_rejection(
                             SectionSiteRead::CutEndSide,
                             side,
@@ -2740,7 +2809,7 @@ impl<T: Decide> PairSection<T> {
                 Margin::of((p - there).norm()),
                 padded,
             )
-            .map_err(|e| CarryError::Escalated(e.erased()))?;
+            .map_err(|e| CarryError::undecided(e.erased()))?;
             if gap.sign != Sign::Zero {
                 return Err(CarryError::Desync(
                     "a listed cut end lies on its branch, not at the branch's end",
@@ -3403,7 +3472,7 @@ fn carried_node_ends(
             band,
         )
         .map_err(|e| match e {
-            SectionError::Escalated(cause) => CarryError::Escalated(cause.reading()),
+            SectionError::Escalated(cause) => CarryError::undecided(cause.reading()),
             _ => CarryError::Desync(
                 "a marched arc's end names another ray than its tube's last box's sector",
             ),
@@ -3883,12 +3952,24 @@ pub enum CarryError {
     /// The section's own refusal.
     Refused(CarryRefusal),
     /// A reading in the band or poisoned.
-    Escalated(Indeterminate),
+    Escalated(CarryMargin),
     /// An invariant the carry holds by construction does not hold — the
     /// march and the classification disagree, or a structure the carry
     /// built is not the one it reads: a kernel fault, the payload naming
     /// what broke.
     Desync(&'static str),
+}
+
+crate::door_margin::door_margin! {
+    /// **What a section's carry left undecided** ([`CarryError::Escalated`]).
+    CarryMargin
+}
+
+impl CarryError {
+    /// The refusal of a carry an undecided reading leaves open.
+    pub(crate) const fn undecided(reading: Indeterminate) -> Self {
+        Self::Escalated(CarryMargin::of(reading))
+    }
 }
 
 impl From<CarryRefusal> for CarryError {
@@ -3907,9 +3988,10 @@ impl CarryError {
             Self::Refused(refusal) => write!(f, "{}", crate::recourse::read_at(refusal, at)),
             // The Indeterminate's Display carries the shared two-tolerance
             // recourse exactly once.
-            Self::Escalated(diag) => write!(
+            Self::Escalated(margin) => write!(
                 f,
-                "whether a reading of the marched section clears the band is undecided: {diag}"
+                "whether a reading of the marched section clears the band is undecided: {}",
+                margin.reading()
             ),
             Self::Desync(what) => write!(
                 f,
@@ -4565,7 +4647,7 @@ impl<T: Decide> CarriedComponent<T> {
         splice(record);
         decided
             .map(|()| t)
-            .map_err(|e| SiteRefusal::Escalated(e.erased()))
+            .map_err(|e| SiteRefusal::undecided(e.erased()))
     }
 
     /// **The witness `t` settled on the site's orthogonal foot**
@@ -4633,7 +4715,7 @@ impl<T: Decide> CarriedComponent<T> {
             // the carrier's centre of curvature, which the bend refuses
             // (`SectionSiteRead::SiteFootBend`): the witness stands for it.
             Settled::Unsettled(FootUnsettled::Refused(FootRefusal::FlatSlope(Some(why)))) => {
-                return Err(SiteRefusal::Escalated(why));
+                return Err(SiteRefusal::undecided(why));
             }
             // No foot: the witness stands, its own reach with it, and
             // `foot_along` decides what it reads there.
@@ -4779,14 +4861,14 @@ impl<T: Decide> CarriedComponent<T> {
             let within = |by: f64| span.end_gap(t, SpanEnd::Start, GapMeter::Clear).less(by);
             let past_start =
                 decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(along), band)
-                    .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+                    .map_err(|e| SiteRefusal::undecided(e.erased()))?;
             if past_start.0 == NonzeroSign::Negative {
                 // `t` at or above the start: its own gap, less the reach
                 // read the other way, is no reading past it.
                 let own =
                     decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(-along), band)
-                        .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
-                return Err(SiteRefusal::Escalated(
+                        .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+                return Err(SiteRefusal::undecided(
                     straddle(
                         SectionSiteRead::SiteInSpanPastStraddle,
                         decided_of(past_start),
@@ -5089,12 +5171,12 @@ fn clear_of<T: Decide>(
     match decide_nonzero(SectionSiteRead::SiteInSpan, gap.less(along), band) {
         Ok(NonzeroSign::Positive) => return Ok(true),
         Ok(NonzeroSign::Negative) => {}
-        Err(diag) => return Err(SiteRefusal::Escalated(diag.erased())),
+        Err(diag) => return Err(SiteRefusal::undecided(diag.erased())),
     }
     let reach = 2.0 * band.zero() + along;
     let past = |meter| span.end_gap(t, end, meter).less(-reach);
     let far = decide_nonzero_reported(SectionSiteRead::SiteInSpanPast, past(GapMeter::Clear), band)
-        .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+        .map_err(|e| SiteRefusal::undecided(e.erased()))?;
     if far.0 == NonzeroSign::Negative {
         return Ok(false);
     }
@@ -5103,14 +5185,14 @@ fn clear_of<T: Decide>(
         past(GapMeter::Within),
         band,
     )
-    .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+    .map_err(|e| SiteRefusal::undecided(e.erased()))?;
     match near.0 {
         NonzeroSign::Positive => Err(SiteRefusal::Desync(
             "a witness read past the span reads inside it nearer by twice the zero",
         )),
         // Past by more than the reach at the sup, nearer at the inf:
         // the carrier's speed over the gap leaves the site undecided.
-        NonzeroSign::Negative => Err(SiteRefusal::Escalated(
+        NonzeroSign::Negative => Err(SiteRefusal::undecided(
             straddle(
                 SectionSiteRead::SiteInSpanPastStraddle,
                 decided_of(near),
@@ -5139,7 +5221,7 @@ fn at_node<T: Decide>(
             Margin::norm3(p - node.point),
             band,
         )
-        .map_err(|e| SiteRefusal::Escalated(e.erased()))?;
+        .map_err(|e| SiteRefusal::undecided(e.erased()))?;
         match d.sign {
             Sign::Zero if found.is_some() => {
                 return Err(SiteRefusal::Desync(
@@ -5224,7 +5306,7 @@ impl<T: Decide> CarriedSection<T> {
                     // The site's distance from the node, decided off
                     // it, rejected: the reading near the crossing needs
                     // the site at it.
-                    Some(n) => SiteRefusal::Escalated(
+                    Some(n) => SiteRefusal::undecided(
                         geom_core::k_stats::gate_rejection(
                             SectionSiteRead::SiteAtNode,
                             apart[n],
@@ -5260,7 +5342,7 @@ impl<T: Decide> CarriedSection<T> {
             let at = apart.get(n).copied().ok_or(SiteRefusal::Desync(
                 "a node's box names a node not in its section",
             ))?;
-            return Err(SiteRefusal::Escalated(
+            return Err(SiteRefusal::undecided(
                 geom_core::k_stats::gate_rejection(
                     SectionSiteRead::SiteAtNode,
                     at,
