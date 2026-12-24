@@ -62,8 +62,8 @@
 //!
 //! **Only a proved distance says the printed carrier misses**
 //! ([`StandOff::proved`]). A bound from above past the band is no evidence
-//! that it stands off, and a build reading neither one refuses
-//! not-yet-supported rather than as the file's.
+//! that it stands off, and a build reading neither one refuses as a limit
+//! of the kernel's rather than as the file's.
 
 // The `!(a > b)` forms are deliberate, NaN-catching negations: a NaN
 // quantity refuses, where the positive form would accept it.
@@ -95,6 +95,7 @@ pub(crate) fn printed_within(spec: &EdgeSpec, built: &Curve3<f64>, zero: f64) ->
             .filter(|sup| !sup.is_nan())
             .unwrap_or(f64::INFINITY),
         proved: 0.0,
+        ran_out: None,
     };
     if settled(closed, zero) {
         return closed;

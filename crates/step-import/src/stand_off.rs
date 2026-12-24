@@ -52,7 +52,7 @@ use geom::{Curve3, NearestOn, RatedCurve, RatesOver};
 use geom_core::Interval;
 use geom_core::interval::certification::Certification as _;
 use geom_core::interval::{add_up, certified_hi, max_bound, norm_sup};
-use geom_core::work::{Allowed, Cap, Counted, Counter};
+use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 
 /// The share of the band's zero that a bound inside the band settles
 /// within, where [`CLOSER`] pieces reach it: what `CarrierBuilt.moved_by`
@@ -108,10 +108,14 @@ pub(crate) struct StandOff {
     /// Some printed point is proved to stand this far from every point of
     /// the built curve. Zero proves nothing.
     pub(crate) proved: f64,
+    /// The cap that stopped the refinement, or that a foot ran out of,
+    /// before the two bounds met; `None` where they met, a miss is proved,
+    /// or no piece divides further.
+    pub(crate) ran_out: Option<RanOut>,
 }
 
 /// Whether the two bounds have met as near as a band of `zero` asks.
-pub(crate) fn settled(StandOff { sup, proved }: StandOff, zero: f64) -> bool {
+pub(crate) fn settled(StandOff { sup, proved, .. }: StandOff, zero: f64) -> bool {
     sup <= proved + zero * if sup <= zero { INSIDE } else { PAST }
 }
 
@@ -141,6 +145,7 @@ fn within_pieces(
         return StandOff {
             sup: f64::INFINITY,
             proved: 0.0,
+            ran_out: None,
         };
     }
     let mut pair = Pair {
@@ -181,15 +186,23 @@ fn within_pieces(
         let read = StandOff {
             sup: top.sup,
             proved: pair.proved,
+            ran_out: None,
         };
         let [a, m, b] = top.at;
-        if settled(read, zero)
-            || pair.proved > zero
-            || !pair.pieces.admits(2)
+        if settled(read, zero) || pair.proved > zero {
+            return read;
+        }
+        let cut_short = !pair.pieces.admits(2);
+        if cut_short
             || (read.sup <= zero && (pair.starved || pair.pieces.spent() >= CLOSER))
             || !(a.t < m.t && m.t < b.t)
         {
-            return read;
+            let ran_out = match (cut_short, pair.starved) {
+                (true, _) => Some(pair.pieces.ran_out()),
+                (false, true) => Some(pair.tubes.ran_out()),
+                (false, false) => None,
+            };
+            return StandOff { ran_out, ..read };
         }
         heap.pop();
         heap.push(pair.piece([a, m]));
@@ -858,6 +871,8 @@ mod tests {
         let zero = truth * 1.5;
         let read = within_pieces((&printed, (0.0, 3.0)), &ellipse, (None, zero), few(24));
         assert!(!settled(read, zero), "the budget is spent: {read:?}");
+        let out = read.ran_out.map(|out| (out.cap().name(), out.allowed()));
+        assert_eq!(out, Some(("few", 24)), "the cap that stopped it: {read:?}");
         assert!(
             read.sup >= truth && read.sup.is_finite() && read.proved <= truth * 1.01,
             "{read:?} for {truth:e}"

@@ -107,7 +107,9 @@ Decided with it:
   `geom::NearestOn` reads a point's distance from a whole curve from both
   sides, by branch and bound over tubes round its chords, and the lower
   bound is the proof. A distance proved neither within the band nor past it
-  refuses not-yet-supported.
+  refuses as the cap that stopped the reading (`BuildSpent`), or as
+  not-yet-supported where no cap did and the certificate resolves no
+  finer.
 - **A built spline is read back on the printed trim** (`build::covered`): a
   printed curve that cuts across the neck of a bulb narrower than the band
   lies on the built one all along, and the body would come in with the
