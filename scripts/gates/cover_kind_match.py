@@ -102,6 +102,8 @@ same file leaves the count unmoved; the base is the change's own merge
 base, so no slack outlives the change that made it.
 """
 import bisect
+import functools
+import gc
 import re
 import sys
 
@@ -142,7 +144,11 @@ REGION_WORDS = {'aabb', 'bbox', 'box', 'ball', 'reach', 'extent', 'support', 'hu
 REGION_IDENTS = {'speed_lo', 'speed_hi', 'speed_range', 'speed_floor', 'speed_upper_bound',
                  'semi_axes', 'distance_range', 'range_along', 'range_about', 'control'}
 FN_WORDS = REGION_WORDS | {'foot', 'floor', 'pivot', 'lever'}
-FN = re.compile(r'\bfn\s+([A-Za-z_]\w*)')
+# The word is found first and its start tested after (`fn(?<!\wfn)` is
+# `\bfn`), so the search jumps from one to the next.
+FN = re.compile(r'fn(?<!\wfn)\s+([A-Za-z_]\w*)')
+IMPL = re.compile(r'impl(?<!\wimpl)\b')
+USE = re.compile(r'use(?<!\wuse)\b[^;]*;')
 WHOLE = re.compile(r'\.cover\(\s*\)')
 PUB_FN = re.compile(r'\bpub(?:\s*\([^)]*\))?\s+(?:(?:const|async|unsafe)\s+)*fn\s+([A-Za-z_]\w*)')
 # A struct pattern's or literal's `{` follows its type's path, whose last
@@ -153,6 +159,7 @@ STRUCT_HEAD = re.compile(r'(?:^|[^\w])(?:[A-Za-z_]\w*::)*[A-Z]\w*\s*$')
 OPEN, CLOSE = '([{', ')]}'
 
 
+@functools.lru_cache(maxsize=None)
 def words(ident):
     out = []
     for part in ident.split('_'):
@@ -171,11 +178,18 @@ def region(text):
     return False
 
 
+@functools.lru_cache(maxsize=None)
+def scan_events(stops):
+    """What `scan_to` looks at: a bracket, or a character a stop starts with."""
+    return re.compile('[' + re.escape(OPEN + CLOSE + ''.join(s[0] for s in stops)) + ']')
+
+
 def scan_to(text, i, stops):
     """From `i`, the first of `stops` at depth 0 — `(index, stop)` — or
     `(index, 'neg')` where a closer leaves the depth `i` started at."""
-    depth, n = 0, len(text)
-    while i < n:
+    depth = 0
+    for m in scan_events(tuple(stops)).finditer(text, i):
+        i, c = m.start(), m.group()
         if depth == 0:
             for stop in stops:
                 if text.startswith(stop, i):
@@ -183,15 +197,13 @@ def scan_to(text, i, stops):
                                         or text[i - 1] in '!<>=+-*/%&|^'):
                         continue
                     return i, stop
-        c = text[i]
         if c in OPEN:
             depth += 1
         elif c in CLOSE:
             depth -= 1
             if depth < 0:
                 return i, 'neg'
-        i += 1
-    return n, 'eof'
+    return len(text), 'eof'
 
 
 def opener_of(text, k):
@@ -329,7 +341,7 @@ def kind_pattern(text, variants):
         for m in re.finditer(r'\b' + enum + r'\s+as\s+([A-Za-z_]\w*)', text):
             heads[enum].add(m.group(1))
     bare = set()
-    for m in re.finditer(r'\buse\b[^;]*;', text):
+    for m in USE.finditer(text):
         stmt = m.group(0)
         for enum, names in heads.items():
             for head in names:
@@ -348,8 +360,10 @@ def kind_pattern(text, variants):
                     + '|'.join(variants[enum]) + r')\b')
     if bare:
         alts.append(r'(?<![:\w])(?:' + '|'.join(sorted(bare)) + r')\b(?!\s*::)')
+    every = sorted({v for vs in variants.values() for v in vs})
+    selfs = re.compile(r'\bSelf::(?:' + '|'.join(every) + r')\b') if every else None
     impls = []
-    for m in re.finditer(r'\bimpl\b', text):
+    for m in IMPL.finditer(text) if selfs and selfs.search(text) else ():
         k, tok = scan_to(text, m.end(), ['{', ';'])
         if tok != '{':
             continue
@@ -367,8 +381,6 @@ def kind_pattern(text, variants):
         base = re.sub(r'<.*', '', self_ty, flags=re.S).split('::')[-1].strip()
         if any(base in names for names in heads.values()):
             impls.append((k, k + len(block(text, k))))
-    every = sorted({v for vs in variants.values() for v in vs})
-    selfs = re.compile(r'\bSelf::(?:' + '|'.join(every) + r')\b') if every else None
     return (re.compile('|'.join(alts)) if alts else None), impls, selfs
 
 
@@ -381,7 +393,6 @@ def fn_spans(text):
     return spans
 
 
-IMPL = re.compile(r'\bimpl\b')
 
 
 def impl_type(header):
@@ -446,14 +457,39 @@ PREFIX = {'-', '!', '*', '&'}
 WRAPPERS = {'abs', 'clone', 'to_owned', 'into'}
 
 
-def tokens(text):
+def tokens(text, start=0, end=None):
+    """The tokens of `text[start:end]`, each with its place in `text`."""
+    return [(m.group(m.lastindex), m.start(m.lastindex))
+            for m in TOKEN.finditer(text, start, len(text) if end is None else end)]
+
+
+BRACKET = re.compile(r'[()\[\]{}]')
+
+
+def ball_tokens(text, anchors):
+    """The file's tokens less the inside of every block that holds none
+    of `anchors` (places in `text`) and stands in no `(` or `[`: a sum is
+    read within one bracket and the `(` and `[` groups under it, so none
+    crosses such a block, and none in it holds an anchor."""
+    skipped, stack, grouped = [], [], 0
+    for m in BRACKET.finditer(text):
+        c, at = m.group(), m.start()
+        if c in OPEN:
+            stack.append((c, at))
+            grouped += c != '{'
+        elif stack:
+            c, start = stack.pop()
+            if c != '{':
+                grouped -= 1
+            elif not grouped and bisect.bisect(anchors, start) == bisect.bisect(anchors, at):
+                while skipped and skipped[-1][0] > start:
+                    skipped.pop()
+                skipped.append((start, at))
     out, i = [], 0
-    while True:
-        m = TOKEN.match(text, i)
-        if not m:
-            return out
-        i = m.end()
-        out.append((m.group(m.lastindex), m.start(m.lastindex)))
+    for start, end in skipped:
+        out += tokens(text, i, start + 1)
+        i = end
+    return out + tokens(text, i)
 
 
 def nest(toks):
@@ -654,20 +690,23 @@ def walk(seq, bound, out, flat, skip):
         i = max(j, i + 1)
 
 
-CALLED_DISTANCE = re.compile(r'(?<![A-Za-z0-9_])(?:norm|distance)(?![A-Za-z0-9_])')
+DISTANCE = re.compile(r'(?:norm|distance)(?![A-Za-z0-9_])')
+MINOR = re.compile(r'[Mm][Ii][Nn][Oo][Rr]')
 
 
 def balls(text):
     """Each ball's position: the start of the sum it is read in."""
     # A ball pairs a `major` leaf with a `minor` one, or a `distance` leaf
-    # (a called `norm` or `distance`) with a radius; text spelling neither
-    # pair's first half has none, and the walk below is the gate's cost.
-    low = text.lower()
-    if not ('major' in low and 'minor' in low) and not CALLED_DISTANCE.search(text):
+    # (a called `norm` or `distance`) with a radius: each holds an anchor,
+    # and the walk below, the gate's cost, reads only the blocks with one.
+    anchors = [m.start() for m in DISTANCE.finditer(text)]
+    if 'major' in text.lower():
+        anchors += [m.start() for m in MINOR.finditer(text)]
+    if not anchors:
         return []
     bound = set(re.findall(r'\blet\s+(?:mut\s+)?([a-z_]\w*)\s*=[^;=]*?(?:radius|speed_hi)\b[^;]*;', text))
     out = []
-    walk(nest(tokens(text)), bound, out, set(), set())
+    walk(nest(ball_tokens(text, sorted(anchors))), bound, out, set(), set())
     return sorted(set(out))
 
 
@@ -691,7 +730,7 @@ def sites(path, lines, variants, doors):
     """`(kind, line, fn)` for each counted site of one file."""
     text, starts = assemble(lines)
     line = lambda pos: bisect.bisect_right(starts, pos)  # noqa: E731
-    spans = fn_spans(text)
+    fns = functools.cache(lambda: fn_spans(text))   # read only where a site asks
     out = []
     if not COVER_HOMES.match(path):
         kinds, impls, selfs = kind_pattern(text, variants)
@@ -704,23 +743,23 @@ def sites(path, lines, variants, doors):
             if got is None or got[0] in seen:
                 continue
             key, body = got
-            fn = fn_at(spans, m.start())
+            fn = fn_at(fns(), m.start())
             if region(body) or FN_WORDS.intersection(words(fn)):
                 seen.add(key)
                 out.append(('arm', line(m.start()), fn))
-        out += [('ball', line(p), fn_at(spans, p)) for p in balls(text)]
-        out += [('whole', line(m.start()), fn_at(spans, m.start())) for m in WHOLE.finditer(text)]
+        out += [('ball', line(p), fn_at(fns(), p)) for p in balls(text)]
+        out += [('whole', line(m.start()), fn_at(fns(), m.start())) for m in WHOLE.finditer(text)]
     if path not in READER_HOMES and doors:
-        labels = fn_labels(text)
+        labels = functools.cache(lambda: fn_labels(text))
         ref = re.compile(r'(?<![\w])(' + '|'.join(doors) + r')\b')
-        uses = [(u.start(), u.end()) for u in re.finditer(r'\buse\b[^;]*;', text)]
-        decls = {d.start(1) for d in re.finditer(r'\bfn\s+(' + '|'.join(doors) + r')\b', text)}
+        uses = functools.cache(lambda: [(u.start(), u.end()) for u in USE.finditer(text)])
+        decls = {d.start(1) for d in FN.finditer(text)}
         for m in ref.finditer(text):
             if m.start() in decls:
                 continue
-            if any(a <= m.start() < b for a, b in uses):
+            if any(a <= m.start() < b for a, b in uses()):
                 continue
-            out.append(('reader', line(m.start()), (fn_at(labels, m.start()), m.group(1))))
+            out.append(('reader', line(m.start()), (fn_at(labels(), m.start()), m.group(1))))
     return out
 
 
@@ -741,6 +780,8 @@ def option_flag(args, name):
 
 
 def main():
+    # One pass and an exit: a collection walks every token and frees none.
+    gc.disable()
     args = sys.argv[1:]
     counts_only = option_flag(args, '--counts-only')
     reader_sites = option(args, '--reader-sites')
@@ -756,7 +797,8 @@ def main():
               f'{", ".join(VARIANTS_FROM[e] for e in missing)}: the kinds are unknown',
               file=sys.stderr)
         sys.exit(2)
-    doors = door_names(files)
+    # A count holds no reader, so a run for the counts alone asks for none.
+    doors = [] if counts_only else door_names(files)
     counts, readers = {}, []
     for path in sorted(files):
         for kind, n, fn in sites(path, files[path], variants, doors):
