@@ -787,7 +787,7 @@ fn decided_direction<N: geom_core::decision::Names, T: Decide>(
     UnitVec3::new(v, site, band).map_err(|cause| match cause {
         UnitVec3Error::Escalated(diag) => PathRefusal::Band(diag),
         cause => PathRefusal::Frame {
-            site: site.predicate().name(),
+            site: site.predicate(),
             cause,
         },
     })
