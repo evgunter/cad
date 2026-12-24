@@ -35,13 +35,7 @@ fn along_both(arcs: Arcs, v: f64, above: bool) -> Boundary {
 
 /// The face of `edges` whose stored extent is `extent`.
 fn faced(edges: Vec<Rim>, extent: [(f64, f64); 2]) -> Boundary {
-    let lever = || geom_core::predicate::fixture_lever(iv0(1.0));
-    let mut b = closed_torus_face_over(edges, extent);
-    b.facts = Some(Facts {
-        edge_runs: BTreeMap::from([(edge(1), lever()), (edge(2), lever())]),
-        ..Facts::default()
-    });
-    b
+    closed_torus_face_over(edges, extent).with_tier_3_read()
 }
 
 /// A face's surface and boundary, and its cell: a chart point and the halves

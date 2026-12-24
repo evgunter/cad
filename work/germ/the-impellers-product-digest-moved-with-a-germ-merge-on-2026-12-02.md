@@ -40,8 +40,8 @@ first-parent merges are all GERM's: PR 7818 (`germ/u4c-planar-lane`),
 
 ## Held by
 
-`test_utils::pinned_red::row` at ε = 1e-9, pinned to the left-hand digest
-above; at other ε it runs as written.
+`test_utils::pinned_red::row` at every ε row CI draws (1e-9, 1e-6 and the
+least), pinned to the left-hand digest above, which all three read.
 
 ## Done when
 

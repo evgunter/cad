@@ -70,6 +70,7 @@
 use std::collections::BTreeMap;
 
 use geom::{Line, Surface};
+use geom_core::interval::max_bound;
 use geom_core::{Point3, Tol, UnitVec3, Vec3};
 
 use crate::entities::SolidSpec;
@@ -393,7 +394,7 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
                 .ends_on(line)
                 .into_iter()
                 .map(|q| (n.dot(q - p).abs() - radius).abs())
-                .fold(0.0, f64::max)
+                .fold(0.0, max_bound)
         }
         SnapRelation::AxisNormal => {
             let (Some(plane), Some(line)) = (plane_of(a), axis(b)) else {
@@ -1018,14 +1019,17 @@ mod tests {
                 loops: [10, 11]
                     .into_iter()
                     .map(|edge| crate::entities::LoopSpec {
-                        outer: edge == 10,
+                        role: if edge == 10 {
+                            crate::entities::BoundRole::Outer
+                        } else {
+                            crate::entities::BoundRole::Ring
+                        },
                         uses: vec![crate::entities::EdgeUse {
                             edge,
                             forward: true,
                         }],
                     })
                     .collect(),
-                band: false,
             }],
             edges: [(10, rim(0.0)), (11, rim(1.0))].into_iter().collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
@@ -1071,14 +1075,13 @@ mod tests {
             loops: edges
                 .iter()
                 .map(|&edge| crate::entities::LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: vec![crate::entities::EdgeUse {
                         edge,
                         forward: true,
                     }],
                 })
                 .collect(),
-            band: false,
         };
         let solid = SolidSpec {
             id: 1,

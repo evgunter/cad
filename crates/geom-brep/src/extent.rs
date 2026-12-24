@@ -1475,8 +1475,8 @@ impl<T: SpanLocate> EdgeReach<T> {
     /// face's vertex a whole-face reading folds over every edge of the
     /// face). What it bounds is the edge's far distance from that point,
     /// which is defined wherever the point is: `cover` the region the edge
-    /// occupies (topo's edge cover, the carrier's hulled with the edge's
-    /// ends), its far distance from `vertex` read here from above
+    /// occupies (topo's edge cover: a line's segment between the edge's ends,
+    /// a curve's carrier hulled with them), its far distance from `vertex` read here from above
     /// ([`ExtentBall::of_cover_from`]; no cover reads the poison ball,
     /// which a reading levered at it escalates), and from below the
     /// edge's samples' greatest distance from `vertex`, each sample a
@@ -1899,7 +1899,8 @@ impl<T> From<Lever<T>> for LeverBounds<T> {
 /// **How far an edge reaches from `pivot`, bounded from both sides**,
 /// given `above`, the far distance from `pivot` of the region the edge
 /// occupies, which the caller reads off that region (topo reads its
-/// edge's cover, the carrier's hulled with the edge's ends): the lever
+/// edge's cover, a line's segment between the edge's ends and a curve's
+/// carrier hulled with them): the lever
 /// of a reading that acts on every sign, read from any point (a corner's
 /// departure, a tangent at an interior point, a point off the edge). On
 /// a line or a circle arc that far distance is the reach itself, from a

@@ -435,9 +435,9 @@ fn placed_edge<T: Decide>(
     ))
 }
 
-/// **One edge's cover where it stands**: its carrier's cover over its
-/// span hulled with its two ends as they stand (`cover::edge_cover_over`,
-/// the image's `Body::edge_cover`).
+/// **One edge's cover where it stands**, off its two ends as they stand:
+/// a line's segment between them, a curve's carrier over its span hulled
+/// with them (`cover::edge_cover_over`, the image's `Body::edge_cover`).
 fn edge_cover_where<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     ends: (Point3<T>, Point3<T>),

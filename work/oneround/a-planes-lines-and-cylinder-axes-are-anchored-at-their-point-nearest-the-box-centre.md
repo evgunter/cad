@@ -2,10 +2,11 @@
 id: a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre
 kind: unit
 title: a plane's or line's origin and a cylinder's axis point are anchored at the carrier's point nearest the session box's centre
-status: open
+status: parked
 opened: 2026-12-19
-priority: P2
+priority: P1
 cost: M
+blocked_on: [a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation]
 ---
 
 
@@ -21,3 +22,5 @@ From the reach-lengths design fork on `[ev]` PR 9580 (both designers agree after
 **Not checked:** whether any caller relies on `frame.origin()` being the point it passed (a sketch's own origin). If one does, the sketch keeps its own datum beside the carrier.
 
 Builds after PR 9580 lands.
+
+**Order, 2026-12-24 (orchestrator).** P1, since the cone's storage unit waits on it. It follows the motion step: a moved carrier is stored by the same constructor, so what a move stores has to be settled first. It also meets `34c56038a6`, by which an imported line is stored where its surfaces alone fix it, so that an import is a fixed point: the anchor has to keep that.

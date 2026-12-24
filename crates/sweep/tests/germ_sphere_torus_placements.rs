@@ -525,6 +525,13 @@ fn asked(body: &Body<f64>, faces: Vec<topo::FaceKey>) -> (topo::clearance::Embed
 #[test]
 fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
     if Tol::witness().eps() == test_utils::least_eps() {
+        test_utils::vacuity::stood_down(
+            "a spline ending past the seam at the least ε",
+            "that the extents are read up to the seam and the tube's top and bottom, and that the \
+             torus faces' pairs are embedded: the donut ∩ the ball, which the \
+             row builds, ran past 20 minutes near that ε \
+             (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`)",
+        );
         return;
     }
     let (body, tori) = donut_in_the_moved_ball();
@@ -572,6 +579,12 @@ fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
 #[test]
 fn the_donut_in_the_moved_ball_is_embedded_whole() {
     if Tol::witness().eps() == test_utils::least_eps() {
+        test_utils::vacuity::stood_down(
+            "the donut in the moved ball at the least ε",
+            "that the body's seven faces are embedded together: the donut ∩ the ball, which the \
+             row builds, ran past 20 minutes near that ε \
+             (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`)",
+        );
         return;
     }
     let (body, _) = donut_in_the_moved_ball();

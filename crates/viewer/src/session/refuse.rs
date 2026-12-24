@@ -16,8 +16,8 @@
 
 use pncad::document::{
     Dimension, DimensionError, Doc, DocumentId, EditError, EvalError, Node, Operand, ParseError,
-    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotKind, Speaker, SpokenNode,
-    SpokenSpace, SpokenVar, VarId, VarKind, VarName, say,
+    ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, SlotKind, Speaker, SpokenNode, SpokenVar,
+    VarId, VarKind, VarName, say,
 };
 use std::path::{Path, PathBuf};
 
@@ -37,6 +37,7 @@ use crate::docio::DocIoError;
 use crate::history::History;
 use crate::props::{self, Notation, SlotValue};
 use crate::session::SessionOp;
+use crate::spaces::Stands;
 
 /// The node kind a creation op's seat requires — the payload of
 /// [`Refusal::WrongNodeKind`], so the refusal names what was wanted
@@ -155,6 +156,7 @@ pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
         | Node::Fillet { .. }
         | Node::Chamfer { .. }
         | Node::Shell { .. }
+        | Node::Draft { .. }
         | Node::Subtract { .. }
         | Node::Union { .. }
         | Node::Intersect { .. }
@@ -451,6 +453,31 @@ pub fn no_document_directory(folders: crate::platform::Folders) -> &'static str 
              part in the desktop viewer, with both files in one folder"
         }
     }
+}
+
+/// **Why a list cannot give up a body that a combine reads**
+/// ([`Refusal::ListedInOperand`], [`crate::lists::Why`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Listed {
+    /// This operand is built from the list, which would be built from
+    /// itself.
+    Built(Box<SpokenNode>),
+    /// The list is a tool that holds the whole body it would cut.
+    Cuts,
+    /// `reader` reads the list too, and would lose the body with it.
+    ReadBy {
+        /// What reads it.
+        reader: Box<SpokenNode>,
+        /// Whether a press takes the body out of the list first: "Take out
+        /// of the product", on a member of a group it shows.
+        out: bool,
+    },
+    /// The product reads the list too.
+    ReadByTheProduct,
+    /// The list is an operand, and every body in it is picked beside it.
+    Emptied,
+    /// Every body in the list to be cut is a tool.
+    CutAway,
 }
 
 /// Why an operation did not happen. Every arm is a value the chrome
@@ -764,14 +791,14 @@ pub enum Refusal {
         /// The placement, for the editor to open on.
         placement: RecipeNodeId,
         /// The space it would leave.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
         /// How many of its constraints read that space.
         reading: usize,
         /// What the button that removes them all reads, in the editor
         /// this opens ([`crate::spaces::remove_readers`]).
         button: Box<str>,
         /// The space it would move into, `None` for a new space.
-        into: Option<Box<SpokenSpace>>,
+        into: Option<Box<Stands>>,
         /// The target the editor opens with.
         target: super::PlaceTarget,
     },
@@ -783,20 +810,19 @@ pub enum Refusal {
         /// The operand, as the document held it at the refusal.
         operand: SpokenNode,
         /// The space it stands in.
-        space: Box<SpokenSpace>,
+        space: Box<Stands>,
         /// The first operand's space.
-        into: Box<SpokenSpace>,
+        into: Box<Stands>,
     },
-    /// A combine was asked of a body and of a list that holds it, or of
-    /// what is built from that list: the result takes the body's place
-    /// in the list, so the list would be built from itself.
+    /// A combine was asked of a body that a list shows, and the list
+    /// cannot give it up ([`Listed`]).
     ListedInOperand {
         /// The body, as the document held it at the refusal.
         held: SpokenNode,
         /// The `⊔` that lists it.
         list: Box<SpokenNode>,
-        /// The operand built from the list, where it is not the list.
-        built: Option<Box<SpokenNode>>,
+        /// Why the list cannot.
+        why: Listed,
     },
     /// A combine would move a placement out of a space something else
     /// goes on reading it in ([`super::Relation::Move`]): the reader
@@ -810,7 +836,7 @@ pub enum Refusal {
         /// is read.
         placement: Option<RecipeNodeId>,
         /// The space it would move into.
-        into: Box<SpokenSpace>,
+        into: Box<Stands>,
         /// What reads the space it would leave.
         reader: StillReads,
     },
@@ -989,15 +1015,25 @@ impl Refusal {
                 copy: again(copy),
                 placement,
                 button: crate::spaces::remove_readers(doc, reading, space.id()).into(),
-                space: Box::new(doc.spoken_space(space.id())),
+                space: Box::new(Stands::at(doc, space.id())),
                 reading,
-                into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
+                into: into.map(|into| Box::new(Stands::at(doc, into.id()))),
                 target,
             },
-            Self::ListedInOperand { held, list, built } => Self::ListedInOperand {
+            Self::ListedInOperand { held, list, why } => Self::ListedInOperand {
                 held: again(held),
                 list: Box::new(again(*list)),
-                built: built.map(|built| Box::new(again(*built))),
+                why: match why {
+                    Listed::Built(built) => Listed::Built(Box::new(again(*built))),
+                    Listed::ReadBy { reader, out } => Listed::ReadBy {
+                        reader: Box::new(again(*reader)),
+                        out,
+                    },
+                    why @ (Listed::Cuts
+                    | Listed::ReadByTheProduct
+                    | Listed::Emptied
+                    | Listed::CutAway) => why,
+                },
             },
             Self::OperandInAnotherSpace {
                 operand,
@@ -1005,8 +1041,8 @@ impl Refusal {
                 into,
             } => Self::OperandInAnotherSpace {
                 operand: again(operand),
-                space: Box::new(doc.spoken_space(space.id())),
-                into: Box::new(doc.spoken_space(into.id())),
+                space: Box::new(Stands::at(doc, space.id())),
+                into: Box::new(Stands::at(doc, into.id())),
             },
             Self::SpaceStillRead {
                 copy,
@@ -1016,7 +1052,7 @@ impl Refusal {
             } => Self::SpaceStillRead {
                 copy: again(copy),
                 placement,
-                into: Box::new(doc.spoken_space(into.id())),
+                into: Box::new(Stands::at(doc, into.id())),
                 reader: match reader {
                     StillReads::Node(node) => StillReads::Node(again(node)),
                     StillReads::Product { built } => StillReads::Product {
@@ -1633,7 +1669,7 @@ impl Refusal {
                 " and ",
             )
         };
-        let space = |space: &SpokenSpace| Said(space, by).sentence();
+        let space = |space: &Stands| space.sentence().clone();
         let _ = match self {
             Self::DrivenByExpression {
                 dimension,
@@ -1874,23 +1910,68 @@ impl Refusal {
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
                 format_args!(": re-pick the marked rows, or press \"{button}\"")
             ),
-            Self::ListedInOperand { held, list, built } => say!(
-                out,
-                node(held),
-                " is in ",
-                node(list),
-                ", where the result would take its place, so it cannot be combined with ",
-                match built {
-                    Some(built) => {
+            Self::ListedInOperand { held, list, why } => match why {
+                Listed::Built(built) => say!(
+                    out,
+                    node(held),
+                    " is in ",
+                    node(list),
+                    ", where the result would take its place, so it cannot be combined with ",
+                    node(built),
+                    ", which is built from ",
+                    node(list)
+                ),
+                Listed::Cuts => say!(
+                    out,
+                    node(list),
+                    " holds ",
+                    node(held),
+                    ", so cutting by it would leave nothing"
+                ),
+                Listed::ReadBy { reader, out: step } => {
+                    let step = if *step {
                         pncad::document::sentence!(
-                            node(built),
-                            ", which is built from ",
-                            node(list)
+                            ": take ",
+                            node(held),
+                            " out of the product first"
                         )
-                    }
-                    None => pncad::document::sentence!(node(list)),
+                    } else {
+                        Sentence::default()
+                    };
+                    say!(
+                        out,
+                        node(reader),
+                        " reads ",
+                        node(list),
+                        ", and would lose ",
+                        node(held),
+                        " with it",
+                        step
+                    )
                 }
-            ),
+                Listed::ReadByTheProduct => say!(
+                    out,
+                    "The product reads ",
+                    node(list),
+                    ", and would lose ",
+                    node(held),
+                    " with it"
+                ),
+                Listed::CutAway => say!(
+                    out,
+                    "Cutting every body in ",
+                    node(list),
+                    " away would leave nothing"
+                ),
+                Listed::Emptied => say!(
+                    out,
+                    "Every body in ",
+                    node(list),
+                    " is picked beside it: pick ",
+                    node(list),
+                    " alone, or the bodies alone"
+                ),
+            },
             Self::OperandInAnotherSpace {
                 operand,
                 space: from,
