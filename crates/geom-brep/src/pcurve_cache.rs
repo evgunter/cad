@@ -5136,8 +5136,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// own data before anything is combined, so each control rounds at its
 /// distance from the operand's origin and never at its distance from the
 /// world's. The twin's canonical composite along the net is converted to
-/// metres per part (the cone's and the torus's lever per part, the cone's
-/// and the sheet's apex reading where its lever is not positive) and halved under limb 2's
+/// metres per part (`Meters::certified`: the least of the readings the
+/// chart has, a lever's among them where it is positive) and halved under limb 2's
 /// budget ([`projected::offset_rounds`]): a spline's rounds insert their
 /// breaks into its own net exactly, and a closed form's re-enclose the
 /// spans they cut, over [`closed_form_grid`]'s first breaks. No round

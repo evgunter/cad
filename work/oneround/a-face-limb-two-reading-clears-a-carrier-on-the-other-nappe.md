@@ -24,9 +24,16 @@ notch's tip past the apex, the edge certified alike, and tier 3 then refused
 the body by the apex lying inside an edge. So on that body the false
 certificate did not reach a finished one.
 
-**Closed.** A nappe's part is read by `Meters::nappe_reading`, which adds
-to `√|f|` twice the part's depth behind the apex's plane, so a carrier on
-the other nappe reads its distance from the face's own
+**Closed.** A nappe's part is read by `Meters::nappe_reading`, which
+reads how far a part's foot is behind the apex with its distance from the
+nappe's line, so an edge that runs onto the other nappe reads its distance
+from its own
 (`limb_bound_rows::a_ruling_run_past_its_apex_is_read_from_its_own_nappe`,
 `limb_bound_rows::a_nappes_reading_is_over_its_parts_distance`,
 `a_slit_tip_past_the_apex_is_on_the_wall_only_within_eps` in `topo`).
+
+**What stays open.** The nappe is the window's middle's, so an edge that lies
+wholly on the other nappe is read from that one and certifies
+(`work/pcert/a-cone-faces-nappe-is-the-edge-middles-so-an-edge-on-the-other-one-certifies.md`).
+Check 4 has this row's shape for an image that ends at the apex
+(`work/pcert/check-four-divides-by-a-cones-lever-with-its-foot-behind-the-apex.md`).

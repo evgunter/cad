@@ -2972,44 +2972,39 @@ fn point(x: f64) -> Interval {
 
 impl Meters<geom_core::Interval> {
     /// **A nappe's reading**: a bound on the distance from the nappe
-    /// `nappe` of a part whose `|f|` is at most `f`, the least of three,
-    /// each true of the part. In the meridian half-plane `f = a·b`, with
-    /// `a = ρ cos α − σz sin α` the distance from the nappe's generator
-    /// line and `b = ρ cos α + σz sin α` the distance from the other's.
+    /// `nappe` of a part whose `|f|` is at most `f`. With `a` the signed
+    /// distance from the nappe's generator line and `s` the foot along it
+    /// ([`foot_along`]), a point is exactly `√(a² + min(0, s)²)` away: off
+    /// the line where its foot is on the nappe, and as far as the apex
+    /// where it is behind it. So the reading is a bound on `|a|` and the
+    /// deepest `−s` of the part's box, together. `|a|` is at most each of:
     ///
-    /// - [`Self::over`] (`over`), a bound on `|a|`: the nappe's own
-    ///   distance where the foot on that line, `ρ sin α + σz cos α` along
-    ///   it, is not behind the apex, so read only where the part's box
-    ///   certifies that. Beside the other nappe of a narrow cone the lever
-    ///   `b` is positive and the foot is behind the apex, and the distance
-    ///   is then the apex's, up to `1/sin 2α` times `|a|`.
-    /// - `√|f|` and twice the part's depth behind the apex's plane,
-    ///   `max(0, −σz)`. A point with `σz ≥ 0` has `b ≥ |a|` and its foot
-    ///   ahead of the apex, so it is within `√|f|`. The mirror image of a
-    ///   point behind the plane has its `|f|`, is ahead of it, and is
-    ///   `2|σz|` away. `√|f|` alone is the double cone's distance, which
-    ///   is zero on the other nappe.
-    /// - The part's reach from the apex, a point of the nappe.
+    /// - [`Self::over`] (`over`), the form over the other line's distance
+    ///   `b`: tight to the ratio of `b`'s ends over the part.
+    /// - `|a|` at the box's corners, `a` being linear in `ρ` and `z`: loose
+    ///   by the box's size.
+    /// - `h + √(h² + |f|)`, `h` the part's greatest `max(0, −σz)·sin α`:
+    ///   from `f = a·b` and `b = a + 2σz sin α`, so `√|f|` ahead of the
+    ///   apex's plane, and exact at a point behind it with `b ≥ 0`. It
+    ///   needs neither a lever nor a small box.
+    ///
+    /// `√|f|` alone is the double cone's distance, zero on the other nappe.
     fn nappe_reading(
         (sin, cos): (Interval, Interval),
         nappe: Nappe,
         (f, over): (Interval, Option<Interval>),
         rho: (Interval, Interval),
         z: (f64, f64),
-        positive: impl Fn(Interval) -> bool,
     ) -> Interval {
-        let least: Interval = axial_floor(z, Locus::Nappe(nappe));
-        let (near, far) = match nappe {
-            Nappe::Opening => z,
-            Nappe::Mirror => (-z.1, -z.0),
-        };
-        let ahead = near >= 0.0 || positive(rho.0 * sin + least * cos);
-        let root = f.sqrt() + point(2.0) * point((-near).max(0.0));
-        let height = point(near).abs().max(point(far).abs());
-        let reach = (rho.1.powi(2) + height.powi(2)).sqrt();
-        let either = root.min(reach);
-        over.filter(|_| ahead)
-            .map_or(either, |over| over.min(either))
+        let zero = point(0.0);
+        let (low, high) = upright(z, nappe);
+        let (low, high) = (point(low), point(high));
+        let corners = (rho.1 * cos - low * sin).max(high * sin - rho.0 * cos);
+        let depth = (-low).max(zero) * sin;
+        let form = depth + (depth.powi(2) + f).sqrt();
+        let line = over.map_or(form, |over| over.min(form)).min(corners);
+        let behind = (-foot_along((sin, cos), rho.0, low)).max(zero);
+        (line.powi(2) + behind.powi(2)).sqrt()
     }
 
     /// **A part's reading in certification arithmetic**
@@ -3023,7 +3018,8 @@ impl Meters<geom_core::Interval> {
     ///   `f = a·b` with `|a|` and `|b|` the distances from the meridian
     ///   half-plane's two generator lines, both on the cone, so the
     ///   distance is at most `min(|a|, |b|) ≤ √|f|`;
-    /// - on a nappe [`Self::nappe_reading`], which always reads;
+    /// - on a nappe [`Self::nappe_reading`], which always reads, and is over
+    ///   the distance by at most `√2` times the diagonal of the part's box;
     /// - elsewhere [`Self::over`]; `None` where it does not read.
     pub(crate) fn certified(
         self,
@@ -3068,7 +3064,6 @@ impl Meters<geom_core::Interval> {
                 (f, over.ok()),
                 rho,
                 z,
-                &positive,
             )),
             _ => over.ok(),
         }
@@ -3241,11 +3236,8 @@ impl Meters<geom_core::Interval> {
                 cos,
                 locus: Locus::Nappe(nappe),
             } => {
-                let sz = match nappe {
-                    Nappe::Opening => z,
-                    Nappe::Mirror => Interval::from_f64(0.0) - z,
-                };
-                if !positive(rho * sin + sz * cos) {
+                let (sz, _) = upright((z, z), nappe);
+                if !positive(foot_along((sin, cos), rho, sz)) {
                     return None;
                 }
                 rho * cos + sz * sin
@@ -3467,21 +3459,32 @@ pub(super) fn hull_sector<T: Decide>(
     Ok(())
 }
 
+/// The range of `σz` over a part whose `z` ranges over `z`, `σ` the sign
+/// of `nappe`: the mirror nappe's part turned over.
+fn upright<S: Copy + core::ops::Neg<Output = S>>((z0, z1): (S, S), nappe: Nappe) -> (S, S) {
+    match nappe {
+        Nappe::Opening => (z0, z1),
+        Nappe::Mirror => (-z1, -z0),
+    }
+}
+
+/// The foot of the point `(ρ, σz)` on its nappe's generator line, along it
+/// from the apex: `ρ sin α + σz cos α`, behind the apex where negative.
+fn foot_along((sin, cos): (Interval, Interval), rho: Interval, sz: Interval) -> Interval {
+    rho * sin + sz * cos
+}
+
 /// `(σz)_min` over a part whose `z` ranges over `z`, on a nappe, and
 /// `|z|_min` on the double cone: a bound the hull walk computed, so at
 /// `Sym` an unknown.
 fn axial_floor<T: Real>(z: (f64, f64), locus: Locus) -> T {
-    match locus {
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
-        //   hull bound as a T operand
-        Locus::Nappe(Nappe::Opening) => T::from_computed(z.0),
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
-        //   hull bound as a T operand
-        Locus::Nappe(Nappe::Mirror) => T::zero() - T::from_computed(z.1),
-        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
-        //   hull bound as a T operand
-        Locus::Carrier => T::from_computed(abs_z(z).0),
-    }
+    let least = match locus {
+        Locus::Nappe(nappe) => upright(z, nappe).0,
+        Locus::Carrier => abs_z(z).0,
+    };
+    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+    //   hull bound as a T operand
+    T::from_computed(least)
 }
 
 /// The torus's distance `|m − r|` of a part whose `|f|` is at most `f`

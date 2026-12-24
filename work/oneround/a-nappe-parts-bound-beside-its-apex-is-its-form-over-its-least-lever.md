@@ -55,16 +55,27 @@ refused, since none ended on its apex by a rounding.
   sheet. The lesser of that and the lever's reading never takes the other
   nappe's distance.
 
-**Closed.** `Meters::certified` reads a part of a nappe at the least of
-three bounds, each true of the part (`Meters::nappe_reading`):
+**Closed.** `Meters::nappe_reading` reads a part of a nappe by the
+exact distance in the meridian half-plane, `√(a² + min(0, s)²)`, `s` the foot
+along the nappe's line. It takes the deepest `−s` of the part's box and the
+least of three bounds on `|a|`:
 
-- the lever's, where the foot on the nappe's line is certainly not behind
-  the apex. Beside the other nappe of a narrow cone the lever is positive
-  and the foot is behind, and the reading there was under the distance;
-- `√|f|` and twice the part's depth behind the apex's plane. This is the
-  first repair, made true of every part: the mirror image of a point behind
-  the plane has its `|f|` and is `2|σz|` away;
-- the reach from the apex, the second repair.
+- the lever's, `|f|` over the other line's distance;
+- `|a|` at the box's corners, loose by the box's size and so tight on the
+  small parts beside the apex;
+- `h + √(h² + |f|)`, `h` the part's depth behind the apex's plane times
+  `sin α`: the first repair, made true of every part.
+
+The second repair, the reach from the apex, is not needed beside them. It
+saved 9 rounds in 192 on edges that end within ε past their apex, and no
+verdict.
+
+**How loose it can be.** A part's reading is over its distance by at most
+`√2` times its box's diagonal, so an edge nearer than ε certifies once its
+parts beside the apex are small against what is left of ε, unless the rounds
+stall first. Of 486 rulings up to 0.9 ε off cones of half-angle `1.5e-3` to
+1.57, on both nappes and at three ε, 52 are refused, all of them among the
+86 that main refuses.
 
 The two rulings above are told as `3.2e-6` m and `7.7e-7` m, and the ruling
 into the apex certifies at either last bit. `√|f|` alone, the reading where

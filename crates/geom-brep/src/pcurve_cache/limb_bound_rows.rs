@@ -487,3 +487,87 @@ fn a_nappes_reading_is_over_its_parts_distance() {
         }
     }
 }
+
+/// A nappe's reading of a part in the meridian half-plane of the opening
+/// nappe: `|f|` at most `f`, `ρ` and `z` in their ranges.
+fn nappe_read(alpha: f64, f: f64, rho: (f64, f64), z: (f64, f64)) -> f64 {
+    let pt = |x: f64| Interval::from_bounds(x, x);
+    let (sin, cos) = alpha.sin_cos();
+    projected::Meters::Cone {
+        sin: pt(sin),
+        cos: pt(cos),
+        locus: projected::Locus::Nappe(crate::Nappe::Opening),
+    }
+    .certified(pt(f), (pt(rho.0), pt(rho.1)), z, |lever| {
+        lever.is_certified() && lever.lo() > 0.0
+    })
+    .unwrap()
+    .hi()
+}
+
+/// **The foot is read at the part's near corner**: a bent part that goes
+/// from beside the mirror nappe up at one radius to the nappe, and out
+/// along it, so its far radius is ahead of the apex and its start, a metre
+/// away, is behind.
+///
+/// Red where the foot is read at the far radius.
+#[test]
+fn the_foot_is_read_at_the_parts_near_corner() {
+    let alpha = 0.05_f64;
+    let (sin, cos) = alpha.sin_cos();
+    let (rho0, z0) = ((1.5 * alpha).sin(), -(1.5 * alpha).cos());
+    let rho1 = 1.02 * z0.abs() * cos / sin;
+    let form = |r: f64, z: f64| ((r * cos - z * sin) * (r * cos + z * sin)).abs();
+    let f = form(rho0, 0.0).max(form(rho0, z0)) * (1.0 + 1e-12);
+    let read = nappe_read(alpha, f, (rho0, rho1), (z0, rho1 * cos / sin));
+    assert!(
+        read >= 1.0 - 1e-12,
+        "the corner is 1 m from the nappe: {read:e}"
+    );
+}
+
+/// **A part behind the apex's plane with its foot ahead reads no more than
+/// its box's farthest corner**, which is nearer than its form or its lever
+/// tells there.
+///
+/// Red where the box's corners are not read.
+#[test]
+fn a_part_behind_the_plane_reads_at_most_its_farthest_corner() {
+    let alpha = 1.0_f64;
+    let (sin, cos) = alpha.sin_cos();
+    let (rho, z) = ((1.0, 1.1), (-0.1, -0.01));
+    let form = |r: f64, z: f64| (r * cos - z * sin) * (r * cos + z * sin);
+    let f = form(rho.0, z.0).max(form(rho.1, z.1));
+    let corner = rho.1 * cos - z.0 * sin;
+    let read = nappe_read(alpha, f, rho, z);
+    assert!(read <= corner * (1.0 + 1e-12), "{read:e} for {corner:e}");
+}
+
+/// **An edge within ε of a wide cone certifies beside its apex**: a ruling
+/// `0.8` ε outside its nappe all along, on either nappe. Its points run
+/// behind the apex's plane there, by nearly as much as they are off.
+///
+/// Red where the box's corners are not read, and where the depth behind
+/// the plane is added to `√|f|` as a distance.
+#[test]
+fn an_edge_within_eps_of_a_wide_cone_certifies_beside_its_apex() {
+    let zero = 1e-9;
+    let band = Band::new(zero, 10.0 * zero).unwrap();
+    for alpha in [1.5, 1.55, 1.57_f64] {
+        let (sin, cos) = alpha.sin_cos();
+        let cone = Surface::Cone {
+            frame: frame(),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
+        let by = 0.8 * zero;
+        for up in [1.0, -1.0] {
+            let ruling = line(
+                Point3::new(by * cos, 0.0, -by * sin * up),
+                Vec3::new(sin, 0.0, cos * up),
+            );
+            let read =
+                limb2_offset_sup(&ruling, (0.0, 1.0), &cone, Limb2Locus::Face, band).unwrap();
+            assert!(read.upper() <= zero, "{alpha} {up}: {:e}", read.upper());
+        }
+    }
+}
