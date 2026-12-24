@@ -4,6 +4,8 @@ kind: issue
 title: split_half_tan's second arm divides by across over the whole box, unbounded where a wide box of along lets across reach zero
 status: open
 opened: 2026-11-24
+cost: E
+priority: P3
 ---
 
 
@@ -22,3 +24,5 @@ lets `across` contain zero, and the hull is the whole line where the
 half-tangent is bounded. Holding `along` to its side does not help,
 since `across` is not computed from it. Not established: that any
 caller passes a box that wide.
+
+**2026-12-24, tracker clean-up.** Banded P3, cost E: interval width, with no caller known to reach it.

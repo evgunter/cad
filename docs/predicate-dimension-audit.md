@@ -404,6 +404,7 @@ which is what actually moves the number.
 | topo/src/boolean/slit.rs `spiric_on_curved` (through `geom::spiric_regime`) | bool_rider_spiric_regime / bool_rider_spiric_regime_floor | `(R − r) − \|offset\|` of a spiric carrier, at no swing (`decide_across`) | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` (through `geom::spiric_regime`) | curve_face_pose_spiric_off_axis / curve_face_pose_spiric_two_ovals / curve_face_pose_spiric_two_ovals_floor | a spiric span's `offset`, then `(R − r) − \|offset\|`, at no swing (`decide_across`): outside the two-oval convention the arm refuses as a fault | m | OK |
 | geom-brep/src/curve_face/pose.rs `spiric_plane` | curve_face_pose_plane_parallel / curve_face_pose_plane_offset | the tilt `\|û × n̂\|` of the spiric's plane off the plane, levered by the oval's reach `R + r`; then the spiric's plane's height off the plane, to within that levered tilt | m | OK |
+| geom-brep/src/curve_face/pose.rs `lies_in_plane` | curve_face_pose_spline_cover | `max \|x·n̂ − O·n̂\|` over the supports of a spline span's cover, its net met with its pieces': at or over the span's own distance from the plane | m | OK |
 | geom-brep/src/curve_face/spiric_plane.rs `on_the_oval` | spiric_plane_oval_side | a root on the torus of a line of the spiric's plane: its offset along `axis × û` from the axis's projection on that plane, at least `√((R − r)² − offset²)` from zero on either oval | m | OK |
 | geom-brep/src/curve_face/spiric_plane.rs `spiric_plane_method` | spiric_plane_oval_in_band | where no line the door reads meets the oval: a point of the oval's distance across the line `P ∩ Q`, less the band's escalation over the planes' tilt sine, the moved lines' distance from it | m | OK |
 | geom/src/curves.rs `Curve3::spiric` (CURVED-SPIRIC) | spiric_frame_orthogonal | `axis · u_ref`, a cosine of unit vectors, levered at `major_radius + minor_radius` (the farthest point the frame places) | m | OK (new in CURVED-SPIRIC) |
@@ -1261,7 +1262,8 @@ Flagged, NOT fixed here (dispositions):
 - **F16** (added by M10-2, the measurement vocabulary)
   `editor-core/src/measure.rs` `assert_bound`: an assertion's
   comparison is `measured − bound` (negated for `AtMost`) in the
-  MEASURE's own dimension, classified against the linear band. For a
+  MEASURE's own dimension, classified against the linear band, `≥` and
+  `≤` one-sided (DESIGN `[verdicts.bound]`) and `=` on both sides. For a
   `Length` measure that comparand is honest metres and the site would
   take `of`; for an `Angle` measure it is **radians** against a metre
   band — the audit's class-(c) shape, and it is the same site, so the
@@ -1277,7 +1279,8 @@ Flagged, NOT fixed here (dispositions):
   bound the exposure meanwhile: the comparison is REPORT-ONLY (E10 v1
   — no gate, no geometry, no downstream outcome reads it), and its
   band arm is `Unevaluated`, which reports the indeterminacy rather
-  than picking a side. Carried as `decide_flagged(.., "F16")`.
+  than picking a side. Carried as `decide_bound_flagged(.., "F16")`,
+  and for `=` as `decide_flagged(.., "F16")`.
 
 - **F17** (added by M10-5, the clearance engine; the support compare
   by CLEAR's DIRSUPPORT unit) `topo/src/clearance.rs`
@@ -1292,7 +1295,8 @@ Flagged, NOT fixed here (dispositions):
   requested clearance, in METRES against the linear band; the second is
   the same shape at `c = 0`. Honest metres on both sides, so **neither
   site is flagged** and neither takes `decide_flagged` — this row is
-  the disposition. It is
+  the disposition. An upper bound's is `c − d`, how far inside it the
+  separation stands. It is
   written here rather than left implicit because the two sites are new
   names in the K roster and a reader asking "what dimension is a
   clearance margin" should find the answer in the ledger.
@@ -1301,20 +1305,14 @@ Flagged, NOT fixed here (dispositions):
   `Sign::Zero` differently, and each reading is a claim about a
   different question: under `clearance_margin` the bound is non-strict
   (`min-clearance ≥ c`, the assertion lane's convention) so a
-  separation equal to `c` at the run's tolerance DISCHARGES, while
+  separation equal to `c` at the run's tolerance DISCHARGES, as does
+  any above it, and the band stands past the bound alone
+  (`k_stats::decide_bound`, DESIGN `[verdicts.bound]`), while
   under `self_intersection_gap` E7 asks for a strictly positive
   distance between cells that do not touch in M (*Self-intersection
   scope*), so a coincidence at the run's tolerance is the violation the
   check exists to find. One name with
-  two readings would put two populations under one K row. Under
-  `clearance_margin` the bound is also read one-sided (DESIGN
-  `[verdicts.bound]`): where the band leaves `d − c` open, its part
-  past the bound alone (`min(d − c, 0)` for `≥`, `max(d − c, 0)` for
-  `≤`) is decided at the same site, and a Zero there answers as Zero
-  does. One reading of the two is recorded (`decide_one_sided`, each
-  run `detached`): the part's Zero, whose answer supersedes the whole
-  margin's escalation, or else the whole margin's verdict or
-  escalation, which stands for the part's.
+  two readings would put two populations under one K row.
 
   A third compare, `clearance_support_gap` (`separated_by_support`),
   is asked of a pair whose box margin is indeterminate, and by the
@@ -1343,13 +1341,12 @@ Flagged, NOT fixed here (dispositions):
   *Where a verdict is loose*). Either way the comparand is METRES
   against the linear band, and **the site is not flagged**: the parts'
   shortfall is the presentation's, a stated concession at its own sites,
-  and not a misreading of the dimension here. A `Sign::Positive`
-  discharges the pair under either bound, and under a non-strict lower
-  bound so does `min(L − c, 0)` decided Zero, the one-sided reading
-  above: every separation is then at or above `c` within the band's
-  zero. `L` bounds the separation from nowhere above, so nothing else
-  is a coincidence or a violation, and the pair goes on to the box
-  margin's indeterminate arm.
+  and not a misreading of the dimension here. Only the reading that clears the pair of its
+  bound is used, by the one sign table (`Ask::reading_at`): `L` no more
+  than ε short of a lower bound, or K·ε past an upper one or the strict
+  question's zero. `L` bounds the separation from
+  nowhere above, so any other reading is no coincidence and no
+  violation, and the pair goes on to the box margin's indeterminate arm.
   `n` only chooses which bound is decided; it is a raw `f64` read of the
   cells' centre normals and centres, and the choice among three
   directions decides nothing.
@@ -1361,7 +1358,7 @@ Flagged, NOT fixed here (dispositions):
   (`census::depth_gap::gaps_in_depth`, the comparand of
   `census_backstop_depth_gap`). `G` is METRES and bounds the two faces'
   separation from below, so **the site is not flagged** and it is read
-  as `L` is, discharging the root whole. It
+  as `L` is: only where it clears the bound, which discharges the root whole. It
   has its own name because its population is a face pair's depth
   margins, not a cell pair's support margins.
   A fifth compare, `clearance_radial_gap` (`parted_about_loci`), is
@@ -1376,7 +1373,8 @@ Flagged, NOT fixed here (dispositions):
   or a circle is 1-Lipschitz, so `R` bounds the cells' separation from
   below, in METRES, and **the site is not flagged**; read off a part,
   it bounds the faces' separation to within the parts' ε concessions,
-  as `L` does. It is read as `L` is. Its own name, so the cells'
+  as `L` does. It is read as `L` is: only where it clears the
+  bound. Its own name, so the cells'
   radial margins and their support margins are two populations.
 
 - **F18** (added by M10-8's fix pass, found by scoping the recorder's
@@ -2451,10 +2449,12 @@ Flagged, NOT fixed here (dispositions):
 
 - **F54** (added by HELDRECORDS' census-log unit) every verdict
   `geom_brep::curve_pair::meet` takes where the census reads two
-  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged`, topo's
-  one door to `meet` off the log. Check 9's reading of two loops of one
-  planar face (`topo/src/validate.rs` `spans_meet`, arm 6) calls it, and
-  the census's callers do: the curved edge–edge
+  spans' meetings: `topo/src/census/curved.rs` `meet_unlogged_past`,
+  topo's one door to `meet` off the log. Tier 3's self-meeting arm
+  (`topo/src/loop_crossing.rs`, check 9) calls it directly; every other
+  caller goes through `meet_unlogged`: check 9's reading of two loops of
+  one planar face (`topo/src/validate.rs` `spans_meet`, arm 6), and the
+  census's, which are the curved edge–edge
   reading (`interior_meeting`), which serves pass 5′'s sweep, the
   confirm of a curved edge–edge record, and `curved_overlap`, which ∖
   reads for an unjoined coincidence (`boolean/ops.rs`
@@ -2519,11 +2519,23 @@ Flagged, NOT fixed here (dispositions):
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`; the
   general rule is CPAIR's row).
 
+  **Tier 3's arm on two edges of one loop** drops a refusal's
+  escalations where the refusal is about a point they share alone. Two edges
+  leaving one corner stand within the band of each other there on every
+  face, and the corner arm reads how they leave it. So where the two
+  stand more than the escalation apart everywhere past that stretch
+  (`curve_pair::apart_past_ends`, whose own verdicts are off the log
+  with the meeting's), or everywhere where they share no point, the
+  refusal is no finding, and no answer rests on it. Anywhere else it is
+  the finding `LoopSelfMeetingUndecided`, and its escalations stay.
+
   The margins and their dimensions are `curve_pair`'s own rows.
-  **Carried as `k_stats::unlogged_but_escalations("F54", .., Result::is_err)`**. Not
+  **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** given
+  the refusal, where the reader rests an answer on it. Not
   a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::curved::tests::the_census_reads_a_curved_meeting_off_the_log`
-  and `an_undecided_meeting_reaches_the_log_as_an_escalation`;
+  and `an_undecided_meeting_reaches_the_log_as_an_escalation`, and
+  `loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval`;
   `geom-core` `k_stats::tests::a_route_scope_forwards_a_refusals_escalations_and_drops_its_verdicts`;
   `editor-core` `witness_premises_rows`.
 
