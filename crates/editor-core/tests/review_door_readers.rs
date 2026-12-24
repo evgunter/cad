@@ -1,5 +1,10 @@
 //! **How often a door's counting is run** (`editor_core::product::Census`),
 //! whatever number of nodes read it: from the review of the readers' logs.
+//!
+//! ITS PROBE-GATED CODE IS NOT EXECUTED BY CI: the row at the `Probe`
+//! scalar pins how often a counting is run and reads no K sample, so the
+//! K sweep has nothing to take from it. The row at the other scalars runs
+//! on every merge.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
