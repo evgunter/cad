@@ -717,6 +717,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::SessionBoxUnshown {
             margin: geom_core::MarginDiag::value(-75.0),
         },
+        CertifyError::PastRoundingReach { past: past_reach() },
         // An edge with no cover, one per cause class: a limit (an
         // unbounded locus), a stored-data fault, and an end that is not
         // a finite point.
@@ -1997,6 +1998,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         },
     ));
     s.push((
+        "PastRoundingReach".into(),
+        ValidationError::PastRoundingReach {
+            face: crate::entity::FaceKey::default(),
+            edge: None,
+            past: past_reach(),
+        },
+    ));
+    s.push((
         "SessionBoxUnshown".into(),
         ValidationError::SessionBoxUnshown {
             walls: past_walls(&[(1, -75.0), (4, -3.0)]),
@@ -2901,6 +2910,22 @@ fn session_box_uncovered_causes() -> Vec<(
             C::NoLoop(K::Plane),
         ),
     ]
+}
+
+/// A stored extent past the scaled box: a sphere's centre 1e7 m out
+/// against the default run's bound.
+fn past_reach() -> geom_brep::session_box::PastReach {
+    let (eps, k) = (
+        geom_core::tolerance::DEFAULT_EPS,
+        geom_core::tolerance::DEFAULT_K,
+    );
+    let bound = geom_core::tolerance::stored_extent_bound(eps, k);
+    geom_brep::session_box::PastReach {
+        what: geom::StoredPoint::Centre,
+        margin: geom_core::MarginDiag::value(bound - 1e7),
+        bound,
+        admitted_from: geom_core::tolerance::eps_admitting_extent(1e7, k),
+    }
 }
 
 /// The refusals the at-rest gate can hold, read at each door.

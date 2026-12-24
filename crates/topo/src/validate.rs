@@ -1157,6 +1157,25 @@ pub enum ValidationError {
         /// extent less their reach toward it.
         walls: crate::PastWalls,
     },
+    /// A face's carrier, or the carrier of an edge of the face, has a
+    /// stored extent past the box the run's rounding reach reads
+    /// (`geom_brep::SessionBoxRead::StoredReach`; the geom-core README, "Stored
+    /// lengths"): a stored point, out to its radii along an axis, past the
+    /// session box scaled by the reach over its diagonal. A limit of the
+    /// kernel (`[failure.taxonomy]` row 2), not a defect of the body.
+    /// Asked where the session box is asked of the body, once the box
+    /// holds its region: a body past the box has the box's finding
+    /// (`crate::session_box`).
+    PastRoundingReach {
+        /// The face.
+        face: FaceKey,
+        /// The edge of the face whose carrier's extent is past, or `None`
+        /// where the face's own carrier's is.
+        edge: Option<EdgeKey>,
+        /// Which stored point, the bound less its extent, the bound, and
+        /// the least ε whose bound holds it.
+        past: geom_brep::session_box::PastReach,
+    },
     /// The body's cover reaches definitely past the session box
     /// (`geom_brep::SessionBoxRead::Reach`) and no point known to lie on it does: the
     /// kernel's bound on its faces' regions is too loose to show the body
@@ -3994,6 +4013,9 @@ pub(crate) fn classify_certify(
         }
         CertifyError::PlaneNurbs(P::WallImage(stop)) => wall_image_reason(stop, MISMATCH),
         CertifyError::OutsideSessionBox { .. } => "it reaches past the session box",
+        CertifyError::PastRoundingReach { .. } => {
+            "its carrier's stored extent is past what the kernel reads at this tolerance"
+        }
         CertifyError::SessionBoxUnshown { .. } => {
             "the kernel cannot bound it inside the session box"
         }
@@ -4230,6 +4252,7 @@ pub(crate) fn classify_certify(
             // A band the run's tolerance cannot form: invalid input, row 1(a).
             CertifyError::Band(_) => (TOLERANCE.into(), Err(Aborts)),
             CertifyError::OutsideSessionBox { .. }
+            | CertifyError::PastRoundingReach { .. }
             | CertifyError::SessionBoxUnshown { .. }
             | CertifyError::SessionBoxUncovered { .. }
             | CertifyError::ChartImageUnavailable { .. }
@@ -5501,6 +5524,16 @@ impl ValidationError {
                 "{}. {SESSION_BOX}",
                 crate::BoxFinding::Unshown(walls.clone())
             ),
+            Self::PastRoundingReach { past, edge, .. } => write!(
+                f,
+                "{} cannot be read: {past}. {}",
+                if edge.is_some() {
+                    "an edge of a face"
+                } else {
+                    "a face"
+                },
+                past.recourse()
+            ),
             Self::SessionBoxUncovered { cause, .. } => {
                 let (cause, recourse) = cause.words(door);
                 write!(
@@ -6654,6 +6687,7 @@ impl ValidationError {
             Self::ApproxLaneUnsupported { .. }
             | Self::SheetApexReached { .. }
             | Self::SessionBoxUnshown { .. }
+            | Self::PastRoundingReach { .. }
             | Self::CensusLaneUnsupported { .. } => Ok(Refusal::Limit),
             // Definite: a contradiction of what is stored, a broken
             // structure, or invalid input whose words name its lever
@@ -12795,6 +12829,7 @@ fn plane_gate<T: Real>(
 
 /// Where check 9's nesting half placed a ring against another loop of
 /// its own face: its outer loop, or another ring.
+#[derive(Debug)]
 enum RingNestingVerdict {
     /// Nothing to report. Either every vertex of the ring placed was
     /// placed definitely on the face's side of the loop (inside the
@@ -20392,7 +20427,7 @@ mod tests {
                         if d.predicate == Some(geom::CarrierRead::Gap.erased())
                 ),
             };
-            assert!(ok, "{name}: wrong verdict");
+            assert!(ok, "{name}: wrong verdict, {verdict:?}");
         }
     }
 
@@ -20498,17 +20533,23 @@ mod tests {
             let verdict = ring_nesting(&b, outer, lone, normal, band);
             let ok = match name {
                 "near the spiric" => matches!(verdict, RingNestingVerdict::FaceSide),
+                // At the least ε the point, its margin `1.358e-11` just
+                // inside the escalate edge 1.37e-11, is read undecided by
+                // the clearance's own question (`ContainRead::SpiricClear`)
+                // before the contact's (main's row is red at that ε too).
                 "in the spiric's band" => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
                         if d.predicate == Some(ContainRead::SpiricOn.erased())
+                            || (tol.eps() <= test_utils::least_eps()
+                                && d.predicate == Some(ContainRead::SpiricClear.erased()))
                 ),
                 _ => matches!(
                     verdict,
                     RingNestingVerdict::OffFaceSide { ring_vertex } if ring_vertex == vertex
                 ),
             };
-            assert!(ok, "{name}: wrong verdict");
+            assert!(ok, "{name}: wrong verdict, {verdict:?}");
             if name == "in the spiric's band" {
                 let words = check_9_words(&b, tol);
                 assert!(

@@ -1242,17 +1242,14 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
 /// the fit refuses first.
 #[test]
 fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies() {
-    // Pinned red: at ε = 1e-12 the cap's fit stops on (45, 48), not the
-    // pinned (45, 45)
+    // Pinned red: at the least ε (as at 1e-12) the cap's fit stops on
+    // (45, 48), not the pinned (45, 45), at 4.38e-11 m
     // (`work/shell/a-curved-fitted-cap-rows-sample-cap-grid-pin-is-red-at-1e-12-on-main`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the moved curved fitted cap",
-        &[
-            "eps 1e-12, d = 0.05: the cap's fit stopped at",
-            "on (45, 48)",
-        ],
+        &[", d = 0.05: the cap's fit stopped at", "on (45, 48)"],
         a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row,
     );
 }

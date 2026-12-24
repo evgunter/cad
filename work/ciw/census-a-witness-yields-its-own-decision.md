@@ -86,7 +86,10 @@ A live instance found on the way is filed:
 ## The survey (2026-12-23)
 
 Every production site under `crates/topo/src/boolean` that raises a
-`BooleanError::Escalated` was read (about 110). None is converted. Until
+`BooleanError::Escalated` was read (about 110), before any was
+converted. Converted since: `zip.rs`, `insert.rs`,
+`ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
+`slit.rs` and `vtxfac.rs`. Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -102,12 +105,15 @@ enum to the question, with no lower change: `factored_crossing.rs`
 (`VertexGlueRead`), `zip.rs` (`ZipRead`), `ops/interior_cuts.rs`
 (`InteriorCutRead`).
 
-In four of these the escalation is erased below the site, so the helper is
-retyped with the module (the doors that read at a lever's two bounds,
-`geom_brep::decide_at_lever` and its kin, `decide_levered` and
-`star::corner::corner_holds` now return the typed escalation): `fate.rs`
-(`BranchMiss`), `slit.rs` (`Variety::read_piece`), `ops/interior_cuts.rs` (its helpers, which `ops.rs`
-shares) and `join.rs` (`FootRefusal::Heading`).
+In four of these the escalation is erased below the site, so the helper
+is retyped with the module. The doors that read at a lever's two bounds
+(`geom_brep::decide_at_lever` and its kin, `decide_levered`,
+`star::corner::corner_holds`) and `ops/interior_cuts.rs`'s helpers
+return the typed escalation. Two lower doors wait for step 4, and their
+one raise each states its question in full until then: `Period::decide`'s
+`BranchMiss` in `fate.rs`, and `Variety::read_piece` (over
+`ladder::read_identity`) in `slit.rs`. `join.rs`'s `FootRefusal::Heading`
+is retyped with `join.rs`.
 
 **2. One variant, two questions**: each is split before its enum can map.
 - `ReduceRead::VertexFaceSide`: `VertexOnFace`, `VertexOnCurvedFace` and
@@ -144,8 +150,8 @@ and `MintedRefusal::InBand` erase it before its site.
 |---|---|
 | `NodeRead::Ray` (now `NodeUnraisedRead`) | not the ray looked for; no single match is a desync |
 | `NodeRead::Side` (now `NodeUnraisedRead`) | `ClassificationInvariant` |
-| `VertexGlueRead::HeldCarrierDatum` | the two carriers are not one |
-| `VertexGlueRead::PierceApexPlane` | `ClassificationInvariant` |
+| `VertexGlueRead::HeldCarrierDatum` (now `VertexGlueUnraisedRead`) | the two carriers are not one |
+| `VertexGlueRead::PierceApexPlane` (now `VertexGlueUnraisedRead`) | `ClassificationInvariant` |
 | `SectorPairRead::DividerSection` | no bound curve |
 | `GermJoinRead::PlaneNormal`, `ConeApexPlane` | a desync |
 | `GermJoinRead::SeamGermSide` | no side code |
@@ -155,7 +161,9 @@ and `MintedRefusal::InBand` erase it before its site.
 Four of them become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
 `DividerSection` and `SeamGermSide`. `Ray`'s site argues it: in the bisector
 pose a node's four rays are two square pairs of opposite ones, so one at most
-is along the ray, and no one match refuses. For the other three, the PR that moves one reads whether its
+is along the ray, and no one match refuses. `HeldCarrierDatum`'s argues it too: an
+undecided carrier is "not this one", which reads the face rather than passing
+it over. For the other two, the PR that moves one reads whether its
 site argues that this is sound, and files an issue where it does not.
 
 **3. The reading is a lower home's and arrives as a bare
