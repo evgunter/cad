@@ -810,3 +810,38 @@ fn an_arc_ending_opposite_anothers_middle_meets_it_alike_in_every_lane() {
         }
     }
 }
+
+/// **An end that a box leaves in or out of the other span refuses, and is
+/// not read as no run** ([`Span::witness_params`]): a line's span `[0, 1]`,
+/// and one from `−1` to an end over a micrometre each way of `0`. Some
+/// members share a run and some share nothing, the foot of that end is
+/// undecided and gives no witness, and the reading of the end itself refuses.
+/// Red where the ends' reading is dropped beside the witnesses'.
+#[test]
+fn an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none() {
+    use geom_core::Interval;
+    let line = |x| Curve3::line(Point3::new(x, 0.0, 0.0), geom_core::UnitVec3::exact_x());
+    let c = line(0.0);
+    let w = 1e-6;
+    let member = |stop: f64| {
+        let met = meet(
+            &Span::new(&c, (0.0, 1.0)),
+            &Span::new(&c, (-1.0, stop)),
+            band(),
+        );
+        let met = met.expect("a member is read");
+        (met.shares_a_run(), met.points.len())
+    };
+    assert!(member(w).0, "a run of a micrometre");
+    assert_eq!(member(-w), (false, 0), "a gap of a micrometre");
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let k = |x: f64| Interval::from_bounds(x, x);
+    let (a, b) = (
+        Span::new(&ci, (k(0.0), k(1.0))),
+        Span::new(&ci, (k(-1.0), Interval::from_bounds(-w, w))),
+    );
+    for (p, q) in [(&a, &b), (&b, &a)] {
+        let met = meet(p, q, band());
+        assert!(met.is_err(), "the box holds both: {met:?}");
+    }
+}
