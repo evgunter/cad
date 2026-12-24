@@ -12439,8 +12439,8 @@ fn met_contact<T: geom::StoresFoot>(
     met: Result<geom_brep::curve_pair::Meetings<T>, geom_brep::curve_pair::MeetRefusal<T>>,
 ) -> RingOuterVerdict {
     let (ring_edge, outer_edge) = (r.edge, o.edge);
-    let (met, fault) = match met {
-        Ok(met) => (met, None),
+    let (met, fault, unplaced) = match met {
+        Ok(met) => (met, None, false),
         Err(refusal) => {
             let met = geom_brep::curve_pair::Meetings {
                 shared: refusal.shared,
@@ -12448,7 +12448,7 @@ fn met_contact<T: geom::StoresFoot>(
                 beside: refusal.beside,
                 undecided: Some(refusal.fault),
             };
-            (met, Some(refusal.fault))
+            (met, Some(refusal.fault), refusal.unplaced)
         }
     };
     if met.shares_a_run() {
@@ -12475,6 +12475,13 @@ fn met_contact<T: geom::StoresFoot>(
                 ring_edge,
                 outer_edge,
             },
+        });
+    }
+    // Inside both edges, wherever on them it is.
+    if unplaced {
+        return RingOuterVerdict::Contact(RingContact::EdgesMeet {
+            ring_edge,
+            outer_edge,
         });
     }
     let Some(fault) = fault else {
@@ -20332,6 +20339,7 @@ mod tests {
         let refused = |fault, found| MeetRefusal {
             fault,
             found,
+            unplaced: false,
             shared: None,
             beside: Box::default(),
         };
@@ -20380,6 +20388,16 @@ mod tests {
                 "{name}"
             );
         }
+        // One whose place is not held is a contact, inside both edges.
+        let unplaced = MeetRefusal {
+            unplaced: true,
+            ..refused(unsettled, Vec::new())
+        };
+        assert!(matches!(
+            met_contact(&r, &o, Err(unplaced)),
+            RingOuterVerdict::Contact(RingContact::EdgesMeet { ring_edge, outer_edge })
+                if ring_edge == r.edge && outer_edge == o.edge
+        ));
     }
 
     /// **A pair of edges whose reading did not finish refuses the face**,
