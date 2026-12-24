@@ -447,16 +447,19 @@ fn angle() -> Vec<(f64, f64)> {
 }
 
 /// How the leaf over `slide`'s offsets `[lo, hi]` from its witness reads at
-/// `taker` beside the witness.
+/// `taker` beside the witness: the comparison, and whether the two hold
+/// one record of decisions, which is what certifies a leaf.
 fn leaf_beside_witness(
     doc: &ProfileDoc,
     taker: RecipeNodeId,
     (lo, hi): (f64, f64),
-) -> editor_core::resolve::Comparison {
+) -> (editor_core::resolve::Comparison, bool) {
     use editor_core::analysis::{BoxAxis, ParamBox};
     let tol = Tol::witness();
     let slide = doc.var_named("slide").expect("slide");
-    let nominal = EvalOptions::default();
+    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
+    let stop = editor_core::Stop::default();
+    let nominal = editor_core::drive::witness_options(&analyzed, &stop);
     let witness: Evaluation<f64> = evaluate(doc, None, &CancelToken::new(), &nominal, tol);
     let axes = std::collections::BTreeMap::from([(slide, BoxAxis::Varying { lo, hi })]);
     let opts = EvalOptions {
@@ -471,9 +474,10 @@ fn leaf_beside_witness(
         .0;
     let stand = leaf.stand(taker).expect("the taker builds over the leaf");
     assert_eq!(stand.escalations().len(), 0, "the leaf decides everything");
-    editor_core::resolve::compare_at(&witness, &leaf, taker)
+    let read = editor_core::resolve::compare_at(&witness, &leaf, taker)
         .records
-        .expect("both runs hold a record")
+        .expect("both runs hold a record");
+    (read, record(&witness, taker) == record(&leaf, taker))
 }
 
 /// **A leaf where a census reading turned names the turn** (ERROR-DESIGN
@@ -492,7 +496,8 @@ fn a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted() {
         pin,
     ];
     let (doc, taker) = slid(&parts, TargetAxis::X, 0.02, (0.0, 0.045));
-    let read = leaf_beside_witness(&doc, taker, OUT_OF_THE_NOTCH);
+    let (read, _) = leaf_beside_witness(&doc, taker, OUT_OF_THE_NOTCH);
+    println!("{read:?}");
     assert!(
         read.turned(),
         "the gate's reading turned, and the comparison says {read:?}"
@@ -518,6 +523,6 @@ fn a_pin_resting_on_another_block_does_not_read_as_its_witness() {
         0.0,
         (-0.001, 0.033),
     );
-    let read = leaf_beside_witness(&doc, taker, (0.0295, 0.0305));
-    assert!(read.first.is_some(), "the two records are equal");
+    let (_, equal) = leaf_beside_witness(&doc, taker, (0.0295, 0.0305));
+    assert!(!equal, "the leaf certifies on the witness's record");
 }
