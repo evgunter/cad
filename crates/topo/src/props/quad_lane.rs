@@ -1466,23 +1466,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     if past_its_seam(&lift, payload) {
         return Ok(None);
     }
-    let collapsed: Vec<(geom_brep::ChartSide, f64)> =
-        geom_brep::chart_singularity::collapsed_sides(payload)
-            .into_iter()
-            .filter_map(|(side, _)| {
-                let domain = match side.fixed {
-                    geom_brep::ChartAxis::U => payload.knot_values_u().domain(),
-                    geom_brep::ChartAxis::V => payload.knot_values_v().domain(),
-                };
-                let end = match side.end {
-                    geom_brep::ChartEnd::Low => domain.0,
-                    geom_brep::ChartEnd::High => domain.1,
-                };
-                exact_value(Interval::from_certified(end), false)
-                    .ok()
-                    .map(|value| (side, value))
-            })
-            .collect();
+    let collapsed = collapsed_sides(payload);
     let Some(TrimRectangle { rect, turn, jumps }) = trim_rectangle(&lift, &collapsed)? else {
         return Ok(None);
     };
@@ -1516,6 +1500,31 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         perimeter,
         boundary_defect,
     }))
+}
+
+/// The sides of `payload`'s chart that are one point of the surface, each
+/// held at its domain end's exact value.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn collapsed_sides<T: Decide + Bounds + CertifiedEnclosure>(
+    payload: &geom::NurbsSurface<T>,
+) -> Vec<(geom_brep::ChartSide, f64)> {
+    geom_brep::chart_singularity::collapsed_sides(payload)
+        .into_iter()
+        .filter_map(|(side, _)| {
+            let domain = match side.fixed {
+                geom_brep::ChartAxis::U => payload.knot_values_u().domain(),
+                geom_brep::ChartAxis::V => payload.knot_values_v().domain(),
+            };
+            let end = match side.end {
+                geom_brep::ChartEnd::Low => domain.0,
+                geom_brep::ChartEnd::High => domain.1,
+            };
+            exact_value(Interval::from_certified(end), false)
+                .ok()
+                .map(|value| (side, value))
+        })
+        .collect()
 }
 
 /// Whether `lift` moved a row by a period to a corner wholly outside the
@@ -2042,7 +2051,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     let mut chords = Vec::new();
     let mut ends = Vec::with_capacity(loops.len());
     for (walk, placed) in loops.iter().zip(&lifts) {
-        chords.extend(loop_chords(body, walk, placed)?);
+        chords.extend(loop_chords(body, payload, walk, placed, band)?);
         ends.push(chords.len());
     }
     // A boundary past the seam of its closed chart is read on the chart's
@@ -2157,7 +2166,9 @@ const UNMINTED_ROW: &str = "NURBS face half-edge carries no stored pcurve cache 
                             before mass properties";
 
 /// **One loop of a trimmed face as the trimmed lane reads it**: a chord per
-/// half-edge, in the traversal's order, each beside its image in `lift`.
+/// half-edge, in the traversal's order, each beside its image in `lift`,
+/// and one along each collapsed side the loop walks between two of them
+/// ([`along_a_collapsed_side`]).
 ///
 /// # Errors
 ///
@@ -2167,8 +2178,10 @@ const UNMINTED_ROW: &str = "NURBS face half-edge carries no stored pcurve cache 
 // only through QuadLane::certified and never formed at a dual
 fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
+    payload: &geom::NurbsSurface<T>,
     (edges, hes): &super::FlatLoop<T>,
     lift: &crate::pcurves::Lift<T>,
+    band: Band,
 ) -> Result<Vec<TrimChord>, PropsError> {
     let ring = |x: T| Interval::from_certified(x);
     let mut chords: Vec<TrimChord> = Vec::with_capacity(edges.len());
@@ -2277,18 +2290,28 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
             env: ring(chord_envelope(cache)),
         });
     }
-    // **One bracket per shared vertex.** Two consecutive half-edges
-    // meet at a vertex, and each reads it through its OWN pcurve —
+    // **A joint is one shared vertex, or a step along a collapsed side.**
+    // A step is a chord of its own between the two images' ends
+    // ([`along_a_collapsed_side`]), which stand at two chart points of one
+    // point of the surface: each keeps its own bracket. At a shared vertex
+    // two half-edges meet, and each reads it through its OWN pcurve —
     // an `IsoLine`'s `eval(t)` against a `General`'s clamped end —
     // so at `f64` the two reads can differ by the certification's
     // own size (2.2e-16 on the P-2 fixture, where the image's
     // control box is `u ∈ [2 − 2.2e-16, 2]` against the rim's exact
-    // `u = 2`). Hulling them makes the walk close by construction
+    // `u = 2`). Hulling the two makes the walk close there by construction
     // and hands the door the honest bracket for the vertex; the
     // door's own closure check then guards a CALLER, not this
     // assembler's rounding.
+    let collapsed = collapsed_sides(payload);
+    let mut along = Vec::new();
     for i in 0..chords.len() {
         let j = (i + 1) % chords.len();
+        let step = (chords[i].b, chords[j].a);
+        if let Some(side) = along_a_collapsed_side(payload, &collapsed, step, band) {
+            along.push((i + 1, side));
+            continue;
+        }
         let merged = (
             Interval::hull(chords[i].b.0, chords[j].a.0),
             Interval::hull(chords[i].b.1, chords[j].a.1),
@@ -2296,7 +2319,55 @@ fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
         chords[i].b = merged;
         chords[j].a = merged;
     }
+    // From the last, so that each place still counts the edges' chords.
+    for (at, side) in along.into_iter().rev() {
+        chords.insert(at, side);
+    }
     Ok(chords)
+}
+
+/// **The chord a loop walks along a collapsed side of its chart**: where
+/// one image ends and the next begins at two places of one side that is a
+/// single point of the surface (`collapsed`, [`collapsed_sides`]), the
+/// boundary of the region runs along the side between them, and no edge
+/// lies there. `None` at every other joint, whose two readings are one
+/// chart point.
+///
+/// The chord runs between the two images' own ends, and is charged how far
+/// they stand off the side, as an edge's is its envelope. Which joints are
+/// read so is a choice between two enclosures and records no decision: a
+/// joint read as one point is given the hull of its two readings, which
+/// holds the side's whole stretch as rounding.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn along_a_collapsed_side<T: Decide + Bounds + CertifiedEnclosure>(
+    payload: &geom::NurbsSurface<T>,
+    collapsed: &[(geom_brep::ChartSide, f64)],
+    (from, to): ((Interval, Interval), (Interval, Interval)),
+    band: Band,
+) -> Option<TrimChord> {
+    let (sup_u, sup_v) = payload.stretch_sup();
+    collapsed.iter().find_map(|&(side, value)| {
+        let (off, run) = match side.fixed {
+            geom_brep::ChartAxis::U => ([from.0, to.0], [from.1, to.1]),
+            geom_brep::ChartAxis::V => ([from.1, to.1], [from.0, to.0]),
+        };
+        let metres = Interval::from_certified(match side.fixed {
+            geom_brep::ChartAxis::U => sup_u.get(),
+            geom_brep::ChartAxis::V => sup_v.get(),
+        });
+        let parted = certified_lo(run[0] - run[1]) > 0.0 || certified_hi(run[0] - run[1]) < 0.0;
+        let off = (off.iter())
+            .map(|&x| ((x - Interval::point(value)) * metres).mag())
+            .fold(0.0, geom_core::interval::max_bound);
+        (parted && off <= band.zero()).then(|| TrimChord {
+            a: from,
+            b: to,
+            piece: None,
+            forward: true,
+            env: Interval::point(off),
+        })
+    })
 }
 
 /// A patch's lifted control net carried by `−centre`, when the flux is
@@ -4029,6 +4100,104 @@ mod mid_pad_rows {
                 r_lo <= lo && hi <= r_hi,
                 "[{lo}, {hi}] rebuilt as [{r_lo}, {r_hi}]"
             );
+        }
+    }
+}
+
+/// The step a loop walks along a collapsed side ([`along_a_collapsed_side`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod collapsed_step_rows {
+    /// A bidegree (1, 1) wall over `[0, 1]²` on `control`, in the order
+    /// `(0, 0), (0, 1), (1, 0), (1, 1)`.
+    fn wall(control: [[f64; 3]; 4], weights: [f64; 4]) -> geom::NurbsSurface<f64> {
+        let knots = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        geom::NurbsSurface::new(
+            knots(),
+            knots(),
+            control
+                .map(|[x, y, z]| geom_core::Point3::new(x, y, z))
+                .to_vec(),
+            weights.to_vec(),
+        )
+        .unwrap()
+    }
+
+    /// The chord a loop walks on `wall` between the chart points `from` and
+    /// `to`: its two ends and its charge.
+    fn step_on(
+        wall: &geom::NurbsSurface<f64>,
+        from: (f64, f64),
+        to: (f64, f64),
+    ) -> Option<([f64; 4], f64)> {
+        use geom_core::interval::certification::Certification as _;
+        use geom_core::interval::{Interval, certified_hi};
+        let at = |(u, v)| (Interval::point(u), Interval::point(v));
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        super::along_a_collapsed_side(
+            wall,
+            &super::collapsed_sides(wall),
+            (at(from), at(to)),
+            band,
+        )
+        .map(|c| {
+            assert!(c.piece.is_none(), "a step is a straight chord");
+            (
+                [c.a.0, c.a.1, c.b.0, c.b.1].map(certified_hi),
+                certified_hi(c.env),
+            )
+        })
+    }
+
+    /// **A step is a chord only on a side that is one stored point**
+    /// ([`super::along_a_collapsed_side`]): either way along it, whatever
+    /// the side's weights and whichever side it is, and charged how far its
+    /// ends stand off it. A side a tenth of the band's zero long is no
+    /// collapsed side, and a step off the side, from it, across a corner to
+    /// another or with no length is none.
+    ///
+    /// Red against: a side read collapsed by its length, a step's charge
+    /// dropped, and either end of the step left unread.
+    #[test]
+    fn a_step_is_walked_only_along_a_collapsed_side() {
+        let zero = geom_core::Band::linear(geom_core::Tol::witness())
+            .unwrap()
+            .zero();
+        let (p, far) = ([3.0, 1.0, 2.0], [[4.0, 1.0, 2.0], [3.5, 2.0, 2.5]]);
+        let one = [1.0; 4];
+        let low_u = wall([p, p, far[0], far[1]], one);
+        let (up, down) = (((0.0, 0.2), (0.0, 0.9)), ((0.0, 0.9), (0.0, 0.2)));
+        assert_eq!(
+            step_on(&low_u, up.0, up.1),
+            Some(([0.0, 0.2, 0.0, 0.9], 0.0))
+        );
+        assert_eq!(
+            step_on(&low_u, down.0, down.1),
+            Some(([0.0, 0.9, 0.0, 0.2], 0.0))
+        );
+        let weighted = wall([p, p, far[0], far[1]], [1.0, 2.0, 1.0, 1.0]);
+        assert!(step_on(&weighted, up.0, up.1).is_some(), "unequal weights");
+        let high_v = wall([far[0], p, far[1], p], one);
+        assert!(step_on(&high_v, (0.7, 1.0), (0.1, 1.0)).is_some());
+        // Both ends collapsed: each side has its own step, and no step runs
+        // from one to the other.
+        let both = wall([p, p, far[0], far[0]], one);
+        assert!(step_on(&both, (0.0, 0.0), (0.0, 1.0)).is_some());
+        assert!(step_on(&both, (1.0, 1.0), (1.0, 0.0)).is_some());
+        assert!(step_on(&both, (0.0, 0.0), (1.0, 0.0)).is_none());
+
+        let short = wall([p, [p[0] + 0.1 * zero, p[1], p[2]], far[0], far[1]], one);
+        assert!(step_on(&short, up.0, up.1).is_none(), "a short side");
+        assert!(step_on(&low_u, (1.0, 0.2), (1.0, 0.9)).is_none());
+        assert!(step_on(&low_u, (0.0, 0.4), (0.0, 0.4)).is_none());
+        // Off the side by a part of the band: charged at least that far.
+        let off = 0.25 * zero;
+        for (a, b) in [(off, 0.0), (0.0, off)] {
+            let (_, charge) = step_on(&low_u, (a, 0.2), (b, 0.9)).unwrap();
+            assert!(charge >= off && charge <= zero, "charged {charge:e}");
+        }
+        for (a, b) in [(1e3 * zero, 0.0), (0.0, 1e3 * zero)] {
+            assert!(step_on(&low_u, (a, 0.2), (b, 0.9)).is_none());
         }
     }
 }
