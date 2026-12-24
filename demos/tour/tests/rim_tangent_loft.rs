@@ -5,7 +5,6 @@
 use crate::common::rim_tangent_loft::rim_tangent_loft;
 use demo_tour::klein::{ZTOP, meridian};
 use pncad::geom_core::Tol;
-use pncad::prelude::SurfaceKind;
 use pncad::topo::{AtRestBody, BooleanError, BooleanResult, Surface};
 
 /// **What the loft is for**: a side of its outer wall starts on the
