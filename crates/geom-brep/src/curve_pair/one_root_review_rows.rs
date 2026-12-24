@@ -1,13 +1,10 @@
-//! NEVER MERGE AS IT STANDS: rows of the second read of PR 10287, at
-//! `c81d43778`, for the implementer to take in: green there, and red for a
-//! mutant of `pose.rs` that all of `curve_pair`'s rows leave green. The rows of
-//! the first read are in `found_meeting_rows` now.
+//! NEVER MERGE AS IT STANDS: a row of the third read of PR 10287, at
+//! `06754acc3`, for the implementer to take in. The rows of the earlier reads
+//! are in `found_meeting_rows` now.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use core::f64::consts::TAU;
-
-use geom::{Circle, Curve3, Frame};
+use geom::{Curve3, Ellipse, Frame};
 use geom_core::{Band, Point3, Size, UnitVec3, Vec3};
 
 use super::{Span, meet};
@@ -18,45 +15,40 @@ fn v([x, y, z]: [f64; 3]) -> Vec3<f64> {
     Vec3::new(x, y, z)
 }
 
-/// The circle of radius `r` about the origin in `z = 0`, its angle from `+x`.
-fn circle(r: f64) -> Curve3<f64> {
+/// **The bound by the lean is taken only where twice the swing of the line's
+/// height over the conic is within the zero.** `found_meeting_rows`'
+/// `a_line_from_a_thin_ellipses_tip_in_its_plane_is_one_meeting`, the line
+/// leaning: from the tip of an ellipse `8 ε` round, stopping short of the
+/// ellipse's side, its height over the plane swinging `swing` zeros either way
+/// round the whole ellipse. At `0.45` the whole turn is `0.9` zeros and the
+/// root past the line's end is dropped: one meeting. At `0.6` it is `1.2`, no
+/// bound holds at that tip, and the pair refuses
+/// (`work/cpair/a-line-leaning-over-a-tip-tighter-than-the-band-refuses-for-a-root-past-an-end.md`).
+///
+/// Red for two mutants of `Slant::way_out` that all of `curve_pair`'s rows
+/// leave green at `06754acc3`: the swing not asked against the zero, which
+/// answers at any lean, and one swing taken for the whole turn, which answers
+/// at `0.6`.
+#[test]
+fn a_line_leaning_from_a_thin_ellipses_tip_asks_its_whole_turn() {
+    let band = Band::new(Z, 10.0 * Z).unwrap();
+    let (a, b) = (2.645e-4, 1.4674e-6);
     let frame = Frame::new(
         Point3::new(0.0, 0.0, 0.0),
         v([0.0, 0.0, 1.0]),
         v([1.0, 0.0, 0.0]),
     );
-    Curve3::Circle(Circle::new(frame, Size::fixture(r)))
-}
-
-fn line(origin: Point3<f64>, dir: [f64; 3]) -> Curve3<f64> {
-    Curve3::line(origin, UnitVec3::squared(v(dir)))
-}
-
-/// How many meetings each order lists, `None` where it refuses.
-fn counts(a: &Span<'_, f64>, b: &Span<'_, f64>, band: Band) -> [Option<usize>; 2] {
-    [meet(a, b, band), meet(b, a, band)].map(|m| m.ok().map(|m| m.points.len()))
-}
-
-/// **A line's touch counts how far it lies over the conic's plane.** A line
-/// cuts a sliver `0.6 ε` deep off a circle and lies `up` over its plane; the
-/// circle's arc comes round to a gap at one crossing, so both its ends are
-/// found. `0.9 ε` over, the two are `1.08 ε` apart between the crossings: in
-/// the band's gap, and one meeting or two is undecided. In the plane they are
-/// one stretch. Red where the line's touch is read in the plane alone, which
-/// answers the first with the arc's ends.
-#[test]
-fn a_lines_touch_counts_its_height_over_the_plane() {
-    let band = Band::new(Z, 10.0 * Z).unwrap();
-    let r = 0.5;
-    let c = circle(r);
-    let at = ((r - 0.6 * Z) / r).acos();
-    let half = 15.0 * Z / r;
-    let arc = Span::new(&c, (at + half, at + TAU - half));
-    let over = |up: f64| {
-        let l = line(Point3::new(r - 0.6 * Z, 0.0, up), [0.0, 1.0, 0.0]);
-        counts(&arc, &Span::new(&l, (-0.2, 0.2)), band)
+    let c = Curve3::Ellipse(Ellipse::new(frame, Size::fixture(a), Size::fixture(b)));
+    let arc = Span::new(&c, (-0.0455, 0.047));
+    let turn = 0.233_f64;
+    let read = |swing: f64, long: f64| {
+        let dir = v([-turn.cos(), turn.sin(), swing * Z / a]);
+        let l = Curve3::line(Point3::new(a, 0.0, 0.0), UnitVec3::squared(dir));
+        let own = Span::new(&l, (0.0, long));
+        [meet(&arc, &own, band), meet(&own, &arc, band)].map(|m| m.ok().map(|m| m.points.len()))
     };
-    assert_eq!(over(0.9 * Z), [None; 2], "over the plane");
-    let flat = over(0.0);
-    assert!(flat.iter().all(Option::is_some), "in it: {flat:?}");
+    for long in [35e-9, 37.5e-9, 40e-9] {
+        assert_eq!(read(0.45, long), [Some(1); 2], "{long:e} long");
+        assert_eq!(read(0.6, long), [None; 2], "{long:e} long");
+    }
 }

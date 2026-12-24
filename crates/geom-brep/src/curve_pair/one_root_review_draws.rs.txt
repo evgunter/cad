@@ -221,6 +221,44 @@ pub fn coaxial(seed: u64, i: u64) -> String {
     format!("{i}|co ra={ra:.3e} drb={:.2e} dc={:.2e} flip={flip} sa={sa:?} sb={sb:?}|{s} {n1} {n2}|{r0}|{r1}\n", rb - ra, (ob - Point3::origin()).norm())
 }
 
+/// A needle conic, its lesser half-width a few escalations, and a line near its
+/// long axis or through a point near its tip.
+pub fn needle(seed: u64, i: u64) -> String {
+    let mut g = Rng::from_seed(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ i.wrapping_mul(0xd134_2543_de82_ef95) ^ 0x5eed1e);
+    let r = &mut g; for _ in 0..4 { r.next_u64(); }
+    let kk: f64 = std::env::var("AG_K").ok().and_then(|s| s.parse().ok()).unwrap_or(10.0);
+    let esc = kk * E;
+    let (p, q, n) = frame(r);
+    let b = esc * match r.below(4) { 0 => r.range(1.02, 1.3), 1 => r.range(1.3, 4.0), 2 => r.log_uniform(4.0, 100.0), _ => r.log_uniform(100.0, 1e4) };
+    let a = b * match r.below(3) { 0 => r.log_uniform(3.0, 100.0), 1 => r.log_uniform(100.0, 1e4), _ => r.log_uniform(1e4, 1e6) };
+    let a = a.min(10.0);
+    let o = Point3::origin();
+    let pt = |t: f64| o + p * (a * t.cos()) + q * (b * t.sin());
+    let speed = |t: f64| (a * t.sin()).hypot(b * t.cos());
+    // Through a point of the conic, mostly near a tip.
+    let th1 = match r.below(4) { 0 => sgn(r) * r.log_uniform(1e-6, 1.0), 1 => PI + sgn(r) * r.log_uniform(1e-6, 1.0), 2 => sgn(r) * (0.5 * PI - r.log_uniform(1e-6, 1.0)), _ => r.range(0.0, TAU) };
+    let turn = match r.below(4) { 0 => 0.0, 1 => sgn(r) * r.log_uniform(1e-8, 1e-3), 2 => sgn(r) * r.log_uniform(1e-3, 0.5), _ => r.range(0.0, TAU) };
+    // Lean: the swing of the height over the whole conic, in zeros.
+    let swing = match r.below(4) { 0 => 0.0, 1 => r.log_uniform(0.01, 0.5), 2 => r.log_uniform(0.5, 3.0), _ => r.log_uniform(3.0, 300.0) };
+    let lean = sgn(r) * swing * E / (2.0 * a);
+    let w = p * turn.cos() + q * turn.sin();
+    let m = n.cross(w);
+    let off = m * (match r.below(3) { 0 => 0.0, 1 => r.range(-1.5, 1.5) * E, _ => sgn(r) * r.range(0.0, 1.2) * esc }) + n * (r.range(-1.0, 1.0) * E * (r.below(3) / 2) as f64);
+    let dir = { let x = w + n * lean; x * (1.0 / x.norm()) };
+    let lo = pt(th1) + off;
+    let line = Curve3::line(lo, UnitVec3::squared(dir));
+    let far = |r: &mut Rng| r.log_uniform(1e-3, 3.0) * a;
+    let end = |r: &mut Rng| match r.below(5) { 0 => 0.0, 1 => r.range(-1.5, 1.5) * E, 2 => sgn(r) * r.log_uniform(1.0, 100.0) * esc, 3 => sgn(r) * r.log_uniform(1e-3, 1.0) * b, _ => sgn(r) * r.log_uniform(1e-3, 3.0) * a };
+    let (mut s0, mut s1) = match r.below(3) { 0 => (-far(r), far(r)), 1 => (end(r), far(r)), _ => (-far(r), end(r)) };
+    if s0 > s1 { core::mem::swap(&mut s0, &mut s1); }
+    if s1 - s0 < 1e-12 { s1 = s0 + b; }
+    let span = arc_span(r, &[th1, 0.0, PI, 0.5 * PI, -th1], &speed);
+    let arc = conic_arc(o, p, q, a, b, span);
+    let run = Arc { c: line, span: (s0, s1), kind: 0, dat: (lo, dir, m, 0.0, 0.0) };
+    let (s, n1, n2, r0, r1) = judge(&arc, &run, i);
+    format!("{i}|nd a={a:.3e} b/esc={:.3} tip/esc={:.2e} th1={th1:.3e} turn={turn:.1e} swing={swing:.2} off={:.2} arc={span:?} line={:?}|{s} {n1} {n2}|{r0}|{r1}\n", b / esc, b * b / a / esc, off.norm() / E, (s0, s1))
+}
+
 pub fn tip() {
     use geom_brep::curve_pair::{Span, meet};
     use geom_core::{Size, Band};
@@ -252,7 +290,7 @@ pub fn tip() {
 
 pub fn run(which: &str) {
     if which == "tip" { return tip(); }
-    let f: fn(u64, u64) -> String = match which { "lc" => line_conic, "cc" => circles, "ee" => conics, "lx" => across, "co" => coaxial, _ => panic!() };
+    let f: fn(u64, u64) -> String = match which { "lc" => line_conic, "cc" => circles, "ee" => conics, "lx" => across, "co" => coaxial, "nd" => needle, _ => panic!() };
     let n: u64 = std::env::var("AG_N").ok().and_then(|s| s.parse().ok()).unwrap_or(2000);
     let seed: u64 = std::env::var("AG_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
     if let Ok(w) = std::env::var("AG_DBG") { for i in w.split(',') { print!("{}", f(seed, i.parse().unwrap())); } return; }

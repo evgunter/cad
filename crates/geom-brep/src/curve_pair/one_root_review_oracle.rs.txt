@@ -12,10 +12,10 @@ use test_utils::fuzz::Rng;
 use geom_brep::curve_pair::{Hit, MeetFault, Meeting, Span, SpanEnd, meet};
 
 const E: f64 = 1e-9;
-const K: f64 = 10.0;
+static KK: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| std::env::var("AG_K").ok().and_then(|s| s.parse().ok()).unwrap_or(10.0));
 
 pub fn band() -> Band {
-    Band::new(E, K * E).unwrap()
+    Band::new(E, *KK * E).unwrap()
 }
 
 pub fn ellipse(c: Point3<f64>, n: Vec3<f64>, a: f64, b: f64, u: Vec3<f64>) -> Curve3<f64> {
@@ -138,7 +138,7 @@ impl Arc {
         for t in ts {
             let q = self.c.eval(t);
             let d = other.dist(q);
-            if d < 1.03 * K * E {
+            if d < 1.03 * *KK * E {
                 if !on { out.push((Vec::new(), false)); }
                 on = true;
                 let last = out.last_mut().unwrap();
@@ -156,7 +156,7 @@ impl Arc {
         let (t0, t1) = self.span;
         let (_, _, _, a, b) = self.dat;
         let vmax = match self.kind { 0 => 1.0, 1 => a.max(b), _ => 3.0 };
-        let level = 1.03 * K * E;
+        let level = 1.03 * *KK * E;
         let mut out: Vec<(Vec<Point3<f64>>, bool)> = Vec::new();
         let mut on = false;
         let mut t = t0;
@@ -188,7 +188,7 @@ fn clusters(all: &[(Vec<Point3<f64>>, bool)]) -> (Vec<usize>, Vec<usize>) {
     for i in 0..all.len() {
         for j in 0..i {
             let ends = |x: &[Point3<f64>]| [x[0], x[x.len() - 1]];
-            let near = |p: &[Point3<f64>], q: &[Point3<f64>]| p.iter().any(|a| q.iter().any(|b| (*a - *b).norm() < 1.03 * K * E + 10.5 * E));
+            let near = |p: &[Point3<f64>], q: &[Point3<f64>]| p.iter().any(|a| q.iter().any(|b| (*a - *b).norm() < 1.03 * *KK * E + 10.5 * E));
             if near(&ends(&all[i].0), &all[j].0) || near(&ends(&all[j].0), &all[i].0) {
                 let (x, y) = (of[i], of[j]);
                 of.iter_mut().for_each(|o| if *o == x { *o = y });
@@ -425,7 +425,7 @@ pub fn judge_with(arc: &Arc, run: &Arc, i: u64, quick: bool) -> (usize, usize, u
     for (n, ps) in kept.iter().enumerate() {
         if !res[n].starts_with("OK") { continue; }
         for &g in &good {
-            if !ps.iter().any(|&p| reach(g, p) < 1.2 * K * E) {
+            if !ps.iter().any(|&p| reach(g, p) < 1.2 * *KK * E) {
                 let e = ends.iter().any(|&q| reach(g, q) < E);
                 res[n] += if e { " MISS-END" } else { " MISS-FAR" };
             }
@@ -518,7 +518,7 @@ pub mod boxed {
         let arc = if gap_shape { (k(0.0), T::pi() + T::pi() - turn) } else { (k(0.0) - turn, k(0.0)) };
         let (a, b) = (Span::new(&c, arc), Span::new(&l, (k(0.0) - q(4), q(1))));
         let br = Bracket::open();
-        let met = if swap { meet(&b, &a, Band::new(E, K * E).unwrap()) } else { meet(&a, &b, Band::new(E, K * E).unwrap()) };
+        let met = if swap { meet(&b, &a, Band::new(E, *KK * E).unwrap()) } else { meet(&a, &b, Band::new(E, *KK * E).unwrap()) };
         let log = br.finish();
         let side = |h: Hit<T>| match h { Hit::End(SpanEnd::Start) => 'S', Hit::End(SpanEnd::Stop) => 'T', Hit::On { .. } => 'o' };
         let hits = met.ok().map(|m| {
