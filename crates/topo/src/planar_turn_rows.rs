@@ -340,7 +340,12 @@ fn a_loop_that_encloses_nothing_refuses<T: geom_core::Bounds + AtRestPolicy>() {
 fn an_edge_with_no_enclosure_is_not_yet_read() {
     let (mut body, arc) =
         crate::test_support_fixtures::spiric_cap(2.0, 0.5, 0.3, (0.2, 0.9), tol());
-    assert_eq!(of_the_turn(tier_3(&body).0), []);
+    // Both its faces are out along `+x`, so one of them is turned over.
+    let read = of_the_turn(tier_3(&body).0);
+    assert!(
+        matches!(read[..], [ValidationError::LoopRoleInverted { .. }]),
+        "{read:?}"
+    );
     let key = body.get_edge(arc).unwrap().curve;
     let stored = body.get_curve_geom(key).unwrap().certified().unwrap();
     let (carrier, (t0, t1)) = (stored.carrier(), stored.params());
