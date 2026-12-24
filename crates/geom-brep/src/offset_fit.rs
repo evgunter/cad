@@ -3976,7 +3976,7 @@ mod recourse_tests {
             OffsetFitError::Band(bands[0]),
             OffsetFitError::Band(bands[1]),
         ];
-        // Fifteen variants; `Fit` at its two narrow-span arms and an
+        // Sixteen variants; `Fit` at its two narrow-span arms and an
         // unproven one, `WallReached` at both caps, which the
         // message names in two different words, `BoundNotFinite` at
         // both of its `best` cases, which are two different messages sending the caller
@@ -3985,7 +3985,7 @@ mod recourse_tests {
         // which it names as no number, `MintLimb` at its limb's NaN and
         // finite bounds, and `Band` at both arms `Band::linear` can
         // return.
-        assert_eq!(arms.len(), 23, "an arm was added without a row here");
+        assert_eq!(arms.len(), 24, "an arm was added without a row here");
         for arm in &arms {
             let msg = arm.render(crate::recourse::Reading::Build);
             let delegated = match arm {
@@ -4634,7 +4634,7 @@ mod traced_rounds {
     /// finite bound. Round 5, the last a factor of 1 admits, is the first
     /// to bound any: 468 of its 1196 cells. So the refusal is a cap reached,
     /// and a factor of 2 admits two more rounds, which leave 50 open of
-    /// 3850 and then none, and the fit certifies.
+    /// 3850 and then none (`tests/a_cap_reached.rs` has that fit).
     ///
     /// At `d = 1e-9` the same grids leave every cell open at 1, so nothing
     /// shows that refining narrows and the refusal claims no cap, though
@@ -4664,11 +4664,6 @@ mod traced_rounds {
         assert!(rounds[..5].iter().all(|r| r.4 == 1.0), "{rounds:?}");
         assert!((rounds[5].4 - 0.625).abs() < 5e-3, "{rounds:?}");
         assert!(rounds.iter().all(|r| r.1 == f64::INFINITY));
-
-        let (rounds, end) = trace(&base, 1e-8, 1e-3, 2);
-        assert_eq!(end.unwrap(), 7);
-        assert_eq!((rounds[6].2, rounds[6].3), (3850, 50));
-        assert!(rounds[6].1 == f64::INFINITY && rounds[7].1 < 4e-8);
 
         let (rounds, end) = trace(&base, 1e-9, 1e-3, 1);
         assert!(rounds.iter().all(|r| r.2 == r.3), "{rounds:?}");

@@ -2756,14 +2756,20 @@ failure-output = "immediate-final"
 #   14.3 s   editor-core::all a_capped_node_is_asked_again::a_capped_node_is_asked_again_at_a_larger_factor
 #   13.8 s   geom-brep::all offset_fit::a_fit_with_no_answer_is_capped_and_then_stalls
 #   13.3 s   geom-brep::all offset_fit::a_retry_on_the_reached_cap_alone_gets_the_fit
-#    4.33 s  editor-core::all a_capped_node_is_asked_again::a_record_out_of_a_smaller_allowance_is_no_record_of_the_run
+#   34.3 s   geom-brep offset_fit::traced_rounds::the_never_finite_fits_last_admitted_round_is_the_first_to_bound_a_cell
+#   31.6 s   geom-brep::all a_cap_reached::a_real_seed_over_the_cap_starts_at_twice_it
+#   24.3 s   geom-brep::all a_cap_reached::a_retry_on_the_reached_cap_alone_gets_the_never_finite_fit
+#   16.4 s   geom-brep::all budget_faces::quarter_cylinder_at_delta_1e_9_keeps_every_faces_payload_invariants
+#   10.3 s   geom-brep offset_fit::traced_rounds::a_bound_lower_by_one_rounding_counts_as_narrowing
+#    8.51 s  editor-core::all a_capped_node_is_asked_again::a_record_that_refused_serves_its_own_allowance_alone
 #    1.28 s  editor-core::all a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=saddle_wall_offset_fit::a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit)) |
-  (binary_id(geom-brep::all) & (test(=offset_fit::a_larger_factor_moves_no_fit) | test(=offset_fit::a_fit_with_no_answer_is_capped_and_then_stalls) | test(=offset_fit::a_retry_on_the_reached_cap_alone_gets_the_fit))) |
+  (binary_id(geom-brep::all) & (test(=offset_fit::a_larger_factor_moves_no_fit) | test(=offset_fit::a_fit_with_no_answer_is_capped_and_then_stalls) | test(=offset_fit::a_retry_on_the_reached_cap_alone_gets_the_fit) | test(=a_cap_reached::a_real_seed_over_the_cap_starts_at_twice_it) | test(=a_cap_reached::a_retry_on_the_reached_cap_alone_gets_the_never_finite_fit) | test(=budget_faces::quarter_cylinder_at_delta_1e_9_keeps_every_faces_payload_invariants))) |
+  (binary_id(geom-brep) & (test(=offset_fit::traced_rounds::the_never_finite_fits_last_admitted_round_is_the_first_to_bound_a_cell) | test(=offset_fit::traced_rounds::a_bound_lower_by_one_rounding_counts_as_narrowing))) |
   (binary_id(topo) & test(=validate::offset_fit_door_rows::a_face_fitted_at_a_larger_factor_is_certified_with_none)) |
-  (binary_id(editor-core::all) & (test(=a_capped_node_is_asked_again::a_capped_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_record_out_of_a_smaller_allowance_is_no_record_of_the_run) | test(=a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read))) |
+  (binary_id(editor-core::all) & (test(=a_capped_node_is_asked_again::a_capped_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_record_that_refused_serves_its_own_allowance_alone) | test(=a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read))) |
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |

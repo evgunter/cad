@@ -1,17 +1,19 @@
-//! The refinement loop's three faces, pinned from outside the module
+//! The refinement loop's faces, pinned from outside the module
 //! over a corpus rather than one instance each: every refusal the
 //! corpus reaches keeps its face's own payload invariants — the two
 //! faces that carry a bound carry a finite one, every face that carries
 //! a bound also carries the smallest any round reached, no larger than
 //! its last and on a grid no finer, every grid is within the sample
 //! cap, a not-finite face carries the
-//! smallest finite bound or none — and every message names the lever
+//! smallest finite bound or none, a cap met with cells open and closing
+//! counts them — and every message names the lever
 //! its face's doc claims.
 //!
-//! The corpus is the quarter cylinder at two deltas x 5 tolerances,
+//! The corpus is the quarter cylinder at three deltas x 5 tolerances,
 //! one `#[test]` per (base, δ) column: the sample cap's witness
-//! (δ = 1e-6) and the witness of a not-finite bound with no finite
-//! round behind it (δ = 1e-8). `tests/offset_fit.rs` pins each refusal
+//! (δ = 1e-6), the witness of a cap met while the open part of the chart
+//! shrank (δ = 1e-8), and the witness of a not-finite bound with no finite
+//! round behind it (δ = 1e-9). `tests/offset_fit.rs` pins each refusal
 //! face by name in a single row; these columns read the same faces
 //! across a tolerance sweep. Each column claims its face by name, and
 //! refuses to pass if it reached no refusal face at all.
@@ -70,6 +72,8 @@ fn best_is_the_smallest(
 #[derive(Default)]
 struct Faces {
     cap: u32,
+    /// A cap met while the open part of the chart shrank.
+    open: u32,
     /// A not-finite bound with no finite round behind it.
     not_finite_none: u32,
     /// A not-finite bound that lost a finite round.
@@ -79,7 +83,7 @@ struct Faces {
 
 impl Faces {
     fn total(&self) -> u32 {
-        self.cap + self.not_finite_none + self.not_finite_lost + self.stalled
+        self.cap + self.open + self.not_finite_none + self.not_finite_lost + self.stalled
     }
 }
 
@@ -140,6 +144,21 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 );
                 ("cap", achieved)
             }
+            Err(OffsetFitError::OpenAtWall {
+                capped,
+                open,
+                rounds: _,
+                grid,
+                d: dd,
+                tolerance,
+            }) => {
+                seen.open += 1;
+                assert_eq!((dd, tolerance), (d, t), "{name} d={d} t={t}");
+                assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
+                assert_eq!(capped.ran_out().spent(), grid.0 * grid.1);
+                assert!(0 < open.0 && open.0 < open.1, "{name} d={d}: {open:?}");
+                ("open", f64::NAN)
+            }
             Err(OffsetFitError::BoundNotFinite {
                 rounds: _,
                 grid,
@@ -188,7 +207,7 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
                 );
                 ("stalled", achieved)
             }
-            Err(e) => panic!("{name} d={d} t={t}: the loop left the three faces: {e:?}"),
+            Err(e) => panic!("{name} d={d} t={t}: the loop left the four faces: {e:?}"),
         };
         // The census row. The face is pinned by name, because which
         // face a request wears is the thing a change to the bound
@@ -224,8 +243,8 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
         moved.join("; ")
     );
     eprintln!(
-        "{name} d={d}: cap={} not_finite(none)={} not_finite(lost)={} stalled={}",
-        seen.cap, seen.not_finite_none, seen.not_finite_lost, seen.stalled
+        "{name} d={d}: cap={} open={} not_finite(none)={} not_finite(lost)={} stalled={}",
+        seen.cap, seen.open, seen.not_finite_none, seen.not_finite_lost, seen.stalled
     );
     assert!(
         seen.total() > 0,
@@ -236,21 +255,32 @@ fn column(name: &str, base: &NurbsSurface<f64>, d: f64, want: [(&str, f64); 5]) 
 
 /// Every face this column reaches keeps its own payload invariants,
 /// the table is this column's row of the corpus census, and this is
-/// the corpus's witness of the not-finite face with no finite round
-/// behind it.
+/// the corpus's witness of a cap met while the open part of the chart
+/// shrank.
 #[test]
 fn quarter_cylinder_at_delta_1e_8_keeps_every_faces_payload_invariants() {
     let faces = column(
         "quarter_cylinder",
         &quarter_cylinder(1.0, 1.0),
         1e-8,
-        [
-            ("not-finite", f64::NAN),
-            ("not-finite", f64::NAN),
-            ("not-finite", f64::NAN),
-            ("not-finite", f64::NAN),
-            ("not-finite", f64::NAN),
-        ],
+        [("open", f64::NAN); 5],
+    );
+    assert!(
+        faces.open > 0,
+        "this column is the corpus's witness of a cap met with cells open and closing, \
+         and it no longer reaches that face"
+    );
+}
+
+/// The same a decade down, the corpus's witness of the not-finite face
+/// with no finite round behind it.
+#[test]
+fn quarter_cylinder_at_delta_1e_9_keeps_every_faces_payload_invariants() {
+    let faces = column(
+        "quarter_cylinder",
+        &quarter_cylinder(1.0, 1.0),
+        1e-9,
+        [("not-finite", f64::NAN); 5],
     );
     assert!(
         faces.not_finite_none > 0,
