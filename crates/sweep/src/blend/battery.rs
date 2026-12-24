@@ -1971,7 +1971,7 @@ fn curved_arm<T: Decide + Bounds>(
             let margin = support_coaxiality(da.max(db), band, not_coaxial)?;
             let axis = (topo::Relation::CoRuled, margin);
             let room = room(ta, tb)?;
-            let arm = arm.ok_or_else(|| unsupported())?;
+            let arm = arm.ok_or_else(unsupported)?;
             let record = room
                 .ruling(&sheet, (ta, tb), size, branch, band)
                 .map_err(arm_missed(at))?;

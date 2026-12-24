@@ -504,13 +504,9 @@ fn an_o_ring_groove_meets_a_flat_in_a_fillet_and_a_chamfer() {
 
 /// All of a part's rims in one call, each to its closed form, so a band
 /// carves a support an earlier one has cut already.
-fn each_part_whole<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
-    verb: Verb,
-    size: f64,
-    inspect: impl Fn(&Body<T>),
-) {
+fn each_part_whole(verb: Verb) {
     for part in parts() {
-        inspect(&builds::<T>(&part, &part.corners, verb, size).body);
+        meshes(&builds::<f64>(&part, &part.corners, verb, 0.08).body);
     }
 }
 
@@ -523,22 +519,54 @@ fn meshes(body: &Body<f64>) {
 
 #[test]
 fn a_parts_rims_fillet_in_one_call() {
-    each_part_whole::<f64>(Verb::Fillet, 0.08, meshes);
+    each_part_whole(Verb::Fillet);
 }
 
 #[test]
 fn a_parts_rims_chamfer_in_one_call() {
-    each_part_whole::<f64>(Verb::Chamfer, 0.08, meshes);
+    each_part_whole(Verb::Chamfer);
+}
+
+/// Every part at `Interval`. Below `ε = 1e-11` an edge's enclosure can be
+/// wider than the band's zero: the surgery then refuses, typed, on the
+/// edge it cannot certify, and any part it does build is held to the same
+/// closed form.
+fn each_part_at_interval(verb: Verb) {
+    let mut built = 0;
+    for part in parts() {
+        let source = body::<Interval>(&part.profile);
+        let rims: Vec<EdgeKey> = part
+            .corners
+            .iter()
+            .map(|&(i, _)| source.one_edge_rim(0, i))
+            .collect();
+        let too_wide = tol().eps() < 1e-11
+            && matches!(
+                blended(&source.body, &rims, verb, 0.04),
+                Err(BlendError::Op { source, .. }) if matches!(
+                    *source,
+                    topo::EulerOpError::DescriptionUncertified {
+                        error: geom_brep::CertifyError::Escalated { .. },
+                        ..
+                    }
+                )
+            );
+        if !too_wide {
+            builds::<Interval>(&part, &part.corners, verb, 0.04);
+            built += 1;
+        }
+    }
+    assert!(built > 0, "{verb:?}: a part builds at every tolerance");
 }
 
 #[test]
 fn a_parts_rims_fillet_at_interval() {
-    each_part_whole::<Interval>(Verb::Fillet, 0.04, |_| ());
+    each_part_at_interval(Verb::Fillet);
 }
 
 #[test]
 fn a_parts_rims_chamfer_at_interval() {
-    each_part_whole::<Interval>(Verb::Chamfer, 0.04, |_| ());
+    each_part_at_interval(Verb::Chamfer);
 }
 
 /// **A chamfer goes on past where its support's circle comes back behind
