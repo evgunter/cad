@@ -34,8 +34,9 @@ use crate::{ProfileDoc, VarId};
 /// with what they read ([`held`]), and each answer with what it asked
 /// ([`KeptAnswer::size`]). A part counts once, however many cuts read it.
 /// The last run's own are kept however much they are, so what is held is
-/// the larger of this and what one document asks.
-const KEPT: usize = 100_000;
+/// the larger of this and what one document asks. One of these takes 130
+/// to 220 bytes in the documents measured, so all of them some 50 MB.
+const KEPT: usize = 250_000;
 
 /// How many versions of one document are held, to say what changed since
 /// each: the last ones the door was asked of.
@@ -801,7 +802,11 @@ mod tests {
             crate::apply(&doc, &edit, Tol::witness()).unwrap().doc
         };
         let steps = steps as usize;
-        assert!(held(&doc) > 2 * steps, "its numbers: {}", held(&doc));
+        assert!(
+            held(&doc) > 4 * steps,
+            "its numbers, each read: {}",
+            held(&doc)
+        );
         let profile = *doc.nodes.keys().last().unwrap();
         let store = KeptProofs::default();
         let run = store.run(&doc);
@@ -814,7 +819,7 @@ mod tests {
             let _ = run.cut(&seeds);
             let now = store.held();
             assert!(
-                now - before > 2 * steps,
+                now - before > 4 * steps,
                 "each cut holds it: {before} {now}"
             );
             before = now;

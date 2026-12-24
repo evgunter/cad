@@ -3960,27 +3960,25 @@ fn edges_of(
     )
 }
 
-/// **What a node holds beside its reads and its slots** ([`Node::beside`]).
+/// **What a node holds beside its reads and its expressions**
+/// ([`Node::own_exprs`]), as [`Node::beside`] says it.
 struct Beside<'a, P, S: Slot> {
     /// A profile's or a path's program.
     program: Option<&'a P>,
     /// A placement's bundle.
     constraints: &'a [crate::mate::Constraint<S>],
-    /// The value an assertion states ([`payload_expr`]).
-    claim: Option<&'a S>,
     /// A loft's sections, by their ids.
     sections: Vec<SectionId>,
 }
 
 impl<P, S: Slot> Node<P, S> {
-    /// What the node holds beside its reads and its slots. Every kind and
+    /// What the node holds beside its reads and its expressions. Every kind and
     /// every field is named, so that one added compiles only once it is
     /// said here whether it is such a thing.
     fn beside(&self) -> Beside<'_, P, S> {
         let nothing = Beside {
             program: None,
             constraints: &[],
-            claim: None,
             sections: Vec::new(),
         };
         match self {
@@ -4004,10 +4002,6 @@ impl<P, S: Slot> Node<P, S> {
                 constraints,
             } => Beside {
                 constraints,
-                ..nothing
-            },
-            Node::Assertion(_) => Beside {
-                claim: payload_expr(self),
                 ..nothing
             },
             Node::Loft {
@@ -4070,7 +4064,8 @@ impl<P, S: Slot> Node<P, S> {
             | Node::Subtract { from: _, tool: _ }
             | Node::World
             | Node::Space
-            | Node::Measure { primitive: _ } => nothing,
+            | Node::Measure { primitive: _ }
+            | Node::Assertion(_) => nothing,
         }
     }
 }
@@ -4083,8 +4078,6 @@ impl<P: crate::program::ProfilePayload> Node<P> {
         let Beside {
             program,
             constraints,
-            // A formula, which holds no id of its own.
-            claim: _,
             sections,
         } = self.beside();
         (constraints.iter().map(|c| Minted::Constraint(c.id)))
@@ -4116,38 +4109,22 @@ where
         if self != other {
             return false;
         }
-        // What no slot addresses is invisible to the slot walk below, and
-        // the `PartialEq` above compares its floats by value, so it is
-        // compared here by its bits: otherwise a `0.0` and a `-0.0` in an
-        // assertion's value would be one node to every D7 comparator.
+        // That compares floats by their value, so what holds one is compared
+        // again by its bits: otherwise a `0.0` and a `-0.0` would be one
+        // node to every D7 comparator.
         let Beside {
             // By its own equality, above.
             program: _,
             constraints,
-            claim,
             // Ids.
             sections: _,
         } = self.beside();
-        let theirs = other.beside();
-        if constraints.len() != theirs.constraints.len()
-            || !(constraints.iter().zip(theirs.constraints)).all(|(x, y)| x.bit_eq(y))
-        {
-            return false;
-        }
-        match (claim, theirs.claim) {
-            (Some(a), Some(b)) if !a.bit_eq(b) => return false,
-            (Some(_), Some(_)) | (None, None) => {}
-            _ => return false,
-        }
-        // Equal payloads have identical slot sets; compare each
-        // slot's literal bits (slots() order is deterministic).
-        self.own_slots()
-            .into_iter()
-            .all(|slot| match (self.expr(slot), other.expr(slot)) {
-                (Some(a), Some(b)) => a.bit_eq(b),
-                (None, None) => true,
-                _ => false,
-            })
+        let theirs = other.beside().constraints;
+        // Equal nodes hold as many expressions, in one order.
+        let exprs = (self.own_exprs().into_iter()).zip(other.own_exprs());
+        constraints.len() == theirs.len()
+            && (constraints.iter().zip(theirs)).all(|(a, b)| a.bit_eq(b))
+            && exprs.into_iter().all(|(a, b)| a.bit_eq(b))
     }
 }
 
@@ -4206,6 +4183,43 @@ fn map_constraints<S: Slot, S2: Slot, E>(
         .iter()
         .map(|c| c.try_map(&mut *read, f))
         .collect()
+}
+
+#[cfg(test)]
+mod bits {
+    use super::Node;
+    use crate::test_support::len;
+    use crate::{AuthoredNode, Coord, Operand, Placed, ProfileDoc, VarId};
+
+    /// **Every number a node writes is compared by its bits**, wherever it
+    /// stands: a slot, what an assertion states and a placement's value.
+    #[test]
+    fn a_zeros_sign_is_another_node() {
+        let doc = ProfileDoc::empty_derived("node-bits", geom_core::Tol::witness());
+        let slot = |zero| Node::Extrude {
+            profile: Operand::Var(VarId::WORLD),
+            distance: len(zero),
+        };
+        let claim = |zero| {
+            Node::Assertion(crate::Claim::Value {
+                value: len(zero),
+                bound: len(1.0),
+                relation: crate::AssertionRelation::AtMost,
+            })
+        };
+        let value = |zero| {
+            let by = vec![(Coord::slide(crate::TargetAxis::X), len(zero))];
+            let bundle = Placed::of(&doc, Vec::new(), by).bundle();
+            Node::datum(Operand::Var(VarId::WORLD), bundle)
+        };
+        let nodes: [&dyn Fn(f64) -> AuthoredNode; 3] = [&slot, &claim, &value];
+        for (at, node) in nodes.into_iter().enumerate() {
+            let (plus, minus) = (node(0.0), node(-0.0));
+            assert_eq!(plus, minus, "{at}: the premise, by value");
+            assert!(plus.bit_eq(&node(0.0)), "{at}");
+            assert!(!plus.bit_eq(&minus), "{at}");
+        }
+    }
 }
 
 #[cfg(test)]

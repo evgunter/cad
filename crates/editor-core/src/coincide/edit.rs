@@ -842,6 +842,47 @@ mod tests {
         )
     }
 
+    /// **An edit on a cut mints no id again**: the mint it is handed holds
+    /// every id that the document drew, each at its place. The document
+    /// here draws one of each kind.
+    #[test]
+    fn a_cuts_mint_holds_every_id_the_document_drew() {
+        let (doc, _) = bore_and_shaft();
+        let profile = (doc.nodes.iter())
+            .find(|(_, node)| matches!(node, Node::Profile(_)))
+            .map(|(&id, _)| id)
+            .unwrap();
+        let section = crate::LoftSection {
+            profile: profile.into(),
+            station: vec![crate::StationMove::Slide {
+                along: crate::Axis3::Z,
+                by: len(1.0),
+            }],
+            id: None,
+        };
+        let loft = Node::Loft {
+            first: profile.into(),
+            first_id: None,
+            then: vec![section],
+            v_degree: Formula::count(1),
+        };
+        let (doc, _) = inserted(doc, loft);
+        use crate::mint::Minted;
+        let drawn = doc.mint.log();
+        let kinds: [fn(&Minted) -> bool; 5] = [
+            |m| matches!(m, Minted::Node(_)),
+            |m| matches!(m, Minted::Var(_)),
+            |m| matches!(m, Minted::Step(_)),
+            |m| matches!(m, Minted::Constraint(_)),
+            |m| matches!(m, Minted::Section(_)),
+        ];
+        assert!(
+            kinds.iter().all(|kind| drawn.iter().any(kind)),
+            "the premise"
+        );
+        assert_eq!(to_edit(&doc, &[]).mint.log(), drawn);
+    }
+
     /// **A re-asked proof answers for the edited document's own Zeros.**
     /// The bore is one cylinder on the Zero `foot − top`, and holds one
     /// of the two as its radius. Read for `shaft`, that one makes the two
