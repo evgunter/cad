@@ -545,7 +545,7 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
 /// decided by limb 2's value predicate (`geom_brep::SectionLimbRead::HullValue`) — the section
 /// edge's end measured in the ambiguity band or straddling its edge.
 fn measured_in_band(refusal: &str) -> bool {
-    refusal.contains("Escalated { decision: EdgeOnFaces")
+    refusal.contains("Escalated(Asked { decision: EdgeOnFaces")
         && refusal.contains("predicate: Some(\"geom_brep::SectionLimbRead::HullValue\")")
 }
 
@@ -621,9 +621,9 @@ fn the_edge_and_twin_witnesses_build() {
         "the edge and twin witnesses",
         &[
             "w345 nt e1 a11.7 d-1e-7: 3 of 6 built, 5 wanted",
-            "prism ∪ cube: Escalated { decision: Crossing(OnEdge)",
-            "prism ∩ cube: Escalated { decision: Crossing(OnEdge)",
-            "prism ∖ cube: Escalated { decision: Crossing(OnEdge)",
+            "prism ∪ cube: Escalated(Asked { decision: Crossing(OnEdge)",
+            "prism ∩ cube: Escalated(Asked { decision: Crossing(OnEdge)",
+            "prism ∖ cube: Escalated(Asked { decision: Crossing(OnEdge)",
             "predicate: Some(\"topo::ContainRead::Vertex\")",
         ],
         the_edge_and_twin_witnesses_build_row,
