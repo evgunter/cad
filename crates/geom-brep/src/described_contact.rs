@@ -8,10 +8,9 @@
 //!
 //! **It holds while the face across lies on the surface the description
 //! names**, and [`DescribedContact::read`] is the one place that is asked.
-//! Lying on it is having its content, value for value: a copy of it, a
-//! rigid move of both and a split of either face keep it, and a surface
-//! within ε of it that is another surface does not. An approximating
-//! support is compared through its fit, the surface its face wears.
+//! Lying on it is having its numbers ([`Surface::same_values`]): a copy of
+//! it, a rigid move of both and a split of either face keep it, and a
+//! surface within ε of it that is another surface does not.
 //!
 //! What the description does not say is read as it is anywhere: which way
 //! a chamfer turns, and which side of each face its material lies on.
@@ -55,15 +54,28 @@ impl<T: Real> DescribedContact<T> {
             k if k == kb && k != ka => (b, a, 0),
             _ => return None,
         };
-        let blend = blend_of(band)?;
+        let blend = band.blend()?;
         let named = &blend.supports[row.foot().index()];
-        one_content(&named.surface, across).then_some(Self {
-            row,
-            form: blend.form,
-            side: named.side,
-            length: blend.length,
+        named
+            .surface
+            .same_values(across, T::same_value)
+            .then_some(Self {
+                row,
+                form: blend.form,
+                side: named.side,
+                length: blend.length,
+                support,
+            })
+    }
+
+    /// Whether a band is certified against `support`'s kind: a plane, a
+    /// cylinder or a sphere, each bending the same at every point.
+    #[must_use]
+    pub fn serves(support: &Surface<T>) -> bool {
+        matches!(
             support,
-        })
+            Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Sphere { .. }
+        )
     }
 
     /// The row the edge is, which outlives any one reading of its class.
@@ -83,44 +95,30 @@ impl<T: Real> DescribedContact<T> {
     }
 }
 
-/// The blend `band` approximates, where it approximates one.
-pub(crate) fn blend_of<T: Real>(band: &Surface<T>) -> Option<&geom::BlendDescription<T>> {
-    match band.approx()?.description() {
-        geom::SurfaceDescription::Blend(blend) => Some(blend),
-        geom::SurfaceDescription::Offset { .. } => None,
-    }
-}
-
-/// Whether two surfaces are one by content: a spline chart's net by value,
-/// an approximating surface through its fit.
-fn one_content<T: Real>(named: &Surface<T>, worn: &Surface<T>) -> bool {
-    match (named.spline_chart(), worn.spline_chart()) {
-        (Some(a), Some(b)) => named.kind() == worn.kind() && a.same_values(b, T::same_value),
-        (None, None) => named.shares_content_by(worn, T::same_value),
-        (Some(_), None) | (None, Some(_)) => false,
-    }
-}
-
 impl<T: Decide> DescribedContact<T> {
     /// **The wedge of a band that touches its support** along `walk`: a
     /// tangency at every point, with no class measured.
     ///
-    /// The stations read only which way the faces' outward normals stand,
-    /// an open question the fit answers whatever its error. Aligned, the
-    /// wedge is the π seam. Opposed, it is an end: the ball stands on one
-    /// side of the support, so the sliver between the faces is material
-    /// where that is the support's material side (a cusp), and void
-    /// otherwise (a slit).
+    /// The stations read only which way the faces' outward normals stand.
+    /// A fit within ε of the band can still fold where it meets the
+    /// support, where its normal could stand either way; the edge's
+    /// certificate is what rules that out, whose carrier runs forward the
+    /// whole way at a speed bounded from zero, and the normal's own
+    /// reading at each station ([`WedgeRung::Normal`]). Stations that
+    /// disagree all the same are mixed. Aligned, the wedge is the π seam.
+    /// Opposed, it is an end: the ball stands on one side of the support,
+    /// so the sliver between the faces is material where that is the
+    /// support's material side (a cusp), and void otherwise (a slit).
     ///
     /// The faces part at second order. Square to the row their relative
     /// curvature is at least `1/r − 1/ρ`, with `r` the ball's radius and
     /// `ρ` the least radius at which the support bends toward the ball:
     /// the ball's own circle bends at `1/r` and leaves the row at some
     /// angle, whose sine only raises the quotient. Where that bound decides
-    /// positive the bend is determinate over the whole edge; where it does
-    /// not, or the support has no bound (a spline chart), a seam's bend is
-    /// under-determined and an end is not decided
-    /// ([`WedgeRung::Span`]).
+    /// positive the bend is determinate over the whole edge. Where it does
+    /// not, a seam is a seam all the same and its bend is
+    /// [`Bend::UnderDetermined`], and an end, which the bend tells from a
+    /// lamina, is not decided.
     pub(crate) fn touch(
         &self,
         walk: &WedgeWalk<'_, T>,
@@ -141,22 +139,18 @@ impl<T: Decide> DescribedContact<T> {
             return WedgeVerdict::Mixed(mixed);
         }
         let support = faces[self.support];
-        let parts = match self.parts(walk, support.surface, stations, reach, band) {
-            Ok(parts) => parts,
-            Err(cause) => {
-                return WedgeVerdict::InBand(WedgeEscalation::at(WedgeRung::Bend, cause));
-            }
-        };
-        let aligned = matches!(pairings.first(), Some((_, MaterialPairing::Aligned)));
-        match (aligned, parts) {
-            (true, parts) => WedgeVerdict::Seam {
+        let parts = self.parts(support.surface, stations, reach, band);
+        if matches!(pairings.first(), Some((_, MaterialPairing::Aligned))) {
+            return WedgeVerdict::Seam {
                 bend: match parts {
-                    Some(_) => Bend::Determinate,
-                    None => Bend::UnderDetermined,
+                    Ok(Some(_)) => Bend::Determinate,
+                    Ok(None) | Err(_) => Bend::UnderDetermined,
                 },
                 margin: None,
-            },
-            (false, Some(margin)) => {
+            };
+        }
+        match parts {
+            Ok(Some(margin)) => {
                 let outside = (self.side == NormalSide::Along) == support.sense.same_sense();
                 WedgeVerdict::End {
                     end: if outside {
@@ -168,46 +162,32 @@ impl<T: Decide> DescribedContact<T> {
                     margin,
                 }
             }
-            (false, None) => WedgeVerdict::InBand(WedgeEscalation::at(
+            Ok(None) => WedgeVerdict::InBand(WedgeEscalation::at(
                 WedgeRung::Span,
                 unread(WedgeChartRead::Span, band),
             )),
+            Err(cause) => WedgeVerdict::InBand(WedgeEscalation::at(WedgeRung::Bend, cause)),
         }
     }
 
-    /// The margin the faces part on at second order over the whole walk
-    /// ([`Self::touch`]); `None` where the bound shows no parting.
+    /// The margin the faces part on at second order over the whole edge
+    /// ([`Self::touch`]); `None` where the bound shows no parting, and
+    /// beside a support no band is certified against ([`Self::serves`]).
     ///
     /// # Errors
     ///
     /// The bound's own escalation, in the band.
     fn parts(
         &self,
-        walk: &WedgeWalk<'_, T>,
         support: &Surface<T>,
         stations: &[StationRead<'_, T>],
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<Option<MarginDiag>, Indeterminate> {
-        if support.spline_chart().is_some() || matches!(support, Surface::Spindle { .. }) {
-            return Ok(None);
-        }
         let toward = match self.side {
             NormalSide::Along => SurfaceSide::Outer,
             NormalSide::Against => SurfaceSide::Inner,
         };
-        let radius = walk.least_over_spans(|at, length| {
-            let radius = min_radius_of_curvature_toward(support, at, toward);
-            // A cone's bend tightens toward its apex, so its bound is its
-            // radius at a span's end less how far the span can run from it;
-            // every other kind's holds over the whole surface.
-            match (support, toward) {
-                (Surface::Cone { .. }, SurfaceSide::Inner) => {
-                    (radius - length - band.zero_width().at::<T>()).max(T::zero())
-                }
-                _ => radius,
-            }
-        });
         let arm = stations
             .iter()
             .map(|&(_, station, [f1, f2])| {
@@ -215,12 +195,13 @@ impl<T: Decide> DescribedContact<T> {
                 reach.folded(f1.arm(p)).folded(f2.arm(p))
             })
             .reduce(crate::ReachBounds::least);
-        let Some(arm) = arm else {
+        let (Some(arm), Some((_, station, _)), true) =
+            (arm, stations.first(), Self::serves(support))
+        else {
             return Ok(None);
         };
-        // Any radius short of the ball's shows no parting, so a bound that
-        // reached zero is floored below it to keep the quotient finite.
-        let radius = radius.max(self.length / T::integer(2));
+        // The same at every point of a support that is served.
+        let radius = min_radius_of_curvature_toward(support, station.point(), toward);
         let bend = T::one() / self.length - T::one() / radius;
         let decided = crate::dihedral::tube_separation(bend, T::zero(), arm, band)?;
         Ok((decided.sign == Sign::Positive).then_some(decided.margin))

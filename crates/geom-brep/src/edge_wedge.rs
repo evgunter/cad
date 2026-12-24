@@ -52,7 +52,9 @@ pub enum Bend {
     /// A station's read definitely zero or negative (a G2 join, a
     /// same-surface split, coplanar planes), or every station's read
     /// positive and the span not certified (a bend whose `κ_rel` crosses
-    /// zero between stations).
+    /// zero between stations), or no bound on the bend of a touch that a
+    /// blend's band states ([`crate::DescribedContact`]). So it says that no
+    /// separation is known, and not that the faces agree to a higher order.
     UnderDetermined,
 }
 
@@ -334,21 +336,6 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     /// The walk's faces, plus's first.
     pub(crate) fn sides(&self) -> [crate::SideFace<'a, T>; 2] {
         [self.plus, self.minus]
-    }
-
-    /// The least of `read` over the walk's spans, each read from both its
-    /// ends, at the end's point with the carrier's length over the span,
-    /// the greater of the two standing for it.
-    pub(crate) fn least_over_spans(&self, read: impl Fn(geom_core::Point3<T>, T) -> T) -> T {
-        self.spans()
-            .iter()
-            .map(|span| {
-                let [a, b] = span.ends;
-                let length = geom::carrier_speed::length_hi(self.carrier, a.param(), b.param());
-                read(a.point(), length).max(read(b.point(), length))
-            })
-            .reduce(T::min)
-            .unwrap_or_else(|| unreachable!("a walk has a station, so a span"))
     }
 
     /// The box of `image` over the whole walk, the chain its spans' boxes
@@ -816,6 +803,9 @@ fn fold<T: Decide>(
         Ok(stations) => stations,
         Err(escalation) => return WedgeVerdict::InBand(escalation),
     };
+    // A touch that is stated has no sign or end decided on a margin, so
+    // there is none to record under `side`, and its seam stands whatever
+    // its bend reads, so `in_band` has nothing to choose.
     if let Some(described) = &walk.described
         && !described.crosses()
     {

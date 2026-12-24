@@ -575,7 +575,9 @@ pub enum MergeCoplanarError {
     /// record, read with the gate's own instruments, so this is a kernel
     /// defect: the two disagreeing, or a reading of the gate's the class
     /// does not take ([`Body::one_record`] lists them). Refused under both
-    /// failure regimes.
+    /// failure regimes. One source is no defect: a blend whose support the
+    /// act would move and which does not certify there
+    /// ([`EulerOpError::BandUnrestated`]).
     OneRecordUncertified {
         /// The re-chart's refusal.
         error: EulerOpError,
@@ -1460,6 +1462,9 @@ impl MergeCoplanarError {
                 not_yet()
             ),
             Self::Op { error } => write!(f, "merge_coplanar_faces: {}", read_at(error, at)),
+            Self::OneRecordUncertified {
+                error: error @ EulerOpError::BandUnrestated { .. },
+            } => write!(f, "merge_coplanar_faces: {error}"),
             Self::OneRecordUncertified { error } => write!(
                 f,
                 "merge_coplanar_faces: a face the merge decided one carrier with its run does \
@@ -1995,6 +2000,7 @@ impl OpPlacement {
             | E::ShellsAcrossSolids { .. }
             | E::SolidWouldEmpty { .. }
             | E::SenseContradictsChart { .. }
+            | E::BandUnrestated { .. }
             | E::ApproxUncertified => Self::Inventory,
         }
     }
@@ -2009,7 +2015,9 @@ impl MergeCoplanarError {
     fn is_arena_fault(&self) -> bool {
         match self {
             Self::Op { error } => matches!(OpPlacement::of(error), OpPlacement::Contradicts(_)),
-            Self::OneRecordUncertified { .. } => true,
+            Self::OneRecordUncertified { error } => {
+                !matches!(error, EulerOpError::BandUnrestated { .. })
+            }
             _ => false,
         }
     }

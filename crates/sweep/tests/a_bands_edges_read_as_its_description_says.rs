@@ -4,30 +4,23 @@
 //! on the surfaces that it names.
 //!
 //! The body is a block with one upright edge rounded by a ball of radius 1,
-//! or cut by a chamfer of setback 1, whose face there is a blend's band
-//! stated by hand. A quarter round's net is moved beside each foot, halfway
-//! up, by a fraction of ε, as a fit's is: it stays within ε of the round,
-//! and its normals turn by hundreds of times what the wedge resolves. So a
-//! reader that measures refuses or finds a crease where the ball touches.
-//!
-//! The band's certificate is stated too, at the run's classification, so
-//! the battery reads it.
-//!
-//! The last rows put the band that the kernel fits between two cylinders
-//! on a body: a rod with a blind cross-hole, whose mouth is first cut by a
-//! cone through both feet at the hole's seam, and whose cone face the band
-//! then replaces, certified by the kernel's own certifier.
+//! or cut by a chamfer of setback 1, whose face there is a blend's band,
+//! certified by the kernel's certifier. Its fit is the kernel's own, or one
+//! stated by hand: a quarter round's net moved beside each foot, halfway
+//! up, by a fraction of ε, as a fit's may be. It stays within ε of the
+//! round, and its normals turn by hundreds of times what the wedge
+//! resolves, so a reader that measures refuses or finds a crease where the
+//! ball touches.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 
 use geom::{
-    ApproxWindow, BlendCertificate, BlendDescription, BlendForm, BlendSupport, Curve3,
-    FitCertificate, NormalSide, NurbsSurface, OffsetClassification, Surface, SurfaceDescription,
-    SurfaceSpec,
+    ApproxWindow, BlendDescription, BlendForm, BlendSupport, Curve3, NormalSide, NurbsSurface,
+    Surface, SurfaceDescription, SurfaceSpec,
 };
-use geom_brep::nurbs_iso::{boundary_iso_u, boundary_iso_v, reversed_column};
+use geom_brep::nurbs_iso::{boundary_iso_u, reversed_column};
 use geom_brep::{
     BandRow, BlendFoot, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve,
     Structural, SurfacePair, WedgeVerdict,
@@ -51,7 +44,8 @@ fn band() -> Band {
 }
 
 /// The band's net from `(1, 0)` to `(0, 1)`, `u` the height on `[0, 1]`:
-/// the quarter round about `(1, 1)`, or the flat between.
+/// the quarter round about `(1, 1)`, no point of it farther from the round
+/// than a control was moved, or the flat between.
 fn net(form: BlendForm) -> NurbsSurface<f64> {
     let (rows, kv) = match form {
         BlendForm::Ball => {
@@ -66,7 +60,7 @@ fn net(form: BlendForm) -> NurbsSurface<f64> {
             let rows = vec![
                 left[0],
                 left[1],
-                mix(left[1], left[2], s),
+                mix(left[1], left[2], 1.0 - KNOT),
                 mix(left[2], left[3], s),
                 left[3],
             ];
@@ -92,7 +86,18 @@ fn net(form: BlendForm) -> NurbsSurface<f64> {
         }
     }
     let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    NurbsSurface::new(ku, kv, control, weights).unwrap()
+    let net = NurbsSurface::new(ku, kv, control, weights).unwrap();
+    if form == BlendForm::Ball {
+        for i in 0..=1000 {
+            let t = f64::from(i) / 1000.0;
+            for v in [t, 4.0 * KNOT * t, 1.0 - 4.0 * KNOT * t] {
+                let p = net.eval(0.5, v);
+                let from = (p.x - 1.0).hypot(p.y - 1.0) - 1.0;
+                assert!(from.abs() <= off + 1e-14, "{from:e} off the round at {v}");
+            }
+        }
+    }
+    net
 }
 
 /// The block `[0, 3]² × [0, 1]` with its edge at the origin blended.
@@ -158,7 +163,20 @@ struct Blended {
     feet: [EdgeKey; 2],
 }
 
+/// Whose fit the band wears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fit {
+    /// [`net`].
+    Hand,
+    /// The kernel's.
+    Kernel,
+}
+
 fn blended(form: BlendForm) -> Blended {
+    blended_by(form, Fit::Hand)
+}
+
+fn blended_by(form: BlendForm, by: Fit) -> Blended {
     let mut body = block(form);
     let feet = [(1.0, 0.0), (0.0, 1.0)].map(|at| upright(&body, at));
     let [first, second] = feet.map(|e| faces_of(&body, e));
@@ -177,38 +195,40 @@ fn blended(form: BlendForm) -> Blended {
         };
         BlendSupport { surface, side }
     });
-    let fit = net(form);
-    let spec = SurfaceSpec {
-        description: SurfaceDescription::Blend(Arc::new(BlendDescription {
-            form,
-            supports,
-            length: 1.0,
-            witness: match form {
-                BlendForm::Ball => Point3::new(1.0, 1.0, 0.5),
-                BlendForm::Chamfer => Point3::new(0.0, 0.0, 0.5),
-            },
-        })),
-        window: ApproxWindow::of(&fit),
-        fit: fit.clone(),
+    let spine = |z| match form {
+        BlendForm::Ball => Point3::new(1.0, 1.0, z),
+        BlendForm::Chamfer => Point3::new(0.0, 0.0, z),
     };
-    let slot = SurfaceSlot::forged_for_tests::<()>(spec, |_, _, _| {
-        let within = 0.5 * tol().eps();
-        Ok((
-            FitCertificate::Blend(BlendCertificate {
-                form,
-                length: 1.0,
-                cells: 1,
-                spine_sup: within,
-                feet_sup: [0.0; 2],
-                hull_sup: within,
-            }),
-            OffsetClassification {
-                tolerance: tol().eps(),
-                band: band(),
-            },
-        ))
-    })
-    .unwrap();
+    let description = Arc::new(BlendDescription {
+        form,
+        supports,
+        length: 1.0,
+        witness: spine(0.5),
+    });
+    let spec = match by {
+        Fit::Hand => {
+            let fit = net(form);
+            SurfaceSpec {
+                description: SurfaceDescription::Blend(description),
+                window: ApproxWindow::of(&fit),
+                fit,
+            }
+        }
+        Fit::Kernel => geom_brep::OffsetFitLane::fit()
+            .fit_blend_spec(
+                description,
+                geom_brep::SpineStretch {
+                    start: spine(0.0),
+                    along: Vec3::new(0.0, 0.0, 1.0),
+                    end: geom_brep::StretchEnd::At(spine(1.0)),
+                },
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{form:?}: the band fits: {e:?}")),
+    };
+    let fit = spec.fit.clone();
+    let slot = SurfaceSlot::certify(spec, geom_brep::OffsetFitLane::fit(), tol())
+        .unwrap_or_else(|e| panic!("{form:?} {by:?}: the band certifies: {e:?}"));
     let caps: Vec<EdgeKey> = body
         .edges()
         .map(|(e, _)| e)
@@ -308,7 +328,7 @@ fn tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
 }
 
 /// **Each piece of a split edge reads as the whole did**, and is still the
-/// band's row.
+/// band's row; the pieces join again to the edge there was.
 #[test]
 fn each_piece_of_a_split_edge_reads_the_description() {
     for form in FORMS {
@@ -329,6 +349,60 @@ fn each_piece_of_a_split_edge_reads_the_description() {
             .collect();
         assert_eq!(pieces.len(), 4, "two pieces of each of two edges");
         assert_described("split", &of.body, &pieces, form);
+        let joined = of
+            .body
+            .join_edges(band(), tol())
+            .unwrap_or_else(|e| panic!("{form:?}: the pieces join: {e:?}"));
+        assert_eq!(joined.len(), 2, "one join on each edge");
+        let whole = [(1.0, 0.0), (0.0, 1.0)].map(|at| upright(&of.body, at));
+        assert_described("joined", &of.body, &whole, form);
+    }
+}
+
+/// **What reads an edge's class off the body reads the description**: the
+/// joint of the cap's loop between the band and a support is as smooth as
+/// the ball's touch, and what the wedge asks the edge to store is the
+/// band's row, whichever class it is.
+#[test]
+fn a_caps_joints_and_the_demanded_description_are_the_bands() {
+    for (form, kind) in [
+        (BlendForm::Ball, topo::LoopJointKind::Tangent),
+        (BlendForm::Chamfer, topo::LoopJointKind::Corner),
+    ] {
+        let of = blended(form);
+        let cap = of
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| match of.body.face_surface(f).unwrap() {
+                Surface::Plane { frame } => {
+                    frame.axis().z.abs() > 0.5 && frame.origin().z.abs() < 1e-9
+                }
+                _ => false,
+            })
+            .expect("the bottom cap");
+        let loops = topo::face_loop_joints(&of.body, cap, band()).unwrap();
+        for edge in of.feet {
+            let joint = loops
+                .iter()
+                .flat_map(|l| &l.joints)
+                .find(|j| j.between == edge)
+                .expect("a joint at the foot");
+            assert_eq!(joint.kind, kind, "{form:?}: {joint:?}");
+            let demanded = topo::edge_wedge_description(&of.body, edge, band());
+            assert!(
+                matches!(
+                    demanded,
+                    Some(Ok(geom_brep::MustCarryDescription::Intrinsic(
+                        EdgeDescriptionSpec::Intersection {
+                            selector: CurveSelector::Structural(Structural::BandRow(_)),
+                            ..
+                        }
+                    )))
+                ),
+                "{form:?}: {demanded:?}"
+            );
+        }
     }
 }
 
@@ -352,7 +426,8 @@ fn a_moved_and_a_mirrored_band_still_names_its_supports() {
 
 /// **Where a support is replaced its edge is measured**, and the other
 /// foot's is read from the description still. The floor a hundredth of ε
-/// away holds the edge as well as the first did, and is another surface.
+/// away holds the edge as well as the first did, and is another surface;
+/// the same floor in a second record is the same surface.
 #[test]
 fn a_replaced_support_leaves_its_edge_to_the_measure() {
     let mut of = blended(BlendForm::Ball);
@@ -365,28 +440,75 @@ fn a_replaced_support_leaves_its_edge_to_the_measure() {
     let Surface::Plane { frame } = of.body.face_surface(across).unwrap().clone() else {
         panic!("a plane")
     };
-    let near = Surface::Plane {
-        frame: geom::Frame::new(
-            frame.origin() + frame.axis() * (0.01 * tol().eps()),
-            frame.axis(),
-            frame.u_ref(),
-        ),
+    let mut wear = |by: f64| {
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(
+                frame.origin() + frame.axis() * by,
+                frame.axis(),
+                frame.u_ref(),
+            ),
+        };
+        of.body
+            .set_face_surface_unvouched_for_tests(across, FaceSurface::New { surface, sense })
+            .unwrap();
+        wedge(&of.body, first)
     };
-    of.body
-        .set_face_surface_unvouched_for_tests(
-            across,
-            FaceSurface::New {
-                surface: near,
-                sense,
-            },
-        )
-        .unwrap();
+    let again = wear(0.0);
+    assert!(
+        matches!(again, WedgeVerdict::Seam { .. }),
+        "a second record of the support: {again:?}"
+    );
+    wear(0.01 * tol().eps());
     assert!(
         !matches!(wedge(&of.body, first), WedgeVerdict::Seam { .. }),
         "the edge is measured: {:?}",
         wedge(&of.body, first)
     );
     assert_described("the other foot", &of.body, &[second], BlendForm::Ball);
+}
+
+/// The face across `edge` from the band.
+fn support_of(of: &Blended, edge: EdgeKey) -> FaceKey {
+    let mut around = faces_of(&of.body, edge).into_iter();
+    around.find(|&f| f != of.band).unwrap()
+}
+
+/// **An offset that would move a blend's support refuses, naming the
+/// blend**, and one of a face the blend does not stand on leaves the band's
+/// edges as they read.
+#[test]
+fn an_offset_of_a_support_refuses_and_names_the_blend() {
+    for form in FORMS {
+        let mut of = blended(form);
+        for edge in of.feet {
+            let support = support_of(&of, edge);
+            for d in [0.1, -0.1] {
+                let refused = topo::replace_face_offset(&mut of.body, support, d, tol());
+                assert!(
+                    matches!(
+                        refused,
+                        Err(topo::ReplaceFaceError::BlendSupport { face, band })
+                            if face == support && band == of.band
+                    ),
+                    "{form:?} by {d}: {refused:?}"
+                );
+            }
+        }
+        let far = of
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| match of.body.face_surface(f).unwrap() {
+                Surface::Plane { frame } => {
+                    frame.axis().x.abs() > 0.5 && (frame.origin().x - 3.0).abs() < 1e-9
+                }
+                _ => false,
+            })
+            .expect("the wall at x = 3");
+        topo::replace_face_offset(&mut of.body, far, -0.1, tol())
+            .unwrap_or_else(|e| panic!("{form:?}: the far wall moves: {e:?}"));
+        assert_described("the far wall moved", &of.body, &of.feet, form);
+    }
 }
 
 /// **A blend asked of a fillet's own edges leaves them as they are**: they
@@ -406,273 +528,95 @@ fn a_blend_of_the_fillets_own_edges_leaves_them() {
     }
 }
 
-/// The rod's radius, the hole's, and the blend's length.
-const ROD: f64 = 0.010;
-const HOLE: f64 = 0.003;
-const LENGTH: f64 = 0.0005;
-
-/// The rod about `x` with a blind hole about `y`, its mouth a cone through
-/// the band's two feet at the hole's seam.
-fn drilled() -> Body<f64> {
-    let revolved = |outline: &[(f64, f64)]| {
-        let corners = outline.iter().map(|&(x, y)| (Point2::new(x, y), 0.0));
-        sweep::test_support::revolved_about_y(corners.collect(), sweep::Revolution::Full, tol())
-    };
-    let rod = revolved(&[(0.0, -0.02), (ROD, -0.02), (ROD, 0.02), (0.0, 0.02)]);
-    let lay = RigidMotion::rotation(UnitVec3::exact_z(), -std::f64::consts::FRAC_PI_2).unwrap();
-    let rod = topo::transform_rigid(&rod, &lay).unwrap();
-    // The cone runs at 45° through (HOLE, ROD - LENGTH) and
-    // (HOLE + LENGTH, ROD), and past the rod.
-    let past = 0.002;
-    let tool = revolved(&[
-        (0.0, 0.002),
-        (HOLE, 0.002),
-        (HOLE, ROD - LENGTH),
-        (HOLE + past, ROD - LENGTH + past),
-        (0.0, ROD - LENGTH + past),
+/// The plain block `[3, 6] × [y0, 3] × [0, 1]`, its outline begun at another
+/// corner than [`block`]'s, so that a wall of both is one plane under two
+/// frames.
+fn beside(y0: f64) -> Body<f64> {
+    let p = Point2::new;
+    let outline = RawLoop::new([
+        (p(6.0, 3.0), Segment::Line),
+        (p(3.0, 3.0), Segment::Line),
+        (p(3.0, y0), Segment::Line),
+        (p(6.0, y0), Segment::Line),
     ]);
-    let [rod, tool] = [("rod", rod), ("tool", tool)]
-        .map(|(name, body)| sweep::test_support::finished(name, body, tol()));
-    topo::subtract(&rod, &tool, tol())
-        .unwrap()
-        .body()
+    let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.0));
+    let profile = Profile::new(plane, vec![outline]).validate(tol()).unwrap();
+    let extrusion = Extrusion::Distance {
+        depth: 1.0,
+        side: ExtrudeSide::Along,
+    };
+    extrude(&profile, extrusion, tol())
         .unwrap()
         .body
-        .clone()
         .into_body()
 }
 
-/// A rod of the drilled one's radius and axis from its end at `x = 0.02` on,
-/// its wall framed another way, so the two walls are one cylinder under two
-/// records.
-fn extension() -> Body<f64> {
-    let rod = sweep::test_support::revolved_about_y(
-        [(0.0, 0.0), (ROD, 0.0), (ROD, 0.01), (0.0, 0.01)]
-            .map(|(x, y)| (Point2::new(x, y), 0.0))
-            .to_vec(),
-        sweep::Revolution::Full,
-        tol(),
-    );
-    let lay = RigidMotion::rotation_then_translation(
-        UnitVec3::exact_z(),
-        std::f64::consts::FRAC_PI_2,
-        Vec3::new(0.03, 0.0, 0.0),
-    )
-    .unwrap();
-    topo::transform_rigid(&rod, &lay).unwrap()
-}
-
-/// [`drilled`] with the kernel's band of `form` on its cone face, the edge
-/// on the rod first.
-fn drilled_and_blended(form: BlendForm) -> Blended {
-    let mut body = drilled();
-    let kind = |body: &Body<f64>, f| body.face_surface(f).unwrap().kind();
-    let cone = body
-        .faces()
-        .map(|(f, _)| f)
-        .find(|&f| kind(&body, f) == geom::SurfaceKind::Cone)
-        .expect("the cone face");
-    let (rings, seams): (Vec<EdgeKey>, Vec<EdgeKey>) = body
-        .edges()
-        .map(|(e, _)| e)
-        .filter(|&e| faces_of(&body, e).contains(&cone))
-        .partition(|&e| faces_of(&body, e) != [cone; 2]);
-    let [seam] = seams[..] else {
-        panic!("the cone is one face with one seam: {seams:?}")
-    };
-    let mut feet: [EdgeKey; 2] = rings.try_into().expect("a rim on each cylinder");
-    if ends(&body, feet[0])[0].y < ends(&body, feet[1])[0].y {
-        feet.reverse();
-    }
-    let across = feet.map(|e| faces_of(&body, e).into_iter().find(|&f| f != cone).unwrap());
-    let curve = |body: &Body<f64>, e: EdgeKey| {
-        let curve = body.get_edge(e).unwrap().curve;
-        body.get_curve_geom(curve)
-            .and_then(topo::CurveGeom::certified)
-            .unwrap()
-            .clone()
-    };
-    let rim = curve(&body, feet[0]);
-    let along = rim.carrier().ders1(rim.params().0).1.normalize();
-    let sides = [NormalSide::Against, NormalSide::Along];
-    let start = match form {
-        BlendForm::Ball => Point3::new(HOLE + LENGTH, ROD - LENGTH, 0.0),
-        BlendForm::Chamfer => Point3::new(HOLE, ROD, 0.0),
-    };
-    let support = |k: usize| BlendSupport {
-        surface: body.face_surface(across[k]).unwrap().clone(),
-        side: sides[k],
-    };
-    let spec = geom_brep::OffsetFitLane::fit()
-        .fit_blend_spec(
-            Arc::new(BlendDescription {
-                form,
-                supports: [support(0), support(1)],
-                length: LENGTH,
-                witness: start,
-            }),
-            geom_brep::SpineStretch {
-                start,
-                along,
-                end: geom_brep::StretchEnd::Closes,
-            },
-            tol(),
+/// The surface of the wall `y = 0`, on whichever faces lie there, which is
+/// to be one record.
+fn front(body: &Body<f64>) -> Surface<f64> {
+    let mut on = body.faces().filter(|&(f, _)| {
+        matches!(
+            body.face_surface(f).unwrap(),
+            Surface::Plane { frame }
+                if frame.axis().y.abs() > 0.5 && frame.origin().y.abs() < 1e-6
         )
-        .unwrap_or_else(|e| panic!("{form:?}: the band fits: {e:?}"));
-    let fit = spec.fit.clone();
-    let slot = SurfaceSlot::certify(spec, geom_brep::OffsetFitLane::fit(), tol())
-        .unwrap_or_else(|e| panic!("{form:?}: the band certifies: {e:?}"));
-    // The band's face looks out of the solid, as the rod's wall does.
-    let jet = fit.ders(0.0, 0.0);
-    let sense = FaceSense::of_same_sense(jet.du.cross(jet.dv).y > 0.0);
-    let key = body
-        .set_face_surface_unvouched_for_tests(cone, FaceSurface::Slot { slot, sense })
-        .unwrap();
-    for (k, foot) in [BlendFoot::First, BlendFoot::Second]
-        .into_iter()
-        .enumerate()
-    {
-        let pair = SurfacePair::new(key, body.get_face(across[k]).unwrap().surface);
-        let row = BandRow::new(pair, key, foot).unwrap();
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair,
-                selector: CurveSelector::Structural(Structural::BandRow(row)),
-            },
-            carrier: Curve3::Nurbs(Arc::new(boundary_iso_v(&fit, k == 1).unwrap())),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        body.set_edge_curve(feet[k], spec, tol())
-            .unwrap_or_else(|e| panic!("{form:?}: the row at {foot:?}: {e:?}"));
-    }
-    let up = ends(&body, seam)[0].y > ROD - 0.5 * LENGTH;
-    let column = boundary_iso_u(&fit, false).unwrap();
-    let (carrier, ends) = if up {
-        (column, (0.0, 1.0))
-    } else {
-        (reversed_column(&column), (-1.0, 0.0))
-    };
-    let [v0, v1] = if up { [0.0, 1.0] } else { [1.0, 0.0] };
-    // The seam is the chart's last column as much as its first. The volume
-    // lane lifts the face's loop from the half of the seam that it starts
-    // at, and reads the net where that lift keeps to the net's domain,
-    // which here is from the last.
-    let spec = EdgeCurveSpec {
-        description: EdgeDescriptionSpec::wrap_iso(key, 1.0, v0, v1, ends.0, ends.1),
-        carrier: Curve3::Nurbs(Arc::new(carrier)),
-        param_start: ends.0,
-        param_end: ends.1,
-    };
-    body.set_edge_curve(seam, spec, tol())
-        .unwrap_or_else(|e| panic!("{form:?}: the seam: {e:?}"));
-    topo::mint_pcurves(&mut body, tol())
-        .unwrap_or_else(|e| panic!("{form:?}: the rows mint: {e:?}"));
-    Blended {
-        body,
-        band: cone,
-        feet,
-    }
-}
-
-/// **A fitted band between two cylinders reads as described on a body**:
-/// at rest, where tier 3 marks the ball's edges tangent and the chamfer's
-/// transverse, and split, moved and mirrored.
-#[test]
-fn a_fitted_band_in_a_holes_mouth_reads_as_described() {
-    for (form, mark) in [
-        (BlendForm::Ball, ContactMark::Tangent),
-        (BlendForm::Chamfer, ContactMark::Transverse),
-    ] {
-        let of = drilled_and_blended(form);
-        assert_described("as built", &of.body, &of.feet, form);
-        let axis = UnitVec3::squared(Vec3::new(0.3, -0.5, 0.8));
-        let motion =
-            RigidMotion::rotation_then_translation(axis, 0.7, Vec3::new(0.05, -0.02, 0.01))
-                .unwrap();
-        let moved = topo::transform_rigid(&of.body, &motion).unwrap();
-        assert_described("moved", &moved, &of.feet, form);
-        let across = topo::Reflection::across_unit(Point3::new(0.002, 0.0, 0.0), axis);
-        let mirrored = topo::mirror_body(&of.body, &across, tol()).unwrap();
-        assert_described("mirrored", &mirrored, &of.feet, form);
-        let mut split = of.body.clone();
-        for edge in of.feet {
-            split.split_edge(edge, 0.3, tol()).unwrap();
-        }
-        let pieces: Vec<EdgeKey> = split
-            .edges()
-            .map(|(e, _)| e)
-            .filter(|&e| {
-                let around = faces_of(&split, e);
-                around.contains(&of.band) && around != [of.band; 2]
-            })
-            .collect();
-        assert_eq!(pieces.len(), 4);
-        assert_described("split", &split, &pieces, form);
-        let marks = topo::contact_marks(&of.body, tol())
-            .unwrap_or_else(|e| panic!("{form:?}: tier 3 refuses the body: {e:?}"));
-        for edge in of.feet {
-            assert_eq!(marks.get(edge), Some(&mark), "{form:?} {edge:?}");
-        }
-    }
+    });
+    let (face, data) = on.next().expect("the front wall");
+    assert!(on.all(|(_, d)| d.surface == data.surface), "one record");
+    body.face_surface(face).unwrap().clone()
 }
 
 /// **A glue that retires the record a support lies on restates the band on
-/// the kept one**: a rod joined end to end puts the two walls on one
-/// record, and whichever operand's it is, the band's description names
-/// the surface that the face across wears, and its edges read as they did.
+/// the kept one**: whichever operand's record is kept, the band's
+/// description names it, number for number, and its edges read as they did.
 #[test]
 fn a_band_is_restated_where_a_glue_keeps_another_record() {
-    let of = drilled_and_blended(BlendForm::Ball);
-    let drilled = sweep::test_support::finished("the drilled rod", of.body, tol());
-    let more = sweep::test_support::finished("the extension", extension(), tol());
-    let named = |body: &Body<f64>| {
-        let band = body
-            .faces()
-            .map(|(f, _)| f)
-            .find(|&f| body.face_surface(f).unwrap().approx().is_some())
-            .expect("the band");
-        let feet: Vec<EdgeKey> = body
-            .edges()
-            .map(|(e, _)| e)
-            .filter(|&e| {
-                let around = faces_of(body, e);
-                around.contains(&band) && around != [band; 2]
-            })
-            .collect();
-        assert_eq!(feet.len(), 2);
-        assert_described("glued", body, &feet, BlendForm::Ball);
-        let Some(SurfaceDescription::Blend(blend)) = body
-            .face_surface(band)
-            .unwrap()
-            .approx()
-            .map(|a| a.spec().description)
-        else {
-            panic!("a blend")
-        };
-        format!("{:?}", blend.supports[0].surface)
-    };
-    let before = named(&drilled);
-    let after = [(&drilled, &more), (&more, &drilled)].map(|(a, b)| {
-        let joined = topo::union(a, b, tol()).unwrap_or_else(|e| panic!("the rods join: {e:?}"));
-        let joined = joined.body().unwrap();
-        let walls: Vec<_> = joined
-            .body
-            .faces()
-            .filter(|&(f, _)| {
-                let surface = joined.body.face_surface(f).unwrap();
-                matches!(surface, Surface::Cylinder { radius, .. } if radius.get() > HOLE + LENGTH)
-            })
-            .map(|(_, d)| d.surface)
-            .collect();
-        assert!(
-            matches!(walls[..], [one, other] if one == other),
-            "the two walls lie on one record: {walls:?}"
-        );
-        named(&joined.body)
-    });
+    let same = |a: &Surface<f64>, b: &Surface<f64>| a.same_values(b, |x, y| x == y);
+    let plain = sweep::test_support::finished("the plain block", beside(0.0), tol());
+    for form in FORMS {
+        let of = blended_by(form, Fit::Kernel);
+        let blended = sweep::test_support::finished("the blended block", of.body, tol());
+        assert!(!same(&front(&blended), &front(&plain)), "two frames");
+        for (a, b) in [(&blended, &plain), (&plain, &blended)] {
+            let joined =
+                topo::union(a, b, tol()).unwrap_or_else(|e| panic!("{form:?}: they join: {e:?}"));
+            let joined = &joined.body().unwrap().body;
+            let kept = front(joined);
+            assert!(same(&kept, &front(a)), "the first operand's record is kept");
+            let band = joined
+                .faces()
+                .find_map(|(f, _)| joined.face_surface(f).unwrap().blend())
+                .expect("the band");
+            assert!(
+                same(&band.supports[0].surface, &kept),
+                "{form:?}: the band names {:?} and stands on {kept:?}",
+                band.supports[0].surface
+            );
+            let feet = [(1.0, 0.0), (0.0, 1.0)].map(|at| upright(joined, at));
+            assert_described("glued", joined, &feet, form);
+        }
+    }
+}
+
+/// **A glue that would put a support where its band no longer certifies
+/// refuses, naming the blend.** The other wall is nine tenths of ε off, one
+/// plane with the support to the glue, and the band's fit is three tenths
+/// off its round the other way already.
+#[test]
+fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+    let of = blended(BlendForm::Ball);
+    let blended = sweep::test_support::finished("the blended block", of.body, tol());
+    let near = sweep::test_support::finished("the plain block", beside(-0.9 * tol().eps()), tol());
+    topo::union(&blended, &near, tol())
+        .unwrap_or_else(|e| panic!("the support's own record is kept: {e:?}"));
+    let refused = topo::union(&near, &blended, tol()).err();
     assert!(
-        after.iter().any(|name| *name != before),
-        "one order keeps the extension's record"
+        matches!(
+            refused,
+            Some(topo::BooleanError::OneRecordUncertified {
+                source: topo::EulerOpError::BandUnrestated { error: Some(_), .. },
+            })
+        ),
+        "{refused:?}"
     );
 }

@@ -317,6 +317,20 @@ pub enum ReplaceFaceError<T: Real> {
         /// The unresolvable face.
         face: FaceKey,
     },
+    /// **The face is a support that a blend was made against.** The
+    /// blend's band is described by the surface this face wears (C7), and
+    /// it does not follow the face: its ball would roll on a plane that is
+    /// gone. Moving the blend with its support changes the blend, which
+    /// no operation does yet. A face moved with every band it supports
+    /// does not refuse here.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    BlendSupport {
+        /// The face the door was to move.
+        face: FaceKey,
+        /// The blend's face, which stays.
+        band: FaceKey,
+    },
     /// The analytic offset mint refused: the radius floor, the torus
     /// ring convention, non-closure, or an escalation.
     ///
@@ -1030,6 +1044,7 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::EdgeUncovered { source, .. } => source.refusal(),
             Self::ReanchorInconclusive { .. } => Ok(geom_core::ladder::Refusal::Unsettled),
             Self::ApproxLaneUnsupported { .. }
+            | Self::BlendSupport { .. }
             | Self::NeighborPairUnroutable { .. }
             | Self::NeighborPoseUnroutable { .. }
             | Self::MovedEdgeOffRegion { .. }
@@ -1168,6 +1183,11 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "the face has no surface described yet, so there is nothing to offset. \
                  {KERNEL_OR_FILE_DEFECT_ENDING}"
+            ),
+            Self::BlendSupport { .. } => write!(
+                f,
+                "a blend was made against the face, and an offset does not move the blend \
+                 with it. Recourse: offset the face first, then blend"
             ),
             Self::ApexWindow { shift, .. } => write!(
                 f,
@@ -2368,6 +2388,12 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     let scope = crate::offset_together::Scope::of_solids(body, &solids).faces_in_scope();
+    // The bands that stay where they are, each with the blend it is.
+    let bands: Vec<_> = scope
+        .iter()
+        .filter(|&f| !moves.iter().any(|(faces, _)| faces.contains(f)))
+        .filter_map(|&f| Some((f, body.proven_face(f).surface().ok()?.blend()?)))
+        .collect();
     let groups = ChartGroups::within(body, scope).unwrap_or_else(|face| {
         unreachable!("{face:?}, walked out of its solid's shells, resolved in that walk")
     });
@@ -2383,6 +2409,15 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             .surface()
             .map_err(|_| ReplaceFaceError::PendingSurface { face })?
             .clone();
+        let supports = |blend: &geom::BlendDescription<T>| {
+            blend
+                .supports
+                .iter()
+                .any(|s| s.surface.same_values(&old_surface, T::same_value))
+        };
+        if let Some(&(band, _)) = bands.iter().find(|(_, blend)| supports(blend)) {
+            return Err(ReplaceFaceError::BlendSupport { face, band });
+        }
         // **The cone's mirror nappe is a consumer obligation, and this is
         // where this door discharges it.** `geom_brep::ConeOffset`'s
         // action moves the surface along the OPENING nappe's normal
@@ -4218,46 +4253,6 @@ pub(crate) fn split_by_solid<T: Real>(body: &Body<T>, group: &[VertexKey]) -> Ve
         }
     }
     parts.into_iter().map(|(_, part)| part).collect()
-}
-
-/// `description` with every occurrence of `old` re-pointed at `new` —
-/// the stale-key step a fresh surface mint forces.
-pub(crate) fn remap_description<T: Real>(
-    description: EdgeDescriptionSpec<T>,
-    old: SurfaceKey,
-    new: SurfaceKey,
-) -> EdgeDescriptionSpec<T> {
-    let map = |k: SurfaceKey| if k == old { new } else { k };
-    match description {
-        EdgeDescriptionSpec::Intersection { pair, selector } => {
-            let Some((pair, selector)) = selector.remapped(pair, |k| Some(map(k))) else {
-                unreachable!("an infallible map answers every key")
-            };
-            EdgeDescriptionSpec::Intersection { pair, selector }
-        }
-        EdgeDescriptionSpec::TangentIntersection { pair, witness } => {
-            EdgeDescriptionSpec::TangentIntersection {
-                pair: pair.map(map),
-                witness,
-            }
-        }
-        EdgeDescriptionSpec::OnPair { pair, declared } => EdgeDescriptionSpec::OnPair {
-            pair: pair.map(map),
-            declared,
-        },
-        EdgeDescriptionSpec::Chart {
-            surface,
-            image,
-            wrap,
-            declared,
-        } => EdgeDescriptionSpec::Chart {
-            surface: map(surface),
-            image,
-            wrap,
-            declared,
-        },
-        EdgeDescriptionSpec::Scaffold(m) => EdgeDescriptionSpec::Scaffold(m),
-    }
 }
 
 /// One re-anchored edge: its key, its new spec, and, where its carrier

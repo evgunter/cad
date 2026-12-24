@@ -1086,7 +1086,9 @@ pub enum ContactMark {
     /// Definitely smooth at first order with a zero-side second-order
     /// margin at some sample: the surfaces UNDER-determine the locus
     /// (a G2 conventional join, a same-surface split) — exempt from
-    /// the must-carry by this very verdict.
+    /// the must-carry by this very verdict. Along a blend's band, whose
+    /// description states the tangency, it says that no bound on the
+    /// bend is known, and nothing of how the surfaces agree.
     SmoothUnderdetermined,
     /// A `Seam`-described edge — exempt by kind, as always.
     ///
@@ -3225,6 +3227,8 @@ pub enum WedgeCheck {
     /// What every station beside a spline face agrees on, carried across
     /// the spans between them, where the faces' normal bound does not
     /// carry a crease over some span, or a tangency, which no span carries
+    /// unless a blend's band states it ([`geom_brep::DescribedContact`]),
+    /// where the span is the ball's bend against its support's
     /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
     /// a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
@@ -3968,6 +3972,13 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             "a face beside it is not on the surface its blend was made against, and the check \
              cannot read how the two meet"
         }
+        CertifyError::Row {
+            refusal: geom_brep::RowRefusal::UnservedSupport(_),
+            ..
+        } => {
+            "a blend stands on a face that is no plane, cylinder or sphere, and the check does \
+             not yet read an edge along such a blend"
+        }
         // The image stored for an arc rim was refused by its own
         // certificate: the edge's stated image is not its image.
         CertifyError::PlaneNurbs(P::StatedImage { .. }) => {
@@ -4181,7 +4192,8 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
                 refusal:
                     geom_brep::RowRefusal::OffSide
                     | geom_brep::RowRefusal::Singular
-                    | geom_brep::RowRefusal::NotTheSupport,
+                    | geom_brep::RowRefusal::NotTheSupport
+                    | geom_brep::RowRefusal::UnservedSupport(_),
                 ..
             }
             | CertifyError::TangentCertificateUnsupported
@@ -6510,6 +6522,11 @@ impl ValidationError {
                 // The class reading's own standing: its worst cell's margin
                 // in band, in band definite, a limit unread.
                 Merge::ClassUnheld { refusal } => Ok(refusal.refusal()),
+                // A blend that does not follow its support onto the glue's
+                // record.
+                Merge::OneRecordUncertified {
+                    error: crate::EulerOpError::BandUnrestated { .. },
+                } => Ok(Refusal::Limit),
                 // The merge's other refusals end in their own words, which
                 // mix classes; none is split yet
                 // (`work/embedcorner/findings-that-abort-though-not-definite.md`).
@@ -8533,8 +8550,8 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// silent: silence would validate a wedge end on an edge whose own
 /// stations disagreed. A reading every station beside a spline face
 /// agrees on, a crease the faces' normal bound does not carry across
-/// some span between them or a tangency, which no span carries
-/// ([`geom_brep::WedgeRung::Span`]), is unmarked
+/// some span between them or a tangency, which no span carries unless a
+/// blend's band states it ([`geom_brep::WedgeRung::Span`]), is unmarked
 /// and raises nothing: the stations prove no defect, and the edge earns
 /// no class.
 pub(crate) fn wedge_reading(
@@ -9368,7 +9385,9 @@ pub(crate) fn tier3_local_checks_marked<
         // crease they agree on is a class of the edge where the faces'
         // normal bound carries its sign across every span between them,
         // and is marked as an analytic face's is; a tangency they agree
-        // on (a seam or a wedge end) is never carried across the spans.
+        // on (a seam or a wedge end) is never carried across the spans,
+        // save where a blend's band states it, for the whole edge
+        // (`geom_brep::DescribedContact`).
         // Where nothing is carried (`geom_brep::WedgeRung::Span`) the edge
         // stays `Unmarked` with no class kept. The prefer-intrinsic demand stays off
         // them: their wall junctions keep the conventional descriptions

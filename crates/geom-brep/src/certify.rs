@@ -954,12 +954,17 @@ pub enum RowRefusal {
     /// description says nothing of how the faces meet, and they are not
     /// read to cross along the row.
     NotTheSupport,
+    /// The surface is the support the band's description names, of a kind
+    /// that no band is certified against
+    /// ([`crate::DescribedContact::serves`]).
+    UnservedSupport(geom::SurfaceKind),
 }
 
 impl RowRefusal {
     /// The decision this refusal is a refused arm of, `None` for the
     /// structural [`RowRefusal::OffSide`], [`RowRefusal::Singular`],
-    /// [`RowRefusal::NoBand`] and [`RowRefusal::NotTheSupport`]. The row image's certificate (an
+    /// [`RowRefusal::NoBand`], [`RowRefusal::NotTheSupport`] and
+    /// [`RowRefusal::UnservedSupport`]. The row image's certificate (an
     /// `IsoArc`'s or an `IsoLine`'s on a spline chart, a closed form's on
     /// an analytic one) reads as an arc rim's does ([`arc_rim_check`]):
     /// definite on the incidence limb it names (the hull bound for one
@@ -976,7 +981,11 @@ impl RowRefusal {
                 (arc_rim_check(*check), RefusedArm::Undecided(cause))
             }
             Self::ChartSpeed(r) => (r.check(), RefusedArm::SignCertain(None)),
-            Self::OffSide | Self::Singular | Self::NoBand | Self::NotTheSupport => return None,
+            Self::OffSide
+            | Self::Singular
+            | Self::NoBand
+            | Self::NotTheSupport
+            | Self::UnservedSupport(_) => return None,
         })
     }
 }
@@ -1304,10 +1313,19 @@ impl core::fmt::Display for CertifyError {
             ),
             Self::Row {
                 surface,
+                refusal: RowRefusal::UnservedSupport(kind),
+            } => write!(
+                f,
+                "surface {surface}, the support that the band's description names, is a {}, \
+                 and an edge along a blend is certified on a plane, a cylinder or a sphere",
+                kind.name()
+            ),
+            Self::Row {
+                surface,
                 refusal: RowRefusal::Image(Some(check)),
             } => write!(
                 f,
-                "the shared row's image on surface {surface} is not the edge: its \
+                "the image stated for the edge on surface {surface} is not the edge: its \
                  certificate refused at its {} check",
                 check.words()
             ),
@@ -1316,7 +1334,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::Image(None),
             } => write!(
                 f,
-                "the shared row's image on surface {surface} is not the edge: its \
+                "the image stated for the edge on surface {surface} is not the edge: its \
                  certificate refused"
             ),
             Self::Row {
@@ -1324,7 +1342,7 @@ impl core::fmt::Display for CertifyError {
                 refusal: RowRefusal::ImageEscalated { check, cause },
             } => write!(
                 f,
-                "the shared row's image on surface {surface} could not be certified: its \
+                "the image stated for the edge on surface {surface} could not be certified: its \
                  {} check was undecided — {cause}",
                 check.words()
             ),
@@ -5592,7 +5610,7 @@ fn resolve_spec<T: Decide>(
                 return Err(no_band);
             };
             let (band, across) = (resolve_iso(band_key)?, resolve_iso(across_key)?);
-            if crate::described_contact::blend_of(&band).is_none() {
+            if band.blend().is_none() {
                 return Err(no_band);
             }
             Resolved::BandRow {
@@ -7096,15 +7114,18 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         max_residual = max_residual.max(on_locus.abs());
         record_limb(certified_ends(hull).1);
         let faces = [(row.band(), fitted), (*across_key, across)];
-        let analytic = crate::edge_nurbs::is_analytic(across);
         if crate::DescribedContact::read(*row, faces).is_some() {
-            if analytic {
-                stated_analytic_read(spec, across, band)?;
+            if !crate::DescribedContact::serves(across) {
+                return Err(CertifyError::Row {
+                    surface: *across_key,
+                    refusal: RowRefusal::UnservedSupport(across.kind()),
+                });
             }
+            stated_analytic_read(spec, across, band)?;
         } else {
             // A spline surface that is not the named support has no lane
             // that bounds the row's distance from it.
-            if !analytic {
+            if !crate::edge_nurbs::is_analytic(across) {
                 return Err(CertifyError::Row {
                     surface: *across_key,
                     refusal: RowRefusal::NotTheSupport,

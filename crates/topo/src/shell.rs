@@ -4719,6 +4719,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
     let face_of_he = |he| Some(body.face_of_linked(he));
     match error {
         ReplaceFaceError::StaleFace { face }
+        | ReplaceFaceError::BlendSupport { face, .. }
         | ReplaceFaceError::TogetherNonPlanar { face, .. }
         | ReplaceFaceError::TogetherPartialSet { face }
         | ReplaceFaceError::TogetherChartMixed { face, .. }
@@ -4849,7 +4850,9 @@ fn loop_rekeyed<T: Decide>(
         };
         descriptions.push((
             edge,
-            crate::replace_face::remap_description(curve.restated_description(), dead, live),
+            crate::attach::rekeyed(curve.restated_description(), |k| {
+                if k == dead { live } else { k }
+            }),
         ));
     }
     descriptions

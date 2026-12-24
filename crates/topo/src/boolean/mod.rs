@@ -5234,7 +5234,9 @@ pub enum BooleanError {
     /// or a reading of the gate's the class does not take
     /// ([`crate::Body::one_record`] lists them).
     ///
-    /// An abort: a kernel fault (row 4).
+    /// An abort: a kernel fault (row 4). One source is no defect: a blend
+    /// whose support the glue would move and which does not certify there
+    /// ([`EulerOpError::BandUnrestated`]), a limit.
     OneRecordUncertified {
         /// The re-chart's refusal.
         source: EulerOpError,
@@ -6178,6 +6180,9 @@ impl BooleanError {
             Self::PointInFaceRefused { refusal, .. } => refusal.refusal(),
             Self::Containment(e) => e.refusal(),
             Self::ClassUnheld { refusal } => Ok(refusal.refusal()),
+            Self::OneRecordUncertified {
+                source: EulerOpError::BandUnrestated { .. },
+            } => Ok(Refusal::Limit),
             Self::ApexSection { reading, .. } => reading.refusal(),
             Self::Join(j) => j.error().refusal(),
             Self::ToolFuseRefused { why } => match why.as_ref() {
@@ -7238,6 +7243,9 @@ impl BooleanError {
                     "the Boolean could not carry {whose} onto its result: {refusal}"
                 )
             }
+            Self::OneRecordUncertified {
+                source: source @ EulerOpError::BandUnrestated { .. },
+            } => write!(f, "{source}"),
             Self::OneRecordUncertified { source } => write!(
                 f,
                 "a face the Boolean decided one carrier with its partner does not certify on \

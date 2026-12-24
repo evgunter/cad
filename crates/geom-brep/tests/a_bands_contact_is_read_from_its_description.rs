@@ -26,8 +26,8 @@ use geom_brep::keys::SurfaceKey;
 use geom_brep::{
     BandRow, Bend, BlendFoot, CertifyError, Convexity, CurveSelector, DescribedContact, EdgeCurve,
     EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, FaceSense, MixedStations, NurbsLane,
-    RowRefusal, SideFace, SideImage, Structural, SurfacePair, WedgeEnd, WedgeVerdict, WedgeWalk,
-    edge_wedge_over,
+    RowRefusal, SideFace, SideImage, Structural, SurfacePair, WedgeEnd, WedgeRung, WedgeVerdict,
+    WedgeWalk, edge_wedge_over,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -79,7 +79,8 @@ fn tube(z: f64) -> Surface<f64> {
 }
 
 /// The net of the quarter round from the floor to the wall, each control
-/// beside a foot moved off it by `off`, and `u` the length along `y`.
+/// beside a foot moved off it by `off`, and `u` the length along `y`. No
+/// point of it is farther than that from the round.
 fn round(off: f64) -> NurbsSurface<f64> {
     let w = std::f64::consts::FRAC_1_SQRT_2;
     let rows = [([1.0, 0.0], 1.0), ([0.0, 0.0], w), ([0.0, 1.0], 1.0)];
@@ -93,7 +94,7 @@ fn round(off: f64) -> NurbsSurface<f64> {
     let net = [
         left[0],
         left[1],
-        mix(left[1], left[2], s),
+        mix(left[1], left[2], 1.0 - KNOT),
         mix(left[2], left[3], s),
         left[3],
     ];
@@ -109,13 +110,22 @@ fn round(off: f64) -> NurbsSurface<f64> {
             weights.push(w);
         }
     }
-    NurbsSurface::new(
+    let round = NurbsSurface::new(
         KnotVector::clamped(vec![0.0, 0.0, RUN, RUN], 1).unwrap(),
         KnotVector::clamped(vec![0.0, 0.0, 0.0, KNOT, 1.0 - KNOT, 1.0, 1.0, 1.0], 2).unwrap(),
         control,
         weights,
     )
-    .unwrap()
+    .unwrap();
+    for i in 0..=1000 {
+        let t = f64::from(i) / 1000.0;
+        for v in [t, 4.0 * KNOT * t, 1.0 - 4.0 * KNOT * t] {
+            let p = round.eval(0.5 * RUN, v);
+            let from = (p.x - 1.0).hypot(p.z - 1.0) - 1.0;
+            assert!(from.abs() <= off + 1e-14, "{from:e} off the round at {v}");
+        }
+    }
+    round
 }
 
 /// The flat between the two feet.
@@ -343,10 +353,12 @@ fn an_opposed_fillet_is_the_end_its_balls_side_gives() {
 /// **The bend is determinate where the ball turns harder than the support
 /// turns toward it.** A tube round the ball with twice its radius, and a
 /// tube of a tenth its radius on the other side, part from it; a tube of
-/// the ball's own radius does not.
+/// the ball's own radius does not, nor does one whose bend is within the
+/// band of the ball's. The seam is a seam whatever its bend; an end is
+/// one only where the bend decides it.
 #[test]
 fn the_bend_is_the_balls_against_the_supports_toward_it() {
-    let beside = |z: f64| {
+    let read = |z: f64, own: FaceSense| {
         let side = if z > 0.0 {
             NormalSide::Against
         } else {
@@ -365,10 +377,11 @@ fn the_bend_is_the_balls_against_the_supports_toward_it() {
         // is below, so each sense keeps the outward normals aligned.
         let sense = FaceSense::of_same_sense(z < 0.0);
         let edge = Beside::of(band, BlendFoot::First, tube(z));
-        match edge.wedge([FaceSense::ALONG, sense], (0.0, RUN), true) {
-            WedgeVerdict::Seam { bend, .. } => bend,
-            other => panic!("axis at {z}: {other:?}"),
-        }
+        edge.wedge([own, sense], (0.0, RUN), true)
+    };
+    let beside = |z: f64| match read(z, FaceSense::ALONG) {
+        WedgeVerdict::Seam { bend, .. } => bend,
+        other => panic!("axis at {z}: {other:?}"),
     };
     assert_eq!(beside(2.0), Bend::Determinate);
     assert_eq!(beside(-0.1), Bend::Determinate);
@@ -377,6 +390,14 @@ fn the_bend_is_the_balls_against_the_supports_toward_it() {
         Bend::UnderDetermined,
         "the ball fills the tube"
     );
+    for z in [1.0 - 5.0 * eps(), 1.0 + 5.0 * eps()] {
+        assert_eq!(beside(z), Bend::UnderDetermined, "a bend in the band");
+        let opposed = read(z, FaceSense::AGAINST);
+        assert!(
+            matches!(&opposed, WedgeVerdict::InBand(e) if e.rung() == WedgeRung::Bend),
+            "{opposed:?}"
+        );
+    }
 }
 
 /// **A chamfer's edge is a crease of its stations' turn**, and one whose
@@ -468,11 +489,11 @@ fn a_replaced_support_is_measured() {
     );
 }
 
-/// **A spline support is its net by value, wherever the net is held**: a
-/// second allocation of it answers, a net one control away does not, and
-/// an approximating support answers through its fit.
+/// **A support that no band is certified against is refused by name**, a
+/// cone and a spline: the description still names it, a spline by its net
+/// wherever the net is held, and its edge has no certificate.
 #[test]
-fn a_spline_support_is_compared_by_its_net() {
+fn a_support_no_band_is_certified_against_is_refused_by_name() {
     let net = |z: f64| {
         let corner = |x, y| Point3::new(x, y, z);
         NurbsSurface::new(
@@ -504,21 +525,27 @@ fn a_spline_support_is_compared_by_its_net() {
     assert!(answers(spline(0.0), spline(0.0)));
     assert!(!answers(spline(0.0), spline(0.01 * eps())));
     assert!(!answers(spline(0.0), floor()), "a plane is no net");
-    let fitted = |length: f64| {
-        Surface::Approx(Arc::new(ApproxSurface::new(SurfaceSpec {
-            description: SurfaceDescription::Offset {
-                base: Arc::new(net(-length)),
-                d: length,
-            },
-            window: ApproxWindow::of(&net(0.0)),
-            fit: net(0.0),
-        })))
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(
+            Point3::new(1.0, 0.0, -1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        half_angle: geom::HalfAngle::fixture(0.5),
     };
-    assert!(
-        answers(fitted(1.0), fitted(2.0)),
-        "an approximating support is the fit its face wears"
-    );
-    assert!(!answers(fitted(1.0), spline(0.0)));
+    for support in [spline(0.0), cone] {
+        let edge = Beside::of(band(support.clone()), BlendFoot::First, support.clone());
+        assert!(edge.described().is_some());
+        let refused = edge.certify(0.0, (0.0, RUN));
+        assert!(
+            matches!(
+                refused,
+                Err(CertifyError::Row { surface, refusal: RowRefusal::UnservedSupport(kind) })
+                    if surface == edge.across && kind == support.kind()
+            ),
+            "{refused:?}"
+        );
+    }
 }
 
 /// **The row certifies beside its support, whole and in a piece**, stays
@@ -557,6 +584,22 @@ fn a_bands_row_certifies_beside_the_support_it_names() {
                 "a line off the fit's boundary is no row of it"
             );
         }
+        let low = || floor_at(-100.0 * eps());
+        let mut spec = band_surface.approx().unwrap().spec();
+        let SurfaceDescription::Blend(blend) = &mut spec.description else {
+            panic!("a blend")
+        };
+        Arc::make_mut(blend).supports[0].surface = low();
+        let named = Surface::Approx(Arc::new(ApproxSurface::new(spec)));
+        let edge = Beside::of(named, BlendFoot::First, low());
+        assert!(edge.described().is_some());
+        assert!(
+            matches!(
+                edge.certify(0.0, (0.0, RUN)),
+                Err(CertifyError::Incidence(_))
+            ),
+            "the support is named, and the row is off it"
+        );
     }
 }
 

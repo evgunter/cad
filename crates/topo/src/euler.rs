@@ -1579,6 +1579,21 @@ pub enum EulerOpError {
     /// [`FaceSurface::Slot`] ([`crate::SurfaceSlot`]'s doors). Raised in
     /// the plan phase, so the body is untouched.
     ApproxUncertified,
+    /// A coincidence would leave a blend's support on another record
+    /// ([`Body::one_record`]), and the blend's band, described by the
+    /// surface that its support wears (C7), could not be restated on it.
+    /// Raised in the plan phase, so the body is untouched.
+    BandUnrestated {
+        /// The blend's face.
+        band: FaceKey,
+        /// The face that is its support, which the act would move.
+        support: FaceKey,
+        /// Why the band does not certify against the other record. `None`
+        /// where it was not asked: another face along the same foot stays
+        /// on the record it wears, or the scalar certifies no fit
+        /// ([`crate::AtRestPolicy::offset_fit_lane`]).
+        error: Option<geom_brep::OffsetFitError>,
+    },
 }
 
 impl EulerOpError {
@@ -1913,6 +1928,11 @@ impl EulerOpError {
                  {stated}, where the operator derives {derived} on that chart"
             ),
             Self::ApproxUncertified => crate::UncertifiedApprox.to_string(),
+            Self::BandUnrestated { band, support, .. } => format!(
+                "gluing the bodies would leave face {support:?} on the other body's surface, \
+                 and the blend at face {band:?}, which was made against it, does not hold \
+                 there within the tolerance. Recourse: glue the bodies first, then blend"
+            ),
         }
     }
 }
@@ -2285,6 +2305,11 @@ pub(crate) fn every_euler_op_error_once()
             derived: false,
         },
         EulerOpError::ApproxUncertified,
+        EulerOpError::BandUnrestated {
+            band: fc,
+            support: fc,
+            error: None,
+        },
     ];
     for (i, kind) in EulerOpErrorKind::iter().enumerate() {
         assert_eq!(kind as usize, i, "EnumIter order is the discriminant order");

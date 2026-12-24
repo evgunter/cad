@@ -712,6 +712,10 @@ fn certify_errors() -> Vec<CertifyError> {
             surface: key,
             refusal: geom_brep::RowRefusal::NotTheSupport,
         },
+        CertifyError::Row {
+            surface: key,
+            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Cone),
+        },
         CertifyError::WrapOnNonPeriodic,
         CertifyError::FitStated,
         CertifyError::OutsideSessionBox {
@@ -3599,7 +3603,8 @@ mod tests {
                         refusal: geom_brep::RowRefusal::OffSide
                             | geom_brep::RowRefusal::Singular
                             | geom_brep::RowRefusal::NoBand
-                            | geom_brep::RowRefusal::NotTheSupport,
+                            | geom_brep::RowRefusal::NotTheSupport
+                            | geom_brep::RowRefusal::UnservedSupport(_),
                         ..
                     }
             )
