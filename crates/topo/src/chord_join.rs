@@ -376,6 +376,14 @@ pub enum JoinError {
         /// The two crossings' faces now.
         faces: [FaceKey; 2],
     },
+    /// A split's chord would divide a face by a run of a ring of it: the
+    /// plane crosses the ring, and no run of the section links it to the
+    /// face's outer loop. One of the two pieces holds that outer loop, and
+    /// the split reads nothing that says which.
+    DividedRing {
+        /// The face.
+        face: FaceKey,
+    },
     /// A closed section loop has ONE site that the join does not close
     /// a loop at: the one vertex on the loop holds both its ends, and
     /// the site is none of the shapes `boolean::join::closes_at_its_site`
@@ -762,6 +770,7 @@ impl JoinError {
             | Self::RunEdgeCarrierUnsupported { .. }
             | Self::SectionArcTangent { .. }
             | Self::SingleSiteSectionLoop { .. }
+            | Self::DividedRing { .. }
             | Self::TangentChordUnspanned { .. } => Ok(Refusal::Limit),
             // A kernel fault, a corruption, two readings that disagree.
             Self::SectionLoopMixed { .. }
@@ -947,6 +956,13 @@ impl JoinError {
                  those crossings have no other to run to across the face. An edge that leaves a \
                  vertex tangent to the plane, or a face that lies nearly in the plane, can cause \
                  this. Recourse: {JOIN_RECOURSE}"
+            ),
+            Self::DividedRing { .. } => write!(
+                f,
+                "the plane crosses a hole of a face and nothing else of that face's boundary, \
+                 so its section closes on itself round the face; dividing the face along it is \
+                 not built. {}",
+                geom_core::NOT_YET_ENDING
             ),
             Self::PartedCrossings { faces: [a, b] } => write!(
                 f,

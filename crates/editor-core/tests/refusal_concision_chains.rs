@@ -910,7 +910,7 @@ mod kernel {
         pub(super) const JOIN_ERROR: JoinError = [
             Escalated, DegenerateSection, RingHoming,
             RingHomingAmbiguous, UnpairedLooseEnds, UnpairedCrossings, PartedCrossings,
-            SingleSiteSectionLoop,
+            DividedRing, SingleSiteSectionLoop,
             SectionLoopMixed, SectionLoopUndecided, CutInvariant, Corrupt, LineageRow,
             Euler, SectionEndEscalated, SectionUnresolved, Section, OpenConicChord,
             SectionInvariant, SectionUnwalked, SectionUnarmed, RunImageNotYet,
@@ -2676,6 +2676,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             ("PartedCrossings", J::PartedCrossings { faces: [face; 2] }),
+            ("DividedRing", J::DividedRing { face }),
             (
                 "SingleSiteSectionLoop",
                 J::SingleSiteSectionLoop { count: 2 },

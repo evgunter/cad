@@ -167,6 +167,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         if faces[0] != faces[1] {
             return Err(JoinError::PartedCrossings { faces });
         }
+        divides_no_ring(&red.body, faces[0], (end, half))?;
         // A site at a cone's apex has no outward normal there: its
         // section leaves along its germ, a ruling, which the chord
         // between the two sites runs along.
@@ -271,6 +272,30 @@ fn next_pair<T: Decide>(
         }
     }
     Ok(0)
+}
+
+/// Refuses a pair on one ring of `face`: its chord would divide the
+/// face with no reading of which piece holds the outer loop (module
+/// docs).
+///
+/// # Errors
+///
+/// [`JoinError::DividedRing`].
+fn divides_no_ring<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    (a, b): (HalfEdgeKey, HalfEdgeKey),
+) -> Result<(), JoinError> {
+    let on = |he| {
+        let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
+        Ok::<_, JoinError>(half.parent_loop)
+    };
+    let (la, lb) = (on(a)?, on(b)?);
+    let outer = body.get_face(face).ok_or_else(|| corrupt_face(face))?.outer;
+    if la == lb && la != outer {
+        return Err(JoinError::DividedRing { face });
+    }
+    Ok(())
 }
 
 /// The edge of a half-edge.
