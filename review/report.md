@@ -342,3 +342,176 @@ I exercised Q1 to Q8. Those marked ★ matter most.
 - My own reading of `region.rs` and `sheets_part` was quick.
 
 I saw no other review of this PR, and read no comments on it.
+
+# Second read
+
+Head `13eda1b0dc`, with main merged at `509263778a`. Every `file:line` here is
+at that head. The probes and the mutants are on this branch, in the commit
+before this one. I looked at no other review branch and read no PR comments.
+
+## Verdict: APPROVE-WITH-FIXES
+
+**The MAJOR is settled.** 0 MAJOR, 1 MINOR, 4 NOTE are new. The MINOR leaves
+one wrong reading of the kind that this PR says it ends. It is on main too, so
+it is no regression, and I would take either a fix or a tracker row with the
+PR's sentences corrected.
+
+## 1. The MAJOR: settled
+
+- **The sides.** `w9_second_a` and `_b`: 50,000 poses of a circle or an ellipse
+  with a line, a circle or an ellipse. Sizes run from ε to 200ε and from 0.01
+  to 10, at ε 1e-4, 1e-6 and 1e-9, inside and outside, each curve either way
+  round, each span on a random turn. Counting each order as a reading, about
+  23,400 touches had their sides checked against the curvatures of the pose.
+  **None was wrong.** No touch read `Crossing`, and no crossing read `Touch`.
+  Clean crossings read `Undecided` 12 times. **The table refused about half of the
+  readings**, most often an ellipse with another conic, and those poses test
+  nothing.
+- **The census.** `w9_whole_census_again`: kisses of arcs of 10.5ε to 1e6ε, with
+  an equal arc, one 1.7 times as large and one of radius 1, both orders, at
+  ε 1e-4, 1e-6 and 1e-9. All 78 poses that build give the `UnrecordedContact`,
+  and pass 5′ with a confirmed pair never drops it. No finding vanishes near
+  20ε. `face_interiors_meet` says `Ok(false)` for 32 and refuses 46.
+  (Below about 10ε the pieces do not build.)
+- **Lengths at the arc's ends.** I found no other in the census. `ends` is read
+  only by `inside_first_by` (`census.rs:16445`), which is where s1 below is.
+
+## 2. The midpoint: settled for arcs, and not for a line beside a slanted ellipse
+
+`w9_sweep_a`, `_b` and `_c`: 4,500 random pairs of pieces of circles and
+ellipses that nearly touch, both orders, against the depth of their overlap
+worked out apart from the kernel.
+
+- Pairs that share material: **no `Ok(false)`** in about 4,260 readings. Two
+  are refused as unbuilt.
+- I compared with `touch_answers` switched off, in sweeps `_a` and `_c`. For
+  pairs that are apart, 386 readings move from a wrong `Ok(true)` to `Ok(false)`,
+  and 114 from a wrong `Ok(true)` to a refusal. **No right answer was lost**, and
+  none moved the other way. The rest that moved are in the band, where either
+  answer is fair.
+- Seven pairs that are apart still read `Ok(true)`. In each, an arc ends within
+  0.8ε of the other piece, which is the P0 row already filed
+  (`an-edge-that-stops-inside-a-kisss-arc-reads-shared-material`).
+
+### s1 (MINOR). The ends on the line can both lie on one side of the touch, and the midpoint is then read by its tangents again. DEMONSTRATED
+
+`crates/geom-brep/src/curve_pair/pose.rs:1929-1931` (`line_conic`), read at
+`crates/topo/src/census.rs:16445`; the contract is `kind.rs:105`.
+
+The ends are found on the conic, and the line's are their feet. An ellipse that
+touches the line near its tip comes round, so the place 20ε up on the short
+side stands over the line on the *far* side of the touch. Then the line's two
+ends do not hold the touch between them, `inside_first_by` says that a midpoint
+beside the touch is out of its arc, and `cones_meet` reads the tangents.
+
+**Input** (`w9_a_chords_midpoint_by_a_small_ellipse`): the unit upper half disc,
+and a piece of an ellipse that kisses its diameter from below. The diameter's
+middle stands a gap of 0.05ε to 0.9ε off the ellipse. For instance `a = 1342ε`,
+`b = 34ε`, where the ends on the line are 18.3ε and 51.3ε from the touch, both
+on one side.
+
+**What happened**: of 1,062 pairs that touch and are apart, 72 give
+`face_interiors_meet = Ok(true)`, both orders, and the whole census says
+`SameSideInterference` for each. In 64 the ends do not hold the touch, and in 8
+they hold it and miss the midpoint. The counts are the same at ε 1e-9 and 1e-4.
+At 1e-4 the largest failing ellipse has semi-axes of 37 cm and 8.8 mm.
+
+So `kind.rs:105` ("On each carrier they lie either side of the meeting's own
+parameter") is false for the line, and so is the body's "A kiss near the middle
+of an edge reads as a touch and not as shared interior, at every size". In the
+sweep of section 1 the line's ends missed the touch in 252 of 7,506 readings of
+an ellipse and a line. On a large circle beside a circle of radius below 10ε,
+the two ends can also fall on one place (36 readings). I saw it on no other
+pair. `a_small_circles_touch_keeps_
+its_sides` checks this property with circles only, where it cannot fail.
+
+Main gives the same wrong answer, and it is loud.
+
+## 3. "The witness need not read a touch": held
+
+I found no counterexample.
+
+- In the sweeps, every pair that touches and shares material still has a
+  witness: about 2,600 readings.
+- `w9_only_witness_is_a_touch`: 2,500 ellipses with a circle inside them that
+  touches the top and then crosses twice, spans at random. The witness is found
+  each time, both orders.
+- The danger that I looked for is that the search takes only the **first**
+  meeting of two edges (`census.rs:16047`), so that a touch listed before a
+  crossing would hide it. With two ellipses the crossings are always listed
+  before the touches (`subdivided`), so this does not arise today. Nothing says
+  that the search depends on that order.
+- By inspection: where two boundaries only touch, one loop lies wholly in the
+  other's closed face, so each vertex and midpoint of it is inside, or at a
+  touch, where `touch_answers` says that they share. And `arc_interiors_meet`
+  still runs after the search. The comment at `census.rs:16046` gives "a
+  crossing or a vertex" as the reason. The midpoints belong in it too.
+
+## 4. The three proofs: none is reached undecided by a right body, as far as I can find
+
+- **`TouchAlike`**: the cosine is ±1 to rounding at a touch. In the sweep of section 1 no touch was
+  lost to it that I saw. `f64` and `Interval` agreed, sides included, on every
+  one of about 1,300 poses that both decide.
+- **`TouchNormal`**: two different curves in one plane that touch, on one face's
+  carrier, need a flat carrier. The plane sections that I went through on a
+  sphere, a cylinder, a cone and a torus cross or are one curve. By inspection.
+- **`InTouchArc`**: at `f64` it is undecided only at exactly 0. It can be decided
+  **wrongly**, which is s1.
+
+## 5. The earlier findings
+
+| Finding | Now |
+|---|---|
+| M1 | Settled |
+| m1, the edges' plain midpoints | Settled for arcs. The line beside a slanted ellipse is left (s1) |
+| m2, the arc on another turn | Settled: at 0.5, 2, 4 and 6 the ends hold the touch, and a mutant is killed |
+| m3, two crossings as one | Settled: `Undecided`, both poses |
+| m4, how much `spline_crossings` loses | Settled: the body gives it in full |
+| m5, six unpinned parts | Settled: the six, or what now stands in their place, are each killed on this head |
+| m6, the rows do not run the readers | Settled: `small_pieces_touch_as_large_ones_do` runs pass 5′ and the witness |
+| n1 to n6 | Nothing left to do. n4's band of sizes no longer escalates |
+
+**Style.** Settled: 1 (one home for the level), 3, 5 (`Spot::Corner` has to be
+written), 6 (the pose says the sides), 8, 9, 11, 12, 13. Better in part: 2, 7 and
+15. Left as they were: 4, 10, 14 and 16.
+
+**The body that I read does not hold the five declined points or the reasons**
+(PR last changed 10:29 UTC), so I cannot say whether I agree with
+the reasons. On the merits I would let what is left stand. 2 now has a sentence at
+the type that tells the two apart, which was the need. The one I would press is
+10: the spline rows still step from 0.2 to 0.01, though
+`a_gap_along_the_tangents_is_part_of_the_way_out` now pins the proof itself.
+
+## New notes
+
+- **s2.** In `touch_answers`, two of the three ways to leave a point unread have
+  no row. Dropping `!settled` (`census.rs:16439`), or the `unread` where
+  neither side of the arc is proved, leaves the arc and curved rows green.
+  (DEMONSTRATED)
+- **s3.** `touch_answers` refuses a midpoint whenever the two edges have an
+  undecided meeting *anywhere*, or a list cut short, though the point may be far
+  from it and its cones readable. I found no right answer lost by it.
+  (BY-INSPECTION, and the sweeps)
+- **s4.** The PR re-words C5 in `crates/geom-brep/README.md:390-396`, a page in
+  DESIGN's companion table, and the body does not say so. It adds "or the
+  meeting says that it is not decided". The orchestrator should judge whether
+  that is a design choice that waits for Ev or a description that lands with the
+  change. The sentence before it, "A question that the arc could straddle is
+  asked at its ends", is no longer how a side is read. (BY-INSPECTION)
+- **s5.** `kind.rs:87`, "The curves lie on opposite sides of their one tangent",
+  is false of a nested touch, where both lie on one side of it. The conclusion
+  that it is given for is right, and the sweep bears it out. (BY-INSPECTION)
+
+## What I ran, and what I did not
+
+- geom-brep `curve_pair` and `half_angle`: 412 passed, 2 ignored.
+- topo `census::` and `validate::` all passed. `ring_path::`: all passed too. Together
+  625 passed, 4 ignored.
+- My probes above, and eleven mutants (`W9_MUT` 1 to 11), run over `kind_rows`
+  and the `census::arc_interiors` and `census::curved` rows. Nine are killed, and
+  the two that live are s2.
+- **Not run**: the full fast suites, the other slow sets, clippy, the gates and
+  the rows at another ε. The "main" of section 2 is `touch_answers` switched off
+  in this build, and not a checkout of main.
+- Not covered: a face that fills the outside of its arc (the PR's own rows hold
+  it at one size), a seam beyond its row, and touches of edges on curved faces.
