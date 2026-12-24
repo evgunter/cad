@@ -1036,6 +1036,7 @@ fn a_leaf_served_its_values_counts_its_products_gather() {
         Node::Extrude {
             profile: profile.into(),
             distance: crate::fixture::len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = crate::fixture::insert(doc, crate::fixture::stood(body));
