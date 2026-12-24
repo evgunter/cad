@@ -60,6 +60,8 @@ slot changes nothing. No `f64` or `Interval` value moves.
 `crates/sweep/tests/a_torus_walls_boxes_move_with_the_model.rs` differences
 every side's box on an elbow whose ends and radii move, and
 `rate_rows::a_straight_channels_box_reads_each_slot_as_its_linear_part` reads
-a four-slot dual. `cover.rs`'s `wall` fixture is straight again. Nothing is
-left here; the covers' own root at zero is
+a four-slot dual; both are red with the root put back. `cover.rs`'s `wall`
+fixture is straight again, and its row does not show this: the window's fold
+reads a straight stretch by its two ends (`cover/stretches.rs`) and not by
+this box. Nothing is left here; the covers' own root at zero is
 `a-support-across-a-circles-zero-swing-has-no-tangent-at-a-dual`.
