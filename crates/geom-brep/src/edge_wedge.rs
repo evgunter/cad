@@ -888,10 +888,6 @@ impl<T: Decide> HeldContact<T> {
     }
 
     /// The reading, recorded in the caller's frame.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, whole: a held reading recorded where it is used"
-    )]
     fn take(self) -> Option<Result<Contact<T>, geom_core::Indeterminate>> {
         geom_core::k_stats::splice(self.recording);
         self.read
