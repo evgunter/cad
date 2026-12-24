@@ -1,0 +1,20 @@
+Review evgunter/cad PR 10603 (a Rust B-rep CAD kernel), frozen head 3a4ef06a463be0b354ff9d0514329f9dadd95d4e (`git fetch origin refs/pull/10603/head`), base `main`: `git diff 58fc5f5ad7132098eaa71182e3a11886db2162cb...3a4ef06a463be0b354ff9d0514329f9dadd95d4e`. Check out that exact commit. Don't read the commit log. It conflicts with today's main in the slow list alone; that is known.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10603 --jq .body`); then in `crates/geom-brep/src/pcurve_cache.rs` `net_sampled_incidence`, `plane_net_reach`, `charged_distance`, `decided_distance`, `incidence_read_at`, `incidence_over_span_as`, `chart_distance`, `sample_schedule`, `read_net_bound`, `limb2_offset_sup`, and every caller of `net_sampled_incidence`.
+
+Background. A spline edge has an image on a plane only once the plane reads the curve as lying on it. At an interval scalar the test evaluates 65 samples, each at a parameter a rounding wide; on a fine knot vector that widens the distance past 1e-12 though the curve lies in the plane. The PR also reads the farthest control point's distance and takes the smaller of the two.
+
+Falsify:
+1. **The smaller of the two encloses the true greatest distance over the samples**, and nothing is read *off* on the control points' account. Cases: a refused or uncertified scalar on either side (does `min` keep it refused?), a rational net with weights far apart, an empty or partial span, a span outside the knots' domain.
+2. **What is newly read on is on over the whole net.** Look for a net read on now, undecided before, some point of which stands past epsilon. An oracle of your own: random nets near a plane, plain and rational, on knots with repeats, dense evaluation against the verdict, at three epsilons.
+3. **The plane's frame**: is `chart_distance` affine in the point for every plane the kernel builds, a frame whose axis is a unit vector only to rounding included?
+4. **Callers downstream**: who takes "on at the samples" for more than it says? A caller that skipped the bound over the span because the samples could not decide now goes on: is each still held by `read_net_bound` or its like where it needs the whole span?
+5. **Unchanged elsewhere**: `f64` and duals bit for bit; other charts at `Interval`; the decision's name and count in `k_stats`; the split of `incidence_read_at` into `decided_distance`.
+6. **The rows** go red without what they guard (the body says its mutants ran before the rows were shortened: run each again); two rows are slow-listed: is there a fast one that covers what they do at the default epsilon? The cost of the added reading at each scalar.
+7. Docs, comments and body say what is true; line lengths and the doc text of `net_sampled_incidence` read well.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10603-*`. Build `geom-brep` alone, unless a point needs `topo`. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,000 words, headed "Review report, PR 10603". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
