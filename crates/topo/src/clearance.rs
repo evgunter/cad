@@ -13221,7 +13221,7 @@ mod trv_rows {
                 receipt: CellReceipt::default(),
                 left: 0,
                 next: Vec::new(),
-                fine: Fine::NONE,
+                fine: crate::clearance::Fine::NONE,
                 decisions_at_start: 0,
             };
             let _ =
@@ -15446,7 +15446,7 @@ mod bracket_rows {
             },
             left: 0,
             next: Vec::new(),
-            fine: Fine::NONE,
+            fine: crate::clearance::Fine::NONE,
             decisions_at_start: 0,
         };
         let task = Task {
@@ -15648,7 +15648,7 @@ mod bracket_rows {
                 binding += 1;
                 assert_eq!(got.to_bits(), gap.lo().to_bits(), "level {level}: {gap:?}");
             }
-            pair = split(pair, &x, &y, Floor::at(DEFAULT_MAX_CELL_DEPTH))
+            pair = split(pair, &x, &y, crate::clearance::Floor::at(DEFAULT_MAX_CELL_DEPTH))
                 .expect("the chain stays above the depth floor")
                 .0;
         }
@@ -15969,7 +15969,7 @@ mod first_finding_rows {
             },
             left: 0,
             next: Vec::new(),
-            fine: Fine::NONE,
+            fine: crate::clearance::Fine::NONE,
             decisions_at_start: 0,
         };
         let task = Task {
@@ -17771,7 +17771,7 @@ mod pole_part_rows {
             },
             left: 0,
             next: Vec::new(),
-            fine: Fine::NONE,
+            fine: crate::clearance::Fine::NONE,
             decisions_at_start: 0,
         };
         let mut t = task(i, j, a, b);
@@ -19157,7 +19157,7 @@ pub(crate) mod vertex_alone_rows {
                 },
                 left: 0,
                 next: Vec::new(),
-                fine: Fine::NONE,
+                fine: crate::clearance::Fine::NONE,
                 decisions_at_start: geom_core::scope::decisions(),
             };
             let task = Task {

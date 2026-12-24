@@ -13575,6 +13575,10 @@ where
             let at = std::path::Path::new(&d).join(format!("{}-{}-{}", std::process::id(), r.splits, body.faces().count()));
             let _ = std::fs::write(at, crate::carry::measure_dump(body));
         }
+        if !matches!(report.verdict, Embedding::Embedded) && let Some(d) = std::env::var_os("RDUMP") {
+            let at = std::path::Path::new(&d).join(format!("{}-{}-{}", std::process::id(), r.splits, body.faces().count()));
+            let _ = std::fs::write(at, format!("{}\nVERDICT {:?} band {band:?}", crate::carry::measure_dump(body), report.verdict));
+        }
         let mut v = format!("{:?}", report.verdict);
         v.truncate(170);
         let name = std::path::Path::new(&dir).join(std::env::var("NEXTEST_TEST_NAME").unwrap_or_else(|_| std::process::id().to_string()).replace(':', "_"));
