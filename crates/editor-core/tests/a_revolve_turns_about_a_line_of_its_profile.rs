@@ -731,3 +731,19 @@ fn an_edit_of_the_line_alone_builds_again_over_a_prior_run() {
     let (doc, _) = step(doc, redrawn(other, moved, kept));
     assert!((least(&again(&doc, &prior), turned) - 1.0).abs() < 1e-12);
 }
+
+/// **A moved axis's number is spoken by the revolve it is a number of**,
+/// as the revolve's own angle is, and never by its id.
+#[test]
+fn a_moved_axiss_number_is_spoken_by_its_revolve() {
+    let [(doc, turned), _] = washers();
+    let said = |slot| {
+        let var = doc.slot(turned, slot).expect("a number of the revolve");
+        doc.spoken_value(var).to_string()
+    };
+    let angle = said(SlotId::RevolveAngle);
+    assert!(angle.starts_with("the value Revolve"), "{angle}");
+    for at in [LineMove::SlideX, LineMove::SlideY, LineMove::Spin] {
+        assert_eq!(said(SlotId::AxisLine(at)), angle);
+    }
+}

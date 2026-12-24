@@ -3590,11 +3590,9 @@ impl<P> Doc<P> {
         {
             return sentence!("the value of ", by.node(node));
         }
-        match self
-            .nodes
-            .iter()
-            .find(|(_, node)| node.exprs().contains(&&id))
-        {
+        match self.nodes.iter().find(|(_, node)| {
+            node.exprs().contains(&&id) || self.slot_rows(node).iter().any(|&(_, &read)| read == id)
+        }) {
             Some((&reader, _)) if !self.var_names.contains_key(&id) => {
                 sentence!("the value ", by.node(reader), " reads")
             }
