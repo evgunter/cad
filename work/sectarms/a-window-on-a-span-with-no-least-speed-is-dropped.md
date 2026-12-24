@@ -50,8 +50,15 @@ as standing past it.
 - A clamped spline edge cannot, once certified: check 2 (`certify.rs`,
   `CertifyRead::NurbsSpanMeter`) wants its bound decided positive.
 - Exact conic arcs of 30 to 179 degrees have positive bounds, and so
-  does the net above at an end weight of 1e-3. A weight ratio below that
-  or a near cusp is needed.
+  does the net above at an end weight of 1e-3.
+- **It is not rare**: PR 10377's reviewer finds no positive bound on
+  about 5% of random rational curves with weights 0.1 to 10 and uneven
+  knots.
+- **Any meeting in an unsettled window is lost, plain transversal
+  crossings included**, and not only a touch or an end. The reviewer's
+  run at the three zeros against main's kernel: 8,130 of 13,455 readings
+  wrong on spans with no positive bound, about 170 of the poses being
+  plain crossings.
 
 ## Whether a boolean finishes wrong by it
 
