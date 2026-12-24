@@ -145,11 +145,12 @@ fn stored_frame(rng: &mut Rng) -> [V<f64>; 3] {
 /// diagonal; their own term is measured beside it.** The chart frame
 /// stands at a box corner and the point's world image at the opposite
 /// one, so the lever is about `D`; both frames are as a mint stores
-/// them. The placement's rounding (the world point's `f64` spread from its enclosure) is held to the floor. The read-back
-/// through both transposes is two such chains, so its rounding is
-/// printed beside it, not held, and so is the frames' own term (the
-/// read-back's exact distance from the stored point), which is no
-/// rounding and which the floor does not hold.
+/// them. The placement's rounding (the world point's `f64` spread from
+/// its enclosure) is held to the floor. The read-back through both
+/// transposes is two such chains, so its rounding is printed beside it,
+/// not held, and so is the frames' own term (the read-back's exact
+/// distance from the stored point), which is no rounding and which the
+/// floor does not hold.
 #[test]
 fn composed_frames_hold_their_reading_within_the_floor_at_the_diagonal() {
     let mut rng = fuzz::start("composed_frames");
