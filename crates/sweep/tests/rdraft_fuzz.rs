@@ -10,16 +10,44 @@ fn star(g: &mut Rng, c: (f64, f64), r: (f64, f64)) -> Vec<(f64, f64)> {
         .collect()
 }
 fn operand(g: &mut Rng) -> Option<Body<f64>> {
-    let kind = g.n(std::env::var("KINDS").ok().and_then(|s| s.parse().ok()).unwrap_or(7));
+    let kind = g.n(std::env::var("KINDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(7));
     let mut b = match kind {
         0 | 1 => {
             let s = star(g, (0., 0.), (1.5, 3.));
             slab(&[&s], (0., 2.))
         }
         // prism leaning, a roof on a leaning prism, a part drafted already
-        4 => { let t = g.r(0.3, 1.5); side(&[(-2., 0.), (g.r(0., 2.), 0.), (g.r(0.5, 3.), 2.), (-2. + t, 2.)], (-1.5, 1.5)) }
-        5 => { let a = side(&star(g, (0., 1.), (1., 2.2)), (-3., 3.)); let s = star(g, (0., 0.), (1., 2.5)); let r = topo::intersect(&rest(a), &rest(slab(&[&s], (-3., 5.))), tol()).ok()?; let x: &Body<f64> = &r.body()?.body; x.clone() }
-        6 => { let b = rest(slab(&[&star(g, (0., 0.), (1.5, 3.))], (0., 2.))); let w = sides(&b); let z = g.r(0., 2.); let a = g.r(-15., 15.); let o = draft_faces(&b, &w, lvl(z, a * DEG), tol()).ok()?; let x: &Body<f64> = &o.body; x.clone() }
+        4 => {
+            let t = g.r(0.3, 1.5);
+            side(
+                &[
+                    (-2., 0.),
+                    (g.r(0., 2.), 0.),
+                    (g.r(0.5, 3.), 2.),
+                    (-2. + t, 2.),
+                ],
+                (-1.5, 1.5),
+            )
+        }
+        5 => {
+            let a = side(&star(g, (0., 1.), (1., 2.2)), (-3., 3.));
+            let s = star(g, (0., 0.), (1., 2.5));
+            let r = topo::intersect(&rest(a), &rest(slab(&[&s], (-3., 5.))), tol()).ok()?;
+            let x: &Body<f64> = &r.body()?.body;
+            x.clone()
+        }
+        6 => {
+            let b = rest(slab(&[&star(g, (0., 0.), (1.5, 3.))], (0., 2.)));
+            let w = sides(&b);
+            let z = g.r(0., 2.);
+            let a = g.r(-15., 15.);
+            let o = draft_faces(&b, &w, lvl(z, a * DEG), tol()).ok()?;
+            let x: &Body<f64> = &o.body;
+            x.clone()
+        }
         2 => {
             let s = star(g, (0., 1.), (1., 2.5));
             side(&s, (-2., 2.))
@@ -176,9 +204,22 @@ fn fuzz() {
                     "".into(),
                 )
             });
-            if door.starts_with("Ok ") || door.starts_with("PANIC") || (oracle.starts_with("valid") && !door.starts_with("Ok") && !door.starts_with("Pivot")) { println!("CASE {seed}/{k} a={a} {door} | {oracle}"); }
+            if door.starts_with("Ok ")
+                || door.starts_with("PANIC")
+                || (oracle.starts_with("valid")
+                    && !door.starts_with("Ok")
+                    && !door.starts_with("Pivot"))
+            {
+                println!("CASE {seed}/{k} a={a} {door} | {oracle}");
+            }
             let short = |s: &str| {
-                if s.starts_with("pierce") || s.starts_with("valid-rev") || s.starts_with("inverted") || s.starts_with("sides") { return s.split(' ').next().unwrap().to_string(); }
+                if s.starts_with("pierce")
+                    || s.starts_with("valid-rev")
+                    || s.starts_with("inverted")
+                    || s.starts_with("sides")
+                {
+                    return s.split(' ').next().unwrap().to_string();
+                }
                 if s.starts_with("winding") {
                     "winding".to_string()
                 } else if s.starts_with("edge") {

@@ -673,12 +673,41 @@ fn neutral_normal_either_way() {
 fn shell_row() {
     let g = &mut Rng(2);
     let dia = [(4.05, 1.5), (3.5, 2.05), (2.95, 1.5), (3.5, 0.95)];
-    let post = rest(plus(bx((0., 4.), (0., 3.), (0., 2.)), slab(&[&dia], (1., 3.))));
+    let post = rest(plus(
+        bx((0., 4.), (0., 3.), (0., 2.)),
+        slab(&[&dia], (1., 3.)),
+    ));
     for a in [0., -0.8, -1.0, -1.1] {
-        let op = if a == 0. { rest({ let b: &Body<f64> = &post; b.clone() }) } else { draft_faces(&post, &[at(&post, [1., 0., 0.], [4., 0., 0.])], lvl(0., a * DEG), tol()).unwrap().body };
+        let op = if a == 0. {
+            rest({
+                let b: &Body<f64> = &post;
+                b.clone()
+            })
+        } else {
+            draft_faces(
+                &post,
+                &[at(&post, [1., 0., 0.], [4., 0., 0.])],
+                lvl(0., a * DEG),
+                tol(),
+            )
+            .unwrap()
+            .body
+        };
         for t in [0.02, 0.03, 0.04, 0.05, 0.06, 0.075, 0.08, 0.1] {
             match topo::shell(&op, t, tol()) {
-                Ok(s) => { let m = model(&s.body); println!("SHELL a={a} t={t}: Ok pierced={:?} winding={:?} tier3={} census={:.160}", m.pierced(), m.bad(g, 6000), topo::validate_geometric(&s.body, tol()).is_ok(), format!("{:?}", topo::validate_pseudomanifold(&s.body, &Default::default(), tol()))) }
+                Ok(s) => {
+                    let m = model(&s.body);
+                    println!(
+                        "SHELL a={a} t={t}: Ok pierced={:?} winding={:?} tier3={} census={:.160}",
+                        m.pierced(),
+                        m.bad(g, 6000),
+                        topo::validate_geometric(&s.body, tol()).is_ok(),
+                        format!(
+                            "{:?}",
+                            topo::validate_pseudomanifold(&s.body, &Default::default(), tol())
+                        )
+                    )
+                }
                 Err(e) => println!("SHELL a={a} t={t}: {:.100}", format!("{e:?}")),
             }
         }
@@ -690,44 +719,148 @@ fn parting_line() {
     let g = &mut Rng(4);
     // the upper half of the x wall leans in by 2 degrees already.
     let k = (2. * DEG).tan();
-    let op = rest(side(&[(0., 0.), (4., 0.), (4., 1.), (4. - k, 2.), (0., 2.)], (0., 3.)));
+    let op = rest(side(
+        &[(0., 0.), (4., 0.), (4., 1.), (4. - k, 2.), (0., 2.)],
+        (0., 3.),
+    ));
     let low = at(&op, [1., 0., 0.], [4., 0., 0.]);
-    for tilt in [0., 1e-9, 1e-7, 1e-6, 1e-5, 1e-3, 0.02, 0.1] { for a in [1., 3., -3.] {
-        probe(&format!("PART about y tilt {tilt} a {a}"), &op, &[low], dr(Vec3::unit_z(), Point3::new(4., 1.5, 1.), Vec3::new(0., tilt, 1.), a * DEG), g, true);
-        probe(&format!("PART end pivot tilt {tilt} a {a}"), &op, &[low], dr(Vec3::unit_z(), Point3::new(4., 0., 1.), Vec3::new(0., tilt, 1.), a * DEG), g, true);
-    } }
+    for tilt in [0., 1e-9, 1e-7, 1e-6, 1e-5, 1e-3, 0.02, 0.1] {
+        for a in [1., 3., -3.] {
+            probe(
+                &format!("PART about y tilt {tilt} a {a}"),
+                &op,
+                &[low],
+                dr(
+                    Vec3::unit_z(),
+                    Point3::new(4., 1.5, 1.),
+                    Vec3::new(0., tilt, 1.),
+                    a * DEG,
+                ),
+                g,
+                true,
+            );
+            probe(
+                &format!("PART end pivot tilt {tilt} a {a}"),
+                &op,
+                &[low],
+                dr(
+                    Vec3::unit_z(),
+                    Point3::new(4., 0., 1.),
+                    Vec3::new(0., tilt, 1.),
+                    a * DEG,
+                ),
+                g,
+                true,
+            );
+        }
+    }
     // thin tips and tiny edges
     for w in [1e-3, 1e-5, 1e-6, 1e-7, 3e-8] {
-        let c = rest(slab(&[&[(0., 0.), (4., 0.), (4., 3.), (w, 3.), (0., 3. - w)]], (0., 2.)));
-        probe(&format!("TINY corner cut {w}"), &c, &[at(&c, [1., 0., 0.], [4., 0., 0.])], lvl(1., 2. * DEG), g, true);
-        probe(&format!("TINY corner cut {w} all"), &c, &sides(&c), lvl(1., 1e-3 * DEG), g, true);
+        let c = rest(slab(
+            &[&[(0., 0.), (4., 0.), (4., 3.), (w, 3.), (0., 3. - w)]],
+            (0., 2.),
+        ));
+        probe(
+            &format!("TINY corner cut {w}"),
+            &c,
+            &[at(&c, [1., 0., 0.], [4., 0., 0.])],
+            lvl(1., 2. * DEG),
+            g,
+            true,
+        );
+        probe(
+            &format!("TINY corner cut {w} all"),
+            &c,
+            &sides(&c),
+            lvl(1., 1e-3 * DEG),
+            g,
+            true,
+        );
     }
     // a wall drafted to within an angle of its neighbour's plane
     for d in [1e-2, 1e-4, 1e-6, 1e-7, 1e-8, 1e-10, 0.] {
-        probe(&format!("FLUSH by {d}"), &op, &[low], dr(Vec3::unit_z(), Point3::new(4., 0., 1.), Vec3::unit_z(), 2. * DEG + d), g, true);
+        probe(
+            &format!("FLUSH by {d}"),
+            &op,
+            &[low],
+            dr(
+                Vec3::unit_z(),
+                Point3::new(4., 0., 1.),
+                Vec3::unit_z(),
+                2. * DEG + d,
+            ),
+            g,
+            true,
+        );
         // parallel to another solid's wall, a gap of 0.1
-        let two = rest(graft(&{ let b: &Body<f64> = &op; b.clone() }, &side(&[(4.1 , 0.), (6., 0.), (6., 2.), (4.1 - 2. * k, 2.)], (0.5, 2.5))));
-        probe(&format!("PARALLEL solid by {d}"), &two, &[at(&two, [1., 0., 0.], [4., 0., 0.])], dr(Vec3::unit_z(), Point3::new(4., 0., 1.), Vec3::unit_z(), 2. * DEG + d), g, true);
+        let two = rest(graft(
+            &{
+                let b: &Body<f64> = &op;
+                b.clone()
+            },
+            &side(
+                &[(4.1, 0.), (6., 0.), (6., 2.), (4.1 - 2. * k, 2.)],
+                (0.5, 2.5),
+            ),
+        ));
+        probe(
+            &format!("PARALLEL solid by {d}"),
+            &two,
+            &[at(&two, [1., 0., 0.], [4., 0., 0.])],
+            dr(
+                Vec3::unit_z(),
+                Point3::new(4., 0., 1.),
+                Vec3::unit_z(),
+                2. * DEG + d,
+            ),
+            g,
+            true,
+        );
     }
 }
 /// A slot whose floor is drafted out through the far side of a round part.
 #[test]
 fn slotted_disc() {
     let g = &mut Rng(7);
-    for (w, d, a) in [(0.3, 0.6, -20.), (0.3, 0.6, -45.), (0.3, 0.6, -60.), (0.05, 0.9, -10.), (0.05, 0.9, -45.), (0.3, 0.6, 20.)] { for z0 in [0., 0.05, 1.] {
-        let y = (1f64 - w * w).sqrt();
-        // from (w, y) down to the floor at y = -d, up to (-w, y), and the long way round.
-        let th = 2.0 * (std::f64::consts::PI - w.asin()); let _ = th;
-        let half = 4; let mut l = vec![(Point2::new(w, y), 0.), (Point2::new(w, -d), 0.), (Point2::new(-w, -d), 0.)];
-        let mut l: Vec<_> = l.drain(..).collect(); let _ = half;
-        let tot = 2.0 * std::f64::consts::PI - 2.0 * w.asin(); // ccw from (-w,y) round the bottom to (w,y)
-        let b2 = (tot / 8.0).tan();
-        let mid = Point2::new(0., -1.); l.push((Point2::new(-w, y), b2)); l.push((mid, b2));
-        // the loop above runs cw at the slot and ccw at the arc: (w,y)->(w,-d)->(-w,-d)->(-w,y)->arc
-        let op = rest(prism(l, (0., 1.)));
-        let f = at(&op, [0., 1., 0.], [0., -d, 0.5]);
-        let r = draft_faces(&op, &[f], lvl(z0, a * DEG), tol());
-        let t = match r { Err(e) => tag(&e), Ok(o) => format!("Ok wind {:?} census {:?}", meshed(&o.body).map(|m| m.bad(g, 3000)), topo::validate_pseudomanifold(&o.body, &Default::default(), tol())) };
-        println!("DISC w {w} d {d} a {a} z0 {z0}: {t}");
-    } }
+    for (w, d, a) in [
+        (0.3, 0.6, -20.),
+        (0.3, 0.6, -45.),
+        (0.3, 0.6, -60.),
+        (0.05, 0.9, -10.),
+        (0.05, 0.9, -45.),
+        (0.3, 0.6, 20.),
+    ] {
+        for z0 in [0., 0.05, 1.] {
+            let y = (1f64 - w * w).sqrt();
+            // from (w, y) down to the floor at y = -d, up to (-w, y), and the long way round.
+            let th = 2.0 * (std::f64::consts::PI - w.asin());
+            let _ = th;
+            let half = 4;
+            let mut l = vec![
+                (Point2::new(w, y), 0.),
+                (Point2::new(w, -d), 0.),
+                (Point2::new(-w, -d), 0.),
+            ];
+            let mut l: Vec<_> = l.drain(..).collect();
+            let _ = half;
+            let tot = 2.0 * std::f64::consts::PI - 2.0 * w.asin(); // ccw from (-w,y) round the bottom to (w,y)
+            let b2 = (tot / 8.0).tan();
+            let mid = Point2::new(0., -1.);
+            l.push((Point2::new(-w, y), b2));
+            l.push((mid, b2));
+            // the loop above runs cw at the slot and ccw at the arc: (w,y)->(w,-d)->(-w,-d)->(-w,y)->arc
+            let op = rest(prism(l, (0., 1.)));
+            let f = at(&op, [0., 1., 0.], [0., -d, 0.5]);
+            let r = draft_faces(&op, &[f], lvl(z0, a * DEG), tol());
+            let t = match r {
+                Err(e) => tag(&e),
+                Ok(o) => format!(
+                    "Ok wind {:?} census {:?}",
+                    meshed(&o.body).map(|m| m.bad(g, 3000)),
+                    topo::validate_pseudomanifold(&o.body, &Default::default(), tol())
+                ),
+            };
+            println!("DISC w {w} d {d} a {a} z0 {z0}: {t}");
+        }
+    }
 }
