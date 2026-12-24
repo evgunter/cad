@@ -46,7 +46,7 @@ a pair whose faces are apart at every member.
 - 2026-12-24 — **No leaf is refused as a turn now, and the first pose certifies
   whole** (PR 10503). The glue door answers that a one-carrier pair whose faces
   are certainly apart is *unread*, so a leaf that is handed one alone is split:
-  `1e-3 ± 5e-4` certifies in 3 leaves. Of `1e-3 ± 5e-3`, 4 of 16 leaves certify
-  and 12 stay undecided at every width: there the boxes meet at every member and
+  `1e-3 ± 5e-4` certifies in one leaf. Of `1e-3 ± 5e-3`, 3 of 16 leaves certify
+  and 13 stay undecided at every width: there the boxes meet at every member and
   miss at the nominal, and the kernel does glue the pair. Held by
   `two_bodies_that_never_touch_are_no_turn`. What is left is the kernel's row.

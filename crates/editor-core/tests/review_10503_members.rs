@@ -372,11 +372,11 @@ fn parted(
                 &opts,
                 Tol::witness(),
             );
-        let stand = ev.stand(node).ok().expect("the leaf's node stands");
+        let stand = ev.stand(node).expect("the leaf's node stands");
         walk(stand.verdicts(), stand.marks())
     })
     .0;
-    let stand = witness.stand(node).ok().expect("the witness's node stands");
+    let stand = witness.stand(node).expect("the witness's node stands");
     let point = walk(stand.verdicts(), stand.marks());
     let decided = |w: &[String]| -> Vec<usize> {
         (0..w.len())

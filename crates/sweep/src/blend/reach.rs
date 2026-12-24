@@ -3445,6 +3445,8 @@ type Corners = ([f64; 3], [f64; 3]);
 /// # Errors
 ///
 /// As [`band_reach`], of this face.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question; the body of its loop
 fn strip_face<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     (face, fbox, bounds): (FaceKey, Corners, Corners),
@@ -3528,7 +3530,6 @@ fn strip_face<T: geom_brep::ScalarLanes + Bounds>(
         let Some((depth, out)) = boundary_reading(body, face, &exact.core)? else {
             continue;
         };
-        // question-mark: which — the first reach whose material the boundary crosses is the one the refusal names.
         if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
             return Err(BlendError::FaceClearance {
                 at: EntityId::Face(face),

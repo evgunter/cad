@@ -1367,6 +1367,8 @@ struct EdgeFace<'r, T: crate::props::AtRestPolicy> {
 /// # Errors
 ///
 /// As [`sweep_direction`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: one of the sweep's own doors, the
+// body of its loop
 fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
     pair: EdgeFace<'_, T>,
 ) -> Result<Examined, BooleanError> {
@@ -1917,10 +1919,8 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // `vertex_on_face`, the interior left to the neighbour faces.
     let mut in_plane = |y: &mut Body<T>, contacts: &mut ContactAcc| {
         let [(u, pu), (v, pv)] = ends_of_a_lying_curve([(u, pu), (v, pv)]);
-        // question-mark: not-a-search — both ends of the edge are read, each recorded by its own reading.
         let mut hit = vertex_on_face(x_is, y, u, pu, face, contacts, band, tol)?;
         if v != u {
-            // question-mark: not-a-search — as the end above.
             hit |= vertex_on_face(x_is, y, v, pv, face, contacts, band, tol)?;
         }
         if hit && let Some(tr) = trace.as_deref_mut() {
@@ -2031,7 +2031,6 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 });
             };
             let held = crate::held::Held::decided(pw, on);
-            // question-mark: not-a-search — the one end on the plane, recorded by its own reading.
             let hit = vertex_on_face(x_is, y, w, held, face, contacts, band, tol)?;
             if hit && let Some(tr) = trace.as_deref_mut() {
                 tr.accept_last();
@@ -2074,7 +2073,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     tol,
                 )?;
             }
-            if hit && let Some(tr) = trace.as_deref_mut() {
+            if hit && let Some(tr) = trace {
                 tr.accept_last();
             }
             Ok(Examined::of(hit))

@@ -1106,7 +1106,6 @@ pub enum CandidateRead {
 impl CandidateRead {
     /// The answer to a question decided yes or no: whether the candidate
     /// `stands`.
-    #[must_use]
     pub const fn of(stands: bool) -> Self {
         if stands { Self::Stands } else { Self::Clear }
     }

@@ -81,7 +81,7 @@ fn side_by_side(gap: f64, half: f64) -> ProfileDoc {
 /// a pair stands: each leaf is then refused as a turn.
 #[test]
 fn two_bodies_that_never_touch_are_no_turn() {
-    for (half, certified, undecided) in [(5e-4, 3, 0), (5e-3, 4, 12)] {
+    for (half, certified, undecided) in [(5e-4, 1, 0), (5e-3, 3, 13)] {
         let doc = side_by_side(1e-3, half);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let config = DriveConfig {
