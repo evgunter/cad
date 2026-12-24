@@ -24,6 +24,7 @@ from pncad import (
     Frame,
     GeomPred,
     NamePat,
+    LoftMatch,
     Node,
     Open,
     Pose2Def,
@@ -1615,7 +1616,7 @@ class TestTheEditDoorsPayload(unittest.TestCase):
             for _ in range(2)
         )
         return doc.insert(
-            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], Formula.count(1))
+            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], LoftMatch.in_order(), Formula.count(1))
         )
 
     def test_a_parameter_binding_names_the_node_the_slot_and_the_param(self):

@@ -51,6 +51,7 @@ all_classes! {
     PathSweep,
     MissingInput,
     UnresolvedRead,
+    LoftStrut,
     AxisPiece,
     SelectResolve,
     ToleranceConflict,
@@ -279,6 +280,12 @@ fn witness(class: C, tol: Tol) -> K {
         C::UnresolvedRead => K::UnresolvedRead {
             slot: crate::OperandSlot::Target,
             var: crate::VarId::new(3, 3),
+        },
+        C::LoftStrut => K::LoftStrut {
+            strut: 0,
+            fault: crate::StrutFault::LoopsApart {
+                profiles: [n(1), n(2)],
+            },
         },
         C::AxisPiece => K::AxisPiece {
             piece: crate::DrawnPiece {

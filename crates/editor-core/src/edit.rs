@@ -148,11 +148,13 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// each index of an indexed member as a slot's formula.
         members: crate::Bodies<crate::BodyRead<Formula>>,
     },
-    /// **Write a loft's sections whole, each with its station**: the
-    /// edit that adds, drops or reorders a loft's sections, since a
-    /// section after the first stands where its station puts it and
-    /// [`DocEdit::SetMembers`] has none to give one. The list is stated
-    /// in full, as [`Node::Loft`] holds it; the degree is kept.
+    /// **Write a loft's sections whole, each with its station, and the
+    /// match they join by**: the edit that adds, drops or reorders a
+    /// loft's sections, since a section after the first stands where its
+    /// station puts it and [`DocEdit::SetMembers`] has none to give one,
+    /// and the edit that rewrites the match, since a strut ends once on
+    /// every section and so is written with them. Both are stated in
+    /// full, as [`Node::Loft`] holds them; the degree is kept.
     ///
     /// The rewritten loft is lowered by the insert door's own
     /// lowering (`lower_authored`) and written under the checks every
@@ -172,7 +174,9 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
     /// sections' ids (`names/README.md`, N1), so a kept section's names
     /// keep their spelling wherever it moves. A kept id must be a
     /// section of the loft and stand for one section
-    /// ([`EditError::SectionIdsRefused`]).
+    /// ([`EditError::SectionIdsRefused`]). The struts of `matching` state
+    /// the same by [`crate::LoftStrut::id`], held to the same rule
+    /// ([`EditError::StrutIdsRefused`]).
     SetLoftSections {
         /// The loft.
         node: RecipeNodeId,
@@ -184,6 +188,9 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// The sections after the first, in skin order, each with its
         /// station and the id it keeps.
         then: Vec<crate::LoftSection<crate::Operand, Formula>>,
+        /// Which points of the sections join, each strut with the id it
+        /// keeps.
+        matching: crate::LoftMatch<Formula>,
         /// The edit's fresh table (VR6): the variables it mints for its
         /// formulas to read as [`Formula::fresh`], entry by entry and
         /// before anything else it mints. An entry's definition may
@@ -2795,6 +2802,23 @@ pub enum LoftFault {
         /// The section, in skin order (the first is `0`).
         section: usize,
     },
+    /// A strut of the match has other than one end for each section.
+    StrutEnds {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The ends written.
+        ends: usize,
+        /// The sections.
+        sections: usize,
+    },
+    /// A strut ends on a piece of another profile than the one its
+    /// section reads, or of a step the document never minted.
+    StrutPiece {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The section, in skin order.
+        section: usize,
+    },
 }
 
 impl LoftFault {
@@ -2817,6 +2841,29 @@ impl LoftFault {
                 " has no station, so it stands in the first \
                  section's plane"
             ),
+            Self::StrutEnds {
+                strut,
+                ends,
+                sections,
+            } => say!(
+                f,
+                format_args!("strut {} of ", geom_core::ordinal(*strut)),
+                node,
+                format_args!(
+                    " has {ends} {} for {sections} sections",
+                    if *ends == 1 { "end" } else { "ends" }
+                )
+            ),
+            Self::StrutPiece { strut, section } => say!(
+                f,
+                format_args!(
+                    "on section {}, strut {} of ",
+                    geom_core::ordinal(*section),
+                    geom_core::ordinal(*strut)
+                ),
+                node,
+                " ends at a piece that is not of that section's profile"
+            ),
         }
     }
 
@@ -2826,6 +2873,11 @@ impl LoftFault {
             Self::TooFewSections { .. } => "write a second section with its station",
             Self::EmptyStation { .. } => {
                 "write the moves that carry the first section's plane to its own"
+            }
+            Self::StrutEnds { .. } => "end the strut once on each section, in section order",
+            Self::StrutPiece { .. } => {
+                "write the sections and the match together, each strut's end on a piece of the \
+                 profile its section reads"
             }
         }
     }
@@ -3147,6 +3199,14 @@ pub enum EditError {
         node: SpokenNode,
         /// What is wrong with the ids.
         fault: crate::node::SectionIdFault,
+    },
+    /// The ids of the struts of a loft's match were refused, as
+    /// [`EditError::SectionIdsRefused`] refuses its sections'.
+    StrutIdsRefused {
+        /// The loft.
+        node: SpokenNode,
+        /// What is wrong with the ids.
+        fault: crate::node::StrutIdFault,
     },
     /// The node does not carry the named slot.
     UnknownSlot {
@@ -4146,6 +4206,27 @@ fn section_ids_recourse(
     }
 }
 
+/// [`EditError::StrutIdsRefused`]'s recourse, by the fault, as
+/// [`section_ids_recourse`].
+fn strut_ids_recourse(
+    f: &mut Sentence,
+    tail: Tail,
+    fault: &crate::node::StrutIdFault,
+) -> core::fmt::Result {
+    use crate::node::StrutIdFault as F;
+    match fault {
+        F::Preminted => tail.recourse(f, format_args!("clear the struts' ids first")),
+        F::NotThisLofts { .. } => tail.recourse(
+            f,
+            format_args!("keep only ids of this loft's own struts, and give a new strut none"),
+        ),
+        F::Repeated { .. } => tail.recourse(
+            f,
+            format_args!("keep the id on one of the two struts, and give the other none"),
+        ),
+    }
+}
+
 /// [`EditError::problem`]'s rendering.
 struct Problem<'a>(&'a EditError);
 
@@ -4278,6 +4359,7 @@ impl EditError {
             | Self::SetDrawnOnNonProfile { node }
             | Self::StepIdsRefused { node, fault: _ }
             | Self::SectionIdsRefused { node, fault: _ }
+            | Self::StrutIdsRefused { node, fault: _ }
             | Self::SlotUnknownVarName {
                 node,
                 name: _,
@@ -4647,6 +4729,15 @@ impl EditError {
                     Said(fault, by)
                 )?;
                 section_ids_recourse(f, tail, fault)
+            }
+            Self::StrutIdsRefused { node, fault } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " cannot take the strut ids given: ",
+                    Said(fault, by)
+                )?;
+                strut_ids_recourse(f, tail, fault)
             }
             Self::IndexedRead { node, fault } => {
                 say!(
@@ -6187,6 +6278,25 @@ pub enum Maintenance {
         /// The piece.
         piece: crate::DrawnPiece,
     },
+    /// **A loft this edit left with a strut that ends nowhere on one of
+    /// its sections**: `node`'s match ends the strut at `piece`, and the
+    /// edit dropped the piece's step or deleted the profile holding it.
+    /// The end is never pointed at another piece: evaluation refuses
+    /// `node` as [`crate::NodeErrorKind::LoftStrut`] until an edit writes
+    /// the match again ([`DocEdit::SetLoftSections`]).
+    StrandedStrut {
+        /// The surviving loft.
+        node: SpokenNode,
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The section it ends on, in skin order.
+        section: usize,
+        /// The profile that held the piece's step, spoken from the
+        /// document the edit entered.
+        of: SpokenNode,
+        /// The piece.
+        piece: crate::DrawnPiece,
+    },
     /// **An operand this edit stranded** (D10; DM7 generalised from
     /// names to reads): `node` survives and its `slot` reads `var`, an
     /// output of the operation the edit deleted. The read keeps its id
@@ -6327,6 +6437,7 @@ impl Maintenance {
             }),
             Self::StrandedRead { .. }
             | Self::StrandedAxis { .. }
+            | Self::StrandedStrut { .. }
             | Self::StrandedSpace { .. }
             | Self::ProductOutsideWorld { .. }
             | Self::ValueDropped { .. }
@@ -6553,6 +6664,26 @@ impl crate::Say for Maintenance {
                 ", so ",
                 by.mention(node),
                 " refuses until its axis is another line"
+            ),
+            Self::StrandedStrut {
+                node,
+                strut,
+                section,
+                of,
+                piece,
+            } => say!(
+                f,
+                by.mention(node),
+                format_args!(
+                    "'s strut {} ends on section {} at a {} that this edit took from ",
+                    geom_core::ordinal(*strut),
+                    geom_core::ordinal(*section),
+                    piece.role
+                ),
+                by.mention(of),
+                ", so ",
+                by.mention(node),
+                " refuses until its match is written again"
             ),
             Self::StrandedRead { node, slot, var } => say!(
                 f,
@@ -6831,6 +6962,29 @@ fn check_section_ids(
         fault: match fault {
             IdFault::Unknown(section) => SectionIdFault::NotThisLofts { section },
             IdFault::Repeated(section) => SectionIdFault::Repeated { section },
+        },
+    })
+}
+
+/// **The strut ids a `SetLoftSections`' match keeps, checked** as
+/// [`check_section_ids`] checks its sections'.
+fn check_strut_ids(
+    node: &SpokenNode,
+    old: &[Option<crate::StrutId>],
+    matching: &crate::LoftMatch<Formula>,
+) -> Result<(), EditError> {
+    use crate::mint::IdFault;
+    use crate::node::StrutIdFault;
+    crate::mint::admit_ids(
+        matching.struts().iter().filter_map(|strut| strut.id),
+        |strut| old.contains(&Some(strut)),
+        &mut std::collections::BTreeSet::new(),
+    )
+    .map_err(|fault| EditError::StrutIdsRefused {
+        node: node.clone(),
+        fault: match fault {
+            IdFault::Unknown(strut) => StrutIdFault::NotThisLofts { strut },
+            IdFault::Repeated(strut) => StrutIdFault::Repeated { strut },
         },
     })
 }
@@ -7160,6 +7314,9 @@ pub struct Applied<P> {
 /// - A [`Maintenance::StrandedAxis`] survives when its revolve is live
 ///   at the end, still turns about the piece, and no profile holds the
 ///   piece's step.
+/// - A [`Maintenance::StrandedStrut`] survives when its loft is live at
+///   the end, its match still ends a strut on that section at the piece,
+///   and no profile holds the piece's step.
 /// - A [`Maintenance::StrandedRead`] survives when its reader is live at
 ///   the end and its operand still reads the removed output: a later
 ///   edit that deleted the reader or re-pointed the operand took it
@@ -7224,6 +7381,22 @@ impl MaintenanceNet {
                             .node(node.id())
                             .and_then(|reader| end.axis_line(reader))
                             .is_some_and(|(_, line)| line.piece() == Some(piece))
+                }
+                Maintenance::StrandedStrut {
+                    node,
+                    section,
+                    piece,
+                    ..
+                } => {
+                    end.profile_of_step(piece.step).is_none()
+                        && end
+                            .node(node.id())
+                            .and_then(Node::loft_match)
+                            .is_some_and(|matching| {
+                                matching.struts().iter().any(|strut| {
+                                    strut.ends.get(*section).is_some_and(|e| e.piece() == piece)
+                                })
+                            })
                 }
                 Maintenance::StrandedRead { node, slot, var } => {
                     end.node(node.id()).is_some_and(|reader| {
@@ -8101,26 +8274,58 @@ fn check_payload_refs<P: crate::program::ProfilePayload>(
     Ok(())
 }
 
-/// **A loft's shape as written**, read off the node alone: fewer than
-/// two sections ([`LoftFault::TooFewSections`]) or a section after the
-/// first with no station ([`LoftFault::EmptyStation`]). No value moves
+/// **A loft's shape as written**: fewer than two sections
+/// ([`LoftFault::TooFewSections`]), a section after the first with no
+/// station ([`LoftFault::EmptyStation`]), a strut without one end a
+/// section ([`LoftFault::StrutEnds`]), or one that ends on a piece no
+/// edit of its section's profile gives it ([`LoftFault::StrutPiece`]). A
+/// piece whose step a reshaping dropped, or that a kept step no longer
+/// draws, is evaluation's ([`crate::StrutFault::NotDrawn`]). No value moves
 /// it, so the load door asks it of a snapshot
 /// (`SnapshotError::LoftShape`) as the edit doors ask it of what they
 /// write; a station or degree a value makes degenerate is evaluation's
 /// (`LoftError::DegenerateStacking`, the count's range). `None` for any
 /// other node.
 pub(crate) fn loft_structure_fault<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
     node: &Node<P>,
 ) -> Option<LoftFault> {
-    let Node::Loft { then, .. } = node else {
+    let Node::Loft {
+        first,
+        then,
+        matching,
+        ..
+    } = node
+    else {
         return None;
     };
     if then.is_empty() {
         return Some(LoftFault::TooFewSections { have: 1 });
     }
-    then.iter()
-        .position(|s| s.station.is_empty())
-        .map(|k| LoftFault::EmptyStation { section: k + 1 })
+    if let Some(k) = then.iter().position(|s| s.station.is_empty()) {
+        return Some(LoftFault::EmptyStation { section: k + 1 });
+    }
+    let sections: Vec<VarId> = core::iter::once(*first)
+        .chain(then.iter().map(|section| section.profile))
+        .collect();
+    let astray = |read: VarId, piece: &crate::DrawnPiece| match doc.profile_of_step(piece.step) {
+        Some(of) => doc.operation_of(read).is_some_and(|at| at != of),
+        None => !doc.mint.has_step(piece.step),
+    };
+    matching.struts().iter().enumerate().find_map(|(strut, s)| {
+        if s.ends.len() != sections.len() {
+            return Some(LoftFault::StrutEnds {
+                strut,
+                ends: s.ends.len(),
+                sections: sections.len(),
+            });
+        }
+        s.ends
+            .iter()
+            .zip(&sections)
+            .position(|(end, &read)| astray(read, end.piece()))
+            .map(|section| LoftFault::StrutPiece { strut, section })
+    })
 }
 
 /// What of a node a door writes ([`check_written_node`]).
@@ -8176,7 +8381,7 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     // Asked of the written document: a read this edit minted (a source
     // or a selection written in place) is held there.
     check_node_inputs(new, id, node)?;
-    if let Some(fault) = loft_structure_fault(node) {
+    if let Some(fault) = loft_structure_fault(new, node) {
         return Err(EditError::LoftShape {
             node: spoken(),
             fault,
@@ -8314,6 +8519,41 @@ fn stranded_axes<P: crate::program::ProfilePayload>(
                 })
         })
         .collect()
+}
+
+/// **Every strut end the edit left on a piece no profile holds**
+/// ([`Maintenance::StrandedStrut`]), in document order, as
+/// [`stranded_axes`].
+fn stranded_struts<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &Doc<P>,
+) -> Vec<Maintenance> {
+    let mut out = Vec::new();
+    for (&id, node) in new.nodes.iter() {
+        for (strut, listed) in node
+            .loft_match()
+            .iter()
+            .flat_map(|m| m.struts())
+            .enumerate()
+        {
+            for (section, end) in listed.ends.iter().enumerate() {
+                let piece = end.piece();
+                let Some(was) = before.profile_of_step(piece.step) else {
+                    continue;
+                };
+                if new.profile_of_step(piece.step).is_none() {
+                    out.push(Maintenance::StrandedStrut {
+                        node: before.spoken(id),
+                        strut,
+                        section,
+                        of: before.spoken(was),
+                        piece: piece.clone(),
+                    });
+                }
+            }
+        }
+    }
+    out
 }
 
 /// **The slot door's common half on an operand** (DM6: no edit infers
@@ -9647,7 +9887,16 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
                 fault: crate::node::SectionIdFault::Preminted,
             });
         }
-        node.set_loft_section_ids(mint.sections_of_insert(ids.len()));
+        let sections = mint.sections_of_insert(ids.len());
+        node.set_loft_section_ids(sections);
+        let struts = node.loft_strut_ids().unwrap_or_default();
+        if struts.iter().any(Option::is_some) {
+            return Err(EditError::StrutIdsRefused {
+                node: entering,
+                fault: crate::node::StrutIdFault::Preminted,
+            });
+        }
+        node.set_loft_strut_ids(mint.struts_of_insert(struts.len()));
     }
     // D10: the node defines one variable per port of its signature,
     // minted after its steps. Its inputs are live, but a source's body
@@ -10343,17 +10592,20 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             first,
             first_id,
             then,
+            matching,
             fresh,
         } => {
-            let (v_degree, old) = match new.nodes.get(node) {
+            let (v_degree, old, old_struts) = match new.nodes.get(node) {
                 None => {
                     return Err(EditError::UnknownNode {
                         id: SpokenNode::absent(*node),
                     });
                 }
-                Some(loft @ Node::Loft { v_degree, .. }) => {
-                    (*v_degree, loft.loft_section_ids().unwrap_or_default())
-                }
+                Some(loft @ Node::Loft { v_degree, .. }) => (
+                    *v_degree,
+                    loft.loft_section_ids().unwrap_or_default(),
+                    loft.loft_strut_ids().unwrap_or_default(),
+                ),
                 Some(_) => {
                     return Err(EditError::SetLoftSectionsOnNonLoft {
                         node: doc.spoken(*node),
@@ -10367,16 +10619,19 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     .chain(then.iter().map(|section| section.id))
                     .flatten(),
             )?;
+            check_strut_ids(&doc.spoken(*node), &old_struts, matching)?;
             let authored: Node<P::Authored, Formula> = Node::Loft {
                 first: first.clone(),
                 first_id: *first_id,
                 then: then.clone(),
+                matching: matching.clone(),
                 v_degree: Formula::var(v_degree, SlotId::VDegree.expr_dimension()),
             };
             let (mut rewritten, lowering) =
                 lower_authored(new, &authored, fresh, || doc.spoken(*node))?;
-            let minted = new.mint.set_loft_sections(*node, &rewritten);
-            rewritten.set_loft_section_ids(minted);
+            let (sections, struts) = new.mint.set_loft_sections(*node, &rewritten);
+            rewritten.set_loft_section_ids(sections);
+            rewritten.set_loft_strut_ids(struts);
             let record = write_reads(doc, new, reported, *node, rewritten)?;
             EditRecord {
                 fresh: lowering.finish(new)?,
@@ -10476,6 +10731,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             let fresh = lowering.finish(new)?;
             *reported = stranded_steps(doc, new, &dropped, reshaped.as_ref());
             reported.extend(stranded_axes(doc, new));
+            reported.extend(stranded_struts(doc, new));
             // Structural whatever moved: the edit's class is a
             // rewrite of program structure — verbs, order, count —
             // and the record classifies the edit, as
@@ -11375,6 +11631,7 @@ fn remove_node<P: crate::program::ProfilePayload>(
     }
     let mut reported = stranded_reads(before, new, &outputs);
     reported.extend(stranded_axes(before, new));
+    reported.extend(stranded_struts(before, new));
     reported.extend(stranded_references(before, new, id));
     new.witnesses.remove(&id);
     new.labels_mut().remove(&id);

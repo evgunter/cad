@@ -133,7 +133,7 @@ use crate::names::role::{
 use crate::names::seam_pair;
 use crate::names::table::{EntityKey, EntityRef, Entry, NameTable};
 use crate::node::RecipeNodeId;
-use crate::node::SectionId;
+use crate::node::{SectionId, StrutId};
 use crate::var::VarId;
 
 /// One member's table as the UNION sees it: every row's name wrapped
@@ -1996,6 +1996,10 @@ impl<T: geom_core::Decide> SegRewrite for WholeMemberEdges<'_, '_, T> {
         Ok(s)
     }
 
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, NamingError> {
+        Ok(s)
+    }
+
     fn name(&mut self, n: &StableName) -> Result<Carry, NamingError> {
         if n.node != self.union {
             return Ok(Carry::Keep);
@@ -2632,6 +2636,10 @@ impl SegRewrite for CiteParents<'_> {
 
     /// A union's names stay in its document: a section id is kept.
     fn section(&mut self, s: SectionId) -> Result<SectionId, NamingError> {
+        Ok(s)
+    }
+
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, NamingError> {
         Ok(s)
     }
 

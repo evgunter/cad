@@ -660,6 +660,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },

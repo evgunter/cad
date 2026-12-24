@@ -170,6 +170,9 @@ impl<T: Real> Round<T> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Struts<T: Real> {
     loops: Vec<Vec<Round<T>>>,
+    /// `[loop][strut]`: the strut's place in the author's list. Empty
+    /// where the match lists none.
+    listed: Vec<Vec<usize>>,
 }
 
 impl<T: Real> Struts<T> {
@@ -186,7 +189,22 @@ impl<T: Real> Struts<T> {
                 .all(|lp| lp.iter().all(|r| r.struts() == lp[0].struts())),
             "a strut passes through every section"
         );
-        Self { loops }
+        Self {
+            loops,
+            listed: Vec::new(),
+        }
+    }
+
+    /// These struts, each by its place in the author's list, `[loop][strut]`.
+    fn listed_at(self, listed: Vec<Vec<usize>>) -> Self {
+        Self { listed, ..self }
+    }
+
+    /// Strut `k` of loop `l`'s place in the list of
+    /// [`LoftMatch::Struts`]; `None` where the match lists none.
+    #[must_use]
+    pub fn listed(&self, l: usize, k: usize) -> Option<usize> {
+        self.listed.get(l)?.get(k).copied()
     }
 
     /// How many loops there are.
@@ -681,7 +699,7 @@ fn decided<T: Decide>(
         });
     }
     let of_loop = |l: usize| sections.iter().map(move |s| &s.loops()[l]);
-    let rounds = match matching {
+    match matching {
         LoftMatch::InOrder => (0..loops)
             .map(|l| {
                 let counts: Vec<usize> = of_loop(l).map(|lp| lp.vertices().len()).collect();
@@ -696,7 +714,8 @@ fn decided<T: Decide>(
                     .map(|n| Round::new((0..n).map(StrutEnd::Vertex).collect(), (0..n).collect()))
                     .collect())
             })
-            .collect::<Result<_, _>>()?,
+            .collect::<Result<_, _>>()
+            .map(Struts::new),
         LoftMatch::Struts(struts) => {
             for (strut, s) in struts.iter().enumerate() {
                 if s.loop_index >= loops {
@@ -714,7 +733,7 @@ fn decided<T: Decide>(
                     });
                 }
             }
-            (0..loops)
+            let (rounds, listed) = (0..loops)
                 .map(|l| {
                     let walks = of_loop(l)
                         .enumerate()
@@ -727,12 +746,13 @@ fn decided<T: Decide>(
                             walk(lp, ends, (section, l), band)
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    rounds(&walks, l)
+                    let listed = walks[0].iter().map(|&(strut, _)| strut).collect();
+                    Ok((rounds(&walks, l)?, listed))
                 })
-                .collect::<Result<_, _>>()?
+                .collect::<Result<(Vec<_>, Vec<_>), _>>()?;
+            Ok(Struts::new(rounds).listed_at(listed))
         }
-    };
-    Ok(Struts::new(rounds))
+    }
 }
 
 /// The length of a side.

@@ -136,6 +136,10 @@ impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
         Ok(s)
     }
 
+    fn strut(&mut self, s: crate::node::StrutId) -> Result<crate::node::StrutId, Self::Error> {
+        Ok(s)
+    }
+
     fn carried(&mut self, read: VarId, of: &StableName) -> Result<super::Carry, Self::Error> {
         Ok(match self.0.carried(read, of) {
             Some(to) => super::Carry::Replace(to),

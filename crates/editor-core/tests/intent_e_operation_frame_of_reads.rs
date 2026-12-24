@@ -895,6 +895,7 @@ fn a_copy_whose_cover_alone_is_past_the_box_refuses_at_its_placement_as_a_limit(
             first: profiles[0].into(),
             first_id: None,
             then: vec![up(profiles[1], 1.0), up(profiles[2], 2.0)],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: editor_core::Formula::count(2),
         },
     );

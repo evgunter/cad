@@ -1982,6 +1982,13 @@ class SectionId:
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
+class StrutId:
+    """The minted id of a strut of a loft's match: what the names of the
+    parts at a strut that ends within a side spell. NOT a position."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
 class Role:
     """Which of its step's pieces a piece is."""
 
@@ -2124,6 +2131,43 @@ class StationMove:
     def by(self) -> Formula: ...
     def __eq__(self, other: object) -> bool: ...
     def __repr__(self) -> str: ...
+
+class LoftStrutEnd:
+    """Where a strut of a loft's match ends on one section: at the start
+    of a piece its profile draws, or part way along one by arc length.
+    The fraction is the loft's `strut_fraction` slot."""
+
+    @staticmethod
+    def vertex(piece: Piece) -> LoftStrutEnd:
+        """At the vertex, or the station, where `piece` starts."""
+    @staticmethod
+    def along(piece: Piece, fraction: _ScalarArg) -> LoftStrutEnd:
+        """A `fraction` of the way along `piece` from its start as drawn,
+        strictly between 0 and 1."""
+    @property
+    def piece(self) -> Piece: ...
+    @property
+    def fraction(self) -> Formula | None: ...
+    def __eq__(self, other: object) -> bool: ...
+
+class LoftMatch:
+    """Which points of a loft's sections join, as a rule. A loft always
+    has one, and none is assumed."""
+
+    @staticmethod
+    def in_order() -> LoftMatch:
+        """Each vertex to the vertex of the same place in every section's
+        loop, in the order drawn."""
+    @staticmethod
+    def struts(
+        struts: Sequence[tuple[Sequence[LoftStrutEnd], StrutId | None]],
+    ) -> LoftMatch:
+        """The author's own list: each strut is one `LoftStrutEnd` for
+        each section, first to last, with the `StrutId` of the old strut
+        it keeps (`Doc.strut_ids`), or `None` for one it adds. Every
+        vertex of every section lies on one, or the loft refuses at
+        `evaluate`, naming the vertex."""
+    def __eq__(self, other: object) -> bool: ...
 
 class Frame:
     """An ABSOLUTE placement: a linear part and a translation.
@@ -2401,6 +2445,7 @@ class Node:
     def loft(
         first: _Operand,
         then: Sequence[tuple[_Operand, Sequence[StationMove]]],
+        matching: LoftMatch,
         v_degree: _CountArg,
     ) -> Node:
         """A skinned solid through two or more sections: `first`'s
@@ -2408,12 +2453,13 @@ class Node:
         `StationMove`s that carry the first section's plane to its own
         (slides along and spins about the first section's own axes, in
         the order written). Order is data. The loft lies in its first
-        section's coordinates. `v_degree` is a count
-        (`Formula.count`), and sets the faces too: at 1 through three
-        sections or more the loft is one wall per profile segment per
-        slab between two consecutive sections, each interior section a
-        ring of edges; at 2 or more one wall per segment spans every
-        section. `DocEdit.set_members` re-points the sections'
+        section's coordinates. `matching` says which points of the
+        sections join, one wall lying between each strut and the next.
+        `v_degree` is a count (`Formula.count`), and sets the faces too:
+        at 1 through three sections or more the loft is one wall per
+        strut per slab between two consecutive sections, each interior
+        section a ring of edges; at 2 or more one wall per strut spans
+        every section. `DocEdit.set_members` re-points the sections'
         profiles, one per section (else `loft_section_count`), and
         `DocEdit.set_loft_sections` writes them whole with their
         stations."""
@@ -4032,18 +4078,19 @@ class DocEdit:
         node: NodeId,
         first: tuple[_Operand, SectionId | None],
         then: Sequence[tuple[_Operand, Sequence[StationMove], SectionId | None]],
+        matching: LoftMatch,
     ) -> DocEdit:
         """Write a `Node.loft`'s sections whole, each with its station:
         `first` as `(profile, keep)`, then each later section as
         `(profile, station, keep)`, `Node.loft`'s own shape with each
         section's `keep` last. The edit that adds, drops or reorders a
-        loft's sections; the degree is kept.
+        loft's sections, and that writes its match; the degree is kept.
 
         It admits a loft exactly where `Doc.insert` would, through the
         same kernel checks: `slot_var_kind` for a section that is not a
         profile, `slot_dimension_mismatch` for a station move of the
         wrong dimension, `loft_shape` (`fault`: `too_few_sections`,
-        `empty_station`). A station or degree its values make degenerate
+        `empty_station`, `strut_ends`, `strut_piece`). A station or degree its values make degenerate
         is admitted and refused at evaluation. A node that is not a
         loft refuses `set_loft_sections_on_non_loft`.
 
@@ -4053,7 +4100,9 @@ class DocEdit:
         seams and rings are named by their sections' ids, so a kept
         section's names survive the edit. Refuses `section_ids_refused`
         (`inner_variant`: `not_this_lofts`, `repeated`) for a `keep`
-        this loft does not hold, or one kept twice."""
+        this loft does not hold, or one kept twice. A strut of
+        `matching` keeps its id the same way, refusing
+        `strut_ids_refused`."""
 
     @staticmethod
     def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId | Pose2Def) -> DocEdit:
@@ -4430,6 +4479,11 @@ class Doc:
     def section_ids(self, loft: NodeId) -> list[SectionId]:
         """The minted id of every section of the loft at `loft`, first
         to last: what `DocEdit.set_loft_sections` keeps a section by.
+        Raises `ValueError` for a node that is not a loft."""
+
+    def strut_ids(self, loft: NodeId) -> list[StrutId]:
+        """The minted id of every strut the match of the loft at `loft`
+        lists, in the list's order; empty for `LoftMatch.in_order()`.
         Raises `ValueError` for a node that is not a loft."""
 
     def step_ids(self, profile: NodeId) -> list[list[StepId]]:
@@ -5502,6 +5556,8 @@ class SegTag:
     LoftSeam: Final[SegTag]
     LoftSectionEdge: Final[SegTag]
     LoftSectionVertex: Final[SegTag]
+    PastStrut: Final[SegTag]
+    AtStrut: Final[SegTag]
     SubArc: Final[SegTag]
     SubArcJoint: Final[SegTag]
     Leg: Final[SegTag]
@@ -7918,6 +7974,9 @@ class SplitOutcome:
     @property
     def section_map(self) -> dict[SectionId, SectionId]:
         """Each carried loft section's id -> the id the other document minted for it."""
+    @property
+    def strut_map(self) -> dict[StrutId, StrutId]:
+        """The same for each strut of a carried loft's match."""
 
 def split(
     doc: Doc, cut: list[NodeId], part_id: str, *, resolver: Optional[Workspace] = None
@@ -7975,6 +8034,9 @@ class InlineOutcome:
     @property
     def section_map(self) -> dict[SectionId, SectionId]:
         """Each carried loft section's id -> the id the other document minted for it."""
+    @property
+    def strut_map(self) -> dict[StrutId, StrutId]:
+        """The same for each strut of a carried loft's match."""
     @property
     def placement(self) -> NodeId:
         """The placement standing where the instance stood: the part's

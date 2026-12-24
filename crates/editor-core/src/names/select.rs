@@ -143,6 +143,8 @@ seg_tags! {
     LoftSectionVertex,
     SubArc,
     SubArcJoint,
+    PastStrut,
+    AtStrut,
     // Path sweep
     Leg,
     LegJoint,
@@ -242,6 +244,8 @@ impl SegTag {
             RoleSeg::LoftSectionVertex(..) => Self::LoftSectionVertex,
             RoleSeg::SubArc(..) => Self::SubArc,
             RoleSeg::SubArcJoint(..) => Self::SubArcJoint,
+            RoleSeg::PastStrut(..) => Self::PastStrut,
+            RoleSeg::AtStrut(..) => Self::AtStrut,
             RoleSeg::Leg(..) => Self::Leg,
             RoleSeg::LegJoint(..) => Self::LegJoint,
             RoleSeg::Band(..) => Self::Band,
@@ -301,6 +305,8 @@ impl SegTag {
             | Self::LoftSectionVertex
             | Self::SubArc
             | Self::SubArcJoint
+            | Self::PastStrut
+            | Self::AtStrut
             | Self::Leg
             | Self::LegJoint => OpGroup::Extrude,
             Self::Band
@@ -368,6 +374,8 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::LoftSectionVertex(..)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::PastStrut(_)
+        | RoleSeg::AtStrut(_)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
         | RoleSeg::Band(_)

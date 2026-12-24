@@ -1753,7 +1753,9 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // The reading node's own row refuses `UnresolvedRead` at the
         // next evaluation, before any poison from upstream, naming the
         // operand.
-        Maintenance::StrandedRead { .. } | Maintenance::StrandedAxis { .. } => Retold::Again,
+        Maintenance::StrandedRead { .. }
+        | Maintenance::StrandedAxis { .. }
+        | Maintenance::StrandedStrut { .. } => Retold::Again,
         // The reader's own row refuses `SpaceMismatch` at the next
         // evaluation, naming both spaces.
         Maintenance::StrandedSpace { .. } => Retold::Again,

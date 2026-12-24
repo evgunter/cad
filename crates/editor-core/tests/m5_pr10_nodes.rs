@@ -60,6 +60,7 @@ fn lofted(profiles: &[RecipeNodeId], v_degree: Formula) -> editor_core::Authored
                 }],
             })
             .collect(),
+        matching: editor_core::LoftMatch::InOrder,
         v_degree,
         first_id: None,
     }
@@ -318,7 +319,7 @@ fn mismatched_sections_refuse_before_the_frontier() {
             assert!(
                 matches!(
                     **error,
-                    sweep::SkinError::SectionShapeMismatch { section: 1, .. }
+                    sweep::SkinError::Match(sweep::MatchError::VertexCounts { .. })
                 ),
                 "{error}"
             );

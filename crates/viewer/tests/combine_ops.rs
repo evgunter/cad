@@ -4001,6 +4001,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
                         by: common::len(0.01),
                     }],
                 }],
+                matching: pncad::document::LoftMatch::InOrder,
                 v_degree: Formula::count(1),
                 first_id: None,
             },

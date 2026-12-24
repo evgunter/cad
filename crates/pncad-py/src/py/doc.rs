@@ -442,6 +442,12 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
              address — the section and the move's place in its station — is not carried by \
              the word: a parameter the number reads moves it, or the loft is re-authored"
             )
+        } else if word == "strut_fraction" {
+            format!(
+                "`{word}` addresses one end of a strut of a loft's match, and the rest of that \
+             address, the strut and the section, is not carried by the word: a parameter the \
+             number reads moves it, or `DocEdit.set_loft_sections` writes the match"
+            )
         } else if word == "section" || word == "member" {
             format!(
                 "`{word}` addresses one entry of a list a node reads, and its position is not \
@@ -1101,6 +1107,26 @@ impl Doc {
                 .into_iter()
                 .flatten()
                 .map(super::step::SectionId)
+                .collect()),
+            None => Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "{} is not a loft",
+                pncad::document::sentence!(
+                    pncad::document::Speaker::TAG.mention(&self.inner.spoken(loft.0))
+                )
+            ))),
+        }
+    }
+
+    /// **The minted id of every strut the match of the loft at `loft`
+    /// lists**, in the list's order; empty for `LoftMatch.in_order()`.
+    ///
+    /// Raises `ValueError` for a node that is not a loft.
+    fn strut_ids(&self, loft: &NodeId) -> PyResult<Vec<super::step::StrutId>> {
+        match self.inner.node(loft.0).and_then(d::Node::loft_strut_ids) {
+            Some(ids) => Ok(ids
+                .into_iter()
+                .flatten()
+                .map(super::step::StrutId)
                 .collect()),
             None => Err(pyo3::exceptions::PyValueError::new_err(format!(
                 "{} is not a loft",
@@ -2609,6 +2635,115 @@ impl StationMove {
     }
 }
 
+/// **Where a strut of a loft's match ends on one section**: at the
+/// start of a piece its profile draws, or part way along one by arc
+/// length from the piece's start as drawn. The kernel's `LoftStrutEnd`.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone)]
+pub(crate) struct LoftStrutEnd(pub(crate) d::LoftStrutEnd<d::Formula>);
+
+#[pymethods]
+impl LoftStrutEnd {
+    /// At the vertex, or the station, where `piece` starts.
+    #[staticmethod]
+    fn vertex(piece: super::step::Piece) -> Self {
+        Self(d::LoftStrutEnd::Vertex {
+            piece: piece.drawn(),
+        })
+    }
+
+    /// A `fraction` of the way along `piece`, strictly between 0 and 1.
+    #[staticmethod]
+    fn along(
+        py: Python<'_>,
+        piece: super::step::Piece,
+        fraction: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        Ok(Self(d::LoftStrutEnd::Along {
+            piece: piece.drawn(),
+            fraction: super::pose::scalar_at(
+                py,
+                d::Dimension::Scalar,
+                &fraction,
+                "strut fraction",
+            )?,
+        }))
+    }
+
+    /// The piece it is read on.
+    #[getter]
+    fn piece(&self) -> PyResult<super::step::Piece> {
+        super::step::Piece::of_drawn(self.0.piece())
+    }
+
+    /// How far along the piece, as the formula it was written as; `None`
+    /// at a vertex.
+    #[getter]
+    fn fraction(&self) -> Option<super::expr::Formula> {
+        match &self.0 {
+            d::LoftStrutEnd::Vertex { .. } => None,
+            d::LoftStrutEnd::Along { fraction, .. } => Some(super::expr::Formula(fraction.clone())),
+        }
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+
+    fn __repr__(&self) -> PyResult<String> {
+        let piece = self.piece()?.repr();
+        Ok(match &self.0 {
+            d::LoftStrutEnd::Vertex { .. } => format!("LoftStrutEnd.vertex({piece})"),
+            d::LoftStrutEnd::Along { fraction, .. } => {
+                format!("LoftStrutEnd.along({piece}, {fraction})")
+            }
+        })
+    }
+}
+
+/// **Which points of a loft's sections join**, as a rule: the kernel's
+/// `LoftMatch`. A loft always has one, and none is assumed.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone)]
+pub(crate) struct LoftMatch(pub(crate) d::LoftMatch<d::Formula>);
+
+#[pymethods]
+impl LoftMatch {
+    /// Each vertex to the vertex of the same place in every section's
+    /// loop, in the order drawn.
+    #[staticmethod]
+    fn in_order() -> Self {
+        Self(d::LoftMatch::InOrder)
+    }
+
+    /// The author's own list: each strut is one `LoftStrutEnd` for each
+    /// section, first to last, with the `StrutId` of the old strut it
+    /// keeps, or `None` for one it adds.
+    #[staticmethod]
+    fn struts(struts: Vec<(Vec<LoftStrutEnd>, Option<super::step::StrutId>)>) -> Self {
+        Self(d::LoftMatch::Struts(
+            struts
+                .into_iter()
+                .map(|(ends, keep)| d::LoftStrut {
+                    ends: ends.into_iter().map(|end| end.0).collect(),
+                    id: keep.map(|k| k.0),
+                })
+                .collect(),
+        ))
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+
+    fn __repr__(&self) -> String {
+        match &self.0 {
+            d::LoftMatch::InOrder => "LoftMatch.in_order()".to_owned(),
+            d::LoftMatch::Struts(struts) => format!("LoftMatch({} strut(s))", struts.len()),
+        }
+    }
+}
+
 /// **A row's direction as Python writes it**: a target axis's word, or
 /// a pose read in the target space.
 #[derive(FromPyObject, Clone)]
@@ -3210,13 +3345,15 @@ impl Node {
     /// own, slides along and spins about the first section's own axes,
     /// applied in the order written. Order is data, and reversing it
     /// reverses the produced surface's v-direction. The loft lies in
-    /// its first section's coordinates. `v_degree` is the v-direction
+    /// its first section's coordinates. `matching` says which points of
+    /// the sections join, one wall lying between each strut and the next
+    /// ([`LoftMatch`]). `v_degree` is the v-direction
     /// interpolation degree, a COUNT (structural material, D3), so it
     /// crosses as `Formula.count` and not as a continuous literal. It
     /// sets the faces too: at degree 1 through three sections or more
-    /// the loft is one wall per profile segment per slab between two
-    /// consecutive sections, each interior section a ring of edges; at 2
-    /// or more one wall per segment spans every section.
+    /// the loft is one wall per strut per slab between two consecutive
+    /// sections, each interior section a ring of edges; at 2 or more one
+    /// wall per strut spans every section.
     ///
     /// The degree is the node's `VDegree` slot —
     /// `DocEdit.bind_v_degree_param` is what makes it a named,
@@ -3224,12 +3361,12 @@ impl Node {
     /// sections' profiles without re-authoring the node (one per
     /// section, else `loft_section_count`), and
     /// `DocEdit.set_loft_sections` writes the sections whole with their
-    /// stations; a station's moves are its `station_slide` and
+    /// stations and the match; a station's moves are its `station_slide` and
     /// `station_spin` slots.
     ///
     /// Nothing is pre-checked here. Too few sections, an empty station,
     /// a degree outside `1 ≤ d ≤ len − 1`, a section that is not a
-    /// profile, sections whose loops do not correspond — every one of
+    /// profile, a match that leaves a vertex on no strut — every one of
     /// those is the kernel's own typed refusal, arriving from `insert`
     /// or from `evaluate` exactly where the Rust surface raises it.
     #[staticmethod]
@@ -3237,6 +3374,7 @@ impl Node {
         py: Python<'_>,
         first: OperandArg,
         then: Vec<(OperandArg, Vec<StationMove>)>,
+        matching: LoftMatch,
         v_degree: super::expr::SlotArg,
     ) -> PyResult<Self> {
         Ok(Self {
@@ -3250,6 +3388,7 @@ impl Node {
                         station: station.into_iter().map(|m| m.0).collect(),
                     })
                     .collect(),
+                matching: matching.0,
                 v_degree: slot_expr(py, d::SlotId::VDegree, &v_degree)?,
                 first_id: None,
             },
@@ -4799,13 +4938,16 @@ impl DocEdit {
     /// station**: `first`'s profile, then each later section as
     /// `(profile, station)`, `Node.loft`'s own shape. The edit that
     /// adds, drops or reorders a loft's sections, since each after the
-    /// first stands where its station puts it. The degree is kept.
+    /// first stands where its station puts it, and that writes its
+    /// match, since each strut ends once on every section. The degree is
+    /// kept.
     ///
     /// It admits a loft exactly where `Doc.insert` would, through the
     /// same kernel checks: `slot_var_kind` for a section that is not a
     /// profile, `slot_dimension_mismatch` for a station move of the
     /// wrong dimension, `loft_shape` for too few sections, an empty
-    /// station or a degree outside `1 ≤ d ≤ len − 1`. A node that is
+    /// station, a degree outside `1 ≤ d ≤ len − 1`, or a strut that ends
+    /// other than once on each section's own profile. A node that is
     /// not a loft refuses `set_loft_sections_on_non_loft`.
     ///
     /// Each section says which old section it is, as its last entry:
@@ -4817,12 +4959,14 @@ impl DocEdit {
     /// seams and rings are named by their sections' ids, so a kept
     /// section's names survive the edit wherever it moves. Refuses
     /// `section_ids_refused` for a `keep` this loft does not hold, or
-    /// one kept twice.
+    /// one kept twice. A strut of `matching` keeps its id the same way,
+    /// refusing `strut_ids_refused`.
     #[staticmethod]
     fn set_loft_sections(
         node: &NodeId,
         first: (OperandArg, Option<super::step::SectionId>),
         then: Vec<(OperandArg, Vec<StationMove>, Option<super::step::SectionId>)>,
+        matching: LoftMatch,
     ) -> Self {
         let (first, first_id) = first;
         Self {
@@ -4838,6 +4982,7 @@ impl DocEdit {
                         station: station.into_iter().map(|m| m.0).collect(),
                     })
                     .collect(),
+                matching: matching.0,
                 fresh: Vec::new(),
             },
         }
@@ -5496,6 +5641,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Recognised>()?;
     m.add_class::<TubeWindow>()?;
     m.add_class::<StationMove>()?;
+    m.add_class::<LoftStrutEnd>()?;
+    m.add_class::<LoftMatch>()?;
     m.add_function(wrap_pyfunction!(load, m)?)?;
     Ok(())
 }

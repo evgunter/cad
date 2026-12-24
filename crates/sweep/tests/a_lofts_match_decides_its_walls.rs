@@ -10,7 +10,7 @@ use geom_core::{Dual, Interval, Point2, Real, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
 use sweep::StrutEnd::{Vertex, Within};
-use sweep::test_support::stacked_at;
+use sweep::test_support::{square_to_round_volume, stacked_at};
 use sweep::{
     LoftError, LoftGeometry, LoftMatch, MatchError, SkinError, Strut, StrutEnd, loft_body,
     loft_geometry,
@@ -100,82 +100,6 @@ fn refused(sections: &[Section], matching: &LoftMatch<f64>) -> MatchError {
         Err(LoftError::Skin(SkinError::Match(e))) => e,
         other => panic!("expected the match's refusal, got {:?}", other.map(|_| ())),
     }
-}
-
-/// `8`-point Gauss–Legendre on each eighth of `[0, 1]`.
-fn quadrature(f: impl Fn(f64) -> f64) -> f64 {
-    const NODES: [(f64, f64); 4] = [
-        (0.183_434_642_495_649_8, 0.362_683_783_378_362),
-        (0.525_532_409_916_329, 0.313_706_645_877_887_3),
-        (0.796_666_477_413_626_7, 0.222_381_034_453_374_48),
-        (0.960_289_856_497_536_3, 0.101_228_536_290_376_26),
-    ];
-    (0..8)
-        .map(|i| {
-            let mid = (f64::from(i) + 0.5) / 8.0;
-            NODES
-                .iter()
-                .map(|&(x, w)| w * (f(mid + x / 16.0) + f(mid - x / 16.0)))
-                .sum::<f64>()
-                / 16.0
-        })
-        .sum()
-}
-
-/// **The volume between a 20 × 10 rectangle at `z = 0` and a circle of
-/// radius `r` at `z = h`**, from the definition of the ruled walls and
-/// nothing of the kernel's: each wall blends a straight run of the
-/// rectangle, of weight one, with a rational-quadratic arc of the circle,
-/// in homogeneous coordinates, and the divergence theorem sums them with
-/// the top cap (the bottom lies through the origin).
-fn square_to_round_volume(r: f64, h: f64) -> f64 {
-    let deg = |a: f64| a.to_radians();
-    let walls = [
-        ((-10.0, -5.0), (10.0, -5.0), 225.0, 315.0),
-        ((10.0, -5.0), (10.0, 0.0), 315.0, 360.0),
-        ((10.0, 0.0), (10.0, 5.0), 0.0, 45.0),
-        ((10.0, 5.0), (-10.0, 5.0), 45.0, 135.0),
-        ((-10.0, 5.0), (-10.0, 0.0), 135.0, 180.0),
-        ((-10.0, 0.0), (-10.0, -5.0), 180.0, 225.0),
-    ];
-    let wall = |(a, b, from, to): ((f64, f64), (f64, f64), f64, f64)| {
-        let half = deg((to - from) / 2.0);
-        let mid = deg(f64::midpoint(from, to));
-        let on = |t: f64, rho: f64| (rho * t.cos(), rho * t.sin());
-        // The arc's homogeneous control points: weights 1, cos(half), 1.
-        let arc = [on(deg(from), r), on(mid, r), on(deg(to), r)];
-        let weights = [1.0, half.cos(), 1.0];
-        quadrature(|u| {
-            let b2 = [(1.0 - u).powi(2), 2.0 * u * (1.0 - u), u * u];
-            let d2 = [-2.0 * (1.0 - u), 2.0 - 4.0 * u, 2.0 * u];
-            let sum = |basis: [f64; 3]| {
-                let mut q = [0.0; 4];
-                for i in 0..3 {
-                    q[0] += basis[i] * arc[i].0;
-                    q[1] += basis[i] * arc[i].1;
-                    q[3] += basis[i] * weights[i];
-                }
-                q[2] = h * q[3];
-                q
-            };
-            let top = sum(b2);
-            let top_u = sum(d2);
-            let low = [a.0 + u * (b.0 - a.0), a.1 + u * (b.1 - a.1), 0.0, 1.0];
-            let low_u = [b.0 - a.0, b.1 - a.1, 0.0, 0.0];
-            quadrature(|v| {
-                let mix = |x: [f64; 4], y: [f64; 4]| {
-                    core::array::from_fn::<f64, 4, _>(|i| (1.0 - v) * x[i] + v * y[i])
-                };
-                let (x, x_u) = (mix(low, top), mix(low_u, top_u));
-                let x_v: [f64; 4] = core::array::from_fn(|i| top[i] - low[i]);
-                let p = Vec3::new(x[0] / x[3], x[1] / x[3], x[2] / x[3]);
-                let d = |dx: [f64; 4]| (Vec3::new(dx[0], dx[1], dx[2]) - p * dx[3]) / x[3];
-                p.dot(d(x_u).cross(d(x_v)))
-            })
-        })
-    };
-    let cap = h * core::f64::consts::PI * r * r;
-    (walls.into_iter().map(wall).sum::<f64>() + cap) / 3.0
 }
 
 /// **A rectangle lofts to a circle**, the loft everyone tries first, and

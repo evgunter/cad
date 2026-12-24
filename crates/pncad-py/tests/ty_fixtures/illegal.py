@@ -41,6 +41,7 @@ from pncad import (
     GeomPred,
     NamePat,
     CapEnd,
+    LoftMatch,
     Node,
     NodeId,
     NodePick,
@@ -130,12 +131,15 @@ Node.extrude(solid, 1.0)  # ty: error
 
 # `v_degree` is a Count: a count slot takes an `int` (Q9), and a float
 # is not one.
-Node.loft(solid, [], 2.5)  # ty: error
+Node.loft(solid, [], LoftMatch.in_order(), 2.5)  # ty: error
+
+# A loft's match is written, and no call assumes one.
+Node.loft(solid, [], v_degree=2)  # ty: error
 
 # A loft section's station is a chain of `StationMove`s, not a
 # coordinate triple, and a slide's axis is one of the first section's
 # own three, named.
-Node.loft(solid, [(solid, (0 * m, 0 * m, 1 * m))], 2)  # ty: error
+Node.loft(solid, [(solid, (0 * m, 0 * m, 1 * m))], LoftMatch.in_order(), 2)  # ty: error
 StationMove.slide("w", 1 * m)  # ty: error
 StationMove.spin("z", 1 * m)  # ty: error
 

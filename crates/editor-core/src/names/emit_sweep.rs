@@ -19,7 +19,7 @@ use super::role::{
 };
 use super::table::{EntityKey, NameTable};
 use crate::eval::ProfilePieces;
-use crate::node::{RecipeNodeId, SectionId};
+use crate::node::{RecipeNodeId, SectionId, StrutId};
 
 /// **An OFF-AXIS meridian vertex that stays unresolved.** Not a shape
 /// limitation: an off-axis vertex always has a rim, and a meridian edge
@@ -110,9 +110,29 @@ fn run_at(pieces: &ProfilePieces, l: usize, run: &[usize]) -> PieceRun {
 /// edge and vertex by the section's id and its own piece; its caps'
 /// rims and vertices by the end section's own. One profile and one id
 /// per section, first to last.
+///
+/// Position `k` round a loop is strut `k` of the loft's match, and the
+/// wall, rim or ring edge it starts. **Pieces alone name what a strut
+/// starts at a vertex of every section it lies on**, since only one strut
+/// starts a piece there. Where the strut ends part way along a piece of
+/// one of them, its own id is composed after the pieces
+/// (`RoleSeg::PastStrut`, `RoleSeg::AtStrut`), so two walls on one tuple
+/// of pieces have two names, and neither reads the strut's place in the
+/// match's list.
 struct Sections<'a> {
     pieces: &'a [ProfilePieces],
     ids: &'a [SectionId],
+    /// `[loop][strut]`.
+    struts: Vec<Vec<StrutPlace>>,
+}
+
+/// One strut, as a loft's names read it.
+struct StrutPlace {
+    /// Its id, where the match lists it.
+    id: Option<StrutId>,
+    /// Per section, the canonical segment it starts there, and whether it
+    /// ends part way along it.
+    ends: Vec<(usize, bool)>,
 }
 
 /// **Two adjacent slab walls that do not share exactly one edge**: the
@@ -133,76 +153,133 @@ fn section_rim_contradicted(below: FaceKey, above: FaceKey, found: RimShare) -> 
 }
 
 impl Sections<'_> {
-    /// The profile a cap end lies on.
-    #[track_caller]
-    fn end(&self, end: CapEnd) -> &ProfilePieces {
-        let section = match end {
-            CapEnd::Start => self.pieces.first(),
-            CapEnd::End => self.pieces.last(),
-        };
-        let Some(section) = section else {
-            unreachable!("a loft skins two sections or more, so it has two ends")
-        };
-        section
+    /// The section a cap end lies on.
+    fn end(&self, end: CapEnd) -> usize {
+        match end {
+            CapEnd::Start => 0,
+            CapEnd::End => self.pieces.len() - 1,
+        }
     }
 
-    /// The sections slab `s` of `slabs` spans, as `(id, pieces)`: every
-    /// section where it is the only slab, its two otherwise.
-    fn spanned(&self, s: usize, slabs: usize) -> impl Iterator<Item = (SectionId, &ProfilePieces)> {
-        let at = if slabs == 1 {
+    /// The sections slab `s` of `slabs` spans: every section where it is
+    /// the only slab, its two otherwise.
+    fn spanned(&self, s: usize, slabs: usize) -> core::ops::Range<usize> {
+        if slabs == 1 {
             0..self.pieces.len()
         } else {
             s..s + 2
+        }
+    }
+
+    /// What strut `k` of loop `l` starts, named by `pieces`: with the
+    /// strut's id after them where it ends part way along the piece of one
+    /// of the sections `on`.
+    #[track_caller]
+    fn started(
+        &self,
+        pieces: RoleSeg,
+        (l, k): (usize, usize),
+        on: core::ops::Range<usize>,
+        part: fn(StrutId) -> RoleSeg,
+    ) -> Vec<RoleSeg> {
+        let strut = &self.struts[l][k];
+        if !strut.ends[on].iter().any(|&(_, within)| within) {
+            return vec![pieces];
+        }
+        let Some(id) = strut.id else {
+            unreachable!("a strut ends within a side only where the match lists it")
         };
-        self.ids[at.clone()].iter().copied().zip(&self.pieces[at])
+        vec![pieces, part(id)]
     }
 
-    /// The wall at canonical segment `k` of loop `l` across slab `s`
-    /// of `slabs`.
+    /// Whether strut `k` of loop `l` ends at a vertex of every section
+    /// `on`.
+    fn at_vertices(&self, l: usize, k: usize, on: core::ops::Range<usize>) -> bool {
+        !self.struts[l][k].ends[on].iter().any(|&(_, within)| within)
+    }
+
+    /// The pieces the wall past strut `k` of loop `l` lies on, across the
+    /// sections `on`.
     #[track_caller]
-    fn wall(&self, l: usize, k: usize, s: usize, slabs: usize) -> RoleSeg {
+    fn wall_pieces(&self, l: usize, k: usize, on: core::ops::Range<usize>) -> RoleSeg {
         RoleSeg::LoftWall(
-            self.spanned(s, slabs)
-                .map(|(id, p)| (id, edge_at(p, l, k)))
-                .collect(),
+            on.map(|i| {
+                let (side, _) = self.struts[l][k].ends[i];
+                (self.ids[i], edge_at(&self.pieces[i], l, side))
+            })
+            .collect(),
         )
     }
 
-    /// The wall–wall edge at canonical vertex `v` of loop `l` across
-    /// slab `s` of `slabs`, as [`Self::wall`].
+    /// The wall past strut `k` of loop `l` across slab `s` of `slabs`.
     #[track_caller]
-    fn strut(&self, l: usize, v: usize, s: usize, slabs: usize) -> RoleSeg {
-        RoleSeg::LoftSeam(
-            self.spanned(s, slabs)
-                .map(|(id, p)| (id, vertex_at(p, l, v)))
+    fn wall(&self, l: usize, k: usize, s: usize, slabs: usize) -> Vec<RoleSeg> {
+        let on = self.spanned(s, slabs);
+        let pieces = self.wall_pieces(l, k, on.clone());
+        self.started(pieces, (l, k), on, RoleSeg::PastStrut)
+    }
+
+    /// The wall–wall edge at strut `k` of loop `l` across slab `s` of
+    /// `slabs`: by the vertices it joins, or at the strut after the wall
+    /// it starts.
+    #[track_caller]
+    fn strut(&self, l: usize, k: usize, s: usize, slabs: usize) -> Vec<RoleSeg> {
+        let on = self.spanned(s, slabs);
+        if self.at_vertices(l, k, on.clone()) {
+            return vec![RoleSeg::LoftSeam(
+                on.map(|i| {
+                    let (v, _) = self.struts[l][k].ends[i];
+                    (self.ids[i], vertex_at(&self.pieces[i], l, v))
+                })
                 .collect(),
-        )
+            )];
+        }
+        let pieces = self.wall_pieces(l, k, on.clone());
+        self.started(pieces, (l, k), on, RoleSeg::AtStrut)
     }
 
-    /// The edge of interior section `i`'s ring over canonical segment
-    /// `k` of loop `l`.
+    /// The piece strut `k` of loop `l` starts on section `i`.
     #[track_caller]
-    fn section_edge(&self, i: usize, l: usize, k: usize) -> RoleSeg {
-        RoleSeg::LoftSectionEdge(self.ids[i], edge_at(&self.pieces[i], l, k))
+    fn piece(&self, i: usize, l: usize, k: usize) -> ProfileEdgeRef {
+        edge_at(&self.pieces[i], l, self.struts[l][k].ends[i].0)
     }
 
-    /// The vertex of interior section `i` over canonical vertex `v` of
-    /// loop `l`.
+    /// The edge of interior section `i`'s ring past strut `k` of loop `l`.
     #[track_caller]
-    fn section_vertex(&self, i: usize, l: usize, v: usize) -> RoleSeg {
-        RoleSeg::LoftSectionVertex(self.ids[i], vertex_at(&self.pieces[i], l, v))
+    fn section_edge(&self, i: usize, l: usize, k: usize) -> Vec<RoleSeg> {
+        let pieces = RoleSeg::LoftSectionEdge(self.ids[i], self.piece(i, l, k));
+        self.started(pieces, (l, k), i..i + 1, RoleSeg::PastStrut)
     }
 
-    /// The rim where the wall at `(l, k)` meets the cap at `end`.
+    /// The vertex of interior section `i` at strut `k` of loop `l`.
     #[track_caller]
-    fn rim(&self, end: CapEnd, l: usize, k: usize) -> RoleSeg {
-        RoleSeg::RimEdge(end, edge_at(self.end(end), l, k).into())
+    fn section_vertex(&self, i: usize, l: usize, k: usize) -> Vec<RoleSeg> {
+        if self.at_vertices(l, k, i..i + 1) {
+            let v = vertex_at(&self.pieces[i], l, self.struts[l][k].ends[i].0);
+            return vec![RoleSeg::LoftSectionVertex(self.ids[i], v)];
+        }
+        let pieces = RoleSeg::LoftSectionEdge(self.ids[i], self.piece(i, l, k));
+        self.started(pieces, (l, k), i..i + 1, RoleSeg::AtStrut)
     }
 
-    /// The cap vertex at `end` over canonical vertex `v` of loop `l`.
+    /// The rim past strut `k` of loop `l` at `end`.
     #[track_caller]
-    fn cap_vertex(&self, end: CapEnd, l: usize, v: usize) -> RoleSeg {
-        RoleSeg::CapVertex(end, vertex_at(self.end(end), l, v))
+    fn rim(&self, end: CapEnd, l: usize, k: usize) -> Vec<RoleSeg> {
+        let i = self.end(end);
+        let pieces = RoleSeg::RimEdge(end, self.piece(i, l, k).into());
+        self.started(pieces, (l, k), i..i + 1, RoleSeg::PastStrut)
+    }
+
+    /// The cap vertex at `end` at strut `k` of loop `l`.
+    #[track_caller]
+    fn cap_vertex(&self, end: CapEnd, l: usize, k: usize) -> Vec<RoleSeg> {
+        let i = self.end(end);
+        if self.at_vertices(l, k, i..i + 1) {
+            let v = vertex_at(&self.pieces[i], l, self.struts[l][k].ends[i].0);
+            return vec![RoleSeg::CapVertex(end, v)];
+        }
+        let pieces = RoleSeg::RimEdge(end, self.piece(i, l, k).into());
+        self.started(pieces, (l, k), i..i + 1, RoleSeg::AtStrut)
     }
 }
 
@@ -453,8 +530,9 @@ pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
 /// per sub-arc per slab, the first slab meeting the start cap and the
 /// last the end cap along one rim each, and adjacent slabs' walls along
 /// one rim of the section between them — with a wall and a seam named
-/// by the pieces the skin paired, one per section it spans (`sections`
-/// and their `ids`, first to last). A segment the loft cuts at its
+/// by the pieces its match pairs, one per section it spans (`sections`
+/// and their `ids`, first to last), and by the strut where one of the
+/// `listed` ids tells it apart ([`Sections`]). A segment the loft cuts at its
 /// sub-arc joints names each piece after the whole, `SubArc(q)`, and
 /// each joint `SubArcJoint(q)`.
 pub(crate) fn name_loft<T: topo::AtRestPolicy + Decide>(
@@ -462,12 +540,29 @@ pub(crate) fn name_loft<T: topo::AtRestPolicy + Decide>(
     built: &sweep::Lofted<T>,
     sections: &[ProfilePieces],
     ids: &[SectionId],
+    listed: &[StrutId],
 ) -> Result<Arc<NameTable>, NamingError> {
+    let struts = (0..built.struts.loops())
+        .map(|l| {
+            (0..built.struts.walls(l))
+                .map(|k| StrutPlace {
+                    id: built.struts.listed(l, k).map(|i| listed[i]),
+                    ends: (0..sections.len())
+                        .map(|section| {
+                            let end = built.struts.round(l, section).end(k);
+                            (end.leaves(), matches!(end, sweep::StrutEnd::Within { .. }))
+                        })
+                        .collect(),
+                })
+                .collect()
+        })
+        .collect();
     name_loft_topology(
         node,
         &Sections {
             pieces: sections,
             ids,
+            struts,
         },
         &built.body,
         LoftKeys {
@@ -495,12 +590,11 @@ struct LoftKeys<'a> {
 
 /// `seg` alone for a segment of one sub-arc, and `seg` then `part` for
 /// one the loft cuts.
-fn cut(seg: RoleSeg, part: RoleSeg, pieces: usize) -> Vec<RoleSeg> {
-    if pieces == 1 {
-        vec![seg]
-    } else {
-        vec![seg, part]
+fn cut(mut seg: Vec<RoleSeg>, part: RoleSeg, pieces: usize) -> Vec<RoleSeg> {
+    if pieces > 1 {
+        seg.push(part);
     }
+    seg
 }
 
 /// The name of `kind` minted by `node` at `path`.
@@ -642,7 +736,7 @@ fn name_loft_topology<T: Decide>(
             for (s, strut) in slabs.iter().enumerate() {
                 let Some(strut) = *strut else { continue };
                 t.insert(
-                    name1(EntityKind::Edge, node, swept.strut(l, j, s, slabs.len())),
+                    named(EntityKind::Edge, node, swept.strut(l, j, s, slabs.len())),
                     ent(0, EntityKey::Edge(strut)),
                 )?;
             }
@@ -654,7 +748,7 @@ fn name_loft_topology<T: Decide>(
                     Section::End => swept.cap_vertex(CapEnd::End, l, j),
                 };
                 t.insert(
-                    name1(EntityKind::Vertex, node, role),
+                    named(EntityKind::Vertex, node, role),
                     ent(0, EntityKey::Vertex(vtx)),
                 )?;
             }
@@ -675,7 +769,7 @@ fn name_loft_topology<T: Decide>(
                         named(
                             EntityKind::Edge,
                             node,
-                            vec![swept.wall(l, k, s, slabs.len()), part.clone()],
+                            cut(swept.wall(l, k, s, slabs.len()), part.clone(), 2),
                         ),
                         ent(0, EntityKey::Edge(strut)),
                     )?;
@@ -688,7 +782,7 @@ fn name_loft_topology<T: Decide>(
                         Section::End => swept.rim(CapEnd::End, l, k),
                     };
                     t.insert(
-                        named(EntityKind::Vertex, node, vec![head, part.clone()]),
+                        named(EntityKind::Vertex, node, cut(head, part.clone(), 2)),
                         ent(0, EntityKey::Vertex(vtx)),
                     )?;
                 }
@@ -1182,6 +1276,7 @@ mod tests {
             &lofted,
             &[pieces.clone(), pieces],
             &[SectionId::new(1, 1), SectionId::new(2, 2)],
+            &[],
         )
         .unwrap_or_else(|e| panic!("the loft is named: {e:?}"));
     }
@@ -1235,7 +1330,7 @@ mod tests {
             let ids: Vec<SectionId> = (1..=k)
                 .map(|i| SectionId::new(i as u32, i as u64))
                 .collect();
-            name_loft(node(), &lofted, &vec![pieces; k], &ids)
+            name_loft(node(), &lofted, &vec![pieces; k], &ids, &[])
                 .unwrap_or_else(|e| panic!("{what}: the loft is named: {e:?}"));
         }
     }

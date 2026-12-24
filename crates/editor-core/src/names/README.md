@@ -182,6 +182,16 @@ would rename everything after an insertion.
   keyed by its station's reads, since retyping a value mints a new
   variable. If a value edit changes which pieces pair, the old name
   vanishes rather than following the position.
+- **Loft struts.** A wall runs from one strut of the loft's match to the
+  next. Where the strut that starts it is at a vertex of every section
+  the wall spans, the wall's pieces name it alone, and the seam there is
+  the pair of vertices. Where the strut ends part way along a side,
+  several walls can lie on one tuple of pieces, so the strut's minted id
+  (`StrutId`) follows the pieces: `PastStrut` on what it starts (a wall,
+  a rim, an interior section's edge) and `AtStrut` on what is at it (a
+  seam, a vertex). So sliding a strut along its side, or listing the
+  struts in another order, renames nothing, and adding or dropping one
+  renames only what it starts.
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
   them. *Not yet:* a one-segment pattern does not match a piece

@@ -2051,6 +2051,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
         &out.node_map,
         &out.step_map,
         &out.section_map,
+        &out.strut_map,
         &reds,
     )
     .expect("the split's maps cover the run");
@@ -2072,6 +2073,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
             &out.node_map,
             &out.step_map,
             &out.section_map,
+            &out.strut_map,
             &reds,
         )
         .expect("covered"),
@@ -2102,6 +2104,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
             &inlined.node_map,
             &inlined.step_map,
             &inlined.section_map,
+            &inlined.strut_map,
             &reds,
         )
         .expect("the inline's maps cover the run"),
@@ -2363,6 +2366,7 @@ fn lofted_component(
             then: (1..profiles.len())
                 .map(|k| up(profiles[k], k as f64, None))
                 .collect(),
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
     );
@@ -2387,6 +2391,7 @@ fn lofted_component(
                 first: profiles[0].into(),
                 first_id: Some(ids[0]),
                 then: vec![up(profiles[1], 1.0, Some(ids[1]))],
+                matching: editor_core::LoftMatch::InOrder,
                 fresh: Vec::new(),
             },
         )
@@ -2446,6 +2451,7 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         &out.node_map,
         &out.step_map,
         &out.section_map,
+        &out.strut_map,
         &reds,
     )
     .expect("the split's maps cover the wall");
@@ -2475,6 +2481,7 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         &inlined.node_map,
         &inlined.step_map,
         &inlined.section_map,
+        &inlined.strut_map,
         &reds,
     )
     .expect("the inline's maps cover the wall");

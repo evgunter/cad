@@ -78,7 +78,7 @@ use crate::appearance::{self, AppearanceResolution};
 use crate::doc::Doc;
 use crate::expr::EvalError;
 use crate::ident::Mispaired;
-use crate::names::{NameTable, NamingError, SegTag};
+use crate::names::{NameTable, NamingError, PieceRole, ProfileEdgeRef, SegTag};
 use crate::node::{RecipeNodeId, SlotId, StableName};
 use crate::program::ProfileProgram;
 use geom_core::Tol;
@@ -2513,6 +2513,102 @@ impl PathSweepRefusal {
     }
 }
 
+/// **One section of a loft, as a refusal of its skin names it**.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkinSection {
+    /// The profile the section is.
+    pub profile: RecipeNodeId,
+    /// What the author drew at each of its canonical sides and vertices.
+    pub pieces: ProfilePieces,
+}
+
+/// **Why a strut of a loft's match has no place on the profiles it is
+/// read on** ([`NodeErrorKind::LoftStrut`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StrutFault {
+    /// It ends on a piece its section's profile does not draw: an edit
+    /// dropped the piece's step, or the step no longer draws the piece.
+    /// The end is never pointed at another.
+    NotDrawn {
+        /// The section, in skin order.
+        section: usize,
+        /// Its profile.
+        profile: RecipeNodeId,
+        /// The piece.
+        piece: crate::DrawnPiece,
+    },
+    /// Its ends are on loops that do not pair: outer with outer, and
+    /// holes in written order.
+    LoopsApart {
+        /// The first section's profile, and the first that differs.
+        profiles: [RecipeNodeId; 2],
+    },
+}
+
+/// **A part of a loft's section as its author drew it**: the profile, with
+/// the loop where it has more than one, or the piece in it.
+fn say_match_site(
+    f: &mut crate::Sentence,
+    by: crate::Speaker<'_>,
+    sections: &[SkinSection],
+    site: sweep::MatchSite,
+) -> core::fmt::Result {
+    use sweep::MatchSite as M;
+    // Said of no feature, so that a piece says its profile.
+    let piece = |piece: &ProfileEdgeRef| crate::names::words::piece(piece, RecipeNodeId::WORLD, by);
+    match site {
+        M::Section { section } => f.node(by.node(sections[section].profile)),
+        M::Loop {
+            section,
+            loop_index,
+        } => {
+            let SkinSection { profile, pieces } = &sections[section];
+            let drawn = &pieces.edges[loop_index];
+            if pieces.edges.len() > 1 {
+                let written = drawn[0]
+                    .step()
+                    .and_then(|step| by.step(step))
+                    .map_or(loop_index, crate::spoken::StepAt::loop_);
+                write!(f, "loop {written} of ")?;
+            }
+            f.node(by.node(*profile))?;
+            // The document's word for it is one curve, and the count said
+            // of it is of the arcs it is read as.
+            if matches!(
+                drawn.as_slice(),
+                [
+                    ProfileEdgeRef::Piece {
+                        role: PieceRole::Piece(_),
+                        ..
+                    },
+                    _
+                ]
+            ) {
+                f.write_str(" (a circle, read as two arcs)")?;
+            }
+            Ok(())
+        }
+        M::Vertex {
+            section,
+            loop_index,
+            vertex,
+        } => {
+            f.write_str("the start of ")?;
+            let at = &sections[section].pieces.vertices[loop_index][vertex];
+            f.append(piece(&at.piece()));
+            Ok(())
+        }
+        M::Side {
+            section,
+            loop_index,
+            side,
+        } => {
+            f.append(piece(&sections[section].pieces.edges[loop_index][side]));
+            Ok(())
+        }
+    }
+}
+
 geom_brep::ended_by_write!(PathSweepRefusal);
 
 /// The closed set of node-evaluation failures. Kernel errors are
@@ -2666,7 +2762,15 @@ pub enum NodeErrorKind {
         error: Box<SkinError>,
         /// The profiles the loft reads, in section order: what a refusal
         /// that sets two sections against each other names them by.
-        sections: Vec<RecipeNodeId>,
+        sections: Vec<SkinSection>,
+    },
+    /// **A strut of the loft's match is none of the profiles it is read
+    /// on**, refused before the skin is asked.
+    LoftStrut {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// Why.
+        fault: StrutFault,
     },
     /// The loft BODY assembly refused (M6-3): every door named on
     /// [`sweep::LoftError`] — geometry, section-profile validation,
@@ -3520,13 +3624,58 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Motion(e) => write!(f, "the placement's motion refused: {e}"),
-            // Two sections set against each other are named as their
-            // author knows them, by their profiles.
+            // What a match says of the sections is said of what their
+            // author drew.
             Self::Skin { error, sections } => match &**error {
-                SkinError::SectionShapeMismatch { section, mismatch } => {
-                    mismatch.write_naming(*section, f, |f, at| f.node(by.node(sections[at])))
+                SkinError::Match(refusal) => {
+                    refusal.write_naming(f, |f, site| say_match_site(f, by, sections, site))
                 }
                 error => write!(f, "the skin construction refused: {error}"),
+            },
+            Self::LoftStrut { strut, fault } => match fault {
+                StrutFault::NotDrawn {
+                    section,
+                    profile,
+                    piece,
+                } => {
+                    say!(
+                        f,
+                        format_args!(
+                            "strut {} of its match ends on section {} at a {} that ",
+                            geom_core::ordinal(*strut),
+                            geom_core::ordinal(*section),
+                            piece.role
+                        ),
+                        by.node(*profile),
+                        " no longer draws. ",
+                    )?;
+                    write!(
+                        f,
+                        "{}",
+                        crate::sentence::Recourse(
+                            "write the match again, the strut ending on a piece the profile draws"
+                        )
+                    )
+                }
+                StrutFault::LoopsApart { profiles: [a, b] } => {
+                    say!(
+                        f,
+                        format_args!(
+                            "strut {} of its match is on one loop of ",
+                            geom_core::ordinal(*strut)
+                        ),
+                        by.node(*a),
+                        " and on another of ",
+                        by.node(*b),
+                        ", and a loft joins outline to outline and hole to hole in written \
+                         order. ",
+                    )?;
+                    write!(
+                        f,
+                        "{}",
+                        crate::sentence::Recourse("end the strut on the loops that pair")
+                    )
+                }
             },
             Self::Loft(e) => write!(
                 f,
@@ -9269,8 +9418,35 @@ where
             first: _,
             first_id,
             then,
+            matching,
             v_degree: _,
         } => {
+            // The match: its fractions are slots, fed below, and the pieces
+            // its struts end on are not.
+            match matching {
+                crate::LoftMatch::InOrder => h.write_tag(0),
+                crate::LoftMatch::Struts(struts) => {
+                    h.write_tag(1);
+                    h.write_u64(struts.len() as u64);
+                    for strut in struts {
+                        match strut.id {
+                            Some(id) => {
+                                h.write_tag(1);
+                                h.write_id(id.0);
+                            }
+                            None => h.write_tag(0),
+                        }
+                        h.write_u64(strut.ends.len() as u64);
+                        for end in &strut.ends {
+                            h.write_tag(match end {
+                                crate::LoftStrutEnd::Vertex { .. } => 0,
+                                crate::LoftStrutEnd::Along { .. } => 1,
+                            });
+                            feed_drawn_piece(&mut h, end.piece());
+                        }
+                    }
+                }
+            }
             // Each section's id, `None` (an unminted section, which no
             // document holds) keyed apart from every id.
             let mut section_id = |id: &Option<crate::SectionId>| match id {
@@ -10055,6 +10231,20 @@ fn feed_stable_name(h: &mut KeyHasher, name: &StableName) {
     }
 }
 
+/// A piece an author drew, fed as a name's locator of it is.
+fn feed_drawn_piece(h: &mut KeyHasher, piece: &crate::DrawnPiece) {
+    let seg = crate::names::RoleSeg::Lateral(crate::names::PieceRun::one(piece.clone().into()));
+    let mut level = SegFeed(Vec::new());
+    feed_role_seg(&mut level, &seg);
+    for item in level.0 {
+        match item {
+            Fed::Tag(tag) => h.write_tag(tag),
+            Fed::U64(x) => h.write_u64(x),
+            Fed::Name(name) => feed_stable_name(h, name),
+        }
+    }
+}
+
 /// One item of a name's content-key stream.
 enum Fed<'a> {
     Tag(u8),
@@ -10136,6 +10326,8 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::LoftSectionVertex => 56,
         S::SubArc => 62,
         S::SubArcJoint => 61,
+        S::PastStrut => 65,
+        S::AtStrut => 66,
         S::Leg => 63,
         S::LegJoint => 64,
         S::Band => 7,
@@ -10335,6 +10527,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         RoleSeg::LoftSectionVertex(s, v) => {
             h.write_id(s.0);
             pv(h, v);
+        }
+        RoleSeg::PastStrut(s) | RoleSeg::AtStrut(s) => {
+            h.write_id(s.0);
         }
         RoleSeg::SubArc(q) | RoleSeg::SubArcJoint(q) | RoleSeg::Leg(q) | RoleSeg::LegJoint(q) => {
             h.write_u64(u64::from(*q));

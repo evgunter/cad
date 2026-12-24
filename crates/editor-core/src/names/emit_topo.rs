@@ -6941,6 +6941,7 @@ mod wavy_loft {
             Node::Loft {
                 first: first.into(),
                 then,
+                matching: crate::LoftMatch::InOrder,
                 v_degree: Formula::count(2),
                 first_id: None,
             },

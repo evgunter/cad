@@ -108,9 +108,17 @@ Today's means are three matches.
 - `struts`: the author's own list. Each end is a vertex, a station, or a
   side and a fraction along it by arc length.
 
-What is not built: a loft holds no match yet. It pairs the sections'
-pieces in written order and refuses unequal counts
-(`work/loftmatch/plan.md`).
+A strut's end within a side cuts the section's own curve there, so the
+rims of the walls on both sides of it are pieces of that curve and not
+approximations of it. A list of struts is a set: its order moves nothing.
+
+*Not yet:* `wrap`
+(`work/loftmatch/a-wrapped-loft-needs-walls-whose-rim-is-one-point.md`),
+and two struts through one point of a section, which refuse. A station
+counts as a vertex
+(`work/lathe/loft-corresponds-sections-by-segment-not-by-run.md`), and so
+does each joint of the two arcs that a `circle` is drawn as
+(`work/profile/circle-lowers-to-one-segment.md`).
 
 ### Where a loft's walls are cut
 

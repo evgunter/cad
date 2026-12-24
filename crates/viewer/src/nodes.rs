@@ -2806,6 +2806,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         // The revolve's axis names a piece no profile draws: the repair
         // is another line at the revolve itself.
         | NodeErrorKind::AxisPiece { .. }
+        | NodeErrorKind::LoftStrut { .. }
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::MemberOutOfRange { .. } => None,
         // Names an id no live node holds, so there is no row to go to.

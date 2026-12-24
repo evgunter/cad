@@ -1872,6 +1872,8 @@ pub(super) mod tests {
                 R::LoftSectionVertex(SectionId::new(3, 3), v()),
                 R::SubArc(1),
                 R::SubArcJoint(2),
+                R::PastStrut(StrutId::new(5, 5)),
+                R::AtStrut(StrutId::new(6, 6)),
                 R::Leg(3),
                 R::LegJoint(4),
                 R::Band(e().into()),
@@ -2058,7 +2060,7 @@ pub(super) mod tests {
             ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine, SectionCircle, Sense,
             StableName,
         };
-        use crate::node::{RecipeNodeId, SectionId, StepId};
+        use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 
         fn stamp_in_order(low: &NameRef, high: &NameRef) {
             let epoch = super::super::super::role::next_epoch().expect("an epoch");

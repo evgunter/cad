@@ -407,17 +407,19 @@ else:
     raise AssertionError("a roll reference along the aim must be refused")
 ```
 
-**Stacked sections make a loft.** `Node.loft(first, then, v_degree)`
+**Stacked sections make a loft.** `Node.loft(first, then, matching, v_degree)`
 skins a solid through two or more profiles. Each later one comes with
 its station, a chain of `StationMove.slide(axis, by)` and
 `StationMove.spin(axis, by)` that says where it stands relative to the
-first. Here a trapezoid stands between two squares, so the walls are
-curved. The degree can be a named number
+first. `matching` says which points of the profiles join, and a loft
+always states it. `LoftMatch.in_order()` joins the vertices one to one,
+in the order they were drawn, and refuses profiles whose counts differ.
+Here a trapezoid stands between two squares, so the walls are curved. The degree can be a named number
 (`DocEdit.bind_v_degree_param`). At degree 1 these sections enclose 8.75
 m³ and not 9.
 
 ```python
-from pncad import Doc, EvaluationError, Formula, Node, StationMove, evaluate, m, Settle
+from pncad import Doc, EvaluationError, Formula, LoftMatch, Node, StationMove, evaluate, m, Settle
 
 SQUARE = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
 TRAPEZOID = [(-1.375, -1.0), (1.375, -1.0), (1.0, 1.0), (-1.0, 1.0)]
@@ -434,7 +436,7 @@ then = [
     (section(TRAPEZOID), [StationMove.slide("z", 1 * m)]),
     (section(SQUARE), [StationMove.slide("z", 2 * m)]),
 ]
-prism = doc.insert(Node.loft(first, then, Formula.count(2)))
+prism = doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(2)))
 
 # The degree-2 skin through sections at (0, 1/2, 1) is the quadratic
 # Lagrange interpolant: corner paths S + 4v(1-v)*D, z = 2v exactly,
@@ -449,13 +451,56 @@ assert props.volume_pad < 1e-6
 # sections cannot carry degree 3, and nothing here pre-checks that. The
 # degree is a value, so the edit door admits it and the evaluation
 # refuses the loft, typed.
-steep = doc.insert(Node.loft(first, then, Formula.count(3)))
+steep = doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(3)))
 try:
     evaluate(doc).value(steep)
 except EvaluationError as refused:
     assert refused.kind == "count_out_of_range"
 else:
     raise AssertionError("degree 3 through three sections evaluated")
+```
+
+**A rectangle lofts to a circle by a list of struts.** The two have
+different numbers of vertices, so `LoftMatch.struts` says which points
+join: each strut ends once on every section, at a vertex or part way
+along a side by arc length, and one wall runs from each strut to the
+next. Every vertex needs a strut, and a circle has two, where its two
+arcs meet. An end is written on the piece of the profile that it lies
+on, so it moves with the profile.
+
+```python
+from pncad import Doc, Formula, LoftMatch, LoftStrutEnd, Node, Piece, Role, StationMove
+from pncad import circle, evaluate, m, rectangle
+
+doc = Doc()
+base = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 20 * m, 10 * m)))
+neck = doc.insert(Node.profile(circle((0 * m, 0 * m), 5 * m)))
+
+
+def end(profile, k, fraction=None):
+    side = Piece(doc.step_ids(profile)[0][0], Role.piece(k))
+    return LoftStrutEnd.vertex(side) if fraction is None else LoftStrutEnd.along(side, fraction)
+
+
+struts = [
+    # Each corner to the middle of its quarter turn.
+    [end(base, 0), end(neck, 1, 0.25)],
+    [end(base, 1), end(neck, 1, 0.75)],
+    [end(base, 2), end(neck, 0, 0.25)],
+    [end(base, 3), end(neck, 0, 0.75)],
+    # The circle's two vertices to the middles of the sides they face.
+    [end(base, 1, 0.5), end(neck, 0)],
+    [end(base, 3, 0.5), end(neck, 1)],
+]
+spout = doc.insert(
+    Node.loft(
+        base,
+        [(neck, [StationMove.slide("z", 10 * m)])],
+        LoftMatch.struts([(ends, None) for ends in struts]),
+        Formula.count(1),
+    )
+)
+assert evaluate(doc).succeeded(spout)
 ```
 
 **A profile carried along a path is a sweep.** A path is a chain that

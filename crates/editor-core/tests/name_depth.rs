@@ -146,6 +146,7 @@ fn a_split_remaps_a_name_past_every_stack_on_the_smallest_stack() {
             &map,
             &Default::default(),
             &Default::default(),
+            &Default::default(),
             &indices,
         )
         .expect("every id is mapped");
