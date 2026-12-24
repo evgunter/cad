@@ -772,16 +772,15 @@ fn a_nets_read_on_an_analytic_chart_ends_by_its_supremum() {
 #[derive(Clone, Copy, Debug)]
 enum Apex {
     Off,
-    Lever,
     On,
 }
 
 /// **A net beside a cone's apex** (the P2 row's): a ruling of the double
 /// cone `30·zero` to the side of the apex, read over a span that passes
-/// the apex between the samples. With a knot beside the apex it ends off;
-/// as one span it ends in the lever (the parts' floors beside the apex
-/// read no lever, so the rounds measure no miss), never certified. The
-/// ruling itself, read from the apex along either nappe, is on.
+/// the apex between the samples. It ends off, with a knot beside the apex
+/// and as one span: each round lowers the bound beside the apex, so the
+/// rounds go on to a cut that measures the miss. The ruling itself, read
+/// from the apex along either nappe, is on.
 fn beside_the_apex(door: Door) {
     let zero = band().zero();
     let (s, c) = ALPHA.sin_cos();
@@ -790,7 +789,7 @@ fn beside_the_apex(door: Door) {
     let cases = [
         (30.0 * zero, (-1.0, 1.0), true, Apex::Off),
         (30.0 * zero, (-0.3, 0.9), true, Apex::Off),
-        (30.0 * zero, (-1.0, 1.0), false, Apex::Lever),
+        (30.0 * zero, (-1.0, 1.0), false, Apex::Off),
         (0.0, (apex - 0.5, apex), false, Apex::On),
         (0.0, (apex, 1.0), false, Apex::On),
     ];
@@ -815,8 +814,6 @@ fn beside_the_apex(door: Door) {
         assert!(
             match ends {
                 Apex::Off => matches!(read, Some(IncidenceRead::Off(_))),
-                Apex::Lever =>
-                    matches!(read, Some(IncidenceRead::Undecided(c)) if !c.margin.is_invalid()),
                 Apex::On => got.is_ok(),
             },
             "at {}, {shift:e} beside the apex over [{lo}, {hi}] (a knot there: {knot}) ends \

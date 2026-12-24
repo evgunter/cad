@@ -168,7 +168,9 @@ mod turn_rows;
 pub mod validate;
 
 use geom_core::spline::SpanLocate;
-use geom_core::{Affine3, Arc2, Point2, Point3, Real, RigidMotion, Tol, UnitVec2, UnitVec3};
+use geom_core::{
+    Affine3, Arc2, Ellipse2, Point2, Point3, Real, RigidMotion, Tol, UnitVec2, UnitVec3,
+};
 
 /// The fillet gates' levers, under `test-support` only: prose a caller
 /// reads, so a suite that pins what a caller reads names them rather
@@ -213,9 +215,10 @@ pub use sugar::{ArcSweep, FilletLegShape, bulge_from_center, bulge_from_via};
 #[cfg(any(test, feature = "test-support"))]
 pub use validate::scene::ARC_SCENE_RESOLUTION_RECOURSE;
 pub use validate::{
-    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EscalationSite, FilletLeg,
-    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError,
-    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
+    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EllipseCheck,
+    EscalationSite, FilletLeg, FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason,
+    OverrunLegs, ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
+    ValidatedSegment, ValueNotAPoint,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed
@@ -240,6 +243,25 @@ pub enum Segment<T: Real> {
     /// sweep Δθ from the segment's start vertex to its end vertex about
     /// the centre, positive counterclockwise.
     Arc(Arc2<T>),
+    /// An ellipse arc: its carrier (sketch coordinates) and the signed
+    /// sweep in the eccentric anomaly from the segment's start vertex to
+    /// its end vertex, positive counterclockwise. No verb writes one
+    /// yet (`work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md`).
+    Ellipse(Ellipse2<T>),
+}
+
+impl<T: SpanLocate> Segment<T> {
+    /// The same segment's value channel at `f64`: each number's point
+    /// value and an ellipse's principal direction's, NaN where one has
+    /// none.
+    #[must_use]
+    pub fn value_channel(self) -> Segment<f64> {
+        match self {
+            Self::Line => Segment::Line,
+            Self::Arc(arc) => Segment::Arc(geom_core::scalar_map::Reads::point_values(&arc)),
+            Self::Ellipse(ellipse) => Segment::Ellipse(ellipse.value_channel()),
+        }
+    }
 }
 
 /// **A segment as its construction built it**: its kind, with the
@@ -386,6 +408,7 @@ impl<T: Real> StoredSegment<T> for Segment<T> {
         match self {
             Self::Line => Self::Line,
             Self::Arc(arc) => Self::Arc(arc.reversed()),
+            Self::Ellipse(ellipse) => Self::Ellipse(ellipse.reversed()),
         }
     }
 
@@ -855,13 +878,12 @@ pub struct ProfileLoop<T: Real> {
     segments: Vec<Segment<T>>,
 }
 
-/// **A profile read by name** ([`geom_core::scalar_map::Reads`]): its
-/// vertices and segments are points and arcs, no direction among them,
-/// so its `f64` shadows are read too (sweep's section channel).
+/// **A profile read by name** ([`geom_core::scalar_map::Reads`]). An
+/// ellipse arc holds a direction, so its `f64` shadow is
+/// [`ProfileLoop::value_channel`]'s, which reads the direction by its
+/// own door.
 impl<T: Real> geom_core::scalar_map::Reads<T> for ProfileLoop<T> {}
-impl<T: Real> geom_core::scalar_map::HoldsNoDirection for ProfileLoop<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for Segment<T> {}
-impl<T: Real> geom_core::scalar_map::HoldsNoDirection for Segment<T> {}
 
 /// Spells the raw door at a given VISIBILITY, so that the trait ITEM's
 /// visibility follows the gate rather than a re-export's.
@@ -985,6 +1007,21 @@ impl<T: Real> ProfileLoop<T> {
     }
 }
 
+impl<T: SpanLocate> ProfileLoop<T> {
+    /// **The loop's value channel at `f64`**: each vertex's point value
+    /// and each segment's ([`Segment::value_channel`]), NaN where one has
+    /// none.
+    #[must_use]
+    pub fn value_channel(&self) -> ProfileLoop<f64> {
+        ProfileLoop {
+            vertices: (self.vertices.iter())
+                .map(geom_core::scalar_map::Reads::point_values)
+                .collect(),
+            segments: self.segments.iter().map(|s| s.value_channel()).collect(),
+        }
+    }
+}
+
 impl<T: Real> ProfileLoop<T> {
     /// The vertices, verbatim, in traversal order (either winding —
     /// winding is invisible, see the crate docs).
@@ -993,8 +1030,8 @@ impl<T: Real> ProfileLoop<T> {
     }
 
     /// The canonical segments, segment `k` running from vertex `k` to
-    /// vertex `k + 1 (mod n)`: a line, or an arc's carrier and signed
-    /// sweep.
+    /// vertex `k + 1 (mod n)`: a line, or a circular or elliptic arc's
+    /// carrier and signed sweep.
     ///
     /// A stored `Arc` may be sub-tolerance, and validation may classify
     /// it a line (see [`Segment`]).
@@ -1227,6 +1264,7 @@ mod lowering_tests {
         ) {
             Segment::Line => "line",
             Segment::Arc(..) => "arc",
+            Segment::Ellipse(..) => "ellipse",
         }
     }
 
@@ -1357,7 +1395,7 @@ mod lowering_tests {
                         Point2::new(f64::from_bits(arc.centre.x.to_bits() + 1), arc.centre.y);
                     (pos, Segment::Arc(Arc2 { centre, ..arc }))
                 }
-                Segment::Line => (pos, segment),
+                Segment::Line | Segment::Ellipse(_) => (pos, segment),
             })
             .collect();
         let lp = ProfileLoop::from_chain(nudged);

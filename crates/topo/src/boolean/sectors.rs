@@ -4950,7 +4950,7 @@ mod tests {
                 matches!(
                     read(v, arm),
                     Err(BooleanError::Escalated { diag, .. })
-                        if diag.predicate == Some(BOUNDS_PARALLEL.predicate.key())
+                        if diag.predicate == Some(BOUNDS_PARALLEL.predicate.erased())
                 ),
                 "{what}: {:?}",
                 read(v, arm)
