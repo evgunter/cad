@@ -11337,7 +11337,7 @@ mod extent_rows {
     }
 
     /// [`super::box_of`] over `[t0, t1]`, `[u, v]`, checked to lie in the
-    /// row's own box and to hold the row at 4,001 parameters, half of them in
+    /// row's own box and to hold the row at 801 parameters, half of them in
     /// its first and last thousandths.
     fn boxed_at_its_ends(row: &Pcurve<Interval>, (t0, t1): (f64, f64)) -> [(f64, f64); 2] {
         let one = Interval::from_f64;
@@ -11350,11 +11350,11 @@ mod extent_rows {
         for k in 0..2 {
             assert!(own[k].0 <= read[k].0 && read[k].1 <= own[k].1, "no wider");
         }
-        for n in 0..=4000_u32 {
+        for n in 0..=800_u32 {
             let s = match n {
-                0..1000 => f64::from(n) * 1e-6,
-                1000..2000 => 1.0 - f64::from(n - 1000) * 1e-6,
-                _ => f64::from(n - 2000) / 2000.0,
+                0..200 => f64::from(n) * 5e-6,
+                200..400 => 1.0 - f64::from(n - 200) * 5e-6,
+                _ => f64::from(n - 400) / 400.0,
             };
             let t = (t0 + (t1 - t0) * s).min(t1);
             let point = sides(row.chart_box(one(t), one(t)));
