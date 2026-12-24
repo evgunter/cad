@@ -7,3 +7,4 @@
 - Review B (R2), session dispatched 08:48:22Z, report 11:00:04Z, 2 h 12 min. Opus 5.6 as served. Tokens: input 6,461, output 85,256, cache write 499,901, cache read 14,666,136. APPROVE-WITH-FIXES: MAJOR 4, MINOR 3, NOTE 2. Blinding and isolation reported kept.
 - Implementer's session at 08:45Z, before the fix pass: read off the events at the row.
 - Fix list sent 11:05Z: every ranked finding of both TAKEN; the cure of the unfinished doors (A-M1, B-M1, B-M2) goes to the next unit, the stale class (B-M3) to a row; A-n1, A-n2, A-n3 and the meter's part of A-M2 and B-M3 passed to RESTFRONT.
+- Blind coding done: bilateral 9; unilateral A 13 (1 MAJOR), B 18 (2 MAJOR); tally candidates A 1 (range 0 to 1), B 2 (range 0 to 2).
