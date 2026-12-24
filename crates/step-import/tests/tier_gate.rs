@@ -1041,7 +1041,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",
-        Refused("expected a doubled backslash"),
+        Refused("(ADVANCED_FACE) is outside the imported subset"),
     ),
     (
         "tests/fixtures/wild/stepcode/sg1-c5-214.stp",

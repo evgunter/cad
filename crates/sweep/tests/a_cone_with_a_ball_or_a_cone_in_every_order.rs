@@ -643,13 +643,16 @@ fn a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
             ("∖", topo::subtract(a, b, tol)),
         ] {
             let label = format!("{name}, {op}");
-            match r {
-                Err(topo::BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some(geom_brep::RulingRead::BranchStraddle.erased()) => {}
-                other => {
-                    let (_, shown) = outcome(&label, other, tol, 0.0);
-                    panic!("{label}: {shown}, not the ruling's straddle read in band");
-                }
+            let straddles = r
+                .as_ref()
+                .err()
+                .and_then(topo::BooleanError::escalated)
+                .is_some_and(|(_, diag)| {
+                    diag.predicate == Some(geom_brep::RulingRead::BranchStraddle.erased())
+                });
+            if !straddles {
+                let (_, shown) = outcome(&label, r, tol, 0.0);
+                panic!("{label}: {shown}, not the ruling's straddle read in band");
             }
         }
     }

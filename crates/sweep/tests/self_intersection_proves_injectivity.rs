@@ -2235,6 +2235,7 @@ fn the_revolve_built_lune_hollows_at_interval() {
         &sweep::test_support::finished("the lune", solid, tol()),
         Interval::from_f64(0.05),
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_or_else(|e| panic!("the Interval shell hollows the lune: {e:?}"));
     let out = Body::clone(&shelled.body);
@@ -6825,6 +6826,7 @@ fn cavity_of<T: Scalar + topo::CertifiedPolicy>(body: Body<T>, t: f64) -> (Body<
         &sweep::test_support::finished("the operand", body, tol()),
         T::from_f64(t),
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the operand shells")
     .body;
@@ -9019,14 +9021,9 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
         }
         for (op, twin) in a_cone_and_a_box_across_its_apex::<Interval>(alpha, bx) {
             let at_the_apex_window = matches!(
-                &twin,
-                Err(topo::BooleanError::Escalated {
-                    diag: geom_core::Indeterminate {
-                        predicate: Some(read),
-                        ..
-                    },
-                    ..
-                }) if *read == topo::ApexSectorRead::Window.erased());
+                twin.as_ref().err().and_then(topo::BooleanError::escalated),
+                Some((_, diag)) if diag.predicate == Some(topo::ApexSectorRead::Window.erased())
+            );
             if !at_the_apex_window {
                 failed.push(format!(
                     "the {alpha}° cone, {op}, at Interval: {:?}",
@@ -12778,7 +12775,8 @@ fn moved_vase(k: f64, raise: f64) -> Body<f64> {
             _ => None,
         })
         .expect("the vase has a bottom cap");
-    topo::replace_face_offset(&mut body, cap, d, tol()).expect("the vase's cap moves alone");
+    topo::replace_face_offset(&mut body, cap, d, tol(), geom_core::WorkAllowance::ONE)
+        .expect("the vase's cap moves alone");
     topo::test_support::completed(body, tol()).expect("the moved vase's rows complete")
 }
 
