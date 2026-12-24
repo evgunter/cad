@@ -3,6 +3,8 @@
 //! asked alone, as two windows, since the bodies' other pairs are not all
 //! read yet.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::collections::BTreeSet;
 
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
