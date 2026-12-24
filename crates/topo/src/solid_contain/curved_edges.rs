@@ -49,7 +49,7 @@
 //! its face holds that the ray reaches from there in band of the face's
 //! carrier.
 
-use super::edge_gap::{Gap, Reach, Start};
+use super::edge_gap::{Gap, Start};
 use super::{
     Cross, EdgeMeets, FaceGeo, Mark, Met, PlaneCross, PointInSolidError, RayRows, RootCross,
 };
@@ -388,10 +388,8 @@ fn passes<T: geom::StoresFoot>(
     }
     let s = ray.param(r);
     use geom_brep::curve_pair::{Reading, SpanRefusal};
-    let inside =
-        |read| Reach::on_carrier(read).map_or(Passes::Unwalked, |gap| Passes::Inside(s, gap));
     match span.span().read(r, near, band) {
-        Ok(Reading::On { margin, .. }) => inside(Ok(margin)),
+        Ok(Reading::On { .. }) => Passes::Inside(s, Ok(Gap::ON_CARRIER)),
         // Off the carrier, or past the span clear of both ends, whatever
         // the carrier read there: no reading of the carrier puts the point
         // on the edge.
@@ -400,7 +398,18 @@ fn passes<T: geom::StoresFoot>(
         // carrier read: the ray passes within reach of its vertex, a
         // graze, which refuses the ray rather than answering it.
         Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_)) => Passes::End(s),
-        Err(SpanRefusal::Carrier(refused)) => inside(Err(refused)),
+        // The refusal may be a lower bound's on the point's distance, which
+        // in the band does not say that the ray meets the edge: the gap at
+        // the foot, an upper bound, does.
+        Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
+            Ok(refused) => {
+                let gap = Margin::of(span.span().foot(r, near, band).gap());
+                let read = geom_core::k_stats::decide_magnitude(geom::CarrierRead::Gap, gap, band);
+                let read = read.map_err(geom_core::Escalation::erased);
+                Passes::Inside(s, Gap::bounded(read, refused))
+            }
+            Err(_) => Passes::Unwalked,
+        },
     }
 }
 
@@ -484,10 +493,9 @@ mod straddle_rows {
     /// unplaced, which sets the ray aside ([`super::super::edge_gap`]).
     /// An arc whose span lies past the closest approach is clear of it, a
     /// placement decided on the span's own ends. Red where a straddle
-    /// reads as the edge met (`edge_gap::Reach::escalated` sorting every
-    /// escalation within the band, or `passes` handing the door a forged
-    /// `Ok` for a carrier that refused), or its `Past` is read anything
-    /// but clear.
+    /// reads as the edge met (`edge_gap::Gap::bounded` reading a gap past
+    /// the band as within it, or `passes` handing it a forged `Ok`), or
+    /// its `Past` is read anything but clear.
     #[test]
     fn a_straddle_inside_the_span_is_unplaced_and_past_the_span_is_clear() {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
@@ -534,6 +542,85 @@ mod straddle_rows {
         );
     }
 
+    /// **An edge is met only where the point's distance from it is within
+    /// the band, whatever kind its carrier is.** Rays beside each kind's
+    /// edge at three places, at sixteen turns about it, at distances in
+    /// the band and past it, on a span with ends and on a closed one: past
+    /// the band none meets the edge, and in it every ray does (all but two
+    /// beside the thin ellipse, whose feet do not settle in the count).
+    /// Where the kind's lower bound on the distance is loose, it lies in
+    /// the band under a gap at the foot past it: a spiric's is the greater
+    /// of its distances from the plane and the torus, a spline's gives up
+    /// a piece's reach, and an ellipse's falls short past the radius it
+    /// bends by, `b²/a`. Red where a carrier's refusal in the band is an
+    /// edge met, whichever bound refused: the thin ellipse at each distance
+    /// past the band, the spirics to 15 ε, the spline at 10.5 ε.
+    #[test]
+    fn an_edge_past_the_band_is_met_on_no_kind_of_carrier() {
+        use core::f64::consts::TAU;
+        use geom::{Curve3, Frame, NurbsCurve3};
+        let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+        let frame = || Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let ellipse = |a: f64, b: f64| {
+            let size = geom_core::Size::fixture;
+            Curve3::Ellipse(geom::Ellipse::new(frame(), size(a), size(b)))
+        };
+        let spiric = |offset: f64| Curve3::Spiric {
+            frame: frame(),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+            offset,
+        };
+        let spline = {
+            let ends = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            let knots = geom_core::spline::KnotVector::clamped(ends, 3).unwrap();
+            let net = [(0.0, 0.0), (0.4, 1.0), (0.9, -0.3), (1.0, 0.8)]
+                .map(|(x, y)| Point3::new(x, y, 0.0));
+            let curve = NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(curve))
+        };
+        let kinds = [
+            ("a 2:1 ellipse", ellipse(1.0, 0.5), (-0.5, 0.5), 0),
+            ("a 10:1 ellipse", ellipse(1.0, 0.1), (-0.5, 0.5), 0),
+            ("a thin ellipse", ellipse(1.0, 3.2e-6), (-0.5, 0.5), 2),
+            ("a spiric", spiric(0.5), (0.3, 1.3), 0),
+            ("a shallow spiric", spiric(1.499), (0.3, 1.3), 0),
+            ("a spline", spline, (0.0, 1.0), 0),
+        ];
+        for (name, curve, (t0, t1), unsettled) in kinds {
+            let mut edges = vec![("with ends", EdgeSpan::of(curve.clone(), (t0, t1)))];
+            if name != "a spline" {
+                let turn = (t0, t0 + TAU);
+                edges.push(("closed", EdgeSpan::of_endless(curve.clone(), turn)));
+            }
+            for (ends, edge) in &edges {
+                let mut missed = 0;
+                for k in [5.0, 9.0, 10.5, 12.0, 15.0, 100.0] {
+                    for (f, turn) in [0.21, 0.5, 0.77]
+                        .iter()
+                        .flat_map(|&f| (0..16).map(move |i| (f, f64::from(i) * TAU / 16.0)))
+                    {
+                        let t = t0 + f * (t1 - t0);
+                        let along = curve.deriv(t).normalize();
+                        let u = along.cross(Vec3::new(0.3, -0.5, 0.8)).normalize();
+                        let off = u * turn.cos() + along.cross(u) * turn.sin();
+                        let at = curve.eval(t) + off * (k * ZERO);
+                        let distance = curve.foot(at, t, band).gap();
+                        let d = along.cross(off);
+                        let ray = geom::Ray::new(at - d, geom::stated_direction(d));
+                        let met = matches!(passes(edge, &ray, at, band), Passes::Inside(_, Ok(_)));
+                        let past = distance > band.escalate() * (1.0 + 1e-6);
+                        assert!(!(met && past), "{name} {ends}, {k} ε off at {f}, {turn}");
+                        missed += usize::from(k < 10.0 && !met);
+                    }
+                }
+                assert!(
+                    missed <= unsettled,
+                    "{name} {ends}: {missed} unmet in the band"
+                );
+            }
+        }
+    }
+
     /// **An unplaced passage takes part in the fold as a met one does.**
     /// Two seeds of one edge, stated: a passage a metre behind the ray's
     /// start whose gap nothing placed, and one a metre ahead met on a
@@ -552,7 +639,9 @@ mod straddle_rows {
         let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
         let rows = crate::rows::AIMED_RAY;
         let ray = geom::Ray::new(Point3::origin(), geom_core::UnitVec3::exact_x());
-        let met = super::Reach::of(Ok(Magnitude::Zero)).met().unwrap();
+        let met = crate::solid_contain::Reach::of(Ok(Magnitude::Zero))
+            .met()
+            .unwrap();
         let unplaced = Err(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::enclosure(0.0, 0.4),
             band,

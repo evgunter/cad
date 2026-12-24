@@ -1121,7 +1121,7 @@ fn store_body(table: &std::sync::Arc<geom_core::sym::DriveMemo>) {
     };
     let first = store.serve(&doc, &axis_box(idle, (0.1, 0.2)), tol);
     let second = store.serve(&doc, &axis_box(idle, (0.3, 0.4)), tol);
-    let fresh = editor_core::evaluate::<geom_core::Sym<geom_core::Interval>>(
+    let fresh = editor_core::test_support::evaluate::<geom_core::Sym<geom_core::Interval>>(
         &doc,
         None,
         &CancelToken::new(),
