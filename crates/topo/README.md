@@ -700,8 +700,16 @@ of both faces:
   keeps the edge whole. The edge has to be one that the question can cut:
   a line or a circle, between planes or cylinders on which it is a
   coordinate line.
-- **A vertex inside a planar face** is a puncture of the face: a vertex
-  of its boundary that is on no rim.
+- **A vertex inside a plane or cylinder face** is a puncture of the face:
+  a vertex of its boundary that is on no rim. The face lies on its own
+  carrier, and what rests on it has to leave that carrier at first order.
+  This reading rests on tier 3′'s sides. A cone that meets the face at the
+  vertex alone may stand in the face's own material, and the question, which
+  asks where surfaces meet and not what they bound, reads it embedded. The
+  sides at the vertex refuse it. The gate reads them first, does not ask a
+  solid they refuse, and is the only door that hands the question such a
+  tie. One that asks with tier 3's facts alone, as the shell does of a
+  cavity, has the vertex untied, and the question refuses.
 - **Two line edges between planar faces** are one edge over the span that
   they share. Each is cut where the other ends inside it.
 - **A line edge along a planar face's interior** is a slit of that face:
