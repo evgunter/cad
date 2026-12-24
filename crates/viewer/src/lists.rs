@@ -523,30 +523,50 @@ fn holding(doc: &Doc<ProfileProgram>, body: &Body) -> BTreeSet<RecipeNodeId> {
     })
 }
 
+/// The cuts and the intersections that a node shapes.
+#[derive(Debug, Clone)]
+struct Shaped {
+    /// The outermost on a path to the node, which the product shows changed.
+    outermost: RecipeNodeId,
+    /// Every one, on every path.
+    every: BTreeSet<RecipeNodeId>,
+}
+
 /// **The nodes that shape what the product holds**: what a cut's tool or an
-/// operand of an intersection reads, at any depth, each with the cuts and
-/// the intersections that it shapes, the outermost on each path. A body that
-/// goes from one changes the product in another way than by going from it.
-fn shaping(doc: &Doc<ProfileProgram>) -> BTreeMap<RecipeNodeId, BTreeSet<RecipeNodeId>> {
-    let mut found: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
-    let mut seen: Vec<(ReadBody, Option<RecipeNodeId>)> = Vec::new();
-    let mut next: Vec<(ReadBody, Option<RecipeNodeId>)> = (product_shows(doc).into_iter())
+/// operand of an intersection reads, at any depth, each with what it
+/// [`Shaped`]. A body that goes from one changes the product in another way
+/// than by going from it.
+fn shaping(doc: &Doc<ProfileProgram>) -> BTreeMap<RecipeNodeId, Shaped> {
+    let mut found: BTreeMap<RecipeNodeId, Shaped> = BTreeMap::new();
+    // Each read with all that it was found to shape, gone on from again only
+    // where that grows.
+    let mut seen: Vec<(ReadBody, BTreeSet<RecipeNodeId>)> = Vec::new();
+    let mut next: Vec<(ReadBody, Option<Shaped>)> = (product_shows(doc).into_iter())
         .map(|read| (read, None))
         .collect();
     while let Some((read, shaped)) = next.pop() {
-        let at = (read, shaped);
-        if seen.contains(&at) {
-            continue;
+        let every = shaped.as_ref().map(|shaped| shaped.every.clone());
+        let every = every.unwrap_or_default();
+        match seen.iter_mut().find(|(at, _)| *at == read) {
+            Some((_, had)) if every.is_subset(had) => continue,
+            Some((_, had)) => had.extend(every),
+            None => seen.push((read.clone(), every)),
         }
-        let (read, _) = &at;
-        if let Some(cut) = shaped.filter(|_| read.piece.is_none()) {
-            found.entry(read.node).or_default().insert(cut);
+        if let Some(shaped) = shaped.as_ref().filter(|_| read.piece.is_none()) {
+            let held = found.entry(read.node).or_insert_with(|| shaped.clone());
+            held.every.extend(&shaped.every);
         }
-        next.extend(leads_to(doc, read).into_iter().map(|(to, by)| {
-            let here = (by != By::Holding).then_some(read.node);
-            (to, shaped.or(here))
+        next.extend(leads_to(doc, &read).into_iter().map(|(to, by)| {
+            if by == By::Holding {
+                return (to, shaped.clone());
+            }
+            let mut shaped = shaped.clone().unwrap_or(Shaped {
+                outermost: read.node,
+                every: BTreeSet::new(),
+            });
+            shaped.every.insert(read.node);
+            (to, Some(shaped))
         }));
-        seen.push(at);
     }
     found
 }
@@ -567,7 +587,7 @@ struct Planning<'d> {
     /// Every read.
     taken: Vec<ReadBody>,
     /// The lists that shape the product, each with what they shape.
-    shaping: BTreeMap<RecipeNodeId, BTreeSet<RecipeNodeId>>,
+    shaping: BTreeMap<RecipeNodeId, Shaped>,
     /// The `⊔`s that are operands or are listed by one.
     nested: BTreeSet<RecipeNodeId>,
     /// Those that are tools, or are listed by one.
@@ -812,7 +832,7 @@ impl Planning<'_> {
             .flat_map(|read| bodies(doc, read))
             .filter(|body| !placed.contains(body))
             .collect();
-        self.shaping.get(&list)?.iter().find_map(|&cut| {
+        self.shaping.get(&list)?.every.iter().find_map(|&cut| {
             let mut made = crate::world::made_of(doc, cut);
             // An intersection's operand that reads the list is what shapes it.
             if matches!(doc.node(cut), Some(Node::Intersect { .. })) {
@@ -934,9 +954,9 @@ impl Planning<'_> {
             let (pieces, placed) = pieces(list, entries);
             if placed.is_empty() {
                 // A body that goes with no result in its place.
-                let shapes = self.shaping.get(&list).and_then(BTreeSet::first);
-                if let Some(cut) = shapes.filter(|_| !self.nested.contains(&list)) {
-                    return Err(self.held(&changes, list, Why::Shapes(*cut)));
+                let shaped = self.shaping.get(&list);
+                if let Some(shaped) = shaped.filter(|_| !self.nested.contains(&list)) {
+                    return Err(self.held(&changes, list, Why::Shapes(shaped.outermost)));
                 }
             } else if let Some((cut, (operand, _))) = self.shapes_an_operand(list, &placed) {
                 return Err(Held {
