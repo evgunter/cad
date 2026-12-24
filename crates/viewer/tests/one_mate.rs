@@ -1992,7 +1992,7 @@ fn a_contradiction_is_said_and_one_press_lands_the_way_out() {
     assert_eq!(one.label(), "keep only mate 1");
     assert_eq!(
         one.hover(),
-        "mate 2 asks the copy to face the other way: strikes out mate 2"
+        "mate 2 asks the copy to face the other way: removes mate 2"
     );
     // Mate 1 is what the document holds, so nothing is left to land.
     one.put(scene.session.committed_doc(), &mut tool);

@@ -1243,7 +1243,11 @@ fn the_checks_window_speaks_from_the_landed_document() {
         (Some("big block"), Some("renamed")),
         "the rename has not landed: the two documents say two labels"
     );
-    let rows = viewer::frame::check_rows(report, landed, session.current());
+    let rows = viewer::frame::check_rows(
+        report,
+        session.landed_pair().expect("landed"),
+        session.current(),
+    );
     let row = rows
         .iter()
         .find(|row| row.select == viewer::Selection::Node(big))
@@ -1301,7 +1305,7 @@ fn an_unused_variables_row_selects_the_variable() {
         tol,
     )
     .expect("the checks run");
-    let rows = viewer::frame::check_rows(&report, &doc, None);
+    let rows = viewer::frame::check_rows(&report, (&doc, &ev), None);
     let selects: Vec<_> = rows.iter().map(|row| row.select.clone()).collect();
     assert_eq!(
         selects,
