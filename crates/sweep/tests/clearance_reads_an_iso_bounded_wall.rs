@@ -72,8 +72,8 @@ fn rect<T: geom_core::Decide>(x0: f64, x1: f64, y0: f64, y1: f64) -> Vec<Profile
 
 /// **The loft column about `x = cx`**: three sections at `z = 0, 1, 2`
 /// at v-degree 2, `x ∈ [cx − 1, cx + 1]` in each and the middle one
-/// wider in `y`. Its `x = cx ± 1` walls are curved patches lying in
-/// those planes, so two columns `2 + GAP` apart face across `GAP`.
+/// wider in `y`. Its `x = cx ± 1` walls, held as their nets, are curved
+/// patches lying in those planes, so two columns `2 + GAP` apart face across `GAP`.
 fn column(cx: f64) -> Lofted<I> {
     let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(at(cx), at(0.0), at(z))));
     let sections = [
@@ -81,20 +81,23 @@ fn column(cx: f64) -> Lofted<I> {
         rect(-1.0, 1.0, -1.5, 1.5),
         rect(-1.0, 1.0, -1.0, 1.0),
     ];
-    loft_body::<I>(&sections, &places, 2, Tol::witness()).expect("the column lofts at Interval")
+    sweep::test_support::loft_body_on_nets::<I>(&sections, &places, 2, Tol::witness())
+        .expect("the column lofts at Interval")
 }
 
-/// A face's chart point at the middle of its knot domain, as `f64`.
+/// A wall's chart point at the middle of its knot domain, or its chart's
+/// origin (the corners' mean) where it is a plane, as `f64`.
 fn centre<T: Lane>(body: &Body<T>, face: FaceKey) -> Point3<f64> {
     let surface = body.face_surface(face).unwrap();
-    let Surface::Nurbs(net) = surface else {
-        panic!("a wall is a NURBS face, got {surface:?}");
-    };
     let halfway = |(lo, hi): (T, T)| (lo + hi) * at(0.5);
-    let p = surface.eval(
-        halfway(net.knot_values_u().domain()),
-        halfway(net.knot_values_v().domain()),
-    );
+    let p = match surface {
+        Surface::Nurbs(net) => surface.eval(
+            halfway(net.knot_values_u().domain()),
+            halfway(net.knot_values_v().domain()),
+        ),
+        Surface::Plane { frame } => frame.origin(),
+        _ => panic!("a wall is a plane or a NURBS face, got {surface:?}"),
+    };
     Point3::new(mid(p.x), mid(p.y), mid(p.z))
 }
 

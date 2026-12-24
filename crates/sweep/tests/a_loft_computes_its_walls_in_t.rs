@@ -837,13 +837,14 @@ fn a_loft_at_a_dual_carries_the_tangent_through_the_solve() {
 /// on its span, adjacent slabs hold their shared section's row bit for
 /// bit, poles and weights, and each row is the section curve's own (the
 /// skin's homogeneous lane held `(P·w)/w` there, which is `P` to
-/// rounding).
+/// rounding). The walls are held as their nets, the flat ones too.
 #[test]
 fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
     let sections = [section(0.2), section(0.35), section(0.3), section(0.1)];
     let places = [0.0, 1.0, 3.0, 3.5].map(at_height);
     let tol = Tol::witness();
-    let lofted = loft_body::<f64>(&sections, &places, 1, tol).expect("the loft builds");
+    let lofted = sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 1, tol)
+        .expect("the loft builds");
     let params = sweep::loft_parameters(&sections, &places, 1, tol).expect("the parameters");
     let skinned = sweep::loft_geometry(&sections, &places, 1, &params, tol).expect("the skin");
     let wall = |j: usize, s: usize| match lofted
@@ -1147,8 +1148,8 @@ fn a_path_sweep_at_interval_builds_at_every_station_count() {
     }
 }
 
-/// Every value of every wall a loft built, in face order: poles,
-/// weights, then the v knots, each read through `f`.
+/// Every value of every wall a loft built, in face order: a net's poles,
+/// weights, then the v knots, and a plane's frame, each read through `f`.
 fn wall_values<
     T: topo::AtRestPolicy + geom_core::spline::SpanLocate,
     R,
@@ -1179,7 +1180,15 @@ fn wall_values<
                 out.extend(n.weights().iter().map(|w| f(*w)));
                 out.extend(n.knot_values_v().values().iter().map(|k| f(*k)));
             }
-            other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
+            // A wall stored as a plane is its frame's values.
+            Surface::Plane { frame } => {
+                let o = frame.origin();
+                out.extend([f(o.x), f(o.y), f(o.z)]);
+                for d in [frame.axis(), frame.u_ref()] {
+                    out.extend([f(d.x), f(d.y), f(d.z)]);
+                }
+            }
+            other => panic!("a lofted wall is a plane or a NURBS surface, got {other:?}"),
         }
     }
     out

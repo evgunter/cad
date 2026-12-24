@@ -578,14 +578,13 @@ fn loop_carriers(body: &Body<f64>, l: topo::LoopKey) -> Vec<geom::Curve3<f64>> {
 /// arm's order:
 ///
 /// - the face's surface is a `Plane` (the arm `continue`s on every
-///   other kind — a predicate that omitted this would drag the spline
-///   walls in the day `loft_body` mints `Line` carriers for straight
-///   rails);
+///   other kind);
 /// - the loop is the outer loop OR one of `face.rings`;
 /// - the loop's boundary is a `Cycle` (an empty ring bounds no area and
 ///   is NOT examined);
-/// - every certified carrier on the cycle is a `Line`, a `Circle` or an
-///   `Ellipse` — a spiric or NURBS carrier puts the loop outside.
+/// - every certified carrier on the cycle is a `Line`, a `Circle`, an
+///   `Ellipse` or a NURBS (a plane wall's seam with a net beside it) — a
+///   spiric carrier puts the loop outside.
 ///
 /// A `(face, loop)` PAIR and not a face, because `LoopRoleInverted`
 /// names both and a face can refuse once per loop.
@@ -604,6 +603,7 @@ fn planar_arm_reaches(body: &Body<f64>) -> Vec<(FaceKey, topo::LoopKey)> {
                         geom::Curve3::Line(_)
                             | geom::Curve3::Circle(..)
                             | geom::Curve3::Ellipse(..)
+                            | geom::Curve3::Nurbs(_)
                     )
                 })
             {

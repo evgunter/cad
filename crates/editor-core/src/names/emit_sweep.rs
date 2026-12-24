@@ -310,7 +310,7 @@ pub(crate) fn name_path_sweep<T: topo::AtRestPolicy + Decide>(
             )
         })
     };
-    let mut walls: Vec<FaceKey> = Vec::new();
+    let mut walls: Vec<topo::FaceKey> = Vec::new();
     for (s, slab) in built.slabs.iter().enumerate() {
         let k = first_leg(slab);
         let next = built.slabs.get(s + 1);
@@ -1058,6 +1058,73 @@ mod tests {
                 .collect();
             name_loft(node(), &lofted, &vec![pieces; k], &ids)
                 .unwrap_or_else(|e| panic!("{what}: the loft is named: {e:?}"));
+        }
+    }
+
+    /// **What a loft's closing merge made one is `Merged` of the names it
+    /// had**: a square lofted straight through three sections at degree 1
+    /// has one face a side and one seam a corner, each `Merged` of its two
+    /// slabs' names, and no entity at the section inside it. Its rims and
+    /// cap vertices keep their own names.
+    #[test]
+    fn a_lofts_glued_slabs_are_merged_names() {
+        use sweep::test_support::{pinned_square as square, stacked_at};
+        let lofted = sweep::loft_body::<f64>(
+            &vec![square(); 3],
+            &stacked_at(&[0.0, 1.0, 2.0]),
+            1,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("the loft builds: {e}"));
+        let pieces = vec![ProfilePieces::numbered(&[4]); 3];
+        let ids: Vec<SectionId> = (1..=3).map(|i| SectionId::new(i, i.into())).collect();
+        let table = name_loft(node(), &lofted, &pieces, &ids)
+            .unwrap_or_else(|e| panic!("the loft is named: {e:?}"));
+        let swept = Sections {
+            pieces: &pieces,
+            ids: &ids,
+        };
+        let holds = |name: &StableName, key: EntityKey, what: &str| {
+            let entry = table
+                .lookup(name)
+                .unwrap_or_else(|| panic!("{what} is named {name:?}"));
+            assert_eq!(entry.entities()[0].key, key, "{what}");
+        };
+        for j in 0..4 {
+            let both = |kind, slab: &dyn Fn(usize) -> RoleSeg| {
+                let mut set: Vec<StableName> =
+                    (0..2).map(|s| name1(kind, node(), slab(s))).collect();
+                set.sort();
+                name1(kind, node(), RoleSeg::Merged(set))
+            };
+            holds(
+                &both(EntityKind::Face, &|s| swept.wall(0, j, s, 2)),
+                EntityKey::Face(lofted.side_faces[0][j][0][0].unwrap()),
+                "a side",
+            );
+            holds(
+                &both(EntityKind::Edge, &|s| swept.strut(0, j, s, 2)),
+                EntityKey::Edge(lofted.seam_edges[0][j][0].unwrap()),
+                "a seam",
+            );
+            for (b, end) in [(0, CapEnd::Start), (2, CapEnd::End)] {
+                holds(
+                    &name1(EntityKind::Edge, node(), swept.rim(end, 0, j)),
+                    EntityKey::Edge(lofted.section_rims[0][j][0][b].unwrap()),
+                    "a rim",
+                );
+                holds(
+                    &name1(EntityKind::Vertex, node(), swept.cap_vertex(end, 0, j)),
+                    EntityKey::Vertex(lofted.section_vertices[0][j][0][b].unwrap()),
+                    "a cap vertex",
+                );
+            }
+            for gone in [
+                name1(EntityKind::Edge, node(), swept.section_edge(1, 0, j)),
+                name1(EntityKind::Vertex, node(), swept.section_vertex(1, 0, j)),
+            ] {
+                assert!(table.lookup(&gone).is_none(), "{gone:?} is inside a face");
+            }
         }
     }
 }

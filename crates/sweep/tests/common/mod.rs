@@ -609,18 +609,24 @@ pub fn quintic_prism() -> Body<f64> {
 
 /// **The square prism**: two identical unbulged unit squares two apart,
 /// v-degree 1 — planar caps whose loops are four `Line` carriers, and
-/// four degree-1 NURBS walls, which the patch engine answers on its
-/// exact per-span arm.
+/// four degree-1 NURBS walls (held as their nets, where the loft itself
+/// stores planes), which the patch engine answers on its exact per-span
+/// arm.
 ///
 /// The line-bounded control for any row about tier 3's check 6: it is
 /// [`arc_prism`] with the bulge taken out, so a row that runs both
 /// isolates the CARRIER and nothing else.
 pub fn square_prism() -> Body<f64> {
     let sq = || quad([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]);
-    sweep::loft_body::<f64>(&[sq(), sq()], &stacked(&[0.0, 2.0], 1.0), 1, Tol::witness())
-        .expect("the square prism lofts")
-        .body
-        .into_body()
+    sweep::test_support::loft_body_on_nets::<f64>(
+        &[sq(), sq()],
+        &stacked(&[0.0, 2.0], 1.0),
+        1,
+        Tol::witness(),
+    )
+    .expect("the square prism lofts")
+    .body
+    .into_body()
 }
 
 /// **The arc prism**: three identical [`arc_section`]s stacked one

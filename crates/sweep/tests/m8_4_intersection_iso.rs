@@ -39,7 +39,7 @@ use topo::{Body, Pcurve, PcurveMintError};
 
 /// The integral mixed prism (`recognize_pins`'s `offset_square_prism`,
 /// natively built): exactly-planar `y = ±1` walls, bowed `x = ±1`
-/// walls, every weight 1 — scaled by `scale`, which is `1.0` for every
+/// walls, all held as nets, every weight 1 — scaled by `scale`, which is `1.0` for every
 /// row but the interior-column one.
 /// The scale is a lever on the ONE ε-conditional thing about this
 /// fixture: the seam's certified between-samples sup is a LENGTH, so it
@@ -63,7 +63,7 @@ fn prism(scale: f64) -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5 * scale, 0.0, 1.0 * scale)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0 * scale)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+    sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 2, Tol::witness())
         .expect("the offset square prism builds")
         .body
         .into_body()

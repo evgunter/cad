@@ -53,7 +53,8 @@ fn minted_face(body: &Body<f64>, pick: impl Fn(&Surface<f64>) -> bool) -> (FaceK
         .expect("the fixture has a minted face on that chart")
 }
 
-/// A lofted square prism, whose walls are minted DESCRIBED-NURBS charts.
+/// A lofted square prism with its walls held as nets, which are minted
+/// DESCRIBED-NURBS charts.
 fn lofted_prism() -> Body<f64> {
     let v = |x: f64, y: f64| (Point2::new(x, y), 0.0);
     let sq = || {
@@ -64,7 +65,7 @@ fn lofted_prism() -> Body<f64> {
             v(0.0, 2.0),
         ])]
     };
-    sweep::loft_body::<f64>(&[sq(), sq()], &stacked_at(&[0.0, 1.0]), 1, tol())
+    sweep::test_support::loft_body_on_nets::<f64>(&[sq(), sq()], &stacked_at(&[0.0, 1.0]), 1, tol())
         .expect("the prism builds")
         .body
         .into_body()

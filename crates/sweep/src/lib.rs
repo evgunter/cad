@@ -219,15 +219,15 @@ mod restatement_census {
     const DOORS: [&str; 2] = ["set_edge_curve", "set_face_surfaces_describing"];
 
     /// Each call of a door in [`DOORS`], by file and door: a loft strut,
-    /// as the column of both walls it parts or its one wall's boundary
-    /// iso (`loft.rs`), a blend's contact edge on
+    /// as the column of both walls it parts, its one wall's boundary
+    /// iso, or the column of the net it parts from a plane (`loft.rs`), a blend's contact edge on
     /// the carrier its surgery builds (`blend/surgery.rs`), and that
     /// file's junction-verdict row moving a face onto a record of its own
     /// that it copies from the face (`blend/surgery.rs`).
     const COMPUTED: [(&str, &str, usize); 3] = [
         ("blend/surgery.rs", "set_edge_curve", 1),
         ("blend/surgery.rs", "set_face_surfaces_describing", 1),
-        ("loft.rs", "set_edge_curve", 1),
+        ("loft.rs", "set_edge_curve", 2),
     ];
 
     #[test]

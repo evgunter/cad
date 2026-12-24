@@ -709,10 +709,18 @@ fn census(rows: &Rows) {
 }
 
 /// The brick `[−3, 3]² × [−1, 3]` around the loft prism, and the
-/// prism.
+/// prism, all four of its walls held as nets (the loft stores the two flat
+/// ones as planes), so that each is a spline wall the rows below read.
 fn prism_in_a_brick() -> (AtRestBody<f64>, AtRestBody<f64>) {
     let t = tol();
-    let prism = finished("the loft prism", loft_prism(t), t);
+    let prism = sweep::test_support::loft_body_on_nets::<f64>(
+        &sweep::test_support::loft_prism_sections(),
+        &stacked_at(&sweep::test_support::PRISM_Z),
+        sweep::test_support::PRISM_V_DEGREE,
+        t,
+    )
+    .expect("the prism's sections skin")
+    .body;
     let (b, _) = brick((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0));
     (finished("the brick around", b, t), prism)
 }

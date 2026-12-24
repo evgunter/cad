@@ -66,7 +66,8 @@ pub fn band() -> Band {
 }
 
 /// A straight-walled square prism lofted between two identical
-/// sections — four PLANAR described-NURBS walls.
+/// sections, its four planar walls held as described NURBS nets (the
+/// loft itself stores them as planes).
 pub fn prism() -> Body<f64> {
     let v = |x: f64, y: f64| (Point2::new(x, y), 0.0);
     let square = || {
@@ -81,7 +82,7 @@ pub fn prism() -> Body<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect::<Vec<_>>();
-    sweep::loft_body::<f64>(&[square(), square()], &places, 1, Tol::witness())
+    sweep::test_support::loft_body_on_nets::<f64>(&[square(), square()], &places, 1, Tol::witness())
         .expect("the square prism lofts")
         .body
         .into_body()

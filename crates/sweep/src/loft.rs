@@ -1030,6 +1030,7 @@ fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
     places: &[SketchPlane<T>],
     params: Option<crate::skin::StationShares>,
     v_degree: usize,
+    form: WallForm,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     match sections.len() {
@@ -1051,8 +1052,21 @@ fn build<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>>(
         places,
         params,
         v_degree,
+        form,
         tol,
     })
+}
+
+/// The form a loft stores its walls in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WallForm {
+    /// Each wall as the kind it is ([`mod@wall_kind`]).
+    Kind,
+    /// Every wall as its net, a flat one too: what a wall is where its
+    /// kind is read in the band, for the suites whose subject is the
+    /// nets ([`loft_body_on_nets`]).
+    #[cfg(any(test, feature = "test-support"))]
+    Net,
 }
 
 /// Where a loft's sections at `T` come from.
@@ -1107,6 +1121,7 @@ struct LoftBuild<'a, T: Real, L> {
     /// sweep's path parameters); otherwise the loft's chord-length rule.
     params: Option<crate::skin::StationShares>,
     v_degree: usize,
+    form: WallForm,
     tol: Tol,
 }
 
@@ -1140,6 +1155,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
             &canonical,
             section_params,
             &pinned,
+            self.form,
             self.tol,
         )
     }
@@ -1779,6 +1795,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     canonical: &[ValidatedProfile<T>],
     section_params: Vec<T>,
     door: &stacking::Pinned,
+    form: WallForm,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
     let band = Band::linear(tol).map_err(LoftError::Band)?;
@@ -1901,7 +1918,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         .enumerate()
         .map(|(li, lp)| {
             let kind = |q: usize, s: usize| {
-                if flat(li, q, s) {
+                if form != WallForm::Kind || flat(li, q, s) {
                     return None;
                 }
                 let pieces: Vec<_> = (at(s)..=at(s + 1))
@@ -2487,7 +2504,33 @@ pub(crate) fn loft_body_construction<T: Decide + topo::AtRestPolicy>(
     v_degree: usize,
     tol: Tol,
 ) -> Result<Lofted<T, Body<T>>, LoftError> {
-    build(SectionsAtT::Loops(sections), places, None, v_degree, tol)
+    build(
+        SectionsAtT::Loops(sections),
+        places,
+        None,
+        v_degree,
+        WallForm::Kind,
+        tol,
+    )
+}
+
+/// **[`loft_body_construction`] with every wall stored as its net**, a
+/// flat one too ([`WallForm::Net`]).
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn loft_body_on_nets<T: Decide + topo::AtRestPolicy>(
+    sections: &[Section<impl SectionLoop<T>>],
+    places: &[SketchPlane<T>],
+    v_degree: usize,
+    tol: Tol,
+) -> Result<Lofted<T, Body<T>>, LoftError> {
+    build(
+        SectionsAtT::Loops(sections),
+        places,
+        None,
+        v_degree,
+        WallForm::Net,
+        tol,
+    )
 }
 
 /// **The loft body over sections already validated at `T`** — each a
@@ -2531,6 +2574,7 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
         &places,
         None,
         v_degree,
+        WallForm::Kind,
         tol,
     )
 }
@@ -2644,12 +2688,14 @@ pub(crate) fn sweep_body_construction<T: Decide + topo::AtRestPolicy>(
         &places,
         Some(carry.params()),
         v_degree,
+        WallForm::Kind,
         tol,
     )
 }
 
 /// **A body at `T` whose carriers hold `f64` values as points**: the
-/// `f64` body [`loft_body`] builds over `sections` and `places`, each
+/// `f64` body [`loft_body`] builds over `sections` and `places`, every
+/// wall held as its net, a flat one too ([`WallForm::Net`]), each
 /// wall's poles, weights and knots, each cap profile's stored scalars
 /// and each placement entered at `T` as the point it is, and assembled
 /// there. A family of one whose member has `f64` values. It is not the
@@ -2703,7 +2749,15 @@ pub(crate) fn f64_body_held_as_points<
         .into_iter()
         .map(geom_core::test_support::fixture::<T>)
         .collect();
-    assemble(&held_places, walls, &held, params, &pinned, tol)
+    assemble(
+        &held_places,
+        walls,
+        &held,
+        params,
+        &pinned,
+        WallForm::Net,
+        tol,
+    )
 }
 
 #[cfg(test)]

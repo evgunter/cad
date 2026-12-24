@@ -26,7 +26,7 @@ fn tol() -> Tol {
 }
 
 /// A prism whose profile's second edge has `bulge` (0 a line, 1 a
-/// semicircle), lofted between two copies.
+/// semicircle), lofted between two copies, its flat walls held as nets.
 fn prism(bulge: f64) -> Body<f64> {
     let v = |x: f64, y: f64, b: f64| (Point2::new(x, y), b);
     let profile = || {
@@ -37,10 +37,15 @@ fn prism(bulge: f64) -> Body<f64> {
             v(0.0, 2.0, 0.0),
         ])]
     };
-    sweep::loft_body::<f64>(&[profile(), profile()], &stacked_at(&[0.0, 1.0]), 1, tol())
-        .expect("the prism builds")
-        .body
-        .into_body()
+    sweep::test_support::loft_body_on_nets::<f64>(
+        &[profile(), profile()],
+        &stacked_at(&[0.0, 1.0]),
+        1,
+        tol(),
+    )
+    .expect("the prism builds")
+    .body
+    .into_body()
 }
 
 /// Every cap rim's half-edge on its wall, with its stored image: the

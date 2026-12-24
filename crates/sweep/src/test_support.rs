@@ -3027,6 +3027,44 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
         .map(|lofted| completed_loft(lofted, tol))
 }
 
+/// **[`crate::loft_body`] with every wall stored as its net, a flat one
+/// too**, finished as the door finishes it. A loft stores a flat wall as a
+/// plane; its net is the same locus in the form the loft keeps where the
+/// kind reads in the band. For the suites whose subject is the general
+/// lane over a net and whose fixture is a flat one.
+///
+/// # Errors
+///
+/// The door's own.
+pub fn loft_body_on_nets<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T>, crate::LoftError> {
+    crate::loft::loft_body_on_nets(sections, places, v_degree, tol)?.leaf(tol)
+}
+
+/// [`loft_body_on_nets`] before its verdict, its rows completed
+/// ([`loft_body_construction`]).
+///
+/// # Errors
+///
+/// The door's own, short of its finish.
+///
+/// # Panics
+///
+/// Where the built body's rows do not complete.
+pub fn loft_body_on_nets_construction<T: geom_core::Decide + topo::AtRestPolicy>(
+    sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
+    places: &[profile::SketchPlane<T>],
+    v_degree: usize,
+    tol: geom_core::Tol,
+) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
+    crate::loft::loft_body_on_nets(sections, places, v_degree, tol)
+        .map(|lofted| completed_loft(lofted, tol))
+}
+
 /// `lofted` with its body's rows completed.
 #[allow(clippy::panic)]
 fn completed_loft<T: topo::AtRestPolicy>(

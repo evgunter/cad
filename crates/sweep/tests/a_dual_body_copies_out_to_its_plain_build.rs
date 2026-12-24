@@ -157,7 +157,7 @@ fn a_copied_on_pair_rim_is_certified_through_its_stated_image() {
             v(0.0, 2.0),
         ])]
     };
-    let mut body = sweep::loft_body::<f64>(
+    let mut body = sweep::test_support::loft_body_on_nets::<f64>(
         &[profile(), profile()],
         &sweep::test_support::stacked_at(&[0.0, 1.0]),
         1,

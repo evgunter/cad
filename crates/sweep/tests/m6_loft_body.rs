@@ -48,8 +48,9 @@ fn loft_walls_store_exact_iso_pcurves() {
     let (sections, places) = shape_iii_sections();
     let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("loft builds");
     let body = &lofted.body;
-    // Every wall-face half-edge carries a stored cache; caps (planar)
-    // store nothing.
+    // Every half-edge of a wall on its net carries a stored cache; the
+    // planar faces (the caps, and the two walls whose corners keep to one
+    // plane) store nothing.
     let mut wall_hes = 0usize;
     let mut cached = 0usize;
     for (he, _) in body.half_edges() {
@@ -60,6 +61,9 @@ fn loft_walls_store_exact_iso_pcurves() {
     for faces in &lofted.side_faces {
         for &f in faces.iter().flatten().flatten().flatten() {
             let face = body.get_face(f).expect("face resolves");
+            if matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. })) {
+                continue;
+            }
             let cycle = match face_outer_cycle(body, face) {
                 Some(c) => c,
                 None => panic!("wall outer loop resolves"),
@@ -84,7 +88,11 @@ fn loft_walls_store_exact_iso_pcurves() {
             }
         }
     }
-    assert_eq!(cached, wall_hes, "exactly the wall half-edges store caches");
+    assert_eq!(wall_hes, 8, "two walls of four edges keep their nets");
+    assert_eq!(
+        cached, wall_hes,
+        "exactly the net walls' half-edges store caches"
+    );
 }
 
 fn face_outer_cycle(body: &topo::Body<f64>, face: &topo::Face) -> Option<Vec<topo::HalfEdgeKey>> {

@@ -934,7 +934,8 @@ fn flipping_loops(sign: f64) -> Vec<ProfileLoop<f64>> {
 /// every sample of the chart, not merely at its centre.
 ///
 /// The oracle is the body's own level sets rather than an extruded
-/// twin, which does not exist for a shape whose sections differ.
+/// twin, which does not exist for a shape whose sections differ. It reads
+/// each wall's level rows off its net, so the flat walls are held as nets.
 #[test]
 fn a_convexity_flipping_loft_faces_out_at_every_level() {
     let sections: Vec<Section> = vec![flipping_loops(1.0), flipping_loops(-1.0)];
@@ -942,8 +943,9 @@ fn a_convexity_flipping_loft_faces_out_at_every_level() {
         SketchPlane::xy(),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
-    let lofted = loft_body::<f64>(&sections, &places, 1, Tol::witness())
-        .expect("the convexity-flipping pair lofts");
+    let lofted =
+        sweep::test_support::loft_body_on_nets::<f64>(&sections, &places, 1, Tol::witness())
+            .expect("the convexity-flipping pair lofts");
     assert_eq!(topo::validate(&lofted.body), Ok(()), "tier 1");
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
 

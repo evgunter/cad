@@ -489,7 +489,7 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed() {
 /// **A blend reads a spline-beside crease the walls' bound classes.**
 /// The tilted D of the row above with its arc side up, which builds
 /// (the arc wall does not turn through its cap): its straight base edge,
-/// between the base and the flat lofted wall, earns its crease from the
+/// between the base and the flat lofted wall held as its net, earns its crease from the
 /// walls' contact, so a fillet of it no longer stops at the wedge
 /// (`BlendError::WedgeUnsettled`) and goes on into the blend's arms,
 /// where it refuses on kind: no arm pairs a plane with a spline wall,
@@ -511,7 +511,8 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
         ],
         tol,
     );
-    let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
+    let built = sweep::test_support::loft_body_on_nets::<f64>(&vec![d; 2], &ps, 1, tol)
+        .expect("the tilted D builds");
     let base: Vec<_> = built
         .body
         .edges()
