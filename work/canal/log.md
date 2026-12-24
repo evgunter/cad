@@ -170,3 +170,7 @@ its measure is a unit of its own, given to the same lane:
 `a-fitted-fillets-volume-costs-seconds-a-reading`, difficulty M, review
 tier **single, full** (an enclosure is a claim to falsify).
 Its session's machine also hosts the reviews of PRs 10442 and 10443.
+
+PR 10456 (the growth) is out of its lane and with its concurrent pair, on
+the orchestrator's machine. The carve reaches the finish on both witnesses
+and has not been seen to pass it.
