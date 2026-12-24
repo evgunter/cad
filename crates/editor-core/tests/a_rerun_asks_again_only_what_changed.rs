@@ -240,6 +240,66 @@ fn a_stopped_run_primes_the_next_beside_the_one_before_it() {
     assert!(shares(&run(&deepest, Some(&again)), &again, before));
     assert!(shares(&run(&doc, Some(&again)), &first, before));
     assert!(shares(&run(&doc, Some(&again)), &first, after));
+
+    // And one stopped before it reached anything: what the run before it
+    // finished is still held.
+    let at_once = cancelled(&deeper, &stopped);
+    assert!(shares(&run(&deeper, Some(&at_once)), &stopped, before));
+}
+
+/// A run over `prior`, cancelled before its first node.
+fn cancelled(doc: &ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let stopped = evaluate::<f64>(
+        doc,
+        Some(prior),
+        &cancel,
+        &EvalOptions::default(),
+        Tol::witness(),
+    );
+    assert_eq!(stopped.outcome, EvalOutcome::Canceled);
+    assert!(stopped.stands().next().is_none(), "it reached no node");
+    stopped
+}
+
+/// **Two picks of one copy are two gathers**: the copy's value keeps the
+/// last, and it answers for the piece it was made from alone. Red if a
+/// kept gather is served by the value that holds it.
+#[test]
+fn a_kept_gather_answers_for_its_own_sources() {
+    let doc = ProfileDoc::empty_derived("rerun-picks", Tol::witness());
+    let (doc, small) = block(doc, (0.0, 0.5), (0.0, 0.5), 0.5);
+    let (doc, large) = block(doc, (3.0, 4.0), (3.0, 4.0), 1.0);
+    let (doc, large) = fixture::slid(doc, small, large, [0.0; 3]);
+    let (doc, both) = fixture::insert(
+        doc,
+        Node::Assemble {
+            members: editor_core::Bodies::spelled(vec![small.into(), large.into()]),
+        },
+    );
+    let (doc, copy) = fixture::insert(doc, fixture::stood(both));
+    let read = |piece: RecipeNodeId| {
+        let piece = doc.output(piece, 0).expect("it has a body");
+        fixture::step(
+            doc.clone(),
+            DocEdit::SetProduct {
+                product: Some(Operand::pick(Operand::Node(copy), vec![piece])),
+            },
+        )
+        .0
+    };
+    let mut last = run(&doc, None);
+    let mut said = Vec::new();
+    for doc in [read(small), read(large), read(small)] {
+        last = run(&doc, Some(&last));
+        said.push(landed(&doc, &last, &counting()));
+        assert_eq!(
+            said.last(),
+            Some(&landed(&doc, &run(&doc, None), &counting()))
+        );
+    }
+    assert_ne!(said[0], said[1], "the two pieces are two products");
 }
 
 /// **A run cancelled before its first node leaves its prior whole.**
@@ -247,17 +307,7 @@ fn a_stopped_run_primes_the_next_beside_the_one_before_it() {
 fn a_run_cancelled_at_once_hands_its_prior_on() {
     let Row { doc, .. } = row();
     let first = run(&doc, None);
-    let cancel = CancelToken::new();
-    cancel.cancel();
-    let stopped = evaluate::<f64>(
-        &doc,
-        Some(&first),
-        &cancel,
-        &EvalOptions::default(),
-        Tol::witness(),
-    );
-    assert_eq!(stopped.outcome, EvalOutcome::Canceled);
-    assert!(stopped.stands().next().is_none(), "it reached no node");
+    let stopped = cancelled(&doc, &first);
     let next = run(&doc, Some(&stopped));
     assert_eq!(next.outcome, EvalOutcome::Completed);
     assert_eq!(next.recomputed, 0);

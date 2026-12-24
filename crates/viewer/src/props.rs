@@ -133,6 +133,8 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use pncad::document::Formula;
 use pncad::document::{
     Dimension, DimensionError, Doc, DocEdit, EvalError, Expr, ExprTree, FreeValue, FreeVar,
@@ -2367,16 +2369,21 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
     let Some(value) = value_of(own) else {
         return Vec::new();
     };
-    doc.var_ids()
+    let equal: Vec<VarId> = doc
+        .var_ids()
         .iter()
         .copied()
         .filter(|&var| var != own)
         .filter(|&var| doc.var(var).is_some_and(|held| held.kind() == kind))
         .filter(|&var| !doc.lowers_to_constant(var) && !doc.lower_alike(var, own))
         .filter(|&var| value_of(var).is_some_and(|other| bit_equal(other, value)))
+        .collect();
+    let readers = first_readers(doc, &equal);
+    equal
+        .into_iter()
         .map(|var| Offered {
             var,
-            label: variable_label(doc, var),
+            label: label_among(doc, var, &readers),
         })
         .collect()
 }
@@ -2414,24 +2421,41 @@ pub fn bit_equal(a: SlotValue, b: SlotValue) -> bool {
 /// "base plate""), or, where no slot does, the operation defining it,
 /// else [`crate::nodes::UNNAMED_VARIABLE`] — never its id.
 pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
-    if let Some(name) = doc.var_name(var) {
-        return name.to_string();
-    }
-    doc.ids()
-        .iter()
-        .find_map(|&node| {
-            let slot = doc
-                .node(node)?
-                .slots()
-                .into_iter()
-                .find(|&slot| doc.slot(node, slot) == Some(var))?;
-            Some(format!(
-                "the {} of {}",
-                doc.node(node)?.slot_label(slot),
-                crate::nodes::name_of(doc, node)
-            ))
-        })
+    label_among(doc, var, &first_readers(doc, &[var]))
+}
+
+/// [`variable_label`], `readers` holding `var`'s where it has one.
+fn label_among(doc: &Doc<ProfileProgram>, var: VarId, readers: &BTreeMap<VarId, String>) -> String {
+    doc.var_name(var)
+        .map(ToString::to_string)
+        .or_else(|| readers.get(&var).cloned())
         .unwrap_or_else(|| crate::nodes::said(&pncad::document::Speaker::of(doc).read(var)))
+}
+
+/// **The first slot that reads each unnamed one of `vars`**, as a person
+/// reads it, in one walk of the document: a pane that offers many
+/// variables asks on every frame, and a walk for each of them costs the
+/// square of the document's size.
+fn first_readers(doc: &Doc<ProfileProgram>, vars: &[VarId]) -> BTreeMap<VarId, String> {
+    let mut unread: BTreeSet<VarId> = vars
+        .iter()
+        .copied()
+        .filter(|&var| doc.var_name(var).is_none())
+        .collect();
+    let mut readers = BTreeMap::new();
+    for &id in doc.ids() {
+        if unread.is_empty() {
+            break;
+        }
+        let Some(node) = doc.node(id) else { continue };
+        for slot in node.slots() {
+            if let Some(var) = doc.slot(id, slot).filter(|var| unread.remove(var)) {
+                let (of, name) = (node.slot_label(slot), crate::nodes::name_of(doc, id));
+                readers.insert(var, format!("the {of} of {name}"));
+            }
+        }
+    }
+    readers
 }
 
 /// The `FreeVar` a dimension, a value and a NOTATION mint — the

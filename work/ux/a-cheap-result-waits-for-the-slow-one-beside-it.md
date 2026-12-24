@@ -14,7 +14,15 @@ has finished, though the extrude itself takes milliseconds. Ev's **Wanted** line
 `work/ux/an-expensive-operation-makes-unrelated-actions-slow.md` asks for it: "whether the
 expensive node has finished or is still running".
 
-NUMBERS
+Measured (release build, 4 cores, single runs, so to about a factor of two): a value typed on the
+new extrude while the operation ran, from the typing to the picture.
+
+| Document | On main `a1375b37b` | With a stopped run's work kept (`ux/unrelated-edits`) |
+|---|---|---|
+| a bar with one crossed bore | 11.5 s | 4.5 s |
+| a plate with 36 holes | 7.6 s | 3.3 s |
+
+Main ran the operation twice. What is left is one run of it, and all of that is this row's.
 
 ## Where it is
 
