@@ -4,8 +4,31 @@
 //!
 //! A face the result holds as several pieces lost the rest of its
 //! region to the boolean. An OBSTACLE is a connected part of that lost
-//! region, connected through its closure: one discarded fragment, or
-//! several joined where
+//! region, connected through its closure. One that borders two or more
+//! pieces DIVIDES the face; a piece's qualifier is the set of walls (the
+//! faces across its edges) along which it meets a divider, each cited by
+//! its parent's name. Nothing beyond a piece's own boundary is read, so a
+//! boss standing on one piece, or a notch in it, is an obstacle that
+//! borders one piece and is never cited; one whose corner touches a
+//! divider is part of that divider.
+//!
+//! **What borders what** is proposed by identity: each piece edge is
+//! chased to the stretches the discards recorded along it, up the edge's
+//! split lineage (kept across the steps that killed its ancestors) and
+//! through the edges a later step's join made it of
+//! ([`Obstacles::made_of`]). Where a coincident kept face holds part of a
+//! dropped face's region, the boolean cut the dropped face where the held
+//! part ends, so its removed fragment borders the kept face there, and the
+//! held fragment is no discard (`topo::BooleanNaming::substituted`).
+//!
+//! **On a plane** ([`Obstacles::plane_walls`]) the lost regions themselves
+//! are read (`topo::LostRegion`): two that touch are one obstacle,
+//! whichever steps lost them, and a border the lineage proposes counts
+//! where the region's stretch and the piece's edge overlap over a length.
+//!
+//! **On any other carrier, and at a corner** ([`Obstacles::walls`]) the
+//! links are read off the cells the discards had in common, and the
+//! lineage's word is taken. Discards are one obstacle where
 //!
 //! - they border one edge of the result;
 //! - both sides of an edge that died with them were discarded region of
@@ -22,31 +45,19 @@
 //!   that descends from the joined edge reaches the discards along every
 //!   edge the join made it of (`Obstacles::joined_from`).
 //!
-//! Each piece edge is chased to the stretch a discard recorded along it,
-//! through the edge's split lineage (kept across the steps that killed
-//! its ancestors) and the edges a later step's join made it of, and so
-//! to its obstacle; discards one edge reaches are one obstacle. Where a
-//! coincident kept face holds part of a dropped face's region, the
-//! boolean cut the dropped face where the held part ends, so its
-//! removed fragment borders the kept face there, and the held fragment
-//! is no discard (`topo::BooleanNaming::substituted`). An obstacle that
-//! borders two or more
-//! pieces DIVIDES the face; a piece's qualifier is the set of walls —
-//! the faces across its edges — along which it meets a divider, each
-//! cited by its parent's name. Nothing beyond a piece's own boundary is
-//! read, so a boss standing on one piece, or a notch in it, is an
-//! obstacle that borders one piece and is never cited; one whose corner
-//! touches a divider is part of that divider.
+//! That misses regions that meet where no step holds a cell, and links
+//! some that a join only put on one edge (`names/README.md`, N2, *Not
+//! yet*).
 //!
 //! An operand corner the result holds as several vertices is read the
 //! same way ([`Obstacles::split_corner`]): its parent is the corner's
-//! faces, and each copy's boundary is those faces' pieces' edges at it.
+//! faces, which lie on several carriers, and each copy's boundary is those
+//! faces' pieces' edges at it. A copy, among several, that meets no divider
+//! refuses, and a face's piece that meets none has no walls.
 //!
 //! One record serves the pair boolean, which records one step, and the
-//! union, which records each fold step and asks after the finished body
-//! ([`Obstacles::held_walls`]). Both readings are one rule
-//! ([`Obstacles::walls`]); a corner's copy, among several, that meets no
-//! divider refuses, and a face's piece that meets none has no walls.
+//! n-ary fold, which records each step and asks after the finished body
+//! ([`Obstacles::held_walls`]).
 //!
 //! Each discard is keyed by the member faces whose area the region it
 //! lost held, as the boolean's holdings read it (`topo::Holdings::lost`),
@@ -713,7 +724,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         of
     }
 
-    /// **The one rule**: each of the first `counted` `boundaries`'
+    /// **The rule through shared cells**: each of the first `counted` `boundaries`'
     /// divider walls, the faces across its half-edges along which it
     /// meets an obstacle of `parent` that two or more boundaries meet.
     ///

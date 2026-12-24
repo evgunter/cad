@@ -297,13 +297,17 @@ every member order names alike, and an edit renames only the faces whose
 own holdings or walls changed.
 
 *Not yet*: at a union, which walls a piece cites can still turn on
-member order, silently. It happens where an edge that a wall ran along
-was joined to another
-(`work/borders/borders-records-a-join-twice-and-reads-lineage-three-ways.md`),
-where a third member covers the place that two lost regions meet
-(`work/borders/two-lost-regions-that-meet-under-a-third-member-are-two-obstacles.md`),
-and where a piece arrives after the region beside it was lost
-(`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`).
+member order, silently. It happens
+
+- on a carrier that is no plane. There the obstacles are linked by the
+  edges and vertices that the fold's steps left in common, so a wall along
+  an edge that was joined to another can be cited or dropped wrongly
+  (`work/borders/borders-records-a-join-twice-and-reads-lineage-three-ways.md`),
+  and so can one beside two lost regions that meet under a third member
+  (`work/borders/two-lost-regions-that-meet-under-a-third-member-are-two-obstacles.md`).
+  On a plane they are linked where the regions themselves meet;
+- on any carrier, where a piece arrives after the region beside it was lost
+  (`work/borders/a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall.md`).
 
 **A conventional vertex.** A closed edge needs a vertex somewhere, and
 where is the kernel's convention (`crates/topo/README.md`, maximal
