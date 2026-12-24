@@ -211,7 +211,8 @@ fn a_figure_of_eight_crosses_itself<T: geom_core::Bounds + AtRestPolicy>() {
 
 /// **A loop that touches itself and is deep elsewhere is read**, and its
 /// touch goes to the gate: a slab with an arm whose tip stands on the
-/// slab's top. Red where a loop that touches itself is unread.
+/// middle of the slab's top. Red where two edges in one place are enough
+/// to refuse.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
 // at f64, Interval and a dual, calling the arm at its own bound
 fn a_touch_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
@@ -220,7 +221,7 @@ fn a_touch_is_the_gates<T: geom_core::Bounds + AtRestPolicy>() {
         (8.0, 0.0),
         (8.0, 6.0),
         (2.0, 6.0),
-        (3.0, 2.0),
+        (3.5, 2.0),
         (4.0, 5.0),
         (7.0, 5.0),
         (7.0, 2.0),
