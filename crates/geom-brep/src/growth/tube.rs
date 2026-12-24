@@ -787,7 +787,7 @@ mod rows {
 
     fn cell(pair: &Pair, x: [f64; 3], turn: f64) -> Cell {
         let x = settled(pair, Vec3::new(x[0], x[1], x[2]), 1.0).unwrap();
-        Cell::new(pair, x, turn, 0.4, (1.0, 0.1)).unwrap()
+        Cell::new(pair, x, turn, 0.2, (1.0, 0.01)).unwrap()
     }
 
     /// **A cell runs into the next along its own path and into no other**:
@@ -797,11 +797,11 @@ mod rows {
     fn a_cell_runs_into_one_that_holds_its_path_there() {
         let pair = tee();
         let here = cell(&pair, [8.5, 7.0, 0.0], 1.0);
-        let on = here.c + here.t * 0.7;
+        let on = here.c + here.t * 0.35;
         let next = cell(&pair, [on.x, on.y, on.z], 1.0);
         let into = here.runs_into(&pair, here.h, &next).unwrap();
         assert!(greatest(into) < 0.0 && least(into) > -next.h, "{into:?}");
-        let far = here.c + here.t * 2.0;
+        let far = here.c + here.t * 1.0;
         for other in [
             cell(&pair, [-8.5, 7.0, 0.0], 1.0),
             cell(&pair, [far.x, far.y, far.z], 1.0),

@@ -51,11 +51,13 @@ const LONGER: f64 = 1.6;
 /// which is cut shorter instead, and at one station.
 const LEAST_STEP: f64 = 1.0 / 1024.0;
 const LEAST_STEP_ALONE: f64 = 1e-5;
-/// The first bracket about a foot's angle reaches this far past what is
-/// known of it, in radians; it is made this much wider, this often.
-const BRACKET: f64 = 1e-3;
-const WIDER: f64 = 4.0;
-const WIDENINGS: u32 = 7;
+/// The first bracket about a foot's angle reaches this many times as far as
+/// `h` and its slope there put the foot, and no less than this, in radians;
+/// it is made this much wider, this often.
+const ROOMIER: f64 = 1.5;
+const BRACKET: f64 = 1e-9;
+const WIDER: f64 = 2.0;
+const WIDENINGS: u32 = 10;
 /// A search for where a foot runs out follows the least of `|h|` by at most
 /// this many steps, none longer than this, and takes the slope's own slope
 /// over this difference, in radians.
@@ -386,9 +388,14 @@ fn bracket(
     work: &mut Work,
 ) -> Option<Interval> {
     let c = middle_of(psi);
-    let mut half = 2.0 * psi.width() + BRACKET;
+    let (miss, slope) = sheet.miss(s, Interval::point(c), d);
+    if least(slope) <= 0.0 {
+        return None;
+    }
+    let off = Certification::mag(miss) / least(slope);
+    let mut half = ROOMIER * off.max(psi.width()) + BRACKET;
     for _ in 0..WIDENINGS {
-        if !work.spend() || c.is_nan() || c.abs() + half >= WIDEST {
+        if !work.spend() || half.is_nan() || c.abs() + half >= WIDEST {
             return None;
         }
         let over = Interval::from_bounds(c - half, c + half);

@@ -323,7 +323,7 @@ impl<'a> Laid<'a> {
     fn over(run: &'a Run, critical: &Critical, to: Vec3<f64>) -> Option<Self> {
         let from = middle(critical.x);
         let (t, length) = (to - from).direction_and_length();
-        let seed = lift(from + (to - from) * 0.5);
+        let seed = lift((from + to) * 0.5);
         let up = middle(run.pair[0].slopes(seed) - run.pair[1].slopes(seed));
         let up = (up - t * up.dot(t)).normalize();
         up.x.is_finite().then_some(Self {
