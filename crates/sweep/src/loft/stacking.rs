@@ -117,6 +117,7 @@ fn rim_pinned<T: Decide>(
         band,
     )
     .holds()
+    .map_err(Escalation::erased)
 }
 
 /// **The stacking door**, at the site the skin follows ([`fn@super::build`]):
