@@ -430,7 +430,7 @@ fn a_side_in_band_beside_an_arc_that_leaves_it_refuses() {
 }
 
 /// **Nor is one whose light control points stand elsewhere in the net**:
-/// a unit wall tilted by 0.4 ε, one row of its net 12 ε off the plane at
+/// a wall 1 m by 100 m tilted by 0.4 ε, one row of its net 12 ε off the plane at
 /// weight 1e-3, on either side of the plane, along either direction of
 /// the chart, in the net's middle and next to each end of it. The wall is
 /// within ε everywhere, so each refuses in both orders. Red where the
@@ -445,7 +445,7 @@ fn a_light_row_anywhere_in_the_net_clears_no_wall_within_the_band() {
         let short = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let point = |across: usize, j: usize| {
             #[allow(clippy::cast_precision_loss)]
-            let (x, y) = (across as f64, j as f64 / (rows - 1) as f64);
+            let (x, y) = (across as f64, 100.0 * j as f64 / (rows - 1) as f64);
             let (up, w) = if j == light { (lift, 1e-3) } else { (0.0, 1.0) };
             (Point3::new(x, y, (0.4 * (x - 0.5) + up) * b.zero()), w)
         };

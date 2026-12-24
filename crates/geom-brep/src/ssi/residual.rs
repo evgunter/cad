@@ -545,7 +545,7 @@ impl ImplicitForm {
             .map_or(f64::INFINITY, |d| d.max(0.0))
     }
 
-    /// Whether the form's gauge ([`geom_core::spline::compose::canonical_gauge`])
+    /// Whether the form's gauge ([`geom_core::spline::compose::StretchForm`])
     /// is other than 1: the cone's and the torus's.
     pub(crate) fn is_gauged(&self) -> bool {
         matches!(self.form, Form::Cone { .. } | Form::Torus { .. })
@@ -554,7 +554,7 @@ impl ImplicitForm {
     /// **The distance at the foot, enclosed**: bounds in metres, below and
     /// above, on the distance from the surface of a point where `f/|g|` is
     /// `ratio` and `|g|` is `gauge`, `g` the form's gauge
-    /// ([`geom_core::spline::compose::canonical_gauge`]), or 1 where it has
+    /// ([`geom_core::spline::compose::StretchForm`]), or 1 where it has
     /// none.
     ///
     /// Every curved form is `f = x(2y + x)` outside the surface and

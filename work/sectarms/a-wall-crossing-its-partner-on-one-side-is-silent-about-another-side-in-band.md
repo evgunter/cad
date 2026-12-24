@@ -1,7 +1,7 @@
 ---
 id: a-wall-crossing-its-partner-on-one-side-is-silent-about-another-side-in-band
 kind: issue
-title: a NURBS wall that meets its partner elsewhere says nothing of a corner, or of part of a side, that comes within the escalation band of it: the section reaches or lists its other components
+title: a NURBS wall that meets its partner elsewhere says nothing of a side in band just inside the partner, of a corner in band, or of part of a side in band: the section reaches or lists its other components
 status: open
 priority: P2
 cost: M
@@ -17,8 +17,13 @@ certified empty.
 
 A side whose whole length lies in the band and that the wall leaves outward
 escalates whatever else the section holds (`sides::none_undecided`, asked of
-the sides `BoundaryPass::undecided` names). What follows is still true of a
-corner, and of a side that is in band along part of its length.
+the sides `BoundaryPass::undecided` names). Three cases are still silent:
+
+- **a side in band along its whole length just inside the partner**, 1.01 to
+  9.9 ε from it: the section answers with the arc beside the side and says
+  nothing of the side;
+- **a corner in band** (below);
+- **a side in band along part of its length.**
 
 ## What happens
 

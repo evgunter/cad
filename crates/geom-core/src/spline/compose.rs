@@ -1347,6 +1347,14 @@ impl ComposedSpans {
         &self.form
     }
 
+    /// The homogeneous rows `(w·x, w·y, w·z, w)` of piece `j`; empty past
+    /// the last piece.
+    #[must_use]
+    pub fn rows(&self, j: usize) -> [Vec<Interval>; 4] {
+        let [x, y, z] = &self.g;
+        [x, y, z, &self.w].map(|c| c.spans.get(j).cloned().unwrap_or_default())
+    }
+
     /// The control points and weights of piece `j`, first to last: each
     /// homogeneous control over its weight. Empty past the last piece.
     #[must_use]
@@ -1412,29 +1420,60 @@ fn composite_along(
 /// - the torus's is `S = x² + y² + z² + R² − r²`: with `a = D² − r²`, `D`
 ///   the point's distance from the tube's core circle, `f = a(2S − a)`.
 ///
-/// `None` for the other forms, whose distance is a function of `f` alone,
-/// and for data that is not three-dimensional.
-#[must_use]
-pub fn canonical_gauge(
-    data: &CurveCertData<'_>,
+/// `None` for the other forms, whose distance is a function of `f` alone.
+fn gauge_along(
+    g: &[BernsteinSpans; 3],
+    w: &BernsteinSpans,
     surface: &CanonicalSurface,
 ) -> Option<BernsteinSpans> {
-    if data.dims() != 3 {
-        return None;
-    }
-    let w = data.weight_channel();
     match *surface {
-        CanonicalSurface::Cone { .. } => Some(ch_mul(&data.weighted_channel(2), &w)),
+        CanonicalSurface::Cone { .. } => Some(ch_mul(&g[2], w)),
         CanonicalSurface::Torus { major, minor } => {
-            let w2 = ch_mul(&w, &w);
-            let g = [0, 1, 2].map(|d| data.weighted_channel(d));
+            let w2 = ch_mul(w, w);
             let shift = major.sqr() - minor.sqr();
-            let shifted = ch_add(&sum_of_squares(&g), &ch_scale_left(shift, &w2));
+            let shifted = ch_add(&sum_of_squares(g), &ch_scale_left(shift, &w2));
             Some(ch_mul(&shifted, &w2))
         }
         CanonicalSurface::Plane
         | CanonicalSurface::Cylinder { .. }
         | CanonicalSurface::Sphere { .. } => None,
+    }
+}
+
+/// **A [`CanonicalSurface`]'s form along one stretch of a curve**, formed
+/// from the stretch's own rows ([`StretchForm::of`]).
+#[derive(Clone, Debug)]
+pub struct StretchForm {
+    /// The Bernstein coefficients of the form's numerator.
+    pub num: Vec<Interval>,
+    /// Those of its denominator, a power of the weight.
+    pub den: Vec<Interval>,
+    /// Those of the surface's gauge over the same denominator, where it
+    /// has one.
+    pub gauge: Option<Vec<Interval>>,
+}
+
+impl StretchForm {
+    /// The form along the stretch whose homogeneous rows
+    /// `(w·x, w·y, w·z, w)` these are, one Bernstein piece in the surface's
+    /// chart frame. Its rounding is the stretch's own size's: a form cut
+    /// from the whole curve's carries the whole curve's, which near a
+    /// cone's apex is more than the form's value.
+    #[must_use]
+    pub fn of(rows: &[Vec<Interval>; 4], surface: &CanonicalSurface) -> Self {
+        let [x, y, z, w] = rows.each_ref().map(|row| BernsteinSpans {
+            degree: row.len().saturating_sub(1),
+            breaks: vec![0.0, 1.0],
+            spans: vec![row.clone()],
+        });
+        let g = [x, y, z];
+        let form = composite_along(&g, &w, surface);
+        let row = |c: BernsteinSpans| c.spans.into_iter().next().unwrap_or_default();
+        Self {
+            num: row(form.num),
+            den: row(form.den),
+            gauge: gauge_along(&g, &w, surface).map(row),
+        }
     }
 }
 
