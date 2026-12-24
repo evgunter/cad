@@ -34,3 +34,8 @@ window, as `Azimuth::near` does. A direction that is zero at every member
 keeps `0`.
 
 **Not looked at**: the other callers of `principal_as` and `principal_in`.
+
+- 2026-12-24 — **`die_tool` 18, 23, 26, 27 and 30 at ±1e-3 part at the same
+  reading** (ATTEMPTS): after `BellyGraze` Zero and `PlaneParallel` Positive the
+  witness decides `HarmonicCrest` and the leaf does not. The other 28 of its
+  variables certify (5) or stop undecided (23).

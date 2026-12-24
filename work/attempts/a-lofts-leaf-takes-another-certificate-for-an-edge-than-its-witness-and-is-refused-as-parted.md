@@ -2,8 +2,9 @@
 id: a-lofts-leaf-takes-another-certificate-for-an-edge-than-its-witness-and-is-refused-as-parted
 kind: issue
 title: A loft's leaf certifies an edge by another route than its witness, and is refused as parted
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P1
 ---
 
@@ -27,3 +28,11 @@ on to the next edge's certificate without it, with nothing left undecided.
 **Not traced**: which reader chooses between the two, and what it read over
 the box. A reading that was undecided and dropped would do it, which is this
 program's class.
+
+## Closed (2026-12-24): one defect with `a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677`
+
+Traced on main `9a29b55b9a2`. `one_row` (`crates/sweep/src/loft.rs`) asks whether
+two walls' stored copies of their edge are the same numbers. Over a box it
+answers `Err(OneWall::Nets)`, a branch that nothing records, so the leaf states
+the junction on one wall and the witness states it as one row. The trace is
+carried there.

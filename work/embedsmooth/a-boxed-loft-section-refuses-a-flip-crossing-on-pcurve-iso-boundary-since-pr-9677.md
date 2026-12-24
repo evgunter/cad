@@ -41,3 +41,15 @@ Reproduce: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=m
 `the_lanes_record_alike_at_the_nominal_interval::loft_prism` is red on main too, at the nominal. Its first difference is the same two routes, `pcurve_interval_meter` against `session_box_reach`. That the two tests have one cause is inferred, not traced.
 
 Band P2 → P1 (2026-12-24) with the merged row, which was P1.
+
+## Traced on `loft_prism`, and cured on PR 10036's head (2026-12-24, ATTEMPTS)
+
+On main `9a29b55b9a2`, `loft_prism`, each of its 26 variables alone at ±1e-3, one
+leaf: `state_junction` (`crates/sweep/src/loft.rs`) is handed `Ok` at all 104
+junctions at `f64`, and `Err(OneWall::Nets)` at all 104 over the box. The choice
+is `one_row`'s comparison of the two walls' stored copies, and nothing records
+it. Variables 8, 10, 24 and 25 decide everything and are refused `Parted`; the
+other 22 stop undecided.
+
+On PR 10036's head `cb69f0cc21` those four certify, and none parts. Its changes
+move to a new branch from main, where the four are worth reading again.
