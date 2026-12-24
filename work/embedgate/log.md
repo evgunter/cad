@@ -1877,3 +1877,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 08:11Z **PR 10243 merged into main** (a cone's corner at a vertex shared alone is read as its quadrant); compiled with today's main first. Cones lane: the closed form for a line under a quadric next; the apex notch (10463) waits for 10452's new head.
 
 2026-12-24 08:11Z **PR 10395: one of its two reviews is in** (APPROVE-WITH-FIXES, no MAJOR; over a million exact-arithmetic queries, no wrong certificate). Held until the other arrives; both are coded blind before the list goes out.
+
+2026-12-24 08:14Z **`a_boxed_fillets_joints_are_read_by_the_census` is freed on the gate** by PRs 10399 and 10464 together (default ε: 6 splits a body, where it spent 65,506 and refused); most likely by 10464's vertex reading, over a box of parameters. Pinned rows for it wait for their merge.
