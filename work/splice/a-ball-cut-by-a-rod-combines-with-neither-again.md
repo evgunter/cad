@@ -2,7 +2,7 @@
 id: a-ball-cut-by-a-rod-combines-with-neither-again
 kind: issue
 title: A ball cut by an off-axis rod refuses every boolean with that ball or that rod: the result's fitted edge lies on the surface it is read against
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
@@ -53,3 +53,5 @@ surfaces are analytic, and that question does not come up.
 The table's pairs build at 1e-6, 1e-9 and 1e-12, or have a row of their
 own that says what stops them. `(A ∩ B) ∪ (A ∖ B)` has the ball's volume
 and `(B ∖ A) ∪ (A ∩ B)` the rod's.
+
+- 2026-12-24 — dispatched: SECTARMS builds it, PR 10706 (an edge of a glued face lies on its partner by the glue's record). What that PR leaves refusing stays on this row. (SPLICE orchestrator)
