@@ -3428,7 +3428,7 @@ impl Node {
     }
 
     /// **A profile drawn on `frame`, tracing `faces`**: its chain (a
-    /// `Chain`, or a list of them, outer first) reads the trace of each
+    /// `Chain`, or a list of them, in any order) reads the trace of each
     /// face, by its place in `faces`, in the frame's xy plane — a run
     /// onto a crossing (`TraceTarget.on_trace`), a heading along the
     /// trace (`Chain.along_trace`). `frame` is a frame pose of a body's

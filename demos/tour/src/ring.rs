@@ -146,7 +146,7 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 
 /// **The same ring, through the DOCUMENT** — the two-node recipe a
 /// consumer modelling in a `Doc` would write: one profile node whose
-/// loop list is `[Circle(rₒ), Circle(rᵢ)]` (outer first, then holes),
+/// loop list is `[Circle(rₒ), Circle(rᵢ)]`,
 /// and `Node::Revolve` at a full turn about an axis in its own plane.
 ///
 /// It exists to settle finding 1 by execution rather than by reading
