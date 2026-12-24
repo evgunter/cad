@@ -34,7 +34,9 @@ unit out, and with it passes in 16.
 **The same shape elsewhere** (searched: a cover's or a hull's support or range
 along a direction, less a point's own, in `extent/`, `clearance.rs`,
 `part_distance.rs` and `injective.rs`): `cover_range_from`, `window_of`'s
-offsets, `support_gap`, `off_flat` and a frame's column in `injective`. None
+offsets, `support_gap`, `off_flat`, a frame's column in `injective`,
+`Core::through` (`crates/geom/src/cover.rs`) and `window_near`
+(`crates/geom-brep/src/curve_pair/span.rs`), the last two found by the review of PR 10420. None
 takes its direction from a piece's own ends, so none grows as a piece shrinks.
 Their rounding is about 1e-14 m a hundred metres out: nothing at eps 1e-9, a
 hundredth of eps at 1e-12.

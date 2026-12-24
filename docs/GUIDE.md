@@ -678,16 +678,34 @@ is stated through a point far away.
 |---|---|---|
 | a number | `Settle::Resolution(len)`, how far the boundary may be displaced on average. One finer than ε refuses | `met()`, the enclosure, or a typed `Unmet` |
 | whatever can be had | the same | `enclosure`, and `stop`, which says why it stopped |
-| a decision | `Settle::Sign`, `AtMost`, `AtLeast` or `Contains` | the verdict. One that cannot be decided refuses `Undecided`, with the bracket it reached |
+| a decision | `Settle::Sign`, `AtMost`, `AtLeast` or `Contains` | the verdict. One that cannot be decided refuses `Undetermined` or `Undecided`, with the bracket it reached |
 
-In Python, `Unmet` and `Undecided` are `ValidationError`s whose
-`measure_refusal` is `"unmet"` or `"undecided"`.
+In Python, `Unmet`, `Undetermined` and `Undecided` are
+`ValidationError`s whose `measure_refusal` is `"unmet"`,
+`"undetermined"` or `"undecided"`.
+
+**A claim on a volume says how much volume matters.** `AtMost` and
+`AtLeast` take a tolerance beside their bound, a volume that you state
+claim by claim: there is no default, and zero is allowed. ε says how far
+the boundary's points may be out. So the claim holds where no body
+within ε of this one has its volume past the bound by more than the
+tolerance, and fails where every one does. A plate of 100 × 100 × 10 mm
+is known to about 0.024 mm³ at ε = 1 nm. Held to at most 100 cm³ within
+0.1 cm³ it holds. Held to it exactly it refuses `Undetermined`, which
+names that 0.024 mm³ as the least tolerance it would hold with. No
+larger budget changes that verdict. The number named may be a little over
+the least, by two allowances that add: an eighth of `change`, the
+refusal's bound on what a move of the boundary's points changes (or the
+bracket's width, where the budget ran out first), and what that bound is
+itself over, up to some 15% on a spline face (far more on one whose
+neighbouring weights are ten times apart) and next to nothing on the
+others. `Contains` states its room as its two ends.
 
 **The budget is in readings**: `Budget::readings(k)` spends `k` times
 the work of reading the surface once, that reading included. The
 measurement refines where its enclosure is widest, until the question is
-settled, the budget is spent (`Stop::Wall`), or refining no longer helps
-(`Stop::Floor`, `Stop::Band`). After `Wall`, raise `k` and ask again.
+settled, no narrower enclosure could settle it, the budget is spent
+(`Stop::Wall`), or refining no longer helps (`Stop::Floor`). After `Wall`, raise `k` and ask again.
 After `Floor`, ask for a coarser resolution. A surface whose cells are
 all alike is refined in whole rounds, so a small `k`, around 4, may
 refine nothing. The examples pass 4096, which reaches a micrometre on
@@ -1300,7 +1318,7 @@ assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met(
 # it is asked as one: a deciding predicate settles it, where comparing
 # two midpoints would only compare two readings.
 rounded = ev.value(round_).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
-below = body.mass_properties(Settle.at_most(rounded.volume - rounded.volume_pad).within(4096.0))
+below = body.mass_properties(Settle.at_most(rounded.volume - rounded.volume_pad, 0.0).within(4096.0))
 assert below.verdict is True
 
 # The result is a NODE, so its faces are named and a downstream
