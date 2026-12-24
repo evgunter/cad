@@ -102,7 +102,7 @@ Review tier: dual Opus.
 Read since 2026-12-24, as a slit of the wall, where the edge's own faces are planes and its
 own record is held. The reading is the plane's: each end named by a record, the sides at
 the overlap's middle, the wall's part of a cell either side of the slit, and the loops' one
-visit cut in two where the slit ends on the rim (`injective::parts_beside`). The slit has no
+visit cut in two where the slit ends on the rim (`injective::Boundary::visits_of`). The slit has no
 row on the wall, so its ruling is read off its two ends (`clearance::slit_on_a_cylinder`).
 
 It freed `sweep::all a_pierce_held_in_a_curved_face`'s

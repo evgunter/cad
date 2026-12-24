@@ -418,6 +418,8 @@ geom_core::decisions! {
         /// Two edges that a record ties at a point cross there at first
         /// order.
         EdgesMeetingTransversal,
+        /// Two edges along one curve that a record ties run the same way.
+        TiedArcsSense,
         /// Two edges on one line share a length.
         EdgesOverlap,
         /// Two crossing edges' lines meet.

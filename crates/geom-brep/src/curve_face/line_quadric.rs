@@ -438,10 +438,12 @@ impl<T: Decide> Moved<T> {
     ///
     /// Per scalar:
     ///
-    /// - `f64`, `Dual<T>`: the first reading alone, the moved offset's
-    ///   own bits; the clamped form is never built.
+    /// - `f64`: the first reading alone, the moved offset's own bits; the
+    ///   clamped form is never built.
     /// - `Interval`: the intersection, no wider than either reading and
     ///   independent of their order.
+    /// - `Dual<T>`: `T`'s meet on the value channel, with the first
+    ///   reading's tangent.
     /// - `Sym<T>`: the value channel is `T`'s meet, the node the first
     ///   reading's, so at `Sym<f64>` the recorded form is the moved
     ///   offset's and at `Sym<Interval>` the value is the intersection.
