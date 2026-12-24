@@ -52,7 +52,7 @@ the body row is red when that list is not exact.
 
 ## Closed
 
-By ONEROUND's corner-readings unit. The body holds at `Interval` at
+By ONEROUND's corner-readings unit, PR 9588. The body holds at `Interval` at
 ε 1e-12, 1e-9 (the default), 1e-6 and 1e-5. Its body row asks every solid
 of the grid to hold at both scalars and passes at the first three; the
 list `ACROSS_THE_PLANES_EDGE` is gone.
