@@ -12776,7 +12776,8 @@ fn within(x: Interval, (lo, hi): (f64, f64)) -> bool {
 /// point, so the chart is no longer one-to-one and a chart length along
 /// `u` is no length at all. The line corner ([`present_line_corner`]) and
 /// a shared edge's run into its next ([`straight_run`]) are argued on such
-/// a rectangle.
+/// a rectangle, and a quadrant at a vertex shared alone on such a reach
+/// ([`quadrant`]).
 ///
 /// Off them, and under a turn wide in `u`, the chart is one-to-one with
 /// speeds bounded off zero (`|S_v| = 1` and `|S_u| = |v|·sin α` on a
@@ -17921,14 +17922,59 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
     !whole && matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. })
 }
 
+/// **Whether a line's and a curve's corner at a vertex the pair shares
+/// alone is read as a quadrant** ([`vertex_corner_in`]): on a chart
+/// [`quadrant_chart`] reads, on a ring torus's, regular everywhere too,
+/// or on a cone's, regular off its apex. Two curves' corner
+/// ([`curves_corner`]) is read on the first alone
+/// (`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
+///
+/// **The argument is the quadrant's on any chart regular over its reach
+/// `R`** ([`present_quadrant`], [`present_vertex_corner`]), and is made in
+/// the chart: `R` is a parallelogram there, `Q` its part between two
+/// lines through `V`, and what is read of an edge is where its chart path
+/// runs. No step compares a length at one place of the chart with a length
+/// at another, so a metric that changes over `R`, as a cone's does along
+/// its rulings, moves none: the metric at `V` chooses the lean alone, and
+/// where a metre is decided the speeds are enclosed over the whole of `R`
+/// ([`rect_jet`]). What the argument asks of the chart is that a face
+/// point of the cell is a chart point of `R` off the face's edges, and
+/// that two chart points of `R` are two points:
+/// - **on a cone**, so wherever `R` is off the row `v = 0`. [`quadrant`]
+///   decides that of `R`'s own chart footprint, which holds the cell and
+///   `V` ([`chart_regular`]). Off the row `R` lies on one nappe, whichever
+///   it is, since it is connected. A face whose closure holds the apex is
+///   bounded on the chart by the row as well, which is then out of `R`. A
+///   corner whose vertex is not itself decided off the row is given no
+///   quadrant, since no smaller cell's reach would be;
+/// - **on a ring torus** everywhere, with both axes periodic: a copy of
+///   either edge by whole turns, on either axis, is out of `R` by the
+///   reads [`present_vertex_corner`] names, each made on every periodic
+///   axis.
+fn line_quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
+    quadrant_chart(surface, whole)
+        || (!whole && matches!(surface, Surface::Cone { .. } | Surface::Torus { .. }))
+}
+
+/// **Whether a quadrant on `surface`'s chart reads the curve `h` beside a
+/// line** ([`vertex_corner_in`]): what a line corner reads
+/// ([`beside_a_line`]), a section ellipse's focal image on its cone
+/// ([`ChartCurve::enclosed_on`]), and on a torus a row read by its
+/// enclosures alone: a wall's image is no such row, and a harmonic curve
+/// there is argued by no line reading ([`reading_in`]).
+fn quadrant_reads(surface: &Surface<Interval>, h: &ChartCurve) -> bool {
+    match surface {
+        Surface::Torus { .. } => h.is_enclosed_only(),
+        _ => beside_a_line(h) || h.enclosed_on(surface),
+    }
+}
+
 /// **A corner at a vertex the pair shares alone**, where an edge
 /// straight in the face's chart meets a curved one: the straight edge,
 /// the curved one, and the curved one's chart curve. Read on a plane (a
-/// line edge) and on a cylinder (a coordinate line), the charts that are
-/// regular everywhere, the curve a harmonic chart curve or one read by
-/// its enclosures ([`ChartCurve::is_enclosed_only`]: a projected,
-/// general or fitted row, or a spiric's image on its cutting plane); a
-/// half-disc's corner too
+/// line edge) and, off a cone's apex, on a cylinder, a cone and a ring
+/// torus (a coordinate line; [`line_quadrant_chart`]), the curve one
+/// [`quadrant_reads`]; a half-disc's corner too
 /// ([`alone_pair`]). `None` for any other corner:
 /// the vertex not shared alone, a wall on the shared cell, or edges or a
 /// surface of other kinds. Shared alone here is one shared vertex and
@@ -17963,7 +18009,15 @@ fn vertex_corner_in(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<(VertexKey, usize, usize, ChartCurve)> {
-    let (v, [e, f]) = alone_pair(surface, b, whole, walls, near_edges, near_vertices)?;
+    let (v, [e, f]) = alone_pair(
+        surface,
+        b,
+        whole,
+        walls,
+        near_edges,
+        near_vertices,
+        line_quadrant_chart,
+    )?;
     let (line, other) = if is_curved(surface, b.edges.get(e)?) {
         (f, e)
     } else {
@@ -17976,11 +18030,16 @@ fn vertex_corner_in(
     let [u] = ro.uses.as_slice() else {
         return None;
     };
-    // A focal image at a vertex the pair shares alone is read by no
-    // quadrant
-    // (`work/embedchart/a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant.md`).
+    // A vertex not decided off a collapsed row is one no quadrant reads at
+    // any depth ([`quadrant`] asks [`chart_regular`] of a reach that holds
+    // it).
+    if straight(surface, rl, v).is_some_and(|(_, [near, _])| {
+        !chart_regular(surface, (certified_lo(near.y), certified_hi(near.y)))
+    }) {
+        return None;
+    }
     let h = chart_curve(surface, ro, u, band)?;
-    beside_a_line(&h).then_some((v, line, other, h))
+    quadrant_reads(surface, &h).then_some((v, line, other, h))
 }
 
 /// **Present a cell at a corner whose vertex `V` is the shared cell
@@ -18064,8 +18123,8 @@ fn present_vertex_corner<'a>(
     ];
     let k = turns_to(periodic, raw, cell_mid);
     let vc = shifted(raw, k);
-    // The face's side of the straight edge, as a chart direction, on a
-    // plane's chart as on a cylinder's.
+    // The face's side of the straight edge, as a chart direction, on every
+    // chart [`line_quadrant_chart`] reads.
     let n = into_face(e, ue, v, a, b);
     // Lengths in the chart's metric at `V`, so the lean below is an
     // angle on the surface, not in the chart's units.
@@ -18130,7 +18189,7 @@ fn present_vertex_corner<'a>(
 
 /// **A corner of two curves at a vertex the pair shares alone**: the
 /// two edges, of lower key first, and their harmonic chart curves, on
-/// a plane or a cylinder (the charts [`vertex_corner`] reads); a lens's
+/// a plane or a cylinder ([`quadrant_chart`]); a lens's
 /// corner too ([`alone_pair`]). `None` for anything else, and for two curves that lean on each other at `v` by
 /// no decided amount ([`curves_lean`]): a sector they bound is held by
 /// no quadrant at any depth.
@@ -18163,7 +18222,15 @@ fn curves_corner_in(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Option<(VertexKey, [usize; 2], [ChartCurve; 2])> {
-    let (v, [e, f]) = alone_pair(surface, b, whole, walls, near_edges, near_vertices)?;
+    let (v, [e, f]) = alone_pair(
+        surface,
+        b,
+        whole,
+        walls,
+        near_edges,
+        near_vertices,
+        quadrant_chart,
+    )?;
     let (re, rf) = (b.edges.get(e)?, b.edges.get(f)?);
     if !is_curved(surface, re) || !is_curved(surface, rf) {
         return None;
@@ -18184,8 +18251,9 @@ fn curves_corner_in(
 
 /// **The two walls of a corner at a vertex the pair shares alone**: one
 /// shared vertex `v`, neither wall near and both open edges ending at
-/// `v`, on a chart [`quadrant_chart`] reads. Shared alone here is not
-/// [`vertex_alone`]: a shared edge near that is no wall of the corner,
+/// `v`, on a chart `chart` reads ([`quadrant_chart`], or
+/// [`line_quadrant_chart`] for a line's and a curve's corner). Shared alone
+/// here is not [`vertex_alone`]: a shared edge near that is no wall of the corner,
 /// a seam, does not stop it.
 ///
 /// **Two walls meeting at both ends** — a lens of two arcs, or a
@@ -18201,11 +18269,12 @@ fn alone_pair(
     walls: &[usize],
     near_edges: &[usize],
     near_vertices: &[VertexKey],
+    chart: fn(&Surface<Interval>, bool) -> bool,
 ) -> Option<(VertexKey, [usize; 2])> {
     let (&[e, f], &[v]) = (walls, near_vertices) else {
         return None;
     };
-    if !quadrant_chart(surface, whole) || near_edges.contains(&e) || near_edges.contains(&f) {
+    if !chart(surface, whole) || near_edges.contains(&e) || near_edges.contains(&f) {
         return None;
     }
     let ends = |i: usize| {
@@ -18522,7 +18591,8 @@ fn present_cut_corner<'a>(
     // reach: a smaller cell may hold the corner without them.
     let at_v = |&i: &usize| b.edges.get(i).is_some_and(|r| r.ends.contains(&v));
     let walls: Vec<usize> = piece.walls().into_iter().filter(at_v).collect();
-    let (_, walls) = alone_pair(surface, b, piece.whole, &walls, &[], &[v]).ok_or(Uncut::Walls)?;
+    let (_, walls) = alone_pair(surface, b, piece.whole, &walls, &[], &[v], quadrant_chart)
+        .ok_or(Uncut::Walls)?;
     if walls.iter().all(|&i| !curved_wall(surface, b, i)) {
         return Err(Uncut::Lines);
     }
@@ -18970,6 +19040,14 @@ fn quadrant<'a>(
         (certified_lo(fu), certified_hi(fu)),
         (certified_lo(fv), certified_hi(fv)),
     );
+    // The chart regular over `R`: a cone's reach decided off its apex
+    // ([`line_quadrant_chart`]). A smaller cell's reach may be. Asked of `R`,
+    // which mirrored ([`past_line`]) can reach the row where the cell does
+    // not. No row tells that from asking the cell: on the cones measured an
+    // edge's far end is then in `R`'s ball, and [`reach_holds_only`] refuses.
+    if !chart_regular(surface, footprint.1) {
+        return Err(Unpresented::Local(None));
+    }
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
     // where [`no_other_copy`] scans the copies themselves. A cell a turn
     // wide meets two copies of the face's extent and [`sheets`] refuses it
@@ -58997,6 +59075,79 @@ mod presentation_rows {
         }
     }
 
+    /// The cell about the vertex of a [`row_corner`], the vertex shared
+    /// alone.
+    fn row_cell_alone(b: &Boundary, at: (f64, f64)) -> Result<Presentation<'_>, Unpresented> {
+        let s = Box::leak(Box::new(ring(2.0)));
+        let local = Box::leak(Box::new(at_the_corner()));
+        let cell = ((at.0 - 0.01, at.0 + 0.012), (at.1 - 0.03, at.1 + 0.035));
+        on_wall(s, b, local, (&[], &[vertex(1)]), cell)
+    }
+
+    /// **At a vertex shared alone a torus's corner of a coordinate line and
+    /// a section's row is its quadrant where convex, and read by nothing
+    /// where reflex** ([`vertex_corner_in`]): the corners of
+    /// `a_toruss_line_beside_a_sections_row_is_read_where_convex_and_never_where_reflex`,
+    /// nothing shared but the vertex. A row that winds back through the
+    /// cell a turn on, on either axis, leaves the corner unread, as does a
+    /// line whose far end is back there. Red if a torus has no quadrant, or
+    /// if no copy of either edge but the vertex's own is looked for.
+    #[test]
+    fn a_toruss_corner_at_a_vertex_alone_is_its_quadrant_where_convex() {
+        let quadrant = |got: &Result<Presentation<'_>, Unpresented>| {
+            matches!(got, Ok(Presentation::Of(q))
+                if matches!(q.zero, Zero::Point(Side::XLo, Side::YLo, v) if v == vertex(1)))
+        };
+        for kept in [Kept::Parallel, Kept::Meridian] {
+            for at in [ROW_CORNERS[1], ROW_CORNERS[3]] {
+                for deg in [22.5, 157.5, 202.5, 337.5] {
+                    let way = leaving_at(kept, at, deg, 0.2);
+                    let mut b = row_corner(kept, at, (way, 4), geom_brep::FaceSense::ALONG);
+                    for along in [true, false] {
+                        b.sense = geom_brep::FaceSense::of_same_sense(along);
+                        let got = row_cell_alone(&b, at);
+                        let what = format!("{kept:?} at {at:?}, {deg} degrees, along {along}");
+                        if (deg < 180.0) == along {
+                            assert!(quadrant(&got), "convex, {what}: {:?}", got.err());
+                        } else {
+                            assert_eq!(
+                                got.err(),
+                                Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                                "reflex, {what}"
+                            );
+                        }
+                    }
+                }
+            }
+            let at = ROW_CORNERS[0];
+            for (turns, read) in [(0.8, true), (1.2, false)] {
+                let path = |s: f64| match kept {
+                    Kept::Parallel => (at.0 + 0.004 * turns * s, at.1 + TURN * turns * s),
+                    Kept::Meridian => (at.0 - TURN * turns * s, at.1 + 0.004 * turns * s),
+                };
+                let b = row_corner(kept, at, (path, 48), geom_brep::FaceSense::ALONG);
+                let got = row_cell_alone(&b, at);
+                assert_eq!(quadrant(&got), read, "{kept:?}, the row {turns} turns long");
+            }
+            for (short, read) in [(0.5, true), (0.005, false)] {
+                let way = leaving_at(kept, at, 90.0, 0.2);
+                let b = row_corner_on(
+                    kept,
+                    at,
+                    TURN - short,
+                    (way, 4),
+                    geom_brep::FaceSense::ALONG,
+                );
+                let got = row_cell_alone(&b, at);
+                assert_eq!(
+                    quadrant(&got),
+                    read,
+                    "{kept:?}, the line {short} short of a turn"
+                );
+            }
+        }
+    }
+
     /// **A row that comes back into the cell on another copy is not read**
     /// ([`walk_from_vertex`]'s copies, on both of the torus's axes): the
     /// row leaves square to the line and winds the axis it leaves along by
@@ -72630,8 +72781,8 @@ mod focal_rows {
                 Curve3::circle(
                     Point3::new(iv0(0.0), iv0(0.0), iv0(lo.1 * c)),
                     Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
-                    geom_core::Size::fixture(iv0(lo.1 * s)),
-                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                    geom_core::Size::fixture(iv0(lo.1.abs() * s)),
+                    Vec3::new(iv0(lo.1.signum()), iv0(0.0), iv0(0.0)),
                 ),
                 (iv0(lo.0), iv0(hi.0)),
             ),
@@ -72778,6 +72929,442 @@ mod focal_rows {
                 Zero::Curve(side, _) => Self::Curve(*side),
                 Zero::Side(side, _) => Self::Line(*side),
                 _ => Self::Other,
+            }
+        }
+    }
+
+    /// A corner of [`alone_corner`]: which coordinate line, the section it
+    /// meets, and where on it.
+    #[derive(Clone, Copy, Debug)]
+    struct AloneAt {
+        /// The line the corner's straight edge runs on: `U` a ruling.
+        held: Axis,
+        /// The section plane's tilt off the axis.
+        tilt: f64,
+        /// The section's near vertex's azimuth, and the corner's from it.
+        u0: f64,
+        nu: f64,
+        /// The way the line leaves the corner along its free axis, and the
+        /// arc in azimuth, each `±1`.
+        line: f64,
+        arc: f64,
+        /// The nappe, `±1`, and a scale of the whole figure about the apex.
+        nappe: f64,
+        scale: f64,
+    }
+
+    /// **A cone face's corner of a coordinate line (edge 0, vertex 1 to 2)
+    /// and a section arc (edge 1, vertex 3 to 1)**, both unshared: the
+    /// face left of the loop through the chart, which comes in along the
+    /// arc and goes out along the line. With the corner's chart point and
+    /// the arc's image.
+    fn alone_corner(at: AloneAt) -> (Boundary, (f64, f64), FocalImage<f64>) {
+        let AloneAt {
+            held,
+            tilt,
+            u0,
+            nu,
+            line,
+            arc,
+            nappe,
+            scale,
+        } = at;
+        let (a, b) = (ALPHA.cos() * tilt.cos(), ALPHA.sin() * tilt.sin());
+        let e = b / a;
+        let c = nappe * scale / (a * (1.0 - e * e));
+        let image = FocalImage {
+            u0,
+            t0: 0.0,
+            second: geom_brep::Channel::Free {
+                c,
+                a: -e * c,
+                b: 0.0,
+                l: 0.0,
+            },
+            beta: e / (1.0 + (1.0 - e * e).sqrt()),
+            sense: 1.0,
+        };
+        let (ta, tb) = (anomaly_of(&image, nu), anomaly_of(&image, nu + 0.8 * arc));
+        let (corner, far) = (stored(&image, ta), stored(&image, tb));
+        let end = match held {
+            Axis::U => (corner.0, corner.1 * (1.0 + 0.5 * line * nappe)),
+            Axis::V => (corner.0 + 0.8 * line, corner.1),
+        };
+        let mut row = section_rim(11, [3, 1], &image, (tb, ta));
+        if ta < tb {
+            row = section_rim(11, [1, 3], &image, (ta, tb));
+            row.uses[0].plus = false;
+        }
+        let hull =
+            |p: f64, q: f64, r: f64, pad: f64| (p.min(q).min(r) - pad, p.max(q).max(r) + pad);
+        let (vlo, vhi) = hull(corner.1, far.1, end.1, 0.3 * corner.1.abs());
+        let boundary = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![line_rim(10, [1, 2], held, corner, end), row],
+            vertices: BTreeMap::from([
+                (vertex(1), on_cone(corner.0, corner.1)),
+                (vertex(2), on_cone(end.0, end.1)),
+                (vertex(3), on_cone(far.0, far.1)),
+            ]),
+            extent: Some([hull(corner.0, far.0, end.0, 0.3), (vlo, vhi)]),
+            walk: None,
+            facts: None,
+        };
+        (boundary, corner, image)
+    }
+
+    /// The way round the corner of [`alone_corner`] from the line to the
+    /// arc through the face, in the chart, in `(0, 2π)`.
+    fn turn_through(at: AloneAt, corner: (f64, f64), image: &FocalImage<f64>) -> f64 {
+        let t = anomaly_of(image, at.nu);
+        let (p, q) = (stored(image, t - 1e-6), stored(image, t + 1e-6));
+        let arc = ((q.1 - p.1) * at.arc).atan2((q.0 - p.0) * at.arc);
+        let line = match at.held {
+            Axis::U => at.line * core::f64::consts::FRAC_PI_2,
+            Axis::V if at.line > 0.0 => 0.0,
+            Axis::V => core::f64::consts::PI,
+        };
+        assert!(corner.1 * at.nappe > 0.0);
+        (arc - line).rem_euclid(TURN)
+    }
+
+    /// [`present_chart`] of `b` in `u × v`, the corner's vertex 1 shared
+    /// and nothing else.
+    fn alone<'a>(
+        s: &'a Surface<Interval>,
+        b: &'a Boundary,
+        local: &'a Local,
+        (u, v): ((f64, f64), (f64, f64)),
+    ) -> Result<Presentation<'a>, Unpresented> {
+        present_chart(
+            &alone_piece(s, b, local, 1, (u, v)),
+            &[],
+            &[vertex(1)],
+            band(),
+        )
+    }
+
+    fn alone_piece<'a>(
+        surface: &'a Surface<Interval>,
+        boundary: &'a Boundary,
+        local: &'a Local,
+        n: u64,
+        (u, v): ((f64, f64), (f64, f64)),
+    ) -> Piece<'a> {
+        Piece {
+            toward: None,
+            face: slotmap::KeyData::from_ffi((1u64 << 32) | n).into(),
+            surface,
+            whole: false,
+            boundary,
+            u,
+            v,
+            local,
+            ball: Ball::holding(origin(), origin()),
+        }
+    }
+
+    fn at_the_corner() -> Local {
+        Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        }
+    }
+
+    /// Every way a line and the section's arc leave one corner: both
+    /// lines, both ways along each and along the arc, on both nappes.
+    fn alone_corners(tilt: f64, u0: f64, nu: f64) -> Vec<AloneAt> {
+        let ways = [1.0, -1.0];
+        let mut all = Vec::new();
+        for held in [Axis::U, Axis::V] {
+            for line in ways {
+                for arc in ways {
+                    for nappe in ways {
+                        all.push(AloneAt {
+                            held,
+                            tilt,
+                            u0,
+                            nu,
+                            line,
+                            arc,
+                            nappe,
+                            scale: 1.0,
+                        });
+                    }
+                }
+            }
+        }
+        all
+    }
+
+    /// **A cone's corner of a coordinate line and a section arc at a
+    /// vertex the pair shares alone is its quadrant where it is convex,
+    /// and is read by nothing where it is reflex** ([`vertex_corner_in`]):
+    /// a ruling and a rim, each way either edge can leave, on both nappes,
+    /// in the arc's stored sheet and near a turn on. Convex, the vertex is
+    /// the zero; reflex, the corner is `Structural` at it. Red if a cone
+    /// has no quadrant, if a focal image is not read by one, or if the
+    /// face is read on the line's other side.
+    #[test]
+    fn a_cones_corner_at_a_vertex_alone_is_its_quadrant_where_convex() {
+        let (s, local) = (cone(), at_the_corner());
+        for (tilt, u0, nu) in [(0.3, 0.0, 1.0), (0.8, TURN - 1.0, 1.0), (0.8, 3.0, -2.0)] {
+            for at in alone_corners(tilt, u0, nu) {
+                let (b, corner, image) = alone_corner(at);
+                let cell = (
+                    (corner.0 - 0.01, corner.0 + 0.012),
+                    (corner.1 - 0.009, corner.1 + 0.01),
+                );
+                let turn = turn_through(at, corner, &image);
+                let got = alone(&s, &b, &local, cell);
+                if turn < core::f64::consts::PI {
+                    assert!(
+                        matches!(&got, Ok(Presentation::Of(q))
+                            if matches!(q.zero, Zero::Point(Side::XLo, Side::YLo, v) if v == vertex(1))),
+                        "convex, {turn} through the face, {at:?}: {:?}",
+                        got.as_ref().err()
+                    );
+                } else {
+                    assert_eq!(
+                        got.err(),
+                        Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                        "reflex, {turn} through the face, {at:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **No quadrant's reach holds a cone's apex** ([`quadrant`],
+    /// [`chart_regular`]): the corner's cell run down to the row `v = 0`
+    /// or through it is left to a smaller cell, on either nappe, though no
+    /// vertex is there for [`only`] to refuse; the same cell clear of the
+    /// row is presented. And a corner whose vertex the enclosure of `v`
+    /// does not hold off the row is given no quadrant at any depth. Red if
+    /// neither the reach nor the cell is asked, or if the vertex is not.
+    #[test]
+    fn a_cones_quadrant_reads_no_reach_that_holds_the_apex() {
+        let (s, local) = (cone(), at_the_corner());
+        for nappe in [1.0, -1.0] {
+            let at = AloneAt {
+                held: Axis::U,
+                tilt: 0.3,
+                u0: 0.0,
+                nu: 1.0,
+                line: nappe,
+                arc: nappe,
+                nappe,
+                scale: 0.02,
+            };
+            let (b, corner, image) = alone_corner(at);
+            let turn = turn_through(at, corner, &image);
+            let at = if turn < core::f64::consts::PI {
+                at
+            } else {
+                AloneAt { arc: -at.arc, ..at }
+            };
+            let b = if turn < core::f64::consts::PI {
+                b
+            } else {
+                alone_corner(at).0
+            };
+            let u = (corner.0 - 0.01, corner.0 + 0.01);
+            let from = |low: f64, high: f64| {
+                let (p, q) = (nappe * low, nappe * high);
+                (p.min(q), p.max(q))
+            };
+            let h = corner.1.abs();
+            for (v, read, what) in [
+                (from(0.9 * h, 1.1 * h), true, "clear of the row"),
+                (from(0.0, 1.1 * h), false, "down to the row"),
+                (from(-0.5 * h, 1.1 * h), false, "through the row"),
+            ] {
+                let got = alone(&s, &b, &local, (u, v));
+                assert_eq!(
+                    got.as_ref().err(),
+                    (!read).then_some(&Unpresented::Local(None)),
+                    "{what}, nappe {nappe}"
+                );
+            }
+            // The vertex's own chart point, widened onto the row: the
+            // ruling, which runs off away from the apex, still runs one
+            // way.
+            let mut wide = alone_corner(at).0;
+            let vertex_end = usize::from(!wide.edges[0].uses[0].plus);
+            let image = wide.edges[0].uses[0].image.as_mut().unwrap();
+            let y = image[vertex_end].y;
+            image[vertex_end].y = Interval::from_bounds(y.lo().min(0.0), y.hi().max(0.0));
+            assert!(
+                straight(&s, &wide.edges[0], vertex(1)).is_some(),
+                "the widened ruling is read straight, nappe {nappe}"
+            );
+            assert!(
+                vertex_corner(
+                    &alone_piece(&s, &wide, &local, 1, (u, from(0.9 * h, 1.1 * h))),
+                    &[0, 1],
+                    &[],
+                    &[vertex(1)],
+                    band()
+                )
+                .is_none(),
+                "a vertex not decided off the row, nappe {nappe}"
+            );
+        }
+    }
+
+    /// **The quadrant holds the face's part of the cell** (a counterexample
+    /// search: the seed varies and is logged, the count rides
+    /// `CAD_FUZZ_EFFORT`): random convex corners of [`alone_corner`], the
+    /// section up to near a parabola's tilt, the figure from a hundredth to
+    /// a hundred across, and a random cell about the vertex up to a tenth of
+    /// its distance from the apex. Each presented cell's sampled points that
+    /// lie on the face, by the line and by the arc's own stored row, lie in
+    /// the presented rectangle.
+    #[test]
+    fn a_cones_quadrant_holds_the_faces_part_of_its_cell() {
+        let mut rng = test_utils::fuzz::start("cone_quadrant_holds");
+        let (s, local) = (cone(), at_the_corner());
+        let (mut read, mut held) = (0_u32, 0_u32);
+        for case in 0..test_utils::fuzz::scaled(300) {
+            let way = |x: f64| if x < 0.5 { 1.0 } else { -1.0 };
+            let at = AloneAt {
+                held: if case % 2 == 0 { Axis::U } else { Axis::V },
+                tilt: rng.range(0.0, 1.0),
+                u0: rng.range(-6.0, 6.0),
+                nu: rng.range(-2.2, 2.2),
+                line: way(rng.unit()),
+                arc: way(rng.unit()),
+                nappe: way(rng.unit()),
+                scale: 10f64.powf(rng.range(-2.0, 2.0)),
+            };
+            let (b, corner, image) = alone_corner(at);
+            let turn = turn_through(at, corner, &image);
+            if turn >= core::f64::consts::PI {
+                continue;
+            }
+            let size = 10f64.powf(rng.range(-4.0, -1.0));
+            let mut span = |c: f64, r: f64| {
+                let (lo, hi) = (rng.range(-1.0, 0.3), rng.range(-0.3, 1.0));
+                (c + r * lo.min(hi - 0.1), c + r * hi)
+            };
+            let cell = (span(corner.0, size), span(corner.1, size * corner.1.abs()));
+            let Ok(Presentation::Of(q)) = alone(&s, &b, &local, cell) else {
+                continue;
+            };
+            read += 1;
+            let Map::Affine { o, a, b: bv } = q.map else {
+                panic!("a quadrant's map is affine");
+            };
+            let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
+            let det = a[0] * bv[1] - a[1] * bv[0];
+            for i in 0..=12 {
+                for j in 0..=12 {
+                    let f = |(lo, hi): (f64, f64), k: i32| lo + (hi - lo) * f64::from(k) / 12.0;
+                    let (u, v) = (f(cell.0, i), f(cell.1, j));
+                    // Left of the line as the loop runs it out, and left of
+                    // the arc as the loop runs it in, each over the cell.
+                    let on_line = match at.held {
+                        Axis::U => (corner.0 - u) * at.line,
+                        Axis::V => (v - corner.1) * at.line,
+                    };
+                    let (_, on) = stored(&image, anomaly_of(&image, u - at.u0));
+                    let on_arc = (v - on) * -at.arc;
+                    // A corner over a right angle or under one, the face is
+                    // where both hold: it is convex.
+                    if !(on_line > 0.0 && on_arc > 0.0) {
+                        continue;
+                    }
+                    held += 1;
+                    let w = [u - o[0], v - o[1]];
+                    let (x, y) = (
+                        (w[0] * bv[1] - w[1] * bv[0]) / det,
+                        (a[0] * w[1] - a[1] * w[0]) / det,
+                    );
+                    let slack = 1e-9 * (1.0 + q.x.1.abs().max(q.y.1.abs()));
+                    assert!(
+                        x >= q.x.0 - slack
+                            && x <= q.x.1 + slack
+                            && y >= q.y.0 - slack
+                            && y <= q.y.1 + slack,
+                        "case {case} {at:?}: the face's ({u}, {v}) reads ({x}, {y}) off \
+                         {:?} x {:?} ({})",
+                        q.x,
+                        q.y,
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+        println!("presented {read}, points held {held}");
+    }
+
+    /// **Two faces of one cone at a vertex they share alone are parted only
+    /// where their corners are apart** ([`certify_pair_in`]): at one corner of a ruling
+    /// and a section, the face between the ruling up and the arc one way,
+    /// against the face between the ruling down and the arc the other way,
+    /// diagonally opposite, certifies. Against the face that shares the
+    /// ruling's direction, the one that shares the arc's, and a copy of
+    /// itself, all of which meet it off the vertex, it does not, in either
+    /// order. Red if a quadrant is read on the wrong side of an edge.
+    #[test]
+    fn two_cone_corners_at_a_vertex_alone_certify_only_where_apart() {
+        let (s, local) = (cone(), at_the_corner());
+        let near = Near {
+            edges: Vec::new(),
+            vertices: vec![vertex(1)],
+        };
+        for nappe in [1.0, -1.0] {
+            for tilt in [0.3, 0.9] {
+                // The four sectors a ruling and an arc cut at the vertex.
+                let of = |line: f64, arc: f64| {
+                    let at = AloneAt {
+                        held: Axis::U,
+                        tilt,
+                        u0: 0.4,
+                        nu: 1.0,
+                        line,
+                        arc,
+                        nappe,
+                        scale: 1.0,
+                    };
+                    let (b, corner, image) = alone_corner(at);
+                    let mut b = b.with_runs().with_vertex_runs(&[vertex(1)]);
+                    if turn_through(at, corner, &image) < core::f64::consts::PI {
+                        return (b, corner);
+                    }
+                    // The same sector from its other side, the loop run the
+                    // other way.
+                    b.sense = geom_brep::FaceSense::AGAINST;
+                    (b, corner)
+                };
+                let (one, corner) = of(1.0, 1.0);
+                let cell = (
+                    (corner.0 - 0.004, corner.0 + 0.004),
+                    (corner.1 - 0.004, corner.1 + 0.004),
+                );
+                for (other, parted, what) in [
+                    (of(-1.0, -1.0).0, true, "diagonally opposite"),
+                    (of(1.0, -1.0).0, false, "along the ruling"),
+                    (of(-1.0, 1.0).0, false, "along the arc"),
+                    (of(1.0, 1.0).0, false, "on itself"),
+                ] {
+                    let (x, y) = (
+                        alone_piece(&s, &one, &local, 1, cell),
+                        alone_piece(&s, &other, &local, 2, cell),
+                    );
+                    for (x, y) in [(&x, &y), (&y, &x)] {
+                        let got = certify_pair(x, y, &near, band());
+                        assert_eq!(
+                            matches!(got, Outcome::Certified { .. }),
+                            parted,
+                            "{what}, nappe {nappe}, tilt {tilt}: {got:?}"
+                        );
+                    }
+                }
             }
         }
     }
