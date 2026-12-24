@@ -2,9 +2,9 @@
 
 Read `CLAUDE.md` first, and `docs/prompts/reviewer-style-lane.md` in full: that page is the second half of this review, beside the claims below.
 
-**PR @@PR@@**, `embed/a-splines-run-is-read-from-its-own-ends`, at the frozen head `@@HEAD@@`, on main.
+**PR evgunter/cad#10420**, `embed/a-splines-run-is-read-from-its-own-ends`, at the frozen head `55dcada0c74`, on main.
 
-Read the PR body; its tracker row; all of `crates/geom-brep/src/extent/near_run.rs`, its module doc first; and what `Chord` calls for a carrier's cover, support and rate.
+Read the PR body; all of `crates/geom-brep/src/extent/near_run.rs`, its module doc first; and what `Chord` calls for a carrier's cover, support and rate.
 
 **Terms.** A **near run** certifies the distance between two pieces of curve from below: it holds pairs of smaller pieces, cuts the pair whose bound is least, and its **low end** is the least bound left. Readers all over the kernel take that low end for the truth: a clear on a low end that is too high is a silent wrong verdict. A piece's bound is read off its **chord**: how far the piece bulges off it, and how far the piece runs on past its ends along it.
 
@@ -21,7 +21,7 @@ Hypotheses about the tree, not findings. A correction to one is a finding.
 5. **No other reading in `extent/` has the same shape**: a local length read as a difference of two values taken from far off. The author says what a search found. Search in another way.
 6. **The cost for the pairs that never needed it**: time a run of lines and circles before and after.
 7. **The rows can go red**: mutate each term yourself.
-8. **The docs, the tracker row, and the PR body** say what is true on this head.
+8. **The docs and the PR body** say what is true on this head. (The tracker row and the results on real bodies come from the lane beside your review.)
 9. **Would you have built it so?** Is the old range still needed at all, now that the new one stands beside it?
 
 ## Runs
