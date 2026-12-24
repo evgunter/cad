@@ -354,7 +354,7 @@ pub use voids::{
 /// [`BooleanDecision::ConicBend`] where a bound's bend carries no
 /// bound).
 #[must_use]
-pub fn decision_words(predicate: &str) -> Option<&'static str> {
+pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(words) = geom_brep::sector_shape::rung_words(predicate) {
         return Some(words);
     }

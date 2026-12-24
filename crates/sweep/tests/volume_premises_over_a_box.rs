@@ -158,10 +158,10 @@ fn nominal(wall: Wall) -> f64 {
 const WALLS: [Wall; 3] = [Wall::Cylinder, Wall::Torus, Wall::Sphere];
 
 /// The premise the closed form run again loses over a box on `wall`.
-fn lost(wall: Wall) -> &'static str {
+fn lost(wall: Wall) -> geom_core::Predicate {
     match wall {
-        Wall::Cylinder | Wall::Torus => geom_brep::RimRead::Fit.key(),
-        Wall::Sphere => geom_brep::SphereFaceRead::CircleOn.key(),
+        Wall::Cylinder | Wall::Torus => geom_brep::RimRead::Fit.erased(),
+        Wall::Sphere => geom_brep::SphereFaceRead::CircleOn.erased(),
     }
 }
 
@@ -420,7 +420,7 @@ fn false_premise<T: CertifiedPolicy + CertifiedBounds>(
     let c = T::from_f64;
     match named {
         // The wall's radius is not its rims'.
-        n if n == geom_brep::RimRead::Fit.key() => restated(
+        n if n == geom_brep::RimRead::Fit.erased() => restated(
             seamless_drum::<T>(R, 1.0, tol),
             &[
                 (Some(Stored::Surface), R, r + c(OFF)),
@@ -429,7 +429,7 @@ fn false_premise<T: CertifiedPolicy + CertifiedBounds>(
             ],
         ),
         // Both rims' centres stand off the wall's axis.
-        n if n == geom_brep::CylinderFaceRead::CircleOffAxis.key() => restated(
+        n if n == geom_brep::CylinderFaceRead::CircleOffAxis.erased() => restated(
             placed_drum::<T>(tol),
             &[
                 (Some(Stored::Curve), 7.0, c(7.0 + OFF)),
@@ -438,7 +438,7 @@ fn false_premise<T: CertifiedPolicy + CertifiedBounds>(
             ],
         ),
         // One ruling stands outside the wall.
-        n if n == geom_brep::MeridianRead::OnSurface.key() => restated(
+        n if n == geom_brep::MeridianRead::OnSurface.erased() => restated(
             ruled_cylinder::<T>(tol),
             &[(Some(Stored::Curve), -R, c(-R - OFF))],
         ),
@@ -456,9 +456,7 @@ fn refusal_of<V: core::fmt::Debug>(read: &Result<V, topo::MassPropsError>) -> (S
         .into_iter()
         .find(|kind| text.contains(kind))
         .unwrap_or("other");
-    let named = text
-        .split('"')
-        .find(|part| geom_brep::props::decided_by_props(part));
+    let named = text.split('"').find(|part| part.starts_with("geom_brep::"));
     (kind.into(), named.unwrap_or("none").into())
 }
 
@@ -503,16 +501,16 @@ fn a_false_premise_is_refused_at_every_scalar() {
     // at the symbolic one, where it is read there.
     for (named, at_interval, at_symbolic) in [
         (
-            geom_brep::RimRead::Fit.key(),
+            geom_brep::RimRead::Fit.erased(),
             Some("Escalated"),
             Some("OffSurface"),
         ),
         (
-            geom_brep::CylinderFaceRead::CircleOffAxis.key(),
+            geom_brep::CylinderFaceRead::CircleOffAxis.erased(),
             None,
             Some("OffSurface"),
         ),
-        (geom_brep::MeridianRead::OnSurface.key(), None, None),
+        (geom_brep::MeridianRead::OnSurface.erased(), None, None),
     ] {
         let (body, hits) = false_premise::<f64>(named, R, tol);
         assert!(hits > 0, "{named}: the table restated nothing");
