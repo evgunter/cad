@@ -211,6 +211,8 @@ fn is_plane<T: Decide>(
                     continue;
                 }
                 let height = Margin::over_lever(across.cross(step[1] - step[0]).dot(n), width);
+                // question-mark: not-a-search — every pair is needed for a plane,
+                // and a refusal and a fold both keep the net.
                 if decide(LoftRead::WallUnfolded, height, band)? == Sign::Negative {
                     return Ok(false);
                 }
