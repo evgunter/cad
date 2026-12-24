@@ -8,7 +8,7 @@ use geom_core::Tol;
 use step_import::{ImportOptions, StepImport, import_step};
 use topo::AtRestBody;
 
-fn read(body: &AtRestBody<f64>) -> ([usize; 3], f64) {
+fn read(body: &AtRestBody<f64>) -> ([usize; 3], f64, f64) {
     let tol = Tol::witness();
     let cells = [
         body.faces().count(),
@@ -17,7 +17,8 @@ fn read(body: &AtRestBody<f64>) -> ([usize; 3], f64) {
     ];
     let measured =
         topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
-    (cells, measured.enclosure.volume)
+    let enclosure = measured.enclosure;
+    (cells, enclosure.volume, enclosure.volume_pad)
 }
 
 #[test]
@@ -27,7 +28,7 @@ fn a_loft_with_turned_seams_comes_back_with_its_vertices() {
     let built = sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
         .expect("the walls lie flat where they turn");
     let body = crate::common::at_rest(&built.body.into_body());
-    let (cells, volume) = read(&body);
+    let (cells, volume, pad) = read(&body);
     assert_eq!(cells, [6, 16, 12], "four seams of two edges");
     let text = step_export::step_string(&body, &step_export::StepOptions::default(), tol)
         .expect("it exports");
@@ -36,10 +37,10 @@ fn a_loft_with_turned_seams_comes_back_with_its_vertices() {
     else {
         panic!("one solid")
     };
-    let (back, measured) = read(&body);
+    let (back, measured, back_pad) = read(&body);
     assert_eq!(back, cells);
     assert!(
-        (measured - volume).abs() <= 1e-7 * volume,
-        "{measured} is {volume}"
+        (measured - volume).abs() <= pad + back_pad,
+        "{measured} ± {back_pad} is {volume} ± {pad}"
     );
 }
