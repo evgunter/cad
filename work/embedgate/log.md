@@ -1934,3 +1934,6 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 
 2026-12-24 08:58Z **Slow set, half 1 at 951 of 1,247:** 841 pass, 103 red, 7 without a verdict; four of the later reds in no list (one freed by 10363, one lens node, one old name, one count). **Fifteen more tests pass over a body the gate refuses** (eight a spline wall against a plane, four flat probes, a cone's apex, near-tangent cylinders, one tier 3′'s). With the other half's 24, these are losses a green suite would hide: a column in causes.tsv, valid or not judged against main, and the landing PR quotes them beside the reds. Tests over a freed class are to assert the build.
 **PR 10452:** sweep's slow run 1,204 of 1,209, the five main's; freezes after a short recheck.
+
+2026-12-24 09:00Z **PR 10395's two reviews in: both APPROVE-WITH-FIXES**, no MAJOR, no wrong certificate over some 1.3 million drawn pairs. Blind-coded (`analysis/opus-first/embedgate-1224`): 23 findings, 6 bilateral. Eight points sent: an older row lost its guard, a slow row pins what this frees, the cost on the poked crowns, docs. The coder's contradiction on cost is two different tests.
+**The carry's loft cap row** (`the-carry-misses-a-loft-cap-whose-new-operands-top-is-swung`) may be closed by the tip: the pin reads (7, 27). To check when the count is re-pinned.
