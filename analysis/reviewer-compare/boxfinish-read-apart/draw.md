@@ -6,3 +6,7 @@
 - Date: 2026-12-24. Protocol: a1a39cc344c.
 - **Byte 131: the reviewer is Fable.** The branch for its rows is `review/read-apart`.
 - Exposure: the unit's commits up to 6b04d4b1ca carry a Co-Authored-By trailer with the implementer's model's name.
+
+## This draw is void
+
+The comparison concluded on main at 2026-12-24 02:46:02Z (PR 10317), before this review was dispatched at 02:51:01Z. By its closing note the unit follows the new rules: a single review on the current Opus, with no draw and no row. The Fable session was stopped before it reported, and an Opus one started on the same brief and head.
