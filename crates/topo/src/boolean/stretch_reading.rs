@@ -59,8 +59,9 @@
 //!   stretch of that cell, so the pass decided it off the cell past `Kε`
 //!   (C5: every stretch of the span against a boundary edge holds the one
 //!   meeting the pass reports, or the pass refused it, or it is a run the
-//!   two share, below; a vertex the span does not meet is decided off it). Between `within` and `reach` it
-//!   stands within `Kε/4` of the probe at `reach`, read off past `Kε`.
+//!   two share, below; a vertex the span does not meet is decided off it).
+//!   Between `within` and `reach` it stands within `Kε/4` of the probe at
+//!   `reach`, read off past `Kε`.
 //!
 //! So `d(q) + ε ≤ 2ε < 3Kε/4 < dist(q, ∂)` wherever `ε ≤ Kε/4`, which the
 //! reading checks of its band. Where a run's placement reads the foot on
@@ -70,13 +71,13 @@
 //!
 //! **A run the span shares with a boundary edge has no meeting to cut it
 //! by**: the pass lists the edge as shared and reports no point along it, so
-//! the step's second premise fails there. Such a piece takes no side all
-//! the same. Every point of the shared run is within the zero of the edge,
-//! so each placement reads the foot on the trim, and the run is
-//! [`Side::Unplaced`], where the reading holds. It cannot lend a side to its
-//! neighbours, nor take theirs: the shared run ends at an end of the span or
-//! at a vertex of the boundary on the span, whose meeting's `within` parts
-//! the pieces beside it into another run.
+//! the second premise fails there, and such a piece takes no side all the
+//! same. It is within `ε` of the edge and of the carrier, so its foot is
+//! within `2ε` of the edge, short of `Kε`: a placement reads it on the trim
+//! or in band, and the run is [`Side::Unplaced`]. It lends no side to its
+//! neighbours and takes none of theirs: the shared run ends at an end of the
+//! span or at a vertex of the boundary on the span, whose meeting's `within`
+//! parts the pieces past it into another run.
 //!
 //! A carrier with no closed-form distance and foot (a cone, a spline)
 //! reads no run, and the reading holds.
