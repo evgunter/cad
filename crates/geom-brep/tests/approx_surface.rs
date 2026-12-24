@@ -78,13 +78,10 @@ fn the_door_stores_what_it_was_asked_for() {
             )
         });
         let a = approx_of(&s);
-        let geom::SurfaceDescription::Offset {
-            base: stored,
-            d: sd,
-        } = a.description()
-        else {
-            panic!("an offset describes this surface")
-        };
+        let (stored, sd) = a
+            .description()
+            .offset()
+            .expect("an offset describes this surface");
         assert!(
             Arc::ptr_eq(stored, &base),
             "d = {d}: the base travels by Arc"

@@ -463,8 +463,9 @@ pub(crate) mod metric {
         /// band's gap: a sign is decided past the escalation threshold
         /// `K·zero`, so with `K ≥ 3` and a tie within the zero band, a
         /// decided sign stands more than `zero` off at the apex too. `K`
-        /// is the run's own (any `K > 1`), so the slack is what holds a
-        /// decided sign where the gap is narrower
+        /// is the run's own, and its floor
+        /// ([`geom_core::tolerance::K_FLOOR`]) is under 3, so the slack is
+        /// what holds a decided sign where the gap is narrower
         /// (`link::tests::a_corner_off_the_point_by_its_tie_reads_nothing_in_band`).
         pub(crate) fn tied(band: Band, tie: T) -> Reading<T> {
             Reading {
@@ -1224,6 +1225,10 @@ pub(crate) enum TangentFan<T: Real> {
         along: UnitVec3<T>,
         reach: geom_brep::LeverBounds<T>,
         edge: Bound<T>,
+        /// The edge's two vertices where it is a line, whose rays run to
+        /// them; `None` for a curve, whose vertices are on neither ray, and
+        /// where a row states none.
+        ends: Option<LineEnds<T>>,
     },
     /// Inside the face: its whole tangent plane, read at the face's reach
     /// from the point, its fan turned from the part in the plane of one
@@ -1232,6 +1237,15 @@ pub(crate) enum TangentFan<T: Real> {
         reach: geom_brep::LeverBounds<T>,
         frame: [Vec3<T>; 3],
     },
+}
+
+/// **A line edge's two vertices, by the way a loop runs along it.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LineEnds<T: Real> {
+    /// The one the loop comes to, along its own direction.
+    pub(crate) ahead: Point3<T>,
+    /// The one it came from, back along it.
+    pub(crate) behind: Point3<T>,
 }
 
 /// Where a point on a sector's plane lies against the sector.
@@ -1346,7 +1360,7 @@ pub(crate) enum Unsettled<T> {
     /// distance, its rejection minted only where it refuses the whole
     /// reading ([`Unread::escalation_as`]). In band (row 1(b)): a tighter
     /// band may part the distance from zero.
-    Zero(&'static str, Distance<T>),
+    Zero(LinkRead, Distance<T>),
     /// The band decides it, and the reading's slack reads it another way
     /// ([`metric::settle_as`]): no escalation. In band (row 1(b)): a tighter
     /// band shrinks the slack.
@@ -1462,10 +1476,10 @@ impl<T: Decide> Unread<T> {
 
     /// The K row of the reading that refused, where it was one gate's:
     /// in band, or a decided zero.
-    pub(crate) fn predicate(&self) -> Option<&'static str> {
+    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self.why()? {
             Unsettled::InBand(why) => why.predicate,
-            Unsettled::Zero(name, _) => Some(name),
+            Unsettled::Zero(name, _) => Some(name.erased()),
             Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
         }
     }
@@ -2017,10 +2031,10 @@ pub(crate) enum ArcReach {
 
 impl ArcReach {
     /// The K row the arc's clearance is read under.
-    pub(crate) fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> LinkRead {
         match self {
-            Self::Near => LinkRead::Arc.key(),
-            Self::Out => LinkRead::ArcReach.key(),
+            Self::Near => LinkRead::Arc,
+            Self::Out => LinkRead::ArcReach,
         }
     }
 
@@ -2775,8 +2789,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record, pending 6592's `Alike`
-        // (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`). Every reference is read at
+        // stays live on the record. Every reference is read at
         // `q`'s distance first; only where none answers there is each read
         // again out at its wedge's reach ([`ArcReach::Out`]). A reference
         // refused at `q`'s distance is kept by its standing
@@ -2986,13 +2999,41 @@ impl<T: Decide, R: Picture<T>> Link<T, R> {
         })
     }
 
+    /// **Where the ray `r` cuts the wedge `(a, b)` of sector `s`**: where it
+    /// meets the wedge's far side ([`picture::Picture::cut`]), a real point
+    /// of the face for points, the direction at the wedge's far side along
+    /// it for directions. `None` where it is off the plane, on one of the
+    /// wedge's rays or outside it. One in band of the plane or of either
+    /// ray, and not decided outside, is [`TouchUnread::InBand`].
+    fn cut_at(
+        &self,
+        s: &Sector<T, R>,
+        (a, b): (R, R),
+        r: R,
+        rd: Reading<T>,
+    ) -> Result<Option<R>, TouchUnread> {
+        use Sign::{Negative, Positive, Zero};
+        let (p, m) = (self.cone.p, s.outward);
+        let sides = (
+            a.turn(p, m, r, rd.into()).ok(),
+            b.turn(p, m, r, rd.into()).ok(),
+        );
+        if matches!(sides, (Some(Negative), _) | (_, Some(Positive))) {
+            return Ok(None);
+        }
+        match (self.cone.side(s, r, rd.into()), sides) {
+            (Some(Positive | Negative), _)
+            | (Some(Zero), (Some(Zero), Some(Negative)) | (Some(Positive), Some(Zero))) => Ok(None),
+            (Some(Zero), (Some(Positive), Some(Negative))) => {
+                r.cut(p, m, (a, b)).map(Some).ok_or(TouchUnread::InBand)
+            }
+            _ => Err(TouchUnread::InBand),
+        }
+    }
+
     /// **Sector `s`'s pieces**: each wedge cut at every ray in `rays`
-    /// lying strictly inside it, each piece as its two bounding rays
-    /// where they meet the wedge's far side ([`picture::Picture::cut`]):
-    /// real points of the face for points, directions at the wedge's far
-    /// side along them for directions. A ray on the
-    /// plane is decided inside the wedge, on one of its rays, or outside;
-    /// one in band of the plane, outside the wedge or the piece refuses.
+    /// lying strictly inside it ([`Self::cut_at`]), each piece as its two
+    /// bounding rays.
     fn pieces(
         &self,
         s: &Sector<T, R>,
@@ -3005,27 +3046,8 @@ impl<T: Decide, R: Picture<T>> Link<T, R> {
         for &(a, b) in &s.wedges {
             let mut cuts: Vec<R> = Vec::new();
             for &r in rays {
-                let sides = (
-                    a.turn(p, m, r, rd.into()).ok(),
-                    b.turn(p, m, r, rd.into()).ok(),
-                );
-                let outside = matches!(sides, (Some(Negative), _) | (_, Some(Positive)));
-                let inside = match self.cone.side(s, r, rd.into()) {
-                    Some(Zero) => match sides {
-                        (Some(Positive), Some(Negative)) => true,
-                        (Some(Zero), Some(Negative)) | (Some(Positive), Some(Zero)) => false,
-                        _ if outside => false,
-                        _ => return Err(TouchUnread::InBand),
-                    },
-                    Some(_) => false,
-                    None if outside => false,
-                    None => return Err(TouchUnread::InBand),
-                };
-                if !inside {
+                let Some(c) = self.cut_at(s, (a, b), r, rd)? else {
                     continue;
-                }
-                let Some(c) = r.cut(p, m, (a, b)) else {
-                    return Err(TouchUnread::InBand);
                 };
                 // In turn from `a`: after every cut it is left of.
                 let mut slot = cuts.len();
@@ -3383,11 +3405,22 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 false,
                 Some(bounds),
             ),
-            TangentFan::Edge { along, reach, edge } => (
-                turned(outward, along, reach, true),
-                false,
-                Some([edge, edge]),
-            ),
+            TangentFan::Edge {
+                along,
+                reach,
+                edge,
+                ends,
+            } => {
+                let mut wedges = turned(outward, along, reach, true);
+                if let Some(LineEnds { ahead, behind }) = ends {
+                    let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
+                        unreachable!("a half plane's fan is four wedges");
+                    };
+                    *first = first.to_vertex(ahead);
+                    *last = last.to_vertex(behind);
+                }
+                (wedges, false, Some([edge, edge]))
+            }
             TangentFan::Inside { reach, frame } => {
                 let along = in_plane(apex, outward, frame, band)?;
                 (
@@ -5487,7 +5520,8 @@ pub(crate) mod rest {
     /// with two planar faces on each other refuses then ([`slit`]), and
     /// is otherwise held to its first order ([`first_order`]); one whose
     /// sheets pair into lenses or lunes is read over the rest of it, its
-    /// horns but the lunes' caps among it ([`lensed`]), and any other
+    /// horns but the lunes' caps among it ([`lensed`]), or where that does
+    /// not read, a crossing (1) still reads there, and any other
     /// holds its horns to the thorns they bound, a thorn its sectors'
     /// material holds (or a needle outside it) a [`TouchVerdict::Crossing`]
     /// where the sectors read one material ([`super::second_order::thorns`]).
@@ -5524,11 +5558,21 @@ pub(crate) mod rest {
             return TouchVerdict::Unread(why);
         }
         // A link with lenses or lunes reads its horns against its
-        // remainder, which their doubled sheets do not cloud.
+        // remainder, which their doubled sheets do not cloud. Where they do
+        // not read, a crossing decided elsewhere in the link is one still.
+        let or_crossing = |unread: TouchVerdict| match sectors_material(link, rd) {
+            TouchVerdict::Crossing => TouchVerdict::Crossing,
+            _ => unread,
+        };
         match super::second_order::lenses(link, rd) {
             Ok(lenses) if lenses.is_empty() => {}
-            Ok(lenses) => return lensed(link, &lenses, band, rd),
-            Err(why) => return TouchVerdict::Unread(why),
+            Ok(lenses) => {
+                return match lensed(link, &lenses, band, rd) {
+                    unread @ TouchVerdict::Unread(_) => or_crossing(unread),
+                    decided => decided,
+                };
+            }
+            Err(why) => return or_crossing(TouchVerdict::Unread(why)),
         }
         // A thorn read inside the sectors' material, or a needle outside
         // it, winds a third value beside the two of a rest: a crossing
@@ -7957,12 +8001,15 @@ mod standing_rows {
             Ok(Refusal::InBand)
         );
         let origin = Point3::new(0.0, 0.0, 0.0);
-        let zero = Unsettled::Zero("t", Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)));
+        let zero = Unsettled::Zero(
+            crate::link::LinkRead::Arc,
+            Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)),
+        );
         assert_eq!(zero.refusal(), Ok(Refusal::InBand));
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).expect("a valid band"),
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -7992,7 +8039,7 @@ mod turn_unread_rows {
         let cause = |margin| Indeterminate {
             margin,
             band,
-            predicate: Some(crate::link::LinkRead::Wedge.key()),
+            predicate: Some(crate::link::LinkRead::Wedge.erased()),
             terminal_sliver: false,
         };
         assert_eq!(

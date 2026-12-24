@@ -232,6 +232,14 @@ pub(super) fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> 
     geom_core::scalar_map::Reads::read_brackets(e)
 }
 
+/// A surface read at `Interval` by its brackets, one read of the whole
+/// record ([`geom_core::scalar_map::Reads::read_brackets`]).
+pub(super) fn certified_surface<T: geom_core::CertifiedBounds>(
+    surface: &Surface<T>,
+) -> Surface<Interval> {
+    geom_core::scalar_map::Reads::read_brackets(surface)
+}
+
 /// A traversed carrier and its span read at `Interval` by their brackets,
 /// one read of the pair ([`geom_core::scalar_map::Reads::read_brackets`]).
 pub(super) fn certified_traversed<T: geom_core::CertifiedBounds>(
@@ -2039,37 +2047,24 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                 let Some(image) = image.net() else {
                     unreachable!("a fitted or a general image draws a net")
                 };
-                // The engine subdivides the WHOLE stored image, so
-                // a cache whose carrier interval is a sub-range of
-                // its image's domain would have the lane integrate
-                // along chart the face does not bound. Exact
-                // structure, like every other read on this path.
-                let (d0, d1) = image.domain();
+                // An edge may span part of its stored image: an offset
+                // fitted face cut by planes, whose sections run across the
+                // fit's window, and a child of `split_edge`, which carries
+                // its parent's image. The engine subdivides the piece it is
+                // handed whole, so it is handed the part the edge spans
+                // ([`TrimPiece::over`]), whose ends are exact numbers. The
+                // refusal first, for the reason the held-value read gives
+                // ([`exact_value`]).
                 let (r0, r1) = (ring(t0), ring(t1));
-                // Two producers at rest store a sub-range, both filed
-                // as
-                // `work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`:
-                // an offset fitted face cut by planes (`replace_face`'s
-                // derived plane × fit sections, each spanning the fit's
-                // window while its edge spans part of it), pinned by
-                // `encl_curved_loft_shell::a_moved_fitted_cap_stands_its_corners_on_the_held_sides`;
-                // and `split_edge` on a seam holding a `General` row,
-                // which carries the parent's image to each child over
-                // the child's part of it, pinned by `sweep`'s
-                // `split_edge_fitted_rows::the_mint_rederives_the_carried_rows_and_the_trimmed_lane_refuses_their_sub_range`.
-                // The trimmed lane subdivides the STORED image whole,
-                // so a sub-range would get a certified number for
-                // chart the face does not bound; it refuses instead.
                 let point = |r: Interval| r.ends().and_then(Ends::point);
-                if point(r0) != Some(d0) || point(r1) != Some(d1) {
+                let (Some(r0), Some(r1)) = (point(r0), point(r1)) else {
                     return Err(PropsError::QuadratureUnsupported {
-                        what: "a net trim image whose carrier interval is not its \
-                               own knot domain — the trimmed lane subdivides the \
-                               stored image whole, and a sub-range would integrate \
-                               along chart the face does not bound",
+                        what: "a net trim image whose carrier interval's ends are no \
+                               single numbers — the trimmed lane splits the stored \
+                               image at them",
                     });
-                }
-                Some(TrimPiece::new(
+                };
+                let piece = TrimPiece::new(
                     image.knots_f64_interim().clone(),
                     image
                         .control()
@@ -2077,7 +2072,8 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                         .map(|p| (ring(p.x) + du, ring(p.y) + dv))
                         .collect(),
                     image.weights_f64_interim().to_vec(),
-                )?)
+                )?;
+                Some(piece.over((r0, r1))?)
             }
             Pcurve::Harmonic { .. } => {
                 return Err(PropsError::QuadratureUnsupported {
@@ -2114,14 +2110,13 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             }
         };
-        let chord = TrimChord {
+        chords.push(TrimChord {
             a,
             b,
             piece,
             forward: le.forward,
             env: ring(chord_envelope(cache)),
-        };
-        chords.push(quad::trim_past_seam(chord, payload, band)?);
+        });
     }
     // **One bracket per shared vertex.** Two consecutive half-edges
     // meet at a vertex, and each reads it through its OWN pcurve —
@@ -2142,19 +2137,18 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         chords[i].b = merged;
         chords[j].a = merged;
     }
+    // A boundary past the seam of its closed chart is read on the chart's
+    // net repeated over the laps it touches.
+    let (chords, chart) = quad::trim_in_cover(chords, payload, band)?;
     let control = about(
-        payload
-            .control()
-            .iter()
-            .map(|p| [ring(p.x), ring(p.y), ring(p.z)])
-            .collect(),
+        chart.control().iter().map(|p| [p.x, p.y, p.z]).collect(),
         centre,
     );
     let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
+        chart.knots_u_f64_interim(),
+        chart.knots_v_f64_interim(),
         &control,
-        payload.weights_f64_interim(),
+        chart.weights_f64_interim(),
     )?;
     quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
 }

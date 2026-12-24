@@ -47,7 +47,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
 use geom::SurfaceKind;
-use geom_brep::recourse::{Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
+use geom_brep::recourse::{RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
 use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
 use geom_core::{Band, BandError, Decided, Indeterminate, Sign, Tol};
 use slotmap::SecondaryMap;
@@ -712,11 +712,11 @@ pub enum MergeCoplanarError {
 /// [`crate::BooleanError::EdgeUndescribed`]).
 ///
 /// **Not carried by the façade.** Every refusal it rides ends in the
-/// kernel's own ending ([`undescribed_ending`]): the defect ending, or a
-/// fitted carrier's last resort. Neither is a move of the geometry, so
-/// nothing branches on the arm. Falsifier: an arm a move of the geometry
-/// reaches, which would owe its own decision and lever rather than a
-/// carry.
+/// kernel's own ending ([`undescribed_ending`]): the defect ending or the
+/// last resort; or, where the gate measured a size of the two faces in
+/// band, in that decision's lever, which rides `cause` and not this arm. So nothing branches on the arm. Falsifier:
+/// an arm a move of the geometry reaches with no `cause`, which would owe
+/// its own decision and lever rather than a carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeDescribeFailure {
     /// The edge carries no certified curve to re-describe, or its
@@ -920,20 +920,47 @@ pub(crate) fn refusal_payload(cause: &EulerOpError) -> String {
     }
 }
 
-/// The ending of an edge the describer could not describe, at both
-/// doors: the certification table's own, read at a build, where the
-/// description was offered on a fitted carrier, whose miss may be the
-/// fit's limit (`geom_brep::recourse::Unsized::Fit`); otherwise the
-/// defect ending, since the kernel constructed an exact carrier, or its
-/// walk broke.
-pub(crate) fn undescribed_ending(cause: Option<&EulerOpError>, fitted: bool) -> String {
+/// The certification refusal of an undescribed edge, where the gate gave
+/// one.
+fn uncertified(cause: Option<&EulerOpError>) -> Option<&geom_brep::CertifyError> {
     match cause {
-        Some(EulerOpError::DescriptionUncertified { error, .. }) if fitted => error
-            // reads-at: build — the merge built the description, so its ending is a build's
-            .ending(Reading::Build)
-            .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
-        _ => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
+        Some(EulerOpError::DescriptionUncertified { error, .. }) => Some(error),
+        _ => None,
     }
+}
+
+/// The ending of an edge the describer could not describe, at every run
+/// door: the certification's own of a description the kernel built, on a
+/// `fitted` carrier or an exact one
+/// ([`geom_brep::CertifyError::built_ending`]); with no certification
+/// refusal, the defect ending, since the describer's walk broke. At the
+/// import door a defect is the file's. After its joint, and empty where the
+/// refusal is read at no door.
+pub(crate) fn undescribed_ending(
+    cause: Option<&EulerOpError>,
+    fitted: bool,
+    at: Option<geom_brep::recourse::ReadAt>,
+) -> String {
+    // reads-at: build — the merge built the description, so its ending is a build's
+    let Some(door) = geom_brep::recourse::at_build(at) else {
+        return String::new();
+    };
+    let ending = uncertified(cause).map_or_else(
+        || geom_brep::recourse::defect_ending(door).to_owned(),
+        |error| error.built_ending(fitted, door),
+    );
+    format!(". {ending}")
+}
+
+/// The class of [`undescribed_ending`] on an exact carrier.
+///
+/// # Errors
+///
+/// [`geom_core::ladder::Aborts`] where it is the defect ending.
+pub(crate) fn undescribed_standing(cause: Option<&EulerOpError>) -> geom_brep::recourse::Standing {
+    uncertified(cause).map_or(Err(geom_core::ladder::Aborts), |error| {
+        error.built_standing(false)
+    })
 }
 
 impl DescribeRefusal {
@@ -1468,8 +1495,11 @@ impl MergeCoplanarError {
             Self::OneRecordUncertified { error } => write!(
                 f,
                 "merge_coplanar_faces: a face the merge decided one carrier with its run does \
-                 not certify on the record the run was left on: {error}. {}",
-                geom_core::KERNEL_DEFECT_ENDING
+                 not certify on the record the run was left on: {error}{}",
+                geom_brep::recourse::defect_after(
+                    // reads-at: build — the merge built the record, at a build
+                    geom_brep::recourse::at_build(at)
+                )
             ),
             Self::ClassUnheld { refusal } => write!(f, "merge_coplanar_faces: {refusal}"),
             Self::PairExtentUnread { face } => write!(
@@ -1549,17 +1579,20 @@ impl MergeCoplanarError {
                     write!(f, " ({})", refusal_payload(cause))?;
                 }
                 f.write_str(". The body is untouched")?;
-                match at {
-                    Some(_) => write!(f, ". {}", undescribed_ending(cause.as_deref(), *fitted)),
-                    None => Ok(()),
-                }
+                f.write_str(&undescribed_ending(cause.as_deref(), *fitted, at))
             }
             Self::KeptBoundaryOffFace { diag, .. } => write!(
                 f,
                 "{}",
-                diag.undecided(
+                geom_brep::recourse::undecided_at(
+                    diag,
                     edge_on_faces_subject!("an edge of a face the merge keeps"),
-                    diag.lever_ending(EDGE_ON_FACES_LEVER)
+                    at.map(|at| {
+                        geom_brep::recourse::LeverOnly {
+                            lever: EDGE_ON_FACES_LEVER,
+                        }
+                        .recourse(RefusedArm::Undecided(diag), at)
+                    })
                 )
             ),
             Self::KeptBoundaryUndecided {
@@ -1604,8 +1637,14 @@ impl MergeCoplanarError {
                 ..
             } => write!(
                 f,
-                "along an edge of a face the merge keeps, {stations}. {}",
-                stations.ending(CROSS_OR_SMOOTH, geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                "along an edge of a face the merge keeps, {stations}{}",
+                // reads-at: at_rest — a stored body is at rest at every run door
+                geom_brep::recourse::at_rest(at)
+                    .map(|at| format!(
+                        ". {}",
+                        stations.ending(CROSS_OR_SMOOTH, geom_brep::recourse::defect_ending(at))
+                    ))
+                    .unwrap_or_default()
             ),
             Self::KeptBoundaryMixed { stations: None, .. } => write!(
                 f,
@@ -4225,9 +4264,14 @@ mod tests {
                     b'c' => Err(R::Copies { ring }),
                     _ => {
                         let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
-                        let cause = crate::validate::decide("test_outline_slot", margin, band)
-                            .map(|sign| panic!("in band, read {sign:?}"))
-                            .unwrap_err();
+                        let cause = crate::validate::decide(
+                            geom_core::test_support::StandIn::Reading,
+                            margin,
+                            band,
+                        )
+                        .map_err(geom_core::Escalation::erased)
+                        .map(|sign| panic!("in band, read {sign:?}"))
+                        .unwrap_err();
                         Err(R::Undecided {
                             ring,
                             cause: crate::pcurves::ChainSideUnread::InBand(cause),
@@ -4241,7 +4285,7 @@ mod tests {
                 .verdicts
                 .iter()
                 .map(|v| {
-                    assert_eq!(v.predicate, RingPlaceRead::Outline.key());
+                    assert_eq!(v.predicate, RingPlaceRead::Outline.erased());
                     v.sign == Sign::Positive
                 })
                 .collect();
@@ -4255,13 +4299,21 @@ mod tests {
         assert_eq!(read(b"unp"), (vec![Some(1)], vec![no, no, yes], vec![]));
         assert_eq!(
             read(b"un"),
-            (vec![], vec![no], vec![Some(RingPlaceRead::Outline.key())])
+            (
+                vec![],
+                vec![no],
+                vec![Some(RingPlaceRead::Outline.erased())]
+            )
         );
         assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
         assert_eq!(read(b"cp"), (vec![Some(0)], vec![no, yes], vec![]));
         assert_eq!(
             read(b"cn"),
-            (vec![], vec![no], vec![Some(RingPlaceRead::Outline.key())])
+            (
+                vec![],
+                vec![no],
+                vec![Some(RingPlaceRead::Outline.erased())]
+            )
         );
     }
 

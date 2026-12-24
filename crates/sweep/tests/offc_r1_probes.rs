@@ -362,9 +362,10 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
     let Ok(Surface::Approx(live)) = body.face_surface(face) else {
         panic!("the wall carries an approximating surface")
     };
-    let geom::SurfaceDescription::Offset { base, .. } = live.description() else {
-        panic!("an offset describes this surface")
-    };
+    let (base, _) = live
+        .description()
+        .offset()
+        .expect("an offset describes this surface");
     let base = Arc::clone(base);
     let honest =
         geom_brep::approx_offset_surface_at(Arc::clone(&base), D, ENGINE_FIT_TARGET, band())
@@ -478,7 +479,12 @@ fn a_split_clears_or_refuses_a_finished_approx_walled_body() {
     let body = finished("the twisted Approx body", body, Tol::witness());
     let level = |z: f64| topo::SplitPlane {
         origin: Point3::new(0.0, 0.0, z),
-        normal: geom_core::UnitVec3::new(Vec3::unit_z(), "the cut's normal", band()).expect("ẑ"),
+        normal: geom_core::UnitVec3::new(
+            Vec3::unit_z(),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .expect("ẑ"),
     };
     let top = body
         .points()

@@ -8698,7 +8698,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             .section_of(
                                 carrier.mid_point(t0, t1),
                                 None,
-                                InteriorCutRead::Half.key(),
+                                InteriorCutRead::Half,
                                 band,
                             )
                             .map_err(|e| esc(e.diag()))?
@@ -9861,7 +9861,7 @@ mod tests {
                 geom_core::Indeterminate {
                     margin,
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_brep::ChartIncidence::Cone.key()),
+                    predicate: Some(geom_brep::ChartIncidence::Cone.erased()),
                     terminal_sliver: false,
                 },
             ))
@@ -11124,7 +11124,7 @@ mod tests {
                     diag,
                 })) => assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::WedgeRead::SecondOrder.key()),
+                    Some(geom_brep::WedgeRead::SecondOrder.erased()),
                     "order {order}: the escalation is the station's sagitta"
                 ),
                 other => panic!("order {order}: an in-band bend must refuse typed, got {other:?}"),
@@ -11503,7 +11503,7 @@ mod tests {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band.zero() * band.escalate()).sqrt()),
             band,
-            predicate: Some(geom_brep::WedgeRead::Arm.key()),
+            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
             terminal_sliver: false,
         };
         let text = BooleanError::from(crate::merge_faces::MergeCoplanarError::of_kept_boundary(
@@ -11602,7 +11602,7 @@ mod tests {
         let in_band = geom_core::Indeterminate {
             margin: MarginDiag::value(band.zero() * (1.0 + 5e-8)),
             band,
-            predicate: Some(geom_brep::CertifyRead::OnSurface2.key()),
+            predicate: Some(geom_brep::CertifyRead::OnSurface2.erased()),
             terminal_sliver: false,
         };
         let certification = |error| EulerOpError::DescriptionUncertified {
@@ -11729,7 +11729,7 @@ mod tests {
             ),
         ] {
             let (merged, err) = said(carrier, cause);
-            let text = err.to_string();
+            let text = err.render(geom_brep::recourse::Reading::Build);
             assert!(
                 matches!(err, BooleanError::EdgeUndescribed { .. }),
                 "{label}: {err:?}"
@@ -12548,7 +12548,7 @@ mod spline_seam_rows {
             band(),
         );
         assert!(
-            matches!(analytic, Err(e) if e.diag().predicate == Some(geom_brep::WedgeRead::Arm.key())),
+            matches!(analytic, Err(e) if e.diag().predicate == Some(geom_brep::WedgeRead::Arm.erased())),
             "the carriers' implicit forms: {analytic:?}"
         );
     }

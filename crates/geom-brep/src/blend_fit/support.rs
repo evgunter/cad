@@ -10,7 +10,7 @@ use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::{Point3, Vec3};
 
-use super::BlendFitError;
+use super::BlendDescriptionError;
 use crate::offset_fit::dot_spans;
 
 /// The shape of a served support, by its signed distance along its chart
@@ -35,26 +35,27 @@ pub(super) struct Support {
     shape: Shape,
 }
 
-impl Support {
-    /// The reading of support `index`.
-    pub(super) fn of(index: usize, surface: &Surface<f64>) -> Result<Self, BlendFitError> {
+impl Shape {
+    /// The shape of `surface` and the point its distance is taken from, or
+    /// `None` for a kind that is not served.
+    fn of(surface: &Surface<f64>) -> Option<(Point3<f64>, Self)> {
         let (frame, shape) = match surface {
             Surface::Plane { frame } => (
                 frame,
-                Shape::Flat {
+                Self::Flat {
                     normal: frame.axis(),
                 },
             ),
             Surface::Cylinder { frame, radius } => (
                 frame,
-                Shape::Round {
+                Self::Round {
                     axis: Some(frame.axis()),
                     radius: radius.get(),
                 },
             ),
             Surface::Sphere { frame, radius } => (
                 frame,
-                Shape::Round {
+                Self::Round {
                     axis: None,
                     radius: radius.get(),
                 },
@@ -63,16 +64,22 @@ impl Support {
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
-            | Surface::Approx(_) => {
-                return Err(BlendFitError::Support {
-                    support: index,
-                    kind: surface.kind(),
-                });
-            }
+            | Surface::Approx(_) => return None,
         };
+        Some((frame.origin(), shape))
+    }
+}
+
+impl Support {
+    /// The reading of support `index`.
+    pub(super) fn of(index: usize, surface: &Surface<f64>) -> Result<Self, BlendDescriptionError> {
+        let (origin, shape) = Shape::of(surface).ok_or(BlendDescriptionError::Support {
+            support: index,
+            kind: surface.kind(),
+        })?;
         Ok(Self {
             index,
-            origin: frame.origin(),
+            origin,
             shape,
         })
     }
@@ -103,22 +110,43 @@ impl Support {
     pub(super) fn normal(&self, x: Point3<f64>) -> Vec3<f64> {
         match self.shape {
             Shape::Flat { normal } => normal,
+            Shape::Round { axis, .. } => self.off_axis(x, axis).normalize(),
+        }
+    }
+
+    /// How the gradient of [`Self::distance`] at `x` turns as `x` moves by
+    /// `v`: the distance's second derivative, a symmetric map.
+    pub(super) fn turn(&self, x: Point3<f64>, v: Vec3<f64>) -> Vec3<f64> {
+        match self.shape {
+            Shape::Flat { .. } => v * 0.0,
             Shape::Round { axis, .. } => {
-                let q = self.off_axis(x, axis);
-                q * (1.0 / q.norm())
+                let (n, away) = self.off_axis(x, axis).direction_and_length();
+                let v = axis.map_or(v, |a| v - a * v.dot(a));
+                (v - n * v.dot(n)) * (1.0 / away)
             }
+        }
+    }
+
+    /// How sharply the distance curves within `reach` of the sheet at
+    /// `level`, in radians per metre: [`Level::turning`] at a point.
+    pub(super) fn curving(&self, level: f64, reach: f64) -> f64 {
+        match self.shape {
+            Shape::Flat { .. } => 0.0,
+            Shape::Round { radius, .. } => 1.0 / (radius + level - reach).max(0.0),
         }
     }
 
     /// Whether the support has a sheet at `level`, a signed distance from
     /// it.
-    pub(super) fn admits_level(&self, level: f64) -> Result<(), BlendFitError> {
+    pub(super) fn admits_level(&self, level: f64) -> Result<(), BlendDescriptionError> {
         match self.shape {
-            Shape::Round { radius, .. } if radius + level <= 0.0 => Err(BlendFitError::NoRoom {
-                support: self.index,
-                radius,
-                length: level.abs(),
-            }),
+            Shape::Round { radius, .. } if radius + level <= 0.0 => {
+                Err(BlendDescriptionError::NoRoom {
+                    support: self.index,
+                    radius,
+                    length: level.abs(),
+                })
+            }
             Shape::Flat { .. } | Shape::Round { .. } => Ok(()),
         }
     }
@@ -135,14 +163,14 @@ impl Support {
     /// falls to `−R²/(A² − R²)`, if it ever does, and from `φ = π/2` on
     /// it is at least `2R²`. So there is one crossing on each side
     /// wherever `d² < 2R²`.
-    pub(super) fn one_foot_each_side(&self, d: f64) -> Result<(), BlendFitError> {
+    pub(super) fn one_foot_each_side(&self, d: f64) -> Result<(), BlendDescriptionError> {
         match self.shape {
             Shape::Round { radius, .. } => {
                 let (d2, r2) = (Interval::point(d).sqr(), Interval::point(radius).sqr());
                 if certified_hi(d2 - r2 - r2) < 0.0 {
                     Ok(())
                 } else {
-                    Err(BlendFitError::NoRoom {
+                    Err(BlendDescriptionError::NoRoom {
                         support: self.index,
                         radius,
                         length: d,

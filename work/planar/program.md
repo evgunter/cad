@@ -2,7 +2,7 @@
 id: planar
 kind: program
 title: PLANAR — two curves in one plane read once, through C5's plane instance, by profile validation, check 9, the census and both ray walks
-status: ready
+status: blocked
 opened: 2026-11-22
 group: kernel/geom/curves
 prefix: planar/
@@ -34,6 +34,12 @@ Not this program's: profile's joint pass; the two fillet
 constructions' placement (LB4 and their own rows); the touch kind on
 `curve_pair::Meeting`, which is ONECOPY's P1 row and which two units
 here wait on.
+
+**The first two units, the differential and the move of profile's pair
+pass are OVOID's** since 2026-12-24 (Ev, in chat), because the ovoid
+waits on them, with the two rows that they carry and the touch kind that
+was ONECOPY's. What is left here reads what they build, and nothing here
+that waits on them can start first.
 
 ## Why a program of its own
 

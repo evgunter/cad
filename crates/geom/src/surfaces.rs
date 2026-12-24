@@ -1970,9 +1970,10 @@ mod tests {
             panic!("an approximating surface lifted to another variant");
         };
         assert_eq!(lifted.window(), ApproxWindow::of(&*fit));
-        let SurfaceDescription::Offset { d, .. } = lifted.description() else {
-            panic!("an offset describes this surface")
-        };
+        let (_, d) = lifted
+            .description()
+            .offset()
+            .expect("an offset describes this surface");
         assert_eq!(d.value, 0.25);
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
             let p = sd.eval(Dual::constant(u), Dual::constant(v));
@@ -2468,18 +2469,27 @@ mod tests {
             Err(SpineMiss::Ring {
                 verdict: Err(cause),
                 ..
-            }) => cause.predicate == Some(crate::rows::RingConvention::Ring.key()),
+            }) => cause.predicate == Some(crate::rows::RingConvention::Ring.erased()),
             _ => false,
         };
-        let got = SpineRegular::regular_as("p3", s, geom_core::Size::fixture(r), band);
+        let got = SpineRegular::regular_as(
+            geom_core::test_support::StandIn::Reading,
+            s,
+            geom_core::Size::fixture(r),
+            band,
+        );
         assert!(ring_refuses(got), "f64: the ring half escalates");
         assert!(
             RingTorus::new(s, r, band).is_err(),
             "the ring's own mint refuses the same pair"
         );
         let iv = geom_core::Interval::from_f64;
-        let at_interval =
-            SpineRegular::regular_as("p3", iv(s), geom_core::Size::fixture(iv(r)), band);
+        let at_interval = SpineRegular::regular_as(
+            geom_core::test_support::StandIn::Reading,
+            iv(s),
+            geom_core::Size::fixture(iv(r)),
+            band,
+        );
         assert!(
             matches!(
                 at_interval,
@@ -2491,7 +2501,13 @@ mod tests {
             "Interval: P3 itself escalates: {at_interval:?}"
         );
         assert!(
-            SpineRegular::regular_as("p3", 1.9, geom_core::Size::fixture(r), band).is_ok(),
+            SpineRegular::regular_as(
+                geom_core::test_support::StandIn::Reading,
+                1.9,
+                geom_core::Size::fixture(r),
+                band
+            )
+            .is_ok(),
             "a spine clear of the band mints its token"
         );
     }

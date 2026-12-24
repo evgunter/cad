@@ -2,8 +2,9 @@
 id: a-re-picked-plane-is-not-drawn
 kind: issue
 title: the re-pick tool does not draw the plane, axis or frame it holds, where the split, mirror and placement tools do
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -27,3 +28,9 @@ A re-pick of their `tool` slot holds a `PlaneSeat`
 the body is read off the node. `DocSession::plane_taken` and
 `marks::plane_across` then draw it. A re-pick of a frame or an axis draws as a
 mate's does (`marks::given`).
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-committed-split-or-mirror-does-not-show-its-plane`
+
+Both are a committed split or mirror whose plane is not drawn, at rest
+and under the re-pick tool, and both are answered by
+`marks::plane_across` in `frame_marks`. The finding is carried there.

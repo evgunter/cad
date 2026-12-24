@@ -995,6 +995,7 @@ impl<T: Real> Body<T> {
     ///
     /// Returns `None` if `face` is stale;
     /// [a foreign key is not caught](self#key-validity-stale-vs-foreign).
+    #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     #[doc(hidden)]
     #[must_use]
     pub fn flipped_face_sense_for_tests(&self, face: FaceKey, tol: geom_core::Tol) -> Option<Self>

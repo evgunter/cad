@@ -2451,15 +2451,17 @@ impl FindingFamily {
     }
 
     /// The family's one recourse, where it is one sentence whatever the
-    /// finding; `None` where the family is one decision whose ending
-    /// reads the finding's verdict and margin, or (the session box) where
+    /// finding, the same at every run door and the file's at the import
+    /// door, and nothing of a door's where it is read at none; `None`
+    /// also where the family is one decision whose ending reads the finding's verdict and margin, or (the session box) where
     /// a member's recourse is its cause's.
     #[must_use]
-    pub const fn recourse(self) -> Option<&'static str> {
+    pub fn recourse(self, at: Option<geom_brep::recourse::ReadAt>) -> Option<&'static str> {
         match self {
             Self::Tolerance => Some(crate::validate::TOLERANCE),
             Self::Structure | Self::Scaffolding | Self::Description => {
-                Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                // reads-at: at_rest — a finding is about a body at rest
+                geom_brep::recourse::at_rest(at).map(geom_brep::recourse::defect_ending)
             }
             Self::SessionBox
             | Self::Certificate
@@ -2658,6 +2660,7 @@ mod tests {
     fn a_refusal_is_an_escalation_only_where_every_finding_reads_in_band() {
         use super::{CensusDecision, CensusEscalation, NotFinished};
         use crate::validate::{CensusSubject, CensusUnsupportedCause as Cause, ValidationError};
+        use geom_core::test_support::StandIn;
         let cause = |predicate| geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-9),
             band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
@@ -2673,50 +2676,50 @@ mod tests {
         let rows = [
             (
                 ValidationError::CensusEscalated {
-                    cause: cause(geom_brep::PlaneEqRead::Offset.key()),
+                    cause: cause(geom_brep::PlaneEqRead::Offset.erased()),
                 },
                 CensusDecision::Touch,
-                geom_brep::PlaneEqRead::Offset.key(),
+                geom_brep::PlaneEqRead::Offset.erased(),
             ),
             (
                 ValidationError::CensusEscalated {
-                    cause: cause(crate::census::CensusRead::SpanRounding.key()),
+                    cause: cause(crate::census::CensusRead::SpanRounding.erased()),
                 },
                 CensusDecision::SpanOverlap,
-                crate::census::CensusRead::SpanRounding.key(),
+                crate::census::CensusRead::SpanRounding.erased(),
             ),
             (
                 unsupported(Cause::ContactLane(
                     crate::contact::ContactRefusal::Escalated {
-                        diag: cause("contact_gap"),
+                        diag: cause(StandIn::Reading.erased()),
                     },
                 )),
                 CensusDecision::FacesTouch,
-                "contact_gap",
+                StandIn::Reading.erased(),
             ),
             (
                 unsupported(Cause::ChartRegion(crate::ChartRegionError::Escalated(
-                    cause("region_overlap"),
+                    cause(StandIn::Another.erased()),
                 ))),
                 CensusDecision::RegionsOverlap,
-                "region_overlap",
+                StandIn::Another.erased(),
             ),
             (
                 unsupported(Cause::Containment(crate::ContainError::Escalated {
                     decision: placed,
                     escalation: straddle,
-                    diag: cause("loop_boundary"),
+                    diag: cause(StandIn::Reading.erased()),
                 })),
                 CensusDecision::Containment {
                     decision: placed,
                     escalation: straddle,
                 },
-                "loop_boundary",
+                StandIn::Reading.erased(),
             ),
         ];
         let read =
             |findings: Vec<ValidationError>| NotFinished::for_tests(findings).census_escalation();
-        for (finding, decision, predicate) in &rows {
+        for &(ref finding, ref decision, predicate) in &rows {
             let got = read(vec![finding.clone()]);
             assert_eq!(
                 got,
@@ -2727,7 +2730,7 @@ mod tests {
                 "{predicate}: its decision, reason and cause"
             );
             let recourse = got.unwrap().recourse();
-            let own = finding.to_string();
+            let own = finding.render(geom_brep::recourse::Reading::AtRest);
             assert!(
                 own.ends_with(recourse.as_ref()) && recourse.starts_with("Recourse"),
                 "{predicate}: the finding's own recourse {recourse:?}, in {own:?}"
@@ -2933,7 +2936,7 @@ pub(crate) mod standing_tests {
             cause: TieRefused::InBand(Indeterminate {
                 margin: MarginDiag::value(margin),
                 band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.key()),
+                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.erased()),
                 terminal_sliver: false,
             }),
         }
@@ -3156,6 +3159,10 @@ pub(crate) mod standing_tests {
         ("Budget", "a measurement given less than one reading"),
         ("EmptyContains", "a measurement asked of an empty range"),
         (
+            "NegativeTolerance",
+            "a claim on a volume given a negative tolerance",
+        ),
+        (
             "CarrierTilt",
             "a declaration whose carriers are decided apart",
         ),
@@ -3190,7 +3197,7 @@ pub(crate) mod standing_tests {
     const ROW_TWO_WITH_A_LEVER: &[(&str, &str)] = &[
         (
             "ApproxLaneUnsupported",
-            "no offset-fit door at the interval scalar; check at f64",
+            "no fitting door at the interval scalar; check at f64",
         ),
         (
             "CensusLaneUnsupported",
@@ -3278,7 +3285,7 @@ pub(crate) mod standing_tests {
         let straddle = Indeterminate {
             margin: MarginDiag::enclosure(5e-9, 2e-8),
             band,
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert!(!geom_core::ladder::in_band(&straddle));

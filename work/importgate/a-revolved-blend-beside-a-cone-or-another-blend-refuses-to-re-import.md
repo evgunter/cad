@@ -2,10 +2,11 @@
 id: a-revolved-blend-beside-a-cone-or-another-blend-refuses-to-re-import
 kind: issue
 title: A turned part with a fillet beside a cone, or two arcs in a row, refuses to re-import: coaxial_tangent has no cone × torus or torus × torus arm
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P0
 cost: E
+branch: importgate/coaxial-blends
 ---
 
 Found by the lane that put the Klein bottle's loop on `path_sweep` (PR 10224).
