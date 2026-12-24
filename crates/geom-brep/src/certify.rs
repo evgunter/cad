@@ -1021,7 +1021,8 @@ fn row_crossing_verdict<T: Decide>(
 /// decide the class over the whole edge (one the edge's geometry gives no
 /// means, or a crease or touch that leaves the band only short of an
 /// end) refutes nothing, and the certificate stands on its samples as an
-/// unread edge does.
+/// unread edge does. The undecided reading's escalation is on the log all
+/// the same, so a drive certifies no leaf on such an edge.
 ///
 /// # Errors
 ///
