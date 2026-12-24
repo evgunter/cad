@@ -2,10 +2,12 @@
 id: a-cell-beside-a-vertex-two-plane-faces-share-alone-is-read-by-distance-and-never-answers
 kind: unit
 title: A cell beside a vertex two plane faces share alone is read by its distance, which a shallow angle keeps within the band, so the question never answers; it is asked again on cells grown to the vertex
-status: open
+status: review
 opened: 2026-12-24
 priority: P0
 cost: H
+pr: 10395
+branch: embedgate/grown-to-vertex
 ---
 
 ## The finding
