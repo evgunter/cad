@@ -428,9 +428,10 @@ fn a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on() {
 ///
 /// Before `a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width`
 /// it read `Budget(Pairs)` on the top against a long side wall, a face
-/// 10 m long and at most 500ε tall that no presentation read. That row
-/// presents the wall's end, so the walk now finishes, and its pair
-/// counts are pinned: they are the same at 1e-9, 1e-6 and 1e-12.
+/// 10 m long and at most 500ε tall that no presentation read. Every pair
+/// that shares an edge here is now two flat faces parted at one's vertices,
+/// so the walk ends in its first cells, and its pair counts are pinned:
+/// they are the same at 1e-9, 1e-6 and 1e-12.
 #[test]
 fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read() {
     let tol = Tol::witness();
@@ -470,7 +471,7 @@ fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_re
             r.splits,
             r.certified
         ),
-        (15, 24, 0, 0, 0, 9, 13),
+        (15, 15, 0, 0, 0, 0, 9),
         "the sector's sliver's receipt: {report:?}"
     );
 }
