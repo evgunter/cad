@@ -2734,22 +2734,17 @@ pub(crate) fn to_vertex(
         return None;
     }
     shared.vertices.iter().find_map(|&v| {
-        let ((rx, qx), (ry, qy)) = (vertex_rect(x, v)?, vertex_rect(y, v)?);
-        if (rx, ry) == (x.rect(), y.rect()) {
+        let least = band.escalate();
+        let (gx, gy) = (vertex_rect(x, v, least)?, vertex_rect(y, v, least)?);
+        if (gx.rect, gy.rect) == (x.rect(), y.rect()) {
             return None;
         }
-        let least = (
-            about_vertex(x, v, qx, band.escalate())?,
-            about_vertex(y, v, qy, band.escalate())?,
-        );
+        let holding = |rects| certified_holding(x, y, shared, v, rects, band, faces);
         let may_part = *corners
             .0
-            .entry((v, [qx, qy]))
-            .or_insert_with(|| certified_holding(x, y, shared, v, least, band, faces).is_some());
-        if !may_part {
-            return None;
-        }
-        certified_holding(x, y, shared, v, (rx, ry), band, faces)
+            .entry((v, [gx.quarters, gy.quarters]))
+            .or_insert_with(|| holding((gx.least, gy.least)).is_some());
+        may_part.then(|| holding((gx.rect, gy.rect))).flatten()
     })
 }
 
@@ -2791,32 +2786,40 @@ pub(crate) struct Corners(BTreeMap<(VertexKey, [Quarters; 2]), bool>);
 /// reaches into: whether it runs below and above the point on each axis.
 type Quarters = [(bool, bool); 2];
 
-/// The rectangle about the plane face `p`'s vertex `v`, reaching `r` into
-/// each of the quarters `q`.
-fn about_vertex(p: &Piece<'_>, v: VertexKey, q: Quarters, r: f64) -> Option<ChartRect> {
-    let Surface::Plane { frame } = p.surface else {
-        return None;
-    };
-    let at = plane_point(frame, *p.boundary.vertices.get(&v)?, [None, None]);
-    let span = |c: Interval, (below, above): (bool, bool)| {
-        let c = c.ends()?;
-        let reach = |on: bool| if on { r } else { 0.0 };
-        Some((c.lo() - reach(below), c.hi() + reach(above)))
-    };
-    Some((span(at.x, q[0])?, span(at.y, q[1])?))
+/// A plane piece grown to a vertex ([`vertex_rect`]).
+struct AtVertex {
+    /// The least rectangle that holds the piece's and the vertex.
+    rect: ChartRect,
+    /// The quarters about the vertex it covers.
+    quarters: Quarters,
+    /// The rectangle about the vertex a stated way into each of them.
+    least: ChartRect,
 }
 
 /// **A piece's rectangle grown to hold the vertex `v`**, on a plane, and
-/// the quarters about it the grown one covers. `None` on any other face,
-/// or where the vertex's place does not certify.
-fn vertex_rect(p: &Piece<'_>, v: VertexKey) -> Option<(ChartRect, Quarters)> {
+/// the one about `v` that runs `r` into the same quarters. `None` on any
+/// other face, or where the vertex's place does not certify.
+fn vertex_rect(p: &Piece<'_>, v: VertexKey, r: f64) -> Option<AtVertex> {
     let Surface::Plane { frame } = p.surface else {
         return None;
     };
     let at = plane_point(frame, *p.boundary.vertices.get(&v)?, [None, None]);
     let rect = rect_holding(p, [at])?;
-    let past = |(lo, hi): (f64, f64), c: Interval| c.ends().map(|c| (lo < c.lo(), c.hi() < hi));
-    Some((rect, [past(rect.0, at.x)?, past(rect.1, at.y)?]))
+    let on_axis = |(lo, hi): (f64, f64), c: Interval| {
+        let (from, to) = c.ends().map(|c| (c.lo(), c.hi()))?;
+        let (below, above) = (lo < from, to < hi);
+        let least = (
+            if below { from - r } else { from },
+            if above { to + r } else { to },
+        );
+        Some(((below, above), least))
+    };
+    let ((qu, u), (qv, w)) = (on_axis(rect.0, at.x)?, on_axis(rect.1, at.y)?);
+    Some(AtVertex {
+        rect,
+        quarters: [qu, qv],
+        least: (u, w),
+    })
 }
 
 /// **A piece's rectangle grown to hold the shared edge `i`**: its two ends

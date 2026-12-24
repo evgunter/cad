@@ -251,7 +251,10 @@ fn asked_of(
     let shared = Shared::of(&x.1, &y.1, false);
     let near = shared.as_near();
     let faces = (&fresh.0, &fresh.1);
-    let grown = |p: &Piece<'_>| vertex_rect(p, vertex(1)).expect("a plane's vertex").0;
+    let grown = |p: &Piece<'_>| {
+        let at = vertex_rect(p, vertex(1), band().escalate());
+        at.expect("a plane's vertex").rect
+    };
     let rects = (grown(&px), grown(&py));
     let certified = rects != (rx, ry)
         && certified_holding(&px, &py, &shared, vertex(1), rects, band(), faces).is_some();
