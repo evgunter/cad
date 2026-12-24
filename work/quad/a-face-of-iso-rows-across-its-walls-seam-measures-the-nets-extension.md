@@ -25,7 +25,7 @@ polynomial extension past the domain, and charged nothing for it.
 
 The body is the barrel of
 `crates/topo/tests/a_face_across_its_walls_seam_at_rest.rs`
-(`split_tube`), of volume 3.8083719. It validated and finished:
+(`topo::test_support::barrel_solid_split_on_the_seam`), of volume 3.8083719. It validated and finished:
 
 | Cut at | Volume off by | Half-width stated |
 | --- | --- | --- |
@@ -47,6 +47,9 @@ them controls whose wall face stands clear of the seam.
 ## Done when
 
 The loop is not read by the rectangle lane, and the body refuses its
-volume by name until the trimmed lane reads a net past its seam
-(`a-spline-face-across-its-charts-seam-has-no-volume`). The mesher takes a
-finished body only, so it is not reached.
+volume by name. PR 10162 does this. The mesher takes a finished body only,
+so it is not reached.
+
+PR 10211 gives the body its volume and its mesh back, since both lanes read
+the net repeated past its seam: all seven cuts of the table measure the
+closed form.

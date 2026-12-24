@@ -225,6 +225,8 @@ mod one_reader_review;
 mod open_on_selection;
 #[path = "open_on_selection_review.rs"]
 mod open_on_selection_review;
+#[path = "outline_held.rs"]
+mod outline_held;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
@@ -279,6 +281,8 @@ mod requirement_broken;
 mod requirement_broken_review;
 #[path = "review_10080.rs"]
 mod review_10080;
+#[path = "review_10160_viewer.rs"]
+mod review_10160_viewer;
 #[path = "review_6302.rs"]
 mod review_6302;
 #[path = "review_9792.rs"]

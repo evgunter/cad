@@ -589,6 +589,8 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
 - 2026-12-23 — (SECT orchestrator) **PR 9707 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9707 and 9957 (counts and times on `the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower`). If its remaining parts would hold it, SECT would gain from the reader's half landing first.
 - 2026-12-23 (BOXFINISH orchestrator): filed `the-contact-reader-drops-a-knot-span-short-in-the-parameter` (P1), a wrong answer of the contact reader on a hand-written chart, found by PR 9843's review and on main too.
 - 2026-12-23 (BOXFINISH orchestrator): filed two rows from the designers on PR 9843's question about C7: `a-lofts-junction-is-described-by-what-its-certificate-answers` (P1) and `a-ripple-within-eps-across-a-short-first-span-reads-as-a-lean` (P2).
+- 2026-12-23: PR 10178 takes the three rows on what the contact reader asks of the symbolic tier, over PR 9707's reader. The dear margin was the touch, asked of the tier after its numbers had read it Zero.
+  - **Filed:** `other-hull-bounds-still-ask-the-symbolic-tier-to-mark-a-zero` (P3).
 - 2026-12-23: PR 9707's rework is in at 101ee9b456, with nothing found red that main does not have. I merged main in (15ca9d2c42), because EMBEDGATE's PR 10013 had reworked the same reader, and marked it ready so the hosted gate runs.
   - **Review:** one full delta review, told to read the merge with PR 10013 for meaning. The first round was dual, and its findings bound what is left to check.
   - **Refusal:** it is further off than thought. 27 sweep tests go red under the saved patch, not 7. Most share one cause, filed on that branch as `two-walls-rows-held-in-enclosures-read-no-one-net`.
@@ -679,3 +681,7 @@ The refusal at rest is parked on the seven residue rows. Dispatched:
 The two apex rows (`…pinned-corner-that-is-an-apex`, the slow-set elbows)
 wait for the crease rule, which says how an apex end is read. The lens at
 Interval comes next.
+- 2026-12-23: PR 10178's review fixes are in, and its three rows close. `lanes` peaks at 5.42 GB and `zero-width` at 5.65 GB (probe 51455521069), both green.
+  - **Found:** the fix held only for boxes narrower than about ε. The expression's first-order enclosure is now read before the identity test, which carries it to about ±1.65e-5 on the fixture measured, at the default ε.
+  - **Filed:** `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes` (P1), for what is wider.
+  - **To delete by hand:** the branch `embedsmooth/contact-asks-the-tier-once-peak-probe`.
