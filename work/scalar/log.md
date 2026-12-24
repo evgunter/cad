@@ -2343,3 +2343,6 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10129 merged** (`f57fda23e0b`, 01:26Z): a stored meeting keeps its tangent, or says to what the tangent is good. Its two rows are closed. On its merge with main and PR 10104: clippy, gates, the fast sets of `geom`, `geom-brep` and `topo` 10,237 of 10,237, and 59 slow rows; clippy and gates again on main as of 01:20Z, past CIW's PR 10273. PRs 10161 and 10180 landed in the last minutes before it and were not run with it; main is being run whole now.
 - **CLEAR's PR 10161 is on main** (`f53fdb898fe`), so PR 10173 waits on its own fix pass alone; its lane is told.
+- Main at `f57fda23e0b` (PRs 10104, 10161, 10180 and 10129 together): clippy clean, the fast sets of `geom-brep` and `topo` 9,437 of 9,437 (01:35Z).
+- **The loop's reader** (unit 2) has its reader, its refusal and CIW's names pushed; the ring lane, the search's gaps, its cost on long loops and the premise at each caller are left. Its author mended the orchestrator's argument that a refused triangle can be turned over: past a branch of the medial axis the moved loop crosses itself (its centre is wound −2), so the old turn is lost and the refusal is right, but no simple loop turned over is shown.
+- **PR 10241's second review** is briefed (`scalar/briefs` `f643f625861`), and goes out when its author freezes.
