@@ -245,7 +245,29 @@ band is not `φ = 0`.
 
 ### 7. Is `one_segment_loop`'s slowness at 1e-12 this PR's?
 
-FILL_CLAIM_7
+**No. The test is as slow on the merge base, and it passes on both.**
+DEMONSTRATED.
+
+`one_segment_loop::every_one_segment_circle_stack_builds_at_every_degree`,
+run alone from the `sweep` test binary built with `--release` (the
+nightly's profile), the two commits side by side on this 4-core box:
+
+| ε | merge base `7e98e359c2` | head `d54fdb2ff6` |
+|---|---|---|
+| 1e-9 | 70.66 s, passes | 69.91 s, passes |
+| 1e-12 | 660.73 s, passes | 659.40 s, passes |
+
+So the test costs about nine times as much at 1e-12 as at 1e-9 on main
+already, and this PR moves it by under 1 %, in its favour. By
+inspection that is what to expect: the reversal the loft's wrap edge
+takes is the same net built through `from_validated_parts` in place of
+the validating door.
+
+The PR body's 34 minutes without a finish were, I take it, in the dev
+profile; I did not time that profile. With the missing eleventh of the
+547 now seen to pass at 1e-12 on the head, the body's "546 pass" is
+complete in the optimised build. An 11-minute test at one ε row is
+worth a row of its own if it has none; I did not look for one.
 
 ## Findings
 
@@ -356,7 +378,8 @@ Reported by the PR, and accepted:
 Reported by the PR, and owing something:
 
 - "No test cuts at such an edge" (`along_spec`): M2.
-- `one_segment_loop` at 1e-12 "not known": claim 7.
+- `one_segment_loop` at 1e-12 "not known": now known, and not this
+  PR's (claim 7).
 
 Silent:
 
