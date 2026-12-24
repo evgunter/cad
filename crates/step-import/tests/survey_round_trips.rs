@@ -11,7 +11,10 @@
 //!
 //! `SURVEY_FAMILY` keeps the families whose name holds it, `SURVEY_ONLY`
 //! one case of them, and `SURVEY_DUMP` names a directory that the refused
-//! files are written to.
+//! files are written to. `SURVEY_FILES` names a directory of STEP files to
+//! read in place of the families, each with its body's volume and that
+//! volume's pad beside it in a file ending `.volume`. `SURVEY_RAW` prints
+//! each refusal whole.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -447,6 +450,41 @@ fn section_sweeps(m: &mut Make) -> Built {
     let loops = vec![outline(m)];
     let reach = 0.55 * m.size;
     swept(m, loops, reach)
+}
+
+/// A section carried along a cubic, which its bend sets out from straight up.
+fn spline_sweeps(m: &mut Make) -> Built {
+    let section = if m.yes(0.4) {
+        let r = m.len(0.05, 0.2);
+        disc(0.0, 0.0, r)
+    } else {
+        let (w, h) = (m.len(0.1, 0.3), m.len(0.1, 0.3));
+        rect(0.0, 0.0, w, h)
+    };
+    let (rise, reach) = (m.len(0.5, 1.5), m.len(0.0, 1.0));
+    let aside = if m.yes(0.5) { m.len(0.0, 0.7) } else { 0.0 };
+    let poles = vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.0, 0.0, 0.5 * rise),
+        Point3::new(0.5 * reach, aside, rise),
+        Point3::new(reach, aside, 1.5 * rise),
+    ];
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    let knots = geom_core::spline::KnotVector::clamped(knots, 3).map_err(no("knots"))?;
+    let path = geom::NurbsCurve3::new(knots, poles, vec![1.0; 4]).map_err(no("path"))?;
+    let stations = 3 + m.rng.below(6);
+    let degree = 1 + m.rng.below(3).min(stations - 2);
+    let place = SketchPlane::from_frame(Frame::world());
+    sweep::sweep_body(
+        &[bulge_loop(section)],
+        place,
+        &path,
+        stations,
+        degree,
+        tol(),
+    )
+    .map(|l| l.body)
+    .map_err(no("sweep_body"))
 }
 
 fn tubes(m: &mut Make) -> Built {
@@ -938,6 +976,7 @@ const FAMILIES: &[Family] = &[
     ("pair", pairs),
     ("pair-sweep", pairs_with_a_sweep),
     ("shell-hole", shells_worked),
+    ("spline-sweep", spline_sweeps),
 ];
 
 // ---- The trip. ----
@@ -952,6 +991,18 @@ fn kinds(body: &Solid) -> BTreeMap<&'static str, usize> {
     census
 }
 
+/// The area and the half-width of its bracket.
+fn area(body: &Solid) -> Result<(f64, f64), String> {
+    body.measure(topo::test_support::pinned_resolution::<f64>(tol()))
+        .map(|m| (m.enclosure.surface_area, m.enclosure.area_pad))
+        .map_err(|e| format!("{e:?}").chars().take(200).collect())
+}
+
+/// Whether two brackets of one quantity miss each other.
+fn part(was: &Result<(f64, f64), String>, is: &Result<(f64, f64), String>) -> bool {
+    matches!((was, is), (Ok((v, p)), Ok((w, q))) if (v - w).abs() > p + q + 1e-9 * v.abs())
+}
+
 fn volume(body: &Solid) -> Result<(f64, f64), String> {
     body.measure(topo::test_support::pinned_resolution::<f64>(tol()))
         .map(|m| (m.enclosure.volume, m.enclosure.volume_pad))
@@ -964,6 +1015,9 @@ fn said(e: &StepImportError) -> String {
         .chars()
         .take_while(|c| c.is_alphanumeric())
         .collect();
+    if asked::<String>("SURVEY_RAW").is_some() {
+        return format!("{variant}\t{}", e.render().replace(['\n', '\t'], " "));
+    }
     let mut told = String::new();
     for c in e.render().chars() {
         if c.is_ascii_digit() {
@@ -975,6 +1029,44 @@ fn said(e: &StepImportError) -> String {
         }
     }
     format!("{variant}\t{}", told.chars().take(420).collect::<String>())
+}
+
+/// What became of each file of `dir`, at its own uncertainty and at the
+/// coarser ones.
+fn files(dir: &str) {
+    let mut paths: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "step"))
+        .collect();
+    paths.sort();
+    for path in paths {
+        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let want: Vec<f64> = std::fs::read_to_string(path.with_extension("volume"))
+            .unwrap()
+            .split_whitespace()
+            .map(|n| n.parse().unwrap())
+            .collect();
+        for (label, eps_in) in [("eps", None), ("1e-6", Some(1e-6)), ("1e-5", Some(1e-5))] {
+            let from = Instant::now();
+            let options = step_import::ImportOptions { eps_in };
+            let answer = match catch_unwind(|| import_step(&text, &options, tol())) {
+                Err(_) => "PANIC\t".to_owned(),
+                Ok(Err(e)) => format!("REFUSED\t{}", said(&e)),
+                Ok(Ok(StepImport::Solid { body, .. })) => match volume(&body) {
+                    Ok((v, pad)) if (v - want[0]).abs() > pad + want[1] + 1e-9 * want[0].abs() => {
+                        format!("WRONG\tvolume {want:?} back {v} {pad}")
+                    }
+                    Ok(_) => "BACK\t".to_owned(),
+                    Err(e) => format!("UNMEASURED\t{e}"),
+                },
+                Ok(Ok(_)) => "NOT-SOLID\t".to_owned(),
+            };
+            let ms = from.elapsed().as_millis();
+            println!("ROW\t{name}\t0\t{label}\t{answer}\t{ms}");
+        }
+    }
 }
 
 /// What became of `body` in a file of the stated uncertainty (m).
@@ -993,13 +1085,11 @@ fn trip(body: &Solid, uncertainty: Option<f64>, dump: Option<&str>) -> String {
         Ok(Err(e)) => format!("REFUSED\t{}", said(&e)),
         Ok(Ok(StepImport::Solid { body: back, .. })) => {
             let (was, is) = (volume(body), volume(&back));
-            let wrong = match (&was, &is) {
-                (Ok((v, p)), Ok((w, q))) => (v - w).abs() > p + q + 1e-9 * v.abs(),
-                _ => false,
-            };
             let census = crate::common::arena_census;
-            if wrong {
+            if part(&was, &is) {
                 format!("WRONG\tvolume {was:?} back {is:?}")
+            } else if part(&area(body), &area(&back)) {
+                format!("WRONG\tarea {:?} back {:?}", area(body), area(&back))
             } else if census(body) != census(&back) || kinds(body) != kinds(&back) {
                 format!(
                     "DIFFERS\t{:?} {:?} back {:?} {:?}",
@@ -1036,6 +1126,10 @@ fn survey_round_trips() {
     let only: Option<usize> = asked("SURVEY_ONLY");
     let family: String = asked("SURVEY_FAMILY").unwrap_or_default();
     let dump: Option<String> = asked("SURVEY_DUMP");
+    std::panic::set_hook(Box::new(|_| {}));
+    if let Some(dir) = asked::<String>("SURVEY_FILES") {
+        return files(&dir);
+    }
     let cases: Vec<(usize, usize)> = FAMILIES
         .iter()
         .enumerate()
@@ -1045,7 +1139,6 @@ fn survey_round_trips() {
         .collect();
     let next = AtomicUsize::new(0);
     let out = Mutex::new(());
-    std::panic::set_hook(Box::new(|_| {}));
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
