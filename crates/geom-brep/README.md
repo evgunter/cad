@@ -82,8 +82,23 @@ a swept wall. It was picked by construction, so nothing about finding it
 needs proof. What is certified is that it lies on each surface, by its
 image there, and that along its whole length the two walls either cross
 or touch. A row that does neither refuses, and so does one that reaches
-a cone's apex. Where another branch near a spline wall's row cannot be
-told apart from it, that escalates, as a coincidence in the band.
+a cone's apex.
+
+A spline wall's row that is within ε of the partner, on whichever side of
+it, can be the edge. The edge's curve has to run along the row within ε.
+All through its tube the wall has to leave the row with a slope of one
+sign, except at an end where the two surfaces touch, which is read as a
+node (C5). Any curve there in which the stored surfaces exactly meet is
+then joined to the row through wall that is itself within ε of the
+partner. That strip is a coincidence ([tolerance.epsilon]), so the curve
+is no second branch. The strip has to end within the wall whose slope was
+read, and where the tube is too shallow to hold it, the wall beside it is
+read deeper. The strip's width is not compared with ε. A search may still find such a
+curve. Where it can tell the curve from the row it returns the curve,
+and both are within ε of the two surfaces. Where it cannot, it
+escalates. *Not yet*: which of the two it returns can turn on a
+difference below ε
+(`work/sectarms/a-search-beside-a-zero-row-picks-its-curve-by-a-sub-eps-sign.md`).
 
 *Named by a witness.* The curve is the branch through a given point, so
 the proof has to show that there is one branch there, and that this is
@@ -97,9 +112,11 @@ it:
 3. **It is the only branch near.** In a tube round the carrier, an
    enclosure of the surfaces' crossing angle excludes zero, and the
    section is shown to enter and leave each box of the tube once. So the
-   tube holds one arc, and it runs the carrier's whole length. *Not yet*:
-   the part of a tube past a closed wall's seam, beside an edge that does
-   not cross it there, is not read
+   tube holds one arc, and it runs the carrier's whole length. Where the
+   carrier runs within ε of a side of a spline wall, that side is the one
+   piece, by the rule for a row above. *Not yet*: the part of a tube past a
+   closed wall's seam, beside an edge that does not cross it there, is not
+   read
    (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
 
 Limbs 1 and 2 are owed by every carrier, whatever made it. Limb 3 proves
@@ -107,6 +124,15 @@ two things: how steeply the surfaces cross along the edge, and how far
 off the next branch is. Where a pair's closed form already gives both,
 no tube is needed (`intersect::tube_bounds`).
 
+- **An edge is placed by its distance from the surfaces, and not from
+  the curve where they exactly meet.** It lies within ε of both, and it
+  stands for the one piece of their intersection in its tube, where
+  pieces that a coincident strip joins count as one. Where the stored
+  surfaces exactly meet beside it, that curve lies within about
+  2ε over the sine of their angle. Where they touch there is no such
+  bound, since a change below ε in the surfaces can move that curve much
+  farther than ε, or remove it. The figure describes the pair and says
+  nothing against the edge, so it is stated and nothing refuses on it.
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing
   about the input. So it refuses as a limit of the kernel, and never as
@@ -319,7 +345,7 @@ kinds its rung, and the pose then says whether a closed form serves.
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
 approximates is the face's claim (O3, O5), and is not added to the
 edge's. So such an edge lies within `2ε/sin θ` of the curve described,
-for a crossing angle `θ`. Nothing enforces that figure.
+for a crossing angle `θ`. That figure is stated and not enforced (C2).
 
 *When two surfaces are tangent.* A sphere, a cylinder and a torus are
 the points at a fixed distance from a point, a line or a circle, their
