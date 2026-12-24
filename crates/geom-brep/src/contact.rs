@@ -1970,17 +1970,16 @@ fn nurbs_pieces<T: Decide>(
     edge: (T, T),
     band: Band,
 ) -> Result<Option<Vec<SpanPiece<T>>>, Indeterminate> {
-    let Some(rows) = nurbs_rows(curve) else {
-        return Ok(None);
-    };
     let Some(spans) = RowSpans::of(curve) else {
         return Ok(None);
     };
+    let (knots, net) = (curve.knot_values(), homogeneous_net(curve));
     Ok(spans
         .entered(edge, band)?
         .into_iter()
         .map(|span| {
-            let h = Homogeneous::of(row_part(&rows[span.index], span.part))?;
+            let row = span_row(knots, &net, span.last)?;
+            let h = Homogeneous::of(row_part(&row, span.part))?;
             Some((h, ParamMap::Affine(span.from, span.to)))
         })
         .collect())
