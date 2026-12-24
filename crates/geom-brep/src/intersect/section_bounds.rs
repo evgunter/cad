@@ -684,6 +684,21 @@ impl Span {
     /// cross: the floors are then the pose's to a factor of two, in every
     /// frame.
     ///
+    /// **The least over the settled pieces is a floor over the whole
+    /// span.** The splits part the span's parameters with nothing left
+    /// out, and a piece leaves the walk only settled or as its two
+    /// halves, so the settled pieces cover the span; each floor holds
+    /// over its piece's whole padded box, and the section's stretch lies
+    /// in the union of those boxes (module docs, "The stretch"). The half
+    /// decides only how finely the span is cut, never whether a floor
+    /// holds.
+    ///
+    /// **Where the surfaces touch the walk refuses.** The floor at the
+    /// middle falls to nothing along the pieces that near the touch, so
+    /// no piece holding it settles. It is cut until its middle states no
+    /// floor, or until the budget is spent, and either is a refusal: no
+    /// floor read so far is answered with.
+    ///
     /// # Errors
     ///
     /// `over`'s refusal at a piece's middle point, where the pose itself

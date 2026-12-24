@@ -182,7 +182,7 @@ fn two_lines_cross_miss_or_are_one() {
         &Span::new(&beside, (0.0, 1.0)),
         band(),
     );
-    assert!(matches!(got, Ok(Pose::Parallel)), "{got:?}");
+    assert!(matches!(got, Ok(Pose::Apart)), "{got:?}");
     let back = line([3.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
     let m = meets((&x, (0.0, 2.0)), (&back, (0.0, 2.0))).unwrap();
     assert_eq!(m.shared, Some(Sense::Opposite));
@@ -210,7 +210,7 @@ fn a_line_meets_a_circle_through_its_plane_or_in_it() {
         &Span::new(&c, whole),
         band(),
     );
-    assert!(matches!(got, Ok(Pose::Parallel)), "{got:?}");
+    assert!(matches!(got, Ok(Pose::Apart)), "{got:?}");
     let chord = line([-2.0, 0.5, 0.0], [1.0, 0.0, 0.0]);
     let m = meets((&chord, (0.0, 4.0)), (&c, whole)).unwrap();
     assert_eq!(m.points.len(), 2, "a chord crosses twice: {m:?}");
@@ -326,6 +326,7 @@ fn a_near_tangent_coplanar_pair_is_placed_on_both_circles() {
                 shared: None,
                 points: found.clone(),
                 beside: Box::default(),
+                undecided: None,
             },
             &a,
             &b,
@@ -380,9 +381,9 @@ fn a_decided_coplanar_touch_lies_on_both_circles() {
     }
 }
 
-/// **Near-concentric arcs are decided** by the circle pair's arm: a radius
-/// gap in the zero band is one curve, whose overlapping arcs meet; a
-/// definite one is two circles on one centre, which meet nowhere.
+/// **Near-concentric arcs are decided**: a radius gap in the zero band is
+/// one curve, whose overlapping arcs meet; a definite one is two circles
+/// on one centre, which stand apart by it and meet nowhere.
 #[test]
 fn near_concentric_arcs_are_decided() {
     let a = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0);
@@ -404,7 +405,7 @@ fn near_concentric_arcs_are_decided() {
             );
             assert!(interiors_meet(&m), "{gap:e}: the overlap meets");
         } else {
-            assert!(matches!(got, Pose::Concentric), "{gap:e}: {got:?}");
+            assert!(matches!(got, Pose::Apart), "{gap:e}: {got:?}");
             assert!(m.points.is_empty(), "{gap:e}: {m:?}");
         }
     }
@@ -1267,8 +1268,8 @@ fn two_lines_read_whole_or_in_pieces_meet_alike() {
             band(),
         );
         assert!(
-            matches!(got, Ok(Pose::Parallel)),
-            "{span:?}: one verdict, parallel: {got:?}"
+            matches!(got, Ok(Pose::Apart)),
+            "{span:?}: one verdict, apart: {got:?}"
         );
         let m = meets((&x, span), (&beside, (1.0, 5.0))).unwrap();
         assert!(m.points.is_empty(), "{span:?}: {m:?}");
@@ -1299,7 +1300,7 @@ fn two_lines_read_whole_or_in_pieces_meet_alike() {
                     band(),
                 );
                 assert!(
-                    matches!(got, Ok(Pose::Parallel)),
+                    matches!(got, Ok(Pose::Apart)),
                     "tilt {s:e}, {k} pieces, {span:?}: {got:?}"
                 );
             }
@@ -1325,7 +1326,7 @@ fn a_line_and_a_circle_read_whole_or_in_pieces_meet_alike() {
                 let span = (at(i), at(i + 1));
                 let got = pose(&Span::new(&up, span), &Span::new(&c, (0.0, TAU)), band());
                 assert!(
-                    matches!(got, Ok(Pose::Parallel)),
+                    matches!(got, Ok(Pose::Apart)),
                     "tilt {s:e}, {k} pieces, {span:?}: {got:?}"
                 );
             }
@@ -1383,7 +1384,7 @@ fn a_near_parallel_pair_is_read_over_its_overlap() {
         )
     };
     assert!(
-        matches!(read(20.0 * ZERO), Ok(Pose::Parallel)),
+        matches!(read(20.0 * ZERO), Ok(Pose::Apart)),
         "{:?}",
         read(20.0 * ZERO)
     );
@@ -1490,7 +1491,7 @@ fn a_gap_along_one_line_past_the_band_meets_nowhere() {
         for (which, c) in [("leaning", &leaning), ("within", &within)] {
             let got = read(c, (0.0, 1.0), tb);
             assert!(
-                !matches!(got, Ok(Pose::Apart | Pose::Parallel)),
+                !matches!(got, Ok(Pose::Apart)),
                 "{which} {label}: read apart: {got:?}"
             );
         }
@@ -1658,6 +1659,7 @@ fn two_meetings_in_one_stretch_escalate() {
                     shared: None,
                     points: points.clone(),
                     beside: Box::default(),
+                    undecided: None,
                 },
                 &arc.0,
                 &edge.0,
@@ -2293,7 +2295,7 @@ fn the_gap_is_read_from_the_ends_far_from_the_origin() {
         )
     };
     assert!(
-        !matches!(read(5e-12), Ok(Pose::Apart | Pose::Parallel)),
+        !matches!(read(5e-12), Ok(Pose::Apart)),
         "5e-12: {:?}",
         read(5e-12)
     );
@@ -2311,7 +2313,7 @@ fn the_gap_is_read_from_the_ends_far_from_the_origin() {
         band,
     );
     assert!(
-        !matches!(got, Ok(Pose::Apart | Pose::Parallel)),
+        !matches!(got, Ok(Pose::Apart)),
         "far by the parameter: {got:?}"
     );
 }
@@ -2682,34 +2684,47 @@ fn a_candidate_with_no_window_reads_as_its_point_alone() {
     }
 }
 
+/// The rim's end of [`keel_wall_and_bores_rim`].
+const RIM_STOP: f64 = 2.214_296_488_955_094_7;
+
+/// A keel's wall, leaned `0.3` rad along the radius of the bore's rim it
+/// passes, and that rim: the wall crosses the rim's plane `1.7·10⁻⁸` past
+/// [`RIM_STOP`] along the rim's tangent there.
+fn keel_wall_and_bores_rim() -> (Curve3<f64>, Curve3<f64>) {
+    let at = Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.0);
+    let centre = Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0);
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let down = Vec3::new(0.0, 0.0, -1.0) * cos + (at - centre).normalize() * sin;
+    let wall = Curve3::line(at - down * 0.75, geom::stated_direction(down));
+    let rim = Curve3::circle(
+        centre,
+        Vec3::new(0.0, 0.0, 1.0),
+        geom_core::Size::fixture(0.037_500_008_874_691_515),
+        Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
+    );
+    (wall, rim)
+}
+
 /// **A keel's wall past a bore's rim is cleared by its held end's
-/// floor, with main's answer.** A line down the keel's wall crosses the
+/// floor.** A line down the keel's wall crosses the
 /// plane of the bore's rim at the rim's own end, `2.2143` rad, and just
 /// past it (`a_keel_on_a_bores_ruling`'s near-tangent pose, as `meet` met
-/// it). The polish is held to the spans, so the pair stops at the rim's
+/// it, the wall leaned `0.3` rad along the rim's radius and the rim run
+/// round to half a radian short of its end: neither span's cover then
+/// proves them apart, and the candidate answers). The polish is held to the spans, so the pair stops at the rim's
 /// end, `1.7·10⁻⁸` from the line, past the band's escalation. The gap
 /// there runs along the rim's tangent, so the two-sided floor across both
 /// tangents is nothing; but every pair of the window has the rim's side
 /// on the arc into its span, which runs away from the line, so the floor
 /// read across the line's tangent with the rim's arc a half-line is the
 /// whole gap less the bend (`pose`'s module docs, "A held end's floor"):
-/// no meeting, as main read it on its convergence meter and then by the
-/// run arm. With no floor, the same pair escalates.
+/// no meeting. With no floor, the same pair escalates.
 #[test]
 fn a_keel_wall_past_a_bores_rim_is_cleared_by_its_held_ends_floor() {
-    let wall = Curve3::line(
-        Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.75),
-        geom::stated_direction(Vec3::new(0.0, 0.0, -1.0)),
-    );
-    let rim = Curve3::circle(
-        Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0),
-        Vec3::new(0.0, 0.0, 1.0),
-        geom_core::Size::fixture(0.037_500_008_874_691_515),
-        Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
-    );
+    let (wall, rim) = keel_wall_and_bores_rim();
     let (a, b) = (
-        Span::new(&wall, (-1.25, 0.75)),
-        Span::new(&rim, (0.0, 2.214_296_488_955_094_7)),
+        Span::new(&wall, (0.0, 2.0)),
+        Span::new(&rim, (RIM_STOP + 0.5 - TAU, RIM_STOP)),
     );
     let got = meet(&a, &b, band());
     assert!(
@@ -2722,10 +2737,7 @@ fn a_keel_wall_past_a_bores_rim_is_cleared_by_its_held_ends_floor() {
     let Some(c) = cs.into_iter().find(|c| c.bound.is_some()) else {
         panic!("a polished candidate")
     };
-    assert_eq!(
-        c.tb, 2.214_296_488_955_094_7,
-        "held at the rim's end: {c:?}"
-    );
+    assert_eq!(c.tb, RIM_STOP, "held at the rim's end: {c:?}");
     let no_floor = super::Candidate {
         bound: c.bound.map(|w| super::WindowBound {
             floor: f64::NEG_INFINITY,
@@ -2830,10 +2842,11 @@ fn a_line_leaving_an_arcs_end_along_its_tangent_meets_there_by_the_one_sided_win
     );
 }
 
-/// **A crossing off an arc's span reads no window.** A unit circle's arc
-/// over `(0.2, 0.8)` rad, and a segment square to the circle's plane
-/// through the circle at `1.4` rad, `0.6` rad past the arc's end, about
-/// `0.59` m from it. The ball of `ℓ + e = 2·10⁻⁸` m about the crossing is
+/// **A crossing off an arc's span reads no window.** The arc of a thin
+/// ellipse, `(1, 0.2)`, from `2.0` rad round to `0.8`, and a segment
+/// through the ellipse at `1.4` rad, `0.6` rad past either end of the arc,
+/// about `0.5` m from it, leaned `0.3` rad off the plane's normal, so that
+/// neither span's cover parts the two. The ball of `ℓ + e = 2·10⁻⁸` m about the crossing is
 /// clear of the arc by its walk (`Span::clear_by`), so the
 /// window, the region on the spans, holds no pair, and the pose reads
 /// none (`geom::CarrierRead::PieceClearBy`): no meeting. Read
@@ -2842,10 +2855,17 @@ fn a_line_leaving_an_arcs_end_along_its_tangent_meets_there_by_the_one_sided_win
 /// turn over that run, is not proved, and the pose refuses.
 #[test]
 fn a_crossing_off_an_arcs_span_reads_no_window() {
-    let arc = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let arc = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 1.0, 0.2);
     let through = arc.eval(1.4);
-    let square = line(through.to_array(), [0.0, 0.0, 1.0]);
-    let (a, b) = (Span::new(&arc, (0.2, 0.8)), Span::new(&square, (-1.0, 1.0)));
+    let (sin, cos) = 0.3_f64.sin_cos();
+    let leaned = line(through.to_array(), [through.x * sin, through.y * sin, cos]);
+    let (on, across) = ((2.0, TAU + 0.8), (-1.0, 1.0));
+    assert!(super::spans_apart_rows::left_by_the_stage(
+        (&arc, on),
+        (&leaned, across),
+        band()
+    ));
+    let (a, b) = (Span::new(&arc, on), Span::new(&leaned, across));
     for (a, b) in [(&a, &b), (&b, &a)] {
         let m = meet(a, b, band()).unwrap();
         assert!(m.points.is_empty(), "no meeting: {m:?}");
@@ -3018,20 +3038,10 @@ fn a_shallow_segment_stopping_short_of_a_circle_is_cleared_by_its_held_ends_floo
 /// one of its two pieces.
 #[test]
 fn a_held_end_whose_span_comes_round_within_the_window_reads_it_two_sided() {
-    let wall = Curve3::line(
-        Point3::new(1.0, -1.710_783_078_032_602_8e-8, 2.75),
-        geom::stated_direction(Vec3::new(0.0, 0.0, -1.0)),
-    );
-    let rim = Curve3::circle(
-        Point3::new(1.037_500_008_874_687_3, -1.774_937_458_641_49e-8, 2.0),
-        Vec3::new(0.0, 0.0, 1.0),
-        geom_core::Size::fixture(0.037_500_008_874_691_515),
-        Vec3::new(0.599_999_621_346_698_8, 0.800_000_283_989_836, 0.0),
-    );
-    let stop = 2.214_296_488_955_094_7;
+    let (wall, rim) = keel_wall_and_bores_rim();
     let (a, b) = (
-        Span::new(&wall, (-1.25, 0.75)),
-        Span::new(&rim, (stop + 1e-6 - TAU, stop)),
+        Span::new(&wall, (0.0, 2.0)),
+        Span::new(&rim, (RIM_STOP + 1e-6 - TAU, RIM_STOP)),
     );
     let got = meet(&a, &b, band());
     assert!(
@@ -3081,7 +3091,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
 /// from the first carrier's point at its parameter to the second's, so
 /// the pair's point is the circle's. Their least distance is `3.42·10⁻⁹`
 /// m (a dense search), inside the escalation band, so the pair escalates
-/// in either order (`PairWalkRead::PairGap`), and any meeting found
+/// in either order (`MeetRead::PairGap`), and any meeting found
 /// lies on both carriers within the band's zero. Read at the line's
 /// point, the pair's gap reads zero from that point to itself, and a
 /// meeting `3.4·10⁻⁹` off the circle is answered.

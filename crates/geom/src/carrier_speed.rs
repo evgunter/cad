@@ -47,9 +47,11 @@ pub fn speed_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> Option<T> {
 /// at `f64` they are the same expressions in round-to-nearest, not a
 /// bound at extreme weights.
 ///
-/// **A reader of one half asks [`speed_inf`] or [`speed_sup`]**: on a
-/// spline each half is a pass over the whole net, taken where the curve
-/// does not hold it yet.
+/// **A reader of one half asks [`speed_inf`] or [`speed_sup`].** On a
+/// spline either half reads every knot span of the net, and the curve holds
+/// what a span reads for both: whichever is asked first pays the cut of
+/// the spans not read yet, and the other none. In a symbolic session
+/// nothing is held, and each half is a cut of its own.
 pub fn speed_range<T: SpanLocate>(carrier: &crate::Curve3<T>) -> (InfSpeed<T>, SupSpeed<T>) {
     Kind::of(carrier).range()
 }
@@ -162,7 +164,7 @@ fn window_inf<T: SpanLocate>(carrier: &crate::Curve3<T>, (m, reach): (T, T)) -> 
         Kind::Conic(c) => {
             InfSpeed::new((c.speed_at(m) - kind.accel_hi() * reach).max(c.speed_lo()))
         }
-        Kind::Nurbs(n) => InfSpeed::new(n.speed_spans().over((m - reach, m + reach)).0),
+        Kind::Nurbs(n) => InfSpeed::new(n.speed_lower_bound_over((m - reach, m + reach))),
         kind => kind.inf(),
     }
 }
@@ -179,7 +181,7 @@ fn window_sup<T: SpanLocate>(carrier: &crate::Curve3<T>, (m, reach): (T, T)) -> 
             minor,
             offset,
         } => SupSpeed::new(crate::spiric_window_rate_bounds((major, minor, offset), m, reach).0),
-        Kind::Nurbs(n) => SupSpeed::new(n.speed_spans().over((m - reach, m + reach)).1),
+        Kind::Nurbs(n) => SupSpeed::new(n.speed_upper_bound_over((m - reach, m + reach))),
         kind => kind.sup(),
     }
 }
@@ -307,9 +309,10 @@ pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> 
 /// [`accel_hi`] and [`speed_range`]'s floor on a spiric (its minor
 /// radius) and a closed spline (the curvature `|C′ × C″|/|C′|³` is at
 /// most that), read piece by piece on a clamped one
-/// (`NurbsCurve3::curvature_upper_bound`). A floor not above zero is read as zero, so a spline whose
-/// floor certifies nothing (a cusp, or a hodograph near the origin,
-/// whose `f64` floor can read negative), or with a crease, bounds no
+/// (`NurbsCurve3::curvature_upper_bound`). A floor not above zero is read
+/// as zero, so a spline whose floor certifies nothing (a cusp, or a
+/// hodograph near the origin, whose `f64` floor can read negative), or
+/// with a crease, bounds no
 /// finite curvature: infinite or NaN at `f64`, poison at `Interval` for
 /// a crease. At `Interval` a floor whose enclosure straddles zero gives
 /// an enclosure unbounded above, `[x, +∞]`, which reads as a length
@@ -320,8 +323,8 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 
 /// A bound on the carrier's curvature over the parameters `[t0, t1]`:
 /// [`curvature_hi`]'s, except on a spline, read over the spans the run
-/// meets alone (`NurbsCurve3::curvature_upper_bound`), and on a spiric, whose `|C″|` is read over the
-/// run's window ([`crate::spiric_window_rate_bounds`], never more than the
+/// meets alone (`NurbsCurve3::curvature_upper_bound`), and on a spiric,
+/// whose `|C″|` is read over the run's window ([`crate::spiric_window_rate_bounds`], never more than the
 /// period's) against its minor radius. A crease costs only the runs not
 /// proved clear of it, so a spline with a crease bounds a finite
 /// curvature on a run inside a smooth stretch of it. On every other

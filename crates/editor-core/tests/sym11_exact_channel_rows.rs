@@ -23,7 +23,8 @@ use std::sync::Arc;
 
 use editor_core::ProfileDoc;
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
-use editor_core::{CancelToken, EvalOptions, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions};
 use geom_core::sym::contradiction::{self, Report};
 use geom_core::sym::revalue::record;
 use geom_core::{SymCounts, SymRules, Tol};

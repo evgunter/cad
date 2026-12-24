@@ -13,7 +13,7 @@ use geom::{Curve3, NurbsCurve3, StoresFoot};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::{ParamSymbol, SymCounts, with_session_retry};
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
+use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules, Vec3};
 
 use super::{Hit, MeetFault, MeetRefusal, Meetings, Sense, Span, SpanEnd, meet};
 
@@ -215,6 +215,36 @@ fn a_part_beside_a_run_is_read_over_an_enclosed_cut() {
                 assert!(off.norm().hi() < 1e-8, "{label}: the crossing: {m:?}");
             }
         }
+    }
+}
+
+/// **Where a part comes back to its cut is recorded once, and none of how**
+/// ([`super::walk`]'s runs). The self-crossing cubic cut at its crossing's
+/// first parameter comes back at the second: at `f64` and over a box of no
+/// width the record says that the run returns, inside it. Red where the
+/// foot's gap, its admission or the carrier's reading is on the record
+/// beside it.
+#[test]
+fn a_parts_return_to_its_cut_is_recorded_once() {
+    use super::walk::return_records;
+    use geom_core::Sign;
+    let l = 0.5 + 0.1875_f64.sqrt();
+    let want = [
+        (PairWalkRead::Return.erased(), Sign::Zero),
+        (PairWalkRead::ReturnEnd.erased(), Sign::Zero),
+    ];
+    let e = 1.0 - l;
+    for (what, records) in [
+        ("f64", return_records(&loop_of(0.0), (e, 0.99))),
+        (
+            "a box",
+            return_records(
+                &loop_of(0.0),
+                (Interval::from_f64(e), Interval::from_f64(0.99)),
+            ),
+        ),
+    ] {
+        assert_eq!(records, vec![(true, want.to_vec())], "{what}");
     }
 }
 
@@ -426,7 +456,7 @@ fn a_foot_at_a_boxed_rails_end_is_that_end() {
         )
     });
     assert!(
-        matches!(settled, Settled::End(HeldEnd::Lo)),
+        matches!(settled, Ok(Settled::End(HeldEnd::Lo))),
         "the rail's start: {settled:?}"
     );
 }
@@ -936,4 +966,62 @@ fn a_copy_run_back_on_another_net_is_no_run() {
         "moved clear: {:?}",
         read(0.3)
     );
+}
+
+/// The hyperbola `(b·cosh t, b·sinh t, lift)` over `e^t ∈ [2⁻ⁿ, 2ⁿ]`: one
+/// quadratic on simple knots at the powers of four, whose speed ranges
+/// over `4ⁿ` between its ends.
+fn hyperbola(b: f64, n: i32, lift: f64) -> Curve3<f64> {
+    let breaks: Vec<f64> = (0..=n).map(|i| 2.0_f64.powi(2 * i - n)).collect();
+    let (first, last) = (breaks[0], breaks[breaks.len() - 1]);
+    let flat: Vec<f64> = ([first; 2].into_iter())
+        .chain(breaks)
+        .chain([last; 2])
+        .collect();
+    let (control, weights) = (flat[1..flat.len() - 1].windows(2))
+        .map(|w| {
+            let (pq, sum) = (w[0] * w[1], w[0] + w[1]);
+            let on = |x: f64| b * x / sum;
+            (Point3::new(on(pq + 1.0), on(pq - 1.0), lift), sum / 2.0)
+        })
+        .unzip();
+    Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(flat, 2).unwrap()),
+            control,
+            weights,
+        )
+        .unwrap(),
+    ))
+}
+
+/// **Two spans that run slowly at one end and fast at the other are read
+/// at each piece's own speed and bend**: a hyperbola 1 cm wide and over a
+/// metre long beside its copy a millimetre off, and beside the line of its
+/// far limb a millimetre off, clear of each other and in either order. Red
+/// where a piece is cut to a size the whole carrier's bend sets, greatest
+/// `|C″|` over the square of the least speed: the walk then spends its
+/// budget.
+#[test]
+fn spans_of_uneven_speed_beside_each_other_read_clear() {
+    let curve = hyperbola(1e-2, 8, 0.0);
+    let copy = hyperbola(1e-2, 8, 1e-3);
+    // The limb from the vertex to the fast end, and its own chord lifted.
+    let stop = 2.0_f64.powi(8);
+    let (p, q) = (curve.eval(16.0), curve.eval(stop));
+    let line = Curve3::line(
+        p + Vec3::unit_z() * 1e-3,
+        geom_core::UnitVec3::squared(q - p),
+    );
+    let limb = Span::new(&line, (0.0, (q - p).norm()));
+    let over = |c| Span::new(c, (1.0 / stop, stop));
+    for (label, a, b) in [
+        ("its copy", over(&curve), over(&copy)),
+        ("its chord", over(&curve), limb),
+    ] {
+        for (label, met) in [(label, meet(&a, &b, band())), (label, meet(&b, &a, band()))] {
+            let met = met.unwrap_or_else(|e| panic!("{label}: {e:?}"));
+            assert!(met.points.is_empty(), "{label}: {:?}", met.points);
+        }
+    }
 }
