@@ -3826,6 +3826,7 @@ mod tests {
     use super::*;
 
     mod two_copies_rows;
+    mod review_rows;
     use core::fmt::Debug;
     use geom_core::{Interval, Point3, Tol};
 
