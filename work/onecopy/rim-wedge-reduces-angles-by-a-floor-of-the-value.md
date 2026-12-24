@@ -2,11 +2,6 @@
 id: rim-wedge-reduces-angles-by-a-floor-of-the-value
 kind: issue
 title: rim_wedge reduces its rim angles into [0, τ) by τ·floor(θ/τ), a whole-period integer read off a value (C4)
-status: dispatched
-opened: 2026-11-10
-priority: P3
-branch: boxfinish/a-rims-cuts-have-an-order
-
 status: closed
 opened: 2026-11-10
 priority: P3
