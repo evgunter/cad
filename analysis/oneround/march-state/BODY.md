@@ -55,7 +55,7 @@ Per test (`verdict-use/tally.py`): topo, sweep, step-import and editor-core tall
 
 **No class newly refuses.** Those that answer differently:
 
-1. **A 10⁴ m sphere × a 4 m strip at ε 1e-12** (`implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs`). Refusal → refusal, named → undecided. Base refuses at once by the partner's reach (`SettlingUnresolvable`); head marches and refuses `TubeNotOneArc { cause: Undecided }` (about 20 s in debug). Both certify at 1e-9 and 1e-6. The wall's points stand 10⁴ m from the sphere's centre wherever it is placed, so no anchor helps. The class is wider than this row: see fix pass 1, item 5.
+1. **A 10⁴ m sphere × a 4 m strip at ε 1e-12** (`implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs`). Refusal → refusal, named → undecided. Base refuses at once by the partner's reach (`SettlingUnresolvable`); head marches and refuses `TubeNotOneArc` undecided: which end of the carrier the arc reaches is not resolved (`EndUndecided`). Both certify at 1e-9 and 1e-6. The wall's points stand 10⁴ m from the sphere's centre wherever it is placed, so no anchor helps. The class is wider than this row: see fix pass 1, item 5.
 2. **A torus × cylinder whose stored origin is 1 km up, at 1e-12** (topo `boolean::section_cert_rows::a_far_origin_does_not_make_a_wall_coaxial`). Same answer: `Unmarched` on both sides, probed. Head marches first (9,600 settle decisions); base refused before marching.
 3. **Refusal → answer.** The S wall 1 km out at 1e-12 (`pair_section::spline_implicit::sweep::rows::the_probes_pairs_are_classified_in_c5s_order`) answers as its twin at the origin (base: "can settle a state no finer"). The threaded cylinder × plane over a 3e6 m domain traces (`a_domain_no_operand_bounds_traces_where_the_states_lie`; base: refused naming the domain). The plane × cubic wall certifies at 20 to 900 m at 1e-12 (`a_far_plane_wall_pair_certifies_wherever_it_sits_in_the_box`; base: refused from 520 m). The seven in-box rows certify.
 4. **Refusal → refusal, another ending.** The quadric pair at 1e8 m, outside the box, refuses by its step budget (base: by scale). A 1e6 m wall refuses at its exhaustiveness accounting (base: by scale).
@@ -276,7 +276,7 @@ Runs (dev, `--profile ci --ignore-default-filter`): every row of `implicit_chart
 
 ## On the floor
 
-Head `3b76d2124d` on `oneround/march-state-floor`, a side branch from `34dbfce627`, so this PR's diff stays its own until PR 9580 lands. The branch merges the floor's work-in-progress branch (`oneround/ev-admission-floor-wip` at `c11e6f26e8`, which holds main as of `157b0ba029`), then main at `7f0c81b154`. Merges only.
+On `oneround/march-state-floor`, a side branch from `34dbfce627`, so this PR's diff stays its own until PR 9580 lands. The branch merges the floor's work-in-progress branch (`oneround/ev-admission-floor-wip` at `c11e6f26e8`, which holds main as of `157b0ba029`), then main at `7f0c81b154`, then the floor's merged branch at `cf271f6077`, which holds main at `0e1abbc94e`. That last merge had one conflict, `geom-brep`'s list of `ssi` exports, which keeps both sides' names. Merges only.
 
 **Conflicts that were more than text:**
 1. **The one image function (`sectarms`) against the march's feet.** Main's floor takes each branch's wall images from `carrier_image`, and `SectionSystem::feet` goes. The march's deletions stand: the settling refusal (`SsiError::SettlingUnresolvable`, `SettlingRefusal`, `ReachBound`) and its exports. `SsiError`'s arm table renumbers to 55: the floor's three new arms are kept, and the deleted one is dropped. Every carrier passes `on_grid` before its images are taken: the fit, a node's grading, and the Hermite candidate.
@@ -293,26 +293,33 @@ Head `3b76d2124d` on `oneround/march-state-floor`, a side branch from `34dbfce62
 
    PR 9580's own merge of main decides these.
 
-**Main's logged-catch ratchet** (`scripts/gates/reader-door-catches.sh`, reworked on main today) counted `ssi/march.rs` at 2 against main's 1. The new catch was `MarchTol::unsettled`. On the orchestrator's ruling, it now reads the settle residual through `band_verdict` on the margin `−residual`. A sign-certain miss therefore carries how far the state falls short, as every other `BandVerdict` margin does. What a person reads stays the residual, from `Unsettled`'s own field. The new row `ssi::march::tests::a_residual_reads_on_the_band_as_its_shortfall` pins the four readings and the margin's sign: Zero within ε at a decoupled tolerance, undecided between ε and K·ε, sign-certain past K·ε (margin −20ε), and undecided, poisoned, for a residual that is not a number. `settle-certain-in-band` and `settle-keeps-in-band` each still red five march rows. The other three gate reds on this head name only the floor's files: `bracket-mid-by-hand` (`test-utils/src/admission.rs`), `cover-kind-match` (`geom/src/stored_extent.rs`) and `reader-door-catches` (`geom-brep/src/session_box.rs`). The floor's lane takes them.
+**Main's logged-catch ratchet** (`scripts/gates/reader-door-catches.sh`, reworked on main today) counted `ssi/march.rs` at 2 against main's 1. The new catch was `MarchTol::unsettled`. On the orchestrator's ruling, it now reads the settle residual through `band_verdict` on the margin `−residual`. A sign-certain miss therefore carries how far the state falls short, as every other `BandVerdict` margin does. What a person reads stays the residual, from `Unsettled`'s own field. The new row `ssi::march::tests::a_residual_reads_on_the_band_as_its_shortfall` pins the four readings and the margin's sign: Zero within ε at a decoupled tolerance, undecided between ε and K·ε, sign-certain past K·ε (margin −20ε), and undecided, poisoned, for a residual that is not a number. `settle-certain-in-band` and `settle-keeps-in-band` each still red five march rows. Every gate passes.
 
 **What the floor now holds that this PR makes needless:** the march's floor row's own copy of the floor's formula (removed). Nothing of the floor's contradicts the march.
 
 ## Local runs (this head)
 
-Local, dev profile, `--profile ci`, on head `f07ecce4ee` (not a hosted run); the last commit, `3b76d2124d`, re-pins the census and files a row, and its census row passes at the least ε:
-- **geom-brep and topo**: 9,177 of 9,177 at 1e-9, at 1e-6 and at the least ε (1.37e-12).
-- **The slow rows of the touched files** (`--ignore-default-filter`: every row of `implicit_chart_section`, `m5_pr7_ssi` and `nurbs_nurbs_section`, topo's far-door file, and the `ssi::` and `pair_section::spline_implicit` unit rows): 525 of 525 at each of the three ε.
-- **The conflict resolutions' own rows in sweep**: `session_box_reach`, the shallow-arc census and the cone-across-a-lofted-wall rows.
-  - 28 of 28 at 1e-9 and at 1e-6.
-  - At the least ε, 8 fail. Four are main's new session-box rows meeting the floor's stored-extent ask (lemon, spindle, wedge, free move: `Extent` where they want `Ok`); PR 9580's merge of main decides them.
-  - Three are cone builds that refuse `QuadratureUnsupported`. They fail the same way on main alone at 1.37e-12 and pass on main at 1e-12; filed: `work/green/the-cone-across-a-lofted-wall-rows-refuse-their-volume-at-the-floors-least-eps.md`.
-  - One is the census, re-pinned to its measured `(30, 18, 12, 0)`.
-- **The viewer's windmill story**: passes.
+Local, dev profile, `--profile ci`, on head `53384d912e` (the floor's branch merged in again, main 0e1abbc94e with it), not hosted runs. The commits after it change test rows, tracker files and this body only.
+- **geom-brep and topo, fast set**: 9,631 of 9,631 at 1e-9 and at 1e-6; 9,628 at the least ε (1.37e-12). The three that fail there:
+  - `contact::tests::a_cover_records_the_piece_closest_to_the_band` fails the same on main alone; main fixed it since, in PR 10421.
+  - `contact::tests::the_cause_quotes_the_reading_left_open_at_either_sign` is the floor's: the tolerance it asks to be offered would fall below the least ε. That clause now stands down there.
+  - `implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs` refuses undecided, as main's newer `OneArcRefusal::EndUndecided`, which the row now accepts.
+- **The slow rows of the touched files** (`--ignore-default-filter`: every row of `implicit_chart_section`, `m5_pr7_ssi` and `nurbs_nurbs_section`, topo's far-door file, and the `ssi::` and `pair_section::spline_implicit` unit rows): 566 of 566 at 1e-6, 565 at 1e-9 and 564 at the least ε. The fails are the large-sphere row above, and at both ε main's new `node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost` (next item).
+- **Refusal → answer, on main's new row.** A nearly osculating node beside a side of its wall, with ε at 1e-10 of the ball's radius, now answers at ε 1e-9 and at the least ε, where main refuses the loop's start as undecided.
+  - The answer is right. Over the ball's radius the locus is exactly `x² = z + 49.5z²`, `y² = z − 50.5z²`, a figure eight about the node: one lobe lies whole inside the wall (one loop), and the side cuts the other in two arcs.
+  - Over eleven sizes at the three ε, every answer has that shape and lies within 0.02 ε of both surfaces, and every refusal is the start undecided. Below 1.5e-10 the two interleave with rounding.
+  - The carried row now holds the loop to the closed form, and takes 2e-10, and 1e-10 where it answers. The refusal row moves to 3e-11, where all three ε refuse.
+- **The edited rows, on `2aa296d8d2`**: their runs at the three ε are in progress; no result is claimed here yet.
+- **The conflict resolutions' own rows in sweep** (`session_box_reach`, the shallow-arc census and the cone-across-a-lofted-wall rows): 28 of 28 at 1e-9 and at 1e-6. At the least ε 25 pass, and three cone rows were stopped by hand while still running past 14 minutes, so they have no result there.
+- **Four rows of PR 9580's that land here**, its branch being closed to them: the contact clause above; `germ_sphere_torus_placements`' two bare returns at the least ε, which now print why they stand down; and the tour's impeller digest, whose pin on main's known one-ulp move (`work/germ/the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02.md`) now covers all three ε, which read the same digest. On the floor's `cf271f6077`, the tour at the least ε passes 118 of 119, that digest the one fail.
+- **clippy** (`--workspace --exclude viewer --all-targets --all-features -- -D warnings`), **`cargo fmt --check`** and **`scripts/run-gates.sh`**: clean on `53384d912e`. **`work.py lint`**: ok.
+
+Not run again on this head, and last run on `f07ecce4ee`, before that merge:
+- **The viewer's windmill story**: passed.
 - **`SSI_MARCH_MUTANT=world-coordinates`** (its own build): every row that claims it goes red, and each at `EPS_MIN`. These are the strip row, the far plane × wall row (its 1e8 m case), the grazing row, the spline-pair seven rows (`TubeNotOneArc` from 300 m) and topo's wall × wall row.
 - **`settle-certain-in-band` and `settle-keeps-in-band`**: each reds five march rows; the first includes the new shortfall row.
 - **`scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit`**: "doc-gate OK".
-- **clippy** (`--workspace --exclude viewer --all-targets --all-features -- -D warnings`): clean. **`cargo fmt --check`**: clean. **`scripts/run-gates.sh`**: three reds, each in the floor's files only (above). **`work.py lint`**: ok.
-- **Timing**: main's `cone_rows::a_classification_agrees_with_the_sampled_form` takes 288 s on this head and 448 s on main, each run alone on this box, so the comment's 16 to 72 s is main's own figure to re-measure.
+- **Timing**: main's `cone_rows::a_classification_agrees_with_the_sampled_form` took 288 s on that head and 448 s on main, each run alone on this box, so the comment's 16 to 72 s is main's own figure to re-measure.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
