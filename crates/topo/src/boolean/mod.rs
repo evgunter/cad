@@ -430,8 +430,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
-            // A verdict beside `EndOrder`'s, which no refusal names.
-            R::EndSlope | R::RowWay | R::RowSpan => return None,
+            R::RowWay | R::RowSpan => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

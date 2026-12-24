@@ -44,8 +44,20 @@ curved along `v` unread at `Interval`. Once that is cured, this one would show.
 
 ## The fix
 
-The two orders are one question, whose answer is the sign and the order. The
-order goes on the record as a verdict of its own (`ContactRead::EndSlope`). An
-order one decided against leaves nothing. One left open keeps its escalation
-beside the answer: at a high degree a member may answer at order one where its
-box answers at two, so that leaf is to be divided.
+The two orders are one question at the reader door, and its answer is the
+sign. The order goes on no record and is no longer handed on
+(`contact::CreaseCloses` says of each end whether the faces close there).
+Which order answers is no fact of the edge: halving a piece halves its slope,
+so it turns on how far the cover halved.
+
+An order one left undecided is dropped too, and hides nothing. Every order's
+quotient ends in the form's value at the piece's far end, so where order two
+answers a sign, order one is decided against the other, over the piece and at
+every member of its box.
+
+**The crossing beside a closing end leaves the record too.** The cover
+recorded its least crossing piece beside each end's reading. A member that
+settles a lone piece at its end has no such piece, and a box that halves it
+does, so their records differed with nothing left open. On main's reader as
+well. Where an end closes, the ends' readings are now the whole record.
+What is left of the kind: `a-contact-reads-mixed-by-how-its-cover-was-cut`.
