@@ -2021,30 +2021,34 @@ struct Along<T: geom_core::Real> {
 }
 
 /// **A carried component's speed, as a partner's reading keeps it**: the
-/// carrier itself where a window's speed floor reads the window's
-/// parameters (a line, a circle, an ellipse), and the floor over the
-/// component's span, decided positive ([`Self::of`]). A window's floor is
-/// never read below the span's, so every floor it hands a metered
-/// decision is positive.
+/// carrier itself where it is a line, a circle or an ellipse, whose floor
+/// reads the window it is asked for, and a floor decided positive
+/// ([`Self::of`]). A window's floor is never read below that one, so every
+/// floor it hands a metered decision is positive.
 #[derive(Clone, Copy)]
 struct FootSpeed<T: geom_core::Real> {
     carrier: FootCarrier<T>,
     floor: geom_core::InfSpeed<T>,
 }
 
-/// The carriers whose window floor reads the window
-/// ([`geom::carrier_speed::speed_inf_between`]); any other's is its span's.
+/// The carriers kept to read a window's own floor
+/// ([`geom::carrier_speed::speed_inf_between`]). Any other is metered at
+/// its floor over the whole carrier, which holds at a foot wherever it
+/// lies: a site's foot is not held to the component's span, and a spline's
+/// floor over the span says nothing of the speed past it.
 #[derive(Clone, Copy)]
 enum FootCarrier<T: geom_core::Real> {
     Line(geom::Line<T>),
     Circle(geom::Circle<T>),
     Ellipse(geom::Ellipse<T>),
-    Span,
+    Whole,
 }
 
 impl<T: Decide> FootSpeed<T> {
-    /// **The component's speed over its span `(lo, hi)`**, its floor
-    /// decided positive as the length it subtends over the span
+    /// **The component's speed**: a conic's floor over the component's span
+    /// `(lo, hi)`, which its closed form continues past, and any other's
+    /// over the whole carrier, decided positive as the length it subtends
+    /// over the span
     /// (`GermJoinRead::FootSpeed`): a spline's control-net floor may be zero,
     /// negative or poison, and a floor that is not positive meters no
     /// travel.
@@ -2054,24 +2058,28 @@ impl<T: Decide> FootSpeed<T> {
     /// The floor's escalation, or a decided non-positive floor, as a join
     /// coincidence the band cannot decide.
     fn of(carrier: &geom::Curve3<T>, (lo, hi): (T, T), band: Band) -> Result<Self, BooleanError> {
-        let floor = geom::carrier_speed::speed_inf_between(carrier, lo, hi);
+        let kept = match *carrier {
+            geom::Curve3::Line(l) => FootCarrier::Line(l),
+            geom::Curve3::Circle(c) => FootCarrier::Circle(c),
+            geom::Curve3::Ellipse(e) => FootCarrier::Ellipse(e),
+            _ => FootCarrier::Whole,
+        };
+        let floor = match kept {
+            FootCarrier::Whole => geom::carrier_speed::speed_inf(carrier),
+            _ => geom::carrier_speed::speed_inf_between(carrier, lo, hi),
+        };
         geom_core::k_stats::decide_positive(
             GermJoinRead::FootSpeed,
             Margin::metered(hi - lo, floor),
             band,
         )?;
-        let carrier = match *carrier {
-            geom::Curve3::Line(l) => FootCarrier::Line(l),
-            geom::Curve3::Circle(c) => FootCarrier::Circle(c),
-            geom::Curve3::Ellipse(e) => FootCarrier::Ellipse(e),
-            _ => FootCarrier::Span,
-        };
+        let carrier = kept;
         Ok(Self { carrier, floor })
     }
 
     /// **A floor on the carrier's speed over every parameter between `a`
     /// and `b`** ([`geom::carrier_speed::speed_inf_between`]), never below
-    /// the span's.
+    /// the one held.
     fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
         let window = |carrier: geom::Curve3<T>| {
             let w = geom::carrier_speed::speed_inf_between(&carrier, a, b);
@@ -2081,7 +2089,7 @@ impl<T: Decide> FootSpeed<T> {
             FootCarrier::Line(l) => window(geom::Curve3::Line(l)),
             FootCarrier::Circle(c) => window(geom::Curve3::Circle(c)),
             FootCarrier::Ellipse(e) => window(geom::Curve3::Ellipse(e)),
-            FootCarrier::Span => self.floor,
+            FootCarrier::Whole => self.floor,
         }
     }
 }

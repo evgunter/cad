@@ -138,8 +138,9 @@ fn read<T: Decide>(
     let hi = geom::carrier_speed::speed_sup(&carrier);
     // The floor over the span itself: a conic's speed about the span,
     // never below its global floor, so a short arc on a steep ellipse's
-    // flank meters at its own speed and not the minor semi-axis; every
-    // other kind's whole-carrier floor, as `speed_range`'s.
+    // flank meters at its own speed and not the minor semi-axis; a clamped
+    // spline's over the knot spans it meets; every other kind's
+    // whole-carrier floor, as `speed_range`'s.
     let lo = geom::carrier_speed::speed_inf_between(&carrier, span.0, span.1);
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
     if decided_as(CensusSpeedRead::Highest, span_reach, band, errors)? != Sign::Positive {

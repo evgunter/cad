@@ -189,6 +189,7 @@ use crate::net;
 
 mod speeds;
 
+pub use speeds::SpeedsBySpan;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use speeds::speed_cuts;
 use speeds::{SpanSpeeds, SpeedCell, SpeedSpans};
@@ -219,11 +220,7 @@ struct SpanAccel<T> {
 /// of**: `spans` ascending, each entry's parameters read by `ends`, and
 /// `run` ascending. Found by bisection, since a walk asks it of every piece
 /// it reads and a long net has hundreds of spans.
-pub fn spans_met<S, T: SpanLocate>(
-    spans: &[S],
-    ends: impl Fn(&S) -> (T, T),
-    (a, b): (T, T),
-) -> &[S] {
+fn spans_met<S, T: SpanLocate>(spans: &[S], ends: impl Fn(&S) -> (T, T), (a, b): (T, T)) -> &[S] {
     let from = spans.partition_point(|s| proved_below(ends(s).1, a));
     let to = spans.partition_point(|s| !proved_below(b, ends(s).0));
     spans.get(from..to).unwrap_or_default()
@@ -2494,18 +2491,20 @@ impl<T: SpanLocate> NurbsCurve3<T> {
             Some(run) => spans_met(&table.spans, |s| s.ends, run),
         };
         let over = |floor: T| accel / floor.max(T::zero()).powi(2);
-        let whole = self.speed_lower_bound().get();
+        let whole = over(self.speed_lower_bound().get());
         match (spans.iter().map(|s| self.span_curvature(s))).reduce(Real::max) {
             // Under the quotient of the run's own floor already, as each
             // of its pieces is, so the whole curve's floor is what is left.
             Some(bound) if geom_core::is_finite_length(accel) && !bound.is_poison() => {
+                // That quotient says nothing where the whole curve states no
+                // floor, or none above zero for a run that has no bend.
                 if whole.is_poison() {
                     bound
                 } else {
-                    bound.min(over(whole))
+                    bound.min(whole)
                 }
             }
-            _ => over(run.map_or(whole, |run| self.speed_lower_bound_over(run))),
+            _ => run.map_or(whole, |run| over(self.speed_lower_bound_over(run))),
         }
     }
 

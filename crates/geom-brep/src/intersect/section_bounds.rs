@@ -850,8 +850,8 @@ fn hull_of((points, masses): &Rows) -> Option<Box3> {
 ///
 /// Not `geom_core`'s `split_restrict`: that one restricts a scalar row to
 /// one sub-range by two splits, crate-private to `geom_core`, where a
-/// span here is cut whole into its pieces, a vector row and its weights,
-/// one split per piece. Its width caution (a split row read unmet is
+/// piece here is cut in two and both are kept ([`halves`]), a vector row
+/// and its weights. Its width caution (a split row read unmet is
 /// wider than the blossom's) holds here too, and the tightness rows of
 /// `tests/section_bounds.rs` pin what the floors lose to it.
 fn split<V>(row: &[V], at: Interval) -> (Vec<V>, Vec<V>)
