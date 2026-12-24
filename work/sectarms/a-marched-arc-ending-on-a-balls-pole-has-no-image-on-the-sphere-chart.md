@@ -4,7 +4,7 @@ kind: issue
 title: A marched section arc that ends on a ball's pole has no image on the sphere's chart, so a ball with its pole on a cylinder's or a lofted wall refuses every op
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P0
 cost: M
 ---
 

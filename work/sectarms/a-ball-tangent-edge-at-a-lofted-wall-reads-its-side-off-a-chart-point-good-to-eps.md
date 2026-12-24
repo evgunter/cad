@@ -31,8 +31,8 @@ Escalated { Coincidence(SectorSide, Moot), geom_brep::EntersRead::Enters }
 At ε 5e-10 the reading passes, and so do radius 0.2 at every ε above and
 0.25 at 1e-9: each then stops at
 [[a-marched-arc-ending-on-a-balls-pole-has-no-image-on-the-sphere-chart]].
-The same ball on a round post of radius 1 passes it at 1e-6, 1e-9 and
-5e-10 (1e-12 not run).
+The same ball on a round post of radius 1 passes it at 1e-6, 1e-9,
+5e-10 and 1e-12.
 
 ## Cause: inferred, not instrumented
 
