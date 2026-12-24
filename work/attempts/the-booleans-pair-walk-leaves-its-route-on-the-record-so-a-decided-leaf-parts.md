@@ -95,11 +95,11 @@ with a clear candidate what it does with one that the boxes pass by: nothing.
 to whoever asked first: the section table, an operand pair's separating
 axes, a face's sheet, a copy moved into another's frame, and an edge lying
 in a face's plane, whose later readings are searches of their own now.
-A shared reading leaves its decisions with every asker
+A shared reading is on the record once, with the first asker that it keeps
 (`crates/topo/src/kept_reading.rs`).
 
 **Behind it**, each with its own row:
 `two-bodies-on-one-plane-that-never-touch-refuse-a-leaf-as-a-turn-where-only-its-boxes-meet`,
 `an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing` (`die_pips` 15 at ±1e-3),
 `a-lofts-leaf-takes-another-certificate-for-an-edge-than-its-witness-and-is-refused-as-parted` (`loft_prism`, no Boolean),
-`a-vertex-on-the-plane-of-a-face-it-does-not-touch-holds-a-subtracts-leaf-open-at-every-width` (the pocket).
+`a-corner-crossing-a-side-faces-plane-away-from-the-face-refuses-the-leaf-that-holds-the-crossing` (the pocket).

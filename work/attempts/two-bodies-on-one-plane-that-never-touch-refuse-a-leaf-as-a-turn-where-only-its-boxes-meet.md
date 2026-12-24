@@ -2,8 +2,10 @@
 id: two-bodies-on-one-plane-that-never-touch-refuse-a-leaf-as-a-turn-where-only-its-boxes-meet
 kind: issue
 title: Two bodies on one plane that never touch: a wide leaf whose boxes meet is refused, and the refusal says that a face pair came to stand, though nothing turned
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+pr: 10503
 priority: P1
 refs: [10503, a-face-the-other-operand-never-touches-is-moved-onto-its-plane-where-their-boxes-meet]
 parent: the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts
@@ -50,8 +52,12 @@ a pair whose faces are apart at every member.
   at another reading**: `topo::SolidPointRead::OnPlane`, Positive to Negative,
   where a corner of the prism crosses the plane of a wall that it stands clear
   of. That sign does turn, and the body does not
-  (`a-vertex-on-the-plane-of-a-face-it-does-not-touch-holds-a-subtracts-leaf-open-at-every-width`).
+  (`a-corner-crossing-a-side-faces-plane-away-from-the-face-refuses-the-leaf-that-holds-the-crossing`).
   One is left to the budget. Held by
-  `two_bodies_that_never_touch_are_never_glued`, red until PR 10725 is in. The
+  `two_bodies_that_never_touch_are_never_glued`. The
   other two searches named above were checked: `glue::touched` keeps a section
   pair's row only where the faces meet.
+
+**Closed.** PR 10725 is in, and no leaf is refused at the glued pair. The
+leaves still refused are at a sign that turns, and are the row
+`a-corner-crossing-a-side-faces-plane-away-from-the-face-refuses-the-leaf-that-holds-the-crossing`'s.

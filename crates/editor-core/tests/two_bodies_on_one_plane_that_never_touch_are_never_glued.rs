@@ -74,7 +74,7 @@ fn side_by_side(gap: f64, half: f64) -> ProfileDoc {
 /// of the slide at which the bounding boxes part. Past it the drive still
 /// refuses leaves, at a sign that does turn: a corner of the prism crosses
 /// the plane of a wall it stands clear of (`SolidPointRead::OnPlane`,
-/// `work/attempts/a-vertex-on-the-plane-of-a-face-it-does-not-touch-holds-a-subtracts-leaf-open-at-every-width.md`).
+/// `work/attempts/a-corner-crossing-a-side-faces-plane-away-from-the-face-refuses-the-leaf-that-holds-the-crossing.md`).
 /// Red where the glue door glues the two tops, whose faces never meet.
 #[test]
 fn two_bodies_that_never_touch_are_never_glued() {

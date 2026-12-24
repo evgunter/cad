@@ -509,14 +509,13 @@ fn what_certifies_where_two_boxes_part() {
     }
 }
 
-/// **Red at 95f4a40c05, green on its base.** The two never touch, but at `f64`
-/// the glue door puts the triangle's top and bottom on the square's records
-/// where the two boxes meet (`work/oneround/a-face-the-other-operand-never-touches-…`).
-/// So a member slid past 0 is another body than the witness at 0. A leaf that
-/// lies wholly past 0 has boxes wide enough to meet, holds the glued pairs as
-/// its witness does, and certifies for members none of which is glued.
+/// **Two bodies that never touch, slid past where their boxes part**: every
+/// member of a leaf that certifies builds the witness's body. Red with a glue
+/// door that puts the triangle's top and bottom on the square's records
+/// wherever the two boxes meet: a leaf wholly past 0 has boxes wide enough to
+/// meet, holds the glued pairs as its witness does, and certifies for members
+/// none of which is glued.
 #[test]
-#[ignore = "red: a leaf certifies over members that glue otherwise than the witness"]
 fn no_leaf_certifies_past_the_slide_at_which_the_boxes_part() {
     let mut bad = Vec::new();
     for op in [0, 1] {

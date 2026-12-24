@@ -3077,13 +3077,14 @@ Flagged, NOT fixed here (dispositions):
     its name, and a member whose boxes pass it by is certified unread. So
     a search's yes says that two cells touch, within its boxes' pad, or
     what follows from it comes to the same as not asking.
-    *Not yet* at `bool_glue_pairs`, which glues a pair on its carriers
-    alone (`work/oneround/a-face-the-other-operand-never-touches-is-moved-onto-its-plane-where-their-boxes-meet.md`).
+    *Not yet* shown at three searches that name a pair on its carriers
+    (`work/attempts/a-search-names-a-pair-on-its-carriers-alone-so-a-certified-leaf-holds-members-never-asked.md`).
   - **A reading several candidates share is on the record once**, with the
     first of them that the record keeps (`topo/src/kept_reading.rs`,
     `k_stats::leave_once`): a held section, a copy moved into another's
     frame, a face's sheet. One dropped with a clear candidate is left again
-    by the next that rests on it.
+    by the next that rests on it. What it left undecided is each asker's: none
+    of them is clear.
   - A pair no reading decided says so in its name. Unread over a leaf and
     not at the witness, it splits the leaf, as an escalation does.
 

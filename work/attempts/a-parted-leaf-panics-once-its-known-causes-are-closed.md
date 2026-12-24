@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record, the-f64-cavity-gate-refuses-thirty-two-valid-shells, an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing, a-link-that-tries-its-reference-points-in-turn-leaves-the-ones-that-did-not-answer]
+blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record, the-f64-cavity-gate-refuses-thirty-two-valid-shells, an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing, 10855]
 ---
 
 
@@ -103,3 +103,12 @@ turning or not (a driven size is enough), or a spent budget (`topo`
 **The re-chart's row closed (2026-12-24).** An edge's listing says whether it keeps its
 curve, so a re-chart keeps the same rows at every scalar. `axis_projection` records
 alike at the nominal.
+
+**A link's reference points, tried in turn, are a known cause** (2026-12-24,
+found by the reviews of PR 10503). PR 10855 is its cure and files its row,
+beside one for the boundary pass of a face in `solid_contain`. On PR 10503's
+tree each of the drawn documents that part does so there: the witness reads
+`topo::LinkRead::Wedge` where the leaf goes on to `LinkRead::Arc`. Three
+poses, in `editor-core`'s `review_10503_members` with `REVIEW_PARTED=1
+REVIEW_DRAWS=1`: `REVIEW_SEED=3 REVIEW_FROM=17` (a subtract), `REVIEW_SEED=2
+REVIEW_FROM=16` (a union), `REVIEW_SEED=4 REVIEW_FROM=18` (an intersect).
