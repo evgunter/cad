@@ -23071,7 +23071,7 @@ fn bows_off(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band: Ba
             }
         }
     };
-    let Some(bend) = enclosure_sign_as(second, SELF_INTERSECTION_SECOND_ORDER) else {
+    let Some(bend) = enclosure_sign_as(second, InjectiveRead::SecondOrder) else {
         return false;
     };
     let side = flip(bend);
@@ -23093,7 +23093,7 @@ fn bows_off(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band: Ba
                         .ends()
                         .map(|c| rect(c.pair(), run))
                         .and_then(|(x, y)| on_side(psi, &whole, x, y))
-                        .and_then(|v| enclosure_sign_as(v, SELF_INTERSECTION_DEPARTURE))
+                        .and_then(|v| enclosure_sign_as(v, InjectiveRead::Departure))
                         == Some(side)
                 }
                 (None, Some(curve), _) if !turns => clear(curve.on(along, iv(curve.span()))),
