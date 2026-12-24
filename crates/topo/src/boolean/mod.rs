@@ -675,7 +675,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::JunctionReach
             | R::JunctionRimReach
             | R::JunctionWindowsApart
-            | R::ConeRootNappe => return None,
+            | R::ConeRootNappe
+            | R::TouchInStretch => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -6478,6 +6479,17 @@ impl BooleanError {
             | Self::Merge(_)
             | Self::GraftRecertify(_)
             | Self::Pieces(_) => Err(Aborts),
+        }
+    }
+}
+
+/// The raise of a reading whose family asks one question: the question is
+/// its key's own ([`refusal_routes::OneQuestion`]).
+impl<D: refusal_routes::OneQuestion> From<geom_core::Escalation<D>> for BooleanError {
+    fn from(escalation: geom_core::Escalation<D>) -> Self {
+        Self::Escalated {
+            decision: escalation.decision().question(),
+            diag: escalation.erased(),
         }
     }
 }
