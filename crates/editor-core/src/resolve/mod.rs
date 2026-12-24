@@ -719,7 +719,7 @@ impl crate::spoken::Say for UpstreamCause {
             ),
             Self::StructuralParam { node, param } => say!(
                 f,
-                format_args!("a structural parameter changed: slot {} of ", param.label()),
+                format_args!("a count changed: slot {} of ", by.slot(*node, *param)),
                 by.node(*node)
             ),
             Self::IndexCount { node, index } => say!(
@@ -833,8 +833,8 @@ impl crate::spoken::Say for Diagnosis {
             Self::StructuralParam { node, param } => say!(
                 f,
                 format_args!(
-                    "a structural parameter changed on the derivation path: slot {} of ",
-                    param.label()
+                    "a count changed on the derivation path: slot {} of ",
+                    by.slot(*node, *param)
                 ),
                 by.node(*node)
             ),
