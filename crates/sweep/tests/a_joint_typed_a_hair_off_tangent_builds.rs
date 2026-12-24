@@ -172,7 +172,7 @@ fn joints(body: &Body<f64>, sketch: Sketch) -> Vec<EdgeKey> {
         .filter(|&e| {
             let (a, b) = body.edge_vertices(e).unwrap();
             [a, b].into_iter().all(|v| {
-                let p = topo::vertex_point(body, v).unwrap();
+                let p = topo::readback::vertex_point(body, v).unwrap();
                 (p.x - at.x).hypot(p.y - at.y) < 1.5e-4
             }) && a != b
         })
