@@ -3147,8 +3147,8 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
                 .into_iter()
                 .all(|v| sides.get(v) == Some(&PlaneSide::On))
         });
-        // cover-reader: refuses — an in-plane spline edge's cover along the plane's normal: a looser box reads it across and refuses the finish
         let reach = || {
+            // cover-reader: refuses — an in-plane spline edge's cover along the plane's normal: a looser box reads it across and refuses the finish
             crate::cover::edge_cover(body, edge.key())
                 .ok()
                 .map(|cover| cover.range_along(plane.normal.get()))
