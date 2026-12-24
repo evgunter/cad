@@ -844,7 +844,7 @@ fn joinable<T: geom_brep::ScalarLanes>(
     };
     let at = [(e1, gone.at_w), (e2, kept.at_w)];
     let [Some(first), Some(second)] =
-        [e1, e2].map(|e| crate::edge_wedge_reach(body, e, band).map(|reach| reach.through(at)))
+        [e1, e2].map(|e| crate::wedge_reach::joint_reach(body, e, at, band))
     else {
         return Ok(None);
     };
@@ -1632,7 +1632,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
             stations: Some(stations),
         },
     };
-    let written = crate::euler::SpecEdge::Merged {
+    let written = crate::wedge_reach::HeldEdge::Merged {
         edge: join.kept,
         gone: join.gone,
     };

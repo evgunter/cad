@@ -281,6 +281,88 @@ fn a_joined_edge_reads_the_runs_of_the_edge_it_becomes() {
     }
 }
 
+/// **At the vertex two pieces run through as one, the face runs what it
+/// runs across the edge they make**, however the pieces are listed and
+/// wherever the cut stands: never past the whole edge's nearest crossing,
+/// and never much short of it. A closed edge cut in two meets itself at
+/// both ends.
+#[test]
+fn a_cut_edges_run_at_its_vertex_is_the_whole_edges_run_there() {
+    let boundaries = [
+        ("disc", vec![circle::<f64>(1.0)]),
+        ("ring", vec![circle(1.0), circle(0.7)]),
+        (
+            "kite",
+            polygon(&[[0.0, 0.0], [1.0, 0.0], [1.3, 0.7], [0.4, 0.2], [0.1, 0.9]]),
+        ),
+        ("spline and hole", vec![spline_loop(), circle(0.25)]),
+    ];
+    for (what, edges) in boundaries {
+        let (carrier, (t0, t1)) = edges[0].clone();
+        for part in [0.05, 0.31, 0.47, 0.86] {
+            let cut = t0 + (t1 - t0) * part;
+            let gone = edges.len() as u64;
+            let mut stored: Vec<_> = edges
+                .iter()
+                .enumerate()
+                .map(|(k, (carrier, span))| (key(k as u64), carrier.clone(), *span))
+                .collect();
+            stored[0].2 = (t0, cut);
+            stored.push((key(gone), carrier.clone(), (cut, t1)));
+            let rim = Rim::bounded_by(stored);
+            let truth = sampled(&edges, 0, part);
+            for at in [
+                [(key(0), cut), (key(gone), cut)],
+                [(key(gone), cut), (key(0), cut)],
+            ] {
+                let read = rim.run_across_through(at).unwrap().length();
+                assert!(
+                    read <= truth * (1.0 + 1e-3),
+                    "{what} at {part}: {read:e} past {truth:e}"
+                );
+                assert!(
+                    read >= 0.7 * truth,
+                    "{what} at {part}: {read:e} of {truth:e}"
+                );
+            }
+        }
+    }
+}
+
+/// **The run at a cut edge's vertex at `Interval` is a run the face has**,
+/// no farther than the exact one and short of it by a rounding: the ring's
+/// section is the chord between its circles, `1 − 0.7` straight in, and the
+/// disc's its diameter.
+#[test]
+fn a_cut_edges_run_at_its_vertex_is_from_below_at_interval() {
+    for (what, holes, exact) in [("disc", vec![], 2.0), ("ring", vec![circle(0.7)], 0.3)] {
+        let (carrier, (t0, t1)) = circle::<Interval>(1.0);
+        for part in [0.13, 0.47, 0.86] {
+            let cut = t0 + (t1 - t0) * Interval::from_f64(part);
+            let mut stored = vec![
+                (key(0), carrier.clone(), (t0, cut)),
+                (key(1), carrier.clone(), (cut, t1)),
+            ];
+            stored.extend(
+                holes
+                    .iter()
+                    .map(|(c, span): &Edge<Interval>| (key(2), c.clone(), *span)),
+            );
+            let rim = Rim::bounded_by(stored);
+            let read = rim
+                .run_across_through([(key(0), cut), (key(1), cut)])
+                .unwrap()
+                .length();
+            assert!(
+                read.lo() <= exact && read.lo() > exact - 1e-6,
+                "{what} at {part}: [{:e}, {:e}] of {exact}",
+                read.lo(),
+                read.hi()
+            );
+        }
+    }
+}
+
 /// An edge that is not the face's own has no run across it.
 #[test]
 fn an_edge_the_face_does_not_use_reads_none() {

@@ -218,6 +218,8 @@ mod a_pole_and_an_apex_join_nothing;
 mod a_profile_swept_along_a_chain_is_one_body;
 #[path = "a_profile_touching_its_axis_twice_revolves.rs"]
 mod a_profile_touching_its_axis_twice_revolves;
+#[path = "a_profile_typed_to_nine_decimals_stands_at_rest.rs"]
+mod a_profile_typed_to_nine_decimals_stands_at_rest;
 #[path = "a_pyramid_apex_touching_a_spline_wall.rs"]
 mod a_pyramid_apex_touching_a_spline_wall;
 #[path = "a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk.rs"]
@@ -310,6 +312,8 @@ mod a_vertex_on_a_grazing_plane;
 mod a_vertex_piercing_a_lens_wall;
 #[path = "a_wall_against_itself_at_its_collapsed_side.rs"]
 mod a_wall_against_itself_at_its_collapsed_side;
+#[path = "a_wall_arc_join_off_tangent_by_its_sizes.rs"]
+mod a_wall_arc_join_off_tangent_by_its_sizes;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]

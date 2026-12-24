@@ -60,36 +60,74 @@ points of the faces as it leaves them.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
 
-## Added 2026-12-24: the graft refuses a union by the order of its operands
+## Added 2026-12-24: the graft refuses by the order of its operands
 
-The graft certifies each edge it copies at the plain reach of the source
-(`wedge_reach_unfinished` in `crates/topo/src/boolean/combine.rs`), while
-the operand's edge was certified over the narrower of its two faces. A
-tangency that holds over the narrower face can be off parallel past the
-band over the plain reach, so an operand that builds is refused when it
-is the one copied.
+The graft certifies each edge it copies from its second operand at the
+faces' whole extent, while the operand's edge was certified over the
+narrower of its two faces. A tangency that holds over the narrower face
+can be off parallel past the band over the whole extent, so an operand
+that builds is refused when it is the one copied. The first operand's
+edges are not read again. **One operation must not answer by the order of
+its operands.**
 
-Measured at ε = 1e-9 on `lever/line-hinge` (`4f3e8bc243`). The body is a
-line 0.05 wide into an arc of radius 1, turned 5ε or 15ε, extruded 0.05,
-1 and 40 deep:
-- `profile ∪ block` builds, and `block ∪ profile` refuses, for each of
-  three blocks that touch it: 18 of 18 refuse `GraftRecertify`, at
-  `TangentParallel`, sample 1. The margins run from 2.5e-9 to 1.5e-8, in
-  band or past it;
-- at turn 0 both orders build, and so does every union of the two apart;
-- the profile less the block, and the two intersected, build.
+**It reaches ordinary bodies, and differences as well as unions.** At
+ε = 1e-9, on PR 10486's head `f704d6d0c1`:
 
-**One union must not answer by the order of its operands.**
+- A tangent line and arc, turned by 0.1 to 1.3 rad, its corners typed to
+  nine decimals, extruded 0.5 (lines 0.02 to 0.2, radii 0.05 to 5):
+  `profile ∪ block` builds for all 118 profiles that extrude, and
+  `block ∪ profile` refuses for 78 of them. By radius: 9 of 29 at 0.05,
+  15 of 29 at 0.2, 25 of 30 at 1, 29 of 30 at 5. Without PR 10486 and
+  the meter under it (PR 10099), 15 of the 78 build in both orders.
+- A line `w` into an arc of radius `r` and length `len`, the line's far
+  end off by `k·ε`, extruded `depth`. `block ∪ profile` and
+  `block ∖ profile` both refuse, from these `k` (0.25, 0.5 and 0.95
+  tried; 0 always builds):
 
-The unions of a boss and a holed plate whose rims are cut into arcs of a
-few 1e-6 and less refuse in the same way
-(`crates/sweep/tests/a_closed_conic_in_the_partners_face.rs`: the rows on
-short arcs at a tip, which pin it).
+| w, r, len, depth | from k |
+|---|---|
+| 0.05, 1, 0.05, 1 | 0.25 |
+| 0.5, 20, 10, 5 | 0.25 |
+| 1, 5, 3, 10 | 0.25 |
+| 5, 100, 50, 20 | 0.25 |
+| 0.5, 1, 0.5, 1 | 0.5 |
+| 2, 5, 3, 10 | 0.5 |
+| 10, 5, 3, 10 and 50, 5, 5, 20 | never |
 
-- Tried, in a scratch tree: `.written(SpecEdge::Stored(..))` on the
-  graft's reach, so that it reads the source edge's own faces' runs. All
-  18 refuse still, at the same margins, and so do those rows. The fast
-  set stayed green.
-- **A second door, not traced**: the union of the smaller boss inside the
-  larger hole refuses `OneRecordUncertified`, on the same check
-  (`TangentParallel`), where the operation moves faces onto one record.
+  The first four are pinned by
+  `crates/sweep/tests/a_wall_arc_join_off_tangent_by_its_sizes.rs`
+  (`the_operand_copied_second_refuses_its_own_tangent_join`). At
+  (0.5, 20, 10, 5) and `k` 0.5 and 0.95, both blocks' unions build in this
+  order without PR 10486 and the meter; the difference refuses there too.
+- The unions of a boss and a holed plate whose rims are cut into arcs of
+  a few 1e-6 and less (`crates/sweep/tests/a_closed_conic_in_the_partners_face.rs`,
+  the rows on short arcs at a tip, which pin it).
+
+**Three doors stand one behind the other**, all of which read an
+unfinished reach (`crate::wedge_reach::UnfinishedReach`), and curing one
+moves the refusal to the next:
+
+| door | refuses as |
+|---|---|
+| `boolean/combine.rs`, `graft_solids_impl` | `GraftRecertify` |
+| `euler.rs`, `certify_rebased_run` | `Euler(RebasedCarrier)` |
+| `attach.rs`, `set_face_surfaces_certifying` | `OneRecordUncertified` |
+
+Tried in scratch trees with the finished faces' run at the door:
+
+- **The graft alone is not the cure.** The 204 refusing unions of one
+  sweep of drawn angles all build and stand at rest. In the typed set 91
+  (78 at nine decimals, 13 at eight) move on to the rebased run, and of
+  48 refusals of the table's kind 32 are left. **And 146 of the 17,615
+  fast rows go red, every one of them on `ContactContrary`, "the faces
+  touch along the whole edge, where its samples read them crossing"**:
+  ordinary bosses, bores and tubes, and the fillets and chamfers that
+  are united with their body. The kinds of row, with one file of each:
+  sections that close into rings (`split_section_rings`,
+  `ring_carry_through_by_piece`), bosses and bores
+  (`review_m5_pr9_boss_probe`, `full_turn_bore_mate`), blends
+  (`blend3_concave_chamfer`, `band_concave_bar`), and the editor's unions
+  (`emit_union_borders`). Ordinary rows of
+  `a_closed_conic_in_the_partners_face` are among them.
+- **The graft and the rebased run**: none of the 48 is left.
+- **All three**: the smaller boss inside the larger hole builds too.

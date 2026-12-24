@@ -9072,11 +9072,10 @@ pub(crate) fn tier3_local_checks_marked<
         let Ok(sides) = crate::readback::edge_sides(body, edge_key) else {
             continue;
         };
-        let (t0, t1) = curve.params();
         let faces = [sides.plus.face, sides.minus.face];
-        let reach = wedges
-            .reach(faces, curve.carrier(), (t0, t1))
-            .across(edge_key);
+        let Some(reach) = wedges.edge(edge_key) else {
+            continue;
+        };
         let runs = reach.runs();
         reaches.insert(edge_key, reach);
         for (face, run) in faces.into_iter().zip(runs) {

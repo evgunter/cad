@@ -266,6 +266,7 @@ use crate::pcurves::{SiteFace, SiteHalf, SiteLoop, SiteRows};
 use crate::provenance::Provenance;
 #[cfg(debug_assertions)]
 use crate::test_support_impl::ArenaCounts;
+use crate::wedge_reach::HeldEdge;
 
 /// How a face-minting operator obtains the new face's surface, and
 /// the material side ([`crate::entity::Face::sense`]) the face carries
@@ -883,37 +884,14 @@ pub(crate) const REST_JOIN_LEVER: &str = geom_core::move_lever!(
 /// body stands before the door.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SpecEdge {
-    /// One the door mints.
-    Minted,
-    /// A stored one the door writes, on the carrier it holds or another.
-    Stored(EdgeKey),
-    /// A child of a split of a stored one. The other child bounds the same
-    /// faces, so what stands on their boundaries is the parent whole.
-    Piece(EdgeKey),
-    /// A stored one that a kill leaves standing where `gone` bounded its
-    /// faces too.
-    Merged {
-        /// The edge that stays.
-        edge: EdgeKey,
-        /// The edge that dies.
-        gone: EdgeKey,
+    /// One the door mints, bounding `faces` as the door leaves them: the
+    /// face a strut or a chord lies in, twice.
+    Minted {
+        /// The faces that lever its wedge.
+        faces: [FaceKey; 2],
     },
-}
-
-impl SpecEdge {
-    /// The stored edge, where there is one.
-    fn edge(self) -> Option<EdgeKey> {
-        match self {
-            Self::Minted => None,
-            Self::Stored(edge) | Self::Piece(edge) | Self::Merged { edge, .. } => Some(edge),
-        }
-    }
-
-    /// The stored edge, for a door that writes no minted one.
-    pub(crate) fn stored(self) -> EdgeKey {
-        self.edge()
-            .unwrap_or_else(|| unreachable!("the door re-asks an edge the body holds"))
-    }
+    /// A stored one the door writes, between its own two faces.
+    Held(HeldEdge),
 }
 
 /// The edge a description refusal is about
@@ -2808,12 +2786,11 @@ impl<T: Decide> Body<T> {
         let certified = self.certify_edge_spec(
             Origin::Callers,
             EdgeSubject::Minted,
-            SpecEdge::Minted,
+            SpecEdge::Minted { faces },
             curve.kept().as_ref(),
             curve.two_vertex_spec(p_old, point),
             p_old,
             point,
-            faces,
             tol,
         )?;
         self.certify_rebased_run(&plan.run, point, tol)?;
@@ -3090,12 +3067,11 @@ impl<T: Decide> Body<T> {
         let certified = self.certify_edge_spec(
             Origin::Callers,
             EdgeSubject::Minted,
-            SpecEdge::Minted,
+            SpecEdge::Minted { faces: [face; 2] },
             curve.kept().as_ref(),
             curve.two_vertex_spec(p_old, point),
             p_old,
             point,
-            [face; 2],
             tol,
         )?;
         // ---- The pcurve rows the new halves need (still no mutation):
@@ -4090,12 +4066,11 @@ impl<T: Decide> Body<T> {
                 self.certify_edge_spec(
                     Origin::Callers,
                     EdgeSubject::Minted,
-                    SpecEdge::Minted,
+                    SpecEdge::Minted { faces },
                     kept.as_ref(),
                     spec,
                     p_u,
                     p_w,
-                    faces,
                     tol,
                 )
                 .map(NewEdge::Certified)
@@ -4145,10 +4120,9 @@ impl<T: Decide> Body<T> {
     /// `written` is the edge the door writes ([`SpecEdge`]), whose stored
     /// image and certificate the spec is read against; `subject`
     /// is the edge a refusal names, which for a split's second child is
-    /// the minted one though `written` is its parent; `faces` are the two faces the edge bounds as this door
-    /// leaves them, read as the body stands before it (the face a minted
-    /// strut or chord lies in, twice), which lever its wedge
-    /// ([`fn@crate::wedge_reach`]). Those are not always the faces of the
+    /// the minted one though `written` is its parent. Its two faces, read
+    /// as the body stands before the door, lever its wedge
+    /// ([`mod@crate::wedge_reach`]). Those are not always the faces of the
     /// operation's result: a boolean splits an operand's edge against
     /// that operand's untrimmed faces, and later discards one piece of a
     /// face a chord divides. What guarantees the result is the at-rest
@@ -4172,7 +4146,6 @@ impl<T: Decide> Body<T> {
         spec: EdgeCurveSpec<T>,
         p_start: Point3<T>,
         p_end: Point3<T>,
-        faces: [FaceKey; 2],
         tol: Tol,
     ) -> Result<EdgeCurve<T>, EulerOpError>
     where
@@ -4183,9 +4156,17 @@ impl<T: Decide> Body<T> {
         // copy of the carrier for its bound from above.
         let carrier = spec.carrier.clone();
         let interval = (spec.param_start, spec.param_end);
-        let reach_read = crate::wedge_reach(self, faces, &carrier, interval, band).written(written);
+        let (reach_read, edge) = match written {
+            SpecEdge::Minted { faces } => (
+                crate::wedge_reach::extent_reach(self, faces, &carrier, interval, band),
+                None,
+            ),
+            SpecEdge::Held(held) => (
+                crate::wedge_reach::held_wedge_reach(self, held, &carrier, interval, band),
+                Some(held.key()),
+            ),
+        };
         let reach = reach_read.bounds();
-        let edge = written.edge();
         let stated = spec
             .description
             .resting_pair()
@@ -4435,20 +4416,20 @@ impl<T: Decide> Body<T> {
         T: crate::props::AtRestPolicy,
     {
         let band = Band::linear(tol).map_err(EulerOpError::Band)?;
+        let wedges = crate::WedgeReach::for_runs(self);
         for edge_key in self.run_edges(run) {
             let Some(curve) = self.rebased_carrier(edge_key, run)? else {
                 continue;
             };
             let (p_start, p_end) = self.rebased_endpoints(edge_key, run, p_new);
             let surfaces = |k| self.resolve_surface(k);
-            let reach_read = crate::wedge_reach::wedge_reach_unfinished(
-                self,
-                crate::edge_faces(self, edge_key),
-                curve.carrier(),
-                curve.params(),
-                band,
-            );
-            let reach = reach_read.bounds();
+            let reach = wedges
+                .unfinished(
+                    crate::edge_faces(self, edge_key),
+                    curve.carrier(),
+                    curve.params(),
+                )
+                .bounds();
             let recertify = |start, end| {
                 let origin = Origin::Kernels(KernelSite::ReBasedRun);
                 crate::policy_lane::reattach(origin, curve, start, end, surfaces, reach, band, None)

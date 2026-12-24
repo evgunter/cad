@@ -1219,19 +1219,19 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
             &surf2,
             geom_brep::Station::on(&chord, geom::mid_param(interval.0, interval.1)),
             // The chord the edge holds already.
-            crate::wedge_reach(
-                body,
-                crate::edge_faces(body, edge_key),
-                &chord,
-                interval,
-                band,
-            )
-            .written(crate::euler::SpecEdge::Stored(edge_key))
-            .bounds(),
+            crate::edge_wedge_reach_over(body, edge_key, &chord, interval, band).bounds(),
             band,
         );
-        if !matches!(wedge, Ok(geom_brep::Dihedral::Corner(_))) {
-            continue;
+        match wedge {
+            Ok(geom_brep::Dihedral::Corner(_)) => {}
+            Ok(geom_brep::Dihedral::Tangent(_)) => continue,
+            Err(in_band)
+                if in_band.rung() == geom_brep::WedgeRung::Wedge
+                    && !in_band.diag().margin.is_invalid() =>
+            {
+                continue;
+            }
+            Err(refused) => panic!("{edge_key:?}'s wedge reads neither: {refused:?}"),
         }
         spec.description = EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(s1, s2),

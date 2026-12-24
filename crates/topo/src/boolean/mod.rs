@@ -10443,7 +10443,7 @@ type RimRead = Result<crate::rim_wedge::RimRouting, Indeterminate>;
 /// door's junction, its nested touch and its routing after a touch: the
 /// two surfaces with their sense bits, the wedge levered at the farther
 /// of the two faces' extents, each read in its own operand
-/// ([`fn@crate::wedge_reach`]) over the rim's whole turn.
+/// ([`mod@crate::wedge_reach`]) over the rim's whole turn.
 #[allow(clippy::too_many_arguments)]
 fn rim_routing<T: crate::props::AtRestPolicy>(
     (a, fa, sa, sense_a): (&Body<T>, FaceKey, &geom::Surface<T>, bool),
@@ -10454,8 +10454,8 @@ fn rim_routing<T: crate::props::AtRestPolicy>(
     let circle = rim.circle();
     let whole = (T::zero(), geom::conic_period::<T>().length());
     let (ra, rb) = (
-        crate::wedge_reach(a, [fa; 2], &circle, whole, band),
-        crate::wedge_reach(b, [fb; 2], &circle, whole, band),
+        crate::wedge_reach::extent_reach(a, [fa; 2], &circle, whole, band),
+        crate::wedge_reach::extent_reach(b, [fb; 2], &circle, whole, band),
     );
     let reach = crate::wedge_reach::Farther(&ra, &rb);
     let images = [
@@ -10526,7 +10526,7 @@ fn rim_unread<T: Real>(
 /// per op needs the membership, which this stage does not hold (filed:
 /// `work/contacthold/a-touch-only-rim-with-no-derivable-locus-refuses-every-op-as-a-cusp.md`).
 /// The wedge is levered at the farther of the two faces' extents, each
-/// read in its own operand ([`fn@crate::wedge_reach`]).
+/// read in its own operand ([`mod@crate::wedge_reach`]).
 #[allow(clippy::too_many_arguments)]
 fn route_rim<T: geom_brep::ScalarLanes>(
     (a, fa, sa): (&Body<T>, FaceKey, &geom::Surface<T>),

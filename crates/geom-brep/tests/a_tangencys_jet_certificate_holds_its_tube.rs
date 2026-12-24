@@ -1,6 +1,8 @@
-//! Blinded-review probes for the M5 PR 9 jet certificate (charter B/C):
-//! near-osculating escalation sweep, tube-threading attack, drift-0
-//! discrimination, and the second-order lever-arm scaling law.
+//! **A tangency's jet certificate**: a pair near osculating escalates
+//! before it certifies, no ruling off the locus certifies past the tube,
+//! a normal's defect past the band over the faces' reach is refused
+//! though it is within it over their run, a ruling's curvature drift is
+//! zero, and the second order scales with the lever's square.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -41,6 +43,17 @@ fn certify_line_between(
     y: f64,
     run: f64,
 ) -> Result<EdgeCurve<f64>, CertifyError> {
+    let reach = geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(run));
+    certify_line_at(s1, s2, (x, y), reach)
+}
+
+/// [`certify_line`] between faces of `reach`.
+fn certify_line_at(
+    s1: Surface<f64>,
+    s2: Surface<f64>,
+    (x, y): (f64, f64),
+    reach: geom_brep::ReachBounds<'_, f64>,
+) -> Result<EdgeCurve<f64>, CertifyError> {
     let (k1, k2, map) = arena2(s1, s2);
     let carrier = Curve3::line(
         Point3::new(x, y, 0.0),
@@ -61,7 +74,7 @@ fn certify_line_between(
         p0,
         p1,
         |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(run)),
+        reach,
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -97,7 +110,6 @@ fn near_osculating_sweep_escalates_before_the_certificate_lies() {
         rows.push(format!("d={d:e} margin={margin:e} got={got} want={want}"));
         assert_eq!(got, want, "rows so far:\n{}", rows.join("\n"));
     }
-    eprintln!("SWEEP:\n{}", rows.join("\n"));
 }
 
 #[test]
@@ -118,16 +130,13 @@ fn an_offset_ruling_cannot_thread_the_tube_beyond_eps() {
     for run in [1.0, 100.0, 1e4] {
         // theta = separation in metres on the r=1 wall.
         let mut max_accepted: f64 = 0.0;
-        let mut min_rejected = f64::MAX;
         for exp in [-12.0, -10.0, -9.5, -9.0, -8.5, -8.0, -7.0, -6.0, -5.0, -4.0] {
             let theta = 10f64.powf(exp);
             let (x, y) = (theta.cos(), theta.sin());
-            match certify_line_between(zcyl(0.0, 1.0), zcyl(-d, 1.0 + d), x, y, run) {
-                Ok(_) => max_accepted = max_accepted.max(theta),
-                Err(_) => min_rejected = min_rejected.min(theta),
+            if certify_line_between(zcyl(0.0, 1.0), zcyl(-d, 1.0 + d), x, y, run).is_ok() {
+                max_accepted = max_accepted.max(theta);
             }
         }
-        eprintln!("run {run}: max accepted {max_accepted:e}, min rejected {min_rejected:e}");
         // The tube holds iff no distinct locus beyond the escalate width
         // certifies definitely, K * eps = band.escalate() over the lever.
         let tube = b.escalate() * (1.0 / (kappa_rel * run)).max(1.0);
@@ -149,6 +158,64 @@ fn an_offset_ruling_cannot_thread_the_tube_beyond_eps() {
             "faces {run} m across: a ruling {past:e} m off, past the tube {tube:e}, certified"
         );
     }
+}
+
+/// Two faces' run across a line, known between `below` and `above`.
+struct Run {
+    below: f64,
+    above: f64,
+}
+
+impl geom_brep::ReadAcross<f64> for Run {
+    fn run(&self) -> geom_core::Lever<f64> {
+        geom_core::test_support::fixture_lever(self.below)
+    }
+
+    fn run_at(&self, _: &geom_brep::Station<f64>) -> geom_core::Lever<f64> {
+        self.run()
+    }
+
+    fn above(&self) -> Option<geom_core::Lever<f64>> {
+        Some(geom_core::test_support::fixture_lever(self.above))
+    }
+}
+
+/// **A normal's defect within the band over the run read from below, and
+/// past it over the run's bound from above, is refused.** A wall of
+/// radius 1 and the plane through its ruling at `x = 1` turned `40·K·ε`
+/// off its tangent plane, whose defect is within `ε` over a run of
+/// `1/(80·K)`. Where the faces run no farther than that the line
+/// certifies a tangency; where they may run a metre it does not. Red if
+/// the parallelism's Zero is served on the bound from below alone.
+#[test]
+fn a_parallelism_within_the_band_from_below_alone_is_refused() {
+    let b = band();
+    let turn = 40.0 * b.escalate();
+    let below = b.zero() / (2.0 * turn);
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::new(turn.cos(), turn.sin(), 0.0),
+            Vec3::unit_z(),
+        ),
+    };
+    let certified = |above: f64| {
+        let run = Run { below, above };
+        let whole = geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0));
+        let reach = whole.with_across(&run);
+        certify_line_at(zcyl(0.0, 1.0), plane.clone(), (1.0, 0.0), reach)
+    };
+    assert!(certified(below).is_ok(), "{:?}", certified(below).err());
+    let refused = certified(1.0);
+    assert!(
+        matches!(
+            &refused,
+            Err(CertifyError::Escalated { check: geom_brep::CertCheck::TangentParallel, cause, .. })
+                if cause.predicate == Some("tangent_normal_parallel_straddle")
+        ),
+        "{:?}",
+        refused.err()
+    );
 }
 
 #[test]

@@ -1240,15 +1240,14 @@ impl<T: Decide> Body<T> {
             let curve = self.certify_edge_spec(
                 crate::policy_lane::Origin::Callers,
                 EdgeSubject::Keyed(edge),
-                crate::euler::SpecEdge::Merged {
+                crate::euler::SpecEdge::Held(crate::wedge_reach::HeldEdge::Merged {
                     edge,
                     gone: plan.edge,
-                },
+                }),
                 None,
                 spec.clone(),
                 p_start,
                 p_end,
-                crate::edge_faces(self, edge),
                 tol,
             )?;
             certified.push((edge, curve));

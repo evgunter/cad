@@ -76,6 +76,7 @@ use crate::euler::{EdgeSubject, EulerOpError, FaceSurface, ParentSide, RechartDo
 use crate::geometry::{CurveKey, SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{Arg, linked, lookup, proven, require_key};
 use crate::pcurves::{SiteCarriers, SiteHalf, SiteRows};
+use crate::wedge_reach::HeldEdge;
 use geom_core::Tol;
 use slotmap::SecondaryMap;
 
@@ -371,7 +372,7 @@ impl<T: Decide> Body<T> {
         };
         // One reader for every listed edge, so a face's boundary is
         // collected once however many of its edges are listed.
-        let wedges = crate::wedge_reach::WedgeReach::unfinished(self, band);
+        let wedges = crate::WedgeReach::for_runs(self);
 
         // ---- The listed edges. ----
         let mut written: Written<T> = Written::with_capacity(redescriptions.len());
@@ -394,12 +395,13 @@ impl<T: Decide> Body<T> {
                 });
             }
             let (p_start, p_end) = self.edge_endpoints(edge);
-            let reach_read = wedges.reach(
-                crate::edge_faces(self, edge),
-                &spec.carrier,
-                (spec.param_start, spec.param_end),
-            );
-            let reach = reach_read.bounds();
+            let reach = wedges
+                .unfinished(
+                    crate::edge_faces(self, edge),
+                    &spec.carrier,
+                    (spec.param_start, spec.param_end),
+                )
+                .bounds();
             let curve = crate::policy_lane::attach(
                 origin,
                 spec.clone(),
@@ -1262,7 +1264,7 @@ impl<T: Decide> Body<T> {
     {
         self.set_edge_curve_certifying(
             crate::policy_lane::Origin::Callers,
-            SpecEdge::Stored(edge),
+            HeldEdge::Whole(edge),
             curve,
             tol,
         )
@@ -1297,7 +1299,7 @@ impl<T: Decide> Body<T> {
         let spec = self.restatement(edge, description, Arg("edge"))?;
         self.set_edge_curve_certifying(
             crate::policy_lane::Origin::Kernels(site),
-            SpecEdge::Stored(edge),
+            HeldEdge::Whole(edge),
             spec,
             tol,
         )
@@ -1384,28 +1386,26 @@ impl<T: Decide> Body<T> {
     fn set_edge_curve_certifying(
         &mut self,
         origin: crate::policy_lane::Origin,
-        written: SpecEdge,
+        written: HeldEdge,
         curve: EdgeCurveSpec<T>,
         tol: Tol,
     ) -> Result<CurveKey, EulerOpError>
     where
         T: crate::props::AtRestPolicy,
     {
-        let edge = written.stored();
+        let edge = written.key();
         require_key(&self.edges, edge, EntityId::Edge, Arg("edge"))?;
         let (p_start, p_end) = self.edge_endpoints(edge);
         self.check_description_adjacent(edge, &curve.description)?;
 
-        let faces = crate::edge_faces(self, edge);
         let certified = self.certify_edge_spec(
             origin,
             EdgeSubject::Keyed(edge),
-            written,
+            SpecEdge::Held(written),
             None,
             curve,
             p_start,
             p_end,
-            faces,
             tol,
         )?;
         let rows = self.description_rows(&[(edge, &certified)], |_| Ok(Vec::new()), tol)?;
@@ -1442,7 +1442,7 @@ impl<T: Decide> Body<T> {
                 let description = self
                     .reask_on(
                         pair,
-                        SpecEdge::Stored(edge),
+                        HeldEdge::Whole(edge),
                         &restated.carrier,
                         (restated.param_start, restated.param_end),
                         Some(mc),
@@ -1477,12 +1477,11 @@ impl<T: Decide> Body<T> {
 
     /// **The must-carry rule asked again over a pair of this body's
     /// surfaces** ([`geom_brep::reask_pair`]), over `carrier` on
-    /// `interval` between the two faces of the edge `written`, which lever
-    /// its wedge, `declared`
-    /// riding an under-determined answer: the one
-    /// call shape every door that re-asks a pair on a body goes through
-    /// (the offset doors, whose moved surfaces are not yet the body's,
-    /// call [`geom_brep::reask_pair`] itself, the same shape).
+    /// `interval`. The wedge is levered between the two faces of the edge
+    /// `written`, and `declared` rides an under-determined answer. Every
+    /// door that re-asks a pair on a body calls this; the offset doors,
+    /// whose moved surfaces are not yet the body's, call
+    /// [`geom_brep::reask_pair`] themselves in the same shape.
     ///
     /// The pair's keys are links of a description the body holds, so a
     /// key that does not resolve is a torn body, not a refusal.
@@ -1493,7 +1492,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn reask_on(
         &self,
         pair: geom_brep::SurfacePair,
-        written: SpecEdge,
+        written: HeldEdge,
         carrier: &geom::Curve3<T>,
         interval: (T, T),
         declared: Option<geom_brep::MappedCurve<T>>,
@@ -1511,14 +1510,11 @@ impl<T: Decide> Body<T> {
             (k, s)
         };
         let [ka, kb] = pair.keys();
-        let faces = crate::edge_faces(self, written.stored());
         geom_brep::reask_pair(
             [surface(ka), surface(kb)],
             carrier,
             interval,
-            crate::wedge_reach(self, faces, carrier, interval, band)
-                .written(written)
-                .bounds(),
+            crate::wedge_reach::held_wedge_reach(self, written, carrier, interval, band).bounds(),
             declared,
             band,
         )
@@ -1537,7 +1533,7 @@ impl<T: Decide> Body<T> {
     /// [`geom_brep::PairRefusal`] on an in-band or mixed verdict.
     pub(crate) fn reask_chart_on(
         &self,
-        written: SpecEdge,
+        written: HeldEdge,
         carrier: &geom::Curve3<T>,
         interval: (T, T),
         band: Band,
@@ -1545,7 +1541,7 @@ impl<T: Decide> Body<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        let edge = written.stored();
+        let edge = written.key();
         let sides = crate::readback::edge_sides_of(
             self,
             edge,
@@ -1561,8 +1557,8 @@ impl<T: Decide> Body<T> {
         let (Some(a), Some(b)) = (surface(ka), surface(kb)) else {
             return Ok(None);
         };
-        let faces = crate::edge_faces(self, edge);
-        let reach_read = crate::wedge_reach(self, faces, carrier, interval, band).written(written);
+        let reach_read =
+            crate::wedge_reach::held_wedge_reach(self, written, carrier, interval, band);
         let reach = reach_read.bounds();
         geom_brep::reask_chart([a, b], carrier, interval, reach, band)
     }

@@ -117,6 +117,28 @@ fn try_extruded<T: Decide + AtRestPolicy<Finished = topo::AtRestBody<T>>>(
     Ok(moved(&body, &up))
 }
 
+/// Whether the boss's profile and the holed plate's, on these rims,
+/// validate.
+fn short_arc_profiles_validate(boss_rim: &ProfileLoop<f64>, hole_rim: &ProfileLoop<f64>) -> bool {
+    [vec![boss_rim.clone()], vec![square(), hole_rim.clone()]]
+        .into_iter()
+        .all(|loops| {
+            Profile::new(SketchPlane::<f64>::xy(), loops)
+                .validate(tol())
+                .is_ok()
+        })
+}
+
+/// The azimuths a rim is cut at about a tip at `phi`: `ks` either side of
+/// it, the tip itself where `tip`, and the far side.
+fn tip_cuts(phi: f64, ks: f64, tip: bool) -> Vec<f64> {
+    let mut az = vec![phi - ks, phi + ks, phi + PI];
+    if tip {
+        az.insert(1, phi);
+    }
+    az
+}
+
 /// The boss and the holed plate of a short-arc pose, or `None` where the
 /// extrude refuses either `SliverJoin`: a short arc's wall that parts
 /// from the wall beside it by a length in band.
@@ -1794,12 +1816,7 @@ fn short_arcs_at_a_crescents_tip() {
             arc_loop(0.0, 0.3, &cut(boss_az)),
             arc_loop(0.2, 0.1, &cut(hole_az)),
         );
-        let profiles = [vec![boss_rim.clone()], vec![square(), hole_rim.clone()]];
-        if profiles.into_iter().any(|loops| {
-            Profile::new(SketchPlane::<f64>::xy(), loops)
-                .validate(tol())
-                .is_err()
-        }) {
+        if !short_arc_profiles_validate(&boss_rim, &hole_rim) {
             assert_eq!(
                 [want_ab, want_ba],
                 [Unprofiled; 2],
@@ -2425,23 +2442,10 @@ fn short_arcs_at_a_turned_tip_at_the_finest_band() {
             ),
             ("swapped", 0.1, 0.3, 0.2, 0.0, 3.0, 1.0, true),
         ] {
-            let az = |k: f64| {
-                let mut az = vec![phi - k * s, phi + k * s, phi + PI];
-                if tip {
-                    az.insert(1, phi);
-                }
-                az
-            };
             let at = |d: f64| (d * phi.cos(), d * phi.sin());
-            let boss_rim = rim_about(at(cb), rb, &az(kb));
-            let hole_rim = rim_about(at(ch), rh, &az(kh));
-            let profiled = [vec![boss_rim.clone()], vec![square(), hole_rim.clone()]]
-                .into_iter()
-                .all(|loops| {
-                    Profile::new(SketchPlane::<f64>::xy(), loops)
-                        .validate(tol())
-                        .is_ok()
-                });
+            let boss_rim = rim_about(at(cb), rb, &tip_cuts(phi, kb * s, tip));
+            let hole_rim = rim_about(at(ch), rh, &tip_cuts(phi, kh * s, tip));
+            let profiled = short_arc_profiles_validate(&boss_rim, &hole_rim);
             assert_eq!(profiled, !coarse, "{pose}, φ = {phi}: the profile");
             if coarse {
                 continue;
@@ -2480,25 +2484,12 @@ fn a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip() {
     for s in [1e-6, 1e-5] {
         for phi in [0.0, 2.0] {
             for tip in [true, false] {
-                let az = |k: f64| {
-                    let mut az = vec![phi - k * s, phi + k * s, phi + PI];
-                    if tip {
-                        az.insert(1, phi);
-                    }
-                    az
-                };
                 let at = |d: f64| (d * phi.cos(), d * phi.sin());
                 // The boss's cuts at `±3s` on `r = 0.1` and the hole's at
                 // `±s` on `r = 0.3` land on one point each side.
-                let boss_rim = rim_about(at(0.2), 0.1, &az(3.0));
-                let hole_rim = rim_about(at(0.0), 0.3, &az(1.0));
-                let profiled = [vec![boss_rim.clone()], vec![square(), hole_rim.clone()]]
-                    .into_iter()
-                    .all(|loops| {
-                        Profile::new(SketchPlane::<f64>::xy(), loops)
-                            .validate(tol())
-                            .is_ok()
-                    });
+                let boss_rim = rim_about(at(0.2), 0.1, &tip_cuts(phi, 3.0 * s, tip));
+                let hole_rim = rim_about(at(0.0), 0.3, &tip_cuts(phi, s, tip));
+                let profiled = short_arc_profiles_validate(&boss_rim, &hole_rim);
                 assert!(profiled || !fine, "s = {s}, φ = {phi}: the profile");
                 if !profiled {
                     continue;

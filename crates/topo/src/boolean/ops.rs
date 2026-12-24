@@ -3954,9 +3954,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
-        let reach_read =
-            crate::wedge_reach(body, crate::edge_faces(body, edge), carrier, interval, band)
-                .written(crate::euler::SpecEdge::Stored(edge));
+        let reach_read = crate::edge_wedge_reach_over(body, edge, carrier, interval, band);
         let reach = reach_read.bounds();
         let station = draft.station();
         let face = |side: crate::readback::EdgeSide, surface| {
@@ -11301,12 +11299,11 @@ mod tests {
         let span = (-half, half);
         let classes: Vec<_> = (1..geom_brep::CERT_SAMPLES - 1)
             .map(|i| {
-                let (p, tau) = arc.ders1(geom_brep::sample_param(span.0, span.1, i));
-                match geom_brep::classify_dihedral_across(
+                let t = geom_brep::sample_param(span.0, span.1, i);
+                match geom_brep::classify_dihedral_at(
                     &torus,
                     &bitangent,
-                    p,
-                    tau,
+                    geom_brep::Station::on(&arc, t),
                     geom_brep::ReachBounds::exact(extent),
                     band(),
                 ) {

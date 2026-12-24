@@ -4802,7 +4802,7 @@ fn interior<T: crate::props::AtRestPolicy>(
 /// ([`crate::stands::inward`], about each face's outward normal at `p`)
 /// are definitely opposed (`bool_touch_sheets_part`, the cosine levered
 /// at the longer of the two faces' reaches from their edges,
-/// [`crate::wedge_reach()`]). The two
+/// [`mod@crate::wedge_reach`]). The two
 /// faces are tangent sheets (the cover), so each leaves `p` along their
 /// common tangent plane, across the edges there; opposed, they meet
 /// nowhere else near `p`, and the meeting is a touch of the two
@@ -4905,8 +4905,8 @@ fn sheets_part<T: crate::props::AtRestPolicy>(
     );
     let into_y = crate::stands::inward(n_y, along(tau_y, h_y == d_y.record().he_plus).normalize());
     let (rx, ry) = (
-        crate::wedge_reach(x, [f_x, f_x], curve.carrier(), curve.params(), band),
-        crate::wedge_reach(y, [face, face], c_y.carrier(), c_y.params(), band),
+        crate::wedge_reach::extent_reach(x, [f_x, f_x], curve.carrier(), curve.params(), band),
+        crate::wedge_reach::extent_reach(y, [face, face], c_y.carrier(), c_y.params(), band),
     );
     let farther = crate::wedge_reach::Farther(&rx, &ry);
     let parting = into_x.dot(into_y);

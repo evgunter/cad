@@ -37,6 +37,7 @@ use crate::euler::{EdgeSubject, EulerOpError};
 use crate::geometry::{CurveKey, PointKey};
 use crate::live::{Arg, link, lookup};
 use crate::provenance::Provenance;
+use crate::wedge_reach::HeldEdge;
 
 /// The lever a split of a smooth edge (a tangency or a pair) has where the must-carry rule
 /// over a piece is in band: the piece's length decides its sagitta.
@@ -178,7 +179,7 @@ impl<T: Decide> Body<T> {
     /// tangent child stores what the must-carry rule over the CHILD
     /// demands ([`geom_brep::must_carry_over_edge`]): the rule reads
     /// the child's own stations, levered at its faces' extent
-    /// ([`fn@crate::wedge_reach`]) read from the child's middle, so a child
+    /// ([`mod@crate::wedge_reach`]) read from the child's middle, so a child
     /// can read under-determined, or in band, where its parent read
     /// jet-determinate.
     ///
@@ -233,7 +234,7 @@ impl<T: Decide> Body<T> {
                 let description = self
                     .reask_on(
                         pair,
-                        crate::euler::SpecEdge::Piece(edge),
+                        HeldEdge::Piece(edge),
                         &spec.carrier,
                         (spec.param_start, spec.param_end),
                         declared,
@@ -252,7 +253,7 @@ impl<T: Decide> Body<T> {
                 return Ok(
                     match self
                         .reask_chart_on(
-                            crate::euler::SpecEdge::Piece(edge),
+                            HeldEdge::Piece(edge),
                             &spec.carrier,
                             (spec.param_start, spec.param_end),
                             band,
@@ -278,14 +279,13 @@ impl<T: Decide> Body<T> {
                 surfaces: [(ka, surface(ka)), (kb, surface(kb))],
                 carrier: &spec.carrier,
                 interval: (spec.param_start, spec.param_end),
-                reach: crate::wedge_reach(
+                reach: crate::wedge_reach::held_wedge_reach(
                     self,
-                    crate::edge_faces(self, edge),
+                    HeldEdge::Piece(edge),
                     &spec.carrier,
                     (spec.param_start, spec.param_end),
                     band,
                 )
-                .written(crate::euler::SpecEdge::Piece(edge))
                 .bounds(),
                 witness,
             },
@@ -369,7 +369,6 @@ impl<T: Decide> Body<T> {
         let (spec1, spec2) = curve.split_specs(t);
         let spec1 = self.tangent_piece(edge, spec1, band)?;
         let spec2 = self.tangent_piece(edge, spec2, band)?;
-        let faces = crate::edge_faces(self, edge);
         let origin =
             crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::SplitChild);
         // The first child keeps the parent's key and the second is
@@ -378,12 +377,11 @@ impl<T: Decide> Body<T> {
             self.certify_edge_spec(
                 origin,
                 subject,
-                crate::euler::SpecEdge::Piece(edge),
+                crate::euler::SpecEdge::Held(HeldEdge::Piece(edge)),
                 None,
                 spec,
                 start,
                 end,
-                faces,
                 tol,
             )
         };

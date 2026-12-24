@@ -3333,9 +3333,8 @@ mod cone_ruling_rows {
     fn d1(s1: &Surface<f64>, s2: &Surface<f64>, carrier: &geom::Curve3<f64>, ts: &[f64]) -> String {
         ts.iter()
             .map(|&t| {
-                let (p, tangent) = carrier.ders1(t);
-                match crate::dihedral::classify_dihedral_across(s1, s2, p, tangent, reach(), band())
-                {
+                let station = crate::Station::on(carrier, t);
+                match crate::classify_dihedral_at(s1, s2, station, reach(), band()) {
                     Ok(crate::Dihedral::Tangent(_)) => 'S',
                     Ok(crate::Dihedral::Corner(_)) => 'T',
                     Err(_) => 'E',

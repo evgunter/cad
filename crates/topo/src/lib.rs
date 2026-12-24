@@ -1654,9 +1654,7 @@ pub use rest_facts::KeptRun;
 pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod section_run;
 mod wedge_reach;
-pub use wedge_reach::{
-    WedgeReach, edge_faces, edge_wedge_reach, edge_wedge_reach_over, wedge_reach,
-};
+pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, edge_wedge_reach_over};
 pub(crate) mod vertex_section;
 
 pub use body::Body;

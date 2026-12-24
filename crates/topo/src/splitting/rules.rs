@@ -616,10 +616,9 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
     let along = star.bounds[k].dir.get();
     let he = star.bounds[k].he;
     let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-    let Some(extent_read) = crate::edge_wedge_reach(body, edge, band) else {
+    let Some(extent_read) = crate::wedge_reach::edge_end_reach(body, edge, band) else {
         unreachable!("the star read {edge:?}'s departure off its certified carrier")
     };
-    let extent_read = extent_read.at_an_end();
     let extent = extent_read.bounds();
     let curve = body
         .linked_edge(edge, EntityId::HalfEdge(he), "edge")

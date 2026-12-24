@@ -2744,7 +2744,9 @@ mod torus_rows {
 /// midpoint, each face's direction into itself off the line (its
 /// outward normal crossed with its half's tangent: a face lies to the
 /// left of its half) against `f`'s outward normal there, levered at the
-/// edge's chord. `Some` where both go in, with whether either face is
+/// narrower of the face's and `f`'s runs from the line
+/// ([`crate::wedge_reach::rider_reach`]). A face that parts nowhere from
+/// `f` over that run goes where it bends. `Some` where both go in, with whether either face is
 /// tangent to `f` along the line; `None`
 /// where both go out (the edge touches `f` from outside its wedge).
 ///
@@ -2838,7 +2840,7 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
         // the narrower one's run from it, as a seam's dihedral reads it
         // ([`crate::wedge_reach`]).
         let reach_read =
-            crate::wedge_reach(body, [wall, f], curve.carrier(), (t0, t1), band).across(e);
+            crate::wedge_reach::rider_reach(body, e, [wall, f], band).ok_or_else(desync)?;
         let reach = reach_read.bounds();
         // Read on the value channel, as the side's coefficient is.
         let arm_free = geom_brep::TangentFree::of(reach.narrower_at(&station));
@@ -3500,7 +3502,8 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     );
     // The axis's tilt off the face, levered at the cover's reach from
     // above; none bounding it, the side is not read.
-    let reach_read = crate::wedge_reach(body, [face, face], curve.carrier(), (t0, t1), band);
+    let reach_read =
+        crate::wedge_reach::extent_reach(body, [face, face], curve.carrier(), (t0, t1), band);
     let tilt = |x: T| {
         reach_read
             .bounds()

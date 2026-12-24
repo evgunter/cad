@@ -509,8 +509,8 @@ two surfaces' curvatures across the curve. So `κ_rel` is the margin.
 
 - the two surfaces being within ε of each other along the shared normal;
 - the witness being within ε of each surface;
-- the normals being parallel, to the angle that ε makes at the lever
-  `1/κ_rel`;
+- the normals being parallel, to the angle that ε makes over the
+  narrower face's run, or over `1/κ_rel` where that is shorter;
 - `κ_rel` being clear of zero.
 
 Between the samples, C2's bounds and tube do the same work. *Not yet*:

@@ -4,12 +4,9 @@
 //! `2d` apart, and between the crossings stands `d²/2` off it, so a cell
 //! that keeps that piece of `B`'s cap (`∪` in both orders, `B ∖ A`) holds
 //! a lune: a face whose two edges, the rim's arc and the line the cap's
-//! plane cuts `A`'s wall in, meet at both ends. Tier 3 reads its width,
-//! `d²/2`, the height of one edge's span off the other's carrier
-//! (`topo::tied_vertex`'s lune), and refuses it where that is not decided
-//! past the band, as `TieRefused::Narrow`: the two curve apart at a rate
-//! of one, so they are not alike. The operation reads the same width first,
-//! as how far the lune and `A`'s wall part along the line between them, and
+//! plane cuts `A`'s wall in, meet at both ends. The operation reads its
+//! width, `d²/2`, as how far the lune and `A`'s wall part along the line
+//! between them, and where that is not decided past the band it
 //! refuses that edge (`SeamWedge`). The cells that do not keep it (`∩` in
 //! both orders, `A ∖ B`) build at their closed forms.
 
@@ -20,7 +17,7 @@ use core::f64::consts::PI;
 use crate::common::germ_pair::spin;
 use geom_core::{Tol, Vec3};
 use sweep::test_support::finished;
-use topo::{Body, BooleanResult, TieGap, TieRefused, ValidationError};
+use topo::{Body, BooleanResult};
 
 /// The seam turn about each rod's own axis, as `bisector_nodes` sets it.
 const PHI: f64 = 0.4;
@@ -47,11 +44,25 @@ fn rod(z0: f64, z1: f64) -> Body<f64> {
     spin(&b, Vec3::new(0.0, 0.0, 1.0), PHI)
 }
 
-/// How a cell that keeps the lune is owed to refuse.
+/// How a cell that keeps the lune is owed to refuse, by where its width
+/// lies.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Width {
+    /// Within the zero: the lune parts from the wall by nothing, and turns
+    /// off it by an angle its own reach does not lose.
     Zero,
+    /// In band.
     InBand,
+}
+
+impl Width {
+    /// The row the edge's wedge refuses on.
+    const fn predicate(self) -> &'static str {
+        match self {
+            Self::Zero => "dihedral_wedge_straddle",
+            Self::InBand => "dihedral_wedge",
+        }
+    }
 }
 
 /// Every cell of the one-cap pose at `d`: the three that keep the lune
@@ -79,43 +90,18 @@ fn one_cap(d: f64, width: Option<Width>, what: &str) {
         let cut = format!("{what}, d {d:e}, {op}");
         match (keeps, width) {
             (true, Some(width)) => {
-                if let Err(topo::BooleanError::Escalated {
+                let Err(topo::BooleanError::Escalated {
                     decision: topo::BooleanDecision::SeamWedge,
                     diag,
                 }) = &r
-                {
-                    assert!(
-                        matches!(
-                            diag.predicate,
-                            Some("dihedral_wedge" | "dihedral_wedge_straddle")
-                        ),
-                        "{cut}: the edge refuses on its faces' parting: {diag:?}"
-                    );
-                    continue;
-                }
-                let Err(topo::BooleanError::ResultInvalid { findings }) = &r else {
-                    panic!("{cut}: the lune refuses, got {r:?}");
+                else {
+                    panic!("{cut}: the lune's edge refuses, got {r:?}");
                 };
-                let ties: Vec<_> = findings
-                    .as_slice()
-                    .iter()
-                    .filter_map(|f| match f {
-                        ValidationError::TiedVertexUnread { cause, .. } => Some(*cause),
-                        _ => None,
-                    })
-                    .collect();
-                assert!(!ties.is_empty(), "{cut}: a tie refused: {findings:?}");
-                for cause in ties {
-                    assert!(
-                        match width {
-                            Width::Zero => cause == TieRefused::Narrow(TieGap::Zero),
-                            Width::InBand => {
-                                matches!(cause, TieRefused::Narrow(TieGap::InBand(_)))
-                            }
-                        },
-                        "{cut}: the lune reads narrow, {width:?}: {cause:?}"
-                    );
-                }
+                assert_eq!(
+                    diag.predicate,
+                    Some(width.predicate()),
+                    "{cut}: the lune reads {width:?}: {diag:?}"
+                );
             }
             _ => {
                 let Ok(BooleanResult::Body(out)) = r else {
@@ -144,8 +130,7 @@ fn one_cap(d: f64, width: Option<Width>, what: &str) {
 /// the first three under the zero (30000 zeros, 4.5e-10), the last two in
 /// band (`√escalate`, 5e-9). Red at `√escalate` if the lune is read at
 /// its vertex, the sine or the parting levered at the arm `2d` (`2d²`,
-/// past the band), where every cell built; red at the Zero offsets if the
-/// cause is chosen without reading the curvatures (`CurveAlike`).
+/// past the band), where every cell built.
 #[test]
 fn a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();

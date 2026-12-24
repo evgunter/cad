@@ -882,8 +882,8 @@ fn tangent_pass<T: Decide>(
         );
         // (3) First-order tangency. With a definitely positive κ_rel
         // (an exact zero is the #175 neutral point: definite, and NOT a
-        // usable lever) the lever is C7's own 1/κ_rel (`levered_inv`, verbatim what the edge
-        // certifier uses). Without one the derived angle is unbounded,
+        // usable lever) the lever is C7's own 1/κ_rel (`levered_inv`); the edge certifier
+        // folds it with the narrower face's run, which a contact has not. Without one the derived angle is unbounded,
         // which would make the test vacuous, so the margin falls back
         // to the folded arm (`geom_brep::folded_parallelism`, the one
         // spelling the edge certifier's namings read too). Here it is

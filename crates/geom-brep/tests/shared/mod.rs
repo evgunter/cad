@@ -43,7 +43,7 @@
 //!   - the surfaces that are not in the canonical frame
 //!     (`review_m6_3_chart_probes.rs`, `pcurve_conic.rs`,
 //!     `review_m2_pr7_props.rs`, `offset_mint.rs`,
-//!     `review_m5_pr9_jet_probe.rs`'s `zcyl`);
+//!     `a_tangencys_jet_certificate_holds_its_tube.rs`'s `zcyl`);
 //!   - the helpers the review probes keep for their own derivations,
 //!     each with its reason AT the copy: `control` and `tmer` across
 //!     `iso_rectangle_door.rs` / `mesh10r1_probes.rs` /

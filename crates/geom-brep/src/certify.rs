@@ -225,10 +225,11 @@ pub enum CertCheck {
     /// this check: the arm gate refuses there first (`dihedral_arm`).
     TangentPlanes,
     /// TangentIntersection: the normal-parallelism defect at an
-    /// interior sample — `sin θ` metered at the lever arm `1/κ_rel`
-    /// (D2's derived angular threshold ε·κ_rel; C7 jet schedule), or,
-    /// where the curvature difference refuses and so no such lever
-    /// exists, at the folded lever arm, as the cause of that refusal.
+    /// interior sample — `sin θ` metered at the narrower face's run,
+    /// folded with the lever arm `1/κ_rel` (D2's derived angular
+    /// threshold; C7 jet schedule), or, where the curvature difference
+    /// refuses and so no such arm exists, at the folded lever arm, as the
+    /// cause of that refusal.
     /// The folded-arm reading also names a refused orientation of the
     /// shared normal ([`CertCheck::TangentGap`]) at any sample, ends
     /// included.
@@ -687,7 +688,7 @@ pub enum CertifyError {
         /// Which length levered the angle, on the plane × NURBS lane
         /// ([`crate::PlaneNurbsRefusal::NotTransverse`]). `None` on the
         /// analytic lane, whose margin is the faces' parting over the
-        /// narrower one's run ([`crate::classify_dihedral_across`]).
+        /// narrower one's run ([`crate::classify_dihedral_at`]).
         lever: Option<crate::ssi::PointLever>,
         /// The verdict on the levered angle, with its reporting margin.
         verdict: Refused,

@@ -3804,7 +3804,7 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
         kept.description = body
             .reask_on(
                 pair,
-                crate::euler::SpecEdge::Stored(edge),
+                crate::wedge_reach::HeldEdge::Whole(edge),
                 &kept.carrier,
                 (kept.param_start, kept.param_end),
                 declared,
@@ -3819,7 +3819,7 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
     if let geom_brep::EdgeDescriptionSpec::Chart { wrap: false, .. } = kept.description
         && let Some(description) = body
             .reask_chart_on(
-                crate::euler::SpecEdge::Stored(edge),
+                crate::wedge_reach::HeldEdge::Whole(edge),
                 &kept.carrier,
                 (kept.param_start, kept.param_end),
                 band,
