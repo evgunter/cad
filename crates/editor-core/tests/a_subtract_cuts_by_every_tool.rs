@@ -23,8 +23,7 @@ const PLATE: f64 = 3.0 * 0.2;
 const HOLE: f64 = 0.25 * 0.5 * 0.2;
 
 fn volume(b: &topo::AtRestBody<f64>) -> f64 {
-    let measured = b.clone();
-    topo::test_support::pinned_volume("the measured body", &measured, Tol::witness()).volume
+    topo::test_support::pinned_volume("the measured body", b, Tol::witness()).volume
 }
 
 /// The one body `id` holds, or a panic naming what it holds instead.

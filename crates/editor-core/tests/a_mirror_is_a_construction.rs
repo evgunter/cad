@@ -66,8 +66,7 @@ fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::AtRestBody<f64> {
 }
 
 fn volume(b: &topo::AtRestBody<f64>) -> f64 {
-    let measured = b.clone();
-    topo::test_support::pinned_volume("the measured body", &measured, Tol::witness()).volume
+    topo::test_support::pinned_volume("the measured body", b, Tol::witness()).volume
 }
 
 /// Every vertex point of `b`, sorted, so two bodies compare by point set.

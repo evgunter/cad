@@ -94,8 +94,7 @@ fn the_body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::AtRestBody<f64> {
 }
 
 fn volume(b: &topo::AtRestBody<f64>) -> f64 {
-    let measured = b.clone();
-    topo::test_support::pinned_volume("the measured body", &measured, Tol::witness()).volume
+    topo::test_support::pinned_volume("the measured body", b, Tol::witness()).volume
 }
 
 /// What one evaluation of a subtract says, each part sorted so two
