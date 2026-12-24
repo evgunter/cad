@@ -356,13 +356,12 @@ const BELLY_RIMS: [usize; 2] = [1, 2];
 /// −2.22e-16 at r ≈ 0.5): there is NO conservative gap here. The
 /// zone's gap is therefore the clearance screen's pre-existing
 /// chord-vs-arc direction-conservatism surfacing on a SPHERE wall — a
-/// property of the fixture's geometry, not of one-call metering.
-/// FLIPPED in the fix pass from the review's absence pin: the
-/// cross-chain clearance refusal met here now names the split
-/// recourse, and this row pins the presence (the followable execution
-/// lives in `blend_tworims`, where the split really builds).
+/// property of the fixture's geometry, not of one-call metering. The
+/// refusal met here is cross-chain and no order of the two builds, so it
+/// names no split: `blend_tworims` holds the one that builds and is
+/// named.
 #[test]
-fn p5_the_spool_refuses_identically_both_ways_and_names_the_split() {
+fn p5_the_spool_refuses_identically_both_ways_and_names_no_split() {
     let (src, rims) = pinched_vase();
     let both: Vec<EdgeKey> = BELLY_RIMS
         .iter()
@@ -421,8 +420,12 @@ fn p5_the_spool_refuses_identically_both_ways_and_names_the_split() {
          {one_r} vs {seq_r}"
     );
     assert!(
-        one_text.to_lowercase().contains("sequential"),
-        "the spool's cross-chain clearance refusal names the split recourse: {one_text}"
+        one_text.contains("the clearance screen cannot certify"),
+        "the premise: the clearance screen refuses: {one_text}"
+    );
+    assert!(
+        !one_text.to_lowercase().contains("sequential"),
+        "the spool's refusal names a split that no order builds: {one_text}"
     );
     println!("   [blend2-r1] spool boundary identical both ways at r = {one_r}: {one_text}");
 }
