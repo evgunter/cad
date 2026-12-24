@@ -4,7 +4,7 @@ kind: issue
 title: A spline wall a few microns tall, across a line of its curvature bound, meshes with triangles facing into the body
 status: open
 opened: 2026-12-24
-priority: P3
+priority: P2
 cost: M
 refs: [how-near-a-bound-cell-a-wall-is-cut-sets-its-whole-lattice]
 ---

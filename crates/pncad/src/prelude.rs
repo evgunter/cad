@@ -203,12 +203,12 @@ pub use ::profile::{
 // `.end(tol)` returns one); and `circle_split` is the
 // declared-subdivision carrier the boss corpus authors with (the
 // `bossplate` scene's three-arc rim IS one), so `circle` alone left
-// half of the closed-carrier vocabulary a crate away; `rectangle` is
-// the third complete-loop form, beside them.
+// half of the closed-carrier vocabulary a crate away; `ellipse` and
+// `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
     CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split,
+    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split, ellipse,
     rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
@@ -778,13 +778,13 @@ pub use editor_core::{NameTextError, StableName};
 // module docs carry the worked examples).
 pub use crate::select::{
     CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
-    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError,
-    MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose,
-    ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine,
-    SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side, SplitHalf,
-    StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices, attribute,
-    denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name,
-    select, select_where, vertex_position,
+    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError, Lean,
+    LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole,
+    PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg,
+    RunLine, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side,
+    SplitHalf, StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices,
+    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
+    face_name, select, select_where, vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds

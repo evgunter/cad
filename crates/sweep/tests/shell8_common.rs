@@ -111,7 +111,7 @@ pub(crate) fn deep_dump(body: &Body<f64>, solid: SolidKey) -> Vec<String> {
             "edge {k:?} carrier={:?} params={:?} description={:?}",
             c.carrier(),
             c.params(),
-            c.description()
+            described(body, c)
         ));
     }
     for (k, p) in body.vertex_points() {
@@ -122,6 +122,19 @@ pub(crate) fn deep_dump(body: &Body<f64>, solid: SolidKey) -> Vec<String> {
     }
     out.sort();
     out
+}
+
+/// `curve`'s description with each surface it names written out, since two
+/// bodies that hold one surface need not hold it under one key.
+fn described(body: &Body<f64>, curve: &geom_brep::EdgeCurve<f64>) -> String {
+    let mut text = format!("{:?}", curve.description());
+    for (f, d) in body.faces() {
+        text = text.replace(
+            &format!("{:?}", d.surface),
+            &format!("{:?}", body.face_surface(f)),
+        );
+    }
+    text
 }
 
 /// Every edge of `body` keyed by its own key, with the carrier,
@@ -140,7 +153,7 @@ pub(crate) fn edge_rows(body: &Body<f64>) -> Vec<(EdgeKey, String)> {
                     "carrier={:?} params={:?} description={:?}",
                     c.carrier(),
                     c.params(),
-                    c.description()
+                    described(body, c)
                 ),
             )
         })

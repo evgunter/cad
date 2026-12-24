@@ -66,9 +66,7 @@ pub(super) fn ellipse(c: [f64; 3], axis: [f64; 3], u: [f64; 3], a: f64, b: f64) 
 
 /// Whether an answer has a meeting on both spans' interiors.
 pub(super) fn interiors_meet(m: &Meetings<f64>) -> bool {
-    m.points
-        .iter()
-        .any(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })))
+    m.points.iter().any(|p| p.inside_both())
 }
 
 /// The distance from `q` to a line or circle carrier, independently of
@@ -326,6 +324,7 @@ fn a_near_tangent_coplanar_pair_is_placed_on_both_circles() {
                 shared: None,
                 points: found.clone(),
                 beside: Box::default(),
+                undecided: None,
             },
             &a,
             &b,
@@ -494,9 +493,7 @@ fn two_coplanar_ellipses_cross_where_the_level_changes_sign() {
             let m = got.unwrap_or_else(|e| panic!("{what}, {order}: {e:?}"));
             assert_eq!(m.points.len(), 4, "{what}, {order}: four crossings: {m:?}");
             assert!(
-                m.points
-                    .iter()
-                    .all(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. }))),
+                m.points.iter().all(|p| p.inside_both()),
                 "{what}, {order}: each on both interiors: {m:?}"
             );
             for p in &m.points {
@@ -1646,7 +1643,7 @@ fn two_meetings_in_one_stretch_escalate() {
             );
             let second = points
                 .iter()
-                .find(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })))
+                .find(|p| p.inside_both())
                 .unwrap_or_else(|| panic!("{label}: the second meeting: {got:?}"));
             assert!(
                 (second.point - again).norm() <= ZERO,
@@ -1658,6 +1655,7 @@ fn two_meetings_in_one_stretch_escalate() {
                     shared: None,
                     points: points.clone(),
                     beside: Box::default(),
+                    undecided: None,
                 },
                 &arc.0,
                 &edge.0,
@@ -3089,7 +3087,7 @@ fn a_candidate_with_a_window_read_at_its_point_is_a_desync() {
 /// from the first carrier's point at its parameter to the second's, so
 /// the pair's point is the circle's. Their least distance is `3.42·10⁻⁹`
 /// m (a dense search), inside the escalation band, so the pair escalates
-/// in either order (`PairWalkRead::PairGap`), and any meeting found
+/// in either order (`MeetRead::PairGap`), and any meeting found
 /// lies on both carriers within the band's zero. Read at the line's
 /// point, the pair's gap reads zero from that point to itself, and a
 /// meeting `3.4·10⁻⁹` off the circle is answered.
