@@ -2969,10 +2969,9 @@ mod first_cut_rows {
             ))
         };
         let fault = || Err(RimUnread::Fault("a fault"));
-        let all: [(
-            Vec<Result<Piece, RimUnread>>,
-            Result<Option<Departure>, RimUnread>,
-        ); 9] = [
+        type Reads = Vec<Result<Piece, RimUnread>>;
+        type Says = Result<Option<Departure>, RimUnread>;
+        let all: [(Reads, Says); 9] = [
             (
                 vec![Ok(NoEdge), Ok(BothWays), Ok(Unread), open()],
                 Ok(Some(Departure::NoEdge)),
