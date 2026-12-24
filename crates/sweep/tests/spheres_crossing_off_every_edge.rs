@@ -333,7 +333,7 @@ fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
 
 /// The upper end of the enclosure `b ∖ a` of
 /// [`the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar`]
-/// reads its crossed seam's end residual in, measured 2.139e-12: where ε
+/// reads its crossed seam's end residual in, measured `2.139e-12`: where ε
 /// is under it the crossing's insertion escalates
 /// (`geom_brep::CertifyRead::EndpointEnd`).
 const SEAM_END: (f64, f64) = (2.0e-12, 2.3e-12);

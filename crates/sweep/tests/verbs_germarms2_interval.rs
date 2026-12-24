@@ -394,24 +394,12 @@ fn a_skew_pair_stays_off_the_nodes_at_the_certified_scalar() {
 /// `f64`: its seams pass through the nodes, each split there once, and
 /// the union comes out at the two rods less the bicylinder, `8π − 16/3`.
 /// The direct pose builds at every ε row. Its re-posed twin builds at ε
-/// 1e-9 and 1e-6; at ε 1e-12 its enclosures are wider than the band and
-/// a seam station's wedge escalates, measured:
-///
-/// ```text
-/// Escalated { decision: SeamWedge, diag: Indeterminate {
-///   margin: Enclosure { lo: 0.0, hi: 1.1359e-12 },
-///   band: Band { zero: 1e-12, escalate: 1e-11 },
-///   predicate: Some("dihedral_wedge") } }
-/// ```
-///
+/// 1e-9 and 1e-6. At the least ε its seam stations' wedges are decided
+/// (the widest encloses `[0, 1.1359e-12]`, under ε) and the join runs, and
+/// the finish refuses the body it made, each finding a pcurve envelope
+/// whose enclosure is wider than ε: `[0, 1.85e-12]` to `[0, 2.43e-12]`.
 /// That cell is pinned: at the narrowest band the twin takes exactly
-/// that escape, and at the two wider ones it builds. The minted edges'
-/// certification ahead of it passes: the re-pose's frames, squared at
-/// `Interval` from bracket inputs (fork 274), take the centered form
-/// (`Real::square_frame`). Under the plain squaring (`square_frame`
-/// answering `None`) a minted edge's `geom_brep::CertifyRead::OnSurface1` escalates
-/// at the join first (`[-1.5115e-12, 1.5110e-12]`), and the pin turns
-/// red; mutant A (PR 7131's body) leaves it as it is.
+/// that refusal, every finding of it, and at the two wider ones it builds.
 #[test]
 fn the_steinmetz_pose_builds_at_the_certified_scalar() {
     let (a, b) = (cyl(1.0, 2.0), spin(&cyl(1.0, 2.0), x_axis(), PI / 2.0));
@@ -448,30 +436,36 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
         Ok(topo::BooleanResult::Body(out)) => {
             assert!(
                 !narrowest,
-                "at the narrowest band the re-posed twin escalates its fixture, and it built"
+                "at the narrowest band the re-posed twin's envelopes escalate, and it built"
             );
             assert_union(&out, "the re-posed Steinmetz pose");
         }
-        Err(BooleanError::Escalated {
-            decision: topo::BooleanDecision::SeamWedge,
-            diag,
-        }) => {
+        Err(BooleanError::ResultInvalid { findings }) => {
             assert!(
                 narrowest,
-                "wider than the narrowest band the re-posed Steinmetz pose builds, got {diag:?}"
+                "wider than the narrowest band the re-posed Steinmetz pose builds, got {findings:?}"
             );
-            assert!(
-                crate::common::frame_cost::escalated(
-                    &diag,
-                    geom_brep::WedgeRead::Wedge.erased(),
-                    (1.05e-12, 1.25e-12)
-                ),
-                "the escape admits its seam wedge's geom_brep::WedgeRead::Wedge in (1.05e-12, 1.25e-12] alone; \
-                 got {diag:?}"
-            );
+            for finding in findings.as_slice() {
+                assert!(
+                    matches!(
+                        finding,
+                        topo::ValidationError::Pcurve {
+                            finding: topo::PcurveMintError::Certify {
+                                error: geom_brep::PcurveCertifyError::Escalated { cause, .. },
+                                ..
+                            },
+                        } if crate::common::frame_cost::escalated(
+                            cause,
+                            geom_brep::EnvelopeRead::Envelope.erased(),
+                            (1.8e-12, 2.5e-12),
+                        )
+                    ),
+                    "the finish admits pcurve envelopes in (1.8e-12, 2.5e-12] alone; got {finding:?}"
+                );
+            }
         }
         other => {
-            panic!("the re-posed Steinmetz pose builds or escalates its fixture, got {other:?}")
+            panic!("the re-posed Steinmetz pose builds or refuses its envelopes, got {other:?}")
         }
     }
 }
