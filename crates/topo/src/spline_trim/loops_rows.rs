@@ -1,5 +1,5 @@
 //! **Loops stated on a chart, and whether they bound one region of it**
-//! ([`super::bound_one_region`]).
+//! ([`super::chains_bound_a_region`]).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol};
 
 use super::super::{Chain, Patch, Piece, Rect, Trim, TrimChart, bezier_cells};
-use super::{LoopsApart, LoopsUnread, Meter, PIECE_VISITS, Tree, bound_one_region};
+use super::{LoopsApart, LoopsUnread, Meter, PIECE_VISITS, Tree, chains_bound_a_region};
 
 type P = [f64; 2];
 
@@ -47,7 +47,7 @@ fn read(x: [f64; 3], loops: &[Vec<Piece<f64>>]) -> Result<(), LoopsUnread> {
     let surface = Surface::Nurbs(Arc::new(chart.clone()));
     let sheet = TrimChart::of(&surface, &chart, band).unwrap();
     let chains: Vec<_> = loops.iter().cloned().map(Chain::stated).collect();
-    bound_one_region(&sheet, &cells, &chains, band)
+    chains_bound_a_region(&sheet, &cells, &chains, band)
 }
 
 /// The curve through `net`, unweighted.
@@ -358,6 +358,9 @@ fn segment([u, v]: P, len: f64) -> Piece<geom_core::interval::Interval> {
 
 /// **Loops not read to the end are not clear**: the visits run out, or a
 /// pair is at its coordinates' resolution.
+///
+/// Red against: a walk that takes its least way so far when it runs out, and
+/// one that skips a pair it can halve no more.
 #[test]
 fn a_walk_that_runs_out_answers_nothing() {
     let loops = [outline(), hole(square([0.5, 0.5], 0.39))];

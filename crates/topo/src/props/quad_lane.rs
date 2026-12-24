@@ -2005,7 +2005,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// **Each loop's lift, all in one sheet of the chart**, in `loops`' order:
 /// a face of one loop's own, and of a face with rings the ones shown to
-/// bound one region ([`crate::spline_trim::loops::one_region`]), since
+/// bound one region ([`crate::spline_trim::loops::loops_bound_a_region`]), since
 /// Green's sum over any other loops is a number for no face.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
@@ -2037,7 +2037,8 @@ fn trim_lifts<T: Decide + Bounds + CertifiedEnclosure>(
         .and_then(|&key| body.get_loop(key))
         .map(|l| l.face)
         .ok_or(refuse("a spline face with no loop bounds no region"))?;
-    let placed = crate::spline_trim::loops::one_region(body, face, band).map_err(unread_loops)?;
+    let placed =
+        crate::spline_trim::loops::loops_bound_a_region(body, face, band).map_err(unread_loops)?;
     keys.iter()
         .map(|&key| {
             placed

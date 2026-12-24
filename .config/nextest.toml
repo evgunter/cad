@@ -28,6 +28,12 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+# A spline face's rings: the loops shown to bound one region, and bodies with
+# such a face measured, meshed and cut again (this box, dev, a few at a time):
+#    0.45 to 1.2 s  topo spline_trim::loops::rows::{a_chart_with_a_stalled_side_is_read_on_windows, a_side_by_side_gap_is_read_in_metres,
+#               loops_that_meet_refuse, loops_touching_at_a_corner_refuse_on_a_small_stack}
+#    1.3 s  geom-brep props::quad::trimmed::tests::a_ringed_face_measures_its_outer_loop_less_its_rings
+#    1 to 27 s  sweep::all a_body_with_a_ringed_spline_face_is_usable (five rows)
 # A nearly osculating sphere read, carried and certified at rest at its node
 # (this box, opt 1, alone; at ε 1e-12 its refusal takes 80 s), and the same
 # node a millimetre from the wall's side, refused:
@@ -2784,7 +2790,7 @@ failure-output = "immediate-final"
 default-filter = """
 not (
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
-  (binary_id(topo) & (test(=spline_trim::loops::rows::a_chart_with_a_stalled_side_is_read_on_windows) | test(=spline_trim::loops::rows::a_side_by_side_gap_is_read_in_metres) | test(=spline_trim::loops::rows::loops_that_meet_refuse))) |
+  (binary_id(topo) & (test(=spline_trim::loops::rows::a_chart_with_a_stalled_side_is_read_on_windows) | test(=spline_trim::loops::rows::a_side_by_side_gap_is_read_in_metres) | test(=spline_trim::loops::rows::loops_that_meet_refuse) | test(=spline_trim::loops::rows::loops_touching_at_a_corner_refuse_on_a_small_stack))) |
   (binary_id(geom-brep) & test(=props::quad::trimmed::tests::a_ringed_face_measures_its_outer_loop_less_its_rings)) |
   (binary_id(sweep::all) & (test(=a_body_with_a_ringed_spline_face_is_usable::a_pocketed_flat_wall_is_measured_meshed_and_cut_again) | test(=a_body_with_a_ringed_spline_face_is_usable::a_thin_slot_in_a_flat_wall_is_measured) | test(=a_body_with_a_ringed_spline_face_is_usable::a_pocketed_rational_wall_is_measured_and_meshed) | test(=a_body_with_a_ringed_spline_face_is_usable::a_ringed_cap_is_measured_stated_or_fitted) | test(=a_body_with_a_ringed_spline_face_is_usable::rings_that_bound_no_region_have_no_volume))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |

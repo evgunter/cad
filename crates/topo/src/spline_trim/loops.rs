@@ -1,19 +1,18 @@
 //! **Whether a spline face's loops bound one region of its chart**
-//! ([`one_region`]): the statement every reader that sums over the loops
+//! ([`loops_bound_a_region`]): the statement every reader that sums over the loops
 //! rests on, asked where the face holds a ring.
 //!
 //! - **Placed.** Each ring lies in the outer loop's region, in its cover
 //!   ([`crate::pcurves::face_lift`], the ring rule).
 //! - **Wound against it.** Each ring's own signed area has the other sign
 //!   ([`loops_side`], check 6's reading of one loop).
-//! - **LoopsApart.** No two loops come within the band of each other along the
+//! - **Apart.** No two loops come within the band of each other along the
 //!   wall ([`LoopsApart`]). So no two cross, and one point of a loop places all
 //!   of it.
 //! - **Not nested.** No ring starts inside another.
 //!
 //! What it does not ask is whether one loop crosses itself
-//! (`work/restfront/tier3-never-checks-a-planar-loop-is-simple.md` holds
-//! that question for every loop).
+//! (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`).
 
 use std::rc::Rc;
 
@@ -21,14 +20,14 @@ use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::{Band, Decide, Margin, Real, Sign};
 
 use super::{
-    Chain, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart, bezier_cells, gap, lifted,
+    Chain, Channel, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart, bezier_cells, gap, lifted,
     loops_side, window_arms,
 };
 use crate::body::Body;
 use crate::chain_parity::{ChainSideUnread, Pending, Side};
 use crate::entity::FaceKey;
 use crate::pcurves::{
-    FaceLift, HALVINGS, PIECE_VISITS, RingPlacementError, SplineTrimGap, WINDOW_SHARE, unread,
+    FaceLift, PIECE_VISITS, RingPlacementError, SplineTrimGap, WINDOW_SHARE, unread,
 };
 use crate::validate::decide;
 
@@ -70,7 +69,7 @@ pub(crate) enum LoopsUnread {
 /// # Errors
 ///
 /// [`LoopsUnread`], by which of the statements was not shown.
-pub(crate) fn one_region<T: Decide>(
+pub(crate) fn loops_bound_a_region<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -93,13 +92,13 @@ pub(crate) fn one_region<T: Decide>(
     for ring in lift.rings() {
         chains.push(sheet.chain(body, ring.lift()).map_err(unread)?);
     }
-    bound_one_region(&sheet, &cells, &chains, band)?;
+    chains_bound_a_region(&sheet, &cells, &chains, band)?;
     Ok(lift)
 }
 
 /// The statements past a ring's place, of `chains`, the outer loop's first
 /// and each ring's in its cover.
-fn bound_one_region<T: Decide>(
+fn chains_bound_a_region<T: Decide>(
     sheet: &TrimChart<T>,
     cells: &[Patch<T::Value>],
     chains: &[Chain<T::Value>],
@@ -342,34 +341,22 @@ impl<S: Decide<Value = S>> Trim<S> {
         Some([floor(u.get())?, floor(v.get())?])
     }
 
-    /// The meter over a window round `at`, the widest of [`HALVINGS`]
-    /// halvings that has arms.
+    /// The meter over a window round `at`, the widest of [`Trim::windows`]
+    /// that has arms.
     fn meter_about(&self, cells: &[Patch<S>], at: Rect, band: Band) -> Option<Meter> {
         let q = self.principal(at);
         let ((du, dv), (su, sv)) = (self.domain.size(), q.size());
         let room = (su.max(du / WINDOW_SHARE), sv.max(dv / WINDOW_SHARE));
-        (0..HALVINGS).find_map(|halving| {
-            let scale = f64::from(1u32 << halving);
-            let (ru, rv) = (room.0 / scale, room.1 / scale);
-            let window = Rect {
-                u: (q.u.0 - ru, q.u.1 + ru),
-                v: (q.v.0 - rv, q.v.1 + rv),
-            }
-            .overlap(self.domain)?;
+        self.windows(q, room).find_map(|window| {
+            let window = window?;
             let arms = self.meter_arms(cells, window, band)?;
-            // A side on an open channel's own end is no way out.
-            let periods = self.period_values();
-            let sides = [
-                (window.u.0, self.domain.u.0, q.u.0 - window.u.0, 0),
-                (window.u.1, self.domain.u.1, window.u.1 - q.u.1, 0),
-                (window.v.0, self.domain.v.0, q.v.0 - window.v.0, 1),
-                (window.v.1, self.domain.v.1, window.v.1 - q.v.1, 1),
-            ];
-            #[allow(clippy::float_cmp)] // the clip left the window on the domain's own side
-            let exit = sides
-                .into_iter()
-                .filter(|&(side, end, _, k)| side != end || periods[k].is_some())
-                .map(|(_, _, room, k)| certified_lo(point(room.max(0.0)) * point(arms[k])))
+            let arm = |channel| match channel {
+                Channel::U => arms[0],
+                Channel::V => arms[1],
+            };
+            let exit = self
+                .ways_out(q, window)
+                .map(|(room, channel)| certified_lo(point(room) * point(arm(channel))))
                 .fold(f64::INFINITY, f64::min);
             Some(Meter { arms, exit })
         })
