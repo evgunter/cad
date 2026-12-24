@@ -56,7 +56,8 @@ fn read<T: StoresFoot>(
 /// the end is none: at `f64` it reads zero, and over the box its place is
 /// undecided from about 7 µm. The box answers and logs as `f64` does, or
 /// leaves an escalation, which bisects the leaf where a silent parting would
-/// refuse it. Red where the escalation of a foot's place is superseded.
+/// refuse it. Red where a foot's place is a step on the log with its
+/// escalation superseded.
 #[test]
 fn a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence() {
     let budget = SymBudget {

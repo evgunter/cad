@@ -4725,3 +4725,23 @@ review, and my own read of the fixes and of the one conflict with PR 10160).
   the rest of the class.
 - Next: `ux/checks-off-the-window` (the checks leave the window's thread). The
   two other P1 rows that this PR opens want a design first.
+
+**2026-12-24 05:48Z. A revolve's axis is a line of its profile** (PR 10323, U7 of selfref's
+chain; one full review, and my own read of the fixes and of the merge with
+PR 10160).
+
+- **Class: a number of a node that the node does not hold.** The line's slides and
+  spin sit in a variable's definition, and every reader that asked the node for
+  its numbers missed them: who reads a variable, how it is said, whether a
+  delete is structural. The node's own list is called `own_slots` now, so that
+  a reader has to choose, and `Doc::slots` is the whole.
+- **Files that hold a revolve do not open any more.** Before release nothing is
+  migrated (DESIGN, Band 4). `scripts/revolve_axis_lines.py` rewrites one.
+
+**2026-12-24 06:46Z. PR 10323's hosted run named three things that no local
+gate had** (UX orchestrator). `demos/tour` was unformatted, since `cargo fmt
+--all` stops at the workspace; two `zip`s had no `strict=`, since nobody ran
+`ruff`; and a row of PR 10305 costs 1.4 s, since that PR landed on local
+evidence and its time was never read on a runner. **Class: a landing without
+the hosted run has to run what only the hosted run does**, or name it as not
+run. The lanes' local gate (`ux/briefs`) lists the first two now.

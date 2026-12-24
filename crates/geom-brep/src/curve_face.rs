@@ -307,8 +307,8 @@ pub struct BoundaryReading<T: geom_core::Real> {
     /// The edges, by index in the walk, whose carrier the meeting reader
     /// read as the span's own curve ([`crate::curve_pair::Meetings::shared`]), each with
     /// whether they share a run of positive length
-    /// ([`crate::curve_pair::Meetings::shares_a_run`]). The run's witnesses
-    /// are not in `meetings`.
+    /// ([`crate::curve_pair::Meetings::shares_a_run`]). The points
+    /// listed along a run are not in `meetings`.
     pub shared: Vec<(usize, bool)>,
 }
 
@@ -651,8 +651,8 @@ fn pass<T: geom::StoresFoot>(
         if met.shared.is_some() {
             pass.reading.shared.push((i, met.shares_a_run()));
         }
-        // Along a run the points are its witnesses; the meetings are those
-        // beside it.
+        // Along a run the points are the ends that meet, read as the walk's
+        // vertices, and the run's witnesses; the meetings are those beside it.
         let points = if met.shared.is_some() {
             &*met.beside
         } else {

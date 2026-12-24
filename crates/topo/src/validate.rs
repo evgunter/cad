@@ -3204,7 +3204,7 @@ impl fmt::Display for StaleDeclaration {
 /// property row `carried_refusal_payloads_are_matchable_through_the_prelude`
 /// extended to cover it, and a Python word beside the arm on
 /// `ValidationError.findings`. Both are the façade crate's to write
-/// (`work/bind/wedge-check-is-a-rung-under-sliver-dihedral.md`), and
+/// (`work/bind/payload-rungs-behind-struct-payloads.md`), and
 /// publishing the name without them would add a subject to that rule
 /// with no row to check it.
 ///
@@ -7448,14 +7448,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   A shell whose role is undecided is not counted toward check 10's
 ///   one-`Outer` rule either, so a solid with one decided `Outer` and
 ///   one undecided shell passes it.
-/// - **The frame conventions no datum levers**: a line's unit `dir` and
-///   a plane's unit `normal` and `u_ref` (each spans the same locus at
-///   any length, so a non-unit one mis-scales a metric rather than
-///   moving a locus), and a plane's `u_ref ⊥ normal` and a cone's
-///   frame, whose locus movement grows with the face's extent rather
-///   than with any stored datum. Check 1 refuses a zero one; the
-///   axisymmetric kinds' frames are a [`geom::Frame`], rigid by its
-///   type. These are not certified: `work/restfront/unlevered-frame-conventions-are-uncertified-at-rest.md`.
+/// - **The frame conventions**, which the types hold: a line's `dir` is
+///   a [`geom_core::UnitVec3`], and a plane's and an axisymmetric kind's
+///   frame is a [`geom::Frame`], rigid by its type.
 ///   An ellipse's semi-axes carry no order to certify: its `u_ref` is
 ///   either principal direction.
 ///
@@ -11703,7 +11698,11 @@ fn spans_meet<T: geom::StoresFoot>(
     o: &RingEdge<'_, T>,
     band: Band,
 ) -> RingOuterVerdict {
-    met_contact(r, o, crate::census::meet_unlogged(&r.span, &o.span, band))
+    met_contact(
+        r,
+        o,
+        crate::census::meet_unlogged(&r.span, &o.span, crate::census::MeetingAsked::Placed, band),
+    )
 }
 
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
@@ -11720,6 +11719,7 @@ fn met_contact<T: geom::StoresFoot>(
                 shared: refusal.shared,
                 points: refusal.found,
                 beside: refusal.beside,
+                undecided: Some(refusal.fault),
             };
             (met, Some(refusal.fault))
         }
@@ -19550,6 +19550,7 @@ mod tests {
                     shared: run,
                     points: Vec::new(),
                     beside: beside(),
+                    undecided: None,
                 }),
             ),
         ] {

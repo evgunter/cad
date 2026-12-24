@@ -627,8 +627,9 @@ fn an_end_in_the_gap_is_not_passed_over_for_another() {
 /// **A run is one whatever an end of it is left at**: a line's span `[0, 1]`
 /// and one from a little inside or before its start, 1.1 to 9.9 times the
 /// zero, to past its stop. Their run is a metre long, and which of the two
-/// starts bounds it is left undecided, on the record. Red where an end's
-/// undecided reading refuses a pair whose run is found.
+/// starts bounds it is left undecided, on the record and on the answer
+/// ([`Meetings::undecided`]). Red where an end's undecided reading refuses a
+/// pair whose run is found.
 #[test]
 fn a_run_is_read_beside_an_end_in_the_gap() {
     let l = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
@@ -638,9 +639,37 @@ fn a_run_is_read_beside_an_end_in_the_gap() {
         for met in either_way(&Span::new(&l, (0.0, 1.0)), &Span::new(&l, (off * z, 2.0))) {
             let met = met.unwrap_or_else(|r| panic!("{off}: {r:?}"));
             assert!(met.shares_a_run(), "{off}: {met:?}");
+            assert!(met.undecided.is_some(), "{off}: {met:?}");
         }
         let left = bracket.finish().escalations;
         assert!(!left.is_empty(), "{off}: the end is on the record");
+    }
+}
+
+/// **A run says that an end beside it is left undecided**
+/// ([`Meetings::undecided`]): a unit circle's arcs `(0, 4)` and `(3, 2π)`
+/// share the run `(3, 4)` and touch at the circle's start, a meeting of two
+/// ends. With the second's stop five zeros short of there or past it,
+/// whether they touch is undecided, and the answer says so. Red where the
+/// end is dropped once the run is found.
+#[test]
+fn a_run_says_that_an_end_beside_it_is_open() {
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let z = band().zero();
+    let touch = |m: &super::Meeting<f64>| {
+        matches!((m.on_a, m.on_b), (super::Hit::End(_), super::Hit::End(_)))
+    };
+    for (off, open) in [(0.0, false), (5.0, true), (-5.0, true)] {
+        let far = core::f64::consts::TAU + off * z;
+        for met in either_way(&Span::new(&c, (0.0, 4.0)), &Span::new(&c, (3.0, far))) {
+            let met = met.unwrap_or_else(|r| panic!("{off}: {r:?}"));
+            assert!(met.shares_a_run(), "{off}: {met:?}");
+            assert_eq!(
+                (met.undecided.is_some(), met.points.iter().any(touch)),
+                (open, !open),
+                "{off}: {met:?}"
+            );
+        }
     }
 }
 

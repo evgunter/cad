@@ -1116,16 +1116,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// **The parameters a shared run of this span and another is read
     /// at**: this span's middle, and halfway from each of its ends to each
     /// of `feet`, the feet on this carrier of the other span's ends, that
-    /// lies inside it ([`Self::place_param`]). The pair has read both
-    /// spans' ends already, and their rings answer for a point beside one.
-    ///
-    /// By the length of the overlap, which runs between ends of this span
-    /// and feet inside it:
-    /// - past two escalations, one of these on either span is inside both:
-    ///   the halfway point where one end of this span bounds it, and a
-    ///   span's middle where it is all of that span;
-    /// - up to one, there is none, and its ends are one meeting;
-    /// - between, the halfway point is in the gap of both ends, and refuses.
+    /// lies inside it ([`Self::place_param`]). A foot at an end or past one
+    /// gives none: the pair has read both spans' ends already.
     ///
     /// **A foot's place is a choice of which points to read**, so its
     /// verdicts are off the record. The list rests on it: one left
