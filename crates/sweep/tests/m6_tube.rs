@@ -338,10 +338,10 @@ mod certified {
         .expect("mass properties");
         let exact = 2.0 * PI * PI * R * MINOR * MINOR;
         let (lo, hi) = (
-            geom_core::Bounds::lo(m.enclosure.volume)
-                - geom_core::Bounds::hi(m.enclosure.volume_pad),
-            geom_core::Bounds::hi(m.enclosure.volume)
-                + geom_core::Bounds::hi(m.enclosure.volume_pad),
+            geom_core::test_support::RawEnds::lo(m.enclosure.volume)
+                - geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
+            geom_core::test_support::RawEnds::hi(m.enclosure.volume)
+                + geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
         );
         assert!(lo <= exact && exact <= hi, "Pappus {exact} ∈ [{lo}, {hi}]");
         // Containment alone is monotone in the degrading direction, so
