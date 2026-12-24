@@ -1,0 +1,158 @@
+//! **Two edges with their ends paired are one segment where they are one
+//! run** ([`super::one_run`]), on the curves alone: splines and their
+//! copies run back, a spline that crosses itself, and ellipses. Each row
+//! holds its answer in both orders.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use super::super::{BooleanDecision, BooleanError};
+use super::one_run;
+use geom::{Curve3, NurbsCurve3};
+use geom_brep::curve_pair::Span;
+use geom_core::spline::KnotVector;
+use geom_core::{Band, Point3, Tol, Vec3};
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+/// One cubic Bézier span on `[0, 1]`, at `weights`.
+fn cubic(control: [[f64; 3]; 4], weights: [f64; 4]) -> Curve3<f64> {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    let control = control.map(|[x, y, z]| Point3::new(x, y, z));
+    let knots = KnotVector::clamped(knots, 3).unwrap();
+    let net = NurbsCurve3::new(knots, control.to_vec(), weights.to_vec()).unwrap();
+    Curve3::Nurbs(std::sync::Arc::new(net))
+}
+
+/// An arc out of a plane, weighted unevenly.
+const ARC: [[f64; 3]; 4] = [
+    [0.0, 0.0, 0.0],
+    [0.3, 0.6, 0.1],
+    [1.1, 0.5, 0.4],
+    [1.6, 0.0, 0.2],
+];
+const WEIGHTS: [f64; 4] = [1.0, 3.0, 0.5, 2.0];
+
+/// `one_run` of `a` over `s` and `b` over `t`, held alike in both orders
+/// and with `b` run back.
+fn read(
+    (a, s): (&Curve3<f64>, (f64, f64)),
+    (b, t): (&Curve3<f64>, (f64, f64)),
+) -> Result<bool, BooleanError> {
+    let back = b.reversed();
+    let (a, b) = (Span::new(a, s), Span::new(b, t));
+    let back = Span::new(&back, (-t.1, -t.0));
+    let got = one_run(&a, &b, band());
+    for again in [
+        one_run(&b, &a, band()),
+        one_run(&a, &back, band()),
+        one_run(&back, &a, band()),
+    ] {
+        assert_eq!(format!("{again:?}"), format!("{got:?}"));
+    }
+    got
+}
+
+const WHOLE: (f64, f64) = (0.0, 1.0);
+
+/// **A spline and its copy are one run**, whichever way the copy runs, and
+/// over a part of the net as over all of it.
+#[test]
+fn a_spline_and_its_copy_are_one_run() {
+    let (c, copy) = (cubic(ARC, WEIGHTS), cubic(ARC, WEIGHTS));
+    for part in [WHOLE, (0.2, 0.9)] {
+        assert!(read((&c, part), (&copy, part)).unwrap(), "{part:?}");
+    }
+}
+
+/// **Two splines between one pair of points that leave alike are not one
+/// run**: one leg of the net moved well off, which keeps both ends and the
+/// tangent at the first.
+#[test]
+fn two_splines_with_one_pair_of_ends_are_not_one_run() {
+    let mut other = ARC;
+    other[2][1] += 0.7;
+    let (a, b) = (cubic(ARC, WEIGHTS), cubic(other, WEIGHTS));
+    assert!(!read((&a, WHOLE), (&b, WHOLE)).unwrap());
+}
+
+/// **A copy off by less than the band is one run, in the band's gap it
+/// refuses, and past it it is another curve.**
+#[test]
+fn a_copy_near_the_band_is_one_run_or_refuses() {
+    let b = band();
+    let a = cubic(ARC, WEIGHTS);
+    let gap = (b.zero() + b.escalate()) / 2.0;
+    let moved = |by: f64| {
+        let mut control = ARC;
+        control[1][2] += by;
+        read((&a, WHOLE), (&cubic(control, WEIGHTS), WHOLE))
+    };
+    assert!(moved(0.5 * b.zero()).unwrap(), "within the zero");
+    let refused = moved(gap);
+    assert!(
+        matches!(
+            refused,
+            Err(BooleanError::Escalated {
+                decision: BooleanDecision::CurveMeeting,
+                ..
+            })
+        ),
+        "in the gap: {refused:?}"
+    );
+    // Past the band the walk reads two curves close along their length,
+    // which it may refuse; it never calls them one.
+    assert!(!matches!(moved(1.01 * b.escalate()), Ok(true)), "past it");
+}
+
+/// **Two edges of one self-crossing spline with their ends paired, one
+/// running round the loop first, are not one run**: they share the stretch
+/// past the crossing, and the longer one's end stands beside it. Red where
+/// a shared run alone makes them one.
+#[test]
+fn a_run_that_is_a_part_of_one_edge_is_not_one_run() {
+    let control = [
+        [0.0, 0.0, 0.0],
+        [3.0, 2.0, 0.0],
+        [-2.0, 2.0, 0.0],
+        [1.0, 0.0, 0.0],
+    ];
+    let (c, copy) = (cubic(control, [1.0; 4]), cubic(control, [1.0; 4]));
+    let r = 0.1875_f64.sqrt();
+    let (early, late) = (0.5 - r, 0.5 + r);
+    let apart = (c.eval(early) - c.eval(late)).norm();
+    assert!(apart < 1e-14, "the crossing's two parameters: {apart:e}");
+    for (long, short) in [((early, 1.0), (late, 1.0)), ((0.0, late), (0.0, early))] {
+        let met =
+            geom_brep::curve_pair::meet(&Span::new(&c, long), &Span::new(&copy, short), band());
+        assert!(met.unwrap().shares_a_run(), "{long:?} {short:?}: a run");
+        assert!(
+            !read((&c, long), (&copy, short)).unwrap(),
+            "{long:?} {short:?}"
+        );
+        assert!(
+            read((&c, long), (&copy, long)).unwrap(),
+            "the loop is itself"
+        );
+    }
+}
+
+/// **An ellipse's arc is one run with itself, and not with the rest of
+/// its ellipse**, which has the same two ends.
+#[test]
+fn an_ellipses_arc_is_one_run_with_itself_and_not_with_the_rest() {
+    let size = |r: f64| geom_core::Size::fixture(r);
+    let e = Curve3::ellipse(
+        Point3::origin(),
+        Vec3::unit_z(),
+        size(2.0),
+        size(1.0),
+        Vec3::unit_x(),
+    )
+    .unwrap();
+    let (t0, t1) = (0.4, 2.3);
+    assert!(read((&e, (t0, t1)), (&e, (t0, t1))).unwrap());
+    let rest = (t1, t0 + core::f64::consts::TAU);
+    assert!(!read((&e, (t0, t1)), (&e, rest)).unwrap());
+}

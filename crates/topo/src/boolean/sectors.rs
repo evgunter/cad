@@ -2258,7 +2258,7 @@ pub(super) fn germ_loci<T: crate::props::AtRestPolicy>(
     let (ca, cb) = (reach(a, ea, b)?, reach(b, eb, a)?);
     let (ta, tb) = match (ca, cb) {
         (Some((Touch::Boundary, _)), Some((Touch::Boundary, _))) => {
-            return one_segment(a, ea, b, eb, declared);
+            return one_segment(a, ea, b, eb, declared, band);
         }
         (Some((ta, _)), Some((tb, _))) => (ta, tb),
         (ca, cb) => {
@@ -2267,7 +2267,7 @@ pub(super) fn germ_loci<T: crate::props::AtRestPolicy>(
                 .vv()
                 .any(|c| far_a.contains(&c.a) && far_b.contains(&c.b))
             {
-                return one_segment(a, ea, b, eb, declared);
+                return one_segment(a, ea, b, eb, declared, band);
             }
             (
                 ca.map_or_else(|| touch(a, ea.far, contacts), |c| Ok(c.0))?,
@@ -2315,10 +2315,12 @@ fn germ_curve<T: Decide>(
 }
 
 /// **Two edges leaving a site along the germ, with paired far ends,
-/// are one segment** when both are lines or circles, or both are
-/// sections of one plane and one cylinder or cone. Each is tangent to
-/// the germ at the site, and the sweep splits an edge at every crossing
-/// of the partner, so neither passes the other's far end.
+/// are one segment** when they are one curve from end to end: by
+/// structure where both are lines or circles, or both are sections of one
+/// plane and one cylinder or cone, and otherwise where the two curves
+/// read so ([`one_run`]). Each is tangent to the germ at the site, and
+/// the sweep splits an edge at every crossing of the partner, so neither
+/// passes the other's far end.
 ///
 /// - A line or circle meets a line or circle tangent to it at the site
 ///   at no other point unless the two are one curve, so the paired far
@@ -2335,10 +2337,10 @@ fn germ_curve<T: Decide>(
 ///   carriers can meet in two branches tangent at a point, so the
 ///   identity is read only where one of the two is a plane.
 ///
-/// This is structure, not a test: no reading of the two curves could
-/// answer otherwise. Any other conic or spline can meet such a partner
-/// again, and its pair is refused
-/// ([`BooleanError::GermEdgeCarrierUnsupported`]).
+/// The first two are structure, not a test: no reading of the two curves
+/// could answer otherwise. Any other conic or spline can meet such a
+/// partner again, so its curve is read, and a pair that does not read as
+/// one curve is refused ([`BooleanError::GermEdgeCarrierUnsupported`]).
 ///
 /// Two closed edges (each one vertex, both its ends) pair their far
 /// ends, the site, always: [`germ_loci`] asks [`closed_reach`] first,
@@ -2349,26 +2351,76 @@ fn one_segment<T: crate::props::AtRestPolicy>(
     b: GermSide<'_, T>,
     eb: Along,
     declared: &super::GluedPairs<T>,
+    band: Band,
 ) -> Result<(super::Locus, super::Locus), BooleanError> {
+    let one = Ok((germ_along(ea.edge), germ_along(eb.edge)));
     if same_construction(a, ea, b, eb, declared)? {
-        return Ok((germ_along(ea.edge), germ_along(eb.edge)));
+        return one;
     }
-    for (side, e) in [(a, ea), (b, eb)] {
-        match germ_curve(side.body, e.edge)?.carrier() {
-            geom::Curve3::Line(_) | geom::Curve3::Circle(..) => {}
-            _ => {
-                return Err(BooleanError::GermEdgeCarrierUnsupported {
-                    operand: side.operand,
-                    edge: side
-                        .body
-                        .split_root(e.edge, |_| false)
-                        .map_err(BooleanError::SplitLineage)?,
-                    closed: false,
-                });
-            }
-        }
+    let (ca, cb) = (germ_curve(a.body, ea.edge)?, germ_curve(b.body, eb.edge)?);
+    let simple = |c: &geom_brep::EdgeCurve<T>| {
+        matches!(
+            c.carrier(),
+            geom::Curve3::Line(_) | geom::Curve3::Circle(..)
+        )
+    };
+    if (simple(ca) && simple(cb)) || one_run(&span_of(ca), &span_of(cb), band)? {
+        return one;
     }
-    Ok((germ_along(ea.edge), germ_along(eb.edge)))
+    let (side, e) = if simple(ca) { (b, eb) } else { (a, ea) };
+    Err(BooleanError::GermEdgeCarrierUnsupported {
+        operand: side.operand,
+        edge: side
+            .body
+            .split_root(e.edge, |_| false)
+            .map_err(BooleanError::SplitLineage)?,
+        closed: false,
+    })
+}
+
+/// The span `edge` holds of its carrier.
+fn span_of<T: Decide>(edge: &geom_brep::EdgeCurve<T>) -> geom_brep::curve_pair::Span<'_, T> {
+    geom_brep::curve_pair::Span::new(edge.carrier(), edge.params())
+}
+
+/// **Whether two edges with their ends paired are one curve from end to
+/// end**: they read as one curve sharing a run of positive length
+/// ([`geom_brep::curve_pair::Meetings::shares_a_run`]) and as meeting
+/// nowhere beside it ([`geom_brep::curve_pair::Meetings::beside`]).
+///
+/// Both halves are needed. The run alone may be a part of either edge: a
+/// curve that crosses itself holds two edges with one pair of ends that
+/// share only a part. But an edge that goes on past the run has its own
+/// end outside it, and that end is paired with an end of the other edge,
+/// so the two meet there beside the run. With none beside it the run
+/// reaches every end, and the two edges are the run.
+///
+/// Which way each edge runs is not asked: two halves of one cut hold
+/// their edge on one net, each running its own way.
+///
+/// # Errors
+///
+/// [`BooleanError::Escalated`] where a reading of the pair falls in the
+/// band, and [`BooleanError::ClassificationInvariant`] where two of them
+/// contradict. A pair the reader has no answer for is `false`: nothing
+/// says it is one curve.
+fn one_run<T: geom::StoresFoot>(
+    a: &geom_brep::curve_pair::Span<'_, T>,
+    b: &geom_brep::curve_pair::Span<'_, T>,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    use geom_brep::curve_pair::{MeetKind, meet};
+    match meet(a, b, band) {
+        Ok(met) => Ok(met.shares_a_run() && met.beside.is_empty()),
+        Err(refusal) => match refusal.fault.kind() {
+            MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Err(BooleanError::Escalated {
+                decision: BooleanDecision::CurveMeeting,
+                diag,
+            }),
+            MeetKind::Unread(_) => Ok(false),
+            MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
+        },
+    }
 }
 
 /// Whether the faces either side of `ea` and of `eb` pair crosswise
@@ -7474,3 +7526,7 @@ mod spline_charge_dual_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "one_run_rows.rs"]
+mod one_run_rows;
