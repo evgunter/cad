@@ -1,0 +1,305 @@
+//! Reviewer probes, never merged. `review_screw <mode> [args]`.
+#![allow(warnings, clippy::all, clippy::pedantic)]
+use std::time::Instant;
+use geom::surfaces::screw::general_routes_of;
+use geom::surfaces::screw_fit::{certify_screw, fit_section, turn_spans, wall};
+use geom::{Curve3, Frame, Screw, SweptByScrew};
+use geom_core::{Point2, Point3, RigidMotion, Tol, UnitVec3, Vec2, Vec3, Band, Interval};
+use profile::{ConstructedProfile, Open, PlanarChain, SketchPlane, Start, ValidatedProfile};
+use sweep::{screw_sweep, RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept};
+use topo::{Isometry, Reflection};
+
+fn tol() -> Tol { Tol::witness() }
+fn p2(x: f64, y: f64) -> Point2<f64> { Point2::new(x, y) }
+fn axis(x: f64) -> RevolveAxis<f64> { RevolveAxis { origin: p2(x, 0.0), dir: Vec2::new(0.0, 1.0) } }
+
+struct Rng(u64);
+impl Rng {
+    fn n(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
+    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.n() }
+    fn lr(&mut self, a: f64, b: f64) -> f64 { (self.r(a.ln(), b.ln())).exp() }
+    fn dir(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.r(-1.,1.), self.r(-1.,1.), self.r(-1.,1.)); let n = v.norm_squared(); if n > 0.01 && n < 1.0 { return v } } }
+}
+fn long(v: Vec3<f64>) -> f64 { v.norm_squared().sqrt() }
+
+pub fn bulged(at: &[(f64, f64, f64)], plane: SketchPlane<f64>) -> Result<ValidatedProfile<f64>, String> {
+    let lp = profile::test_support::bulge_loop(at.iter().map(|&(x, y, b)| (p2(x, y), b)).collect());
+    profile::Profile::new(plane, vec![lp]).validate(tol()).map_err(|e| format!("{e}"))
+}
+fn outline(at: &[(f64, f64)]) -> PlanarChain<f64> {
+    let mut path = Open.at(p2(at[0].0, at[0].1)).line_to(p2(at[1].0, at[1].1), tol()).unwrap();
+    for &(x, y) in &at[2..] { path = path.line_to(p2(x, y), tol()).unwrap(); }
+    path.end(tol()).unwrap().chain
+}
+const R: f64 = 3.0e-3; const P: f64 = 1.0e-3; const DEPTH: f64 = 0.541_265_877e-3;
+fn rod(turns: f64) -> Result<ScrewSwept<f64>, ScrewSweepError> {
+    let c = outline(&[(R, 0.0), (R, 0.125 * P), (R - DEPTH, 0.4375 * P), (R - DEPTH, 0.6875 * P), (R, P)]);
+    screw_sweep(ScrewSection::Around { outline: &c, plane: SketchPlane::zx(), axis: axis(0.0) }, P, turns, tol())
+}
+fn sq(x: f64, w: f64, h: f64) -> Vec<(f64, f64, f64)> { let (a, b) = (0.5 * w, 0.5 * h); vec![(x - a, -b, 0.), (x + a, -b, 0.), (x + a, b, 0.), (x - a, b, 0.)] }
+fn beside(at: &[(f64, f64, f64)], climb: f64, turns: f64) -> Result<ScrewSwept<f64>, String> {
+    let pr = bulged(at, SketchPlane::zx())?;
+    screw_sweep(ScrewSection::Beside { profile: &pr, axis: axis(0.0) }, climb, turns, tol()).map_err(|e| format!("{e}"))
+}
+fn spring(turns: f64) -> ScrewSwept<f64> { beside(&sq(5e-3, P, P), 2.0 * P, turns).unwrap() }
+fn vol(b: &topo::AtRestBody<f64>) -> Result<(f64, f64, f64), String> {
+    let m = topo::mass_properties(b, tol(), topo::test_support::pinned_resolution(tol())).map_err(|e| format!("{e}"))?;
+    let m = m.met().map_err(|_| "not met")?.enclosure();
+    Ok((m.volume_lo, m.volume_hi, m.surface_area))
+}
+fn stray(s: &ScrewSwept<f64>) -> f64 {
+    s.walls.iter().flatten().flatten().map(|&f| { let a = s.body.face_surface(f).unwrap().approx().unwrap(); certify_screw(a.description(), a.fit(), a.window(), tol()).unwrap().hull_sup }).fold(0.0, f64::max)
+}
+fn v3(v: Vec3<f64>) -> String { format!("[{:e},{:e},{:e}]", v.x, v.y, v.z) }
+fn vp(v: Point3<f64>) -> String { format!("[{:e},{:e},{:e}]", v.x, v.y, v.z) }
+
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    let mode = a.first().map(String::as_str).unwrap_or("");
+    println!("eps {:e}", tol().eps());
+    let num = |k: usize| a[k].parse::<f64>().unwrap();
+    match mode {
+        "cert" => cert(a[1].parse().unwrap(), a[2].parse().unwrap(), &a[3]),
+        "near" => near(),
+        "vols" => vols(a[1].parse().unwrap(), a[2].parse().unwrap()),
+        "verbs" => verbs(num(1)),
+        "time" => time(num(1)),
+        "corner" => corner(),
+        "far" => far(),
+        "moved" => moved(),
+        _ => panic!("mode"),
+    }
+}
+
+/// Random walls, dumped whole for an oracle in 50 digits.
+fn cert(seed: u64, count: usize, out: &str) {
+    use std::fmt::Write;
+    let mut g = Rng(seed * 0x9E37_79B9_7F4A_7C15 | 1);
+    let mut s = String::new();
+    let (mut ok, mut no) = (0, 0);
+    for k in 0..count {
+        let far = [0.0, 1.0, 100.0][k % 3];
+        let o = Point3::new(g.r(-1., 1.) * far, g.r(-1., 1.) * far, g.r(-1., 1.) * far);
+        let ax = g.dir(); let ou = g.dir();
+        let frame = Frame::new(o, ax, ou);
+        let r = g.lr(1e-3, 0.3);
+        let climb = g.lr(3e-2, 100.0) * r * if g.n() < 0.5 { -1.0 } else { 1.0 };
+        let turns = [0.03, 0.7, 1.0, 5.0, 17.3][(k / 3) % 5];
+        let rise = climb.abs() * turns;
+        let kind = k % 5;
+        let near = 10f64.powf(g.r(-9.0, -3.0));
+        let at = |x: f64, y: f64, z: f64| frame.at_local((x, y, z));
+        let line = |a: Point3<f64>, b: Point3<f64>| { let d = b - a; (Curve3::line(a, UnitVec3::squared(d)), (0.0, long(d))) };
+        let h = climb.abs();
+        let mut conic: Option<(Frame<f64>, f64)> = None;
+        let (name, (curve, span)) = match kind {
+            0 => ("slant", line(at(r, 0.1 * r, 0.0), at(r * g.r(0.2, 1.0), 0.1 * r, h * g.r(-0.9, 0.9)))),
+            1 => ("steep", line(at(r, 0.0, 0.0), at(r * 0.3, 0.0, h * 1e-4))),
+            2 => ("near-axis", line(at(near, 0.0, 0.0), at(r, 0.0, h * g.r(-0.5, 0.5)))),
+            3 => { let f = Frame::new(at(r, 0.0, 0.0), frame.v_ref(), frame.u_ref()); let q = g.r(0.05, 0.9) * r.min(h * 0.45); conic = Some((f, q)); ("arc", (Curve3::circle(f.origin(), f.axis(), geom_core::Size::fixture(q), f.u_ref()), (g.r(-3., 0.), g.r(0.5, 3.)))) }
+            _ => { let f = Frame::new(at(0.4 * r, 0.0, 0.0), frame.axis(), frame.u_ref()); conic = Some((f, r)); ("disc", (Curve3::circle(f.origin(), f.axis(), geom_core::Size::fixture(r), f.u_ref()), (g.r(-3., 0.), g.r(0.5, 3.)))) }
+        };
+        let sw = SweptByScrew { screw: Screw { frame, climb }, curve, span, rise };
+        let res = (|| { let f = fit_section(&sw, tol())?; let n = turn_spans(&sw.screw, rise, f.reach(), tol())?; let w = wall(&sw, &f, n)?; let c = certify_screw(&w.description, &w.fit, w.window, tol())?; Ok::<_, geom_brep::ScrewFitError>((w, c)) })();
+        match res {
+            Err(e) => { no += 1; println!("{k} {name} r={r:.2e} climb={climb:.2e} turns={turns} far={far}: {e}"); }
+            Ok((w, c)) => {
+                ok += 1;
+                if w.fit.control().len() > 150_000 { continue; }
+                let cu = match &sw.curve { Curve3::Line(l) => format!("{{\"k\":\"line\",\"o\":{},\"d\":{}}}", vp(l.origin), v3(l.dir.get())), Curve3::Circle(_) => { let (f, q) = conic.unwrap(); format!("{{\"k\":\"circle\",\"o\":{},\"w\":{},\"u\":{},\"r\":{:e}}}", vp(f.origin()), v3(f.axis()), v3(f.u_ref()), q) } _ => unreachable!() };
+                let (nu, nv) = w.fit.control_counts();
+                write!(s, "{{\"name\":\"{name}\",\"case\":{k},\"o\":{},\"w\":{},\"u\":{},\"v\":{},\"climb\":{:e},\"rise\":{:e},\"span\":[{:e},{:e}],\"curve\":{cu},\"nu\":{nu},\"nv\":{nv},\"ku\":{:?},\"kv\":{:?},\"cert\":[{:e},{:e},{:e},{:e}],\"net\":[", vp(frame.origin()), v3(frame.axis()), v3(frame.u_ref()), v3(frame.v_ref()), climb, rise, span.0, span.1, w.fit.knot_values_u().values(), w.fit.knot_values_v().values(), c.section_sup, c.turn_sup, c.net_sup, c.hull_sup).unwrap();
+                for (i, p) in w.fit.control().iter().enumerate() { if i > 0 { s.push(','); } s.push_str(&vp(*p)); }
+                s.push_str("]}\n");
+            }
+        }
+    }
+    println!("certified {ok}, refused {no}");
+    std::fs::write(out, s).unwrap();
+}
+
+/// Turns that nearly touch: a tall blade beside its axis at a steep climb.
+fn near() {
+    let eps = tol().eps();
+    for (r, climb) in [(5e-3, 2e-3), (2e-3, 0.1), (1e-3, 1.0), (5e-4, 1.0)] {
+        for gap in [0.5, 5.0, 11.0, 20.0, 100.0, 1000.0] {
+            let g = gap * eps;
+            let flat = g * std::f64::consts::TAU * r / climb;
+            let t = Instant::now();
+            let b = beside(&sq(r, 0.5 * r, climb - g), climb, if climb > 0.5 { 0.05 } else { 0.4 });
+            let said = match &b {
+                Err(e) => format!("refused: {}", &e[..e.len().min(170)]),
+                Ok(b) => {
+                    let mut least = f64::INFINITY;
+                    let vs: Vec<_> = b.body.vertex_points().map(|(_, p)| p).collect();
+                    for i in 0..vs.len() { for j in 0..i { least = least.min(long(vs[i] - vs[j])); } }
+                    let c = topo::validate_pseudomanifold(&b.body, &topo::boolean::ContactRecords::default(), tol());
+                    format!("SERVED; least vertex gap {least:.2e} ({:.3} eps); census {}", least / eps, match c { Ok(()) => "clean".to_string(), Err(e) => format!("{} findings, first {:.200}", e.len(), format!("{:?}", e[0])) })
+                }
+            };
+            println!("r {r:e} climb {climb:e} gap {gap} eps, flat gap {:.3} eps: {said} [{:.1}s]", flat / eps, t.elapsed().as_secs_f64());
+        }
+    }
+}
+
+/// Random polygons with bulges beside the axis: Pappus against the measure.
+fn vols(seed: u64, count: usize) {
+    let mut g = Rng(seed * 0x9E37_79B9_7F4A_7C15 | 1);
+    let (mut ok, mut no, mut bad) = (0, 0, 0);
+    for k in 0..count {
+        let n = 3 + (g.n() * 5.0) as usize;
+        let (r, size) = (g.lr(2e-3, 5e-2), g.r(0.1, 0.9));
+        let s = r * size;
+        let mut at = vec![];
+        for i in 0..n { let t = std::f64::consts::TAU * (i as f64 + g.r(0.0, 0.6)) / n as f64; let q = s * g.r(0.4, 1.0); at.push((r + q * t.cos(), q * t.sin(), if g.n() < 0.4 { g.r(-0.3, 0.5) } else { 0.0 })); }
+        // area and first moment, exactly, chord polygon and circular segments
+        let (mut a, mut m) = (0.0, 0.0);
+        for i in 0..n {
+            let (p, q) = (at[i], at[(i + 1) % n]);
+            let c = p.0 * q.1 - q.0 * p.1; a += c / 2.0; m += c * (p.0 + q.0) / 6.0;
+            if p.2 != 0.0 {
+                let (dx, dy) = (q.0 - p.0, q.1 - p.1); let l = (dx * dx + dy * dy).sqrt(); let b: f64 = p.2;
+                let rad = l * (1.0 + b * b) / (4.0 * b.abs()); let th = 4.0 * b.atan();
+                let (nx, _ny) = (-dy / l, dx / l); let cx = (p.0 + q.0) / 2.0 + nx * l * (1.0 - b * b) / (4.0 * b);
+                let seg = rad * rad * (th - th.sin()) / 2.0;
+                let off = 4.0 * rad * (th.abs() / 2.0).sin().powi(3) / (3.0 * (th.abs() - th.abs().sin()));
+                a += seg; m += seg * (cx - nx * b.signum() * off);
+            }
+        }
+        let climb = g.r(1.05, 6.0) * 2.0 * s * 1.3 * if g.n() < 0.5 { -1.0 } else { 1.0 };
+        let turns = [0.02, 0.35, 1.0, 2.0, 4.6][k % 5];
+        let (built, gen_) = general_routes_of(|| beside(&at, climb, turns));
+        match built {
+            Err(e) => { no += 1; println!("{k}: n {n} climb {climb:.2e} turns {turns}: {:.260}", e) }
+            Ok(b) => {
+                let want = std::f64::consts::TAU * m * turns;
+                let (lo, hi, area) = vol(&b.body).unwrap();
+                let by = stray(&b) * area * 1.001 + 4e-14 * want;
+                let e = if want < lo - by { want - lo } else if want > hi + by { want - hi } else { 0.0 };
+                if e != 0.0 || !gen_.is_empty() { bad += 1; println!("BAD {k}: want {want:e} in [{lo:e},{hi:e}] ± {by:e}: off {e:e} {gen_:?}"); }
+                ok += 1;
+            }
+        }
+    }
+    println!("volumes: {ok} built, {no} refused, {bad} bad");
+}
+
+fn report<T>(what: &str, t: Instant, gen_: &[&str], r: Result<T, String>) -> Option<T> {
+    let s = t.elapsed().as_secs_f64();
+    let mut g: Vec<&str> = gen_.to_vec(); g.sort(); let n = g.len(); g.dedup();
+    match r { Ok(x) => { println!("{what}: ok [{s:.2}s] general {n} {g:?}"); Some(x) } Err(e) => { println!("{what}: refused [{s:.2}s] general {n} {g:?}: {:.330}", e.replace('\n', " ")); None } }
+}
+fn run<T>(what: &str, f: impl FnOnce() -> Result<T, String>) -> Option<T> {
+    let t = Instant::now();
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| general_routes_of(f)));
+    match r { Ok((r, g)) => report(what, t, &g, r), Err(_) => { println!("{what}: PANIC [{:.2}s]", t.elapsed().as_secs_f64()); None } }
+}
+
+fn verbs(turns: f64) {
+    let e = |x: &dyn std::fmt::Display| format!("{x}");
+    for (name, b, len) in [("rod", rod(turns).unwrap(), turns * P), ("spring", spring(turns), turns * 2.0 * P)] {
+        println!("---- {name}, {turns} turns; volume {:?}", vol(&b.body).unwrap());
+        let body = &b.body;
+        for (what, n, o) in [("split square", Vec3::new(0., 0., 1.), Point3::new(0., 0., 0.437 * len)), ("split along the axis", Vec3::new(1., 0., 0.), Point3::new(1e-4, 0., 0.)), ("split aslant", Vec3::new(0.3, 0.2, 1.), Point3::new(0., 0., 0.5 * len)), ("split clear", Vec3::new(0., 0., 1.), Point3::new(0., 0., 2. * len)), ("split at the end", Vec3::new(0., 0., 1.), Point3::new(0., 0., len))] {
+            let pl = topo::test_support::split_plane(o, n, tol());
+            if let Some(r) = run(&format!("{name}: {what}"), || topo::splitting::split(body, &pl, tol()).map_err(|x| e(&x))) { println!("    {:.300}", format!("{:?}", r).replace('\n', " ")); }
+        }
+        let far = sweep::test_support::at_rest(&sweep::test_support::brick::<f64>((0.1, 0.11), (0.1, 0.11), (0.1, 0.11), tol()), tol());
+        let through = sweep::test_support::at_rest(&sweep::test_support::brick::<f64>((-1e-3, 0.02), (-1e-3, 1e-3), (0.2 * len, 0.6 * len), tol()), tol());
+        let around = sweep::test_support::at_rest(&sweep::test_support::brick::<f64>((-0.02, 0.02), (-0.02, 0.02), (-0.02, len + 0.02), tol()), tol());
+        for (w, o) in [("far", &far), ("through", &through), ("around", &around)] {
+            if let Some(r) = run(&format!("{name}: union {w}"), || topo::boolean::union(body, o, tol()).map_err(|x| e(&x))) { println!("    {:.160}", format!("{:?}", r)); }
+            if let Some(r) = run(&format!("{name}: {w} less it"), || topo::boolean::subtract(o, body, tol()).map_err(|x| e(&x))) { println!("    {:.160}", format!("{:?}", r)); }
+            if let Some(r) = run(&format!("{name}: intersect {w}"), || topo::boolean::intersect(body, o, tol()).map_err(|x| e(&x))) { println!("    {:.160}", format!("{:?}", r)); }
+        }
+        let seams: Vec<_> = b.seams[0][..1].to_vec();
+        run(&format!("{name}: fillet a strut"), || sweep::fillet::fillet_edges(body, &seams, 5e-5, tol()).map_err(|x| e(&x)));
+        let rims: Vec<_> = body.edges().map(|(k, _)| k).take(1).collect();
+        run(&format!("{name}: fillet a rim"), || sweep::fillet::fillet_edges(body, &rims, 5e-5, tol()).map_err(|x| e(&x)));
+        run(&format!("{name}: chamfer a strut"), || sweep::chamfer::chamfer_edges(body, &seams, 5e-5, tol()).map_err(|x| e(&x)));
+        run(&format!("{name}: shell"), || topo::shell(body, 1e-4, tol(), geom_core::WorkAllowance::ONE).map_err(|x| e(&x)));
+        run(&format!("{name}: shell open"), || topo::shell_open(body, 1e-4, &[b.top], tol(), geom_core::WorkAllowance::ONE).map_err(|x| e(&x)));
+        let file = run(&format!("{name}: step out"), || step_export::step_string(body, &step_export::StepOptions::default(), tol()).map_err(|x| e(&x)));
+        if let Some(f) = file {
+            println!("    {} bytes", f.len());
+            if let Some(i) = run(&format!("{name}: step in"), || step_import::import_step(&f, &step_import::ImportOptions::default(), tol()).map_err(|x| e(&x))) { println!("    {:.300}", format!("{:?}", i).replace('\n', " ")); }
+        }
+        run(&format!("{name}: census"), || topo::validate_pseudomanifold(body, &topo::boolean::ContactRecords::default(), tol()).map_err(|x| format!("{:.300}", format!("{x:?}"))));
+        for q in [Point3::new(1e-5, 0., 0.5 * len), Point3::new(5e-3, 0., 0.5 * len), Point3::new(0.05, 0., 0.)] {
+            if let Some(r) = run(&format!("{name}: point {q:?}"), || topo::point_in_solid(body, q, Band::linear(tol()).unwrap(), tol()).map_err(|x| e(&x))) { println!("    {r:?}"); }
+        }
+    }
+}
+
+fn time(turns: f64) {
+    for name in ["rod", "spring"] {
+        let t = Instant::now();
+        let b = if name == "rod" { rod(turns).unwrap() } else { spring(turns) };
+        print!("{name} {turns}: build+finish {:.2}s", t.elapsed().as_secs_f64());
+        let t = Instant::now(); topo::validate_geometric(&b.body, tol()).unwrap(); print!(", tier3 {:.2}", t.elapsed().as_secs_f64());
+        let t = Instant::now(); let v = vol(&b.body).unwrap(); print!(", mass {:.2}", t.elapsed().as_secs_f64());
+        let t = Instant::now(); let m = mesh::tessellate(&b.body, 1e-5, tol()).unwrap(); print!(", mesh {:.2}", t.elapsed().as_secs_f64());
+        let t = Instant::now(); let f = step_export::step_string(&b.body, &step_export::StepOptions::default(), tol()); print!(", step {:.2}", t.elapsed().as_secs_f64());
+        let iso = Isometry::Proper(RigidMotion::rotation(UnitVec3::exact_x(), 0.7).unwrap());
+        let t = Instant::now(); let mv = b.body.moved_by(&iso, tol()); print!(", move {:.2}{}", t.elapsed().as_secs_f64(), if mv.is_ok() { "" } else { " REFUSED" });
+        let mi = Isometry::Improper(Reflection::across_unit(Point3::new(0.1, 0., 0.), UnitVec3::exact_x()));
+        let t = Instant::now(); let mr = b.body.moved_by(&mi, tol()); println!(", mirror {:.2}{}; volume {:e} ± {:.1e}", t.elapsed().as_secs_f64(), if mr.is_ok() { "" } else { " REFUSED" }, 0.5 * (v.0 + v.1), 0.5 * (v.1 - v.0));
+        let _ = (m, f);
+    }
+}
+
+/// Corners that turn back on themselves, and outlines on either side.
+fn corner() {
+    // a horn: two arcs that leave a corner along one line
+    let r = 6e-3;
+    for (what, at) in [
+        ("cusp horn", vec![(r, -1e-3, 0.414_213_562_373_095), (r + 1e-3, 0.0, 0.0), (r, 0.0, -0.0)]),
+        ("lune", vec![(r, -1e-3, 0.5), (r, 1e-3, -0.4)]),
+        ("thin lune", vec![(r, -1e-3, 0.5), (r, 1e-3, -0.499_99)]),
+        ("needle", vec![(r, 0.0, 0.0), (r + 1e-3, 1e-7, 0.0), (r + 1e-3, 1e-6, 0.0)]),
+        ("inner tangent horn", vec![(r, 0.0, 1.0), (r + 2e-3, 0.0, 1.0)]),
+    ] {
+        for c in [3e-3, -3e-3] { match beside(&at, c, 0.6) { Ok(b) => println!("{what} {c}: served {:?} stray {:.1e}", vol(&b.body), stray(&b)), Err(e) => println!("{what} {c}: {e:.300}") } }
+    }
+    for (what, at, side) in [("rises", [(R, 0.0), (0.8 * R, 0.5 * P), (R, P)], 1.0), ("falls", [(R, P), (0.8 * R, 0.5 * P), (R, 0.0)], 1.0), ("rises left", [(-R, 0.0), (-0.8 * R, 0.5 * P), (-R, P)], -1.0), ("falls left", [(-R, P), (-0.8 * R, 0.5 * P), (-R, 0.0)], -1.0)] {
+        for c in [P, -P] {
+            let o = outline(&at);
+            let q = 0.8 * R; let want = std::f64::consts::PI * P * (R * R + R * q + q * q) / 3.0;
+            match screw_sweep(ScrewSection::Around { outline: &o, plane: SketchPlane::zx(), axis: axis(0.0) }, c, 1.0, tol()) { Ok(b) => { let v = vol(&b.body).unwrap(); println!("{what} {c}: {:.3e} rel off", (0.5 * (v.0 + v.1) - want) / want) } Err(e) => println!("{what} {c}: {e}") }
+        }
+    }
+}
+
+/// Axes far from the origin.
+fn far() {
+    for d in [0.0, 1.0, 1e2, 1e3, 1e4, 1e5, 1e6] {
+        let plane = sweep::test_support::sketch_from_axes(Point3::new(d, 0.3 * d, -0.7 * d), Vec3::new(2., 1., -2.), Vec3::new(1., 2., 2.), tol());
+        let pr = bulged(&sq(5e-3, P, P), plane).unwrap();
+        match screw_sweep(ScrewSection::Beside { profile: &pr, axis: axis(0.0) }, 2.0 * P, 1.0, tol()) { Ok(b) => println!("{d:e}: built, stray {:.2e}, volume {:?}", stray(&b), vol(&b.body)), Err(e) => println!("{d:e}: {e}") }
+    }
+}
+
+/// A moved and a mirrored wall's description against its fit, point by point.
+fn moved() {
+    let b = rod(1.3).unwrap(); let sp = spring(0.7);
+    for (n, b) in [("rod", &b), ("spring", &sp)] {
+        for (what, iso) in [
+            ("turn", Isometry::Proper(RigidMotion::rotation(UnitVec3::exact_x(), 0.7).unwrap())),
+            ("mirror x", Isometry::Improper(Reflection::across(Point3::new(0.01, 0., 0.), Vec3::new(1., 0.4, 0.3), tol()).unwrap())),
+            ("mirror along", Isometry::Improper(Reflection::across_unit(Point3::new(0.0, 0., 0.01), UnitVec3::exact_z()))),
+        ] {
+            match b.body.moved_by(&iso, tol()) {
+                Err(e) => println!("{n} {what}: {e}"),
+                Ok(m) => {
+                    let mut worst: f64 = 0.0; let mut climbs = vec![];
+                    for (f, _) in m.faces() { let s = m.face_surface(f).unwrap(); let Some(a) = s.approx() else { continue }; let d = a.screw().unwrap(); climbs.push(d.screw.climb);
+                        let (_, v1) = a.window().v;
+                        for i in 0..=20 { for j in 0..=20 { let (u, v) = (i as f64 / 20., j as f64 / 20.); worst = worst.max(long(a.fit().eval(u, v * v1) - d.at(u, v * d.rise))); } } }
+                    climbs.dedup();
+                    let c = topo::validate_geometric(&m, tol()).map_err(|e| format!("{e:?}"));
+                    println!("{n} {what}: fit off description {worst:.2e}, climb {climbs:?}, tier 3 {c:?}, volume {:?} from {:?}", vol(&m), vol(&b.body));
+                }
+            }
+        }
+    }
+}
