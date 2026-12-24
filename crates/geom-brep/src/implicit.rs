@@ -1831,21 +1831,29 @@ mod tests {
         [0.0, 0.3, 1.0, 1.4, pole, -1.2, -pole]
     }
 
-    /// **A spheroid's residual is its distance near the surface, and
-    /// one-sided off it** (the module docs' bounds), at points a known
-    /// distance along the normal of a 10:1 spheroid. The surface is
+    /// **A stretched quadric's residual is its distance near the surface,
+    /// and one-sided off it** (the module docs' bounds), at points a known
+    /// distance along the normal of a 10:1 spheroid or elliptic wall. The surface is
     /// convex, so the point's foot is where the normal leaves it, at any
     /// distance outside and within the least radius of curvature inside.
     ///
     /// Mutants: `F` left as `G`, or scaled as the pulled-back sphere's
     /// (`G·a` or `G·c`), each off by up to ten times.
     #[test]
-    fn a_stretched_spheroids_residual_is_its_distance_near_it_and_one_sided_off_it() {
-        for (a, c) in STRETCHED {
-            let s = spheroid::<f64>(a, c);
+    fn a_stretched_quadrics_residual_is_its_distance_near_it_and_one_sided_off_it() {
+        // A wall's section is the spheroid's meridian, its anomaly the
+        // latitude.
+        let kinds = STRETCHED.into_iter().flat_map(|(a, c)| {
+            [
+                (spheroid::<f64>(a, c), false, (a, c)),
+                (elliptic::<f64>(a, c), true, (a, c)),
+            ]
+        });
+        for (s, wall, (a, c)) in kinds {
             let greatest = a.max(c) / a.min(c).powi(2);
             for v in latitudes() {
-                let (p, n) = (s.eval(0.7, v), s.normal(0.7, v));
+                let at = if wall { (v, 0.7) } else { (0.7, v) };
+                let (p, n) = (s.eval(at.0, at.1), s.normal(at.0, at.1));
                 for d in [1e-6, 1e-4, 1e-3] {
                     for signed in [d, -d] {
                         let r = implicit_residual(&s, p + n * signed);
@@ -1874,8 +1882,8 @@ mod tests {
         }
     }
 
-    /// **A spheroid thinner than the band is wide reads a point off it as
-    /// off**: past the rim of a disc and above its plane by more than the
+    /// **A spheroid, or an elliptic wall, thinner than the band is wide reads
+    /// a point off it as off**: past the rim of a disc and above its plane by more than the
     /// rim's radius of curvature, where `F` alone is half the height
     /// whatever the point's distance; and the same past the tip of a
     /// needle. The bounds are the module docs', which hold at every
@@ -1884,7 +1892,7 @@ mod tests {
     /// Mutant: the residual `F` alone, which reads a point 0.87 mm past
     /// the rim and 2 nm up as about 1 nm off.
     #[test]
-    fn a_very_thin_spheroids_residual_is_no_less_than_a_third_of_its_distance() {
+    fn a_very_thin_quadrics_residual_is_no_less_than_a_third_of_its_distance() {
         let eps = geom_core::Tol::witness().eps();
         for (a, c) in [(1.0, 1e5 * eps), (1.0, 1e3 * eps), (0.5, 20.0 * eps)] {
             for past in [1e-7, 1e-5, 8.7e-4, 0.3] {
@@ -1894,9 +1902,15 @@ mod tests {
                     for (s, w, h) in [
                         (spheroid::<f64>(a, c), a + past, up),
                         (spheroid::<f64>(c, a), up, a + past),
+                        (elliptic::<f64>(a, c), a + past, up),
+                        (elliptic::<f64>(c, a), up, a + past),
                     ] {
                         let f = s.frame().unwrap();
-                        let p = f.origin() + f.u_ref() * w + f.axis() * h;
+                        let along = match s {
+                            Surface::EllipticCylinder { .. } => f.v_ref(),
+                            _ => f.axis(),
+                        };
+                        let p = f.origin() + f.u_ref() * w + along * h;
                         let r = implicit_residual(&s, p);
                         // The surface lies in the box of its radii, and
                         // holds the disc's rim or the needle's tip.
@@ -1918,9 +1932,10 @@ mod tests {
     #[test]
     fn a_spheroids_centre_is_inside_it_and_an_enclosure_of_it_is_unread() {
         for (a, c) in STRETCHED {
-            let s = spheroid::<f64>(a, c);
-            let r = implicit_residual(&s, t_center());
-            assert!((r + a.min(c)).abs() < 1e-15, "({a}, {c}): {r}");
+            for s in [spheroid::<f64>(a, c), elliptic::<f64>(a, c)] {
+                let r = implicit_residual(&s, t_center());
+                assert!((r + a.min(c)).abs() < 1e-15, "({a}, {c}): {r}");
+            }
             let near = |x: f64| geom_core::Interval::from_bounds(x - 1e-3, x + 1e-3);
             let o = t_center();
             let held = Point3::new(near(o.x), near(o.y), near(o.z));

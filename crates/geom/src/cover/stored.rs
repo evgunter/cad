@@ -129,11 +129,6 @@ impl<T: Real> Surface<T> {
             Self::EllipticCylinder { frame, section } => {
                 StoredExtent::one(AxisPoint, frame.origin(), section.greatest())
             }
-            Self::Spheroid { frame, radii } => StoredExtent::one(
-                Centre,
-                frame.origin(),
-                radii.equatorial_radius().max(radii.polar_radius()),
-            ),
             // The apex is not asked (module docs).
             Self::Cone { .. } => StoredExtent::NONE,
             Self::Sphere { frame, radius } => {
