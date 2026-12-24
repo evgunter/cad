@@ -414,7 +414,7 @@ which is what actually moves the number.
 | certify.rs:1164 | nurbs_span_meter | knot-domain length × speed_lower_bound() — the net's arc-length lower bound, reparametrization-invariant | m | OK (metered door; the collapsed-arm gate on the meter) |
 | certify.rs:1175 | interval_span_forward (Nurbs) | span × (m/param) | m | OK |
 | certify.rs:917/925 | carrier_endpoint_start/end | point distance | m | OK |
-| `within_band.rs` `line_ends_lie` | `WithinBandRead::LineEnd` | a line's height over a plane at each end of its span: a length. At a point scalar it is certified in intervals and divided by the length of the plane's normal, which is 1 to rounding: a length over a number | m | OK |
+| `within_band.rs` `line_on_plane` | `WithinBandRead::LineEnd` | a line's distance from a plane at each end of its span, a length: its height read two ways and met, at a point scalar on its data lifted to intervals. The plane's normal is a frame's axis, unit to rounding | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
 | certify.rs:1982/1954 | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) on a Positive second-order margin; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) at a second-order refusal, where a definite reading only renames the refusal | m | OK (note N4) |
@@ -2641,7 +2641,9 @@ Flagged, NOT fixed here (dispositions):
   `geom-brep/src/ssi/certify.rs` `image_miss`, under
   `ssi_wall_image_miss`: a wall image's largest miss of its foot path,
   sampled midway between its feet, in metres, where the image has
-  already refused past its cap (`carrier_image`'s `ImageRefusal::Miss`).
+  already refused as one no knot refines (`carrier_image`'s
+  `ImageRefusal::Miss`). One that ran out of rounds or knots is refused by
+  that cap, and its miss is not read.
   A length, so `Margin::of` would fit it dimensionally. What keeps it
   off the logged doors is WHAT it decides, F21's shape:
   - It states nothing. The image is refused whatever the reading says.
