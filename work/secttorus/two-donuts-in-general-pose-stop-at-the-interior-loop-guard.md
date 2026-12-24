@@ -56,10 +56,13 @@ inside any pair of the faces.
 
 ## The steep tilt meets the same guard on torus × cylinder
 
-`crates/sweep/tests/germ_tilted_rod.rs`
-`the_steeper_tilts_union_builds_to_its_volume` (the half donut ∪ a rod
-tilted 0.7 rad) builds now. It stopped here: with the half donut's torus wall measured (its spiric
-and its chords alike), the union passed the gate and stopped at the same
-guard on the torus wall × the rod's cylinder wall
-(`CurvedPairUnsupported { site: InteriorLoopGuard, kind: Torus,
-other_kind: Cylinder }`).
+The half donut and a rod tilted 0.7 rad build under every op
+(`the_steepest_rod_builds_under_every_op`,
+`crates/sweep/tests/germ_tilted_rod.rs`). Their union stopped here: with
+the half donut's torus wall measured (its spiric and its chords alike), it
+passed the gate and stopped at the same guard on the torus wall × the rod's
+cylinder wall (`CurvedPairUnsupported { site: InteriorLoopGuard, kind:
+Torus, other_kind: Cylinder }`).
+
+What still stops there of the rod's poses is tilt 0.5 at spins π/2 and 2.5,
+where a loop of the two walls does lie inside both.
