@@ -20,7 +20,7 @@ fn tol() -> Tol {
 
 /// The drum of radius 1 and height 2 less a pocket through its wall about
 /// `z = 1`, and a second one opposite where `two`.
-fn pocketed<T: AtRestPolicy>(two: bool) -> T::Finished {
+fn pocketed<T: AtRestPolicy + geom_core::Bounds>(two: bool) -> T::Finished {
     let bar = |x: (f64, f64)| {
         let b = brick::<T>(x, (-0.2, 0.2), (0.7, 1.3), tol());
         finished("a bar", b, tol())
@@ -108,7 +108,8 @@ fn a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up() {
 /// the join escalates on that reading.
 #[test]
 fn an_undecided_side_of_a_divided_ring_escalates() {
-    fn turned<T: AtRestPolicy>() -> Result<topo::SplitResult<T>, topo::SplitError> {
+    fn turned<T: AtRestPolicy + geom_core::Bounds>()
+    -> Result<topo::SplitResult<T>, topo::SplitError> {
         let k = <T as geom_core::Real>::from_f64;
         let band = geom_core::Band::linear(tol()).unwrap();
         let axis = geom_core::UnitVec3::new(

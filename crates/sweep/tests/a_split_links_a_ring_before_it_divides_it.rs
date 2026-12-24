@@ -178,6 +178,34 @@ fn a_four_lobed_hole_splits_under_a_tilted_plane() {
     }
 }
 
+/// **A plate with one chevron hole, cut across both its arms** along
+/// `(1, −2)`, at several places. Red where the split orders its
+/// crossings by their coordinates in the plane: under a normal
+/// `(2, 1, ·)` a face's four crossings share the first in truth, and
+/// rounding orders them, so the hole is divided before it is linked.
+#[test]
+fn a_chevron_hole_splits_wherever_its_crossings_tie() {
+    let origin = |x: f64, y: f64| Point3::new(x, y, 0.5);
+    for at in 0..12 {
+        let (x, y) = (0.1 * f64::from(at % 4), 0.1 * f64::from(at / 4));
+        // The cut runs along `a` on the floor and the top.
+        let corner = |a: f64, b: f64| (x + 0.4 * (a + 2.0 * b), y + 0.4 * (b - 2.0 * a));
+        let hole = vec![
+            corner(0.0, 0.3),
+            corner(1.5, -1.0),
+            corner(0.0, 1.0),
+            corner(-1.5, -1.0),
+        ];
+        let outline = vec![(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)];
+        let body = plate::<f64>(&[outline, hole], 0);
+        let label = format!("the chevron at ({x}, {y})");
+        let [above, below] = halves(&label, &body, origin(x, y), Vec3::new(2.0, 1.0, 0.1));
+        // The chevron is 1.05 in `(a, b)`, scaled by `0.4² · 5`.
+        let (sum, whole) = (volume(&above) + volume(&below), 64.0 - 0.84);
+        assert!((sum - whole).abs() < 1e-9, "{label}: {sum} against {whole}");
+    }
+}
+
 /// **A cylinder's wall crossed four times on one ring**: a drum with a
 /// U-shaped pocket through its wall, its arms across the cut, at eight
 /// places round the axis. The section on the wall is one conic, so where

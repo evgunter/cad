@@ -4577,17 +4577,16 @@ impl<T: Decide> IslandReading<T> {
     }
 
     /// **The reading of `face`'s outer loop as an island closed by
-    /// itself**: one closed edge, run whole, so no chord closes it. The
-    /// paths arrive at the edge's midpoint, away from its one vertex, and
-    /// the left normal is read there along the loop's direction of
-    /// travel. An escalation where that point is not decided off a cone's
+    /// itself**: the whole loop, so no chord closes it. The paths arrive at
+    /// the midpoint of its first edge, away from every vertex, and the left
+    /// normal is read there along the loop's direction of travel. An escalation where that point is not decided off a cone's
     /// apex or a torus's axis.
     ///
     /// # Errors
     ///
     /// [`JoinError::RingIslandUnread`] on a face [`Carrier::of`] does not
-    /// read; [`JoinError::SectionInvariant`] where the outer loop is not
-    /// one closed edge carrying a certified curve.
+    /// read; [`JoinError::SectionInvariant`] where the outer loop is no
+    /// cycle, or its first edge carries no certified curve.
     pub(crate) fn of_closed_loop(
         body: &Body<T>,
         face: FaceKey,
@@ -4595,11 +4594,9 @@ impl<T: Decide> IslandReading<T> {
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let invariant = |what| JoinError::SectionInvariant { face, what };
         let (surface, carrier) = Self::carrier(body, face)?;
-        let Some(&[he]) = outer_cycle(body, face)?.as_deref() else {
-            return Err(invariant(
-                "a face a closed loop walls off is bounded by other than one closed edge",
-            ));
-        };
+        let cycle = outer_cycle(body, face)?
+            .ok_or(invariant("a face a loop walls off is bounded by no cycle"))?;
+        let he = cycle[0];
         let h = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
         let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
         let curve = edge
@@ -4613,7 +4610,7 @@ impl<T: Decide> IslandReading<T> {
         };
         let q = curve.carrier().mid_point(t0, t1);
         let travel = curve.carrier().deriv(geom::mid_param(t0, t1)) * ((t1 - t0) * forward);
-        let arcs = run_loop_arcs(body, face, (surface, &carrier), &[he], band)?;
+        let arcs = run_loop_arcs(body, face, (surface, &carrier), &cycle, band)?;
         Self::arriving(body, face, (carrier, arcs), (q, travel), band)
     }
 
