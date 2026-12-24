@@ -940,7 +940,13 @@ pub trait Real:
     /// - `Sym<T>`: the value is `T`'s meet of the two values and the
     ///   expression is `first`'s, so the symbolic run's value channel is
     ///   the plain run's; `second` is built only where `T` meets.
-    /// - `Dual<T>`: the default, `first` alone.
+    /// - `Dual<T>`: the value is `T`'s meet of the two values, so the
+    ///   dual's value channel is the plain run's, and the tangent is
+    ///   `first`'s: it encloses the real's derivative by itself.
+    ///
+    /// **Put the plainer expression first.** At `Sym` only `first`'s
+    /// expression is kept, and no zero is proved off one that selects or
+    /// branches.
     ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
