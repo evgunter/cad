@@ -861,7 +861,7 @@ mod kernel {
             NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
             SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
-            NonpositiveCircleRadius, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
+            NonpositiveCircleRadius, NonpositiveEllipseSemiAxis, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter,
@@ -5020,6 +5020,13 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (
             "NonpositiveCircleRadius",
             P::NonpositiveCircleRadius { radius: gl(-0.1) },
+        ),
+        (
+            "NonpositiveEllipseSemiAxis",
+            P::NonpositiveEllipseSemiAxis {
+                axis: "along",
+                length: gl(-1.0),
+            },
         ),
         (
             "NonpositiveRectangleSide",

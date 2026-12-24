@@ -31,17 +31,21 @@ from pncad import (
     Bulge,
     Center,
     Doc,
+    DocEdit,
     Formula,
     Frame,
+    FreeVar,
     Node,
     Open,
     Radius,
     Role,
     Start,
     Stretched,
+    VarName,
     Via,
     circle,
     circle_split,
+    ellipse,
     deg,
     evaluate,
     load,
@@ -293,6 +297,11 @@ class TestTheLatticeWalks(unittest.TestCase):
         split = circle_split(ORIGIN, 1 * m, 3, 0 * rad)
         self.assertEqual(split.step_count, 1)
         self.assertEqual(split.vertex_count, 3)
+        oval = ellipse((1 * m, 2 * m), (3, 4), 2 * m, 1 * m)
+        self.assertEqual((oval.step_count, oval.vertex_count), (1, 1))
+        self.assertEqual(oval.step.piece(0).role, Role.piece(0))
+        with self.assertRaises(pncad.StepHandleError):
+            oval.step.piece(1)
         box = rectangle((1 * m, 2 * m), 3 * m, 1 * m)
         self.assertEqual((box.step_count, box.vertex_count), (1, 4))
         # Its four sides are the one step's pieces 0..3, and no more.
@@ -436,6 +445,11 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         self.refuses("circle_split_count", lambda: circle_split(ORIGIN, 1 * m, 1, 0 * rad))
         self.refuses("nonpositive_rectangle_side", lambda: rectangle(ORIGIN, 0 * m, 1 * m))
         self.refuses("nonpositive_rectangle_side", lambda: rectangle(ORIGIN, 1 * m, -1 * m))
+        x, flat = (1.0, 0.0), "nonpositive_ellipse_semi_axis"
+        self.refuses(flat, lambda: ellipse(ORIGIN, x, 0 * m, 1 * m))
+        self.refuses(flat, lambda: ellipse(ORIGIN, x, 1 * m, -1 * m))
+        self.refuses("zero_direction", lambda: ellipse(ORIGIN, (0, 0), 2 * m, 1 * m))
+        self.refuses("stretch_near_circle", lambda: ellipse(ORIGIN, x, 1 * m, 1 * m))
         self.refuses("zero_direction", lambda: Open.toward(0.0, 0.0))
         # A director past the ~1e154 overflow band is NOT a zero
         # direction and does not get that word: the norm overflows to
@@ -684,6 +698,18 @@ class TestTheProfileNode(unittest.TestCase):
         doc = Doc()
         doc.insert(Node.profile(half))
         self.assertTrue(doc.bit_eq(load(doc.save())))
+
+    def test_a_whole_ellipse_survives_persistence_and_reads_variables(self):
+        doc = Doc()
+        doc.insert(Node.profile(ellipse(ORIGIN, (3, 4), 2 * m, 1 * m)))
+        doc.apply(DocEdit.declare_var(VarName("w"), FreeVar.length(0.5 * m)))
+        read = doc.insert(Node.profile(ellipse(ORIGIN, (3, 4.0), doc.var(VarName("w")), 1 * m)))
+        self.assertTrue(evaluate(doc).succeeded(read))
+        self.assertTrue(doc.bit_eq(load(doc.save())))
+        # A length at the direction's slot is refused where the loop
+        # enters a profile.
+        with self.assertRaises(pncad.PncadError):
+            doc.insert(Node.profile(ellipse(ORIGIN, (1 * m, 0 * m), 2 * m, 1 * m)))
 
 
 class TestTheWorkedExample(unittest.TestCase):
