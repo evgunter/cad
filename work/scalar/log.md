@@ -2362,3 +2362,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10241** (a reached cap): the fix pass is complete in code at `3f5c0b52547`. The second review, of the whole unit, is dispatched on it.
 - Neither review waits for the author's full run, which goes on beside it with the pushes held.
 - **The loop reader** is asked to open its draft PR now, for the same reason.
+
+## 2026-12-24 05:55Z: PR 10159 is on main; PR 10173 passes its re-read; the next units of the caps start
+
+- **PR 10159 merged** (`3ce826a0c52`, 05:49Z): a claim on a volume states its tolerance, and is refused only where a movement of less than ε could change the answer. Its row is closed. On its merge with main: clippy on six crates, the gates, the fast sets of `geom-brep` and `topo` 9,600 of 9,600, its own rows with the slow ones 96 of 96, and the whole workspace compiles on the last commits of main.
+- **PR 10173**'s re-read: approve, no defect. One gap in the rows, which the reviewer closed. I merged main into it by hand (`HullBound`, a second reading that the classifiers got on main, now takes `Against` as the first does), took the reviewer's rows and two docs, and it runs its slow rows before it lands.
+- **PR 10241**'s author reports its suites green on the frozen head; the second review is running.
+- **Units 2 and 3 of the caps' row** are dispatched together (`briefs/no-cap-picks-an-answer.md`): the list of every cap with what the code does when it is spent, the suites at half and at twice every cap, and the sites where a spent cap picks an answer. They need nothing of unit 1.
+- **Eight rows had no priority** and have one now, none above P2. One is a red of main's since 2026-12-03 (`the-vertex-table-census-reads-a-multi-line-attribute-as-the-end-of-the-run`, E, and GREEN's row on the same red); I am mending it.

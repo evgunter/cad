@@ -4,6 +4,8 @@ kind: issue
 title: raw_door_census is red on main: a multi-line #[allow] above sweep's test_support hides its test cfg
 status: open
 opened: 2026-12-03
+priority: P2
+cost: E
 ---
 
 
