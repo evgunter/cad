@@ -1,0 +1,1170 @@
+From 453c0bc83ca943793e288e0306f32d108ce5bfc5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 11:26:35 +0000
+Subject: [PATCH] Two spans away from a shared end are read apart by their
+ control nets
+
+`apart_past_ends` asks the nets (`curve_pair::apart`) where the spans
+share no end, and for what is left of two that a line parts beside the end
+they share. The walk stays beside a shared end and for a spiric, which has
+no net.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01VyvYnMeefFZCuim5u6tKwH
+---
+ crates/geom-brep/README.md                    |   8 +
+ crates/geom-brep/src/curve_pair.rs            |   1 +
+ crates/geom-brep/src/curve_pair/apart.rs      | 264 +++++++++++++
+ crates/geom-brep/src/curve_pair/apart/nets.rs | 361 ++++++++++++++++++
+ crates/geom-brep/src/curve_pair/apart_rows.rs | 330 ++++++++++++++++
+ crates/geom-brep/src/curve_pair/beside.rs     |  63 ++-
+ crates/geom-brep/src/curve_pair/span.rs       |   6 +
+ 7 files changed, 1023 insertions(+), 10 deletions(-)
+ create mode 100644 crates/geom-brep/src/curve_pair/apart.rs
+ create mode 100644 crates/geom-brep/src/curve_pair/apart/nets.rs
+ create mode 100644 crates/geom-brep/src/curve_pair/apart_rows.rs
+
+diff --git a/crates/geom-brep/README.md b/crates/geom-brep/README.md
+index a9561bfda19..ce408be4b6b 100644
+--- a/crates/geom-brep/README.md
++++ b/crates/geom-brep/README.md
+@@ -394,6 +394,14 @@ it, and answers where they meet.
+   vertex are found to meet there because their ends do. A caller that
+   knows that they share it says so (`Span::joined`), because the two
+   ends can each be ε from the vertex and so 2ε from each other.
++- **Whether two spans are apart is a narrower question**
++  (`curve_pair::apart_past_ends`): every point of one definitely past the
++  band from every point of the other, but beside an end that they share.
++  It looks for no meeting, so it answers for two long curves close beside
++  each other where the search for their meetings gives out. It reads the
++  spans' control nets, and walks along them only beside a shared end and
++  on a spiric, which has no net. "Not shown" is no answer, and never says
++  that they touch.
+ 
+ **Two curves on one surface are a different question.** Their distance
+ in space is zero wherever they cross on the surface, so measuring it
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index e1ec8724f16..a587799f3ef 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -53,6 +53,7 @@
+ //! **The walk is the closed forms' differential test oracle** (the rows),
+ //! never a runtime fallback.
+ 
++mod apart;
+ mod beside;
+ pub mod on_surface;
+ mod polish;
+diff --git a/crates/geom-brep/src/curve_pair/apart.rs b/crates/geom-brep/src/curve_pair/apart.rs
+new file mode 100644
+index 00000000000..aab85a24314
+--- /dev/null
++++ b/crates/geom-brep/src/curve_pair/apart.rs
+@@ -0,0 +1,264 @@
++//! **Two spans shown apart by their control nets**: a proof that every
++//! point of one is past the band from every point of the other, under
++//! [`super::apart_past_ends`].
++//!
++//! Each span is a chain of Bézier pieces, and two chains are apart where
++//! their control nets are, piece by piece ([`nets::search`]). Two pieces
++//! that run side by side are parted across themselves once they are flat to
++//! within their gap, so two long spans close beside each other take as many
++//! pieces as the square root of the gap asks.
++//!
++//! **What it reads.** A line, a circle, an ellipse and a spline, in any
++//! mix. A spiric has no rational form, and a value with no bracket has no
++//! net: neither is read ([`NotApart::Unread`]).
++//!
++//! **The plane** is where the spans lie, and it chooses which strips are
++//! asked: across a leg of a net, in the plane. The proof does not rest on
++//! it. A strip bounds the way between two pieces in space whatever its
++//! direction, so spans off the plane are shown apart or not shown, and
++//! never shown apart wrongly.
++
++mod nets;
++
++use geom::Curve3;
++use geom_core::interval::Interval;
++use geom_core::{Band, Decide, Point3, SpanLocate, Vec3};
++
++use super::Span;
++use nets::{Net, Node, Run, Way, across, between, search, strip};
++
++/// How many pairs of pieces, or of runs of them, one pair of spans may
++/// have read.
++const PAIR_VISITS: usize = 1 << 14;
++
++/// Why two spans were not shown apart.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) enum NotApart {
++    /// A span has no pieces: its carrier is a spiric, or a value of it is
++    /// not read. Nothing was asked.
++    Unread,
++    /// They come within the band's escalation, or the readings ran out
++    /// before that was settled.
++    NotShown,
++}
++
++/// **The least way read between `a` and `b`**, in metres and past the
++/// band's escalation (module docs), `normal` their plane's.
++///
++/// # Errors
++///
++/// [`NotApart`].
++pub(super) fn least_way<T: Decide>(
++    a: &Span<'_, T>,
++    b: &Span<'_, T>,
++    normal: Vec3<T>,
++    band: Band,
++) -> Result<f64, NotApart> {
++    let [a, b] = [pieces(a), pieces(b)].map(|run| run.ok_or(NotApart::Unread));
++    let (a, b) = (a?, b?);
++    let [x, y, z] = [normal.x, normal.y, normal.z].map(|c| {
++        c.structure_ends()
++            .map_or(0.0, |ends| geom_core::mid_param(ends.lo(), ends.hi()))
++    });
++    // Across `d` in the plane: `n × d`.
++    let turned = |d: [f64; 3]| {
++        [
++            y * d[2] - z * d[1],
++            z * d[0] - x * d[2],
++            x * d[1] - y * d[0],
++        ]
++    };
++    let need = band.escalate();
++    let size = |b: &nets::Box<3>| {
++        b.iter()
++            .fold(0.0f64, |most, side| most.max(side.1 - side.0))
++    };
++    let way = |a: &Run<3>, b: &Run<3>, _: &mut usize| {
++        let boxes = between(a.bounds(), b.bounds(), [1.0; 3]);
++        let (Some(p), Some(q)) = (a.piece(), b.piece()) else {
++            return Way::AtLeast(boxes);
++        };
++        if boxes > need {
++            return Way::AtLeast(boxes);
++        }
++        if across(a.bounds(), b.bounds()) <= need {
++            return Way::Within;
++        }
++        let points = |net: &Net<3>| net.nodes().iter().map(Node::point).collect::<Vec<_>>();
++        Way::AtLeast(strip(&points(p), &points(q), turned))
++    };
++    search((&a, &b), need, PAIR_VISITS, size, way).map_err(|_| NotApart::NotShown)
++}
++
++/// **A span as Bézier pieces**, each node an enclosure of its scalar's
++/// bracket, its two ends holding the points the span names there too
++/// ([`Span::joined`]); `None` where it has none ([`NotApart::Unread`]).
++fn pieces<T: Decide>(span: &Span<'_, T>) -> Option<Run<3>> {
++    let (t0, t1) = span.params();
++    let mut pieces = match span.carrier() {
++        Curve3::Line(_) => vec![vec![
++            Weighted::on(span.carrier().eval(t0)),
++            Weighted::on(span.carrier().eval(t1)),
++        ]],
++        Curve3::Circle(_) | Curve3::Ellipse(_) => arcs(span.carrier(), (t0, t1))?,
++        Curve3::Nurbs(curve) => spline(curve, (t0, t1))?,
++        Curve3::Periodic(curve) => {
++            let view = curve.clamped_view(outer((t0, t1))?).ok()?;
++            spline(&view, (t0, t1))?
++        }
++        Curve3::Spiric { .. } => return None,
++    };
++    let (start, stop) = span.end_points();
++    pieces.first_mut()?.first_mut()?.hold(start);
++    pieces.last_mut()?.last_mut()?.hold(stop);
++    let nets = pieces
++        .into_iter()
++        .map(|net| {
++            Net::new(
++                net.into_iter()
++                    .map(Weighted::lifted)
++                    .collect::<Option<_>>()?,
++            )
++        })
++        .collect::<Option<Vec<_>>>()?;
++    Run::over(&nets)
++}
++
++/// A node at the span's scalar, homogeneous, the enclosure of what it was
++/// widened to beside it.
++struct Weighted<T: Decide> {
++    at: [T; 3],
++    weight: T,
++    held: Option<Point3<T>>,
++}
++
++impl<T: Decide> Weighted<T> {
++    fn on(p: Point3<T>) -> Self {
++        Self {
++            at: [p.x, p.y, p.z],
++            weight: T::one(),
++            held: None,
++        }
++    }
++
++    /// The node widened to hold `p` as well.
++    fn hold(&mut self, p: Point3<T>) {
++        self.held = Some(p);
++    }
++
++    fn lifted(self) -> Option<Node<3>> {
++        let lift = |x: T| {
++            x.structure_ends()
++                .map(|ends| Interval::from_bounds(ends.lo(), ends.hi()))
++        };
++        let weight = lift(self.weight)?;
++        let mut at = [lift(self.at[0])?, lift(self.at[1])?, lift(self.at[2])?];
++        if let Some(p) = self.held {
++            for (x, held) in at.iter_mut().zip([p.x, p.y, p.z]) {
++                *x = x.enclosure_hull(lift(held)? * weight);
++            }
++        }
++        Some(Node { at, weight })
++    }
++}
++
++/// A span's parameters as points that hold it: its start's lower end and
++/// its stop's upper.
++fn outer<T: Decide>((t0, t1): (T, T)) -> Option<(f64, f64)> {
++    Some((t0.structure_ends()?.lo(), t1.structure_ends()?.hi()))
++}
++
++/// **A conic's pieces over `(t0, t1)`**, each a rational quadratic of a
++/// quarter turn at most. On an arc of turn `φ` from `P`, the weight
++/// between its ends is `cos(φ/2)`, and the weighted node there is
++/// `P·cos(φ/2) + P′·sin(φ/2)`, on the tangent at `P`: it asks nothing of
++/// the centre, and both terms keep a box's width once.
++fn arcs<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<Vec<Vec<Weighted<T>>>> {
++    let (lo, hi) = outer((t0, t1))?;
++    let turns = (hi - lo) / core::f64::consts::FRAC_PI_2;
++    if !(turns > 0.0 && turns <= 5.0) {
++        return None;
++    }
++    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // one to five
++    let count = turns.ceil() as u32;
++    let step = (t1 - t0) / T::integer(count);
++    let at = |k: u32| {
++        if k == count {
++            t1
++        } else {
++            t0 + step * T::integer(k)
++        }
++    };
++    let (sin, cos) = (step * T::from_f64(0.5)).sin_cos();
++    Some(
++        (0..count)
++            .map(|k| {
++                let (p, along) = (carrier.eval(at(k)), carrier.deriv(at(k)));
++                let node = |p: T, d: T| p * cos + d * sin;
++                vec![
++                    Weighted::on(p),
++                    Weighted {
++                        at: [node(p.x, along.x), node(p.y, along.y), node(p.z, along.z)],
++                        weight: cos,
++                        held: None,
++                    },
++                    Weighted::on(carrier.eval(at(k + 1))),
++                ]
++            })
++            .collect(),
++    )
++}
++
++/// **A spline's Bézier pieces over `(t0, t1)`**, by knot insertion at its
++/// scalar ([`geom::NurbsCurve3::refine_knots`]). A span whose ends are
++/// wider than points is cut outside them, so its pieces hold it.
++fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<Vec<Weighted<T>>>> {
++    let degree = curve.degree();
++    let runs: Vec<(f64, usize)> = curve
++        .knot_values()
++        .runs()
++        .map(|(value, times)| (value.value_channel(), times))
++        .collect();
++    let (&(lo, _), &(hi, _)) = (runs.first()?, runs.last()?);
++    let (a, b) = outer(span)?;
++    let (a, b) = (a.max(lo), b.min(hi));
++    if degree == 0 || !(lo <= a && a < b && b <= hi) {
++        return None;
++    }
++    let mut breaks: Vec<f64> = runs.iter().map(|&(v, _)| v).chain([a, b]).collect();
++    breaks.sort_by(f64::total_cmp);
++    breaks.dedup();
++    let mut add = Vec::new();
++    for &x in breaks.iter().filter(|&&x| lo < x && x < hi) {
++        let have = runs.iter().find(|&&(v, _)| v == x).map_or(0, |&(_, m)| m);
++        add.extend(core::iter::repeat_n(x, degree.checked_sub(have)?));
++    }
++    let cut = if add.is_empty() {
++        curve.clone()
++    } else {
++        curve.refine_knots(&add).ok()?
++    };
++    let (points, weights) = (cut.control(), cut.weights());
++    if points.len() != (breaks.len() - 1) * degree + 1 {
++        return None;
++    }
++    let node = |k: usize| {
++        let (p, w) = (points[k], weights[k]);
++        Weighted {
++            at: [p.x * w, p.y * w, p.z * w],
++            weight: w,
++            held: None,
++        }
++    };
++    let pieces: Vec<Vec<_>> = breaks
++        .windows(2)
++        .enumerate()
++        .filter(|(_, ends)| a <= ends[0] && ends[1] <= b)
++        .map(|(k, _)| (k * degree..=(k + 1) * degree).map(node).collect())
++        .collect();
++    (!pieces.is_empty()).then_some(pieces)
++}
++
++#[cfg(test)]
++#[path = "apart_rows.rs"]
++mod rows;
+diff --git a/crates/geom-brep/src/curve_pair/apart/nets.rs b/crates/geom-brep/src/curve_pair/apart/nets.rs
+new file mode 100644
+index 00000000000..a3ac33820f2
+--- /dev/null
++++ b/crates/geom-brep/src/curve_pair/apart/nets.rs
+@@ -0,0 +1,361 @@
++//! **Two chains of Bézier pieces, shown clear of each other by their
++//! control nets**: the one search under every such proof, in a chart
++//! (`N = 2`) or in space (`N = 3`).
++//!
++//! A piece lies in the hull of its nodes out of homogeneous form, every
++//! weight positive. So a lower bound on the way between two hulls is one
++//! on the way between the pieces, and two chains are clear where every
++//! pair of their pieces, halved as often as it takes, has one
++//! ([`search`]). What the way is measured in is the caller's.
++//!
++//! - **Boxes** part the runs of pieces ([`between`]).
++//! - **A strip** parts two pieces ([`strip`]): the hulls' reach along one
++//!   unit direction. Two pieces that run side by side are parted across
++//!   themselves once they are flat to within their gap, so two such chains
++//!   take as many pieces as the gap's square root asks, and not as many as
++//!   the gap.
++//!
++//! Every bound is formed in [`Interval`]; the `f64` arithmetic here only
++//! picks which direction is asked, and which run is halved.
++
++use std::rc::Rc;
++
++use geom_core::interval::{Interval, certified_hi, certified_lo};
++use geom_core::{Real, SpanLocate};
++
++/// A box: each coordinate's ends.
++pub(super) type Box<const N: usize> = [(f64, f64); N];
++
++/// A piece's control point in homogeneous form, `(w·x, w)`.
++#[derive(Clone, Copy, Debug)]
++pub(super) struct Node<const N: usize> {
++    /// The point, weighted.
++    pub(super) at: [Interval; N],
++    /// The weight.
++    pub(super) weight: Interval,
++}
++
++impl<const N: usize> Node<N> {
++    /// The node out of homogeneous form.
++    #[must_use]
++    pub(super) fn point(&self) -> [Interval; N] {
++        self.at.map(|x| x / self.weight)
++    }
++}
++
++/// **A Bézier piece's control net**, degree plus one nodes.
++#[derive(Clone, Debug)]
++pub(super) struct Net<const N: usize>(Vec<Node<N>>);
++
++impl<const N: usize> Net<N> {
++    /// The piece of `nodes`; `None` for none, or a weight not shown
++    /// positive.
++    #[must_use]
++    pub(super) fn new(nodes: Vec<Node<N>>) -> Option<Self> {
++        let weighted = nodes.iter().all(|n| certified_lo(n.weight) > 0.0);
++        (weighted && !nodes.is_empty()).then_some(Self(nodes))
++    }
++
++    /// The nodes.
++    #[must_use]
++    pub(super) fn nodes(&self) -> &[Node<N>] {
++        &self.0
++    }
++
++    /// The box of the nodes' points; `None` where one has no value.
++    fn bounds(&self) -> Option<Box<N>> {
++        let mut held = [(f64::INFINITY, f64::NEG_INFINITY); N];
++        for node in &self.0 {
++            for (side, x) in held.iter_mut().zip(node.point()) {
++                let (lo, hi) = (certified_lo(x), certified_hi(x));
++                if !(lo.is_finite() && hi.is_finite()) {
++                    return None;
++                }
++                *side = (side.0.min(lo), side.1.max(hi));
++            }
++        }
++        Some(held)
++    }
++
++    /// The two halves of the piece's parameter, by de Casteljau.
++    fn halves(&self) -> Option<(Self, Self)> {
++        let half = point(0.5);
++        let step = |x, y| Interval::homogeneous_step(x, y, half);
++        let mut row = self.0.clone();
++        let (mut lo, mut hi) = (Vec::new(), Vec::new());
++        while let (Some(&first), Some(&last)) = (row.first(), row.last()) {
++            lo.push(first);
++            hi.push(last);
++            row = row
++                .windows(2)
++                .map(|pair| Node {
++                    at: core::array::from_fn(|c| step(pair[0].at[c], pair[1].at[c])),
++                    weight: step(pair[0].weight, pair[1].weight),
++                })
++                .collect();
++        }
++        hi.reverse();
++        Some((Self::new(lo)?, Self::new(hi)?))
++    }
++}
++
++/// `x`, exact.
++fn point(x: f64) -> Interval {
++    Interval::from_bounds(x, x)
++}
++
++/// **A run of a chain's pieces under one box**, halved down to the pieces.
++#[derive(Clone, Debug)]
++pub(super) struct Run<const N: usize> {
++    bounds: Box<N>,
++    under: Under<N>,
++}
++
++#[derive(Clone, Debug)]
++enum Under<const N: usize> {
++    Piece(Rc<Net<N>>),
++    Halves(Rc<[Run<N>; 2]>),
++}
++
++impl<const N: usize> Run<N> {
++    /// The run of `pieces`; `None` for none of them, or a piece with no
++    /// box.
++    #[must_use]
++    pub(super) fn over(pieces: &[Net<N>]) -> Option<Self> {
++        if let [piece] = pieces {
++            return Self::leaf(piece.clone());
++        }
++        let (a, b) = pieces.split_at_checked(pieces.len() / 2)?;
++        if a.is_empty() {
++            return None;
++        }
++        let halves = [Self::over(a)?, Self::over(b)?];
++        Some(Self {
++            bounds: core::array::from_fn(|c| {
++                let [a, b] = [halves[0].bounds[c], halves[1].bounds[c]];
++                (a.0.min(b.0), a.1.max(b.1))
++            }),
++            under: Under::Halves(Rc::new(halves)),
++        })
++    }
++
++    /// The box that holds the run.
++    #[must_use]
++    pub(super) fn bounds(&self) -> &Box<N> {
++        &self.bounds
++    }
++
++    /// The run's one piece, or `None` where it holds more.
++    #[must_use]
++    pub(super) fn piece(&self) -> Option<&Net<N>> {
++        match &self.under {
++            Under::Piece(piece) => Some(piece),
++            Under::Halves(_) => None,
++        }
++    }
++
++    /// The two halves; `None` for a piece at the resolution of its
++    /// coordinates, a half of which is as large as the whole.
++    fn halves(&self) -> Option<[Self; 2]> {
++        match &self.under {
++            Under::Halves(halves) => Some((**halves).clone()),
++            Under::Piece(piece) => {
++                let (a, b) = piece.halves()?;
++                let halves = [Self::leaf(a)?, Self::leaf(b)?];
++                halves
++                    .iter()
++                    .all(|half| half.bounds != self.bounds)
++                    .then_some(halves)
++            }
++        }
++    }
++
++    fn leaf(piece: Net<N>) -> Option<Self> {
++        Some(Self {
++            bounds: piece.bounds()?,
++            under: Under::Piece(Rc::new(piece)),
++        })
++    }
++}
++
++/// **A lower bound on the way between two boxes**, each coordinate
++/// stretched by its `arms`.
++#[must_use]
++pub(super) fn between<const N: usize>(a: &Box<N>, b: &Box<N>, arms: [f64; N]) -> f64 {
++    let sum = (0..N).fold(Interval::zero(), |sum, c| {
++        let (a, b) = (a[c], b[c]);
++        let (from, to) = if b.0 > a.1 { (a.1, b.0) } else { (b.1, a.0) };
++        if to <= from {
++            return sum;
++        }
++        sum + ((point(to) - point(from)) * point(arms[c])).powi(2)
++    });
++    certified_lo(sum.sqrt())
++}
++
++/// **An upper bound on the way from any point of one box to any of the
++/// other.**
++#[must_use]
++pub(super) fn across<const N: usize>(a: &Box<N>, b: &Box<N>) -> f64 {
++    let sum = (0..N).fold(Interval::zero(), |sum, c| {
++        let far = |hi: f64, lo: f64| certified_hi(point(hi) - point(lo));
++        let most = far(a[c].1, b[c].0).max(far(b[c].1, a[c].0));
++        sum + point(most).powi(2)
++    });
++    certified_hi(sum.sqrt())
++}
++
++/// **A lower bound on the way between the hulls of `a` and `b`**: the
++/// room between them along one direction, of `turned` (the direction
++/// across a leg) of every leg between two points of either, the axes, and
++/// the way between the hulls' middles, the one with the most room at the
++/// points' middles. Zero where none parts them.
++#[must_use]
++pub(super) fn strip<const N: usize>(
++    a: &[[Interval; N]],
++    b: &[[Interval; N]],
++    turned: impl Fn([f64; N]) -> [f64; N],
++) -> f64 {
++    let middles = |net: &[[Interval; N]]| -> Vec<[f64; N]> {
++        let middle = |x: Interval| 0.5 * certified_lo(x) + 0.5 * certified_hi(x);
++        net.iter().map(|p| p.map(middle)).collect()
++    };
++    let (am, bm) = (middles(a), middles(b));
++    let less = |p: [f64; N], q: [f64; N]| -> [f64; N] { core::array::from_fn(|c| p[c] - q[c]) };
++    #[allow(clippy::cast_precision_loss)] // a piece's nodes, its degree plus one
++    let centre = |net: &[[f64; N]]| -> [f64; N] {
++        core::array::from_fn(|c| net.iter().map(|p| p[c]).sum::<f64>() / net.len() as f64)
++    };
++    let mut asked: Vec<[f64; N]> = (0..N)
++        .map(|c| core::array::from_fn(|d| if c == d { 1.0 } else { 0.0 }))
++        .collect();
++    for net in [&am, &bm] {
++        for (i, &p) in net.iter().enumerate() {
++            asked.extend(net[..i].iter().map(|&q| turned(less(p, q))));
++        }
++    }
++    asked.push(less(centre(&bm), centre(&am)));
++
++    // Which direction, by its room at the middles.
++    let mut best: Option<(f64, [f64; N])> = None;
++    for d in asked {
++        let len = d.iter().map(|x| x.powi(2)).sum::<f64>().sqrt();
++        if !(len > 0.0 && len.is_finite()) {
++            continue;
++        }
++        let n = d.map(|x| x / len);
++        let reach = |net: &[[f64; N]]| {
++            net.iter()
++                .map(|p| (0..N).map(|c| p[c] * n[c]).sum::<f64>())
++                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
++                    (lo.min(x), hi.max(x))
++                })
++        };
++        let ((alo, ahi), (blo, bhi)) = (reach(&am), reach(&bm));
++        let room = (blo - ahi).max(alo - bhi);
++        if best.is_none_or(|(most, _)| room > most) {
++            best = Some((room, n));
++        }
++    }
++    let Some((_, n)) = best.filter(|&(room, _)| room > 0.0) else {
++        return 0.0;
++    };
++
++    // Its room, certified.
++    let along =
++        |p: &[Interval; N]| (0..N).fold(Interval::zero(), |sum, c| sum + p[c] * point(n[c]));
++    let reach = |net: &[[Interval; N]]| {
++        net.iter()
++            .map(along)
++            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
++                (lo.min(certified_lo(x)), hi.max(certified_hi(x)))
++            })
++    };
++    let (ra, rb) = (reach(a), reach(b));
++    let room = certified_lo(point(rb.0) - point(ra.1)).max(certified_lo(point(ra.0) - point(rb.1)));
++    // `n` is a unit vector only to rounding.
++    let unit = n
++        .iter()
++        .fold(Interval::zero(), |sum, &x| sum + point(x).powi(2));
++    certified_lo(point(room.max(0.0)) / unit.sqrt()).max(0.0)
++}
++
++/// What a caller reads of two runs.
++#[derive(Clone, Copy, Debug)]
++pub(super) enum Way {
++    /// A lower bound on the way between them.
++    AtLeast(f64),
++    /// No point of one is past what is asked from any point of the other.
++    Within,
++}
++
++/// Why two chains were not shown clear of each other.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) enum Unclear {
++    /// Two pieces lie wholly within what is asked of each other.
++    Within,
++    /// The readings ran out.
++    Spent,
++    /// Two pieces with no way shown between them are at the resolution of
++    /// their coordinates.
++    Resolved,
++}
++
++/// **The least way read between `a` and `b`**, where every pair of their
++/// pieces has one past `need` within `visits` readings of `way`; the
++/// larger of a pair by `size` is halved, a run before a piece. `way` may
++/// take more off the readings. The pairs wait on a list of their own, since
++/// chains that touch halve as deep as their coordinates resolve, and of two
++/// halves the nearer is read on first: two chains that are not clear are
++/// found so where they are nearest, and not at the edge of being clear.
++///
++/// # Errors
++///
++/// [`Unclear`], of the first pair that shows it.
++pub(super) fn search<const N: usize>(
++    (a, b): (&Run<N>, &Run<N>),
++    need: f64,
++    mut visits: usize,
++    size: impl Fn(&Box<N>) -> f64,
++    mut way: impl FnMut(&Run<N>, &Run<N>, &mut usize) -> Way,
++) -> Result<f64, Unclear> {
++    let mut least = f64::MAX;
++    // The way read between a pair, or `None` where it is past `need`.
++    let mut read = |a: &Run<N>, b: &Run<N>| {
++        visits = visits.checked_sub(1).ok_or(Unclear::Spent)?;
++        match way(a, b, &mut visits) {
++            Way::Within => Err(Unclear::Within),
++            Way::AtLeast(way) if way > need => {
++                least = least.min(way);
++                Ok(None)
++            }
++            Way::AtLeast(way) => Ok(Some(way)),
++        }
++    };
++    let mut pairs = Vec::new();
++    if read(a, b)?.is_some() {
++        pairs.push((a.clone(), b.clone()));
++    }
++    while let Some((a, b)) = pairs.pop() {
++        let split_a = match (a.piece().is_none(), b.piece().is_none()) {
++            (true, false) => true,
++            (false, true) => false,
++            _ => size(&a.bounds) >= size(&b.bounds),
++        };
++        let halved = if split_a { a.halves() } else { b.halves() };
++        let mut near = Vec::with_capacity(2);
++        for half in halved.ok_or(Unclear::Resolved)? {
++            let pair = if split_a {
++                (half, b.clone())
++            } else {
++                (a.clone(), half)
++            };
++            if let Some(way) = read(&pair.0, &pair.1)? {
++                near.push((way, pair));
++            }
++        }
++        near.sort_by(|x, y| y.0.total_cmp(&x.0));
++        pairs.extend(near.into_iter().map(|(_, pair)| pair));
++    }
++    Ok(least)
++}
+diff --git a/crates/geom-brep/src/curve_pair/apart_rows.rs b/crates/geom-brep/src/curve_pair/apart_rows.rs
+new file mode 100644
+index 00000000000..b8d0c62d2cc
+--- /dev/null
++++ b/crates/geom-brep/src/curve_pair/apart_rows.rs
+@@ -0,0 +1,330 @@
++//! **Spans shown apart, and not shown.**
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
++
++use std::sync::Arc;
++
++use geom::{Curve3, NurbsCurve3};
++use geom_core::spline::KnotVector;
++use geom_core::{Band, Decide, Interval, Point3, Real, Size, Tol, UnitVec3, Vec3};
++
++use super::nets::{Net, Node, Run, Unclear, Way, search};
++use super::{NotApart, least_way, pieces};
++use crate::curve_pair::{Span, SpanEnd};
++
++fn eps() -> f64 {
++    Tol::witness().get().eps
++}
++
++fn band() -> Band {
++    Band::linear(Tol::witness()).unwrap()
++}
++
++fn up() -> Vec3<f64> {
++    Vec3::new(0.0, 0.0, 1.0)
++}
++
++fn x() -> Vec3<f64> {
++    Vec3::new(1.0, 0.0, 0.0)
++}
++
++fn read(a: (&Curve3<f64>, (f64, f64)), b: (&Curve3<f64>, (f64, f64))) -> Result<(), NotApart> {
++    apart(&Span::new(a.0, a.1), &Span::new(b.0, b.1), up())
++}
++
++/// Whether the nets show `a` and `b` apart, past the escalation.
++fn apart<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, normal: Vec3<T>) -> Result<(), NotApart> {
++    let least = least_way(a, b, normal, band())?;
++    assert!(least > band().escalate(), "{least}");
++    Ok(())
++}
++
++/// The clamped cubic on `[0, spans]` over the points of `at`.
++fn cubic(spans: usize, at: impl Fn(f64) -> [f64; 2]) -> Curve3<f64> {
++    let mut knots = vec![0.0; 3];
++    knots.extend((0..=spans).map(|k| k as f64));
++    knots.extend([spans as f64; 3]);
++    let count = spans + 3;
++    let control = (0..count)
++        .map(|k| {
++            let [x, y] = at(k as f64 / (count - 1) as f64);
++            Point3::new(x, y, 0.0)
++        })
++        .collect();
++    let curve = NurbsCurve3::new(
++        KnotVector::clamped(knots, 3).unwrap(),
++        control,
++        vec![1.0; count],
++    );
++    Curve3::Nurbs(Arc::new(curve.unwrap()))
++}
++
++/// Round the circle of radius `1 + out`, six radians of it, a wave on it.
++fn skin(spans: usize, out: f64) -> Curve3<f64> {
++    cubic(spans, |s| {
++        let turn = 6.0 * s;
++        let r = 1.0 + 0.02 * (5.0 * turn).sin() + out;
++        [r * turn.cos(), r * turn.sin()]
++    })
++}
++
++fn line(from: [f64; 2], to: [f64; 2]) -> (Curve3<f64>, (f64, f64)) {
++    let d = Vec3::new(to[0] - from[0], to[1] - from[1], 0.0);
++    let len = d.norm();
++    let dir = UnitVec3::held(d * (1.0 / len));
++    (
++        Curve3::line(Point3::new(from[0], from[1], 0.0), dir),
++        (0.0, len),
++    )
++}
++
++fn ellipse(centre: [f64; 2], a: f64, b: f64) -> Curve3<f64> {
++    Curve3::ellipse(
++        Point3::new(centre[0], centre[1], 0.0),
++        up(),
++        Size::fixture(a),
++        Size::fixture(b),
++        x(),
++    )
++    .unwrap()
++}
++
++/// **Two long splines close beside each other are apart**, a millimetre
++/// between them on a metre, where the search for their meetings gives out.
++///
++/// Red against: a box test alone, which needs as many pieces as the gap.
++#[test]
++fn a_thin_skin_on_a_spline_is_apart() {
++    for spans in [1, 8, 32, 128] {
++        let (inner, outer) = (skin(spans, 0.0), skin(spans, 1e-3));
++        let whole = (0.0, spans as f64);
++        assert_eq!(read((&inner, whole), (&outer, whole)), Ok(()), "{spans}");
++    }
++}
++
++/// Two that cross are not shown apart: a spline by a line, an ellipse and
++/// a spline.
++#[test]
++fn spans_that_meet_are_not_shown_apart() {
++    let wave = skin(32, 0.0);
++    let whole = (0.0, 32.0);
++    let (across, run) = line([0.0, 0.0], [0.0, 2.0]);
++    assert_eq!(
++        read((&wave, whole), (&across, run)),
++        Err(NotApart::NotShown)
++    );
++    let long = ellipse([0.0, 0.0], 1.5, 0.5);
++    let turn = (0.0, core::f64::consts::TAU);
++    assert_eq!(read((&wave, whole), (&long, turn)), Err(NotApart::NotShown));
++    assert_eq!(
++        read((&wave, whole), (&wave, whole)),
++        Err(NotApart::NotShown)
++    );
++}
++
++/// **A gap past the escalation is apart and one in the band is not**, to a
++/// tenth of a zero either side of it: a line over an ellipse's top.
++#[test]
++fn the_escalation_is_the_line_between() {
++    let arc = ellipse([0.0, 0.0], 2.0, 1.0);
++    let top = (1.0, 2.0);
++    let need = band().escalate();
++    let gap = |g: f64| {
++        let (over, run) = line([-1.0, 1.0 + g], [1.0, 1.0 + g]);
++        read((&arc, top), (&over, run))
++    };
++    assert_eq!(gap(need + 0.1 * eps()), Ok(()));
++    assert_eq!(gap(need - 0.1 * eps()), Err(NotApart::NotShown));
++    assert_eq!(gap(0.0), Err(NotApart::NotShown));
++}
++
++/// Only the span is read, not the rest of its carrier: an ellipse's lower
++/// half is clear of a line across its upper.
++#[test]
++fn the_rest_of_the_carrier_is_not_read() {
++    let whole = ellipse([0.0, 0.0], 2.0, 1.0);
++    let (across, run) = line([-3.0, 0.5], [3.0, 0.5]);
++    let pi = core::f64::consts::PI;
++    assert_eq!(read((&whole, (pi, 2.0 * pi)), (&across, run)), Ok(()));
++    assert_eq!(
++        read((&whole, (0.0, pi)), (&across, run)),
++        Err(NotApart::NotShown)
++    );
++    let wave = skin(8, 0.0);
++    let (at, run) = line([0.5, 0.0], [1.5, 0.0]);
++    assert_eq!(read((&wave, (0.5, 7.5)), (&at, run)), Ok(()));
++    assert_eq!(
++        read((&wave, (0.0, 7.5)), (&at, run)),
++        Err(NotApart::NotShown)
++    );
++}
++
++/// **A span holds the point its end is named at**: a line ending
++/// `10.5` zeros off is apart, and named at a vertex half a zero nearer it
++/// is not.
++///
++/// Red against: nodes that hold the carrier's ends alone.
++#[test]
++fn an_end_named_at_a_vertex_is_read_there() {
++    let (floor, across) = line([-1.0, 0.0], [1.0, 0.0]);
++    let off = band().escalate() + 0.5 * eps();
++    let (post, run) = line([0.0, off], [0.0, 1.0]);
++    assert_eq!(read((&floor, across), (&post, run)), Ok(()));
++    let named = Span::new(&post, run).joined(
++        SpanEnd::Start,
++        Point3::new(0.0, off - 0.9 * eps(), 0.0),
++        band(),
++    );
++    let floor = Span::new(&floor, across);
++    assert!(apart(&floor, &named, up()).is_err());
++}
++
++/// A spiric is not read, and says so, and the door asks the walk.
++#[test]
++fn a_spiric_is_not_read() {
++    let ring = geom::RingTorus::fixture(3.0, 1.0, Tol::witness());
++    let oval = Curve3::spiric(Point3::origin(), up(), x(), ring, 0.5, band()).unwrap();
++    let (at, run) = line([0.0, 50.0], [1.0, 50.0]);
++    let said = read((&oval, (0.0, 1.0)), (&at, run));
++    assert_eq!(said, Err(NotApart::Unread));
++    let (oval, at) = (Span::new(&oval, (0.0, 1.0)), Span::new(&at, run));
++    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], up(), band());
++    assert!(door(&oval, &at) && door(&at, &oval), "the walk's");
++}
++
++/// **No pair is shown apart that a sample of it brings within the band**,
++/// over random cubics, and most that stand apart are shown.
++#[test]
++fn no_random_pair_is_shown_apart_wrongly() {
++    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
++    let mut next = || {
++        state ^= state << 13;
++        state ^= state >> 7;
++        state ^= state << 17;
++        (state >> 11) as f64 / (1u64 << 53) as f64
++    };
++    let (mut shown, mut clear) = (0, 0);
++    for _ in 0..40 {
++        let mut curve = |shift: f64| {
++            let net: Vec<[f64; 2]> = (0..5).map(|_| [next(), 0.6 * next() + shift]).collect();
++            cubic(2, |s| net[(s * 4.0).round() as usize])
++        };
++        let (a, b) = (curve(0.0), curve(0.15));
++        let said = read((&a, (0.0, 2.0)), (&b, (0.0, 2.0)));
++        let on =
++            |c: &Curve3<f64>| -> Vec<_> { (0..=80).map(|k| c.eval(k as f64 / 40.0)).collect() };
++        let (pa, pb) = (on(&a), on(&b));
++        let least = pa
++            .iter()
++            .flat_map(|p| pb.iter().map(|q| (*p - *q).norm()))
++            .fold(f64::INFINITY, f64::min);
++        // A crossing is a sign the samples' polygons meet, within the
++        // sampling's own sagitta.
++        let polygons_cross = pa.windows(2).any(|p| {
++            pb.windows(2).any(|q| {
++                let side = |a: Point3<f64>, b: Point3<f64>, c: Point3<f64>| {
++                    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
++                };
++                side(p[0], p[1], q[0]) * side(p[0], p[1], q[1]) < 0.0
++                    && side(q[0], q[1], p[0]) * side(q[0], q[1], p[1]) < 0.0
++            })
++        });
++        if said.is_ok() {
++            shown += 1;
++            assert!(!polygons_cross && least > band().escalate(), "{least}");
++        }
++        if !polygons_cross && least > 0.02 {
++            clear += 1;
++            assert_eq!(said, Ok(()), "{least}");
++        }
++    }
++    assert!(shown >= clear && clear > 5 && shown < 36, "{shown} {clear}");
++}
++
++/// **At an enclosure scalar every member is read**: a box of radii that
++/// reaches the line is not apart, and one that stops short is.
++#[test]
++fn a_box_is_apart_only_where_every_member_is() {
++    let at = |lo: f64, hi: f64| {
++        let r = Interval::from_bounds(lo, hi);
++        let zero = Interval::from_f64(0.0);
++        let one = Interval::from_f64(1.0);
++        let arc = Curve3::ellipse(
++            Point3::new(zero, zero, zero),
++            Vec3::new(zero, zero, one),
++            Size::fixture(Interval::from_f64(4.0)),
++            Size::fixture(r),
++            Vec3::new(one, zero, zero),
++        )
++        .unwrap();
++        let point = |x: f64| Point3::new(Interval::from_f64(x), Interval::from_f64(2.0), zero);
++        let over = Curve3::line(point(-1.0), UnitVec3::exact_x());
++        let span = |t: f64| Interval::from_f64(t);
++        apart(
++            &Span::new(&arc, (span(1.0), span(2.0))),
++            &Span::new(&over, (span(0.0), span(2.0))),
++            Vec3::new(zero, zero, one),
++        )
++    };
++    assert_eq!(at(1.0, 1.9), Ok(()));
++    assert!(at(1.0, 2.1).is_err());
++}
++
++/// **A search that runs out answers nothing**, and one at its coordinates'
++/// resolution says that.
++#[test]
++fn a_search_that_runs_out_answers_nothing() {
++    let x = Interval::from_f64;
++    let node = |u: f64, v: f64| Node {
++        at: [x(u), x(v)],
++        weight: x(1.0),
++    };
++    let run = |nodes: Vec<Node<2>>| Run::over(&[Net::new(nodes).unwrap()]).unwrap();
++    let (a, b) = (
++        run(vec![node(0.0, 0.0), node(1.0, 0.0)]),
++        run(vec![node(0.0, 0.1), node(1.0, 0.1)]),
++    );
++    let size = |b: &super::nets::Box<2>| b[0].1 - b[0].0;
++    // Boxes alone, asked for more than a hair under the gap.
++    let boxes = |a: &Run<2>, b: &Run<2>, _: &mut usize| {
++        Way::AtLeast(
++            super::nets::between(a.bounds(), b.bounds(), [1.0; 2]) - a.bounds()[0].1
++                + a.bounds()[0].0,
++        )
++    };
++    assert!(search((&a, &b), 0.05, 1 << 10, size, boxes).is_ok());
++    assert_eq!(search((&a, &b), 0.05, 5, size, boxes), Err(Unclear::Spent));
++    let least = run(vec![node(0.5, 0.5), node(0.5, 0.5)]);
++    let none = |_: &Run<2>, _: &Run<2>, _: &mut usize| Way::AtLeast(0.0);
++    assert_eq!(
++        search((&least, &least), 0.05, 1 << 10, size, none),
++        Err(Unclear::Resolved)
++    );
++    assert!(
++        Net::<2>::new(vec![Node {
++            at: [x(0.0); 2],
++            weight: x(0.0)
++        }])
++        .is_none()
++    );
++    assert!(pieces(&Span::new(&skin(1, 0.0), (0.0, 1.0))).is_some());
++}
++
++/// **The door asks the nets** ([`crate::curve_pair::apart_past_ends`]): two
++/// long splines a micrometre apart.
++///
++/// Red against: the walk alone, which gives out on them at ε = 1e-9 and
++/// 1e-12.
++#[test]
++fn the_door_reads_two_spans_side_by_side_by_their_nets() {
++    let gap = (100.0 * band().escalate()).max(1e-6);
++    let whole = (0.0, 8.0);
++    let (inner, outer) = (skin(8, 0.0), skin(8, gap));
++    let (a, b) = (Span::new(&inner, whole), Span::new(&outer, whole));
++    assert!(crate::curve_pair::apart_past_ends(
++        &a,
++        &b,
++        &[],
++        up(),
++        band()
++    ));
++}
+diff --git a/crates/geom-brep/src/curve_pair/beside.rs b/crates/geom-brep/src/curve_pair/beside.rs
+index 65178f93db5..7831074f784 100644
+--- a/crates/geom-brep/src/curve_pair/beside.rs
++++ b/crates/geom-brep/src/curve_pair/beside.rs
+@@ -7,7 +7,12 @@
+ //! about somewhere else must not be taken for one about the vertex. This
+ //! reads where.
+ //!
+-//! **The reading.** Each span is read against the other. It is cut into
++//! **Away from every shared end** the two are read by their control nets
++//! ([`mod@super::apart`]): two spans that share no end, and what is left of
++//! two that a line parts beside the end they share ([`parted_by_lines`]). A
++//! span with no net, a spiric, is read by the walk below instead.
++//!
++//! **The walk.** Each span is read against the other. It is cut into
+ //! pieces, and a piece is done where every point of it reads past the
+ //! escalation from the other span ([`clear_of`]). Else it is cut at a
+ //! point that reads clear by the escalation and a [`SPARE`] more, one of
+@@ -41,11 +46,14 @@
+ //! less than the escalation deep, and a return into the band on the side it
+ //! left on, neither a crossing by the band.
+ 
++use core::convert::Infallible;
++
+ use geom::{Curve3, CurveKind};
+ use geom_core::bisect::{Exhausted, Step, bisect, reach};
+ use geom_core::k_stats::{Ended, read_in_turn};
+-use geom_core::{Band, Margin, Point3, Sign, SupSpeed, Vec3};
++use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3};
+ 
++use super::apart::{NotApart, least_way};
+ use super::span::{Span, SpanEnd, halves};
+ use crate::dihedral::decide_positive;
+ use crate::half_angle::SPLITS;
+@@ -59,6 +67,8 @@ geom_core::decisions! {
+         Slab,
+         /// Two pieces stand apart, whichever reading answers.
+         Clear,
++        /// Two spans stand apart by their control nets.
++        Nets,
+         /// Two pieces stand farther apart than a side is asked of them.
+         Far,
+         /// A span runs on past the line between it and the one it leaves
+@@ -97,8 +107,7 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
+         [SpanEnd::Start, SpanEnd::Stop].map(|which| ends.iter().any(|pair| on(pair) == which))
+     };
+     match ends {
+-        // The points of `a` past the band of `b` leave none of `b`'s in it.
+-        [] => past_ends(a, b, [false; 2], normal, band),
++        [] => stand_apart(a, b, normal, band),
+         ends if parted_by_lines(a, b, ends, normal, band) => true,
+         _ => {
+             past_ends(a, b, shared(|pair| pair.0), normal, band)
+@@ -107,6 +116,29 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
+     }
+ }
+ 
++/// **Whether `a` and `b` stand past the escalation all along**, no end of
++/// theirs shared: by their control nets ([`least_way`]), and by the walk
++/// ([`past_ends`]) where one has none, the spiric above all.
++fn stand_apart<T: geom::StoresFoot>(
++    a: &Span<'_, T>,
++    b: &Span<'_, T>,
++    normal: Vec3<T>,
++    band: Band,
++) -> bool {
++    match least_way(a, b, normal, band) {
++        Ok(least) => {
++            let nets = || attempt(BesideRead::Nets, Margin::<T>::bound(least), band);
++            matches!(
++                read_in_turn(BesideRead::Clear, [nets], |ask| Ok::<_, Infallible>(ask())),
++                Ok(Ok(_))
++            )
++        }
++        Err(NotApart::NotShown) => false,
++        // The points of `a` past the band of `b` leave none of `b`'s in it.
++        Err(NotApart::Unread) => past_ends(a, b, [false; 2], normal, band),
++    }
++}
++
+ /// **Whether a line through each shared end parts the two spans beside
+ /// it, and the rest of each stands past the band of the other**: the
+ /// cheap reading of a corner whose sides leave along two directions, or
+@@ -121,7 +153,7 @@ fn parted_by_lines<T: geom::StoresFoot>(
+     band: Band,
+ ) -> bool {
+     let half = T::from_f64(0.5);
+-    let apart = |a: &Span<'_, T>, b: &Span<'_, T>| past_ends(a, b, [false; 2], normal, band);
++    let apart = |a: &Span<'_, T>, b: &Span<'_, T>| stand_apart(a, b, normal, band);
+     match *ends {
+         [(x, y)] => {
+             if leave_apart((a, x), (b, y), band) {
+@@ -545,11 +577,22 @@ fn any_past<T: geom::StoresFoot, const N: usize>(
+     band: Band,
+ ) -> bool {
+     let read = read_in_turn(name, gaps, |(name, gap)| {
+-        let read = decide_positive(name, Margin::of(gap()), band);
+-        Ok::<_, core::convert::Infallible>(read.map(|()| Sign::Positive).map_err(|cause| {
+-            let ending = cause.erased().into();
+-            Ended { ending, report: () }
+-        }))
++        Ok::<_, Infallible>(attempt(name, Margin::of(gap()), band))
+     });
+     matches!(read, Ok(Ok(_)))
+ }
++
++/// Whether `margin` reads past the band, as one attempt of a question read
++/// in turn.
++fn attempt<T: geom::StoresFoot, A: MarginTerms>(
++    name: BesideRead,
++    margin: Margin<T, A>,
++    band: Band,
++) -> Result<Sign, Ended<()>> {
++    decide_positive(name, margin, band)
++        .map(|()| Sign::Positive)
++        .map_err(|cause| Ended {
++            ending: cause.erased().into(),
++            report: (),
++        })
++}
+diff --git a/crates/geom-brep/src/curve_pair/span.rs b/crates/geom-brep/src/curve_pair/span.rs
+index ad6e28e74d6..001e55205a1 100644
+--- a/crates/geom-brep/src/curve_pair/span.rs
++++ b/crates/geom-brep/src/curve_pair/span.rs
+@@ -891,6 +891,12 @@ impl<'a, T: Decide> Span<'a, T> {
+         }
+     }
+ 
++    /// The points at the span's first and last parameters, as the span
++    /// names them ([`Self::joined`]); an endless span's are its seam.
++    pub(super) fn end_points(&self) -> (Point3<T>, Point3<T>) {
++        self.ends
++    }
++
+     /// Whether the span has ends: `false` for [`Self::endless`].
+     pub fn ended(&self) -> bool {
+         self.ended
+-- 
+2.43.0
+
