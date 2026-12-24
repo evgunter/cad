@@ -76,7 +76,7 @@ pub fn analytic_shared_row<T: Decide>(
 /// and a generator's `v` at both ends is decided nonzero and of one sign
 /// (it is linear in `t`). A torus holds a ring ([`geom::RingTorus`],
 /// `R > r > 0` decided where it was minted), whose chart has no singular
-/// point, as planes, cylinders and spheres have none on their normals.
+/// point, as planes, cylinders, round or elliptic, and spheres have none on their normals.
 ///
 /// # Errors
 ///

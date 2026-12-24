@@ -998,8 +998,8 @@ enum Partner<'a, T: Real> {
 impl<'a, T: Real> Partner<'a, T> {
     /// `s` as a lane's partner: a plane, or a sphere, cylinder, cone or
     /// ring torus, whose implicit form the chart tube reads
-    /// (`ssi::certify::chart_partner_form`). A spindle has no arm, and a
-    /// spline is a wall.
+    /// (`ssi::certify::chart_partner_form`). A spindle or a spheroid has
+    /// no arm, and a spline is a wall.
     fn of(s: &'a Surface<T>) -> Option<Self> {
         match s {
             Surface::Plane { frame, .. } => {
@@ -1010,7 +1010,11 @@ impl<'a, T: Real> Partner<'a, T> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Torus { .. } => Some(Self::Curved(s)),
-            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 
@@ -2255,11 +2259,35 @@ const EXACT_TUBE_NEEDS_A_POLYLINE: &str = "the tube about an exact arc-rim image
 
 /// Whether `surface` is an analytic operand: one with an implicit form
 /// and a chart frame, which the analytic rung-3 certificate reads
-/// ([`analytic_rung3`]). A spline operand's pair is the plane × NURBS
+/// ([`analytic_rung3`]). It does not say that a lane reads the kind: that
+/// is [`unbuilt_kind`]'s question. A spline operand's pair is the plane × NURBS
 /// lane's ([`plane_nurbs_limbs`]).
 #[must_use]
 pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
+}
+
+/// **The analytic kind whose closed forms are not built, where `surface`
+/// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
+/// no edge certificate, chart image, wedge or measure is written on it.
+/// A door that reads any of those asks this before it reads a margin, so
+/// its refusal names the kind and not a reading that nothing took. `None`
+/// for a spline, which the spline lanes read. Matched exhaustively so a
+/// new kind decides here.
+#[must_use]
+pub fn unbuilt_kind<T: Real>(surface: &Surface<T>) -> Option<geom::SurfaceKind> {
+    match surface {
+        Surface::Spheroid { .. } => Some(surface.kind()),
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone { .. }
+        | Surface::Sphere { .. }
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
+    }
 }
 
 /// **The between-samples certificate of a rung-3 carrier between two
@@ -2463,8 +2491,12 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
             what: "the tangent touch reads two analytic operands",
         });
     }
-    let touch = crate::pcurve_cache::touch_enclosure(carrier, params, operands, band)
-        .map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))?;
+    let touch = match elliptic_touch(carrier, params, operands) {
+        Some(touch) => Ok(touch),
+        None => crate::pcurve_cache::touch_enclosure(carrier, params, operands, band),
+    };
+    let touch =
+        touch.map_err(|(at, e)| AnalyticRung3Refusal::of_offset(operands[at].0.kind(), e))?;
     Ok(match T::WITNESS {
         geom_core::Witness::Exact => {
             let surfaces = [operands[0].0, operands[1].0];
@@ -2475,6 +2507,55 @@ pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclos
         }
         geom_core::Witness::Inexact => TouchMargin::Enclosure(touch),
     })
+}
+
+/// **The touch along a line where an operand is an elliptic cylinder**:
+/// each operand's range of signed distances over the whole span
+/// (`crate::elliptic_wall`), signed and summed. The
+/// partner is a plane, or a cylinder of either kind; `None` for any other
+/// pair or carrier.
+fn elliptic_touch<T: geom_core::CertifiedBounds>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operands: [(&Surface<T>, bool); 2],
+) -> Option<geom_core::Interval> {
+    use geom_core::Interval;
+    if !operands
+        .iter()
+        .any(|(s, _)| matches!(s, Surface::EllipticCylinder { .. }))
+    {
+        return None;
+    }
+    let Curve3::Line(line) = carrier else {
+        return None;
+    };
+    let cross = Interval::from_certified;
+    let vector = |v: Vec3<T>| Vec3::new(cross(v.x), cross(v.y), cross(v.z));
+    let point = |p: Point3<T>| Point3::new(cross(p.x), cross(p.y), cross(p.z));
+    let span = (cross(params.0), cross(params.1));
+    let along = (point(line.origin), vector(line.dir.get()));
+    let mut sum = Interval::zero();
+    for (surface, side) in operands {
+        let (frame, semi_axes) = match surface {
+            Surface::Plane { frame } => {
+                let (o, n) = (point(frame.origin()), vector(frame.axis()));
+                let [a, b] = [span.0, span.1].map(|t| (along.0 + along.1 * t - o).dot(n));
+                let range = a.enclosure_hull(b);
+                sum = if side { sum + range } else { sum - range };
+                continue;
+            }
+            Surface::EllipticCylinder { frame, section } => {
+                (frame, [section.semi_u(), section.semi_v()])
+            }
+            Surface::Cylinder { frame, radius } => (frame, [radius.get(); 2]),
+            _ => return None,
+        };
+        let wall = crate::elliptic_wall::Wall::of(frame, semi_axes, cross);
+        let (lo, hi) = wall.line_range(along, span);
+        let range = lo.enclosure_hull(hi);
+        sum = if side { sum + range } else { sum - range };
+    }
+    sum.is_certified().then_some(sum)
 }
 
 /// **The touch's margin** ([`tangent_touch_limb`]), in the scalar that

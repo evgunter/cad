@@ -116,7 +116,7 @@ the image's speed), and the first guess is then rarely corrected.
   rim's end where there is one. Nothing depends on the order of a visit.
   The means are `division.rs`'s.
 - **No boundary point stands in the lens of a chord of its own face**,
-  between the chord and its arc, on a plane, a cylinder or a cone. On a
+  between the chord and its arc, on a plane, a cylinder of either kind or a cone. On a
   plane such a point is outside what the chords bound, so no
   triangulation of that boundary is the face's. On the other two its
   triangle with the chord winds against the face. The chord takes a

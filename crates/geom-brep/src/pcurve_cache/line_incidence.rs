@@ -98,7 +98,12 @@ pub(super) fn critical_fractions<T: SpanLocate>(
     // out, in units of `|u|` as the span's ends are.
     let centre_foot = |c: Point3<f64>| (c - o).dot(u) / u.norm_squared();
     let ts = match *surface {
-        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Vec::new(),
+        // The incidence test refuses a spheroid before it asks
+        // (`incidence_chart`).
+        Surface::Plane { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Vec::new(),
         Surface::Sphere { frame, .. } => {
             let center = frame.origin();
             vec![centre_foot(mid_point(center))]
@@ -107,6 +112,24 @@ pub(super) fn critical_fractions<T: SpanLocate>(
             let (origin, axis) = (frame.origin(), frame.axis());
             Axial::of(o, u, mid_point(origin), mid3(axis))
                 .star
+                .into_iter()
+                .collect()
+        }
+        // Where the line's quadric form is least: the deepest it runs
+        // inside the wall. The distance peaks there to first order in the
+        // depth, which for a line within the band of the wall is the band.
+        Surface::EllipticCylinder { frame, section } => {
+            let frame = (
+                mid_point(frame.origin()),
+                mid3(frame.u_ref()),
+                mid3(frame.v_ref()),
+            );
+            let (a, b) = (middle(section.semi_u()), middle(section.semi_v()));
+            let (q, (e_u, e_v)) = (o - frame.0, (frame.1, frame.2));
+            let (x, y) = (q.dot(e_u) / a, q.dot(e_v) / b);
+            let (dx, dy) = (u.dot(e_u) / a, u.dot(e_v) / b);
+            Some(-(x * dx + y * dy) / (dx.powi(2) + dy.powi(2)))
+                .filter(|t| t.is_finite())
                 .into_iter()
                 .collect()
         }

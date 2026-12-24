@@ -447,7 +447,7 @@ struct Rounds {
 pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 
 /// **Whether the walk takes a face** (`crate::ruled_walk`): a cylinder
-/// or cone face with no ring whose lift is two rows, its rims, or a rim
+/// (of either kind) or cone face with no ring whose lift is two rows, its rims, or a rim
 /// and the apex. The shape is read from the outer lift's image forms
 /// ([`straight_row`]): an image that holds the chart's `u` is a straight
 /// side and one that holds `v` is a rim, and the loop is one of the
@@ -460,8 +460,10 @@ pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 /// finish refuses a chart singularity in a face's closure that is not a
 /// vertex (`topo::ValidationError::ChartSingularityNotAVertex`).
 fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, apex: impl FnOnce() -> bool) -> bool {
-    if !matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. })
-        || !lift.rings().is_empty()
+    if !matches!(
+        surface,
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone { .. }
+    ) || !lift.rings().is_empty()
     {
         return false;
     }

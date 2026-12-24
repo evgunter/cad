@@ -370,7 +370,9 @@ impl Quadric {
                     cos_a,
                 }
             }
-            Surface::Torus { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,

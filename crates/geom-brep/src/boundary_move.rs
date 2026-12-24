@@ -46,9 +46,15 @@
 //! |---|---|---|
 //! | plane | 0 | 0 |
 //! | cylinder | `A/r` | 0 |
+//! | elliptic cylinder | `A·a/b²`, `a` the longer semi-axis | 0 |
 //! | sphere | `2A/r` | `A/r²` |
 //! | torus, spindle | `A/r + 8π·r` | `8π` |
 //! | cone | `2π·cos α·S`, `S` the farthest the face reaches from the apex | 0 |
+//!
+//! An elliptic cylinder is charged at its section's greatest curvature,
+//! which is at the ends of the longer axis.
+//!
+//! A spheroid's two integrals are not written yet, and its face refuses.
 //!
 //! A torus's second curvature is `cos v/(R + r·cos v)`, which its area
 //! element cancels: the integrals are the whole chart's, `2π·r·∫|cos v|`
@@ -187,8 +193,8 @@ pub fn edge_change(e: &LoopEdge<Interval>, eps: f64) -> Result<f64, PropsError> 
 /// # Errors
 ///
 /// [`PropsError::QuadratureUnsupported`] where the face's kind is bounded
-/// by no finite number: a spline past the degree its parts are read at,
-/// or an area that is not certified.
+/// by no finite number: a spheroid, a spline past the degree its parts
+/// are read at, or an area that is not certified.
 pub fn face_excess(
     surface: &Surface<Interval>,
     loops: &[Vec<LoopEdge<Interval>>],
@@ -206,9 +212,18 @@ pub fn face_excess(
     let change = match surface {
         Surface::Plane { .. } => zero,
         Surface::Cylinder { radius, .. } => excess(area / radius.get(), zero),
+        Surface::EllipticCylinder { section, .. } => {
+            excess(area * section.greatest() / section.least().powi(2), zero)
+        }
         Surface::Sphere { radius, .. } => {
             let r = radius.get();
             excess(at(2.0) * area / r, area / r.powi(2))
+        }
+        // A spheroid's two integrals are not written yet.
+        Surface::Spheroid { .. } => {
+            return Err(PropsError::QuadratureUnsupported {
+                what: "a spheroid's face, whose curvature is not integrated yet",
+            });
         }
         Surface::Torus { ring, .. } => ringed(ring.minor_radius()),
         Surface::Spindle { sheet, .. } => ringed(sheet.minor_radius()),
@@ -454,7 +469,8 @@ mod tests {
     /// **A curved face's own terms hold the shell over it**, with no edge
     /// to help them: per analytic kind, the points within ε of the face on
     /// its bulging side, less `ε·A`, at a size of a few ε. Exact but for
-    /// the two rings, whose bound is the whole tube's.
+    /// the two rings, whose bound is the whole tube's, and the elliptic
+    /// cylinder, whose bound is its greatest curvature's.
     ///
     /// Red where any one kind's terms are dropped.
     #[test]
@@ -492,6 +508,17 @@ mod tests {
                 vec![],
                 (TAU * 3.0 * 7.0, TAU * 7.0 / 2.0),
                 1.0,
+            ),
+            // The shell over a convex section of any shape is the ring its
+            // whole turn sweeps: `ε·P + π·ε²`.
+            (
+                Surface::EllipticCylinder {
+                    frame: frame(),
+                    section: geom::SectionAxes::fixture(4.0, 3.0, tol),
+                },
+                vec![],
+                (22.103_492_160_709_504 * 7.0, TAU * 7.0 / 2.0),
+                1.6,
             ),
             (
                 Surface::Sphere {
@@ -752,6 +779,47 @@ mod tests {
                 }
             }
             assert_eq!(angled > 0, leans, "{name}: {angled} read by their angle");
+        }
+    }
+
+    /// **A partial elliptic face's excess holds its bend at the sharp
+    /// end**: the face's own `ε²/2·∬κ dA`, the turn of its normal times its
+    /// height, over a patch about each end of each axis.
+    ///
+    /// Mutants: the longer semi-axis over the shorter alone, or either
+    /// semi-axis's circle, each low at the sharp end.
+    #[test]
+    fn a_partial_elliptic_faces_excess_holds_its_sharp_end() {
+        use core::f64::consts::FRAC_PI_2;
+        let eps = 1e-6;
+        for (a, b) in [(1.0, 0.1), (0.1, 1.0)] {
+            let wall: Surface<Interval> = Surface::EllipticCylinder {
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    geom_core::Vec3::unit_z(),
+                    geom_core::Vec3::unit_x(),
+                ),
+                section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+            }
+            .included();
+            for (mid, half) in [(0.0, 0.05), (FRAC_PI_2, 0.05), (0.7, 0.3)] {
+                let ends: [f64; 2] = [mid - half, mid + half];
+                // The normal runs along `(b cos u, a sin u)`.
+                let turned = ends.map(|u| (a * u.sin()).atan2(b * u.cos()));
+                let turn = (turned[1] - turned[0]).abs();
+                let n = 2000;
+                let step = 2.0 * half / f64::from(n);
+                let area: f64 = (0..n)
+                    .map(|i| ends[0] + step * (f64::from(i) + 0.5))
+                    .map(|u| step * (a * u.sin()).hypot(b * u.cos()))
+                    .sum();
+                let excess = face_excess(&wall, &[], at(area), eps).expect("a bound");
+                let want = 0.5 * eps * eps * turn;
+                assert!(
+                    excess >= want * (1.0 - 1e-6),
+                    "({a}, {b}) about {mid}: {excess} under {want}"
+                );
+            }
         }
     }
 }

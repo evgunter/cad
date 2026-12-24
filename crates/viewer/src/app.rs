@@ -30547,6 +30547,8 @@ mod properties_pane_tests {
                                 kind,
                                 SurfaceKind::Cylinder
                                     | SurfaceKind::Cone
+                                    | SurfaceKind::EllipticCylinder
+                                    | SurfaceKind::Spheroid
                                     | SurfaceKind::Torus
                                     | SurfaceKind::Spindle
                             );

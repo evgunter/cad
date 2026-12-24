@@ -749,7 +749,12 @@ impl Mirror {
                     ),
                 }
             }
-            Surface::Nurbs(_) | Surface::Approx(_) => unreachable!("the rows draw analytic charts"),
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => {
+                unreachable!("the rows draw the charts with a lane")
+            }
         }
     }
 

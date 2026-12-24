@@ -306,6 +306,10 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                                 surface, p_base, n_face, extent, band,
                             )
                             .map_err(|e| match e {
+                                // Not read yet, whichever door admits it.
+                                geom_brep::WallBendError::Unread(kind) => {
+                                    SplitReduceError::CurvedBooleanUnsupported { face, kind }
+                                }
                                 geom_brep::WallBendError::Indefinite(kind) => unreachable!(
                                     "a {kind:?} wall reached rule (a)'s bend, which only a \
                                      cylinder or a cone reaches"

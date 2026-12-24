@@ -63,6 +63,7 @@
 //! |---|---|---|
 //! | `Plane` | `PLANE` | yes, identity |
 //! | `Cylinder` | `CYLINDRICAL_SURFACE` | yes, identity |
+//! | `EllipticCylinder` | `SURFACE_OF_LINEAR_EXTRUSION` of its section `ELLIPSE` along its unit axis | yes, identity |
 //! | `Cone` | `CONICAL_SURFACE` (apex placement, `radius = 0`) | yes as a LOCUS; `v` differs by the fixed factor cos α (STEP's `v` is axial, the kernel's is slant arc length) — invisible without pcurves |
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
 //! | `Torus` | `TOROIDAL_SURFACE` | yes, identity |
@@ -347,9 +348,10 @@ impl StepExportError {
             Self::UnsupportedSurface { face, kind } => write!(
                 f,
                 "step export: face {face}'s surface ({kind}) has no printer in the \
-                 analytic subset (every elementary surface prints, and a DESCRIBED \
+                 analytic subset (AP214's elementary surfaces print, and a DESCRIBED \
                  NURBS surface prints as B_SPLINE_SURFACE_WITH_KNOTS; what refuses \
-                 is an approximating surface, which refuses rather than printing \
+                 is a valid spheroid or spindle, whose printer is not written yet, and \
+                 an approximating surface, which refuses rather than printing \
                  its fit as though it were the described geometry)"
             ),
             Self::UnsupportedCurve { edge, kind } => write!(
