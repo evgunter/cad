@@ -482,10 +482,10 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     }
 
     /// **Where points inside the face are sought for the lean along `e`**:
-    /// halfway across the face between points round its boundary, at a
-    /// sphere's crest, and in from each corner and off each edge halfway to
-    /// where the sine has bent to zero, since what leans may be a sliver at
-    /// the corner or a strip along the edge.
+    /// halfway across the face between points round its boundary, at the
+    /// crest of a sphere, a cylinder or a cone, and in from each corner and
+    /// off each edge halfway to where the sine has bent to zero, since what
+    /// leans may be a sliver at the corner or a strip along the edge.
     fn sought(&self, e: Vec3<T>) -> impl Iterator<Item = Point3<T>> {
         let half = T::from_f64(0.5);
         let count = self.rim.len();
@@ -497,7 +497,14 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
         });
         let crest = match self.shape {
             Shape::Sphere { centre, radius } => Some(*centre + e * *radius),
-            Shape::Flat { .. } | Shape::Ruled(_) | Shape::Ring { .. } => None,
+            // On the ruling where the sine is greatest, at the face's middle.
+            Shape::Ruled(ruled) => {
+                let height = (self.middle - ruled.base).dot(ruled.axis);
+                let (_, off) = ruled.off_between((height, height));
+                direction(off_axis(ruled.axis, e))
+                    .map(|out| ruled.base + ruled.axis * height + out * off)
+            }
+            Shape::Flat { .. } | Shape::Ring { .. } => None,
         };
         let leaning = move |spot: &Spot<T>| {
             let sine = spot.normal.dot(e);
