@@ -122,10 +122,17 @@ fn in_ell([w, v, e, d, h]: Stations<f64>, turn: Turn, q: [f64; 3]) -> (bool, f64
     )
 }
 
+/// How a ray leans off the L's edge, toward `y` and toward `z`.
+type Lean = (f64, f64);
+
+/// Where beside the edge a ray passes: how far along it, how far off it,
+/// and the angle about it.
+type Beside = (f64, f64, f64);
+
 /// A point 11ε to 200ε beside the L's top edge along `x`, and a metre and a
 /// half back along the schedule's first ray, in the L turned so that the
 /// ray leans off that edge by `lean`: the turn and the point.
-fn beside_the_edge(lean: (f64, f64), (x, off, about): (f64, f64, f64)) -> (Turn, [f64; 3]) {
+fn beside_the_edge(lean: Lean, (x, off, about): Beside) -> (Turn, [f64; 3]) {
     let k = Vec3::new(1.0, lean.0, lean.1).normalize();
     let u = k.cross(Vec3::new(0.0, 0.0, 1.0)).normalize();
     let w = k.cross(u);
@@ -229,7 +236,7 @@ fn a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side() {
 /// reads as meeting it, though they pass it: the lean times ε, and where
 /// beside the edge ([`beside_the_edge`]), in ε. The first three are of ε
 /// 1e-9, the last two of the least ε, 1.37e-12.
-const MISREAD: [((f64, f64), (f64, f64, f64)); 5] = [
+const MISREAD: [(Lean, Beside); 5] = [
     (
         (-5.378_959_460_576_553e-17, -1.937_007_392_379_836_5e-17),
         (
