@@ -1,0 +1,230 @@
+    --> crates/editor-core/tests/perf_probe_insertion.rs:1887:13
+1887 |         let mut cut = |r: &mut Run, from, i: usize| {
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6m 02s
+     Running tests/all.rs (target/debug/deps/all-bab832c47380d972)
+
+running 3 tests
+test probe_origin_names::a_the_corpus ... die: mark false meets-free false: rows 7650, ties today 0, names now shared 1302
+die: mark true meets-free false: rows 7650, ties today 0, names now shared 0
+die: mark true meets-free true: rows 7650, ties today 0, names now shared 0
+corner_table: mark false meets-free false: rows 630, ties today 0, names now shared 0
+corner_table: mark true meets-free false: rows 630, ties today 0, names now shared 0
+corner_table: mark true meets-free true: rows 630, ties today 0, names now shared 0
+heat_sink: mark false meets-free false: rows 910, ties today 0, names now shared 0
+heat_sink: mark true meets-free false: rows 910, ties today 0, names now shared 0
+heat_sink: mark true meets-free true: rows 910, ties today 0, names now shared 0
+crossing_slots: mark false meets-free false: rows 384, ties today 0, names now shared 0
+crossing_slots: mark true meets-free false: rows 384, ties today 0, names now shared 0
+crossing_slots: mark true meets-free true: rows 384, ties today 0, names now shared 0
+nested_islands_105: mark false meets-free false: rows 545, ties today 0, names now shared 0
+nested_islands_105: mark true meets-free false: rows 545, ties today 0, names now shared 0
+nested_islands_105: mark true meets-free true: rows 545, ties today 0, names now shared 0
+nested_islands_106_depth1: mark false meets-free false: rows 443, ties today 0, names now shared 0
+nested_islands_106_depth1: mark true meets-free false: rows 443, ties today 0, names now shared 0
+nested_islands_106_depth1: mark true meets-free true: rows 443, ties today 0, names now shared 0
+nested_islands_106_depth2: mark false meets-free false: rows 651, ties today 0, names now shared 0
+nested_islands_106_depth2: mark true meets-free false: rows 651, ties today 0, names now shared 0
+nested_islands_106_depth2: mark true meets-free true: rows 651, ties today 0, names now shared 0
+declared_tangency: mark false meets-free false: rows 269, ties today 0, names now shared 0
+declared_tangency: mark true meets-free false: rows 269, ties today 0, names now shared 0
+declared_tangency: mark true meets-free true: rows 269, ties today 0, names now shared 0
+kitchen_sink: mark false meets-free false: rows 830, ties today 0, names now shared 9
+kitchen_sink: mark true meets-free false: rows 830, ties today 0, names now shared 0
+kitchen_sink: mark true meets-free true: rows 830, ties today 0, names now shared 0
+cut_cylinder: mark false meets-free false: rows 104, ties today 0, names now shared 5
+cut_cylinder: mark true meets-free false: rows 104, ties today 0, names now shared 0
+cut_cylinder: mark true meets-free true: rows 104, ties today 0, names now shared 0
+measured_web: mark false meets-free false: rows 99, ties today 0, names now shared 0
+measured_web: mark true meets-free false: rows 99, ties today 0, names now shared 0
+measured_web: mark true meets-free true: rows 99, ties today 0, names now shared 0
+boss_union: mark false meets-free false: rows 161, ties today 0, names now shared 0
+boss_union: mark true meets-free false: rows 161, ties today 0, names now shared 0
+boss_union: mark true meets-free true: rows 161, ties today 0, names now shared 0
+die_fillet: mark false meets-free false: rows 225, ties today 0, names now shared 0
+die_fillet: mark true meets-free false: rows 225, ties today 0, names now shared 0
+die_fillet: mark true meets-free true: rows 225, ties today 0, names now shared 0
+die_chamfer: mark false meets-free false: rows 225, ties today 0, names now shared 0
+die_chamfer: mark true meets-free false: rows 225, ties today 0, names now shared 0
+die_chamfer: mark true meets-free true: rows 225, ties today 0, names now shared 0
+die_pips: mark false meets-free false: rows 101, ties today 0, names now shared 0
+die_pips: mark true meets-free false: rows 101, ties today 0, names now shared 0
+die_pips: mark true meets-free true: rows 101, ties today 0, names now shared 0
+heat_sink_fins: mark false meets-free false: rows 424, ties today 0, names now shared 0
+heat_sink_fins: mark true meets-free false: rows 424, ties today 0, names now shared 0
+heat_sink_fins: mark true meets-free true: rows 424, ties today 0, names now shared 0
+die_tool: mark false meets-free false: rows 206, ties today 0, names now shared 8
+die_tool: mark true meets-free false: rows 206, ties today 0, names now shared 0
+die_tool: mark true meets-free true: rows 206, ties today 0, names now shared 0
+face_sketch: mark false meets-free false: rows 185, ties today 0, names now shared 0
+face_sketch: mark true meets-free false: rows 185, ties today 0, names now shared 0
+face_sketch: mark true meets-free true: rows 185, ties today 0, names now shared 0
+part_select: mark false meets-free false: rows 296, ties today 0, names now shared 0
+part_select: mark true meets-free false: rows 296, ties today 0, names now shared 0
+part_select: mark true meets-free true: rows 296, ties today 0, names now shared 0
+symmetric_plate: mark false meets-free false: rows 180, ties today 0, names now shared 42
+symmetric_plate: mark true meets-free false: rows 180, ties today 0, names now shared 0
+symmetric_plate: mark true meets-free true: rows 180, ties today 0, names now shared 0
+loft_prism: mark false meets-free false: rows 54, ties today 0, names now shared 0
+loft_prism: mark true meets-free false: rows 54, ties today 0, names now shared 0
+loft_prism: mark true meets-free true: rows 54, ties today 0, names now shared 0
+die_composed: mark false meets-free false: rows 285, ties today 0, names now shared 0
+die_composed: mark true meets-free false: rows 285, ties today 0, names now shared 0
+die_composed: mark true meets-free true: rows 285, ties today 0, names now shared 0
+die_composed_tour: mark false meets-free false: rows 1233, ties today 0, names now shared 112
+die_composed_tour: mark true meets-free false: rows 1233, ties today 0, names now shared 0
+die_composed_tour: mark true meets-free true: rows 1233, ties today 0, names now shared 0
+plate_param: mark false meets-free false: rows 279, ties today 0, names now shared 0
+plate_param: mark true meets-free false: rows 279, ties today 0, names now shared 0
+plate_param: mark true meets-free true: rows 279, ties today 0, names now shared 0
+kiss_carry: mark false meets-free false: rows 366, ties today 0, names now shared 0
+kiss_carry: mark true meets-free false: rows 366, ties today 0, names now shared 0
+kiss_carry: mark true meets-free true: rows 366, ties today 0, names now shared 0
+tube_ring: mark false meets-free false: rows 18, ties today 0, names now shared 0
+tube_ring: mark true meets-free false: rows 18, ties today 0, names now shared 0
+tube_ring: mark true meets-free true: rows 18, ties today 0, names now shared 0
+tube_arc: mark false meets-free false: rows 30, ties today 0, names now shared 0
+tube_arc: mark true meets-free false: rows 30, ties today 0, names now shared 0
+tube_arc: mark true meets-free true: rows 30, ties today 0, names now shared 0
+hollow_tube_elbow: mark false meets-free false: rows 54, ties today 0, names now shared 0
+hollow_tube_elbow: mark true meets-free false: rows 54, ties today 0, names now shared 0
+hollow_tube_elbow: mark true meets-free true: rows 54, ties today 0, names now shared 0
+hollow_tube_ring: mark false meets-free false: rows 34, ties today 0, names now shared 0
+hollow_tube_ring: mark true meets-free false: rows 34, ties today 0, names now shared 0
+hollow_tube_ring: mark true meets-free true: rows 34, ties today 0, names now shared 0
+reshaped_rod: mark false meets-free false: rows 147, ties today 0, names now shared 0
+reshaped_rod: mark true meets-free false: rows 147, ties today 0, names now shared 0
+reshaped_rod: mark true meets-free true: rows 147, ties today 0, names now shared 0
+pin_in_bore: mark false meets-free false: rows 183, ties today 0, names now shared 0
+pin_in_bore: mark true meets-free false: rows 183, ties today 0, names now shared 0
+pin_in_bore: mark true meets-free true: rows 183, ties today 0, names now shared 0
+axis_projection: mark false meets-free false: rows 136, ties today 4, names now shared 16
+axis_projection: mark true meets-free false: rows 136, ties today 4, names now shared 0
+axis_projection: mark true meets-free true: rows 136, ties today 4, names now shared 0
+blocks_on_one_floor: mark false meets-free false: rows 269, ties today 0, names now shared 0
+blocks_on_one_floor: mark true meets-free false: rows 269, ties today 0, names now shared 0
+blocks_on_one_floor: mark true meets-free true: rows 269, ties today 0, names now shared 0
+revolves_on_one_axis: mark false meets-free false: rows 91, ties today 0, names now shared 0
+revolves_on_one_axis: mark true meets-free false: rows 91, ties today 0, names now shared 0
+revolves_on_one_axis: mark true meets-free true: rows 91, ties today 0, names now shared 0
+path_sweeps: mark false meets-free false: rows 341, ties today 0, names now shared 0
+path_sweeps: mark true meets-free false: rows 341, ties today 0, names now shared 0
+path_sweeps: mark true meets-free true: rows 341, ties today 0, names now shared 0
+ok
+test probe_origin_names::b_bodies_that_share_an_origin ... two pockets, union: mark false meets-free false: rows 264, ties today 0, names now shared 0
+two pockets, union: mark true meets-free false: rows 264, ties today 0, names now shared 0
+two pockets, union: mark true meets-free true: rows 264, ties today 0, names now shared 0
+two pockets, intersect: mark false meets-free false: rows 312, ties today 0, names now shared 0
+two pockets, intersect: mark true meets-free false: rows 312, ties today 0, names now shared 0
+two pockets, intersect: mark true meets-free true: rows 312, ties today 0, names now shared 0
+two pockets, assemble: mark false meets-free false: rows 338, ties today 0, names now shared 26
+two pockets, assemble: mark true meets-free false: rows 338, ties today 0, names now shared 26
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 11050972541168241651 }): 26 shared, e.g.
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+two pockets, assemble: mark true meets-free true: rows 338, ties today 0, names now shared 26
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 11050972541168241651 }): 26 shared, e.g.
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+two slots across, union: mark false meets-free false: rows 268, ties today 0, names now shared 0
+two slots across, union: mark true meets-free false: rows 268, ties today 0, names now shared 0
+two slots across, union: mark true meets-free true: rows 268, ties today 0, names now shared 0
+two slots across, intersect: mark false meets-free false: rows 320, ties today 0, names now shared 0
+two slots across, intersect: mark true meets-free false: rows 320, ties today 0, names now shared 0
+two slots across, intersect: mark true meets-free true: rows 320, ties today 0, names now shared 0
+two slots across, assemble: mark false meets-free false: rows 346, ties today 0, names now shared 18
+two slots across, assemble: mark true meets-free false: rows 346, ties today 0, names now shared 18
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 8312409130436088127 }): 18 shared, e.g.
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+two slots across, assemble: mark true meets-free true: rows 346, ties today 0, names now shared 18
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 8312409130436088127 }): 18 shared, e.g.
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+slots that overlap, union: mark false meets-free false: rows 294, ties today 0, names now shared 0
+slots that overlap, union: mark true meets-free false: rows 294, ties today 0, names now shared 0
+slots that overlap, union: mark true meets-free true: rows 294, ties today 0, names now shared 0
+slots that overlap, intersect: mark false meets-free false: rows 294, ties today 0, names now shared 0
+slots that overlap, intersect: mark true meets-free false: rows 294, ties today 0, names now shared 0
+slots that overlap, intersect: mark true meets-free true: rows 294, ties today 0, names now shared 0
+slots that overlap, assemble: mark false meets-free false: rows 346, ties today 0, names now shared 18
+slots that overlap, assemble: mark true meets-free false: rows 346, ties today 0, names now shared 18
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 8396297067674436171 }): 18 shared, e.g.
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+slots that overlap, assemble: mark true meets-free true: rows 346, ties today 0, names now shared 18
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 8396297067674436171 }): 18 shared, e.g.
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+       x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+left and right, apart, union: mark false meets-free false: rows 242, ties today 0, names now shared 4
+left and right, apart, union: mark true meets-free false: rows 242, ties today 0, names now shared 4
+    at Union RecipeNodeId(MintId { ordinal: 98, digest: 16412808601119026576 }): 4 shared, e.g.
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}
+left and right, apart, union: mark true meets-free true: rows 242, ties today 0, names now shared 4
+    at Union RecipeNodeId(MintId { ordinal: 98, digest: 16412808601119026576 }): 4 shared, e.g.
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}
+left and right, apart, intersect: mark false meets-free false: rows 189, ties today 0, names now shared 0
+left and right, apart, intersect: mark true meets-free false: rows 189, ties today 0, names now shared 0
+left and right, apart, intersect: mark true meets-free true: rows 189, ties today 0, names now shared 0
+left and right, apart, assemble: mark false meets-free false: rows 242, ties today 0, names now shared 4
+left and right, apart, assemble: mark true meets-free false: rows 242, ties today 0, names now shared 4
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 1860892654320073551 }): 4 shared, e.g.
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}
+left and right, apart, assemble: mark true meets-free true: rows 242, ties today 0, names now shared 4
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 1860892654320073551 }): 4 shared, e.g.
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}
+left and right, touching, union: mark false meets-free false: rows 216, ties today 0, names now shared 0
+left and right, touching, union: mark true meets-free false: rows 216, ties today 0, names now shared 0
+left and right, touching, union: mark true meets-free true: rows 216, ties today 0, names now shared 0
+left and right, touching, intersect: mark false meets-free false: rows 189, ties today 0, names now shared 0
+left and right, touching, intersect: mark true meets-free false: rows 189, ties today 0, names now shared 0
+left and right, touching, intersect: mark true meets-free true: rows 189, ties today 0, names now shared 0
+left and right, touching, assemble: mark false meets-free false: rows 242, ties today 0, names now shared 4
+left and right, touching, assemble: mark true meets-free false: rows 242, ties today 0, names now shared 4
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 204662834098422533 }): 4 shared, e.g.
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}
+left and right, touching, assemble: mark true meets-free true: rows 242, ties today 0, names now shared 4
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 204662834098422533 }): 4 shared, e.g.
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}
+left and right, overlapping, union: mark false meets-free false: rows 216, ties today 0, names now shared 0
+left and right, overlapping, union: mark true meets-free false: rows 216, ties today 0, names now shared 0
+left and right, overlapping, union: mark true meets-free true: rows 216, ties today 0, names now shared 0
+left and right, overlapping, intersect: mark false meets-free false: rows 216, ties today 0, names now shared 0
+left and right, overlapping, intersect: mark true meets-free false: rows 216, ties today 0, names now shared 0
+left and right, overlapping, intersect: mark true meets-free true: rows 216, ties today 0, names now shared 0
+left and right, overlapping, assemble: mark false meets-free false: rows 242, ties today 0, names now shared 4
+left and right, overlapping, assemble: mark true meets-free false: rows 242, ties today 0, names now shared 4
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 5285694102112717802 }): 4 shared, e.g.
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}
+left and right, overlapping, assemble: mark true meets-free true: rows 242, ties today 0, names now shared 4
+    at Assemble RecipeNodeId(MintId { ordinal: 98, digest: 5285694102112717802 }): 4 shared, e.g.
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}
+       x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}
+a plate less a slid copy of itself: mark false meets-free false: rows 99, ties today 0, names now shared 4
+a plate less a slid copy of itself: mark true meets-free false: rows 99, ties today 0, names now shared 0
+a plate less a slid copy of itself: mark true meets-free true: rows 99, ties today 0, names now shared 0
+a plate with a slid copy of itself: mark false meets-free false: rows 117, ties today 0, names now shared 18
+a plate with a slid copy of itself: mark true meets-free false: rows 117, ties today 0, names now shared 0
+a plate with a slid copy of itself: mark true meets-free true: rows 117, ties today 0, names now shared 0
+one tool twice, half filled between: mark false meets-free false: rows 288, ties today 0, names now shared 0
+one tool twice, half filled between: mark true meets-free false: rows 288, ties today 0, names now shared 0
+one tool twice, half filled between: mark true meets-free true: rows 288, ties today 0, names now shared 0
+one tool twice, all filled between: mark false meets-free false: rows 264, ties today 0, names now shared 0
+one tool twice, all filled between: mark true meets-free false: rows 264, ties today 0, names now shared 0
+one tool twice, all filled between: mark true meets-free true: rows 264, ties today 0, names now shared 0
+ok
+test probe_origin_names::c_insertions_about_a_union ... a cut before the union: faces and edges 67, name holds by origin 67, of those the same shape 65; name holds today 13
+a union after the union: faces and edges 67, name holds by origin 67, of those the same shape 66; name holds today 4
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 4155 filtered out; finished in 59.00s
+
+done
