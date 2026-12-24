@@ -72,7 +72,7 @@ fn a_boxed_lofts_finish_reads_every_crease() {
     ] {
         assert_eq!(
             left_undecided(half, shear, tall),
-            [""; 0],
+            [] as [geom_core::Predicate; 0],
             "± {half:e}, shear {shear}, tall {tall}"
         );
     }
