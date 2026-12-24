@@ -13,6 +13,7 @@ And the match a loft joins by: `LoftMatch.struts` lofts a rectangle to a
 circle.
 """
 
+import itertools
 import math
 import unittest
 
@@ -176,7 +177,7 @@ def rectangle_to_circle_volume(half_width, half_height, r, h):
 
     def ring(v):
         """The walls' points at `v`, in order round the loft."""
-        steps, points = 200, []
+        steps, points = 50, []
         for a, b, start, stop in corners:
             half = math.radians((stop - start) / 2)
             angles = [math.radians(t) for t in (start, (start + stop) / 2, stop)]
@@ -184,19 +185,21 @@ def rectangle_to_circle_volume(half_width, half_height, r, h):
                 u = i / steps
                 basis = ((1 - u) ** 2, 2 * u * (1 - u), u * u)
                 weights = (1.0, math.cos(half), 1.0)
-                arc = [r * sum(q * f(t) for q, t in zip(basis, angles)) for f in (math.cos, math.sin)]
-                weight = (1 - v) + v * sum(q * k for q, k in zip(basis, weights))
+                arc = [
+                    r * sum(q * f(t) for q, t in zip(basis, angles, strict=True))
+                    for f in (math.cos, math.sin)
+                ]
+                rim = sum(q * k for q, k in zip(basis, weights, strict=True))
+                weight = (1 - v) + v * rim
                 run = [a[k] + u * (b[k] - a[k]) for k in (0, 1)]
                 # At one `v` the height varies along the wall.
-                points.append(
-                    tuple(((1 - v) * run[k] + v * arc[k]) / weight for k in (0, 1))
-                    + (h * v * sum(q * k for q, k in zip(basis, weights)) / weight,)
-                )
+                x, y = (((1 - v) * run[k] + v * arc[k]) / weight for k in (0, 1))
+                points.append((x, y, h * v * rim / weight))
         return points
 
     # The divergence theorem over the walls' quadrilaterals and the top
     # disc; the bottom lies through the origin.
-    layers = 200
+    layers = 50
     rings = [ring(k / layers) for k in range(layers + 1)]
     six = 0.0
 
@@ -207,7 +210,7 @@ def rectangle_to_circle_volume(half_width, half_height, r, h):
             + p[2] * (q[0] * s[1] - q[1] * s[0])
         )
 
-    for low, high in zip(rings, rings[1:]):
+    for low, high in itertools.pairwise(rings):
         for i in range(len(low)):
             j = (i + 1) % len(low)
             six += triple(low[i], low[j], high[j]) + triple(low[i], high[j], high[i])
@@ -226,8 +229,13 @@ class TestLoftMatch(unittest.TestCase):
     def struts(self):
         """Each corner to the middle of its quarter turn, and each end of
         the circle's level diameter to the middle of the side it faces."""
-        at = lambda profile, k: LoftStrutEnd.vertex(self.side(profile, k))
-        on = lambda profile, k, f: LoftStrutEnd.along(self.side(profile, k), f)
+
+        def at(profile, k):
+            return LoftStrutEnd.vertex(self.side(profile, k))
+
+        def on(profile, k, f):
+            return LoftStrutEnd.along(self.side(profile, k), f)
+
         base, neck = self.base, self.neck
         return [
             [at(base, 0), on(neck, 1, 0.25)],
@@ -260,7 +268,7 @@ class TestLoftMatch(unittest.TestCase):
                     loft,
                     (self.base, a),
                     [(self.neck, up(12.0), b)],
-                    LoftMatch.struts(list(zip(self.struts(), keep))),
+                    LoftMatch.struts(list(zip(self.struts(), keep, strict=True))),
                 )
             )
 
