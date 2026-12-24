@@ -1410,7 +1410,23 @@ pub(crate) fn walk<T: geom_brep::ScalarLanes, D: Paths<T>>(
     ray_walk::walk(
         D::READ,
         singles.chain(aimed),
-        |path| read_path(door, p, path, band).map(Strict::of_inside),
+        |path| {
+            if !crate::probe_mut("log") {
+                return read_path(door, p, path, band).map(Strict::of_inside);
+            }
+            let clock = std::time::Instant::now();
+            let r = read_path(door, p, path, band).map(Strict::of_inside);
+            let mut said = format!("{r:?}").replace('\n', " ");
+            said.truncate(260);
+            let what = match path {
+                Path::Single { family, forward } => format!("single {family:?} {forward}"),
+                Path::Aimed { first, first_forward, then_forward, .. } => {
+                    format!("aimed {first:?} {first_forward} {then_forward}")
+                }
+            };
+            eprintln!("SIDEPATH {:.4}s {what} {said}", clock.elapsed().as_secs_f64());
+            r
+        },
         || RegionRefusal::RayExhausted,
     )
     .map(|side| side == Strict::In)
@@ -1490,7 +1506,19 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
     // ([`Landing`]).
     let values = leg.values();
     for edge in door.edges().iter().filter(|edge| !edge.slit) {
-        let (landings, unread) = meetings(door, edge, leg, band)?;
+        let clock = std::time::Instant::now();
+        let met = meetings(door, edge, leg, band);
+        if crate::probe_mut("log") {
+            eprintln!(
+                "MEET {:.5}s {:?} edge {:?} span {} {}",
+                clock.elapsed().as_secs_f64(),
+                edge.carrier.kind(),
+                edge.edge,
+                format!("{:?}..{:?}", edge.t0, edge.t1),
+                match &met { Ok((l, u)) => format!("landings {} unread {}", l.len(), u.len()), Err(e) => { let mut s = format!("{e:?}"); s.truncate(200); s } },
+            );
+        }
+        let (landings, unread) = met?;
         for UnreadMeeting {
             at: (y, reach),
             fault,

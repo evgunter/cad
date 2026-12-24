@@ -256,7 +256,18 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
         return side_of_station(body, face, (stored, boundary), (u, v), band);
     }
     let at = placement_band(stored, boundary, band);
-    match place(body, face, stored, stored.eval_at(u, v), (band, at)) {
+    let clock = std::time::Instant::now();
+    let placed = place(body, face, stored, stored.eval_at(u, v), (band, at));
+    if crate::probe_mut("log") {
+        let q = stored.eval_at(u, v);
+        let mut why = match crate::contain::curved_face_placement(body, face, q, at) {
+            Ok(p) => format!("{p:?}"),
+            Err(e) => format!("{e:?}"),
+        };
+        why.truncate(420);
+        eprintln!("SIDE {:.4}s {placed:?} face {face:?} uv ({u:e}, {v:e}) band {at:?} said {why}", clock.elapsed().as_secs_f64());
+    }
+    match placed {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
