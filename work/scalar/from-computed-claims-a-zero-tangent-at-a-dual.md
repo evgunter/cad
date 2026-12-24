@@ -77,3 +77,34 @@ the probe bounded. The pcurve mint's measured rows and columns
 `admit_line`, so the feet stay `f64` until then and `computed_foot` is
 gone. The door is bounded `Certifies`, with a compile-fail row at a dual,
 and a dual has no fitted lane.
+
+## What is left, by mark (2026-12-24, `scalar/the-last-numbers-with-no-tangent`)
+
+`scripts/gates/from-computed-sites.sh` counts 74 sites, 65 of them owed,
+under 47 markers. The three columns are the markers, the owner, and the
+source lines that a dual reaches by type (next section).
+
+| Marker (work item) | Markers | Who has it | Reached |
+|---|---|---|---|
+| `lever-arms-read-as-f64-bounds-still-enter-lever-t` | 9 | branch `scalar/held-is-arithmetic-over-a-bound` | 6 |
+| `a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling` | 1 | branch `scalar/a-bound-answers-the-side-it-bounds` | 2 |
+| `projected-hull-bounds-are-operands-of-t-arithmetic` | 6 | the unit after those two | 7 |
+| `volume-bracket-ends-are-t-fields-built-from-f64-bounds` | 3 | the unit after those two | 4 |
+| `places-held-at-t-re-enter-through-from-computed` | 14 | PR 10875 and its second; 10875 as it stands leaves `pair_held`, `pair_section`'s `witness` and one of `Link::lowest_on` | 8 |
+| `project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual` | 3 | PR 10875 | 3 |
+| `a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel` | 7 | PR 10875 takes `interior_witness` and `Ring::side`; the second has `ruling`'s two and `blend/reach.rs`' three | 7 |
+| `f64-data-left-lifted-when-the-built-at-t-unit-closed` | 3 | PR 10817 takes `middle_normal`; `spline_trim`'s other two stay with the item | 0 |
+| `an-edges-parameter-ends-enter-a-carrier-piece-as-constants` | 1 | INLANE: `restated`, whose fix is its row's | 1 |
+
+## `from_computed` off the dual by type, drafted (2026-12-24)
+
+A scratch draft, not kept, required `T: Real<Value = T>` at every generic
+production call, which a dual does not meet, and type-checked the
+workspace's libraries. **38 source lines failed, and each one carries an
+`owed` marker.** No door and no `found` step fails: each is already closed
+to a dual by its own bound. So the marks hide no call that a dual can
+reach, and once those lines go `from_computed` can leave the dual by type.
+
+What the draft did not see: a call spelled at a concrete scalar, the
+`viewer` crate and the demos (neither spells `from_computed`), and
+`from_place` and `from_f64`, which it left alone.

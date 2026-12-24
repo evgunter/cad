@@ -13,7 +13,8 @@ use crate::revalue_pin::{Revalued, S, revalued};
 
 /// A line through measured chart feet enters as computed values: the
 /// column under an edge the parameter moves, on a flat spline chart at
-/// `Sym<f64>`, re-values to nothing `p0` measured.
+/// `Sym<f64>`, re-values to nothing `p0` measured: the value it holds,
+/// its map's two numbers, and the probe that admitted it.
 #[test]
 fn a_line_through_measured_feet_enters_as_computed() {
     let found = revalued([0.25, 0.25 + 1.0e-3], |_, x| {
@@ -72,7 +73,7 @@ fn a_line_through_measured_feet_enters_as_computed() {
         found,
         Revalued {
             kept: 0,
-            opaque: 3,
+            opaque: 4,
             laundered: 0,
         }
     );
