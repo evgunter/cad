@@ -1044,14 +1044,15 @@ mod tests {
     }
 
     /// **And where it runs down the cone and hardly turns**, a quarter turn
-    /// from the anchor: the ellipse is stored a micrometre up or down its
-    /// axis, so its offset from the cone is levered by its height and not
-    /// by its turn.
+    /// from the anchor: the ellipse is stored a hundredth of a nanometre up
+    /// or down its axis, so its offset from the cone is levered by its
+    /// height and not by its turn, and is still small enough that the
+    /// ellipse clears the axis.
     #[test]
     fn a_closed_form_encloses_an_arc_that_runs_down_its_cone() {
         for alpha in [0.05, 0.4, 0.8, 1.4] {
-            for off in [-1e-6, 1e-6] {
-                let (_, whole) = cut(alpha, 1.0, 0.999 / Real::tan(alpha), PI);
+            for off in [-1e-11, 1e-11] {
+                let (_, whole) = cut(alpha, 1.0, 0.9999 / Real::tan(alpha), PI);
                 let arc = LoopEdge::hand_built(whole.carrier, 0.3, 2.6, true, 0, 1);
                 let (s, c) = Real::sin_cos(alpha);
                 let at = Vec3::new(0.0, s, c);
