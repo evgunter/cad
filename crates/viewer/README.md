@@ -1106,7 +1106,8 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   rectangle are whole, and a path starts as one row with no verb. Such a
   row is the editor's alone, and never in the document.
 - **A datum** is a frame whichever button made it, and is drawn and
-  picked at one size on the screen.
+  picked at one size on the screen. It is placed as a copy is, in the
+  placement editor, which its Properties opens too.
 - **A picked body says which body, and never what the operation will do
   with it.** A family is read whole wherever a seat takes every member,
   until someone picks one. A body picked twice is let through, since `A
@@ -1144,16 +1145,18 @@ edit.
 **It opens on what the slot reads now**, held as if each part had been
 picked there, so a person changes the picks and does not make them all
 again. The picture lights what is held, as the inserting tool does. In a
-set, a second click on an entity lets it go, and the set has the
-inserting tool's own controls, a blend's `Select all edges` among them
-(`Tools::edges`); where the slot reads one thing, another pick takes its
-place. While what is held is what the slot reads there is nothing to
-commit, and closing loses nothing. What the slot reads is asked of the
-document each time: an Undo that changes it under the open tool changes
-what is held too, unless the person has changed the picks, which then
-stay. It opens with nothing held where no pick writes
-what is read: a selection of every member of a family, or a pose that
-was moved off its face. **After the commit the changed node is
+set, there as in the tool that made it, a second click on an entity lets
+it go and selects the one body it is on in its place, a pattern's member
+or a split's half among them, so that it is lit no longer than it is
+hovered. A set has the inserting tool's own controls, a blend's `Select
+all edges` among them (`Tools::edges`); where the slot reads one thing,
+another pick takes its place. While what is held is what the slot reads
+there is nothing to commit, and closing loses nothing. What the slot
+reads is asked of the document each time: an Undo that changes it under
+the open tool changes what is held too, unless the person has changed
+the picks, which then stay. It opens with nothing held where no pick
+writes what is read: a selection of every member of a family, or a pose
+that was moved off its face. **After the commit the changed node is
 selected**, since that is what the person is at, and not the last thing
 picked for it.
 
@@ -1254,6 +1257,10 @@ last run, and never stored. Shows and hides are display state on top.
   in two spaces cannot either, since one of its drawings would stay
   behind. Nothing is moved out of the session's box.
 - **A body that the product does not reach is tinted.**
+
+**A held edge looks held, whatever lies along it.** An outline that is
+selected or hovered is marked under the marks of edges, and a held edge's
+rails have the body's own colour, in shade, between them.
 
 **What a relation reads is lit by role**: one mark for a plane, an axis
 or a direction, and one for a point. Each looks the same on both bodies,
