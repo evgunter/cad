@@ -1,7 +1,7 @@
 ---
 id: the-aperture-guards-decided-negative-arms-are-vacuous-on-a-typed-cone
 kind: issue
-title: The aperture guards' decided-negative arms are unreachable once a cone holds a HalfAngle
+title: Two producers of a cone hold refusal arms its mint never reaches
 status: open
 opened: 2026-12-02
 priority: P3
@@ -17,18 +17,17 @@ point of a held half-angle has `sin α > 0` and `cos α > 0`, so a sign
 decision on either can read `Positive`, `Zero` at the band, or
 undecided, and never `Negative`.
 
-The section guards' share is spent: they read the aperture through one
-home (`crates/geom-brep/src/aperture.rs`, `decided_open`), which has no
-negative arm and no words for one, and `SectionError::DegenerateOperand`
-no longer speaks for a cone. What is left is the producers' half, below.
+The section guards, which the row is named for, have no such arm: they
+read the aperture through one home
+(`crates/geom-brep/src/aperture.rs`, `decided_open`), as a magnitude.
+What is left is the producers' refusals, below.
 
 ## The producers' refusal arms no input reaches but `Flat`
 
-A cone holds its slope (`geom::ConeSlope`), and two producers map the
-whole of `ConeSlope::new`'s refusal into one typed error. Only its
-`Flat` half (a cone as wide as a plane) is reached by either; the
-`Zero`, `Negative`, `NaN` and `Unbounded` halves are listed here with
-the guards' negative arms rather than typed as invariants:
+A cone holds its slope (`geom::ConeSlope`), and two producers read its
+mint's refusals. Only its `Flat` half (a cone as wide as a plane) is
+reached, and by one of them; the `Zero`, `Negative`, `NaN` and
+`Unbounded` halves are unreached, and are not typed as invariants:
 
 - revolve's `RevolveError::WallSlope`
   (`crates/sweep/src/revolve/axis.rs`, `classify_segment`'s oblique
@@ -37,14 +36,13 @@ the guards' negative arms rather than typed as invariants:
   not validate, so the quotient is a positive number. Its row
   (`a_cone_wall_as_wide_as_a_plane_has_no_slope`) pins `Flat`, at a run
   of `1e154` m.
-- step-import's `estimate_cone` (`crates/step-import/src/recognize.rs`):
-  `cone_pose` has already refused a slope that is not finite and
-  positive, so the mint can refuse `Flat` alone, and that one is
-  reached by no patch either
+- step-import's `cone_pose` (`crates/step-import/src/recognize.rs`):
+  the slope is turned positive before it is minted, and any refusal
+  declines the cone (`None`), like the estimator's other failures. No
+  patch is known to reach one
   (`work/germ/the-recognizers-quarter-turn-cone-decline-has-no-reaching-patch.md`).
 
 ## Owed
 
-Whoever answers the lever question, or S7's sweep of second places,
-types the producers' unreached halves as the invariants they are, or
-says why one keeps its typed error.
+Type the two producers' unreached halves as the invariants they are, or
+say at each why it keeps its typed error.

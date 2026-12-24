@@ -695,7 +695,7 @@ pub(crate) fn cone_foot<S: crate::Real>(
     let radial = radial.map(|e| lift(&e) / k2);
     let height = lift(&along) / k2.sqrt();
     let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
-    let sum = rho + height.abs() * S::from_f64(slope);
+    let sum = rho + height.abs() * lift(&Expansion::product(slope, 1.0));
     Some(crate::ConeFoot {
         radial,
         height,
