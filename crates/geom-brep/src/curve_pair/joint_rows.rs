@@ -155,9 +155,11 @@ fn crossing_short_of_the_end(off: f64) -> (Curve3<f64>, Curve3<f64>) {
 /// both. A pose may refuse: the walk's budget runs out on some.
 #[test]
 fn a_crossing_at_a_small_angle_near_an_end_is_never_the_ends() {
+    let mut answered = 0;
     for off in [100.0 * eps(), 1e4 * eps()] {
         let (a, b) = crossing_short_of_the_end(off);
         for met in [read(&a, &b), read(&b, &a)].into_iter().flatten() {
+            answered += 1;
             assert!(
                 matches!(hits(&met)[..], [(Hit::On { .. }, Hit::On { .. })]),
                 "{off:e} off at the end: {:?}",
@@ -165,6 +167,7 @@ fn a_crossing_at_a_small_angle_near_an_end_is_never_the_ends() {
             );
         }
     }
+    assert!(answered > 0, "every pose refused");
 }
 
 /// **A polished place proposes and never decides**: with every held polish

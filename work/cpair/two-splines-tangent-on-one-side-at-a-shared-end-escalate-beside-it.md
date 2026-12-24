@@ -33,7 +33,7 @@ walls (1, 1.2, 1 at z = 0, 0.5, 1) at their common top rim:
 - the window has floor −∞ and reach ∞, on neither side past its span;
 - so `Escalated{MeetRead::Window}`, and the boolean says
   `CurvedPierceEscalated{BoundaryMeeting}`, for all three operations in both
-  orders. At 1e-6 the same pose stops at `PairWalkRead::PairGap`.
+  orders. At 1e-6 the same pose stops at `MeetRead::PairGap`.
 
 ## What would answer it
 

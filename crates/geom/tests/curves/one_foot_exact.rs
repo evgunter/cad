@@ -483,7 +483,7 @@ fn a_point_of_an_in_box_ellipse_is_admitted_at_a_picometre_band() {
         for t in [0.3, 1.2, 2.9, 5.0, 6.1] {
             let q = ellipse.eval_at(t);
             match ellipse.settle_foot(q, t + 1e-3, None, band, reach) {
-                geom::one_foot::Settled::Admitted { t: at, along } => {
+                Ok(geom::one_foot::Settled::Admitted { t: at, along }) => {
                     let gap = (ellipse.eval_at(at) - q).norm();
                     assert!(
                         gap + along < zero,
