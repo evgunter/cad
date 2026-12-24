@@ -135,8 +135,7 @@ cites are restated against today's page: a tracker file, and yours.
 - Its data are `(c, along, a, b)` and not `(c, r, along, factor)`: **likely**, close.
 - The page already admits the checked joint, and `ellipse_to` falls under it:
   **likely**. I read the rule and its PR; I did not find Ev's own words naming arcs.
-- No bearing-taking mode now: **likely**. One real outline whose ellipse has an
-  unknown centre would move it.
+- No bearing-taking mode now: **likely**; one outline with an unknown centre moves it.
 
 ## For the orchestrator
 
