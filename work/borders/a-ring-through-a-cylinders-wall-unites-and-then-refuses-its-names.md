@@ -43,3 +43,51 @@ should, naming owes it a rule.
 
 The witness evaluates, its names survive a change of the ring's radius,
 and the other shapes that reach `InsideOneParent` are listed.
+
+## Traced (2026-12-24)
+
+**The edge is the ring's own wrap edge, and it should not be there.** A
+full `tube` is two bands, one face each, closed round the ring; each
+band's seam meridian is a wrap edge, that one face on both its sides. The
+wall cuts each band open. Where the seam stands outside the wall (it is
+at the point farthest from the cylinder's axis in the witness) the open
+band is left as two faces on either side of its old seam: edge 9v3 lies
+between faces 6v3 and 7v3, both pieces of one member face. No author
+wrote that cut and no reader needs it (`docs/DESIGN.md`,
+`[topology.conventions]`). With the ring turned so that its seam falls
+inside the wall, the same solid built and was named.
+
+**Why the merge left it.** `merge_coplanar_faces` glues a curved run
+whole or records it as skipped. A one-face wall cut open is a run of its
+own and glues, which is why a pierced extrusion wall never showed this.
+The ring's two bands lie on one torus, so all four pieces were one run;
+gluing it closes the tube's own period, across the two cuts its section's
+two pieces write, and the run was skipped with the leftover seam in it.
+
+**Two repairs.**
+
+- The merge glues the parts of a skipped run that a wrap edge divides,
+  each staged on its own (`Body::wrap_parts`). The authored cuts stay.
+- `joined_candidates` (`names/emit_topo.rs`) dropped a member edge with
+  one face on both sides, so a wrap edge between two pieces of its face
+  read as a seam and not as the member edge it lies within, which is what
+  the ratified rule makes it (`names/README.md`, "Flush edges"). It
+  matters where the merge still leaves such an edge (below).
+
+Naming the leftover edge alone would have given a body whose two handle
+faces were each a tie of two, so that a pick on the handle was
+`Ambiguous`.
+
+## What reaches `InsideOneParent`
+
+| Shape | Now |
+|---|---|
+| a wrap edge left between two pieces of one band, its run skipped for the period (the witness; a ring or a hollow ring against a block; a block through one of two stacked collars of one radius) | glued by the merge |
+| the same, a hole across the seam leaving two stretches of it between the same two pieces | stays, named as pieces of the member's edge |
+
+No other shape was found. The pieces of one parent meet along an edge of
+the finished body only where a member had an edge, and a member edge
+between two pieces of one member face is a wrap edge. This was argued and
+hunted over the poses above in every listed order, not proved. A wrap edge on a
+carrier that places no point (a spline) is read from its fold row, as any
+edge on one is.

@@ -49,3 +49,16 @@ which needs the wrap pieces of the members to chain into one seam from
 rim to rim (one record, one chart, so one azimuth), and a re-built
 fixture for the peg row, whose subject is one record worn by two
 faces.
+
+## Narrowed (2026-12-24, BORDERS)
+
+A wrap edge that a cut leaves between two pieces of the band it closed
+is glued across now, though the run it lies in is still skipped
+(`Body::wrap_parts` in `crates/topo/src/merge_faces.rs`, branch
+`borders/ring-through-a-wall`). What this row asks is untouched: two whole
+bands across a shared rim. One case beside it is left too: where a hole
+crosses the seam, the two pieces share two stretches of it, gluing across
+one leaves the other with one face on both sides, and the part is skipped
+for its period although no closed curve through the two winds. It is named,
+so it costs an unneeded cut and no refusal
+(`crates/editor-core/tests/a_ring_through_a_wall_unites_and_names.rs`).

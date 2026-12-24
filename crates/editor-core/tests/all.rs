@@ -950,6 +950,8 @@ mod a_mirror_is_a_construction;
 mod a_range_stated_is_a_range_that_builds;
 #[path = "a_refusals_record_is_its_own_sizes.rs"]
 mod a_refusals_record_is_its_own_sizes;
+#[path = "a_ring_through_a_wall_unites_and_names.rs"]
+mod a_ring_through_a_wall_unites_and_names;
 #[path = "a_revolve_turns_about_a_line_of_its_profile.rs"]
 mod a_revolve_turns_about_a_line_of_its_profile;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
