@@ -3085,6 +3085,26 @@ pub fn pending_line(report: &ChecksReport) -> Option<String> {
     })
 }
 
+/// **The Checks window's line while its rows are of an earlier document**
+/// than the one shown.
+pub const BEHIND_LINE: &str = "these were found before the last change";
+
+/// **The Checks window's line for the checks turned off**, `None` where
+/// none is.
+pub fn skipped_line(report: &ChecksReport) -> Option<String> {
+    (!report.skipped.is_empty()).then(|| {
+        format!(
+            "not run (severity Off): {}",
+            report
+                .skipped
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })
+}
+
 /// **One row of the Checks window**: the node a finding is about, the
 /// label of the button that selects it, the finding's headline and the
 /// cells it names, and, under the row's fold ([`DETAILS`]), the finding
@@ -3366,6 +3386,18 @@ pub fn check_rows(
     (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
     current: Option<Current<'_>>,
 ) -> Vec<CheckRow> {
+    check_rows_after(report, (landed, evaluation), current, &[])
+}
+
+/// **[`check_rows`], after `before`**, the rows last read: while there is
+/// no `current`, a finding that had a row among them keeps the acts it had
+/// there, for the window to draw in their place and not to be pressed.
+pub fn check_rows_after(
+    report: &ChecksReport,
+    (landed, evaluation): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    current: Option<Current<'_>>,
+    before: &[CheckRow],
+) -> Vec<CheckRow> {
     let by = report.speaker(landed).within(evaluation);
     let mut keys: Vec<RowKey> = Vec::new();
     let mut rows: Vec<CheckRow> = report
@@ -3376,12 +3408,15 @@ pub fn check_rows(
             keys.push(key.clone());
             // Read off `current` only where the finding is its own.
             let ran = current.and_then(|current| current.finding(finding));
-            let offers = ran.map_or_else(Vec::new, |ran| {
-                crate::recourse::offers(Failure::Run(ran)).drawn
-            });
+            let stood = before.iter().find(|row| row.key == key);
+            let offers = match (ran, current, stood) {
+                (Some(ran), ..) => crate::recourse::offers(Failure::Run(ran)).drawn,
+                (None, None, Some(stood)) => stood.offers.clone(),
+                (None, ..) => Vec::new(),
+            };
             // Where the carried assertion is drawn as its control, the
             // headline leaves that act out.
-            let headline = if ran.is_some() {
+            let headline = if ran.is_some() || !offers.is_empty() {
                 finding.headline_beside_its_assertion(by)
             } else {
                 finding.headline(by)

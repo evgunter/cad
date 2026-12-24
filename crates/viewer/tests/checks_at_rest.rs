@@ -282,6 +282,44 @@ fn review_checks_settle_after_the_edit_that_overtook_them_is_cancelled() {
     );
 }
 
+/// **A door that a request stopped is asked again when the request lands
+/// nothing**: the landed run is still the one on screen, and its report
+/// still waits for that door.
+#[test]
+fn a_door_stopped_by_a_request_that_is_cancelled_is_asked_again() {
+    let tol = Tol::witness();
+    let doc = crate::corpus::boss_tangent_by_value::document().doc;
+    let door = HeldDoor::new();
+    let mut session =
+        DocSession::new(doc, tol, Box::new(InlineEvaluator::new())).with_door(door.shared());
+    session.pump();
+    session.pump();
+    let landed = session.landed_generation();
+    let asked = |door: &HeldDoor| -> Vec<_> {
+        door.kept()
+            .requests
+            .iter()
+            .map(|at| at.generation)
+            .collect()
+    };
+    assert_eq!(asked(&door), [landed.expect("it landed")]);
+    session.pump();
+    assert_eq!(asked(&door).len(), 1, "once");
+
+    for op in [SessionOp::Reevaluate, SessionOp::CancelEvaluation] {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    }
+    session.pump();
+    session.pump();
+    assert_eq!(session.landed_generation(), landed, "nothing landed since");
+    assert_eq!(
+        asked(&door),
+        [landed.expect("it landed"); 2],
+        "asked again, once"
+    );
+}
+
 /// **The threaded seam answers the newest landing**, whole, and one
 /// dropped mid-job is not waited for.
 #[cfg(not(target_family = "wasm"))]
@@ -294,7 +332,8 @@ fn the_threaded_check_seam_answers_the_newest_landing() {
     session.pump();
     let requests = std::mem::take(&mut held.kept().requests);
     let newest = requests.last().expect("two landings").generation;
-    let mut seam = viewer::evalseam::ThreadChecker::spawn().expect("the worker starts");
+    let mut seam = viewer::evalseam::ThreadChecker::spawn(std::sync::Arc::new(|| {}))
+        .expect("the worker starts");
     for request in requests {
         seam.submit(request);
     }

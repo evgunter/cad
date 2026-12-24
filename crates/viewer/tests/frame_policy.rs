@@ -2838,9 +2838,9 @@ impl CountingIndexer {
 }
 
 impl IndexService for CountingIndexer {
-    fn submit(&mut self, request: IndexRequest) {
+    fn submit(&mut self, request: IndexRequest) -> Option<viewer::pickindex::PictureKey> {
         self.submits.fetch_add(1, Ordering::Relaxed);
-        self.inner.submit(request);
+        self.inner.submit(request)
     }
 
     fn poll(&mut self) -> Option<IndexDone> {
@@ -3285,8 +3285,7 @@ fn an_answer_for_a_superseded_generation_is_discarded_not_installed() {
     );
 }
 
-/// **An index overtaken by a later run is handed out once, to be drawn,
-/// and never where the picture is as new**: it answers no pick, and one
+/// **An index overtaken by a later run is handed out once, to be drawn**: it answers no pick, and one
 /// from before a document was replaced is handed out nowhere.
 #[test]
 fn an_overtaken_index_is_handed_out_once_and_answers_no_pick() {
@@ -3313,20 +3312,14 @@ fn an_overtaken_index_is_handed_out_once_and_answers_no_pick() {
     };
 
     let first = overtaken(&mut cache, 1.5);
-    let handed = cache.take_superseded(None).expect("nothing is drawn yet");
+    let handed = cache.take_arrived().expect("nothing is drawn yet");
     assert_eq!(handed.generation(), first);
-    assert!(cache.take_superseded(None).is_none(), "once");
-
-    let second = overtaken(&mut cache, 1.6);
-    assert!(
-        cache.take_superseded(Some(second)).is_none(),
-        "the picture is as new"
-    );
+    assert!(cache.take_arrived().is_none(), "once");
 
     overtaken(&mut cache, 1.7);
     cache.sync(None, delta);
     assert!(
-        cache.take_superseded(None).is_none(),
+        cache.take_arrived().is_none(),
         "the document it is of is gone"
     );
 }

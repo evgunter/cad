@@ -900,8 +900,11 @@ impl<S> RefusingIndexer<S> {
 }
 
 impl<S: crate::evalseam::IndexService> crate::evalseam::IndexService for RefusingIndexer<S> {
-    fn submit(&mut self, request: crate::evalseam::IndexRequest) {
-        self.inner.submit(request);
+    fn submit(
+        &mut self,
+        request: crate::evalseam::IndexRequest,
+    ) -> Option<crate::pickindex::PictureKey> {
+        self.inner.submit(request)
     }
 
     fn poll(&mut self) -> Option<crate::evalseam::IndexDone> {

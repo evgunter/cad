@@ -869,7 +869,7 @@ impl DocSession {
         Bench {
             standing: self.run_standing(),
             evaluation: self.memo(),
-            gather: run.and_then(|run| Some(run.gather.as_ref()?.as_ref().err()?.kind())),
+            gather: run.and_then(|run| Some(run.product_fault()?.kind())),
             options: self.eval_options(),
             tol: self.tol,
             minted,
