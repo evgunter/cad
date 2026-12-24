@@ -19,9 +19,9 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
-/// Whether `x` is `want` to a part in a million.
+/// Whether `x` is `want` to a thousandth.
 fn about<T: Decide>(x: T, want: f64) -> bool {
-    let band = Band::new(1e-6, 1e-3).unwrap();
+    let band = Band::new(1e-3, 1e-2).unwrap();
     let off = geom_core::Margin::of(x - T::from_f64(want));
     crate::validate::decide("tied_vertex_ray", off, band) == Ok(geom_core::Sign::Zero)
 }
@@ -58,13 +58,16 @@ fn at_touch<T: Decide>(body: &Body<T>, p: [f64; 3]) -> [VertexKey; 2] {
         .unwrap_or_else(|c| panic!("one vertex per rim at {p:?}: {c:?}"))
 }
 
+/// No offset from the touch.
+const HERE: [f64; 3] = [0.0; 3];
+
 /// **The unit drum and a drum of radius `r` standing on its top plane, the
 /// two rims touching at `(1, 0, 1)`**, the vertex of each: inside the unit
-/// circle, or `outside` it. The second is lifted `lift` off the plane.
+/// circle, or `outside` it. The second is moved by `off` from there.
 fn drums<T: Decide + crate::AtRestPolicy>(
     r: f64,
     outside: bool,
-    lift: f64,
+    off: [f64; 3],
 ) -> (Body<T>, [VertexKey; 2]) {
     let c = T::from_f64;
     let (turn, x) = if outside {
@@ -72,7 +75,7 @@ fn drums<T: Decide + crate::AtRestPolicy>(
     } else {
         (0.0, 1.0 - r)
     };
-    let to = Affine3::translation(Vec3::new(c(x), c(0.0), c(1.0 + lift)));
+    let to = Affine3::translation(Vec3::new(c(x + off[0]), c(off[1]), c(1.0 + off[2])));
     let turned = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), c(turn));
     let part = seamless_drum::<T>(r, 1.0, tol());
     let body = joined(
@@ -85,7 +88,7 @@ fn drums<T: Decide + crate::AtRestPolicy>(
 
 /// The arm two rims of radius `r` or more leave their vertex at.
 fn arm(r: f64) -> f64 {
-    let (body, [_, w]) = drums::<f64>(r, false, 0.0);
+    let (body, [_, w]) = drums::<f64>(r, false, HERE);
     side(&body, w).extent.length()
 }
 
@@ -110,7 +113,7 @@ fn side<T: Decide>(body: &Body<T>, v: VertexKey) -> Leaving<T> {
 fn two_rims_tangent_at_a_recorded_pair_are_tied() {
     fn at<T: Decide + crate::AtRestPolicy>(what: &str) {
         for (outside, parts) in [(false, -1.0), (true, 3.0)] {
-            let (body, [v, w]) = drums::<T>(0.5, outside, 0.0);
+            let (body, [v, w]) = drums::<T>(0.5, outside, HERE);
             let rims = [v, w].map(|v| side(&body, v).edge);
             let kept = ties_across(&body, &[[v, w]], band());
             for at in [v, w] {
@@ -139,40 +142,109 @@ fn two_rims_tangent_at_a_recorded_pair_are_tied() {
 /// **A parting the band does not decide keeps no tie, and the vertices'
 /// distance is counted against it.** A circle inside the unit one, its
 /// radius a hair less: a sagitta at the arm of 0.8 of the band's escalation
-/// keeps none, 1.25 of it does, and equal circles, one locus, keep none.
-/// The second lifted by half the escalation's margin over the band's zero,
-/// but no more than the zero, the same 1.25 keeps none and one past the
-/// escalation by twice the lift does. Red if the parting's size is not
-/// decided, or the distance is dropped or helps the reading.
+/// keeps none, 1.05 of it does, and equal circles, one locus, keep none. The
+/// second moved by nine tenths of the band's zero, along the parting either
+/// way, along the ray and off both rims' plane: a sagitta past the escalation
+/// by nine tenths of that distance keeps none, and by eleven tenths does. Red
+/// if the parting's size is not decided, or the distance is dropped, helps
+/// the reading, or is counted at another size.
 #[test]
 fn a_parting_not_decided_past_the_vertices_distance_keeps_no_tie() {
     let past = band().escalate();
     let half = arm(1.0).powi(2) / 2.0;
-    let kept = |sagitta: f64, lift: f64| {
-        let (body, pair) = drums::<f64>(1.0 / (1.0 + sagitta / half), false, lift);
+    let kept = |sagitta: f64, off: [f64; 3]| {
+        let (body, pair) = drums::<f64>(1.0 / (1.0 + sagitta / half), false, off);
         !ties_across(&body, &[pair], band()).is_empty()
     };
-    let lift = 0.9 * band().zero();
-    for (what, sagitta, lift, want) in [
-        ("equal", 0.0, 0.0, false),
-        ("in band", 0.8 * past, 0.0, false),
-        ("past it", 1.05 * past, 0.0, true),
-        (
-            "past it by less than the lift",
-            past + 0.5 * lift,
-            lift,
-            false,
-        ),
-        (
-            "past it by more than the lift",
-            past + 1.5 * lift,
-            lift,
-            true,
-        ),
-        ("apart", 1e3 * past, lift, true),
+    for (what, sagitta, want) in [
+        ("equal", 0.0, false),
+        ("in band", 0.8 * past, false),
+        ("past it", 1.05 * past, true),
     ] {
-        assert_eq!(kept(sagitta, lift), want, "{what}");
+        assert_eq!(kept(sagitta, HERE), want, "{what}");
     }
+    let gap = 0.9 * band().zero();
+    for off in [
+        [gap, 0.0, 0.0],
+        [-gap, 0.0, 0.0],
+        [0.0, gap, 0.0],
+        [0.0, 0.0, gap],
+    ] {
+        assert!(!kept(past + 0.9 * gap, off), "{off:?}: nine tenths of it");
+        assert!(kept(past + 1.1 * gap, off), "{off:?}: eleven tenths of it");
+    }
+}
+
+/// **Which vertices are read as one** ([`crate::clearance::vertex_classes`]):
+/// three drums on one touch, the inner two each recorded with the unit drum's
+/// vertex, are tied inner to inner too; so are they where one is recorded and
+/// the other stands on its point key. A pair recorded either way round is one
+/// pair. Two vertices a chain joins further apart than the band's escalation,
+/// each link within the zero, are not read, though their neighbours are. Red
+/// if a chain or a point key is not followed, or its distance is not decided.
+#[test]
+fn every_two_vertices_a_record_makes_one_are_read() {
+    let half = |r: f64, off: [f64; 3]| {
+        placed(
+            &seamless_drum::<f64>(r, 1.0, tol()),
+            &Affine3::translation(Vec3::new(1.0 - r + off[0], off[1], 1.0 + off[2])),
+        )
+    };
+    // The unit drum's vertex, then the parts' in turn.
+    let stack = |parts: &[Body<f64>]| {
+        let mut body = seamless_drum::<f64>(1.0, 1.0, tol());
+        let mut at = vec![];
+        let top = |body: &Body<f64>, seen: &[VertexKey]| {
+            body.vertex_points()
+                .find(|&(v, p)| !seen.contains(&v) && about(p.z, 1.0))
+                .map(|(v, _)| v)
+                .unwrap()
+        };
+        at.push(top(&body, &at));
+        for part in parts {
+            body = joined(body, part);
+            at.push(top(&body, &at));
+        }
+        (body, at)
+    };
+    let tied = |body: &Body<f64>, pairs: &[[VertexKey; 2]], v: VertexKey, w: VertexKey| {
+        let rims = [v, w].map(|u| side(body, u).edge);
+        ties_across(body, pairs, band()).get(v).map_or(0, |ties| {
+            ties.iter()
+                .filter(|t| rims.iter().all(|r| t.edges().contains(r)))
+                .count()
+        })
+    };
+    let (body, at) = stack(&[half(0.5, HERE), half(0.25, HERE)]);
+    let [u, v, w] = [at[0], at[1], at[2]];
+    for pairs in [[[u, v], [u, w]], [[v, u], [w, u]], [[u, v], [v, w]]] {
+        for (a, b) in [(u, v), (u, w), (v, w)] {
+            assert_eq!(
+                tied(&body, &pairs, a, b),
+                2,
+                "a chain {pairs:?}: {a:?} {b:?}"
+            );
+        }
+    }
+    assert_eq!(tied(&body, &[[u, v]], v, w), 0, "no record of the third");
+    let mut keyed = body.clone();
+    keyed.vertices[w].point = keyed.vertices[v].point;
+    for (a, b) in [(u, v), (u, w), (v, w)] {
+        assert_eq!(
+            tied(&keyed, &[[u, v]], a, b),
+            2,
+            "by a point key: {a:?} {b:?}"
+        );
+    }
+
+    let step = 0.9 * band().zero();
+    let steps: Vec<Body<f64>> = (1..=12)
+        .map(|k| half(0.5 - 0.01 * f64::from(k), [0.0, 0.0, step * f64::from(k)]))
+        .collect();
+    let (body, at) = stack(&steps);
+    let chain: Vec<[VertexKey; 2]> = at.windows(2).map(|w| [w[0], w[1]]).collect();
+    assert_eq!(tied(&body, &chain, at[0], at[1]), 2, "one step");
+    assert_eq!(tied(&body, &chain, at[0], at[12]), 0, "the whole chain");
 }
 
 /// **Two sides that leave the pair at an angle are no tie**, and no pair
@@ -180,7 +252,7 @@ fn a_parting_not_decided_past_the_vertices_distance_keeps_no_tie() {
 /// about the touch in their plane. Red if the rays are not read.
 #[test]
 fn two_rims_crossing_at_a_recorded_pair_are_not_tied() {
-    let (body, [v, _]) = drums::<f64>(0.5, false, 0.0);
+    let (body, pair) = drums::<f64>(0.5, false, HERE);
     let touch = Point3::new(1.0, 0.0, 1.0);
     let quarter = Affine3::rotation_about_axis(touch, Vec3::unit_z(), core::f64::consts::FRAC_PI_2);
     let part = placed(
@@ -191,11 +263,13 @@ fn two_rims_crossing_at_a_recorded_pair_are_not_tied() {
         seamless_drum::<f64>(1.0, 1.0, tol()),
         &placed(&part, &quarter),
     );
-    let pair = at_touch(&crossed, [1.0, 0.0, 1.0]);
-    assert!(ties_across(&crossed, &[pair], band()).is_empty());
+    let at = at_touch(&crossed, [1.0, 0.0, 1.0]);
+    assert!(ties_across(&crossed, &[at], band()).is_empty());
+    assert!(
+        !ties_across(&body, &[pair], band()).is_empty(),
+        "the control"
+    );
     assert!(ties_across(&body, &[], band()).is_empty(), "no record");
-    assert!(!ties_across(&body, &[at_touch(&body, [1.0, 0.0, 1.0])], band()).is_empty());
-    assert!(body.vertices.contains_key(v));
 }
 
 /// **Two open edges tied at both ends are a lune, and keep no tie**: two
@@ -203,8 +277,9 @@ fn two_rims_crossing_at_a_recorded_pair_are_not_tied() {
 /// just past the band's escalation at the arm, the second's ray turned back
 /// so that their far ends stand within the band's zero. Tied at the near
 /// end alone the parting reads and is kept; tied at both, the arcs stand
-/// apart by a quarter of it at most, and it is not. Red if the far ends are
-/// not asked.
+/// apart by a quarter of it at most, and it is not: by one record either way
+/// round, by one point key, or through a third vertex. Red if the far ends
+/// are not asked, or not by the question's own classes.
 #[test]
 fn two_arcs_tied_at_both_ends_keep_no_tie() {
     const BEND: f64 = 1e-2;
@@ -254,7 +329,31 @@ fn two_arcs_tied_at_both_ends_keep_no_tie() {
             .map_or(0, |t| arcs(t))
     };
     assert_eq!(count(&[near]), 1, "the control: tied at the near end alone");
-    assert_eq!(count(&[near, far]), 0, "tied at both");
+    for far in [far, [far[1], far[0]]] {
+        assert_eq!(count(&[near, far]), 0, "tied at both");
+    }
+    let mut keyed = body.clone();
+    keyed.vertices[far[1]].point = keyed.vertices[far[0]].point;
+    let kept = ties_across(&keyed, &[near], band());
+    assert!(
+        kept.get(near[0]).is_none_or(|t| arcs(t) == 0),
+        "far ends on one point key"
+    );
+    let post = seamless_drum::<f64>(0.25, 1.0, tol());
+    let end = body.points[body.vertices[far[0]].point];
+    let to = Affine3::translation(Vec3::new(end.x - 0.25, end.y, end.z));
+    let before: Vec<VertexKey> = body.vertices.keys().collect();
+    let between = joined(body.clone(), &placed(&post, &to));
+    let u = between
+        .vertex_points()
+        .find(|&(u, p)| !before.contains(&u) && about(p.z, 0.0))
+        .map(|(u, _)| u)
+        .unwrap();
+    let kept = ties_across(&between, &[near, [far[0], u], [u, far[1]]], band());
+    assert!(
+        kept.get(near[0]).is_none_or(|t| arcs(t) == 0),
+        "far ends joined through a third vertex"
+    );
 }
 
 fn straight(body: &Body<f64>, e: EdgeKey) -> bool {
@@ -278,16 +377,9 @@ fn facts(body: &Body<f64>, pairs: &[[VertexKey; 2]], read: bool) -> crate::Tier3
     facts
 }
 
-/// The gate's budgets, cut short: a pair embedded here takes under fifty
-/// splits, and one that is not refuses on these as it does on the gate's own.
-const FEW: crate::clearance::Budgets = crate::clearance::Budgets {
-    max_cell_pairs: 96,
-    max_decisions: 1 << 17,
-    ..crate::clearance::GATE_BUDGETS
-};
-
 /// What the at-rest question answers of the faces `a` and `b` of `body`'s
-/// one solid, over [`facts`].
+/// one solid, over [`facts`]: on the gate's own budgets with the ties across
+/// the pairs, and with none on `CONTROL`.
 fn asked(
     body: &Body<f64>,
     pairs: &[[VertexKey; 2]],
@@ -302,10 +394,22 @@ fn asked(
         faces,
         crate::clearance::Asked::These([(a.min(b), a.max(b))].into()),
         band(),
-        FEW,
+        if read {
+            crate::clearance::GATE_BUDGETS
+        } else {
+            CONTROL
+        },
     )
     .verdict
 }
+
+/// What a pair with no tie is asked on: ten times the cell pairs any of the
+/// tied pairs here embeds in. On the gate's own it refuses as well, at
+/// thousands, a minute's walk at 1e-6.
+const CONTROL: crate::clearance::Budgets = crate::clearance::Budgets {
+    max_cell_pairs: 512,
+    ..crate::clearance::GATE_BUDGETS
+};
 
 /// The flat and the round face the rim at `v` lies on.
 fn beside(body: &Body<f64>, v: VertexKey) -> [FaceKey; 2] {
@@ -324,7 +428,7 @@ fn beside(body: &Body<f64>, v: VertexKey) -> [FaceKey; 2] {
 /// across a record where they stood, or a mirror their sides or their order.
 #[test]
 fn a_tie_across_a_record_moves_with_the_body() {
-    let (body, pair) = drums::<f64>(0.5, false, 0.0);
+    let (body, pair) = drums::<f64>(0.5, false, HERE);
     let held = facts(&body, &[pair], true);
     let turn = Affine3::rotation_about_axis(
         Point3::new(0.3, -0.2, 0.5),
@@ -351,15 +455,19 @@ fn a_tie_across_a_record_moves_with_the_body() {
             for tie in moved {
                 let same = read[v].iter().any(|t| {
                     let [a, b] = t.sides();
-                    let turned = if tie.sides() == [a, b] {
-                        1.0
+                    let (way, same) = if tie.sides() == [a, b] {
+                        (1.0, [0, 1])
                     } else if tie.sides() == [b, a] {
-                        -1.0
+                        (-1.0, [1, 0])
                     } else {
                         return false;
                     };
-                    (t.ray() - tie.ray()).norm() < 1e-9
-                        && (t.parting() - tie.parting() * turned).norm() < 1e-9
+                    let near = |p: Vec3<f64>, q: Vec3<f64>| (p - q).norm() < 1e-9;
+                    same.map(|k| t.edges()[k]) == tie.edges()
+                        && same.map(|k| t.from_start()[k]) == tie.from_start()
+                        && near(t.ray(), tie.ray())
+                        && near(t.parting(), tie.parting() * way)
+                        && near(t.parting_dir(), tie.parting_dir() * way)
                 });
                 assert!(same, "{what}: {tie:?} is read of the image: {:?}", read[v]);
             }
@@ -372,7 +480,7 @@ fn a_tie_across_a_record_moves_with_the_body() {
 /// citation. Red if the reading is of the body and not of its records.
 #[test]
 fn a_record_dropped_drops_its_ties() {
-    let (body, [v, w]) = drums::<f64>(0.5, false, 0.0);
+    let (body, [v, w]) = drums::<f64>(0.5, false, HERE);
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let read = |records: crate::ContactRecords, held| {
         crate::census::self_ties(&body, &records, held, band())
@@ -399,7 +507,7 @@ fn a_record_dropped_drops_its_ties() {
 /// leaves the ties across a record out.
 #[test]
 fn a_face_with_a_tie_across_a_record_is_not_carried() {
-    let (body, pair) = drums::<f64>(0.5, false, 0.0);
+    let (body, pair) = drums::<f64>(0.5, false, HERE);
     let (tied, untied) = (facts(&body, &[pair], true), facts(&body, &[pair], false));
     let face = body.face_of_half_edge(side(&body, pair[0]).he).unwrap();
     let edges: Vec<EdgeKey> = body.edges().map(|(e, _)| e).collect();
@@ -427,7 +535,7 @@ fn a_face_with_a_tie_across_a_record_is_not_carried() {
 /// the readers of its lens or horn.
 #[test]
 fn a_tie_across_a_record_between_a_faces_own_edges_is_not_read() {
-    let (body, pair) = drums::<f64>(0.5, false, 0.0);
+    let (body, pair) = drums::<f64>(0.5, false, HERE);
     let kept = facts(&body, &[pair], true);
     let rims = pair.map(|v| side(&body, v));
     let face = body.face_of_half_edge(rims[0].he).unwrap();
@@ -457,14 +565,14 @@ fn a_tie_across_a_record_between_a_faces_own_edges_is_not_read() {
 
 /// **A drum on its side on the unit drum's top plane, its rim touching the
 /// unit rim at `(1, 0, 1)`**: a circle of radius `r` in the plane `x = 1`,
-/// standing on `z = 1`, the drum running on past `x = 1`.
-fn on_its_side(r: f64) -> (Body<f64>, [VertexKey; 2]) {
+/// standing on `z = 1`, the drum running on past `x = 1`, moved by `off`.
+fn on_its_side(r: f64, off: [f64; 3]) -> (Body<f64>, [VertexKey; 2]) {
     let turn = Affine3::rotation_about_axis(
         Point3::origin(),
         Vec3::unit_y(),
         core::f64::consts::FRAC_PI_2,
     );
-    let to = Affine3::translation(Vec3::new(1.0, 0.0, 1.0 + r));
+    let to = Affine3::translation(Vec3::new(1.0 + off[0], off[1], 1.0 + r + off[2]));
     let part = placed(&placed(&seamless_drum::<f64>(r, 1.0, tol()), &turn), &to);
     let body = joined(seamless_drum::<f64>(1.0, 1.0, tol()), &part);
     let at = at_touch(&body, [1.0, 0.0, 1.0]);
@@ -476,13 +584,17 @@ fn on_its_side(r: f64) -> (Body<f64>, [VertexKey; 2]) {
 /// ([`on_its_side`]) or standing inside or outside the unit circle
 /// ([`drums`]). Each pair of faces named here is tangent at the touch, so
 /// only order two parts it, and that is held to the tie: tied across, each
-/// is embedded; a pair with no tie across is not. Red if a reader of ties
+/// is embedded on the gate's budgets; with no tie across, none is in ten times
+/// the cells. Red if a reader of ties
 /// passes over one across a record.
 #[test]
 fn faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie() {
     let embedded = |got| matches!(got, crate::clearance::Embedding::Embedded);
-    let on_side = on_its_side(0.5);
-    let (inside, outside) = (drums::<f64>(0.5, false, 0.0), drums::<f64>(0.5, true, 0.0));
+    let on_side = on_its_side(0.5, HERE);
+    let (inside, outside) = (
+        drums::<f64>(0.5, false, HERE),
+        drums::<f64>(0.5, true, HERE),
+    );
     let (flat, round) = (0, 1);
     for (what, (body, pair), which) in [
         ("on its side: top and end", &on_side, (flat, flat)),
@@ -496,9 +608,39 @@ fn faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie() {
         let pair_of = (faces[0][which.0], faces[1][which.1]);
         let got = asked(body, &[*pair], true, pair_of);
         assert!(embedded(got.clone()), "{what}: {got:?}");
-        if which == (flat, flat) {
-            let got = asked(body, &[*pair], false, pair_of);
-            assert!(!embedded(got.clone()), "{what}, no tie: {got:?}");
+        let got = asked(body, &[*pair], false, pair_of);
+        assert!(!embedded(got.clone()), "{what}, no tie: {got:?}");
+    }
+}
+
+/// **A tie across two vertices apart is read as at one**: the drum on its
+/// side ([`on_its_side`]), its end's plane and the unit drum's top, with the
+/// second vertex moved by nine tenths of the band's zero along the parting
+/// either way, along the ray and across both, is embedded by its tie; the
+/// rims then cross beside the touch where it moved down, no deeper than that.
+/// Moved past the zero by a tenth, no tie is kept and it is not. Red if a
+/// tie's two sides are asked to start at one point, or a distance past the
+/// band is taken.
+#[test]
+fn a_tie_across_two_vertices_apart_is_read_within_the_band() {
+    for (by, embeds) in [(0.9, true), (1.1, false)] {
+        let by = by * band().zero();
+        for off in [
+            [0.0, 0.0, by],
+            [0.0, 0.0, -by],
+            [0.0, by, 0.0],
+            [by, 0.0, 0.0],
+        ] {
+            let (body, pair) = on_its_side(0.5, off);
+            let [[top, _], [end, _]] = pair.map(|v| beside(&body, v));
+            let tied = !ties_across(&body, &[pair], band()).is_empty();
+            assert_eq!(tied, embeds, "{off:?}: a tie");
+            let got = asked(&body, &[pair], true, (top, end));
+            assert_eq!(
+                matches!(got, crate::clearance::Embedding::Embedded),
+                embeds,
+                "{off:?}: {got:?}"
+            );
         }
     }
 }
@@ -516,7 +658,7 @@ fn faces_that_overlap_at_a_recorded_pair_are_not_embedded() {
         ("inside", 0.5, true),
         ("in the band", 1.0 / (1.0 + hair), false),
     ] {
-        let (body, pair) = drums::<f64>(r, false, 0.0);
+        let (body, pair) = drums::<f64>(r, false, HERE);
         let ties = ties_across(&body, &[pair], band());
         assert_eq!(!ties.is_empty(), kept, "{what}: a tie");
         let [[top, _], [floor, _]] = pair.map(|v| beside(&body, v));

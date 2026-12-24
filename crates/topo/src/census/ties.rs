@@ -1,7 +1,8 @@
 //! **Tier 3′'s facts on a solid's ties** (`[topology.tiers]`, the
 //! finished body): each confirmed record between two cells of one solid,
 //! read where it lies, kept for the injectivity question to read as it
-//! reads a shared vertex or edge, and the sides at every tied point. A
+//! reads a shared vertex or edge, the ties between the sides at two
+//! vertices the records make one, and the sides at every tied point. A
 //! kind the question has no reading for refuses, naming it.
 
 use geom_core::Band;
@@ -48,7 +49,10 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   one point key are; at each such point the census reads the solid's
 ///   whole link for one material ([`super::sweep_self_touch_points`]),
 ///   the reading the discovery direction makes at a self-touch, and a
-///   point whose sides cross or do not read refuses there.
+///   point whose sides cross or do not read refuses there. Two edges that
+///   leave the two vertices along one ray and are decided apart one order
+///   down are kept as a tie of the point ([`crate::tied_vertex::ties_across`]);
+///   one that does not decide is not kept, and refuses nothing here.
 /// - **Two line edges** a record ties, whose ends are one vertex, one
 ///   point key or two vertices a record ties, at both ends, are one
 ///   shared edge: the segment. Their wedges' sides are read where the
