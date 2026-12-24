@@ -4021,10 +4021,10 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         edge,
         scalar: T::NAME,
     };
-    // question-mark: premise — a pose no arm serves has no section to read.
     posed(&region)?;
     let read = |wide: T| {
         let read_over =
+            // question-mark: premise — with no ball there is no region to read the section over.
             match moved_region(old, (t0, t1), (new_surface, neighbour), &region, wide, band)
                 .map_err(esc)?
             {
