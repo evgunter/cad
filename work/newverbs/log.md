@@ -258,3 +258,12 @@ Nothing dispatched.
   form. **What this says:** besides knowing a screw, the checks want to be
   asked once for each part and carried to its copies. Rows are filed from
   the final report.
+- 2026-12-24 — **The lean selector goes back for fixes** (PR 10206). Its
+  review found no wrong answer over 36 everyday bodies, and two faults: the
+  "bound from below" can exceed what it bounds, enough to be wrong on a
+  face a few µm tall, and a cone that holds its apex answers or refuses by
+  the scalar. **Taken by me:** the selector takes a *set* of leans, so
+  that "any undercut" (`Against` or `Both`) is one question and does not
+  refuse over what cannot change it; `Both` stays an answer of its own; a
+  pull for a body with no flat face, and a selection by draft angle, are
+  filed and not built.
