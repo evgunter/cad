@@ -412,7 +412,7 @@ fn classified_margin_is_matchable(margin: ClassifiedMargin) -> &'static str {
         band,
         sign,
     } = margin;
-    named::<&'static str>(predicate);
+    named::<pncad::geom_core::Predicate>(predicate);
     named::<MarginDiag>(reading);
     named::<Band>(band);
     match sign {
@@ -1034,7 +1034,7 @@ fn entity_and_geometry_sites_are_matchable(
 /// not recovering the sign the classifier refused.
 fn escalation_is_readable(
     escalation: &Indeterminate,
-) -> (Band, Option<&'static str>, &'static str) {
+) -> (Band, Option<pncad::geom_core::Predicate>, &'static str) {
     let Indeterminate {
         margin,
         band,
