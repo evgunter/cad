@@ -2,12 +2,13 @@
 id: a-line-clear-of-a-plane-is-asked-whether-it-is-parallel-to-it
 kind: issue
 title: An edge that stands clear of a plane is asked first whether it runs parallel to it, so a wall drawn square leaves every leaf that holds the nominal open
-status: review
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 branch: boxfinish/a-run-clear-of-a-plane-is-asked-by-its-ends
 pr: 10738
+closed: 2026-12-24
 refs: [faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open]
 ---
 
