@@ -24027,6 +24027,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///   ([`parted_at_its_vertex`]), and a face at a notch in two pieces
 ///   ([`notch_apart`]).
 ///
+/// Where the pair is near two shared edges and none of these parts it, they
+/// are tried near each edge alone ([`parted_at_one_edge`]).
+///
 /// Across a wedge-0/2π edge none of these runs: the second-order arm
 /// reads it alone ([`second_order_edge`]).
 ///
@@ -24099,6 +24102,14 @@ fn departure_of(
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
+    // On one of two shared edges alone, before any of the refusals below:
+    // a certificate there is the pair's.
+    if let Some(certified) = two
+        .then(|| parted_at_one_edge(x, y, near, band, faces, kept))
+        .flatten()
+    {
+        return certified;
+    }
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
             p.boundary
@@ -24125,6 +24136,84 @@ fn departure_of(
         }),
         None => got,
     }
+}
+
+/// **A pair near two shared edges, certified near one of them alone**, each
+/// tried in turn by [`first_order`].
+///
+/// **Why it proves the pair.** A certificate says the two faces' parts of
+/// the cells meet only on a shared cell it was asked near ([`strip`]'s "What
+/// a certificate claims"). Asked near one edge it says they meet on that
+/// edge alone, which is more than was asked. The other edge is then no
+/// shared cell to any reading: no separator, class, tie or extent is read
+/// off it ([`Near`] is all they are read off), and it bounds its face as any
+/// unshared edge does. So two cells that both hold a point of it do meet off
+/// the one edge, and no separator parts them.
+///
+/// **Where the two edges end at one vertex `V`** nothing more is needed. `V`
+/// is on the edge asked near. Beside it both cells may hold the other edge's
+/// first points, within the ε a corner there is conceded: those are points of
+/// a shared edge, on which the pair may meet.
+///
+/// **One arm finds a second shared edge by the faces' own loops**: the lens's
+/// ([`lens`]), whose pencil parts the pair off both arcs of a node. Asked near
+/// one of them, its certificate says the faces meet on the two arcs alone,
+/// which the pair shares, so it is the pair's too. Only the other arc's turn
+/// is not held to tier 3's there, a check of the body's senses and no premise
+/// of the parting.
+///
+/// **What it is for.** A cell is near what its ball reaches, and a cell is
+/// often far longer than a narrow face is wide. A plane strip whose two long
+/// sides are both shared with one partner, as a flat on a cylinder shares
+/// its two edges with the rest of the wall, is near both in every cell longer
+/// than the strip is wide, though the partner's cell stands on one of them.
+/// Near both the strip has two opposite zero sides, which no presentation
+/// holds ([`present_plane`]); near one it is a strip's middle, on that edge
+/// and capped at the other.
+///
+/// Two faces of one cylinder that share the ruling and the rim's arc of a
+/// corner are the other case: no one plane holds both, and each face's
+/// carrier is the other's. The plane through the ruling parts the cells that
+/// meet along it, and the arc's plane those that meet along the arc.
+fn parted_at_one_edge(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
+) -> Option<Outcome> {
+    let &[e, f] = near.edges.as_slice() else {
+        return None;
+    };
+    [e, f]
+        .into_iter()
+        .find_map(|edge| parted_near_one(x, y, near, edge, band, faces, kept))
+}
+
+/// **The pair certified near its shared edge `edge` alone**, with those of
+/// the vertices it is near that end it ([`parted_at_one_edge`]).
+fn parted_near_one(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    edge: (usize, usize),
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+    kept: Option<[&kept::KeptCells; 2]>,
+) -> Option<Outcome> {
+    let ends = x.boundary.edges.get(edge.0)?.ends;
+    let alone = Near {
+        edges: vec![edge],
+        vertices: near
+            .vertices
+            .iter()
+            .copied()
+            .filter(|v| ends.contains(v))
+            .collect(),
+    };
+    let read = first_order(x, y, &alone, band, true, faces, kept);
+    matches!(read, Outcome::Certified { .. }).then_some(read)
 }
 
 /// **A corner that opens within the band at every lever a pair below it
@@ -67306,6 +67395,10 @@ mod presentation_rows {
     mod shared_run_rows;
     #[cfg(test)]
     mod sphere_run_rows;
+    #[cfg(test)]
+    mod two_edges_of_a_corner_rows;
+    #[cfg(test)]
+    mod two_shared_sides_rows;
 }
 
 #[cfg(test)]

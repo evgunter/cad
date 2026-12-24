@@ -32,6 +32,10 @@ against the unit's head; run ids in PR 8930's body):
 - `sweep` `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`:
   every `10⁻⁶` pose spends the pair budget (65,530 splits) where it
   refused at the apex in 1,404 to 1,840.
+  Since PR 10264 (2026-12-24) every pose is `Embedded`, in 379 splits at
+  most, and the row is
+  `a_cone_cut_a_millionth_past_a_graze_is_embedded_in_every_pose`:
+  no witness of this row any more.
 - `review_5956_r1_probes::r1_other_half_angles` and `r1_apex_down`: 4
   refusals each, now `Budget(Pairs)`.
 
