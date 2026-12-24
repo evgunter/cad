@@ -87,7 +87,10 @@ impl Face {
                 let (a, b) = (self.corners[i], self.corners[(i + 1) % n]);
                 Rim {
                     key: edge(1000 * a.0.min(b.0) + a.0.max(b.0)),
-                    arc: Some(chord_segment(point(self.at(a.1)), point(self.at(b.1)))),
+                    arc: Some(run_edge(chord_segment(
+                        point(self.at(a.1)),
+                        point(self.at(b.1)),
+                    ))),
                     ends: [vertex(a.0), vertex(b.0)],
                     uses: vec![Use {
                         plus: true,
