@@ -2176,7 +2176,7 @@ failure-output = "immediate-final"
 #    3.2 s   topo record_ties::a_drum_and_a_wedge_tangent_to_its_rim_finish_as_one_solid
 #    3.8 s   topo record_ties::a_drum_and_a_wedge_tangent_to_its_rim_finish_at_interval
 #    1.9 s   topo record_ties::a_tangent_tie_moves_with_its_body (two poses, each turned and mirrored)
-#    2.2 s   topo record_ties::two_tangent_rims_of_one_plane_tie_and_part_the_faces_beside_each_other (three pairs of radii)
+#    2.2 s   topo record_ties::two_tangent_rims_of_one_plane_tie_and_part_the_faces_beside_each_other (three pairs of radii; two more that overlap, 9.5 s in all at opt 0)
 # The same, a part cornered inside the drum's wall (this box, ci profile,
 # alone, 2026-12-24):
 #    2.9 s  topo record_ties::a_vertex_resting_on_a_drums_wall_is_shared_and_only_there
