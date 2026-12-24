@@ -206,7 +206,9 @@ mod tests {
     /// The offset surface's own point, `base(u, v) + d·n(u, v)`, read off
     /// its description rather than its fit.
     fn described(s: &ApproxSurface<f64>, u: f64, v: f64) -> Point3<f64> {
-        let SurfaceDescription::Offset { base, d } = s.description();
+        let SurfaceDescription::Offset { base, d } = s.description() else {
+            panic!("the fixture's face is an offset")
+        };
         base.eval(u, v) + Surface::Nurbs(base.clone()).normal(u, v) * *d
     }
 

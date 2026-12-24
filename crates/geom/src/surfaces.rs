@@ -63,6 +63,7 @@ pub mod nurbs;
 pub mod projection;
 pub mod radius;
 pub mod ring;
+pub mod screw;
 pub mod sheet;
 
 use std::sync::Arc;
@@ -79,8 +80,8 @@ use crate::frame::Frame;
 use crate::azimuth;
 pub use along::JetAlong;
 pub use approx::{
-    ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
-    SurfaceSpec,
+    ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, ScrewCertificate,
+    SurfaceDescription, SurfaceSpec,
 };
 pub use half_angle::{HalfAngle, HalfAngleRefusal};
 pub use inversion::{
@@ -91,6 +92,7 @@ pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, Surf
 pub use projection::{SurfaceProjection, SurfaceProjectionRun};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};
 pub use ring::{NotARing, NotARingTorus, RingTorus};
+pub use screw::{Screw, SweptByScrew};
 pub use sheet::{NotASheet, SheetSide, SpindleEnd, SpindleMiss, SpindleSheet};
 
 /// An analytic surface — a **complete locus**. Units, the
@@ -403,6 +405,14 @@ impl<T: Real> Surface<T> {
             ) => false,
         }
     }
+
+    /// The curve and the screw that this surface is a fit of, or `None`
+    /// for every other surface ([`ApproxSurface::screw`]).
+    #[must_use]
+    pub fn screw(&self) -> Option<&SweptByScrew<T>> {
+        self.approx().and_then(|a| a.screw())
+    }
+
     /// The approximating surface this is, or `None` for every other
     /// kind.
     #[must_use]

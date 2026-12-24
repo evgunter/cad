@@ -1231,6 +1231,15 @@ pub enum ValidationError {
         /// The fit door's typed refusal.
         error: geom_brep::OffsetFitError,
     },
+    /// Tier 3: a screw's wall is no longer certified against its screw at
+    /// rest. Raised where the slot's certificate is not read, as
+    /// [`ValidationError::ApproxCertification`] is for an offset.
+    ScrewCertification {
+        /// The face.
+        face: FaceKey,
+        /// The certificate's refusal.
+        error: geom_brep::ScrewFitError,
+    },
     /// Tier 3: a face carries an approximating surface and the pass
     /// was handed no re-derivation door.
     ///
@@ -4390,6 +4399,7 @@ fn classify_offset_fit(
         | O::Fit(_)
         | O::Structure(_)
         | O::InvalidRequest { .. }
+        | O::NotAnOffset
         | O::NonFiniteSample { .. }
         | O::WindowUnsupported { .. } => ("its stored fit is not well-formed", DEFECT, Err(Aborts)),
         // The body was checked at a valid tolerance whose derived band
@@ -4615,6 +4625,11 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
                     }
                     C::RowCarrier { error, .. } => classify_pcurve(error),
                     C::Approx { error, .. } => classify_offset_fit(error),
+                    C::Screw { .. } => (
+                        "a screw's wall does not certify against its screw",
+                        DEFECT.into(),
+                        Err(Aborts),
+                    ),
                     C::ApproxUnfitted { .. } => (
                         "the base scalar fits no offset of an approximating surface",
                         NOT_YET_ENDING.into(),
@@ -5425,6 +5440,9 @@ impl ValidationError {
                     "a face's fitted offset surface no longer certifies against the surface \
                      it approximates: {why}. {recourse}"
                 )
+            }
+            Self::ScrewCertification { error, .. } => {
+                write!(f, "a face swept by a screw no longer keeps to it: {error}")
             }
             Self::ApproxLaneUnsupported { scalar, .. } => write!(
                 f,
@@ -6502,6 +6520,7 @@ impl ValidationError {
             | Self::Band { .. }
             | Self::DanglingDescription { .. }
             | Self::UncertifiableSurface { .. }
+            | Self::ScrewCertification { .. }
             | Self::PoisonedSurfaceDescription { .. }
             | Self::PoisonedSurfaceDatum { .. }
             | Self::PoisonedCurveDatum { .. }
@@ -9064,6 +9083,27 @@ pub(crate) fn tier3_local_checks_marked<
             // door. Nor its band: the door meters at `Band::linear(tol)`,
             // which it derives itself, NOT at this battery's `band`.
             // A slot holding no certificate has none to read: it derives.
+            Ok(Surface::Approx(held_by)) if held_by.screw().is_some() => {
+                let read = slot.screw();
+                if read.is_some_and(|r| r.at == Some(tol.eps())) {
+                    offset_read_tally::read();
+                    continue;
+                }
+                offset_read_tally::derived();
+                errors.extend(match T::screw_lane() {
+                    Some(lane) => lane
+                        .certify(held_by.description(), held_by.fit(), held_by.window(), tol)
+                        .err()
+                        .map(|error| ValidationError::ScrewCertification {
+                            face: face_key,
+                            error,
+                        }),
+                    None => Some(ValidationError::ApproxLaneUnsupported {
+                        face: face_key,
+                        scalar: T::NAME,
+                    }),
+                });
+            }
             Ok(Surface::Approx(held_by)) => {
                 match slot.offset().unwrap_or(crate::ApproxRead::Derive(held_by)) {
                     crate::ApproxRead::Read(classified, _)

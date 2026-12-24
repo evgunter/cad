@@ -53,6 +53,7 @@ use std::sync::Arc;
 use geom_core::Real;
 
 use super::nurbs::NurbsSurface;
+use super::screw::SweptByScrew;
 
 /// The `(u, v)` rectangle an approximating surface's fit is certified
 /// over — the base's own chart domain, in parameter units.
@@ -112,6 +113,31 @@ pub struct OffsetCertificate {
     pub curvature_reach: f64,
 }
 
+/// **The certificate of a fit to a curve swept by a screw**. Every field
+/// but the counts is a bound in metres.
+///
+/// The fit is a flat section turned: one spline in the plane square to the
+/// axis, carried by one spline that stands for the turn. So the claim is
+/// proved in three parts, and only the last reads the whole net. The
+/// derivation is `geom_brep::screw_fit`'s.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrewCertificate {
+    /// The knot spans along the screw that the one proved stands for.
+    pub spans: u32,
+    /// The most that the fitted flat section is off the described one.
+    pub section_sup: f64,
+    /// The most that the turn's spline is off the turn over its one span,
+    /// at the farthest that the section stands from the axis.
+    pub turn_sup: f64,
+    /// The most that a stored control point is off the one that the flat
+    /// section and the one span's turn put there: what makes every span
+    /// the one that was proved, moved.
+    pub net_sup: f64,
+    /// The certified bound between fit and description over the whole
+    /// chart: the sum of the three. This is the number that certifies.
+    pub hull_sup: f64,
+}
+
 /// **Where an [`OffsetCertificate`]'s verdict was decided**: the target
 /// its limbs were classified against and the band its door meters were
 /// decided at. Part of the certificate's support, held beside it on the
@@ -129,9 +155,9 @@ pub struct OffsetClassification {
 /// intensional layer, and the authority a re-derivation measures
 /// against.
 ///
-/// One inhabitant today. The canal blend is the next, and the enum is
-/// closed for the same reason `Surface` is (D3): a second inhabitant
-/// must make every consumer say what it does with it.
+/// The canal blend is the next, and the enum is closed for the same reason
+/// `Surface` is (D3): a new inhabitant must make every consumer say what
+/// it does with it.
 #[derive(Clone, Debug)]
 pub enum SurfaceDescription<T: Real> {
     /// The normal pushforward `S(u, v) + d·n(u, v)` of a NURBS base at
@@ -146,6 +172,10 @@ pub enum SurfaceDescription<T: Real> {
         /// The signed offset distance in metres.
         d: T,
     },
+    /// A curve carried by a screw between two planes square to its axis
+    /// ([`SweptByScrew`]): `u` is the curve's parameter, and `v` runs
+    /// linearly from the first plane to the second.
+    Screw(SweptByScrew<T>),
 }
 
 impl<T: Real> SurfaceDescription<T> {
@@ -173,6 +203,19 @@ impl<T: Real> SurfaceDescription<T> {
                 base: Arc::new(base.walk_by(walk)),
                 d: walk.of(*d),
             },
+            SurfaceDescription::Screw(s) => SurfaceDescription::Screw(s.walk_by(walk)),
+        }
+    }
+
+    /// Whether `other` is this description by value, every number one by
+    /// `same`.
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        match (self, other) {
+            (Self::Offset { base, d }, Self::Offset { base: c, d: e }) => {
+                same(*d, *e) && base.same_values(c, same)
+            }
+            (Self::Screw(a), Self::Screw(b)) => a.same_values(b, same),
+            (Self::Offset { .. } | Self::Screw(_), _) => false,
         }
     }
 }
@@ -228,6 +271,15 @@ impl<T: Real> ApproxSurface<T> {
         &self.description
     }
 
+    /// The curve and the screw that this surface is, or `None` where it is
+    /// another description's.
+    pub fn screw(&self) -> Option<&SweptByScrew<T>> {
+        match &self.description {
+            SurfaceDescription::Screw(s) => Some(s),
+            SurfaceDescription::Offset { .. } => None,
+        }
+    }
+
     /// The fitted NURBS that stands in for the description. Every
     /// evaluation, box and tessellation of an approximating surface
     /// goes through this: the fit **is** the geometry.
@@ -240,18 +292,13 @@ impl<T: Real> ApproxSurface<T> {
         self.window
     }
 
-    /// **Whether `other` is this surface by value**: the description's
-    /// base and distance, the fit and the window, every value one by
+    /// **Whether `other` is this surface by value**: the description, the
+    /// fit and the window, every value one by
     /// `same` ([`NurbsSurface::same_values`]). (`Surface::shares_content_by`
     /// answers an approximating surface by its address instead.)
     pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
-        let (
-            SurfaceDescription::Offset { base: b, d: e },
-            SurfaceDescription::Offset { base: c, d: f },
-        ) = (&self.description, &other.description);
         self.window == other.window
-            && same(*e, *f)
-            && b.same_values(c, &same)
+            && self.description.same_values(&other.description, &same)
             && self.fit.same_values(&other.fit, &same)
     }
 

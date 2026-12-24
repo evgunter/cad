@@ -374,6 +374,7 @@ impl MassPropsError {
                         "{head}: an approximating surface: {}",
                         read_at(error, at_rest(at))
                     ),
+                    E::Screw { error, .. } => write!(f, "{head}: a screw's wall: {error}"),
                     E::ApproxUnfitted { .. } => write!(
                         f,
                         "{head}: an approximating surface the base fits no offset of. {}",
@@ -8780,10 +8781,11 @@ mod wiring_rows {
 /// bounds admit; this trait only decides which scalars'
 /// evaluation-service gates consult them.
 ///
-/// The trait also carries the nine INJECTED DOORS whose presence is a
+/// The trait also carries the ten INJECTED DOORS whose presence is a
 /// per-scalar fact, for the same reason it carries the gates: it is
 /// the per-scalar policy home. [`AtRestPolicy::offset_fit_lane`] is
-/// the offset fit's, [`AtRestPolicy::fitted_lane`] is the fitted
+/// the offset fit's, [`AtRestPolicy::screw_lane`] is a screw wall's
+/// certificate's, [`AtRestPolicy::fitted_lane`] is the fitted
 /// pcurve derivations', [`AtRestPolicy::spline_foot`] is the spline
 /// re-anchor's, [`AtRestPolicy::section_lane`] and
 /// [`AtRestPolicy::ssi_lane`] are the two marches', [`AtRestPolicy::shell_door`]
@@ -8838,7 +8840,7 @@ pub trait AtRestPolicy:
     /// as the per-scalar policy that cut leaves standing): the door
     /// itself is a value the passes take as a parameter, and this is
     /// the one place each scalar's answer is written. The same holds
-    /// of every door beside it: eleven doors, one policy. No door is a
+    /// of every door beside it: twelve doors, one policy. No door is a
     /// trait a scalar implements; each door's value is held through a
     /// sealed `…Of` trait whose implementors are the door and
     /// [`geom_core::NoLane`], except the anchor's place
@@ -8846,6 +8848,11 @@ pub trait AtRestPolicy:
     /// every scalar and is held as itself: only its constructor is
     /// bounded, so at a dual it has no value.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane>;
+
+    /// **This scalar's door that certifies a screw's wall**
+    /// ([`geom_brep::ScrewLane`]), or `None` at a dual, which certifies
+    /// nothing (DL1): read by check 1 and by a copy-out's earning.
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>>;
 
     /// What this scalar holds [`AtRestPolicy::fitted_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -9405,6 +9412,10 @@ impl AtRestPolicy for f64 {
         Some(geom_brep::OffsetFitLane::fit())
     }
 
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
+    }
+
     type FittedLane = geom_brep::FittedLane<Self>;
 
     /// The decide-with-escalation lane certifies, so it derives fitted
@@ -9556,6 +9567,10 @@ impl AtRestPolicy for geom_core::Probe {
     /// `geom_brep::offset_fit` is written in.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane> {
         None
+    }
+
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
     }
 
     type FittedLane = geom_brep::FittedLane<Self>;
@@ -9713,6 +9728,10 @@ impl AtRestPolicy for geom_core::interval::Interval {
     /// certification rights, which it has in full.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane> {
         None
+    }
+
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
     }
 
     type FittedLane = geom_brep::FittedLane<Self>;
@@ -9891,6 +9910,10 @@ where
         None
     }
 
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
+        Some(geom_brep::ScrewLane::certified())
+    }
+
     type FittedLane = geom_brep::FittedLane<Self>;
 
     fn fitted_lane() -> Option<Self::FittedLane> {
@@ -10058,6 +10081,10 @@ where
     /// arm here gives, and a separate fact from the gates below, which
     /// are absent because a dual does not certify.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane> {
+        None
+    }
+
+    fn screw_lane() -> Option<geom_brep::ScrewLane<Self>> {
         None
     }
 

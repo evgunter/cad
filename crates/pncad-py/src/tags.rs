@@ -3407,6 +3407,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::UncertifiableSurface { .. } => "uncertifiable_surface",
         ValidationError::PoisonedSurfaceDescription { .. } => "poisoned_surface_description",
         ValidationError::ApproxCertification { .. } => "approx_certification",
+        ValidationError::ScrewCertification { .. } => "screw_certification",
         ValidationError::ApproxLaneUnsupported { .. } => "approx_lane_unsupported",
         ValidationError::SheetApexReached { .. } => "sheet_apex_reached",
         ValidationError::PoisonedSurfaceDatum { .. } => "poisoned_surface_datum",

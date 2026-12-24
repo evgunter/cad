@@ -103,6 +103,7 @@ pub fn census_finding_solids<T: Real>(
         | E::UncertifiableSurface { .. }
         | E::PoisonedSurfaceDescription { .. }
         | E::ApproxCertification { .. }
+        | E::ScrewCertification { .. }
         | E::ApproxLaneUnsupported { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }

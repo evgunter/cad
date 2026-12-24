@@ -530,6 +530,9 @@ pub enum OffsetFitError {
         /// The tolerance as supplied.
         tolerance: f64,
     },
+    /// The surface asked about describes no offset. The doors read the
+    /// description first, so a kernel caller never sees it.
+    NotAnOffset,
     /// A sampled offset point is non-finite: the base evaluated to
     /// poison at a sample the whole-patch meters admitted in bound, so
     /// the base's own description is what to repair, not the request.
@@ -831,6 +834,11 @@ impl OffsetFitError {
                 "the offset cannot be fitted with an offset distance of {d} m and a \
                  tolerance of {tolerance} m. Recourse: supply a finite, non-zero offset \
                  distance and a finite, positive tolerance"
+            ),
+            Self::NotAnOffset => write!(
+                f,
+                "the offset fit was asked to certify a surface that is not an offset. \
+                 {KERNEL_LIMIT_RECOURSE}"
             ),
             Self::NonFiniteSample { uv } => write!(
                 f,
@@ -1385,7 +1393,9 @@ pub fn certify_offset_over_at(
     tolerance: f64,
     band: Band,
 ) -> Result<OffsetCertificate, OffsetFitError> {
-    let geom::SurfaceDescription::Offset { base, d } = description;
+    let geom::SurfaceDescription::Offset { base, d } = description else {
+        return Err(OffsetFitError::NotAnOffset);
+    };
     if window != geom::ApproxWindow::of(&**base) {
         return Err(OffsetFitError::WindowUnsupported { window });
     }
@@ -3619,6 +3629,7 @@ mod recourse_tests {
                 d: 0.0,
                 tolerance: 0.0,
             },
+            OffsetFitError::NotAnOffset,
             OffsetFitError::NonFiniteSample { uv: (0.5, 0.5) },
             OffsetFitError::SeedOverCap {
                 cap: 64,

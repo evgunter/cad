@@ -5353,10 +5353,18 @@ mod limb2_memo {
             Surface::Spindle { sheet, .. } => k.word(sheet.side() as u64),
             Surface::Nurbs(n) => structures(&mut k, n),
             Surface::Approx(approx) => {
-                let geom::SurfaceDescription::Offset { base, d: _ } = approx.description();
                 let geom::ApproxWindow { u, v } = approx.window();
                 structures(&mut k, approx.fit());
-                structures(&mut k, base);
+                match approx.description() {
+                    geom::SurfaceDescription::Offset { base, d: _ } => {
+                        k.word(0);
+                        structures(&mut k, base);
+                    }
+                    geom::SurfaceDescription::Screw(swept) => {
+                        k.word(1);
+                        k.word(swept.curve.kind() as u64);
+                    }
+                }
                 k.floats(&[u.0, u.1, v.0, v.1]);
             }
         }

@@ -283,6 +283,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::UncertifiableSurface { .. }
         | ValidationError::PoisonedSurfaceDescription { .. }
         | ValidationError::ApproxCertification { .. }
+        | ValidationError::ScrewCertification { .. }
         | ValidationError::ApproxLaneUnsupported { .. }
         | ValidationError::SheetApexReached { .. }
         | ValidationError::PoisonedSurfaceDatum { .. }

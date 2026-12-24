@@ -90,6 +90,13 @@ pub enum CopyOutError {
         /// The fit's refusal.
         error: geom_brep::OffsetFitError,
     },
+    /// A screw's wall, refused by the base's certificate.
+    Screw {
+        /// The surface.
+        surface: SurfaceKey,
+        /// The refusal.
+        error: geom_brep::ScrewFitError,
+    },
     /// An approximating surface at a base scalar that holds no offset
     /// fit.
     ApproxUnfitted {
@@ -181,6 +188,15 @@ impl CopyOutError {
                 Some(face) => V::ApproxCertification {
                     face,
                     error: error.clone(),
+                },
+                None => V::OrphanGeometry {
+                    geometry: GeomRef::Surface(*surface),
+                },
+            },
+            Self::Screw { surface, error } => match face_of(*surface) {
+                Some(face) => V::ScrewCertification {
+                    face,
+                    error: *error,
                 },
                 None => V::OrphanGeometry {
                     geometry: GeomRef::Surface(*surface),
@@ -420,12 +436,17 @@ where
 }
 
 /// An approximating surface at the base: its spec certified by the
-/// base's offset fit, the base's earning (no certificate crosses).
+/// base's offset fit, or by its certificate of a screw's, the base's earning (no certificate crosses).
 fn approx_earned<V: AtRestPolicy>(
     surface: SurfaceKey,
     spec: geom::SurfaceSpec<V>,
     tol: Tol,
 ) -> Result<SurfaceSlot<V>, CopyOutError> {
+    if matches!(spec.description, geom::SurfaceDescription::Screw(_)) {
+        let lane = V::screw_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
+        return SurfaceSlot::certify_screw(spec, lane, tol)
+            .map_err(|error| CopyOutError::Screw { surface, error });
+    }
     let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
     SurfaceSlot::certify_by(spec, |description, fit, window| {
         geom_brep::OffsetFitLaneOf::remap(lane, description, fit, window, tol)

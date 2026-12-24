@@ -1323,6 +1323,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
             d: 0.0,
             tolerance: 0.0,
         },
+        OffsetFitError::NotAnOffset,
         OffsetFitError::NonFiniteSample { uv: (0.5, 0.25) },
         OffsetFitError::SeedOverCap {
             cap: OFFSET_FIT_SAMPLE_CAP,
@@ -1721,6 +1722,13 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         // Tier 3 arms that carry nothing nested.
         ValidationError::UncertifiableSurface { face },
         ValidationError::PoisonedSurfaceDescription { face },
+        ValidationError::ScrewCertification {
+            face,
+            error: geom_brep::ScrewFitError::Strays {
+                bound: 2.0e-9,
+                tolerance: 1.0e-9,
+            },
+        },
         ValidationError::ApproxLaneUnsupported {
             face,
             scalar: "interval",

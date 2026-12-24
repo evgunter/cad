@@ -152,6 +152,7 @@ pub mod recourse;
 pub mod roots;
 pub mod row_contact;
 pub mod rows;
+pub mod screw_fit;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
@@ -381,6 +382,7 @@ pub use reach::{
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use screw_fit::{FlatFit, ScrewFitError, ScrewLane, certify_screw};
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
 pub use shared_run::SharedRunRead;

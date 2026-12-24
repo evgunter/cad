@@ -1,0 +1,1133 @@
+//! **The fit of a curve swept by a screw, and its certificate**
+//! (`crates/sweep/README.md` `[sweep.screw]`; OFFSET-DESIGN O2, O3 and O5
+//! in the crate README).
+//!
+//! A screw turns, so no spline is a wall of one. The kernel stores what
+//! the wall is ([`geom::SweptByScrew`]: a curve, a screw and a rise) and a
+//! fit beside it, as it does for an offset.
+//!
+//! # The fit is one curve turned
+//!
+//! In the screw's frame, with the plane square to the axis read as the
+//! complex plane, the wall is
+//!
+//! ```text
+//! S(u, h) = ( F(u)·e^{iωh},  h ),      ω = 2π/climb
+//! ```
+//!
+//! with `F` the flat section ([`geom::surfaces::screw`]). The fit is the
+//! same product of two splines: `F̂(u)`, which stands for the flat section,
+//! and `Ê(v)`, which stands for the turn, with the height linear in `v`. So
+//! its net is the products of their poles.
+//!
+//! - **The turn** is a spline on even knots, whose pole `j` is
+//!   `λ·e^{iθg_j}` for `g_j` the mean of its knots and `θ` the turn over a
+//!   span. Moving one span along multiplies every pole by `e^{iθ}`, so each
+//!   span is the first one turned. `λ` is real and centres the error. The
+//!   ends are clamped by inserting knots, which moves no point. The knots
+//!   are whole multiples of a power of two, so *even* is exact.
+//! - **The flat section** is on even knots too, and its poles are the
+//!   same map read for any function: what takes `e^{st}` to
+//!   `λ(s)·e^{sg}` at every rate `s` takes a function to a sum of its
+//!   derivatives at `g` ([`moments`]). So it errs as little as the turn
+//!   does. It reads the section a little past its ends, where the curve
+//!   goes on, and its own two ends are then set to the section's.
+//!
+//! # The certificate
+//!
+//! With `q_i` the poles of `F̂`, and `Ê` written again from the knots,
+//!
+//! ```text
+//! |fit − S| ≤ |F̂|·|Ê − e^{iωh}|  +  |F̂ − F|  +  max |P_ij − (q_i·ê_j, z_j)|
+//! ```
+//!
+//! 1. *The turn* is proved on one span and holds on each, since `Ê`'s
+//!    poles are read off the formula that makes every span the first.
+//! 2. *The section* is proved on each span of `u`.
+//! 3. *The net* is read pole by pole against the product. The B-spline
+//!    weights sum to one, so the fit is within the largest difference of
+//!    the product. Nothing about the stored net is assumed: one pole moved
+//!    shows here, by the distance that it moved.
+//!
+//! The first two compare a polynomial with an analytic function over a
+//! span, as the difference of their Taylor coefficients about its middle
+//! and a Lagrange remainder read over the whole of it. Everything runs in
+//! interval arithmetic, whatever the scalar.
+
+use geom::{ApproxWindow, NurbsSurface, ScrewCertificate, SurfaceDescription, SweptByScrew};
+use geom_core::interval::certified_hi;
+use geom_core::scalar_map::Reads;
+use geom_core::spline::{KnotVector, Knots, SplineError};
+use geom_core::{
+    CertifiedBounds, CertifiedEnclosure, Interval, KERNEL_DEFECT_ENDING,
+    KERNEL_OR_FILE_DEFECT_ENDING, NOT_YET_ENDING, Point3, Real, SpanLocate, Tol,
+};
+
+/// The degree of both splines: the highest whose plane cap has its area
+/// read exactly (`props`).
+const DEGREE: usize = 5;
+
+/// How many Taylor coefficients a span is compared through; one more
+/// bounds the rest.
+const TERMS: usize = 12;
+
+/// The share of ε that a fit is made to. The rest is for what is built on
+/// a wall and certified within ε of it: its rims and its struts.
+const FIT_SHARE: f64 = 0.125;
+
+/// The fewest spans for each turn, of the screw and of the flat section:
+/// a control net that turns further in a span encloses its own normals
+/// too loosely for the readers of a face.
+const LEAST_PER_TURN: f64 = 24.0;
+
+/// The most spans either way. Past it a sweep refuses.
+const MOST_SPANS: usize = 1 << 14;
+
+/// Why a screw's wall was not fitted, or its fit not certified.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ScrewFitError {
+    /// The curve is of a kind whose flat section has no series here.
+    CurveKind {
+        /// Its kind.
+        kind: geom::CurveKind,
+    },
+    /// The description, or the net, holds a number that is not finite, or
+    /// a climb, a span or a rise with no extent.
+    NotFinite,
+    /// The fit would need more spans than [`MOST_SPANS`] in one direction.
+    TooManySpans {
+        /// The bound asked, in metres.
+        target: f64,
+    },
+    /// The certified distance between the fit and the screw is above ε.
+    Strays {
+        /// The certified bound, in metres.
+        bound: f64,
+        /// The bound it had to keep, in metres.
+        tolerance: f64,
+    },
+    /// The net is no turned section on even knots: not a screw's fit.
+    Shape,
+    /// The window is not the whole of the fit's chart.
+    Window,
+    /// The description is not a screw's.
+    NotAScrew,
+    /// A net the fit built does not stand as a spline surface.
+    Structure,
+}
+
+impl core::fmt::Display for ScrewFitError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::CurveKind { kind } => write!(
+                f,
+                "a screw's wall is swept from a straight segment or an arc, and this section has a \
+                 curve of another kind ({kind:?}). {NOT_YET_ENDING}"
+            ),
+            Self::NotFinite => f.write_str(
+                "a screw's wall holds a number that is not finite, or a climb with no extent. \
+                 Recourse: give the screw and its section finite numbers, and a climb",
+            ),
+            Self::TooManySpans { target } => write!(
+                f,
+                "a screw's wall cannot be fitted to {target:e} m within {MOST_SPANS} spans. \
+                 Recourse: fewer turns, a smaller section, or a coarser tolerance"
+            ),
+            Self::Strays { bound, tolerance } => write!(
+                f,
+                "a screw's wall is certified only to {bound:e} m of its screw, and the tolerance \
+                 is {tolerance:e} m. Recourse: read the body at the tolerance that it was built \
+                 at, or build it at this one"
+            ),
+            Self::Shape => write!(
+                f,
+                "a wall that claims to be a screw's is not one section turned. \
+                 {KERNEL_OR_FILE_DEFECT_ENDING}"
+            ),
+            Self::Window => write!(
+                f,
+                "a screw's wall is certified over its whole chart, and this one claims a part. \
+                 {KERNEL_OR_FILE_DEFECT_ENDING}"
+            ),
+            Self::NotAScrew => write!(
+                f,
+                "a surface read as a screw's wall describes no screw. \
+                 {KERNEL_OR_FILE_DEFECT_ENDING}"
+            ),
+            Self::Structure => write!(
+                f,
+                "a screw's wall did not stand as a spline surface. {KERNEL_DEFECT_ENDING}"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for ScrewFitError {}
+
+// ---------------------------------------------------------------- complex
+
+/// A point of the plane square to the axis, read as a complex number.
+type C<T> = (T, T);
+
+fn mul<T: Real>(a: C<T>, b: C<T>) -> C<T> {
+    (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0)
+}
+
+fn add<T: Real>(a: C<T>, b: C<T>) -> C<T> {
+    (a.0 + b.0, a.1 + b.1)
+}
+
+fn sub<T: Real>(a: C<T>, b: C<T>) -> C<T> {
+    (a.0 - b.0, a.1 - b.1)
+}
+
+fn scale<T: Real>(a: C<T>, k: T) -> C<T> {
+    (a.0 * k, a.1 * k)
+}
+
+fn cis<T: Real>(x: T) -> C<T> {
+    let (s, c) = x.sin_cos();
+    (c, s)
+}
+
+fn zero<T: Real>() -> C<T> {
+    (T::zero(), T::zero())
+}
+
+/// An upper bound on `|z|`.
+fn size(z: C<Interval>) -> f64 {
+    certified_hi((z.0.powi(2) + z.1.powi(2)).sqrt())
+}
+
+fn int(n: usize) -> f64 {
+    #[allow(clippy::cast_precision_loss)] // counts of spans and degrees, far below 2^53
+    let x = n as f64;
+    x
+}
+
+fn up(a: f64, b: f64) -> f64 {
+    certified_hi(Interval::from_f64(a) + Interval::from_f64(b))
+}
+
+fn up_mul(a: f64, b: f64) -> f64 {
+    certified_hi(Interval::from_f64(a) * Interval::from_f64(b))
+}
+
+// ------------------------------------------------------ the flat section
+
+/// **The Taylor coefficients of the flat section**, `n` of them, about the
+/// curve's parameter `t`: `F = w·e^{−iωz}` for `w` the curve in the plane
+/// square to the axis and `z` its height.
+fn flat_series<T: Real>(s: &SweptByScrew<T>, t: T, n: usize) -> Result<Vec<C<T>>, ScrewFitError> {
+    let frame = &s.screw.frame;
+    let (mut w, mut z) = (vec![zero(); n], vec![T::zero(); n]);
+    let mut put = |k: usize, p: (T, T, T)| {
+        if k < n {
+            w[k] = (p.0, p.1);
+            z[k] = p.2;
+        }
+    };
+    let turned = |v: geom_core::Vec3<T>| {
+        (
+            v.dot(frame.u_ref()),
+            v.dot(frame.v_ref()),
+            v.dot(frame.axis()),
+        )
+    };
+    // `centre + a·cos t + b·sin t`, by the angle addition of its phase.
+    let mut round = |centre: Point3<T>, a: geom_core::Vec3<T>, b: geom_core::Vec3<T>| {
+        let (sin, cos) = t.sin_cos();
+        let (c, a, b) = (frame.local(centre), turned(a), turned(b));
+        let mut over = T::one();
+        for k in 0..n {
+            // The k-th derivatives of cosine and sine at `t`.
+            let (dc, ds) = match k % 4 {
+                0 => (cos, sin),
+                1 => (T::zero() - sin, cos),
+                2 => (T::zero() - cos, T::zero() - sin),
+                _ => (sin, T::zero() - cos),
+            };
+            if k > 0 {
+                over = over / T::from_f64(int(k));
+            }
+            let at = |a: T, b: T| (a * dc + b * ds) * over;
+            let (mut x, mut y, mut h) = (at(a.0, b.0), at(a.1, b.1), at(a.2, b.2));
+            if k == 0 {
+                (x, y, h) = (x + c.0, y + c.1, h + c.2);
+            }
+            put(k, (x, y, h));
+        }
+    };
+    match &s.curve {
+        geom::Curve3::Line(line) => {
+            put(0, frame.local(line.origin + line.dir.get() * t));
+            put(1, turned(line.dir.get()));
+        }
+        geom::Curve3::Circle(c) => {
+            let (at, r) = (c.frame(), c.radius());
+            round(at.origin(), at.u_ref() * r, at.v_ref() * r);
+        }
+        geom::Curve3::Ellipse(_)
+        | geom::Curve3::Spiric { .. }
+        | geom::Curve3::Nurbs(_)
+        | geom::Curve3::Periodic(_) => {
+            return Err(ScrewFitError::CurveKind {
+                kind: s.curve.kind(),
+            });
+        }
+    }
+    // `y = e^{g}` for `g = −iωz`: `k·y_k = Σ j·g_j·y_{k−j}`.
+    let rate = T::zero() - s.screw.rate();
+    let mut y: Vec<C<T>> = Vec::with_capacity(n);
+    for k in 0..n {
+        if k == 0 {
+            y.push(cis(rate * z[0]));
+            continue;
+        }
+        let mut sum = zero();
+        for j in 1..=k {
+            sum = add(sum, scale(y[k - j], z[j] * T::from_f64(int(j))));
+        }
+        let turned = scale((T::zero() - sum.1, sum.0), rate);
+        y.push(scale(turned, T::one() / T::from_f64(int(k))));
+    }
+    Ok((0..n)
+        .map(|k| (0..=k).fold(zero(), |a, j| add(a, mul(w[j], y[k - j]))))
+        .collect())
+}
+
+// ------------------------------------------------------------- the turn
+
+/// The polar form of the degree-`p` spline on `knots` with poles `row`, on
+/// the span that starts at knot `span`, at `args`: `p` numbers, an
+/// argument `None` standing for the unit vector, whose polar form is a
+/// derivative.
+fn blossom<T: Real>(knots: &[f64], span: usize, row: &[C<T>], args: &[Option<f64>]) -> C<T> {
+    let p = row.len() - 1;
+    let mut d = row.to_vec();
+    for (r, arg) in args.iter().enumerate() {
+        for j in (r + 1..=p).rev() {
+            let (lo, hi) = (knots[j + span - p], knots[j + span - r]);
+            let step = sub(d[j], d[j - 1]);
+            let width = T::from_f64(hi) - T::from_f64(lo);
+            d[j] = match arg {
+                Some(t) => add(
+                    d[j - 1],
+                    scale(step, (T::from_f64(*t) - T::from_f64(lo)) / width),
+                ),
+                None => scale(step, T::one() / width),
+            };
+        }
+    }
+    d[p]
+}
+
+/// The Taylor coefficients about `mid` of a spline's piece on one span.
+fn piece_series<T: Real>(knots: &[f64], span: usize, row: &[C<T>], mid: f64) -> Vec<C<T>> {
+    let p = row.len() - 1;
+    let mut choose = 1.0;
+    (0..=p)
+        .map(|k| {
+            if k > 0 {
+                choose = choose * int(p + 1 - k) / int(k);
+            }
+            let args: Vec<Option<f64>> = (0..p).map(|i| (i >= k).then_some(mid)).collect();
+            scale(blossom(knots, span, row, &args), T::from_f64(choose))
+        })
+        .collect()
+}
+
+/// `λ`, which centres the turn's error: the real spline that the phases
+/// sum to is largest and least at a knot and at the middle of a span, by
+/// symmetry. A choice, so an `f64`, and any `λ` near one is as sound.
+fn centring(theta: f64) -> f64 {
+    let knots: Vec<f64> = (0..=2 * DEGREE).map(|k| int(k) - int(DEGREE)).collect();
+    let row: Vec<C<f64>> = (0..=DEGREE).map(|j| cis(theta * greville(j))).collect();
+    let at = |t: f64| {
+        let e = blossom(&knots, DEGREE, &row, &[Some(t); DEGREE]);
+        mul(e, cis(-theta * t)).0
+    };
+    2.0 / (at(0.0) + at(0.5))
+}
+
+/// The mean of the knots of the turn's pole `j`, in spans: its knots are
+/// `j + 1 − p ..= j`.
+fn greville(j: usize) -> f64 {
+    int(j) - int(DEGREE - 1) / 2.0
+}
+
+/// **The turn's spline** over `spans` even spans that each turn by
+/// `theta`: its poles on the clamped knots `0, 1 … spans`, by the formula
+/// in the module docs.
+fn turn_poles<T: Real>(spans: usize, theta: T, centre: f64) -> Vec<C<T>> {
+    let even: Vec<C<T>> = (0..spans + DEGREE)
+        .map(|j| scale(cis(theta * T::from_f64(greville(j))), T::from_f64(centre)))
+        .collect();
+    clamped(&even)
+}
+
+/// The poles on the clamped knots `0, 1 … n` of the spline whose poles on
+/// the even ones are `even`: knots inserted at its ends, which move no
+/// point.
+fn clamped<T: Real>(even: &[C<T>]) -> Vec<C<T>> {
+    let p = DEGREE;
+    let n = even.len() - p;
+    let knots: Vec<f64> = (0..=n + 2 * p).map(|k| int(k) - int(p)).collect();
+    // A clamped pole's own knots are an end's, repeated, where the even
+    // ones pass it: only the first and the last few differ.
+    let own = |j: usize| -> Vec<Option<f64>> {
+        (j + 1..=j + p)
+            .map(|k| Some((int(k) - int(p)).clamp(0.0, int(n))))
+            .collect()
+    };
+    (0..n + p)
+        .map(|j| {
+            if j + 1 >= p && j < n + 1 {
+                return even[j];
+            }
+            // Read on the end span, whose polar form has them all, and as
+            // weights: an enclosure's width then grows by their sum, and not
+            // by each step of the triangle.
+            let span = if j < p { p } else { p + n - 1 };
+            (0..=p).fold(zero(), |sum, i| {
+                let mut unit = [zero(); DEGREE + 1];
+                unit[i] = (T::one(), T::zero());
+                let weight = blossom(&knots, span, &unit, &own(j)).0;
+                add(sum, scale(even[span - p + i], weight))
+            })
+        })
+        .collect()
+}
+
+/// **The most that the turn's spline is off the turn**, for a unit radius,
+/// over one span and so over each: a span's poles are any other's by one
+/// rotation. `spans` bounds how far the phases go, and nothing else.
+fn turn_strays(theta: Interval, centre: f64) -> f64 {
+    let knots: Vec<f64> = (0..=2 * DEGREE).map(|k| int(k) - int(DEGREE)).collect();
+    let row: Vec<C<Interval>> = (0..=DEGREE)
+        .map(|j| {
+            scale(
+                cis(theta * Interval::from_f64(greville(j))),
+                Interval::from_f64(centre),
+            )
+        })
+        .collect();
+    let fit = piece_series(&knots, DEGREE, &row, 0.5);
+    let series = |t: Interval, n: usize| {
+        let mut out = vec![cis(theta * t)];
+        for k in 1..n {
+            let e: C<Interval> = out[k - 1];
+            out.push(scale(
+                (Interval::zero() - e.1, e.0),
+                theta / Interval::from_f64(int(k)),
+            ));
+        }
+        out
+    };
+    strays(
+        &fit,
+        &series(Interval::from_f64(0.5), TERMS),
+        series(Interval::from_bounds(0.0, 1.0), TERMS + 1)[TERMS],
+        0.5,
+    )
+}
+
+/// Into how many equal parts a span is cut to bound a difference on it.
+const PARTS: usize = 8;
+
+/// A bound on the difference of a polynomial, with the Taylor
+/// coefficients `fit` about a span's middle, and a function with the
+/// coefficients `of` there and `rest` over the whole span, `half` its half
+/// width: the difference's own polynomial, written again about the middle
+/// of each part, and the remainder.
+fn strays(fit: &[C<Interval>], of: &[C<Interval>], rest: C<Interval>, half: f64) -> f64 {
+    let half = Interval::from_f64(half);
+    let mut power = Interval::one();
+    // In units of the half span.
+    let mut left: Vec<C<Interval>> = Vec::with_capacity(of.len());
+    for (k, a) in of.iter().enumerate() {
+        let d = fit.get(k).map_or(*a, |f| sub(*f, *a));
+        left.push(scale(d, power));
+        power = power * half;
+    }
+    let reach = 1.0 / int(PARTS);
+    let most = (0..PARTS)
+        .map(|part| {
+            let at = Interval::from_f64((2.0 * int(part) + 1.0) / int(PARTS) - 1.0);
+            let mut here = left.clone();
+            for done in 0..here.len() {
+                for k in (done..here.len() - 1).rev() {
+                    here[k] = add(here[k], scale(here[k + 1], at));
+                }
+            }
+            // Horner from the far end keeps each term's bound a product.
+            here.iter()
+                .rev()
+                .fold(0.0, |sum, c| up(up_mul(sum, reach), size(*c)))
+        })
+        .fold(0.0, geom_core::interval::max_bound);
+    up(most, up_mul(size(rest), certified_hi(power)))
+}
+
+// ------------------------------------------------------------- the fit
+
+/// The knots `0, 1 … spans`, clamped, times the power of two that puts
+/// their end in `(1/2, 1]`.
+fn even_knots(spans: usize) -> Vec<f64> {
+    let step = 1.0 / int(spans.next_power_of_two());
+    let mut out = vec![0.0; DEGREE];
+    out.extend((0..=spans).map(|k| int(k) * step));
+    out.extend(core::iter::repeat_n(int(spans) * step, DEGREE));
+    out
+}
+
+/// **The weights of a function's Taylor coefficients in its pole**, on
+/// knots one apart and about the pole's site: `λ(s) = Σ m_k·s^k/k!` for
+/// `λ` the centring of `e^{st}` ([`centring`] at a real rate), so
+/// `m_k = k!·[s^k]λ`. Through degree five they reproduce a polynomial, and
+/// the next centres the error of what is left. A choice, as `λ` is.
+fn moments() -> [f64; TERMS] {
+    let knots: Vec<f64> = (0..=2 * DEGREE).map(|k| int(k) - int(DEGREE)).collect();
+    // `Σ_j B_j(t)·(g_j − t)^k/k!` at a knot and at the middle of a span.
+    let mean = |k: usize| -> f64 {
+        [0.0, 0.5]
+            .into_iter()
+            .map(|t| {
+                let row: Vec<C<f64>> = (0..=DEGREE)
+                    .map(|j| {
+                        let power = (1..=k).fold(1.0, |a, i| a * (greville(j) - t) / int(i));
+                        (power, 0.0)
+                    })
+                    .collect();
+                blossom(&knots, DEGREE, &row, &[Some(t); DEGREE]).0 / 2.0
+            })
+            .sum()
+    };
+    // The reciprocal series.
+    let of: [f64; TERMS] = core::array::from_fn(mean);
+    let mut out = [0.0; TERMS];
+    out[0] = 1.0 / of[0];
+    for k in 1..TERMS {
+        out[k] = (1..=k).map(|j| -of[j] * out[k - j]).sum::<f64>() / of[0];
+    }
+    core::array::from_fn(|k| (1..=k).fold(out[k], |a, i| a * int(i)))
+}
+
+/// The flat section's poles over `spans` even spans of the curve (module
+/// docs), with the knots that they stand on.
+fn section_poles<T: Real>(
+    s: &SweptByScrew<T>,
+    spans: usize,
+) -> Result<(Vec<f64>, Vec<C<T>>), ScrewFitError> {
+    let weights = moments();
+    let (a, b) = s.span;
+    let along = (b - a) / T::from_f64(int(spans));
+    let even = (0..spans + DEGREE)
+        .map(|j| {
+            let series = flat_series(s, a + along * T::from_f64(greville(j)), TERMS)?;
+            let mut power = T::one();
+            Ok(series.into_iter().zip(weights).fold(zero(), |sum, (c, m)| {
+                let term = scale(c, power * T::from_f64(m));
+                power = power * along;
+                add(sum, term)
+            }))
+        })
+        .collect::<Result<Vec<_>, ScrewFitError>>()?;
+    let mut poles = clamped(&even);
+    let last = poles.len() - 1;
+    poles[0] = flat_series(s, a, 1)?[0];
+    poles[last] = flat_series(s, b, 1)?[0];
+    let mut knots = vec![0.0; DEGREE + 1];
+    knots.extend((1..spans).map(|k| int(k) / int(spans)));
+    knots.extend(core::iter::repeat_n(1.0, DEGREE + 1));
+    Ok((knots, poles))
+}
+
+/// A description read as enclosures, each certified and bounded.
+fn enclosed<T: CertifiedEnclosure>(
+    s: &SweptByScrew<T>,
+) -> Result<SweptByScrew<Interval>, ScrewFitError> {
+    s.read_brackets_whole()
+        .filter(|s| {
+            let o = s.screw.frame.origin();
+            let (a, b) = s.span;
+            let bounded = [s.screw.climb, s.screw.rate(), s.rise, a, b, o.x, o.y, o.z];
+            bounded
+                .into_iter()
+                .all(|x| x.is_certified() && x.is_bounded())
+        })
+        .ok_or(ScrewFitError::NotFinite)
+}
+
+/// The most that the poles `row` on `knots` are off the flat section over
+/// the whole curve.
+fn section_strays(
+    s: &SweptByScrew<Interval>,
+    knots: &[f64],
+    row: &[C<Interval>],
+) -> Result<f64, ScrewFitError> {
+    let p = row.len() + 1;
+    let p = knots.len() - p;
+    let (a, b) = s.span;
+    let along = b - a;
+    let mut most: f64 = 0.0;
+    for k in p..knots.len() - p - 1 {
+        let (lo, hi) = (knots[k], knots[k + 1]);
+        if lo >= hi {
+            continue;
+        }
+        let mid = lo + (hi - lo) / 2.0;
+        let half = certified_hi(
+            (Interval::from_f64(hi) - Interval::from_f64(mid))
+                .max(Interval::from_f64(mid) - Interval::from_f64(lo)),
+        );
+        let at = |x: Interval| a + along * x;
+        // The section's series runs in the curve's parameter; the fit's in
+        // the share of it.
+        let shares = |c: Vec<C<Interval>>| {
+            let mut power = Interval::one();
+            c.into_iter()
+                .map(|c| {
+                    let out = scale(c, power);
+                    power = power * along;
+                    out
+                })
+                .collect::<Vec<_>>()
+        };
+        let of = shares(flat_series(s, at(Interval::from_f64(mid)), TERMS)?);
+        let rest = shares(flat_series(
+            s,
+            at(Interval::from_bounds(lo, hi)),
+            TERMS + 1,
+        )?)[TERMS];
+        let fit = piece_series(knots, k, &row[k - p..=k], mid);
+        most = geom_core::interval::max_bound(most, strays(&fit, &of, rest, half));
+    }
+    Ok(most)
+}
+
+/// The least number of spans from `least` on, growing by a third, whose
+/// bound `strays` answers is within `target`, or past which more spans do
+/// not help: what is left then is the width of the numbers themselves,
+/// which the certificate answers for.
+fn spans_within(
+    least: f64,
+    target: f64,
+    mut strays: impl FnMut(usize) -> Result<f64, ScrewFitError>,
+) -> Result<usize, ScrewFitError> {
+    if !least.is_finite() || least > int(MOST_SPANS) {
+        return Err(ScrewFitError::TooManySpans { target });
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    // read finite, at most MOST_SPANS
+    let mut spans = (least.ceil() as usize).max(1);
+    let mut before = f64::INFINITY;
+    loop {
+        let now = strays(spans)?;
+        if now <= target || now > before / 2.0 {
+            return Ok(spans);
+        }
+        before = now;
+        spans += spans.div_ceil(3);
+        if spans > MOST_SPANS {
+            return Err(ScrewFitError::TooManySpans { target });
+        }
+    }
+}
+
+/// **The spans of the turn for walls that reach `far` from the axis**: the
+/// fewest whose turn strays by half of the fit's share of ε at `far`. The
+/// walls of one sweep take one count, so that two of them hold their
+/// shared strut as one column.
+///
+/// # Errors
+///
+/// [`ScrewFitError::NotFinite`], [`ScrewFitError::TooManySpans`].
+pub fn turn_spans<T: SpanLocate>(
+    screw: &geom::Screw<T>,
+    rise: T,
+    far: f64,
+    tol: Tol,
+) -> Result<usize, ScrewFitError> {
+    let mid = |x: T| x.middle();
+    let turned = mid(rise * screw.rate()).ok_or(ScrewFitError::NotFinite)?;
+    let target = tol.eps() * FIT_SHARE / 2.0;
+    let least = ((turned / core::f64::consts::TAU).abs() * LEAST_PER_TURN).max(int(DEGREE));
+    spans_within(least, target, |n| {
+        let theta = turned / int(n);
+        Ok(up_mul(
+            turn_strays(Interval::from_f64(theta), centring(theta)),
+            far,
+        ))
+    })
+}
+
+/// One wall's flat section, fitted: the knots and the poles, in the plane
+/// square to the axis at the frame's height.
+#[derive(Clone, Debug)]
+pub struct FlatFit<T: Real> {
+    knots: Vec<f64>,
+    poles: Vec<C<T>>,
+}
+
+impl<T: Real> FlatFit<T> {
+    /// The section's two ends, in the frame's coordinates.
+    pub fn ends(&self) -> [(T, T); 2] {
+        [self.poles[0], self.poles[self.poles.len() - 1]]
+    }
+
+    /// The same fit with its ends at `ends`: the points that the walls
+    /// beside it hold.
+    #[must_use]
+    pub fn between(mut self, ends: [(T, T); 2]) -> Self {
+        let last = self.poles.len() - 1;
+        self.poles[0] = ends[0];
+        self.poles[last] = ends[1];
+        self
+    }
+}
+
+impl<T: SpanLocate> FlatFit<T> {
+    /// How far from the axis the section reaches at most: its poles' hull
+    /// holds it.
+    pub fn reach(&self) -> f64 {
+        let hi = |x: T| {
+            x.structure_ends()
+                .map_or(f64::NAN, |e| e.lo().abs().max(e.hi().abs()))
+        };
+        self.poles
+            .iter()
+            .map(|p| hi(p.0).hypot(hi(p.1)))
+            .fold(0.0, f64::max)
+    }
+}
+
+/// **The flat section of `s`, fitted** to half of the fit's share of ε,
+/// on spans chosen by the bound that the certificate proves.
+///
+/// # Errors
+///
+/// [`ScrewFitError`]: the curve's kind, a number that is not finite, or no
+/// fit within the most spans.
+pub fn fit_section<T: SpanLocate + CertifiedEnclosure>(
+    s: &SweptByScrew<T>,
+    tol: Tol,
+) -> Result<FlatFit<T>, ScrewFitError> {
+    let target = tol.eps() * FIT_SHARE / 2.0;
+    let read = enclosed(s)?;
+    // The turn of the flat section's tangent: the curve's own, and the
+    // screw's over the curve's heights.
+    let ends = [read.span.0, read.span.1];
+    let own = match &read.curve {
+        geom::Curve3::Circle(_) => certified_hi((ends[1] - ends[0]).abs()),
+        _ => 0.0,
+    };
+    let along = (read.span.1 - read.span.0) / Interval::from_f64(8.0);
+    let heights: f64 = (0..8)
+        .map(|k| {
+            let z = |k: usize| {
+                let p = read
+                    .curve
+                    .eval(read.span.0 + along * Interval::from_f64(int(k)));
+                read.screw.frame.height(p)
+            };
+            certified_hi(((z(k + 1) - z(k)) * read.screw.rate()).abs())
+        })
+        .sum();
+    let least = ((own + heights) / core::f64::consts::TAU * LEAST_PER_TURN).max(int(DEGREE));
+    let spans = spans_within(least, target, |n| {
+        let (knots, mut row) = section_poles(&read, n)?;
+        // The net's poles are points, or near them.
+        for p in &mut row {
+            let mid = |x: Interval| Interval::from_f64(x.middle().unwrap_or(f64::NAN));
+            *p = (mid(p.0), mid(p.1));
+        }
+        section_strays(&read, &knots, &row)
+    })?;
+    let (knots, poles) = section_poles(s, spans)?;
+    Ok(FlatFit { knots, poles })
+}
+
+/// **The wall**: `section` turned over `spans` even spans of the screw's
+/// rise (module docs).
+///
+/// # Errors
+///
+/// [`ScrewFitError::Structure`] where the net does not stand as a spline
+/// surface, which a non-finite number in it makes.
+pub fn wall<T: SpanLocate>(
+    s: &SweptByScrew<T>,
+    section: &FlatFit<T>,
+    spans: usize,
+) -> Result<geom::SurfaceSpec<T>, ScrewFitError> {
+    let theta = s.rise * s.screw.rate() / T::from_f64(int(spans));
+    let centre = centring(theta.middle().ok_or(ScrewFitError::NotFinite)?);
+    let turn = turn_poles(spans, theta, centre);
+    let knots = even_knots(spans);
+    let mut net = Vec::with_capacity(section.poles.len() * turn.len());
+    let heights: Vec<T> = (0..turn.len())
+        .map(|j| s.rise * T::from_f64(share(&knots, j)))
+        .collect();
+    for q in &section.poles {
+        for (e, z) in turn.iter().zip(&heights) {
+            let w = mul(*q, *e);
+            net.push(s.screw.frame.at_local((w.0, w.1, *z)));
+        }
+    }
+    let of = |_: SplineError| ScrewFitError::Structure;
+    let held = |knots: Vec<f64>| Knots::from(KnotVector::clamped(knots, DEGREE)?).map(T::from_f64);
+    let ones = vec![T::one(); net.len()];
+    let fit = NurbsSurface::new(
+        held(section.knots.clone()).map_err(of)?,
+        held(knots).map_err(of)?,
+        net,
+        ones,
+    )
+    .map_err(of)?;
+    Ok(geom::SurfaceSpec {
+        description: SurfaceDescription::Screw(s.clone()),
+        window: ApproxWindow::of(&fit),
+        fit,
+    })
+}
+
+/// The share of the rise at which pole `j` stands: the mean of its knots
+/// over the last, and exactly the ends at the ends.
+fn share(knots: &[f64], j: usize) -> f64 {
+    let end = knots[knots.len() - 1];
+    if j + DEGREE + 2 == knots.len() {
+        return 1.0;
+    }
+    knots[j + 1..=j + DEGREE].iter().sum::<f64>() / int(DEGREE) / end
+}
+
+// ----------------------------------------------------- the certificate
+
+/// The certificate of `fit` against the screw that `description` states,
+/// over the whole chart, at the run's ε (module docs).
+///
+/// # Errors
+///
+/// [`ScrewFitError::Strays`] where the bound is above ε, and the shape,
+/// window and finiteness refusals.
+// bounds: screw-fit — the enclosures of the net and the description the certificate is proved on
+pub fn certify_screw<T: CertifiedBounds>(
+    description: &SurfaceDescription<T>,
+    fit: &NurbsSurface<T>,
+    window: ApproxWindow,
+    tol: Tol,
+) -> Result<ScrewCertificate, ScrewFitError> {
+    let SurfaceDescription::Screw(stated) = description else {
+        return Err(ScrewFitError::NotAScrew);
+    };
+    if window != ApproxWindow::of(fit) {
+        return Err(ScrewFitError::Window);
+    }
+    let s = enclosed(stated)?;
+    let (ku, kv) = (fit.knots_u_f64_interim(), fit.knots_v_f64_interim());
+    let spans = kv.control_count().saturating_sub(DEGREE);
+    if ku.degree() != DEGREE
+        || kv.degree() != DEGREE
+        || spans == 0
+        || kv.knots() != even_knots(spans)
+        || ku.domain() != (0.0, 1.0)
+        || fit.constant_weight().is_none()
+    {
+        return Err(ScrewFitError::Shape);
+    }
+    let theta = s.rise * s.screw.rate() / Interval::from_f64(int(spans));
+    let centre = centring(theta.middle().ok_or(ScrewFitError::NotFinite)?);
+    let turn = turn_poles(spans, theta, centre);
+    let (nu, nv) = fit.control_counts();
+    let local = |i: usize, j: usize| {
+        let p = fit.control()[i * nv + j];
+        s.screw.frame.local(p.map(Interval::from_certified))
+    };
+    // The section's poles are the first row's, turned back by the turn's
+    // first pole.
+    let first = turn[0];
+    let norm = first.0.powi(2) + first.1.powi(2);
+    let back = (first.0 / norm, Interval::zero() - first.1 / norm);
+    let section: Vec<C<Interval>> = (0..nu)
+        .map(|i| {
+            let (x, y, _) = local(i, 0);
+            mul((x, y), back)
+        })
+        .collect();
+    let mut net_sup: f64 = 0.0;
+    let worse = geom_core::interval::max_bound;
+    for (j, e) in turn.iter().enumerate() {
+        let z = s.rise * Interval::from_f64(share(kv.knots(), j));
+        for (i, q) in section.iter().enumerate() {
+            let (x, y, h) = local(i, j);
+            let w = mul(*q, *e);
+            let d = (x - w.0).powi(2) + (y - w.1).powi(2) + (h - z).powi(2);
+            net_sup = worse(net_sup, certified_hi(d));
+        }
+    }
+    net_sup = certified_hi(Interval::from_f64(net_sup).sqrt());
+    let reach = section.iter().map(|q| size(*q)).fold(0.0, worse);
+    let turn_sup = up_mul(turn_strays(theta, centre), reach);
+    let section_sup = section_strays(&s, ku.knots(), &section)?;
+    let hull_sup = up(up(section_sup, turn_sup), net_sup);
+    if !hull_sup.is_finite() {
+        return Err(ScrewFitError::NotFinite);
+    }
+    if hull_sup > tol.eps() {
+        return Err(ScrewFitError::Strays {
+            bound: hull_sup,
+            tolerance: tol.eps(),
+        });
+    }
+    Ok(ScrewCertificate {
+        spans: u32::try_from(spans).map_err(|_| ScrewFitError::Shape)?,
+        section_sup,
+        turn_sup,
+        net_sup,
+        hull_sup,
+    })
+}
+
+// ------------------------------------------------------------ the lane
+
+/// The body of [`ScrewLane::certify`].
+type Certify<T> = fn(
+    &SurfaceDescription<T>,
+    &NurbsSurface<T>,
+    ApproxWindow,
+    Tol,
+) -> Result<ScrewCertificate, ScrewFitError>;
+
+/// **The door that certifies a screw's wall**, as a pass that runs at
+/// every scalar holds it. Its one constructor asks for certification
+/// arithmetic, so a value of it says that the scalar certifies; at a dual
+/// the type has no value.
+///
+/// ```compile_fail,E0277
+/// let _ = geom_brep::ScrewLane::<geom_core::Dual64>::certified();
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct ScrewLane<T: Real> {
+    certify: Certify<T>,
+}
+
+// bounds: screw-fit — the lane's one constructor: the certification right its value stands for
+impl<T: CertifiedBounds> ScrewLane<T> {
+    /// The certifying body.
+    #[must_use]
+    pub const fn certified() -> Self {
+        Self {
+            certify: certify_screw::<T>,
+        }
+    }
+}
+
+impl<T: Real> ScrewLane<T> {
+    /// [`certify_screw`].
+    ///
+    /// # Errors
+    ///
+    /// The certificate's own.
+    pub fn certify(
+        self,
+        description: &SurfaceDescription<T>,
+        fit: &NurbsSurface<T>,
+        window: ApproxWindow,
+        tol: Tol,
+    ) -> Result<ScrewCertificate, ScrewFitError> {
+        (self.certify)(description, fit, window, tol)
+    }
+
+    /// The same, held as the scalar holds a record.
+    ///
+    /// # Errors
+    ///
+    /// The certificate's own.
+    pub fn held(
+        self,
+        description: &SurfaceDescription<T>,
+        fit: &NurbsSurface<T>,
+        window: ApproxWindow,
+        tol: Tol,
+    ) -> Result<T::Carries<ScrewCertificate>, ScrewFitError> {
+        T::certified(Derived(self.certify(description, fit, window, tol)))
+    }
+}
+
+/// A certificate that was derived, handed to the scalar to hold.
+struct Derived(Result<ScrewCertificate, ScrewFitError>);
+
+impl<T: Real> geom_core::CertifyHalf<T> for Derived {
+    type Record = ScrewCertificate;
+    type Finding = ScrewFitError;
+
+    fn run(self) -> Result<ScrewCertificate, ScrewFitError> {
+        self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use geom::{Curve3, Frame, Screw};
+    use geom_core::{UnitVec3, Vec3};
+    use std::sync::Arc;
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+
+    fn long(v: Vec3<f64>) -> f64 {
+        v.norm_squared().sqrt()
+    }
+
+    /// The four pieces of an M6 x 1 outline over one climb, in the plane
+    /// that holds the axis, as a screw of either hand moves them; and the
+    /// arc of a round wire that stands square to the axis.
+    fn cases() -> Vec<(&'static str, SweptByScrew<f64>)> {
+        let axis = Vec3::new(1.0, 2.0, 2.0) / 3.0;
+        let out = Vec3::new(2.0, 1.0, -2.0) / 3.0;
+        let frame = Frame::new(Point3::new(0.3, -0.2, 0.1), axis, out);
+        let at = |r: f64, z: f64| frame.at_local((r, 0.0, z));
+        let line = |a: Point3<f64>, b: Point3<f64>| {
+            let d = b - a;
+            (Curve3::line(a, UnitVec3::squared(d)), (0.0, long(d)))
+        };
+        let mut out_cases = Vec::new();
+        for climb in [1.0e-3, -1.0e-3] {
+            let r = 3.0e-3;
+            let depth = 0.541_265_877e-3;
+            let screw = Screw { frame, climb };
+            for (name, a, b) in [
+                ("crest", at(r, 0.0), at(r, 0.125e-3)),
+                ("flank", at(r, 0.125e-3), at(r - depth, 0.4375e-3)),
+                ("root", at(r - depth, 0.4375e-3), at(r - depth, 0.6875e-3)),
+            ] {
+                let (curve, span) = line(a, b);
+                out_cases.push((
+                    name,
+                    SweptByScrew {
+                        screw,
+                        curve,
+                        span,
+                        rise: 1.0e-3,
+                    },
+                ));
+            }
+            // An arc that crosses the axis' plane, and one square to it.
+            let tilted = Frame::new(at(8.0e-3, 0.0), frame.v_ref(), frame.u_ref());
+            let square = Frame::new(at(8.0e-3, 0.0), frame.axis(), frame.u_ref());
+            for (name, place) in [("coil", tilted), ("disc", square)] {
+                out_cases.push((
+                    name,
+                    SweptByScrew {
+                        screw: Screw {
+                            frame,
+                            climb: climb * 5.0,
+                        },
+                        curve: Curve3::circle(
+                            place.origin(),
+                            place.axis(),
+                            geom_core::Size::fixture(1.0e-3),
+                            place.u_ref(),
+                        ),
+                        span: (0.4, 4.7),
+                        rise: 5.0e-3,
+                    },
+                ));
+            }
+        }
+        out_cases
+    }
+
+    fn built(s: &SweptByScrew<f64>, tol: Tol) -> geom::SurfaceSpec<f64> {
+        let section = fit_section(s, tol).expect("fits");
+        let spans = turn_spans(&s.screw, s.rise, section.reach(), tol).expect("turns");
+        wall(s, &section, spans).expect("stands")
+    }
+
+    #[test]
+    fn a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much() {
+        for (name, one) in cases() {
+            for turns in [1.0, 20.0] {
+                let s = SweptByScrew {
+                    rise: one.rise * turns,
+                    ..one.clone()
+                };
+                let spec = built(&s, tol());
+                let cert = certify_screw(&spec.description, &spec.fit, spec.window, tol())
+                    .unwrap_or_else(|e| panic!("{name} at {turns}: {e}"));
+                assert!(cert.hull_sup <= tol().eps() / 4.0, "{name}: {cert:?}");
+                let (_, end) = spec.window.v;
+                let mut most: f64 = 0.0;
+                for i in 0..=37 {
+                    for j in 0..=101 {
+                        let (u, v) = (f64::from(i) / 37.0, f64::from(j) / 101.0);
+                        let p = spec.fit.eval(u, v * end);
+                        most = most.max(long(p - s.at(u, v * s.rise)));
+                    }
+                }
+                assert!(
+                    most <= cert.hull_sup && most > cert.hull_sup / 500.0,
+                    "{name} at {turns}: {most:e} sampled, {cert:?}"
+                );
+            }
+        }
+    }
+
+    /// One pole moved by more than ε is refused, wherever it stands, and
+    /// one moved by less shows in the certificate; a screw of the other
+    /// hand, or of another climb, is not this net's.
+    #[test]
+    fn a_wall_that_strays_from_its_screw_is_refused() {
+        let (_, s) = cases().remove(1);
+        let spec = built(&s, tol());
+        let ask = |d: &SurfaceDescription<f64>, fit: &NurbsSurface<f64>| {
+            certify_screw(d, fit, spec.window, tol())
+        };
+        let eps = tol().eps();
+        let honest = ask(&spec.description, &spec.fit).expect("certifies");
+        let (nu, nv) = spec.fit.control_counts();
+        for at in [0, nv - 1, (nu / 2) * nv + nv / 2, nu * nv - 1] {
+            let moved = |by: f64| {
+                spec.fit.map_points_indexed(|k, p| {
+                    if k == at {
+                        p + Vec3::new(by, 0.0, 0.0)
+                    } else {
+                        p
+                    }
+                })
+            };
+            assert!(matches!(
+                ask(&spec.description, &moved(100.0 * eps)),
+                Err(ScrewFitError::Strays { .. })
+            ));
+            let small = ask(&spec.description, &moved(0.5 * eps)).expect("within the tolerance");
+            assert!(small.hull_sup > honest.hull_sup + 0.3 * eps);
+        }
+        for screw in [
+            Screw {
+                climb: -s.screw.climb,
+                ..s.screw
+            },
+            Screw {
+                climb: s.screw.climb * 1.1,
+                ..s.screw
+            },
+        ] {
+            let other = SurfaceDescription::Screw(SweptByScrew { screw, ..s.clone() });
+            assert!(matches!(
+                ask(&other, &spec.fit),
+                Err(ScrewFitError::Strays { .. })
+            ));
+        }
+        // An uneven knot, or a chart cut short.
+        let split = spec.fit.insert_knot_v(0.3, 1).expect("a knot");
+        assert_eq!(ask(&spec.description, &split), Err(ScrewFitError::Shape));
+        let offset = SurfaceDescription::Offset {
+            base: Arc::new(spec.fit.clone()),
+            d: 1.0,
+        };
+        assert_eq!(ask(&offset, &spec.fit), Err(ScrewFitError::NotAScrew));
+    }
+}

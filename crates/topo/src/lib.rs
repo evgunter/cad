@@ -1797,8 +1797,8 @@ pub use geom_brep::{
     Structural, SurfacePair,
 };
 pub use geometry::{
-    ApproxRead, CurveKey, HeldOffset, Pending, PointKey, SurfaceKey, SurfaceMiss, SurfaceSlot,
-    UncertifiedApprox,
+    ApproxRead, CurveKey, HeldOffset, HeldScrew, Pending, PointKey, ScrewRead, SurfaceKey,
+    SurfaceMiss, SurfaceSlot, UncertifiedApprox,
 };
 pub use instance::{
     GraftKeys, graft_disjoint, graft_disjoint_all, graft_disjoint_all_keyed, per_part_gate_owed,

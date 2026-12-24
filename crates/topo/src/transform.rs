@@ -397,7 +397,7 @@ fn map_surface<T: Real>(
         // certificate to re-derive and no fit door to reach
         // (`NurbsSurface::map_points` states what the caller owes).
         Surface::Nurbs(ref n) => Surface::Nurbs(Arc::new(n.map_points(|p| map.transform_point(p)))),
-        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx(map, hand, a))),
+        Surface::Approx(ref a) => Surface::Approx(Arc::new(map_approx(map, hand, motion, a))),
     })
 }
 
@@ -416,7 +416,7 @@ pub(crate) fn map_approx_under<T: Real>(
     iso: &Isometry<T>,
     a: &geom::ApproxSurface<T>,
 ) -> geom::ApproxSurface<T> {
-    map_approx(&iso.to_affine(), iso.hand(), a)
+    map_approx(&iso.to_affine(), iso.hand(), iso.motion(), a)
 }
 
 /// **The mapped approximating surface**: the offset description's base
@@ -429,20 +429,41 @@ pub(crate) fn map_approx_under<T: Real>(
 /// under a reflection. The slot carries the certificate across with the
 /// support it was derived on, so the finish derives it again on the
 /// image (O5).
+///
+/// A screw's wall maps by its frame and its curve. A reflection keeps the
+/// axis and the heights along it and turns the other way about it, so the
+/// climb changes sign: the image is a screw of the other hand.
 fn map_approx<T: Real>(
     map: &Affine3<T>,
     hand: Hand,
+    motion: Option<&RigidMotion<T>>,
     a: &geom::ApproxSurface<T>,
 ) -> geom::ApproxSurface<T> {
     let old = a.spec();
-    let geom::SurfaceDescription::Offset { ref base, d } = old.description;
-    let base = Arc::new(base.map_points(|p| map.transform_point(p)));
-    let d = match hand {
-        Hand::Proper => d,
-        Hand::Improper => -d,
+    let handed = |x: T| match hand {
+        Hand::Proper => x,
+        Hand::Improper => -x,
+    };
+    let description = match &old.description {
+        geom::SurfaceDescription::Offset { base, d } => geom::SurfaceDescription::Offset {
+            base: Arc::new(base.map_points(|p| map.transform_point(p))),
+            d: handed(*d),
+        },
+        geom::SurfaceDescription::Screw(swept) => {
+            let (curve, stretch) = map_curve(map, hand, motion, &swept.curve);
+            geom::SurfaceDescription::Screw(geom::SweptByScrew {
+                screw: geom::Screw {
+                    frame: map_frame(map, hand, motion, &swept.screw.frame, false),
+                    climb: handed(swept.screw.climb),
+                },
+                curve,
+                span: (swept.span.0 * stretch, swept.span.1 * stretch),
+                rise: swept.rise,
+            })
+        }
     };
     geom::ApproxSurface::new(geom::SurfaceSpec {
-        description: geom::SurfaceDescription::Offset { base, d },
+        description,
         fit: old.fit.map_points(|p| map.transform_point(p)),
         window: old.window,
     })
@@ -471,22 +492,27 @@ pub(crate) fn map_carrier_stretched<T: Real>(
     iso: &Isometry<T>,
     c: &Curve3<T>,
 ) -> Result<(Curve3<T>, T), TransformError> {
-    let (map, hand) = (&iso.to_affine(), iso.hand());
+    Ok(map_curve(&iso.to_affine(), iso.hand(), iso.motion(), c))
+}
+
+/// [`map_carrier_stretched`]'s map.
+fn map_curve<T: Real>(
+    map: &Affine3<T>,
+    hand: Hand,
+    motion: Option<&RigidMotion<T>>,
+    c: &Curve3<T>,
+) -> (Curve3<T>, T) {
     // A conic's frame: the frame's own image under a motion, and under a
     // reflection the axial axis, so the image keeps its parameter.
-    let motion = match iso {
-        Isometry::Proper(motion) => Some(motion),
-        Isometry::Improper(_) => None,
-    };
     let frame = |f: &geom::Frame<T>| map_frame(map, hand, motion, f, true);
-    Ok((
+    (
         match *c {
             Curve3::Line(geom::Line { origin, dir }) => {
                 // An isometry's image of a unit direction: measured, and
                 // squared past its rounding with the parameter stretched
                 // to match.
                 let (dir, stretch) = dir.through_isometry(map.linear);
-                return Ok((Curve3::line(map.transform_point(origin), dir), stretch));
+                return (Curve3::line(map.transform_point(origin), dir), stretch);
             }
             // A rigid map preserves the sizes and the frame's orthonormality —
             // the ellipse's axis ordering transfers unchanged, so no
@@ -507,13 +533,11 @@ pub(crate) fn map_carrier_stretched<T: Real>(
                 // one oval; under a reflection the image keeps its `v` with
                 // `axis` mapped and the plane's side negated.
                 // Under a motion the frame is moved, as a conic's is.
-                let (frame, offset) = match iso {
-                    Isometry::Proper(motion) => (carrier_frame.moved(motion), offset),
+                let (frame, offset) = match motion {
+                    Some(motion) => (carrier_frame.moved(motion), offset),
                     // `(M·a, −M·u)`, its `v` then `M·v`: the frame
                     // with `u` reversed.
-                    Isometry::Improper(_) => {
-                        (carrier_frame.reflected(map, geom_core::Negated::U), -offset)
-                    }
+                    None => (carrier_frame.reflected(map, geom_core::Negated::U), -offset),
                 };
                 Curve3::Spiric {
                     frame,
@@ -531,7 +555,7 @@ pub(crate) fn map_carrier_stretched<T: Real>(
             }
         },
         T::one(),
-    ))
+    )
 }
 
 /// Applies the rigid motion to every geometric datum of `body`, returning
