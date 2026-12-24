@@ -29,9 +29,15 @@ All four now refuse at `SelfGap` for a rest. At 1e-9 and 1e-6 all four hold.
 The band's edge, `10 ε`, is 1.37e-11, inside each bracket.
 
 **Later the same day, on main `5ab24b01fe`,** all four asks refuse by
-`Budget { stop: RunFloor }` instead, which carries no bracket. The rests are the
-same but for the second ask's, now 34v1 and not 29v1. The
-table and what follows are of the earlier reading, on `b3354a4a25`.
+`Budget { stop: RunFloor }` for a rest instead, which carries no bracket. The rests
+are the same but for the second ask's, now 34v1 and not 29v1. The table and what
+follows are of the earlier reading, on `b3354a4a25`. Which change moved it is not
+established: PRs 10538 and 10569 both changed this reading in between, and the
+diff of neither shows it.
+
+**A second body**, met by the shared-edge lane of EMBEDGATE at the same ε: a ball,
+faces 1v1 and 7v3, `RunFloor` for the rest of edge 8v1. Reported, not looked at
+here, and whether its rest starts short for the same reason is not known.
 
 **The edges are well clear.** Measured at `f64` on the stored curves, each point
 projected onto the wall's net: each leaves the wall at 45°, its distance 0.7071 of
@@ -64,4 +70,4 @@ rounding is a large share of so short a knot span.
 ## Done when
 
 The four asks hold at the least ε. The row above then loses its exception
-(`by_an_edges_rest`).
+(`by_an_edges_rest`). The ball's pair is asked again.
