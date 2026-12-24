@@ -5527,7 +5527,7 @@ fn place_on_pair<T: geom::StoresFoot>(
         Margin::levered(sine, arm),
         band,
     )
-    .map_err(esc)?
+    .map_err(|e| esc(e.erased()))?
     {
         Sign::Positive => {
             let (t, _) =

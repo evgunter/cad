@@ -1183,7 +1183,8 @@ pub(crate) fn node_near<T: Decide>(
         .map(|n| (n.point, n.point.distance(p)))
         .collect();
     let cmp = |x: &(Point3<T>, T), y: &(Point3<T>, T)| {
-        decide(OffsetDeriveRead::SectionBranch, Margin::of(x.1 - y.1), band).map_err(Undecided::of)
+        decide(OffsetDeriveRead::SectionBranch, Margin::of(x.1 - y.1), band)
+            .map_err(|e| Undecided::of(e.erased()))
     };
     match argmin_decided(reached, cmp, FreeOf::Nothing) {
         Ok(best) => Ok(Ok(best.map(|(point, _)| point))),
@@ -1325,7 +1326,9 @@ fn continuing_at<T: geom::StoresFoot>(
                 OffsetDeriveRead::SectionTurn,
                 Margin::of(along(v, way(q))),
                 band,
-            )? {
+            )
+            .map_err(Escalation::erased)?
+            {
                 Sign::Positive => Some(false),
                 Sign::Negative => Some(true),
                 Sign::Zero => None,
@@ -1346,7 +1349,10 @@ fn continuing_at<T: geom::StoresFoot>(
         let cosine = along(if back { -tangent } else { tangent }, d);
         // Decided against the old edge, it is a crossing beside it.
         // question-mark: not-a-search — every component's sense is needed.
-        if decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)? == Sign::Negative {
+        if decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
+            .map_err(Escalation::erased)?
+            == Sign::Negative
+        {
             continue;
         }
         passing.push(Passing {
@@ -1362,7 +1368,7 @@ fn continuing_at<T: geom::StoresFoot>(
             Margin::of(x.gap - y.gap),
             band,
         )
-        .map_err(Undecided::of)
+        .map_err(|e| Undecided::of(e.erased()))
     };
     let best = match argmin_decided(passing, cmp, FreeOf::Nothing) {
         Ok(Some(best)) => best,
@@ -1379,7 +1385,9 @@ fn continuing_at<T: geom::StoresFoot>(
         OffsetDeriveRead::SectionSense,
         Margin::of(best.cosine),
         band,
-    )? != Sign::Positive
+    )
+    .map_err(Escalation::erased)?
+        != Sign::Positive
     {
         return Ok(Err(SectionVerdict::Unsupported {
             what: "the section crosses the old edge rather than running along it",
@@ -1390,7 +1398,9 @@ fn continuing_at<T: geom::StoresFoot>(
         / way(p).norm();
     let within = T::from_f64(SLIDE_REACH) * slide - best.gap;
     Ok(
-        match decide(OffsetDeriveRead::SectionSlide, Margin::of(within), band)? {
+        match decide(OffsetDeriveRead::SectionSlide, Margin::of(within), band)
+            .map_err(Escalation::erased)?
+        {
             // At `Zero` the two are apart by the band at most.
             Sign::Positive | Sign::Zero => Ok((best.component, best.back)),
             Sign::Negative => Err(SectionVerdict::NoBranch),
@@ -1816,7 +1826,9 @@ pub(crate) fn line_crossing<T: Decide>(
         OffsetDeriveRead::CornerGraze,
         Margin::levered(sine, arm),
         band,
-    )? != Sign::Positive
+    )
+    .map_err(Escalation::erased)?
+        != Sign::Positive
     {
         return Ok(Err(CornerVerdict::Graze { sine }));
     }
