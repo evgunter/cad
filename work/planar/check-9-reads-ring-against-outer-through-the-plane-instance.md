@@ -109,9 +109,7 @@ arm 2's trim changes reading, and a wrong "disjoint" blesses a body.
 ## 2026-12-23 (from SECTARMS): one more private call to swap
 
 Check 9 has a sixth arm, `validate::spans_meet`: on a planar face, a pair
-of edges of two loops with an ellipse in it (and, once
-`validate::reads_carrier` names them, a spiric, spline or periodic
-edge) goes to `geom_brep::curve_pair::meet`. It closed a P0 while the plane
+of edges of two loops with any carrier in it but a line or a circle goes to `geom_brep::curve_pair::meet`. It closed a P0 while the plane
 instance does not exist
 (`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
 C5 hands no such pair to `meet` once the instance does, so this unit

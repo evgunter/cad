@@ -1526,6 +1526,6 @@ On `embedgate/gate` at `4fc26d2e47` both refuse at the loft
 answer, so the gate's merge leaves them green.
 
 Where the crossing reaches a planar cap along lines, circles and
-ellipses, check 9 refuses it; along a spline it still finishes, until
-`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`
-(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
+ellipses or a spline, check 9 refuses it
+(`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`;
+`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).

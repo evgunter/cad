@@ -21,6 +21,8 @@
 //! - **One pose** ([`pose()`]): a closed-form pair's classification,
 //!   decided once; the outcome takes it as input and decides no pose of
 //!   its own.
+//! - **A proof that two spans are apart** ([`mod@apart`]), which a reader that
+//!   needs no more than that asks first.
 //! - **One entry point** ([`meet`]): the two spans and the band in, the
 //!   meetings or a typed refusal out. Its dispatch is the table.
 //!
@@ -53,6 +55,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+pub mod apart;
 pub mod on_surface;
 mod polish;
 pub mod pose;
@@ -60,6 +63,7 @@ pub mod span;
 mod tangent;
 mod walk;
 
+pub use apart::{NotApart, PairApartRead};
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
@@ -93,6 +97,7 @@ pub fn decided_by_curve_pair(predicate: geom_core::Predicate) -> bool {
         of::<PolishRead>,
         of::<PairWalkRead>,
         of::<OnSurfaceRead>,
+        of::<PairApartRead>,
     ]
     .iter()
     .any(|decided| decided(predicate))

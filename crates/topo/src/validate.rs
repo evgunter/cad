@@ -7375,9 +7375,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///     the point was abandoned on;
 ///   - check 9's CONTACT half off a plane
 ///     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`;
-///     a spline face's loops are shown apart by the region arm),
-///     and on a `Spiric`, NURBS or periodic edge
-///     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`):
+///     a spline face's loops are shown apart by the region arm):
 ///     a ring that meets its outer loop, or another ring, at a point no
 ///     vertex carries is not seen;
 ///   - the curved arm's documented residuals: the rimless sphere band;
@@ -10104,19 +10102,16 @@ pub(crate) fn tier3_local_checks_marked<
     // in closed form and each tested against both edges' trims
     // (`window`: a line's span; an arc's distances to its ends and
     // apexes, never an angle, which compresses near an end). On a
-    // planar face a pair of edges with an `Ellipse` in it, which arms 2,
-    // 3 and 5 have no closed form for, is read by the reader of two
+    // planar face a pair of edges with any other carrier in it, which
+    // arms 2, 3 and 5 have no closed form for, is shown apart
+    // (`geom_brep::curve_pair::apart`) or read by the reader of two
     // spans' meetings (arm 6, `spans_meet`), which finds every one of the
-    // shapes above, on the carriers `reads_carrier` names. Every
-    // margin escalates typed rather than reading as "disjoint", and
+    // shapes above. Every margin escalates typed rather than reading as "disjoint", and
     // only where no gate has already cleared the pair; a reading of arm
     // 6 that does not finish refuses as `RingContactUnread`.
     //
     // NOT matched, enumerated rather than gestured at:
     //
-    // - **`Spiric`, NURBS and periodic carriers**, which arm 6 does not
-    //   read. Arm 1 still covers their endpoints
-    //   (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
     // - **A face on a non-planar surface** in arms 4 to 6. There is no
     //   plane to meet in, and arms 1-3 run there on `Line` and `Circle`
     //   edges alone
@@ -11522,8 +11517,6 @@ fn edge_trim<T: geom::StoresFoot>(
 /// - **Arm 6, every pair with another carrier in it**
 ///   ([`spans_meet`]): the two edges' spans read against each other,
 ///   their ends included, since arms 2 and 3 have no closed form there.
-///   A pair with a carrier [`reads_carrier`] leaves
-///   out is not read: check 9's recorded residue.
 ///
 /// They run in the plane with `normal` (`outer`'s face's, under
 /// [`ring_outer_contact`]) and are silent without one, check 9's
@@ -11599,20 +11592,8 @@ fn ring_outer_meeting<T: geom::StoresFoot>(
             }),
             EdgePair::Unsure(source) => RingOuterVerdict::Escalated(source),
         },
-        _ => spans_meet(r, o, band),
+        _ => spans_meet(r, o, normal, band),
     }))
-}
-
-/// **The carriers check 9 hands to [`geom_brep::curve_pair::meet`]**. An
-/// edge on another is not read: its method is a walk, which gives out on
-/// two long edges close beside each other
-/// (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
-fn reads_carrier(kind: geom::CurveKind) -> bool {
-    use geom::CurveKind;
-    match kind {
-        CurveKind::Line | CurveKind::Circle | CurveKind::Ellipse => true,
-        CurveKind::Spiric | CurveKind::Nurbs | CurveKind::Periodic => false,
-    }
 }
 
 /// One edge of a loop as check 9's arms 5 and 6 read it.
@@ -11623,21 +11604,18 @@ struct RingEdge<'a, T: Real> {
     segment: Option<MeetSegment<T>>,
     /// The edge as arm 6 reads it, its ends at its vertices' points.
     span: geom_brep::curve_pair::Span<'a, T>,
+    /// The span's pieces, read only where arm 6 asks.
+    pieces: core::cell::OnceCell<Option<geom_brep::curve_pair::apart::Pieces>>,
     /// The vertices at the span's start and stop.
     ends: [VertexKey; 2],
 }
 
 impl<'a, T: Decide> RingEdge<'a, T> {
-    /// The edge under `he`; `None` on scaffolding, which is check 2's, and
-    /// on a carrier check 9 does not read
-    /// ([`reads_carrier`]).
+    /// The edge under `he`; `None` on scaffolding, which is check 2's.
     fn of(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
         use geom_brep::curve_pair::{Span, SpanEnd};
         let edge = body.half_edges.get(he)?.edge;
         let curve = certified_carrier(body, edge)?;
-        if !reads_carrier(curve.carrier().kind()) {
-            return None;
-        }
         let (from, to) = body.edge_vertices(edge)?;
         let span = Span::new(curve.carrier(), curve.params())
             .joined(SpanEnd::Start, vertex_point(body, from)?, band)
@@ -11646,8 +11624,22 @@ impl<'a, T: Decide> RingEdge<'a, T> {
             edge,
             segment: meet_segment(body, he).map(|(_, segment)| segment),
             span,
+            pieces: core::cell::OnceCell::new(),
             ends: [from, to],
         })
+    }
+
+    /// Whether the edge is shown apart from `other`, in the plane with
+    /// `normal` ([`geom_brep::curve_pair::apart`]).
+    fn apart(&self, other: &Self, normal: geom_core::Vec3<T>, band: Band) -> bool {
+        let pieces = |of: &Self| {
+            of.pieces
+                .get_or_init(|| geom_brep::curve_pair::apart::Pieces::of(&of.span))
+                .clone()
+        };
+        pieces(self)
+            .zip(pieces(other))
+            .is_some_and(|(a, b)| a.apart(&b, normal, band).is_ok())
     }
 
     /// The vertex where `hit` is an end of the edge.
@@ -11662,15 +11654,21 @@ impl<'a, T: Decide> RingEdge<'a, T> {
 }
 
 /// **Check 9's arm 6**: an edge `r` of the ring and an edge `o` of the
-/// outer loop, one of them on a carrier arm 5 has no meeting point for,
-/// read by the reader of two spans' meetings
-/// ([`geom_brep::curve_pair::meet`]). A meeting it decided before it
-/// refused is a contact all the same.
+/// outer loop, one of them on a carrier arm 5 has no meeting point for.
+/// Two shown apart are disjoint ([`geom_brep::curve_pair::apart`]), and any
+/// other two are read by the reader of two spans' meetings
+/// ([`geom_brep::curve_pair::meet`]), which gives out on long edges close
+/// beside each other. A meeting it decided before it refused is a contact
+/// all the same.
 fn spans_meet<T: geom::StoresFoot>(
     r: &RingEdge<'_, T>,
     o: &RingEdge<'_, T>,
+    normal: geom_core::Vec3<T>,
     band: Band,
 ) -> RingOuterVerdict {
+    if r.apart(o, normal, band) {
+        return RingOuterVerdict::Disjoint;
+    }
     met_contact(r, o, crate::census::meet_unlogged(&r.span, &o.span, band))
 }
 

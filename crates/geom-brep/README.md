@@ -390,6 +390,14 @@ it, and answers where they meet.
   knows that they share it says so (`Span::joined`), because the two
   ends can each be ε from the vertex and so 2ε from each other.
 
+- **Whether two spans are apart is a narrower question**
+  (`curve_pair::apart`): every point of one definitely past the band from
+  every point of the other. It is a proof on the spans' control nets, and
+  looks for no meeting, so it answers for two long curves close beside
+  each other where the search for their meetings gives out. A caller that
+  needs no more asks it first. "Not shown" is no answer, and never says
+  that they touch.
+
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
 would read only rounding. There, one curve is met with a surface that

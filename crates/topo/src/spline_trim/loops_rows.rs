@@ -9,7 +9,9 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol};
 
 use super::super::{Chain, Patch, Piece, Rect, Trim, TrimChart, bezier_cells};
-use super::{LoopsApart, LoopsUnread, Meter, PIECE_VISITS, Tree, chains_bound_a_region};
+use super::{LoopsApart, LoopsUnread, Meter, PIECE_VISITS, chains_bound_a_region, tree};
+
+use geom_brep::curve_pair::apart::nets::{Net, Run};
 
 type P = [f64; 2];
 
@@ -349,12 +351,12 @@ fn a_diagonal_gap_is_read_as_the_crow_flies() {
 }
 
 /// The chart's trim of `loops`' first, its cells and each loop's tree.
-fn trimmed(x: [f64; 3], loops: &[Vec<Piece<f64>>]) -> (Trim<f64>, Vec<Patch<f64>>, Vec<Tree>) {
+fn trimmed(x: [f64; 3], loops: &[Vec<Piece<f64>>]) -> (Trim<f64>, Vec<Patch<f64>>, Vec<Run<2>>) {
     let chart = chart(x);
     let cells = bezier_cells(&chart).unwrap();
     let surface = Surface::Nurbs(Arc::new(chart.clone()));
     let sheet = TrimChart::of(&surface, &chart, band()).unwrap();
-    let trees = loops.iter().map(|l| Tree::of(l).unwrap()).collect();
+    let trees = loops.iter().map(|l| tree(l).unwrap()).collect();
     let trim = sheet
         .trim(Chain::stated(loops[0].clone()), PIECE_VISITS)
         .unwrap();
@@ -386,10 +388,9 @@ fn a_windows_meter_stops_at_its_edge() {
 }
 
 /// A segment `len` long from `[u, v]`, as a tree holds it.
-fn segment([u, v]: P, len: f64) -> Piece<geom_core::interval::Interval> {
-    super::lifted(&[curve(&[[u, v], [u + len, v]])])
-        .unwrap()
-        .remove(0)
+fn segment([u, v]: P, len: f64) -> Net<2> {
+    let run = tree(&[curve(&[[u, v], [u + len, v]])]).unwrap();
+    run.piece().unwrap().clone()
 }
 
 /// **Loops not read to the end are not clear**: the visits run out, or a
@@ -413,8 +414,7 @@ fn a_walk_that_runs_out_answers_nothing() {
         assert_eq!(clear(visits), None, "{visits}");
     }
     // Two pieces at one place, at the resolution of their coordinates.
-    let least = Tree::leaf(segment([0.5, 0.5], 0.0)).unwrap();
-    assert!(least.halves().is_none());
+    let least = Run::over(&[segment([0.5, 0.5], 0.0)]).unwrap();
     assert_eq!(
         apart.clear(band().escalate(), &least, &least, 1 << 12),
         None

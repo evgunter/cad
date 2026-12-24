@@ -2,10 +2,11 @@
 id: a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3
 kind: issue
 title: check 9 reads two loops of a planar face on lines, circles and ellipses only, so a solid whose hole runs out through its plate's side on a spline rim finishes
-status: open
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: M
+closed: 2026-12-24
 refs: [check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges, a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3, tier3-never-checks-a-planar-loop-is-simple]
 ---
 
@@ -59,3 +60,20 @@ took 32 ms at opt 1. None held two splines.
 Rows it needs: the bodies above refuse; the thinnest skin that has to
 finish does; a body that check 9 refuses `RingContactUnread`, if any still
 reaches it.
+
+## Closed: two edges are shown apart before they are read for meetings
+
+Check 9's arm 6 (`validate::spans_meet`) reads every carrier now. A pair is
+first asked whether it is apart (`geom_brep::curve_pair::apart`): each edge
+as Bézier pieces, and every pair of pieces parted by their boxes or by a
+strip between their control nets. What is not shown apart goes to `meet` as
+before. The thin skins of the table above are apart from a gap of 1e-4 at
+every span count, in 50 to 120 ms at opt 1, and at 1e-3 in 15 to 90 ms. At
+1e-5 and under they are still refused, `RingContactUnread`. A spiric has no
+rational form, so its pairs go to `meet` at once.
+
+The bodies above refuse on a spline as on a circle
+(`a_wall_bowed_through_the_outline_on_a_flat_cap_is_found`). The half of one
+loop against itself is not this row's:
+`the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`, on PR 9830's
+branch.

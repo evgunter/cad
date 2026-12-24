@@ -824,6 +824,12 @@ impl<'a, T: Decide> Span<'a, T> {
         }
     }
 
+    /// The points at the span's first and last parameters, as the span
+    /// names them ([`Self::joined`]); an endless span's are its seam.
+    pub(super) fn end_points(&self) -> (Point3<T>, Point3<T>) {
+        self.ends
+    }
+
     /// Whether the span has ends: `false` for [`Self::endless`].
     pub fn ended(&self) -> bool {
         self.ended

@@ -198,7 +198,8 @@ pub use curve_face::{
     SplineFaceRead, StretchRead, WallRead, WindowRead,
 };
 pub use curve_pair::{
-    EdgePairPose, MeetRead, OnSurfaceRead, PairWalkRead, PairWindowRead, PolishRead, SpanRead,
+    EdgePairPose, MeetRead, OnSurfaceRead, PairApartRead, PairWalkRead, PairWindowRead, PolishRead,
+    SpanRead,
 };
 pub use description::RowChannel;
 pub use description::{

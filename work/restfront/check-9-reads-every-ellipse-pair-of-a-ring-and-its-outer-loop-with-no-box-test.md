@@ -2,10 +2,11 @@
 id: check-9-reads-every-ellipse-pair-of-a-ring-and-its-outer-loop-with-no-box-test
 kind: issue
 title: check 9 reads every ellipse pair of a ring and its outer loop with no box test first, so a plate of many holes pays for pairs that stand far apart
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+closed: 2026-12-24
 refs: [check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges]
 ---
 
@@ -29,3 +30,11 @@ function through `section_loops::outlines_disjoint`, so the bound, with
 its `// bounds:` marker and the ruling that one cites, spreads up through
 `splitting/finish.rs`. The other way is for check 9 to hand the cleared
 pairs in, which leaves the split's own readings unfiltered.
+
+## Closed
+
+`geom_brep::curve_pair::apart` reads the two edges' boxes first, and each
+edge's pieces are built once for all its pairs
+(`validate::RingEdge::pieces`). A pair that stands far apart costs one box
+test, with no `Bounds` on check 9's scalar: the boxes are the pieces' own
+control nets'.

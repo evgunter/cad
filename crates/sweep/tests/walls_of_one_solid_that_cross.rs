@@ -344,9 +344,8 @@ fn a_hole_through_another_hole_is_refused_where_its_rims_are_ellipses() {
     }
 }
 
-/// **On flat caps the same hole is refused on a circle**, through the
-/// plate's side and through another hole. On a spline either the finish
-/// refuses it or the embedding question names it, and the honest twins
+/// **On flat caps the same hole is refused on a circle and on a spline**,
+/// through the plate's side and through another hole, and the honest twins
 /// finish on both.
 #[test]
 fn a_wall_bowed_through_the_outline_on_a_flat_cap_is_found() {
@@ -366,14 +365,8 @@ fn a_wall_bowed_through_the_outline_on_a_flat_cap_is_found() {
         ("two holes crossed", two(0.6), Finish::RingMeetsRing),
     ] {
         let plate = extruded(loops, 0.5);
-        check(name, &bowed(&plate, Sheet::Cylinder, 0.0), want);
-        match bowed(&plate, Sheet::Spline, 0.0) {
-            Ok(body) => assert_eq!(
-                crosses(name, &body),
-                want != Finish::Embedded,
-                "{name}, spline"
-            ),
-            Err(e) => assert_ne!(want, Finish::Embedded, "{name}, spline: {e:?}"),
+        for sheet in [Sheet::Cylinder, Sheet::Spline] {
+            check(name, &bowed(&plate, sheet, 0.0), want);
         }
     }
 }

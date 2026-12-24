@@ -1,0 +1,292 @@
+//! **Spans shown apart, and not shown.**
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::Arc;
+
+use geom::{Curve3, NurbsCurve3};
+use geom_core::spline::KnotVector;
+use geom_core::{Band, Interval, Point3, Real, Size, Tol, UnitVec3, Vec3};
+
+use super::nets::{Net, Node, Run, Unclear, Way, search};
+use super::{NotApart, Pieces, apart};
+use crate::curve_pair::{Span, SpanEnd};
+
+fn eps() -> f64 {
+    Tol::witness().get().eps
+}
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+fn up() -> Vec3<f64> {
+    Vec3::new(0.0, 0.0, 1.0)
+}
+
+fn x() -> Vec3<f64> {
+    Vec3::new(1.0, 0.0, 0.0)
+}
+
+fn read(a: (&Curve3<f64>, (f64, f64)), b: (&Curve3<f64>, (f64, f64))) -> Result<(), NotApart> {
+    apart(&Span::new(a.0, a.1), &Span::new(b.0, b.1), up(), band())
+}
+
+/// The clamped cubic on `[0, spans]` over the points of `at`.
+fn cubic(spans: usize, at: impl Fn(f64) -> [f64; 2]) -> Curve3<f64> {
+    let mut knots = vec![0.0; 3];
+    knots.extend((0..=spans).map(|k| k as f64));
+    knots.extend([spans as f64; 3]);
+    let count = spans + 3;
+    let control = (0..count)
+        .map(|k| {
+            let [x, y] = at(k as f64 / (count - 1) as f64);
+            Point3::new(x, y, 0.0)
+        })
+        .collect();
+    let curve = NurbsCurve3::new(
+        KnotVector::clamped(knots, 3).unwrap(),
+        control,
+        vec![1.0; count],
+    );
+    Curve3::Nurbs(Arc::new(curve.unwrap()))
+}
+
+/// Round the circle of radius `1 + out`, six radians of it, a wave on it.
+fn skin(spans: usize, out: f64) -> Curve3<f64> {
+    cubic(spans, |s| {
+        let turn = 6.0 * s;
+        let r = 1.0 + 0.02 * (5.0 * turn).sin() + out;
+        [r * turn.cos(), r * turn.sin()]
+    })
+}
+
+fn line(from: [f64; 2], to: [f64; 2]) -> (Curve3<f64>, (f64, f64)) {
+    let d = Vec3::new(to[0] - from[0], to[1] - from[1], 0.0);
+    let len = d.norm();
+    let dir = UnitVec3::held(d * (1.0 / len));
+    (
+        Curve3::line(Point3::new(from[0], from[1], 0.0), dir),
+        (0.0, len),
+    )
+}
+
+fn ellipse(centre: [f64; 2], a: f64, b: f64) -> Curve3<f64> {
+    Curve3::ellipse(
+        Point3::new(centre[0], centre[1], 0.0),
+        up(),
+        Size::fixture(a),
+        Size::fixture(b),
+        x(),
+    )
+    .unwrap()
+}
+
+/// **Two long splines close beside each other are apart**, a millimetre
+/// between them on a metre, where the search for their meetings gives out.
+///
+/// Red against: a box test alone, which needs as many pieces as the gap.
+#[test]
+fn a_thin_skin_on_a_spline_is_apart() {
+    for spans in [1, 8, 32, 128] {
+        let (inner, outer) = (skin(spans, 0.0), skin(spans, 1e-3));
+        let whole = (0.0, spans as f64);
+        assert_eq!(read((&inner, whole), (&outer, whole)), Ok(()), "{spans}");
+    }
+}
+
+/// Two that cross are within the band, and said so in few readings: a
+/// spline by a line, an ellipse and a spline.
+#[test]
+fn spans_that_meet_are_within() {
+    let wave = skin(32, 0.0);
+    let whole = (0.0, 32.0);
+    let (across, run) = line([0.0, 0.0], [0.0, 2.0]);
+    assert_eq!(read((&wave, whole), (&across, run)), Err(NotApart::Within));
+    let long = ellipse([0.0, 0.0], 1.5, 0.5);
+    let turn = (0.0, core::f64::consts::TAU);
+    assert_eq!(read((&wave, whole), (&long, turn)), Err(NotApart::Within));
+    assert_eq!(read((&wave, whole), (&wave, whole)), Err(NotApart::Within));
+}
+
+/// **A gap past the escalation is apart and one in the band is not**, to a
+/// tenth of a zero either side of it: a line over an ellipse's top.
+#[test]
+fn the_escalation_is_the_line_between() {
+    let arc = ellipse([0.0, 0.0], 2.0, 1.0);
+    let top = (1.0, 2.0);
+    let need = band().escalate();
+    let gap = |g: f64| {
+        let (over, run) = line([-1.0, 1.0 + g], [1.0, 1.0 + g]);
+        read((&arc, top), (&over, run))
+    };
+    assert_eq!(gap(need + 0.1 * eps()), Ok(()));
+    assert_eq!(gap(need - 0.1 * eps()), Err(NotApart::Within));
+    assert_eq!(gap(0.0), Err(NotApart::Within));
+}
+
+/// Only the span is read, not the rest of its carrier: an ellipse's lower
+/// half is clear of a line across its upper.
+#[test]
+fn the_rest_of_the_carrier_is_not_read() {
+    let whole = ellipse([0.0, 0.0], 2.0, 1.0);
+    let (across, run) = line([-3.0, 0.5], [3.0, 0.5]);
+    let pi = core::f64::consts::PI;
+    assert_eq!(read((&whole, (pi, 2.0 * pi)), (&across, run)), Ok(()));
+    assert_eq!(
+        read((&whole, (0.0, pi)), (&across, run)),
+        Err(NotApart::Within)
+    );
+    let wave = skin(8, 0.0);
+    let (at, run) = line([0.5, 0.0], [1.5, 0.0]);
+    assert_eq!(read((&wave, (0.5, 7.5)), (&at, run)), Ok(()));
+    assert_eq!(read((&wave, (0.0, 7.5)), (&at, run)), Err(NotApart::Within));
+}
+
+/// **A span holds the point its end is named at**: a line ending
+/// `10.5` zeros off is apart, and named at a vertex half a zero nearer it
+/// is not.
+///
+/// Red against: nodes that hold the carrier's ends alone.
+#[test]
+fn an_end_named_at_a_vertex_is_read_there() {
+    let (floor, across) = line([-1.0, 0.0], [1.0, 0.0]);
+    let off = band().escalate() + 0.5 * eps();
+    let (post, run) = line([0.0, off], [0.0, 1.0]);
+    assert_eq!(read((&floor, across), (&post, run)), Ok(()));
+    let named = Span::new(&post, run).joined(
+        SpanEnd::Start,
+        Point3::new(0.0, off - 0.9 * eps(), 0.0),
+        band(),
+    );
+    let floor = Span::new(&floor, across);
+    assert!(apart(&floor, &named, up(), band()).is_err());
+}
+
+/// A spiric is not read, and says so.
+#[test]
+fn a_spiric_is_not_read() {
+    let ring = geom::RingTorus::fixture(3.0, 1.0, Tol::witness());
+    let oval = Curve3::spiric(Point3::origin(), up(), x(), ring, 0.5, band()).unwrap();
+    let (at, run) = line([0.0, 50.0], [1.0, 50.0]);
+    let said = read((&oval, (0.0, 1.0)), (&at, run));
+    assert_eq!(said, Err(NotApart::Unread));
+}
+
+/// **No pair is shown apart that a sample of it brings within the band**,
+/// over random cubics, and most that stand apart are shown.
+#[test]
+fn no_random_pair_is_shown_apart_wrongly() {
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let (mut shown, mut clear) = (0, 0);
+    for _ in 0..60 {
+        let mut curve = |shift: f64| {
+            let net: Vec<[f64; 2]> = (0..5).map(|_| [next(), 0.6 * next() + shift]).collect();
+            cubic(2, |s| net[(s * 4.0).round() as usize])
+        };
+        let (a, b) = (curve(0.0), curve(0.15));
+        let said = read((&a, (0.0, 2.0)), (&b, (0.0, 2.0)));
+        let on =
+            |c: &Curve3<f64>| -> Vec<_> { (0..=80).map(|k| c.eval(k as f64 / 40.0)).collect() };
+        let (pa, pb) = (on(&a), on(&b));
+        let least = pa
+            .iter()
+            .flat_map(|p| pb.iter().map(|q| (*p - *q).norm()))
+            .fold(f64::INFINITY, f64::min);
+        // A crossing is a sign the samples' polygons meet, within the
+        // sampling's own sagitta.
+        let polygons_cross = pa.windows(2).any(|p| {
+            pb.windows(2).any(|q| {
+                let side = |a: Point3<f64>, b: Point3<f64>, c: Point3<f64>| {
+                    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+                };
+                side(p[0], p[1], q[0]) * side(p[0], p[1], q[1]) < 0.0
+                    && side(q[0], q[1], p[0]) * side(q[0], q[1], p[1]) < 0.0
+            })
+        });
+        if said.is_ok() {
+            shown += 1;
+            assert!(!polygons_cross && least > band().escalate(), "{least}");
+        }
+        if !polygons_cross && least > 0.02 {
+            clear += 1;
+            assert_eq!(said, Ok(()), "{least}");
+        }
+    }
+    assert!(shown >= clear && clear > 5 && shown < 55, "{shown} {clear}");
+}
+
+/// **At an enclosure scalar every member is read**: a box of radii that
+/// reaches the line is not apart, and one that stops short is.
+#[test]
+fn a_box_is_apart_only_where_every_member_is() {
+    let at = |lo: f64, hi: f64| {
+        let r = Interval::from_bounds(lo, hi);
+        let zero = Interval::from_f64(0.0);
+        let one = Interval::from_f64(1.0);
+        let arc = Curve3::ellipse(
+            Point3::new(zero, zero, zero),
+            Vec3::new(zero, zero, one),
+            Size::fixture(Interval::from_f64(4.0)),
+            Size::fixture(r),
+            Vec3::new(one, zero, zero),
+        )
+        .unwrap();
+        let point = |x: f64| Point3::new(Interval::from_f64(x), Interval::from_f64(2.0), zero);
+        let over = Curve3::line(point(-1.0), UnitVec3::exact_x());
+        let span = |t: f64| Interval::from_f64(t);
+        apart(
+            &Span::new(&arc, (span(1.0), span(2.0))),
+            &Span::new(&over, (span(0.0), span(2.0))),
+            Vec3::new(zero, zero, one),
+            band(),
+        )
+    };
+    assert_eq!(at(1.0, 1.9), Ok(()));
+    assert!(at(1.0, 2.1).is_err());
+}
+
+/// **A search that runs out answers nothing**, and one at its coordinates'
+/// resolution says that.
+#[test]
+fn a_search_that_runs_out_answers_nothing() {
+    let x = Interval::from_f64;
+    let node = |u: f64, v: f64| Node {
+        at: [x(u), x(v)],
+        weight: x(1.0),
+    };
+    let run = |nodes: Vec<Node<2>>| Run::over(&[Net::new(nodes).unwrap()]).unwrap();
+    let (a, b) = (
+        run(vec![node(0.0, 0.0), node(1.0, 0.0)]),
+        run(vec![node(0.0, 0.1), node(1.0, 0.1)]),
+    );
+    let size = |b: &super::nets::Box<2>| b[0].1 - b[0].0;
+    // Boxes alone, asked for more than a hair under the gap.
+    let boxes = |a: &Run<2>, b: &Run<2>, _: &mut usize| {
+        Way::AtLeast(
+            super::nets::between(a.bounds(), b.bounds(), [1.0; 2]) - a.bounds()[0].1
+                + a.bounds()[0].0,
+        )
+    };
+    assert!(search((&a, &b), 0.05, 1 << 10, size, boxes).is_ok());
+    assert_eq!(search((&a, &b), 0.05, 5, size, boxes), Err(Unclear::Spent));
+    let least = run(vec![node(0.5, 0.5), node(0.5, 0.5)]);
+    let none = |_: &Run<2>, _: &Run<2>, _: &mut usize| Way::AtLeast(0.0);
+    assert_eq!(
+        search((&least, &least), 0.05, 1 << 10, size, none),
+        Err(Unclear::Resolved)
+    );
+    assert!(
+        Net::<2>::new(vec![Node {
+            at: [x(0.0); 2],
+            weight: x(0.0)
+        }])
+        .is_none()
+    );
+    assert!(Pieces::of(&Span::new(&skin(1, 0.0), (0.0, 1.0))).is_some());
+}

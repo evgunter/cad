@@ -42,3 +42,12 @@ search for their meetings, would do it, as for the splines of
 `validate::tests::an_edge_pair_the_reader_gives_out_on_refuses_by_name`
 uses the concentric pair at 20ε as its unread pair, so it goes red when
 this closes and needs another.
+
+## What is left (2026-12-24)
+
+Check 9 asks first whether two edges are apart
+(`geom_brep::curve_pair::apart`). At ε 1e-6 both pairs of the table finish
+from 11ε, and at 1e-9 the moved one from 300ε. The number of pieces it takes
+goes as the gap's square root, so closer than about 3e-7 on arcs this long
+its readings run out (`apart::PAIR_VISITS`) and `meet` answers as before:
+the table's 1e-12 lines stand.

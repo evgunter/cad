@@ -19,7 +19,6 @@ paid twice.
 
 **What would close it:** drop `edges_clear`, and move its own rows
 (`edge_pair_rows`, `far_clear_rows`), which test the reader, to
-`spans_meet`. An edge on a carrier that
-`validate::reads_carrier` leaves out stays undecided here
-(`OutlineEdge::Undecided`), and that list should then be the one function
-too.
+`spans_meet`. An edge on a spiric or a spline
+stays undecided here (`OutlineEdge::Undecided`), where `spans_meet` reads
+every carrier.

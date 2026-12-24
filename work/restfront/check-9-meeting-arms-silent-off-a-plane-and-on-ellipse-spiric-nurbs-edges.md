@@ -144,7 +144,7 @@ an `Ellipse` in it through `geom_brep::curve_pair::meet`
 (`validate::spans_meet`, arm 6), and `shell.rs`'s two calls and the
 split's `outlines_disjoint` read the same answer. What is left:
 
-- a face on a non-planar surface, this row's;
-- `Spiric`, NURBS and periodic edges on a planar face. They join when
-  `validate::reads_carrier` names them, which is
-  `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
+- a face on a non-planar surface, this row's.
+
+`Spiric`, NURBS and periodic edges on a planar face are read since
+2026-12-24 (`a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`).
