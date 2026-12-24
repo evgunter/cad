@@ -2,8 +2,9 @@
 id: a-rod-union-refuses-at-interval-on-a-poison-ruled-region-span
 kind: issue
 title: A rod union refuses at Interval on a poison bool_ruled_region_span margin, so the self-intersection tee row has no Interval body
-status: open
+status: closed
 opened: 2026-10-30
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -75,3 +76,7 @@ parent `b5d0d8805` still refuses), the tee's `Interval` union builds at
 owner's call.
 
 Moved from TANGRIM to TANG on 2026-11-20, by `git mv`, when TANGRIM merged into TANG: TANGRIM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 6516. The tee's `Interval` union builds at every ε with a volume enclosure bracketing the `f64` body's, and `self_intersection_proves_injectivity.rs` requires the build.

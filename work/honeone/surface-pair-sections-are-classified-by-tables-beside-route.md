@@ -4,6 +4,8 @@ kind: issue
 title: Surface-pair sections are classified by five tables beside intersect::route, which only replace_face consults
 status: open
 opened: 2026-10-14
+priority: P1
+cost: H
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
@@ -66,3 +68,7 @@ lane's plane: `geom_brep::CylinderCylinderPose::rulings_plane` and
 carried rulings (`chord_join::carried_chord_spec`'s closed-form arm).
 The note above that names the rulings plane no longer points at live
 code. The rest of the row stands as filed.
+
+## Band and names (2026-12-24, tracker clean-up)
+
+Read on 2026-12-24: `kind_arm`, `section_case`, `section_cert::classify` and `route` remain; `section_closed` is gone. Banded P1 as several implementations of one decision (`work/README.md`, Priority).
