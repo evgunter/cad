@@ -717,7 +717,7 @@ pub enum Refusal {
     /// longer holds (an undo, or an edit from elsewhere, landed in
     /// between): it is an edit of something that is not there any
     /// more, and is not written over what is.
-    ProfileEditStale {
+    StepsEditStale {
         /// The profile node, as the document held it at the refusal.
         node: SpokenNode,
     },
@@ -958,7 +958,7 @@ impl Refusal {
                 each,
             },
             Self::PickedMember { node } => Self::PickedMember { node: again(node) },
-            Self::ProfileEditStale { node } => Self::ProfileEditStale { node: again(node) },
+            Self::StepsEditStale { node } => Self::StepsEditStale { node: again(node) },
             Self::BundleStale { node } => Self::BundleStale { node: again(node) },
             Self::PlaceOnACopy { copy } => Self::PlaceOnACopy { copy: again(copy) },
             Self::SeveralSources { body, sources } => Self::SeveralSources {
@@ -1172,7 +1172,7 @@ impl Refusal {
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::PartHasNoProduct { .. }
-            | Self::ProfileEditStale { .. }
+            | Self::StepsEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
@@ -1241,7 +1241,7 @@ impl Refusal {
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
             | Self::PartHasNoProduct { .. }
-            | Self::ProfileEditStale { .. }
+            | Self::StepsEditStale { .. }
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
@@ -2003,7 +2003,7 @@ impl Refusal {
                 out,
                 "what the placement reads does not evaluate; the editor's draft was not written"
             ),
-            Self::ProfileEditStale { node: held } => say!(
+            Self::StepsEditStale { node: held } => say!(
                 out,
                 node(held),
                 " changed since the editor loaded it; the editor's program was not \

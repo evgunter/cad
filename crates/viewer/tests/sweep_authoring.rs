@@ -67,7 +67,7 @@ fn write(session: &mut DocSession, path: RecipeNodeId, steps: &[Step<f64>]) {
     let ids = (0..steps.len())
         .map(|at| kept[0].get(at).copied().flatten())
         .collect();
-    let out = session.perform(SessionOp::EditProfile {
+    let out = session.perform(SessionOp::EditSteps {
         node: path,
         base,
         loops: vec![common::shape(steps)],
@@ -439,7 +439,7 @@ fn the_path_and_sweep_doors_refuse_by_kind_and_in_the_kernels_words() {
         ids: Vec::new(),
         on: None,
     };
-    let out = session.perform(SessionOp::EditProfile {
+    let out = session.perform(SessionOp::EditSteps {
         node: block,
         base,
         loops: Vec::new(),

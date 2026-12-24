@@ -12,7 +12,7 @@ use pncad::profile::{Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
 
 use crate::app::{GLYPH_HANDLE, ViewerBehavior};
-use crate::drafts::{Change, CountOf, HeldEntry, ProfileEdit, Refused, Row, RowEdit};
+use crate::drafts::{Change, CountOf, HeldEntry, Refused, Row, RowEdit, StepsEdit};
 use crate::forms::ShapeKind;
 use crate::frame;
 use crate::pane::properties::slot_showing;
@@ -31,9 +31,9 @@ impl ViewerBehavior<'_> {
     /// step list ([`step_rows_ui`]), the notation row
     /// ([`notation_row`]) and what its steps need or are refused for
     /// ([`Place`]), drawn over each held step's view at plain
-    /// numbers ([`crate::drafts::ProfileEdit`]): the node's program as
+    /// numbers ([`crate::drafts::StepsEdit`]): the node's program as
     /// written, loaded by [`crate::sketch::held_loops`], each change
-    /// committed whole by [`SessionOp::EditProfile`] as it is made
+    /// committed whole by [`SessionOp::EditSteps`] as it is made
     /// ([`edit_door_ui`]).
     ///
     /// **Each argument's field is its slot's field** ([`HeldArgs`]):
@@ -52,7 +52,7 @@ impl ViewerBehavior<'_> {
     pub(crate) fn edit_profile_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         let session = self.session;
         let doc = session.committed_doc();
-        if self.drafts.profile_edit(doc, node).is_err() {
+        if self.drafts.steps_edit(doc, node).is_err() {
             return;
         }
         self.profile_drawn.edit = true;
@@ -65,8 +65,8 @@ impl ViewerBehavior<'_> {
         let (notation, theme, previews) = (*self.notation, self.theme, self.profile_previews);
         // Held apart from the drafts for the frame, so the slot doors
         // below can borrow the pane whole.
-        let Some(mut edit) = self.drafts.profile_edit.take() else {
-            unreachable!("`Drafts::profile_edit` answered Ok, so the draft is open")
+        let Some(mut edit) = self.drafts.steps_edit.take() else {
+            unreachable!("`Drafts::steps_edit` answered Ok, so the draft is open")
         };
         // The refused text standing in a field: the slot door's own
         // home for it, at the argument as the person reads it.
@@ -89,7 +89,7 @@ impl ViewerBehavior<'_> {
             Some(&mut slots),
             &mut news,
         );
-        self.drafts.profile_edit = Some(edit);
+        self.drafts.steps_edit = Some(edit);
         self.drafts.counts = news.counts;
         self.drafts.step_focus = news.focus;
         self.drafts.step_lit = news.lit;
@@ -211,7 +211,7 @@ struct HeldAtPress(f64);
 /// **One argument's field over what the draft holds** — the slot row's
 /// value field ([`ViewerBehavior::slot_value_ui`]: the same widget, the
 /// same echo rule, [`slot_showing`]) drawn over `row`, the argument as
-/// the draft holds it ([`ProfileEdit::held_row`]), with `name` in the
+/// the draft holds it ([`StepsEdit::held_row`]), with `name` in the
 /// field. Nothing it does reaches the document: the draft holds it.
 ///
 /// - **A literal** shows and holds `held` (canonical) in the unit it is
@@ -222,7 +222,7 @@ struct HeldAtPress(f64);
 ///   press is refused as the slot row's is
 ///   ([`crate::session::driven_refusal`]), onto `notices`.
 /// - **An entry is answered for the draft to write**
-///   ([`ProfileEdit::write_entry`]), over a literal or an expression
+///   ([`StepsEdit::write_entry`]), over a literal or an expression
 ///   alike, as the slot row's entry is: text for it to parse, a number
 ///   as the literal it types, in the unit the field showed it in.
 ///   `refused` is text the draft refused here, shown in place of the
@@ -537,7 +537,7 @@ impl HeldArgs<'_, '_> {
 #[derive(Debug, Default)]
 pub(crate) struct FieldNews {
     /// The refused texts standing in fields, each at its argument as the
-    /// person reads it ([`ProfileEdit::held_slot`]): in, as the pane
+    /// person reads it ([`StepsEdit::held_slot`]): in, as the pane
     /// holds it; out, as this frame leaves it. A change to the rows
     /// leaves it: it follows its step as the change lands
     /// (`Drafts::fields_gone`).
@@ -551,7 +551,7 @@ pub(crate) struct FieldNews {
     /// What the fields said this frame.
     pub(crate) notices: Vec<frame::Message>,
     /// The step being edited ([`step_rows_ui`]'s `held` row), where the
-    /// draft keeps it as a committed step ([`ProfileEdit::ids`]): the
+    /// draft keeps it as a committed step ([`StepsEdit::ids`]): the
     /// step whose walls the picture lights.
     pub(crate) edited: Option<StepId>,
     /// In: a step (loop, place) to bring into view and put the keyboard
@@ -580,8 +580,8 @@ pub(crate) struct FieldNews {
 /// counts changed. **Each change lands as it is made**: a field once
 /// it is committed (Enter, focus leaving it, a drag released), a row
 /// or a loop at its click, each its own offer in the order it was
-/// made ([`ProfileEdit::offer`]), as ONE [`SessionOp::EditProfile`]
-/// saying which committed step each held step is ([`ProfileEdit::ids`])
+/// made ([`StepsEdit::offer`]), as ONE [`SessionOp::EditSteps`]
+/// saying which committed step each held step is ([`StepsEdit::ids`])
 /// — one undo step. An outline that has not closed, or whose steps do
 /// not follow, lands like any other: the node's status says so. What the
 /// document could not hold is greyed in the menus, with why. A name on a
@@ -589,11 +589,11 @@ pub(crate) struct FieldNews {
 /// stranded, and the op's outcome reports each.
 ///
 /// Each row is the held step's view at plain numbers, its fields
-/// written back over the step ([`ProfileEdit::write_step`]); a step
+/// written back over the step ([`StepsEdit::write_step`]); a step
 /// with no view (one that lowers against the pen) is shown as written,
 /// with its row's controls. Every argument is drawn as the draft holds
 /// it ([`HeldArgs`]), what is typed into it written into the draft over
-/// what it held ([`ProfileEdit::write_entry`]); an argument of a kept step
+/// what it held ([`StepsEdit::write_entry`]); an argument of a kept step
 /// also has its committed slot's doors, through `slots` (`None` draws
 /// none). A moved argument of a kept step is written in the unit its
 /// slot is written in, so the number a slot field shows is the number
@@ -612,7 +612,7 @@ pub(crate) fn edit_door_ui(
     ui: &mut egui::Ui,
     session: &DocSession,
     (theme, notation): (Theme, Notation),
-    edit: &mut ProfileEdit,
+    edit: &mut StepsEdit,
     preview: Option<&Result<ProfilePreview, PreviewError>>,
     mut slots: Option<&mut dyn SlotDoors>,
     news: &mut FieldNews,
@@ -620,13 +620,13 @@ pub(crate) fn edit_door_ui(
     let node = edit.node;
     let (landed, tol) = (session.doc(), session.tol());
     // A change put off last frame, made now over the program the op
-    // then landed (`ProfileEdit::defer`).
+    // then landed (`StepsEdit::defer`).
     for change in edit.take_deferred() {
         match edit.apply(change, notation) {
             Ok(()) => edit.changed(),
             Err(fault) => news
                 .notices
-                .push(frame::tool_news(&FormKind::EditProfile.refuses(&fault))),
+                .push(frame::tool_news(&FormKind::EditSteps.refuses(&fault))),
         }
     }
     let read = edit.read;
@@ -755,7 +755,7 @@ pub(crate) fn edit_door_ui(
             };
             let at = (usize::try_from(loop_).ok()?, usize::try_from(step).ok()?);
             (at.0 == index).then(|| {
-                let why = ProfileEdit::judge_text(at, arg, text, landed).err();
+                let why = StepsEdit::judge_text(at, arg, text, landed).err();
                 (at.1, arg, text.to_owned(), why)
             })
         });
@@ -887,7 +887,7 @@ pub(crate) fn edit_door_ui(
         news.counts = args.counts;
         news.standing_fields.extend(
             (args.standing_fields.iter())
-                .map(|&(row, arg, field)| (ProfileEdit::held_slot((index, row), arg), field)),
+                .map(|&(row, arg, field)| (StepsEdit::held_slot((index, row), arg), field)),
         );
         let held_steps = shown.iter().zip(&list).filter(|(was, _)| !was.is_blank());
         for (at, (was, now)) in held_steps.enumerate() {
@@ -913,10 +913,10 @@ pub(crate) fn edit_door_ui(
     }
     // A number written in a field, over whatever text stood refused there.
     let entered = |news: &mut FieldNews, at, arg| {
-        news.standing.settle(&ProfileEdit::held_slot(at, arg));
+        news.standing.settle(&StepsEdit::held_slot(at, arg));
     };
     for (at, step) in written {
-        let args = |edit: &ProfileEdit| -> Vec<(StepArg, Formula)> {
+        let args = |edit: &StepsEdit| -> Vec<(StepArg, Formula)> {
             let held = edit.loops()[at.0][at.1].args();
             (held
                 .into_iter()
@@ -944,7 +944,7 @@ pub(crate) fn edit_door_ui(
             (Err(refusal), HeldEntry::Text(text))
                 if !matches!(refusal, crate::session::Refusal::NoSuchSlot { .. }) =>
             {
-                let slot = ProfileEdit::held_slot(at, arg);
+                let slot = StepsEdit::held_slot(at, arg);
                 news.standing.refuse(slot, text);
                 news.refused = Some((slot, refusal));
             }
@@ -989,8 +989,7 @@ pub(crate) fn edit_door_ui(
     // as one `SetProgram`, and a click made in the same frame waits for
     // the next, over the program that lands.
     let dragging = ui.ctx().dragged_id().is_some();
-    let offer = |edit: &mut ProfileEdit,
-                 faults: &mut Vec<pncad::document::RecordedProgramError>| {
+    let offer = |edit: &mut StepsEdit, faults: &mut Vec<pncad::document::RecordedProgramError>| {
         edit.offer(dragging).unwrap_or_else(|fault| {
             faults.push(fault);
             None
@@ -1015,7 +1014,7 @@ pub(crate) fn edit_door_ui(
     news.notices.extend(
         faults
             .iter()
-            .map(|fault| frame::tool_news(&FormKind::EditProfile.refuses(fault))),
+            .map(|fault| frame::tool_news(&FormKind::EditSteps.refuses(fault))),
     );
     super::hold::block(ui, ("verdict", node), |ui| {
         if edit.runs_from_the_pen() {
@@ -1325,7 +1324,7 @@ fn drawn_alone(
 /// no room for it.
 fn new_loop(
     kind: ShapeKind,
-    edit: &ProfileEdit,
+    edit: &StepsEdit,
     like: Option<(usize, f64)>,
     drawn: &[Vec<[f64; 2]>],
     (notation, landed): (
@@ -1557,7 +1556,7 @@ impl StepRow {
 /// numbers in place; a row inserted, removed, moved or re-verbed, or
 /// the list cleared, is answered as a [`RowEdit`] for the caller to
 /// apply — the edit door carries which committed step each row is
-/// through it ([`ProfileEdit::edit_row`]). One per frame: two
+/// through it ([`StepsEdit::edit_row`]). One per frame: two
 /// gestures in one frame do not compound into a move nobody asked for.
 ///
 /// **Drawing it never writes a value.** A field writes back only on
@@ -2217,12 +2216,7 @@ impl WholeBuilds {
 /// which greys no move a row shown as written could make; the draft's
 /// own refusal then speaks for it. So it never says more is built than
 /// the whole path builds.
-fn landed_builds(
-    session: &DocSession,
-    edit: &ProfileEdit,
-    loop_: usize,
-    ahead: bool,
-) -> WholeBuilds {
+fn landed_builds(session: &DocSession, edit: &StepsEdit, loop_: usize, ahead: bool) -> WholeBuilds {
     use pncad::document::NodeErrorKind;
     if ahead {
         return WholeBuilds::CannotSay;
@@ -2859,7 +2853,7 @@ mod tests {
         let (doc, profile) = try_inserted(&doc, node, Tol::witness())
             .expect("the document admits a split circle above the editor's cap");
         let mut drafts = Drafts::default();
-        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        let edit = drafts.steps_edit(&doc, profile).expect("held");
         assert!(!edit.differs_from_base(), "fresh load");
         let mut steps = vec![edit.step_at(&doc, (0, 0))];
         let ctx = egui::Context::default();
@@ -3731,7 +3725,7 @@ mod tests {
         let mut formed = None;
         let painted = crate::pane::headless::painted_after_clicking_in(clicks, |ui| {
             let edit = drafts
-                .profile_edit(session.committed_doc(), profile)
+                .steps_edit(session.committed_doc(), profile)
                 .expect("the editor holds the profile");
             if let Some(op) = super::edit_door_ui(
                 ui,
@@ -3760,7 +3754,7 @@ mod tests {
         let mut formed = None;
         let painted = crate::pane::headless::painted_text(|ui| {
             let edit = drafts
-                .profile_edit(session.committed_doc(), profile)
+                .steps_edit(session.committed_doc(), profile)
                 .expect("the editor holds the profile");
             edit.changed();
             if let Some(op) = super::edit_door_ui(
@@ -3813,7 +3807,7 @@ mod tests {
         let mut edited = Vec::new();
         let painted = crate::pane::headless::painted_after_clicking("0.0577 m", |ui| {
             let edit = drafts
-                .profile_edit(session.committed_doc(), profile)
+                .steps_edit(session.committed_doc(), profile)
                 .expect("the editor holds the profile");
             let mut news = super::FieldNews::default();
             let _ = super::edit_door_ui(
@@ -3858,7 +3852,7 @@ mod tests {
             "a blank row is no change to the document"
         );
         let edit = drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held");
         assert_eq!(edit.rows(0).len(), 6, "the + inserted a row");
         assert_eq!(edit.loops()[0].len(), 5, "a blank one, holding no step");
@@ -3960,7 +3954,7 @@ mod tests {
         let mut drafts = Drafts::default();
         let preview = {
             let edit = drafts
-                .profile_edit(session.committed_doc(), profile)
+                .steps_edit(session.committed_doc(), profile)
                 .expect("held");
             sketch::preview(
                 sketch::profile_plane(),
@@ -3973,7 +3967,7 @@ mod tests {
         let label = super::add_loop_label(ShapeKind::Circle);
         crate::pane::headless::painted_after_clicking(&label, |ui| {
             let edit = drafts
-                .profile_edit(session.committed_doc(), profile)
+                .steps_edit(session.committed_doc(), profile)
                 .expect("held");
             if let Some(op) = super::edit_door_ui(
                 ui,
@@ -3987,7 +3981,7 @@ mod tests {
                 formed = Some(op);
             }
         });
-        let Some(SessionOp::EditProfile { loops, .. }) = formed else {
+        let Some(SessionOp::EditSteps { loops, .. }) = formed else {
             panic!("the circle inside the rectangle lands: {formed:?}")
         };
         let LoopProgram::Circle { centre, radius } = &loops[1] else {
@@ -4046,7 +4040,7 @@ mod tests {
         let mut drafts = Drafts::default();
         let painted = crate::pane::headless::painted(|ui| {
             let edit = drafts
-                .profile_edit(session.committed_doc(), profile)
+                .steps_edit(session.committed_doc(), profile)
                 .expect("the editor holds the profile");
             let _no_click = super::edit_door_ui(
                 ui,
@@ -4080,7 +4074,7 @@ mod tests {
             "the door draws no corner leg: {painted:?}"
         );
         let doc = session.committed_doc().clone();
-        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        let edit = drafts.steps_edit(&doc, profile).expect("held");
         assert_eq!(
             edit.loops().iter().map(Vec::len).collect::<Vec<_>>(),
             [1],
@@ -4162,7 +4156,7 @@ mod tests {
         let mut drafts = Drafts::default();
         let painted = crate::pane::headless::painted(|ui| {
             let edit = drafts
-                .profile_edit(session.committed_doc(), profile)
+                .steps_edit(session.committed_doc(), profile)
                 .expect("the editor holds the profile");
             let _ = super::edit_door_ui(
                 ui,
@@ -4183,7 +4177,7 @@ mod tests {
             "no rectangle fields are guessed: {painted:?}"
         );
         let doc = session.committed_doc().clone();
-        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        let edit = drafts.steps_edit(&doc, profile).expect("held");
         assert_eq!(
             edit.loops().iter().map(Vec::len).collect::<Vec<_>>(),
             [5],
@@ -4495,9 +4489,9 @@ mod tests {
         let (session, profile, _) = three_loop_plate();
         let mut drafts = Drafts::default();
         let edit = drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held");
-        let end = |edit: &crate::drafts::ProfileEdit| -> Vec<_> {
+        let end = |edit: &crate::drafts::StepsEdit| -> Vec<_> {
             (edit.loops()[2][1].args().into_iter())
                 .filter(|(arg, _)| matches!(arg, StepArg::TargetX | StepArg::TargetY))
                 .collect()
@@ -4562,7 +4556,7 @@ mod tests {
         let added = super::add_loop_label(ShapeKind::Circle);
         let (_, _added) = click_door(&session, &mut drafts, profile, &added, 0);
         let edit = drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held");
         assert_eq!(edit.loops().len(), 4, "{added} held a fourth loop");
         edit.set_step(
@@ -4644,7 +4638,7 @@ mod tests {
         // after the close), so the draft is moved directly: a draft can
         // still come to hold an unclosed chain, which is what is tested.
         drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("the editor holds the profile")
             .edit_row(0, crate::drafts::RowEdit::Move(4, 3), Notation::CANONICAL)
             .expect("a move makes no row");
@@ -4669,7 +4663,7 @@ mod tests {
             let (_, formed) =
                 click_row_menu(session, drafts, profile_of(session), super::REMOVE_STEP, 1);
             let op = formed.expect("the removal formed its op");
-            let edit = drafts.profile_edit.as_mut().expect("open");
+            let edit = drafts.steps_edit.as_mut().expect("open");
             assert!(
                 edit.defer(Change::Row(0, crate::drafts::RowEdit::Remove(1)))
                     .is_none()
@@ -4705,7 +4699,7 @@ mod tests {
             vec![DropWhy::NotLanded],
             "moved first, the waiting click is said dropped"
         );
-        let edit = drafts.profile_edit.as_mut().expect("reloaded");
+        let edit = drafts.steps_edit.as_mut().expect("reloaded");
         assert!(edit.take_deferred().is_empty(), "and not replayed");
 
         let mut drafts = Drafts::default();
@@ -4714,7 +4708,7 @@ mod tests {
         drafts.landed(&op, Some(session.committed_doc()));
         drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         assert!(drafts.take_dropped().is_empty(), "landed, nothing is lost");
-        let edit = drafts.profile_edit.as_mut().expect("reloaded");
+        let edit = drafts.steps_edit.as_mut().expect("reloaded");
         assert_eq!(edit.take_deferred().len(), 1, "the removal is made over it");
     }
 
@@ -4767,7 +4761,7 @@ mod tests {
             assert!(session.perform(op).refusal.is_none());
             drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
             assert!(session.committed_doc().bit_eq(&stood[at]), "change {at}");
-            let edit = drafts.profile_edit.as_ref().expect("still open");
+            let edit = drafts.steps_edit.as_ref().expect("still open");
             assert!(!edit.differs_from_base(), "the editor shows change {at}");
         }
         assert!(drafts.take_dropped().is_empty(), "nothing was let go of");
@@ -4787,7 +4781,7 @@ mod tests {
         let mut drafts = Drafts::default();
         let (_, formed) = click_door(&session, &mut drafts, profile, super::REMOVE_LOOP, 0);
         let edit = drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held");
         assert!(edit.loops().is_empty(), "the click removed the only loop");
         let out = session.perform(formed.expect("the removal formed the op"));
@@ -4883,7 +4877,7 @@ mod tests {
         }
         let mut drafts = Drafts::default();
         let edit = drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("the editor holds a driven profile");
         assert!(!edit.differs_from_base(), "a fresh load is untouched");
         edit.set_step(
@@ -4945,7 +4939,7 @@ mod tests {
         let slot = corner(0, StepArg::PointX);
         let mut drafts = Drafts::default();
         let edit = drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held");
         edit.write_entry(
             (0, 0),
@@ -5001,7 +4995,7 @@ mod tests {
         let (session, profile) = square_session();
         let mut drafts = Drafts::default();
         let edit = drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held");
         let before = edit.programs().expect("lowers");
         let out = edit.write_entry(
@@ -5037,7 +5031,7 @@ mod tests {
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let mut drafts = Drafts::default();
         drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held")
             .set_step(
                 session.doc(),
@@ -5200,7 +5194,7 @@ mod tests {
         let var = session.committed_doc().var_named("w").expect("w declared");
         let mut drafts = Drafts::default();
         drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held");
         assert_eq!(drawn_corner_x(&session, &mut drafts, profile), 0.013);
         let perform = |session: &mut crate::session::DocSession, op| {
@@ -5242,7 +5236,7 @@ mod tests {
             "after the release it stays where the drag left it"
         );
         drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held")
             .set_step(
                 session.doc(),
@@ -5261,7 +5255,7 @@ mod tests {
         );
         perform(&mut session, SessionOp::CommitVariableGesture { var });
         assert_eq!(drawn_corner_x(&session, &mut drafts, profile), 0.04);
-        let edit = drafts.profile_edit.as_ref().expect("still held");
+        let edit = drafts.steps_edit.as_ref().expect("still held");
         assert!(
             matches!(edit.step_at(session.doc(), (0, 3)), Step::LineTo(Target::Point(p)) if p.y == 0.02),
             "the held edit is kept"
@@ -5299,7 +5293,7 @@ mod tests {
         let was = row_of(&session, profile, slot).source;
         let mut drafts = Drafts::default();
         drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held")
             .set_step(
                 session.doc(),
@@ -5349,7 +5343,7 @@ mod tests {
         let mut drafts = Drafts::default();
         click_door(&session, &mut drafts, profile, super::REMOVE_LOOP, 0);
         let edit = drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held");
         let preview = sketch::preview(
             sketch::profile_plane(),
@@ -5421,7 +5415,7 @@ mod tests {
         let crossing = session.committed_doc().clone();
         drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let edit = drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("open");
         edit.set_step(
             session.doc(),
@@ -5515,7 +5509,7 @@ mod tests {
         step: usize,
         arg: pncad::document::StepArg,
     ) -> Option<pncad::quantity::UnitDef> {
-        let crate::session::SessionOp::EditProfile { loops, .. } = op else {
+        let crate::session::SessionOp::EditSteps { loops, .. } = op else {
             panic!("an edit-profile op: {op:?}")
         };
         let held = crate::sketch::HeldStep::rows(&loops[loop_]);
@@ -5540,7 +5534,7 @@ mod tests {
         let y = corner(1, StepArg::TargetY);
         let m = row_of(&session, profile, x).unit;
         drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held")
             .set_step(
                 session.doc(),
@@ -5558,7 +5552,7 @@ mod tests {
         }
         drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let kept = drafts
-            .profile_edit
+            .steps_edit
             .as_ref()
             .map(|e| e.step_at(session.doc(), (0, 1)));
         eprintln!("review_6302: draft after SetSlotUnit: {kept:?}");
@@ -5597,12 +5591,12 @@ mod tests {
             angle: pncad::quantity::DEG,
         };
         drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held")
             .edit_row(0, crate::drafts::RowEdit::Blank(4), mm)
             .expect("a blank row makes no step");
         drafts
-            .profile_edit(session.committed_doc(), profile)
+            .steps_edit(session.committed_doc(), profile)
             .expect("held")
             .edit_row(
                 0,

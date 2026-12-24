@@ -884,7 +884,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
-        | SessionOp::EditProfile { .. }
+        | SessionOp::EditSteps { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }

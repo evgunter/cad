@@ -8010,11 +8010,11 @@ where
         let (loops, _aside) = geom_core::k_stats::detached(|| {
             program.resolve_each_loop_with(op_env.lane.nominal, traces, doc)
         });
-        wire::ProfileRefused::unresolved(kind.clone(), loops, tol)
+        wire::StepsRefused::unresolved(kind.clone(), loops, tol)
     };
     // What a refused path wrote, drawn in its place: it stands on no
     // frame.
-    let path_written = |refused: wire::ProfileRefused| {
+    let path_written = |refused: wire::StepsRefused| {
         T::is_first_pass(op_env.lane.params, op_env.lane.nominal)
             .then(|| refused.written(None, tol, T::motion_f64).1)
             .flatten()

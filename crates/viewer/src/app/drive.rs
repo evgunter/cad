@@ -1736,7 +1736,7 @@ mod drive_review_unclosed {
         driver
             .app
             .drafts
-            .profile_edit
+            .steps_edit
             .as_mut()
             .expect("editing")
             .edit_row(0, row, Notation::CANONICAL)
@@ -2619,7 +2619,7 @@ mod axis_pick_review {
         let ids = (0..steps.len())
             .map(|at| keep.contains(&at).then(|| program.ids[0][at]))
             .collect();
-        SessionOp::EditProfile {
+        SessionOp::EditSteps {
             node,
             base: crate::sketch::written_program(doc, program),
             loops: vec![lowered(steps)],

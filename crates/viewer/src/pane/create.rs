@@ -3398,7 +3398,7 @@ impl ViewerBehavior<'_> {
         // no loop until a closed one is written.
         let edited = self
             .drafts
-            .profile_edit
+            .steps_edit
             .as_ref()
             .is_some_and(|edit| edit.node == profile);
         match self.profile_previews.edit.as_ref().filter(|_| edited) {

@@ -771,7 +771,7 @@ pub enum SessionOp {
     /// its numbers are read only against each other, and a sweep that
     /// reads it stands it on the sweep's profile. The picture draws it as
     /// it draws a free profile, and the same editor writes its steps
-    /// ([`SessionOp::EditProfile`]).
+    /// ([`SessionOp::EditSteps`]).
     ///
     /// Whether the steps make a path yet is evaluation's to say, so a
     /// chain with no leg inserts, and is unfinished. A chain that is a
@@ -864,9 +864,9 @@ pub enum SessionOp {
     ///
     /// `base` is the program the editor was loaded from. A document
     /// whose program is no longer that one (compared by value) refuses
-    /// [`Refusal::ProfileEditStale`]: the editor's program was an edit
+    /// [`Refusal::StepsEditStale`]: the editor's program was an edit
     /// of one that is not there any more.
-    EditProfile {
+    EditSteps {
         /// The profile or path node.
         node: RecipeNodeId,
         /// The committed program the editor's program was loaded
@@ -1857,7 +1857,7 @@ impl SessionOp {
             | Self::CommitFreeMove { .. }
             | Self::CancelFreeMove
             | Self::NewDocument { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
@@ -1948,7 +1948,7 @@ impl SessionOp {
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2205,7 +2205,7 @@ impl SessionOp {
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2365,7 +2365,7 @@ impl SessionOp {
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2485,7 +2485,7 @@ impl SessionOp {
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
             | Self::DrawOnDatum { .. }
-            | Self::EditProfile { .. }
+            | Self::EditSteps { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }

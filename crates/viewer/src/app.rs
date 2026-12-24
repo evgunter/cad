@@ -2312,7 +2312,7 @@ impl ViewerApp {
         // it is made first, wherever the frame drew the two.
         if let Some(undo) = ops.iter().position(|op| matches!(op, SessionOp::Undo))
             && let Some(edit) = (ops.iter())
-                .position(|op| matches!(op, SessionOp::EditProfile { .. }))
+                .position(|op| matches!(op, SessionOp::EditSteps { .. }))
                 .filter(|&edit| undo < edit)
         {
             let edit = ops.remove(edit);
@@ -2406,7 +2406,7 @@ impl ViewerApp {
             // unsaid here.
             notices.extend(frame::outcome_notices(&outcome));
             // The profile editor's draft waits on the edit it formed.
-            if matches!(accepted_op, SessionOp::EditProfile { .. }) {
+            if matches!(accepted_op, SessionOp::EditSteps { .. }) {
                 let doc = outcome
                     .refusal
                     .is_none()
@@ -3836,7 +3836,7 @@ impl eframe::App for ViewerApp {
             .filter(|_| self.profile_drawn.edit)
             .zip(
                 self.drafts
-                    .profile_edit
+                    .steps_edit
                     .as_ref()
                     .and_then(|edit| self.edited_plane(edit.node, &display)),
             )
@@ -8145,7 +8145,7 @@ mod properties_pane_tests {
         fn settle_draft(&mut self) {
             self.app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_mut()
                 .expect("the editor is open")
                 .changed();
@@ -9824,12 +9824,7 @@ mod properties_pane_tests {
             "the editor is drawn: {painted:?}"
         );
         assert_eq!(
-            driven
-                .app
-                .drafts
-                .profile_edit
-                .as_ref()
-                .map(|edit| edit.node),
+            driven.app.drafts.steps_edit.as_ref().map(|edit| edit.node),
             Some(profile),
             "the editor is open on the new profile"
         );
@@ -9963,7 +9958,7 @@ mod properties_pane_tests {
                 Some(Node::Profile(program)) => program.loops[0].authored_steps() - 1,
                 other => panic!("{profile:?} is a profile: {other:?}"),
             };
-            let edit = driven.app.drafts.profile_edit.as_mut();
+            let edit = driven.app.drafts.steps_edit.as_mut();
             let edit = edit.expect("the editor holds the profile");
             edit.edit_row(
                 0,
@@ -9988,7 +9983,7 @@ mod properties_pane_tests {
             let steps = driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_ref()
                 .expect("the editor holds the profile")
                 .steps(&landed, tol);
@@ -10015,7 +10010,7 @@ mod properties_pane_tests {
             let loops = driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_ref()
                 .map(|e| e.loops().len());
             driven.click(&add_loop_label(ShapeKind::Circle));
@@ -10024,7 +10019,7 @@ mod properties_pane_tests {
                 driven
                     .app
                     .drafts
-                    .profile_edit
+                    .steps_edit
                     .as_ref()
                     .map(|e| e.loops().len()),
                 loops.map(|n| n + 1),
@@ -10069,7 +10064,7 @@ mod properties_pane_tests {
                 let edit = driven
                     .app
                     .drafts
-                    .profile_edit
+                    .steps_edit
                     .as_mut()
                     .expect("the editor holds the profile");
                 edit.set_step(&landed, (0, 0), pncad::profile::Step::At(p(0.016, 0.006)));
@@ -10102,7 +10097,7 @@ mod properties_pane_tests {
                 let edit = driven
                     .app
                     .drafts
-                    .profile_edit
+                    .steps_edit
                     .as_mut()
                     .expect("the editor holds the profile");
                 edit.remove_loop(1);
@@ -10182,7 +10177,7 @@ mod properties_pane_tests {
         fn an_outline_left_open_is_there_when_its_profile_is_selected_again() {
             let (mut driven, profile, steps) = left_open();
             let rows = |driven: &Driven| {
-                let edit = driven.app.drafts.profile_edit.as_ref();
+                let edit = driven.app.drafts.steps_edit.as_ref();
                 edit.expect("the editor holds the profile").loops().to_vec()
             };
             let held = rows(&driven);
@@ -21735,7 +21730,7 @@ mod properties_pane_tests {
             let edit = pane
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_mut()
                 .expect("the creation opened the editor");
             assert_eq!(edit.node, profile, "on the traced profile");
@@ -21932,13 +21927,13 @@ mod properties_pane_tests {
             );
             let corner = Step::LineTo(Target::Point(Point2::new(REACH, BACK - 0.05)));
             let session = &pane.app.session;
-            let edit = pane.app.drafts.profile_edit.as_mut().expect("held");
+            let edit = pane.app.drafts.steps_edit.as_mut().expect("held");
             assert!(
                 matches!(edit.step_at(session.doc(), (0, 5)), Step::LineTo(Target::Point(p)) if p.x == REACH && p.y == BACK),
                 "the far corner is a view at plain numbers"
             );
             edit.set_step(session.doc(), (0, 5), corner);
-            let op = SessionOp::EditProfile {
+            let op = SessionOp::EditSteps {
                 node: profile,
                 base: edit.base().clone(),
                 loops: edit.programs().expect("a program's shape"),
@@ -22039,7 +22034,7 @@ mod properties_pane_tests {
             let (_, before) = added(&pane);
             {
                 let session = &pane.app.session;
-                let edit = pane.app.drafts.profile_edit.as_mut().expect("held");
+                let edit = pane.app.drafts.steps_edit.as_mut().expect("held");
                 edit.set_step(
                     session.doc(),
                     (0, 5),
@@ -22087,7 +22082,7 @@ mod properties_pane_tests {
             let edit = pane
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_ref()
                 .expect("held through drag");
             let view = edit.step_at(pane.app.session.doc(), (0, 5));
@@ -22098,7 +22093,7 @@ mod properties_pane_tests {
             // A draft holding an edit, then a drag.
             {
                 let session = &pane.app.session;
-                let edit = pane.app.drafts.profile_edit.as_mut().expect("held");
+                let edit = pane.app.drafts.steps_edit.as_mut().expect("held");
                 edit.set_step(
                     session.doc(),
                     (0, 5),
@@ -22116,7 +22111,7 @@ mod properties_pane_tests {
             let edit = pane
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_ref()
                 .expect("held through drag");
             let view = edit.step_at(pane.app.session.doc(), (0, 5));
@@ -22159,7 +22154,7 @@ mod properties_pane_tests {
                 let profile = add(&mut pane);
                 clicked(&mut pane.app, vec![Selection::Node(profile)]);
                 pane.quiet();
-                let edit = pane.app.drafts.profile_edit.as_mut().expect("held");
+                let edit = pane.app.drafts.steps_edit.as_mut().expect("held");
                 edit.edit_row(0, edit_of, crate::props::Notation::CANONICAL)
                     .expect("no row made");
                 edit.changed();
@@ -22464,7 +22459,7 @@ mod properties_pane_tests {
             let edit = pane
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_ref()
                 .expect("the editor opened");
             assert_eq!(edit.node, profile, "on the added profile");
@@ -22783,7 +22778,7 @@ mod properties_pane_tests {
             match driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_ref()
                 .expect("held")
                 .step_at(driven.app.session.doc(), (0, step))
@@ -22797,7 +22792,7 @@ mod properties_pane_tests {
         /// `ViewerApp::update` derives it: the draft's number while the
         /// edit door previews, else the landed document's reading.
         fn drawn_x(driven: &Driven, step: usize) -> f64 {
-            if driven.app.drafts.profile_edit.is_some() {
+            if driven.app.drafts.steps_edit.is_some() {
                 held_point(driven, step).x
             } else {
                 driven
@@ -22814,7 +22809,7 @@ mod properties_pane_tests {
             driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_mut()
                 .expect("held")
                 .set_step(
@@ -22844,7 +22839,7 @@ mod properties_pane_tests {
             driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_mut()
                 .expect("held")
                 .set_step(
@@ -22860,8 +22855,8 @@ mod properties_pane_tests {
         /// The op a settled draft forms (`edit_door_ui`), performed
         /// directly.
         fn apply_direct(driven: &mut Driven) -> Option<crate::session::Refusal> {
-            let edit = driven.app.drafts.profile_edit.as_ref().expect("held");
-            let op = SessionOp::EditProfile {
+            let edit = driven.app.drafts.steps_edit.as_ref().expect("held");
+            let op = SessionOp::EditSteps {
                 node: profile(),
                 base: edit.base().clone(),
                 loops: edit.programs().expect("lowers"),
@@ -22879,7 +22874,7 @@ mod properties_pane_tests {
             driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_mut()
                 .expect("held")
                 .edit_row(
@@ -22961,7 +22956,7 @@ mod properties_pane_tests {
             driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_mut()
                 .expect("held")
                 .set_step(
@@ -22983,7 +22978,7 @@ mod properties_pane_tests {
             driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_mut()
                 .expect("held")
                 .set_step(
@@ -23034,7 +23029,7 @@ mod properties_pane_tests {
                 driven
                     .app
                     .drafts
-                    .profile_edit
+                    .steps_edit
                     .as_mut()
                     .expect("held")
                     .set_step(
@@ -23088,7 +23083,7 @@ mod properties_pane_tests {
                 !driven
                     .app
                     .drafts
-                    .profile_edit
+                    .steps_edit
                     .as_ref()
                     .expect("held")
                     .differs_from_base()
@@ -23275,7 +23270,7 @@ mod properties_pane_tests {
             driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_ref()
                 .expect("the editor holds the profile")
                 .step_at(driven.app.session.doc(), (0, step))
@@ -23668,11 +23663,11 @@ mod properties_pane_tests {
         }
 
         /// The held draft, mutably.
-        fn edit(driven: &mut Driven) -> &mut crate::drafts::ProfileEdit {
+        fn edit(driven: &mut Driven) -> &mut crate::drafts::StepsEdit {
             driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_mut()
                 .expect("the editor holds the profile")
         }
@@ -24426,7 +24421,7 @@ mod properties_pane_tests {
                 driven.app.drafts.refused_value(),
                 Some((
                     profile(),
-                    crate::drafts::ProfileEdit::held_slot((0, 0), StepArg::PointX)
+                    crate::drafts::StepsEdit::held_slot((0, 0), StepArg::PointX)
                 )),
                 "the text stands at its field"
             );
@@ -27242,7 +27237,7 @@ mod properties_pane_tests {
         ]);
         driven.quiet();
         let edit_row = |driven: &mut Driven, row| {
-            (driven.app.drafts.profile_edit.as_mut())
+            (driven.app.drafts.steps_edit.as_mut())
                 .expect("the profile is being edited")
                 .edit_row(0, row, pncad::geom_core::Notation::CANONICAL)
                 .expect("the row is written");
@@ -27513,7 +27508,7 @@ mod properties_pane_tests {
         driven.hovered(on_line);
         assert_eq!(
             driven.app.session.hover(),
-            Some(&Hovered::Profile(profile)),
+            Some(&Hovered::Outline(profile)),
             "the pointer resting on the outline hovers the profile"
         );
         assert_eq!(
@@ -27652,7 +27647,7 @@ mod properties_pane_tests {
         driven.hovered(old_side);
         assert_eq!(
             driven.app.session.hover(),
-            Some(&Hovered::Profile(profile)),
+            Some(&Hovered::Outline(profile)),
             "the control: the old right side is the profile before any edit"
         );
         // Select the profile and move its right side in the draft.
@@ -27665,7 +27660,7 @@ mod properties_pane_tests {
             let edit = driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_mut()
                 .expect("selecting the profile opens its edit door");
             for (row, y) in [(1, 0.010), (2, 0.030)] {
@@ -27682,7 +27677,7 @@ mod properties_pane_tests {
             driven
                 .app
                 .drafts
-                .profile_edit
+                .steps_edit
                 .as_ref()
                 .map(|edit| (edit.node, edit.programs().expect("the draft lowers")))
         };
@@ -27699,7 +27694,7 @@ mod properties_pane_tests {
         driven.hovered(preview_side);
         assert_eq!(
             driven.app.session.hover(),
-            Some(&Hovered::Profile(profile)),
+            Some(&Hovered::Outline(profile)),
             "the preview's right side hovers the profile it previews"
         );
         driven.click_at(preview_side);
@@ -28743,7 +28738,7 @@ mod properties_pane_tests {
                     _ => None,
                 })
                 .expect("the left block's profile");
-            driven.perform(SessionOp::EditProfile {
+            driven.perform(SessionOp::EditSteps {
                 node,
                 base,
                 loops: vec![circle(
@@ -30557,7 +30552,7 @@ mod properties_pane_tests {
                         let what = Referent::Entity(pick.name().clone(), pick.on());
                         !crate::marks::drawn_legs(index, &display, &what).is_empty()
                     }
-                    Hovered::Datum(_) | Hovered::Profile(_) => true,
+                    Hovered::Datum(_) | Hovered::Outline(_) => true,
                 });
                 let (mut seats, mut unread, mut bad) = (0, 0, Vec::new());
                 for (said, tool) in &tools {
@@ -30577,7 +30572,7 @@ mod properties_pane_tests {
                             Hovered::Datum(node) => {
                                 after.pick_datum(doc, *node);
                             }
-                            Hovered::Profile(_) => {}
+                            Hovered::Outline(_) => {}
                         }
                         let lit = after.active().map_or_else(Vec::new, |at| after.pairs(at));
                         let legs = |pair: &crate::marks::Paired| match pair.gives {
@@ -31304,7 +31299,7 @@ mod properties_pane_tests {
                 let hover = driven.app.session.hover().cloned();
                 let s = click(&mut driven, on);
                 assert!(
-                    !matches!(hover, Some(Hovered::Profile(_))),
+                    !matches!(hover, Some(Hovered::Outline(_))),
                     "mate kind {kind}: the placement editor is offered no profile to hover"
                 );
                 assert_eq!(

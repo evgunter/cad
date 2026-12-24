@@ -2017,7 +2017,7 @@ pub(crate) fn prepare_profile(
     resolved: &crate::ResolvedProgram<f64>,
     ids: &[Vec<crate::node::StepId>],
     tol: Tol,
-) -> Result<ProfilePre, Box<ProfileRefused>> {
+) -> Result<ProfilePre, Box<StepsRefused>> {
     let plane = profile::SketchPlane::xy();
     let (elaborated, recording) = geom_core::k_stats::detached(|| {
         // The first loop that is wrong, and the first only unfinished,
@@ -2061,7 +2061,7 @@ pub(crate) fn prepare_profile(
             });
             return match validated {
                 Ok((validated_f64, canonical)) => Ok((records, emitted, validated_f64, canonical)),
-                Err(kind) => Err(Box::new(ProfileRefused {
+                Err(kind) => Err(Box::new(StepsRefused {
                     kind,
                     stop: None,
                     loops: (replayed.into_parts().1.into_iter())
@@ -2094,7 +2094,7 @@ pub(crate) fn prepare_profile(
             ),
             (None, Ok(_), _) => unreachable!("the loop at {stop} is one that did not close"),
         };
-        Err(Box::new(ProfileRefused {
+        Err(Box::new(StepsRefused {
             kind,
             stop,
             loops: (read.into_iter().zip(&resolved.loops))
@@ -2123,7 +2123,7 @@ pub(crate) fn prepare_profile(
 
 /// **A profile's or a path's program refused by its f64 pass**
 /// ([`prepare_profile`], [`prepare_path`]).
-pub(crate) struct ProfileRefused {
+pub(crate) struct StepsRefused {
     /// The refusal.
     pub kind: NodeErrorKind,
     /// The kernel loop a replay's refusal is about.
@@ -2132,7 +2132,7 @@ pub(crate) struct ProfileRefused {
     loops: Vec<super::WrittenLoop>,
 }
 
-impl ProfileRefused {
+impl StepsRefused {
     /// **A program some loop of which did not resolve**, `kind`: each
     /// loop of `loops` read on its own, one that did not resolve (`Err`)
     /// as the steps before the one that stops it draw
@@ -2327,14 +2327,14 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
 pub(crate) fn prepare_path(
     resolved: &crate::ResolvedProgram<f64>,
     tol: Tol,
-) -> Result<PathPre, Box<ProfileRefused>> {
+) -> Result<PathPre, Box<StepsRefused>> {
     let steps = one_chain(&resolved.loops);
     let [written] = resolved.written.loops() else {
         unreachable!("a path's one chain lowers to one kernel loop")
     };
     let (replayed, recording) = geom_core::k_stats::detached(|| {
         read_path(steps, tol).map_err(|short| {
-            Box::new(ProfileRefused {
+            Box::new(StepsRefused {
                 kind: NodeErrorKind::ProfileReplay {
                     loop_: 0,
                     member: Box::default(),
@@ -6854,7 +6854,7 @@ mod loop_coordinates_tests {
 mod written_loops_tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{NodeErrorKind, ProfileRefused};
+    use super::{NodeErrorKind, StepsRefused};
     use geom_core::{Point2, RigidMotion, Tol, k_stats::Bracket};
     use profile::{Step, Target};
 
@@ -6885,7 +6885,7 @@ mod written_loops_tests {
         );
         let frame = Bracket::open();
         let kind = NodeErrorKind::Profile(profile::ProfileError::PlaneNotFinite);
-        let refused = ProfileRefused::unresolved(kind, vec![Ok(square(0.0)), Ok(square(0.5))], tol);
+        let refused = StepsRefused::unresolved(kind, vec![Ok(square(0.0)), Ok(square(0.5))], tol);
         let (_, kept) = refused.written::<f64>(None, tol, |m: &RigidMotion<f64>| Some(*m));
         let recorded = frame.finish();
         assert_eq!(kept.map(|k| k.loops.len()), Some(2), "both loops are kept");

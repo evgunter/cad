@@ -164,7 +164,7 @@ fn drawings(
     doc: &Doc<ProfileProgram>,
     eval: &pncad::document::Evaluation<f64>,
     node: RecipeNodeId,
-) -> Vec<viewer::sketch::CommittedProfile> {
+) -> Vec<viewer::sketch::CommittedOutline> {
     viewer::sketch::committed(doc, eval, 1.0e-4, None)
         .drawn
         .into_iter()
@@ -174,7 +174,7 @@ fn drawings(
 
 /// Where `drawing`'s first corner stands under `view`'s maps, whether
 /// or not a hide drops it.
-fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedProfile) -> [f64; 3] {
+fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedOutline) -> [f64; 3] {
     let unhidden = DisplayView {
         hidden_outlines: Default::default(),
         hidden_spaces: Default::default(),
@@ -202,7 +202,7 @@ fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedProfile) 
 fn picked_at(
     index: &PickIndex,
     view: &DisplayView,
-    drawing: &viewer::sketch::CommittedProfile,
+    drawing: &viewer::sketch::CommittedOutline,
 ) -> bool {
     let at = corner_under(view, drawing);
     index.drawings_of(drawing.node, view).iter().any(|loops| {

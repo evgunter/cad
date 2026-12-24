@@ -1,5 +1,5 @@
 //! **Where a live editor's draft stands with the document** — the one
-//! state machine the profile editor (`crate::drafts::ProfileEdit`) and
+//! state machine the profile editor (`crate::drafts::StepsEdit`) and
 //! the placement editor ([`crate::placement::PlacementEditor`]) hold their draft
 //! in (`crates/viewer/README.md`, *A create gesture commits the node*).
 //! Each change is offered to the document's door; taken, it lands as one

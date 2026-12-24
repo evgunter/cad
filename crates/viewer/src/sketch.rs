@@ -947,7 +947,7 @@ pub fn declare_cusp(
         steps.insert(step, ProgramStep::Cusp);
         ids_of.insert(step, None);
     }
-    Some(crate::session::SessionOp::EditProfile {
+    Some(crate::session::SessionOp::EditSteps {
         node: profile,
         base,
         loops,
@@ -1116,7 +1116,7 @@ impl core::error::Error for HeldRefusal {}
 /// kernel's own mint ([`SketchPlane::xy`]). A free profile stands in no
 /// space, so where it is drawn is the picture's alone: here, under a
 /// display frame of its own, the identity until it is free-moved
-/// ([`crate::display::FrameKey::Profile`]).
+/// ([`crate::display::FrameKey::Outline`]).
 pub fn profile_plane() -> SketchPlane<f64> {
     SketchPlane::xy()
 }
@@ -2137,7 +2137,7 @@ pub fn step_points(steps: &[Step<f64>], drawn: &PreviewLoop) -> Vec<(usize, [f64
 /// datum's square (D10 `[placement.datums]`) — the node it is, the
 /// plane it is drawn on where the picture shows it, and its loops.
 #[derive(Clone, Debug)]
-pub struct CommittedProfile {
+pub struct CommittedOutline {
     /// The profile or datum node this draws.
     pub node: RecipeNodeId,
     /// The plane the landed value is on — the VALUE's, not a second
@@ -2170,7 +2170,7 @@ pub struct CommittedProfile {
     pub copy: Option<RecipeNodeId>,
 }
 
-/// **What a committed outline draws** ([`CommittedProfile::kind`]).
+/// **What a committed outline draws** ([`CommittedOutline::kind`]).
 #[derive(Clone, Debug)]
 pub enum OutlineDrawing {
     /// A profile's validated loops.
@@ -2198,7 +2198,7 @@ pub enum OutlineDrawing {
 #[derive(Clone, Debug, Default)]
 pub struct CommittedProfiles {
     /// One per profile node drawn, in document order.
-    pub drawn: Vec<CommittedProfile>,
+    pub drawn: Vec<CommittedOutline>,
     /// The profile nodes whose validated value, or whose kept loops
     /// where it failed, have a point the flattener cannot draw
     /// ([`PreviewError::Unflattenable`]'s case), in document order. Drawn not at all rather than with that leg
@@ -2263,7 +2263,7 @@ pub fn committed(
             let Ok(frame) = placing.compose(drawn.plane.frame()) else {
                 continue;
             };
-            out.drawn.push(CommittedProfile {
+            out.drawn.push(CommittedOutline {
                 plane: SketchPlane::from_frame(frame),
                 frame: crate::display::FrameKey::drawn(space, node),
                 copy,
@@ -2356,7 +2356,7 @@ fn datum_drawing(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     node: RecipeNodeId,
-) -> Option<CommittedProfile> {
+) -> Option<CommittedOutline> {
     let pncad::document::ValuePayload::Datum(datum) = &evaluation.value(node)?.payload else {
         return None;
     };
@@ -2371,7 +2371,7 @@ fn datum_drawing(
         vec![0, 1, 2, 3],
         LoopEnd::Closed,
     );
-    Some(CommittedProfile {
+    Some(CommittedOutline {
         node,
         plane: SketchPlane::from_frame(*frame),
         loops: vec![
@@ -2419,9 +2419,9 @@ impl ShownDatum {
 
 /// **A datum's drawing as `display` shows it** ([`ShownDatum`]), or
 /// `None` where `display` hides it. `drawing` is a datum's
-/// [`CommittedProfile`]; its z axis is drawn twice its half side.
+/// [`CommittedOutline`]; its z axis is drawn twice its half side.
 pub fn shown_datum(
-    drawing: &CommittedProfile,
+    drawing: &CommittedOutline,
     display: &crate::display::DisplayView,
 ) -> Option<ShownDatum> {
     let frame = drawing.plane.frame();
@@ -2673,7 +2673,7 @@ fn revolve_axis(
 /// drawn beside `drawn`**: the span of its points along the line, and a
 /// margin past each end. `None` for a drawing with no points.
 fn beside(
-    drawn: &CommittedProfile,
+    drawn: &CommittedOutline,
     foot: Point3<f64>,
     dir: pncad::geom_core::Vec3<f64>,
 ) -> Option<[Point3<f64>; 2]> {
@@ -2805,7 +2805,7 @@ pub fn drawn_plane(
     match (value, written) {
         (Some(profile), _) => on_its_frame(profile).ok(),
         (None, Some(written)) => written_plane(written).ok(),
-        (None, None) => crate::world::is_free_profile(doc, node).then(profile_plane),
+        (None, None) => crate::world::is_free_outline(doc, node).then(profile_plane),
     }
 }
 
@@ -2829,7 +2829,7 @@ fn drawing(
     evaluation: &Evaluation<f64>,
     chord: f64,
     node: RecipeNodeId,
-) -> Option<Result<CommittedProfile, ()>> {
+) -> Option<Result<CommittedOutline, ()>> {
     let Some(value) = evaluation.value(node) else {
         let written = evaluation.written(node)?;
         let drawn = stand_in_drawing(doc, node, written, chord);
@@ -2839,7 +2839,7 @@ fn drawing(
             OutlineDrawing::StandIn
         };
         return drawn.map(|drawn| {
-            drawn.map(|(drawn, mark)| CommittedProfile {
+            drawn.map(|(drawn, mark)| CommittedOutline {
                 kind: kind(mark),
                 ..drawn
             })
@@ -2851,7 +2851,7 @@ fn drawing(
             let path = Drawn::Path((**chain).clone());
             let flat = flatten(&path.vertices(), Curved::arcs(path.arcs()), chord);
             return Some(match flat {
-                Ok((points, vertices)) => Ok(CommittedProfile {
+                Ok((points, vertices)) => Ok(CommittedOutline {
                     node,
                     plane: profile_plane(),
                     loops: vec![PreviewLoop::unmapped(points, vertices, LoopEnd::Open)],
@@ -2885,7 +2885,7 @@ fn drawing(
         .collect::<Result<Vec<_>, usize>>();
     Some(
         loops
-            .map(|loops| CommittedProfile {
+            .map(|loops| CommittedOutline {
                 node,
                 plane,
                 loops,
@@ -2967,7 +2967,7 @@ fn stand_in_drawing(
     node: RecipeNodeId,
     written: &WrittenLoops,
     chord: f64,
-) -> Option<Result<(CommittedProfile, StandIn), ()>> {
+) -> Option<Result<(CommittedOutline, StandIn), ()>> {
     let (loops, mark) = match stand_in_loops(written, chord) {
         Ok(drawn) => drawn,
         Err(()) => return Some(Err(())),
@@ -2981,7 +2981,7 @@ fn stand_in_drawing(
     let Ok(plane) = written_plane(written) else {
         return Some(Err(()));
     };
-    let drawn = CommittedProfile {
+    let drawn = CommittedOutline {
         node,
         plane,
         loops,

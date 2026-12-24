@@ -3,7 +3,7 @@
 //! corpus, through the public half of the edit door's write-back
 //! (`sketch::held_loops`, `HeldStep::step`, `HeldStep::written`,
 //! `HeldStep::program`) with the readings and units the door takes
-//! from the slot rows (`ProfileEdit::reading`, `edit_door_ui`'s
+//! from the slot rows (`StepsEdit::reading`, `edit_door_ui`'s
 //! `noted`).
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -133,7 +133,7 @@ fn review_6302_every_corpus_profile_round_trips_unmoved_unit_for_unit() {
             rows_total += held.iter().map(Vec::len).sum::<usize>();
             let mut session = DocSession::inline(doc.doc.clone(), Tol::witness());
             let before = session.committed_doc().clone();
-            let out = session.perform(SessionOp::EditProfile {
+            let out = session.perform(SessionOp::EditSteps {
                 node,
                 ids: base.kept_in_place(),
                 base: base.clone(),
@@ -201,7 +201,7 @@ fn review_6302_a_moved_corner_keeps_every_neighbour_as_written() {
                     .expect("finite");
             }
             let mut session = DocSession::inline(doc.doc.clone(), Tol::witness());
-            let out = session.perform(SessionOp::EditProfile {
+            let out = session.perform(SessionOp::EditSteps {
                 node,
                 ids: base.kept_in_place(),
                 base: base.clone(),

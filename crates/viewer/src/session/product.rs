@@ -373,7 +373,7 @@ impl Bench {
                     retarget(run, *placement, &PlaceTarget::NewSpace).map_err(refused)
                 })
             }
-            SessionOp::EditProfile {
+            SessionOp::EditSteps {
                 node,
                 base,
                 loops,

@@ -390,7 +390,7 @@ fn a_dragged_flip_reports_nothing_at_the_release_or_before() {
 }
 
 /// **The path editor's door moves no name either** when it keeps
-/// every step: `EditProfile` lands its program as one `SetProgram`,
+/// every step: `EditSteps` lands its program as one `SetProgram`,
 /// and a program that keeps every step and still draws every piece
 /// strands nothing, whichever way its numbers turn it.
 #[test]
@@ -407,7 +407,7 @@ fn a_profile_edit_that_flips_the_sense_reports_nothing() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ])];
     let mut session = DocSession::inline(doc, Tol::witness());
-    let op = SessionOp::EditProfile {
+    let op = SessionOp::EditSteps {
         node: profile,
         ids: base.kept_in_place(),
         base,
@@ -480,7 +480,7 @@ fn a_fillet_inserted_before_a_framed_leg_reports_nothing() {
     let counted = session
         .edit_profile_report(profile, &base, vec![corner(true)], ids.clone())
         .expect("the reshaping is legal");
-    let outcome = session.perform(SessionOp::EditProfile {
+    let outcome = session.perform(SessionOp::EditSteps {
         node: profile,
         base,
         loops: vec![corner(true)],
@@ -538,7 +538,7 @@ fn a_count_cut_under_a_framed_piece_is_counted_and_reported() {
     let counted = session
         .edit_profile_report(profile, &base, vec![square(), split(3)], ids.clone())
         .expect("the reshaping is legal");
-    let op = SessionOp::EditProfile {
+    let op = SessionOp::EditSteps {
         node: profile,
         base,
         loops: vec![square(), split(3)],
@@ -1212,7 +1212,7 @@ fn an_edit_that_breaks_an_outline_undoes_and_redoes_whole() {
         (doc, rows, name)
     };
     let whole = stood(&mut session);
-    let outcome = session.perform(SessionOp::EditProfile {
+    let outcome = session.perform(SessionOp::EditSteps {
         node: profile,
         base,
         loops,

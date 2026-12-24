@@ -3549,7 +3549,7 @@ impl DocSession {
             SessionOp::IntoOwnSpace { placement } => self.own_space(placement),
             SessionOp::NewDocument { name } => self.new_document(&name),
             SessionOp::OpenHanded(file) => self.open_handed(file),
-            SessionOp::EditProfile {
+            SessionOp::EditSteps {
                 node,
                 base,
                 loops,
@@ -5335,7 +5335,7 @@ impl DocSession {
     }
 
     /// Write the path editor's program over a committed profile's
-    /// ([`SessionOp::EditProfile`], whose doc carries the rules).
+    /// ([`SessionOp::EditSteps`], whose doc carries the rules).
     fn edit_profile(
         &mut self,
         node: RecipeNodeId,
@@ -5350,7 +5350,7 @@ impl DocSession {
         }
     }
 
-    /// **What [`SessionOp::EditProfile`] would report, without
+    /// **What [`SessionOp::EditSteps`] would report, without
     /// committing it** — the edit door's own `Applied::maintenance` for
     /// the one `SetProgram` the op would commit, netted by
     /// [`Recording`] as the commit nets it: every name on a step
@@ -8093,7 +8093,7 @@ impl DocSession {
     }
 }
 
-/// **The one `SetProgram` [`SessionOp::EditProfile`] commits**, or
+/// **The one `SetProgram` [`SessionOp::EditSteps`] commits**, or
 /// `None` when it would write nothing.
 fn set_program_of(
     doc: &Doc<ProfileProgram>,
@@ -8115,7 +8115,7 @@ fn set_program_of(
     // person meant. Compared as written and by value, so a value
     // moved since the load refuses and a unit rewrite does not.
     if sketch::written_program(doc, current) != *base {
-        return Err(Refusal::ProfileEditStale {
+        return Err(Refusal::StepsEditStale {
             node: doc.spoken(node),
         });
     }

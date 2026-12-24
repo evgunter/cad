@@ -1050,7 +1050,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::NoDocumentDirectory(_)
         | Refusal::SelfInstance { .. }
         | Refusal::PartHasNoProduct { .. }
-        | Refusal::ProfileEditStale { .. }
+        | Refusal::StepsEditStale { .. }
         | Refusal::BundleStale { .. }
         | Refusal::PlaceOnACopy { .. }
         | Refusal::SeveralSources { .. }

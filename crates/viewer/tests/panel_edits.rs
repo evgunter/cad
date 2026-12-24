@@ -761,7 +761,7 @@ test_utils::f6_variants! {
         SaveNotHeld,
         SelfInstance,
         PartHasNoProduct,
-        ProfileEditStale,
+        StepsEditStale,
         BundleStale,
         PlaceOnACopy,
         SeveralSources,

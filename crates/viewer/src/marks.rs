@@ -501,7 +501,7 @@ pub fn site_said(
 ) -> Option<String> {
     let hover = hover?;
     // A failed profile's outline is its own stand-in, lit where it failed.
-    if let Hovered::Profile(profile) = hover
+    if let Hovered::Outline(profile) = hover
         && mark.stand_ins.contains(profile)
     {
         return Some(format!(
