@@ -109,9 +109,9 @@ pub(crate) const CELLS: Cap = Cap::new(
 /// The most cells a sweep has read, the winding read's among them, when
 /// that read splits another piece ([`Sweeper::split_piece`]).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md`
-/// `[failure]`): past it the loop's winding is unclaimed and the section
-/// is answered, so the count picks the claim. It stands apart from
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// past it the loop's winding is unclaimed and the section is answered, so
+/// the count picks the claim. It stands apart from
 /// [`CELLS`], which decides whether there is an answer: that cap raised
 /// moves no claim.
 const WINDING_CELLS: usize = 1 << 15;

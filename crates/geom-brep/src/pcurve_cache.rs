@@ -182,7 +182,7 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::canonical_form::CanonicalSurface;
-use geom_core::k_stats::{Replayable, decide, run_replayable};
+use geom_core::k_stats::{AttemptEnd, Ended, Replayable, decide, read_in_turn, run_replayable};
 use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -340,12 +340,18 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
-    /// Whether a spline chart's net closes on itself.
+    /// Whether a spline chart's net closes on itself, or stands open.
     pub enum ChartClosure {
         /// The two `u` boundary columns are one.
         UClosed,
         /// The two `v` boundary rows are one.
         VClosed,
+        /// Some matched pair of the two `u` boundary columns' control
+        /// points stands apart.
+        UOpen,
+        /// Some matched pair of the two `v` boundary rows' control points
+        /// stands apart.
+        VOpen,
     }
 }
 
@@ -5083,7 +5089,7 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// The reading carries the size of the net it stopped on
 /// ([`projected::NetSize`]): the carrier's own enclosure width there,
 /// below which no composite of it can bound anything, and its extent;
-/// the stop that ended the rounds ([`crate::HullStop`]); and the parts
+/// the stop that ended the rounds ([`crate::BoundStop`]); and the parts
 /// that did not clear the band, for a search's refinement.
 ///
 /// The edge reads a cone against its face's nappe, taken from the
@@ -8565,17 +8571,17 @@ fn periodic_envelope<T: Decide>(
 /// envelope can stand under the carrier's true distance from the
 /// surface by each frame's distance from its rotation times the lever it
 /// acts over. The chain holds two frames, the chart's and the
-/// carrier's; each column stands within the mint invariant's 8 u of its
+/// carrier's; each column stands within the mint invariant's 4 u of its
 /// rotation's (`geom_core::RigidMotion`'s "The mint invariant"), levered
 /// by a point's offset from that frame's origin, at most the session
 /// box's diagonal `D = 2√3·SESSION_BOX_EXTENT`. So the bound is
-/// `2·8·u·D`, about `6.2e-12` m (`√3` more counting a point's three
+/// `2·4·u·D`, about `3.1e-12` m (`√3` more counting a point's three
 /// coordinates on three columns). A point read through one stored frame
-/// and placed back, its arithmetic's rounding included, measures at
-/// worst 26.8 u of its lever on the frames found (`geom_core`'s
+/// and placed back, its arithmetic's rounding included, measures
+/// within 8 u of its lever on the frames found (`geom_core`'s
 /// `mint_rows::a_point_read_through_a_stored_frame_and_placed_back_is_within_the_floor`),
-/// inside the floor's 32 u, which is an empirical ceiling there with
-/// about 5 u of room. It is rounding of the stored numbers, which
+/// inside the floor's 32 u, which is an empirical ceiling there. It is
+/// rounding of the stored numbers, which
 /// the admission floor ([`geom_core::tolerance::ADMISSION_FLOOR`], the
 /// one statement about `f64` rounding) has to cover; no term charges it.
 /// At `Interval` each frame is the enclosure of its rotation, so each
@@ -10559,28 +10565,75 @@ pub fn spline_net_closes<T: Decide>(
     channel: crate::ChartAxis,
     band: Band,
 ) -> bool {
-    let (nu, nv) = payload.control_counts();
-    let control = payload.control();
-    let (name, pairs): (_, Vec<(usize, usize)>) = match channel {
-        crate::ChartAxis::U if nu >= 2 && nv > 0 => (
-            ChartClosure::UClosed,
-            (0..nv).map(|iv| (iv, (nu - 1) * nv + iv)).collect(),
-        ),
-        crate::ChartAxis::V if nv >= 2 && nu > 0 => (
-            ChartClosure::VClosed,
-            (0..nu).map(|iu| (iu * nv, iu * nv + nv - 1)).collect(),
-        ),
-        crate::ChartAxis::U | crate::ChartAxis::V => return false,
+    let Some(mut gaps) = side_gaps(payload, channel) else {
+        return false;
     };
-    pairs.into_iter().all(|(i, j)| {
-        let (Some(a), Some(b)) = (control.get(i), control.get(j)) else {
-            return false;
-        };
-        matches!(
-            decide(name, Margin::of(a.distance(*b)), band),
-            Ok(Sign::Zero)
+    let name = match channel {
+        crate::ChartAxis::U => ChartClosure::UClosed,
+        crate::ChartAxis::V => ChartClosure::VClosed,
+    };
+    gaps.all(|gap| matches!(decide(name, gap, band), Ok(Sign::Zero)))
+}
+
+/// **Whether a spline net is decided open in `channel`**: some control
+/// point of its first boundary row (column) stands decided apart from the
+/// matching one of its last, at `band` (`ChartClosure::UOpen`,
+/// `ChartClosure::VOpen`). Each pair is an attempt at the one question.
+///
+/// **It reads the net, not the curves its ends draw.** Where the two ends'
+/// weights are proportional, points apart are curves apart, and the chart
+/// has no period. Under other weights one curve has other control points,
+/// and a tube closed that way is called open
+/// (`work/parting/a-tube-whose-ends-are-one-curve-on-two-nets-reads-as-open.md`).
+///
+/// It is not [`spline_net_closes`] denied: a net whose two sides stand in
+/// the band of each other is decided neither way. A reader for whom taking
+/// a closed channel as open would be wrong asks this one.
+pub fn spline_net_opens<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+    band: Band,
+) -> bool {
+    let Some(gaps) = side_gaps(payload, channel) else {
+        return false;
+    };
+    let (name, pair) = match channel {
+        crate::ChartAxis::U => (ChartClosure::UOpen, ChartClosure::UClosed),
+        crate::ChartAxis::V => (ChartClosure::VOpen, ChartClosure::VClosed),
+    };
+    let ended = |ending| Ended { ending, report: () };
+    let Ok(read) = read_in_turn(name, gaps, |gap| {
+        Ok::<_, core::convert::Infallible>(
+            decide(pair, gap, band)
+                .map_err(|diag| ended(diag.into()))
+                .and_then(|sign| match sign {
+                    Sign::Positive => Ok(sign),
+                    Sign::Zero | Sign::Negative => Err(ended(AttemptEnd::Unread)),
+                }),
         )
-    })
+    });
+    read == Ok(Sign::Positive)
+}
+
+/// The distance between each control point of a net's first boundary row
+/// (column) and the matching one of its last, in `channel`; `None` where
+/// the net has one row there.
+fn side_gaps<T: Decide>(
+    payload: &geom::NurbsSurface<T>,
+    channel: crate::ChartAxis,
+) -> Option<impl Iterator<Item = Margin<T>> + '_> {
+    let (nu, nv) = payload.control_counts();
+    // Rows are stored `u` first: `(iu, iv)` at `iu · nv + iv`.
+    let (count, step, across) = match channel {
+        crate::ChartAxis::U if nu >= 2 => (nv, 1, (nu - 1) * nv),
+        crate::ChartAxis::V if nv >= 2 => (nu, nv, nv - 1),
+        crate::ChartAxis::U | crate::ChartAxis::V => return None,
+    };
+    let control = payload.control();
+    Some((0..count).map(move |i| {
+        let first = i * step;
+        Margin::of(control[first].distance(control[first + across]))
+    }))
 }
 
 /// The SECOND component of [`chart_stretch_sup`] alone — `sup |S_v|`,
@@ -12923,12 +12976,7 @@ fn farthest_at<T: Real>(
     };
     ts.into_iter().fold((T::zero(), size), |(far, reach), t| {
         let p = at(t);
-        let d = chart_distance(surface, p);
-        let far = if far.is_poison() || d.is_poison() {
-            d + far
-        } else {
-            far.max(d)
-        };
+        let far = farther(far, chart_distance(surface, p));
         (far, reach.max((p - anchor).norm() + size))
     })
 }
@@ -13254,6 +13302,13 @@ pub fn read_point_incidence_held<T: Decide>(
 /// not the edge's. A lower bound on the net's distance from the chart,
 /// so its `Off` is definite and its `On` shows only that no sample is
 /// off; the bound over the span is [`read_net_bound`].
+///
+/// **On a plane, at an enclosure scalar, the samples' distance is also held
+/// under the control points'** ([`plane_net_reach`]), and the smaller is read:
+/// both bound it. A sample point is evaluated at a parameter that is an
+/// enclosure, which is wide where the knots are close together; a control
+/// point has no parameter. A read off takes both past the band, so no control
+/// point alone reads the curve off.
 fn net_sampled_incidence<T: Decide>(
     net: &NurbsCurve3<T>,
     span: Option<(T, T)>,
@@ -13261,14 +13316,71 @@ fn net_sampled_incidence<T: Decide>(
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
     let span = span.unwrap_or_else(|| net.knot_values().domain());
-    incidence_over_span_as(
-        ChartIncidence::Spline,
-        surface,
-        span,
-        |t| net.eval(t),
-        T::zero(),
-        band,
+    let ts = sample_schedule(span);
+    let sampled = charged_distance(surface, ts, |t| net.eval(t), T::zero(), band);
+    let distance = match T::WITNESS {
+        geom_core::Witness::Exact => {
+            plane_net_reach(net, span, surface).map_or(sampled, |reach| sampled.min(reach))
+        }
+        _ => sampled,
+    };
+    Ok(
+        match decided_distance(ChartIncidence::Spline, distance, band)? {
+            Ok(_) => Incidence::On,
+            Err(margin) => Incidence::Off(margin),
+        },
     )
+}
+
+/// **The farthest from a plane that the control points `net`'s curve over
+/// `span` rests on stand**, which no point of the curve there is past. `None`
+/// for any other chart, and where the span is not shown to lie inside the knot
+/// domain.
+///
+/// The distance from a plane, signed, is affine in the point. So along the curve
+/// it is the spline of the control points' signed distances, on the same knots
+/// and weights: at each parameter a mean of them, weighted by `Nᵢwᵢ / Σ Nⱼwⱼ`.
+/// - **Inside the knot domain** no `Nᵢ` is negative, and a net's weights are
+///   positive by construction ([`NurbsCurve3::new`]), so the mean is no farther
+///   from zero than the farthest of them. Past the domain the curve is the end
+///   span's polynomial run on ([`NurbsCurve3::eval`]), where some `Nᵢ` are
+///   negative and the curve leaves its control points behind.
+/// - Every `Nᵢ` is zero on the span but those of the knot spans it meets.
+///
+/// Each distance is computed in the scalar's own arithmetic, which at an
+/// enclosure scalar holds its rounding.
+fn plane_net_reach<T: Decide>(net: &NurbsCurve3<T>, span: (T, T), chart: &Surface<T>) -> Option<T> {
+    if !flat(chart) {
+        return None;
+    }
+    let knots = net.knot_values();
+    let (lo, hi) = knots.domain();
+    let ends = |t: T| t.structure_ends().map(geom_core::Ends::pair);
+    let (from, to) = (ends(span.0)?, ends(span.1)?);
+    if !(ends(lo)?.1 <= from.0 && from.1 <= to.0 && to.1 <= ends(hi)?.0) {
+        return None;
+    }
+    let first = knots.locate(span.0)?.0.span().first_control();
+    let last = *knots.locate(span.1)?.1.span().window().end();
+    let under = net.control().get(first..=last)?;
+    let far = under.iter().map(|&p| chart_distance(chart, p));
+    Some(far.fold(T::zero(), farther))
+}
+
+/// Whether the chart is a plane: a signed height over it is affine in the
+/// point, as [`plane_net_reach`] asks.
+fn flat<T: Real>(surface: &Surface<T>) -> bool {
+    matches!(surface, Surface::Plane { .. })
+}
+
+/// The larger of two distances; a poisoned one is carried, not dropped by
+/// `max`.
+fn farther<T: Real>(far: T, d: T) -> T {
+    if far.is_poison() || d.is_poison() {
+        d + far
+    } else {
+        far.max(d)
+    }
 }
 
 /// **A spline net's incidence on an analytic chart, bounded over the
@@ -13326,7 +13438,7 @@ pub(crate) fn read_net_bound<T: Decide>(
     }
     let read = offset(carrier, window, surface, band);
     let bound = read.as_ref().map_or(f64::NAN, projected::OffsetRead::upper);
-    crate::edge_nurbs::limb2(carrier, window, surface, read, None, band)
+    crate::edge_nurbs::limb2(carrier, window, surface, read, band)
         .map(|_| bound)
         .map_err(|refusal| net_bound_refusal::<T>(refusal, surface, carrier, band))
 }
@@ -15566,7 +15678,21 @@ fn incidence_read_at<N: geom_core::decision::Names, T: Decide>(
     slack: T,
     band: Band,
 ) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
-    let charged = charged_distance(surface, ts, at, slack, band);
+    decided_distance(name, charged_distance(surface, ts, at, slack, band), band)
+}
+
+/// **A charged distance's decision** ([`incidence_read_at`]): the distance
+/// and its decision where it is not read off (`Ok`), the margin where it is
+/// (`Err`).
+///
+/// # Errors
+///
+/// As [`incidence_at`].
+fn decided_distance<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    charged: T,
+    band: Band,
+) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
     match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
         .map_err(|e| incidence_escalated(N::erase(e)))?
     {
@@ -16547,6 +16673,9 @@ mod speed_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod fitted_arm_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod plane_net_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod spline_door_rows;

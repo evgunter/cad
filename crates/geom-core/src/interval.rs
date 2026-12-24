@@ -938,6 +938,16 @@ impl Real for Interval {
         enclose_expansion(&e, 0.0)
     }
 
+    /// `m`, which encloses the rotation.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        m
+    }
+
+    /// `v`, which encloses the unit vector.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        v
+    }
+
     /// **The exact foot at the inputs' middles, and each input's width once.**
     /// At the middles the exact expansions are enclosed
     /// ([`stated_axis_foot`]), which is the whole reading where every
