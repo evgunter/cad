@@ -855,10 +855,15 @@ impl<T: Decide> LineTorusQuartic<T> {
         let height = Powers(vec![perp.dot(axis.get()), e]);
         let radial = norm2.minus(&height.squared());
         let one = Powers(vec![T::one()]);
+        let shifted = Powers(vec![
+            norm2.at(0) + major_radius.powi(2) - minor_radius.powi(2),
+            T::zero(),
+            T::one(),
+        ]);
         // By the centre: the line's closest approach is anywhere, so its
         // terms are not the tube's size, and by the axis of a fat ring the
         // tube's association is the wider.
-        let quartic = torus_by_centre((major_radius, minor_radius), &norm2, &radial, &one);
+        let quartic = torus_by_centre(major_radius, &shifted, &radial, &one);
         Self {
             p: quartic.at(2),
             q_hat: quartic.at(1),

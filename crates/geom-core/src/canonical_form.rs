@@ -9,7 +9,7 @@
 //! the squares a form is made of to the form's own function
 //! ([`torus_by_centre`]). How those inputs are formed is the reader's,
 //! since that is where its conditioning lies: an offset taken from a
-//! near point, a square read without dependence.
+//! near point, a sum taken in one order, a square read without dependence.
 //!
 //! # Weights
 //!
@@ -191,16 +191,10 @@ fn cone<S: Real, P: Along<S>>((cos2, sin2): (S, S), radial: &P, z2: &P) -> P {
 }
 
 /// **The torus's form by its centre** (module docs):
-/// `(norm2 + (R² − r²)·W²)² − 4R²·radial·W²`, of `norm2 = |q|²`,
+/// `shifted² − 4R²·radial·W²`, of `shifted = |q|² + (R² − r²)·W²`,
 /// `radial = x² + y²` and the weight's square.
 #[must_use]
-pub fn torus_by_centre<S: Real, P: Along<S>>(
-    (major, minor): (S, S),
-    norm2: &P,
-    radial: &P,
-    w2: &P,
-) -> P {
-    let shifted = norm2.plus(&w2.scaled(major.powi(2) - minor.powi(2)));
+pub fn torus_by_centre<S: Real, P: Along<S>>(major: S, shifted: &P, radial: &P, w2: &P) -> P {
     shifted
         .squared()
         .minus(&radial.times(w2).scaled(four_major2(major)))
@@ -245,7 +239,9 @@ impl<S: Real> CanonicalSurface<S> {
                 let num = match pose {
                     TorusPose::Centre => {
                         let radial = radial();
-                        torus_by_centre(radii, &radial.plus(&z2), &radial, &w2)
+                        let apart = major.powi(2) - minor.powi(2);
+                        let shifted = radial.plus(&z2).plus(&w2.scaled(apart));
+                        torus_by_centre(major, &shifted, &radial, &w2)
                     }
                     TorusPose::Tube => {
                         let sum = major.powi(2) + minor.powi(2);
@@ -338,5 +334,90 @@ impl<T: Real> Along<T> for Powers<T> {
 
     fn scaled(&self, c: T) -> Self {
         Self(self.0.iter().map(|&a| c * a).collect())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::{CanonicalSurface, Powers, TorusPose};
+    use crate::test_support::RawEnds as _;
+    use crate::{Dual, Interval, ParamSymbol, Real, Sym, SymBudget};
+
+    /// A line `q + s·d` by the tube of a ring, and the ring, its eight
+    /// numbers (`q`, `d`, `R`, `r`) through `lift`; and the pose its start
+    /// takes, about the core.
+    fn posed<T: Real>(
+        (big, r): (f64, f64),
+        lift: impl Fn(usize, f64) -> T,
+    ) -> ([Powers<T>; 3], CanonicalSurface<T>, TorusPose) {
+        let at = [(big + 0.6 * r) * 0.8, (big + 0.6 * r) * 0.6, 0.8 * r];
+        let to = [0.3, 0.5, -0.4];
+        let channels = [0, 1, 2].map(|i| Powers(vec![lift(i, at[i]), lift(3 + i, to[i])]));
+        let ring = CanonicalSurface::Torus {
+            major: lift(6, big),
+            minor: lift(7, r),
+        };
+        let pose = TorusPose::of([&at[..1], &at[1..2], &at[2..]], &[1.0], (big, r));
+        assert!(matches!(pose, TorusPose::Core(_)), "{pose:?}");
+        (channels, ring, pose)
+    }
+
+    const RINGS: [(f64, f64); 4] = [(1.3, 0.4), (24.0, 6.0), (100.0, 0.1), (200.0, 1.0)];
+
+    /// **A core pose drops no derivative.** Its anchor is an exact point,
+    /// read off the carrier, with no tangent of its own; the form is the
+    /// same polynomial about every point, so with the carrier and the radii
+    /// all moving its tangents enclose the ones by the centre, which has no
+    /// anchor.
+    #[test]
+    fn a_core_pose_carries_the_centres_tangents() {
+        let moves = [0.3, -0.7, 0.2, 0.9, -0.4, 0.6, 0.8, -0.5];
+        for ring in RINGS {
+            let (q, form, pose) = posed(ring, |i, v| {
+                Dual::new(Interval::from_f64(v), Interval::from_f64(moves[i]))
+            });
+            let one = Powers(vec![Dual::<Interval>::one()]);
+            let along = |pose| form.along([&q[0], &q[1], &q[2]], &one, pose).0;
+            let (core, centre) = (along(pose), along(TorusPose::Centre));
+            for j in 0..=4 {
+                let (a, b) = (core.at(j).deriv, centre.at(j).deriv);
+                assert!(
+                    a.lo() <= b.hi() && b.lo() <= a.hi(),
+                    "{ring:?} s^{j}: {a:?} {b:?}"
+                );
+            }
+        }
+    }
+
+    /// **And no identity**: with every one of those numbers a symbol, each
+    /// coefficient about the core less the one by the centre is the zero
+    /// form.
+    #[test]
+    fn a_core_pose_is_the_centres_polynomial_at_sym() {
+        use crate::{Band, Decide as _, Sign, Tol};
+        let budget = SymBudget {
+            max_terms: 512,
+            max_degree: 16,
+        };
+        for ring in RINGS {
+            crate::sym::with_session(budget, || {
+                let (q, form, pose) = posed(ring, |i, v| {
+                    let (lo, hi) = (v - 1e-3, v + 1e-3);
+                    let symbol = ParamSymbol::new(0xca0 + i as u64);
+                    Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
+                });
+                let one = Powers(vec![Sym::<Interval>::one()]);
+                let along = |pose| form.along([&q[0], &q[1], &q[2]], &one, pose).0;
+                let (core, centre) = (along(pose), along(TorusPose::Centre));
+                let band = Band::linear(Tol::witness()).unwrap();
+                for j in 0..=4 {
+                    let sign = (core.at(j) - centre.at(j))
+                        .sign_within(band)
+                        .map(|d| d.sign);
+                    assert!(matches!(sign, Ok(Sign::Zero)), "{ring:?} s^{j}: {sign:?}");
+                }
+            });
+        }
     }
 }
