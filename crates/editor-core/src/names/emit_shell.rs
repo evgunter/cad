@@ -15,6 +15,8 @@
 //! | any other `rims[i].ends[j].face` | a face that some of the walls end in, or a hole's rim | [`RoleSeg::RimEnd`] of the names of the edges it stands on |
 //! | an end on no edge, `rims[i].risers`, `rims[i].high_vertices` | the step where two walls end at different heights | [`RoleSeg::RimStep`] of the corner's name, a face, an edge and a vertex |
 //! | `rims[i].struts` | an edge across the rim | [`RoleSeg::RimStrut`] of its corner's name and of the edges there whose ends it bounds |
+//! | `rims[i].kept_corners` | the piece of an edge that a flat wall's end takes at a corner, and the vertex it ends at | [`RoleSeg::RimCorner`] of the corner's name |
+//! | `rims[i].cut_edges` | what is left of that edge | [`RoleSeg::From`] of its own name |
 //! | `rims[i].ring_edges` / `ring_vertices` | the rim's inner side | rows of `inner_edges` / `inner_vertices` verbatim, so `Inner` of the boundary edge — no second role |
 //! | `dead` | nothing | nothing — a designated face's own name VANISHES |
 //! | `edge_joins` | an edge the closing join made | its input edges' names: the one it covers, or a [`RoleSeg::Merged`] set of each covered edge's name by the rows above |
@@ -194,6 +196,20 @@ pub(crate) fn name_shell<T: geom_core::Real>(
                 },
                 v.tied || tied,
             )?;
+        }
+        for kept in &rim.kept_corners {
+            let v = up_v(kept.corner)?;
+            let seg = RoleSeg::RimCorner { vertex: v.name };
+            put(EntityKey::Edge(kept.edge), seg.clone(), v.tied)?;
+            put(EntityKey::Vertex(kept.vertex), seg, v.tied)?;
+        }
+        for &(rest, source) in &rim.cut_edges {
+            let e = up_e(source)?;
+            let seg = RoleSeg::From {
+                read: target_read,
+                of: e.name,
+            };
+            put(EntityKey::Edge(rest), seg, e.tied)?;
         }
     }
     // The twins. A designated face's twin is listed here too and dies

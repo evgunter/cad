@@ -907,6 +907,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::RimStep { vertex: x }
+        | RoleSeg::RimCorner { vertex: x }
         | RoleSeg::ConventionalVertex(x) => under(x),
         // A crossing: its line, its face, and the things its sense
         // names on the line.

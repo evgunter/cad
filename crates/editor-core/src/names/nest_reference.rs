@@ -239,4 +239,7 @@ pub(super) enum RoleSeg {
         vertex: NameRef,
         beside: Vec<StableName>,
     },
+    RimCorner {
+        vertex: NameRef,
+    },
 }

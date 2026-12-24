@@ -71,6 +71,7 @@ fn head(seg: &RoleSeg) -> Head<'_> {
         | RoleSeg::Rim(_)
         | RoleSeg::RimEnd(_)
         | RoleSeg::RimStep { .. }
+        | RoleSeg::RimCorner { .. }
         | RoleSeg::RimStrut { .. }
         | RoleSeg::SectionEdge { .. }
         | RoleSeg::CrossingVertex { .. }

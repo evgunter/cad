@@ -174,6 +174,7 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
         | RoleSeg::RimStep { .. }
+        | RoleSeg::RimCorner { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
         | name_free_seg!() => seg,

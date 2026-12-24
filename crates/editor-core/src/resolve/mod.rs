@@ -2944,6 +2944,7 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             // discrimination.
             | RoleSeg::Inner(n)
             | RoleSeg::Rim(n)
+            | RoleSeg::RimCorner { vertex: n }
             | RoleSeg::RimStep { vertex: n } => visit(n, partners, f),
             RoleSeg::TrimEdge {
                 edge: a,

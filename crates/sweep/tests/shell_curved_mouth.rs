@@ -1109,3 +1109,149 @@ fn a_bored_zone_opens_to_two_bands() {
         is_a_shell_of(&at, &shelled, (8, 4), opened_zone_volume(a, b, t));
     }
 }
+
+/// A round wall of a wedge standing on `y = 0`, in its meridian plane: the
+/// radii of its outer and inner side at a height, and of the line it ends
+/// along, which runs from its top, at the mouth's height, to height `tip`.
+struct RoundWall<'a> {
+    outer: &'a dyn Fn(f64) -> f64,
+    inner: &'a dyn Fn(f64) -> f64,
+    end: &'a dyn Fn(f64) -> f64,
+    tip: f64,
+}
+
+/// The volume of a wedge of `angle` and height `h` opened at its top, each
+/// slice across it integrated in closed form and the slices by Simpson's
+/// rule: the wedge, less what is not in a flat wall, the floor or the round
+/// wall, and with what of the round wall stands above the mouth.
+fn opened_wedge_volume(wall: &RoundWall<'_>, angle: f64, h: f64, t: f64) -> f64 {
+    let simpson = |(a, b): (f64, f64), f: &dyn Fn(f64) -> f64| {
+        let n = 400;
+        let step = (b - a) / f64::from(n);
+        let sum: f64 = (0..=n)
+            .map(|i| {
+                let weight = match i {
+                    0 => 1.0,
+                    i if i == n => 1.0,
+                    i if i % 2 == 1 => 4.0,
+                    _ => 2.0,
+                };
+                weight * f(a + step * f64::from(i))
+            })
+            .sum();
+        sum * step / 3.0
+    };
+    // The area between the two flat walls' inner planes, out to `r`.
+    let least = t / (angle / 2.0).sin();
+    let free = |r: f64| {
+        let upto =
+            |r: f64| angle * r * r / 2.0 - r * r * (t / r).asin() - t * (r * r - t * t).sqrt();
+        upto(r) - upto(least)
+    };
+    let whole = simpson((0.0, h), &|y| angle * (wall.outer)(y).powi(2) / 2.0);
+    let low = wall.tip.min(h);
+    let hollow =
+        simpson((t, low), &|y| free((wall.inner)(y))) + simpson((low, h), &|y| free((wall.end)(y)));
+    let above = if wall.tip > h {
+        simpson((h, wall.tip), &|y| {
+            free((wall.end)(y)) - free((wall.inner)(y))
+        })
+    } else {
+        0.0
+    };
+    whole - hollow + above
+}
+
+/// One wedge of `angle`, `points` its profile, `h` its height: opened at its
+/// top at `t`, its volume [`opened_wedge_volume`]'s, with `steps` faces that
+/// end no wall.
+fn a_wedge_opens(
+    (what, points): (&str, &[(Point2<f64>, f64)]),
+    wall: &RoundWall<'_>,
+    (angle, h, t): (f64, f64, f64),
+    steps: usize,
+) {
+    let tol = Tol::witness();
+
+    let at = format!("{what}, {angle} rad, {t}");
+    let turn = sweep::Revolution::Partial(angle);
+    let wedge = sweep::test_support::revolved_about_y(points.to_vec(), turn, tol);
+    let top: Vec<FaceKey> = faces_on(&wedge, geom::SurfaceKind::Plane)
+        .into_iter()
+        .filter(|&f| {
+            matches!(wedge.face_surface(f), Ok(geom::Surface::Plane { frame })
+                if frame.origin().y == h && frame.axis().y.abs() == 1.0)
+        })
+        .collect();
+    let shelled = open(&wedge, &top, t).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+    let rim = &shelled.naming.rims[0];
+    assert_eq!(rim.kept_corners.len(), 2, "{at}: one to each flat wall");
+    assert_eq!(rim.cut_edges.len(), 1, "{at}: one mouth edge, cut twice");
+    let on_none = rim.ends.iter().filter(|end| end.edges.is_empty());
+    assert_eq!(on_none.count(), steps, "{at}: steps");
+    assert_eq!(topo::validate_geometric(&shelled.body, tol), Ok(()), "{at}");
+    let got = topo::mass_properties(
+        &shelled.body,
+        tol,
+        topo::test_support::pinned_resolution(tol),
+    )
+    .expect("the cup's props")
+    .enclosure;
+    let want = opened_wedge_volume(wall, angle, h, t);
+    assert!(
+        (got.volume - want).abs() <= 1e-14 + got.volume_pad,
+        "{at}: {} (pad {}) against {want}",
+        got.volume,
+        got.volume_pad
+    );
+}
+
+/// **A flat wall keeps the corner it shares with a round one that leans**,
+/// where the cavity's edge between them is curved: a cone's wedge, leaning
+/// out and in, and a ball zone's, each opened at its flat top. The flat
+/// walls end level with the mouth, the round one square to itself, and the
+/// round one's end stops at the flat ones' inner planes.
+#[test]
+fn a_flat_wall_keeps_its_corner_with_a_leaning_round_one() {
+    let h: f64 = 0.03;
+    let profile = |low: f64, top: f64, y: f64, bulge: f64| {
+        [
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(low, 0.0), bulge),
+            (Point2::new(top, y), 0.0),
+            (Point2::new(0.0, y), 0.0),
+        ]
+    };
+    for t in [0.0005, 0.002] {
+        for angle in [1.2, PI] {
+            for (what, low, top) in [("a cone leaning in", 0.02, 0.012), ("out", 0.012, 0.02)] {
+                let lean: f64 = (top - low) / h;
+                let long = (1.0 + lean * lean).sqrt();
+                let outer = |y: f64| low + lean * y;
+                let wall = RoundWall {
+                    outer: &outer,
+                    inner: &|y| outer(y) - t * long,
+                    end: &|y| top - (y - h) / lean,
+                    tip: h + lean * t / long,
+                };
+                let steps = if lean > 0.0 { 2 } else { 0 };
+                a_wedge_opens(
+                    (what, &profile(low, top, h, 0.0)),
+                    &wall,
+                    (angle, h, t),
+                    steps,
+                );
+            }
+            let (ball, up): (f64, f64) = (0.03, 0.5);
+            let (r, h) = (ball * up.cos(), ball * up.sin());
+            let wall = RoundWall {
+                outer: &|y| (ball * ball - y * y).sqrt(),
+                inner: &|y| ((ball - t).powi(2) - y * y).sqrt(),
+                end: &|y| r * y / h,
+                tip: h * (1.0 - t / ball),
+            };
+            let points = profile(ball, r, h, (up / 4.0).tan());
+            a_wedge_opens(("a ball's zone", &points), &wall, (angle, h, t), 0);
+        }
+    }
+}

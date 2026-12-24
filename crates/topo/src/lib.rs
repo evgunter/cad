@@ -1951,8 +1951,8 @@ pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
 pub use shell::{
-    RimEnd, RimNaming, RimStrut, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
-    ThicknessVerdict, shell, shell_open,
+    KeptCorner, RimEnd, RimNaming, RimStrut, ShellError, ShellNaming, ShellRetired, Shelled,
+    ThicknessRefusal, ThicknessVerdict, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;

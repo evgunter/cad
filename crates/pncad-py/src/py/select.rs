@@ -170,6 +170,7 @@ pub(crate) enum SegTag {
     ConventionalVertex,
     RimStep,
     RimStrut,
+    RimCorner,
 }
 
 impl SegTag {
@@ -228,6 +229,7 @@ impl SegTag {
             Self::RimEnd => s::SegTag::RimEnd,
             Self::RimStep => s::SegTag::RimStep,
             Self::RimStrut => s::SegTag::RimStrut,
+            Self::RimCorner => s::SegTag::RimCorner,
             Self::Member => s::SegTag::Member,
             Self::ConventionalVertex => s::SegTag::ConventionalVertex,
         }
@@ -990,6 +992,7 @@ mod growth_tripwire {
             s::SegTag::RimEnd => SegTag::RimEnd,
             s::SegTag::RimStep => SegTag::RimStep,
             s::SegTag::RimStrut => SegTag::RimStrut,
+            s::SegTag::RimCorner => SegTag::RimCorner,
             s::SegTag::Member => SegTag::Member,
             s::SegTag::ConventionalVertex => SegTag::ConventionalVertex,
         }

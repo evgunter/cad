@@ -1336,6 +1336,12 @@ fn role<'n, 's>(
         RoleSeg::RimStep { vertex } => {
             vec![text("the step in the shell rim at "), cites.one(vertex)]
         }
+        RoleSeg::RimCorner { vertex } => {
+            vec![
+                text("the corner that a flat wall keeps in the shell rim at "),
+                cites.one(vertex),
+            ]
+        }
         RoleSeg::RimStrut { vertex, beside } => {
             let mut items = vec![
                 text("the edge across the shell rim from "),

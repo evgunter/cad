@@ -357,6 +357,7 @@ impl RoleSeg {
             | RoleSeg::Inner(n)
             | RoleSeg::Rim(n)
             | RoleSeg::RimStep { vertex: n }
+            | RoleSeg::RimCorner { vertex: n }
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
@@ -425,6 +426,7 @@ impl RoleSeg {
             | RoleSeg::Inner(n)
             | RoleSeg::Rim(n)
             | RoleSeg::RimStep { vertex: n }
+            | RoleSeg::RimCorner { vertex: n }
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
@@ -2004,6 +2006,7 @@ pub(super) mod tests {
                     vertex: r(a),
                     beside: vec![b.clone()],
                 },
+                R::RimCorner { vertex: r(b) },
                 R::Member {
                     at: vec![(crate::VarId::new(9, 9), 5)],
                     of: r(a),

@@ -195,6 +195,7 @@ seg_tags! {
     // Shell, appended
     RimStep,
     RimStrut,
+    RimCorner,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -286,6 +287,7 @@ impl SegTag {
             RoleSeg::RimEnd(..) => Self::RimEnd,
             RoleSeg::RimStep { .. } => Self::RimStep,
             RoleSeg::RimStrut { .. } => Self::RimStrut,
+            RoleSeg::RimCorner { .. } => Self::RimCorner,
             RoleSeg::Member { .. } => Self::Member,
             RoleSeg::ConventionalVertex(..) => Self::ConventionalVertex,
         }
@@ -339,9 +341,12 @@ impl SegTag {
             | Self::BandCross
             | Self::BandCut
             | Self::BandSlit => OpGroup::Fillet,
-            Self::Inner | Self::Rim | Self::RimEnd | Self::RimStep | Self::RimStrut => {
-                OpGroup::Shell
-            }
+            Self::Inner
+            | Self::Rim
+            | Self::RimEnd
+            | Self::RimStep
+            | Self::RimStrut
+            | Self::RimCorner => OpGroup::Shell,
             Self::Member => OpGroup::Repetition,
         }
     }
@@ -406,6 +411,7 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::RimEnd(_)
         | RoleSeg::RimStep { .. }
         | RoleSeg::RimStrut { .. }
+        | RoleSeg::RimCorner { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_) => None,
     }
@@ -471,6 +477,7 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
         | RoleSeg::Inner(n)
         | RoleSeg::Rim(n)
         | RoleSeg::RimStep { vertex: n }
+        | RoleSeg::RimCorner { vertex: n }
         | RoleSeg::SectionEdge { face: n }
         | RoleSeg::SplitFragment { parent: n }
         | RoleSeg::CrossingVertex { edge: n, sense: _ }

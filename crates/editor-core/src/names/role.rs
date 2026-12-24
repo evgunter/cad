@@ -1696,6 +1696,13 @@ pub enum RoleSeg {
         /// set: both, or the one beside a step.
         beside: Vec<StableName>,
     },
+    /// **What a flat wall's end takes at a corner of an opening** from the
+    /// round wall next to it: the piece of that wall's edge there, and the
+    /// vertex the piece ends at, told apart by their kinds.
+    RimCorner {
+        /// The source corner.
+        vertex: NameRef,
+    },
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1823,6 +1830,7 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::Rim(_)
         | RoleSeg::RimEnd(_)
         | RoleSeg::RimStep { .. }
+        | RoleSeg::RimCorner { .. }
         | RoleSeg::RimStrut { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_) => None,
@@ -2514,6 +2522,9 @@ impl RoleSeg {
                 vertex: rewrite_ref(vertex, w)?,
                 beside: rewrite_set(beside, w)?,
             },
+            R::RimCorner { vertex } => R::RimCorner {
+                vertex: rewrite_ref(vertex, w)?,
+            },
             R::Member { at, of } => R::Member {
                 at: {
                     let mut at = at.clone();
@@ -2781,6 +2792,7 @@ impl RoleSeg {
             | R::Rim(_)
             | R::RimEnd(_)
             | R::RimStep { .. }
+            | R::RimCorner { .. }
             | R::RimStrut { .. }
             | R::Member { .. }
             | R::ConventionalVertex(_) => Vec::new(),
@@ -2860,6 +2872,7 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::Rim(_)
             | $crate::names::RoleSeg::RimEnd(_)
             | $crate::names::RoleSeg::RimStep { .. }
+            | $crate::names::RoleSeg::RimCorner { .. }
             | $crate::names::RoleSeg::RimStrut { .. }
             | $crate::names::RoleSeg::Member { .. }
     };

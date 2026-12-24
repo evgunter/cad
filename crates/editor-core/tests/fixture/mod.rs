@@ -4051,6 +4051,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Inner(x)
         | RoleSeg::Rim(x)
         | RoleSeg::RimStep { vertex: x }
+        | RoleSeg::RimCorner { vertex: x }
         | RoleSeg::ConventionalVertex(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
         | RoleSeg::TrimEdge {

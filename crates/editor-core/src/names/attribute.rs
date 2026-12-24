@@ -156,6 +156,7 @@ pub fn origin(seg: &RoleSeg) -> SegOrigin<'_> {
         | RoleSeg::Rim(_)
         | RoleSeg::RimEnd(_)
         | RoleSeg::RimStep { .. }
+        | RoleSeg::RimCorner { .. }
         | RoleSeg::RimStrut { .. }
         // A closed edge's conventional vertex cites that edge, an
         // entity of this node's own body, and is none of it.

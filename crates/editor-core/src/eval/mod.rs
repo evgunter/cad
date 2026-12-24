@@ -9877,6 +9877,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::RimEnd => 70,
         S::RimStep => 71,
         S::RimStrut => 72,
+        S::RimCorner => 73,
         S::Member => 57,
         // 40 was a part's entity qualifier's and 51 a placed copy's,
         // retired with them: a copy's names are its source's; 44 was a
@@ -10138,7 +10139,8 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         RoleSeg::Mitre { vertex }
         | RoleSeg::TurnFoot { vertex }
         | RoleSeg::BandSection { vertex }
-        | RoleSeg::RimStep { vertex } => {
+        | RoleSeg::RimStep { vertex }
+        | RoleSeg::RimCorner { vertex } => {
             h.name(vertex);
         }
         RoleSeg::BandFace(names) | RoleSeg::RimEnd(names) => {
@@ -10518,6 +10520,7 @@ mod tag_vocabulary_tests {
             (SegTag::RimEnd, 70),
             (SegTag::RimStep, 71),
             (SegTag::RimStrut, 72),
+            (SegTag::RimCorner, 73),
         ] {
             assert_eq!(seg_content_tag(seg), want, "{seg:?}'s committed number");
         }

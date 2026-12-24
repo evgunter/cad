@@ -420,6 +420,13 @@ geom_core::decisions! {
         RimNesting,
         /// The straight line across a rim lies on a wall's round end.
         ChordOnEnd,
+        /// A round wall's edge at the rim is in the plane of a flat one's end.
+        MouthOnEnd,
+        /// A round wall's edge at the rim is longer than the cut a flat one
+        /// makes in it.
+        MouthRoom,
+        /// Which way a step on a wall's inner plane faces.
+        StepSide,
         /// Two walls' ends meet the cavity's edge between them at one place.
         EndsMeet,
         /// Which of two walls' ends stands deeper in the body.
@@ -1235,6 +1242,11 @@ fn lineage(naming: &ShellNaming) -> crate::Lineage {
                 .chain(made)
                 .map(Cell::Edge)
                 .chain(vertices.map(|&(v, _)| Cell::Vertex(v)))
+                .chain(
+                    rim.kept_corners
+                        .iter()
+                        .map(|kept| Cell::Vertex(kept.vertex)),
+                )
                 .collect()
         };
         let every_rim: Vec<Cell> = naming.rims.iter().flat_map(|rim| rims(rim)).collect();
@@ -1283,6 +1295,13 @@ fn lineage(naming: &ShellNaming) -> crate::Lineage {
         for rim in &naming.rims {
             for &f in &rim.sources {
                 lineage = remove(lineage, Cell::Face(f), opened(rims(rim), minted(rim)));
+            }
+            for &(rest, source) in &rim.cut_edges {
+                let kept = rim.kept_corners.iter().filter(|kept| kept.cut == source);
+                let pieces = kept.clone().map(|kept| Cell::Edge(kept.edge));
+                let vertices = kept.map(|kept| Cell::Vertex(kept.vertex)).collect();
+                let pieces = [Cell::Edge(rest)].into_iter().chain(pieces).collect();
+                lineage = remove(lineage, Cell::Edge(source), opened(pieces, vertices));
             }
         }
         lineage.from_source(naming.source.clone())
@@ -1441,6 +1460,25 @@ pub struct RimNaming {
     /// The edges the rim made from a source corner to the cavity: one where
     /// two ends share it, two where a step stands between them.
     pub struts: Vec<RimStrut>,
+    /// The corners a flat wall keeps from the round wall next to it.
+    pub kept_corners: Vec<KeptCorner>,
+    /// What is left (result) of each source edge a kept corner cut.
+    pub cut_edges: Vec<(EdgeKey, EdgeKey)>,
+}
+
+/// **A corner that a flat wall keeps**: where it and a round wall end at
+/// different heights, and the cavity's edge between them is curved, its end
+/// takes a piece of the round wall's edge round the opening.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeptCorner {
+    /// The piece (result), from the corner to `vertex`.
+    pub edge: EdgeKey,
+    /// Where the round wall's end starts (result).
+    pub vertex: VertexKey,
+    /// The source corner.
+    pub corner: VertexKey,
+    /// The round wall's source edge.
+    pub cut: EdgeKey,
 }
 
 /// A face the walls end in.
@@ -2113,6 +2151,8 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         high_vertices,
         risers,
         struts,
+        kept_corners,
+        cut_edges,
     } in rims
     {
         designated.extend(sources);
@@ -2122,6 +2162,9 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         corners.extend(risers.iter().map(|&(_, v)| v));
         corners.extend(struts.iter().map(|strut| strut.corner));
         standing.extend(ends.iter().flat_map(|end| &end.edges));
+        corners.extend(kept_corners.iter().map(|kept| kept.corner));
+        standing.extend(kept_corners.iter().map(|kept| kept.cut));
+        edges.extend(cut_edges);
     }
     for &(_, s) in thickened {
         check(operand.get_shell(s).is_some(), &s, SOURCE);
