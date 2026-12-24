@@ -2583,7 +2583,7 @@ Flagged, NOT fixed here (dispositions):
     on the distance at any parameter, admitted or not, and `Foot::seed`
     certifies nothing.
   - `Curve3::seek_foot` is a place for a caller that has another and whose
-    own rows decide at either (F64).
+    own rows decide at either (F65).
 
   **The escalations.** The scope is given "the search shows no foot"
   (`FootSearch::Unproved`, `FootSearch::Farthest`), and forwards there
@@ -2837,7 +2837,28 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
   `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
 
-- **F64** (added by ATTEMPTS' foot unit)
+- **F64** (added by the reading of two spline faces)
+  `geom_brep::OneNetRead::Support` — `geom-brep/src/one_net.rs`
+  `hull_clearance`: which control point of a patch bounds the direction a
+  point is parted from it along, and which few of them bear the next
+  direction (`nearest`), and whether a span is halved to read it closer
+  (`Piece::clearance`). A length, or a product of up to four, so no one
+  dimension fits it.
+  - What keeps it off the logged doors is that **every direction gives a
+    true lower bound** of the point's distance from the patch, read over
+    every control point whichever was named. So the choice moves only how
+    close the bound comes, and a poor one leaves a pair undecided. It never
+    parts one.
+  - The clearance itself is decided on the log
+    (`OneNetRead::OffPatch`).
+  - Logged, an undecided order of two control points would leave an
+    escalation where the clearance it led to was decided.
+
+  **Carried as `k_stats::choose(.., "F64")`**. Not a `decide_flagged`
+  site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
+  `one_net::rows::a_points_clearance_is_under_its_distance`.
+
+- **F65** (added by ATTEMPTS' foot unit)
   `geom-brep/src/pair_section.rs` `CarriedComponent::polished`, under
   `section_site_foot_window`: whether every candidate the settled foot and
   the witness allow stands within the pad and the band's escalation of each
@@ -2850,7 +2871,7 @@ Flagged, NOT fixed here (dispositions):
   the band's zero, or costs an escalation. Logged, it is on one lane's
   record alone wherever one lane settles a foot and the other does not, and
   an undecided one is an escalation beside an answer that does not rest on
-  it. **Carried as `k_stats::choose(.., "F64")`**, its tie keeping the
+  it. **Carried as `k_stats::choose(.., "F65")`**, its tie keeping the
   witness. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
   move.
 
