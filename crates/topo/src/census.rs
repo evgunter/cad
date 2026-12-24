@@ -2678,7 +2678,7 @@ fn materials_meet<T: geom::StoresFoot>(
 ///
 /// # Errors
 ///
-/// [`ConesUnread::Escalated`] where a side is in the band (pushed), or the
+/// [`ConesUnread::Escalated`] where a side is in the band's gap (pushed), or the
 /// edges stand no further apart than the zero there; [`ConesUnread::Unbuilt`]
 /// where the ends answer differently, or a face was placed on another edge
 /// than the one that meets.
@@ -2717,30 +2717,29 @@ fn touch_shares<T: Decide>(
     let into = |n: Vec3<T>, d: Vec3<T>, plus: bool| {
         crate::stands::inward(n, if plus { d } else { -d }).normalize()
     };
-    let mut positive = |along: T| match decide(CensusRead::TouchSide, Margin::of(along), band) {
-        Ok(Sign::Positive) => Ok(true),
-        Ok(Sign::Negative) => Ok(false),
-        Ok(Sign::Zero) => Err(ConesUnread::Escalated),
-        Err(cause) => {
-            errors.push(ValidationError::CensusEscalated {
-                cause: cause.erased(),
-            });
-            Err(ConesUnread::Escalated)
-        }
-    };
-    let mut share = |(s, t): (T, T)| {
+    // Whether either edge runs in the other's face at one end, `None` where
+    // the edges stand no further apart than the zero.
+    let share = |(s, t): (T, T)| {
         let ((p, da), (q, db)) = (ca.ders1(s), cb.ders1(t));
         let w = q - p;
-        let second_in_first = positive(into(axis, da, plus_x).dot(w))?;
-        let first_in_second = positive(-into(axis_y, db, plus_y).dot(w))?;
-        Ok(second_in_first || first_in_second)
+        let side = |along: T| decide(CensusRead::TouchSide, Margin::of(along), band);
+        let second_in_first = side(into(axis, da, plus_x).dot(w))?;
+        let first_in_second = side(-into(axis_y, db, plus_y).dot(w))?;
+        Ok(match (second_in_first, first_in_second) {
+            (Sign::Zero, _) | (_, Sign::Zero) => None,
+            (one, other) => Some(one == Sign::Positive || other == Sign::Positive),
+        })
     };
     let [one, other] = arc.ends;
-    let (one, other) = (share(one)?, share(other)?);
-    if one == other {
-        Ok(one)
-    } else {
-        Err(ConesUnread::Unbuilt)
+    let read = share(one).and_then(|one| Ok((one, share(other)?)));
+    match read.map_err(geom_core::Escalation::erased) {
+        Ok((Some(one), Some(other))) if one == other => Ok(one),
+        Ok((Some(_), Some(_))) => Err(ConesUnread::Unbuilt),
+        Ok((None, _) | (_, None)) => Err(ConesUnread::Escalated),
+        Err(cause) => {
+            errors.push(ValidationError::CensusEscalated { cause });
+            Err(ConesUnread::Escalated)
+        }
     }
 }
 

@@ -1196,7 +1196,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                         + slope_hi.powi(2) / (two * curve);
                     match decide(touch.stretch(), Margin::of(fall / f_per_metre), band) {
                         Ok(Sign::Zero) => {
-                            let level = T::from_f64(2.0 * band.escalate());
+                            let level = band.escalate_width().at::<T>() * T::integer(2);
                             let past = |t: T, start: Sign| {
                                 let r = residual(t);
                                 let r = if sl == Sign::Positive { r } else { -r };

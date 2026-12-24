@@ -597,18 +597,18 @@ pub(super) fn angle_past_turning<T: Decide>(
 /// all the way out of the band.
 ///
 /// With `g` the sine at the pair, `σ` the gap's part along the two tangents
-/// and `e` the band's escalation, take `r = 4(σ + e)/g`, and `K` the
-/// carriers' summed curvature over the arcs within `r` of the pair. The
-/// reading is `g > 2K·r` (`PairWalkRead::Crosses`, a proof's inequality).
-/// It is the basin of `super::polish::bound` over `r`, and there it carries
-/// the move too: with `s = g − K·r > g/2`, `2K·(σ + e) = K·r·g/2 < g²/4 <
-/// s²`, and the reach is `m₋ ≤ 2(σ + e)/s ≤ r`. So every pair in the
-/// band on this stretch lies within `r`, where the sine stays past `s`:
-/// the curves are never parallel in the band, and pass each other once.
+/// and `e` the band's escalation, the window read is the stretch within `r =
+/// 4(σ + e)/g` of the pair, and the proof is the one that every polished
+/// pair's window stands on ([`super::polish::bound`]): its basin over `r`,
+/// `g > 2K·r` with `K` the carriers' summed curvature there
+/// (`PairWalkRead::Crosses`), and its move. The two bound the reach by
+/// `2(σ + e)/s ≤ r`, with `s > g/2` the least sine. So every pair in the
+/// band on this stretch lies within `r`, where the sine stays past `s`: the
+/// curves are never parallel in the band, and pass each other once.
 ///
 /// **No point of a touch's arc reads so.** The curves are parallel at its
 /// extremum, within the band and on the same stretch, which is the one
-/// thing the inequality rules out. A sine merely past the turn within `e`
+/// thing the basin rules out. A sine merely past the turn within `e`
 /// ([`angle_past_turning`]) does not: at an arc's end it is about `√(2zκ)`.
 pub(super) fn crosses<T: Decide>(
     a: &Span<'_, T>,
@@ -621,8 +621,13 @@ pub(super) fn crosses<T: Decide>(
     let e = band.escalate_width().at::<T>();
     let r = T::from_f64(4.0) * along.excess(e) / along.sine();
     let curvature = ra.curvature_near(s, r, Arcs::Around) + rb.curvature_near(t, r, Arcs::Around);
-    let clear = along.sine() - T::from_f64(2.0) * curvature * r;
-    geom_core::k_stats::prove(PairWalkRead::Crosses, Margin::of(clear)) == Ok(Sign::Positive)
+    super::polish::bound(
+        (PairWalkRead::Crosses.key(), None),
+        along,
+        curvature,
+        (e, r),
+    )
+    .is_some_and(|window| geom_core::is_finite_length(window.reach))
 }
 
 /// **A polished parameter at its span's end is that end**: where the
