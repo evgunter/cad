@@ -716,3 +716,17 @@ and that row is the meter lane's next unit.
 - To do on landing: the edge that narrows along its length must not read as
   mixed; `validate.rs`'s doc of check 4 is stale; LEVER's note on
   `ROUNDING = 2⁻⁴⁰` in `section_run.rs`.
+
+## 2026-12-24, 18:15Z: Ev's answer on PR 10745, and the build is out
+
+- **Ev**: "this generally sounds good", and asks whether PR 10571's vertex
+  should change with it ("i think not, but am not sure"). Answered: it
+  stays, since an undecided reading is stored nowhere and has no place,
+  where a turn is a definite point. One sentence of C7 disagreed with the
+  new rule (an undecided stretch in the middle of an edge refused as
+  mixed), and is changed in the PR. The text waits for Ev's word.
+- **The build is dispatched** on `restfront/open-edge`, stacked on that
+  text, since it is the same whichever way the side question goes. It is
+  steps 1 to 4 of `a-joint-a-hair-off-tangent-refuses-the-body`; step 5 is
+  PR 10099, re-scoped. **Review tier: dual**, because it changes what tier 3
+  lets pass and what the embedding question may rely on.
