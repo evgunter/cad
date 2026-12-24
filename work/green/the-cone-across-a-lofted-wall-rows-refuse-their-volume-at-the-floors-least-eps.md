@@ -2,8 +2,9 @@
 id: the-cone-across-a-lofted-wall-rows-refuse-their-volume-at-the-floors-least-eps
 kind: issue
 title: Three cone-across-a-lofted-wall rows refuse their volume at the floor's least eps, 1.37e-12
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -29,3 +30,8 @@ fails the same three the same way, so neither the floor's code nor the
 march's causes it: the trim image of the cone's section spans more knots
 at 1.37e-12 than the quadrature lane takes. It goes red on main when the
 floor lands and the least row moves.
+
+**Closed 2026-12-24.** Main's measure no longer refuses an image by its
+count of knot spans, and all four rows of the file pass at 1.37e-12 on
+the floor merged with main (`010f168327`). The widest half-width is
+`1.1e-7`, where the reading stops at the kernel's work.
