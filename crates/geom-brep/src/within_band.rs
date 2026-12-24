@@ -502,7 +502,7 @@ fn rests_on(ends: [Result<End, Indeterminate>; 2]) -> RestsOn {
 ///
 /// Both subtract the two near points before anything else, so neither
 /// rounds at the size of the coordinates (`[simple.conditioned]`).
-fn line_height<T: SpanLocate>([start, along, normal]: [Vec3<T>; 3], t: T) -> T {
+pub(crate) fn line_height<T: SpanLocate>([start, along, normal]: [Vec3<T>; 3], t: T) -> T {
     let split = start.dot(normal) + along.dot(normal) * t;
     T::meet_readings(split, || (start + along * t).dot(normal))
 }

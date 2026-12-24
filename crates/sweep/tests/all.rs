@@ -1243,6 +1243,8 @@ mod sign_walk_plus_v;
 
 #[path = "shell_census_is_thread_count_invariant.rs"]
 mod shell_census_is_thread_count_invariant;
+#[path = "shell_pipe_tee.rs"]
+mod shell_pipe_tee;
 #[path = "shell_winding_curved.rs"]
 mod shell_winding_curved;
 
@@ -1729,6 +1731,8 @@ mod sphere_aims_reader_ties;
 mod volume_premises_door_bodies;
 #[path = "volume_premises_over_a_box.rs"]
 mod volume_premises_over_a_box;
+#[path = "walls_that_share_a_side.rs"]
+mod walls_that_share_a_side;
 
 #[path = "fallback_rows_review.rs"]
 mod fallback_rows_review;

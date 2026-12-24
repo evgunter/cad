@@ -33,8 +33,25 @@ depend on other work is dispatched at once: lanes, reviews, designers,
 explorations, tool calls. Only two things justify waiting: one piece
 needs another's output, or a measured limit of the machine, as the cargo
 slot in [[agent-lane-operations]]. When the machine is the limit, a lane
-can run in a cloud session of its own (Ev, 2026-10-02). It follows that
-you:
+can run in a cloud session of its own (Ev, 2026-10-02).
+
+**One cloud session can also run several lanes** (Ev, 2026-12-24): it
+starts them as its own agents and sends you their reports. The number of
+sessions that run at once is limited for the whole account, and a lane
+that mostly reads leaves its machine idle. So bundle whenever you like,
+as when you run many sessions. When the account's limit refuses a start,
+bundle from then on, and message the other orchestrators on the account
+to do the same. A refused start says so only in the new session's own
+event log, so look there when a session stays silent.
+
+A shared machine holds as many lanes as its memory and disk do, so give
+it the lanes that read, review or make small fixes, and keep long test
+suites on a machine of their own. The lanes on it follow
+[[agent-lane-operations]]: one large compile at a time, and a finished
+lane's build directory deleted at once. Say in each brief that other
+agents share the machine.
+
+It follows that you:
 
 - **stack rather than wait for a merge.** Work that builds on an
   unmerged PR branches from that PR, unless something important is
