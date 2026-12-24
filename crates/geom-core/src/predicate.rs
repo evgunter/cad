@@ -3389,7 +3389,7 @@ impl EndingKind {
 /// that has DECIDED a predicate needs nothing further says so itself
 /// rather than reaching this sentence.
 #[derive(Debug, Clone, Copy)]
-pub struct MissingRecourse(pub Option<Predicate>);
+pub struct MissingRecourse(pub Option<crate::Predicate>);
 
 impl fmt::Display for MissingRecourse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -3665,7 +3665,7 @@ impl Indeterminate {
     /// row, the sized ending followed by the hole under `named`
     /// ([`MissingRecourse`]).
     #[must_use]
-    pub fn ending_by(&self, kind: Option<EndingKind>, named: Option<Predicate>) -> String {
+    pub fn ending_by(&self, kind: Option<EndingKind>, named: Option<crate::Predicate>) -> String {
         match kind {
             Some(kind) => kind.end(self),
             None => format!(
