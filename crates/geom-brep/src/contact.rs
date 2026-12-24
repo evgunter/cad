@@ -167,8 +167,9 @@ impl core::fmt::Display for CoverPoint {
 pub enum CloseOrder {
     /// The sine's value at the end is conceded.
     First,
-    /// Its value and its slope there are conceded. Pinned on stated forms
-    /// alone: no pair of faces is known to close so.
+    /// Its value and its slope there are conceded. Two walls of a loft close
+    /// so at a strut they leave flush and turn from as `v²`
+    /// (`a_joint_opening_at_its_second_order_logs_no_escalation`, `sweep`).
     Second,
 }
 
