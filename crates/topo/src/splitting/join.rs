@@ -1706,7 +1706,7 @@ mod torn_hop_rows {
                         lies: std::collections::BTreeMap::new(),
                         one_run: Vec::new(),
                     },
-                    edge_pieces: crate::lineage::SplitEdgeDivisions::new(
+                    edge_pieces: crate::lineage::EdgeSplits::new(
                         crate::lineage::LineageRows::EdgeDivisions(None),
                     ),
                 };

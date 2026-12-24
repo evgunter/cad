@@ -100,6 +100,14 @@ meet 14. Halves that don't match were not run:
     charts, and the pair's boundary pass resolves no section that runs
     along a side unless that row is handed to it (`ssi_pair_boundary`).
     The guard speaks after the body is built and gated.
+    PR 10458 hands it over and clears this stop, measured 2026-12-24 on
+    three lofts (square, round, twisted 0.2 rad a station), each cut level,
+    upright and leaning, both orders, at the least ε, 1e-9 and 1e-6, with a
+    cut wall's two parts given as settled one carrier. Of the 360 pairs of
+    spline walls the guard lists, main refuses 336 (every one of the 288
+    that share a corner, and 48 of the 72 that share nothing) and 10458
+    none. That is the guard's own listing: the 162 operations on the same
+    halves all stop at 1, with 10458 in.
 14. **At tighter tolerances, a face about a shared line**, in
     `recl::resolve_edge_edge` (`LineMaterialUnread`,
     `LineUnread::Contradicted`): the twist cut by the notch at 1e-9 and
@@ -121,7 +129,7 @@ distance between their nets (`crates/topo/README.md`;
 `work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). PR
 10428 makes that reading and answers 8 by it. The crossing stage's use of
 it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
-dissolves the edge. 12, 13 and 14 have no answer yet. All of 4 and on are
+dissolves the edge. 13 is answered by PR 10458. 12 and 14 have no answer yet. All of 4 and on are
 met only once 1 is answered.
 
 ## Done when
