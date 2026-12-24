@@ -37,3 +37,4 @@ Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 903
 **PR 10260: row landed on main 2026-12-23** (merge `4bfd9e8e6d`).
 
 - The motion step, first half: letter and tier logged 2026-12-23 23:52Z (`work/oneround/log.md`). Implementer `session_01EdpJs8owQU8YZBKYaCn9eB`, created 2026-12-23T19:29:15Z, freeze reported 2026-12-24T01:06:16Z; served version Opus 5.6 (`last_served_model`, read 00:51Z); frozen head `1e9eded12e`, base `ca18c0256e`; reviewed on the branch, before a PR exists (it is stacked on PR 9031). Drawn and dispatched 2026-12-24 01:07Z.
+  Reviewer `session_01EdpJs52QdohRqDjAE2h1YL`, dispatched 2026-12-24T01:07:58Z. The implementer goes on with the unit's runs and the next PR during the review, so its later figures are not this unit's alone.
