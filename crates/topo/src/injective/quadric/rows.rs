@@ -3,10 +3,9 @@
 //! `x = 0`, whose relative curvature, opening and edge are written down.
 
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::test_support::fixture_lever;
-use geom_core::{Affine3, Interval, Lever, Point3, Real as _, Sign, Vec3};
+use geom_core::{Affine3, Interval, Point3, Real as _, Sign, Vec3};
 
-use super::super::margin_rows::{along, band, iv0, key};
+use super::super::margin_rows::{along, band, key};
 use super::super::{
     Along, Ball, Boundary, Cache, ChartCurve, Curved, EndRead, FaceKey, Form, Harmonic, Local, Map,
     Piece, Presentation, Presented, Rim, Side, Surface, Unpresented, Use, VertexKey, Zero, at,
@@ -163,17 +162,13 @@ fn cell(edge: Side, depth: f64, y: (f64, f64)) -> SplineRect {
     }
 }
 
-fn run() -> Lever<Interval> {
-    fixture_lever(iv0(1.0))
-}
-
 /// The two walls read over cells `x ≤ depth` beside the stretch `y`.
 fn read(a: &Height, b: &Height, depth: f64, y: (f64, f64)) -> [EndRead; 2] {
     poses().map(|pose| {
         let (sa, sb) = (wall(a, &pose), wall(b, &pose));
         let (pa, pb) = (piece(&sa, (0.0, depth), y), piece(&sb, (0.0, depth), y));
         let side = |p| Beside { p, side: Side::XLo };
-        parted(side(&pa), side(&pb), run(), band())
+        parted(side(&pa), side(&pb), band())
     })
 }
 
@@ -213,11 +208,7 @@ fn walls_known_to_within_a_box_are_parted_by_what_the_box_leaves_decided() {
             let walls = [1.0, 0.5].map(|k| wall_within(&bent(k), &pose, loose));
             let [a, b] = walls.each_ref().map(|s| piece(s, (0.0, 0.5), WHOLE));
             let side = |p| Beside { p, side: Side::XLo };
-            assert_eq!(
-                parted(side(&a), side(&b), run(), band()),
-                want,
-                "within {loose:e}"
-            );
+            assert_eq!(parted(side(&a), side(&b), band()), want, "within {loose:e}");
         }
     }
 }
@@ -246,7 +237,7 @@ fn the_separator_is_chosen_at_a_point_both_cells_hold() {
             let (pa, pb) = (piece(&sa, (0.0, 0.1), ya), piece(&sb, (0.0, 0.1), yb));
             let side = |p| Beside { p, side: Side::XLo };
             assert_eq!(
-                parted(side(&pa), side(&pb), run(), band()),
+                parted(side(&pa), side(&pb), band()),
                 EndRead::Parted,
                 "stretches {ya:?} and {yb:?}"
             );
@@ -268,28 +259,15 @@ fn walls_of_one_curvature_are_read_at_no_depth() {
     }
 }
 
-/// **A relative curvature is held past the band at tier 3's run**: each
-/// face bends `Δκ/2` off `ψ`, its sagitta at the unit run `Δκ/4`. Red if
-/// the sign alone is asked.
+/// **A relative curvature is read by its sign, and no length is asked of
+/// it**: at nine tenths and at a tenth of `4·K·ε` per metre, under which
+/// each face's sagitta off `ψ` over a metre is in the band, whatever speed
+/// each wall's chart crosses the edge at. The walls of curvature 10 are read so a tenth of a
+/// metre out too, where their slope takes the relative curvature to under a
+/// half of what it is at the edge. Red if the bend is held against a band.
 #[test]
-fn a_relative_curvature_in_the_band_is_read_at_no_depth() {
-    let a = bent(1.0);
-    let escalate = band().escalate();
-    for (share, want) in [(0.9, EndRead::Never), (1.1, EndRead::Parted)] {
-        let b = bent(1.0 + 4.0 * share * escalate);
-        assert_eq!(read(&a, &b, 1e-6, WHOLE), [want; 2], "{share} of the band");
-    }
-}
-
-/// **The curvature compared is the surface's, and not the chart's**: the
-/// row above with each wall's chart crossing the edge at half a metre a
-/// unit, and at two; and walls of curvature 10, whose slope a tenth of a
-/// metre out takes the relative curvature there to under a half of what it
-/// is at the edge, into the band. Red if the bend is not divided by the
-/// chart's speed squared, or by the separator's gradient.
-#[test]
-fn a_relative_curvature_is_read_per_metre_square_to_the_separator() {
-    let escalate = band().escalate();
+fn a_relative_curvature_is_read_by_its_sign_however_small() {
+    let sagitta = 4.0 * band().escalate();
     for pose in poses() {
         let of = |a: &Height, b: &Height, [p, q]: [f64; 2], depth: f64| {
             let (sa, sb) = (
@@ -301,21 +279,22 @@ fn a_relative_curvature_is_read_per_metre_square_to_the_separator() {
                 piece(&sb, (0.0, depth), WHOLE),
             );
             let side = |p| Beside { p, side: Side::XLo };
-            parted(side(&pa), side(&pb), run(), band())
+            parted(side(&pa), side(&pb), band())
         };
-        for speeds in [[0.5, 0.5], [2.0, 2.0], [0.5, 2.0]] {
-            for (share, want) in [(0.9, EndRead::Never), (1.1, EndRead::Parted)] {
-                let b = bent(1.0 + 4.0 * share * escalate);
+        for share in [0.9, 0.1] {
+            for speeds in [[1.0, 1.0], [0.5, 0.5], [2.0, 2.0], [0.5, 2.0]] {
+                let b = bent(1.0 + share * sagitta);
                 assert_eq!(
                     of(&bent(1.0), &b, speeds, 1e-6),
-                    want,
+                    EndRead::Parted,
                     "{share} of the band, at speeds {speeds:?}"
                 );
             }
         }
-        let (a, b) = (bent(10.0), bent(10.0 + 4.0 * 2.4 * escalate));
-        assert_eq!(of(&a, &b, [1.0; 2], 0.1), EndRead::Undecided, "steep");
-        assert_eq!(of(&a, &b, [1.0; 2], 1e-3), EndRead::Parted, "beside");
+        let (a, b) = (bent(10.0), bent(10.0 + 0.9 * sagitta));
+        for depth in [0.1, 1e-3] {
+            assert_eq!(of(&a, &b, [1.0; 2], depth), EndRead::Parted, "{depth} out");
+        }
     }
 }
 
@@ -337,7 +316,7 @@ fn the_edge_is_read_on_any_side_of_either_rectangle() {
                 let pb = beside(&sb, ey, cell(ey, 0.5, (0.4, 1.0)));
                 let (x, y) = (Beside { p: &pa, side: ex }, Beside { p: &pb, side: ey });
                 assert_eq!(
-                    parted(x, y, run(), band()),
+                    parted(x, y, band()),
                     want,
                     "curvatures 1 and {kappa}, on {ex:?} and {ey:?}"
                 );
@@ -395,12 +374,12 @@ fn a_separator_both_walls_bend_off_to_one_side_parts_nothing() {
         let psi = Quadric::between(x, 0.5, y, 0.5).expect("a quadric between them");
         let parts = |psi: Quadric| {
             let r = ((0.0, 1.0), WHOLE);
-            psi.parts((x, r), (y, r), [0.5; 2], run(), band())
+            psi.parts((x, r), (y, r), [0.5; 2], band())
         };
         assert!(parts(psi), "midway");
         let low = Quadric { bb: at(0.0), ..psi };
         let sides = [x, y].map(|f| {
-            let off = low.off((f, ((0.0, 1.0), WHOLE)), 0.5, run(), band());
+            let off = low.off((f, ((0.0, 1.0), WHOLE)), 0.5);
             off.map(|off| off.side)
         });
         assert!(
@@ -454,7 +433,7 @@ fn a_rate_toward_the_bend_is_no_depth() {
             let (pa, pb) = (beside(&sa, edge, r), beside(&sb, edge, r));
             let side = |p| Beside { p, side: edge };
             assert_eq!(
-                parted(side(&pa), side(&pb), run(), band()),
+                parted(side(&pa), side(&pb), band()),
                 want,
                 "slope {slope} on {edge:?}"
             );
@@ -504,13 +483,7 @@ fn a_pair_is_conceded_one_eps_however_its_faces_share_it() {
                 });
                 let [qa, qb] = walls.each_ref().map(|s| piece(s, r.0, r.1));
                 assert_eq!(
-                    psi.parts(
-                        (at_x_lo(&qa), r),
-                        (at_x_lo(&qb), r),
-                        [0.5; 2],
-                        run(),
-                        band()
-                    ),
+                    psi.parts((at_x_lo(&qa), r), (at_x_lo(&qb), r), [0.5; 2], band()),
                     want,
                     "depths {depths:?} and heights {heights:?} of ε, swapped {swapped}"
                 );
@@ -586,11 +559,7 @@ fn an_edges_height_is_read_from_where_the_separator_was_chosen() {
             let pa = piece(&sa, (0.0, 0.1), WHOLE);
             let pb = piece(&sb, (0.0, 0.1), (0.0, 0.02));
             let side = |p| Beside { p, side: Side::XLo };
-            assert_eq!(
-                parted(side(&pa), side(&pb), run(), band()),
-                want,
-                "c = {c} ε"
-            );
+            assert_eq!(parted(side(&pa), side(&pb), band()), want, "c = {c} ε");
         }
     }
 }
@@ -674,9 +643,9 @@ fn a_cell_with_a_crease_off_the_edge_is_left_to_a_smaller_one() {
         let (x, y) = (side(&pa), side(&pb));
         let r = ((0.0, depth), WHOLE);
         let hull = Quadric::between(x, 0.5, y, 0.5)
-            .is_some_and(|psi| psi.parts((x, r), (y, r), [0.5; 2], run(), band()));
+            .is_some_and(|psi| psi.parts((x, r), (y, r), [0.5; 2], band()));
         assert!(hull, "off the hulls alone they read parted to x = {depth}");
-        parted(x, y, run(), band())
+        parted(x, y, band())
     };
     assert_eq!(read(1.0), EndRead::Undecided, "across the crease");
     assert_eq!(read(0.5), EndRead::Parted, "to the crease");
@@ -723,7 +692,7 @@ fn a_crease_across_the_edge_is_left_to_a_cut_on_it() {
         let (pa, pb) = (of(&sa), of(&sb));
         let side = |p| Beside { p, side: Side::YLo };
         assert_eq!(
-            parted(side(&pa), side(&pb), run(), band()),
+            parted(side(&pa), side(&pb), band()),
             want,
             "over {stretch:?}"
         );
@@ -764,7 +733,7 @@ fn a_face_ending_on_a_crease_is_read_by_its_own_side() {
             side: Side::XLo,
         },
     );
-    assert_eq!(parted(x, y, run(), band()), EndRead::Parted);
+    assert_eq!(parted(x, y, band()), EndRead::Parted);
 }
 
 /// **The quadric is asked of an end, and of no other tangent edge**
@@ -814,7 +783,6 @@ fn the_quadric_is_asked_only_across_an_end() {
             &px,
             &py,
             (key(1), &[(key(1), class)]),
-            Some(run()),
             band(),
         );
         assert_eq!(read, want, "{class:?}");
@@ -845,7 +813,6 @@ fn the_quadric_is_asked_of_an_end_between_two_splines_met_along_sides() {
             (s, &p),
             (&sb, &of(&sb)),
             (key(1), &[end_vertex], &[(key(1), Some(class))]),
-            run(),
             band(),
         )
     };
@@ -911,7 +878,7 @@ fn read_closed(a: &Height, b: &Height, depth: f64, far: f64) -> [EndRead; 2] {
         let (pa, pb) = (cell(&sa), cell(&sb));
         let side = |p| Beside { p, side: Side::XLo };
         let v = pose.transform_point(Point3::origin()).map(at);
-        parted_at(side(&pa), side(&pb), v, run(), band())
+        parted_at(side(&pa), side(&pb), v, band())
     })
 }
 
@@ -1026,7 +993,7 @@ fn a_wall_that_turns_back_over_its_edge_is_not_parted_where_it_returns() {
             );
             let side = |p| Beside { p, side: Side::XLo };
             assert_eq!(
-                parted_at(side(&pa), side(&pb), v, run(), band()),
+                parted_at(side(&pa), side(&pb), v, band()),
                 want,
                 "over w ≤ {far}"
             );
@@ -1046,7 +1013,7 @@ fn a_cell_that_stops_short_of_the_creases_end_is_not_read() {
         let (pa, pb) = (cell(&sa, from), cell(&sb, from));
         let side = |p| Beside { p, side: Side::XLo };
         assert_eq!(
-            parted_at(side(&pa), side(&pb), Point3::origin(), run(), band()),
+            parted_at(side(&pa), side(&pb), Point3::origin(), band()),
             want,
             "from y = {from}"
         );
@@ -1083,7 +1050,7 @@ fn a_closing_cell_across_a_crease_of_the_net_is_not_read() {
             piece(&smooth, (0.0, depth), WHOLE),
         );
         assert_eq!(
-            parted_at(at_x_lo(&pa), at_x_lo(&pb), Point3::origin(), run(), band()),
+            parted_at(at_x_lo(&pa), at_x_lo(&pb), Point3::origin(), band()),
             want,
             "to x = {depth}"
         );
@@ -1222,7 +1189,6 @@ impl Crossed {
             &cells[1],
             (&parts[0], &parts[1]),
             &classes,
-            Some(run()),
             band(),
         )
     }
