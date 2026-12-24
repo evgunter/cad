@@ -116,3 +116,14 @@ unchanged. No row is dispatchable; the track opens `blocked`.
   went from P3 to P1 on its measured reach (10 of 15 planes) and is
   dispatched. A hosted run of the whole slow set was not taken on the merged
   form; the nightly is its first.
+- 2026-12-24 (orchestrator): PR 10779 closes the last P1 row that could be
+  dispatched. Its single FULL review showed that the check it added (do the
+  wall and the cap confirm as touching faces?) refused 42 cuts through a
+  touch's end that build correctly without it. So the carry reads a rim
+  beside every two faces that a row's cells became, unasked: the reading
+  derives the line itself and asks both trims, so a pair that does not touch
+  gives no record. Not taken: keeping the check and asking the uncut touch
+  instead, which guards against nothing that a pose or a reading found.
+- 2026-12-24 (orchestrator): the sitting ends and the track goes back as
+  `ready`. What is open is P3 and P4. The census chain (P0) waits on
+  EMBEDGATE and HELDRECORDS, and the plate document (P1) on TALLY.
