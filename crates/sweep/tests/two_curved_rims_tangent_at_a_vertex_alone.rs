@@ -215,25 +215,25 @@ fn two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded() {
     }
 }
 
-/// **Two rods that also lean along the rims' common tangent are refused
-/// without a split.** The bodies are valid. The arm reads a pair on one side
-/// of the plate only where neither wall leans along the tangent over the
-/// cell's reach, which no cell above the walk's floor meets here, so asking
-/// it would spend thousands of splits on the same refusal. Red (the pair
-/// budget runs out) if the pair is admitted for its tie alone.
+/// **Two rods that also lean along the rims' common tangent are `Embedded`,
+/// without a long walk.** The tied-vertex arm reads a pair on one side of the
+/// plate only where neither wall leans along the tangent over the cell's
+/// reach, which no cell above the walk's floor meets here, and the two walls
+/// are stuck together at the vertex. A cell the band's width there parts them,
+/// so the pair is split and not refused (`parted_in_a_smaller`), and smaller
+/// cells of it certify. Red if that is withdrawn, or if the pair is
+/// admitted to the arm for its tie alone and spends the pair budget there.
 #[test]
-fn two_rods_leaning_along_the_rims_tangent_are_refused_at_once() {
+fn two_rods_leaning_along_the_rims_tangent_are_embedded() {
+    let mut refused = Vec::new();
     for (rods, lean) in [(Rods::Bosses, -0.05), (Rods::Holes, 0.05)] {
         let built = two_on_a_plate(rods, (lean, 0.2), (-lean, 0.2));
         let verdict = asked(&built, 256);
-        assert!(
-            matches!(
-                verdict,
-                Embedding::Refused(EngineRefusal::Uncertified { .. })
-            ),
-            "{rods:?}: {verdict:?}"
-        );
+        if !matches!(verdict, Embedding::Embedded) {
+            refused.push(format!("{rods:?}: {verdict:?}"));
+        }
     }
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
 
 /// A carrier's scalars, in the order [`restate_geometry`] visits them.
