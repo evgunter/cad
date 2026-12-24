@@ -3810,12 +3810,9 @@ where
         && let Some(upper) = sweep.bound.upper()
     {
         let reach = geom_core::Interval::from_bounds(lo, hi);
-        // The reading is the cue; its sign is not an answer.
-        let _ = geom_core::k_stats::decide(
-            topo::ClearanceRead::Margin,
-            geom_core::Margin::of(reach - upper),
-            b,
-        );
+        // Read as the verifier reads a pair's separation against this
+        // bound. It is the cue; no answer is taken from it.
+        let _ = topo::clearance::Ask::Within { bound: upper }.confirms(reach, b);
     }
     // **The seats' material** (ERROR-DESIGN E3): a body seat selects
     // its material, a face seat its face. Past a verdict that certified

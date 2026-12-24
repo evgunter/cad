@@ -2,8 +2,9 @@
 id: python-set-param-reaches-no-list-member
 kind: issue
 title: Python's set_param has no word for one list member or loft section, where Rust's SetParam writes one
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P3
 cost: E
 design: true
@@ -28,3 +29,7 @@ the two list families (the refusal payload already carries `index` for
 these slots, `edit_payload.rs`'s `operand_index`), or the Rust door stops
 offering a single-entry write and `SetMembers` is the list's one door.
 The first keeps one door with one reach; the second removes a spelling.
+
+## Closed (2026-12-24, tracker clean-up): merged into `python-slot-words-stop-short-of-a-step-index`
+
+The finding is carried in `python-slot-words-stop-short-of-a-step-index` under "Merged from"; one lane would do both.

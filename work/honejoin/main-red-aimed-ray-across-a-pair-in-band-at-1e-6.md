@@ -2,8 +2,9 @@
 id: main-red-aimed-ray-across-a-pair-in-band-at-1e-6
 kind: issue
 title: Main red: offer_rows' aimed_ray_across_a_pair_in_band panics at ε 1e-6
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -26,3 +27,7 @@ Whether the offer row's `gap` should scale with the run's ε, as the
 other offer rows' poses do, or the reader's answer at 1e-6 is a defect.
 
 Moved from FLUSH to HONEJOIN on 2026-11-20, by `git mv`, when FLUSH merged into HONEJOIN: FLUSH held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The red row is gone: `aimed_ray_across_a_pair_in_band`, its `aimed_pair` fixture and the "the aimed ray reads the pair" fallthrough match nowhere in `crates/topo`, and `offer_rows.rs` has no aimed-ray case under another name.

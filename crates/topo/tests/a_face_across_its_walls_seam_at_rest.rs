@@ -14,7 +14,7 @@ use topo::construction::Construct;
 use topo::test_support::{
     barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume,
 };
-use topo::{Body, ValidationError, validate_geometric};
+use topo::{Body, validate_geometric};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -222,17 +222,8 @@ fn a_split_across_the_seam_places_each_childs_row() {
         (1, 1, 2, 1),
         "{middles:?}"
     );
-    // The cut leaves the vertex it made between two edges of one curve,
-    // which tier 3 names as joinable: the split's own mark. The volume lane
-    // reads a net image whole, and each child's is a part of its parent's
-    // (`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`).
-    // Nothing is found of the rows.
-    let findings = validate_geometric(&body, tol()).unwrap_err();
-    assert!(
-        findings
-            .iter()
-            .all(|e| matches!(e, ValidationError::VolumeUncomputable { .. })
-                || matches!(e, ValidationError::JoinableVertexAtRest { .. })),
-        "{findings:?}"
-    );
+    // Check 11 does not read the vertex the cut made: a chart image between
+    // two surfaces is no arm of the join
+    // (`work/honejoin/a-chart-image-between-two-surfaces-is-never-joined.md`).
+    assert_eq!(validate_geometric(&body, tol()), Ok(()));
 }

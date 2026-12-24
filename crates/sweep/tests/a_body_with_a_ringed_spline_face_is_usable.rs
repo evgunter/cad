@@ -129,12 +129,13 @@ const OUT: SolidContainment = SolidContainment::Out;
 
 /// **A pocket in the loft prism's flat wall, and the pocketed prism an
 /// operand again**: a second pocket beside the first leaves two rings on
-/// the wall, and a peg standing in the pocket leaves its one. A brick
-/// across the ring cuts the ring's own edges, and the volume refuses by
-/// name (`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`).
+/// the wall, a peg standing in the pocket leaves its one, and a pocket
+/// across the first one's rim cuts the ring's own edges, each part's image
+/// a stretch of the edge's own.
 ///
-/// Red against: a trimmed lane that reads one loop, and one whose sum
-/// takes no ring off or takes it off twice.
+/// Red against: a trimmed lane that reads one loop; one whose sum takes
+/// no ring off or takes it off twice; one that refuses a ring's image over
+/// part of its curve.
 #[test]
 fn a_pocketed_flat_wall_is_measured_meshed_and_cut_again() {
     let prism = finished("the loft prism", loft_prism(tol()), tol());
@@ -174,14 +175,12 @@ fn a_pocketed_flat_wall_is_measured_meshed_and_cut_again() {
         9.0 - 0.0625 + 0.2 * 0.75 * 0.2,
         None,
     );
-    let across = topo::subtract(&less, &brick((0.1, 0.4), (0.9, 1.1), (0.9, 1.1)), tol());
-    let refusal = format!(
-        "{:?}",
-        across.expect_err("the ring's cut edges are not read")
-    );
-    assert!(
-        refusal.contains("VolumeUncomputable") && refusal.contains("not its own knot domain"),
-        "{refusal}"
+    held(
+        "a pocket across the first one's rim",
+        topo::subtract(&less, &brick((0.1, 0.4), (0.9, 1.1), (0.9, 1.1)), tol()),
+        1,
+        9.0 - 0.0625 - 0.15 * 0.1 * 0.2,
+        None,
     );
 }
 

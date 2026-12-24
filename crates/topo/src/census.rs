@@ -849,8 +849,7 @@ impl CensusTrace {
 /// disjoint can still escalate the brute path on a face's infinite
 /// plane; pruning drops only such spurious escalations), admitted as
 /// such by the differential suites, never absorbed. No row exhibits a
-/// member of the class
-/// (`work/censusread/the-census-filters-named-difference-has-no-witness-row.md`).
+/// member of the class.
 ///
 /// A box door that reports corruption yields the poison box: the
 /// filter has no opinion, and the exact examination that follows is
@@ -12219,7 +12218,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     holds: &[Held],
     band: Band,
 ) -> Result<Vec<crate::link::TangentPiece<T>>, TouchUnread> {
-    use crate::link::{Bound, TangentFan};
+    use crate::link::{Bound, LineEnds, TangentFan};
     let face = body.get_face(f).ok_or(TouchUnread::Corrupt)?;
     let surface = match body.get_surface(face.surface) {
         Ok(surface) => surface.clone(),
@@ -12321,6 +12320,15 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 continue;
             }
             let (along, line, bend) = half_edge_tangent(body, he, p, band)?;
+            let at = |v| geo.vmap.get(&v).copied().ok_or(TouchUnread::Corrupt);
+            let ends = if line {
+                Some(LineEnds {
+                    ahead: at(end)?,
+                    behind: at(half.start)?,
+                })
+            } else {
+                None
+            };
             let fan = TangentFan::Edge {
                 along: geom_core::UnitVec3::squared(along),
                 reach: reach()?,
@@ -12330,6 +12338,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     circle: on_circle(body, half.edge),
                     bend,
                 },
+                ends,
             };
             out.push(FaceSector::tangent(
                 surface.clone(),
@@ -13668,7 +13677,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
             .collect();
         probe_vertices(
             &vertices,
-            |p| crate::solid_contain::point_in_solid_faces(body, sel, p, band, tol),
+            |p| crate::solid_contain::point_in_solid_faces(sel, p, band, tol),
             exempt,
         )
     };
