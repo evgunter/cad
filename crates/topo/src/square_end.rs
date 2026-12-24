@@ -201,7 +201,7 @@ impl<T: Decide> Swept<T> {
 pub(crate) struct SweptCylinder<T: Real> {
     /// The ellipse, as the edge carries it.
     outer: Curve3<T>,
-    /// The ellipse's centre and its plane's normal.
+    /// A point of the ellipse and its plane's normal.
     cut: (Point3<T>, Vec3<T>),
     /// The cylinder's frame and radius.
     frame: Frame<T>,
@@ -221,7 +221,7 @@ fn patch<T: Decide>(
     thickness: T,
     band: Band,
 ) -> Option<SquareEnd<T>> {
-    let (centre, axis) = (ellipse.frame().origin(), frame.axis());
+    let (axis, start) = (frame.axis(), edge.carrier.eval(T::zero()));
     let kept = (radius - sense.signed(thickness)) / radius;
     // The ellipse's principal directions stay square under the map, so
     // their images are the image's.
@@ -231,8 +231,9 @@ fn patch<T: Decide>(
             along + (d - along) * kept
         };
         let ((u, v), (a, b)) = (ellipse.plane_basis(), ellipse.semi_axes());
-        let start = edge.carrier.eval(T::zero());
-        let phase = ((start - centre).dot(u) / a, (start - centre).dot(v) / b);
+        // From its centre to where its parameter starts.
+        let first = -edge.carrier.deriv2(T::zero());
+        let phase = (first.dot(u) / a, first.dot(v) / b);
         let (u, v) = (carry(u * a), carry(v * b));
         let sizes = (
             geom_core::Size::new(u.norm()).ok()?,
@@ -247,8 +248,8 @@ fn patch<T: Decide>(
     };
     let swept = SweptCylinder {
         outer: edge.carrier.clone(),
-        cut: (centre, ellipse.frame().axis()),
-        frame: frame.clone(),
+        cut: (start, ellipse.axis()),
+        frame: *frame,
         radius,
         kept,
         inner,
@@ -276,24 +277,25 @@ impl<T: Decide> SweptCylinder<T> {
             unreachable!("an ellipse's affine image is one")
         };
         Surface::Plane {
-            frame: inner.frame().clone(),
+            frame: framed(
+                self.inner.eval(T::zero()),
+                inner.axis_unit(),
+                inner.plane_basis().0,
+            ),
         }
     }
 
     /// The patch over the ellipse's `span`.
     pub(crate) fn surface(&self, (from, to): (T, T), band: Band) -> Option<Surface<T>> {
-        let centre = self.cut.0;
         let turn = to - from;
-        let first = self.outer.eval(from) - centre;
-        // A quarter turn on, the way the edge runs.
-        let second = self
-            .outer
-            .eval(from + T::pi() * T::lit(geom_core::lit!(0.5)))
-            - centre;
+        let start = self.outer.eval(from);
+        // From the centre to there, and a quarter turn on, the way the edge
+        // runs.
+        let (first, second) = (-self.outer.deriv2(from), self.outer.deriv(from));
         let arcs = unit_arc(turn, 3, self.radius, band);
         let spans = arcs.len();
         let pieces = arcs.into_iter().map(|arc| {
-            let on = arc.map(|(x, y, w)| (w, [first * x + second * y; 2]));
+            let on = arc.map(|(x, y, w)| (w, [first * (x - w) + second * y; 2]));
             on.to_vec()
         });
         let (row, degree) = run_together(pieces.collect())?;
@@ -302,7 +304,7 @@ impl<T: Decide> SweptCylinder<T> {
         let (control, weights) = row
             .into_iter()
             .flat_map(|(w, [held, _])| {
-                let p = centre + held / w;
+                let p = start + held / w;
                 [(p, w), (self.inward(p), w)]
             })
             .unzip();
@@ -334,10 +336,10 @@ impl<T: Decide> SweptCylinder<T> {
         let sizes = [T::one(), cos, T::one()];
         // `m·N`, and the height over the axis's origin, `W·h`.
         let lean = normals.map(|n| m.dot(n));
-        let (centre, square) = self.cut;
+        let (cut, square) = self.cut;
         let rise = square.dot(axis);
         let heights: [T; 3] = core::array::from_fn(|i| {
-            (square.dot(centre - o) * sizes[i] - self.radius * square.dot(normals[i])) / rise
+            (square.dot(cut - o) * sizes[i] - self.radius * square.dot(normals[i])) / rise
         });
         let (control, weights) = (0..5_usize)
             .map(|k| {
@@ -508,8 +510,8 @@ fn cone_patch<T: Decide>(
     } else {
         geom::Azimuth::of(last.dot(second), last.dot(first)).near(T::pi())
     };
-    let (centre, square) = (ellipse.frame().origin(), ellipse.frame().axis());
-    let k = square.dot(centre - apex);
+    let square = ellipse.axis();
+    let k = square.dot(edge.carrier.eval(from) - apex);
     // The plane's normal turned so that it meets the edge's own rulings.
     let (square, k) = match sign(SquareEndRead::Nappe, k)? {
         Sign::Positive => (square, k),

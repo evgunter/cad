@@ -3509,10 +3509,10 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
             "{what}: the ring's rows are of the opening's boundary"
         );
         for end in &rim.ends {
-            let data = body.get_face(end.face).expect("an end resolves");
-            let walked: Vec<topo::EdgeKey> = core::iter::once(&data.outer)
-                .chain(&data.rings)
-                .flat_map(|&l| loop_edges(body, l))
+            let face = body.face(end.face).expect("an end resolves");
+            let walked: Vec<topo::EdgeKey> = face
+                .loops()
+                .flat_map(|(l, ..)| loop_edges(body, l))
                 .collect();
             for edge in &end.edges {
                 let &(twin, _) = rim

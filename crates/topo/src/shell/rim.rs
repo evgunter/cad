@@ -7,7 +7,7 @@
 //! 1. the opened faces, and their twins on the cavity, each become one
 //!    face with nothing but the rim for its boundary ([`bare`]);
 //! 2. the cavity's rim moves to where each wall's end meets its inner
-//!    side ([`cut`]): each rim edge carried along its own wall's normal by
+//!    side ([`place`]): each rim edge carried along its own wall's normal by
 //!    the thickness;
 //! 3. the two sides are glued and the band between them is cut into one
 //!    face for each end ([`band`]).
@@ -181,10 +181,7 @@ fn point<T: Decide>(body: &Body<T>, v: VertexKey) -> Point3<T> {
 }
 
 fn loops_of<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<LoopKey> {
-    let data = proven(&body.faces, face, EntityId::Face);
-    core::iter::once(data.outer)
-        .chain(data.rings.iter().copied())
-        .collect()
+    body.proven_face(face).loops().map(|(k, ..)| k).collect()
 }
 
 /// Whether `edge` runs on a spline.

@@ -1186,7 +1186,7 @@ fn lineage(naming: &ShellNaming) -> crate::Lineage {
                 .chain(vertices.map(|&(v, _)| Cell::Vertex(v)))
                 .collect()
         };
-        let every_rim: Vec<Cell> = naming.rims.iter().flat_map(|rim| rims(rim)).collect();
+        let every_rim: Vec<Cell> = naming.rims.iter().flat_map(&rims).collect();
         let opened = |pieces: Vec<Cell>, minted: Vec<Cell>| {
             Fate::Divided(Division {
                 pieces,
@@ -2299,7 +2299,7 @@ fn ungrafted(key: EntityId) -> ! {
 }
 
 /// The shell's refusal of a wall seam the rim shortens, whose pair the
-/// must-carry rule refuses over the kept stretch ([`re_anchored`]).
+/// must-carry rule refuses over the kept stretch ([`rim::end_walls`]).
 fn rim_seam_refusal<T: Real>(edge: EdgeKey, refusal: geom_brep::PairRefusal) -> ShellError<T> {
     match refusal {
         geom_brep::PairRefusal::Mixed(stations) => ShellError::RimSeamMixed { edge, stations },
