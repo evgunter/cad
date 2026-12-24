@@ -1931,8 +1931,8 @@ impl OuterRule<'_> {
     }
 }
 
-/// Enclosures of the chord integrand's first partials at one collapse
-/// pair: `f_u = ⟨S, ∂_u(S_u×S_v)⟩` and `f_v = ⟨S, ∂_v(S_u×S_v)⟩` (the
+/// Enclosures of the chord integrand and its first partials at one
+/// collapse pair, `(f, (f_u, f_v))`: `f_u = ⟨S, ∂_u(S_u×S_v)⟩` and `f_v = ⟨S, ∂_v(S_u×S_v)⟩` (the
 /// `⟨S_u, S_u×S_v⟩` and `⟨S_v, S_u×S_v⟩` terms vanish).
 fn flux_slopes(
     s: &PatchGrid,
@@ -1941,16 +1941,19 @@ fn flux_slopes(
     k: &Curvature<'_>,
     u: Collapse<'_>,
     v: Collapse<'_>,
-) -> (Interval, Interval) {
-    let hs = s.vec(u, v);
+) -> (Interval, (Interval, Interval)) {
+    let (hs, h_su, h_sv) = (s.vec(u, v), grid_vec(su, u, v), grid_vec(sv, u, v));
     let (d_u, d_v) = normal_partials(
-        &grid_vec(su, u, v),
-        &grid_vec(sv, u, v),
+        &h_su,
+        &h_sv,
         &grid_vec(k.suu, u, v),
         &grid_vec(k.suv, u, v),
         &grid_vec(k.svv, u, v),
     );
-    (dot(&hs, &d_u), dot(&hs, &d_v))
+    (
+        dot(&hs, &cross(&h_su, &h_sv)),
+        (dot(&hs, &d_u), dot(&hs, &d_v)),
+    )
 }
 
 /// Enclosure of `f_uu = ⟨S_u, S_uu×S_v⟩ + ⟨S, S_uuu×S_v + 2·S_uu×S_uv +
@@ -2205,6 +2208,15 @@ impl<'a> PolyIntegrand<'a> {
         })
     }
 
+    /// `(f, (f_u, f_v))` at one collapse pair, each grid read once.
+    fn flux_and_slopes(
+        &self,
+        u: Collapse<'_>,
+        v: Collapse<'_>,
+    ) -> (Interval, (Interval, Interval)) {
+        flux_slopes(self.s, self.su, self.sv, &self.k, u, v)
+    }
+
     /// What [`flux_uu_of`] reads: `[S, S_u, S_v, S_uu, S_uv, S_uuu, S_uuv]`.
     fn uu_grids(&self) -> [Option<&PatchGrid>; 7] {
         let k = &self.k;
@@ -2251,13 +2263,13 @@ impl PieceIntegrand for PolyIntegrand<'_> {
     }
 
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        flux_slopes(self.s, self.su, self.sv, &self.k, u, v)
+        self.flux_and_slopes(u, v).1
     }
 }
 
 /// A rational chart's integrand `f = N/w³` ([`Quotient`]): the
 /// numerator `N = ⟨A, A_u×A_v⟩` and its partials are the polynomial
-/// integrand's reads on the homogeneous net ([`Self::n`]), and the
+/// integrand's reads on the homogeneous net, and the
 /// quotient rule carries them through `w`,
 ///
 /// ```text
@@ -2293,16 +2305,6 @@ impl QuotientIntegrand<'_> {
             grid_vec(self.q.wu.as_ref(), u, v)[0],
             grid_vec(self.q.wuu.as_ref(), u, v)[0],
         ]
-    }
-
-    /// `N`, the flux numerator.
-    fn n(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
-        self.homogeneous.f(u, v)
-    }
-
-    /// `(N_u, N_v)`.
-    fn n_slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        self.homogeneous.slopes(u, v)
     }
 
     /// `(N_dd·w² − 6N_d·w_d·w − 3N·w_dd·w + 12N·w_d²)/w⁵`, the quotient
@@ -2429,8 +2431,7 @@ impl PieceIntegrand for QuotientIntegrand<'_> {
     }
 
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
-        let (nu, nv) = self.n_slopes(u, v);
-        let n = self.n(u, v);
+        let (n, (nu, nv)) = self.homogeneous.flux_and_slopes(u, v);
         if self.q.exact_v {
             let [w, wu, _] = self.weight(u);
             return ((nu * w - pt(3.0) * n * wu) / w.powi(4), nv / w.powi(3));
@@ -8002,7 +8003,7 @@ mod tests {
     /// cost their nodes' `v` collapses and nothing else, for `∫ f` and for
     /// `∫ f_uu`, on a polynomial chart and on a rational one whose weights
     /// are constant along `v`. Red where a node collapses the span's `u`
-    /// rows again.
+    /// rows again, and where the slopes read a grid twice.
     #[test]
     fn a_columns_u_collapse_is_taken_once_for_its_nodes() {
         let interior = [0.25, 0.5, 0.75];
@@ -8048,6 +8049,20 @@ mod tests {
                     "{what}, f_uu {second}: two legs more"
                 );
             }
+            // The slopes read `S` and its five partials once each at their
+            // point: a collapse for each `u` row of the grid's degree, and
+            // one of those.
+            let v = Collapse::At(0.6);
+            let weight = match &read {
+                Chart::Polynomial(_) => 0,
+                Chart::Rational(q) => super::super::net::lines_collapsed_by(|| {
+                    q.integrand().weight(u);
+                }),
+            };
+            let slopes = super::super::net::lines_collapsed_by(|| {
+                integrand.slopes(u, v);
+            });
+            assert_eq!(slopes - weight, 3 * (4 + 3 + 4 + 2 + 3 + 4), "{what}");
         }
     }
 
