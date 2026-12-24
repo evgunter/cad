@@ -5,7 +5,7 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
-use super::{Cone, ConeReading, Dir, Fan, LinkRead, Material};
+use super::{Cone, ConeReading, Dir, Fan, LinkRead, Material, Unread, Unsettled};
 use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{
     Band, Decide, Interval, ParamSymbol, Point3, Predicate, Sign, Sym, SymBudget, Tol,
@@ -13,12 +13,22 @@ use geom_core::{
 
 type Said = Vec<(Predicate, Sign)>;
 
-/// A corner of three faces about `p`, bounded in turn by the rays from it to
-/// `far`, its material on the side of `far`'s mean; and the direction from it
-/// to `at`.
+/// The corner about `p` of the rays to `far`, and the direction to `at`
+/// ([`corners`]).
 fn corner<T: Decide>(
     p: Point3<T>,
     far: [Point3<T>; 3],
+    at: Point3<T>,
+) -> (Cone<T, Dir<T>>, Dir<T>) {
+    corners(p, &[far], at)
+}
+
+/// Corners of three faces about `p`, one for each of `fars`: its faces
+/// bounded in turn by the rays from `p` to its three points, its material on
+/// the side of their mean; and the direction from `p` to `at`.
+fn corners<T: Decide>(
+    p: Point3<T>,
+    fars: &[[Point3<T>; 3]],
     at: Point3<T>,
 ) -> (Cone<T, Dir<T>>, Dir<T>) {
     let ray = |q: Point3<T>| super::point_ray(p, q);
@@ -27,9 +37,11 @@ fn corner<T: Decide>(
         apex: p,
         rays: vec![ray(b), ray(a)],
     };
-    let [a, b, c] = far;
-    let fans = vec![face(b, c), face(c, a), face(a, b)];
-    let cone = Cone::gathered(p, fans, Vec::new()).expect("a cone of three faces");
+    let fans: Vec<_> = fars
+        .iter()
+        .flat_map(|&[a, b, c]| [face(b, c), face(c, a), face(a, b)])
+        .collect();
+    let cone = Cone::gathered(p, fans, Vec::new()).expect("a cone of faces");
     (cone, ray(at))
 }
 
@@ -148,34 +160,78 @@ fn a_direction_on_the_boundary_says_which_sheet() {
 }
 
 /// **A box no reference reads over is split, and does not part.** An octant
-/// one of whose edges leans with the box: over it every arc's crossing is
-/// placed nowhere, on no margin, where every member reads the direction
-/// outside. The question leaves one escalation, which a narrower box may
-/// decide, and one does. Red where it leaves nothing: the leaf then differs
-/// from its witness for good.
+/// one of whose edges leans with the box: over the whole box an enclosure places no arc's crossing, on no margin,
+/// where every member reads the direction outside. The question leaves one
+/// escalation, which a narrower box may decide, and one does. Red where it
+/// leaves nothing: the leaf then differs from its witness for good.
 #[test]
 fn a_box_no_reference_reads_over_escalates_and_a_narrower_one_reads() {
-    fn read<T: Decide>(t: T) -> (Option<Sign>, Recorded) {
+    fn read<T: Decide>(t: T) -> (bool, Option<Sign>, Recorded) {
         let c = geom_core::test_support::fixture::<T>;
         let leaning = Point3::new(c(0.5) - t, c(1.0), c(0.0));
         let far = [point([1.0, 0.0, 0.0]), leaning, point([0.0, 0.0, 1.0])];
-        let (cone, at) = corner(Point3::origin(), far, point([-1.0, -1.0, 0.0]));
+        let (cone, at) = corner(Point3::origin(), far, point([0.0, 0.0, -1.0]));
+        let unmet = matches!(
+            cone.reads_given(at, &[], ConeReading::ByApexes(band())),
+            Err(Unread::Arc {
+                why: Unsettled::Unmet(_),
+                ..
+            })
+        );
         let (side, log) = logged(|| cone.side_tied(at, &[], band()));
-        (side.ok(), log)
+        (unmet, side.ok(), log)
     }
     let outside = vec![(LinkRead::Material.erased(), Sign::Positive)];
     for t in [-0.3, 0.0, 0.3] {
-        let (side, log) = read(t);
+        let (_, side, log) = read(t);
         assert_eq!((side, said(&log)), (Some(Sign::Positive), outside.clone()));
     }
-    let (side, log) = over("on_record_lean", 0.3, read);
+    let (unmet, side, log) = over("on_record_lean", 0.3, read);
+    assert!(unmet, "the premise: no margin refuses");
     assert_eq!((side, said(&log)), (None, Vec::new()));
     let [left] = &log.escalations[..] else {
         panic!("one escalation: {:?}", log.escalations);
     };
     assert_eq!(left.predicate(), LinkRead::Material.erased());
     assert!(!left.source.terminal_sliver, "a split may decide it");
-    let (side, log) = over("on_record_lean", 0.05, read);
+    let (_, side, log) = over("on_record_lean", 0.05, read);
     assert_eq!((side, said(&log)), (Some(Sign::Positive), outside));
     assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+}
+
+/// **Where references disagree, a box that answers by another than its
+/// witness parts from it.** Two corners that share material, which one
+/// embedded solid's do not: outside them both a direction reads inside by
+/// some references and outside by others. The members read it by the first.
+/// The box loses that one, reads another, and its sign has turned. Red where
+/// the record does not tell the two.
+#[test]
+fn a_box_of_a_cone_whose_references_disagree_turns_the_recorded_sign() {
+    fn read<T: Decide>(t: T) -> (Vec<Material>, Option<Sign>, Recorded) {
+        let c = geom_core::test_support::fixture::<T>;
+        let leaning = Point3::new(c(0.5) - t, c(1.0), c(0.0));
+        let first = [point([1.0, 0.0, 0.0]), leaning, point([0.0, 0.0, 1.0])];
+        let over_it = [[0.75, 0.25, 0.25], [0.25, 1.5, 0.5], [-1.0, 0.5, 1.0]].map(point);
+        let (cone, at) = corners(Point3::origin(), &[first, over_it], point([0.5, -1.0, 0.5]));
+        let later = cone.by_later_references(at, &[], band());
+        let (side, log) = logged(|| cone.side_tied(at, &[], band()));
+        (later, side.ok(), log)
+    }
+    let record = |sign| vec![(LinkRead::Material.erased(), sign)];
+    for t in [-0.2, 0.0, 0.2] {
+        let (later, side, log) = read(t);
+        assert!(
+            later.contains(&Material::In) && later.contains(&Material::Out),
+            "the premise: {later:?}"
+        );
+        assert_eq!(
+            (side, said(&log)),
+            (Some(Sign::Negative), record(Sign::Negative))
+        );
+    }
+    let (_, side, log) = over("on_record_shared", 0.2, read);
+    assert_eq!(
+        (side, said(&log)),
+        (Some(Sign::Positive), record(Sign::Positive))
+    );
 }

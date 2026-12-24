@@ -2569,11 +2569,20 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// witness answered by rests on what the witness does.
     /// `boolean::cone_fuzz` holds each reference against an exact reading.
     ///
+    /// **Where that fails** (a cone left open, or corners that share
+    /// material), nothing here refuses: only a debug build sees an open
+    /// cone, and none sees shared material. A point answers by the first
+    /// reference that reads, and a box by the first that reads over it. If
+    /// the two classes differ, the recorded sign has turned, and the leaf
+    /// parts from its witness. What is left unseen is a leaf that agrees
+    /// with its witness and not with another member, which takes a reference
+    /// lost to the box's width whose own class turns inside it.
+    ///
     /// **Where none reads.** A refusal on a margin is the question's
-    /// escalation. One on readings decided over the box is every member's,
-    /// and leaves nothing. One that an enclosure alone gives
-    /// ([`Unsettled::Unmet`]) is no member's: it escalates on where along
-    /// the arc the crossing stands, which a narrower box places.
+    /// escalation. One that an enclosure alone gives ([`Unsettled::Unmet`])
+    /// is no member's: it escalates on where along the arc the crossing
+    /// stands, which a narrower box places. One on decided readings leaves
+    /// nothing, as at a point, so a leaf whose witness answers parts there.
     ///
     /// The sides of the sectors `departed` are given by their bounds'
     /// departures ([`Cone::reads_given`]), and the sectors `unreferenced`

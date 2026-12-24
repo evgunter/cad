@@ -148,3 +148,5 @@ did not read it.)
 `CAD_FUZZ_SEED=0x951e080a1758fb21 CAD_FUZZ_EFFORT=1`: `ε 1e-6, cone 0`, split and conic (hosted run 49897011967, 2026-12-16). Not replayed on main.
 
 The fuzz is now `crates/topo/src/boolean/cone_fuzz.rs`. PR 9326 made `one_material` re-read at a tenth of its step, down to `MATERIAL_FLOOR`, and pinned its seed `0x91772ce9534bf9d6` there. This row's seeds from 2026-12-16 on were red after that. So replay every seed first: the older ones may pass, and what is left says whether the draw or the check is at fault.
+
+**Seen again (2026-12-24, a local `topo` run on `attempts/link-readings`):** `CAD_FUZZ_SEED=0x2b757cd90cb7bbd3` (effort 1), `ε 1e-6, cone 16`, split and conic, the same message. Not replayed on main.
