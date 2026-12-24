@@ -435,3 +435,5 @@ impl<T: Decide> Chart<T> {
 
 #[cfg(test)]
 mod chart_rows;
+#[cfg(test)]
+mod review_q3_rows;
