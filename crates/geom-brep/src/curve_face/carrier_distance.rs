@@ -653,24 +653,49 @@ impl<T: Decide> ConeLine<T> {
         }
     }
 
+    /// `√(s²cos²α − climb²sin²α)`, which the line's elevation turns on: of
+    /// less than nothing where the line is steeper than the cone, one
+    /// parallel to the axis (`s = 0`) among them.
+    fn turn(&self, climb: T) -> T {
+        ((self.across * self.cos).powi(2) - (climb * self.sin).powi(2)).sqrt()
+    }
+
+    /// `s·m`, `m` the distance between the line and the axis.
+    fn moment(&self) -> T {
+        let from = self.line.origin - self.axis.origin;
+        from.cross(self.line.dir.get())
+            .dot(self.axis.dir.get())
+            .abs()
+    }
+
+    /// **Where the line's elevation is least**, its height over a nappe
+    /// climbing at `climb`: at `t₀ + m·climb·sin α / (s·turn)`, `t₀` its
+    /// nearest approach to the axis. No finite number where it has no such
+    /// point: `s` is nothing only where `turn` is of less than nothing.
+    fn least_at(&self, climb: T) -> T {
+        let (d, n) = (self.line.dir.get(), self.axis.dir.get());
+        let from = self.line.origin - self.axis.origin;
+        let nearest = T::zero() - from.cross(n).dot(d.cross(n)) / self.across.powi(2);
+        nearest + self.moment() * climb * self.sin / (self.across.powi(2) * self.turn(climb))
+    }
+
+    /// **The line's least elevation, read from its point at `t`** by how
+    /// far it falls from there: with `ρ` that point's distance from the axis
+    /// and `b = ρ·ρ′`, by
+    /// `(b·cos α − ρ·climb·sin α)² / (s²ρ·cos α − b·climb·sin α + s·m·turn)`.
+    /// So it rounds as the point's own elevation does. The closed form with
+    /// no point in it is a quotient by `s`, and a line along a needle cone
+    /// crosses the axis slowly.
+    fn lowest(&self, climb: T, t: T) -> T {
+        let FromAxis { rho, turned } = self.from_axis(t);
+        let falling = turned * self.cos - rho * climb * self.sin;
+        let over = self.across.powi(2) * rho * self.cos - turned * climb * self.sin
+            + self.moment() * self.turn(climb);
+        self.dist(t) - falling.powi(2) / over
+    }
+
     /// **A stretch of the line on one side of the apex's plane**, its
-    /// height over its nappe climbing at `climb`. The elevation is least at
-    /// `t₀ + m·climb·sin α / (s·√(s²cos²α − climb²sin²α))`, `t₀` the line's
-    /// nearest approach to the axis and `m` its distance there: a number
-    /// where the line crosses the axis faster than a ruling climbing as it
-    /// does. A line as steep as the cone or steeper, one parallel to the
-    /// axis (`s = 0`) among them, has no such point, and the root is of
-    /// less than nothing there or the quotient has no bound.
-    ///
-    /// The least elevation over the stretch is read at that point held to
-    /// it. **The whole line's is read from the end**, by how far the
-    /// elevation falls from there: with `ρ` the end's distance from the
-    /// axis, `b = ρ·ρ′` and `√` the root above, by
-    /// `(b·cos α − ρ·climb·sin α)² / (s²ρ·cos α − b·climb·sin α + s·m·√)`.
-    /// That is the closed form's difference with nothing left in it to
-    /// cancel, so it rounds as the end's own elevation does; the closed
-    /// form itself is a quotient by `s`, and a needle cone's lines cross
-    /// the axis slowly.
+    /// height over its nappe climbing at `climb`.
     fn on_side(
         &self,
         climb: T,
@@ -678,14 +703,7 @@ impl<T: Decide> ConeLine<T> {
         open: Option<geom_core::Indeterminate>,
         band: Band,
     ) -> Between {
-        let (d, n) = (self.line.dir.get(), self.axis.dir.get());
-        let from = self.line.origin - self.axis.origin;
-        let squared = d.cross(n).norm_squared();
-        let turn = ((self.across * self.cos).powi(2) - (climb * self.sin).powi(2)).sqrt();
-        // `s·m`, the axis's and the line's moment.
-        let moment = from.cross(d).dot(n).abs();
-        let nearest = T::zero() - from.cross(n).dot(d.cross(n)) / squared;
-        let free = nearest + moment * climb * self.sin / (squared * turn);
+        let free = self.least_at(climb);
         let (lo, hi) = run.ascending();
         Stretch {
             run,
@@ -697,12 +715,9 @@ impl<T: Decide> ConeLine<T> {
                 let FromAxis { rho, turned } = self.from_axis(t);
                 turned / rho * self.cos - climb * self.sin
             },
-            lowest: || {
-                let FromAxis { rho, turned } = self.from_axis(run.end);
-                let falling = turned * self.cos - rho * climb * self.sin;
-                let over = squared * rho * self.cos - turned * climb * self.sin + moment * turn;
-                Some(self.dist(run.end) - falling.powi(2) / over)
-            },
+            // From the end: a split side's root is the crossing, where the
+            // line may meet the axis.
+            lowest: || Some(self.lowest(climb, run.end)),
         }
         .read(open, band)
     }
