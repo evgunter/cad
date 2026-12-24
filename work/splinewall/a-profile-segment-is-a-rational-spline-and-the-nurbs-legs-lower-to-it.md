@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
-blocked_on: [a-profile-holds-a-spline-segment-and-validates-it, a-profile-segment-is-an-ellipse-arc, profile-validation-reads-its-pairs-through-the-plane-instance]
+blocked_on: [a-profile-holds-a-spline-segment-and-validates-it, profile-validation-reads-its-pairs-through-the-plane-instance]
 ---
 
 
