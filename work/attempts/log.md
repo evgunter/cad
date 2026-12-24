@@ -24,3 +24,9 @@ An orchestrator holds the track. Six units go out at once, since none needs anot
 ## 2026-12-24 11:04 UTC — one-sided is in review
 
 PR 10499, frozen at a8d7c3704e, single full review. I read the kernel half of the diff first. The slow set is still running: five of its rows are red in editor-core, and the lane is running them on the merge base. One of them, the tilted cut with a pocket with the door shut, may be the unit's: two more leaves run out of budget.
+
+## 2026-12-24 11:14 UTC — the pose router is in review
+
+PR 10567, frozen at 74ed40fc95, single full review (session_01FZy7wm5Xsry3XhTqZQQtgA; one-sided's reviewer is session_01FZy7wnf5GWv3uUso83cvtn). The row had proposed that margin, gap and tilt be tried in turn and the first answer recorded. The lane kept the tilt from answering, since a pair can stand apart and have a definite tilt too, and I agreed. The rest of the row is its second PR, on attempts/readers-in-turn.
+
+The tilted cut with a pocket pins 18/33/13 (certified, parted, out of budget) and reads 18/31/15 on d29b9aae7 by the pose-router lane's run, so that red is main's. The note is on the pair walk's row in PR 10567.
