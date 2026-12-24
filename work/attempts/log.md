@@ -119,3 +119,10 @@ Main's floor went from about 2.2e-13 to 1.37e-12 (8a1918aa08). A run at 1e-12 on
 
 - **Correction to the entry on PR 10613**: the 760 m bar certifies at ε 3e-13, which no run admits now. The brick in the hole stands.
 - PR 10643 (a curved edge read as met on a lower bound, on an ordinary torus cut at f64) read whole and accepted, 880631ee1e. No wrong side found in 38,330 points.
+
+## 2026-12-24 14:38 UTC — vertices on demand are built and in review
+
+PR 10525, frozen at 5da50fc00a on attempts/one-sided 0331896484. The tilted cut with the door shut takes 18 leaves at ±0.2 where it took 58, and 2 and 4 where it took 4 and 8. Single, full.
+
+- **It lands after the pair walk (PR 10503).** With the door open it certifies less by itself: wider leaves reach the subtract, part on the pair walk's defect, and a parted leaf is refused and never split. The alternative, landing it now, would cost the shipped drive certificates until 10503 lands.
+- The lane runs both branches together on the tilted cut meanwhile, the program's own document, which nobody has done.
