@@ -28,11 +28,11 @@
 use std::collections::BTreeSet;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use geom_core::{Ellipse2, Point2, Tol, UnitVec2};
+use geom_core::{COINCIDENCE_RECOURSE, Ellipse2, Point2, Tol, UnitVec2, Vec2};
 use profile::{
     ArcSweep, Center, EscalatedAt, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
-    ProfileError, ProfileLoop, RawLoop, Segment, Start, Step, StructureRefusal,
+    ProfileError, ProfileLoop, RawLoop, Segment, Start, Step, Stretched, StructureRefusal,
     StructureRefusalKind, replay_guided, replay_recording,
 };
 
@@ -250,6 +250,21 @@ fn nearly_whole_ellipse(gap: f64) -> Door {
     ]))
 }
 
+/// The arc from (`a`, 0) to `end` of the ellipse with semi-axes `a`
+/// along `along` and `b` across it.
+fn stretched_arc(along: Vec2<f64>, (a, b): (f64, f64), end: Point2<f64>) -> Door {
+    path(Open.at(Point2::new(a, 0.0)).ellipse_to(
+        Stretched {
+            c: Point2::new(0.0, 0.0),
+            along,
+            factor: a / b,
+            winding: ArcSweep::Ccw,
+            p: end,
+        },
+        tol(),
+    ))
+}
+
 /// A needle, its vertex within ε of its tip and beside it.
 fn beside_a_needles_tip(eps0: f64) -> Door {
     let ellipse = Ellipse2 {
@@ -388,6 +403,28 @@ const DRIVEN: &[Driven] = &[
         },
     },
     Driven {
+        id: "a self-aiming leg's departure",
+        gate: Gate::PathDepartureTurn,
+        lever: "change the leg so that it leaves along that direction",
+        offers: false,
+        run: |e| {
+            path(
+                Open.at(Point2::new(2.0, 0.0))
+                    .angle(core::f64::consts::FRAC_PI_2 + 3.0 * e, tol())
+                    .and_then(|p| {
+                        let quarter = profile::Stretched {
+                            c: Point2::new(0.0, 0.0),
+                            along: geom_core::Vec2::new(1.0, 0.0),
+                            factor: 2.0,
+                            winding: profile::ArcSweep::Ccw,
+                            p: Point2::new(0.0, 1.0),
+                        };
+                        p.ellipse_to(quarter, tol())
+                    }),
+            )
+        },
+    },
+    Driven {
         id: "the stored form's read",
         gate: Gate::SegmentStraightness,
         lever: FILLET_STORED_FORM_INBAND_RECOURSE,
@@ -435,6 +472,52 @@ const DRIVEN: &[Driven] = &[
         lever: MOVE,
         offers: false,
         run: |e| nearly_whole_ellipse(1e3 * e),
+    },
+    Driven {
+        id: "an ellipse leg's end beside a needle's tip",
+        gate: Gate::PathStretchEndStraddle,
+        lever: MOVE,
+        offers: false,
+        run: |e| {
+            stretched_arc(
+                Vec2::new(1.0, 0.0),
+                (1.0, 0.03 * e.sqrt()),
+                Point2::new(-1.0, 0.5 * e),
+            )
+        },
+    },
+    Driven {
+        id: "an ellipse leg's end beside its ellipse",
+        gate: Gate::PathStretchEnd,
+        lever: COINCIDENCE_RECOURSE,
+        offers: true,
+        run: |e| {
+            stretched_arc(
+                Vec2::new(1.0, 0.0),
+                (2.0, 1.0),
+                Point2::new(0.0, 1.0 + 3.0 * e),
+            )
+        },
+    },
+    Driven {
+        id: "a stretch near a circle",
+        gate: Gate::PathStretchRound,
+        lever: "write `arc_to` for a circular arc",
+        offers: true,
+        run: |e| {
+            stretched_arc(
+                Vec2::new(1.0, 0.0),
+                (1.0 + 3.0 * e, 1.0),
+                Point2::new(0.0, 1.0),
+            )
+        },
+    },
+    Driven {
+        id: "a stretch that leaves an ellipse thin",
+        gate: Gate::PathStretchSemiAxis,
+        lever: "give a factor nearer 1",
+        offers: true,
+        run: |e| stretched_arc(Vec2::new(1.0, 0.0), (1.0, 3.0 * e), Point2::new(-1.0, 0.0)),
     },
     Driven {
         id: "a vertex beside a needle's tip",
@@ -535,6 +618,7 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::PathRectangleSide, NO_FIXTURE),
     (Gate::PathSeamArrivalLever, NO_FIXTURE),
     (Gate::PathSeamArrivalSide, NO_FIXTURE),
+    (Gate::PathStretchFactor, EXACT),
     (Gate::RayAdvance, NO_FIXTURE),
     (Gate::RaySide, NO_FIXTURE),
     (

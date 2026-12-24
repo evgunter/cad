@@ -62,3 +62,8 @@ refusal only; any other refusal fails the row, and every other pose is read at
   the band `(1e-12, 1e-11)`), where by `+θ` the same pose refuses its
   pcurve's `FidelityV` envelope term. `at_the_build_limit` in
   `crates/sweep/tests/self_intersection_proves_injectivity.rs` names it.
+
+- 2026-12-24 (ONEROUND, `oneround/least-eps-rows`), at the least admitted ε,
+  1.37e-12: the wedge a hundred times the size at `Interval` refuses on its
+  envelope's sum (`PcurveCheck::Envelope`, `[0, 1.8576e-12]`), each term
+  being within ε. The row admits the sum beside a term.
