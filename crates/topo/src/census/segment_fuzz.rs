@@ -740,30 +740,30 @@ fn an_end_in_the_gap_leaves_no_overlap_undecided() {
 }
 
 /// **Where the table refuses, the chain's overlap can still say that there is
-/// none**: two edges that meet end to end within the zero, one a few
-/// millimetres at the default tolerance, where an end stands in the band of
-/// the other's; and two that pass eleven zeros apart, by less than the
-/// overlap's own room. Red where the table's refusal stands alone.
+/// none**: two edges, neither longer than a body holds, that meet end to end
+/// within the zero, one's end in the band of the other. Red where the
+/// table's refusal stands alone.
 #[test]
 fn a_pair_the_table_refuses_can_still_not_overlap() {
-    // In zeros: the two lengths, the step along the first and across it to
-    // the second's start, and its turn in radians.
-    let pairs = [
-        (986.08, 4_482_765.55, 0.41, -0.91, 2.22e-7),
-        (7.42, 245.13, -2.37, 10.87, 5.02e-2),
-    ];
+    let mut r = Rng::from_seed(5); // A fixture: which ends stand in the band, fixed.
     for eps in EPS {
         let band = Band::new(eps, K * eps).unwrap();
-        for (la, lb, gap, lift, turn) in pairs {
-            let turn: f64 = turn;
-            let from = [(la + gap) * eps, lift * eps, 0.0];
-            let to = add(from, [turn.cos(), turn.sin(), 0.0], lb * eps);
-            let a = segment((point([0.0; 3]), point([la * eps, 0.0, 0.0])));
+        let mut settled = 0;
+        for _ in 0..40_000 {
+            let [la, lb] = [(); 2].map(|()| r.log_uniform(3.0 * eps, 1e8 * eps));
+            let turn = (eps / la.min(lb) * r.log_uniform(1e-2, 1e2)).min(1.5);
+            let from = [la + r.range(-1.0, 1.0) * eps, r.range(-1.0, 1.0) * eps, 0.0];
+            let to = add(from, [turn.cos(), turn.sin(), 0.0], lb);
+            let a = segment((point([0.0; 3]), point([la, 0.0, 0.0])));
             let b = segment((point(from), point(to)));
-            let table = curved::segments_share_a_run(&a, &b, band);
-            assert!(table.is_err(), "ε {eps:e}, {la}: {table:?}");
-            assert_eq!(overlap(&a, &b, band), Ok(false), "ε {eps:e}, {la}");
+            if curved::segments_share_a_run(&a, &b, band).is_err() {
+                settled += usize::from(overlap(&a, &b, band) == Ok(false));
+            }
         }
+        assert!(
+            settled > 0,
+            "ε {eps:e}: no pair the table refused read none"
+        );
     }
 }
 

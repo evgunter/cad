@@ -43,5 +43,7 @@ The table's refusal of an overlap needs an answer before
 its records. The same two lines can read differently on one record and on
 two: where they stay within ε of each other over their whole overlap, and
 the shorter edge as a whole tilts past `Kε`. That is a run to the table,
-and a crossing or nothing to the chain. The overlap can have any length: one is 2.26 million ε long, at
+and a crossing or nothing to the chain. A loft and a boolean can part so too: `line_segments_overlap`
+(`crates/sweep/src/loft/stacking.rs`) reads segments that no body holds, and
+keeps the chain only by schedule. The overlap can have any length: one is 2.26 million ε long, at
 `5.7e-8` radians.

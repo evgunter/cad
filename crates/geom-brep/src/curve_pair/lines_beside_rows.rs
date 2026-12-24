@@ -785,6 +785,6 @@ fn a_run_is_open_where_members_part() {
 #[test]
 fn an_offset_no_member_meets_leaves_no_run_open() {
     let length = Interval::from_bounds(8e-9, 12e-9);
-    assert!(beside_by(length, Interval::from_f64(0.5e-9)).is_some());
-    assert!(beside_by(length, Interval::from_f64(5e-9)).is_none());
+    assert!(beside_by(length, Interval::from_bounds(0.5e-9, 0.5e-9)).is_some());
+    assert!(beside_by(length, Interval::from_bounds(5e-9, 5e-9)).is_none());
 }
