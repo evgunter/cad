@@ -136,6 +136,25 @@ impl<T: Real> Pose<T> {
     }
 }
 
+/// The kind of a face's or an edge's carrier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CarrierKind {
+    /// A face's surface.
+    Surface(SurfaceKind),
+    /// An edge's curve.
+    Curve(CurveKind),
+}
+
+/// The kind's own name and which of the two it is: "nurbs surface".
+impl core::fmt::Display for CarrierKind {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Surface(kind) => write!(f, "{} surface", kind.name()),
+            Self::Curve(kind) => write!(f, "{} curve", kind.name()),
+        }
+    }
+}
+
 /// Typed refusal of a read-back (closed enum, D4 ¶3). Every arm is a
 /// fact about the model, not a lane to swallow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,7 +174,7 @@ pub enum ReadbackError {
     /// never chose (rule 3).
     NoCanonicalFrame {
         /// The carrier kind that has none.
-        carrier: &'static str,
+        carrier: CarrierKind,
     },
     /// The edge has no carrier ([`crate::NoCarrier`]) rather than a
     /// certified one — a transient state tier 2 refuses at rest,
@@ -185,7 +204,7 @@ impl core::fmt::Display for ReadbackError {
             ),
             Self::NoCanonicalFrame { carrier } => write!(
                 f,
-                "a {carrier} carrier stores no canonical frame, so \
+                "the carrier ({carrier}) stores no canonical frame, so \
                  there is none to report — it has no distinguished origin or \
                  axis, and picking one would fabricate a convention the model \
                  never chose"
@@ -354,12 +373,12 @@ pub fn face_pose<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Pose<T>, Read
             Ok(frame(center, axis, u_ref))
         }
         Surface::Nurbs(_) => Err(ReadbackError::NoCanonicalFrame {
-            carrier: "nurbs surface",
+            carrier: CarrierKind::Surface(SurfaceKind::Nurbs),
         }),
         // No canonical frame: neither the fit (a spline) nor the
         // description (an offset of one) fixes an origin and an axis.
         Surface::Approx(_) => Err(ReadbackError::NoCanonicalFrame {
-            carrier: "approximating surface",
+            carrier: CarrierKind::Surface(SurfaceKind::Approx),
         }),
     }
 }
@@ -609,8 +628,8 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
             u_ref: Some(frame.u_ref()),
             sense: geom_brep::FaceSense::ALONG,
         }),
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => Err(ReadbackError::NoCanonicalFrame {
-            carrier: "nurbs curve",
+        spline @ (Curve3::Nurbs(_) | Curve3::Periodic(_)) => Err(ReadbackError::NoCanonicalFrame {
+            carrier: CarrierKind::Curve(spline.kind()),
         }),
     }
 }

@@ -55,6 +55,9 @@ pub(super) enum Read {
     Stale,
     /// A decision escalated or the lane refused (pushed).
     Pushed,
+    /// The edge lies along the face's carrier: no point touch, and the
+    /// caller's to read along the edge.
+    Lies,
 }
 
 /// Where two carriers touch, on their closed-form lane.
@@ -401,8 +404,9 @@ fn read<T: Real>(
 /// face crossing reading of the edge's span against the face's carrier
 /// (module docs): a nondegenerate touch strictly inside the span is the
 /// candidate, checked inside both cells; apart, crossings only, or a
-/// touch at an end of the span is stale; a span lying on the carrier or
-/// through a cone's apex, and a window, refuse typed.
+/// touch at an end of the span is stale; a span lying on the carrier is
+/// the caller's to read along it ([`Read::Lies`]); one through a cone's
+/// apex, and a window, refuse typed.
 pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -458,7 +462,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 _ => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,
-            Pose::Lies(_) => return lies_in_face(body, edge, face, band, errors),
+            Pose::Lies(_) => return Read::Lies,
             Pose::Through(_) => {
                 errors.push(refused(
                     subject,
@@ -506,7 +510,7 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     )
 }
 
-/// **An edge lying on a face's carrier, read in the carrier for a
+/// **A curved edge lying on a face's carrier, read in the carrier for a
 /// gap**: the edge is connected and lies on the surface the face is a
 /// region of, so where it is apart from every edge of the face's boundary
 /// it lies wholly inside the face or wholly outside it, and one point of
@@ -514,9 +518,9 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
 /// that escalates refuses. Anywhere else
 /// the edge may lie in the face, a curve touch, which is certified by the
 /// jet schedule along the edge (`[topology.tiers]`), and the census has
-/// no such lane along an edge's own carrier: nothing is read of the touch
+/// no such lane along a curved edge: nothing is read of the touch
 /// ([`crate::contact::ContactReach::NoLane`]).
-fn lies_in_face<T: geom_brep::ScalarLanes>(
+pub(super) fn lies_in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
@@ -524,7 +528,7 @@ fn lies_in_face<T: geom_brep::ScalarLanes>(
     errors: &mut Vec<ValidationError>,
 ) -> Read {
     use crate::separating::{Item, apart, face_axes, world_axes};
-    let mut axes = face_axes([(body, face)], band, None);
+    let mut axes = face_axes([(body, face)], band);
     axes.extend(world_axes());
     let boundary: Vec<EdgeKey> = body
         .proven_face(face)
@@ -556,15 +560,16 @@ fn lies_in_face<T: geom_brep::ScalarLanes>(
     }
     errors.push(refused(
         CensusSubject::Entity(EntityId::Edge(edge)),
-        "an edge lying on a face's carrier, not read outside the face: the census builds no \
-         curve-touch lane along an edge's carrier",
+        "a curved edge lying on a face's carrier, not read outside the face: the census builds \
+         no curve-touch lane along a curved edge's carrier",
         crate::contact::ContactReach::NoLane,
     ));
     Read::Pushed
 }
 
-/// [`edge_face`] for a row outside the census: whether the record read
-/// stale, and how many findings the reading pushed.
+/// A record of a curved `edge` in `face`, read as the confirm reads one
+/// ([`edge_face`], then [`lies_in_face`]) for a row outside the census:
+/// whether it read stale, and what the reading pushed.
 #[cfg(test)]
 pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -573,7 +578,10 @@ pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> (bool, Vec<ValidationError>) {
     let mut errors = Vec::new();
-    let read = edge_face(body, edge, face, band, &mut errors);
+    let read = match edge_face(body, edge, face, band, &mut errors) {
+        Read::Lies => lies_in_face(body, edge, face, band, &mut errors),
+        read => read,
+    };
     (read == Read::Stale, errors)
 }
 
