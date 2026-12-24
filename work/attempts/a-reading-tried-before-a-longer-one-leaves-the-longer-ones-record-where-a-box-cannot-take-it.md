@@ -20,7 +20,7 @@ and the leaf is `Parted`.
 
 - **Whether two spans are proved apart** (`spans_apart`,
   `EdgePairPose::SpanClear`): several lower bounds on their distance, the
-  first past the band leaving its record. **The one that is seen**: 4 of
+  first past the band leaving its record. **The one that is seen**: 3 of
   40,000 boxes of the review's draw of PR 10287 still part, all on this. It is
   asked before every other reading of the pair, so a member that it answers
   skips them all. Some of its bounds never hold over a box (a closed span's
