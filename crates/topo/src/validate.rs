@@ -4648,6 +4648,16 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             "Recourse: give the least value first".into(),
             Err(Aborts),
         ),
+        M::NegativeTolerance { .. } => reading(
+            "a claim on a volume was given a tolerance not certainly zero or more",
+            "Recourse: give a tolerance of zero or more".into(),
+            Err(Aborts),
+        ),
+        M::Undetermined { holds_at, eps, .. } => reading(
+            "whether the claim on the volume holds is not determined by the model",
+            crate::props::undetermined_recourse(*holds_at, *eps).into(),
+            Ok(Refusal::InBand),
+        ),
         M::Undecided { .. } => reading(
             "the measurement's question is still undecided where refinement stopped",
             geom_core::NOT_YET_ENDING.into(),
@@ -4869,8 +4879,8 @@ fn classify_contain(e: &ContainError) -> (Cow<'static, str>, Cow<'static, str>, 
 /// corners, read at rest. Where an end of the arc lies definitely off
 /// both corners on a body certified at this band, the kernel's two
 /// readings of one end disagree, which no move of the geometry repairs;
-/// otherwise the band alone parted the two passes (`K < 2`), and the arc
-/// end's own lever is the way through.
+/// otherwise the band alone parted the two passes (`K < 2`, which no run
+/// admits), and the arc end's own lever is the way through.
 fn arc_end_clear_of_corners(
     gaps: &crate::contain::ArcEndGaps,
 ) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
@@ -10311,7 +10321,7 @@ pub(crate) fn mergeable_at_rest_errors<T: crate::props::AtRestPolicy>(
 /// [`ValidationError::JoinUndecidedAtRest`] for every one it reads in
 /// `band`, in vertex-arena order. Answers at every scalar the join
 /// reads at; a dual's finish asks it of its base.
-pub(crate) fn joinable_at_rest_errors<T: geom_brep::ScalarLanes>(
+pub(crate) fn joinable_at_rest_errors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<ValidationError> {

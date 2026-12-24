@@ -1021,7 +1021,8 @@ fn row_crossing_verdict<T: Decide>(
 /// decide the class over the whole edge (one the edge's geometry gives no
 /// means, or a crease or touch that leaves the band only short of an
 /// end) refutes nothing, and the certificate stands on its samples as an
-/// unread edge does.
+/// unread edge does. The undecided reading's escalation is on the log all
+/// the same, so a drive certifies no leaf on such an edge.
 ///
 /// # Errors
 ///
@@ -6766,12 +6767,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     //   sagitta resolves, its lever `1/|κ_rel|` is at
                     //   least half that arm (`|κ_rel| ≤ κ₁ + κ₂`, each
                     //   `κᵢ ≤ 1/curvature_lever_arm`), so the defect there
-                    //   is above `K/2 · ε > ε`. Two premises are not
-                    //   invariants: K > 2 is the ratified K = 10 (`Tol`
-                    //   asks only K > 1), and `κᵢ ≤ 1/curvature_lever_arm`
-                    //   fails on a fat torus (R < 2r). Where they fail,
-                    //   a sub-box could certify, and the drop is still
-                    //   safe: a failed node with an empty log bisects.
+                    //   is above `K/2 · ε`, past `ε` at every admitted K
+                    //   (`geom_core::tolerance::K_FLOOR`). One premise is
+                    //   not an invariant: `κᵢ ≤ 1/curvature_lever_arm`
+                    //   fails on a fat torus (R < 2r). Where it fails, a
+                    //   sub-box could certify, and the drop is still safe:
+                    //   a failed node with an empty log bisects.
                     let (so, second_order) = geom_core::k_stats::detached(|| {
                         crate::tangent_second_order(surf1, surf2, p, tau, reach, band)
                     });
