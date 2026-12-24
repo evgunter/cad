@@ -49,7 +49,8 @@ pub(crate) mod words;
 
 pub use attribute::{CarriedAs, NameOrigin, SegOrigin, attribute, origin};
 pub(crate) use defer::CarriedRows;
-pub(crate) use discriminate::{CHORD_ON_RIM, DECISION_WORDS, FAMILY, ON_MEMBER_EDGE};
+pub(crate) use discriminate::DECISION_WORDS;
+pub use discriminate::NameRead;
 #[cfg(debug_assertions)]
 pub(crate) use emit::assert_own_bodies;
 pub(crate) use emit::{AssembledMember, GRAFT_TOTAL, name_assemble, name_copy};
@@ -70,24 +71,29 @@ pub(crate) use emit_union::{
     try_member_cells,
 };
 pub use geompred::{
-    Cmp, CurveKind, CurveKindSet, GeomPred, SEL_PLANE_DISTANCE, SelectRefusal, SurfaceKindSet,
+    Cmp, CurveKind, CurveKindSet, GeomPred, SelectRefusal, SelectionRead, SurfaceKindSet,
 };
 pub use groups::FragmentGroups;
 pub use interrogate::{
     BoundaryEdge, Denotation, InterrogateError, boundary_corners, denotation, edge_carrier_kind,
-    edge_frame, entity_pose, face_carrier_kind, face_frame, family_entity, member_entity,
-    member_table, vertex_position,
+    edge_frame, entity_measure, entity_pose, face_carrier_kind, face_frame, family_entity,
+    member_entity, member_table, vertex_position,
 };
 pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
 pub(crate) use nest::{read_door, write_door};
+pub use role::Level;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use role::read_edge;
 pub use role::{
     CapEnd, EntityKind, FaceName, MemberAt, MeridianEnd, NameRef, NotAFaceName, PieceRole,
     PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RolePath, RoleSeg, RunLine,
     SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
 };
-pub(crate) use role::{Carry, Referent, SegRewrite, inert_seg, locator_seg};
-pub(crate) use role::{FOLD_A, FOLD_B, read_edge};
+pub(crate) use role::{
+    Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg,
+};
+pub(crate) use role::{FOLD_A, FOLD_B};
 pub use role::{VerbatimEdge, verbatim_edge};
 pub(crate) use role::{edge_line, fragment_tail_start, name_free_seg, wrapped_edge};
 pub use select::{
@@ -103,7 +109,8 @@ pub use table::{
 /// The kernel's contact vocabulary, re-exported so a refusal the recipe
 /// layer renders quotes the kernel's own words.
 pub use topo::{CONTACT_RECOURSE, ContactPair, ContactReach, ContactRefusal};
-pub use words::{LeafRole, leaf_role, role_leaf};
+pub(crate) use words::said_at;
+pub use words::{LeafRole, Spelled, Whose, leaf_role, role_leaf};
 
 /// **Every edge name of a node's output body, as of THIS evaluation**
 /// — the materializer for an every-edge fillet selection (M6-5, the

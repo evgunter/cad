@@ -111,6 +111,9 @@ pub use editor_core::{OperandRead, ReadIndex};
 // What each placement copies (`Doc::copy_index`), for a reader that names
 // a placement by it.
 pub use editor_core::{Copied, CopyIndex, CopyOf};
+// What stands in each space (`Doc::space_index`), for a reader that names
+// a space by it.
+pub use editor_core::{SpaceIndex, SpaceOf};
 // The delete door's companion query: which nodes a delete of one node
 // must take with it, in an order the door accepts. A GUI both states
 // the cost of the button and builds the sequence behind it from this.
@@ -143,23 +146,28 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftSection, MintId,
-    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotId, SlotKind, Spell,
-    StationMove, TubeWindow, VectorSlot,
+    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotDimension, SlotId,
+    SlotKind, Spell, StationMove, TubeWindow,
 };
+// The line of its profile a revolve turns about (`Operand::Pose2`): along
+// a straight piece, or the x or y axis moved, its numbers addressed by
+// `SlotId::AxisLine`.
+pub use editor_core::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
 pub use editor_core::{
-    Index, IndexFault, IndexSeat, MemberAt, MemberCountFault, MemberEnv, Reached, SourceFault,
-    YieldsFault,
+    Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,
+    SourceFault, YieldsFault,
 };
 
 // How a sentence names a node: a sentence of words and mentions, the
 // one spelling of a mention, the speaker a refusal holding bare ids is
 // said by, the nodes a door kept beside a refusal it carries whole, and
 // the full-width id a machine channel prints.
+pub use editor_core::PassedOn;
 pub use editor_core::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
-    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
-    ToldText, display_said, held_by, node_kind_noun, node_text, say, sentence, spoken_by,
-    spoken_within, var_text,
+    SaidNode, SaidVar, Say, Sentence, SiteSpeaker, Speaker, SpokenName, SpokenNode, SpokenSpace,
+    SpokenVar, ToldText, display_said, held_by, held_within, node_kind_noun, node_text, say,
+    sentence, spoken_by, spoken_within, var_text,
 };
 
 // A node's label (DESIGN.md Band 1, "Node labels"): document data the
@@ -174,13 +182,14 @@ pub use editor_core::{Label, LabelFault};
 // of `Node::Assertion` for the same reason. `ObservedRefusal` is what
 // `Evaluation::reading` refuses a measured value with. `AssertionVerdict` and `UnevaluatedReason` are the READING
 // half — the payload an evaluated assertion carries — and E10's whole
-// point is that a verdict is consumed by reports. `ASSERT_BOUND` is
-// the funnel site name, carried like `SEL_PLANE_DISTANCE` so a
-// K-census consumer can name the row rather than spell the string.
+// point is that a verdict is consumed by reports. `AssertionRead`
+// is what it decides, carried like `SelectionRead` so a K-census
+// consumer can name the row rather than spell its key.
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
-// bounds; `BoundEnd` addresses a clearance's bound slot
-// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// bounds; a value claim's bound is the slot `SlotId::Bound`, and
+// `BoundEnd` addresses a clearance's (`SlotId::ClearanceBound`),
+// `BoundShape` is how a claim bounds
 // (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
 // when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a
@@ -190,7 +199,7 @@ pub use editor_core::{Label, LabelFault};
 // mate needs all three: the constructor is the door, and its refusal
 // is what a caller who read a name out of a file has to handle.
 pub use editor_core::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    AssertionRead, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
     ClearanceBounds, FaceName, MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb,
     Measured, NotAFaceName, ObservedRefusal, PairMeasure, ReshapedEnd, SitedFace, SitedRef,
     UnevaluatedReason, measure,
@@ -378,7 +387,11 @@ pub use editor_core::{
     PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, Stand, StoodBy, Stop, Stopped,
     ValuePayload, WrittenUnits, evaluate, failure_notation,
 };
+// `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
+// `NodeErrorKind::capped` answers: a run that ran out at one allowance
+// and the one that asks again are both stated with these.
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+pub use geom_core::{WorkAllowance, descent::Capped};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
 pub use editor_core::{WrittenLoop, WrittenLoops, WrittenPlace};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
@@ -629,24 +642,6 @@ pub use editor_core::{
 // geometry or constructed, and the faults the doors and the evaluator
 // name. A module, so its arms keep their names (`pose::PoseDef::Plane`).
 pub use editor_core::pose;
-/// The shell door's typed refusal, which two `CheckEvidence` arms
-/// carry — by the payload rule this list states at `NodeRefusal`.
-///
-/// [`CheckEvidence::Escalated`] and [`CheckEvidence::Unsupported`] are
-/// two different findings about the SAME thing: this subject's pieces
-/// cannot be counted, because a shell's orientation read
-/// escalated or because a face of it is outside the flux inventory.
-/// Which shell, and which of the five ways the door refused, is
-/// `source` — and a consumer that could match the arm and not name its
-/// type read that only out of the message prose.
-///
-/// It is `topo`'s rather than the document layer's, like
-/// [`crate::select`]'s `ContactFinding`: the check registry inherits
-/// the props lane's refusal unaltered rather than restating it. Its
-/// own rungs are already reachable — [`crate::prelude`] carries
-/// `BandError` and `Indeterminate`, and the shell key and the mass-
-/// properties refusal are one module hop away at `pncad::topo::…`.
-pub use topo::ShellClassifyError;
 pub use topo::coincidence;
 
 // The profile description node type and its document alias, plus the
@@ -676,5 +671,5 @@ pub use editor_core::{
     ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
     RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
     TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    pen_fault, resolve_loops, resolve_written_loops,
+    resolve_loops, resolve_written_loops,
 };

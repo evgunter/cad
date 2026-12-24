@@ -2,8 +2,9 @@
 id: the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds
 kind: issue
 title: The embedding walk drops no cell of a cylinder or cone face a spline edge bounds: the ruled region admits lines, circles and ellipses only
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [the-census-reads-no-ruling-inside-a-chorded-cylinder-face]
@@ -79,3 +80,21 @@ From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
   the hollows still refuse at the pair budget (92.6 s, measured under
   the branch's first form of the rule; the cone and plane faces they
   refuse on read neither form).
+
+## 2026-12-23: the ruled region admits splines on both surfaces
+
+From `inside/ruled-face-spline-bounds`. `ruled_region::ruled_face_region`
+reads a spline edge on a cylinder already on main, and that branch adds
+the cone, whose nappe it reads piece by piece. So a cylinder or cone face
+a spline bounds has a region, and `cell_region_lifted` can drop a cell
+off it. The roster under "Owed" is supplied, and the
+measurement through the walk is done: at ε = 1e-9 both hollows (the
+wedge's and the three-quarter frustum's) read `Embedded`, in under 6 s
+together on a dev box. The pin is now `the_hollows_hold_whole`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`ruled_region`'s rosters hold `geom::CurveKind::Nurbs`, so a cylinder or cone face that a
+spline bounds has a region and its cells can be dropped (`inside/ruled-face-spline-bounds`,
+2026-12-23). Both measured bodies are pinned embedded by
+`a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_hold_whole`.

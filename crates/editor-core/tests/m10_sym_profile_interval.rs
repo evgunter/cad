@@ -268,18 +268,20 @@ fn walk_ledger(name: &str, doc: &ProfileDoc, tol: Tol) -> (String, usize) {
 /// when the instrument walks them. No decision needs them (the replay's
 /// own receipt freezes nothing), so they are not the instrument's to
 /// ask here.
-const CAST_READS: [&str; 5] = [
-    "bool_wall_turn_true",
-    "curve_carrier_clear",
-    "curve_face_pose_disc",
-    "side_at_infinity_vertex",
-    "side_at_infinity_winding",
-];
+fn cast_reads() -> [geom_core::Predicate; 5] {
+    [
+        topo::SolidPointRead::WallTurnTrue.erased(),
+        geom::CarrierRead::Clear.erased(),
+        geom_brep::EdgeFacePose::Disc.erased(),
+        topo::SideAtInfinityRead::Vertex.erased(),
+        topo::SideAtInfinityRead::Winding.erased(),
+    ]
+}
 
 /// The walk ledger of one replay of `doc` at its nominal at
 /// `Sym<Interval>`, at the drive's budget, with the contradiction
 /// instrument asked over its definite decisions after it, but for the
-/// side reader's rays' ([`CAST_READS`]): the lines of origin `Instrument`
+/// side reader's rays' ([`cast_reads`]): the lines of origin `Instrument`
 /// are its walks.
 fn instrumented_ledger(doc: &ProfileDoc, tol: Tol) -> String {
     let (_, nominal) = boxes(doc).into_iter().next().unwrap();
@@ -299,7 +301,7 @@ fn instrumented_ledger(doc: &ProfileDoc, tol: Tol) -> String {
         });
         let decisions: Vec<_> = decisions
             .into_iter()
-            .filter(|d| !CAST_READS.contains(&d.predicate))
+            .filter(|d| !cast_reads().contains(&d.predicate))
             .collect();
         geom_core::sym::contradiction::check(&decisions).expect("inside the session")
     });
@@ -363,17 +365,16 @@ fn the_slabs_walks_build_one_ledger_and_freeze_nothing() {
 /// identified
 /// (`work/sym/the-plates-largest-form-tripled-and-no-one-has-named-the-operation.md`).
 ///
-/// **And the cap apex's lines freeze nothing** — the witness of an open
-/// row, not a baseline: rule D folds `sin` and `cos` of `q·atan X` but
-/// not `tan`, and a cap apex read through `tan(|Δθ|/4)` froze 104 nodes
-/// on each of the early and door walks of every definite margin
-/// (`work/sym/rule-d-leaves-tan-of-atan-opaque-and-the-cap-apex-mints-it.md`).
+/// **And the cap apex's lines freeze nothing**, a guard and not a
+/// baseline: rule D folds `sin` and `cos` of `q·atan X` but not `tan`,
+/// and a cap apex read through `tan(|Δθ|/4)` froze 104 nodes on each of
+/// the early and door walks of every definite margin.
 /// A definite margin's forms are walked by the test instrument alone
 /// (`geom_core::sym::contradiction`), so the replay here is asked by it
 /// ([`instrumented_ledger`]) and the apex's lines are its
 /// `Early/Instrument` and `Door/Instrument`. The apex reads
 /// `Arc2::quarter_tan` now; a reader that mints the `tan` atom again
-/// reds here. It goes when that row closes.
+/// reds here.
 #[test]
 fn the_plates_largest_form_is_under_the_growth_guard() {
     let tol = Tol::witness();

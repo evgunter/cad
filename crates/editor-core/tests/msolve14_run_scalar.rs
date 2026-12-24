@@ -814,10 +814,10 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
-const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0x139d_8700_56e0_248d),
-    (1e-6, 0x65f1_c239_10ff_13be),
-    (1e-12, 0x01ee_d8c3_c852_535b),
+const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
+    ("1e-9", 0x139d_8700_56e0_248d),
+    ("1e-6", 0x65f1_c239_10ff_13be),
+    ("least", 0x484a_484c_d969_fd0c),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -921,17 +921,15 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// every id the documents the digest feeds hold. The seats' positions
 /// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
 /// on the change; the solved maps were not dumped on both trees. The
-/// 1e-6 and 1e-12 rows were measured on `probe.yml`.
+/// 1e-6 row was measured on `probe.yml`; the least row locally.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
 #[test]
 fn a3_the_f64_solve_is_its_pinned_digest_on_the_mate_corpus() {
     let eps = Tol::witness().eps();
-    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST
-        .iter()
-        .find(|(e, _)| e.to_bits() == eps.to_bits())
-    else {
+    let row = test_utils::eps_row(eps);
+    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST.iter().find(|(r, _)| *r == row) else {
         panic!("no digest is pinned at ε = {eps:e}; measure one")
     };
     let mut h = Fnv::new();
@@ -1104,7 +1102,7 @@ fn assert_encloses_corners(
     (lo, hi): (f64, f64),
     what: &str,
 ) {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let samples = [nominal + lo, nominal, nominal + hi]
         .map(|v| f64_vertices_at(doc, opts, node, param.clone(), v));
     for (name, p) in vertices(ev, node) {
@@ -1153,7 +1151,7 @@ fn assert_pose_encloses_corners(
     (lo, hi): (f64, f64),
     what: &str,
 ) -> f64 {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let poses = crate::fixture::in_session(|| {
         editor_core::mate::solve_document_at::<Boxed>(
             doc,
@@ -1588,7 +1586,7 @@ fn a2_a_wide_box_on_a_spin_is_no_rigidity_refusal() {
 /// fold reads: the box on `drift` then widens the map by its own width.
 #[test]
 fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let p = parts("msolve14-drift");
     let (doc, slab) = turned_slab(&p, "msolve14-drift");
     let doc = declare(doc, drift(), 0.0, Dimension::Length);
@@ -1661,7 +1659,7 @@ fn a_tilted_plane_slid_within_itself_leaves_the_map_thin() {
 /// depth's width into the slid components twice.
 #[test]
 fn a_box_on_a_tilted_standoff_widens_the_map_by_the_box_alone() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let p = parts("msolve14-tilted-gap");
     let (doc, slab) = turned_slab(&p, "msolve14-tilted-gap");
     let doc = declare(doc, gap(), GAP, Dimension::Length);
@@ -1986,7 +1984,7 @@ fn fault_class(e: &editor_core::NodeError) -> String {
 /// all (the spec's §5 (b),
 /// `work/msolve/an-identically-zero-margin-escalates-at-a-fine-eps.md`).
 /// Over this corpus, measured at ε = 1e-9, 1e-6 and 1e-12: none.
-const INTERVAL_ESCALATIONS: [(f64, &str, &str); 0] = [];
+const INTERVAL_ESCALATIONS: [(f64, &str, geom_core::Predicate); 0] = [];
 
 /// The escalation `id` fails with in `ev`, if its fault is one: the
 /// first escalation its own log carries (certifying the placed copy's
@@ -2015,7 +2013,7 @@ fn assert_interval_structure(
 ) {
     use geom_core::MarginKind;
     let eps = Tol::witness().eps();
-    let allowed: Vec<&str> = INTERVAL_ESCALATIONS
+    let allowed: Vec<geom_core::Predicate> = INTERVAL_ESCALATIONS
         .iter()
         .filter(|(e, l, _)| e.to_bits() == eps.to_bits() && *l == label)
         .map(|(_, _, predicate)| *predicate)
@@ -2460,7 +2458,7 @@ fn a_gathers_finish_logs_alike_over_a_box() {
     assert!(
         witness
             .iter()
-            .any(|v| v.predicate == "chart_region_carrier_tilt"),
+            .any(|v| v.predicate == topo::ChartRegionRead::CarrierTilt.erased()),
         "the census reads a declared pair"
     );
     let boxed = boxed(&b.doc, &b.opts, spacing(), -1e-9, 1e-9);

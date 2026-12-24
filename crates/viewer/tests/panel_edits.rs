@@ -177,7 +177,7 @@ fn repointed_slot(text: &str, key: &str, id: editor_core::MintId) -> String {
 /// disagreement between the slot and its expression —
 /// `CountExprInContinuousEval` one way, `ContinuousExprInCountEval`
 /// the other. One predicate answers that disagreement for every door,
-/// `Node::slot_dimension_fault` over `Node::slots()`.
+/// `Node::slot_dimension_fault` over `Doc::slots()`.
 ///
 /// This row reads the rows; the two below hold the doors, **enumerated
 /// by the modality a document arrives through** rather than by code
@@ -737,6 +737,7 @@ test_utils::f6_variants! {
         NotOffered,
         OfferIsNamed,
         ConstantRefused,
+        EntryReadsNoVariable,
         EmptyName,
         NotAFileName,
         WrongNodeKind,
@@ -764,6 +765,7 @@ test_utils::f6_variants! {
         BundleStale,
         PlaceOnACopy,
         SeveralSources,
+        ListedInOperand,
         OperandInAnotherSpace,
         SpaceStillRead,
         DrawnElsewhere,
@@ -1744,9 +1746,9 @@ fn variable_row(session: &DocSession, name: &VarName) -> props::VariableRow {
 /// was written from.
 ///
 /// **And the pair**: refusing everything would satisfy the first half.
-/// The second is every legitimate count — the truncation toward zero
-/// the door documents, at both signs and at zero — which has to come
-/// back as the count it names.
+/// The second is every legitimate count, at both signs and at zero,
+/// which has to come back as the count it names. A number with a
+/// fraction names none, and is refused rather than cut.
 #[test]
 fn a_count_slot_refuses_a_value_that_is_not_a_number() {
     use pncad::document::{Dimension, Formula};
@@ -1774,9 +1776,15 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
             "{slot:?} took an infinite count"
         );
     }
-    // The other half: a count the cast can carry comes back as itself,
-    // truncated toward zero as the door documents.
-    for (value, expected) in [(0.0, 0), (3.0, 3), (3.7, 3), (-3.7, -3), (-0.5, 0)] {
+    for fraction in [2.5, 3.7, -3.7, -0.5, f64::MIN_POSITIVE] {
+        assert_eq!(
+            SlotValue::of(Dimension::Count, fraction),
+            Err(pncad::document::DimensionError::CountNotWhole),
+            "a Count slot read {fraction}, which has a fraction"
+        );
+    }
+    // The other half: a whole number comes back as itself.
+    for (value, expected) in [(0.0, 0), (3.0, 3), (-3.0, -3)] {
         assert_eq!(
             SlotValue::of(Dimension::Count, value).expect("a finite value is a count"),
             SlotValue::Count(expected),

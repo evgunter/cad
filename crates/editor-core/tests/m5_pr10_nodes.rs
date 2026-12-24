@@ -102,7 +102,7 @@ fn loft_inputs_are_its_profiles_in_order() {
     let node = doc.node(loft).expect("the loft node");
     assert_eq!(doc.upstream(loft), profiles);
     assert_eq!(
-        node.slots(),
+        node.own_slots(),
         vec![
             SlotId::StationSlide {
                 section: 1,
@@ -131,7 +131,7 @@ fn sweep_inputs_are_profile_then_path_and_it_carries_its_heading() {
     let (doc, sweep) = insert(doc, swept(profile, path));
     let node = doc.node(sweep).expect("the sweep node");
     assert_eq!(doc.upstream(sweep), vec![profile, path]);
-    assert_eq!(node.slots(), vec![SlotId::Heading]);
+    assert_eq!(node.own_slots(), vec![SlotId::Heading]);
     assert!(node.expr(SlotId::Heading).is_some());
 }
 
@@ -367,7 +367,7 @@ fn an_unusable_v_degree_refuses_typed() {
             assert_eq!(*admits, 1..=2, "three sections admit degrees 1 to 2");
             assert_eq!(
                 kind.to_string(),
-                "the v degree input evaluated to 3, and it admits 1 to 2. Recourse: make it \
+                "the degree between sections input evaluated to 3, and it admits 1 to 2. Recourse: make it \
                  evaluate within that range"
             );
         }

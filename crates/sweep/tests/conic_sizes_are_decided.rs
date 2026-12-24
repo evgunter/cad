@@ -115,7 +115,7 @@ fn a_blend_past_half_the_float_range_refuses_typed() {
 /// before records.** A cylinder × plane rim of radius `R` filleted at
 /// `r = R` rests the ball's centre on the axis, a spine of radius zero.
 /// The arm records that spine as a number, so the battery's first
-/// predicate on the link, `fillet3_radius_headroom`, answers: the rim's
+/// predicate on the link, `sweep::blend::BlendDecision::RadiusHeadroom`, answers: the rim's
 /// cylinder curves at `1/R = 1/r`. The narrowed boss at `R = 0.7`, the
 /// domed boss and the domed cavity at `R = r = 1`, on their base and top
 /// rims.
@@ -226,7 +226,7 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
 /// circle at the mint.** A rim of radius 1 on a plane square to the axis,
 /// chamfered by 1: the plane foot is the axis point, a trim circle of
 /// radius zero. The battery refuses it first (the frustum's plane trim is
-/// `fillet3_face_clearance`'s, decided before the band); the bare record
+/// `sweep::blend::BlendDecision::FaceClearance`'s, decided before the band); the bare record
 /// refuses at the post-battery mint.
 ///
 /// The CYLINDER foot cannot reach the axis: it is the rim moved along the
@@ -365,7 +365,13 @@ fn a_sphere_face_moved_past_every_finite_radius_refuses() {
         for face in faces {
             for d in [f64::INFINITY, f64::MAX, 1e306] {
                 let mut moved = body.clone();
-                let got = topo::replace_face_offset(&mut moved, face, d, t);
+                let got = topo::replace_face_offset(
+                    &mut moved,
+                    face,
+                    d,
+                    t,
+                    geom_core::WorkAllowance::ONE,
+                );
                 let reached = match (&got, d.is_infinite(), name) {
                     (
                         Err(
@@ -460,7 +466,13 @@ fn the_dome_moved_past_the_float_range_refuses_as_a_limit_at_interval() {
     for face in faces {
         for d in [1e306, 1e200, f64::MAX] {
             let mut moved = body.clone();
-            let got = topo::replace_face_offset(&mut moved, face, iv(d), t);
+            let got = topo::replace_face_offset(
+                &mut moved,
+                face,
+                iv(d),
+                t,
+                geom_core::WorkAllowance::ONE,
+            );
             let variant = matches!(
                 (&got, d == f64::MAX),
                 (Err(ReplaceFaceError::VertexBeyondRange { .. }), false)
@@ -504,18 +516,23 @@ fn a_joint_circle_moved_past_the_range_on_one_side_refuses() {
     assert!(wall.len() == 1 && dome.len() == 1, "one wall, one dome");
     let joint = |d: f64| {
         let moves: [(&[FaceKey], f64); 2] = [(&wall, d), (&dome, d)];
-        topo::offset_charts_edge_plans_for_tests(&body, &moves, Tol::witness())
-            .into_iter()
-            .filter(|(edge, _)| {
-                let halves = body.get_edge(*edge).expect("the edge resolves");
-                let sides: Vec<FaceKey> = [halves.he_plus, halves.he_minus]
-                    .into_iter()
-                    .filter_map(|he| body.face_of_half_edge(he))
-                    .collect();
-                sides.contains(&wall[0]) && sides.contains(&dome[0])
-            })
-            .map(|(_, plan)| plan)
-            .collect::<Vec<_>>()
+        topo::offset_charts_edge_plans_for_tests(
+            &body,
+            &moves,
+            Tol::witness(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .into_iter()
+        .filter(|(edge, _)| {
+            let halves = body.get_edge(*edge).expect("the edge resolves");
+            let sides: Vec<FaceKey> = [halves.he_plus, halves.he_minus]
+                .into_iter()
+                .filter_map(|he| body.face_of_half_edge(he))
+                .collect();
+            sides.contains(&wall[0]) && sides.contains(&dome[0])
+        })
+        .map(|(_, plan)| plan)
+        .collect::<Vec<_>>()
     };
     let far = joint(f64::MAX);
     assert!(

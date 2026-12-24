@@ -23,11 +23,17 @@ is the face's orientation question. It has three spellings:
   piece, metered to a length and decided through
   `topo::loop_winding::winding_refined`, the planar winding's ladder
   and predicate (`bool_ring_run_winding`). Certified.
-- `geom_brep::props::quad::trimmed`'s `polygon_winding` with
-  `lune_area`: the trimmed flux lane's chord-polygon shoelace, read at
-  `f64` and uncertified, its sign the S10 orientation of the lane's flux.
+- `geom_brep::props::quad::trimmed`'s `Winding` with `lune_area`: the
+  trimmed flux lane's images, their chord polygon's signed area widened
+  by the lunes, in brackets. Proved or not claimed; it turns the lane's
+  area, and the flux is Green's own signed answer.
 - `topo::props::quad_lane`'s `Turn`: the rectangle lane's way round its
   trim rectangle, read off the sides' held lines.
+
+None of the three takes its sign off a chord polygon alone (read
+2026-12-23). `chart_side` pays each curved piece's lune, and `Winding` pays
+the lunes, the vertex pads and the closing gap. `Turn` reads exact sides:
+each image is held to one chart line, so it is its own chord.
 
 One pair is still spelled twice inside `topo`, below the shared
 decision: `loop_winding`'s `SegmentQ::term` (a planar spline edge's

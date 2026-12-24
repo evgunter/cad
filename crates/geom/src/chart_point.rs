@@ -57,6 +57,20 @@ use crate::azimuth::{Azimuth, Window};
 use crate::curves::Line;
 use crate::surfaces::{Surface, SurfaceKind};
 
+geom_core::decisions! {
+    /// **Where a point's chart coordinates are singular**, as
+    /// [`ChartInverse::point`] reads it.
+    pub enum ChartPointRead {
+        /// Which nappe of a cone the point lies on: the sign of its height
+        /// above the apex.
+        ConeNappe,
+        /// Whether the point stands off the chart's axis.
+        OnAxis,
+        /// Whether the point stands off a torus's tube centre circle.
+        OnTubeCircle,
+    }
+}
+
 /// A surface kind with no closed-form chart inversion: a spline net,
 /// or a fitted stand-in whose chart is one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -358,7 +372,7 @@ impl<T: Decide> ChartInverse<T> {
             ChartArm::Cylinder { .. } => ChartChannels::Cylinder,
             ChartArm::Cone { half_angle } => {
                 let (sin, cos) = half_angle.sin_cos();
-                let nappe = decide("chart_point_cone_nappe", Margin::of(h), band);
+                let nappe = decide(ChartPointRead::ConeNappe, Margin::of(h), band);
                 nappe_decided = matches!(nappe, Ok(Sign::Positive | Sign::Negative));
                 ChartChannels::Cone {
                     sin,
@@ -379,10 +393,10 @@ impl<T: Decide> ChartInverse<T> {
         });
         let on_axis = || {
             read.rho
-                .is_some_and(|rho| off_as("chart_point_on_axis", rho))
+                .is_some_and(|rho| off_as(ChartPointRead::OnAxis, rho))
         };
         let on_tube_circle =
-            || tube.is_some_and(|tube| off_as("chart_point_on_tube_circle", tube.length()));
+            || tube.is_some_and(|tube| off_as(ChartPointRead::OnTubeCircle, tube.length()));
         let singular = !nappe_decided || on_axis() || on_tube_circle();
         ChartPoint {
             uv: read.uv,
@@ -811,7 +825,8 @@ mod tests {
     /// `±(π − δ)`, never a turn off or across the cut.
     #[test]
     fn a_horns_cusp_and_its_neighbours_read_their_own_side_at_interval() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_f64;
         let horn = Surface::Spindle {
             frame: crate::Frame::new(

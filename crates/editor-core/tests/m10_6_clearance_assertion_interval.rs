@@ -164,14 +164,14 @@ const SPREAD: f64 = 0.05;
 /// Two unit blocks whose facing walls stand `0.4 + gap` apart, `gap`
 /// uniform over `±SPREAD`, and one clearance assertion between the two
 /// facing walls per entry of `bounds`, in order.
-fn facing(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
+pub(crate) fn facing(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
     let mut r = Recorder::new();
     declare_gap(&mut r);
     facing_in(r, gap_translation(), bounds, false)
 }
 
 /// `gap`, uniform over `±SPREAD`, as [`facing`] declares it.
-fn declare_gap(r: &mut Recorder) {
+pub(crate) fn declare_gap(r: &mut Recorder) {
     r.push(DocEdit::DeclareVar {
         name: name("gap"),
         def: editor_core::VarDecl::Free(FreeVar::Continuous {
@@ -187,7 +187,7 @@ fn declare_gap(r: &mut Recorder) {
 }
 
 /// [`facing`]'s translation of the second block: `1 + 0.4 + gap`.
-fn gap_translation() -> Formula {
+pub(crate) fn gap_translation() -> Formula {
     Formula::add(
         len(1.0 + NECK_GAP),
         Formula::named(name("gap"), Dimension::Length),
@@ -252,7 +252,7 @@ fn gap_box(doc: &ProfileDoc, lo: f64, hi: f64) -> ParamBox {
 }
 
 /// A box of `var` alone, `[lo, hi]` as offsets from its nominal.
-fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
+pub(crate) fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
     ParamBox::from_axes(
         [(var, editor_core::analysis::BoxAxis::Varying { lo, hi })]
             .into_iter()
@@ -261,16 +261,16 @@ fn axis_box(var: editor_core::VarId, (lo, hi): (f64, f64)) -> ParamBox {
 }
 
 /// The document and its assertions' ids, in the order they were asked.
-struct Dumbbell {
-    doc: ProfileDoc,
-    assertions: Vec<RecipeNodeId>,
+pub(crate) struct Dumbbell {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) assertions: Vec<RecipeNodeId>,
     /// The two seats as the engine's selections, where the fixture
     /// names them ([`facing`]).
-    walls: Vec<editor_core::clearance::Selection>,
+    pub(crate) walls: Vec<editor_core::clearance::Selection>,
 }
 
 /// Evaluates over a box at the caller's scalar, through the public door.
-fn eval_over<T: editor_core::test_support::AnyEvaluate>(
+pub(crate) fn eval_over<T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
     box_: Option<ParamBox>,
 ) -> editor_core::Evaluation<T> {
@@ -648,7 +648,9 @@ fn the_drive_answers_each_certified_leaf_through_the_assertion() {
 /// is no verdict over the box — it refuses `box_dependent`, naming the
 /// pair's reach. Over the sub-box `[0.04, 0.05]` it is exceeded, over
 /// `[-0.05, -0.04]` proved, and over no box (the nominal, 0.4 apart)
-/// proved.
+/// proved. `≤ 0.45`, the box's true maximum, and `≤ 0.45 + 5e-10` are
+/// proved too (DESIGN `[verdicts.bound]`): the pair's reach runs from
+/// within the bound up to it, never past it by more than ε.
 #[test]
 fn an_upper_bound_over_a_box_is_proved_at_every_point_or_not_at_all() {
     // Through the drive's own door: the box replays on its lane.
@@ -680,6 +682,16 @@ fn an_upper_bound_over_a_box_is_proved_at_every_point_or_not_at_all() {
         "{}",
         wide.render()
     );
+    for c in [0.45, 0.45 + 5e-10] {
+        let at_max = over(-SPREAD, SPREAD, ClearanceBounds::AtMost(c));
+        let ClearanceVerdict::Within(w) = at_max.verdict() else {
+            panic!(
+                "0.45 at most is within {c} at every point: {}",
+                at_max.render()
+            );
+        };
+        assert!(crate::fixture::pair(w).distance <= c, "{}", at_max.render());
+    }
     let pointwise = over(-SPREAD, SPREAD, ClearanceBounds::AtMost(0.42));
     let ClearanceVerdict::Refused(ClearanceRefusal::Engine {
         refusal: EngineRefusal::BoxDependent { separation, .. },

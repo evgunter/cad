@@ -71,6 +71,14 @@ use crate::solid_contain::SolidContainment;
 use crate::solid_contain::{SolidFaces, point_in_face, point_in_solid_faces};
 use geom_core::ladder::{Answering, Climb, Disagree, Ranked, Rung, climb_evidence};
 
+geom_core::decisions! {
+    /// Whether faces met at an edge stand on it.
+    pub enum StandsRead {
+        /// A face stands across the meeting.
+        AcrossMeeting,
+    }
+}
+
 /// What one witness read against the probed surfaces, `K` the refusal a
 /// probe keeps (the point-in-solid walk's).
 #[derive(Debug)]
@@ -555,7 +563,7 @@ fn across_edges<T: Decide>(
         for c in &carriers {
             for s in line_meetings(c, normal, line) {
                 if geom_core::is_finite_length(s)
-                    && crate::validate::definitely_positive("stands_across_meeting", s, band)
+                    && crate::validate::definitely_positive(StandsRead::AcrossMeeting, s, band)
                 {
                     out.push(m + w.get() * (s * half));
                 }
@@ -687,20 +695,20 @@ fn certified_in_face<T: geom_brep::ScalarLanes>(
 /// One shell of a solid, read for nesting: its key, its role
 /// ([`crate::props::shell_role`]) and its faces as a point-in-solid
 /// selection, read once and probed many times.
-pub(crate) struct ShellRead {
+pub(crate) struct ShellRead<'b, T: geom_core::Real> {
     /// The shell.
     pub(crate) shell: ShellKey,
     /// Its decided role.
     pub(crate) role: ShellRole,
     /// Its faces, as the walk's selection.
-    pub(crate) sel: SolidFaces,
+    pub(crate) sel: SolidFaces<'b, T>,
 }
 
-impl ShellRead {
+impl<'b, T: crate::props::AtRestPolicy> ShellRead<'b, T> {
     /// `shell` read, or the shell's typed refusal where its role cannot
     /// be ([`crate::props::shell_role`]).
-    pub(crate) fn of<T: crate::props::AtRestPolicy>(
-        body: &Body<T>,
+    pub(crate) fn of(
+        body: &'b Body<T>,
         shell: ShellKey,
         band: Band,
         tol: Tol,
@@ -744,15 +752,15 @@ pub(crate) enum Insides {
 /// shell that could enclose must pass — so only a certificate of
 /// disjointness rules one out (the result sort's padded boxes).
 pub(crate) fn witness_insides<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
     i: usize,
-    reads: &[ShellRead],
+    reads: &[ShellRead<'_, T>],
     may_enclose: &dyn Fn(usize) -> bool,
     band: Band,
     tol: Tol,
 ) -> Insides {
-    let probe = |q| insides_at(body, i, reads, may_enclose, q, band, tol);
-    match ladder(body, reads[i].sel.faces(), band, probe) {
+    let sel = &reads[i].sel;
+    let probe = |q| insides_at(i, reads, may_enclose, q, band, tol);
+    match ladder(sel.body(), sel.faces(), band, probe) {
         Ok(Reading::Side(inside)) => Insides::Read(inside),
         Ok(Reading::Undecided(t)) => t.kept.refusal().map_or(Insides::Touching, Insides::Refused),
         Err(e) => Insides::Refused(e),
@@ -778,14 +786,14 @@ pub(crate) enum EveryInside {
 /// every other shell, and two witnesses that disagree read as
 /// [`EveryInside::Crosses`].
 pub(crate) fn witness_insides_everywhere<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
     i: usize,
-    reads: &[ShellRead],
+    reads: &[ShellRead<'_, T>],
     band: Band,
     tol: Tol,
 ) -> EveryInside {
-    let probe = |q| insides_at(body, i, reads, &|_| true, q, band, tol);
-    match ladder_agreeing(body, reads[i].sel.faces(), band, probe, |a, b| a == b) {
+    let sel = &reads[i].sel;
+    let probe = |q| insides_at(i, reads, &|_| true, q, band, tol);
+    match ladder_agreeing(sel.body(), sel.faces(), band, probe, |a, b| a == b) {
         Ok(Agreed::Side(inside)) => EveryInside::Read(inside),
         Ok(Agreed::Disagree { first, other }) => EveryInside::Crosses(first, other),
         Ok(Agreed::Undecided) | Err(_) => EveryInside::Unread,
@@ -796,9 +804,8 @@ pub(crate) fn witness_insides_everywhere<T: Decide + crate::props::AtRestPolicy>
 /// `may_enclose` admits (module docs): per shell, whether `q` lies
 /// inside its closed surface.
 fn insides_at<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
     i: usize,
-    reads: &[ShellRead],
+    reads: &[ShellRead<'_, T>],
     may_enclose: &dyn Fn(usize) -> bool,
     q: Point3<T>,
     band: Band,
@@ -818,7 +825,7 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     // (`witness_rung`): here `On` answers and a side passes.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let on = climb_evidence(Answering::Any, probed, |(t, other)| {
-        match Witness::of(point_in_solid_faces(body, &other.sel, q, band, tol)) {
+        match Witness::of(point_in_solid_faces(&other.sel, q, band, tol)) {
             Ok(Witness::Side(side)) => {
                 inside[t] = match side {
                     Strict::In => other.role == ShellRole::Outer,
@@ -838,7 +845,9 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
             Ranked::Neither => Witness::Side(inside),
             Ranked::Blocked(e) => Witness::Blocked(e),
             Ranked::InBand(e) => Witness::InBand(e),
-            Ranked::Unsettled(_) => unreachable!("no shell's rung is unsettled"),
+            Ranked::Unsettled(_) | Ranked::Capped(_) => {
+                unreachable!("a shell's rung is kept blocked or in band alone")
+            }
         }),
     }
 }

@@ -96,11 +96,14 @@ fn authored_ring(tol: Tol) -> (DocSession, RecipeNodeId) {
             profile,
             // The revolve's axis, in the sketch it turns: the frame's
             // v is world +Y, so this is its own +y through (0, 0).
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU),
         },
     );
@@ -124,8 +127,11 @@ fn a_revolve_lands_unplaced_whatever_its_axis_reads() {
     );
     let outcome = session.perform(SessionOp::AddRevolve {
         profile,
-        axis_through: [len(0.0), len(0.0)],
-        axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+        axis: pncad::document::Pose2Def::moved(
+            pncad::document::SketchAxis::X,
+            [len(0.0), len(0.0)],
+            Formula::turn_over(4).expect("a quarter turn"),
+        ),
         angle: ang(TAU),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -484,11 +490,14 @@ fn new_document_refuses_a_blank_name_and_a_gesture_in_flight() {
         },
         SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU),
         },
     ] {
@@ -563,11 +572,14 @@ fn a_profile_with_no_loops_inserts_and_what_sweeps_it_refuses() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU),
         },
     );
@@ -617,9 +629,9 @@ fn a_profile_with_no_loops_inserts_and_what_sweeps_it_refuses() {
     }
 }
 
-/// A profile's step order is the EDIT DOOR's to refuse, and its
-/// values are evaluation's (`[recipe.doors]`), so the sentence a
-/// hand-written program gets and the sentence the template gets are
+/// A split circle's written count is the EDIT DOOR's to refuse, and a
+/// profile's values are evaluation's (`[recipe.doors]`), so the sentence
+/// a hand-written program gets and the sentence the template gets are
 /// one sentence; no rule about them is restated in the session.
 #[test]
 fn profile_refusals_are_typed_at_the_door() {
@@ -627,13 +639,13 @@ fn profile_refusals_are_typed_at_the_door() {
     let mut session = session(tol);
     let states = session.history().len();
 
-    let unclosed = session.perform(SessionOp::AddProfile {
-        loops: vec![common::unclosed_loop()],
+    let one_arc = session.perform(SessionOp::AddProfile {
+        loops: vec![common::one_arc_circle()],
     });
     assert!(
-        matches!(unclosed.refusal, Some(Refusal::Edit(_))),
+        matches!(one_arc.refusal, Some(Refusal::Edit(_))),
         "{:?}",
-        unclosed.refusal
+        one_arc.refusal
     );
 
     // A non-finite field refuses at the literal door — which is now
@@ -707,7 +719,7 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
             name: String::new(),
         },
         SessionOp::AddProfile {
-            loops: vec![common::unclosed_loop()],
+            loops: vec![common::one_arc_circle()],
         },
         SessionOp::AddExtrude {
             profile: block,
@@ -715,11 +727,14 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
         },
         SessionOp::AddRevolve {
             profile: block,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU),
         },
         // A dimensionless coordinate in a Length argument refuses at
@@ -801,11 +816,14 @@ fn extrude_and_revolve_require_their_node_kinds() {
     for wrong in [extrude, copy] {
         let refused = session.perform(SessionOp::AddRevolve {
             profile: wrong,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU),
         });
         assert!(
@@ -826,11 +844,14 @@ fn extrude_and_revolve_require_their_node_kinds() {
             profile,
             // The frame's v is world +Y, so this is its own +y
             // through (0, 0).
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU),
         },
     );
@@ -958,20 +979,22 @@ fn a_form_authoring_in_millimetres_reads_back_in_millimetres() {
         .expect("the circle's radius");
     assert_eq!(radius.unit.map(|u| u.symbol()), Some("mm"));
 
-    // A vector slot: one picker, every component written in it — the
-    // revolve's axis point, in the profile's own plane, clear of the
-    // circle. And an ANGLE authored in degrees, the other half of the
+    // A revolve's axis line: each of its slides written in the unit it
+    // was authored in, clear of the circle. And an ANGLE authored in degrees, the other half of the
     // picker pair — a right angle reads as 90, not as
     // 1.5707963267948966.
     let revolve = session_insert(
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [0.006, 0.001].map(|metres| {
-                Formula::written_length(WrittenLength::canonical_in(metres, mm.length))
-                    .expect("a finite length")
-            }),
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [0.006, 0.001].map(|metres| {
+                    Formula::written_length(WrittenLength::canonical_in(metres, mm.length))
+                        .expect("a finite length")
+                }),
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: Formula::written_angle(WrittenAngle::canonical_in(
                 core::f64::consts::FRAC_PI_2,
                 mm.angle,
@@ -981,14 +1004,14 @@ fn a_form_authoring_in_millimetres_reads_back_in_millimetres() {
     );
     let point: Vec<props::SlotRow> = props::slot_rows(session.committed_doc(), revolve)
         .into_iter()
-        .filter(|row| matches!(row.slot, SlotId::Origin(_)))
+        .filter(|row| row.slot.dimension() == Some(Dimension::Length))
         .collect();
-    assert_eq!(point.len(), 2, "the axis point's two components");
+    assert_eq!(point.len(), 2, "the axis line's two slides");
     for row in point {
         assert_eq!(
             row.unit.map(|u| u.symbol()),
             Some("mm"),
-            "every component of the vector, not just the first"
+            "each slide, not just the first"
         );
     }
     let row = props::slot_rows(session.committed_doc(), revolve)
@@ -1930,6 +1953,7 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
         "at the document's end the wall is the shell's"
     );
 
+    crate::re_pick_holds_its_read::assert_opens_on_what_it_reads(&session, &["faces"]);
     tools.open_repick(
         viewer::combine::RepickTool::aimed(
             session.committed_doc(),
@@ -1954,7 +1978,7 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a face is held");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -2022,7 +2046,7 @@ fn an_extrudes_profile_re_picks_and_the_solid_follows() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a profile is held");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -2071,8 +2095,11 @@ fn a_revolve_over_a_failed_profile_draws_no_axis_and_its_profile_stands_in() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU / 4.0),
         },
     );
@@ -2117,8 +2144,11 @@ fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU / 4.0),
         },
     );
@@ -2203,8 +2233,11 @@ fn a_revolves_turn_arrow_follows_its_evaluated_angle() {
             &mut session,
             SessionOp::AddRevolve {
                 profile,
-                axis_through: [len(0.0), len(0.0)],
-                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                axis: pncad::document::Pose2Def::moved(
+                    pncad::document::SketchAxis::X,
+                    [len(0.0), len(0.0)],
+                    Formula::turn_over(4).expect("a quarter turn"),
+                ),
                 angle: ang(angle),
             },
         );
@@ -2273,8 +2306,11 @@ fn a_revolve_angle_written_as_a_negated_variable_turns_left_handed() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: Formula::neg(Formula::named(a, Dimension::Angle)).expect("-a"),
         },
     );
@@ -2305,8 +2341,11 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU / 4.0),
         },
     );
@@ -2407,8 +2446,11 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(TAU / 4.0),
         },
     );

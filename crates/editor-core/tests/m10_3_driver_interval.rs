@@ -67,7 +67,8 @@ use editor_core::{
     LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
     expr::ParamValue, resolve::RunStatus,
 };
-use geom_core::{Bounds, Interval, Sym, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Sym, Tol};
 
 use fixture::{Recorder, len};
 
@@ -132,7 +133,7 @@ pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
 ///
 /// The flip is real and it is not a degeneracy of the analysis: below
 /// zero the vertex is a convex point and above it a notch, so
-/// `path_junction_turn` and the walls' cosurface tests decide the
+/// `profile::Gate::PathJunctionTurn` and the walls' cosurface tests decide the
 /// opposite sign and the body is a perfectly good solid built on a
 /// different branch. That is exactly the no-flips v1 case — definite,
 /// on a different verdict vector, refused as mass rather than
@@ -596,7 +597,7 @@ fn the_split_rule_is_relative_width_with_a_lowest_index_tie() {
 /// and its walls' normals the frame turning its segments' directions, so
 /// nothing the door stores widens with the box. The extrude's finish
 /// then reads each wall's mean width, `2A/P = d/(1 + d)`
-/// (`bool_ring_run_winding`, check 6), whose enclosure takes the area at
+/// (`topo::LoopWindingRead::RingRun`, check 6), whose enclosure takes the area at
 /// the depth's low end and the perimeter at its high end: it is past the
 /// band from a low end of `(1 + d_hi)·10ε`, `30ε` here. That is looser
 /// than the geometry, whose own margin and the depth's sliver band both
@@ -608,7 +609,7 @@ fn the_split_rule_is_relative_width_with_a_lowest_index_tie() {
 /// but the sliver's leaf certifies. Two mechanisms once ended the
 /// one-leaf regime well short of it — a wall's line carrier with no
 /// certified enclosure over the box (0.094756 at every ε row), and before
-/// that `dihedral_wedge` and a side wall's Newell normal whose enclosure
+/// that `geom_brep::WedgeRead::Wedge` and a side wall's Newell normal whose enclosure
 /// reached zero — and both were the stored data's width, not the
 /// geometry's.
 #[test]
@@ -671,7 +672,8 @@ fn the_certification_width_is_no_longer_bounded_by_epsilon() {
     let past = slab(1.0, hi);
     let why = one_leafs_undecided(&past, &analyzed_box(&past, &AnalysisPolicy::default()));
     assert_eq!(
-        why, ["bool_ring_run_winding"; 4],
+        why,
+        vec![topo::LoopWindingRead::RingRun.erased().to_string(); 4],
         "just past the ceiling a ONE-LEAF replay is undecided on the four walls' windings alone; \
          a different predicate means the mechanism that sets the ceiling moved"
     );
@@ -768,7 +770,7 @@ fn one_leafs_undecided(doc: &editor_core::ProfileDoc, analyzed: &AnalyzedBox) ->
                         built
                             .escalations()
                             .iter()
-                            .map(|e| e.predicate().to_owned())
+                            .map(|e| e.predicate().to_string())
                             .collect()
                     },
                 ),
@@ -1177,13 +1179,15 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
         .flat_map(|e| e.turns())
         .filter_map(|t| match t {
             Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
-            Turn::Structure(_) => None,
+            Turn::Pair { .. } | Turn::Structure(_) => None,
         })
         .collect();
     assert!(
-        named.iter().any(|(p, w, l)| *p == "path_junction_turn"
-            && *w == geom_core::Sign::Positive
-            && *l == geom_core::Sign::Negative),
+        named
+            .iter()
+            .any(|(p, w, l)| *p == profile::Gate::PathJunctionTurn.erased()
+                && *w == geom_core::Sign::Positive
+                && *l == geom_core::Sign::Negative),
         "the flip was not named: {named:?}"
     );
     // And it is priced: the far side is refused MASS, not a silence.
@@ -1253,7 +1257,7 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
 ///
 /// A mint that fell back to the quotient where its sign escalates is
 /// red on the first half (the node fails on a logged
-/// `path_junction_turn` instead); a driver that took the unlogged
+/// `profile::Gate::PathJunctionTurn` instead); a driver that took the unlogged
 /// refusal for a definite one certifies nothing.
 #[test]
 fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
@@ -1354,13 +1358,13 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
             .turns()
             .map(|t| match t {
                 Turn::Verdict { flip, .. } => (flip.predicate, flip.from, flip.to),
-                Turn::Structure(_) => panic!("a structure turn: {t:?}"),
+                Turn::Pair { .. } | Turn::Structure(_) => panic!("no verdict's turn: {t:?}"),
             })
             .collect();
         assert_eq!(
             turns,
             [(
-                "path_junction_turn",
+                profile::Gate::PathJunctionTurn.erased(),
                 geom_core::Sign::Positive,
                 geom_core::Sign::Negative
             )],
@@ -1491,7 +1495,7 @@ fn a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined() {
         .collect();
     assert_eq!(
         slivers.first(),
-        Some(&topo::POSE_UNIT_NORM),
+        Some(&topo::PoseQueryRead::UnitNorm.erased()),
         "classes were {:?}",
         v.refused()
             .iter()
@@ -1516,7 +1520,7 @@ fn a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined() {
 /// still a sliver.** The planted-flip box `20ε ± 40ε` covers the
 /// ambiguity band on both sides of zero — `(ε, Kε)` and `(−Kε, −ε)` —
 /// and a leaf whose depth enclosure sits wholly inside either is
-/// deciding `extrusion_normal_component` on a quantity that IS in the
+/// deciding `sweep::ExtrusionRead::NormalComponent` on a quantity that IS in the
 /// band, so no refinement moves it out. That escalation does not
 /// surface as `NodeErrorKind::Escalated`: the extrude op wraps it in
 /// its own `ExtrudeError` first. The driver reads the node's
@@ -1547,7 +1551,7 @@ fn a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget() 
     .expect("the nominal builds");
     assert!(v.receipt().holds());
     let classes: Vec<_> = v.refused().iter().map(|l| l.reason.class()).collect();
-    let slivers: Vec<&'static str> = v
+    let slivers: Vec<geom_core::Predicate> = v
         .refused()
         .iter()
         .filter_map(|l| match &l.reason {
@@ -1556,7 +1560,9 @@ fn a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget() 
         })
         .collect();
     assert!(
-        slivers.iter().all(|p| *p == "extrusion_normal_component"),
+        slivers
+            .iter()
+            .all(|p| *p == sweep::ExtrusionRead::NormalComponent.erased()),
         "every sliver here is the extrude's normal component: {slivers:?}"
     );
     let sliver_mass = v

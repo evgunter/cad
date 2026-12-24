@@ -195,7 +195,7 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     let eps = Tol::witness().eps();
     let (mut before, mut change) = if eps.to_bits() == 1e-6f64.to_bits() {
         (0.3865, 0.3866)
-    } else if eps.to_bits() == 1e-12f64.to_bits() {
+    } else if eps.to_bits() == test_utils::least_eps().to_bits() {
         (0.3999, 0.4)
     } else {
         (0.399_574, 0.399_576)
@@ -533,9 +533,9 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
 /// **Reviewer row: the cut's ± 0.05 root leaf parts at the subtract, its
 /// volume check decided.** The cut evaluated once over its whole ± 0.05
 /// box builds every node; the subtract's row holds the decisions of one
-/// face pair more than the witness's (more `bool_vertex_face_side` and
-/// `plane_eq_parallel` choices), which is the parting of 2026-12-13; and
-/// the subtract's `positive_volume_exact` check is decided over the box
+/// face pair more than the witness's (more `topo::ReduceRead::VertexFaceSide` and
+/// `geom_brep::PlaneEqRead::Parallel` choices), which is the parting of 2026-12-13; and
+/// the subtract's `topo::AtRestRead::VolumeExact` check is decided over the box
 /// (check 7 reads the walk's own sum at an enclosing scalar). So the
 /// drive compares this leaf with the witness and refuses it `Parted` at
 /// the subtract. While that check was undecided the drive bisected the
@@ -576,19 +576,22 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
     })
     .0;
     assert!(
-        !undecided.contains("positive_volume_exact"),
+        !undecided.contains(topo::AtRestRead::VolumeExact.key()),
         "the subtract's volume check is decided over the box: {undecided}"
     );
-    let count = |row: &editor_core::drive::VerdictVector, name: &str| {
+    let count = |row: &editor_core::drive::VerdictVector, name: geom_core::Predicate| {
         row.rows
             .last()
             .expect("a row")
             .verdicts
             .iter()
-            .filter(|v| format!("{v:?}").contains(name))
+            .filter(|v| v.predicate == name)
             .count()
     };
-    for name in ["bool_vertex_face_side", "plane_eq_parallel"] {
+    for name in [
+        topo::ReduceRead::VertexFaceSide.erased(),
+        geom_brep::PlaneEqRead::Parallel.erased(),
+    ] {
         assert!(
             count(&leaf, name) > count(&witness, name),
             "{name}: the leaf's subtract decides {} against the witness's {}",

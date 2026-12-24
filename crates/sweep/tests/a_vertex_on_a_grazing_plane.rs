@@ -34,13 +34,8 @@ fn moved(body: &AtRestBody<f64>, by: Affine3<f64>) -> AtRestBody<f64> {
     finished(topo::transform_rigid(body, &geom_core::test_support::rigid(&by, tol())).unwrap())
 }
 
-fn volume(body: &Body<f64>) -> f64 {
-    topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-    )
-    .volume
+fn volume(body: &topo::AtRestBody<f64>) -> f64 {
+    topo::test_support::pinned_volume("the measured body", body, tol()).volume
 }
 
 /// The ladder, as `(label, ψ)`.
@@ -117,7 +112,7 @@ fn reading(d: f64, psi: f64) -> Reading {
 
 /// The reading an in-band refusal reports: its predicate and its
 /// number.
-fn reported(diag: &geom_core::Indeterminate) -> (&'static str, f64) {
+fn reported(diag: &geom_core::Indeterminate) -> (geom_core::Predicate, f64) {
     (
         diag.predicate.expect("a named decision"),
         diag.margin
@@ -143,9 +138,9 @@ fn the_split_reads_a_grazing_vertex_against_its_section() {
     // ψ 3° split at `+0.9ε` refuses, the straddle of
     // `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
     let eps = tol().eps();
-    let (stops_at, what, says): (&[f64], &str, &[&str]) = match eps {
-        1e-12 | 1e-9 | 1e-6 => (
-            &[1e-12, 1e-9, 1e-6],
+    let (stops_at, what, says): (&[f64], &str, &[&str]) = match test_utils::eps_row(eps).as_str() {
+        "least" | "1e-9" | "1e-6" => (
+            &[test_utils::least_eps(), 1e-9, 1e-6],
             "the ψ 3° straddle",
             &["φ 0.9 ψ 3° δ +0.900ε: refused: 2 section ends found no partner"],
         ),
@@ -244,10 +239,18 @@ fn the_split_reads_a_grazing_vertex() {
                         };
                         let (predicate, got) = reported(&diag);
                         if offset_in_band {
-                            assert_eq!(predicate, "split_vertex_side", "{label}");
+                            assert_eq!(
+                                predicate,
+                                topo::SplitClassifyRead::VertexSide.erased(),
+                                "{label}"
+                            );
                             assert_reads(&label, got, -d, 1.0);
                         } else {
-                            assert_eq!(predicate, "vertex_section_side", "{label}");
+                            assert_eq!(
+                                predicate,
+                                topo::VertexSectionRead::Side.erased(),
+                                "{label}"
+                            );
                             assert_reads(&label, got, -d / psi.sin(), psi.sin());
                         }
                         assert!(
@@ -330,7 +333,7 @@ fn the_boolean_reads_a_grazing_vertex_against_its_section() {
     // `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
     test_utils::pinned_red::row(
         tol().eps(),
-        &[1e-12, 1e-9, 1e-6],
+        &[test_utils::least_eps(), 1e-9, 1e-6],
         "the boolean's ψ 3° straddle",
         &[
             "ψ 3° δ +0.900ε: Some(ClassificationInvariant { what: \"a line whose ends straddle \
@@ -361,7 +364,7 @@ fn the_boolean_reads_a_grazing_vertex() {
         let below = {
             let plane = topo::test_support::split_plane(v, n, tol());
             let halves = split(&cyl, &plane, tol()).unwrap();
-            halves.below.body().map_or(0.0, |b| volume(b))
+            halves.below.body().map_or(0.0, volume)
         };
         let base = kept(0.0, &format!("ψ {name} on the plane"));
         assert!(
@@ -388,15 +391,13 @@ fn the_boolean_reads_a_grazing_vertex() {
                 Reading::Band {
                     offset_in_band: false,
                 } => {
-                    let Err(BooleanError::Escalated {
-                        decision: BooleanDecision::Coincidence(Coincide::VertexOnSection, _),
-                        diag,
-                    }) = cut(d)
+                    let Some((BooleanDecision::Coincidence(Coincide::VertexOnSection, _), diag)) =
+                        cut(d).as_ref().err().and_then(BooleanError::escalated)
                     else {
                         panic!("{label}: the vertex refuses typed on its section");
                     };
                     let (predicate, got) = reported(&diag);
-                    assert_eq!(predicate, "vertex_section_side", "{label}");
+                    assert_eq!(predicate, topo::VertexSectionRead::Side.erased(), "{label}");
                     assert_reads(&label, got, d / psi.sin(), psi.sin());
                 }
                 Reading::Off => {
@@ -486,7 +487,7 @@ fn a_far_stated_planes_section_reading_is_the_stored_planes() {
                 }
                 Err(SplitError::Reduce(SplitReduceError::SliverSection { diag, .. })) => {
                     let (predicate, got) = reported(diag);
-                    assert_eq!(predicate, "vertex_section_side", "{label}");
+                    assert_eq!(predicate, topo::VertexSectionRead::Side.erased(), "{label}");
                     assert_reads(&label, got, want, psi.sin());
                 }
                 // Past the reading, the join's and the finish's own gates.
@@ -517,7 +518,7 @@ fn a_far_stated_planes_in_band_reading_refuses_on_its_section() {
     let (e, k) = (tol().eps(), tol().k());
     let witnesses: &[(f64, f64)] = if (e - 1e-9).abs() < 1e-24 {
         &[(1e-5, 175.0), (1e-5, 270.0)]
-    } else if (e - 1e-12).abs() < 1e-27 {
+    } else if e == test_utils::least_eps() {
         &[(3e-5, 1.0), (3e-4, 30.0)]
     } else {
         &[]
@@ -532,7 +533,7 @@ fn a_far_stated_planes_in_band_reading_refuses_on_its_section() {
         match r {
             Err(SplitError::Reduce(SplitReduceError::SliverSection { diag, .. })) => {
                 let (predicate, got) = reported(&diag);
-                assert_eq!(predicate, "vertex_section_side", "{label}");
+                assert_eq!(predicate, topo::VertexSectionRead::Side.erased(), "{label}");
                 assert_reads(&label, got, want, psi.sin());
             }
             other => panic!("{label}: {:?}", other.err()),
@@ -644,7 +645,7 @@ fn the_shallowest_entered_face_decides() {
         panic!("the vertex refuses on the shallower face's section");
     };
     let (predicate, got) = reported(&diag);
-    assert_eq!(predicate, "vertex_section_side");
+    assert_eq!(predicate, topo::VertexSectionRead::Side.erased());
     assert_reads("the shallower face", got, -d / shallow, shallow);
 }
 
@@ -732,7 +733,7 @@ fn saddle_slab(theta: f64, d: f64) -> AtRestBody<f64> {
     moved(&slab, Affine3::translation(Vec3::new(d, 0.0, 0.0)))
 }
 
-/// `work`'s result, and the signs `vertex_section_sine` decided in it.
+/// `work`'s result, and the signs `topo::VertexSectionRead::Sine` decided in it.
 fn sine_verdicts<R>(work: impl FnOnce() -> R) -> (R, Vec<geom_core::Sign>) {
     let bracket = geom_core::k_stats::Bracket::open();
     let r = work();
@@ -740,7 +741,7 @@ fn sine_verdicts<R>(work: impl FnOnce() -> R) -> (R, Vec<geom_core::Sign>) {
     let signs = recorded
         .verdicts
         .iter()
-        .filter(|v| v.predicate == "vertex_section_sine")
+        .filter(|v| v.predicate == topo::VertexSectionRead::Sine.erased())
         .map(|v| v.sign)
         .collect();
     (r, signs)

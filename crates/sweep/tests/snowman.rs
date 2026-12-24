@@ -46,13 +46,9 @@ fn ball(r: f64, y: f64) -> AtRestBody<f64> {
 /// against `expected` through the kernel's mass properties — exact on
 /// closed-form faces, so the slack is rounding's and a wrong body (a
 /// lens counted twice, a cap dropped) misses by orders of magnitude.
-fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
-    let m = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-3,
-        Tol::witness(),
-    )
-    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
+    let m = mesh::tessellate(body, 1e-3, Tol::witness())
+        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),
@@ -63,7 +59,7 @@ fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
 }
 
 /// [`assert_body`] short of the mesh.
-fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_solid(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     assert_eq!(topo::validate(body), Ok(()), "{label}: validate");
     assert_eq!(
         topo::validate_closed(body),
@@ -76,7 +72,7 @@ fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
         "{label}: validate_geometric"
     );
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -303,11 +299,9 @@ fn the_near_tangent_family_builds_to_1e_6_and_escalates_at_1e_8() {
     for op in OPS {
         let e = refusal(op, &a, &b);
         assert!(
-            matches!(
-                &e,
-                topo::BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some("bool_vertex_face_side")
-            ),
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(topo::ReduceRead::VertexFaceSide.erased())
+            }),
             "δ = 1e-8 under {op:?}: expected the vertex-side escalation, got {e:?}"
         );
     }
@@ -396,7 +390,7 @@ fn assert_pierces_on_the_section(label: &str, body: &Body<f64>, d: f64) {
 /// (`work/germ/f64-cannot-place-a-shallow-crossing-within-the-finest-band.md`).
 #[test]
 fn the_near_tangent_family_stops_at_1e_7_at_eps_1e_12() {
-    if Tol::witness().get().eps != 1e-12 {
+    if Tol::witness().get().eps != test_utils::least_eps() {
         test_utils::vacuity::stood_down(
             "eps other than 1e-12",
             "the f64 placement frontier is measured at the finest band only",
@@ -511,7 +505,8 @@ fn a_nested_pair_builds_under_every_boolean() {
 #[test]
 fn the_snowman_builds_at_the_interval_scalar() {
     use crate::common::interval::iv;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let ball_iv = |r: f64, y: f64| -> AtRestBody<Interval> {
         let ball = sweep::test_support::revolved_about_y_at::<Interval>(
             vec![

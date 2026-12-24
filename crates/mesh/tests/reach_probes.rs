@@ -131,13 +131,9 @@ pub(super) fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
 /// that encloses what `body` does (`body` split where `solid` is not:
 /// a body with a vertex `split_edge` left is not finished, and its mass
 /// properties are not read).
-pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> Got {
+pub(super) fn got_enclosing(body: &topo::AtRestBody<f64>, solid: &Body<f64>, delta: f64) -> Got {
     use mesh::TessellateError as E;
-    match mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), tol()),
-        delta,
-        tol(),
-    ) {
+    match mesh::tessellate(body, delta, tol()) {
         Ok(m) => match mesh::validate::check_mesh(&m) {
             Ok(()) => match geometry_enclosing(body, solid, &m, delta) {
                 Ok(()) => Got::Meshed,
@@ -149,10 +145,7 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
             Err(e) => Got::Other(format!("meshed, and check_mesh refuses: {e:?}")),
         },
         Err(E::UnsupportedCurve { edge, note }) if note.contains("C⁰ kink") => {
-            Got::Kink(carrier_of(
-                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-                edge,
-            ))
+            Got::Kink(carrier_of(body, edge))
         }
         Err(E::UnsupportedCurve { note, .. })
             if note.contains("crosses a C⁰ crease of the face between two chord points") =>
@@ -570,9 +563,14 @@ fn a_spiric_bounded_torus_wall_meshes_on_the_torus_row() {
         ("the sectioned vessel", vessel_quarter(), 1.0 / 128.0),
         ("the klein elbow", klein_elbow(0.275), 0.02),
     ] {
-        let hollow = topo::shell(&finished("the operand", operand, tol()), t, tol())
-            .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
-            .body;
+        let hollow = topo::shell(
+            &finished("the operand", operand, tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{what} hollows, got {e:?}"))
+        .body;
         let spiric_faces: Vec<(SurfaceKind, Vec<Option<&str>>)> = hollow
             .faces()
             .filter_map(|(fk, face)| {
@@ -1448,7 +1446,7 @@ fn a_notched_sphere_face_meshes_on_the_sphere_row() {
                             .0,
                         band,
                     ) == Err(geom_brep::props::PropsError::NotIsoRectangle {
-                        what: "props_rim_level",
+                        what: geom_brep::RimRead::Level.key(),
                     })
             })
             .count();
@@ -2044,18 +2042,26 @@ fn assert_ops(
     }
 }
 
-/// The ε rows the suite runs a pose at: the default, `10⁻⁶`, `10⁻¹²`.
-const EPS_ROWS: [f64; 3] = [geom_core::tolerance::DEFAULT_EPS, 1e-6, 1e-12];
+/// The ε rows the suite runs a pose at: the default, `10⁻⁶` and the
+/// least ε ([`test_utils::least_eps`]).
+fn eps_rows() -> [f64; 3] {
+    [
+        geom_core::tolerance::DEFAULT_EPS,
+        1e-6,
+        test_utils::least_eps(),
+    ]
+}
 
 /// The boolean's refusal of a pose at this run's ε, by variant name,
 /// from `refuses`' `(ε, variant)` rows; `None` where it builds, at every
-/// other row of [`EPS_ROWS`]. A run at an ε that is not one of those rows
+/// other row of [`eps_rows`]. A run at an ε that is not one of those rows
 /// fails loud: the pose has not been read there.
 fn refused_at(refuses: &[(f64, &'static str)]) -> Option<&'static str> {
     let eps = tol().eps();
     assert!(
-        EPS_ROWS.contains(&eps),
-        "ε {eps:e} is not one of the rows this pose is stated at, {EPS_ROWS:?}"
+        eps_rows().contains(&eps),
+        "ε {eps:e} is not one of the rows this pose is stated at, {:?}",
+        eps_rows()
     );
     refuses.iter().find(|(e, _)| *e == eps).map(|&(_, v)| v)
 }

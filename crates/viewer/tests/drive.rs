@@ -16,7 +16,7 @@ test_utils::loud_skip_marker!(
 #[cfg(feature = "app")]
 mod driven {
     use crate::common;
-    use pncad::document::{Axis3, SlotId};
+    use pncad::document::SlotId;
     use viewer::app::drive::{DriveError, Driver};
     use viewer::session::Selection;
 
@@ -172,17 +172,15 @@ mod driven {
 
     /// **A failed feature takes away its own picture and no other's**
     /// — the replay of `work/chrome/a-failed-feature-hides-every-later-edit.md`.
-    /// A revolve that refuses (its axis point's x written 0, so the axis
-    /// is the profile's own y axis, across the semicircle) leaves its
-    /// copy undrawn; a second revolve of the same profile, its heading
-    /// written 0, so the axis runs along the semicircle's diameter, is
-    /// the sphere, and it is drawn and picked. Before, the first
+    /// A revolve that refuses (about the profile's x axis, spun a quarter
+    /// turn, so it is across the semicircle) leaves its copy undrawn; a
+    /// second revolve of the same profile, about its straight side, is the
+    /// sphere, and it is drawn and picked. Before, the first
     /// failure refused the whole index and the sphere never reached the
     /// picture.
     ///
-    /// Over the slow-set bar, but `app`-gated, which the slow-set name
-    /// check cannot see
-    /// (`work/green/the-slow-set-name-check-cannot-see-app-feature-tests.md`).
+    /// Over the slow-set bar when it was written, and not listed there:
+    /// the name check could not see an `app`-gated test then. It can now.
     #[test]
     fn a_failed_revolve_does_not_hide_the_sphere_revolved_after_it() {
         let mut driver = started("drive-partial-picture");
@@ -236,7 +234,8 @@ mod driven {
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"
         );
-        for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
+        let spun = SlotId::AxisLine(pncad::document::LineMove::Spin);
+        for written in [Some((spun, "90deg")), None] {
             // The strip has the last node made in view; all of it, then.
             driver.click("Fit", 0).expect("the graph's Fit");
             driver.settle().expect("settles");
@@ -256,15 +255,21 @@ mod driven {
                 other => panic!("a node is selected: {other:?}"),
             };
             selected(&driver);
-            driver.click("Revolve", 0).expect("the profile is revolved");
-            driver.settle().expect("settles");
+            let Some((slot, typed)) = written else {
+                common::revolve_about_a_side(&mut driver);
+                continue;
+            };
+            common::revolve_about(
+                &mut driver,
+                &viewer::axispick::ProfileLine::Axis(pncad::document::SketchAxis::X),
+            );
             let revolve = selected(&driver);
             let row = viewer::props::slot_rows(driver.session().doc(), revolve)
                 .into_iter()
                 .find(|row| row.slot == slot)
                 .expect("the revolve's row");
             // The slot's field is the run just right of its label, on
-            // the label's line (`slot_group_ui`'s scalar row).
+            // the label's line (`slot_row_ui`).
             let label = driver
                 .screen()
                 .iter()
@@ -289,7 +294,7 @@ mod driven {
                     1,
                 )
                 .expect("the slot's field");
-            driver.type_text("0").expect("typed");
+            driver.type_text(typed).expect("typed");
             driver
                 .key(egui::Key::Enter, egui::Modifiers::NONE)
                 .expect("entered");
@@ -352,9 +357,6 @@ mod driven {
             None,
             "the graph's FAILED row is the notice; the toolbar adds none"
         );
-        // The document's first body was the first revolve at its
-        // default axis, which the camera was fitted to before its axis
-        // was written across the profile.
         driver.click("Zoom to fit", 0).expect("the sphere framed");
         driver.settle().expect("settles");
         let centre = driver.in_viewport(0.5, 0.5).expect("the viewport");
@@ -628,12 +630,34 @@ mod inspector_surfaces {
         d.settle().expect("settles");
         d.click("Add rectangle loop", 0).expect("a loop");
         d.settle().expect("settles");
-        d.click("Revolve", 0).expect("Revolve");
-        d.settle().expect("settles");
+        common::revolve_about_a_side(d);
         match d.session().selection() {
             Selection::Node(node) => *node,
             other => panic!("the revolve is selected: {other:?}"),
         }
+    }
+
+    /// **A revolve about a side of its profile has no number but its
+    /// angle**: the axis is the side, said in its row, so there is nothing
+    /// to slide or spin.
+    #[test]
+    fn a_revolve_about_a_side_lists_its_angle_alone() {
+        use pncad::document::{Pose2Def, SlotId};
+        let mut d = empty("inspector-revolve-axis");
+        let revolve = revolved(&mut d);
+        let doc = d.session().doc();
+        let (_, line) = doc
+            .axis_line(doc.node(revolve).expect("the revolve"))
+            .expect("a revolve reads a line");
+        assert!(matches!(line, Pose2Def::Along { .. }), "a side: {line:?}");
+        let rows = viewer::props::slot_rows(doc, revolve);
+        assert_eq!(
+            rows.iter().map(|row| row.slot).collect::<Vec<_>>(),
+            [SlotId::RevolveAngle]
+        );
+        assert!(d.scene().stats().triangles > 0, "it turns about its side");
+        assert!(d.shows("revolve angle"), "{}", d.dump());
+        assert!(!d.shows("axis slide x"), "{}", d.dump());
     }
 
     /// **The Place tool opened on a node does not spell its tag**
@@ -720,6 +744,8 @@ mod inspector_holds {
         d.click("New profile", 0).expect("New profile");
         d.settle().expect("settles");
         d.click(loop_button, 0).expect("a loop");
+        // Off the pane, which gives back the room it holds while pointed at.
+        d.move_to(egui::Pos2::ZERO);
         d.settle().expect("settles");
     }
 
@@ -983,8 +1009,7 @@ mod inspector_holds {
     fn the_selections_delete_is_whole_in_a_narrow_pane() {
         let mut d = empty("rev-d-s5", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add rectangle loop");
-        d.click("Revolve", 0).expect("revolve");
-        d.settle().expect("settles");
+        common::revolve_about_a_side(&mut d);
         // The strip has the revolve in view; its profile is above it.
         d.click("Fit", 0).expect("the graph's Fit");
         d.settle().expect("settles");
@@ -1009,7 +1034,7 @@ mod inspector_holds {
         let mut d = empty("rev-d-s2", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add path loop");
         assert!(
-            d.dump().contains("loop 0 is not closed"),
+            d.dump().contains("loop 0 has no steps yet"),
             "premise: {}",
             d.dump()
         );
@@ -1045,6 +1070,8 @@ mod inspector_doors {
         d.click("New profile", 0).expect("New profile");
         d.settle().expect("settles");
         d.click(loop_button, 0).expect("a loop");
+        // Off the pane, which gives back the room it holds while pointed at.
+        d.move_to(egui::Pos2::ZERO);
         d.settle().expect("settles");
     }
 
@@ -1959,7 +1986,7 @@ mod one_reader {
     }
 
     /// A path loop begun in the open profile editor and left one leg
-    /// long, which no program holds; `above` rows stand over its first.
+    /// long; `above` rows stand over its first.
     fn begin_a_path(d: &mut Driver, above: usize) {
         click(d, "Add path loop");
         click(d, "pick a verb");
@@ -1993,85 +2020,29 @@ mod one_reader {
         assert!((size - 0.0003).abs() < 1e-12, "typed: {size}: {dump}");
     }
 
-    /// **Each of two redos in a row says what it made** where an
-    /// unfinished outline keeps the selection: the selection kept is no
-    /// choice of the person's. Red where the second redo takes it for
-    /// one, and makes its node without a word.
+    /// **An outline begun on a face is drawn on another, or free, like any
+    /// other**: no door waits for it to be finished, and it keeps its steps.
     #[test]
-    fn a_second_redo_over_an_unfinished_outline_says_what_it_made() {
-        let mut d = plate("one-reader-second-redo");
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        click(&mut d, "Add rectangle loop");
-        let profile = d.session().selection().clone();
-        // Past the graph's box of that name.
-        press(&mut d, "Extrude", 1);
-        d.settle().expect("settles");
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        click(&mut d, "Undo");
-        click(&mut d, "Undo");
-        assert_eq!(*d.session().selection(), profile, "the premise");
-        begin_a_path(&mut d, 1);
-        for made in ["Extrude", "Profile"] {
-            click(&mut d, "Redo");
-            let dump = d.dump();
-            let said = dump
-                .lines()
-                .find(|line| line.contains("made; the changes pending in the profile editor"));
-            assert!(
-                said.is_some_and(|line| line.contains(made)),
-                "the {made} redone is said: {dump}"
-            );
-            assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
-        }
-    }
-
-    /// **"Draw on…" and "Draw free" wait for their own profile's
-    /// outline**: while it is unfinished they are greyed, the hover says
-    /// what they wait for, and a press loses nothing; discarded, they are
-    /// live. Red where either answers a press over the outline.
-    #[test]
-    fn the_draw_doors_wait_for_an_unfinished_outline() {
+    fn the_draw_doors_take_an_unfinished_outline() {
         let mut d = plate("one-reader-draw-doors");
         click(&mut d, "Add");
         click(&mut d, "New profile on a face…");
         pick_the_face(&mut d);
         press(&mut d, FORM, 0);
         d.settle().expect("settles");
-        assert!(
-            d.shows("Draw free"),
-            "the premise: it is on the face: {}",
-            d.dump()
-        );
         begin_a_path(&mut d, 0);
-        let steps = d.session().history().len();
-        let reads = d
-            .screen()
-            .iter()
-            .find(|line| line.text.starts_with("Reads ("))
-            .map(|line| line.text.clone())
-            .expect("the fold");
-        click(&mut d, &reads);
-        let draw_on = d.dump().matches("Draw on…").count();
-        assert_eq!(draw_on, 2, "the row's and the profile's: {}", d.dump());
-        for (door, nth) in [("Draw on…", 0), ("Draw on…", 1), ("Draw free", 0)] {
-            d.hover(door, nth).expect("the door");
-            let dump = d.dump();
-            assert!(
-                dump.contains("has changes pending in the profile editor: finish them, or discard"),
-                "{door} {nth} says what it waits for: {dump}"
-            );
-            press(&mut d, door, nth);
-            d.settle().expect("settles");
-            let dump = d.dump();
-            assert!(!d.shows("Cancel"), "{door} {nth} opens nothing: {dump}");
-            assert!(dump.contains("pending"), "the outline stands: {dump}");
-            assert_eq!(d.session().history().len(), steps, "{door} {nth}: {dump}");
-        }
-        click(&mut d, "Discard pending changes");
+        assert!(d.shows("unfinished"), "the premise: {}", d.dump());
+        let (steps, legs) = (
+            d.session().history().len(),
+            d.dump().matches("line to").count(),
+        );
         click(&mut d, "Draw on…");
-        assert!(d.shows("Cancel"), "live again: {}", d.dump());
+        assert!(d.shows("Cancel"), "it asks for the face: {}", d.dump());
+        click(&mut d, "Cancel");
+        click(&mut d, "Draw free");
+        assert_eq!(d.session().history().len(), steps + 1, "{}", d.dump());
+        assert!(d.shows("unfinished"), "{}", d.dump());
+        assert_eq!(d.dump().matches("line to").count(), legs, "{}", d.dump());
     }
 
     /// The Blend tool open, holding the first edge of the plate a scan of
@@ -2089,7 +2060,8 @@ mod one_reader {
         assert!(picked, "the premise: an edge is picked: {}", d.dump());
     }
 
-    /// Two blocks side by side, and where on screen each is clicked.
+    /// Two blocks side by side, and where on screen the top of each is
+    /// clicked: two faces that every measure of two faces reads.
     fn two_blocks(label: &str) -> (Driver, [egui::Pos2; 2]) {
         let tol = pncad::tolerance::witness();
         let (doc, _, _) = viewer::test_support::two_blocks_apart(tol);
@@ -2098,18 +2070,30 @@ mod one_reader {
         d.resize(egui::vec2(1600.0, 1200.0));
         d.settle().expect("settles");
         let mut found: Vec<(pncad::document::RecipeNodeId, egui::Pos2)> = Vec::new();
-        for i in 2..18 {
-            let at = d.in_viewport(i as f32 / 20.0, 0.5).expect("the viewport");
-            pick(&mut d, at);
-            if let Selection::Face(face) = d.session().selection()
+        for (y, x) in [10, 9, 11, 8, 12, 7, 13]
+            .into_iter()
+            .flat_map(|y| (2..18).map(move |x| (y, x)))
+        {
+            let at = d
+                .in_viewport(x as f32 / 20.0, y as f32 / 20.0)
+                .expect("the viewport");
+            d.move_to(at);
+            d.step(Vec::new());
+            if let Some(viewer::session::Hovered::Face(face)) = d.session().hover()
+                && format!("{:?}", face.name).contains("Cap(End)")
                 && found.iter().all(|(body, _)| *body != face.node)
             {
                 found.push((face.node, at));
             }
+            if found.len() == 2 {
+                break;
+            }
         }
+        found.sort_by(|(_, a), (_, b)| a.x.total_cmp(&b.x));
         let [left, right] = found[..] else {
-            panic!("the premise: both blocks are clicked: {found:?}")
+            panic!("the premise: both blocks' tops are seen: {found:?}")
         };
+        pick(&mut d, right.1);
         (d, [left.1, right.1])
     }
 
@@ -2152,6 +2136,279 @@ mod one_reader {
         pick(&mut d, right);
         click(&mut d, "Commit assertion");
         assert_eq!(selected_kind(&d), "Assertion");
+    }
+
+    /// The bound of the selected requirement, as written, and the
+    /// variable it reads.
+    fn bound(d: &Driver) -> (pncad::document::Formula, pncad::document::VarId) {
+        use pncad::document::SlotId;
+        let (doc, node) = (d.session().committed_doc(), selected_node(d));
+        let written = doc.slot_expansion(node, SlotId::Bound).expect("a bound");
+        let read = doc.slot(node, SlotId::Bound).expect("a bound");
+        (written, read)
+    }
+
+    /// The bound of the selected requirement evaluated, a length in
+    /// metres or a count.
+    fn bound_value(d: &Driver) -> f64 {
+        let row = viewer::props::slot_rows(d.session().committed_doc(), selected_node(d))
+            .into_iter()
+            .find(|row| row.slot == pncad::document::SlotId::Bound)
+            .expect("the bound is a row");
+        row.value.expect("reads").one().expect("one value").as_f64()
+    }
+
+    /// **The bound of a requirement about a distance or a gap is typed
+    /// on its own row**, as any value is: with a unit, as an expression,
+    /// with a variable, and each undone.
+    ///
+    /// Red where the row is missing (its `0 mm` is not on the screen),
+    /// where what is typed is not what the bound holds, or where one
+    /// undo leaves it.
+    #[test]
+    fn a_distance_or_a_gap_has_its_bound_typed_on_its_row() {
+        for measure in ["distance", "gap"] {
+            let (mut d, [left, right]) = two_blocks("one-reader-bound");
+            click(&mut d, "New variable…");
+            enter_name(&mut d, "limit");
+            click(&mut d, "length");
+            click(&mut d, "Create variable");
+            d.settle().expect("settles");
+            click(&mut d, "Require");
+            click(&mut d, "Assertion tool…");
+            pick(&mut d, left);
+            pick(&mut d, right);
+            click(&mut d, measure);
+            click(&mut d, "Commit assertion");
+            // The value at the end of the row, past its label and any
+            // formula written before it.
+            let bound_field = |d: &Driver| {
+                let label = d.find("bound", 0).expect("the bound's own row");
+                d.screen()
+                    .iter()
+                    .filter(|run| run.text != "…" && run.text != "bound")
+                    .filter(|run| !run.text.starts_with("= "))
+                    .filter_map(|run| run.at(&run.text))
+                    .find(|at| at.x > label.x && (at.y - label.y).abs() < 4.0)
+                    .unwrap_or_else(|| panic!("{measure}'s bound: {}", d.dump()))
+            };
+            assert_eq!(bound_value(&d), 0.0, "{measure} starts at contact");
+
+            // The field has the keyboard and its text is selected.
+            enter(&mut d, "0.3 cm", true);
+            assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
+
+            let at = bound_field(&d);
+            pick(&mut d, at);
+            enter(&mut d, "1 mm + 1 mm", false);
+            assert!((bound_value(&d) - 0.002).abs() < 1e-12, "{}", d.dump());
+
+            let at = bound_field(&d);
+            pick(&mut d, at);
+            enter(&mut d, "limit", false);
+            let limit = d.session().committed_doc().var_named("limit");
+            assert_eq!(Some(bound(&d).1), limit, "{measure}: {}", d.dump());
+
+            click(&mut d, "Undo");
+            assert!((bound_value(&d) - 0.002).abs() < 1e-12, "{}", d.dump());
+            click(&mut d, "Undo");
+            assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
+
+            // An angle bounds no length: the field keeps what was typed,
+            // and says why under it.
+            let at = bound_field(&d);
+            pick(&mut d, at);
+            enter(&mut d, "10 deg", false);
+            assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
+            let dump = d.dump();
+            assert!(dump.contains("10 deg"), "{measure}: {dump}");
+            let why = "that is an angle, and this is a length";
+            assert!(said(&dump, why), "{measure}: {dump}");
+            d.key(egui::Key::Escape, egui::Modifiers::NONE)
+                .expect("a key");
+            d.settle().expect("settles");
+            assert!(!said(&d.dump(), why), "{measure}: {}", d.dump());
+        }
+    }
+
+    /// `name` typed in the variable form's field, which has the cursor.
+    fn enter_name(d: &mut Driver, name: &str) {
+        d.type_text(name).expect("typed");
+        d.settle().expect("settles");
+    }
+
+    /// **What each measure is, on its hover, and the ones the picks
+    /// rule out greyed with the reason**: two faces are not a body to
+    /// count the solids of.
+    ///
+    /// Red where a choice says nothing, where `solids` is taken over two
+    /// faces, or where its hover does not say why it is not.
+    #[test]
+    fn a_measure_says_what_it_is_and_one_the_picks_rule_out_says_why() {
+        use viewer::combine::AssertionMeasure as M;
+        let (mut d, [left, right]) = two_blocks("one-reader-measures");
+        click(&mut d, "Require");
+        click(&mut d, "Assertion tool…");
+        for measure in M::ALL {
+            d.hover(measure.label(), 0).expect("the choice");
+            d.settle().expect("settles");
+            let dump = d.dump();
+            assert!(said(&dump, measure.meaning()), "{measure:?}: {dump}");
+        }
+        pick(&mut d, left);
+        pick(&mut d, right);
+        d.hover("solids", 0).expect("the choice");
+        d.settle().expect("settles");
+        let dump = d.dump();
+        let why = "solids reads one body, and the first seat holds a face";
+        assert!(said(&dump, why), "{dump}");
+        assert!(said(&dump, M::Solids.meaning()), "{dump}");
+        let pressed = d.click("solids", 0);
+        assert!(
+            matches!(
+                pressed,
+                Err(viewer::app::drive::DriveError::Disabled { .. })
+            ),
+            "greyed: {pressed:?}"
+        );
+        click(&mut d, "Commit assertion");
+        let doc = d.session().committed_doc();
+        let Some(pncad::document::Node::Assertion(claim)) = doc.node(selected_node(&d)) else {
+            panic!("a requirement is selected: {}", d.dump())
+        };
+        assert!(
+            matches!(claim, pncad::document::Claim::Clearance { .. }),
+            "the greyed choice is not taken: {claim:?}"
+        );
+    }
+
+    /// **A clearance's one bound and a value's are called alike**, each
+    /// on a row of its own under the row that says how it bounds.
+    ///
+    /// Red where two rows of a requirement read alike, or a clearance
+    /// held to one bound calls it the low end of a band.
+    #[test]
+    fn a_requirements_two_rows_are_called_by_what_each_sets() {
+        for measure in ["clearance", "distance"] {
+            let (mut d, [left, right]) = two_blocks("one-reader-rows");
+            click(&mut d, "Require");
+            click(&mut d, "Assertion tool…");
+            pick(&mut d, left);
+            pick(&mut d, right);
+            click(&mut d, measure);
+            click(&mut d, "Commit assertion");
+            for label in ["must be", "bound"] {
+                assert!(d.find(label, 0).is_ok(), "{measure}: {}", d.dump());
+                assert!(d.find(label, 1).is_err(), "{measure}: {}", d.dump());
+            }
+            assert!(d.find("low bound", 0).is_err(), "{measure}: {}", d.dump());
+        }
+    }
+
+    /// **Text of the wrong kind stays in its field**, with the reason
+    /// under it, at a plain slot, a clearance's bound and a value's.
+    /// Each field has the keyboard as the press that makes its node lands.
+    ///
+    /// Red where the field goes back to the value held and what was typed
+    /// is gone.
+    #[test]
+    fn a_field_keeps_text_of_the_wrong_kind_and_says_why() {
+        for at in ["Extrude", "clearance", "distance"] {
+            let mut d = if at == "Extrude" {
+                let mut d = plate("one-reader-kind");
+                click(&mut d, "Add");
+                click(&mut d, "New profile");
+                click(&mut d, "Add rectangle loop");
+                // Past the graph's box of that name.
+                press(&mut d, "Extrude", 1);
+                d
+            } else {
+                let (mut d, [left, right]) = two_blocks("one-reader-kind");
+                click(&mut d, "Require");
+                click(&mut d, "Assertion tool…");
+                pick(&mut d, left);
+                pick(&mut d, right);
+                click(&mut d, at);
+                click(&mut d, "Commit assertion");
+                d
+            };
+            enter(&mut d, "10 deg", false);
+            let dump = d.dump();
+            assert!(dump.contains("10 deg"), "{at}: {dump}");
+            let why = "that is an angle, and this is a length";
+            assert!(said(&dump, why), "{at}: {dump}");
+        }
+    }
+
+    /// **A name typed as a requirement's bound is joined to it**: the
+    /// form offers the variable at the bound's own dimension and number,
+    /// a length or a count, and Create declares it and enters it there
+    /// as one step.
+    ///
+    /// Red where the form asks for the dimension, or where the variable
+    /// is made and the bound does not read it.
+    #[test]
+    fn a_name_typed_as_a_bound_is_joined_to_it() {
+        use pncad::document::{AssertionRelation, Formula, Operand};
+        use viewer::session::{AssertedSeat, DocSession, SessionOp};
+        for (text, offered, now) in [
+            ("limit", "length, 0.3 cm", 0.003),
+            ("2 * limit", "length, 0.3 cm", 0.006),
+        ] {
+            let (mut d, [left, right]) = two_blocks("bound-offer");
+            click(&mut d, "Require");
+            click(&mut d, "Assertion tool…");
+            pick(&mut d, left);
+            pick(&mut d, right);
+            click(&mut d, "distance");
+            click(&mut d, "Commit assertion");
+            enter(&mut d, "0.3 cm", true);
+            let steps = d.session().history().len();
+            click(&mut d, "0.3 cm");
+            enter(&mut d, text, false);
+            assert!(d.dump().contains(offered), "{text}: {}", d.dump());
+            click(&mut d, "Create variable");
+            assert!((bound_value(&d) - now).abs() < 1e-12, "{}", d.dump());
+            let limit = d.session().committed_doc().var_named("limit");
+            let written = format!("{:?}", bound(&d).0);
+            let read = format!("{:?}", limit.expect("declared"));
+            assert!(written.contains(&read), "{text}: {written}");
+            assert_eq!(d.session().history().len(), steps + 1, "one step");
+            click(&mut d, "Undo");
+            assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
+            assert_eq!(d.session().committed_doc().var_named("limit"), None);
+        }
+
+        let tol = pncad::tolerance::witness();
+        let (doc, _, copies) = viewer::test_support::two_blocks_apart(tol);
+        let mut made = DocSession::inline(doc, tol);
+        let asserted = made.perform(SessionOp::AssertSolids {
+            of: AssertedSeat::Body(Operand::Node(copies[0])),
+            relation: AssertionRelation::AtLeast,
+            bound: Formula::count(3),
+        });
+        assert!(asserted.refusal.is_none(), "{:?}", asserted.refusal);
+        let node = asserted.made.expect("made");
+        let prefs = common::tempdir("bound-offer-count").join("prefs.toml");
+        let mut d = Driver::start_on(prefs, tol, Some(made.committed_doc().clone()))
+            .expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        click(&mut d, "Assertion");
+        assert_eq!(selected_node(&d), node, "{}", d.dump());
+        click(&mut d, "3");
+        enter(&mut d, "least", false);
+        assert!(d.dump().contains("count, 3"), "{}", d.dump());
+        click(&mut d, "Create variable");
+        assert_eq!(bound_value(&d), 3.0, "{}", d.dump());
+        let least = d.session().committed_doc().var_named("least");
+        assert_eq!(Some(bound(&d).1), least, "{}", d.dump());
+    }
+
+    /// Whether `dump` says `words`, wherever its lines break.
+    fn said(dump: &str, words: &str) -> bool {
+        let flat = |text: &str| text.replace('⏎', " ");
+        flat(dump).contains(&flat(words))
     }
 
     /// The pattern is its placement over an index, and a projection a
@@ -2392,38 +2649,6 @@ mod one_reader {
         assert_eq!(*d.session().selection(), since, "it stands");
     }
 
-    /// A redo is a selection the program makes, so it leaves an
-    /// unfinished outline where it was too.
-    #[test]
-    fn a_redo_keeps_an_unfinished_outline() {
-        let mut d = plate("one-reader-redo-outline");
-        // Room for a second loop's rows under the first's.
-        d.resize(egui::vec2(1600.0, 2400.0));
-        d.settle().expect("settles");
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        let profile = d.session().selection().clone();
-        click(&mut d, "Add rectangle loop");
-        d.click("Extrude", 1).expect("the profile's button");
-        d.settle().expect("settles");
-        click(&mut d, "Undo");
-        assert_eq!(*d.session().selection(), profile);
-        begin_a_path(&mut d, 1);
-        assert!(d.dump().contains("pending"), "the premise: {}", d.dump());
-        click(&mut d, "Redo");
-        let dump = d.dump();
-        assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
-        assert!(!dump.contains("were discarded"), "{dump}");
-        let stays = "made; the changes pending in the profile editor stay open on Profile";
-        assert!(dump.contains(stays), "and the line says so: {dump}");
-        // A creation too, whose press moves nothing in the pane.
-        click(&mut d, "Add");
-        click(&mut d, "New profile");
-        let dump = d.dump();
-        assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
-        assert!(dump.contains(stays), "said again: {dump}");
-    }
-
     /// **An assertion stands in no space, so a datum made with it
     /// selected goes in the world**, and the button says so.
     #[test]
@@ -2472,21 +2697,6 @@ mod one_reader {
         assert!(!d.shows("Discard pending changes"), "{}", d.dump());
         d.hover("Undo", 0).expect("the button");
         assert!(d.dump().contains("nothing to undo"), "{}", d.dump());
-    }
-
-    /// The profile editor's, over an outline begun and not finished.
-    #[test]
-    fn undo_is_live_over_an_unfinished_outline_with_no_history() {
-        let mut d = plate("one-reader-undo-outline");
-        d.resize(egui::vec2(1600.0, 2400.0));
-        d.settle().expect("settles");
-        click(&mut d, "Profile");
-        click(&mut d, "Add path loop");
-        assert!(d.dump().contains("pick a verb"), "{}", d.dump());
-        assert!(d.shows("Discard pending changes"), "{}", d.dump());
-        click(&mut d, "Undo");
-        assert!(!d.dump().contains("pick a verb"), "{}", d.dump());
-        assert!(!d.shows("Discard pending changes"), "{}", d.dump());
     }
 
     /// **An undo and a redo of the datum being edited say nothing of its
@@ -2602,5 +2812,58 @@ mod one_reader {
             click(&mut d, press);
         }
         d
+    }
+
+    /// **A unit picked for a row of a profile is one undo step**: the menu
+    /// of a `line to` sets the unit of both coordinates, and one Undo puts
+    /// both back.
+    ///
+    /// *Breaks if* the row's menu writes one step for each number.
+    #[test]
+    fn a_unit_picked_for_a_profile_row_is_one_undo_step() {
+        use pncad::geom_core::Point2;
+        use pncad::profile::{Step, Target};
+        let to = |x, y| Step::LineTo(Target::Point(Point2::new(x, y)));
+        let tol = pncad::tolerance::witness();
+        let doc = pncad::document::Doc::empty_derived("drive-row-unit", tol);
+        let mut session = common::inline_without_door(doc, tol);
+        let outline = common::shape(&[
+            Step::At(Point2::new(0.0, 0.0)),
+            to(0.02, 0.0),
+            to(0.02, 0.01),
+            Step::LineTo(Target::Start),
+        ]);
+        let loops = vec![outline];
+        common::session_insert(
+            &mut session,
+            viewer::session::SessionOp::AddProfile { loops },
+        );
+        let home = common::tempdir("drive-row-unit");
+        let file = home.join("row.pncad");
+        let saved = session.perform(viewer::session::SessionOp::Save(file.clone()));
+        assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
+        let mut d = Driver::start(home.join("prefs.toml"), tol).expect("the app starts");
+        d.open(&file).expect("opens");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        click(&mut d, "Profile");
+        let in_cm = |d: &Driver| {
+            let written = d.screen().iter().filter(|run| run.visible().is_some());
+            written.filter(|run| run.text.ends_with(" cm")).count()
+        };
+        assert_eq!(in_cm(&d), 0, "{}", d.dump());
+        let steps = d.session().history().len();
+        // The third row: the line to (20, 10) mm.
+        d.click("\u{2630}", 2).expect("the row's menu");
+        d.settle().expect("settles");
+        click(&mut d, "unit");
+        click(&mut d, "cm");
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("closes the menu");
+        d.settle().expect("settles");
+        assert_eq!(in_cm(&d), 2, "both coordinates: {}", d.dump());
+        assert_eq!(d.session().history().len(), steps + 1, "one step");
+        click(&mut d, "Undo");
+        assert_eq!(in_cm(&d), 0, "one Undo: {}", d.dump());
     }
 }

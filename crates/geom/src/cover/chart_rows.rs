@@ -13,7 +13,8 @@
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom_core::lift::Embed;
-use geom_core::{Bounds as _, Interval, Point3, Real as _, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real as _, Tol, Vec3};
 
 use crate::cover::{ParamWindow, Site};
 use crate::curves::boxes::ArcWindow;
@@ -334,7 +335,7 @@ fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() 
 /// parameters (a plane's `[-1, 1]²`, a cylinder's and a cone's
 /// `[0, 1] × [1, 11]`, a revolved kind's `[0.4, 1.4] × [0.2, 1.2]`): from
 /// each point of a 5 × 5 grid of it, the cover's nearest distance
-/// ([`Cover::distance_range`](crate::cover::Cover::distance_range)) is
+/// ([`Cover::nearest_from`](crate::cover::Cover::nearest_from)) is
 /// at most [`rounding`]. Red if a cover holds only the rectangle's
 /// corners or its two iso-`v` arcs, not the region between them: its
 /// support is the same, but the plane's reads about `1.4` from the
@@ -366,7 +367,7 @@ fn a_rectangles_cover_reads_no_distance_from_its_own_points() {
                 let p = enclosed.point_eval(pu, pv);
                 let mid = |x: Interval| f64::midpoint(x.lo(), x.hi());
                 let q = Point3::new(mid(p.x), mid(p.y), mid(p.z));
-                let (near, _) = cover.distance_range(&Site::Point(q));
+                let near = cover.nearest_from(&Site::Point(q));
                 assert!(
                     near <= rounding,
                     "{what} {u:?} × {v:?}: the cover reads {near:e} from its own point \

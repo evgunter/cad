@@ -1,6 +1,6 @@
 //! **What refuses a face narrower than the band.** The certificate reads
 //! a plane corner's sides by their signs alone (`injective`'s
-//! `SELF_INTERSECTION_CORNER`). It refuses a narrow strip's end itself
+//! `InjectiveRead::Corner`). It refuses a narrow strip's end itself
 //! by a distance, its cap within the band of its base
 //! (`an_end_narrower_than_the_band_is_not_read`). These rows pin, by kind
 //! and at both scalars, what refuses the faces that end does not reach:
@@ -152,7 +152,10 @@ macro_rules! dip_asked {
             tol(),
         );
         describe_as_intersections(&mut body, tol());
-        let g = crate::geometric(&body, tol()).expect("tier 3 passes the dip");
+        // A cap whose dip comes within the band of its base stands so over
+        // its own edge, which tier 3's self-meeting arm refuses first.
+        let (g, near) = crate::validate::ConstructionFacts::geometric_but_self_near(&body, tol())
+            .expect("tier 3 passes the dip, or finds it near itself");
         // The base `(0, 0) → (2e-2, 0)` is side 0 and the dip's right wall
         // `(2e-2, 1e-2) → (1e-2, w)` side 2; mirrored, the profile runs the
         // other way and they are sides 3 and 1.
@@ -167,6 +170,10 @@ macro_rules! dip_asked {
             budgets(4_096),
         )
         .verdict;
+        assert!(
+            near.is_empty() || whole != Embedding::Embedded,
+            "embedded, and tier 3 refuses it: {near:?}"
+        );
         let alone = embedded(&g, vec![base, wall], band(), budgets(4_096)).verdict;
         let edge_faces: std::collections::BTreeMap<_, _> = body
             .edges()
@@ -236,21 +243,25 @@ macro_rules! narrow_faces_at {
                     "{what}: a dip {w:e} over its base refuses naming a cap's edge along one \
                      side of the gap, in the band of the wall on the other: {whole:?}"
                 );
-                let in_band = |lo: f64| zero < lo && lo <= k;
+                // The dip's vertex stands `w` over the base's wall, to the
+                // rounding of a coordinate a centimetre out.
+                let in_band = |(lo, hi): (f64, f64)| {
+                    zero < lo && lo <= k && lo <= w + 1e-17 && w - 1e-17 <= hi
+                };
                 let read = match &alone {
-                    Embedding::Refused(EngineRefusal::BandGap { separation: (lo, _), .. })
-                        if in_band(*lo) => Some(false),
+                    Embedding::Refused(EngineRefusal::BandGap { separation, .. })
+                        if in_band(*separation) => Some(false),
                     Embedding::Refused(EngineRefusal::BracketBudget {
-                        separation: (lo, _),
+                        separation,
                         ..
-                    }) if in_band(*lo) => Some(true),
+                    }) if in_band(*separation) => Some(true),
                     _ => None,
                 };
                 assert_eq!(
                     read,
                     Some(matches!(pose, Pose::Turned)),
-                    "{what}: the base's wall and the dip's, alone, refuse by a bracket in the \
-                     band, at its budget where turned: {alone:?}"
+                    "{what}: the base's wall and the dip's, alone, refuse by a bracket of the \
+                     dip's distance in the band, at its budget where turned: {alone:?}"
                 );
             }
         }

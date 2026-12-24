@@ -2,8 +2,9 @@
 id: the-tree-calls-a-boolean-boolean-where-a-join-says-subtract
 kind: issue
 title: The tree calls a Boolean node "Boolean <tag>" where a name's join on the same screen says "Subtract <tag>"
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -18,3 +19,7 @@ The fix is one spelling. The likeliest is for `node_kind_noun` to say a Boolean 
 ## Priced (2026-10-11)
 
 P4 E: naming and order hygiene in labels and lists.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+There is no `Node::Boolean` now. `spoken::node_kind_noun` (`crates/editor-core/src/spoken.rs`) says `Union`, `Intersect` or `Subtract`, and the viewer names a node through it.

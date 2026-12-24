@@ -21,7 +21,7 @@ use geom_core::{Affine3, Band, Point2, Point3, Tol, UnitVec3, Vec3};
 use profile::{ArcSweep, bulge_from_center, test_support::bulge_loop};
 use sweep::{Revolution, revolve};
 use topo::splitting::{SplitError, SplitPart, SplitPlane, SplitReduceError, split};
-use topo::{AtRestBody, Body, POSE_UNIT_NORM, transform_rigid};
+use topo::{AtRestBody, Body, transform_rigid};
 
 fn sq(x: f64) -> f64 {
     x * x
@@ -390,7 +390,7 @@ fn split_and_check(
 ) -> Result<(), SplitError> {
     let cut = SplitPlane {
         origin: map.transform_point(Point3::new(n.x * d, n.y * d, n.z * d)),
-        normal: UnitVec3::new(map.transform_vec(n), POSE_UNIT_NORM, band()).unwrap(),
+        normal: UnitVec3::new(map.transform_vec(n), topo::PoseQueryRead::UnitNorm, band()).unwrap(),
     };
     let result = split(posed, &cut, Tol::witness())?;
     for (part, sign, side) in [
@@ -566,7 +566,7 @@ fn every_cut_clear_of_a_partial_turn_sphere_face_splits() {
     // row passes.
     test_utils::kernel_limit::pinned_row(
         geom_core::Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "the partial-turn sphere faces",
         every_cut_clear_of_a_partial_turn_sphere_face_splits_row,
     );

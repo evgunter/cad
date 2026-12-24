@@ -20,25 +20,22 @@
 //! One record rather than one match per attribute, and the reason is
 //! `pick_payload`'s second one rather than `mate_payload`'s
 //! arithmetic: **several arms are unreachable from Python**.
-//! `escalated` and `unsupported` need the shell door to escalate on a
-//! subject the registry gathered, and most of the at-rest check's
-//! could-not-look reasons need a census verdict nothing in the
-//! authoring surface arranges. Sited here, `src/tests.rs` can build
+//! most of the at-rest check's could-not-look reasons
+//! need a census verdict nothing in the authoring surface arranges. Sited here, `src/tests.rs` can build
 //! the arms the façade's types allow and read what each one puts on
 //! the wire; sited in `py/`, the projection of those arms would be
 //! pinned nowhere at all.
 //!
 //! # What is not here
 //!
-//! A NESTED REFUSAL is not flattened into its FIELDS. `Escalated` and
-//! `Unsupported` each hold the shell door's own typed refusal, and the
-//! at-rest arm the validator's finding or the gather's refusal, shared
-//! whole; which shell, and which face, belong to those types' own
-//! vocabularies. What crosses here is the word a caller branches on —
-//! `inner_variant` for the inner refusal's discriminant — and the
-//! prose those types render, as `reason`. A finding the evidence
-//! carries whole (an interference, a carried row) crosses on the
-//! Python value, as a coincidence's row does.
+//! A NESTED REFUSAL is not flattened into its FIELDS. The at-rest
+//! arm holds the validator's finding
+//! or the gather's refusal, shared whole; which shell, and which face,
+//! belong to those types' own vocabularies. What crosses here is the
+//! word a caller branches on — `inner_variant` for the inner refusal's
+//! discriminant — and the prose those types render, as `reason`. A
+//! finding the evidence carries whole (an interference, a carried row)
+//! crosses on the Python value, as a coincidence's row does.
 
 use std::borrow::Cow;
 
@@ -46,7 +43,7 @@ use pncad::document::{AtRestEvidence, CheckEvidence};
 
 use crate::tags::{
     at_rest_evidence_tag, coincidence_relation_tag, decision_site_tag, product_error_tag,
-    shell_classify_error_tag, validation_error_tag,
+    validation_error_tag,
 };
 
 /// What one [`CheckEvidence`] arm carries, every field present.
@@ -61,10 +58,8 @@ pub struct CheckEvidencePayload<'a> {
     pub expected: Option<u32>,
     /// The underlying refusal's own prose, where the arm holds one.
     pub reason: Option<Cow<'a, str>>,
-    /// **The shell door's own refusal**, as the branchable word
-    /// ([`crate::tags::shell_classify_error_tag`]) — which of its
-    /// ways it refused, on the two arms that carry one; and on `at_rest`,
-    /// the inner validator finding's or gather refusal's word
+    /// **The inner refusal**, as the branchable word: on `at_rest` the inner
+    /// validator finding's or gather refusal's
     /// ([`AtRestPayload::inner_variant`]).
     pub inner_variant: Option<&'static str>,
     /// **Why the at-rest check could not look**, as the branchable word
@@ -149,22 +144,6 @@ pub fn check_payload(evidence: &CheckEvidence) -> CheckEvidencePayload<'_> {
             expected: Some(*expected),
             ..none
         },
-        // The shell door's refusal is another type's vocabulary, so
-        // its arms cross as that vocabulary's own word beside the
-        // sentence it renders — the tag is what a caller branches on,
-        // the prose is what it reads.
-        CheckEvidence::Escalated { source } | CheckEvidence::Unsupported { source } => {
-            CheckEvidencePayload {
-                // The shell door's reading, at a build, as the check
-                // reads it.
-                reason: Some(Cow::Owned(
-                    // reads-at: build — the shell door's refusal, read at the build the check ran
-                    source.render(pncad::geom_brep::recourse::Reading::Build),
-                )),
-                inner_variant: Some(shell_classify_error_tag(source)),
-                ..none
-            }
-        }
         // The tag is the whole answer: the subject is what was not used.
         CheckEvidence::Unused { .. } => none,
         // The row's two words, the residual's sentence as the reason

@@ -4,7 +4,9 @@
 //! here.
 //!
 //! - [`BooleanDecision`]: which decision `BooleanError::Escalated`
-//!   escalated on, set at the site that wraps the escalation.
+//!   escalated on, set at the site that wraps the escalation, or by the
+//!   reading itself where its family names its question ([`OneQuestion`],
+//!   [`CoincidenceQuestion`]).
 //!   [`BooleanDecision::written`] composes the whole sentence from the
 //!   decision and its verdict: a coincidence between the two solids its
 //!   subject ([`Coincide::subject`]) and its own ending from its own
@@ -23,7 +25,8 @@
 //!   [`NEIGHBOUR_OFFSET`], as their escalations do.
 //!
 //! A coincidence is a decision each wrap site states, naming which
-//! question it asks ([`Coincide`]) and carrying what the door read of
+//! question it asks ([`Coincide`]; the reading names it where its family
+//! is a [`CoincidenceQuestion`]) and carrying what the door read of
 //! the pair's declaration ahead of it ([`DeclarationRead`]), which only
 //! the declared-pairs lookup mints as settling: the refusal offers a
 //! declaration only where one read ahead would settle the question.
@@ -58,7 +61,7 @@ const LOCUS_LENGTH_LEVER: &str =
     "make the faces touch along a clearly longer line, or move the parts clearly apart";
 
 /// [`BooleanDecision::CylinderAxes`]'s subject, the sentence the carrier
-/// ladder's own axis rung (`carrier_cyl_axis_parallel`) reads in too.
+/// ladder's own axis rung (`geom_brep::CarrierEqRead::CylAxisParallel`) reads in too.
 pub(crate) const CYLINDER_AXES_PARALLEL: &str = "whether two cylinders' axes are parallel";
 
 /// The corner edge-length lever as a literal, for `concat!`
@@ -88,7 +91,8 @@ const BOUNDARY_MEETING_LEVER: &str =
     "move the parts so the edge clearly crosses that curve or clearly parts from it";
 
 /// Which decision a Boolean escalation came from, set at the site that
-/// wraps the escalation.
+/// wraps the escalation, or by the reading itself where its family asks
+/// one question (`OneQuestion`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(strum::EnumDiscriminants))]
 #[cfg_attr(
@@ -143,7 +147,7 @@ pub enum BooleanDecision {
     /// residual on a point the kernel placed.
     SplitPointOnCircle,
     /// Which way a ring that a fate cut closes in a dropped coincident
-    /// face winds about the face's normal (`fate::ring_winding`, its
+    /// face winds about the face's normal (`fate::winds_ccw`, its
     /// signed area over its length): either definite sign passes, and a
     /// ring that reads in band refuses rather than divide the face the
     /// wrong way round.
@@ -156,7 +160,7 @@ pub enum BooleanDecision {
     WallRoots(WallRung),
     /// Whether the axes of a cylinder face of each solid are parallel,
     /// so the walls meet in rulings: the sine between the axes levered
-    /// across the operation's region (`cc_axes_parallel`, the pair's
+    /// across the operation's region (`geom_brep::CcDecision::Parallel`, the pair's
     /// pose on its section value).
     CylinderAxes,
     /// How many times a straight edge crosses a torus: the certified
@@ -177,12 +181,12 @@ pub enum BooleanDecision {
     BoundaryMeeting,
     /// Where a straight edge crosses a sphere: the line × sphere
     /// quadratic's discriminant (`curve_face::line_quadric::line_sphere_roots`,
-    /// `curve_face_pose_disc`).
+    /// `geom_brep::EdgeFacePose::Disc`).
     SphereRoots,
     /// Where an arc crosses a sphere: the conic × quadric door's rows
     /// (`conic_quadric`) — on a circle, or an ellipse whose second
     /// harmonic is in the zero band, its first-harmonic arm's extremes
-    /// (`curve_face_pose_extreme`), read for a constant
+    /// (`geom_brep::EdgeFacePose::Extreme`), read for a constant
     /// residual and for either end of the range; otherwise the
     /// half-angle quartic's rows.
     ArcSphereRoots,
@@ -224,25 +228,25 @@ pub enum BooleanDecision {
     /// bound, so its margin never passes.
     ConicBend,
     /// Whether two directions at a corner, read parallel, point the same
-    /// way or opposite ways (`germ_sense`, the star's one sense reading): the cosine levered at the
+    /// way or opposite ways (`GermOrderRead::Sense`, the star's one sense reading): the cosine levered at the
     /// corner's arm, `|cos| ≈ 1` once parallelism read zero, so what it
     /// measures is the arm, and either definite sign passes. A decided
     /// zero refuses with its decided margin, as the in-band arm does.
     DirectionSense,
     /// Which side of a face a corner's bisector leaves on, between two
     /// edges of the corner definitely on one side of it
-    /// (`bool_sector_bisector_side`): either definite side passes, and a
+    /// (`ReclassifyRead::BisectorSide`): either definite side passes, and a
     /// reading in the zero band, reachable only where the band's ratio
     /// is 2 or less, refuses rather than read the wrong side.
     BisectorSide,
     /// Whether the two faces at a seam edge of the result cross there or
-    /// touch tangentially (`dihedral_wedge`, as the result's seam
+    /// touch tangentially (`geom_brep::WedgeRead::Wedge`, as the result's seam
     /// re-description reads it): every definite verdict passes (a crease
     /// on a positive margin, a smooth join on zero). Asked of the result,
     /// after every declaration was spent, so none is read.
     SeamWedge,
     /// Whether the two faces touching along a seam of the result curve
-    /// apart there or share their curvature (`tangent_second_order`, the
+    /// apart there or share their curvature (`geom_brep::WedgeRead::SecondOrder`, the
     /// must-carry rule's second-order reading at a station of a smooth
     /// seam): both definite verdicts pass (the intrinsic tangency on a
     /// positive margin, the conventional description on zero). Asked of
@@ -498,7 +502,7 @@ pub enum Coincide {
     /// Whether two plane faces of the two solids, meeting at a shared
     /// vertex, cross resolvably there: their normals' cross levered at the
     /// shorter of the two corners' arms (`fan::meeting`'s
-    /// `bool_faces_parallel`), a magnitude, where only a definite tilt
+    /// `FanRead::Parallel`), a magnitude, where only a definite tilt
     /// passes. A pair the glue door glued reads its record and never asks
     /// it; an unglued pair read parallel there is no coplanar lump, which
     /// speaks for the faces' whole spans, but a refusal. Making the pose
@@ -513,11 +517,11 @@ pub enum Coincide {
     /// pierce).
     CornerBound,
     /// Whether an edge of one solid runs along an edge of the other
-    /// (`bool_ee_collinear`, a norm): along it passes, and so does a
+    /// (`SectorPairRead::EdgesCollinear`, a norm): along it passes, and so does a
     /// clear angle.
     EdgeOnEdge,
     /// Whether plane faces of the two solids along an edge they share
-    /// overlap or only touch (`link_wedge`, the membership tie): where
+    /// overlap or only touch (`LinkRead::Wedge`, the membership tie): where
     /// one solid's flank lies in the plane of the other's, its distance
     /// from the common line in that plane, drawn in to the other flank's
     /// reach, so what it measures is the corner's shorter edge; either
@@ -705,20 +709,20 @@ impl Coincide {
 /// read it pass it, and [`super::decision_words`] states its words.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parallelism {
-    pub predicate: &'static str,
+    pub predicate: super::sectors::SectorPairRead,
     pub coincide: Coincide,
 }
 
 /// Two bound directions of one vertex's sectors, read along one ray.
 pub(super) const BOUNDS_PARALLEL: Parallelism = Parallelism {
-    predicate: "bool_dir_parallel",
+    predicate: crate::boolean::sectors::SectorPairRead::BoundsParallel,
     coincide: Coincide::Sectors,
 };
 
 /// Two directions mentioned at one site, read along one ray: an edge of
 /// one solid along an edge of the other.
 pub(super) const RAY_COLLINEAR: Parallelism = Parallelism {
-    predicate: "bool_ee_collinear",
+    predicate: crate::boolean::sectors::SectorPairRead::EdgesCollinear,
     coincide: Coincide::EdgeOnEdge,
 };
 
@@ -928,14 +932,14 @@ const CUT_RING_WINDING: &str = "move the parts so the region one coincident face
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum SphereQuestion {
     /// Whether the sphere crosses a plane face's carrier or clears it
-    /// (`bool_sphere_extent_gap`, `r − |s|`): either definite side
+    /// (`BooleanOpsRead::SphereExtentGap`, `r − |s|`): either definite side
     /// passes. A decided zero, a tangency, passes where the section
     /// certificate places the touch off one of the faces, and refuses
     /// with its margin otherwise. An in-band margin refuses with its
     /// margin: the certificate reads the same margin as undecided
     /// (R-tan).
     AgainstPlane,
-    /// Whether two spheres stand apart (`bool_sphere_sphere_gap`): a
+    /// Whether two spheres stand apart (`BooleanOpsRead::SphereSphereGap`): a
     /// positive gap passes, and a negative one goes on to
     /// [`SphereQuestion::Nested`]. A decided zero, spheres touching
     /// from outside, passes where the section certificate places the
@@ -944,7 +948,7 @@ pub enum SphereQuestion {
     /// [`SphereQuestion::AgainstPlane`].
     Apart,
     /// Whether the smaller of two overlapping spheres lies strictly
-    /// inside the larger (`bool_sphere_sphere_nested`): a positive
+    /// inside the larger (`BooleanOpsRead::SphereSphereNested`): a positive
     /// clearance passes, and so do a negative one and a decided zero
     /// whose two spheres' faces the section certificate certifies apart.
     /// A crossing whose circle lies inside both faces cuts both
@@ -1036,7 +1040,7 @@ pub enum SelfCheck {
     /// (`germ_line` at `insert::germ_dir`): the pair was sent down
     /// the crossing path because this same margin read definitely
     /// positive upstream (`sectors::pair_search`'s
-    /// `bool_faces_parallel`), and a zero one is a
+    /// `FanRead::Parallel`), and a zero one is a
     /// `ClassificationInvariant`. (`vtxfac::pierce_germ_dir` reads its
     /// margin at another arm than the transition reading that sent it,
     /// so its in-band arm is the corners' overlap undecided.)
@@ -1047,11 +1051,13 @@ pub enum SelfCheck {
     /// reads negative, so no declaration or move of the parts reads it.
     Normals,
     /// Which way a ring run of the section winds
-    /// (`bool_ring_run_winding`): a zero area is a degenerate run
+    /// (`LoopWindingRead::RingRun`), and where its area reads zero, whether
+    /// its corners stand on its chord (`GermJoinRead::RunCornerOnChord`):
+    /// a zero area with a corner off the chord is a degenerate run
     /// (`JoinDesync`).
     RingWinding,
     /// Which way a one-vertex seam edge runs against its partner
-    /// (`bool_zip_one_vertex_sense`, `zip::one_vertex_sense`): the two
+    /// (`ZipRead::Sense`, `zip::one_vertex_sense`): the two
     /// halves leave one point along one closed curve, or one arc between
     /// two rays of a node, so a tangent or a span too short to read, or
     /// a reading in band, is a degenerate seam.
@@ -1090,19 +1096,19 @@ impl SelfCheck {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum LeverArm {
-    /// `enters_material_arm` at a pierce sector's side code: the
+    /// `geom_brep::EntersRead::EntersArm` at a pierce sector's side code: the
     /// reach of the bound it reads (a curved edge's extent, or the
     /// sector's arm), quoted at the departure from the face it meters
     /// over that reach, which is what a smaller tolerance has to decide.
     SectorSide,
-    /// `tangent_sector_order2_arm` at a declared-tangent sector pair:
+    /// `geom_brep::EntersRead::SectorOrder2Arm` at a declared-tangent sector pair:
     /// the sector's arm.
     SectorCurving,
-    /// `dihedral_arm` at a seam edge the result re-describes: the fold
+    /// `geom_brep::WedgeRead::Arm` at a seam edge the result re-describes: the fold
     /// of the edge's extent and its faces' radii of curvature, quoted at
     /// the wedge it meters over that fold (`geom_brep`'s `at_wedge`).
     Seam,
-    /// `gradient_alignment_lever` at a tangency's witness: the extent of
+    /// `geom_brep::WedgeRead::AlignmentLever` at a tangency's witness: the extent of
     /// the line two faces touch along, the lever their outward normals'
     /// alignment is metered over, which reads every pair square where the
     /// line has no length.
@@ -1285,6 +1291,27 @@ const fn sized(lever: &'static str, size: &'static str, passes: SizedPass) -> En
         side: RefusedSide::Lever,
         no_size: None,
     })
+}
+
+/// **A family of readings that each ask one question, whatever the
+/// site.** An undecided one raises with `?` (`From<geom_core::Escalation<D>>`
+/// for [`super::BooleanError`]), under the question its own key names.
+/// A family has no such map where a reading's question also rests on what
+/// the site knows (the declaration it read, the face it stands on), or
+/// where a reading is never raised.
+pub(super) trait OneQuestion: geom_core::decision::Decision {
+    /// The question an undecided reading is raised under.
+    fn question(self) -> BooleanDecision;
+}
+
+/// **A family of readings whose questions are coincidences of the two
+/// solids**: which coincidence is the reading's own, and what the site
+/// read of the pair's declaration ahead of it is the site's to hand over
+/// ([`super::BooleanError::with_read`]). Such a family is no
+/// [`OneQuestion`]: a `?` would drop the read.
+pub(super) trait CoincidenceQuestion: geom_core::decision::Decision {
+    /// The coincidence an undecided reading is raised under.
+    fn coincidence(self) -> Coincide;
 }
 
 impl BooleanDecision {
@@ -1675,7 +1702,9 @@ mod offer_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(in crate::boolean) mod tests {
     use super::*;
+    use crate::boolean::face_reading::FaceReadingRead;
     use crate::boolean::{BooleanError, Operand, PoisonedDatum};
+    use crate::contain::ContainRead;
     use crate::entity::{EdgeKey, VertexKey};
     use crate::euler::EulerOpError;
     use crate::splitting::SplitReduceError;
@@ -1704,7 +1733,7 @@ pub(in crate::boolean) mod tests {
         use geom_core::{Decided, Sign};
         let band = band();
         let straddle = geom_core::k_stats::straddle(
-            "bool_contact_arc_straddle",
+            ContainRead::ArcStraddle,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5 * band.zero()),
@@ -1717,14 +1746,17 @@ pub(in crate::boolean) mod tests {
         );
         let poisoned = Indeterminate {
             margin: MarginDiag::INVALID,
-            ..straddle
+            ..straddle.erased()
         };
         let said = |site, read, diag| {
             BooleanError::coincidence(site, read, diag).render(geom_brep::recourse::Reading::Build)
         };
         let tangent = DeclarationRead::Spent(GlueClass::Tangent);
         for site in [Coincide::Rim, Coincide::TangentLocus] {
-            let (after, before) = (said(site, tangent, straddle), said(site, tangent, poisoned));
+            let (after, before) = (
+                said(site, tangent, straddle.erased()),
+                said(site, tangent, poisoned),
+            );
             assert!(!after.contains(UNREADABLE_MARGIN_NOTE), "{site:?}: {after}");
             assert!(
                 before.contains(UNREADABLE_MARGIN_NOTE),
@@ -1744,8 +1776,7 @@ pub(in crate::boolean) mod tests {
         Indeterminate {
             margin,
             band: band(),
-            // UNDECIDED-NAME: the cause diag_of hands every route this suite walks
-            predicate: Some("routing_probe"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }
     }
@@ -2627,7 +2658,7 @@ pub(in crate::boolean) mod tests {
                 let problems = short_of_the_guard(&text, &[]);
                 assert!(problems.is_empty(), "{label}: {problems:?}: {text}");
                 assert!(
-                    !text.contains("routing_probe"),
+                    !text.contains(geom_core::test_support::StandIn::Reading.key()),
                     "{label}: the routing name stays out: {text}"
                 );
                 let readable = !margin.is_invalid();
@@ -2732,8 +2763,7 @@ pub(in crate::boolean) mod tests {
                 let diag = Indeterminate {
                     margin,
                     band: band(),
-                    // UNDECIDED-NAME: the cause each escalation's viewer sentence is budgeted under
-                    predicate: Some("side_of_plane"),
+                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                     terminal_sliver: false,
                 };
                 let text = format!(
@@ -2854,7 +2884,7 @@ pub(in crate::boolean) mod tests {
         else {
             panic!("an in-band point off the wall escalates: {refusal:?}");
         };
-        assert_eq!(diag.predicate, Some("bool_curved_contain_carrier"));
+        assert_eq!(diag.predicate, Some(ContainRead::CurvedCarrier.erased()));
         assert_eq!(
             decision,
             Some(crate::boolean::ContainDecision::Carrier),
@@ -2893,8 +2923,8 @@ pub(in crate::boolean) mod tests {
             })
         };
         type Carrier = fn(Indeterminate) -> geom::EllipseInvalid;
-        let rows: [(&str, &str, Carrier); 1] = [(
-            "ellipse_frame",
+        let rows: [(geom_core::Predicate, &str, Carrier); 1] = [(
+            geom::EllipseFrame::Basis.erased(),
             "whether the ellipse's frame has a basis",
             frame,
         )];
@@ -3035,7 +3065,7 @@ pub(in crate::boolean) mod tests {
     fn assert_the_gate_refuses_poison(
         body: &crate::body::Body<f64>,
         want: PoisonedDatum,
-        predicate: &str,
+        predicate: geom_core::Predicate,
         clause: &str,
     ) {
         let err = super::super::reduce::gate_maximal_faces(
@@ -3082,7 +3112,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Coincidence,
-            "plane_eq_offset",
+            geom_brep::PlaneEqRead::Offset.erased(),
             "the coincidence of two faces of the first operand is measured on a datum that is \
              not finite",
         );
@@ -3105,7 +3135,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Normal,
-            "plane_eq_parallel",
+            geom_brep::PlaneEqRead::Parallel.erased(),
             "two faces of the first operand are compared on a plane normal that is not finite",
         );
     }
@@ -3775,17 +3805,138 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// Every reading of a [`OneQuestion`] family raises under the question
+    /// named here, carrying its own reading.
+    #[test]
+    fn a_family_of_one_question_raises_under_it() {
+        fn raises<D: OneQuestion>(question: BooleanDecision) {
+            let b = band();
+            let mid = f64::midpoint(b.zero(), b.escalate());
+            for &read in D::ALL {
+                let escalation = crate::validate::decide(read, geom_core::Margin::of(mid), b)
+                    .expect_err("a margin inside the band");
+                assert_eq!(
+                    BooleanError::from(escalation).escalated(),
+                    Some((question, escalation.erased())),
+                    "{read:?}"
+                );
+            }
+        }
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        raises::<super::super::ZipRead>(BooleanDecision::SelfCheck(SelfCheck::SeamSense));
+        raises::<super::super::insert::InsertRead>(sectors);
+        raises::<super::super::node::NodeRead>(sectors);
+        raises::<crate::CrossingsApartRead>(BooleanDecision::VertexOnVertex);
+        raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
+            SphereQuestion::CutIn,
+        ));
+        raises::<crate::FateRead>(sectors);
+    }
+
+    /// The rider's readings ask six questions, each reading one: named
+    /// here by the raise a site gets.
+    #[test]
+    fn a_rider_reading_raises_under_its_own_question() {
+        use crate::SlitRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (
+                R::ClosePoleSide,
+                BooleanDecision::Sphere(SphereQuestion::CutIn),
+            ),
+            (
+                R::RiderOnCurved,
+                BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot),
+            ),
+            (R::RiderWallSide, sectors),
+            (R::RiderWallSideStraddle, sectors),
+            (R::RiderWallCoplanar, sectors),
+            (R::RiderWallBendAcross, sectors),
+            (R::RiderWallBendAcrossStraddle, sectors),
+            (R::PassAfterLeaving, BooleanDecision::RiderPass),
+            (R::PassStraddle, BooleanDecision::RiderPass),
+            (R::PassBendStraddle, BooleanDecision::RiderPass),
+            (R::ClosedDisc, BooleanDecision::ClosedDisc),
+            (R::PartingOrder, BooleanDecision::PartingOrder),
+            (R::PartingOnePoint, BooleanDecision::PartingOrder),
+            (R::PartingStraddle, BooleanDecision::PartingOrder),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// The pierce's readings ask two questions, each reading one.
+    #[test]
+    fn a_pierce_reading_raises_under_its_own_question() {
+        use crate::VertexGlueRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::NodeCapLine, sectors),
+            (R::NodeEdgeSector, sectors),
+            (R::NodeRimWedge, sectors),
+            (R::GermLine, sectors),
+            (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
+    /// A reading whose question carries the site's read of the declaration
+    /// raises under its own coincidence with that read, and with none
+    /// where the site takes no declaration.
+    #[test]
+    fn a_coincidence_reading_raises_with_the_read_its_site_hands_over() {
+        use crate::FactoredCrossingRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for &reading in R::ALL {
+            let which = match reading {
+                R::InBisector => Coincide::EdgeOnCurvedFace,
+                R::PlaneSide | R::EndOnPartner => Coincide::VertexOnCurvedFace,
+            };
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            for (read, want) in [(Some(spent), spent), (None, DeclarationRead::Moot)] {
+                assert_eq!(
+                    BooleanError::with_read(escalation, read).escalated(),
+                    Some((
+                        BooleanDecision::Coincidence(which, want),
+                        escalation.erased()
+                    )),
+                    "{reading:?}"
+                );
+            }
+        }
+    }
+
     /// The storing door's decisions (`geom_brep::certify`'s admit side and
     /// `geom_brep::curve_face::store`'s lift) have words of their own: a
     /// refusal or a flip under either never reads as a bare name.
     #[test]
     fn the_storing_doors_decisions_have_their_words() {
         for name in [
-            "conic_stored_root_on",
-            "spline_face_stored_root_on",
-            "conic_stored_root_bracket",
-            "curve_face_lift_slope",
-            super::super::face_reading::RUN_BOX_APART,
+            geom_brep::StoredRootRead::ConicOn.erased(),
+            geom_brep::StoredRootRead::SplineFaceOn.erased(),
+            geom_brep::StoredRootRead::ConicBracket.erased(),
+            geom_brep::LiftRead::Slope.erased(),
+            FaceReadingRead::RunBoxApart.erased(),
         ] {
             let words = super::super::decision_words(name);
             assert!(

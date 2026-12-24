@@ -25,7 +25,7 @@ use editor_core::{
 use geom_core::{Interval, Tol};
 
 /// Per predicate, how many definite verdicts a vector holds.
-fn counts(v: &VerdictVector) -> BTreeMap<&'static str, usize> {
+fn counts(v: &VerdictVector) -> BTreeMap<geom_core::Predicate, usize> {
     let mut out = BTreeMap::new();
     for row in &v.rows {
         for verdict in &row.verdicts {
@@ -63,10 +63,10 @@ fn vectors(doc: &ProfileDoc) -> (VerdictVector, VerdictVector) {
 }
 
 /// The `props_*` kinds of a vector, with their counts.
-fn props(v: &VerdictVector) -> BTreeMap<&'static str, usize> {
+fn props(v: &VerdictVector) -> BTreeMap<geom_core::Predicate, usize> {
     counts(v)
         .into_iter()
-        .filter(|(name, _)| name.starts_with("props_"))
+        .filter(|&(name, _)| geom_brep::props::decided_by_props(name))
         .collect()
 }
 
@@ -149,7 +149,7 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents() {
     // (`work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the point replay's parity",
         &["vectors part on [\"cup\"]"],
         a_point_replay_states_the_witnesss_vector_on_curved_documents_row,
@@ -168,7 +168,7 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
         let (witness, leaf) = vectors(&doc.doc);
         if doc.name == "plate_param" {
             assert!(
-                props(&witness).contains_key("props_rim_fit"),
+                props(&witness).contains_key(&geom_brep::RimRead::Fit.erased()),
                 "the plate's hole walls' premises are not on the vector"
             );
         }
@@ -178,7 +178,7 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
     }
     let (witness, leaf) = vectors(&round_beside_a_block(false));
     assert!(
-        props(&witness).contains_key("props_sphere_circle_fit"),
+        props(&witness).contains_key(&geom_brep::SphereFaceRead::CircleFit.erased()),
         "the ball's premises are not on the vector: {:?}",
         props(&witness)
     );
@@ -188,13 +188,11 @@ fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
     assert!(parted.is_empty(), "vectors part on {parted:?}");
 }
 
-/// **A cone's premises are on both vectors as often**: a cone beside a
-/// block lists every `props_*` kind at the witness as many times as at
-/// the replay, its `props_cone_*` among them.
-///
-/// The whole vectors are not held equal: they part on the count of
-/// `pcurve_projected_lever` rounds, at both scalars' own revolve
-/// (`work/isotail/limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`).
+/// **A cone's premises are on both vectors as often, and the vectors
+/// are one**: a cone beside a block lists every `props_*` kind at the
+/// witness as many times as at the replay, its `props_cone_*` among
+/// them, and every other decision with them: limb 2 reads a cone's lever
+/// in certification arithmetic and logs nothing for it.
 ///
 /// Red with the lifted pass logged: the witness's counts are the
 /// replay's and half again.
@@ -203,10 +201,11 @@ fn a_cones_premises_are_on_both_vectors_as_often() {
     let (witness, leaf) = vectors(&round_beside_a_block(true));
     let (w, l) = (props(&witness), props(&leaf));
     assert!(
-        w.contains_key("props_cone_nappe"),
+        w.contains_key(&geom_brep::ConeFaceRead::Nappe.erased()),
         "the cone's premises are not on the vector: {w:?}"
     );
     assert_eq!(w, l, "the two vectors count a premise differently");
+    assert!(witness == leaf, "the whole vectors part");
 }
 
 fn set_hole_r(doc: &ProfileDoc, value: f64) -> ProfileDoc {

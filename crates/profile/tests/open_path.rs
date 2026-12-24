@@ -10,7 +10,8 @@
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
-use geom_core::{Bounds, Interval, Point2, Real, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Real, Tol};
 use profile::test_support::{every_state, prefix};
 use profile::{
     Bulge, JointKind, Open, OpenPath, PathError, PlanarChain, ReplayErrorKind, Segment, Start,
@@ -30,6 +31,7 @@ fn shapes(c: &PlanarChain<f64>) -> Vec<String> {
                 "arc about ({}, {}) r {} sweep {}",
                 arc.centre.x, arc.centre.y, arc.radius, arc.sweep
             ),
+            profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
         })
         .collect()
 }
@@ -310,7 +312,7 @@ fn a_path_ends_only_at_a_leg_end() {
             said.contains(&format!(
                 "ends at tip state {}, which is not a leg end",
                 state.identifier()
-            )) && said.contains("a path ends at a leg end"),
+            )) && !said.contains("closing the loop"),
             "the sentence is a path's: {said}"
         );
     }

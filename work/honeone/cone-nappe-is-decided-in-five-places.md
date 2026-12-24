@@ -62,12 +62,12 @@ Re-swept for the string shape `"…nappe…"` passed to `decide`/`classify`
 outside tests. The plane × cone split added two and its fix pass took
 one back out (`props_cone_face_nappe`, folded into `props_cone_nappe`
 when the cone face's flux and area got one home,
-`geom_brep::props::cone_face_closed_form`):
+`geom_brep::props::cone_face_contribution`):
 
 - `geom-brep/src/pcurve_cache.rs` — `pcurve_cone_chart_nappe` (three
   sites, per point);
 - `geom-brep/src/props/curved.rs` — `props_cone_nappe` (per edge
-  endpoint, in `cone_face_closed_form`);
+  endpoint, in `cone_face_contribution`);
 - `topo/src/solid_contain.rs` — `bool_cone_trim_nappe`,
   `bool_ray_cone_nappe` (and `bool_cone_trim_side`);
 - `topo/src/chord_join.rs` — `split_cone_chord_nappe` (per point, the
@@ -158,3 +158,8 @@ Moved from PREDTAIL to HONEONE on 2026-11-02, by `git mv`, when PREDTAIL merged 
 PRs 5500 and 5674 merged (2026-10-26, 2026-10-25). The per-point names of
 the re-census are still separate predicates on main, so the design question
 stands: one home for the sites that escalate and the sites that fold.
+
+## Census note (TRACE, `trace/cone-face-nappe`, 2026-12-23)
+
+The trace door adds one per-point read: `trace_cone_nappe` (`crates/topo/src/boolean/trace.rs`, `on_nappe`), a meeting's station along the axis from the apex, placed against the face's nappe. The face's own nappe it reads through the face-level home, `offset_nappe::face_nappe_reading` (`trace::face_held`), so it adds no face-level spelling.
+

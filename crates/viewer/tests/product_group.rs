@@ -136,16 +136,10 @@ fn pressed(session: &mut DocSession) -> Vec<(String, Vec<String>, usize)> {
             let count = world_places(&after).len();
             assert!(session.perform(SessionOp::Undo).refusal.is_none());
             session.pump();
-            assert!(
-                common::same_document(session.committed_doc(), &before),
-                "{label}: undo"
-            );
+            assert!(session.committed_doc().bit_eq(&before), "{label}: undo");
             assert!(session.perform(SessionOp::Redo).refusal.is_none());
             session.pump();
-            assert!(
-                common::same_document(session.committed_doc(), &after),
-                "{label}: redo"
-            );
+            assert!(session.committed_doc().bit_eq(&after), "{label}: redo");
             assert!(session.product_fault().is_none(), "{label}: redo's fault");
             assert!(session.perform(SessionOp::Undo).refusal.is_none());
             session.pump();
@@ -394,15 +388,9 @@ fn untouched(before: &Doc<ProfileProgram>, after: &Doc<ProfileProgram>, but: &[R
 fn one_undo(session: &mut DocSession, before: &Doc<ProfileProgram>) {
     let after = session.committed_doc().clone();
     did(session, SessionOp::Undo);
-    assert!(
-        common::same_document(session.committed_doc(), before),
-        "one undo"
-    );
+    assert!(session.committed_doc().bit_eq(before), "one undo");
     did(session, SessionOp::Redo);
-    assert!(
-        common::same_document(session.committed_doc(), &after),
-        "and its redo"
-    );
+    assert!(session.committed_doc().bit_eq(&after), "and its redo");
 }
 
 /// **Two bodies mated outside the world are added by one press on
@@ -643,7 +631,7 @@ fn members_the_world_holds_apart_are_not_added_together() {
         "{:?}",
         out.refusal
     );
-    assert!(common::same_document(session.committed_doc(), &before));
+    assert!(session.committed_doc().bit_eq(&before));
 }
 
 fn filleted(session: &mut DocSession, body: RecipeNodeId) -> RecipeNodeId {
@@ -878,10 +866,7 @@ fn a_family_with_a_member_united_stays_the_plates_group() {
         want.sort();
         assert_eq!(listed, want, "from {clicked:?}");
         did(&mut session, SessionOp::Undo);
-        assert!(
-            common::same_document(session.committed_doc(), &made),
-            "one undo"
-        );
+        assert!(session.committed_doc().bit_eq(&made), "one undo");
     }
 }
 
@@ -976,6 +961,53 @@ fn a_member_a_pick_names_a_piece_of_is_not_taken_out() {
     );
     did(&mut session, out(plate));
     assert_eq!(group_of(&session).2, [copy]);
+}
+
+/// **A member is taken out though a pick names a piece of a part's
+/// `⊔`**, which has the ids of this document's: the part began as this
+/// document, and a world bolt rests on its copy's piece.
+///
+/// Red if the pick is taken for one of the group's own piece.
+#[test]
+fn a_member_is_taken_out_though_a_pick_names_a_piece_of_a_copys_union() {
+    let (mut session, _, _, copy) = on_a_placed_plate("group-as-a-part");
+    add(&mut session, copy);
+    let tol = Tol::witness();
+    let dir = common::tempdir("group-as-a-part");
+    let doc = session.committed_doc().clone();
+    let id = pncad::document::DocumentId::derive("group-as-a-part-part");
+    let text = pncad::document::save(&doc.clone().under_identity(id), tol).expect("it saves");
+    std::fs::write(dir.join("part.pncad"), text).expect("the part is written");
+    let mut session = DocSession::inline(doc, tol);
+    did(&mut session, SessionOp::Save(dir.join("host.pncad")));
+    let instance = common::instance_in(&mut session, id);
+    common::into_space(&mut session, instance, VarId::WORLD);
+    session.pump();
+    let (_, list, _) = group_of(&session);
+    let doc = session.committed_doc();
+    let bolt = doc
+        .operation_of(
+            doc.through_sources(doc.copied_read(copy).expect("a copy"))
+                .read,
+        )
+        .expect("the bolt");
+    let piece = StableName {
+        kind: EntityKind::Face,
+        node: list,
+        path: vec![RoleSeg::From {
+            read: doc.output(copy, 0).expect("a body"),
+            of: editor_core::NameRef::new(cap(bolt, CapEnd::End)),
+        }],
+    };
+    rested_in_the_world(&mut session, bolt, instance, piece);
+    did(
+        &mut session,
+        SessionOp::TakeFromProduct {
+            node: copy,
+            body: None,
+        },
+    );
+    std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
 }
 
 /// **A member is taken out though a pick names a piece of it through
@@ -1799,7 +1831,7 @@ fn a_space_of_its_own_is_offered_only_where_it_lands() {
     let mated = leave_of(&mut session, c2)
         .answer
         .expect("its mate reads the world");
-    assert!(mated.contains("strike"), "{mated}");
+    assert!(mated.contains("remove"), "{mated}");
     let rested_on = leave_of(&mut session, c1)
         .answer
         .expect("copy 2 rests on it");

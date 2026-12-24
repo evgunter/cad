@@ -107,9 +107,9 @@ fn press(
     did(session, SessionOp::AddToProduct { node, body });
     let after = session.committed_doc().clone();
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
-    assert!(common::same_document(session.committed_doc(), &before));
+    assert!(session.committed_doc().bit_eq(&before));
     assert!(session.perform(SessionOp::Redo).refusal.is_none());
-    assert!(common::same_document(session.committed_doc(), &after));
+    assert!(session.committed_doc().bit_eq(&after));
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
     session.pump();
     (act.label, worlds(&before), worlds(&after))
@@ -226,7 +226,7 @@ fn a_part_of_a_body_is_named_as_that_part() {
 }
 
 #[cfg(feature = "app")]
-mod driven {
+pub(crate) mod driven {
     use super::*;
     use viewer::app::drive::{Driver, Landed};
 
@@ -277,7 +277,7 @@ mod driven {
                     // A sweep waits for a profile with a loop. The plate's
                     // own Extrude is in the graph, so that entry is not
                     // told apart by its text; Revolve is its twin.
-                    if entry == "Revolve" {
+                    if entry == "Revolve…" {
                         driver.click("Add", 0).expect("the menu");
                         driver.click("New profile", 0).expect("the entry");
                         driver.settle().expect("settles");
@@ -296,7 +296,7 @@ mod driven {
         let twice = |entry: &str| pressed.iter().filter(|run| *run == entry).count() == 2;
         for entry in [
             "New profile",
-            "Revolve",
+            "Revolve…",
             "New plane",
             "New ring tube",
             "New elbow tube",
@@ -384,17 +384,19 @@ mod driven {
             .collect()
     }
 
-    /// **A long name's button is read whole** in a window and in half of
-    /// one: a lone body of 60 letters, and a group of five.
+    /// **A long name's button is read whole** in a window, in half of one
+    /// and in one as wide as a phone: a lone body of 60 letters, and a
+    /// group of five.
     #[test]
-    fn a_long_label_is_read_whole_in_half_a_window() {
-        let bad = cut_labels(&[1280.0, 760.0]);
+    fn a_long_label_is_read_whole_at_any_width() {
+        let bad = cut_labels(&[1280.0, 760.0, 480.0, 360.0]);
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
-    /// Where the product's door is painted cut, in the pane or in the
-    /// Checks window, at each of `widths`.
-    fn cut_labels(widths: &[f32]) -> Vec<String> {
+    /// Two documents saved in `dir`: one body, named in 60 letters, and
+    /// five so named, four mated to the first; none of them is in the
+    /// product.
+    pub(crate) fn long_named(dir: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
         let long = |n: usize| {
             format!("Bracket {n} for the left hand rear suspension mounting plate")
                 .chars()
@@ -405,7 +407,6 @@ mod driven {
         let body = common::xy_box_in(&mut one, [0.04, 0.04, 0.005]);
         one.pump();
         labelled(&mut one, body, &long(1));
-        let dir = common::tempdir("door-words-docs");
         let saved = |session: &mut DocSession, name: &str| {
             let path = dir.join(name);
             did(session, SessionOp::SaveAsNewDocument(path.clone()));
@@ -423,7 +424,13 @@ mod driven {
             let copy = placed(&mut five, bolt, "bolt");
             rest_on(&mut five, (copy, bolt), (plate, plate));
         }
-        let five = saved(&mut five, "five.pncad");
+        (one, saved(&mut five, "five.pncad"))
+    }
+
+    /// Where the product's door is painted cut, in the pane or in the
+    /// Checks window, at each of `widths`.
+    fn cut_labels(widths: &[f32]) -> Vec<String> {
+        let (one, five) = long_named(&common::tempdir("door-words-docs"));
         let mut bad = Vec::new();
         for (what, doc) in [("one", one), ("five", five)] {
             for &w in widths {

@@ -11,7 +11,7 @@
 //! the session box is a fact of the shape, which a rigid motion keeps.
 //! The image's data is the source's widened by the boxed turn, and the
 //! Boolean's ray against the cylinder's disc does not decide on it: the
-//! union refuses `ShellWitnessExhausted` at `curve_face_pose_disc`. The
+//! union refuses `ShellWitnessExhausted` at `geom_brep::EdgeFacePose::Disc`. The
 //! refusal does not name the member
 //! (`work/partframes/a-boolean-refusing-on-a-boxed-members-widened-data-does-not-name-the-member.md`).
 
@@ -93,7 +93,7 @@ fn a_turned_discs_union_refuses_on_the_widened_copy_in_the_boolean() {
     };
     let said = format!("{error:?}");
     assert!(
-        said.contains("curve_face_pose_disc"),
+        said.contains(geom_brep::EdgeFacePose::Disc.key()),
         "at the ray against the carried copy's cylinder disc: {said}"
     );
 }

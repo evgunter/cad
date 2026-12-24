@@ -870,7 +870,8 @@ fn on_the_plane<T: crate::ScalarLanes + StoresCrossing>()
 #[test]
 fn a_dual_refuses_a_planted_candidate_where_its_base_refuses() {
     use geom_core::solved::Unadmitted;
-    use geom_core::{Bounds, DualInterval, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{DualInterval, Interval};
     let off = |got: Result<(), StoreRefusal>| {
         matches!(got, Err(StoreRefusal::Unadmitted(Unadmitted::Off { .. })))
     };
@@ -999,7 +1000,8 @@ fn a_dual_keeps_the_reach_its_base_admits_with() {
 /// the tangent read at it.
 #[test]
 fn a_moved_value_at_a_dual_interval_carries_its_own_tangent() {
-    use geom_core::{Bounds, DualInterval, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{DualInterval, Interval};
     let n = Vec3::new(0.2, -0.1, 1.0);
     let n = n / n.norm();
     let h = 0.537_109_375;
@@ -1302,7 +1304,8 @@ const MOVES: [f64; 18] = [
 /// reach, or that admits at another band.
 #[test]
 fn a_dual_answers_every_planted_candidate_as_its_base_does() {
-    use geom_core::{Bounds, DualInterval, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{DualInterval, Interval};
     let mut stored_at_a_dual = 0;
     let mut refused_with_the_base = 0;
     for (label, datum, fixture) in searched() {

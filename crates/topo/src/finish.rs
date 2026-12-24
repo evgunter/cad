@@ -603,7 +603,8 @@ impl MoveError {
     /// **A rigid motion's refusal as findings**: its map refuses a state
     /// a finished body never holds, or an image it cannot restate,
     /// returned typed ([`ValidationError::Unmovable`]) rather
-    /// than panicked on.
+    /// than panicked on. A mirror's own refusals, which no motion makes,
+    /// are returned the same way.
     #[must_use]
     pub fn under_a_motion(self) -> NotFinished {
         use crate::transform::TransformError as E;
@@ -611,6 +612,10 @@ impl MoveError {
             Self::NotFinished(findings) => return findings,
             Self::Map(E::NoCarrier { .. }) => "a null-scaffold edge",
             Self::Map(E::Corrupt { found } | E::Unrestated { found }) => found,
+            Self::Map(E::Band(_)) => "a tolerance with no band to place its mirror image at",
+            Self::Map(E::Unplaced { .. } | E::PlacedOffItsRow { .. }) => {
+                "a chart image that cannot be placed on its mirror image"
+            }
         };
         NotFinished::new(vec![ValidationError::Unmovable { found }])
     }
@@ -891,7 +896,7 @@ pub(crate) fn moved_and_asked<T: AtRestPolicy>(
     iso: &crate::Isometry<T>,
     tol: Tol,
 ) -> Result<Body<T>, MoveError> {
-    let (mut body, owed) = moved_body(body, iso).map_err(MoveError::Map)?;
+    let (mut body, owed) = moved_body(body, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         Owed::Nothing => Vec::new(),
         // A motion keeps the source's topology and keys, so the image
@@ -1025,6 +1030,7 @@ pub(crate) enum Owed {
 pub(crate) fn moved_body<T: AtRestPolicy>(
     body: &Body<T>,
     iso: &crate::Isometry<T>,
+    tol: Tol,
 ) -> Result<(Body<T>, Owed), crate::TransformError> {
     match iso {
         crate::Isometry::Proper(_) => {
@@ -1056,7 +1062,7 @@ pub(crate) fn moved_body<T: AtRestPolicy>(
             Ok((mapped.body, owed))
         }
         crate::Isometry::Improper(r) => {
-            crate::mirror::mirror_body(body, r).map(|b| (b, Owed::Whole))
+            crate::mirror::mirror_body(body, r, tol).map(|b| (b, Owed::Whole))
         }
     }
 }
@@ -1200,7 +1206,13 @@ impl NotFinished {
     /// 1. any definite finding aborts, whatever stands beside it;
     /// 2. else any finding unbuilt or at a limit makes the refusal a limit:
     ///    no tolerance clears it, so none is offered for the rest;
-    /// 3. else, where any finding is in band, the refusal offers a
+    /// 3. else any finding whose allowed work ran out makes it a reached
+    ///    cap: more work changes nothing in the body or the tolerance, so
+    ///    it is offered before a lever that does. It stands behind a limit
+    ///    here, where a ladder ranks it ahead: a ladder needs one reading
+    ///    to answer, and a gate needs every finding cleared, which more
+    ///    work cannot do beside a limit;
+    /// 4. else, where any finding is in band, the refusal offers a
     ///    tolerance only where every finding left (in band, or at the
     ///    kernel's limit) offers one, and then the binding one, the
     ///    smallest, which decides every other margin too. Where any offers
@@ -1210,7 +1222,7 @@ impl NotFinished {
     ///    the kernel's limit no tolerance clears both, since tightening
     ///    does not settle that limit and loosening, its last resort, widens
     ///    the band the margins sit in;
-    /// 4. else the kernel's limit ([`Refusal::Unsettled`]).
+    /// 5. else the kernel's limit ([`Refusal::Unsettled`]).
     ///
     /// The ladder's [`geom_core::ladder::Evidence`] keeps the first reading
     /// of each kind, which is a climb's order; a gate's findings are in
@@ -1232,6 +1244,9 @@ impl NotFinished {
         if standings.contains(&Refusal::Limit) {
             return Ok(Refusal::Limit);
         }
+        if let Some(capped) = standings.iter().find(|s| matches!(s, Refusal::Capped(_))) {
+            return Ok(*capped);
+        }
         if !standings
             .iter()
             .any(|s| matches!(s, Refusal::Margin(_) | Refusal::InBand))
@@ -1242,7 +1257,7 @@ impl NotFinished {
             .iter()
             .map(|s| match s {
                 Refusal::Margin(cause) => cause.offered_band().map(|band| (*cause, band.zero())),
-                Refusal::InBand | Refusal::Limit | Refusal::Unsettled => None,
+                Refusal::InBand | Refusal::Limit | Refusal::Unsettled | Refusal::Capped(_) => None,
             })
             .collect();
         Ok(offers
@@ -1260,6 +1275,16 @@ impl NotFinished {
                 })
             })
             .map_or(Refusal::InBand, |(binding, _)| Refusal::Margin(binding)))
+    }
+
+    /// **The cap the findings reached**, or `None` where more work is not
+    /// what they lack ([`Self::refusal`]).
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self.refusal() {
+            Ok(geom_core::ladder::Refusal::Capped(capped)) => Some(capped),
+            _ => None,
+        }
     }
 }
 
@@ -1648,15 +1673,17 @@ impl FindingFamily {
     }
 
     /// The family's one recourse, where it is one sentence whatever the
-    /// finding; `None` where the family is one decision whose ending
-    /// reads the finding's verdict and margin, or (the session box) where
+    /// finding, the same at every run door and the file's at the import
+    /// door, and nothing of a door's where it is read at none; `None`
+    /// also where the family is one decision whose ending reads the finding's verdict and margin, or (the session box) where
     /// a member's recourse is its cause's.
     #[must_use]
-    pub const fn recourse(self) -> Option<&'static str> {
+    pub fn recourse(self, at: Option<geom_brep::recourse::ReadAt>) -> Option<&'static str> {
         match self {
             Self::Tolerance => Some(crate::validate::TOLERANCE),
             Self::Structure | Self::Scaffolding | Self::Description => {
-                Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                // reads-at: at_rest — a finding is about a body at rest
+                geom_brep::recourse::at_rest(at).map(geom_brep::recourse::defect_ending)
             }
             Self::SessionBox
             | Self::Certificate
@@ -1685,11 +1712,13 @@ impl ValidationError {
             // box's finding, read at its first door: whether the edge
             // stands in the box is no fact of the shape up to isometry.
             Self::OutsideSessionBox { .. }
+            | Self::PastRoundingReach { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::SessionBoxUncovered { .. }
             | Self::EdgeCertification {
                 error:
                     geom_brep::CertifyError::OutsideSessionBox { .. }
+                    | geom_brep::CertifyError::PastRoundingReach { .. }
                     | geom_brep::CertifyError::SessionBoxUnshown { .. }
                     | geom_brep::CertifyError::SessionBoxUncovered { .. },
                 ..
@@ -1771,6 +1800,7 @@ impl ValidationError {
             | Self::WrapTipUndecided { .. } => F::FaceSense,
             Self::RingMeetsOuter { .. }
             | Self::RingContactEscalated { .. }
+            | Self::RingContactUnread { .. }
             | Self::RingOutsideOuter { .. }
             | Self::RingNestingUndecided { .. }
             | Self::CycleOffFaceSide { .. }
@@ -1778,10 +1808,13 @@ impl ValidationError {
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingPairContactEscalated { .. }
+            | Self::RingPairContactUnread { .. }
             | Self::RingInsideRing { .. }
             | Self::RingPairNestingUndecided { .. }
             | Self::PinchCornerCrossed { .. }
-            | Self::PinchCornerEscalated { .. } => F::FaceRegion,
+            | Self::PinchCornerEscalated { .. }
+            | Self::LoopCrossesItself { .. }
+            | Self::LoopSelfMeetingUndecided { .. } => F::FaceRegion,
             Self::NegativeVolume { .. }
             | Self::SliverInsideOut { .. }
             | Self::VolumeSignUnresolved { .. }
@@ -1816,6 +1849,29 @@ impl ValidationError {
 mod tests {
     use super::FindingFamily;
 
+    /// **A mirror's own refusals read as findings too**: each is a value
+    /// a caller can hold, so [`MoveError::under_a_motion`] answers it
+    /// typed, though no motion makes one.
+    #[test]
+    fn a_mirrors_refusals_are_unmovable_findings() {
+        use crate::TransformError as E;
+        let edge = crate::EdgeKey::default();
+        let refusal = geom_brep::PcurveCertifyError::UnsupportedChart {
+            chart: geom::SurfaceKind::Sphere,
+        };
+        for refused in [E::Unplaced { edge, refusal }, E::PlacedOffItsRow { edge }] {
+            let what = format!("{refused:?}");
+            let findings = super::MoveError::Map(refused).under_a_motion();
+            assert!(
+                matches!(
+                    findings.as_slice(),
+                    [crate::ValidationError::Unmovable { .. }]
+                ),
+                "{what}: {findings:?}"
+            );
+        }
+    }
+
     /// **A refusal is the census's escalation only where every finding
     /// is a reading in band with a margin, and it carries the first,
     /// ending in its family's own recourse.** One row per arm of
@@ -1830,6 +1886,7 @@ mod tests {
     fn a_refusal_is_an_escalation_only_where_every_finding_reads_in_band() {
         use super::{CensusDecision, CensusEscalation, NotFinished};
         use crate::validate::{CensusSubject, CensusUnsupportedCause as Cause, ValidationError};
+        use geom_core::test_support::StandIn;
         let cause = |predicate| geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-9),
             band: geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
@@ -1845,50 +1902,50 @@ mod tests {
         let rows = [
             (
                 ValidationError::CensusEscalated {
-                    cause: cause("plane_eq_offset"),
+                    cause: cause(geom_brep::PlaneEqRead::Offset.erased()),
                 },
                 CensusDecision::Touch,
-                "plane_eq_offset",
+                geom_brep::PlaneEqRead::Offset.erased(),
             ),
             (
                 ValidationError::CensusEscalated {
-                    cause: cause(crate::census::SPAN_ROUNDING),
+                    cause: cause(crate::census::CensusRead::SpanRounding.erased()),
                 },
                 CensusDecision::SpanOverlap,
-                crate::census::SPAN_ROUNDING,
+                crate::census::CensusRead::SpanRounding.erased(),
             ),
             (
                 unsupported(Cause::ContactLane(
                     crate::contact::ContactRefusal::Escalated {
-                        diag: cause("contact_gap"),
+                        diag: cause(StandIn::Reading.erased()),
                     },
                 )),
                 CensusDecision::FacesTouch,
-                "contact_gap",
+                StandIn::Reading.erased(),
             ),
             (
                 unsupported(Cause::ChartRegion(crate::ChartRegionError::Escalated(
-                    cause("region_overlap"),
+                    cause(StandIn::Another.erased()),
                 ))),
                 CensusDecision::RegionsOverlap,
-                "region_overlap",
+                StandIn::Another.erased(),
             ),
             (
                 unsupported(Cause::Containment(crate::ContainError::Escalated {
                     decision: placed,
                     escalation: straddle,
-                    diag: cause("loop_boundary"),
+                    diag: cause(StandIn::Reading.erased()),
                 })),
                 CensusDecision::Containment {
                     decision: placed,
                     escalation: straddle,
                 },
-                "loop_boundary",
+                StandIn::Reading.erased(),
             ),
         ];
         let read =
             |findings: Vec<ValidationError>| NotFinished::for_tests(findings).census_escalation();
-        for (finding, decision, predicate) in &rows {
+        for &(ref finding, ref decision, predicate) in &rows {
             let got = read(vec![finding.clone()]);
             assert_eq!(
                 got,
@@ -1899,7 +1956,7 @@ mod tests {
                 "{predicate}: its decision, reason and cause"
             );
             let recourse = got.unwrap().recourse();
-            let own = finding.to_string();
+            let own = finding.render(geom_brep::recourse::Reading::AtRest);
             assert!(
                 own.ends_with(recourse.as_ref()) && recourse.starts_with("Recourse"),
                 "{predicate}: the finding's own recourse {recourse:?}, in {own:?}"
@@ -1961,6 +2018,7 @@ mod tests {
             let is_boxed = matches!(
                 error,
                 C::OutsideSessionBox { .. }
+                    | C::PastRoundingReach { .. }
                     | C::SessionBoxUnshown { .. }
                     | C::SessionBoxUncovered { .. }
             );
@@ -1973,7 +2031,7 @@ mod tests {
             assert_eq!(finding.family(), want, "{label}");
             assert_eq!(finding.family().up_to_isometry(), !is_boxed, "{label}");
         }
-        assert_eq!(boxed, 5, "the samples hold each box refusal and cause");
+        assert_eq!(boxed, 6, "the samples hold each box refusal and cause");
     }
 
     /// **Only the session box is asked again of a moved body**.
@@ -2109,7 +2167,7 @@ pub(crate) mod standing_tests {
             cause: TieRefused::InBand(Indeterminate {
                 margin: MarginDiag::value(margin),
                 band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
-                predicate: Some("tied_vertex_parting"),
+                predicate: Some(crate::tied_vertex::TiedVertexRead::Parting.erased()),
                 terminal_sliver: false,
             }),
         }
@@ -2332,6 +2390,10 @@ pub(crate) mod standing_tests {
         ("Budget", "a measurement given less than one reading"),
         ("EmptyContains", "a measurement asked of an empty range"),
         (
+            "NegativeTolerance",
+            "a claim on a volume given a negative tolerance",
+        ),
+        (
             "CarrierTilt",
             "a declaration whose carriers are decided apart",
         ),
@@ -2375,6 +2437,10 @@ pub(crate) mod standing_tests {
         (
             "SessionBoxUnshown",
             "a cover the session box cannot show; the geometry moves inward",
+        ),
+        (
+            "PastRoundingReach",
+            "a stored extent past what the kernel reads at ε; the geometry moves inward",
         ),
         (
             "SheetApexReached",
@@ -2424,6 +2490,18 @@ pub(crate) mod standing_tests {
             "TiedVertexUnread/Narrow(Zero)",
             "two sides within the zero of each other: no act reads a lune that narrow yet",
         ),
+        (
+            "LoopSelfMeetingUndecided/Tied/CurveAlike",
+            "two parts of a boundary that curve alike, as the tie's",
+        ),
+        (
+            "LoopSelfMeetingUndecided/Tied/Narrow(Zero)",
+            "two parts within the zero of each other, as the tie's",
+        ),
+        (
+            "LoopSelfMeetingUndecided/Unsided",
+            "a part no direction is read out of yet; parted, nothing asks",
+        ),
     ];
 
     /// Whether `pattern` names the sample `name`: one of its `/`
@@ -2454,7 +2532,7 @@ pub(crate) mod standing_tests {
         let straddle = Indeterminate {
             margin: MarginDiag::enclosure(5e-9, 2e-8),
             band,
-            predicate: Some("t"),
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         };
         assert!(!geom_core::ladder::in_band(&straddle));
@@ -2473,14 +2551,15 @@ pub(crate) mod standing_tests {
     /// **The class of ending a standing offers**: an abort a defect, and
     /// a typed standing the ending its own recourse names
     /// ([`Refusal::recourse`]): a margin a sized tolerance, in band a
-    /// move, unsettled the last resort, a limit "not yet".
+    /// move, unsettled the last resort, a limit "not yet", a cap reached
+    /// a lever.
     fn standing_ends(standing: Result<Refusal, Aborts>) -> Ends {
         use geom_core::ladder::Ending;
         match standing {
             Err(Aborts) => Ends::Defect,
             Ok(refusal) => match refusal.recourse() {
                 Ending::Sized(_) => Ends::Sized,
-                Ending::Move => Ends::Lever,
+                Ending::Move | Ending::MoreWork(_) => Ends::Lever,
                 Ending::KernelLimit => Ends::KernelLimit,
                 Ending::NotYet => Ends::NotYet,
             },

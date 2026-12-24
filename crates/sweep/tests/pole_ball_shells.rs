@@ -29,20 +29,21 @@ fn a_pole_touching_ball_shells_to_the_difference_of_two_balls() {
         let label = format!("r {r} t {t} centre {c}");
         let ball = ball_poled_y(r, Vec3::new(0.0, c, 0.0), tol);
         assert_eq!(ball.faces().count(), 1, "{label}: one wall, one face");
-        let out = topo::shell(&finished("the operand", ball.clone(), tol), t, tol)
-            .unwrap_or_else(|e| panic!("{label}: the ball shells, got {e:?}"))
-            .body;
+        let out = topo::shell(
+            &finished("the operand", ball.clone(), tol),
+            t,
+            tol,
+            geom_core::WorkAllowance::ONE,
+        )
+        .unwrap_or_else(|e| panic!("{label}: the ball shells, got {e:?}"))
+        .body;
         assert_eq!(
             topo::validate_geometric(&out, tol),
             Ok(()),
             "{label}: the thin solid is tier-3 valid"
         );
-        let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out), tol),
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .expect("props");
+        let props = topo::mass_properties(&out, tol, topo::test_support::pinned_resolution(tol))
+            .expect("props");
         let want = 4.0 / 3.0 * PI * (r.powi(3) - (r - t).powi(3));
         // The volume is a sum of r³-sized terms, so its rounding scales
         // with r³; the pad is the quadrature's own bound.

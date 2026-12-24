@@ -2,8 +2,9 @@
 id: a-residual-in-two-placed-poses-names-no-solve
 kind: issue
 title: A coincidence finding names an edit only once it is checked, and a mate first between two placed copies
-status: open
+status: closed
 opened: 2026-12-21
+closed: 2026-12-23
 priority: P1
 cost: M
 branch: coincide/a-named-edit-is-checked
@@ -49,3 +50,13 @@ variable for both heights and no mate; its side walls keep today's words.
 
 A stage 3 solve is an ordinary expression, so no residual shows that it
 came from two poses. That is why the residual is not the evidence.
+
+## Closed (2026-12-23)
+
+Both statements were reproduced first: a collar resting on the
+housing's face was sent to an axis mate the editor refuses, and a row at
+rest between two mated copies named no variable. `coincide::edit` now
+makes each candidate through the edit door on a copy of the document and
+reads the row there. Pinned by
+`crates/editor-core/tests/a_finding_names_an_edit_it_checked.rs`, beside
+the existing pins on `blocks_on_one_floor`.

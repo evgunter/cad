@@ -304,7 +304,7 @@ pub(crate) struct CheckEvidence(
     pub(crate) d::CheckEvidence,
     /// The document the checks ran over, which names a coincidence's
     /// cells.
-    Arc<d::ProfileDoc>,
+    Checked,
 );
 
 #[pymethods]
@@ -330,8 +330,7 @@ impl CheckEvidence {
     }
 
     /// The underlying refusal's own prose, where the arm carries one:
-    /// the shell door's on `escalated` and `unsupported`, the residual's
-    /// on `unproven_coincidence`, and on `at_rest` why the check could not
+    /// the residual's on `unproven_coincidence`, and on `at_rest` why the check could not
     /// look. Prose because it is the kernel's own story, and `variant`
     /// is the branchable part.
     #[getter]
@@ -340,11 +339,10 @@ impl CheckEvidence {
     }
 
     /// The inner refusal's own word, where the arm carries one: the
-    /// shell door's on `escalated` and `unsupported` (`band`, `props`,
-    /// `escalated`, `zero_volume`, `straddles`, `ray_in_band`,
-    /// `corner`, `ray` or `sign_unresolved`), and on `at_rest` the validator's or
-    /// the gather's (`AtRestEvidence.inner_variant`). `reason` is the
-    /// same refusal's sentence; this is the part a caller matches on.
+    /// validator's or the gather's on `at_rest`
+    /// (`AtRestEvidence.inner_variant`).
+    /// `reason` is the same refusal's sentence; this is the part a caller
+    /// matches on.
     #[getter]
     fn inner_variant(&self) -> Option<&'static str> {
         self.payload().inner_variant
@@ -388,7 +386,7 @@ impl CheckEvidence {
     fn carried_coincidence(&self) -> Option<CarriedCoincidence> {
         match &self.0 {
             d::CheckEvidence::CarriedCoincidence { finding } => {
-                Some(CarriedCoincidence((**finding).clone()))
+                Some(CarriedCoincidence((**finding).clone(), self.1.clone()))
             }
             _ => None,
         }
@@ -422,7 +420,7 @@ impl CheckEvidence {
             } => Some(claim),
             _ => None,
         }
-        .map(|claim| Quieting(claim.clone(), Arc::clone(&self.1)))
+        .map(|claim| Quieting(claim.clone(), self.1.clone()))
     }
 
     /// The new number of the assertion that counts this body and fails,
@@ -435,7 +433,7 @@ impl CheckEvidence {
             d::CheckEvidence::Connectedness {
                 answer: d::PiecesAnswer::Change(recount),
                 ..
-            } => Some(Recount(recount.clone(), Arc::clone(&self.1))),
+            } => Some(Recount(recount.clone(), self.1.clone())),
             _ => None,
         }
     }
@@ -501,7 +499,7 @@ impl CheckEvidence {
                 row,
                 &d::Proof::Unproven {
                     residual: (**residual).clone(),
-                    recourse: *recourse,
+                    recourse: recourse.clone(),
                 },
                 &self.1,
             )
@@ -525,7 +523,7 @@ impl CheckEvidence {
                         row,
                         &d::Proof::Unproven {
                             residual: residual.clone(),
-                            recourse: *recourse,
+                            recourse: recourse.clone(),
                         },
                         &self.1,
                     )
@@ -558,6 +556,55 @@ impl CheckEvidence {
     }
 }
 
+/// **What a checks report's values are spoken from**: the document the
+/// checks ran over, and the documents of the parts whose entities they
+/// name, which the evaluation read and the document does not hold.
+#[derive(Clone)]
+pub(crate) struct Checked {
+    doc: Arc<d::ProfileDoc>,
+    said: Arc<d::HeldNodes>,
+}
+
+impl Checked {
+    fn of(report: &d::ChecksReport, evaluation: &Evaluation) -> Self {
+        let said = d::held_within(report, evaluation.doc(), &evaluation.inner);
+        Self {
+            doc: evaluation.doc_shared(),
+            said: Arc::new(said),
+        }
+    }
+
+    /// The part `carried` is of, for the part's own finding.
+    fn part(&self, carried: &d::CarriedCoincidence) -> Self {
+        let doc = carried.doc.get();
+        let said = d::held_within(&carried.finding, doc, &*self.said);
+        Self {
+            doc: Arc::clone(doc),
+            said: Arc::new(said),
+        }
+    }
+
+    pub(crate) fn speaker(&self) -> d::Speaker<'_> {
+        d::Speaker::of(self.document()).or_held(&self.said)
+    }
+
+    fn document(&self) -> &d::ProfileDoc {
+        &self.doc
+    }
+
+    fn said(&self) -> &d::HeldNodes {
+        &self.said
+    }
+}
+
+impl core::ops::Deref for Checked {
+    type Target = d::ProfileDoc;
+
+    fn deref(&self) -> &d::ProfileDoc {
+        &self.doc
+    }
+}
+
 /// One finding of one check on one subject: a body an operation builds,
 /// attributed as `(body, member)`; a node
 /// of the document (`node` alone) — the node that decided an unproven
@@ -580,7 +627,7 @@ pub(crate) struct CheckFinding {
     finding: d::CheckFinding,
     /// The document the checks ran over, the one its placements are
     /// spoken from.
-    doc: Arc<d::ProfileDoc>,
+    doc: Checked,
 }
 
 #[pymethods]
@@ -682,7 +729,7 @@ impl CheckFinding {
     /// What was found.
     #[getter]
     fn evidence(&self) -> CheckEvidence {
-        CheckEvidence(self.finding.evidence.clone(), Arc::clone(&self.doc))
+        CheckEvidence(self.finding.evidence.clone(), self.doc.clone())
     }
 
     /// The assertion that quiets it, or `None` when it is loud. A quiet
@@ -701,9 +748,7 @@ impl CheckFinding {
     /// stands on.
     #[getter]
     fn headline(&self) -> String {
-        self.finding
-            .headline(d::Speaker::of(&*self.doc))
-            .to_string()
+        self.finding.headline(self.doc.speaker()).to_string()
     }
 
     /// The finding as the library renders one: its subject, then the
@@ -711,7 +756,7 @@ impl CheckFinding {
     /// checks ran over. The recourse is in that story; nothing is
     /// appended here.
     fn __str__(&self) -> String {
-        d::Said(&self.finding, d::Speaker::of(&*self.doc))
+        d::Said(&self.finding, self.doc.speaker())
             .sentence()
             .to_string()
     }
@@ -842,7 +887,7 @@ impl QuietingRef {
 /// once `Doc.assert_quieting` has authored it.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
-pub(crate) struct Quieting(d::Quieting, Arc<d::ProfileDoc>);
+pub(crate) struct Quieting(d::Quieting, Checked);
 
 impl Quieting {
     /// The claim, and the document the checks that minted it ran over.
@@ -881,7 +926,7 @@ impl Quieting {
     /// checks ran over speaks it, a split's unnamed tool by the name
     /// `Doc.assert_quieting` gives it.
     fn __str__(&self) -> String {
-        self.0.said(d::Speaker::of(&*self.1)).to_string()
+        self.0.said(self.1.speaker()).to_string()
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -905,7 +950,7 @@ impl Quieting {
 /// assertion holds and quiets the finding.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
-pub(crate) struct Recount(d::Recount, Arc<d::ProfileDoc>);
+pub(crate) struct Recount(d::Recount, Checked);
 
 impl Recount {
     /// The change, and the document the checks that minted it ran over.
@@ -936,7 +981,7 @@ impl Recount {
 
     /// The change in words: `solids(Subtract 1) = 2 to 3`.
     fn __str__(&self) -> String {
-        self.0.said(d::Speaker::of(&*self.1)).to_string()
+        self.0.said(self.1.speaker()).to_string()
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -964,7 +1009,11 @@ impl Recount {
 /// the version of `of` that `pin` fixes.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
 #[derive(Clone)]
-pub(crate) struct CarriedCoincidence(d::CarriedCoincidence);
+pub(crate) struct CarriedCoincidence(
+    d::CarriedCoincidence,
+    /// What this document's checks were taken of.
+    Checked,
+);
 
 #[pymethods]
 impl CarriedCoincidence {
@@ -973,7 +1022,7 @@ impl CarriedCoincidence {
     fn finding(&self) -> CheckFinding {
         CheckFinding {
             finding: self.0.finding.clone(),
-            doc: Arc::clone(self.0.doc.get()),
+            doc: self.1.part(&self.0),
         }
     }
 
@@ -1028,7 +1077,7 @@ pub(crate) struct ChecksReport {
     /// The document the checks ran over, the evaluation's own: the
     /// report's placement ids are spelled in it, so its human form speaks
     /// from it and from no other.
-    doc: Arc<d::ProfileDoc>,
+    doc: Checked,
 }
 
 impl ChecksReport {
@@ -1038,7 +1087,7 @@ impl ChecksReport {
             .iter()
             .map(|finding| CheckFinding {
                 finding: finding.clone(),
-                doc: Arc::clone(&self.doc),
+                doc: self.doc.clone(),
             })
             .collect()
     }
@@ -1068,7 +1117,10 @@ impl ChecksReport {
     /// The report, each placement spoken from the document the checks ran
     /// over.
     fn __str__(&self) -> String {
-        self.report.spoken(&*self.doc).to_string()
+        let by = self.report.speaker(self.doc.document());
+        d::Said(&self.report, by.or_held(self.doc.said()))
+            .sentence()
+            .to_string()
     }
 
     /// The same findings and skips over the same document (the
@@ -1107,11 +1159,10 @@ fn checks_err_saying(py: Python<'_>, err: &d::ChecksError, message: String) -> P
         d::ChecksError::Placement(standing) => Py::new(py, NodeId(standing.node()))
             .map(|v| v.into_any())
             .unwrap_or_else(|_| py.None()),
-        // A tolerance that forms no band, a gather that yields no
-        // product and a pair that is not a pair are all refusals about
-        // the WHOLE document; none has a node to name.
-        d::ChecksError::Band { .. }
-        | d::ChecksError::EvaluationOfAnotherDocument { .. }
+        // A gather that yields no product and a pair that is not a pair
+        // are refusals about the WHOLE document; neither has a node to
+        // name.
+        d::ChecksError::EvaluationOfAnotherDocument { .. }
         | d::ChecksError::Product { .. }
         | d::ChecksError::Canceled(_) => none(),
     };
@@ -1150,9 +1201,7 @@ fn checks_err_saying(py: Python<'_>, err: &d::ChecksError, message: String) -> P
 ///   of the product, counted EXACTLY (an internal void is boundary, not
 ///   a piece, at every tolerance) against what the document states; the
 ///   finding sits at the earliest operation that builds more, quiet
-///   under a holding `solids = n` over the body. A shell the
-///   orientation read cannot decide surfaces as its own `escalated` /
-///   `unsupported` finding, never as a silent skip.
+///   under a holding `solids = n` over the body.
 /// * `UnprovenCoincidence` — each coincidence a node decided from
 ///   values that the coincidence door does not prove structural, an
 ///   at-rest contact between two operands of a `⊔` included; quiet
@@ -1196,8 +1245,8 @@ pub(crate) fn run_checks(
             crate::product_memo::checks_report(memo, doc, ev, cfg, evaluation.stop(), tol)
         })
         .map(|report| ChecksReport {
+            doc: Checked::of(&report, evaluation),
             report,
-            doc: evaluation.doc_shared(),
         })
         .map_err(|err| checks_err_saying(py, &err, err.spoken(evaluation.doc()).to_string()))
 }
@@ -1242,7 +1291,13 @@ pub(crate) fn enforce_checks(
         typed_err(
             py,
             ErrorClass::Enforce,
-            refusal.spoken(&*report.doc),
+            d::Said(
+                &refusal,
+                refusal
+                    .speaker(report.doc.document())
+                    .or_held(report.doc.said()),
+            )
+            .sentence(),
             &[("findings", findings)],
         )
     })

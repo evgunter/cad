@@ -535,6 +535,179 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
     out
 }
 
+/// **`at + by` less `o`, split exactly along and across `k`**
+/// ([`axis_split`]): with `w = at − o + by` and `K = |k|²`,
+/// `radial = K·w − (w·k)·k` (`K` times the offset from the foot on the
+/// line through `o` along `k`), `along = w·k`, and `big_k = K`.
+struct AxisSplit {
+    radial: [Expansion; 3],
+    along: Expansion,
+    big_k: Expansion,
+}
+
+/// [`AxisSplit`] of `[at, by, o, k]`, nothing rounded while every nonzero
+/// input is within `2^±100`: the foot that every door reading a point
+/// against an axis starts from.
+fn axis_split([at, by, o, k]: [[f64; 3]; 4]) -> AxisSplit {
+    let w: [Expansion; 3] = core::array::from_fn(|i| {
+        let mut wi = Expansion::default();
+        wi.add(at[i]);
+        wi.add(-o[i]);
+        wi.add(by[i]);
+        wi
+    });
+    let mut big_k = Expansion::default();
+    let mut along = Expansion::default();
+    for i in 0..3 {
+        big_k.add_expansion(&Expansion::product(k[i], k[i]));
+        along.add_expansion(&w[i].scaled(k[i]));
+    }
+    let (big_k, along) = (big_k.compressed(), along.compressed());
+    let radial = core::array::from_fn(|i| {
+        let mut ri = w[i].times(&big_k);
+        ri.add_expansion(&along.scaled(k[i]).negated());
+        ri.compressed()
+    });
+    AxisSplit {
+        radial,
+        along,
+        big_k,
+    }
+}
+
+/// **The exact offset of `at + by` from the line through `o` along `k`,
+/// and its exact standing off the cylinder of radius `r` about that
+/// line**, each scaled to stay polynomial in the inputs. With
+/// `w = at − o + by` and `K = |k|²`, the parts are `K·w⊥ = K·w − (w·k)·k`
+/// per component (`w⊥` the offset of `at + by` from its foot on the
+/// line), `K`, and `K²·(|w⊥|² − r²)`. Nothing is rounded, so `o` may
+/// stand anywhere along the line and `k` need not be unit
+/// ([`crate::Real::axis_foot`] reads them). `None` where an expansion is
+/// not finite; a caller keeps every nonzero input within `2^±100`, so no
+/// product of six of them leaves the normal range.
+#[must_use]
+pub fn axis_foot(
+    at: [f64; 3],
+    by: [f64; 3],
+    o: [f64; 3],
+    k: [f64; 3],
+    r: f64,
+) -> Option<([Expansion; 3], Expansion, Expansion)> {
+    let AxisSplit { radial, big_k, .. } = axis_split([at, by, o, k]);
+    let mut stand = Expansion::default();
+    for ri in &radial {
+        stand.add_expansion(&ri.times(ri));
+    }
+    let k2 = big_k.times(&big_k).compressed();
+    stand.add_expansion(&k2.times(&Expansion::product(r, r)).negated());
+    let stand = stand.compressed();
+    let finite = radial.iter().all(Expansion::is_finite) && big_k.is_finite() && stand.is_finite();
+    finite.then_some((radial, big_k, stand))
+}
+
+/// **`sin α` past an `f64`'s digits**: `(head, rest)` with `sin α =
+/// head + rest`, `head` exact and `rest` at `S`, about `u·α` in size. The
+/// series `α − α³/3! + …` is summed with each term's `f64` rounding in
+/// `head` and what that rounding dropped, an exact remainder carried on
+/// by the recurrence `tₖ = tₖ₋₁·α²/(2k(2k + 1))`, in `rest`. `lift` reads
+/// an exact expansion at `S`, and `tail` a bound on the terms left out
+/// (at an enclosure, the interval it bounds).
+fn sin_past_f64<S: crate::Real>(
+    alpha: f64,
+    lift: &impl Fn(&Expansion) -> S,
+    tail: &impl Fn(f64) -> S,
+) -> (Expansion, S) {
+    // The first term left out is under `α·(α²)¹⁷/35!`: `2⁻¹¹⁰·α` at a
+    // right angle.
+    const TERMS: u16 = 16;
+    let square = Expansion::product(alpha, alpha);
+    let square_s = lift(&square);
+    let (mut term, mut dropped) = (alpha, S::zero());
+    let mut head = Expansion::default();
+    head.add(alpha);
+    let mut rest = tail(alpha * crate::pow2(-110));
+    for k in 1..=TERMS {
+        let m = f64::from(2 * k * (2 * k + 1));
+        let next = term * (alpha * alpha) / m;
+        let mut left = square.scaled(term);
+        left.add_expansion(&Expansion::product(-m, next));
+        dropped = (lift(&left) + dropped * square_s) / S::integer(2 * k * (2 * k + 1));
+        term = next;
+        if k % 2 == 0 {
+            head.add(term);
+            rest = rest + dropped;
+        } else {
+            head.add(-term);
+            rest = rest - dropped;
+        }
+    }
+    (head.compressed(), rest)
+}
+
+/// **The offset of `at + by` from a cone's axis, its height along the
+/// axis from the apex, and its standing off the cone**
+/// ([`crate::Real::cone_foot`]), read at `S` off exact expansions
+/// ([`axis_split`]). With `K = |k|²`, `L = w·k`, `ρ` the offset's length
+/// and `h = L/√K` the height,
+///
+/// `K²·(ρ²·cos²α − h²·sin²α) = cos²α·(|K·w⊥|² + K·L²) − K·L²`:
+///
+/// the standing `ρ·cos α − |h|·sin α` times `ρ·cos α + |h|·sin α`, which
+/// is a sum of like signs. `cos α = 1 − 2 sin²(α/2)` is formed exactly
+/// from a sine carried past `S`'s own digits ([`sin_past_f64`]), so it
+/// keeps its own relative digits where `α` is small and its absolute ones
+/// at a right angle, and the numerator's cancellation costs neither the
+/// apex's distance nor a flat cone's radius. `None` where an expansion is
+/// not finite; a caller keeps every nonzero input within `2^±100` and `α`
+/// within a right angle, and hands `α` as the `f64` it is and as `S`
+/// states it. `lift` and `tail` are [`sin_past_f64`]'s.
+pub(crate) fn cone_foot<S: crate::Real>(
+    points: [[f64; 3]; 4],
+    (alpha, half_angle): (f64, S),
+    lift: &impl Fn(&Expansion) -> S,
+    tail: &impl Fn(f64) -> S,
+) -> Option<crate::ConeFoot<S>> {
+    let AxisSplit {
+        radial,
+        along,
+        big_k,
+    } = axis_split(points);
+    let up = big_k.times(&along.times(&along).compressed()).compressed();
+    let mut both = up.clone();
+    for ri in &radial {
+        both.add_expansion(&ri.times(ri));
+    }
+    let both = both.compressed();
+    // `sin(α/2) = head + rest`, so `cos α = cosine + less`.
+    let (head, rest) = sin_past_f64(0.5 * alpha, lift, tail);
+    let mut cosine = head.times(&head).compressed().scaled(-2.0);
+    cosine.add(1.0);
+    let cosine = cosine.compressed();
+    let mut stand = cosine.times(&cosine).compressed().times(&both);
+    stand.add_expansion(&up.negated());
+    let stand = stand.compressed();
+    let finite = radial.iter().all(Expansion::is_finite)
+        && [&big_k, &along, &both, &cosine, &stand]
+            .into_iter()
+            .all(Expansion::is_finite);
+    if !finite {
+        return None;
+    }
+    let two = S::integer(2);
+    let less = -(two * rest * (two * lift(&head) + rest));
+    let k2 = lift(&big_k);
+    let radial = radial.map(|e| lift(&e) / k2);
+    let height = lift(&along) / k2.sqrt();
+    let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
+    let (sin_a, cos_a) = half_angle.sin_cos();
+    let numer = lift(&stand) + (two * lift(&cosine) + less) * less * lift(&both);
+    Some(crate::ConeFoot {
+        radial,
+        height,
+        offset: numer / (k2.powi(2) * (rho * cos_a + height.abs() * sin_a)),
+    })
+}
+
 /// **Which side of the segment `p → q` the line `o + t·dir` passes**:
 /// the sign of `dir · ((p − o) × (q − o))` in real arithmetic on the
 /// `f64` inputs, as an [`Ordering`](core::cmp::Ordering) against zero.
@@ -950,7 +1123,7 @@ mod tests {
     #[test]
     #[allow(clippy::panic)]
     fn a_quartics_sign_algebra_keeps_its_digits() {
-        use crate::real::Bounds;
+        use crate::test_support::RawEnds as _;
         use crate::{Interval, Real};
         let u = f64::EPSILON / 2.0;
         let (mut plain_worst, mut plain_flips, mut fixtures) = (0.0f64, 0, 0);

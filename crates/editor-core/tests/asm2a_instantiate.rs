@@ -345,6 +345,28 @@ fn a_node_the_record_refused_inside_a_part_is_refused_at_the_dual_inside_it() {
             || matches!(&fault, PartFault::PartProductFailed { node, .. } if *node == extrude),
         "the part's later node never ran: {fault:?}"
     );
+    // The refusal crosses no work factor, though every node of the record's
+    // own document stands.
+    let more = EvalOptions {
+        allowance: geom_core::test_support::work_factor(2),
+        ..opts.clone()
+    };
+    let mispaired = editor_core::evaluate_recorded::<geom_core::Dual64>(
+        &doc,
+        None,
+        &record,
+        &cancel,
+        &more,
+        Tol::witness(),
+    );
+    assert!(
+        matches!(
+            crate::fixture::own_failure(&mispaired, ids[0]).map(|e| &e.kind),
+            Some(NodeErrorKind::RecordMispaired(RecordMispairing::Options))
+        ),
+        "{:?}",
+        mispaired.stand(ids[0])
+    );
 }
 
 /// **An instance of a part the record holds no build of is refused
@@ -589,6 +611,94 @@ fn an_unmoved_instance_is_not_a_memo_hit_where_its_part_row_was_rebuilt() {
     );
 }
 
+/// [`PinBlind`], raising a run's token once it is asked for `at`.
+#[derive(Debug)]
+struct BlindUntil {
+    store: PinBlind,
+    at: DocumentId,
+    cancel: CancelToken,
+}
+
+impl PartResolver for BlindUntil {
+    fn resolve(&self, doc_ref: &DocRef, tol: Tol) -> Result<ProfileDoc, ResolveFailure> {
+        if doc_ref.id == self.at {
+            self.cancel.cancel();
+        }
+        self.store.resolve(doc_ref, tol)
+    }
+}
+
+/// **A stopped run does not join its part rows to a prior's that hold
+/// another build of a part** (`parts::Carried::beside`): a dual run under
+/// a record of other content rebuilds the first of two parts, and is
+/// cancelled while it reads the second, before it places either. The run
+/// after it, under the same record, places that rebuilt part, and not the
+/// instance the first run made of the other. Red if the rows are joined
+/// whatever they hold: the instance's keys name its part by pin alone, so
+/// the first run's body would answer for it.
+#[test]
+fn a_stopped_run_joins_no_rows_of_another_build_of_a_part() {
+    let label = "asm2a-dual-stopped-other-content";
+    let mut store = StubStore::default();
+    let first_ref = store.insert(part(label, 0.0, 1.0), Tol::witness());
+    let label_second = "asm2a-dual-stopped-second";
+    let second_ref = store.insert(part(label_second, 0.0, 1.0), Tol::witness());
+    let opts = with_resolver(store);
+    let (doc, ids) = placed_assembly(
+        "asm2a-dual-stopped-other-content-asm",
+        &[first_ref, second_ref],
+        &opts,
+    );
+    let dual = |prior: Option<&Evaluation<geom_core::Dual64>>,
+                record: &Evaluation<f64>,
+                opts: &EvalOptions,
+                cancel: &CancelToken| {
+        editor_core::evaluate_recorded::<geom_core::Dual64>(
+            &doc,
+            prior,
+            record,
+            cancel,
+            opts,
+            Tol::witness(),
+        )
+    };
+    let go = CancelToken::new();
+    let honest = evaluate::<f64>(&doc, None, &go, &opts.of_record(), Tol::witness());
+    let before = dual(None, &honest, &opts, &go);
+    assert!(before.usable(ids[0]).is_ok(), "it places the first part");
+
+    // Both parts answered otherwise, so both are read again.
+    let blind = || {
+        let others = [label, label_second].map(|label| part(label, 0.0, 2.0));
+        PinBlind(BTreeMap::from(others.map(|doc| (doc.id(), doc))))
+    };
+    let through = |resolver: Arc<dyn PartResolver>| EvalOptions {
+        resolver: Some(resolver),
+        ..EvalOptions::default()
+    };
+    let other_opts = through(Arc::new(blind()));
+    let other_record = evaluate::<f64>(&doc, None, &go, &other_opts.of_record(), Tol::witness());
+    let cancel = CancelToken::new();
+    let stopping = through(Arc::new(BlindUntil {
+        store: blind(),
+        at: second_ref.id,
+        cancel: cancel.clone(),
+    }));
+    let stopped = dual(Some(&before), &other_record, &stopping, &cancel);
+    assert_eq!(stopped.outcome, editor_core::EvalOutcome::Canceled);
+    assert!(stopped.stands().next().is_none(), "it placed neither");
+
+    let next = dual(Some(&stopped), &other_record, &other_opts, &go);
+    assert_eq!(next.part_evaluations, 1, "the first part is carried");
+    let fresh = dual(None, &other_record, &other_opts, &go);
+    assert!(fresh.usable(ids[0]).is_ok());
+    assert_eq!(
+        format!("{:?}", next.stand(ids[0])),
+        format!("{:?}", fresh.stand(ids[0])),
+        "the instance reads the content the record and the run read"
+    );
+}
+
 // ---- Row 1: two instances at different frames ----
 
 /// Row 1 (kernel half) — an assembly of TWO instances of one part at
@@ -728,13 +838,13 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // placing op builds nothing and decides one thing: its pin is values
     // on the world's axes composed as a motion, reading no pose and
     // deciding no margin, and the placing door asks where the copy
-    // stands in its space (`session_box_reach`). 826 is the part's, on its own nodes — its
+    // stands in its space (`geom_brep::SessionBoxRead::Reach`). 826 is the part's, on its own nodes — its
     // profile's pre-pass on the Profile node's log, then what the second
     // pass the `f64` lane skips decides, logged in its place
     // (`editor_core::eval::ProfileLane`). Its placement's stand is the
     // identity bundle, placed by no map, which decides nothing.
     // Each validation of the part's own box re-certifies its edges,
-    // where limb 2's distance bound (`ssi_hull_sup`, C2) adds 24 = 12 box
+    // where limb 2's distance bound (`geom_brep::SectionLimbRead::HullSup`, C2) adds 24 = 12 box
     // edges × 2 operands: 826 → 850 on the part. Each of its profile's
     // two validations no longer reads a gap on the box's four corner
     // pairs, which share a vertex (`profile::seg`'s `line_line`):
@@ -744,23 +854,27 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // 12 × 19 more, 834 → 1062. Its caps are the sketch frame and its
     // walls the frame turning their segments, so it fits no plane: the
     // two caps' `cap_plane_orientation` and the six planes' four corners
-    // of `newell_plane_residual` go, 1062 → 1036. Each of the two
+    // of `geom_brep::NewellRead::PlaneResidual` go, 1062 → 1036. Each of the two
     // validations no longer reads the box's four corners' shared vertex,
     // six decisions a corner (two sides, two spans, two coincidences):
     // 1036 → 988. Each certification of the box's 12 edges, at its mint
     // and at its re-certification, then asks the session box of the edge
-    // first (`session_box_reach`, one decision where its cover is in the
+    // first (`geom_brep::SessionBoxRead::Reach`, one decision where its cover is in the
     // box): 988 → 1012. Each of those certifications then reads the
-    // edge's two faces' contact over the whole edge (`contact_crossing`,
-    // one decision on a straight edge): 1012 → 1036. The extrude's finish
-    // then logs its 861 decisions on the extrude's own node, where the
-    // sweep doors held them for a taker: 1036 → 1897. The copy is
-    // validated by no one, so main's matching increments on the placing
-    // op do not arise.
+    // edge's two faces' contact over the whole edge (`geom_brep::ContactRead::Crossing`,
+    // one decision on a straight edge): 1012 → 1036. After its box, each
+    // of them asks the one point a line carrier stores (its origin) against the
+    // scaled box (`geom_brep::SessionBoxRead::StoredReach`): 1036 → 1060. The extrude's
+    // finish then logs its decisions on the extrude's own node, where the
+    // sweep doors held them for a taker. The copy
+    // is validated by no one, so main's matching increments on the
+    // placing op do not arise; the placing door asks the stored extent of
+    // the six plane carriers and of the twelve edges' line carriers after
+    // its box ask, so the op decides 19.
     assert_eq!(
         first.len(),
-        1,
-        "the instantiate op decides its placement's box ask; the part's {direct_total} decisions are its own"
+        19,
+        "the instantiate op decides its placement's box ask and its eighteen carriers' extents; the part's {direct_total} decisions are its own"
     );
     assert_eq!(direct_total, 1897, "the part's decisions on its own nodes");
 }
@@ -1853,7 +1967,11 @@ fn two_cubes_glued_on_a_wall() -> (
 /// such a row no proof
 /// (`work/intent/an-unmated-row-on-a-part-resolves-parts-at-sym-for-seconds.md`):
 /// handed the evaluation's resolver or none, each row on a part says the
-/// replay resolved no part and names an assertion as its recourse.
+/// replay resolved no part and names an assertion as its recourse, but
+/// for a pair of planes a mate of the second copy settles: with the
+/// resolver, which the check hands the door, the mate is made and named
+/// (its copies stand at `f64`, where the parts are read as the evaluation
+/// read them), and with none the copies cannot be stood, so none is.
 #[test]
 fn a_symbolic_run_builds_a_part_and_the_door_leaves_a_row_on_one_unreplayed() {
     let (doc, union, rows, opts) = two_cubes_glued_on_a_wall();
@@ -1879,18 +1997,21 @@ fn a_symbolic_run_builds_a_part_and_the_door_leaves_a_row_on_one_unreplayed() {
             &editor_core::Stop::default(),
         )
         .expect("an uncanceled door");
-        for proof in proofs.into_iter().flatten() {
-            assert!(
-                matches!(
-                    &proof,
-                    editor_core::Proof::Unproven { residual, recourse }
-                        if residual.replay == editor_core::Unreplayed::ThroughAPart
-                            && *recourse == editor_core::coincide::Recourse::Assert
-                ),
-                "with a resolver {}: {proof:?}",
-                resolver.is_some()
-            );
+        assert_eq!(proofs[0].len(), rows.len());
+        let mut mates = 0;
+        for (row, proof) in rows.iter().zip(&proofs[0]) {
+            use editor_core::coincide::Recourse;
+            let editor_core::Proof::Unproven { residual, recourse } = proof else {
+                panic!("with a resolver {}: {proof:?}", resolver.is_some());
+            };
+            assert_eq!(residual.replay, editor_core::Unreplayed::ThroughAPart);
+            match recourse {
+                Recourse::Assert => {}
+                Recourse::Mate(_) if row.site == topo::DecisionSite::PlaneLadder => mates += 1,
+                other => panic!("with a resolver {}: {other:?}", resolver.is_some()),
+            }
         }
+        assert_eq!(mates > 0, resolver.is_some(), "{mates} mates");
     }
 }
 

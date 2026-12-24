@@ -299,6 +299,9 @@ fn fixture_walk<T: profile::ArcCarrierScalar>(seen: &mut impl FnMut(Seen<'_, T>)
                     let sweep = match s.segment() {
                         profile::Segment::Line => T::zero(),
                         profile::Segment::Arc(arc) => arc.sweep,
+                        profile::Segment::Ellipse(_) => {
+                            panic!("no fixture here holds an ellipse arc")
+                        }
                     };
                     seen(Seen::FixtureVertex {
                         i,
@@ -349,14 +352,15 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 /// to one unit in the last place.
 ///
 /// `path_sweeps`'s nodes 72, 97 and 105 are compared on their own, and
-/// that comparison is pinned red at 1e-12: node 72 (leg 2's turn) fails
+/// that comparison is pinned red at the least ε: node 72 (leg 2's turn) fails
 /// at Interval there and the two after it are poisoned through it
 /// (`work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`).
 /// Every other node, and every point's enclosure, is read as written at
 /// every ε.
 #[test]
 fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     use std::collections::BTreeMap;
     let mut want = Vec::new();
     let mut at_f64: BTreeMap<(String, String, usize), [f64; 3]> = BTreeMap::new();
@@ -402,7 +406,7 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
     );
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
+        &[test_utils::least_eps()],
         "path_sweeps's nodes 72, 97 and 105 at Interval",
         &[
             "path_sweeps's held nodes come out differently at Interval than at f64",
@@ -459,7 +463,8 @@ const PATH_SWEEPS_HELD: [&str; 3] = [
 /// The 152 points are this lane's move on top.
 #[test]
 fn the_interval_corpus_holds_sectcones_move_unjudged() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let got = id_free_corpus_digest_at::<Interval>(
         |p| {
             p.to_array()

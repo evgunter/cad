@@ -84,9 +84,10 @@
 //! (`work/lathe/self-overlapping-spines-build-and-validate.md` owns the
 //! gap); the suite's row of such a chain is pinned at that.
 
+use crate::swept::SweptKind;
 use geom_brep::WedgeRefusal;
 use geom_core::{Band, BandError, Decide, Indeterminate, Point3, Real, RigidMotion, Tol};
-use profile::{SegmentKind, ValidatedProfile};
+use profile::ValidatedProfile;
 use topo::construction::{Construct, FaceSurface, MevCreated};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, ShellKey, SolidKey};
 
@@ -445,7 +446,11 @@ impl PathSweepError {
                 mixed.ending(geom_core::MOVE_RECOURSE, geom_core::KERNEL_DEFECT_ENDING)
             ),
             Self::NotFinished { findings } => {
-                write!(f, "the swept body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the swept body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::Op { source } => write!(
                 f,
@@ -582,21 +587,25 @@ fn slabs_of<T: Decide + topo::AtRestPolicy>(
                         }
                     }
                 }
-                match slabs.last_mut() {
+                let continues = match slabs.last_mut() {
                     Some(Slab {
                         legs,
                         sweep: SlabSweep::Turn(run),
                         ..
-                    }) if run
+                    }) => run
                         .coaxial(&own, band)
-                        .map_err(|source| PathSweepError::CoaxialUndecided { leg, source })? =>
-                    {
+                        .map_err(|source| PathSweepError::CoaxialUndecided { leg, source })?
+                        .map(|coaxial| (legs, run, coaxial)),
+                    _ => None,
+                };
+                match continues {
+                    Some((legs, run, coaxial)) => {
                         *run = run
-                            .continued(&own, profile, band)
+                            .continued(&own, coaxial, profile, band)
                             .map_err(|source| PathSweepError::Turn { leg, source })?;
                         legs.push(leg);
                     }
-                    _ => slabs.push(Slab {
+                    None => slabs.push(Slab {
                         legs: vec![leg],
                         station,
                         sweep: SlabSweep::Turn(own),
@@ -912,7 +921,7 @@ fn plane_walls<T: Decide + topo::AtRestPolicy>(
                     (0..run.segs.len())
                         .map(|j| match &slab.sweep {
                             SlabSweep::Line { .. } => {
-                                matches!(run.segs[j].chord.kind.get(), SegmentKind::Line { .. })
+                                matches!(run.segs[j].chord.kind.get(), SweptKind::Line { .. })
                             }
                             SlabSweep::Turn(turn) => turn.plane_wall(li, j),
                         })

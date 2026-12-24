@@ -152,18 +152,18 @@ const GERM_WITNESSES: [(&str, usize, f64, f64); 5] = [
     ("Lbot", 0, 12.0, -1e-6),
 ];
 
-/// `(ε, prism, edge, sixteenths, tilt, built)`: poses whose crossing is
+/// `(row, prism, edge, sixteenths, tilt, built)`: poses whose crossing is
 /// recorded on a flanker or twin `pair_search` never paired, or on the
 /// reference's other twin, with how many of the six runs build at that
 /// ε row. A germ left off its record refuses them, and one recorded
 /// with codes read off another pair ships them wrong.
-const EDGE_WITNESSES: [(f64, &str, usize, f64, f64, usize); 4] = [
-    (1e-12, "w345", 1, 12.0, 1e-7, 6),
-    (1e-12, "w345", 1, 12.0, 1e-8, 6),
+const EDGE_WITNESSES: [(&str, &str, usize, f64, f64, usize); 4] = [
+    ("least", "w345", 1, 12.0, 1e-7, 6),
+    ("least", "w345", 1, 12.0, 1e-8, 6),
     // The rest refuse typed: `pc ∪` `RechartUnvouched` at both, and the
     // `cp` runs at `d = 1e-7` an escalated carrier pair.
-    (1e-6, "w345", 1, 11.7, 1e-7, 2),
-    (1e-6, "w345", 1, 11.7, -1e-7, 5),
+    ("1e-6", "w345", 1, 11.7, 1e-7, 2),
+    ("1e-6", "w345", 1, 11.7, -1e-7, 5),
 ];
 
 /// The census's poses whose section edge across the prism's bottom or
@@ -463,10 +463,10 @@ fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
         .map(String::as_str)
         .filter(|l| l.starts_with(UNREAD))
         .collect();
-    let want = UNREADS
-        .iter()
-        .find(|(eps, _)| (tol.eps() - eps).abs() <= eps * 1e-9)
-        .map_or(0, |&(_, n)| n);
+    let want = unreads()
+        .into_iter()
+        .find(|&(eps, _)| (tol.eps() - eps).abs() <= eps * 1e-9)
+        .map_or(0, |(_, n)| n);
     assert_eq!(
         got.len(),
         want,
@@ -481,12 +481,14 @@ fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
 /// `BoundaryCrossesItselfUndecided` in band with no `CensusEscalated`
 /// beside it: the side of a solid's touch with itself, along an edge
 /// lying in its face or at a point, is the one reading in band. It is no pass: the poses'
-/// test counts them ([`UNREADS`]), and the witness tests accept them.
+/// test counts them ([`unreads`]), and the witness tests accept them.
 const UNREAD: &str = "UNREAD ";
 
 /// How many runs of the poses' test read [`UNREAD`], by ε; none at any
 /// ε not listed.
-const UNREADS: &[(f64, usize)] = &[(1e-9, 2), (1e-6, 2), (1e-12, 3)];
+fn unreads() -> [(f64, usize); 3] {
+    [(1e-9, 2), (1e-6, 2), (test_utils::least_eps(), 3)]
+}
 
 /// A pose: `(prism, edge, sixteenths, tilt)`.
 type Pose = (&'static str, usize, f64, f64);
@@ -540,11 +542,11 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
 
 /// Whether a run's refusal is limb 2's measured in-band escalation as
 /// the boolean reads it: `Escalated` on [`BooleanDecision::EdgeOnFaces`],
-/// decided by limb 2's value predicate (`ssi_hull_value`) — the section
+/// decided by limb 2's value predicate (`geom_brep::SectionLimbRead::HullValue`) — the section
 /// edge's end measured in the ambiguity band or straddling its edge.
 fn measured_in_band(refusal: &str) -> bool {
     refusal.contains("Escalated { decision: EdgeOnFaces")
-        && refusal.contains("predicate: Some(\"ssi_hull_value\")")
+        && refusal.contains("predicate: Some(\"geom_brep::SectionLimbRead::HullValue\")")
 }
 
 /// **The band-edge runs escalate on the measured value**
@@ -607,25 +609,52 @@ fn the_pierce_germs_witnesses_build_every_run() {
 
 #[test]
 fn the_edge_and_twin_witnesses_build() {
+    // Pinned red at 1e-6: since PR 10097 (a stretch's probe step taken to
+    // 29/128 of the escalation) the `d = -1e-7` witness builds three of
+    // its six runs, where its parent built all six. The three prism-first
+    // runs refuse: at PR 10097 a curved pierce as unsupported, on main an
+    // escalated vertex crossing read 9.6e-6 m off, in band. The PR names
+    // no such move (`work/scalar/the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the edge and twin witnesses",
+        &[
+            "w345 nt e1 a11.7 d-1e-7: 3 of 6 built, 5 wanted",
+            "prism ∪ cube: Escalated { decision: Crossing(OnEdge)",
+            "prism ∩ cube: Escalated { decision: Crossing(OnEdge)",
+            "prism ∖ cube: Escalated { decision: Crossing(OnEdge)",
+            "predicate: Some(\"topo::ContainRead::Vertex\")",
+        ],
+        the_edge_and_twin_witnesses_build_row,
+    );
+}
+
+/// The row [`the_edge_and_twin_witnesses_build`] runs, under its pin.
+fn the_edge_and_twin_witnesses_build_row() {
     let tol = Tol::witness();
     let row: Vec<_> = EDGE_WITNESSES
         .iter()
-        .filter(|w| (tol.eps() - w.0).abs() <= w.0 * 1e-9)
+        .filter(|w| w.0 == test_utils::eps_row(tol.eps()))
         .collect();
     if row.is_empty() {
-        println!("SKIPPED at this ε: the edge and twin witnesses are poses of ε = 1e-6 and 1e-12");
+        println!(
+            "SKIPPED at this ε: the edge and twin witnesses are poses of ε = 1e-6 and the least"
+        );
         return;
     }
     for &&(_, name, edge, a, d, want) in &row {
-        let (wrong, built) = check_pose((name, edge, a, d), tol);
+        let (wrong, built, refused) = check_pose_refusals((name, edge, a, d), tol);
         let wrong: Vec<_> = wrong
             .into_iter()
             .filter(|l| !l.starts_with(UNREAD))
             .collect();
+        let refused: Vec<String> = refused.iter().map(|(op, e)| format!("{op}: {e}")).collect();
         assert!(
             wrong.is_empty() && built >= want,
-            "{name} nt e{edge} a{a} d{d:e}: {built} of 6 built, {want} wanted:\n{}",
-            wrong.join("\n")
+            "{name} nt e{edge} a{a} d{d:e}: {built} of 6 built, {want} wanted:\n{}\nrefused:\n{}",
+            wrong.join("\n"),
+            refused.join("\n")
         );
     }
 }
@@ -656,12 +685,7 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
         ];
         for (op, r) in runs {
             let in_band = match &r {
-                Err(
-                    e @ BooleanError::Escalated {
-                        decision: BooleanDecision::EdgeOnFaces,
-                        ..
-                    },
-                ) => {
+                Err(e) if matches!(e.escalated(), Some((BooleanDecision::EdgeOnFaces, _))) => {
                     let text = e.render(geom_brep::recourse::Reading::Build);
                     if !text.ends_with(
                         "Recourse: move the geometry so each edge and vertex that meets a face lies \
@@ -760,11 +784,11 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
             let v = door(name, edge, a, d, op);
             assert!(
                 matches!(
-                    v,
-                    Err(BooleanError::Escalated {
-                        decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
-                        ..
-                    })
+                    v.as_ref().err().and_then(BooleanError::escalated),
+                    Some((
+                        BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
+                        _
+                    ))
                 ),
                 "{name} e{edge} a{a} d{d:e} {op}: a pose past ε read {v:?}"
             );

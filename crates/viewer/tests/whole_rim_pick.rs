@@ -43,11 +43,14 @@ fn revolved(session: &mut DocSession, x0: f64, w: f64, h: f64, angle: f64) -> Re
         session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(angle),
         },
     )
@@ -200,7 +203,7 @@ fn loading_every_edge_counts_each_drawn_circle_once() {
     let (doc, eval) = session.landed_pair().expect("landed");
     let loaded =
         tools
-            .blend_mut()
+            .edges_mut()
             .expect("open")
             .load_all_edges(DrawnBody::new(node, 0), doc, eval, &index);
     assert_eq!(loaded, None);
@@ -481,11 +484,14 @@ fn the_teapot_lids_three_rims_roll_from_one_click_each() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: ang(core::f64::consts::TAU),
         },
     );

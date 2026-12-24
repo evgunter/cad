@@ -26,14 +26,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
-use std::f64::consts::FRAC_PI_2;
+use std::f64::consts::{FRAC_PI_2, TAU};
 
-use geom_core::{Point2, Tol};
+use geom_core::{Ellipse2, Point2, Tol, UnitVec2};
 use profile::{
     ArcSweep, Center, EscalatedAt, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
-    ProfileError, Start, Step, StructureRefusal, StructureRefusalKind, replay_guided,
-    replay_recording,
+    ProfileError, ProfileLoop, RawLoop, Segment, Start, Step, StructureRefusal,
+    StructureRefusalKind, replay_guided, replay_recording,
 };
 
 use crate::fillet_recourse_followability::{
@@ -88,7 +88,12 @@ fn path<V>(result: Result<V, PathError<f64>>) -> Door {
 
 /// A raw table loop through the validator.
 fn table(vertices: &[(f64, f64, f64)]) -> Door {
-    match crate::common::profile(vec![crate::common::chain(vertices)]).validate(tol()) {
+    door(crate::common::chain(vertices))
+}
+
+/// One raw loop through the validator.
+fn door(lp: ProfileLoop<f64>) -> Door {
+    match crate::common::profile(vec![lp]).validate(tol()) {
         Ok(_) => Door::Built,
         Err(e @ ProfileError::Escalated { gate, .. }) => Door::Escalated {
             gate,
@@ -163,7 +168,7 @@ fn guided_line_circle(eps0: f64) -> Door {
 }
 
 /// The fillet radius at which a straight bend's stored arc sits in the
-/// band of `segment_straightness`: the first of the turns above
+/// band of `profile::Gate::SegmentStraightness`: the first of the turns above
 /// `√(8ε₀/r)` whose stored form the door cannot read.
 fn stored_bend(eps0: f64) -> Door {
     let radius = 0.2;
@@ -225,6 +230,37 @@ fn straight_run(d: f64) -> Door {
             .and_then(|p| p.to(Point2::new(2.5 + d, 2.0), t))
             .and_then(|p| p.line_to(Start, t)),
     )
+}
+
+/// A slender ellipse arc `gap` short of a full turn in its anomaly, on
+/// its chord and a corner beyond it.
+fn nearly_whole_ellipse(gap: f64) -> Door {
+    let ellipse = Ellipse2 {
+        centre: Point2::new(0.0, 0.0),
+        principal: UnitVec2::exact_x(),
+        semi_u: 1.0,
+        semi_v: 1e-4,
+        sweep: TAU - gap,
+    };
+    let a = ellipse.on_phase(UnitVec2::of_angle(0.3));
+    door(RawLoop::new([
+        (a, Segment::Ellipse(ellipse)),
+        (ellipse.landing(a), Segment::Line),
+        (Point2::new(0.0, 5.0), Segment::Line),
+    ]))
+}
+
+/// A needle, its vertex within ε of its tip and beside it.
+fn beside_a_needles_tip(eps0: f64) -> Door {
+    let ellipse = Ellipse2 {
+        centre: Point2::new(0.0, 0.0),
+        principal: UnitVec2::exact_x(),
+        semi_u: 1.0,
+        semi_v: 0.03 * eps0.sqrt(),
+        sweep: TAU,
+    };
+    let vertex = Point2::new(1.0, 0.5 * eps0);
+    door(RawLoop::new([(vertex, Segment::Ellipse(ellipse))]))
 }
 
 /// One gate driven in band at a door.
@@ -394,6 +430,20 @@ const DRIVEN: &[Driven] = &[
         },
     },
     Driven {
+        id: "a sweep whole at the ellipse's slow end and short at its fast one",
+        gate: Gate::EllipseSweepStraddle,
+        lever: MOVE,
+        offers: false,
+        run: |e| nearly_whole_ellipse(1e3 * e),
+    },
+    Driven {
+        id: "a vertex beside a needle's tip",
+        gate: Gate::EllipseEndsStraddle,
+        lever: MOVE,
+        offers: false,
+        run: beside_a_needles_tip,
+    },
+    Driven {
         id: "a guided replay's fillet gate",
         gate: Gate::FilletOffsetLineCircle,
         lever: FILLET_NO_CORNER_RECOURSE,
@@ -444,6 +494,13 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::CircleSide, NO_FIXTURE),
     (Gate::CollinearOverlap, NO_FIXTURE),
     (Gate::ContactAtSharedVertex, NO_FIXTURE),
+    (Gate::EllipseCarrierResolution, NO_FIXTURE),
+    (Gate::EllipseLanding, NO_FIXTURE),
+    (Gate::EllipseSemiAxesApart, NO_FIXTURE),
+    (Gate::EllipseSemiAxis, NO_FIXTURE),
+    (Gate::EllipseEndsOnCarrier, NO_FIXTURE),
+    (Gate::EllipseSweepLength, NO_FIXTURE),
+    (Gate::EllipseSweepRange, NO_FIXTURE),
     (Gate::FullTurnReach, NO_FIXTURE),
     (Gate::FullTurnSense, NO_FIXTURE),
     (Gate::LineSpan, NO_FIXTURE),
@@ -573,7 +630,7 @@ fn each_driven_gate_ends_as_following_it_shows() {
                 let next = follow(d.id, eps0, value);
                 assert_ne!(
                     next,
-                    format!("escalated:{}", d.gate.predicate()),
+                    format!("escalated:{}", d.gate.key()),
                     "{}: at a tolerance below {value} m the same request still escalates on \
                      this gate: {text}",
                     d.id
@@ -626,14 +683,14 @@ fn child_gate_follow() {
     let d = DRIVEN.iter().find(|d| d.id == id).expect("the row exists");
     let verdict = match (d.run)(eps0) {
         Door::Built => "built".to_string(),
-        Door::Escalated { gate, .. } => format!("escalated:{}", gate.predicate()),
+        Door::Escalated { gate, .. } => format!("escalated:{}", gate.key()),
         Door::Refused(why) => format!("refused: {why}"),
     };
     std::fs::write(out, verdict).expect("the child's file is writable");
 }
 
 /// **Each fillet lever serves the gates its docs name.** No door drives
-/// `fillet_leg_fit`, `fillet_leg_reach` or `fillet_corner_arm` in band,
+/// `profile::Gate::FilletLegFit`, `profile::Gate::FilletLegReach` or `profile::Gate::FilletCornerArm` in band,
 /// so their pairing with a lever is held here, against the `Gates:`
 /// line on each sentence's doc in `src/fillet_recourse.rs`: two fillet
 /// gates share a lever in the table exactly when one doc names both, and
@@ -654,7 +711,7 @@ fn each_fillet_lever_serves_the_gates_its_docs_name() {
         if let Some(rest) = line.trim_start().strip_prefix("/// Gates:") {
             pending = Some(
                 rest.split('`')
-                    .filter(|piece| piece.starts_with("fillet_") || piece.starts_with("path_"))
+                    .filter_map(|piece| piece.strip_prefix("Gate::"))
                     .map(str::to_string)
                     .collect(),
             );
@@ -673,16 +730,14 @@ fn each_fillet_lever_serves_the_gates_its_docs_name() {
         .iter()
         .copied()
         .filter(|g| {
-            g.predicate().starts_with("fillet_")
-                || declared
-                    .iter()
-                    .any(|(group, _)| group.iter().any(|n| n == g.predicate()))
+            let name = format!("{g:?}");
+            name.starts_with("Fillet") || declared.iter().any(|(group, _)| group.contains(&name))
         })
         .collect();
     for gate in &fillet {
         let (_, sentence) = declared
             .iter()
-            .find(|(group, _)| group.iter().any(|n| n == gate.predicate()))
+            .find(|(group, _)| group.contains(&format!("{gate:?}")))
             .unwrap_or_else(|| panic!("{gate:?} is named on no `Gates:` line"));
         let lever = gate.kind().lever();
         assert!(

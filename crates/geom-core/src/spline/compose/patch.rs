@@ -63,6 +63,7 @@ use super::super::net::TensorCoeffs;
 use super::{
     BernWeights, bern_mul_row_into, bern_mul_row_with, bern_weights, to_bezier_spans_extra,
 };
+use crate::canonical_form::{CanonicalSurface, FormTerm, TorusPose};
 use crate::interval::Interval;
 use crate::interval::certification::Certification;
 use std::borrow::Cow;
@@ -180,9 +181,7 @@ impl PatchSpans {
             return f64::NAN;
         }
         let mids: Vec<[f64; 3]> = (0..na.len())
-            .map(|k| {
-                core::array::from_fn(|i| crate::mid_param(blocks[i][k].lo(), blocks[i][k].hi()))
-            })
+            .map(|k| core::array::from_fn(|i| crate::interval::middle_of(blocks[i][k])))
             .collect();
         let dot = |p: &[f64; 3], q: &[f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
         // The certified reading along `n`: `minₖ (cₖ·n)` over the
@@ -193,16 +192,16 @@ impl PatchSpans {
             let mut lo = f64::INFINITY;
             for ((x, y), z) in blocks[0].iter().zip(blocks[1]).zip(blocks[2]) {
                 let p = *x * n_iv[0] + *y * n_iv[1] + *z * n_iv[2];
-                if !p.is_certified() {
-                    // A product that does not certify reads nothing: the
-                    // whole reading refuses rather than skip it.
+                // A product that does not certify reads nothing: the
+                // whole reading refuses rather than skip it.
+                let Some(p) = p.ends() else {
                     return f64::NAN;
-                }
+                };
                 lo = lo.min(p.lo());
             }
-            if !len.is_certified() {
+            let Some(len) = len.ends() else {
                 return f64::NAN;
-            }
+            };
             let hi = len.hi();
             if lo > 0.0 && hi > 0.0 && hi.is_finite() {
                 crate::interval::div_down(lo, hi)
@@ -534,7 +533,7 @@ impl PatchSpans {
         let mut out = Vec::with_capacity(nw.len());
         for k in 0..nw.len() {
             let w = nw[k];
-            if !(w.is_certified() && w.lo() > 0.0) {
+            if !w.ends().is_some_and(|w| w.lo() > 0.0) {
                 return None;
             }
             out.push((crate::Vec3::new(na[k] / w, nb[k] / w, nc[k] / w), w));
@@ -578,7 +577,7 @@ impl PatchComposite {
         }
         let mut acc = Interval::refused();
         for (k, (nk, dk)) in n.iter().zip(d).enumerate() {
-            if !(dk.is_certified() && dk.lo() > 0.0) {
+            if !dk.ends().is_some_and(|d| d.lo() > 0.0) {
                 return Interval::refused();
             }
             let ratio = *nk / *dk;
@@ -592,72 +591,44 @@ impl PatchComposite {
     }
 }
 
-/// The composite `f ∘ S` for a [`super::CanonicalSurface`] over a
-/// tensor-product patch already written in that surface's chart frame,
-/// in rational Bernstein form cell by cell: `points` are the patch's
-/// homogeneous channels in that frame and `weight` its weight channel
-/// ([`super::tensor::SurfaceCertData::bernstein_channels`]). The forms are
-/// [`super::canonical_composite`]'s polynomials, one parameter up; the
-/// torus's is associated differently, for a narrower enclosure (its arm),
-/// and the curve twin has not followed
-/// (`work/nurbs/the-curve-and-patch-canonical-composites-are-two-hand-kept-copies.md`).
+/// Cell by cell, each coefficient encloses the exact one, so a cell's
+/// hull encloses the function over it. The products are
+/// [`PatchSpans::mul`]'s.
+impl FormTerm<Interval> for PatchSpans {
+    fn plus(&self, other: &Self) -> Self {
+        self.add(other)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.sub(other)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        self.mul(other)
+    }
+
+    fn squared(&self) -> Self {
+        self.mul(self)
+    }
+
+    fn scaled(&self, c: Interval) -> Self {
+        self.scale(c)
+    }
+}
+
+/// The composite `f ∘ S` for a [`CanonicalSurface`] over a tensor-product
+/// patch already written in that surface's chart frame, in rational
+/// Bernstein form cell by cell: `points` are the patch's homogeneous
+/// channels in that frame and `weight` its weight channel
+/// ([`super::tensor::SurfaceCertData::bernstein_channels`]). A torus is
+/// posed by its tube over the whole patch.
 pub fn canonical_patch_composite(
     points: &[PatchSpans; 3],
     weight: &PatchSpans,
-    form: &super::CanonicalSurface,
+    form: &CanonicalSurface,
 ) -> PatchComposite {
-    use super::CanonicalSurface;
-    let g = points;
-    let w = weight;
-    let squared = || w.mul(w);
-    let radial = || g[0].mul(&g[0]).add(&g[1].mul(&g[1]));
-    let sum_of_squares = || {
-        let zero = g[0].constant(Interval::zero());
-        zero.add(&g[0].mul(&g[0]))
-            .add(&g[1].mul(&g[1]))
-            .add(&g[2].mul(&g[2]))
-    };
-    match *form {
-        CanonicalSurface::Plane => PatchComposite {
-            num: g[2].clone(),
-            den: w.clone(),
-        },
-        CanonicalSurface::Cylinder { radius } => {
-            let w2 = squared();
-            PatchComposite {
-                num: radial().sub(&w2.scale(radius.sqr())),
-                den: w2,
-            }
-        }
-        CanonicalSurface::Sphere { radius } => {
-            let w2 = squared();
-            PatchComposite {
-                num: sum_of_squares().sub(&w2.scale(radius.sqr())),
-                den: w2,
-            }
-        }
-        CanonicalSurface::Cone { cos2, sin2 } => PatchComposite {
-            num: radial().scale(cos2).sub(&g[2].mul(&g[2]).scale(sin2)),
-            den: squared(),
-        },
-        CanonicalSurface::Torus { major, minor } => {
-            // The quartic as `A² + 4R²·W²·(Z² − r²W²)` with
-            // `A = |G|² − (R² + r²)·W²` — the same polynomial as
-            // `(|G|² + (R² − r²)W²)² − 4R²·(X² + Y²)·W²`, since
-            // `|G|² − (X² + Y²) = Z²`, but near the torus each term is of the
-            // size `(2Rr)²` the form's value is measured against, where the
-            // other association subtracts two terms of size `(2R²)²`: the
-            // enclosure is narrower by about `(R/r)²`.
-            let w2 = squared();
-            let a = sum_of_squares().sub(&w2.scale(major.sqr() + minor.sqr()));
-            let tube = g[2].mul(&g[2]).sub(&w2.scale(minor.sqr()));
-            let four_r2 = Interval::point(4.0) * major.sqr();
-            PatchComposite {
-                num: a.mul(&a).add(&w2.mul(&tube).scale(four_r2)),
-                den: w2.mul(&w2),
-            }
-        }
-    }
+    let (num, den) = form.along(points.each_ref(), weight, TorusPose::Tube);
+    PatchComposite { num, den }
 }
 
 /// Degree elevation's per-direction multiplier: the all-ones row of
@@ -804,8 +775,8 @@ mod tests {
     use super::super::binom_row;
     use super::super::tests::{bern_mul_row_base, same_bits};
     use super::*;
-    use crate::real::Bounds;
     use crate::spline::KnotVector;
+    use crate::test_support::RawEnds as _;
 
     /// A patch of bidegree `(du, dv)` with one interior break in each
     /// direction, decomposed. Every operand here shares the same two

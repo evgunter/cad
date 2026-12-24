@@ -42,7 +42,7 @@ fn band_top() -> f64 {
 }
 
 /// The stored arc's sagitta, `r(1 − cos(θ/2))` — the margin
-/// `segment_straightness` classifies.
+/// `profile::Gate::SegmentStraightness` classifies.
 fn sagitta(radius: f64, theta: f64) -> f64 {
     radius * (1.0 - (theta * 0.5).cos())
 }
@@ -202,14 +202,14 @@ fn fused_incoming(theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathE
 enum Outcome {
     /// The door refused typed for the stored form: the predicate and
     /// margin it names.
-    DoorStoredForm(&'static str, f64),
+    DoorStoredForm(geom_core::Predicate, f64),
     /// The door escalated (in band), naming the predicate.
     DoorEscalated(String),
     /// The door refused for some other reason.
     DoorOther(String),
     /// The door refused it because the scene cannot resolve the stored
     /// arc's carrier — the OTHER loss, whose levers run the other way.
-    DoorSceneResolution(&'static str, f64),
+    DoorSceneResolution(geom_core::Predicate, f64),
     /// Built, and validation accepted it.
     Validates,
     /// Built, and validation refused it FOR ITS DECLARATION — the one
@@ -221,15 +221,18 @@ enum Outcome {
 
 fn outcome(built: Result<ConstructedLoop<f64>, PathError<f64>>) -> Outcome {
     match built.map_err(|e| e.refusal().clone()) {
-        Err(PathError::FilletArcFlattenedInStorage {
-            predicate, margin, ..
-        }) => Outcome::DoorStoredForm(predicate, crate::common::told(&margin)),
-        Err(PathError::FilletCarrierBelowSceneResolution {
-            predicate, margin, ..
-        }) => Outcome::DoorSceneResolution(predicate, crate::common::told(&margin)),
-        Err(PathError::Escalated { source, .. }) => {
-            Outcome::DoorEscalated(source.predicate.unwrap_or("?").to_string())
+        Err(PathError::FilletArcFlattenedInStorage { gate, margin, .. }) => {
+            Outcome::DoorStoredForm(gate.erased(), crate::common::told(&margin))
         }
+        Err(PathError::FilletCarrierBelowSceneResolution { gate, margin, .. }) => {
+            Outcome::DoorSceneResolution(gate.erased(), crate::common::told(&margin))
+        }
+        Err(PathError::Escalated { source, .. }) => Outcome::DoorEscalated(
+            source
+                .predicate
+                .unwrap_or(geom_core::UNNAMED_PREDICATE)
+                .to_string(),
+        ),
         Err(e) => Outcome::DoorOther(e.to_string().chars().take(90).collect()),
         Ok(lp) => match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
             Ok(_) => Outcome::Validates,
@@ -257,7 +260,7 @@ fn never_contradicted(what: &str, o: &Outcome) {
 /// every band CI gates, so the stored ARC is fine — but the stored LEG
 /// is a chord of length `gap` whose direction carries the endpoints'
 /// rounding divided by `gap`, and the line/arc joint's
-/// `carrier_line_circle` margin is `r` times that angle. The door must
+/// `profile::Gate::CarrierLineCircle` margin is `r` times that angle. The door must
 /// still never mint a contradicted declaration; what the row also
 /// records is which lever the refusal's sentence names and whether it
 /// helps here (it names the turn and a LARGER radius; the loss here is
@@ -350,7 +353,7 @@ fn the_window_turn_builds_at_every_decade_and_so_do_its_levers() {
         never_contradicted("smaller radius", &shrunk);
         // The smaller radius's arc, `r·θ/4`, can itself fall inside the
         // band (5ε at 1e-6, c = 0.1): there its endpoints escalate
-        // `vertex_separation`, which is the arc's length and not its turn.
+        // `profile::Gate::VertexSeparation`, which is the arc's length and not its turn.
         let mut read = vec![
             ("the window turn", &o),
             ("the larger radius", &widened),
@@ -515,7 +518,8 @@ fn r2_k_count_per_fillet() {
             let bracket = Bracket::open();
             let out = build(theta, R);
             let rec = bracket.finish();
-            let mut hist: std::collections::BTreeMap<&'static str, usize> = Default::default();
+            let mut hist: std::collections::BTreeMap<geom_core::Predicate, usize> =
+                Default::default();
             for v in &rec.verdicts {
                 *hist.entry(v.predicate).or_default() += 1;
             }

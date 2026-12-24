@@ -15,7 +15,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Bounds, Interval, Point2, Real, Tol, Vec2};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point2, Real, Tol, Vec2};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::{Body, ReplaceFaceError};
@@ -371,8 +372,13 @@ fn a_notched_plates_meeting_line_is_read_past_its_notch_floor() {
 /// pose, so no meeting line crosses the shrunk tube.
 #[test]
 fn shelling_the_fat_elbow_still_hollows() {
-    topo::shell(&finished("the operand", fat_elbow(), tol()), 0.05, tol())
-        .unwrap_or_else(|e| panic!("the fat elbow hollows, got {e:?}"));
+    topo::shell(
+        &finished("the operand", fat_elbow(), tol()),
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .unwrap_or_else(|e| panic!("the fat elbow hollows, got {e:?}"));
 }
 
 /// **At `T = Interval` the refusal is the same**, its clearance

@@ -209,9 +209,7 @@ impl From<StableName> for NameRef {
 // reports these impls as reading no field at all, and its own
 // blind-spot list says so
 // (`crates/test-utils/tests/hand_written_impl_census.rs`, which names
-// this file as the standing example; whether that verdict should
-// change is
-// `work/fixture/census-answers-no-field-read-for-a-walk-that-reads-a-field.md`).
+// this file as the standing example).
 // `Deref`, `AsRef` and `Borrow` are not in the group: each hands back
 // `&StableName`, so its return TYPE names the one field it projects
 // and there is no list that could be short.
@@ -228,9 +226,7 @@ impl From<StableName> for NameRef {
 // and are covered by nothing here. The group's scope is the impls
 // BELOW it, which is itself a hand-written list of impls no
 // declaration holds — a sixth walk added under `Ord` would inherit
-// this claim without being in it. Recorded rather than closed; the
-// closing instrument would be a per-impl population, which is
-// `work/fixture/the-per-impl-sight-anchor-is-a-suppression-list-that-shrinks.md`.
+// this claim without being in it. Recorded rather than closed.
 
 // The rendering a `NameRef` gave: the name, with no wrapper of
 // its own. Name digests are taken over this text.
@@ -534,14 +530,14 @@ pub struct StableName {
 // channel; a person reads it in words ([`super::LeafRole`]), each node
 // and step by its tag, in full (`the end cap of node 000000000003`).
 // Article-led, so a sentence takes it as a noun phrase. This is
-// [`crate::Speaker::name`] said by tag, the one spelling every sentence
+// [`crate::SiteSpeaker::name`] said by tag, the one spelling every sentence
 // that names a name forwards.
 impl core::fmt::Display for StableName {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
             "{}",
-            crate::sentence!(crate::spoken::Speaker::TAG.name(self))
+            crate::sentence!(crate::spoken::Speaker::TAG.unread().name(self))
         )
     }
 }
@@ -675,7 +671,7 @@ pub use profile::PieceRole;
 /// a role reads back as the variant it was written as.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(remote = "profile::PieceRole")]
-enum PieceRoleWire {
+pub(crate) enum PieceRoleWire {
     Leg,
     RunIn,
     Arc,
@@ -1779,6 +1775,7 @@ pub fn carried(node: RecipeNodeId, read: VarId, inner: StableName) -> StableName
 /// future variant carrying an id must be classified here or the
 /// compile breaks, rather than defaulting to "carries none" and
 /// crossing a re-map with an id from another document's space.
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
     match seg {
         RoleSeg::From { read, .. } => Some(*read),
@@ -2033,7 +2030,7 @@ pub(crate) use name_free_seg;
 /// concern" IS the identity: the union's citing moves member edges and
 /// nothing else, the step collection reads locators and moves nothing.
 /// A rewrite that descends into a carried name says so from its own
-/// [`SegRewrite::name`] ([`Carry::Descend`]); the walk then rewrites
+/// [`SegRewrite::carried`] ([`Carry::Descend`]); the walk then rewrites
 /// that name's path through the same rewriter and hands the result to
 /// [`SegRewrite::descended`]. A rewriter that must not descend (the
 /// union's: a member's own name is final in the member) simply does
@@ -2084,29 +2081,23 @@ pub(crate) trait SegRewrite {
     /// The rewriter's own.
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error>;
 
-    /// What becomes of a name the segment carries ([`Carry`]).
+    /// What becomes of a name the segment carries ([`Carry`]), asked with
+    /// where it is carried ([`Level`]): the node that spelled the name
+    /// holding the segment and, for a [`RoleSeg::From`]'s, the read, as
+    /// the segment spells it (before [`SegRewrite::read`] moves it).
+    ///
+    /// Which [`Carry`] it is may depend on all of that, and is asked at
+    /// each place the name is carried. What a name descended into becomes
+    /// does not, and is kept for wherever it is carried again: its own
+    /// walk starts at its own node, and [`SegRewrite::descended`] is not
+    /// told where it is carried.
     ///
     /// # Errors
     ///
     /// The rewriter's own.
-    fn name(&mut self, n: &StableName) -> Result<Carry, Self::Error> {
-        let _ = n;
+    fn carried(&mut self, level: Level<'_>) -> Result<Carry, Self::Error> {
+        let _ = level;
         Ok(Carry::Keep)
-    }
-
-    /// What becomes of the name a [`RoleSeg::From`] carries, asked with
-    /// the read it is carried in from, as the segment spells it (before
-    /// [`SegRewrite::read`] moves it). A rewrite whose answer depends
-    /// on which input carried the name in says so here, a function of
-    /// the pair; one that does not leaves the default, which asks
-    /// [`SegRewrite::name`] of the name alone.
-    ///
-    /// # Errors
-    ///
-    /// The rewriter's own.
-    fn carried(&mut self, read: VarId, of: &StableName) -> Result<Carry, Self::Error> {
-        let _ = read;
-        self.name(of)
     }
 
     /// A carried name this rewriter descends into, once its path has
@@ -2161,6 +2152,8 @@ pub(crate) enum Carry {
 /// descended.
 struct Deep<'d, 's, W: SegRewrite> {
     w: &'d mut W,
+    /// The node the level being walked is spelled at.
+    at: RecipeNodeId,
     kept: &'d Kept<Option<StableName>>,
     /// While a level lists the names it descends into first
     /// ([`Descent::first`]): a carried name not descended yet is listed
@@ -2184,28 +2177,31 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
         &mut self,
         n: &'s StableName,
     ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
-        let carry = self.w.name(n).map_err(Stopped::Refused)?;
-        self.settled(carry, n)
+        self.through(None, n)
     }
 
-    /// The name a `From` carries in from `read`, through the rewriter
-    /// ([`SegRewrite::carried`]): `None` where it is kept.
+    /// The name a `From` carries in from `read`, through the rewriter:
+    /// `None` where it is kept.
     fn through_carry(
         &mut self,
         read: VarId,
         n: &'s StableName,
     ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
-        let carry = self.w.carried(read, n).map_err(Stopped::Refused)?;
-        self.settled(carry, n)
+        self.through(Some(read), n)
     }
 
     /// `n` as the rewriter's answer for it leaves it.
-    fn settled(
+    fn through(
         &mut self,
-        carry: Carry,
+        read: Option<VarId>,
         n: &'s StableName,
     ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
-        match carry {
+        let level = Level {
+            at: self.at,
+            read,
+            name: n,
+        };
+        match self.w.carried(level).map_err(Stopped::Refused)? {
             Carry::Keep => Ok(None),
             Carry::Replace(next) => Ok(Some(next)),
             Carry::Descend => match (self.kept.get(n), &mut self.listing) {
@@ -2267,6 +2263,7 @@ impl<'s, W: SegRewrite> Descent<'s> for Rewriting<'_, W> {
     ) {
         let listed = name.walk(&mut Deep {
             w: self.0,
+            at: name.node,
             kept,
             listing: Some(out),
         });
@@ -2280,6 +2277,7 @@ impl<'s, W: SegRewrite> Descent<'s> for Rewriting<'_, W> {
     ) -> Result<StableName, Stopped<'s, W::Error>> {
         name.walk(&mut Deep {
             w: self.0,
+            at: name.node,
             kept,
             listing: None,
         })
@@ -2560,103 +2558,74 @@ impl StableName {
         Ok(canonical::form(now))
     }
 
-    /// **Every authored step's piece this name spells**, over the same
-    /// walk as the steps every level spells: an edge locator as itself, a
-    /// vertex locator as the piece that starts there (N1: a vertex is
-    /// named by the piece of the same spelling), a kernel-built
-    /// section's not at all.
-    ///
-    /// What a `SetProgram` that keeps a step asks of each name the
-    /// document holds (DM7): whether the new program still draws the
-    /// piece the name spells.
-    pub(crate) fn step_pieces(&self) -> std::collections::BTreeSet<ProfileEdgeRef> {
-        self.step_pieces_outside(&|_| false)
-    }
-
-    /// **The ids this name spells in its own document**, where the
-    /// levels `part` marks are another document's: the walk records
-    /// each level's node, every read a level carries and every authored
-    /// step it spells, and stops at each carried name `part` holds for.
+    /// **What this name spells in its own document**, where the levels
+    /// `part` marks are another document's: the walk records each
+    /// level's node, every read a level carries, and what its profile
+    /// locators denote, and stops at each carried name `part` holds for.
     ///
     /// What a door asks of a name read where an instance is: a level
     /// spelled in its part's ids carries the part's nodes, reads and
-    /// steps, which the host's mint log never held and the part answers
-    /// for, while every level around it is the host's and is held to
-    /// the host's log. The outer name is the caller's to ask `part` of
-    /// first: it is always recorded here.
-    pub(crate) fn spelled_outside(&self, part: &dyn Fn(&StableName) -> bool) -> Spelled {
+    /// steps, which the part answers for, while every level around it is
+    /// the host's ([`crate::doc::ReadIn::spells`], which asks `part` of
+    /// this name too). This name is always recorded here.
+    pub(crate) fn spelled_outside(&self, part: &dyn Fn(Level<'_>) -> bool) -> SpelledIds {
         let mut walk = Locators {
-            spelled: Spelled {
+            spelled: SpelledIds {
                 nodes: std::collections::BTreeSet::from([self.node]),
-                ..Spelled::default()
+                ..SpelledIds::default()
             },
-            referents: std::collections::BTreeSet::new(),
             part,
         };
         let Ok(_) = self.clone().rewrite_path(&mut walk);
-        walk.spelled.steps = walk
-            .referents
-            .iter()
-            .flat_map(Referent::pieces)
-            .filter_map(|p| p.step())
-            .collect();
         walk.spelled
     }
+}
 
-    /// **What this name's profile locators denote**, at every level
-    /// it carries ([`Referent`]): what a `SetProgram` asks of each name
-    /// the document holds (REFERENCES.md DM7), whether the new
-    /// program's partition still holds what the old one's did.
-    pub(crate) fn referents(&self) -> std::collections::BTreeSet<Referent> {
-        self.referents_outside(&|_| false)
-    }
-
-    fn step_pieces_outside(
-        &self,
-        part: &dyn Fn(&StableName) -> bool,
-    ) -> std::collections::BTreeSet<ProfileEdgeRef> {
-        self.referents_outside(part)
-            .iter()
-            .flat_map(Referent::pieces)
-            .filter(|p| matches!(p, ProfileEdgeRef::Piece { .. }))
-            .collect()
-    }
-
-    fn referents_outside(
-        &self,
-        part: &dyn Fn(&StableName) -> bool,
-    ) -> std::collections::BTreeSet<Referent> {
-        let mut walk = Locators {
-            spelled: Spelled::default(),
-            referents: std::collections::BTreeSet::new(),
-            part,
-        };
-        let Ok(_) = self.clone().rewrite_path(&mut walk);
-        walk.referents
-    }
+/// **A name carried in another's path**, with what says where it is
+/// read.
+#[derive(Clone, Copy, Debug)]
+pub struct Level<'n> {
+    /// The node that spelled the name carrying it.
+    pub at: RecipeNodeId,
+    /// The read it was carried in from, for a [`RoleSeg::From`]'s.
+    pub read: Option<VarId>,
+    /// The name.
+    pub name: &'n StableName,
 }
 
 /// **The ids a name spells in its own document**
 /// ([`StableName::spelled_outside`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Spelled {
+pub(crate) struct SpelledIds {
     /// The node of every level walked, the outer name's among them.
     pub(crate) nodes: std::collections::BTreeSet<RecipeNodeId>,
     /// Every read a walked level carries (`From`'s).
     pub(crate) reads: std::collections::BTreeSet<VarId>,
-    /// Every authored step a walked level spells a piece of.
-    pub(crate) steps: std::collections::BTreeSet<StepId>,
+    /// What the walked levels' profile locators denote: what a
+    /// `SetProgram` asks of each name the document holds (REFERENCES.md
+    /// DM7), whether the new program's partition still holds what the
+    /// old one's did.
+    pub(crate) referents: std::collections::BTreeSet<Referent>,
 }
 
-/// The walk behind [`StableName::spelled_outside`],
-/// [`StableName::step_pieces`] and [`StableName::referents`]: every
-/// locator segment read whole for what it denotes ([`RoleSeg::referents`]),
+impl SpelledIds {
+    /// Every authored step a walked level spells a piece of.
+    pub(crate) fn steps(&self) -> std::collections::BTreeSet<StepId> {
+        self.referents
+            .iter()
+            .flat_map(Referent::pieces)
+            .filter_map(|p| p.step())
+            .collect()
+    }
+}
+
+/// The walk behind [`StableName::spelled_outside`]: every locator
+/// segment read whole for what it denotes ([`RoleSeg::referents`]),
 /// every carried name descended (its node and reads recorded) but
 /// those `part` marks, nothing rewritten.
 struct Locators<'p> {
-    spelled: Spelled,
-    referents: std::collections::BTreeSet<Referent>,
-    part: &'p dyn Fn(&StableName) -> bool,
+    spelled: SpelledIds,
+    part: &'p dyn Fn(Level<'_>) -> bool,
 }
 
 impl SegRewrite for Locators<'_> {
@@ -2668,14 +2637,14 @@ impl SegRewrite for Locators<'_> {
     }
 
     fn located(&mut self, seg: &RoleSeg) {
-        self.referents.extend(seg.referents());
+        self.spelled.referents.extend(seg.referents());
     }
 
-    fn name(&mut self, n: &StableName) -> Result<Carry, Self::Error> {
-        Ok(if (self.part)(n) {
+    fn carried(&mut self, level: Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(if (self.part)(level) {
             Carry::Keep
         } else {
-            self.spelled.nodes.insert(n.node);
+            self.spelled.nodes.insert(level.name.node);
             Carry::Descend
         })
     }
@@ -3078,7 +3047,7 @@ mod tests {
         assert_eq!(
             carried_wall
                 .spelled_outside(&|_| false)
-                .steps
+                .steps()
                 .into_iter()
                 .collect::<Vec<_>>(),
             vec![StepId::new(0, 4)]
@@ -3086,7 +3055,7 @@ mod tests {
         let [_, section] = edges();
         let section = band(N, section);
         assert!(
-            section.spelled_outside(&|_| false).steps.is_empty(),
+            section.spelled_outside(&|_| false).steps().is_empty(),
             "a section has no step"
         );
     }
@@ -3160,9 +3129,13 @@ mod tests {
                 path: vec![seg.clone()],
             };
             let want: std::collections::BTreeSet<Referent> = want.into_iter().collect();
-            assert_eq!(name.referents(), want, "{seg:?}");
+            assert_eq!(name.spelled_outside(&|_| false).referents, want, "{seg:?}");
             let outer = carried(RecipeNodeId::new(0, 9), crate::VarId::new(1, 9), name);
-            assert_eq!(outer.referents(), want, "{seg:?}, carried");
+            assert_eq!(
+                outer.spelled_outside(&|_| false).referents,
+                want,
+                "{seg:?}, carried"
+            );
         }
     }
 

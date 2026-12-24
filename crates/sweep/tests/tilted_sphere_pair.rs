@@ -24,7 +24,7 @@
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{AtRestBody, Body, BooleanOp};
+use topo::{AtRestBody, BooleanOp};
 
 use crate::common::oracles::{ball_volume, cap_volume, lens_volume};
 
@@ -48,15 +48,11 @@ fn ball(r: f64, c: Vec3<f64>) -> AtRestBody<f64> {
 /// two (`sphere_pairs_tilted_against_both_charts…` at 2e-2,
 /// `a_pierce_off_the_seam_plane…` at 4e-2), which the mesher now drops
 /// and rebuilds, and every triangle is read for its winding.
-fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     assert_solid(label, body, expected);
     for delta in [1e-2, 2e-2, 4e-2] {
-        let mesh = mesh::tessellate(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            delta,
-            Tol::witness(),
-        )
-        .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
+        let mesh = mesh::tessellate(body, delta, Tol::witness())
+            .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
         mesh::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("{label}, δ {delta}: the mesh: {e:?}"));
         crate::common::differential::assert_meshed_geometry(
@@ -72,7 +68,7 @@ fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
 /// the kernel's mass properties — closed-form on every face here, so
 /// the slack is rounding's and a wrong arc (the complement of a cap
 /// selected) misses by the cap's own volume.
-fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_solid(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     assert_eq!(topo::validate(body), Ok(()), "{label}: validate");
     assert_eq!(
         topo::validate_closed(body),
@@ -85,7 +81,7 @@ fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
         "{label}: validate_geometric"
     );
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -179,7 +175,8 @@ fn sphere_pairs_tilted_against_both_charts_build_under_every_boolean() {
 #[test]
 fn a_tilted_sphere_pair_builds_at_the_interval_scalar() {
     use crate::common::interval::iv;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let ball_iv = |c: Vec3<f64>| -> AtRestBody<Interval> {
         let b = sweep::test_support::revolved_about_y_at::<Interval>(
             vec![
@@ -632,16 +629,18 @@ fn a_tilted_split_of_a_sphere_body_refuses_at_the_reduce() {
 /// near-pole circle).
 #[test]
 fn a_section_passing_near_a_pole_or_through_it_builds() {
-    // Pinned red at ε 1e-12: at δ 1e-4 the radical circle encloses the
-    // pole, and on the one band it is one closed edge whose image sweeps
-    // exactly one turn, read `1.25e-12` short, in band at ε 1e-12 only
+    // Pinned red at the least ε: the radical circle's image sweeping one
+    // turn is read short of it in band
     // (`work/lathe/a-section-circle-enclosing-a-one-band-spheres-pole-reads-its-one-turn-sweep-in-band.md`).
-    // δ 1e-4 runs last, so every other δ still runs at that ε.
+    // At 1e-12 that was δ 1e-4, `1.25e-12` short; at the least ε
+    // (1.37e-12, its escalate edge 1.37e-11) δ 1e-5 is read `1.249e-11`
+    // short and refuses too, as it does on main at that ε. δ 1e-5 runs
+    // last, so every other δ still runs at that ε.
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
-        "the section enclosing the pole at δ 1e-4",
-        &["δ 0.0001: the section refused", "AzimuthPeriod"],
+        &[test_utils::least_eps()],
+        "the section nearest the pole at δ 1e-5",
+        &["δ 0.00001: the section refused", "AzimuthPeriod"],
         || {
             let c = Vec3::new(2.0, 2.0, 0.5);
             let pair = |d: f64| {
@@ -650,7 +649,7 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
                 (ball(1.0, c), ball(1.0, c + lean))
             };
             let expected = 2.0 * ball_volume(1.0) - lens_volume(1.0, 1.0, 1.4);
-            for d in [0.0, 1e-5, 3e-4, 1e-4] {
+            for d in [0.0, 3e-4, 1e-4, 1e-5] {
                 let (a, b) = pair(d);
                 let got = run(BooleanOp::Union, &a, &b);
                 // At δ 1e-4 an edge of the section leaves a shared vertex
@@ -663,7 +662,7 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
                     let refused = format!("{got:?}");
                     assert!(
                         refused.contains("Coincidence(SectorSide")
-                            && refused.contains("curve_face_departure"),
+                            && refused.contains(geom_brep::WallRead::Departure.key()),
                         "δ {d}: the edge in band refuses its departure typed: {refused}"
                     );
                     continue;
@@ -703,6 +702,28 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
 /// through the pole does there.
 #[test]
 fn the_section_nearest_a_pole_splits_at_the_poles_joint() {
+    // At the least ε the section's image is read `1.249e-11` short of
+    // its one turn, in band of 1.37e-11, and refuses on the azimuth
+    // period before the split is reached (the row above, and on main at
+    // that ε); the joint is read at the other ε rows.
+    if Tol::witness().eps() <= test_utils::least_eps() {
+        let c = Vec3::new(2.0, 2.0, 0.5);
+        let s = 0.7 + 1e-5_f64;
+        let lean = Vec3::new(1.4 * (1.0 - s * s).sqrt(), 1.4 * s, 0.0);
+        let got = format!(
+            "{:?}",
+            run(BooleanOp::Union, &ball(1.0, c), &ball(1.0, c + lean))
+        );
+        assert!(
+            got.contains("AzimuthPeriod"),
+            "δ 1e-5 at the least ε: pinned to refuse on the azimuth period, got {got}"
+        );
+        test_utils::vacuity::stood_down(
+            "the section nearest a pole at the least ε",
+            "the split at the pole's joint: the section refuses on the azimuth period first",
+        );
+        return;
+    }
     let c = Vec3::new(2.0, 2.0, 0.5);
     let d: f64 = 1e-5;
     let s = 0.7 + d;

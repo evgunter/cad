@@ -264,15 +264,11 @@ fn validated_halves(
 }
 
 /// `body` passes tiers 1–3 and its volume is `want` within its pad.
-fn assert_volume(what: &str, body: &Body<f64>, want: f64) {
+fn assert_volume(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
     topo::validate_closed(body).unwrap_or_else(|e| panic!("{what}: tiers 1–2: {e:?}"));
     topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3: {e:?}"));
-    let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .unwrap_or_else(|e| panic!("{what}: the volume refused {e:?}"));
+    let props = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .unwrap_or_else(|e| panic!("{what}: the volume refused {e:?}"));
     let slack = props.enclosure.volume_pad + 64.0 * f64::EPSILON * want.abs();
     assert!(
         (props.enclosure.volume - want).abs() <= slack,
@@ -365,7 +361,7 @@ fn moved(map: &Affine3<f64>, s: &Surface<f64>) -> Surface<f64> {
 
 /// The predicate the rod's subtract stops on: the departure reading of a
 /// bound's side of the box face.
-const SECTOR_SIDE: &str = "curve_face_departure";
+const SECTOR_SIDE: geom_core::Predicate = geom_brep::WallRead::Departure.erased();
 
 /// The site label of a rod row: its scale and the tilt's index in the
 /// row's sines.
@@ -373,25 +369,41 @@ fn rod_site(frame: &str, r: f64, k: usize) -> String {
     format!("{frame}r {r:e}, tilt {k}")
 }
 
-/// A rod-minus-box row held at main's stop on every ε row: it reads
+/// The margin a rod row's site refuses with at `4·escalate`, in units of
+/// the band's `zero`.
+const AT_FOUR: f64 = 1.244;
+/// The same at `6·escalate`.
+const AT_SIX: f64 = 1.865;
+
+/// A rod-minus-box row held at its stop on every ε row: it reads
 /// every site and stops on the list of sites whose subtract escalates on
 /// [`SECTOR_SIDE`] in band, the sites where `r·sin θ` is `4·escalate`
 /// or `6·escalate`
 /// (`work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579.md`).
-/// `refusing` names each such site with the leading digit of its margin,
-/// `≈ 0.122·r·sin θ` in units of the band's `zero`.
-fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, u8)], row: fn()) {
+/// `refusing` names each such site with its margin in units of the band's
+/// `zero`, the run's ε; the row pins the first two digits the margin prints
+/// with at the row's `zero`, which at the least ε are not the multiple's
+/// own. The departure reads the
+/// stretch's middle, not its far end: that end stands in the band's gap
+/// and owes a meeting (C5's end rule), so it is no free end and its
+/// window stops the stretch an escalation short of it. The middle reads
+/// a little under a quarter of the far end's `≈ -5` and `≈ -7.5` on the
+/// parabola the span leaves by: [`AT_FOUR`] and [`AT_SIX`].
+fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, f64)], row: fn()) {
     let band = format!(" in {:?}", band());
     let mut says = vec![format!(
         "{} of {sites} sites refuse in band",
         refusing.len()
     )];
-    says.extend(refusing.iter().map(|(site, d)| format!("{site}: -{d}.")));
+    says.extend(refusing.iter().map(|(site, m)| {
+        let printed = format!("{:e}", m * tol().eps());
+        format!("{site}: -{}", &printed[..3])
+    }));
     says.push(band);
     let says: Vec<&str> = says.iter().map(String::as_str).collect();
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         what,
         &says,
         row,
@@ -524,7 +536,9 @@ fn a_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the near-square rod minus a box",
         SCALES.len() * 3,
-        &SCALES.map(|r| (rod_site("", r, 0), 4)),
+        // At the least ε the 100 m rod's rounding takes a part in 250 off its
+        // margin, which prints `-1.698e-12` beside the others' `-1.704e-12`.
+        &SCALES.map(|r| (rod_site("", r, 0), if r == 1e2 { 1.239 } else { AT_FOUR })),
         a_near_square_rod_minus_a_box_builds_row,
     );
 }
@@ -857,7 +871,7 @@ fn bisector_rows(frame: &str, map: &Affine3<f64>, r: f64) {
     let (a, b) = walls(banded_sine(r).asin());
     let got = cylinder_cylinder_section(&a, &b, &reach.ball(), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some("cc_axes_parallel")),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())),
         "{frame}, r {r:e} in the pose's band: got {got:?}"
     );
 }
@@ -922,7 +936,7 @@ fn a_sliver_crossing_serves_its_long_semi_axis_to_a_few_u() {
                     served += 1;
                 }
                 Err(SectionError::Escalated(d))
-                    if d.predicate == Some("cc_axes_parallel")
+                    if d.predicate == Some(geom_brep::CcDecision::Parallel.erased())
                         && phi * r < 2.0 * band().escalate() => {}
                 // Parallel by the pose, through one origin: one wall.
                 Err(SectionError::CoincidentSurfaces) if phi * r < 2.0 * band().escalate() => {}
@@ -961,19 +975,31 @@ fn a_turned_near_square_split_of_a_rod_validates_its_halves() {
 fn a_turned_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the turned near-square rod minus a box",
-        TURNED_SCALES.len() * 8,
+        TURNED_SCALES.len() * 8 - 1,
         &TURNED_SCALES
             .into_iter()
             .flat_map(|r| {
+                // At the least ε the turned 100 m rod's fifth tilt builds.
+                let least = test_utils::eps_row(tol().eps()) == "least";
                 [
-                    (rod_site("turned, ", r, 0), 7),
-                    (rod_site("turned, ", r, 5), 4),
+                    ((r, 0) != EDGE_SITE).then(|| (rod_site("turned, ", r, 0), AT_SIX)),
+                    (!(least && r == 1e2)).then(|| (rod_site("turned, ", r, 5), AT_FOUR)),
                 ]
             })
+            .flatten()
             .collect::<Vec<_>>(),
         a_turned_near_square_rod_minus_a_box_builds_row,
     );
 }
+
+/// **The turned rod's site whose outcome rests on rounding at the band's
+/// edge**, its scale and tilt: at ε 1e-9 it builds, at 1e-6 it refuses
+/// in band like the tilt-0 site of every other scale (`-1.87`), which
+/// refuse at both. Its stretch's middle stands where a rounding puts it
+/// either side of the band's zero, so it is neither pinned to refuse nor
+/// to build: it is read, its volume checked where it builds and any other
+/// refusal a stop, and it is counted neither way.
+const EDGE_SITE: (f64, usize) = (5.0, 0);
 
 /// The row [`a_turned_near_square_rod_minus_a_box_builds`] runs, under its pin.
 fn a_turned_near_square_rod_minus_a_box_builds_row() {
@@ -990,12 +1016,17 @@ fn a_turned_near_square_rod_minus_a_box_builds_row() {
             &map,
         );
         for (k, s) in dense_sines(r, r / 2.0).into_iter().enumerate() {
-            sites += 1;
+            let edge = (r, k) == EDGE_SITE;
+            let mut aside = Vec::new();
+            if !edge {
+                sites += 1;
+            }
             let site = rod_site("turned, ", r, k);
             let what = format!("{site} (sin θ {s:e})");
             let tilt = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), s.asin());
             let rod = moved_body(&rod(r), &(map * tilt));
-            let Some(got) = subtract_or_in_band(&site, &rod, &cutter, &mut refused) else {
+            let counted = if edge { &mut aside } else { &mut refused };
+            let Some(got) = subtract_or_in_band(&site, &rod, &cutter, counted) else {
                 continue;
             };
             let cos = (1.0 - s * s).sqrt();

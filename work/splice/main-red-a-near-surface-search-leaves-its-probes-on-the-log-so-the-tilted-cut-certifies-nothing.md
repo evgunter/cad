@@ -2,11 +2,13 @@
 id: main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing
 kind: issue
 title: Main red: the search for where a span leaves a surface records its undecided probes on the node, so the tilted cut certifies no leaf
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: scalar/a-searchs-probes-are-not-the-bodys-questions
+closed: 2026-12-23
+pr: 10148
 ---
 
 
@@ -62,3 +64,28 @@ The first two name this row's search on main. The other two are on the same
 plate, so this cause is likely for them and is **inferred**. PR 10097, which
 changes the same loop's steps and moves `plate_param`'s decisions, merged after
 that run; whether any of the four is still red with it is not measured.
+
+- 2026-12-23 — (BOXES axis-key lane) **Four `editor-core` slow rows are red on these probes too**, on main `c6ae15a3dd`: `revalue_corpus::revalue_boss_union` and its apart row (18 escalations each), `revalue_plate_param` and its apart row (36 each), at every ε row. Every one of the escalations is a `curve_face_near_surface` choice. With that assertion lifted the two in-step rows pass, and `boss_union`'s apart row passes on the pin PR 10046 gives it. `plate_param`'s apart row then reads (4573, 4061) against its pin (4415, 4061). `revalue_corpus` reads decisions held off the log as well, so a repair that only takes the probes off the log may leave these rows red.
+
+## Four revalue rows red by it (2026-12-23, from PR 10038)
+
+Red on plain main at `7f0c81b154`, default ε, which has PR 10097. Each fails
+on the count of escalated decisions, where `revalue_corpus` allows none
+(`crates/editor-core/tests/revalue_corpus.rs`):
+
+| `editor-core::all revalue_corpus::` | escalated |
+|---|---|
+| `revalue_plate_param` | 36 |
+| `revalue_plate_param_apart_to_its_parting` | 36 |
+| `revalue_boss_union` | 18 |
+| `revalue_boss_union_apart_to_its_parting` | 18 |
+
+PR 10118's reviewer read the escalated decisions of the gate's build as
+`curve_face_near_surface`, 36 and 18, and main gives the same counts. A span
+that leaves a surface squarely puts a probe at 8 steps of `29/128`, 1.81
+escalations from it, which is between on and decided past, so the search
+escalates on a plain span at `f64` too and not only over a box.
+
+## Closed by PR 10148 (2026-12-23)
+
+How far a crossing is read along its edge is a choice now, and its probes are on no record of the node (`k_stats::trial`). On the PR's code merged with main, the four rows of `a_tilted_cut_is_read_through_the_door_interval` pass, and so do all 16 `revalue` rows, four of which the same search had made red.

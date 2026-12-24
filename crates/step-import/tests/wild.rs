@@ -66,7 +66,7 @@ const TAIL_TURBINE_BY_EPS: &str = "tier_gate's cell at this ε";
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose — or, for a file
 /// that refuses by ε, [`TAIL_TURBINE_BY_EPS`].
-const WILD_REFUSALS: [(&str, &str); 11] = [
+const WILD_REFUSALS: [(&str, &str); 14] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -106,8 +106,11 @@ const WILD_REFUSALS: [(&str, &str); 11] = [
         "nist/nist_ftc_09_asme1_rd.stp",
         "(step_import::Reading::SnapRelation) lies in the band",
     ),
-    // A `\X2\` string control directive (Japanese annotation text).
-    ("stepcode/io1-cm-214.stp", r"\X2\"),
+    // `a-shape-aspects-own-representation-refuses-the-solids`.
+    (
+        "stepcode/io1-cm-214.stp",
+        "(ADVANCED_FACE) is outside the imported subset",
+    ),
     // Open CASCADE's SEAMLESS periodic bands (`nist_ftc_11_asme1_rb`,
     // `cq_red_cube_blue_cylinder`) were refusal-class here until the
     // M7-5 seam re-mint flipped both to `WILD_IMPORTS`.
@@ -123,12 +126,9 @@ const WILD_REFUSALS: [(&str, &str); 11] = [
         "openbot/glue_connector_top_A.step",
         "(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset",
     ),
-    // `a-built-spline-edge-run-against-its-printed-one-refuses-as-an-internal-error`:
-    // a kernel bug on a sound file, pinned until it is fixed.
-    (
-        "low_cost_robot/gripper_trigger.step",
-        "internal: a built carrier that does not reverse",
-    ),
+    // `an-edge-refusal-reports-a-distance-that-follows-the-band`: one of
+    // the ruling sweep's first cuts stands on the end of the edge #351.
+    ("low_cost_robot/gripper_trigger.step", "entity #351:"),
     // `an-untyped-uncertainty-value-refuses`.
     (
         "zoo/cube.step",
@@ -146,6 +146,22 @@ const WILD_REFUSALS: [(&str, &str); 11] = [
     ),
     // `dm1s-touching-instances-refuse-at-the-aggregate-gate-unrecorded`.
     ("foxtrot/abstract_pca.step", "is an unrecorded contact"),
+    // `three-assemblies-refuse-past-their-uncertainties`: Creo assemblies
+    // whose parts declare different uncertainties, each read at its own. In
+    // one part of each, ten times that reaches a real feature.
+    (
+        "framework/13_5_hinge_l_assy.stp",
+        "a circle's radius, which must be positive",
+    ),
+    (
+        "framework/ExpansionCard_SelfTapping.stp",
+        "(step_import::Reading::SnapRelation) lies in the band",
+    ),
+    // `a-surface-of-linear-extrusion-is-refused-at-import`.
+    (
+        "framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
+        "(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset",
+    ),
 ];
 
 /// Whether the wild fixture `name` refuses at the run's ε, by its
@@ -204,7 +220,7 @@ fn oracle(name: &str) -> Oracle {
 }
 
 fn solid(name: &str) -> (topo::Body<f64>, f64) {
-    match import_step(&wild(name), &ImportOptions::default(), Tol::witness()) {
+    match import_step(wild(name), &ImportOptions::default(), Tol::witness()) {
         Ok(StepImport::Solid { body, eps_in, .. }) => (body.into_body(), eps_in),
         Ok(StepImport::Wireframe { .. }) => panic!("{name}: a solid was expected"),
         Err(e) => panic!("{name}: {e_at}", e_at = e.render()),
@@ -300,7 +316,7 @@ fn assert_sub_tolerance_obligation(row: &str) {
         .iter()
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
     {
-        match import_step(&wild(name), &ImportOptions::default(), Tol::witness()) {
+        match import_step(wild(name), &ImportOptions::default(), Tol::witness()) {
             Ok(StepImport::Solid { body, .. }) => {
                 assert_eq!(
                     topo::validate(&*body),
@@ -615,7 +631,7 @@ fn wild_refusals_are_typed_and_name_their_class() {
         match refuses_at_this_eps(name) {
             Some(true) => {}
             Some(false) => {
-                match import_step(&wild(name), &ImportOptions::default(), Tol::witness()) {
+                match import_step(wild(name), &ImportOptions::default(), Tol::witness()) {
                     Ok(StepImport::Solid { body, .. }) => assert_eq!(
                         topo::validate_geometric(&body, Tol::witness()),
                         Ok(()),
@@ -633,7 +649,7 @@ fn wild_refusals_are_typed_and_name_their_class() {
                 continue;
             }
         }
-        let err = import_step(&wild(name), &ImportOptions::default(), Tol::witness())
+        let err = import_step(wild(name), &ImportOptions::default(), Tol::witness())
             .err()
             .unwrap_or_else(|| panic!("{name}: this fixture must refuse"));
         let message = err.render();
@@ -737,7 +753,7 @@ fn the_band_re_mint_reports_its_normalizations() {
     ];
     for (name, expected, joined) in rows {
         let Ok(StepImport::Solid { normalizations, .. }) =
-            import_step(&wild(name), &ImportOptions::default(), Tol::witness())
+            import_step(wild(name), &ImportOptions::default(), Tol::witness())
         else {
             panic!("{name}: the band fixture imports first-class since M7-5");
         };
@@ -793,17 +809,17 @@ fn the_band_re_mint_reports_its_normalizations() {
 /// be quietly dropped as the subset widens.
 /// **Two cells, because in-window the corpus is already swept.**
 ///
-/// INVARIANT: every one of the 23 committed fixtures goes through
+/// INVARIANT: every one of the 26 committed fixtures goes through
 /// `import_step` on every run, and a panic in any of them is red.
 ///
 /// * INSIDE the window, this row does nothing but pin the corpus
-///   count. All 23 are imported with an EXACT disposition by the two
+///   count. All 26 are imported with an EXACT disposition by the two
 ///   rows above — [`wild_files_import_and_agree_with_the_oracle`]
 ///   walks all 12 `WILD_IMPORTS` (census, three tiers, oracle volume)
-///   and [`wild_refusals_are_typed_and_name_their_class`] walks 10 of
-///   the 11 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
+///   and [`wild_refusals_are_typed_and_name_their_class`] walks 13 of
+///   the 14 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
 ///   `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`.
-///   A panic anywhere in those 23 imports fails a row that asserts
+///   A panic anywhere in those 26 imports fails a row that asserts
 ///   strictly more than "did not panic", so a fourth sweep of the same
 ///   corpus would buy nothing.
 /// * OUTSIDE it, those rows skip (their certifying claims do not hold
@@ -818,12 +834,12 @@ fn no_wild_file_panics() {
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
         .copied()
         .collect();
-    assert_eq!(names.len(), 23, "the whole committed wild corpus");
+    assert_eq!(names.len(), 26, "the whole committed wild corpus");
     let eps = geom_core::Tol::witness().get().eps;
     if (WILD_EPS_FLOOR..=WILD_EPS_CEILING).contains(&eps) {
         println!(
             "no_wild_file_panics: ambient ε {eps:e} m is inside [{WILD_EPS_FLOOR:e}, \
-             {WILD_EPS_CEILING:e}] — all 23 fixtures are imported with an exact \
+             {WILD_EPS_CEILING:e}] — all 26 fixtures are imported with an exact \
              disposition by the certifying rows, which a panic would fail first."
         );
         return;

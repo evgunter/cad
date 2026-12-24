@@ -100,6 +100,7 @@
 //! is read off the body — by step 4's wedge, and by tier 3, which holds
 //! a jet-determinate wedge 0 legal.
 
+use geom_core::decision::Escalation;
 use topo::construction::Construct;
 
 use geom::Curve3;
@@ -115,14 +116,14 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::swept;
 use crate::swept::{
-    CapEnd, Collapsed, CosurfaceNames, Placing, SweptChord, Unit3, cap_plane, decide,
+    CapEnd, Collapsed, CosurfaceRows, Placing, SweptChord, SweptKind, Unit3, cap_plane, decide,
     face_surface_key, placed_segment_spec, sketch_direction,
 };
 
 /// The predicate names this verb's cosurface decision reports under
 /// (the side walls of an extrusion: planes from lines, cylinders from
 /// arcs).
-const SIDE_COSURFACE: CosurfaceNames = crate::rows::SIDE_COSURFACE;
+const SIDE_COSURFACE: CosurfaceRows = crate::swept::SIDE_COSURFACE;
 
 /// How far (and which way) to extrude — the operation's second input.
 #[derive(Clone, Copy, Debug)]
@@ -380,6 +381,16 @@ pub enum ExtrudeError {
     },
     /// The profile has no loops: the empty region sweeps nothing.
     EmptyProfile,
+    /// A segment is an ellipse arc, whose elliptic cylinder wall is not
+    /// built yet
+    /// (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`):
+    /// the profile may be valid.
+    EllipseUnbuilt {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the segment.
+        segment_index: usize,
+    },
     /// The extrusion is definitely degenerate: the vector's normal
     /// component (or the depth) is coincident with zero at tolerance —
     /// an in-plane vector or a sliver-thin extrusion.
@@ -466,7 +477,7 @@ pub enum ExtrudeError {
     /// arc's wall is a cylinder whose radius witness
     /// ([`geom::Radius::new`]) is minted on the run's band, the band the
     /// profile's own gate decided that radius positive on
-    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// (`profile::Gate::ArcRadius`), so the mint refusing is a kernel defect and not a
     /// limit of the input. Carries no recourse: there is nothing the
     /// caller can change.
     WallInvariant {
@@ -516,9 +527,21 @@ impl ExtrudeError {
         match self {
             Self::Band(e) => write!(f, "{e}"),
             Self::NotFinished { findings } => {
-                write!(f, "the extruded body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the extruded body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
+            Self::EllipseUnbuilt {
+                loop_index,
+                segment_index,
+            } => write!(
+                f,
+                "profile loop {loop_index} segment {segment_index} {}",
+                swept::ELLIPSE_UNBUILT
+            ),
             Self::DegenerateExtrusion => write!(
                 f,
                 "the extrusion has no definite length across the sketch plane (it is \
@@ -655,15 +678,22 @@ pub(crate) struct WallSeg<T: Real> {
 /// [`wall_sense_of`], read off the CANONICAL segment the traversal
 /// records, so the bit is the same whichever direction the loop is
 /// swept.
-pub(crate) fn wall_segments<T: Real>(lp: &ValidatedLoop<T>, reverse: bool) -> Vec<WallSeg<T>> {
+///
+/// # Errors
+///
+/// [`swept::EllipseUnbuilt`], of an ellipse arc of the loop.
+pub(crate) fn wall_segments<T: Real>(
+    lp: &ValidatedLoop<T>,
+    reverse: bool,
+) -> Result<Vec<WallSeg<T>>, swept::EllipseUnbuilt> {
     let canonical = lp.segments();
-    swept::swept_segments(lp, reverse)
+    Ok(swept::swept_segments(lp, reverse)?
         .into_iter()
         .map(|chord| WallSeg {
             wall_sense: wall_sense_of(&canonical[chord.canonical_segment]),
             chord,
         })
-        .collect()
+        .collect())
 }
 
 /// The wall sense of one CANONICAL segment ([`WallSeg::wall_sense`]):
@@ -672,11 +702,12 @@ pub(crate) fn wall_segments<T: Real>(lp: &ValidatedLoop<T>, reverse: bool) -> Ve
 /// `true` exactly when the material is on the far side of the carrier
 /// from the chord — which is [`swept::centre_on_material_side`], the
 /// same rule and the same body revolve's arc walls use. Line walls are
-/// outward by construction.
+/// outward by construction. The rule asks only which side of the chord
+/// the centre is on, so it is an ellipse arc's too.
 fn wall_sense_of<T: Real>(s: &profile::ValidatedSegment<T>) -> geom_brep::FaceSense {
     match s.kind {
         SegmentKind::Line { .. } => geom_brep::FaceSense::ALONG,
-        SegmentKind::Arc { turn, .. } => {
+        SegmentKind::Arc { turn, .. } | SegmentKind::Ellipse { turn, .. } => {
             geom_brep::FaceSense::of_same_sense(swept::centre_on_material_side(turn))
         }
     }
@@ -691,6 +722,15 @@ impl<T: Real> SweptChord<T> for WallSeg<T> {
     }
     fn kind(&self) -> swept::Traversed<T> {
         self.chord.kind
+    }
+    fn with_seg(self, f: impl FnOnce(swept::SweptSeg<T>) -> swept::SweptSeg<T>) -> Self {
+        Self {
+            chord: f(self.chord),
+            ..self
+        }
+    }
+    fn seg(&self) -> &swept::SweptSeg<T> {
+        &self.chord
     }
 }
 
@@ -816,6 +856,25 @@ fn extruded_strut_spec<T: Real>(
     }
 }
 
+geom_core::decisions! {
+    /// What an extrude decides of its sweep vector.
+    pub enum ExtrusionRead {
+        /// The travel along the sketch normal, whose sign orients the
+        /// sweep.
+        NormalComponent,
+        /// The vector's part in the sketch plane, zero for a normal
+        /// extrusion.
+        Obliquity,
+    }
+}
+
+/// An [`ExtrusionRead`] in band, as the extrude's refusal.
+fn extrusion_escalated(escalation: Escalation<ExtrusionRead>) -> ExtrudeError {
+    ExtrudeError::ExtrusionEscalated {
+        source: escalation.erased(),
+    }
+}
+
 /// **A depth along one side of a sketch plane, decided**
 /// ([`Extrusion::Distance`]): the extrusion vector along `normal`'s side,
 /// its length the depth decided positive, and its course.
@@ -831,8 +890,8 @@ fn depth_sweep<T: Decide>(
     normal: Vec3<T>,
     band: Band,
 ) -> Result<(Vec3<T>, T, Course<T>), ExtrudeError> {
-    let decided = swept::decide_reported("extrusion_normal_component", Margin::of(depth), band)
-        .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?;
+    let decided = swept::decide_reported(ExtrusionRead::NormalComponent, Margin::of(depth), band)
+        .map_err(extrusion_escalated)?;
     match (decided.sign, side) {
         (Sign::Zero, _) => Err(ExtrudeError::DegenerateExtrusion),
         (Sign::Negative, _) => Err(ExtrudeError::NegativeDepth {
@@ -855,6 +914,7 @@ fn depth_sweep<T: Decide>(
 ///
 /// # Errors
 ///
+/// [`ExtrudeError::EllipseUnbuilt`] of a loop with an ellipse arc, and
 /// [`ExtrudeError::CosurfaceEscalated`] at a joint whose cosurface
 /// verdict lands in band.
 pub(crate) fn loop_runs<T: Decide>(
@@ -864,14 +924,15 @@ pub(crate) fn loop_runs<T: Decide>(
 ) -> Result<Vec<Collapsed<WallSeg<T>>>, ExtrudeError> {
     let mut runs = Vec::with_capacity(profile.loops().len());
     for (li, lp) in profile.loops().iter().enumerate() {
-        let segs = wall_segments(lp, reverse);
+        let segs =
+            wall_segments(lp, reverse).map_err(|swept::EllipseUnbuilt { segment_index }| {
+                ExtrudeError::EllipseUnbuilt {
+                    loop_index: li,
+                    segment_index,
+                }
+            })?;
         if profile::validate::is_full_turn(&segs) {
-            runs.push(Collapsed {
-                members: vec![vec![0]],
-                canonical: vec![vec![segs[0].chord.canonical_segment]],
-                joins: vec![swept::Join::Corner],
-                segs,
-            });
+            runs.push(Collapsed::whole(segs[0]));
             continue;
         }
         let pair = swept::cosurface_pairs(
@@ -885,15 +946,7 @@ pub(crate) fn loop_runs<T: Decide>(
                 source,
             },
         )?;
-        runs.push(swept::collapse_runs(
-            &segs,
-            &swept::joins(&segs, &pair),
-            |seg, next| WallSeg {
-                chord: seg.chord.continued(&next.chord),
-                ..seg
-            },
-            |seg| seg.chord.canonical_segment,
-        ));
+        runs.push(swept::collapse_runs(&segs, &pair));
     }
     Ok(runs)
 }
@@ -1108,8 +1161,8 @@ pub(crate) fn extrude_construction<T: Decide + topo::AtRestPolicy>(
         Extrusion::Distance { depth, side } => depth_sweep(depth, side, normal, band)?,
         Extrusion::Vector(v) => {
             let nc = v.dot(normal);
-            let sign = decide("extrusion_normal_component", Margin::of(nc), band)
-                .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?;
+            let sign = decide(ExtrusionRead::NormalComponent, Margin::of(nc), band)
+                .map_err(extrusion_escalated)?;
             let reverse = match sign {
                 Sign::Zero => return Err(ExtrudeError::DegenerateExtrusion),
                 Sign::Positive => false,
@@ -1121,15 +1174,21 @@ pub(crate) fn extrude_construction<T: Decide + topo::AtRestPolicy>(
             // normal is subtracted back out of it, and a coordinate its
             // expression proves zero is spelled zero: over a box the
             // products of a boxed rise with the frame's components cancel
-            // in the expression and not in the value.
+            // in the expression and not in the value. The Zeros such a
+            // coordinate rested on are the vector's and the frame's, and
+            // `lean` still reads both.
             let (su, sv) = (place.u().get(), place.v().get());
             let spelled = |c: T| match c.expression().and_then(Expression::proves_zero) {
                 Some(_) => T::zero(),
                 None => c,
             };
             let (a, b) = (spelled(v.dot(su)), spelled(v.dot(sv)));
-            match decide("extrusion_obliquity", Margin::norm2(Vec2::new(a, b)), band)
-                .map_err(|source| ExtrudeError::ExtrusionEscalated { source })?
+            match decide(
+                ExtrusionRead::Obliquity,
+                Margin::norm2(Vec2::new(a, b)),
+                band,
+            )
+            .map_err(extrusion_escalated)?
             {
                 Sign::Zero => {}
                 Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
@@ -1487,7 +1546,7 @@ fn side_surface<T: Decide>(
         // their own so the normal is the right normal the course signs:
         // rigid by construction, so nothing is re-squared. A vector's
         // lean then tilts it about the segment's direction.
-        SegmentKind::Line { stride } => {
+        SweptKind::Line { stride } => {
             let length = stride.length();
             let along = place.direction(stride.director());
             let half = T::from_f64(0.5);
@@ -1526,7 +1585,7 @@ fn side_surface<T: Decide>(
             let frame = geom::Frame::of_motion(&wall.with_origin(origin));
             Surface::Plane { frame }
         }
-        SegmentKind::Arc { arc, turn, .. } => {
+        SweptKind::Arc { arc, turn, .. } => {
             // The carrier axis line is the arc's centre extruded:
             // `place · (centre, 0)` — the same computation the rim
             // carrier makes, so cylinder and BOTTOM rim circle agree
@@ -1576,7 +1635,10 @@ mod tests {
     #[test]
     fn an_extrude_escalation_ends_by_its_decisions_kind() {
         use crate::swept::undecided_fixtures::{LEVER, SIZED, expected, readings};
-        for name in ["extrusion_normal_component", "extrusion_obliquity"] {
+        for name in [
+            ExtrusionRead::NormalComponent.erased(),
+            ExtrusionRead::Obliquity.erased(),
+        ] {
             for (source, text) in readings(name).into_iter().zip(expected(
                 "whether the extrusion leaves the sketch plane",
                 SIZED,
@@ -1588,10 +1650,13 @@ mod tests {
                 );
             }
         }
-        for (source, text) in readings("side_planes_cosurface").into_iter().zip(expected(
-            "whether the walls meeting at loop 0 vertex 4 share one surface",
-            LEVER,
-        )) {
+        for (source, text) in readings(crate::swept::CosurfaceRead::SidePlanes.erased())
+            .into_iter()
+            .zip(expected(
+                "whether the walls meeting at loop 0 vertex 4 share one surface",
+                LEVER,
+            ))
+        {
             let err = ExtrudeError::CosurfaceEscalated {
                 loop_index: 0,
                 vertex_index: 4,
@@ -1654,7 +1719,7 @@ mod tests {
             source: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("extrusion_normal_component"),
+                predicate: Some(ExtrusionRead::NormalComponent.erased()),
                 terminal_sliver: false,
             },
         }

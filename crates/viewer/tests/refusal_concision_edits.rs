@@ -238,6 +238,14 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "SourceBodyGone",
+            EditError::SourceBodyGone {
+                node: s(5, "Place"),
+                slot: SlotId::Operand(pncad::document::OperandSlot::Source),
+                source: Box::new(spoken_var()),
+            },
+        ),
+        (
             "AmbiguousOutput",
             EditError::AmbiguousOutput {
                 input: s(3, "Split"),
@@ -838,7 +846,7 @@ fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
                 radius: gl(1e-9),
                 scale: l(10.0),
                 resolution: l(1e-8),
-                predicate: "fillet_scene_resolution",
+                gate: profile::Gate::PathJunctionTurn,
                 margin: l(1e-12),
             },
         ),

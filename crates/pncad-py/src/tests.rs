@@ -165,6 +165,7 @@ fn var_kind_tags_are_stable() {
             VarKind::Point,
             VarKind::Direction,
             VarKind::Axis,
+            VarKind::Axis2,
             VarKind::Plane,
             VarKind::Frame,
             VarKind::Body,
@@ -183,6 +184,7 @@ fn var_kind_tags_are_stable() {
             "point",
             "direction",
             "axis",
+            "axis_line",
             "plane",
             "frame",
             "body",
@@ -201,7 +203,7 @@ fn var_kind_tags_are_stable() {
 
 /// What an operand slot admits is a kind's own word, or the one word
 /// of its own: the placers' `placeable`, a measure's `measured`, a
-/// clearance seat's `cleared`.
+/// clearance seat's `cleared`, a value claim's bound's `number`.
 #[test]
 fn slot_kind_tags_are_stable() {
     use pncad::document::{SlotKind, VarKind};
@@ -218,6 +220,7 @@ fn slot_kind_tags_are_stable() {
         "measured"
     );
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Cleared), "cleared");
+    assert_eq!(crate::errors::slot_kind_tag(SlotKind::Number), "number");
 }
 
 /// What a pose definition's read admits, as Python spells it: the
@@ -615,7 +618,9 @@ fn readback_refusal_tags_are_stable() {
         "dangling_entity"
     );
     assert_eq!(
-        tag(&E::Readback(R::NoCanonicalFrame { carrier: "nurbs" })),
+        tag(&E::Readback(R::NoCanonicalFrame {
+            carrier: pncad::select::CarrierKind::Surface(pncad::geom::SurfaceKind::Nurbs),
+        })),
         "no_canonical_frame"
     );
     assert_eq!(tag(&E::Readback(R::NoCarrier)), "no_carrier");
@@ -2141,12 +2146,11 @@ fn every_persist_arm_projects_the_payload_it_carries() {
 }
 
 /// The frame door's `band` arm, by construction: it is the one arm no
-/// Python door can reach.
+/// argument of a Python door reaches.
 ///
 /// Every `Frame` constructor derives its band from the process
-/// tolerance witness, whose invariant is ε finite and strictly
-/// positive with K > 1, so `Band::linear` cannot fail there and no
-/// argument a Python caller can pass changes that. The three
+/// tolerance witness, so `Band::linear` fails there only where the run's
+/// K·ε overflows, and no argument of the constructor changes that. The three
 /// `BandError` arms are therefore pinned here, with the payload each
 /// carries: which threshold (`field`), the rejected number (`value`),
 /// and the attempted pair a band could not be formed from.
@@ -2298,6 +2302,7 @@ fn node_error_tags_are_the_published_words() {
         NoSuchPiece => "no_such_piece",
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
+        AxisPiece => "axis_piece",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -2560,9 +2565,8 @@ fn edit_inner_variant_tags_are_stable() {
 fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
-        AttrKind, Axis3, ContentPin, Dimension, DimensionError, Distribution, DocumentId,
-        EditError as E, Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId,
-        StepIdFault, VarName,
+        AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
+        Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -2692,6 +2696,17 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["node", "slot"],
     );
     carries(
+        &E::SourceBodyGone {
+            node: sp(1),
+            slot: SlotId::Operand(OperandSlot::Source),
+            source: Box::new(pncad::document::SpokenVar::new(
+                pncad::document::VarId(id(2).0),
+                Some(pncad::document::VarName::from_static("bracket")),
+            )),
+        },
+        &["node", "slot", "param"],
+    );
+    carries(
         &E::UnknownSlot {
             id: sp(1),
             slot: SlotId::Operand(OperandSlot::Member(3)),
@@ -2776,18 +2791,18 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             measured: Dimension::Length,
             bound: Dimension::Angle,
         },
-        &["node", "expected", "found"],
+        &["node", "slot", "expected", "found"],
     );
 
     // `expected`/`found` are the slot's kind and the offered DIMENSION,
     // and they are tag words rather than prose.
     let mismatch = E::SlotDimensionMismatch {
-        slot: SlotId::Origin(Axis3::Y),
+        slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
     };
     let payload = edit_payload(&mismatch);
-    assert_eq!(payload.slot, Some("origin_y"));
+    assert_eq!(payload.slot, Some("axis_slide_y"));
     assert_eq!(payload.expected, Some("length"));
     assert_eq!(payload.found, Some("count"));
 
@@ -3086,11 +3101,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     let not_a_path = E::ProfileProgramRefused {
         node: sp(1),
         refusal: Box::new(pncad::document::ProgramRefusal::NotAPath(
-            pncad::document::PathFault::Closes,
+            pncad::document::PathFault::CompleteLoop,
         )),
     };
     carries(&not_a_path, &["node", "path_fault"]);
-    assert_eq!(edit_payload(&not_a_path).path_fault, Some("closes"));
+    assert_eq!(edit_payload(&not_a_path).path_fault, Some("complete_loop"));
     carries(
         &E::Dimension(DimensionError::Mismatch {
             op: "+",
@@ -3465,7 +3480,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
                 meet: sweep::blend::Meet::Edge(EdgeKey::default()),
                 crescent: sweep::blend::Crescent::First,
             },
-            decision,
+            decision: *decision,
             source: Indeterminate {
                 margin: MarginDiag::value(5e-7),
                 band,
@@ -3647,23 +3662,18 @@ fn a_labelled_document_is_the_same_part_every_time() {
 }
 
 /// The registry's two tag namespaces are pinned, and stated honestly:
-/// this constructs every arm the curated surface can BUILD and asserts
-/// its tag. ONE arm still carries a kernel internal with no public
-/// constructor — [`ChecksError::Band`]'s `BandError` — so its tag is
-/// covered by the exhaustive match alone, which is the real alarm
+/// this constructs arms the curated surface can BUILD and asserts
+/// their tags. The exhaustive match is the real alarm
 /// here: neither enum is `#[non_exhaustive]`, so a kernel arm added
-/// without a tag stops this crate compiling. The shell door's refusal
-/// behind `Escalated`/`Unsupported` is no longer one of them:
-/// `pncad::document` carries the type, so both arms are built and the
-/// refusal's own word is asserted beside them.
+/// without a tag stops this crate compiling.
 ///
 /// What the pin adds over the match is the STRINGS. A tag is the
 /// branchable half of a typed refusal, so renaming one is a surface
 /// break the compiler cannot see.
 #[test]
 fn check_registry_tags_are_stable() {
-    use crate::tags::{check_evidence_tag, checks_error_tag, shell_classify_error_tag};
-    use pncad::document::{CheckEvidence, ChecksError, RecipeNodeId, ShellClassifyError};
+    use crate::tags::{check_evidence_tag, checks_error_tag};
+    use pncad::document::{CheckEvidence, ChecksError, RecipeNodeId};
 
     assert_eq!(
         checks_error_tag(&ChecksError::Placement(
@@ -3698,27 +3708,6 @@ fn check_registry_tags_are_stable() {
         }),
         "at_rest"
     );
-
-    let refused = ShellClassifyError::ZeroVolume {
-        shell: pncad::topo::ShellKey::default(),
-        verdict: pncad::geom_brep::recourse::Classified {
-            margin: pncad::geom_core::MarginDiag::value(5.0e-10),
-            band: pncad::geom_core::Band::new(1e-9, 1e-8).expect("a band"),
-        },
-    };
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::Escalated {
-            source: refused.clone()
-        }),
-        "escalated"
-    );
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::Unsupported {
-            source: refused.clone()
-        }),
-        "unsupported"
-    );
-    assert_eq!(shell_classify_error_tag(&refused), "zero_volume");
 }
 
 /// **Every constructible `CheckEvidence` arm's payload, built and
@@ -3729,17 +3718,9 @@ fn check_registry_tags_are_stable() {
 /// read off, and this pin says what each arm puts on the wire: the
 /// exact set it CARRIES, in publication order, with the rest `None`.
 ///
-/// **Every arm is built here.** `Escalated` and `Unsupported` hold the
-/// shell door's refusal, which `pncad::document` carries beside the
-/// evidence that rides it, so a value can be named and the table is
-/// total: each of those two carries the refusal's own word beside the
-/// sentence it renders.
-///
-/// Some are unreachable from Python entirely (the shell door
-/// escalating on a gathered subject, most of the at-rest check's
-/// could-not-look reasons), so this is where their projection is
-/// pinned at all: `tests/test_checks.py` and `tests/test_interference.py`
-/// read the rest.
+/// Some are unreachable from Python entirely (most of the at-rest check's
+/// could-not-look reasons), so this is where their projection is pinned at
+/// all: `tests/test_checks.py` and `tests/test_interference.py` read the rest.
 #[test]
 fn every_check_evidence_arm_projects_the_payload_it_carries() {
     use crate::check_payload::check_payload;
@@ -3764,31 +3745,6 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         &["actual", "expected"],
     );
 
-    // The two arms that hold another door's refusal: its sentence and
-    // its own word, which is the half a caller branches on.
-    let refused = pncad::document::ShellClassifyError::ZeroVolume {
-        shell: pncad::topo::ShellKey::default(),
-        verdict: pncad::geom_brep::recourse::Classified {
-            margin: pncad::geom_core::MarginDiag::value(5.0e-10),
-            band: pncad::geom_core::Band::new(1e-9, 1e-8).expect("a band"),
-        },
-    };
-    carries(
-        &E::Escalated {
-            source: refused.clone(),
-        },
-        &["reason", "inner_variant"],
-    );
-    carries(
-        &E::Unsupported {
-            source: refused.clone(),
-        },
-        &["reason", "inner_variant"],
-    );
-    assert_eq!(
-        check_payload(&E::Escalated { source: refused }).inner_variant,
-        Some("zero_volume")
-    );
     // An unproven coincidence: its two words and the residual's
     // sentence; the cells cross on the Python value, not the payload.
     let tool = pncad::document::NamedCell::Tool {
@@ -3815,6 +3771,7 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
             ],
             replay: pncad::document::coincide::Unreplayed::NotReplayed,
             axes: None,
+            untried: Vec::new(),
         }),
         recourse: pncad::document::coincide::Recourse::OneConstruction,
         restated: Vec::new(),
@@ -3839,8 +3796,8 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         E::UnprovenCoincidence {
             row: row.clone(),
             residual: residual.clone(),
-            recourse: *recourse,
-            restated: vec![(fold, (**residual).clone(), *recourse)],
+            recourse: recourse.clone(),
+            restated: vec![(fold, (**residual).clone(), recourse.clone())],
             quieting: quieting.clone(),
         }
     };
@@ -4268,8 +4225,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                // UNDECIDED-NAME: the cause a ring-contact arm carries to Python (first)
-                predicate: Some("ring_contact"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         })
@@ -4284,8 +4240,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                // UNDECIDED-NAME: the cause a ring-contact arm carries to Python (second)
-                predicate: Some("ring_contact"),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         })
@@ -4769,7 +4724,7 @@ fn the_edge_joins_refusal_is_spelled_alike_at_every_door() {
         reading: JoinReading::Regularity(Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: Band::linear(Tol::witness()).expect("the witness band"),
-            predicate: Some("join_regular_point"),
+            predicate: Some(pncad::topo::EdgeJoinRead::RegularPoint.erased()),
             terminal_sliver: false,
         }),
     });
@@ -5762,7 +5717,7 @@ enum Holder {
 /// 2026-09-15 over every literal passed to the two `&'static str` door
 /// parameters under `src/py/`), every one minted at a call site and
 /// read by no instrument —
-/// `work/bind/dimension-error-op-carries-twelve-words-minted-at-call-sites.md`
+/// `work/bind/evaluationerror-stub-lists-five-reasons-and-the-door-raises-six.md`
 /// is that row, and it is not this one. A SECOND such field arrives
 /// with this census silent, which
 /// `the_errors_mint_census_cannot_see_a_word_channel_that_is_not_a_declaration`
@@ -5806,7 +5761,7 @@ enum Holder {
 /// answers less well. They stay because `crates/test-utils/*` is
 /// another program's territory and widening its grammar is a filed row
 /// rather than one taken here —
-/// `work/bind/the-mint-reader-hosts-three-lexer-operations-of-its-own.md`.
+/// `work/bind/pncad-py-tests-rs-is-six-thousand-lines-and-carries-two-unremeasured-floors.md`.
 ///
 /// What is about THIS census and nothing else is the
 /// `(self type, trait, item name)` key, the attribution of a literal
@@ -5829,8 +5784,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         held_by: &[Holder::Outside(
             "nothing: it is a `#[doc(hidden)]` anchor whose whole content is a \
              six-row prose table, and the count that table fixes was written \
-             three ways with two different numbers before it existed, which is \
-             `work/bind/the-dimension-door-table-is-prose-nothing-re-derives.md`",
+             three ways with two different numbers before it existed",
         )],
     },
     MintingItem {
@@ -5868,7 +5822,7 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         held_by: &[Holder::Outside(
             "nothing: its `op` parameter's twelve words are minted at call sites \
              under `src/py/` and no instrument reads them, which is \
-             `work/bind/dimension-error-op-carries-twelve-words-minted-at-call-sites.md`",
+             `work/bind/evaluationerror-stub-lists-five-reasons-and-the-door-raises-six.md`",
         )],
     },
     MintingItem {
@@ -5968,18 +5922,18 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "slot_kind_tag",
-        literals: 3,
+        literals: 4,
         held_by: &[Holder::Test {
             name: "slot_kind_tags_are_stable",
-            holds: "its own three words, and a kind's word as `var_kind_tag`'s",
+            holds: "its own four words, and a kind's word as `var_kind_tag`'s",
         }],
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 15,
+        literals: 16,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the fifteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the sixteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
@@ -7320,7 +7274,7 @@ const DISCRIMINANT_ATTRIBUTE_STUBS: &[DiscriminantStub] = &[
         minted: crate::errors::ValidationRefusal::ATTRIBUTES,
         undeclared: &[(
             "reason",
-            "validation-error-reason-is-raised-and-the-stub-declares-only-door",
+            "evaluationerror-stub-lists-five-reasons-and-the-door-raises-six",
         )],
     },
 ];
@@ -7369,9 +7323,8 @@ fn tracker_row_exists(id: &str) -> bool {
 /// attribute here. No line in `pncad.pyi` spells it today
 /// (`rg ': Final$' crates/pncad-py/pncad.pyi` is empty, 2026-09-15),
 /// so the divergence was latent and the fixture below now holds one.
-/// That is the instance closed and not the class:
-/// `work/bind/one-stub-convention-has-two-readers-in-two-languages.md`
-/// carries the pair. This check stays in Rust because its other half
+/// That is the instance closed and not the class.
+/// This check stays in Rust because its other half
 /// is `crate::errors::EvalReason::ATTRIBUTES` — a Rust const read as a
 /// const, which a Python copy would have to re-spell, and re-spelling
 /// a word is the defect this census exists to find.
@@ -7829,7 +7782,7 @@ fn the_errors_mint_census_reds_by_name_on_a_map_that_spells_no_literal() {
 /// and interpolated into the class's message. Twelve words arrive that
 /// way today, every one of them minted at a call site under `src/py/`
 /// and read by no instrument
-/// (`work/bind/dimension-error-op-carries-twelve-words-minted-at-call-sites.md`,
+/// (`work/bind/evaluationerror-stub-lists-five-reasons-and-the-door-raises-six.md`,
 /// measured 2026-09-15). A SECOND such field would arrive with this
 /// census silent, and that is what this executes.
 ///

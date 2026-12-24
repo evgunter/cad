@@ -2,10 +2,11 @@
 id: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
 kind: issue
 title: Foot::on_carrier, the point-in-solid rays and the Boolean's pair walk each try readings in turn outside the reader door, so their routes are on a leaf's record
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: M
+branch: attempts/pose-router
 ---
 
 
@@ -406,3 +407,63 @@ them were not bisected. (BOXFINISH read-door lane)
 - 2026-12-23 — `design` cleared: the question this row held (an attempt that answers past a reading its own walk caught) is answered on PR 9097 (Ev, 2026-12-14), and `the-reader-door-keeps-an-answering-attempts-escalation-where-one-is-a-kernel-defect` and its three blockers build the answer. (BOXFINISH solid-rays lane)
 - 2026-12-23 — **behind the door now** (`work/boxfinish/a-scheduled-ray-set-aside-over-a-box-leaves-its-steps-on-the-record.md`): every ray of `topo::ray_walk::walk`, which are the point-in-solid rays and, through the same driver, `point_in_loop`'s and the arc loop's, the chart region's, and the sphere, torus and ruled regions' rays and paths. **Still outside it, and this row's:** `Foot::on_carrier`'s gap; the Boolean's pair walk; `splitting::containment`'s held runs in `hit` and `read` (an arc's turn and carrier, not the rays); the pose router (`curve_pair/pose.rs` `route`); F24 and F25. The boundary pre-passes ahead of the rays (`ray_walk::on_boundary`, `region`'s `on_boundary`, `solid_contain::point_in_faces`) are ladders, held by `a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`. (BOXFINISH solid-rays lane)
 - 2026-12-23 — **the pair walk's route differs between members of certified leaves** (PR 9850's review): with the read door shut, in 17 of the 18 leaves the tilted cut with a pocket certifies, sampled `f64` members part from the witness at `bool_glue_pairs`, on which face pairs it hands on, under the old ray walk too. The leaf's record matches the witness's where its members' do not; the members' bodies are the witness's. The check: `review_members_of_every_certified_leaf_are_the_witnesss_body` at `99cd84e165` on `review/solid-rays-1`. (BOXFINISH solid-rays lane)
+- 2026-12-23 — **The foot's gap and the point-on-span reading are behind
+  the door** (BOXFINISH,
+  `a-point-past-a-spans-end-leaves-its-carriers-reading-on-the-record`):
+  `Foot::on_carrier`, `Span::read` and `Span::place` each record their
+  answer once, and `splitting::containment`'s `hit` reads the carrier no
+  more. `curve_pair::span`'s `place_root` and `clear_by` stay outside.
+- 2026-12-23 — **Three corpus variables lose a certificate to the
+  Boolean's search for a separating direction** (BOXFINISH, measured on
+  main `de4d9a3f9c`, one variable moved, half-widths 1e-2 and 1e-3 alike):
+  `boss_union` 1 and 5, and `die_pips` 7. The leaf decides everything and is
+  refused as parted, with more decisions than its witness and none missing,
+  all `bool_pair_gap` Negative: three more in `boss_union`, one in
+  `die_pips`. `separating::apart_by` tries the pair's directions in turn and
+  records each that does not part it, so a leaf that tries more of them
+  holds more (read, not traced).
+- 2026-12-23 — **The same shape at the at-rest census is closed**: a pair
+  that its passes read clear leaves no record
+  (`geom_core::k_stats::read_candidate`,
+  `a-leaf-that-decides-everything-is-refused-parted-on-a-candidate-list-its-halves-agree-on`).
+  The Boolean's searches were left out of it, since they steer what is
+  built: `REDUCE_EDGE_FACES`, `GLUE_PAIRS`, `SECTION_PAIRS`, `NODE_PAIRS`
+  and `point_touch`'s `PAIRS`, with `separation`'s two and the blend's
+  `STRIP_FACES` (by reading). What a caller of that door owes is that no
+  reading taken for one pair is kept for a later one to use.
+- 2026-12-24 — **Cut in two (ATTEMPTS).** The pair walk is
+  `the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`.
+  This row keeps the readers that catch an undecided reading outside the
+  door: the pose router (`curve_pair/pose.rs` `route`), the line and
+  conic pose's `first_road`, `splitting::containment`'s held arc runs in
+  `read`, `profile::seg::read_back_arc` (F24), `census::span_charge`
+  (F25), and the census's region callers (`pair_verified`,
+  `same_side_overlap` and its caller). "The door has no form for it" was
+  written before `k_stats::read_in_turn_with`, which records an answer
+  that is more than a sign. **Letter M, single and full**: each site is
+  small, but whether its answer is recorded whole takes more than reading.
+
+## A way to cure `first_road` (BOXFINISH, 2026-12-24, reasoned from the code and not run)
+
+PR 10287 adds three roads read by `first_road` (`EdgePairPose::TouchZero`,
+`RootSide`, `PastEnd`, with `Bend`), and the class with them: on one reviewer's
+harness 22 boxes in 20,000 leave a record that parts from their member's, where
+main has none, and no count of meetings differs.
+
+**A road asked by `k_stats::prove` or `param_order` is read against the least
+band, so an `f64` margin always answers it, yes or no** (but for an exact zero). Undecided there
+means a box that straddles, which a smaller box settles. So the road's three
+outcomes should leave three things: the answer, its record; a proved "no",
+nothing; undecided, its escalation. The leaf is then bisected where it is now
+refused as `Parted`. It is the answer that PR 10372 gives for the witnesses of a
+run: a reading that decides which points are read next is superseded for the
+answer and not for the record.
+
+To check before it is built:
+
+- a road read against the pair's own band (`Place::Past`, by `place_param`)
+  can be undecided at `f64` too, so handing on its escalation could refuse a
+  pair that answers;
+- a margin that is zero by structure straddles at every width and would never
+  settle (a meeting exactly at an extreme under `RootSide`);
+- what it costs, in leaves, a box whose member takes the longer road as well.

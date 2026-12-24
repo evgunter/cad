@@ -42,22 +42,26 @@
 //! Serves the ch. 15 boolean pipeline's output stage (M3 PRs 4–5) and
 //! tier 3's check 12.
 
+use crate::loop_winding::LoopWindingRead;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
 use geom::SurfaceKind;
-use geom_brep::recourse::{Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
-use geom_core::{Band, BandError, Decided, Indeterminate, Tol};
+use geom_brep::recourse::{RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized};
+use geom_core::k_stats::{AttemptEnd, Ended, detached, read_in_turn, splice};
+use geom_core::{Band, BandError, Decided, Indeterminate, Sign, Tol};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
 use crate::boolean::Cell;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
 use crate::euler::EulerOpError;
+use crate::face_balls::FaceBalls;
 use crate::face_normal::{face_outward_normal, face_plane};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
-use crate::loop_winding::{LoopWinding, WINDING_PREDICATE};
+use crate::loop_winding::LoopWinding;
+use crate::pcurves::{RingPlaceRead, RingPlacementError};
 use crate::validate::{ValidationError, validate_closed};
 use geom_brep::{CarrierEqError, PlaneRung};
 
@@ -300,6 +304,97 @@ impl GroupRegime {
     fn records(self, reason: &MergeCoplanarError) -> bool {
         self == Self::RecordsASkip && !reason.is_arena_fault()
     }
+}
+
+/// What a slot's own lift reads ([`outline_slots`]).
+enum SlotRead {
+    /// It places every ring.
+    Places,
+    /// It places some ring nowhere, or more than once, or a loop of the
+    /// face closes in no lift.
+    Misses,
+    /// It does not tell, for this reason.
+    Unread(AttemptEnd),
+}
+
+impl SlotRead {
+    fn of(lifted: Result<(), RingPlacementError>, band: Band) -> Self {
+        use RingPlacementError as R;
+        match lifted {
+            Ok(()) => Self::Places,
+            Err(
+                R::OuterOpen { .. }
+                | R::RingOpen { .. }
+                | R::OuterEmpty
+                | R::RingEmpty { .. }
+                | R::NoShift { .. }
+                | R::Shifts { .. },
+            ) => Self::Misses,
+            Err(R::Undecided { cause, .. }) => Self::Unread(
+                cause
+                    .in_band()
+                    .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
+            ),
+            // A work bound on the shifts, a lift with no rows, a trim no
+            // reader read: nothing said of where the rings lie. The
+            // attempt's frame then holds an unread place, which the door
+            // ends it on.
+            Err(R::Copies { .. } | R::Gap(_) | R::SplineTrimUnread { .. }) => {
+                let _ = crate::pcurves::unread::<f64>(band);
+                Self::Unread(AttemptEnd::Unsettled)
+            }
+        }
+    }
+}
+
+/// **The slots that are the outline**, each of `slots` asked
+/// [`RingPlaceRead::Outline`] through the reader door ([`Body::curved_outline_ring`]
+/// says why another slot's lift answers for one that does not settle):
+/// `lifted` is a slot's lift placing every ring, or why it does not. Each
+/// slot is lifted once, its run held for its own question's first attempt.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, inside the attempt: a slot's one lift, read ahead of the questions and spliced into its own attempt"
+)]
+fn outline_slots(
+    slots: &[Option<usize>],
+    lifted: impl Fn(Option<usize>) -> Result<(), RingPlacementError>,
+    band: Band,
+) -> Vec<Option<usize>> {
+    let (reads, runs): (Vec<_>, Vec<_>) = slots
+        .iter()
+        .map(|&slot| detached(|| SlotRead::of(lifted(slot), band)))
+        .unzip();
+    let placed_beside = |at: usize| {
+        reads
+            .iter()
+            .enumerate()
+            .any(|(other, read)| other != at && matches!(read, SlotRead::Places))
+    };
+    let ended = |ending| Err(Ended { ending, report: () });
+    let mut outlines = Vec::new();
+    for (at, run) in runs.into_iter().enumerate() {
+        // Its own lift, then the others'.
+        let read = read_in_turn(RingPlaceRead::Outline, [Some(run), None], |own| {
+            Ok::<_, core::convert::Infallible>(match own {
+                Some(run) => {
+                    splice(run);
+                    match reads[at] {
+                        SlotRead::Places => Ok(Sign::Positive),
+                        SlotRead::Misses => Ok(Sign::Negative),
+                        SlotRead::Unread(ending) => ended(ending),
+                    }
+                }
+                None if placed_beside(at) => Ok(Sign::Negative),
+                None => ended(AttemptEnd::Unread),
+            })
+        });
+        let Ok(read) = read;
+        if read == Ok(Sign::Positive) {
+            outlines.push(slots[at]);
+        }
+    }
+    outlines
 }
 
 /// The surface kind the merge asks of a face — three answers, because
@@ -616,11 +711,11 @@ pub enum MergeCoplanarError {
 /// [`crate::BooleanError::EdgeUndescribed`]).
 ///
 /// **Not carried by the façade.** Every refusal it rides ends in the
-/// kernel's own ending ([`undescribed_ending`]): the defect ending, or a
-/// fitted carrier's last resort. Neither is a move of the geometry, so
-/// nothing branches on the arm. Falsifier: an arm a move of the geometry
-/// reaches, which would owe its own decision and lever rather than a
-/// carry.
+/// kernel's own ending ([`undescribed_ending`]): the defect ending or the
+/// last resort; or, where the gate measured a size of the two faces in
+/// band, in that decision's lever, which rides `cause` and not this arm. So nothing branches on the arm. Falsifier:
+/// an arm a move of the geometry reaches with no `cause`, which would owe
+/// its own decision and lever rather than a carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeDescribeFailure {
     /// The edge carries no certified curve to re-describe, or its
@@ -824,20 +919,47 @@ pub(crate) fn refusal_payload(cause: &EulerOpError) -> String {
     }
 }
 
-/// The ending of an edge the describer could not describe, at both
-/// doors: the certification table's own, read at a build, where the
-/// description was offered on a fitted carrier, whose miss may be the
-/// fit's limit (`geom_brep::recourse::Unsized::Fit`); otherwise the
-/// defect ending, since the kernel constructed an exact carrier, or its
-/// walk broke.
-pub(crate) fn undescribed_ending(cause: Option<&EulerOpError>, fitted: bool) -> String {
+/// The certification refusal of an undescribed edge, where the gate gave
+/// one.
+fn uncertified(cause: Option<&EulerOpError>) -> Option<&geom_brep::CertifyError> {
     match cause {
-        Some(EulerOpError::DescriptionUncertified { error, .. }) if fitted => error
-            // reads-at: build — the merge built the description, so its ending is a build's
-            .ending(Reading::Build)
-            .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
-        _ => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
+        Some(EulerOpError::DescriptionUncertified { error, .. }) => Some(error),
+        _ => None,
     }
+}
+
+/// The ending of an edge the describer could not describe, at every run
+/// door: the certification's own of a description the kernel built, on a
+/// `fitted` carrier or an exact one
+/// ([`geom_brep::CertifyError::built_ending`]); with no certification
+/// refusal, the defect ending, since the describer's walk broke. At the
+/// import door a defect is the file's. After its joint, and empty where the
+/// refusal is read at no door.
+pub(crate) fn undescribed_ending(
+    cause: Option<&EulerOpError>,
+    fitted: bool,
+    at: Option<geom_brep::recourse::ReadAt>,
+) -> String {
+    // reads-at: build — the merge built the description, so its ending is a build's
+    let Some(door) = geom_brep::recourse::at_build(at) else {
+        return String::new();
+    };
+    let ending = uncertified(cause).map_or_else(
+        || geom_brep::recourse::defect_ending(door).to_owned(),
+        |error| error.built_ending(fitted, door),
+    );
+    format!(". {ending}")
+}
+
+/// The class of [`undescribed_ending`] on an exact carrier.
+///
+/// # Errors
+///
+/// [`geom_core::ladder::Aborts`] where it is the defect ending.
+pub(crate) fn undescribed_standing(cause: Option<&EulerOpError>) -> geom_brep::recourse::Standing {
+    uncertified(cause).map_or(Err(geom_core::ladder::Aborts), |error| {
+        error.built_standing(false)
+    })
 }
 
 impl DescribeRefusal {
@@ -1108,10 +1230,11 @@ pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
 ) -> Vec<UnmergedPair> {
     let mut found = Vec::new();
     let mut curved = Vec::new();
+    let mut balls = FaceBalls::of(body, band);
     for (at, (edge, plus, minus)) in body.adjacent_pairs().enumerate() {
         let faces = [plus.face, minus.face];
         let records = faces.map(|f| body.proven_face(f).record());
-        let reading = match body.pair_continues(faces, records, band) {
+        let reading = match Body::pair_continues(&mut balls, faces, records) {
             Ok(None) => continue,
             Ok(Some(_)) if faces.iter().all(|&f| face_plane(body, f).is_some()) => {
                 UnmergedReading::Glued
@@ -1369,8 +1492,11 @@ impl MergeCoplanarError {
             Self::OneRecordUncertified { error } => write!(
                 f,
                 "merge_coplanar_faces: a face the merge decided one carrier with its run does \
-                 not certify on the record the run was left on: {error}. {}",
-                geom_core::KERNEL_DEFECT_ENDING
+                 not certify on the record the run was left on: {error}{}",
+                geom_brep::recourse::defect_after(
+                    // reads-at: build — the merge built the record, at a build
+                    geom_brep::recourse::at_build(at)
+                )
             ),
             Self::ClassUnheld { refusal } => write!(f, "merge_coplanar_faces: {refusal}"),
             Self::PairExtentUnread { face } => write!(
@@ -1450,17 +1576,20 @@ impl MergeCoplanarError {
                     write!(f, " ({})", refusal_payload(cause))?;
                 }
                 f.write_str(". The body is untouched")?;
-                match at {
-                    Some(_) => write!(f, ". {}", undescribed_ending(cause.as_deref(), *fitted)),
-                    None => Ok(()),
-                }
+                f.write_str(&undescribed_ending(cause.as_deref(), *fitted, at))
             }
             Self::KeptBoundaryOffFace { diag, .. } => write!(
                 f,
                 "{}",
-                diag.undecided(
+                geom_brep::recourse::undecided_at(
+                    diag,
                     edge_on_faces_subject!("an edge of a face the merge keeps"),
-                    diag.lever_ending(EDGE_ON_FACES_LEVER)
+                    at.map(|at| {
+                        geom_brep::recourse::LeverOnly {
+                            lever: EDGE_ON_FACES_LEVER,
+                        }
+                        .recourse(RefusedArm::Undecided(diag), at)
+                    })
                 )
             ),
             Self::KeptBoundaryUndecided {
@@ -1505,8 +1634,14 @@ impl MergeCoplanarError {
                 ..
             } => write!(
                 f,
-                "along an edge of a face the merge keeps, {stations}. {}",
-                stations.ending(CROSS_OR_SMOOTH, geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                "along an edge of a face the merge keeps, {stations}{}",
+                // reads-at: at_rest — a stored body is at rest at every run door
+                geom_brep::recourse::at_rest(at)
+                    .map(|at| format!(
+                        ". {}",
+                        stations.ending(CROSS_OR_SMOOTH, geom_brep::recourse::defect_ending(at))
+                    ))
+                    .unwrap_or_default()
             ),
             Self::KeptBoundaryMixed { stations: None, .. } => write!(
                 f,
@@ -2257,6 +2392,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // Each mergeable edge, with the continuation it stands on.
         let mut neighbors: BTreeMap<FaceKey, Vec<(FaceKey, Continuation<T>)>> = BTreeMap::new();
         let mut any = false;
+        let mut balls = FaceBalls::of(self, ctx.band);
         for (_, hp, hm) in self.adjacent_pairs() {
             let (fp, fm) = (hp.face, hm.face);
             let continues = match (glued_at.get(&fp), glued_at.get(&fm)) {
@@ -2264,7 +2400,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     let sense = |f| self.proven_face(f).record().sense;
                     Continuation::glued((sense(fp) == sense(fm)) == (p == m))
                 }
-                _ => self.faces_continue(hp, hm, &records, &ctx)?,
+                _ => Self::faces_continue(&mut balls, hp, hm, &records)?,
             };
             if let Some(continuation) = continues {
                 // A door's verdict groups the two faces it was read over.
@@ -2870,8 +3006,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// Two records are read by the face-pair door
     /// ([`crate::boolean::carrier_pair_decided`]) on every kind the
-    /// ladder holds; a kind outside it (NURBS, `Approx`) glues on one key
-    /// only.
+    /// ladder holds, and on two splines' nets; any other pair with a
+    /// spline or an `Approx` in it glues on one key only.
     ///
     /// **Shared sense is a precondition of the one-key rung** (S10). Two
     /// faces on one surface whose `sense` bits differ have OPPOSITE
@@ -2884,7 +3020,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// adjacency scan resolved them: their faces are the pair, and
     /// their start vertices are the edge's two ends.
     ///
-    /// `records` is the kind census's record of every live face.
+    /// `balls` are the scanned body's faces', at the band the scan decides
+    /// in, and `records` the kind census's record of every live face.
     ///
     /// # Errors
     ///
@@ -2897,11 +3034,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// Where the census does not hold either face: the scan reads the
     /// body the census was taken of, through its own links.
     fn faces_continue(
-        &self,
+        balls: &mut FaceBalls<'_, T>,
         plus: HalfEdgeFacts,
         minus: HalfEdgeFacts,
         records: &FaceRecords<'_>,
-        ctx: &MergeCtx,
     ) -> Result<Option<Continuation<T>>, MergeCoplanarError> {
         let faces = [plus.face, minus.face];
         let resolved = |f: FaceKey| {
@@ -2913,7 +3049,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             };
             entry
         };
-        self.pair_continues(faces, faces.map(resolved), ctx.band)
+        Self::pair_continues(balls, faces, faces.map(resolved))
             .map_err(|unread| unread.merge_refusal())
     }
 
@@ -2922,19 +3058,21 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// ([`unmerged_pairs`]). One surface continues where its two faces
     /// share a sense and is a slit where they do not; two surfaces are
     /// read by the face-pair door where both kinds are in the ladder's
-    /// inventory ([`crate::boolean::carrier_pair_decided`]), and do not
-    /// glue where either is outside it.
+    /// inventory or both are splines
+    /// ([`crate::boolean::carrier_pair_decided`]), and do not glue
+    /// elsewhere. *Not yet*: two splines whose nets do not settle the pair
+    /// do not glue either, where an undecided pair owes a refusal
+    /// (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
     fn pair_continues(
-        &self,
+        balls: &mut FaceBalls<'_, T>,
         faces: [FaceKey; 2],
         records: [&crate::entity::Face; 2],
-        band: Band,
     ) -> Result<Option<Continuation<T>>, ContinuationUnread> {
         if let Some(one_key) = Continuation::one_key(records) {
             return Ok(one_key);
         }
         let [f1, f2] = faces;
-        match crate::boolean::carrier_pair_decided(self, f1, self, f2, band) {
+        match crate::boolean::held_pair_decided(balls, f1, f2) {
             Ok(Ok(verdict)) => Ok(Continuation::read(verdict)),
             Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
@@ -3305,21 +3443,48 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
 
     /// **Which of a bridging survivor's rings is its outline**
     /// ([`Self::merge_group`]'s role pass on a sphere or a spindle
-    /// sheet), each loop asked in the outline slot in turn as the
-    /// face's lift reads it ([`Body::face_lift`], the reading the mesh
-    /// places rings by): the one slot whose lift places every ring. A
-    /// face has one outline, so the answer is decided or the run is
-    /// refused; no slot is chosen because the others were ruled out,
-    /// since a slot whose own reading does not settle is one the mesh
-    /// cannot read either, and which slots settle can turn on the arena
-    /// order the pieces arrive in. Each loop is asked through
-    /// [`crate::pcurves::face_lift_as`], the record untouched until one
-    /// is chosen. `Some(i)` is ring `i`; `None` the loop already there.
+    /// sheet), each loop asked in the outline slot as the face's lift
+    /// reads it ([`Body::face_lift`], the reading the mesh places rings
+    /// by): the one slot whose lift places every ring. Each loop is asked
+    /// through [`crate::pcurves::face_lift_as`], the record untouched until
+    /// one is chosen. `Some(i)` is ring `i`; `None` the loop already there.
+    ///
+    /// **One question per slot, through the reader door**
+    /// ([`RingPlaceRead::Outline`]): does this slot place every ring? The slot's own
+    /// lift reads it, and where that does not settle, another slot that
+    /// places every ring answers it no. So the record holds one answer per
+    /// slot and nothing of the readings, and where no slot answers for one
+    /// that could not be read, one escalation.
+    ///
+    /// **Why another slot answers it.** Two slots cannot both place every
+    /// ring. A lift is closed in the chart's cover, and a ring is moved by
+    /// whole periods alone. Where slot `A` places `B`, a point of `B` lies
+    /// strictly inside `A`'s lift, and two loops of a face do not cross, so
+    /// the region `B` bounds lies in the region `A` bounds and has strictly
+    /// less area. Were slot `B` to place `A` too, `A`'s would have strictly
+    /// less than `B`'s, and a move by whole periods keeps area. Loops that
+    /// touch without crossing are covered, and any chart whose closed
+    /// channels repeat by a period. A slot's answer is decided, so it holds
+    /// at every member of the run's box, and so does the no it gives the
+    /// others. A loop that winds closes in no lift, so while a face has one
+    /// every slot answers no by its own reading.
+    ///
+    /// **It rests on the face's loops not crossing**, which this pass takes
+    /// as given: the merge's entry gate is tier 2, which reads no geometry.
+    /// Tier 3's check 9 reads it on the finished body, off a plane at the
+    /// loops' vertices alone ([`crate::one_region`]), so a crossing that no
+    /// vertex shows passes
+    /// (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
+    /// On a face whose loops do cross, the slot chosen is the one its own
+    /// lift places, as on any face, and only the no recorded for an
+    /// unsettled slot could be wrong; and points of a ring that crosses the
+    /// outline may be placed by different shifts under one record.
     ///
     /// # Errors
     ///
     /// [`MergeCoplanarError::PeriodClosure`], naming the last edge the
-    /// run killed, where no slot or more than one places every ring: the
+    /// run killed, where no slot places every ring, or more than one does,
+    /// which only loops that cross can: the
     /// run is left unmerged, and a slot that did not settle leaves its
     /// undecided reading on the log beside the skip, at every scalar
     /// ([`crate::pcurves::RingPlacementError::Undecided`]). A sphere zone whose last meridian the
@@ -3361,20 +3526,21 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         } else {
             self
         };
-        let mut placed = Vec::new();
-        for slot in core::iter::once(None).chain((0..record.rings.len()).map(Some)) {
-            // Ring `i` asked as the outline trades places with the outer
-            // loop, the rest in their order: the record as it would read
-            // with that slot chosen.
+        // The lift with `slot` asked as the outline: ring `i` trades places
+        // with the outer loop, the rest in their order, the record as it
+        // would read with that slot chosen.
+        let lifted = |slot: Option<usize>| {
             let mut rings = record.rings.clone();
             let outer = match slot {
                 Some(i) => core::mem::replace(&mut rings[i], record.outer),
                 None => record.outer,
             };
-            if crate::pcurves::face_lift_as(read, face, outer, rings, band).is_ok() {
-                placed.push(slot);
-            }
-        }
+            crate::pcurves::face_lift_as(read, face, outer, rings, band).map(|_| ())
+        };
+        let slots: Vec<Option<usize>> = core::iter::once(None)
+            .chain((0..record.rings.len()).map(Some))
+            .collect();
+        let placed = outline_slots(&slots, lifted, band);
         match placed[..] {
             [slot] => Ok(slot),
             _ => Err(MergeCoplanarError::PeriodClosure {
@@ -3501,11 +3667,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 return Err(MergeCoplanarError::Escalated {
                     decision: MergeDecision::LoopWinding,
                     diag: geom_core::k_stats::gate_rejection(
-                        WINDING_PREDICATE,
+                        LoopWindingRead::RingRun,
                         decided,
                         band,
                         LOOP_WINDING.passes,
-                    ),
+                    )
+                    .erased(),
                 });
             }
             ([], None, Some(r#loop)) => OutlineVerdict::UnsupportedWinding { r#loop },
@@ -3991,18 +4158,19 @@ mod tests {
         ];
         for (what, tear) in rows {
             let (mut body, _) = declared_planar_cube(tol);
-            let ctx = MergeCtx {
-                band: Band::linear(tol).expect("the witness tolerance forms a band"),
-            };
+            let band = Band::linear(tol).expect("the witness tolerance forms a band");
             let (edge_key, edge) = body.edges().next().expect("an edge");
             let (hp, hm) = body.edge_halves(edge_key, edge);
             let starts = <[_; 2]>::from(crate::query::edge_ends(&body, edge_key));
             let want = tear(&mut body, hp, hm, starts);
             let mut got = None;
             let panicked = crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| {
+                let mut balls = FaceBalls::of(&body, band);
                 got = Some(
                     body.kind_census()
-                        .and_then(|census| body.faces_continue(hp, hm, &census.records, &ctx))
+                        .and_then(|census| {
+                            Body::faces_continue(&mut balls, hp, hm, &census.records)
+                        })
                         .map(|continued| continued.is_some()),
                 );
             }));
@@ -4065,6 +4233,86 @@ mod tests {
                 "tearing {what}: the refusal leaves the body as it was"
             );
         }
+    }
+
+    /// **A slot that does not settle is answered by the one that places
+    /// every ring**, whichever is asked first: the record holds one answer
+    /// per slot and no escalation. Where no slot places them, an unsettled
+    /// one is chosen by nobody and leaves one escalation, at a slot
+    /// decided out beside it or none.
+    #[test]
+    fn an_unsettled_outline_slot_is_answered_by_the_one_that_places_every_ring() {
+        use super::{RingPlaceRead, RingPlacementError as R, outline_slots};
+        use geom_core::{Band, Margin, Sign, Tol};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let ring = crate::entity::LoopKey::default();
+        // A slot's lift: `p`laced, `n`owhere, `u`ndecided on a margin its
+        // reading logs, or stopped at the bound on `c`opies, which does
+        // not tell.
+        let read = |script: &'static [u8]| {
+            let slots: Vec<_> = core::iter::once(None)
+                .chain((1..script.len()).map(|i| Some(i - 1)))
+                .collect();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let placed = outline_slots(
+                &slots,
+                |slot| match script[slot.map_or(0, |i| i + 1)] {
+                    b'p' => Ok(()),
+                    b'n' => Err(R::NoShift { ring }),
+                    b'c' => Err(R::Copies { ring }),
+                    _ => {
+                        let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
+                        let cause = crate::validate::decide(
+                            geom_core::test_support::StandIn::Reading,
+                            margin,
+                            band,
+                        )
+                        .map_err(geom_core::Escalation::erased)
+                        .map(|sign| panic!("in band, read {sign:?}"))
+                        .unwrap_err();
+                        Err(R::Undecided {
+                            ring,
+                            cause: crate::pcurves::ChainSideUnread::InBand(cause),
+                        })
+                    }
+                },
+                band,
+            );
+            let log = bracket.finish();
+            let signs: Vec<_> = log
+                .verdicts
+                .iter()
+                .map(|v| {
+                    assert_eq!(v.predicate, RingPlaceRead::Outline.erased());
+                    v.sign == Sign::Positive
+                })
+                .collect();
+            let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+            (placed, signs, escalated)
+        };
+        let (yes, no) = (true, false);
+        assert_eq!(read(b"pn"), (vec![None], vec![yes, no], vec![]));
+        assert_eq!(read(b"pu"), (vec![None], vec![yes, no], vec![]));
+        assert_eq!(read(b"up"), (vec![Some(0)], vec![no, yes], vec![]));
+        assert_eq!(read(b"unp"), (vec![Some(1)], vec![no, no, yes], vec![]));
+        assert_eq!(
+            read(b"un"),
+            (
+                vec![],
+                vec![no],
+                vec![Some(RingPlaceRead::Outline.erased())]
+            )
+        );
+        assert_eq!(read(b"nn"), (vec![], vec![no, no], vec![]));
+        assert_eq!(read(b"cp"), (vec![Some(0)], vec![no, yes], vec![]));
+        assert_eq!(
+            read(b"cn"),
+            (
+                vec![],
+                vec![no],
+                vec![Some(RingPlaceRead::Outline.erased())]
+            )
+        );
     }
 
     /// Runs the public door on the split ringed top — whose merge
@@ -5149,8 +5397,12 @@ mod tests {
             .expect("an edge between two faces");
         let faces = [hp.face, hm.face];
         let read = |body: &Body<f64>| {
-            body.pair_continues(faces, faces.map(|f| body.proven_face(f).record()), band)
-                .expect("the pair reads")
+            Body::pair_continues(
+                &mut FaceBalls::of(body, band),
+                faces,
+                faces.map(|f| body.proven_face(f).record()),
+            )
+            .expect("the pair reads")
         };
         for f in faces {
             body.set_face_sense(f, geom_brep::FaceSense::ALONG)
@@ -5201,10 +5453,10 @@ mod tests {
         set(good, sphere(0.0));
         for (f1, f2) in [(bad, good), (good, bad)] {
             assert_eq!(
-                body.pair_continues(
+                Body::pair_continues(
+                    &mut FaceBalls::of(&body, band),
                     [f1, f2],
                     [f1, f2].map(|f| body.proven_face(f).record()),
-                    band
                 )
                 .map(|continued| continued.is_some())
                 .map_err(|u| u.merge_refusal()),

@@ -41,10 +41,10 @@ fn reading(m: &sweep::blend::ClassifiedMargin) -> f64 {
         .expect("a definite reading")
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     topo::test_support::pinned_volume(
         "mass properties",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .volume
@@ -292,7 +292,7 @@ fn rims_carve(
         assert_eq!(e.len(), 1, "{what}: the rim at vertex {vertex} is one edge");
         edges.extend(e);
     }
-    let v0 = volume(body);
+    let v0 = volume(&**body);
     let out = fillet_edges(
         &sweep::test_support::at_rest(&body.body, tol()),
         &edges,
@@ -957,9 +957,14 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
         ("washer", &w, &wp[..], &inset_w[..]),
         ("flange", &fl, &fp[..], &inset_f[..]),
     ] {
-        let s = topo::shell(&finished(what, body.clone(), tol()), t, tol())
-            .expect("sealed shell")
-            .body;
+        let s = topo::shell(
+            &finished(what, body.clone(), tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        )
+        .expect("sealed shell")
+        .body;
         assert_eq!(validate_geometric(&s, tol()), Ok(()), "{what} sealed");
         let got = volume(&s);
         let want = pappus(outer) - pappus(inner);
@@ -968,9 +973,15 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     // Open the washer's top annulus: a cup whose cavity is the inset
     // washer extended through the top.
     let top = plane_chart_at_y(&w, 1.0);
-    let cup = topo::shell_open(&finished("the washer", w.clone(), tol()), t, &top, tol())
-        .expect("open")
-        .body;
+    let cup = topo::shell_open(
+        &finished("the washer", w.clone(), tol()),
+        t,
+        &top,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("open")
+    .body;
     assert_eq!(validate_geometric(&cup, tol()), Ok(()), "washer cup");
     let want = pappus(&wp) - pappus(&[(1. + t, t), (2. - t, t), (2. - t, 1.), (1. + t, 1.)]);
     let got = volume(&cup);
@@ -978,9 +989,15 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     // Open the flange's step annulus (its hole is the hub wall).
     let step = plane_chart_at_y(&fl, 0.5);
     // Its counterpart's bore meets the hub wall's own: not one region.
-    let refused = topo::shell_open(&finished("the flange", fl.clone(), tol()), t, &step, tol())
-        .map(|_| ())
-        .expect_err("the step annulus's rim is not expressible");
+    let refused = topo::shell_open(
+        &finished("the flange", fl.clone(), tol()),
+        t,
+        &step,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .map(|_| ())
+    .expect_err("the step annulus's rim is not expressible");
     assert!(
         matches!(refused, topo::ShellError::OpenFaceRimNotExpressible { .. }),
         "flange step: {refused:?}"
@@ -992,6 +1009,7 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
         t,
         &bottom,
         tol(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Ok(cup) => {
             let cup = cup.body;
@@ -1022,7 +1040,7 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
         let f = plane_chart_at_y(&b, y);
         assert_eq!(f.len(), 1);
         let v0 = volume(&b);
-        topo::replace_face_offset(&mut b, f[0], d, tol())
+        topo::replace_face_offset(&mut b, f[0], d, tol(), geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{what}: {e:?}"));
         assert_eq!(
             topo::test_support::validate_completed(&b, tol()),
@@ -1113,7 +1131,7 @@ fn the_squared_washers_thirteen_edges_carve_at_the_closed_form() {
     edges.extend(edges_where(&body, on_square));
     assert_eq!(edges.len(), 13);
     let r = 0.2;
-    let v0 = volume(&body);
+    let v0 = volume(&*body);
     let want0 = 4.2 * 4.2 * 1.0 - PI;
     assert!((v0 - want0).abs() < 1e-9, "fixture {v0} vs {want0}");
     let out = fillet_edges(

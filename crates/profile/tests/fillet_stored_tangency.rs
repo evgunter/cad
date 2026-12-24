@@ -27,7 +27,7 @@ use crate::common;
 use common::tol;
 use geom_core::{Point2, Tol};
 use profile::{
-    ArcSweep, Center, ConstructedLoop, ConstructedProfile, EscalationSite, Open, PathError,
+    ArcSweep, Center, ConstructedLoop, ConstructedProfile, EscalationSite, Gate, Open, PathError,
     ProfileError, SketchPlane, Start,
 };
 
@@ -136,18 +136,18 @@ fn corners() -> [Corner; 3] {
 /// The FLATTENING refusal's payload, or a panic naming what came
 /// instead — including its sibling, which is a different situation with
 /// different levers and must not be mistaken for it.
-fn flattened_refusal(err: &PathError<f64>, what: &str) -> (&'static str, f64, f64, f64, f64) {
+fn flattened_refusal(err: &PathError<f64>, what: &str) -> (Gate, f64, f64, f64, f64) {
     match err.refusal() {
         PathError::FilletArcFlattenedInStorage {
             turn,
             radius,
             arc_length,
-            predicate,
+            gate,
             margin,
         } => {
             let [margin, turn, radius, arc_length] =
                 [margin, turn, radius, arc_length].map(crate::common::told);
-            (*predicate, margin, turn, radius, arc_length)
+            (*gate, margin, turn, radius, arc_length)
         }
         other => panic!("{what}: expected the flattening refusal, got {other}"),
     }
@@ -159,16 +159,14 @@ fn is_stored_form_refusal(err: &PathError<f64>) -> bool {
     match err.refusal() {
         PathError::FilletArcFlattenedInStorage { .. }
         | PathError::FilletCarrierBelowSceneResolution { .. } => true,
-        PathError::Escalated { source, .. } => matches!(
-            source.predicate,
-            Some(
-                "vertex_separation"
-                    | "segment_straightness"
-                    | "arc_diameter_clearance"
-                    | "chord_side"
-                    | "carrier_circles_identity"
-                    | "path_junction_turn"
-            )
+        PathError::Escalated { gate, .. } => matches!(
+            gate,
+            Gate::VertexSeparation
+                | Gate::SegmentStraightness
+                | Gate::ArcDiameterClearance
+                | Gate::ChordSide
+                | Gate::CarrierCirclesIdentity
+                | Gate::PathJunctionTurn
         ),
         _ => false,
     }
@@ -223,7 +221,7 @@ fn a_fillet_flattened_in_storage_carries_its_tangency_on_its_chord() {
 
 /// **What the stored form cannot hold, the door refuses, typed.** A
 /// fillet arc shorter than ε stores no segment — its two vertices
-/// coincide (`vertex_separation`) — and the door refuses
+/// coincide (`profile::Gate::VertexSeparation`) — and the door refuses
 /// `FilletArcFlattenedInStorage` naming that classification and its
 /// margin; the arc is `radius · |turn|` long.
 #[test]
@@ -231,9 +229,9 @@ fn the_door_refuses_a_fillet_its_stored_form_cannot_hold() {
     let theta = 1e-3;
     let radius = 0.5 * tol().eps() / theta;
     let err = line_line(theta, radius).expect_err("an arc shorter than ε refuses");
-    let (predicate, margin, turn, got_radius, arc_length) =
+    let (gate, margin, turn, got_radius, arc_length) =
         flattened_refusal(&err, &format!("theta = {theta:e}"));
-    assert_eq!(predicate, "vertex_separation", "{err}");
+    assert_eq!(gate, Gate::VertexSeparation, "{err}");
     assert!(
         margin.abs() < tol().eps(),
         "the stored vertices coincide, got {margin:e}"
@@ -350,9 +348,9 @@ fn a_shallow_arc_x_arc_corner_validates_wherever_its_legs_stand_apart() {
                 // (`work/profile/an-adjacent-line-arc-pair-tangent-at-its-joint-escalates-its-carriers-clearance.md`).
                 Err(ProfileError::Escalated {
                     site: EscalationSite::SegmentPair(..),
-                    source,
+                    gate: Gate::CarrierLineCircle,
                     ..
-                }) if source.predicate == Some("carrier_line_circle") => pair_escalated += 1,
+                }) => pair_escalated += 1,
                 Err(e) => panic!(
                     "r = {radius}, theta = {theta:e}: legs {:.2}Kε apart validate, got {e}",
                     apart / kk
@@ -474,10 +472,10 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
     // still satisfy "more than none". The three ε rows CI gates give
     // three counts because the window they read moves with ε; a row
     // outside them says so rather than guessing.
-    let expected = match format!("{:e}", tol().eps()).as_str() {
+    let expected = match test_utils::eps_row(tol().eps()).as_str() {
         "1e-9" => Some(47),
         "1e-6" => Some(45),
-        "1e-12" => Some(47),
+        "least" => Some(46),
         _ => None,
     };
     if let Some(expected) = expected {
@@ -649,6 +647,7 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
                             a.radius.to_bits(),
                             a.sweep.to_bits()
                         ),
+                        &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
                     };
                     format!("{:016x},{:016x}{arc}", v.x.to_bits(), v.y.to_bits())
                 })
@@ -678,10 +677,10 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
     for byte in dump.join("\n").bytes() {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
     }
-    let expected = match format!("{:e}", tol().eps()).as_str() {
+    let expected = match test_utils::eps_row(tol().eps()).as_str() {
         "1e-9" => Some(GOLDEN_DEFAULT),
         "1e-6" => Some(GOLDEN_1E6),
-        "1e-12" => Some(GOLDEN_1E12),
+        "least" => Some(GOLDEN_LEAST),
         _ => None,
     };
     if let Some(expected) = expected {
@@ -705,8 +704,9 @@ const GOLDEN_DEFAULT: u64 = 0x7155_177e_8c0d_e3e3;
 /// r=0.05` validates: its legs stand ≈ 1.5Kε apart across the carriers'
 /// shallow crossing, which their ends settle.
 const GOLDEN_1E6: u64 = 0xf115_70df_c209_1fd3;
-/// The same at `CAD_TOLERANCE_EPS=1e-12`.
-const GOLDEN_1E12: u64 = 0x5940_b204_3705_8e15;
+/// The same at the least ε (`.config/least-eps`), over its 46 loops (main
+/// built 47 at 1e-12, on a reach about 1.5 times this run's).
+const GOLDEN_LEAST: u64 = 0x2d14_d7a0_71fd_11fa;
 
 /// **The transition, bracketed.** Every other row here reads a turn a
 /// long way from the crossing; this one reads both sides of it at the

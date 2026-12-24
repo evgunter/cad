@@ -848,7 +848,7 @@ fn record<T: Real>(
 }
 
 /// **A straight link's feet in order, on each support, where one of its
-/// ends is a junction, a mixed corner or a turn's foot** (`fillet3_cut_off_feet`,
+/// ends is a junction, a mixed corner or a turn's foot** (`BlendDecision::CutOffFeet`,
 /// decided by [`feet_in_order`], as two cut-offs' feet on a shared rim
 /// are). The trimline chord the carve `mef`s runs from the foot at one
 /// station to the foot at the other; the junction's foot sits square to
@@ -1028,10 +1028,7 @@ pub(super) fn scaled<T: Real>(
     if forward {
         (circle, rc.t0, rc.t1)
     } else {
-        let back = circle
-            .reversed()
-            .unwrap_or_else(|| unreachable!("a circle reverses"));
-        (back, -rc.t1, -rc.t0)
+        (circle.reversed(), -rc.t1, -rc.t0)
     }
 }
 

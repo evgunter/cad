@@ -437,7 +437,7 @@ fn collinear_walls() -> ProfileDoc {
     });
     // The middle vertex of the bottom edge splits ONE straight edge in
     // two: segments 0 and 1 are collinear by construction, whatever `w`
-    // does, so `side_planes_cosurface` is a genuine IDENTITY here and
+    // does, so `sweep::CosurfaceRead::SidePlanes` is a genuine IDENTITY here and
     // not a coincidence at the nominal.
     let w = || Formula::named(VarName::from_static("w"), Dimension::Length);
     let profile = r.insert(Node::Profile(ProfileProgram {
@@ -466,7 +466,7 @@ fn collinear_walls() -> ProfileDoc {
     r.doc
 }
 
-/// **Claim 4's `side_planes_cosurface` argument, tested.** The PR argues
+/// **Claim 4's `sweep::CosurfaceRead::SidePlanes` argument, tested.** The PR argues
 /// its 0/8 is "genuinely not cosurface on a rectangle" rather than a
 /// miss. On a profile whose consecutive walls REALLY ARE cosurface, the
 /// tier should discharge it symbolically.
@@ -500,7 +500,7 @@ fn r2_collinear_walls_should_discharge_side_planes_cosurface() {
                 ev
             },
         );
-        let mut rows: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+        let mut rows: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
         for s in geom_core::k_stats::take_samples() {
             let e = rows.entry(s.predicate).or_default();
             match s.outcome {

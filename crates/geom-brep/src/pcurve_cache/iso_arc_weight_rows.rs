@@ -22,7 +22,8 @@
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::spline::{KnotVector, Knots, SpanLocate};
-use geom_core::{Bounds, Decide, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decide, Interval, Point3, Real, Vec3};
 
 /// The scalars the rows certify at, each read at its upper end.
 pub(super) trait Scalar: Decide {

@@ -167,7 +167,7 @@ const SMALLEST_ROUND_FEATURE_M: f64 = 2.5e-4;
 ///
 /// **Re-measured at M6-3** (walk row 4). The pre-M6-3 table put the
 /// ceiling at 1e-8: the 1e-7/1e-6 refusals came from the
-/// `pcurve_chart_radial_moving` trilean, whose old metering weighted
+/// `geom_brep::ChartClass::RadialMoving` trilean, whose old metering weighted
 /// the radial amplitude BY THE CHART RADIUS — an r²-scaled margin
 /// that landed mm-scale rims in the ambiguity band three decades
 /// early. With the amplitude metered as the displacement it is
@@ -178,7 +178,7 @@ const SMALLEST_ROUND_FEATURE_M: f64 = 2.5e-4;
 /// | ambient ε | outcome |
 /// |---|---|
 /// | 1e-12 … 1e-6, 1e-5 | all 13 import, all three tiers green |
-/// | 1e-4 | ε is 40% of the smallest round feature: the corpus refuses typed across the attachment gates (`dihedral_arm`/`dihedral_wedge` in-band on edge certification, `interval_span_forward` on sub-band parameter spans, `tangent_second_order` escalations) — every refusal naming its predicate and band |
+/// | 1e-4 | ε is 40% of the smallest round feature: the corpus refuses typed across the attachment gates (`geom_brep::WedgeRead::Arm`/`geom_brep::WedgeRead::Wedge` in-band on edge certification, `geom_brep::IntervalSpan::Forward` on sub-band parameter spans, `geom_brep::WedgeRead::SecondOrder` escalations) — every refusal naming its predicate and band |
 ///
 /// The ceiling is set at the finest ε measured to hold the whole
 /// corpus (1e-5 m — 4% of the smallest round feature); the true
@@ -236,7 +236,7 @@ fn assert_sub_tolerance_obligation(row: &str) {
     let mut refused = Vec::new();
     for name in FREECAD_FIXTURES {
         match import_step(
-            &freecad_fixture(name),
+            freecad_fixture(name),
             &ImportOptions::default(),
             Tol::witness(),
         ) {
@@ -945,9 +945,10 @@ fn ambiguous_outerness_refuses_typed() {
 /// `-0.` on nearly every placement (`DIRECTION('',(1.,0.,-0.))`). The
 /// value is the same real number, but the bit pattern is not, and the
 /// importer reads some values bitwise (a printed spline carrier against
-/// the wall column it repeats, `on_built::bitwise_twin`), and the writer
-/// prints the sign it holds. The proof is textual and end to end: the source carries
-/// `-0.`, and nothing the importer produces does.
+/// the wall column it repeats, `on_built::bitwise_twin`). The source
+/// carries `-0.`, and no point, curve or surface of the imported body
+/// does. The body is read and not its export, since the writer's printer
+/// folds the sign too.
 #[test]
 fn negative_zeros_normalize_at_translation() {
     if !corpus_scale_gate("negative_zeros_normalize_at_translation") {
@@ -957,21 +958,18 @@ fn negative_zeros_normalize_at_translation() {
         let text = freecad_fixture(name);
         assert!(text.contains("-0."), "{name}: the source dialect has -0.");
         let (body, _, _) = freecad_body(name);
-        let export = step_export::step_string(
-            &crate::common::at_rest(&body),
-            &step_export::StepOptions {
-                product_name: name.to_owned(),
-                ..step_export::StepOptions::default()
-            },
-            Tol::witness(),
-        )
-        .unwrap();
-        // An exact token match: `-0.001` starts with `-0.0` and is a
-        // genuine negative coordinate, not a negative zero.
-        assert!(
-            !export.contains("-0.0,") && !export.contains("-0.0)"),
-            "{name}: an imported body must carry no negative zero"
-        );
+        let held = (body.points().map(|(_, p)| format!("{p:?}")))
+            .chain(body.curves().map(|(_, c)| format!("{c:?}")))
+            .chain(body.described_surfaces().map(|(_, s)| format!("{s:?}")));
+        for geometry in held {
+            // A whole token: `-0.001` is a negative coordinate.
+            assert!(
+                !geometry
+                    .split(|c: char| !(c.is_ascii_alphanumeric() || ".-+".contains(c)))
+                    .any(|token| token == "-0.0"),
+                "{name}: an imported body must carry no negative zero: {geometry}"
+            );
+        }
     }
 }
 
@@ -997,7 +995,7 @@ fn refusals_survive_the_dialect_relaxations() {
     // used to refuse here imports with the same census it has when the
     // same edge is stated `.T.`.
     let stated = import_step(
-        &freecad_fixture("box"),
+        freecad_fixture("box"),
         &ImportOptions::default(),
         Tol::witness(),
     )
@@ -1062,7 +1060,7 @@ fn refusals_survive_the_dialect_relaxations() {
     );
     assert_eq!(volume_mm3(a), volume_mm3(c), "and moves no geometry");
     // What still refuses: a magnitude that is not a positive scale.
-    for bad in ["0.", "-1.", "1.E400"] {
+    for bad in ["0.", "-1."] {
         let probe = mutated(
             "box",
             "#28 = VECTOR('',#29,1.);",
@@ -1078,6 +1076,19 @@ fn refusals_survive_the_dialect_relaxations() {
             ),
         }
     }
+    // One no f64 holds is refused where it is parsed, by its record.
+    let probe = mutated(
+        "box",
+        "#28 = VECTOR('',#29,1.);",
+        "#28 = VECTOR('',#29,1.E400);",
+    );
+    assert!(
+        matches!(
+            import_step(&probe, &ImportOptions::default(), Tol::witness()),
+            Err(E::MalformedReal { id: 28, .. })
+        ),
+        "an overflowing magnitude names the VECTOR"
+    );
 
     // (c) B-spline geometry — the named M7 frontier. The corpus has
     // NONE (measured: zero B_SPLINE_* records in 13 files), which is
@@ -1125,7 +1136,7 @@ fn refusals_survive_the_dialect_relaxations() {
             ),
         )
     };
-    let placed = import_step(&both("5."), &ImportOptions::default(), Tol::witness())
+    let placed = import_step(both("5."), &ImportOptions::default(), Tol::witness())
         .expect("one rigid placement over all of the file's content applies");
     let StepImport::Solid { body: moved, .. } = &placed else {
         panic!("a solid");
@@ -1444,7 +1455,7 @@ fn the_assembly_record_retains_the_occurrence_structure() {
 #[test]
 fn the_assembly_record_covers_a_file_that_places_nothing() {
     let imported = import_step(
-        &freecad_fixture("compound_two"),
+        freecad_fixture("compound_two"),
         &ImportOptions::default(),
         Tol::witness(),
     )

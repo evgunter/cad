@@ -33,8 +33,8 @@
 //!   unit's image under a rotation or a reflection, each an isometry
 //!   over the reals.
 //! - One crate-private maker per closed-form identity, each called only
-//!   beside the formula that proves it: [`crate::Arc2::from_chord_radials`]
-//!   and [`crate::Arc2::radial_from`].
+//!   beside the formula that proves it: [`crate::Arc2::from_chord_radials`],
+//!   [`crate::Arc2::radial_from`] and [`crate::Ellipse2::phase_from`].
 //!
 //! No maker takes two numbers on trust, and none accepts a vector
 //! within a band of unit.
@@ -342,7 +342,7 @@ impl<T: Real> Neg for UnitVec2<T> {
 #[allow(clippy::expect_used, clippy::float_cmp)]
 mod tests {
     use super::*;
-    use crate::Bounds;
+    use crate::test_support::RawEnds as _;
     use crate::test_support::{box_holds_a_unit, unit_gram_sign};
 
     fn holds_a_unit(v: Vec2<Interval>) -> bool {

@@ -17,7 +17,8 @@
 use geom::NurbsCurve3;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Dual, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual, Interval, Point3, Real};
 
 const SQRT2_2: f64 = core::f64::consts::FRAC_1_SQRT_2;
 
@@ -529,7 +530,7 @@ fn an_edge_that_keeps_its_cover_reads_every_point_off_one_restriction() {
         .flat_map(|&w| points.iter().map(move |&q| (w, q)))
         .map(|(w, q)| {
             let cover = plain.cover_over(w).expect("a cover");
-            bits(cover.distance_range(&Site::Point(q)).0)
+            bits(cover.nearest_from(&Site::Point(q)))
         })
         .collect();
     assert_eq!(all(&plain), want, "the plain edge");

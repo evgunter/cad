@@ -26,7 +26,7 @@ use crate::reach_probes::{
 /// where it says so: reading the body's volume there is most of a row's
 /// time (`work/tesslane/four-section-trim-rows-are-not-run-at-eps-1e-12.md`).
 fn the_volume_is_read(what: &str) -> bool {
-    let tightest = test_utils::kernel_limit::at_row(tol().eps(), &[1e-12]);
+    let tightest = test_utils::kernel_limit::at_row(tol().eps(), &[test_utils::least_eps()]);
     if tightest {
         test_utils::vacuity::stood_down(
             what,
@@ -134,11 +134,12 @@ fn rod_by_the_pole(gap: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
 #[test]
 fn a_thin_rod_by_a_balls_pole_meshes() {
     let (ball, rod) = rod_by_the_pole(1e-2);
-    let deltas: &[f64] = if test_utils::kernel_limit::at_row(tol().eps(), &[1e-12]) {
-        &[2e-1, 1e-1, 7e-2, 2e-2, 5e-3, 1e-3, 2e-4]
-    } else {
-        &SECTION_DELTAS
-    };
+    let deltas: &[f64] =
+        if test_utils::kernel_limit::at_row(tol().eps(), &[test_utils::least_eps()]) {
+            &[2e-1, 1e-1, 7e-2, 2e-2, 5e-3, 1e-3, 2e-4]
+        } else {
+            &SECTION_DELTAS
+        };
     every_op_meshes_at("the rod by the pole", &ball, &rod, deltas);
 }
 
@@ -161,7 +162,7 @@ fn a_thin_rod_round_a_balls_pole_meshes() {
 /// within δ ([`got`]).
 ///
 /// At ε `10⁻⁶` the gap is inside the band and the union escalates
-/// (`bool_vertex_face_side`, the rod's vertex `10⁻⁶` from the ball's
+/// (`topo::ReduceRead::VertexFaceSide`, the rod's vertex `10⁻⁶` from the ball's
 /// face), which is the band's answer: the row is pinned to that
 /// escalation there and says so, and goes red once the union builds.
 #[test]
@@ -170,7 +171,7 @@ fn a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta() {
     let union = topo::union(&ball, &rod, tol());
     if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
         assert!(
-            matches!(&union, Err(e) if format!("{e:?}").contains("bool_vertex_face_side")),
+            matches!(&union, Err(e) if format!("{e:?}").contains(topo::ReduceRead::VertexFaceSide.key())),
             "pinned to escalate inside the band at ε 1e-6: {:?}",
             union.map(|_| "a body")
         );

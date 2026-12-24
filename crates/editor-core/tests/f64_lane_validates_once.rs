@@ -87,7 +87,7 @@ fn the_f64_value_is_the_revalidated_form() {
 /// below `d`, so the same predicate cannot decide. At `f64` the node is
 /// served with the first pass's decisions and no escalation; at
 /// `Interval` the op's own replay re-verifies the junction and refuses
-/// the node with `path_junction_turn` escalated, which is where such a
+/// the node with `profile::Gate::PathJunctionTurn` escalated, which is where such a
 /// margin is meant to escalate.
 #[test]
 fn a_margin_definite_at_f64_and_indeterminate_at_interval_escalates_at_interval() {
@@ -123,7 +123,7 @@ fn a_margin_definite_at_f64_and_indeterminate_at_interval_escalates_at_interval(
         served
             .verdicts
             .iter()
-            .any(|v| v.predicate == "path_junction_turn"),
+            .any(|v| v.predicate == profile::Gate::PathJunctionTurn.erased()),
         "the first pass decided the junction at f64"
     );
     assert!(
@@ -140,10 +140,10 @@ fn a_margin_definite_at_f64_and_indeterminate_at_interval_escalates_at_interval(
     );
     let err = crate::fixture::own_failure(&at_interval, profile)
         .expect("the op's validation at Interval refuses");
-    let named: Vec<&str> = err.escalations.iter().map(|e| e.predicate()).collect();
+    let named: Vec<geom_core::Predicate> = err.escalations.iter().map(|e| e.predicate()).collect();
     assert_eq!(
         named,
-        ["path_junction_turn"],
+        [profile::Gate::PathJunctionTurn.erased()],
         "the junction the tiny edge levers escalates at Interval: {}",
         err.kind
     );

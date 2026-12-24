@@ -4,7 +4,7 @@ kind: issue
 title: cut_cylinder's apart move parts at a period mark read exactly zero at the nominal since PR 9159 anchored the arc-held ellipse
 status: open
 opened: 2026-12-14
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -45,8 +45,9 @@ on ε, which is against the file's premise that "what flips, and where two
 builds part, is the same at every ε".
 
 Related, the same class of an exact zero that a move reads off by rounding:
-- `plate_param`'s `point_in_loop_arm` parting
-  (`work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md`);
+- `plate_param`'s parting at an `EntersRead::Enters` that is exactly zero
+  (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`;
+  its earlier `point_in_loop_arm` parting is fixed by PR 9850);
 - `work/onecopy/main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482.md`,
   where two `period_near_mark` margins are exactly 0 against 8.9e-16.
 
@@ -78,3 +79,8 @@ are within 4.9e-16 of the moved build's, the largest a `tied_vertex_ray`. Where 
 put back as a constant; the comparison is on bits, and a quantity here is computed along another
 rounding. Main's were not read one by one. Whoever takes the red off meets these next: they fail the
 row's laundering assertion as it stands.
+Band P1 → P3 (2026-12-24, tracker clean-up): what is wrong is the reach of a test instrument at one ε, and no wrong answer is known. The same class on four other documents is `work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`, at P3. They stay two rows, since this one has its cause and its pin cites it.
+
+## Note from ONECOPY (2026-12-24, PR 10358): `boss_union`'s ties do not settle this row
+
+The cause is the same: an angle on a mark of `Period::near` at the nominal, which the moved lengths round off it at some steps and not at others. `revalue_boss_union`'s two flips were decided owed, and `revalue_corpus` allows them as `Tie`s, for a reason that is not this row's. Its point is off the arc's carrier, so nothing after the mark names the copy or reads a side, and its builds stay in step. Here the builds part at the next decision, which is `period_run_behind` in one and another mark in the other. So a `Tie` does not cover this row, and its pin stands. `step()`'s doc in `revalue_corpus.rs` now names this parting as an exception to "the same at every ε".

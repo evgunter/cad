@@ -255,7 +255,7 @@ fn mirrored<T: Scalar>(b: &AtRestBody<T>) -> Body<T> {
         tol(),
     )
     .unwrap();
-    topo::test_support::completed(topo::mirror_body(b, &across).unwrap(), tol())
+    topo::test_support::completed(topo::mirror_body(b, &across, tol()).unwrap(), tol())
         .expect("the mirror image's rows complete")
 }
 
@@ -381,7 +381,7 @@ fn at_interval(
 /// Whether the run's ε is the 1e-12 row, where the torus's carrier parts
 /// fewer pairs than at the default ε and at 1e-6.
 fn tight() -> bool {
-    tol().eps() <= 1e-12
+    tol().eps() <= test_utils::least_eps()
 }
 
 /// The mirrored pose, at 1e-12 alone.

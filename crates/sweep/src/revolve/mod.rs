@@ -160,6 +160,8 @@ mod upgrade;
 
 use core::fmt;
 
+pub use leg::PathTurnRead;
+
 use geom_core::NonzeroSign;
 use geom_core::period::{Exact, Extent, Period, TurnRows};
 use geom_core::{
@@ -172,7 +174,7 @@ use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey, VertexKey};
 /// The predicate names a revolve's cosurface decision reports under
 /// (the revolution walls: planes, cylinders and cones from lines,
 /// spheres and tori from arcs).
-pub(super) const WALL_COSURFACE: crate::swept::CosurfaceNames = crate::rows::WALL_COSURFACE;
+pub(super) const WALL_COSURFACE: crate::swept::CosurfaceRows = crate::swept::WALL_COSURFACE;
 
 /// The revolve axis: a line in **sketch coordinates** (module docs).
 /// The profile lies wholly on one side of it, either side. `dir` and the
@@ -586,6 +588,20 @@ pub enum RevolveError {
     },
     /// The profile has no loops: the empty region sweeps nothing.
     EmptyProfile,
+    /// A segment is an ellipse arc, whose wall is not built yet: a
+    /// spheroid where the arc's centre and a principal direction are on
+    /// the axis
+    /// (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`),
+    /// and a NURBS wall otherwise
+    /// (`work/splinewall/the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits.md`).
+    /// The profile may be valid. Which of the two it is is not decided,
+    /// since both refuse.
+    EllipseUnbuilt {
+        /// Canonical index of the loop.
+        loop_index: usize,
+        /// Canonical index of the segment.
+        segment_index: usize,
+    },
     /// The axis direction's length is **not a finite number**: its
     /// components overflow the norm (past ~1e154), or one of them is
     /// not a number. Distinct from [`RevolveError::DegenerateAxis`]
@@ -648,7 +664,7 @@ pub enum RevolveError {
     /// sphere's wall holds its arc's radius, whose witness
     /// ([`geom::Radius::new`]) is minted on the run's band, the band the
     /// profile's own gate decided that radius positive on
-    /// (`arc_radius`), so the mint refusing is a kernel defect and not a
+    /// (`profile::Gate::ArcRadius`), so the mint refusing is a kernel defect and not a
     /// limit of the input; likewise a vertex's distance from the axis
     /// that is no finite length. Carries no recourse.
     WallInvariant {
@@ -663,7 +679,7 @@ pub enum RevolveError {
     /// radius is its start vertex's distance from the axis, which the
     /// vertex's classification read zero (a line the band reads parallel
     /// to the axis through a vertex it reads on it: a band whose
-    /// escalation edge lies within twice its zero).
+    /// escalation edge lies within twice its zero, which no run admits).
     WallRadius {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -701,7 +717,7 @@ pub enum RevolveError {
     },
     /// An arc segment's interior definitely dips into `r < 0`: it
     /// reaches `m = c − r·ê_r`, its circle's point of least radius, on
-    /// a sphere's or a sheet's circle (`axis_arc_interior`, the
+    /// a sphere's or a sheet's circle (`ClearanceDecision::ArcInterior`, the
     /// half-plane check for arc interiors).
     ArcCrossesAxis {
         /// Canonical index of the loop.
@@ -711,8 +727,8 @@ pub enum RevolveError {
     },
     /// A segment's axis-clearance classification escalated: its margin
     /// landed in the sliver band or was poisoned. The revolve builds it
-    /// only where it meters `decision` under its own name, so `source`
-    /// carries `decision.predicate()`.
+    /// only from the escalation of `decision`'s own decide, so `source`
+    /// carries `decision.erased()`.
     SliverAxisClearance {
         /// Canonical index of the loop.
         loop_index: usize,
@@ -874,54 +890,49 @@ pub enum RevolveError {
     },
 }
 
-/// The classifications that place a profile segment against the revolve
-/// axis, each a [`RevolveError::SliverAxisClearance`] when it escalates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ClearanceDecision {
-    /// A line's radial run: zero makes its wall a cylinder.
-    LineRadial,
-    /// A line's axial run: zero makes its wall a plane annulus.
-    LineAxial,
-    /// An arc centre's distance from the axis: zero makes a sphere.
-    ArcCenter,
-    /// Whether an arc whose circle reaches the axis stops short of the
-    /// circle's point of least radius: the turn from its start to that
-    /// point less its span, at its radius.
-    ArcInterior,
-    /// An off-axis arc's circle's reach of the axis: its centre's
-    /// distance less its radius, positive a ring torus and otherwise a
-    /// spindle sheet.
-    ArcReach,
-    /// An arc's end on the axis against the apexes of the sheet its
-    /// circle sweeps: its distance along the axis from the nearest,
-    /// zero where the reading holds it.
-    ApexEnd,
+geom_core::decisions! {
+    /// What a revolve decides of its angle and its axis.
+    pub enum RevolveRead {
+        /// The angle's sign, at the profile's widest radius: which way
+        /// the sweep runs, a zero refused.
+        Angle,
+        /// The angle stays short of a full turn.
+        AngleHeadroom,
+        /// The sketch axis's direction has a length in the sketch plane.
+        AxisDirection,
+        /// Whether the next axis run of a loop starts past the last's end.
+        AxisGap,
+        /// Which side of the axis the profile lies on.
+        ProfileSide,
+    }
+}
+
+geom_core::decisions! {
+    /// The classifications that place a profile segment against the revolve
+    /// axis, each a [`RevolveError::SliverAxisClearance`] when it escalates.
+    pub enum ClearanceDecision {
+        /// A line's radial run: zero makes its wall a cylinder.
+        LineRadial,
+        /// A line's axial run: zero makes its wall a plane annulus.
+        LineAxial,
+        /// An arc centre's distance from the axis: zero makes a sphere.
+        ArcCenter,
+        /// Whether an arc whose circle reaches the axis stops short of the
+        /// circle's point of least radius: the turn from its start to that
+        /// point less its span, at its radius.
+        ArcInterior,
+        /// An off-axis arc's circle's reach of the axis: its centre's
+        /// distance less its radius, positive a ring torus and otherwise a
+        /// spindle sheet.
+        ArcReach,
+        /// An arc's end on the axis against the apexes of the sheet its
+        /// circle sweeps: its distance along the axis from the nearest,
+        /// zero where the reading holds it.
+        ApexEnd,
+    }
 }
 
 impl ClearanceDecision {
-    /// Every clearance decision.
-    pub const ALL: [Self; 6] = [
-        Self::LineRadial,
-        Self::LineAxial,
-        Self::ArcCenter,
-        Self::ArcInterior,
-        Self::ArcReach,
-        Self::ApexEnd,
-    ];
-
-    /// The `k_stats` name the decision is metered under.
-    #[must_use]
-    pub const fn predicate(self) -> &'static str {
-        match self {
-            Self::LineRadial => "axis_line_radial",
-            Self::LineAxial => "axis_line_axial",
-            Self::ArcCenter => "axis_arc_center",
-            Self::ArcInterior => "axis_arc_interior",
-            Self::ArcReach => "axis_arc_reach",
-            Self::ApexEnd => "axis_arc_apex_end",
-        }
-    }
-
     /// Whether the margin is a size the user chose. The interior's is
     /// a turn. The line runs select the wall's form (zero a cylinder or
     /// a plane annulus, either sign a cone), and the centre's distance
@@ -971,9 +982,21 @@ impl RevolveError {
         match self {
             Self::Band(e) => write!(f, "{e}"),
             Self::NotFinished { findings } => {
-                write!(f, "the revolved body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the revolved body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
+            Self::EllipseUnbuilt {
+                loop_index,
+                segment_index,
+            } => write!(
+                f,
+                "profile loop {loop_index} segment {segment_index} {}",
+                crate::swept::ELLIPSE_UNBUILT
+            ),
             Self::NonFiniteAxis => write!(
                 f,
                 "the revolve axis direction has no finite length (a component overflows \
@@ -1203,6 +1226,19 @@ impl RevolveError {
 
 geom_brep::ended_by_write!(RevolveError);
 
+impl RevolveError {
+    /// The refusal of an ellipse arc of loop `loop_index`.
+    pub(crate) fn ellipse_unbuilt(
+        loop_index: usize,
+        crate::swept::EllipseUnbuilt { segment_index }: crate::swept::EllipseUnbuilt,
+    ) -> Self {
+        Self::EllipseUnbuilt {
+            loop_index,
+            segment_index,
+        }
+    }
+}
+
 impl std::error::Error for RevolveError {}
 
 impl From<EulerOpError> for RevolveError {
@@ -1224,21 +1260,21 @@ pub(super) use crate::swept::{SweptSeg, swept_segments};
 
 /// **A partial revolve's angle `t`, classified** (module docs) at the
 /// profile's widest radius `r_max`: definitely nonzero
-/// (`revolve_angle`; its sign is the sweep's sense, and whether the
+/// (`RevolveRead::Angle`; its sign is the sweep's sense, and whether the
 /// traversals reverse) and definitely short of a full turn
-/// (`revolve_angle_headroom`, the turn rule).
+/// (`RevolveRead::AngleHeadroom`, the turn rule).
 fn partial_angle_reverses<T: Decide>(t: T, r_max: T, band: Band) -> Result<bool, RevolveError> {
-    let (sign, angle) = Extent::decide_signed("revolve_angle", t, InfSpeed::new(r_max), band)
-        .map_err(|source| match source.margin.rejected_sign() {
+    let (sign, angle) = Extent::decide_signed(RevolveRead::Angle, t, InfSpeed::new(r_max), band)
+        .map_err(|e| match e.source().margin.rejected_sign() {
             Some(Sign::Zero) => RevolveError::DegenerateAngle,
-            _ => RevolveError::AngleEscalated { source },
+            _ => RevolveError::AngleEscalated { source: e.erased() },
         })?;
-    let rows = TurnRows::exact("revolve_angle_headroom");
+    let rows = TurnRows::exact(RevolveRead::AngleHeadroom);
     match Period::angle().strictly_partial(rows, angle, Exact::new(r_max), band) {
         Ok(true) => Ok(sign == NonzeroSign::Positive),
         Ok(false) => Err(RevolveError::FullRangeAngle),
         Err(undecided) => Err(RevolveError::AngleEscalated {
-            source: undecided.diag,
+            source: undecided.diag.erased(),
         }),
     }
 }
@@ -1286,57 +1322,163 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
     revolution: Revolution<T>,
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
-    let band = Band::linear(tol).map_err(RevolveError::Band)?;
-    if profile.loops().is_empty() {
-        return Err(RevolveError::EmptyProfile);
-    }
-    let authored = axis::AxisFrame::build(*profile.plane(), &axis, band)?;
-    // ---- The side (module docs: axis): a profile to the axis's left
-    // builds as the same turn about the reversed axis. ----
-    let reach = axis::RadialReach::of(profile, &authored);
-    let (frame, revolution) = if reach.lies_left(band) {
-        let revolution = match revolution {
-            Revolution::Full => Revolution::Full,
-            Revolution::Partial(t) => Revolution::Partial(T::zero() - t),
-        };
-        (authored.reflected(), revolution)
-    } else {
-        (authored, revolution)
-    };
-
-    // ---- Angle classification (module docs), metered at the
-    // profile's maximum radial extent (the named lever arm). ----
-    let r_max = reach.extent();
-    let (theta, reverse, full) = match revolution {
-        Revolution::Full => (T::tau(), true, true),
-        Revolution::Partial(t) => (t, partial_angle_reverses(t, r_max, band)?, false),
-    };
-
-    // ---- Swept traversals + axis-contact classification (canonical
-    // error indices carried through the reversal). A FULL revolve's
-    // hole loops traverse FORWARD: the stored hole chain is the
-    // canonical clockwise traversal, i.e. exactly the reversed chain
-    // of the counterclockwise hole-as-outer loop — which is what the
-    // +2π sweep expects (module docs: winding). `classify_loop` still
-    // receives `reverse = true` for them: its sign un-flip then lands
-    // on the hole-as-outer (counterclockwise) direction, whose
-    // material-left side is the hole's interior — the cavity solid's
-    // own material, which is what each hole builds as before the door
-    // reverses it.
-    let loops: Vec<Vec<SweptSeg<T>>> = profile
-        .loops()
-        .iter()
-        .enumerate()
-        .map(|(li, lp)| swept_segments(lp, if full && li > 0 { false } else { reverse }))
-        .collect();
-    let mut classes = Vec::with_capacity(loops.len());
-    for (li, segs) in loops.iter().enumerate() {
-        classes.push(axis::classify_loop(segs, &frame, li, reverse, band)?);
-    }
+    let Classified {
+        frame,
+        loops,
+        classes,
+        theta,
+        reverse,
+        full,
+        band,
+    } = Classified::of(profile, axis, revolution, tol)?;
     if full {
         full::build_full(&frame, &loops, &classes, theta, band, tol)
     } else {
         partial::build_partial(&frame, &loops, &classes, theta, reverse, band, tol)
+    }
+}
+
+/// **Whether a profile can turn about a line at all**: what [`revolve`]
+/// decides of `axis` before it builds anything, and nothing built. A
+/// caller offering lines to turn about asks this of each, at the cost of
+/// classifying the profile's segments once.
+///
+/// [`revolve`] builds from these same answers, so a refusal here is its
+/// refusal. An `Ok` is not a promise that the turn builds: a wall whose
+/// surface cannot be made, a dihedral too shallow to classify, and every
+/// operator's own refusal are found by building.
+///
+/// ```
+/// use geom_core::{Point2, Tol, Vec2};
+/// use profile::{ConstructedProfile, SketchPlane};
+/// use sweep::{Revolution, RevolveAxis, RevolveError, revolve_admits};
+///
+/// let tol = Tol::witness();
+/// let circle = profile::circle(Point2::new(5.0, 0.0), 0.5, tol).expect("a positive radius");
+/// let disc = ConstructedProfile::new(SketchPlane::xy(), vec![circle.into()])
+///     .validate(tol)
+///     .expect("the circle validates");
+/// let line = |origin, dir| RevolveAxis { origin, dir };
+/// // Clear of the disc, and along its diameter.
+/// let y = line(Point2::new(0.0, 0.0), Vec2::new(0.0, 1.0));
+/// let x = line(Point2::new(0.0, 0.0), Vec2::new(1.0, 0.0));
+/// assert!(revolve_admits(&disc, y, Revolution::Full, tol).is_ok());
+/// assert!(matches!(
+///     revolve_admits(&disc, x, Revolution::Full, tol),
+///     Err(RevolveError::ArcCrossesAxis { .. })
+/// ));
+/// ```
+///
+/// # Errors
+///
+/// [`RevolveError`]: a degenerate axis or angle, a profile on both sides
+/// of the axis or too near it to say, and, for a full turn, one that
+/// touches it at a point where the solid would pinch.
+pub fn revolve_admits<T: Decide>(
+    profile: &ValidatedProfile<T>,
+    axis: RevolveAxis<T>,
+    revolution: Revolution<T>,
+    tol: Tol,
+) -> Result<(), RevolveError> {
+    let Classified {
+        frame,
+        loops,
+        classes,
+        full,
+        band,
+        ..
+    } = Classified::of(profile, axis, revolution, tol)?;
+    if full {
+        full::axis_contact(&frame, &loops, &classes, band)?;
+    }
+    Ok(())
+}
+
+/// **A profile classified against the axis it turns about**: everything
+/// [`revolve_construction`] decides before it builds.
+struct Classified<T: Decide> {
+    /// The axis's frame, reflected for a profile on the axis's left.
+    frame: axis::AxisFrame<T>,
+    /// Each loop's swept traversal.
+    loops: Vec<Vec<SweptSeg<T>>>,
+    /// Each loop's axis-contact classes.
+    classes: Vec<axis::LoopClasses<T>>,
+    /// The angle swept.
+    theta: T,
+    /// Whether the outer loop's traversal is reversed.
+    reverse: bool,
+    /// Whether it is a full turn.
+    full: bool,
+    /// The run's classification band.
+    band: Band,
+}
+
+impl<T: Decide> Classified<T> {
+    fn of(
+        profile: &ValidatedProfile<T>,
+        axis: RevolveAxis<T>,
+        revolution: Revolution<T>,
+        tol: Tol,
+    ) -> Result<Self, RevolveError> {
+        let band = Band::linear(tol).map_err(RevolveError::Band)?;
+        if profile.loops().is_empty() {
+            return Err(RevolveError::EmptyProfile);
+        }
+        let authored = axis::AxisFrame::build(*profile.plane(), &axis, band)?;
+        // ---- The side (module docs: axis): a profile to the axis's left
+        // builds as the same turn about the reversed axis. ----
+        let reach = axis::RadialReach::of(profile, &authored)?;
+        let (frame, revolution) = if reach.lies_left(band) {
+            let revolution = match revolution {
+                Revolution::Full => Revolution::Full,
+                Revolution::Partial(t) => Revolution::Partial(T::zero() - t),
+            };
+            (authored.reflected(), revolution)
+        } else {
+            (authored, revolution)
+        };
+
+        // ---- Angle classification (module docs), metered at the
+        // profile's maximum radial extent (the named lever arm). ----
+        let r_max = reach.extent();
+        let (theta, reverse, full) = match revolution {
+            Revolution::Full => (T::tau(), true, true),
+            Revolution::Partial(t) => (t, partial_angle_reverses(t, r_max, band)?, false),
+        };
+
+        // ---- Swept traversals + axis-contact classification (canonical
+        // error indices carried through the reversal). A FULL revolve's
+        // hole loops traverse FORWARD: the stored hole chain is the
+        // canonical clockwise traversal, i.e. exactly the reversed chain
+        // of the counterclockwise hole-as-outer loop — which is what the
+        // +2π sweep expects (module docs: winding). `classify_loop` still
+        // receives `reverse = true` for them: its sign un-flip then lands
+        // on the hole-as-outer (counterclockwise) direction, whose
+        // material-left side is the hole's interior — the cavity solid's
+        // own material, which is what each hole builds as before the door
+        // reverses it.
+        let loops: Vec<Vec<SweptSeg<T>>> = profile
+            .loops()
+            .iter()
+            .enumerate()
+            .map(|(li, lp)| {
+                swept_segments(lp, if full && li > 0 { false } else { reverse })
+                    .map_err(|unbuilt| RevolveError::ellipse_unbuilt(li, unbuilt))
+            })
+            .collect::<Result<_, _>>()?;
+        let mut classes = Vec::with_capacity(loops.len());
+        for (li, segs) in loops.iter().enumerate() {
+            classes.push(axis::classify_loop(segs, &frame, li, reverse, band)?);
+        }
+        Ok(Self {
+            frame,
+            loops,
+            classes,
+            theta,
+            reverse,
+            full,
+            band,
+        })
     }
 }
 
@@ -1392,24 +1534,27 @@ mod tests {
         ];
         assert_eq!(clearances.map(|(d, ..)| d), ClearanceDecision::ALL);
         type Build = fn(Indeterminate) -> RevolveError;
-        let cases: [(&'static str, &str, [&str; 3], Build); 5] = [
-            ("revolve_angle", "the revolve angle", LEVER, |source| {
-                RevolveError::AngleEscalated { source }
-            }),
+        let cases: [(geom_core::Predicate, &str, [&str; 3], Build); 5] = [
             (
-                "revolve_angle_headroom",
+                RevolveRead::Angle.erased(),
                 "the revolve angle",
                 LEVER,
                 |source| RevolveError::AngleEscalated { source },
             ),
             (
-                "revolve_axis_direction",
+                RevolveRead::AngleHeadroom.erased(),
+                "the revolve angle",
+                LEVER,
+                |source| RevolveError::AngleEscalated { source },
+            ),
+            (
+                RevolveRead::AxisDirection.erased(),
                 "whether the revolve axis has a length",
                 LEVER,
                 |source| RevolveError::AxisEscalated { source },
             ),
             (
-                "axis_gap",
+                RevolveRead::AxisGap.erased(),
                 "whether the axis run of loop 0 ending at vertex 3 is apart from the next one",
                 SIZED,
                 |source| RevolveError::AxisGapEscalated {
@@ -1419,7 +1564,7 @@ mod tests {
                 },
             ),
             (
-                "wall_lines_cosurface",
+                crate::swept::CosurfaceRead::WallLines.erased(),
                 "whether the walls meeting at loop 1 vertex 3 share one surface",
                 LEVER,
                 |source| RevolveError::CosurfaceEscalated {
@@ -1436,7 +1581,7 @@ mod tests {
             }
         }
         for (decision, subject, endings) in clearances {
-            for (source, text) in readings(decision.predicate())
+            for (source, text) in readings(decision.erased())
                 .into_iter()
                 .zip(expected(subject, endings))
             {
@@ -1512,11 +1657,11 @@ mod tests {
         let errors = [
             RevolveError::DegenerateAxis,
             RevolveError::AxisEscalated {
-                source: diag("revolve_axis_direction"),
+                source: diag(RevolveRead::AxisDirection.erased()),
             },
             RevolveError::DegenerateAngle,
             RevolveError::AngleEscalated {
-                source: diag("revolve_angle"),
+                source: diag(RevolveRead::Angle.erased()),
             },
             RevolveError::VertexCrossesAxis {
                 loop_index: 0,
@@ -1525,7 +1670,7 @@ mod tests {
             RevolveError::SliverRadius {
                 loop_index: 0,
                 vertex_index: 1,
-                source: diag("axis_vertex_radius"),
+                source: diag(geom::RadiusMint::RevolveVertex.erased()),
             },
         ];
         for e in errors {

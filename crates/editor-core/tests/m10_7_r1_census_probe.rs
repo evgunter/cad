@@ -1,7 +1,7 @@
 //! **M10-7 R1: the census, attacked with a profile the PR never built.**
 //! Two COLLINEAR consecutive walls — an edge split by a vertex whose
 //! coordinates are the same expression of the parameter — so
-//! `side_planes_cosurface` would be a true identity for the tier to
+//! `sweep::CosurfaceRead::SidePlanes` would be a true identity for the tier to
 //! discharge. Evidence-only rows print; the one gate asserts that the
 //! `LineTo` spelling of such walls cannot be built.
 //!
@@ -85,7 +85,10 @@ fn split_rectangle(half: f64) -> (ProfileDoc, RecipeNodeId) {
     (r.doc, profile)
 }
 
-fn split_at_point(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<&'static str, (u64, u64)> {
+fn split_at_point(
+    doc: &editor_core::ProfileDoc,
+    tol: Tol,
+) -> BTreeMap<geom_core::Predicate, (u64, u64)> {
     let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
     let nominal = ParamBox::of(&analyzed).at_nominal();
     let opts = EvalOptions {
@@ -105,7 +108,7 @@ fn split_at_point(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<&'static 
         },
     );
     println!("   session counts {counts:?}");
-    let mut out: BTreeMap<&'static str, (u64, u64)> = BTreeMap::new();
+    let mut out: BTreeMap<geom_core::Predicate, (u64, u64)> = BTreeMap::new();
     for s in take_samples() {
         let row = out.entry(s.predicate).or_default();
         match s.outcome {
@@ -117,7 +120,7 @@ fn split_at_point(doc: &editor_core::ProfileDoc, tol: Tol) -> BTreeMap<&'static 
 }
 
 /// Two collinear consecutive walls are the one profile on which
-/// `side_planes_cosurface` is a true identity. Spelled with `LineTo`,
+/// `sweep::CosurfaceRead::SidePlanes` is a true identity. Spelled with `LineTo`,
 /// the junction refuses as `JunctionTurnWithinTolerance` at evaluation; the declared
 /// spelling, `ContinueTo`, builds them, and
 /// `m10_7_r2_probes_interval::r2_collinear_walls_should_discharge_side_planes_cosurface`

@@ -6,8 +6,8 @@ use geom_brep::props::{FaceContribution, LoopEdge, PropsError, exact_point, loop
 use geom_brep::props::{rational_rim, spiric};
 use geom_brep::{Pcurve, SpiricImage, WallTorus};
 use geom_core::Tol;
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_hi, certified_lo};
 // The compound `Decide + Bounds` bound below is a RATIFIED seam
 // (M5 PR 11, Ev's lane-split ruling; discipline allowlist row):
 // this module is the certified lanes' plumbing and never
@@ -19,7 +19,7 @@ use geom_core::interval::certification::Certification;
 // same bound. So the module stays uninstantiable at a dual.
 use geom::Curve3;
 use geom::Surface;
-use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Point2, Point3};
+use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Ends, Point2, Point3};
 
 use crate::body::Body;
 use crate::entity::HalfEdgeKey;
@@ -38,10 +38,9 @@ use crate::entity::HalfEdgeKey;
 /// average would be a plausible mass property with nothing behind
 /// it.
 pub(super) fn mid_pad(x: Interval) -> (f64, f64) {
-    if !x.is_certified() {
+    let Some((lo, hi)) = x.ends().map(Ends::pair) else {
         return (f64::NAN, f64::NAN);
-    }
-    let (lo, hi) = (x.lo(), x.hi());
+    };
     let mid = geom::mid_param(lo, hi);
     let pad = geom_core::interval::add_up(hi, -mid).max(geom_core::interval::add_up(mid, -lo));
     (mid, pad)
@@ -233,6 +232,14 @@ pub(super) fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> 
     geom_core::scalar_map::Reads::read_brackets(e)
 }
 
+/// A surface read at `Interval` by its brackets, one read of the whole
+/// record ([`geom_core::scalar_map::Reads::read_brackets`]).
+pub(super) fn certified_surface<T: geom_core::CertifiedBounds>(
+    surface: &Surface<T>,
+) -> Surface<Interval> {
+    geom_core::scalar_map::Reads::read_brackets(surface)
+}
+
 /// A traversed carrier and its span read at `Interval` by their brackets,
 /// one read of the pair ([`geom_core::scalar_map::Reads::read_brackets`]).
 pub(super) fn certified_traversed<T: geom_core::CertifiedBounds>(
@@ -387,12 +394,9 @@ fn tilt_slack(
     use geom_core::Bounds;
     let across = va - normal * (va.dot(normal) / normal.dot(normal));
     let bound = lever.norm() * across.norm();
-    // A refused bracket's ends bound nothing: the slack is then the
-    // whole line, and the face's term encloses nothing it can decide.
-    if !bound.is_certified() {
-        return Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
-    }
-    let b = bound.hi();
+    // A refused bound bounds nothing: the slack is then the whole line,
+    // and the face's term encloses nothing it can decide.
+    let b = bound.ends().map_or(f64::INFINITY, Ends::hi);
     Interval::from_bounds(-b, b)
 }
 
@@ -497,10 +501,11 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
     use geom_core::exact::{Expansion, triple_product};
     let exact = |p: &Point3<Interval>| {
         let c = [p.x, p.y, p.z];
-        // A refused bracket is no exact coordinate, whatever its ends.
-        c.iter()
-            .all(|x| x.is_certified() && x.lo().to_bits() == x.hi().to_bits())
-            .then(|| [c[0].lo(), c[1].lo(), c[2].lo()])
+        let one = |x: Interval| {
+            let x = x.ends()?;
+            (x.lo().to_bits() == x.hi().to_bits()).then_some(x.lo())
+        };
+        Some([one(c[0])?, one(c[1])?, one(c[2])?])
     };
     let enclose = |e: &Expansion| {
         e.is_finite().then(|| {
@@ -574,8 +579,8 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
 /// call there. It is a sizing, so it is compared, not decided, and
 /// nothing is recorded; `None` accepts no round, so the call ends at the
 /// window's last round or the lane's own stop. A cone face never arrives:
-/// the face walk routes it to its closed form
-/// ([`geom_brep::props::cone_face_closed_form`]). A plane or torus face
+/// the face walk routes it to the read off its boundary
+/// ([`geom_brep::props::cone_face_contribution`]). A plane or torus face
 /// reaches this lane only with a spiric on its boundary
 /// ([`rim_face`]); a cylinder or sphere face takes the rotational lane
 /// (`geom_brep::props::quad::rotational_cut_face_rounds`).
@@ -634,10 +639,10 @@ pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     let Some(payload) = surface.spline_chart() else {
         return Ok(None);
     };
+    // The rectangle lane reads one loop; a face with a ring is the trimmed
+    // lane's.
     let [(outer, hes)] = loops else {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "a ring on a described spline face — the patch lanes read one loop",
-        });
+        return Ok(None);
     };
     nurbs_face_cells(body, payload, (outer, hes), band, rounds, centre)
 }
@@ -665,24 +670,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     // widen this quadrature (the same deliberate omission the
     // mesh tolerance makes).
     if let Some(payload) = surface.spline_chart() {
-        // The patch lanes read one loop; the face walk refuses a ring on
-        // a spline face before this (`RingOnCurvedFace`), and this
-        // refuses it again rather than drop it.
-        let [(outer, hes)] = loops else {
-            return Err(PropsError::QuadratureUnsupported {
-                what: "a ring on a described spline face — the patch lanes read one loop",
-            });
-        };
-        return nurbs_face(
-            body,
-            payload,
-            outer,
-            hes,
-            band,
-            (window, held),
-            centre,
-            accept,
-        );
+        return nurbs_face(body, payload, loops, band, (window, held), centre, accept);
     }
     // The structural curved-rim arm: a plane comes here only when a
     // spiric or a rational spline rim is on its boundary, a cone when a
@@ -744,8 +732,8 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
         }
         _ => {
             return Err(PropsError::QuadratureUnsupported {
-                what: "a trimmed face with no volume lane on its chart — a cone face takes \
-                       its closed form before this lane (`cone_face_closed_form`), and the \
+                what: "a trimmed face with no volume lane on its chart — a cone face is \
+                       read off its boundary before this lane (`cone_face_contribution`), and the \
                        rotational lane's chart table holds the cylinder, the sphere and the \
                        torus",
             });
@@ -891,11 +879,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             lever: rv(lever),
             rationals,
             spirics,
-            ribbon: if ribbon.is_certified() {
-                ribbon.hi()
-            } else {
-                f64::INFINITY
-            },
+            ribbon: ribbon.ends().map_or(f64::INFINITY, Ends::hi),
         },
         loops: terms,
     })
@@ -920,9 +904,7 @@ fn length_bound(e: &LoopEdge<Interval>) -> Result<f64, PropsError> {
         // The carrier's certified speed sup over its whole domain, crossed
         // to metres over the edge's span.
         Curve3::Nurbs(_) | Curve3::Periodic(_) => {
-            let len = geom::carrier_speed::speed_range(&e.carrier)
-                .1
-                .to_meters(Interval::point(span));
+            let len = geom::carrier_speed::speed_sup(&e.carrier).to_meters(Interval::point(span));
             if !len.is_certified() {
                 return Err(PropsError::QuadratureUnsupported {
                     what: "a B-spline rim whose speed bound is not certified",
@@ -993,9 +975,7 @@ fn spiric_wall_edge(
     let edge = spiric_edge_q(le, origin)
         .ok_or_else(|| unsupported("a spiric wall image on an edge whose carrier is no spiric"))?;
     // The same stored datum: one bracket, end for end.
-    let same = |a: Interval, b: Interval| {
-        a.is_certified() && b.is_certified() && a.lo() == b.lo() && a.hi() == b.hi()
-    };
+    let same = |a: Interval, b: Interval| a.ends().is_some() && a.ends() == b.ends();
     if !(same(edge.major, major)
         && same(edge.minor, minor)
         && same(image_major, major)
@@ -1230,7 +1210,7 @@ fn cap_about(
 ///   its gaps rather than certified past them.
 /// - **(c) The stretch sups are sups over the knot domain**, so they do not
 ///   cover the stretch of an image that runs past the domain's edge. Check
-///   4's domain gate (`pcurve_iso_domain`, in `run_iso_checks`) decides an
+///   4's domain gate (`geom_brep::IsoImageRead::Domain`, in `run_iso_checks`) decides an
 ///   iso image's escape past the domain `Zero` at the band and folds its
 ///   metred excursion into the envelope, so such an overshoot is at most
 ///   `ε` metric and inside `e`.
@@ -1249,8 +1229,7 @@ fn cap_about(
 fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
-    outer: &[LoopEdge<T>],
-    hes: &[HalfEdgeKey],
+    loops: &[super::FlatLoop<T>],
     band: Band,
     (window, held): (RoundWindow, Option<quad::HeldArea>),
     centre: Option<Point3<Interval>>,
@@ -1262,18 +1241,14 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     // stated net) bounds or a polygon of more than four coordinate lines,
     // takes the trimmed lane, whose chords are exact on an iso image (a
     // straight segment of the chart) and charge a net's row its envelope
-    // ([`chord_envelope`]).
-    let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
-        return trimmed_face(
-            body,
-            payload,
-            outer,
-            hes,
-            band,
-            (window, held),
-            centre,
-            accept,
-        );
+    // ([`chord_envelope`]). A face with a ring is no rectangle, whatever
+    // its outer loop walks.
+    let patch = match loops {
+        [(outer, hes)] => rectangle_patch(body, payload, outer, hes, centre)?,
+        _ => None,
+    };
+    let Some(patch) = patch else {
+        return trimmed_face(body, payload, loops, band, (window, held), centre, accept);
     };
     let net = patch.net(payload)?;
     let out = quad::nurbs_patch_face_rounds::<T>(
@@ -1434,6 +1409,11 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
                    walk read — the loop's cycle and its flattened edges disagree",
         });
     }
+    // A loop with a corner past the seam of its closed chart is no
+    // rectangle of the net's own domain, which is all this lane reads.
+    if past_its_seam(&lift, payload) {
+        return Ok(None);
+    }
     let collapsed: Vec<(geom_brep::ChartSide, f64)> =
         geom_brep::chart_singularity::collapsed_sides(payload)
             .into_iter()
@@ -1484,6 +1464,37 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         perimeter,
         boundary_defect,
     }))
+}
+
+/// Whether `lift` moved a row by a period to a corner wholly outside the
+/// net's knot domain. A line at an end of the domain moved one period is the
+/// other end, and is inside it: each end is taken as the other moved a
+/// period in certification arithmetic, which holds the move's rounding. A
+/// corner that does not certify is not known to be inside.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn past_its_seam<T: Decide + Bounds + CertifiedEnclosure>(
+    lift: &crate::pcurves::Lift<T>,
+    payload: &geom::NurbsSurface<T>,
+) -> bool {
+    let ring = |x: T| Interval::from_certified(x);
+    let outside = |x: T, (lo, hi): (T, T)| {
+        let (x, lo, hi) = (ring(x), ring(lo), ring(hi));
+        let period = hi - lo;
+        !(certified_hi(x) >= certified_lo(hi - period)
+            && certified_lo(x) <= certified_hi(lo + period))
+    };
+    let (du, dv) = (
+        payload.knot_values_u().domain(),
+        payload.knot_values_v().domain(),
+    );
+    (0..lift.rows().len())
+        .filter(|&i| lift.rows()[i].lift != crate::joint::Deck::IDENTITY)
+        .any(|i| {
+            [lift.joint_point(i), lift.exit_point(i)]
+                .iter()
+                .any(|p| outside(p.x, du) || outside(p.y, dv))
+        })
 }
 
 /// A rectangle of a chart, `u.0 < u.1` and `v.0 < v.1`.
@@ -1792,11 +1803,8 @@ fn side(axis: geom_brep::ChartAxis, pieces: &[Piece]) -> Result<Side, PropsError
 /// `moved` says whether the lift moved the image by a period, which is
 /// the cause where the value is no point there.
 fn exact_value(x: Interval, moved: bool) -> Result<f64, PropsError> {
-    // The refusal first: a refused crossing carries the scalar's own
-    // endpoints, so a point bracket that may not certify passes both
-    // tests below.
-    if x.is_certified() && x.lo() == x.hi() && x.lo().is_finite() {
-        Ok(x.lo())
+    if let Some(x) = x.ends().and_then(Ends::point).filter(|x| x.is_finite()) {
+        Ok(x)
     } else if moved {
         Err(PropsError::QuadratureUnsupported {
             what: "a NURBS-face line the lift moved by periods of a closed chart is held \
@@ -1816,9 +1824,9 @@ fn exact_value(x: Interval, moved: bool) -> Result<f64, PropsError> {
 /// chain order), decided by the rate's certified bracket lying wholly on
 /// one side of zero.
 fn way_along(x: Interval) -> Result<Way, PropsError> {
-    if x.is_certified() && x.lo() > 0.0 {
+    if certified_lo(x) > 0.0 {
         Ok(Way::WithChannel)
-    } else if x.is_certified() && x.hi() < 0.0 {
+    } else if certified_hi(x) < 0.0 {
         Ok(Way::AgainstChannel)
     } else {
         Err(PropsError::QuadratureUnsupported {
@@ -1955,14 +1963,15 @@ fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCac
 }
 
 /// **The TRIMMED-region flux lane** (TRIM-2): a described NURBS
-/// face whose loop carries a net chart image (a fit or a stated net), so its trim
-/// region is what the image bounds rather than a rectangle of the
-/// chart.
+/// face whose loops carry a net chart image (a fit or a stated net), or
+/// that holds a ring, so its trim region is what its images bound rather
+/// than a rectangle of the chart.
 ///
 /// This function assembles; the certification is
-/// [`quad::trimmed_patch_face_rounds`]'s. The traversal's own
-/// direction is carried per chord and the S10 winding is the chord
-/// polygon's shoelace sign, read inside the engine — winding-derived
+/// [`quad::trimmed_patch_face_rounds`]'s, over loops that bound one region
+/// ([`trim_lifts`]). The traversal's own
+/// direction is carried per chord and the S10 winding is proved of the
+/// images inside the engine, their lunes counted — winding-derived
 /// end to end, exactly as the rectangle certificate and the cylinder
 /// lane are.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
@@ -1971,23 +1980,153 @@ fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCac
 fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
-    outer: &[LoopEdge<T>],
-    hes: &[HalfEdgeKey],
+    loops: &[super::FlatLoop<T>],
     band: Band,
     (window, held): (RoundWindow, Option<quad::HeldArea>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    let ring = |x: T| Interval::from_certified(x);
-    let mut chords: Vec<TrimChord> = Vec::with_capacity(outer.len());
-    let unminted = || PropsError::QuadratureUnsupported {
-        what: "NURBS face half-edge carries no stored pcurve cache — the \
-               loft assembly mints them; a body that lost its caches must \
-               re-mint before mass properties",
+    let lifts = trim_lifts(body, loops, band)?;
+    let mut chords = Vec::new();
+    let mut ends = Vec::with_capacity(loops.len());
+    for (walk, placed) in loops.iter().zip(&lifts) {
+        chords.extend(loop_chords(body, walk, placed)?);
+        ends.push(chords.len());
+    }
+    // A boundary past the seam of its closed chart is read on the chart's
+    // net repeated over the laps it touches, one net for every loop: the
+    // lifts share a sheet, and a ring may lie on a lap the outer loop's
+    // seam crossing opens.
+    let (chords, chart) = quad::trim_in_cover(chords, payload, band)?;
+    let control = about(
+        chart.control().iter().map(|p| [p.x, p.y, p.z]).collect(),
+        centre,
+    );
+    let net = PatchNet::new(
+        chart.knots_u_f64_interim(),
+        chart.knots_v_f64_interim(),
+        &control,
+        chart.weights_f64_interim(),
+    )?;
+    let mut rest = chords.as_slice();
+    let mut start = 0;
+    let chords: Vec<&[TrimChord]> = (ends.into_iter())
+        .map(|end| {
+            let (of, after) = rest.split_at(end - start);
+            (rest, start) = (after, end);
+            of
+        })
+        .collect();
+    quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
+}
+
+/// **Each loop's lift, all in one sheet of the chart**, in `loops`' order:
+/// a face of one loop's own, and of a face with rings the ones shown to
+/// bound one region ([`crate::spline_trim::loops::loops_bound_a_region`]), since
+/// Green's sum over any other loops is a number for no face.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn trim_lifts<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    loops: &[super::FlatLoop<T>],
+    band: Band,
+) -> Result<Vec<crate::pcurves::Lift<T>>, PropsError> {
+    let refuse = |what| PropsError::QuadratureUnsupported { what };
+    let of = |hes: &[HalfEdgeKey]| -> Result<crate::entity::LoopKey, PropsError> {
+        hes.first()
+            .and_then(|&he| body.get_half_edge(he))
+            .map(|h| h.parent_loop)
+            .ok_or(refuse(
+                "a spline face's loop holds no edge of its body — an empty loop bounds \
+                 no region",
+            ))
     };
-    let (lift, rows) = crate::pcurves::lift_of_halves(body, hes).ok_or_else(unminted)?;
-    for ((le, he), &row) in outer.iter().zip(hes).zip(&rows) {
-        let row = row.ok_or_else(unminted)?;
+    let keys = loops
+        .iter()
+        .map(|(_, hes)| of(hes))
+        .collect::<Result<Vec<_>, _>>()?;
+    if let [(_, hes)] = loops {
+        let (lift, _) = crate::pcurves::lift_of_halves(body, hes).ok_or(refuse(UNMINTED_ROW))?;
+        return Ok(vec![lift]);
+    }
+    let face = keys
+        .first()
+        .and_then(|&key| body.get_loop(key))
+        .map(|l| l.face)
+        .ok_or(refuse("a spline face with no loop bounds no region"))?;
+    let placed =
+        crate::spline_trim::loops::loops_bound_a_region(body, face, band).map_err(unread_loops)?;
+    keys.iter()
+        .map(|&key| {
+            placed
+                .rings()
+                .iter()
+                .find(|ring| ring.ring() == key)
+                .map_or(placed.outer(), crate::pcurves::PlacedRing::lift)
+        })
+        .cloned()
+        .map(Ok)
+        .collect()
+}
+
+/// The lane's refusal of loops not shown to bound one region.
+fn unread_loops(why: crate::spline_trim::loops::LoopsUnread) -> PropsError {
+    use crate::spline_trim::loops::LoopsUnread as L;
+    let in_band = |cause| PropsError::Escalated {
+        cause,
+        check: geom_brep::props::PropsCheck::Inventory,
+    };
+    let what = match why {
+        L::InBand(cause) => return in_band(cause),
+        L::WoundAlike(_) => return PropsError::RingWoundWithFace,
+        L::Nesting(_, why) if let Some(cause) = why.in_band() => return in_band(cause),
+        L::Unplaced(crate::pcurves::RingPlacementError::NoShift { .. }) => {
+            "a spline face's ring lies outside its outer loop — it is no hole in the face"
+        }
+        L::Unplaced(_) => "a spline face's ring has no decided place inside its outer loop",
+        L::Chain(_) => "a spline face's loop has no reading as one chain in its chart",
+        L::Way(_) => {
+            "which way round a loop of a spline face with a hole runs is not decided — a \
+             loop thinner than the tolerance, or a chart that folds"
+        }
+        L::Near(_) => {
+            "two loops of a spline face are not shown apart — they cross or touch, or run \
+             too close to tell"
+        }
+        L::Nested(..) => "one ring of a spline face lies inside another",
+        L::Nesting(..) => "whether one ring of a spline face lies inside another is not decided",
+    };
+    PropsError::QuadratureUnsupported { what }
+}
+
+/// The refusal of a spline face's half-edge with no stored row.
+const UNMINTED_ROW: &str = "NURBS face half-edge carries no stored pcurve cache — the loft \
+                            assembly mints them; a body that lost its caches must re-mint \
+                            before mass properties";
+
+/// **One loop of a trimmed face as the trimmed lane reads it**: a chord per
+/// half-edge, in the traversal's order, each beside its image in `lift`.
+///
+/// # Errors
+///
+/// [`PropsError::QuadratureUnsupported`] for a half-edge with no stored
+/// cache or with an image the lane does not read.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn loop_chords<T: Decide + Bounds + CertifiedEnclosure>(
+    body: &Body<T>,
+    (edges, hes): &super::FlatLoop<T>,
+    lift: &crate::pcurves::Lift<T>,
+) -> Result<Vec<TrimChord>, PropsError> {
+    let ring = |x: T| Interval::from_certified(x);
+    let mut chords: Vec<TrimChord> = Vec::with_capacity(edges.len());
+    let unminted = || PropsError::QuadratureUnsupported { what: UNMINTED_ROW };
+    for (le, he) in edges.iter().zip(hes) {
+        let row = lift
+            .rows()
+            .iter()
+            .position(|row| row.half_edge == *he)
+            .ok_or_else(unminted)?;
         let cache = body.pcurve(*he).ok_or_else(unminted)?;
         let lifted = &lift.rows()[row].image;
         let image = lifted.stored_form();
@@ -2015,41 +2154,24 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                 let Some(image) = image.net() else {
                     unreachable!("a fitted or a general image draws a net")
                 };
-                // The engine subdivides the WHOLE stored image, so
-                // a cache whose carrier interval is a sub-range of
-                // its image's domain would have the lane integrate
-                // along chart the face does not bound. Exact
-                // structure, like every other read on this path.
-                let (d0, d1) = image.domain();
+                // An edge may span part of its stored image: an offset
+                // fitted face cut by planes, whose sections run across the
+                // fit's window, and a child of `split_edge`, which carries
+                // its parent's image. The engine subdivides the piece it is
+                // handed whole, so it is handed the part the edge spans
+                // ([`TrimPiece::over`]), whose ends are exact numbers. The
+                // refusal first, for the reason the held-value read gives
+                // ([`exact_value`]).
                 let (r0, r1) = (ring(t0), ring(t1));
-                // Two producers at rest store a sub-range, both filed
-                // as
-                // `work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`:
-                // an offset fitted face cut by planes (`replace_face`'s
-                // derived plane × fit sections, each spanning the fit's
-                // window while its edge spans part of it), pinned by
-                // `encl_curved_loft_shell::a_moved_fitted_cap_stands_its_corners_on_the_held_sides`;
-                // and `split_edge` on a seam holding a `General` row,
-                // which carries the parent's image to each child over
-                // the child's part of it, pinned by `sweep`'s
-                // `split_edge_fitted_rows::the_mint_rederives_the_carried_rows_and_the_trimmed_lane_refuses_their_sub_range`.
-                // The trimmed lane subdivides the STORED image whole,
-                // so a sub-range would get a certified number for
-                // chart the face does not bound; it refuses instead.
-                // The refusal first, for the reason the
-                // held-value read gives ([`exact_value`]).
-                if !r0.is_certified()
-                    || !r1.is_certified()
-                    || !(r0.lo() == r0.hi() && r1.lo() == r1.hi() && r0.lo() == d0 && r1.hi() == d1)
-                {
+                let point = |r: Interval| r.ends().and_then(Ends::point);
+                let (Some(r0), Some(r1)) = (point(r0), point(r1)) else {
                     return Err(PropsError::QuadratureUnsupported {
-                        what: "a net trim image whose carrier interval is not its \
-                               own knot domain — the trimmed lane subdivides the \
-                               stored image whole, and a sub-range would integrate \
-                               along chart the face does not bound",
+                        what: "a net trim image whose carrier interval's ends are no \
+                               single numbers — the trimmed lane splits the stored \
+                               image at them",
                     });
-                }
-                Some(TrimPiece::new(
+                };
+                let piece = TrimPiece::new(
                     image.knots_f64_interim().clone(),
                     image
                         .control()
@@ -2057,7 +2179,8 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                         .map(|p| (ring(p.x) + du, ring(p.y) + dv))
                         .collect(),
                     image.weights_f64_interim().to_vec(),
-                )?)
+                )?;
+                Some(piece.over((r0, r1))?)
             }
             Pcurve::Harmonic { .. } => {
                 return Err(PropsError::QuadratureUnsupported {
@@ -2121,21 +2244,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         chords[i].b = merged;
         chords[j].a = merged;
     }
-    let control = about(
-        payload
-            .control()
-            .iter()
-            .map(|p| [ring(p.x), ring(p.y), ring(p.z)])
-            .collect(),
-        centre,
-    );
-    let net = PatchNet::new(
-        payload.knots_u_f64_interim(),
-        payload.knots_v_f64_interim(),
-        &control,
-        payload.weights_f64_interim(),
-    )?;
-    quad::trimmed_patch_face_rounds::<T>(&net, &chords, band, window, held, accept)
+    Ok(chords)
 }
 
 /// A patch's lifted control net carried by `−centre`, when the flux is
@@ -2358,7 +2467,8 @@ mod tests {
         use geom_brep::props::rational_rim::rational_vector_area_split;
         use geom_core::interval::certification::Certification as _;
         use geom_core::spline::KnotVector;
-        use geom_core::{Bounds as _, Interval, Point3, Vec3};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Point3, Vec3};
 
         use super::super::{cap_about, length_bound, plane_cap};
 
@@ -2550,6 +2660,44 @@ mod tests {
             );
         }
 
+        /// **An edge's certified length bound cuts its spline once**,
+        /// however many faces and readings ask: a loop edge and its copy
+        /// in a second loop, each read at `Interval` twice, on a clamped
+        /// spline and on a closed one. Red where a read builds a certified
+        /// curve of its own, and where the bound reads the speed's floor.
+        #[test]
+        fn the_faces_of_an_edge_read_one_certified_curve() {
+            let points = |n: u32| -> Vec<Point3<f64>> {
+                (0..n)
+                    .map(|i| {
+                        let (s, c) = (f64::from(i) * core::f64::consts::FRAC_PI_4).sin_cos();
+                        Point3::new(2.0 * c, s, 0.0)
+                    })
+                    .collect()
+            };
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let arc = geom::NurbsCurve3::new(knots, points(3), vec![1.0; 3]);
+            let lap = geom::PeriodicNurbs3::new((0..8).map(f64::from).collect(), points(8), 8.0);
+            for carrier in [
+                Curve3::Nurbs(std::sync::Arc::new(arc.unwrap())),
+                Curve3::Periodic(std::sync::Arc::new(lap.unwrap())),
+            ] {
+                let kind = carrier.kind();
+                let edge = LoopEdge::hand_built(carrier, 0.0, 1.0, true, 0, 1);
+                let partner = LoopEdge {
+                    forward: false,
+                    ..edge.clone()
+                };
+                let bound =
+                    |e: &LoopEdge<f64>| length_bound(&super::super::certified_edge(e)).unwrap();
+                let (cuts, bounds) = geom::test_support::certified_speed_cuts_by(|| {
+                    [&edge, &partner, &edge, &partner].map(bound)
+                });
+                assert_eq!(cuts, 1, "{kind:?}: {bounds:?}");
+                assert!(bounds.iter().all(|&b| b == bounds[0]));
+            }
+        }
+
         /// A cone as its apex, axis and half-angle.
         type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, f64);
 
@@ -2665,7 +2813,8 @@ mod tests {
     /// its own domain.
     #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod bracket_seam_tests {
-        use geom_core::{Bounds, CertifiedEnclosure, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{CertifiedEnclosure, Interval, Real};
 
         use super::super::chan;
 
@@ -2678,7 +2827,13 @@ mod tests {
         #[test]
         fn the_fixture_is_a_finite_bracket_that_cannot_certify() {
             let x = trv_pos();
-            assert_eq!((Bounds::lo(x), Bounds::hi(x)), (1.0, 3.0));
+            assert_eq!(
+                (
+                    geom_core::test_support::RawEnds::lo(x),
+                    geom_core::test_support::RawEnds::hi(x)
+                ),
+                (1.0, 3.0)
+            );
             assert!(x.certified_bracket().is_none());
         }
 
@@ -2753,7 +2908,8 @@ mod tests {
     mod polygon_tests {
         use geom_brep::props::quad::RoundWindow;
         use geom_core::exact::{Dyadic, cross, dot, sub};
-        use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Band, Interval, Point3, Real, Tol};
 
         use crate::body::Body;
         use crate::entity::{FaceKey, LoopBoundary};
@@ -3099,7 +3255,8 @@ mod tests {
         use crate::pcurves::{Lift, LiftedRow};
         use geom_brep::props::PropsError;
         use geom_brep::{ChartLine, Pcurve};
-        use geom_core::{Bounds as _, Interval, Point2, Real, Vec2};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Point2, Real, Vec2};
 
         /// One side piece `p0 + pl·t` over `t ∈ [0, 1]`, traversed forward:
         /// the row through `p0` where the fixture's `pl` has no `v` part,
@@ -3714,47 +3871,6 @@ mod tests {
                 other => panic!("Interval: a moved interior column is no point: {other:?}"),
             }
         }
-
-        /// **A ring is never offered as a side.** The certificate reads one
-        /// loop; a spline face with a ring refuses at the lane, before any
-        /// loop is read (the face walk refuses it earlier still,
-        /// `MassPropsError::RingOnCurvedFace`).
-        #[test]
-        fn a_ring_on_a_spline_face_refuses_at_the_lane() {
-            use geom::{NurbsSurface, Surface};
-            use geom_core::spline::{KnotVector, Knots};
-            use geom_core::{Band, Point3, Tol};
-            let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-            let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
-            let surface = Surface::Nurbs(std::sync::Arc::new(
-                NurbsSurface::new(
-                    Knots::from(kv.clone()).fixture_at(Real::from_f64),
-                    Knots::from(kv).fixture_at(Real::from_f64),
-                    vec![p(0.0, 0.0), p(0.0, 1.0), p(1.0, 0.0), p(1.0, 1.0)],
-                    vec![1.0; 4],
-                )
-                .unwrap(),
-            ));
-            let tol = Tol::witness();
-            let rows = super::super::cut_face_rounds(
-                &crate::Body::<f64>::new(),
-                &surface,
-                geom_brep::FaceSense::ALONG,
-                &[(Vec::new(), Vec::new()), (Vec::new(), Vec::new())],
-                Band::linear(tol).unwrap(),
-                tol,
-                geom_brep::props::quad::RoundWindow::schedule(
-                    geom_brep::props::quad::KERNEL_QUESTION_WORK,
-                ),
-                None,
-                None,
-                None,
-            );
-            match rows {
-                Err(PropsError::QuadratureUnsupported { what }) if what.contains("a ring") => {}
-                other => panic!("a ring refuses: {other:?}"),
-            }
-        }
     }
 }
 
@@ -3778,8 +3894,8 @@ mod mid_pad_rows {
             let (mid, pad) = mid_pad(Interval::from_bounds(lo, hi));
             let rebuilt = Interval::from_bounds(mid, mid) + Interval::from_bounds(-pad, pad);
             let (r_lo, r_hi) = (
-                geom_core::Bounds::lo(rebuilt),
-                geom_core::Bounds::hi(rebuilt),
+                geom_core::test_support::RawEnds::lo(rebuilt),
+                geom_core::test_support::RawEnds::hi(rebuilt),
             );
             assert!(
                 r_lo <= lo && hi <= r_hi,

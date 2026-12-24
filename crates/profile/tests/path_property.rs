@@ -1335,7 +1335,10 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     let Err(PathError::Escalated { source, .. }) = refused else {
         panic!("in-band carrier separation must escalate, got {refused:?}");
     };
-    assert_eq!(source.predicate, Some("path_carrier_meet"));
+    assert_eq!(
+        source.predicate,
+        Some(profile::Gate::PathCarrierMeet.erased())
+    );
 
     // path_corner_reach_arc: the ray y = 0 meets the circle about
     // (2, −2) through the origin at (0,0) and (4,0). Put the ARRIVAL
@@ -1362,7 +1365,10 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     let Err(PathError::Escalated { source, .. }) = refused else {
         panic!("an in-band angular reach must escalate, got {refused:?}");
     };
-    assert_eq!(source.predicate, Some("path_corner_reach_arc"));
+    assert_eq!(
+        source.predicate,
+        Some(profile::Gate::PathCornerReachArc.erased())
+    );
 }
 
 /// The DECIDED sides of the same gates, for contrast: a margin
@@ -1375,22 +1381,31 @@ fn the_new_arc_carrier_gates_decide_outside_the_band() {
     // Well ahead of the corner: decided, and the fillet resolves.
     let theta = std::f64::consts::FRAC_PI_4 + 0.9;
     let anchor = Point2::new(centre.x + r * theta.cos(), centre.y + r * theta.sin());
-    assert!(
-        Open.at(Point2::new(0.0, 0.0))
-            .toward(1.0, 0.0, Tol::witness())
-            .unwrap()
-            .fillet_arc(
-                0.3,
-                Center {
-                    c: centre,
-                    winding: profile::ArcSweep::Ccw,
-                    p: anchor,
-                },
-                Tol::witness(),
-            )
-            .is_ok(),
-        "a decided angular reach must resolve"
-    );
+    let ahead = Open
+        .at(Point2::new(0.0, 0.0))
+        .toward(1.0, 0.0, Tol::witness())
+        .unwrap()
+        .fillet_arc(
+            0.3,
+            Center {
+                c: centre,
+                winding: profile::ArcSweep::Ccw,
+                p: anchor,
+            },
+            Tol::witness(),
+        );
+    if test_utils::eps_row(Tol::witness().eps()) == "least" {
+        // At the least ε this corner's fillet turns past what the run's
+        // rounding reach places (`profile::Gate::FilletHalfTurn`, read against the
+        // admission floor's reach, half main's): typed, not an escalation.
+        let refused = format!("{ahead:?}");
+        assert!(
+            refused.contains("NearHalfTurn"),
+            "at the least ε the corner refuses near a half turn: {refused}"
+        );
+    } else {
+        assert!(ahead.is_ok(), "a decided angular reach must resolve");
+    }
     // Well BEHIND the corner: decided the other way, typed refusal.
     let theta = std::f64::consts::FRAC_PI_4 - 0.4;
     let anchor = Point2::new(centre.x + r * theta.cos(), centre.y + r * theta.sin());
@@ -1436,8 +1451,8 @@ fn the_new_arc_carrier_gates_decide_outside_the_band() {
 }
 
 /// **MINOR-2 (review)**: the third new gate's escalation path.
-/// `path_carrier_meet` and `path_corner_reach_arc` already have in-band
-/// rows; `path_corner_advance_arc` had only decided coverage, so the
+/// `profile::Gate::PathCarrierMeet` and `profile::Gate::PathCornerReachArc` already have in-band
+/// rows; `profile::Gate::PathCornerAdvanceArc` had only decided coverage, so the
 /// G1 NOTE-2 standard was met for two predicates out of three.
 ///
 /// Construction: the departure runs CCW on the unit circle from
@@ -1472,7 +1487,7 @@ fn the_angular_advance_gate_escalates_in_band() {
         },
         Tol::witness(),
     );
-    // Assert WHICH gate escalated: an escalation from `path_carrier_meet`
+    // Assert WHICH gate escalated: an escalation from `profile::Gate::PathCarrierMeet`
     // would satisfy a bare `Escalated` match while leaving the angular
     // advance gate as untested as before.
     let Err(PathError::Escalated { source, .. }) = refused else {
@@ -1480,7 +1495,7 @@ fn the_angular_advance_gate_escalates_in_band() {
     };
     assert_eq!(
         source.predicate,
-        Some("path_corner_advance_arc"),
+        Some(profile::Gate::PathCornerAdvanceArc.erased()),
         "the escalation must come from the angular advance gate"
     );
 }

@@ -26,7 +26,9 @@
 #[cfg(any(test, feature = "test-support"))]
 use crate::real::CertifiedBounds;
 use crate::real::{Bounds, CertifiedEnclosure};
-use crate::{Interval, Real};
+use crate::scalar_map::Reads;
+use crate::{Ends, Interval, Real};
+use std::sync::Arc;
 
 pub(crate) mod sealed {
     pub trait Sealed {}
@@ -86,9 +88,8 @@ impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
 }
 
 /// **A value's bracket read as an enclosure** ([`Interval::from_bounds`]
-/// over [`Bounds::lo`] and [`Bounds::hi`]): the driver's spelling, which
-/// reads the bracket without certifying it. The same ends as
-/// [`Certified`], so it keeps a size and a decided sign as that lift
+/// over its raw ends): the driver's spelling, which reads the bracket
+/// without certifying it. The same ends as [`Certified`], so it keeps a size and a decided sign as that lift
 /// does; only the decoration differs.
 #[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug, Default)]
@@ -102,7 +103,10 @@ impl sealed::Sealed for Bracket {}
 // the enclosure's, the driver's spelling beside `Certified`'s certified one
 impl<T: Bounds> Lift<T, Interval> for Bracket {
     fn of(&self, x: T) -> Interval {
-        Interval::from_bounds(x.lo(), x.hi())
+        Interval::from_bounds(
+            crate::test_support::RawEnds::lo(x),
+            crate::test_support::RawEnds::hi(x),
+        )
     }
 }
 
@@ -143,15 +147,15 @@ impl sealed::Sealed for LowerEnd {}
 // positive, crosses only as a size, and a straddle has no image
 impl<T: Bounds> TryLift<T, f64> for LowerEnd {
     fn try_of(&self, x: T) -> Option<f64> {
-        let (lo, hi) = (x.lo(), x.hi());
-        (!lo.is_nan() && !(lo <= 0.0 && hi > 0.0)).then_some(lo)
+        x.ends()
+            .filter(|x| !(x.lo() <= 0.0 && x.hi() > 0.0))
+            .map(Ends::lo)
     }
 }
 
 impl<T: CertifiedEnclosure> TryLift<T, f64> for CertifiedPoint {
     fn try_of(&self, x: T) -> Option<f64> {
-        x.certified_bracket()
-            .and_then(|(lo, hi)| (lo == hi && !lo.is_nan()).then_some(lo))
+        x.certified_bracket().and_then(Ends::point)
     }
 }
 
@@ -184,6 +188,58 @@ impl<T: Real> Lift<T, T::Value> for ValueChannel {
 pub trait Walk<T: Real>: Lift<T, Self::To> {
     /// The scalar the walk lands on.
     type To: Real;
+
+    /// **The image of a payload that holds its own brackets**
+    /// ([`HoldsBrackets`]), shared: what `payload` holds where this walk
+    /// reads brackets ([`Brackets`]), and every other walk's own image,
+    /// made anew.
+    fn shared<X: HoldsBrackets<T>>(&self, payload: &X) -> Arc<X::At<Self::To>>
+    where
+        Self: Sized,
+    {
+        Arc::new(payload.walked(self))
+    }
+}
+
+/// **A record that holds its own brackets** ([`HeldBrackets`]), so a walk
+/// that reads them ([`Walk::shared`]) serves one image to every read of
+/// it, and what that image remembers of itself is read once. A record
+/// reached through a carrier's walk is served whatever record the carrier
+/// is a field of.
+pub trait HoldsBrackets<T: Real>: Reads<T> {
+    /// The brackets as held: a function of the record alone, equal to a
+    /// fresh read's.
+    fn held_brackets(&self) -> HeldBrackets<Self::At<Interval>>
+    where
+        T: CertifiedEnclosure;
+}
+
+/// **A record's brackets, and whether every one certifies**, the two
+/// things a walk of it finds ([`Brackets`]). Held together, so a walk
+/// served them notes an uncertified bracket as the walk that read them
+/// did.
+#[derive(Clone, Debug)]
+pub struct HeldBrackets<X> {
+    read: Arc<X>,
+    certified: bool,
+}
+
+impl<X> HeldBrackets<X> {
+    /// `record`'s brackets, read now.
+    pub fn of<T: CertifiedEnclosure, R: Reads<T, At<Interval> = X>>(record: &R) -> Self {
+        let uncertified = core::cell::Cell::new(false);
+        let read = Arc::new(record.read_brackets_noting(&uncertified));
+        Self {
+            read,
+            certified: !uncertified.get(),
+        }
+    }
+
+    /// The record at `Interval`.
+    #[must_use]
+    pub fn read(&self) -> &Arc<X> {
+        &self.read
+    }
 }
 
 impl<T: Real> Walk<T> for ValueChannel {
@@ -256,7 +312,7 @@ impl<T: crate::SpanLocate> Walk<T> for PointValues {
     type To = f64;
 }
 
-/// **Each number's bracket's lower end** ([`Bounds::lo`]): the walk of
+/// **Each number's bracket's lower end** ([`Bounds::ends`]): the walk of
 /// a record's lower ends ([`crate::scalar_map::Reads::lower_ends`]).
 pub struct LowerEnds(());
 
@@ -271,7 +327,7 @@ impl sealed::Sealed for LowerEnds {}
 // sole-bounds: payload — a number's lower end as an f64, the stated rims' read at a point scalar
 impl<T: Bounds> Lift<T, f64> for LowerEnds {
     fn of(&self, x: T) -> f64 {
-        x.lo()
+        x.ends().map_or(f64::NAN, Ends::lo)
     }
 }
 
@@ -281,7 +337,7 @@ impl<T: Bounds> Walk<T> for LowerEnds {
 }
 
 /// **Each number's bracket's middle** ([`crate::param::bracket_mid`] of
-/// [`crate::SpanLocate::structure_bracket`]), NaN at poison: the walk of
+/// [`crate::SpanLocate::unasked_ends`]), NaN at poison: the walk of
 /// a record's middles ([`crate::scalar_map::Reads::bracket_middles`]).
 pub struct Middles(());
 
@@ -295,8 +351,7 @@ impl sealed::Sealed for Middles {}
 
 impl<T: crate::SpanLocate> Lift<T, f64> for Middles {
     fn of(&self, x: T) -> f64 {
-        x.structure_bracket()
-            .map_or(f64::NAN, crate::param::bracket_mid)
+        x.middle().unwrap_or(f64::NAN)
     }
 }
 
@@ -363,6 +418,14 @@ impl<T: CertifiedEnclosure> Lift<T, Interval> for Brackets<'_> {
 
 impl<T: CertifiedEnclosure> Walk<T> for Brackets<'_> {
     type To = Interval;
+
+    fn shared<X: HoldsBrackets<T>>(&self, payload: &X) -> Arc<X::At<Interval>> {
+        let held = payload.held_brackets();
+        if !held.certified {
+            self.0.set(true);
+        }
+        held.read
+    }
 }
 
 /// **A record's numbers, listed in its walk's order**
@@ -379,6 +442,23 @@ impl<T: Real> Lift<T, T> for Listing<'_, T> {
 }
 
 impl<T: Real> Walk<T> for Listing<'_, T> {
+    type To = T;
+}
+
+/// **Each number marked as resting on one Zero**
+/// ([`crate::Decide::resting_on`]): the walk of a form's data
+/// ([`crate::scalar_map::resting_on`]). It moves no number.
+pub(crate) struct Resting(pub(crate) crate::MarginDiag);
+
+impl sealed::Sealed for Resting {}
+
+impl<T: crate::Decide> Lift<T, T> for Resting {
+    fn of(&self, x: T) -> T {
+        x.resting_on(self.0)
+    }
+}
+
+impl<T: crate::Decide> Walk<T> for Resting {
     type To = T;
 }
 
@@ -428,7 +508,8 @@ impl<T, U, F: Fn(T) -> Option<U>> TryLift<T, U> for StatedTry<F> {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::{Bracket, Lift, LowerEnd, TryLift};
-    use crate::{Bounds, Interval, Real, Size};
+    use crate::test_support::RawEnds as _;
+    use crate::{Interval, Real, Size};
 
     /// **`LowerEnd` answers only where the bracket holds one side of
     /// zero**: a point is its own `f64`, a positive bracket its lower end,

@@ -241,6 +241,15 @@ pub fn stored_reading(
                     .collect();
                 crate::edit::source_into(&mut doc.borrow_mut(), crate::BodyRead { read, at })
             }
+            crate::Operand::Pose2(def) => {
+                let Ok(lowered) = def.try_map(&mut |_, f| {
+                    Ok::<_, core::convert::Infallible>(
+                        crate::edit::lower_slot_into(&mut doc.borrow_mut(), f)
+                            .expect("a line's number lowers as given"),
+                    )
+                });
+                crate::edit::line_into(&mut doc.borrow_mut(), lowered)
+            }
             crate::Operand::Pose(def) => {
                 let lowered = def
                     .try_map(
@@ -291,7 +300,7 @@ pub fn as_written(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> crate::Autho
     let lost = doc.written_would_not_reproduce();
     // Written expands each anonymous definition, so a lost variable is
     // read through the definitions the node's slots reach as well.
-    let mut reached: Vec<crate::VarId> = node.exprs().into_iter().copied().collect();
+    let mut reached: Vec<crate::VarId> = doc.node_exprs(node).into_iter().copied().collect();
     let mut at = 0;
     while let Some(&var) = reached.get(at) {
         if doc.var_name(var).is_none() {
@@ -898,20 +907,20 @@ pub fn frame_on_in(
         )
         .then_some(())?;
         let line = topo::readback::edge_pose(solid, edge).ok()?;
-        let dir = UnitVec3::new(line.axis, topo::query::POSE_UNIT_NORM, band).ok()?;
+        let dir = UnitVec3::new(line.axis, topo::PoseQueryRead::UnitNorm, band).ok()?;
         let edge_name = name(EntityKey::Edge(edge))?;
         solid.vertices().find_map(|(vertex, _)| {
             let point = topo::readback::vertex_point(solid, vertex).ok()?;
             let off = point - line.origin;
             let across = off - dir.get() * off.dot(dir.get());
-            UnitVec3::new(across, "frame_vertex_off_the_line", band).ok()?;
+            UnitVec3::new(across, geom_core::test_support::StandIn::Reading, band).ok()?;
             let vertex_name = name(EntityKey::Vertex(vertex))?;
             let foot = line.origin + dir.get() * off.dot(dir.get());
             let frame = geom_core::RigidMotion::from_aim_and_reference(
                 foot,
                 dir,
                 off,
-                topo::query::POSE_UNIT_NORM,
+                topo::PoseQueryRead::UnitNorm,
                 band,
             )
             .ok()?;
@@ -1355,7 +1364,7 @@ pub fn beside_past_the_bundle_rule(
     };
     crate::mate::solve::admit_mate(&out, crate::MateRef::new(placement, id), data)
         .unwrap_or_else(|e| panic!("the door admits the mate on its own: {e}"));
-    match out.nodes.get_mut(&placement) {
+    match out.nodes_mut().get_mut(&placement) {
         Some(Node::Place { constraints, .. } | Node::InstantiatePart { constraints, .. }) => {
             constraints.push(written);
         }
@@ -1574,7 +1583,7 @@ pub fn assemble_world_copies_edits(
         });
     // A product already the world's copies is kept as it is, so a
     // document written twice is the one document.
-    let binders = doc.binders();
+    let binders = doc.binders().clone();
     let world: Vec<crate::VarId> = doc
         .copies()
         .into_iter()
@@ -2071,6 +2080,54 @@ pub fn lanes_at_the_nominal(
     .expect("an unstopped replay runs to its end")
     .0;
     Ok(lanes)
+}
+
+/// **How many times `ask` derives something of a whole document**, on
+/// this thread: builds one of the tables a document keeps, or binds an
+/// environment of its variables, whole or at one member of a family. A
+/// question of one node that does either makes a reader of every node
+/// cost the square of the document. A plain loop over the nodes or the
+/// variables is not counted.
+pub fn derivations(ask: impl FnOnce()) -> usize {
+    let before = crate::kept::derivations();
+    ask();
+    crate::kept::derivations() - before
+}
+
+// --- names ----------------------------------------------------------
+
+/// The nodes a name's derivation passes through: its minting node,
+/// every embedded operand name's nodes (recursively) and every
+/// discriminator partner's nodes, whoever spelled each — the localization set of N7 ("an edit
+/// renames nothing outside derivation paths that actually pass through
+/// the edited node").
+///
+/// A read a segment carries ([`crate::names::RoleSeg::From`]) is a
+/// variable, not a node: [`derivation_reads`] lists those.
+pub fn derivation_nodes(name: &crate::StableName) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut nodes = std::collections::BTreeSet::from([name.node]);
+    crate::resolve::for_each_inner(name, &mut |inner| {
+        nodes.insert(inner.node);
+    });
+    nodes
+}
+
+/// **The reads a name's derivation passes through**: every read a
+/// segment of the name, or of a name it embeds, carries in its own
+/// right ([`crate::names::RoleSeg::From`]). The entity derives from the
+/// input each names, and a read is an id rather than a name, so a walk
+/// that only visits embedded names would leave it out of every id check
+/// built on [`derivation_nodes`].
+pub fn derivation_reads(name: &crate::StableName) -> std::collections::BTreeSet<crate::VarId> {
+    let mut reads: std::collections::BTreeSet<crate::VarId> = name
+        .path
+        .iter()
+        .filter_map(crate::names::read_edge)
+        .collect();
+    crate::resolve::for_each_inner(name, &mut |inner| {
+        reads.extend(inner.path.iter().filter_map(crate::names::read_edge));
+    });
+    reads
 }
 
 #[cfg(test)]

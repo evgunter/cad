@@ -18,16 +18,16 @@
 //! - **The order** `m` is the least `j ≥ 1` whose coefficient decides
 //!   nonzero, each read as the separation `c_j·L^j` its term makes over
 //!   the window's local length `L`, over the form's gradient at the end
-//!   (`curve_face_end_root_order`). A coefficient decided Zero is a coincidence the
+//!   (`EndRootRead::Order`). A coefficient decided Zero is a coincidence the
 //!   door acts on, as the glue does (D10), and the walk steps past it; one
 //!   in band refuses, and the walk never steps on it. Every coefficient
 //!   decided Zero is the carrier lying on the surface.
 //! - **The window** `[0, s_w]`, read against a pivot term `p ≥ m`,
 //!   halved from `L` until the terms past `p` are at most half the `p`-th
-//!   over it (`curve_face_end_root_tail`), so the quotient
+//!   over it (`EndRootRead::Tail`), so the quotient
 //!   `Q(s) = Σ_{j≥p} c_j s^{j−p}` keeps `c_p`'s sign there with
 //!   `|Q| ≥ |c_p|/2`. A circle's `L` is a quarter turn at most
-//!   (`curve_face_end_root_run`); the window is the whole span only where
+//!   (`EndRootRead::Run`); the window is the whole span only where
 //!   `L` is the span's own and no halving was taken. The pivots are tried
 //!   from `m` up and the first window that holds is taken: a higher one
 //!   only where `c_m` is small against its tail, as near a point where
@@ -40,14 +40,14 @@
 //!   `c_m` up to the pivot with no verdict read on them, so a small true
 //!   coefficient cannot move a root out of what is charged. The roots in the window then lie where `s^p·|c_p|/2` does not
 //!   exceed the charge, which must end strictly inside the window
-//!   (`curve_face_end_root_spread`). At the order's own pivot that is a
+//!   (`EndRootRead::Spread`). At the order's own pivot that is a
 //!   double root's neighbourhood, `√(2ε/κ)` long and not `ε`, which no
 //!   reading at the band shortens; at a higher pivot it also holds the
 //!   quotient's roots near the end. The door returns the
 //!   spread's length; what its roots are is the caller's to read (a
 //!   junction reads the edge's side of the rim over it).
 //! - **The window's far end** must stand definitely off the surface
-//!   (`curve_face_end_root_window_clear`, the linearized residual), so no root of
+//!   (`EndRootRead::WindowClear`, the linearized residual), so no root of
 //!   the rest of the span sits within the band of where the window ends.
 //!   The rest of the span is the root doors', unchanged.
 //!
@@ -55,8 +55,30 @@
 //! sphere, a cone or a torus. Anything else is [`EndRootRefusal::NoLane`].
 
 use geom::{Curve3, Surface};
+use geom_core::canonical_form::{CanonicalSurface, FormTerm, Powers};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+
+use crate::pcurve_cache::projected::{Locus, Meters};
+
+geom_core::decisions! {
+    /// Whether a crossing beside an edge's end is the end's own.
+    pub enum EndRootRead {
+        /// The first power whose term leads at the end.
+        Order,
+        /// The crossings beside the end lie within the band of it.
+        Spread,
+        /// A circle's span is at most the quarter turn the window
+        /// starts from.
+        Run,
+        /// The terms past the leading one are at most half of it.
+        Tail,
+        /// The window's far end is off the surface.
+        WindowClear,
+        /// The edge's circle is the rim it ends on.
+        RimCarrier,
+    }
+}
 
 /// Which end of the span the root sits at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,56 +127,11 @@ pub enum EndRootRefusal {
     Window(Option<Indeterminate>),
 }
 
-/// The order walk's predicate.
-pub const END_ROOT_ORDER: &str = "curve_face_end_root_order";
-/// The spread's predicate.
-pub const END_ROOT_SPREAD: &str = "curve_face_end_root_spread";
-/// Whether a circle's span is at most the quarter turn its window
-/// starts from; anything short of proven reads as longer.
-pub const END_ROOT_RUN: &str = "curve_face_end_root_run";
-/// The window's tail: the terms past the pivot at most half its term.
-pub const END_ROOT_TAIL: &str = "curve_face_end_root_tail";
-/// The window's far end, off the surface.
-pub const END_ROOT_WINDOW_CLEAR: &str = "curve_face_end_root_window_clear";
 /// The halvings each of the door's three searches takes at most (the
 /// window against its tail, the window's far end, the spread's
 /// bisection): a double's mantissa, past which a halving moves the
 /// window's length by less than the start's own rounding.
 const HALVINGS: u32 = 52;
-
-type Poly<T> = Vec<T>;
-
-fn add<T: Real>(a: &[T], b: &[T]) -> Poly<T> {
-    let n = a.len().max(b.len());
-    (0..n)
-        .map(|i| {
-            let x = a.get(i).copied().unwrap_or_else(T::zero);
-            let y = b.get(i).copied().unwrap_or_else(T::zero);
-            x + y
-        })
-        .collect()
-}
-
-fn scale<T: Real>(k: T, a: &[T]) -> Poly<T> {
-    a.iter().map(|&x| k * x).collect()
-}
-
-fn sub<T: Real>(a: &[T], b: &[T]) -> Poly<T> {
-    add(a, &scale(-T::one(), b))
-}
-
-fn mul<T: Real>(a: &[T], b: &[T]) -> Poly<T> {
-    if a.is_empty() || b.is_empty() {
-        return Vec::new();
-    }
-    let mut out = vec![T::zero(); a.len() + b.len() - 1];
-    for (i, &x) in a.iter().enumerate() {
-        for (j, &y) in b.iter().enumerate() {
-            out[i + j] = out[i + j] + x * y;
-        }
-    }
-    out
-}
 
 /// `Σ |c_j| s^j` over `js`.
 fn abs_terms<T: Real>(a: &[T], js: impl Iterator<Item = usize>, s: T) -> T {
@@ -171,9 +148,9 @@ fn pow<T: Real>(s: T, j: usize) -> T {
 /// in the local parameter, the local length the window starts from,
 /// whether that run reaches the span's far end, and the map back to the
 /// carrier's parameter.
-struct Local<T: Real> {
-    x: [Poly<T>; 3],
-    w: Poly<T>,
+pub(super) struct Local<T: Real> {
+    x: [Powers<T>; 3],
+    w: Powers<T>,
     run: T,
     covers: bool,
     t_other: T,
@@ -208,7 +185,11 @@ impl<T: Decide> Local<T> {
     }
 }
 
-fn local<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T), end: SpanEnd) -> Option<Local<T>> {
+pub(super) fn local<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    end: SpanEnd,
+) -> Option<Local<T>> {
     let (t_end, t_other, toward) = match end {
         SpanEnd::Start => (t0, t1, T::one()),
         SpanEnd::End => (t1, t0, -T::one()),
@@ -219,8 +200,8 @@ fn local<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T), end: SpanEnd) -> Opti
             let p = line.origin + line.dir.get() * t_end;
             let d = line.dir.get() * toward;
             Some(Local {
-                x: [vec![p.x, d.x], vec![p.y, d.y], vec![p.z, d.z]],
-                w: vec![T::one()],
+                x: [(p.x, d.x), (p.y, d.y), (p.z, d.z)].map(|(p, d)| Powers(vec![p, d])),
+                w: Powers(vec![T::one()]),
                 run: span,
                 covers: true,
                 t_other,
@@ -242,13 +223,13 @@ fn local<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T), end: SpanEnd) -> Opti
             // covered: the rest of it is the root doors'.
             let quarter = T::from_f64(core::f64::consts::FRAC_PI_2);
             let covers = matches!(
-                geom_core::k_stats::prove(END_ROOT_RUN, Margin::sign_of(quarter - span)),
+                geom_core::k_stats::prove(EndRootRead::Run, Margin::sign_of(quarter - span)),
                 Ok(Sign::Positive | Sign::Zero)
             );
             let turned = if covers { span } else { quarter };
             let two = T::from_f64(2.0);
-            let w = vec![T::one(), T::zero(), T::one()];
-            let coord = |ci: T, ui: T, vi: T| vec![ci + r * ui, two * r * vi, ci - r * ui];
+            let w = Powers(vec![T::one(), T::zero(), T::one()]);
+            let coord = |ci: T, ui: T, vi: T| Powers(vec![ci + r * ui, two * r * vi, ci - r * ui]);
             Some(Local {
                 x: [
                     coord(c.x, u.x, v.x),
@@ -269,73 +250,53 @@ fn local<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T), end: SpanEnd) -> Opti
 }
 
 /// The surface's canonical form composed along `local`, and its
-/// gradient's norm at the end.
-fn composite<T: Real>(surface: &Surface<T>, local: &Local<T>) -> Option<(Poly<T>, T)> {
+/// gradient's norm at the end. A torus is posed at the end itself
+/// ([`CanonicalSurface::pose`]): the coefficients are read there, and the
+/// end lies by the tube.
+pub(super) fn composite<T: Decide>(
+    surface: &Surface<T>,
+    local: &Local<T>,
+) -> Option<(Powers<T>, T)> {
+    let meters = Meters::of(surface, Locus::Carrier, |x| x)?;
+    // A sheet's form is its whole torus's, whose zeros are not all the
+    // sheet's.
+    if matches!(meters, Meters::Spindle { .. }) {
+        return None;
+    }
+    let form = meters.form();
     let (o, e) = crate::pcurve_cache::projected::chart_frame(surface)?;
-    let ow = |k: usize| -> Poly<T> {
-        let ok = match k {
-            0 => o.x,
-            1 => o.y,
-            _ => o.z,
-        };
-        scale(ok, &local.w)
-    };
-    let rel: [Poly<T>; 3] = [0, 1, 2].map(|k| sub(&local.x[k], &ow(k)));
-    let framed: [Poly<T>; 3] = e.map(|ei: Vec3<T>| {
-        add(
-            &add(&scale(ei.x, &rel[0]), &scale(ei.y, &rel[1])),
-            &scale(ei.z, &rel[2]),
-        )
+    let [x, y, z] = &local.x;
+    let rel = [(x, o.x), (y, o.y), (z, o.z)].map(|(x, o)| x.minus(&local.w.scaled(o)));
+    let [x, y, z] = e.map(|ei: Vec3<T>| {
+        rel[0]
+            .scaled(ei.x)
+            .plus(&rel[1].scaled(ei.y))
+            .plus(&rel[2].scaled(ei.z))
     });
-    let [y0, y1, y2] = &framed;
-    let at = |p: &Poly<T>| p.first().copied().unwrap_or_else(T::zero);
-    let (a, b, c) = (at(y0), at(y1), at(y2));
+    let (a, b, c) = (x.at(0), y.at(0), z.at(0));
+    let middle = geom_core::interval::middle_of::<T>;
+    let pose = form.pose([&[middle(a)], &[middle(b)], &[middle(c)]], &[1.0], middle);
+    let (n, _) = form.along([&x, &y, &z], &local.w, pose);
     let two = T::from_f64(2.0);
-    let radial = add(&mul(y0, y0), &mul(y1, y1));
-    let w2 = mul(&local.w, &local.w);
-    Some(match *surface {
-        Surface::Plane { .. } => (y2.clone(), T::one()),
-        Surface::Cylinder { radius, .. } => (
-            sub(&radial, &scale(radius.get().powi(2), &w2)),
-            two * (a.powi(2) + b.powi(2)).sqrt(),
-        ),
-        Surface::Sphere { radius, .. } => (
-            sub(
-                &add(&radial, &mul(y2, y2)),
-                &scale(radius.get().powi(2), &w2),
-            ),
-            two * (a.powi(2) + b.powi(2) + c.powi(2)).sqrt(),
-        ),
-        Surface::Cone { half_angle, .. } => {
-            let (sin, cos) = half_angle.sin_cos();
-            let (s2, c2) = (sin.powi(2), cos.powi(2));
-            (
-                sub(&scale(c2, &radial), &scale(s2, &mul(y2, y2))),
-                two * (c2.powi(2) * (a.powi(2) + b.powi(2)) + s2.powi(2) * c.powi(2)).sqrt(),
-            )
+    let gradient = match form {
+        CanonicalSurface::Plane => T::one(),
+        CanonicalSurface::Cylinder { .. } => two * (a.powi(2) + b.powi(2)).sqrt(),
+        CanonicalSurface::Sphere { .. } => two * (a.powi(2) + b.powi(2) + c.powi(2)).sqrt(),
+        CanonicalSurface::Cone { cos2, sin2 } => {
+            two * (cos2.powi(2) * (a.powi(2) + b.powi(2)) + sin2.powi(2) * c.powi(2)).sqrt()
         }
-        Surface::Torus { ring, .. } => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
-            let rr = major_radius.powi(2);
-            let shifted = add(
-                &add(&radial, &mul(y2, y2)),
-                &scale(rr - minor_radius.powi(2), &w2),
-            );
-            let n = sub(
-                &mul(&shifted, &shifted),
-                &scale(T::from_f64(4.0) * rr, &mul(&radial, &w2)),
-            );
-            let big_a = a.powi(2) + b.powi(2) + c.powi(2) + rr - minor_radius.powi(2);
+        CanonicalSurface::Torus { major, minor } => {
+            let rr = major.powi(2);
+            let big_a = a.powi(2) + b.powi(2) + c.powi(2) + rr - minor.powi(2);
             let four = T::from_f64(4.0);
             let eight = T::from_f64(8.0);
             let g0 = four * big_a * a - eight * rr * a;
             let g1 = four * big_a * b - eight * rr * b;
             let g2 = four * big_a * c;
-            (n, (g0.powi(2) + g1.powi(2) + g2.powi(2)).sqrt())
+            (g0.powi(2) + g1.powi(2) + g2.powi(2)).sqrt()
         }
-        _ => return None,
-    })
+    };
+    Some((n, gradient))
 }
 
 /// **The window past the end of `[t0, t1]` the door certifies**: the
@@ -354,19 +315,20 @@ pub fn end_window<T: Decide>(
     let local = local(carrier, span, end).ok_or(EndRootRefusal::NoLane)?;
     let speed = local.speed(carrier).ok_or(EndRootRefusal::NoLane)?;
     let (n, g) = composite(surface, &local).ok_or(EndRootRefusal::NoLane)?;
+    let n = n.0;
     let run = local.run;
     // The order: the least `j ≥ 1` decided nonzero; a coefficient in band
     // stops the walk.
     let mut order = None;
     for (j, &c) in n.iter().enumerate().skip(1) {
         let term = c * pow(run, j);
-        match decide(END_ROOT_ORDER, Margin::over_lever(term, g), band) {
+        match decide(EndRootRead::Order, Margin::over_lever(term, g), band) {
             Ok(Sign::Positive | Sign::Negative) => {
                 order = Some(j);
                 break;
             }
             Ok(Sign::Zero) => {}
-            Err(diag) => return Err(EndRootRefusal::Order(diag)),
+            Err(diag) => return Err(EndRootRefusal::Order(diag.erased())),
         }
     }
     let m = order.ok_or(EndRootRefusal::LiesOn)?;
@@ -430,7 +392,7 @@ impl<T: Decide> Pivot<'_, T> {
         for _ in 0..HALVINGS {
             let tail =
                 (p + 1..n.len()).fold(T::zero(), |acc, j| acc + n[j].abs() * pow(s_w, j - p));
-            if geom_core::k_stats::prove(END_ROOT_TAIL, Margin::sign_of(lead - tail))
+            if geom_core::k_stats::prove(EndRootRead::Tail, Margin::sign_of(lead - tail))
                 == Ok(Sign::Positive)
             {
                 held = true;
@@ -451,7 +413,7 @@ impl<T: Decide> Pivot<'_, T> {
         let excess = |s: T| lead * pow(s, p) - abs_terms(self.charge, 0..p, s);
         let mut in_band = None;
         for _ in 0..HALVINGS {
-            if geom_core::k_stats::prove(END_ROOT_SPREAD, Margin::sign_of(excess(s_w)))
+            if geom_core::k_stats::prove(EndRootRead::Spread, Margin::sign_of(excess(s_w)))
                 != Ok(Sign::Positive)
             {
                 return Err(EndRootRefusal::Spread(None));
@@ -466,7 +428,7 @@ impl<T: Decide> Pivot<'_, T> {
             };
             let far: Point3<T> = carrier.eval(at);
             match decide(
-                END_ROOT_WINDOW_CLEAR,
+                EndRootRead::WindowClear,
                 Margin::of(crate::implicit_residual(surface, far)),
                 band,
             ) {
@@ -476,8 +438,10 @@ impl<T: Decide> Pivot<'_, T> {
                     let (mut lo, mut hi) = (T::zero(), s_w);
                     for _ in 0..HALVINGS {
                         let mid = geom_core::mid_param(lo, hi);
-                        if geom_core::k_stats::prove(END_ROOT_SPREAD, Margin::sign_of(excess(mid)))
-                            == Ok(Sign::Positive)
+                        if geom_core::k_stats::prove(
+                            EndRootRead::Spread,
+                            Margin::sign_of(excess(mid)),
+                        ) == Ok(Sign::Positive)
                         {
                             hi = mid;
                         } else {
@@ -490,7 +454,7 @@ impl<T: Decide> Pivot<'_, T> {
                 // A nearer window may clear; the first reading in band is
                 // the refusal's where none does.
                 Err(diag) => {
-                    in_band.get_or_insert(diag);
+                    in_band.get_or_insert(diag.erased());
                 }
             }
             s_w = s_w * T::from_f64(0.5);
@@ -500,13 +464,10 @@ impl<T: Decide> Pivot<'_, T> {
     }
 }
 
-/// The predicate [`is_the_circle`] reads.
-pub const END_ROOT_RIM_CARRIER: &str = "curve_face_end_root_rim_carrier";
-
 /// **Whether `carrier` is the circle of `radius` about `center` in the
 /// plane normal to the unit `axis`**: a circle whose points a third of a
 /// turn apart each lie on that circle, their distance from it decided
-/// Zero (`curve_face_end_root_rim_carrier`), three points fixing a
+/// Zero (`EndRootRead::RimCarrier`), three points fixing a
 /// circle. Any other carrier is not.
 #[must_use]
 pub fn is_the_circle<T: Decide>(
@@ -525,7 +486,7 @@ pub fn is_the_circle<T: Decide>(
             let height = w.dot(axis);
             let radial = (w - axis * height).norm() - radius;
             decide(
-                END_ROOT_RIM_CARRIER,
+                EndRootRead::RimCarrier,
                 Margin::of((radial.powi(2) + height.powi(2)).sqrt()),
                 band,
             ) == Ok(Sign::Zero)
@@ -729,13 +690,13 @@ mod rows {
         let (n, g) = composite(&bend(), &local).unwrap();
         let charge = |s: f64| -> f64 {
             (0..p)
-                .map(|j| (n[j].abs() + b.zero() * g / 2.0_f64.powi(j as i32)) * s.powi(j as i32))
+                .map(|j| (n.at(j).abs() + b.zero() * g / 2.0_f64.powi(j as i32)) * s.powi(j as i32))
                 .sum()
         };
         let (mut lo, mut hi) = (0.0_f64, 2.0_f64);
         for _ in 0..200 {
             let mid = 0.5 * (lo + hi);
-            if 0.5 * n[p].abs() * mid.powi(p as i32) > charge(mid) {
+            if 0.5 * n.at(p).abs() * mid.powi(p as i32) > charge(mid) {
                 hi = mid;
             } else {
                 lo = mid;
@@ -832,6 +793,34 @@ mod rows {
                 }
             }
         }
+    }
+
+    /// An end on a thin ring is posed by its tube: on 100 m by 0.1 m the
+    /// constant term rounds under 1e-12 there, and past 1e-6 by the centre.
+    #[test]
+    fn an_end_on_a_thin_ring_is_posed_by_its_tube() {
+        use geom_core::test_support::RawEnds as _;
+        let (big, r) = (100.0, 0.1);
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let ring: Surface<geom_core::Interval> = Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
+        }
+        .fixture_at(geom_core::lift::Embed);
+        let line: Curve3<geom_core::Interval> = Curve3::Line(geom::Line {
+            origin: Point3::new(big + 0.6 * r, 0.0, 0.8 * r),
+            dir: geom_core::UnitVec3::squared(Vec3::new(0.3, 0.5, -0.4)),
+        })
+        .fixture_at(geom_core::lift::Embed);
+        let span = [0.0, 0.05].map(geom_core::Interval::from_f64).into();
+        let local = local(&line, span, SpanEnd::Start).unwrap();
+        let (n, _) = composite(&ring, &local).unwrap();
+        let c0 = n.at(0);
+        assert!(c0.hi() - c0.lo() < 1e-10, "{c0:?}");
     }
 
     /// A carrier the door has no lane for.

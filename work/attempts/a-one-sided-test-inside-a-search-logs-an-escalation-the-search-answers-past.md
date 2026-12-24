@@ -2,10 +2,11 @@
 id: a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past
 kind: issue
 title: a one-sided test inside a search logs an escalation the search answers past
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: H
+branch: attempts/one-sided
 ---
 
 
@@ -40,3 +41,29 @@ lane choice, "A lane choice records nothing".
   `fold` is gone from `scripts/gates/reader-door-catches.counts`.
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+
+## What rests on `walk_kept` (2026-12-23)
+
+`geom`'s restart (`Curve3::restart`, `on_carrier.rs`) rests on two things
+about that walk, whatever door its test goes through:
+
+- **It stops at the first piece, in parameter order, that it does not
+  clear, and every piece before it is cleared past the band's
+  escalation.** So two lanes' restarts, held from their kept pieces'
+  starts, stand on one stretch and answer at one place. A walk that
+  skips a piece, or clears one on less than that, ends the argument.
+- **An undecided piece it stops at is an escalation still.** `Span`'s far
+  foot and the on-carrier refusal both read "kept, undecided" as no
+  answer; a test that answers only proved or not proved has to keep the
+  escalation of the piece the walk stops at.
+
+(BOXFINISH foot-reading lane)
+
+- 2026-12-24 — **Dispatched (ATTEMPTS), letter H, single and full.**
+  `k_stats::proved` and `step` landed since this was written (PR of
+  2026-12-23) and may be the door asked for here. They drop the escalation
+  and keep the verdicts, where this row wants nothing recorded: settle
+  which is right outside the reader door before adding another. The counts
+  file is gone (the gate now compares with its base), so the acceptance
+  reads: no `// reader_door:` marker is left at the listed sites. Single,
+  because the door exists or nearly does and each site is one search.

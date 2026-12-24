@@ -88,7 +88,9 @@ macro_rules! asked {
         );
         describe_as_intersections(&mut body, tol());
         let caps = [ops.bottom.face, ops.seed.face];
-        let g = crate::geometric(&body, tol())
+        // A cap's two edges along a slit in the band are within the band of
+        // each other, which tier 3 refuses first.
+        let (g, near) = crate::validate::ConstructionFacts::geometric_but_self_near(&body, tol())
             .unwrap_or_else(|e| panic!("{pose:?}: the slab is geometric: {e:?}"));
         let report = embedded(
             &g,
@@ -102,6 +104,10 @@ macro_rules! asked {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: PAIRS,
             },
+        );
+        assert!(
+            near.is_empty() || report.verdict != Embedding::Embedded,
+            "{pose:?}: embedded, and tier 3 refuses it: {near:?}"
         );
         (report.verdict, report.receipt, caps)
     }};
@@ -132,6 +138,14 @@ fn slit_ring(w: f64) -> Vec<(f64, f64)> {
     .chain([(8.0 * mm, 5.0 * mm + w), (10.0 * mm, 5.0 * mm + w)])
     .chain([(10.0, 10.0), (0.0, 10.0), (0.0, 0.0), (10.0, 0.0)].map(|(x, y)| (x * mm, y * mm)))
     .collect()
+}
+
+/// Whether [`slit_ring`]'s slit, built at `f64` for the width `w`, stands
+/// wider than `w`: `5 mm + w` rounds to a hair under it or over it, by
+/// the run's `ε`.
+fn built_wider(w: f64) -> bool {
+    let near = 5.0 * 1e-3;
+    (near + w) - near > w
 }
 
 /// Whether `refusal` is the band's finding on the two caps, its bracket
@@ -172,6 +186,12 @@ fn a_turned_slab_a_hair_over_the_band_refuses_at_its_caps_across_the_edge() {
     }
 }
 
+/// Whether the bracket `(lo, hi)` holds a distance `d` stated in closed
+/// form, to the rounding of a coordinate a centimetre out.
+fn holds_distance((lo, hi): (f64, f64), d: f64) -> bool {
+    lo <= d + 1e-17 && d - 1e-17 <= hi
+}
+
 /// Whether `got` is the band's finding with a bracket `holds` reads.
 fn at_band(got: &Embedding, holds: impl Fn((f64, f64)) -> bool) -> bool {
     matches!(
@@ -191,16 +211,24 @@ macro_rules! slit_rows_at {
             let what = format!("{}, {pose:?}", $name);
             let (got, receipt, _) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, SLIT);
             assert!(
-                at_band(&got, |(lo, _)| zero < lo && lo < k),
-                "{what}: a slit K·ε/2 wide refuses by a bracket whose lower end is in the band: \
-                 {got:?}"
+                at_band(&got, |at| zero < at.0
+                    && at.0 < k
+                    && holds_distance(at, 0.5 * k)),
+                "{what}: a slit K·ε/2 wide refuses by a bracket of its width whose lower end is \
+                 in the band: {got:?}"
             );
             assert!(
                 receipt.splits < PAIRS / 64,
                 "{what}: short of the pair budget: {receipt:?}"
             );
             let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, SLIT);
-            if $name == "f64" && matches!(pose, Pose::Built) {
+            if $name == "f64" && matches!(pose, Pose::Built) && built_wider(k) {
+                assert_eq!(
+                    got,
+                    Embedding::Embedded,
+                    "{what}: a slit K·ε wide, built at f64 a hair wider, is embedded"
+                );
+            } else if $name == "f64" && matches!(pose, Pose::Built) {
                 assert!(
                     at_band(&got, |(lo, hi)| zero < lo && hi < k),
                     "{what}: a slit K·ε wide, built at f64 a hair narrower, refuses by a \
@@ -232,7 +260,7 @@ macro_rules! slit_rows_at {
 /// [`EngineRefusal::BandGap`] with the bracket's lower end in the band;
 /// one `K·ε` wide refuses with a bracket across the band's edge, or, as
 /// built at `f64`, where the slit rounds a hair narrower than `K·ε`, with
-/// one wholly in the band; both short of the pair budget; and one `2K·ε`
+/// one wholly in the band (and is embedded where it rounds a hair wider); both short of the pair budget; and one `2K·ε`
 /// wide is embedded. As built
 /// and turned, at both scalars. Red where a bracket in the band or
 /// across its edge parts its pair, or where the slit is split on toward
@@ -274,14 +302,16 @@ macro_rules! whole_slit_rows_at {
             // in the band (named, its low end no farther than K·ε) or stall
             // there, its bracket's low end in the band (`BandGap`); which
             // one is f64's rounding, so either refuses and neither may part
-            // the slit.
+            // the slit, unless f64 built it a hair wider ([`built_wider`]).
             let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, Asked::Whole);
+            let wider = $name == "f64" && matches!(pose, Pose::Built) && built_wider(k);
             assert!(
-                a_part_in_band(&got, |(lo, _)| zero < lo && lo <= k)
+                wider && got == Embedding::Embedded
+                    || a_part_in_band(&got, |(lo, _)| zero < lo && lo <= k)
                     || matches!(
                         got,
-                        Embedding::Refused(EngineRefusal::BandGap { separation: (lo, _), .. })
-                            if zero < lo && lo <= k
+                        Embedding::Refused(EngineRefusal::BandGap { separation: at, .. })
+                            if zero < at.0 && at.0 <= k && holds_distance(at, k)
                     ),
                 "{what}: a slit K·ε wide refuses at the band's edge, the cap's edge across it \
                  named in the band or stalled there: {got:?}"

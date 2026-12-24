@@ -153,8 +153,8 @@ use crate::skin::{
     validate_at_t, validate_guided, validate_loft,
 };
 use crate::swept::{
-    CapEnd, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key, placed_segment_spec,
-    swept_segments,
+    CapEnd, SweptKind, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key,
+    placed_segment_spec, swept_segments,
 };
 
 /// Everything [`loft_body`]/[`sweep_body`] built, keyed — the
@@ -312,6 +312,20 @@ pub enum OneWall {
     ContactUndecided,
 }
 
+geom_core::decisions! {
+    /// What a loft decides of the slab between two adjacent sections.
+    pub enum LoftRead {
+        /// A corner is one world point in both sections.
+        CornerPinned,
+        /// A segment is one curve in both sections: every control row is
+        /// one point.
+        RimPinned,
+        /// The step from a section to the next runs forward along a
+        /// section's normal.
+        Stacking,
+    }
+}
+
 /// Typed refusal of the loft/sweep body assembly (closed enum, D4 ¶3).
 #[derive(Debug, Clone)]
 pub enum LoftError {
@@ -408,7 +422,7 @@ pub enum LoftError {
     /// or more): the wall's boundary over that corner passes through
     /// one point twice, so it retraces itself and is not embedded.
     /// A corner is pinned where it is one world point in the slab's two
-    /// sections (`loft_corner_pinned`); two adjacent pinned corners are
+    /// sections (`LoftRead::CornerPinned`); two adjacent pinned corners are
     /// a hinge, named as their segment.
     PinnedCorner {
         /// The loop, in canonical order (the outer first).
@@ -421,7 +435,7 @@ pub enum LoftError {
         moving: usize,
     },
     /// Whether a corner is the same world point in a slab's two
-    /// sections escalated (`loft_corner_pinned`).
+    /// sections escalated (`LoftRead::CornerPinned`).
     CornerEscalated {
         /// The loop, in canonical order (the outer first).
         loop_index: usize,
@@ -434,7 +448,7 @@ pub enum LoftError {
     },
     /// Whether a sub-arc joint of a segment (a C⁰ knot its compatible
     /// strip carries, where the loft cuts the wall) is the same world
-    /// point in a slab's two sections escalated (`loft_corner_pinned`,
+    /// point in a slab's two sections escalated (`LoftRead::CornerPinned`,
     /// the corner's one predicate).
     JointEscalated {
         /// The loop, in canonical order (the outer first).
@@ -623,7 +637,11 @@ impl LoftError {
         match self {
             Self::Band(e) => write!(f, "{e}"),
             Self::NotFinished { findings } => {
-                write!(f, "the lofted body is not a finished body: {findings}")
+                write!(
+                    f,
+                    "the lofted body is not a finished body: {}",
+                    geom_brep::recourse::read_at(findings, at)
+                )
             }
             Self::Skin(e) => write!(f, "{e}"),
             Self::Euler(e) => write!(
@@ -1222,7 +1240,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
     }
     let piece = |a: Point2<T>, b: Point2<T>, kind| SweptSeg { a, b, kind, ..seg };
     match seg.kind.get() {
-        profile::SegmentKind::Line { stride } => {
+        SweptKind::Line { stride } => {
             // A crease value is structure: the strip's `u` knots are the
             // sections' sub-arc breaks `k/m`, unioned, so a constant.
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
@@ -1244,7 +1262,7 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 })
                 .collect())
         }
-        profile::SegmentKind::Arc {
+        SweptKind::Arc {
             arc,
             turn,
             radials: [start_radial, end_radial],
@@ -1254,7 +1272,8 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
             // sweep with no bracket here is the two disagreeing.
             let (lo, _) = arc
                 .angle_swept(turn)
-                .structure_bracket()
+                .structure_ends()
+                .map(geom_core::Ends::pair)
                 .ok_or(LoftError::SectionStructure)?;
             let m = crate::skin::sub_arc_count(lo);
             let steps = T::integer(m);
@@ -1602,12 +1621,15 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // piece ([`segment_pieces`]). ----
     let loops_at: Vec<Vec<Vec<SweptSeg<T>>>> = canonical
         .iter()
-        .map(|c| {
+        .enumerate()
+        .map(|(section, c)| {
             c.loops()
                 .iter()
                 .zip(&cuts)
                 .map(|(lp, cuts)| {
                     swept_segments(lp, false)
+                        .map_err(|unbuilt| crate::skin::section_ellipse(section, unbuilt))
+                        .map_err(LoftError::Skin)?
                         .into_iter()
                         .zip(cuts)
                         .map(|(seg, c)| segment_pieces(seg, c))
@@ -2048,6 +2070,7 @@ fn loop_all<T: Decide, L: SectionLoop<T>>(lp: &L, holds: impl Fn(T) -> bool + Co
         && lp.stored_segments().all(|s| match s {
             profile::Segment::Line => true,
             profile::Segment::Arc(arc) => arc_all(&arc, holds),
+            profile::Segment::Ellipse(ellipse) => ellipse_all(&ellipse, holds),
         })
 }
 
@@ -2061,6 +2084,9 @@ fn profile_all<T: Real>(profile: &ValidatedProfile<T>, holds: impl Fn(T) -> bool
                     && match &s.kind {
                         profile::SegmentKind::Line { .. } => true,
                         profile::SegmentKind::Arc { arc, .. } => arc_all(arc, holds),
+                        profile::SegmentKind::Ellipse { ellipse, .. } => {
+                            ellipse_all(ellipse, holds)
+                        }
                     }
             })
     })
@@ -2072,6 +2098,14 @@ fn point_all<T: Real>(p: &Point2<T>, holds: impl Fn(T) -> bool) -> bool {
 
 fn arc_all<T: Real>(arc: &geom_core::Arc2<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
     point_all(&arc.centre, holds) && holds(arc.radius) && holds(arc.sweep)
+}
+
+fn ellipse_all<T: Real>(e: &geom_core::Ellipse2<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
+    let u = e.principal.get();
+    point_all(&e.centre, holds)
+        && [u.x, u.y, e.semi_u, e.semi_v, e.sweep]
+            .into_iter()
+            .all(holds)
 }
 
 /// **The path-swept body** (§10.4 as a solid): places rigid copies of
@@ -2228,7 +2262,11 @@ mod undecided_tests {
             "whether loft section 3's plane faces along the stack from section 2",
             SIZED,
         );
-        for ((source, near), far) in readings("loft_stacking").into_iter().zip(near).zip(far) {
+        for ((source, near), far) in readings(LoftRead::Stacking.erased())
+            .into_iter()
+            .zip(near)
+            .zip(far)
+        {
             assert_eq!(
                 LoftError::StackingEscalated { slab: 1, source }
                     .render(geom_brep::recourse::Reading::Build),
@@ -2261,7 +2299,7 @@ mod undecided_tests {
             loop_index,
             segment,
         };
-        for ((source, corner), apart) in readings("loft_corner_pinned")
+        for ((source, corner), apart) in readings(LoftRead::CornerPinned.erased())
             .into_iter()
             .zip(corner)
             .zip(apart)

@@ -30,18 +30,17 @@
 
 use geom::NurbsSurface;
 use geom_brep::offset_fit::{
-    BestBound, OFFSET_FIT_SAMPLE_CAP, OffsetFitError, OffsetFitWall, OffsetLimb, certify_offset_at,
-    fit_offset_at,
+    BestBound, OFFSET_FIT_SAMPLE_CAP, OffsetFitError, OffsetLimb, certify_offset_at, fit_offset_at,
 };
 use geom_brep::offset_meters::{MeterError, OFFSET_METER_LADDER, patch_collapse, patch_regularity};
 use geom_brep::patch_bound::{PatchBoundError, patch_cells_refined};
 use geom_brep::recourse::Refused;
-use geom_core::Bounds;
 use geom_core::MarginDiag;
 use geom_core::Point3;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{max_bound, min_bound};
 use geom_core::spline::KnotVector;
+use geom_core::test_support::{RawEnds as _, work_factor as times};
 
 use crate::shared::fixture::{bumpy_patch, kv1, kv2, quarter_cylinder, sphere_band};
 use crate::shared::sample::{grid, worst_offset_residual};
@@ -92,12 +91,13 @@ fn cylinder_fit_matches_the_closed_form_both_signs() {
     {
         let tol = 1e-4;
         let d = 0.3;
-        let (_, cert) = fit_offset_at(&base, d, tol, band()).unwrap_or_else(|e| {
-            panic!(
-                "LIVENESS: fit_offset refused this cylinder at d = {d}, tol = {tol}: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let (_, cert) = fit_offset_at(&base, d, tol, band(), geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| {
+                panic!(
+                    "LIVENESS: fit_offset refused this cylinder at d = {d}, tol = {tol}: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         assert!(
             cert.hull_sup <= tol,
             "LIVENESS at tol = {tol}: certified sup {} exceeds the tolerance it was \
@@ -107,12 +107,13 @@ fn cylinder_fit_matches_the_closed_form_both_signs() {
     }
     let tol = 3e-4;
     for d in [0.3_f64, -0.4] {
-        let (fit, cert) = fit_offset_at(&base, d, tol, band()).unwrap_or_else(|e| {
-            panic!(
-                "fit_offset refused at d = {d}: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let (fit, cert) = fit_offset_at(&base, d, tol, band(), geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| {
+                panic!(
+                    "fit_offset refused at d = {d}: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         assert!(
             cert.hull_sup <= tol,
             "d = {d}: certified sup {} exceeds the tolerance {tol}",
@@ -194,12 +195,13 @@ fn the_fit_lives_on_the_base_chart_window_bit_for_bit() {
         unit.weights().to_vec(),
     )
     .unwrap();
-    let (fit, cert) = fit_offset_at(&base, 0.3, 3e-4, band()).unwrap_or_else(|e| {
-        panic!(
-            "fit_offset refused the re-charted cylinder: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let (fit, cert) = fit_offset_at(&base, 0.3, 3e-4, band(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "fit_offset refused the re-charted cylinder: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     assert!(cert.hull_sup <= 3e-4, "certified sup {}", cert.hull_sup);
     let bits = |(a, b): (f64, f64)| (a.to_bits(), b.to_bits());
     assert_eq!(
@@ -222,12 +224,13 @@ fn sphere_band_fit_matches_the_closed_form_both_signs() {
     let base = sphere_band(r, 0.25, 1.25);
     let tol = 3e-4;
     for d in [0.35_f64, -0.5] {
-        let (fit, cert) = fit_offset_at(&base, d, tol, band()).unwrap_or_else(|e| {
-            panic!(
-                "fit_offset refused at d = {d}: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let (fit, cert) = fit_offset_at(&base, d, tol, band(), geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| {
+                panic!(
+                    "fit_offset refused at d = {d}: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         assert!(cert.hull_sup <= tol, "certified sup {}", cert.hull_sup);
         let mut worst = 0.0f64;
         for (u, v) in grid(23, 19) {
@@ -274,12 +277,13 @@ fn non_analytic_base_fits_and_the_bound_contains_the_sample() {
     let base = bumpy_patch();
     let tol = 1e-4;
     let d = 0.05;
-    let (fit, cert) = fit_offset_at(&base, d, tol, band()).unwrap_or_else(|e| {
-        panic!(
-            "fit_offset refused on the non-analytic base: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let (fit, cert) = fit_offset_at(&base, d, tol, band(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "fit_offset refused on the non-analytic base: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     assert!(cert.hull_sup <= tol);
     let worst = worst_offset_residual(&base, &fit, d, &grid(23, 19)).unwrap();
     assert!(
@@ -350,12 +354,13 @@ fn degree_1_base_directions_fit_and_certify() {
         ("ruled, linear in u", ruled_linear_in_u(), 0.05),
     ];
     for (name, base, d) in rows {
-        let (fit, cert) = fit_offset_at(&base, d, tol, band()).unwrap_or_else(|e| {
-            panic!(
-                "{name} at d = {d}: fit_offset refused: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let (fit, cert) = fit_offset_at(&base, d, tol, band(), geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| {
+                panic!(
+                    "{name} at d = {d}: fit_offset refused: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         assert!(
             cert.hull_sup <= tol,
             "{name} at d = {d}: certified sup {} exceeds {tol}",
@@ -400,7 +405,7 @@ fn a_two_span_degree_1_direction_refuses_as_a_crease() {
         Point3::new(1.0, 1.0, 0.3),
     ];
     let base = NurbsSurface::new(kv, kv1(), control, vec![1.0; 6]).unwrap();
-    let err = fit_offset_at(&base, 0.05, 1e-4, band()).unwrap_err();
+    let err = fit_offset_at(&base, 0.05, 1e-4, band(), geom_core::WorkAllowance::ONE).unwrap_err();
     assert!(
         matches!(
             err,
@@ -557,7 +562,7 @@ fn the_collapse_meter_brackets_the_sphere_s_known_curvature() {
 fn a_degraded_fit_fails_the_certificate_and_names_the_limb() {
     let base = quarter_cylinder(1.0, 1.0);
     let d = 0.3;
-    let (fit, cert) = fit_offset_at(&base, d, 1e-3, band()).unwrap();
+    let (fit, cert) = fit_offset_at(&base, d, 1e-3, band(), geom_core::WorkAllowance::ONE).unwrap();
     assert!(certify_offset_at(&base, &fit, d, 1e-3, band()).is_ok());
     // Coarsen: a bilinear surface through the fit's corner control
     // points is a fit no longer — the same door must refuse it.
@@ -629,7 +634,7 @@ fn a_collapsed_control_row_refuses_at_the_regularity_floor() {
         Point3::new(0.0, r, -0.5),
     ];
     let base = NurbsSurface::new(kv2(), kv2(), control, vec![1.0; 9]).unwrap();
-    match fit_offset_at(&base, 0.1, 1e-4, band()) {
+    match fit_offset_at(&base, 0.1, 1e-4, band(), geom_core::WorkAllowance::ONE) {
         Err(e @ OffsetFitError::Meter(MeterError::NormalFloor { floor, verdict, .. })) => {
             assert_eq!(floor, 0.0, "a collapsed row left a positive floor");
             // A zero margin is band-decided, and no smaller tolerance
@@ -659,7 +664,7 @@ fn an_offset_past_the_curvature_reach_refuses_at_the_collapse_meter() {
     let cells = patch_cells_refined(&base, OFFSET_METER_LADDER[1]).unwrap();
     // Inward past the sphere's own radius: the offset folds through
     // the centre.
-    match fit_offset_at(&base, -1.2 * r, 1e-4, band()) {
+    match fit_offset_at(&base, -1.2 * r, 1e-4, band(), geom_core::WorkAllowance::ONE) {
         Err(e @ OffsetFitError::Meter(MeterError::CurvatureHeadroom { reach, verdict, .. })) => {
             let headroom = verdict.margin().diagnostic_f64_for_error_text().value();
             assert!(
@@ -688,7 +693,7 @@ fn an_offset_past_the_curvature_reach_refuses_at_the_collapse_meter() {
     // that number rather than against the true fold radius `r`.
     let coll = patch_collapse(&cells, -1.0);
     let inside = -0.5 * coll.reach;
-    if let Err(e) = fit_offset_at(&base, inside, 1e-3, band()) {
+    if let Err(e) = fit_offset_at(&base, inside, 1e-3, band(), geom_core::WorkAllowance::ONE) {
         panic!(
             "an inward offset at half the certified reach ({inside} m) refused: {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -708,9 +713,9 @@ fn an_offset_past_the_curvature_reach_refuses_at_the_collapse_meter() {
 #[test]
 fn a_cap_stop_with_a_finite_bound_names_the_cap_not_the_rounds() {
     let base = bumpy_patch();
-    match fit_offset_at(&base, 0.05, 1e-15, band()) {
+    match fit_offset_at(&base, 0.05, 1e-15, band(), geom_core::WorkAllowance::ONE) {
         Err(OffsetFitError::WallReached {
-            wall: wall @ OffsetFitWall::SampleCap { cap },
+            capped,
             rounds,
             grid,
             achieved,
@@ -721,9 +726,11 @@ fn a_cap_stop_with_a_finite_bound_names_the_cap_not_the_rounds() {
                 bound: best_bound,
                 grid: best_grid,
             } = best;
-            assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP);
+            let cap = capped.ran_out().allowed();
+            assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
+            assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP.size());
             assert_eq!(rounds, 4, "four rounds ran before the cap");
-            assert!(grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP);
+            assert!(grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP.size());
             assert!(achieved.is_finite() && achieved > tolerance);
             assert!(
                 best_bound > tolerance && best_bound <= achieved,
@@ -731,7 +738,7 @@ fn a_cap_stop_with_a_finite_bound_names_the_cap_not_the_rounds() {
             );
             assert!(best_grid.0 <= grid.0 && best_grid.1 <= grid.1);
             let e = OffsetFitError::WallReached {
-                wall,
+                capped,
                 rounds,
                 grid,
                 achieved,
@@ -751,11 +758,12 @@ fn a_cap_stop_with_a_finite_bound_names_the_cap_not_the_rounds() {
                 msg.contains(&format!("best certified error was {best_bound} m")),
                 "the message does not report the best bound reached: {msg}"
             );
-            // The cap has a geometry lever, so the message names it and
-            // advises no loosening.
+            // More work or a smaller piece, and no loosening.
             assert!(
-                msg.contains("Recourse: split the face") && !msg.contains("loosen"),
-                "the recourse is not the split alone: {msg}"
+                msg.contains(
+                    "Recourse: allow more work, with a work factor above 1, or split the face"
+                ) && !msg.contains("loosen"),
+                "the recourse is not more work or the split: {msg}"
             );
         }
         other => panic!("a cap stop with a finite bound did not name the cap: {other:?}"),
@@ -770,12 +778,13 @@ fn a_cap_stop_with_a_finite_bound_names_the_cap_not_the_rounds() {
 #[test]
 fn the_bumpy_patch_certifies_a_micron_offset_below_a_nanometre() {
     let base = bumpy_patch();
-    let (_, cert) = fit_offset_at(&base, 1e-6, 1e-9, band()).unwrap_or_else(|e| {
-        panic!(
-            "the bumpy patch refused a 1e-9 request: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let (_, cert) = fit_offset_at(&base, 1e-6, 1e-9, band(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "the bumpy patch refused a 1e-9 request: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     assert_eq!((cert.rounds, cert.cells), (3, 609));
     assert!(
         (cert.hull_sup - 1.39455e-10).abs() < cert.hull_sup * 1e-3,
@@ -790,7 +799,9 @@ fn the_bumpy_patch_certifies_a_micron_offset_below_a_nanometre() {
 /// the cells that carry the sup — and the cap stops it after five
 /// refinement rounds with no finite bound ever produced. A refusal
 /// that "carries the achieved bound" must not carry `inf` there: the
-/// face says there is no number, and prints none.
+/// face says there is no number, and prints none. The two part on whether
+/// the last round bounded any cell: at `1e-8` it did, which is a cap
+/// reached, and at `1e-9` it did not.
 ///
 /// One decade up the face is not reached: `d = 1e-7` certifies at
 /// `4.8225e-7` on the fifth round's 1144 cells (`5.2539e-7` before the
@@ -800,69 +811,69 @@ fn the_bumpy_patch_certifies_a_micron_offset_below_a_nanometre() {
 #[test]
 fn a_bound_that_never_became_finite_refuses_with_no_number() {
     let base = quarter_cylinder(1.0, 1.0);
-    let (_, cert) = fit_offset_at(&base, 1e-7, 1e-3, band()).unwrap_or_else(|e| {
-        panic!(
-            "d = 1e-7 no longer certifies: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let (_, cert) = fit_offset_at(&base, 1e-7, 1e-3, band(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "d = 1e-7 no longer certifies: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     assert_eq!((cert.rounds, cert.cells), (5, 1144));
     assert!(
         (cert.hull_sup - 4.82248e-7).abs() < 5e-11,
         "d = 1e-7 certifies at {:e}",
         cert.hull_sup
     );
-    for d in [1e-8_f64, 1e-9] {
-        match fit_offset_at(&base, d, 1e-3, band()) {
-            Err(OffsetFitError::BoundNotFinite {
-                rounds,
-                grid,
-                d: dd,
-                tolerance,
-                best,
-            }) => {
-                assert_eq!(rounds, 5, "d = {d}: five rounds ran before the cap");
-                assert!(grid.0 * grid.1 <= OFFSET_FIT_SAMPLE_CAP);
-                assert_eq!(dd, d);
-                assert!(
-                    best.is_none(),
-                    "d = {d}: a round reached a finite bound: {best:?}"
-                );
-                let msg = OffsetFitError::BoundNotFinite {
-                    rounds,
-                    grid,
-                    d: dd,
-                    tolerance,
-                    best,
-                }
-                .render(geom_brep::recourse::Reading::Build);
-                // The type cannot print an `inf` here — the face has no
-                // bound field — so the row asserts what the message DOES
-                // say: that no refinement bounded the error, the `d` it
-                // was asked for, and the distance as the repair, which
-                // the decade above (`1e-7` certifies) bears out. The
-                // sample cap is not named: raising it would not help.
-                assert!(
-                    msg.contains("no refinement of the offset surface's fit could bound its error"),
-                    "d = {d}: {msg}"
-                );
-                assert!(
-                    msg.contains(&format!("offset distance of {d} m")),
-                    "d = {d}: {msg}"
-                );
-                assert!(
-                    msg.contains("Recourse: use an offset distance of larger magnitude"),
-                    "d = {d}: {msg}"
-                );
-                assert!(!msg.contains("inf"), "d = {d}: prints a bound: {msg}");
-                assert!(
-                    !msg.contains("rounds") && !msg.contains("samples"),
-                    "d = {d}: points at the budget or the cap: {msg}"
-                );
+    // One decade on, the last round within the cap is the first to bound
+    // any cell: a cap reached, with the cells still open counted.
+    let limit = format!("limit of {} samples", OFFSET_FIT_SAMPLE_CAP.size());
+    let refused = |d| {
+        let e = fit_offset_at(&base, d, 1e-3, band(), geom_core::WorkAllowance::ONE).unwrap_err();
+        let said = e.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            said.contains(&limit) && said.contains(&format!("offset distance of {d} m")),
+            "{said}"
+        );
+        assert!(!said.contains("inf"), "d = {d}: prints a bound: {said}");
+        (e, said)
+    };
+    let (e, said) = refused(1e-8);
+    assert!(
+        matches!(
+            e,
+            OffsetFitError::OpenAtWall {
+                rounds: 5,
+                open: (728, 1196),
+                ..
             }
-            other => panic!("d = {d}: a never-finite bound did not refuse as one: {other:?}"),
-        }
+        ) && e.capped().is_some(),
+        "{e:?}"
+    );
+    assert!(
+        said.contains("728 of its 1196 parts still without an error bound"),
+        "{said}"
+    );
+    // Two on, no cell has a bound when the cap stops the loop, so nothing
+    // shows that refining narrows. The refusal says so and carries the
+    // cap's token without claiming it: a factor of 4 does answer this one
+    // (`offset_fit`'s `traced_rounds`), which the loop cannot tell.
+    let (e, said) = refused(1e-9);
+    match e {
+        OffsetFitError::BoundNotFinite {
+            out: Some(out),
+            open: (1196, 1196),
+            rounds: 5,
+            best: None,
+            ..
+        } => assert_eq!(out.cap(), OFFSET_FIT_SAMPLE_CAP),
+        ref other => panic!("a never-finite bound did not refuse as one: {other:?}"),
     }
+    assert_eq!(e.capped(), None);
+    assert!(
+        said.contains("before any part of it had an error bound")
+            && said.ends_with("Recourse: use an offset distance of larger magnitude"),
+        "{said}"
+    );
 }
 
 /// **The small-`|d|` row, and the limit it pins.** The certificate's
@@ -895,12 +906,13 @@ fn a_bound_that_never_became_finite_refuses_with_no_number() {
 fn a_micron_scale_offset_certifies_and_names_its_limit() {
     let base = quarter_cylinder(1.0, 1.0);
     let d = 1e-6;
-    let (fit, cert) = fit_offset_at(&base, d, 1e-3, band()).unwrap_or_else(|e| {
-        panic!(
-            "a micron-scale offset refused at 1e-3: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let (fit, cert) = fit_offset_at(&base, d, 1e-3, band(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "a micron-scale offset refused at 1e-3: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     let worst = worst_offset_residual(&base, &fit, d, &grid(23, 19)).unwrap();
     assert!(
         cert.hull_sup.is_finite(),
@@ -934,13 +946,14 @@ fn a_micron_scale_offset_certifies_and_names_its_limit() {
     // absolute accuracy can reach refuses typed, carrying the bound
     // it did reach — never a number it cannot support. The stop is
     // the sample cap's: the grid the bound wants exceeds it.
-    match fit_offset_at(&base, d, 1e-9, band()) {
+    match fit_offset_at(&base, d, 1e-9, band(), geom_core::WorkAllowance::ONE) {
         Err(OffsetFitError::WallReached {
-            wall: OffsetFitWall::SampleCap { .. },
+            capped,
             achieved,
             rounds,
             ..
         }) => {
+            assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
             assert_eq!(rounds, 7);
             assert!(
                 (achieved - 2.12047e-8).abs() < 5e-12,
@@ -966,7 +979,7 @@ fn a_micron_scale_offset_certifies_and_names_its_limit() {
 #[test]
 fn a_fit_for_the_wrong_distance_is_refused_by_the_certifying_limb() {
     let base = quarter_cylinder(1.0, 1.0);
-    let (fit, _) = fit_offset_at(&base, 0.3, 1e-3, band()).unwrap();
+    let (fit, _) = fit_offset_at(&base, 0.3, 1e-3, band(), geom_core::WorkAllowance::ONE).unwrap();
     // Certified against the OPPOSITE sign: `E·n` carries the wrong
     // sign everywhere, so `D`'s witness cannot pass and limb 2 is the
     // limb that must speak. A tolerance far above the true residual
@@ -989,7 +1002,7 @@ fn a_zero_or_non_finite_request_refuses_at_the_door() {
     for (d, tol) in [(0.0, 1e-6), (f64::NAN, 1e-6), (0.2, 0.0), (0.2, -1.0)] {
         assert!(
             matches!(
-                fit_offset_at(&base, d, tol, band()),
+                fit_offset_at(&base, d, tol, band(), geom_core::WorkAllowance::ONE),
                 Err(OffsetFitError::InvalidRequest { .. })
             ),
             "d = {d}, tol = {tol} was accepted"
@@ -1078,12 +1091,13 @@ fn a_patch_far_from_the_origin_certifies_as_well_as_one_at_it() {
     for e in [0i32, 4, 5, 6, 7, 8, 9] {
         let shift = if e == 0 { 0.0 } else { 10f64.powi(e) };
         let base = shifted(shift);
-        let (fit, cert) = fit_offset_at(&base, d, 1e-2, band()).unwrap_or_else(|err| {
-            panic!(
-                "shift 1e{e}: a micron offset refused: {err_at}",
-                err_at = err.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+        let (fit, cert) = fit_offset_at(&base, d, 1e-2, band(), geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|err| {
+                panic!(
+                    "shift 1e{e}: a micron offset refused: {err_at}",
+                    err_at = err.render(geom_brep::recourse::Reading::Build)
+                )
+            });
         let worst = worst_offset_residual(&base, &fit, d, &grid(23, 19)).unwrap();
         // True at EVERY station, and the assertion the whole row
         // exists to protect.
@@ -1113,7 +1127,13 @@ fn a_patch_far_from_the_origin_certifies_as_well_as_one_at_it() {
     // rescue refuses typed and returns nothing uncertified — and no
     // grid it reaches produces a finite bound, so the refusal carries
     // none rather than an `inf`.
-    match fit_offset_at(&shifted(1.0e10), d, 1e-2, band()) {
+    match fit_offset_at(
+        &shifted(1.0e10),
+        d,
+        1e-2,
+        band(),
+        geom_core::WorkAllowance::ONE,
+    ) {
         Err(OffsetFitError::BoundNotFinite {
             rounds, grid, best, ..
         }) => {
@@ -1142,12 +1162,13 @@ fn refinement_follows_the_anisotropy_on_a_thin_patch() {
     let base = quarter_cylinder(1.0, 1.0e-3);
     let d = 0.1;
     let tol = 1e-5;
-    let (fit, cert) = fit_offset_at(&base, d, tol, band()).unwrap_or_else(|e| {
-        panic!(
-            "the thin patch refused at {tol}: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let (fit, cert) = fit_offset_at(&base, d, tol, band(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "the thin patch refused at {tol}: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     let worst = worst_offset_residual(&base, &fit, d, &grid(23, 19)).unwrap();
     assert!(
         worst <= cert.hull_sup,
@@ -1194,13 +1215,14 @@ fn a_patch_with_more_spans_than_the_cap_seeds_refuses_before_round_0() {
         }
     }
     let base = NurbsSurface::new(kv.clone(), kv, control, vec![1.0; n * n]).unwrap();
-    match fit_offset_at(&base, 0.05, 1e-6, band()) {
-        Err(ref e @ OffsetFitError::SeedOverCap { cap, grid }) => {
-            assert_eq!(cap, OFFSET_FIT_SAMPLE_CAP);
+    match fit_offset_at(&base, 0.05, 1e-6, band(), geom_core::WorkAllowance::ONE) {
+        Err(ref e @ OffsetFitError::SeedOverCap { capped, grid }) => {
+            assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
             assert_eq!(grid, (49, 49));
             assert!(
-                e.render(geom_brep::recourse::Reading::Build)
-                    .ends_with("Recourse: split the face"),
+                e.render(geom_brep::recourse::Reading::Build).ends_with(
+                    "Recourse: allow more work, with a work factor above 1, or split the face"
+                ),
                 "{e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
             );
@@ -1280,7 +1302,7 @@ fn a_knot_span_a_few_ulps_wide_refuses_on_its_span() {
         }),
     ];
     for (name, base, arm) in rows {
-        match fit_offset_at(&base, 0.01, 1e-4, band()) {
+        match fit_offset_at(&base, 0.01, 1e-4, band(), geom_core::WorkAllowance::ONE) {
             Err(e) => {
                 assert!(arm(&e), "{name}: refused on another arm: {e:?}");
                 let msg = e.render(geom_brep::recourse::Reading::Build);
@@ -1302,7 +1324,7 @@ fn a_knot_span_a_few_ulps_wide_refuses_on_its_span() {
 #[test]
 fn a_bound_found_then_lost_carries_the_bound_it_lost() {
     let base = quarter_cylinder(1.0, 1.0);
-    match fit_offset_at(&base, -2e-8, 1e-15, band()) {
+    match fit_offset_at(&base, -2e-8, 1e-15, band(), geom_core::WorkAllowance::ONE) {
         Err(OffsetFitError::BoundNotFinite {
             rounds,
             grid,
@@ -1333,37 +1355,40 @@ fn a_bound_found_then_lost_carries_the_bound_it_lost() {
 fn a_round_whose_bound_rose_takes_the_both_directions_step() {
     let base = bumpy_patch();
     let d = 5e-6;
-    let (_, at5) = fit_offset_at(&base, d, 2e-9, band()).unwrap_or_else(|e| {
-        panic!(
-            "the bumpy patch refused 2e-9: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let (_, at5) = fit_offset_at(&base, d, 2e-9, band(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "the bumpy patch refused 2e-9: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     assert!(
         at5.rounds == 5 && (at5.hull_sup - 1.1270741e-9).abs() < 1e-14,
         "round {} carries {:e}",
         at5.rounds,
         at5.hull_sup
     );
-    let (_, past) = fit_offset_at(&base, d, 1.1e-9, band()).unwrap_or_else(|e| {
-        panic!(
-            "the bumpy patch refused 1.1e-9: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    });
+    let (_, past) = fit_offset_at(&base, d, 1.1e-9, band(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| {
+            panic!(
+                "the bumpy patch refused 1.1e-9: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
     assert!(
         past.rounds > 6,
         "a request under round 5's bound certified on round {}, so round 6 did not rise",
         past.rounds
     );
-    match fit_offset_at(&base, d, 1e-15, band()) {
+    match fit_offset_at(&base, d, 1e-15, band(), geom_core::WorkAllowance::ONE) {
         Err(OffsetFitError::WallReached {
-            wall: OffsetFitWall::SampleCap { .. },
+            capped,
             rounds,
             grid,
             achieved,
             ..
         }) => {
+            assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
             assert_eq!((rounds, grid), (9, (38, 37)));
             assert!(
                 (achieved - 7.3787e-11).abs() < 1e-14,
@@ -1371,5 +1396,100 @@ fn a_round_whose_bound_rose_takes_the_both_directions_step() {
             );
         }
         other => panic!("expected the bumpy patch to refine to the cap: {other:?}"),
+    }
+}
+
+// ---------------------------------------------------------------------
+// The allowed work
+// ---------------------------------------------------------------------
+
+/// A bilinear saddle a metre high and two wide, its top edge tilted by
+/// `tilt`, standing `at` metres out along `x`.
+fn saddle(tilt: f64, at: f64) -> NurbsSurface<f64> {
+    let corners = [
+        (1.0, -1.0, 0.0),
+        (1.0 + tilt, -1.0, 1.0),
+        (1.0, 1.0, 0.0),
+        (1.0 - tilt, 1.0, 1.0),
+    ];
+    let control = corners.map(|(x, y, z)| Point3::new(at + x, y, z));
+    NurbsSurface::new(kv1(), kv1(), control.to_vec(), vec![1.0; 4]).unwrap()
+}
+
+/// **A fit out of allowed work answers for a script that reads nothing
+/// but the cap**: at a factor of 1 the saddle's fit stops within the
+/// sample cap at 1.73e-9 m against 1e-9 m, still falling, and doubling
+/// the factor while the refusal says a cap was reached gets the fit.
+///
+/// Mutants: a factor that multiplies no cap never leaves the loop; a
+/// refusal that says no cap leaves it unanswered.
+#[test]
+fn a_retry_on_the_reached_cap_alone_gets_the_fit() {
+    let base = saddle(0.6, 0.0);
+    let mut factor = 1;
+    let fit = loop {
+        match fit_offset_at(&base, 0.05, 1e-9, band(), times(factor)) {
+            Err(e) if e.capped().is_some() && factor < 8 => {
+                let out = e.capped().unwrap().ran_out();
+                assert_eq!(out.cap(), OFFSET_FIT_SAMPLE_CAP);
+                assert_eq!(out.factor().map(|f| f.get()), Some(factor));
+                factor *= 2;
+            }
+            other => break other,
+        }
+    };
+    let (_, cert) = fit.unwrap();
+    assert_eq!(factor, 2);
+    assert!(cert.hull_sup <= 1e-9, "{:e}", cert.hull_sup);
+}
+
+/// **A fit no factor brings to an answer ends as a stall.** Two million
+/// metres out the certificate's arithmetic floors the bound at about
+/// 1.6e-9 m, so 1e-15 m is out of reach. The bound still falls where the
+/// cap stops a factor of 1, which is a cap reached; allowed four times
+/// the work the loop meets the floor, stops of itself, and says no cap.
+///
+/// Mutant: a wall that speaks over the stall says a cap at 4 too.
+#[test]
+fn a_fit_with_no_answer_is_capped_and_then_stalls() {
+    let base = saddle(0.2, 2e6);
+    let refused = |factor| fit_offset_at(&base, 0.05, 1e-15, band(), times(factor)).unwrap_err();
+    let first = refused(1);
+    assert!(
+        matches!(first, OffsetFitError::WallReached { .. }) && first.capped().is_some(),
+        "{first:?}"
+    );
+    let last = refused(4);
+    assert!(
+        matches!(last, OffsetFitError::RefinementStalled { .. }) && last.capped().is_none(),
+        "{last:?}"
+    );
+}
+
+/// **A factor decides whether there is an answer, never which**: each
+/// fit a factor of 1 answers is the same at 2 and 8, its net, its knots
+/// and its certificate, bit for bit.
+///
+/// Mutant: a factor read anywhere but in the two caps (the seed, the
+/// marking, the step) moves a net.
+#[test]
+fn a_larger_factor_moves_no_fit() {
+    let rows: [(&str, NurbsSurface<f64>, f64, f64); 5] = [
+        ("the bumpy patch", bumpy_patch(), 0.05, 1e-5),
+        ("the bumpy patch, inward", bumpy_patch(), -0.05, 1e-5),
+        ("a quarter cylinder", quarter_cylinder(1.0, 1.0), 0.1, 1e-6),
+        ("a sphere band", sphere_band(1.0, -0.4, 0.5), 0.1, 1e-5),
+        ("a saddle", saddle(0.2, 0.0), 0.05, 1e-8),
+    ];
+    for (name, base, d, tolerance) in rows {
+        // `{:?}` prints the shortest decimal that reads back as the same
+        // bits, so equal text is equal bits.
+        let fit = |factor| {
+            let answer = fit_offset_at(&base, d, tolerance, band(), times(factor));
+            format!("{:?}", answer.unwrap_or_else(|e| panic!("{name}: {e:?}")))
+        };
+        let at_1 = fit(1);
+        assert_eq!(at_1, fit(2), "{name}");
+        assert_eq!(at_1, fit(8), "{name}");
     }
 }

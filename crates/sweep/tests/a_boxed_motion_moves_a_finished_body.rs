@@ -13,9 +13,10 @@
 use core::f64::consts::TAU;
 
 use geom_core::k_stats::Bracket;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Arc2, Bounds, Decide, Interval, ParamSymbol, Point2, Real, RigidMotion, Sym, SymBudget, Tol,
-    UnitVec3, Vec3,
+    Arc2, Decide, Interval, ParamSymbol, Point2, Real, RigidMotion, Sym, SymBudget, Tol, UnitVec3,
+    Vec3,
 };
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
@@ -89,7 +90,7 @@ fn a_boxed_turn_decides_the_session_box_and_nothing_of_tier_3() {
             "{lane}: the move runs no finish"
         );
         let asked: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
-        assert_eq!(asked, ["session_box_reach"], "{lane}");
+        assert_eq!(asked, [geom_brep::SessionBoxRead::Reach.erased()], "{lane}");
     }
     let (lo, hi) = (-0.01, 0.01);
     moved("Interval", Interval::from_bounds(lo, hi));
@@ -119,7 +120,12 @@ fn a_boxed_translation_and_a_boxed_turn_move_a_finished_cylinder() {
     ))
     .unwrap();
     let band = geom_core::Band::linear(tol()).unwrap();
-    let axis = UnitVec3::new(Vec3::new(iv(1.0), iv(0.0), iv(0.0)), "a boxed turn", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let turn = RigidMotion::rotation(axis, Interval::from_bounds(0.3, 0.31)).unwrap();
     for (what, motion) in [("the boxed translation", shift), ("the boxed turn", turn)] {
         let moved = source
@@ -157,7 +163,12 @@ fn a_boxed_translation_and_a_boxed_turn_move_a_finished_cylinder() {
 fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
     let source = cylinder::<Interval>();
     let band = geom_core::Band::linear(tol()).unwrap();
-    let axis = UnitVec3::new(Vec3::new(iv(1.0), iv(0.0), iv(0.0)), "a boxed turn", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let turn = RigidMotion::rotation(axis, Interval::from_bounds(0.3, 0.31)).unwrap();
     let half = 0.25;
     let shift = RigidMotion::translation(Vec3::new(
@@ -177,7 +188,7 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
             "{what}: the refusal names its findings"
         );
         for finding in findings {
-            let text = finding.to_string();
+            let text = finding.render(geom_brep::recourse::Reading::AtRest);
             assert!(
                 !text.contains("report it"),
                 "{what}: an undecided reading reads as a kernel defect: {text}"
@@ -195,9 +206,10 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
                         )
                 }
                 topo::ValidationError::PlanarFaceEscalated { .. }
-                | topo::ValidationError::PlanarBoundaryEscalated { .. } => {
-                    text.ends_with("is undecided")
-                }
+                | topo::ValidationError::PlanarBoundaryEscalated { .. } => text.ends_with(
+                    "is undecided. Recourse: move the geometry so the boundary lies clearly \
+                         on the face it bounds at this tolerance",
+                ),
                 _ => text.ends_with(geom_brep::recourse::BOX_SCALAR_RECOURSE),
             };
             assert!(

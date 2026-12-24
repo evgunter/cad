@@ -29,6 +29,7 @@ pub fn quarter_tan(segment: &Segment<f64>) -> f64 {
     match segment {
         Segment::Line => 0.0,
         Segment::Arc(arc) => arc.quarter_tan(),
+        &profile::Segment::Ellipse(_) => profile::test_support::no_ellipse_arc(),
     }
 }
 
@@ -77,29 +78,29 @@ pub fn half_turn_radius<T: Real>(err: &PathError<T>) -> Option<Option<f64>> {
 
 /// **What the half-turn class takes from grid A at this ε row**:
 /// `(incoming, outgoing, refusals)`, its anchor-fit entries by side and
-/// the authorings that built and now refuse. At ε = 1e-12 a fillet
-/// within about 23° of a half turn refuses `NearHalfTurn`
-/// (`fillet_half_turn`); at the wider rows the run's rounding reach
+/// the authorings that built and now refuse. At the least ε a fillet
+/// within about 33° of a half turn refuses `NearHalfTurn`
+/// (`profile::Gate::FilletHalfTurn`); at the wider rows the run's rounding reach
 /// covers every grid-A corner. Pinned per row, measured on the commit
 /// that adds the class.
 pub fn grid_a_half_turn() -> (usize, usize, usize) {
-    match format!("{:e}", tol().eps()).as_str() {
-        "1e-12" => (HALF_TURN_IN, HALF_TURN_OUT, HALF_TURN_REFUSALS),
+    match test_utils::eps_row(tol().eps()).as_str() {
+        "least" => (HALF_TURN_IN, HALF_TURN_OUT, HALF_TURN_REFUSALS),
         _ => (0, 0, 0),
     }
 }
 
-/// Grid A's anchor-fit entries the half-turn class takes at 1e-12, on
+/// Grid A's anchor-fit entries the half-turn class takes at the least ε, on
 /// the incoming and the outgoing leg, and the authorings it newly
 /// refuses ([`grid_a_half_turn`]).
-const HALF_TURN_IN: usize = 23;
-const HALF_TURN_OUT: usize = 35;
-const HALF_TURN_REFUSALS: usize = 27;
+const HALF_TURN_IN: usize = 69;
+const HALF_TURN_OUT: usize = 93;
+const HALF_TURN_REFUSALS: usize = 75;
 
 /// **A request followed through the half-turn class**: the request at
 /// radius `r`; where its fillet turns so nearly a half turn that the
 /// run's rounding reach does not place it (`CornerReason::NearHalfTurn`:
-/// at ε = 1e-12, within about 23° of a half turn), the refusal's two
+/// at the least ε, within about 33° of a half turn), the refusal's two
 /// levers in turn: the largest radius it names, which the decided-tangent
 /// arm builds where the legs hold it, then a radius well below, `r`
 /// halved until the fillet turns clear of the half turn.
@@ -296,7 +297,8 @@ pub fn is_enclosing<T: Real>(err: &PathError<T>) -> bool {
 /// The K funnel name this suite's authored frame axes are decided
 /// under. One name for both, because which axis a refusal names is the
 /// refusal's own field.
-pub const FRAME_AXIS_SITE: &str = "profile_test_frame_axis";
+pub const FRAME_AXIS_SITE: geom_core::test_support::StandIn =
+    geom_core::test_support::StandIn::Reading;
 
 /// A frame witness from an authored pair — the mint every plane in
 /// this suite goes through, spelled once.
@@ -1399,27 +1401,36 @@ pub fn grid_a(
 ///   the fillet is short enough to be stored as its chord. That chord
 ///   turns from the fillet by half its sweep over its own length, about
 ///   four times its sagitta, and where that reads in band the door
-///   escalates on `path_fillet_joint_turn`.
+///   escalates on `profile::Gate::PathFilletJointTurn`.
 ///
 /// Neither is the fillet corner's fit, whose gates classify on the
 /// exact band.
 pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
     match e.refusal() {
         PathError::Escalated { source, .. }
-            if source.predicate.is_some_and(|p| {
-                p.starts_with("path_junction_") || p == "path_fillet_joint_turn"
-            }) =>
+            if matches!(
+                source.decided::<profile::Gate>(),
+                Some(
+                    profile::Gate::PathJunctionSide
+                        | profile::Gate::PathJunctionTurn
+                        | profile::Gate::PathFilletJointTurn
+                )
+            ) =>
         {
-            Some(source.predicate.unwrap_or("<unnamed>"))
+            source.predicate.map(|p| p.name())
         }
         PathError::JunctionTurnWithinTolerance { .. } => Some("JunctionTurnWithinTolerance"),
         _ => None,
     }
 }
 
-/// The least ε a CI row runs at, where grid A's anchor-fit census is read
-/// whole: no overrun on the grid lies inside that row's band.
-const LEAST_ROW_EPS: f64 = 1e-12;
+/// The least ε a CI row runs at ([`test_utils::least_eps`]), where grid
+/// A's anchor-fit census is read whole: no overrun on the grid lies inside
+/// that row's band. A child handed an ε the run refuses would read its
+/// census at the default ε instead, so the ε is the file's own.
+fn least_row_eps() -> f64 {
+    test_utils::least_eps()
+}
 
 /// The environment [`child_grid_a_anchor_fits`] reads.
 const GRID_A_CHILD_OUT: &str = "PROFILE_GRID_A_ANCHOR_FITS_OUT";
@@ -1429,10 +1440,10 @@ const GRID_A_CHILD_OUT: &str = "PROFILE_GRID_A_ANCHOR_FITS_OUT";
 /// refusals they were. A leg's run is decided on the band validation
 /// reads a segment's length on, which widens with ε, so a refusal whose
 /// candidates' runs a setback overruns by less than K·ε is, at this row,
-/// an in-band `fillet_leg_fit` escalation instead, and its anchor-fit
+/// an in-band `profile::Gate::FilletLegFit` escalation instead, and its anchor-fit
 /// entries leave the census. Computed, not pinned: grid A's entries are
-/// read whole at [`LEAST_ROW_EPS`] in a child process, and those of the
-/// authorings that escalate on `fillet_leg_fit` at this row are counted.
+/// read whole at [`least_row_eps`] in a child process, and those of the
+/// authorings that escalate on `profile::Gate::FilletLegFit` at this row are counted.
 pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     let out =
         std::env::temp_dir().join(format!("profile_grid_a_anchor_fits_{}", std::process::id()));
@@ -1442,14 +1453,15 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     };
     let status = std::process::Command::new(std::env::current_exe().expect("test exe path"))
         .args([probe.as_str(), "--exact", "--nocapture"])
-        .env("CAD_TOLERANCE_EPS", format!("{LEAST_ROW_EPS:e}"))
+        .env("CAD_TOLERANCE_EPS", format!("{:e}", least_row_eps()))
         .env("CAD_AMBIGUITY_K", format!("{}", tol().k()))
         .env(GRID_A_CHILD_OUT, &out)
         .status()
         .expect("the child spawns");
     assert!(
         status.success(),
-        "the grid-A child at ε = {LEAST_ROW_EPS:e} failed"
+        "the grid-A child at ε = {:e} failed",
+        least_row_eps()
     );
     let read = std::fs::read_to_string(&out).expect("the child wrote");
     std::fs::remove_file(&out).expect("the child's file is removed");
@@ -1457,7 +1469,7 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     grid_a(|n, _, _, res| {
         if let Err(e) = res
             && let PathError::Escalated { source, .. } = e.refusal()
-            && source.predicate == Some("fillet_leg_fit")
+            && source.predicate == Some(profile::Gate::FilletLegFit.erased())
         {
             taken.insert(n);
         }
@@ -1506,10 +1518,10 @@ fn child_grid_a_anchor_fits() {
 /// run's ε row, pinned per row so a fillet answer cannot slide into
 /// that bucket unnoticed. A row CI does not gate has no pin.
 pub fn past_the_corner_pin() -> Option<usize> {
-    match format!("{:e}", tol().eps()).as_str() {
+    match test_utils::eps_row(tol().eps()).as_str() {
         "1e-6" => Some(16),
         "1e-9" => Some(4),
-        "1e-12" => Some(0),
+        "least" => Some(0),
         _ => None,
     }
 }

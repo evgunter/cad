@@ -105,7 +105,7 @@ struct Pair<'b, T: Decide> {
     e: EdgeGeo<T>,
 }
 
-impl<'b, T: Decide> Pair<'b, T> {
+impl<'b, T: crate::props::AtRestPolicy> Pair<'b, T> {
     fn new(body: &'b Body<T>, face: FaceKey, [p0, p1]: [Point3<T>; 2]) -> Self {
         Self {
             body,
@@ -127,7 +127,7 @@ impl<'b, T: Decide> Pair<'b, T> {
         let declared = Declared::index(&self.geo, &ContactRecords::default());
         let mut errors = Vec::new();
         let (e, f) = (&self.e, self.f());
-        pair_edge_face(self.body, &self.geo, &declared, band, e, f, &mut errors);
+        let _ = pair_edge_face(self.body, &self.geo, &declared, band, e, f, &mut errors);
         errors
     }
 

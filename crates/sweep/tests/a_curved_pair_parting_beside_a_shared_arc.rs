@@ -124,8 +124,9 @@ fn posed<T: Scalar>(body: &topo::AtRestBody<T>) -> Vec<(&'static str, topo::AtRe
         tol(),
     )
     .unwrap();
-    let mirrored = topo::test_support::completed(topo::mirror_body(body, &across).unwrap(), tol())
-        .expect("the mirror image's rows complete");
+    let mirrored =
+        topo::test_support::completed(topo::mirror_body(body, &across, tol()).unwrap(), tol())
+            .expect("the mirror image's rows complete");
     vec![
         ("as built", body.clone()),
         ("turned", rigid("turned", [2.0, 3.0, 6.0], 0.9, [0.0; 3])),

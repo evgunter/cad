@@ -6,7 +6,8 @@
 
 use geom::Frame;
 use geom::cover::Cover;
-use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real, Vec3};
 
 struct Lcg(u64);
 impl Lcg {
@@ -36,7 +37,7 @@ fn gap<T: Real>(fo: &Frame<T>, fi: &Frame<T>, big: f64, r_out: f64, r_in: f64) -
     let outer = Cover::torus(fo, T::from_f64(big), T::from_f64(r_out)).unwrap();
     let inner = Cover::torus(fi, T::from_f64(big), T::from_f64(r_in)).unwrap();
     let site = outer.about().into_iter().next().unwrap();
-    outer.range_about(&site).0 - inner.range_about(&site).1
+    outer.nearest_about(&site) - inner.farthest_about(&site)
 }
 
 fn unit(x: [f64; 3]) -> [f64; 3] {

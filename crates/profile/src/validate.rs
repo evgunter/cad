@@ -7,16 +7,23 @@
 //!    is one arc segment at one vertex, so a closed carrier is one
 //!    segment).
 //! 2. **Degeneracy and consistency** — no zero-length segments, via
-//!    the `vertex_separation` distance predicate (chord-level vertex
-//!    coincidence) or `full_turn_reach` (a full turn's reach), in-band
+//!    the `Gate::VertexSeparation` distance predicate (chord-level vertex
+//!    coincidence) or `Gate::FullTurnReach` (a full turn's reach), in-band
 //!    ⇒ escalation (the Q1 sliver semantics); and, for a table's arcs,
 //!    the three consistency checks of each stored carrier against its
 //!    vertices, past the scene's resolution refused as unreadable
-//!    rather than inconsistent (`seg::build_loop_seg`). A
+//!    rather than inconsistent (`seg::build_loop_seg`), and an
+//!    ellipse's two semi-axes, each positive and the two apart. A
 //!    [`ConstructedProfile`]'s arcs were verified at their
 //!    construction and skip them.
 //! 3. **Simplicity** — pairwise closed-form segment/segment contact
 //!    classification (line/line, line/arc, arc/arc; O(n²), fine at M2).
+//!    *Not yet*: a pair with an ellipse arc in it, which refuses as
+//!    [`ProfileError::EllipsePairUnbuilt`]
+//!    (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`),
+//!    so a loop validates with an ellipse arc in it only as that arc's
+//!    one full turn, the profile's only loop. An ellipse arc flat to
+//!    the band is a line by then, and its loop is read as any other.
 //!    Adjacent segments may share exactly their common vertex; any other
 //!    contact is a typed error. Tangential contact (touching without
 //!    crossing) is semantically indeterminate and escalates as
@@ -25,13 +32,13 @@
 //!    and endpoints certify it clear of the whole line. Where a span
 //!    definitely misses a candidate contact, a tangency point or a
 //!    crossing, the pair touches wherever a segment end stands within
-//!    ε of the other segment (`circle_side` or `chord_side`, then its
+//!    ε of the other segment (`Gate::CircleSide` or `Gate::ChordSide`, then its
 //!    span): the carriers stay within ε for ≈ √(2rε) about a tangency,
 //!    and for ≈ ε/sin φ about a crossing at angle φ. A span that reads
 //!    a candidate in band settles it the same way when its end nearest
-//!    the candidate (`nearer_end`) stands within ε of the other carrier
+//!    the candidate (`Gate::NearerEnd`) stands within ε of the other carrier
 //!    and definitely nearer that candidate than the carriers' other one
-//!    (`own_candidate`), so inside the candidate's own stretch;
+//!    (`Gate::OwnCandidate`), so inside the candidate's own stretch;
 //!    otherwise the pair escalates. The pass reads where a loop meets
 //!    itself, never how far two adjacent segments run within ε of each
 //!    other past their joint: that neighbourhood is the joint's own,
@@ -47,10 +54,10 @@
 //!    sweep's second-order question, asked where it becomes one.
 //! 4. **Tangent joints** (D1's profile tangency) — every *joint*
 //!    (adjacent-segment junction at its shared vertex) is classified by
-//!    [`seg::joint_tangency`]: carrier identity first (`chord_side` of
-//!    a line/line joint's far endpoint, `carrier_circles_identity` of
+//!    [`seg::joint_tangency`]: carrier identity first (`Gate::ChordSide` of
+//!    a line/line joint's far endpoint, `Gate::CarrierCirclesIdentity` of
 //!    an arc/arc one), then the joint's turn levered by the shorter of
-//!    its two legs' arms (`path_junction_turn`, through
+//!    its two legs' arms (`Gate::PathJunctionTurn`, through
 //!    [`seg::junction_turn`], the one reading and the one arm the path
 //!    door asks of the same junction — no new ε). A joint whose turn reads Zero,
 //!    or whose carriers are one, is a tangent joint: identity is a fact
@@ -112,44 +119,52 @@
 //!
 //! | predicate | margin | lever arm |
 //! |---|---|---|
-//! | `vertex_separation` | chord length | direct displacement |
-//! | `segment_straightness` | sagitta (L/2)·tan(Δθ/4) | half-chord (tan(Δθ/4) → meters) |
-//! | `full_turn_reach` | a full turn's reach 2r·\|Δθ\|/2π | diameter |
-//! | `full_turn_sense` | a full turn's signed reach 2r·Δθ/2π | diameter |
-//! | `arc_radius` | a table arc's stored radius r, definitely positive | direct |
-//! | `arc_start_on_carrier` | ‖a − c‖ − r | direct |
-//! | `arc_landing` | ‖a turned by Δθ about c − b‖ | direct |
-//! | `arc_sweep_length` | the arc length r·Δθ, definitely nonzero (its sign the turn sense) | radius |
-//! | `arc_sweep_range` | the gap r·(2π − \|Δθ\|) to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | radius |
-//! | `arc_diameter_clearance` | 2r − half-span chord | ≈ L²/16r near full arcs |
-//! | `chord_side` | ⟂ distance to chord line | direct |
-//! | `circle_side` | ‖q − c‖ − r | direct |
-//! | `line_span` | min(t, L−t) along carrier | direct |
-//! | `nearer_end` | (q − a)·û − L/2 along the chord | direct |
-//! | `own_candidate` | ‖e − q′‖ − ‖e − q‖ | direct |
-//! | `arc_span` | chordal defect from apex | ×1/cos(θ/4) near full arcs |
-//! | `carrier_line_circle` | r − |h| clearance | tangency: r·φ²/2 |
-//! | `carrier_circles_identity` | d + |Δr| | direct |
-//! | `carrier_circles_external` | d − (r₁+r₂) | direct |
-//! | `carrier_circles_internal` | d − |Δr| | direct |
-//! | `path_junction_turn` | sin φ · arm | the shorter of the two legs' arms, each a line's length or an arc's min(radius, chord) |
-//! | `carrier_circles_chord` | the radical foot's mean depth inside both circles, or zero outside them | direct |
-//! | `arc_apex_identity` | apex distance | direct |
-//! | `segment_gap` | gap between two segments' projections on either one's axis, less their rounding (`geom_core::one_line`) | direct |
-//! | `collinear_overlap` | overlap length along the host's axis, less and plus its rounding (`geom_core::one_line`) | direct |
-//! | `contact_at_shared_vertex` | contact-to-vertex distance | direct |
-//! | `ray_side` | ⟂ distance to ray line | direct |
-//! | `ray_advance` | ray parameter | direct |
-//! | `loop_orientation` | twice the signed area, read for its sign alone | none: no length is claimed ([`geom_core::Band::enclosure_sign`]) |
-//! | `canonical_order_x` / `_y` | coordinate difference | exact-order band (see below) |
-//! | `fillet_leg_fit` | leg length − tangent setback (the run) | linear band, the one `vertex_separation` reads a segment on; fired in the fillet CONSTRUCTORS, not here |
-//! | `fillet_leg_reach` | tangent setback from the corner | exact-order band; the constructor's corner-side extent test (M5 S2) |
-//! | `fillet_corner_arm` | min leg lever arm | linear band; the collapsed-arm gate (M5 S2) |
-//! | `fillet_corner_turn` | sin φ · arm | linear band; φ the corner's turn, arm = min(leg extents, leg carrier radii) |
-//! | `fillet_offset_line_circle` | \|ρ\| − \|h\| clearance | linear band; offset-carrier intersection (M5 S2) |
-//! | `fillet_offset_circles_external` | \|ρ₁\|+\|ρ₂\| − d | linear band; offset-carrier intersection (M5 S2) |
-//! | `fillet_offset_circles_internal` | d − \|\|ρ₁\|−\|ρ₂\|\| | linear band; offset-carrier intersection (M5 S2) |
-//! | `fillet_enclosing_carrier` | ρ = R − σ·τ·r, one per circular leg | linear band; Negative is the permanently refused enclosing class and Zero the fillet circle that is the carrier itself (`crates/profile/README.md`) |
+//! | `Gate::VertexSeparation` | chord length | direct displacement |
+//! | `Gate::SegmentStraightness` | sagitta (L/2)·tan(Δθ/4); an ellipse arc's apex to its chord's midpoint, signed by the sweep | half-chord (tan(Δθ/4) → meters); direct |
+//! | `Gate::FullTurnReach` | a full turn's reach 2r·\|Δθ\|/2π | diameter (an ellipse's lesser axis) |
+//! | `Gate::FullTurnSense` | a full turn's signed reach 2r·Δθ/2π | diameter (an ellipse's lesser axis) |
+//! | `Gate::ArcRadius` | a table arc's stored radius r, definitely positive | direct |
+//! | `Gate::ArcStartOnCarrier` | ‖a − c‖ − r | direct |
+//! | `Gate::ArcLanding` | ‖a turned by Δθ about c − b‖ | direct |
+//! | `Gate::ArcSweepLength` | the arc length r·Δθ, definitely nonzero (its sign the turn sense) | radius |
+//! | `Gate::ArcSweepRange` | the gap r·(2π − \|Δθ\|) to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | radius |
+//! | `Gate::EllipseSemiAxis` | each of a table ellipse's stored semi-axes, definitely positive | direct |
+//! | `Gate::EllipseSemiAxesApart` | the two semi-axes' difference, definitely nonzero | direct |
+//! | `Gate::EllipseEndsOnCarrier` | how far the farther of a and b is off the ellipse, from below ([`Ellipse2::off_carrier_at_least`]) and from above ([`Ellipse2::off_carrier`]) | direct |
+//! | `Gate::EllipseEndsStraddle` | that distance, nothing from below and something from above | direct |
+//! | `Gate::EllipseLanding` | the greater of ‖a carried by ΔE along the ellipse − b‖ and ‖b carried by −ΔE − a‖ | direct |
+//! | `Gate::EllipseSweepLength` | min(semi-axes)·ΔE, definitely nonzero | lesser semi-axis |
+//! | `Gate::EllipseSweepRange` | the gap 2π − \|ΔE\| to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | the semi-axes, as the speed's bounds |
+//! | `Gate::EllipseSweepStraddle` | the same gap, where the two bounds disagree | the semi-axes |
+//! | `Gate::ArcDiameterClearance` | 2r − half-span chord | ≈ L²/16r near full arcs |
+//! | `Gate::ChordSide` | ⟂ distance to chord line | direct |
+//! | `Gate::CircleSide` | ‖q − c‖ − r | direct |
+//! | `Gate::LineSpan` | min(t, L−t) along carrier | direct |
+//! | `Gate::NearerEnd` | (q − a)·û − L/2 along the chord | direct |
+//! | `Gate::OwnCandidate` | ‖e − q′‖ − ‖e − q‖ | direct |
+//! | `Gate::ArcSpan` | chordal defect from apex | ×1/cos(θ/4) near full arcs |
+//! | `Gate::CarrierLineCircle` | r − |h| clearance | tangency: r·φ²/2 |
+//! | `Gate::CarrierCirclesIdentity` | d + |Δr| | direct |
+//! | `Gate::CarrierCirclesExternal` | d − (r₁+r₂) | direct |
+//! | `Gate::CarrierCirclesInternal` | d − |Δr| | direct |
+//! | `Gate::PathJunctionTurn` | sin φ · arm | the shorter of the two legs' arms, each a line's length, an arc's min(radius, chord), or an ellipse arc's min(conjugate semi-diameter at that end, chord) |
+//! | `Gate::CarrierCirclesChord` | the radical foot's mean depth inside both circles, or zero outside them | direct |
+//! | `Gate::ArcApexIdentity` | apex distance | direct |
+//! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis, less their rounding (`geom_core::one_line`) | direct |
+//! | `Gate::CollinearOverlap` | overlap length along the host's axis, less and plus its rounding (`geom_core::one_line`) | direct |
+//! | `Gate::ContactAtSharedVertex` | contact-to-vertex distance | direct |
+//! | `Gate::RaySide` | ⟂ distance to ray line | direct |
+//! | `Gate::RayAdvance` | ray parameter | direct |
+//! | `Gate::LoopOrientation` | twice the signed area, read for its sign alone | none: no length is claimed ([`geom_core::Band::enclosure_sign`]) |
+//! | `Gate::CanonicalOrderX` / `Gate::CanonicalOrderY` | coordinate difference | exact-order band (see below) |
+//! | `Gate::FilletLegFit` | leg length − tangent setback (the run) | linear band, the one `Gate::VertexSeparation` reads a segment on; fired in the fillet CONSTRUCTORS, not here |
+//! | `Gate::FilletLegReach` | tangent setback from the corner | exact-order band; the constructor's corner-side extent test (M5 S2) |
+//! | `Gate::FilletCornerArm` | min leg lever arm | linear band; the collapsed-arm gate (M5 S2) |
+//! | `Gate::FilletCornerTurn` | sin φ · arm | linear band; φ the corner's turn, arm = min(leg extents, leg carrier radii) |
+//! | `Gate::FilletOffsetLineCircle` | \|ρ\| − \|h\| clearance | linear band; offset-carrier intersection (M5 S2) |
+//! | `Gate::FilletOffsetCirclesExternal` | \|ρ₁\|+\|ρ₂\| − d | linear band; offset-carrier intersection (M5 S2) |
+//! | `Gate::FilletOffsetCirclesInternal` | d − \|\|ρ₁\|−\|ρ₂\|\| | linear band; offset-carrier intersection (M5 S2) |
+//! | `Gate::FilletEnclosingCarrier` | ρ = R − σ·τ·r, one per circular leg | linear band; Negative is the permanently refused enclosing class and Zero the fillet circle that is the carrier itself (`crates/profile/README.md`) |
 //!
 //! Every `fillet_*` row above fires in
 //! the arc-carrier fillet construction (construction sugar's one
@@ -184,13 +199,14 @@
 
 use core::fmt;
 
-use crate::gate::{Escalation, Gate, decide, prove};
+use crate::gate::{Escalation, Gate};
+use geom_core::k_stats::{decide, prove};
 use geom_core::{
-    Arc2, ArcSweep, Band, BandError, COINCIDENCE_RECOURSE, Decide, Indeterminate,
+    Arc2, ArcSweep, Band, BandError, COINCIDENCE_RECOURSE, Decide, Ellipse2, Indeterminate,
     KERNEL_DEFECT_ENDING, Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
 };
 
-pub(crate) use scene::ARC_SCENE_RESOLUTION_RECOURSE;
+pub(crate) use scene::{ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_SCENE_RESOLUTION_RECOURSE};
 
 /// The scene-resolution lever, in a module of its own so this module's
 /// public path does not carry it: the crate root re-exports it under
@@ -212,7 +228,17 @@ pub(crate) mod scene {
     )]
     pub const ARC_SCENE_RESOLUTION_RECOURSE: &str = "move the profile nearer the origin, or author \
          the arc with a smaller radius (a flatter arc stores its centre farther out)";
+
+    /// [`ARC_SCENE_RESOLUTION_RECOURSE`]'s lever for
+    /// [`crate::ProfileError::EllipseBelowSceneResolution`].
+    pub(crate) const ELLIPSE_SCENE_RESOLUTION_RECOURSE: &str =
+        "move the profile nearer the origin, or author the ellipse arc smaller or less slender";
 }
+
+/// The recourse of an ellipse whose semi-axes the tolerance cannot tell
+/// apart: a circle is a carrier of its own, and `arc_to` writes it.
+pub(crate) const ELLIPSE_NEAR_CIRCLE_RECOURSE: &str =
+    "write `arc_to` for a circular arc, or make the semi-axes differ by more";
 
 /// The recourse of an undecided read in the path door's read-back of a
 /// constructed arc (`seg::read_back_arc`): the read sits inside the
@@ -226,7 +252,8 @@ pub(crate) const ARC_READ_BACK_UNDECIDED_RECOURSE: &str = "move the profile near
      it as a possible kernel defect";
 
 use crate::seg::{
-    self, CKind, Consistency, PairOutcome, Seg, SegIssue, SegKind, ShapeIssue, build_loop_seg,
+    self, CKind, Consistency, PairOutcome, PairRefusal, Seg, SegIssue, SegKind, ShapeIssue,
+    build_loop_seg,
 };
 use crate::structure::{
     CanonicalStructure, Decision, DecisionValue, LoopCanonical, SegmentShape, StructureRefusal,
@@ -285,29 +312,29 @@ impl fmt::Display for ContactKind {
 /// which the two describe one arc.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArcCheck {
-    /// The stored radius is not definitely positive (`arc_radius`): no
+    /// The stored radius is not definitely positive (`Gate::ArcRadius`): no
     /// carrier for a vertex to lie on.
     Radius,
     /// The start vertex does not lie on the stored carrier
-    /// (`arc_start_on_carrier`: ‖a − c‖ − r).
+    /// (`Gate::ArcStartOnCarrier`: ‖a − c‖ − r).
     OnCarrier,
     /// The start, turned by the stored sweep about the stored centre,
-    /// does not land on the end vertex (`arc_landing`).
+    /// does not land on the end vertex (`Gate::ArcLanding`).
     Landing,
     /// The stored sweep is not in 0 < |Δθ| < 2π, or, for a full turn,
-    /// is not |Δθ| = 2π (`arc_sweep_range`).
+    /// is not |Δθ| = 2π (`Gate::ArcSweepRange`).
     SweepRange,
 }
 
 impl ArcCheck {
-    /// The predicate name the check decides under.
+    /// The gate the check decides under.
     #[must_use]
-    pub fn predicate(self) -> &'static str {
+    pub fn gate(self) -> Gate {
         match self {
-            Self::Radius => Gate::ArcRadius.predicate(),
-            Self::OnCarrier => Gate::ArcStartOnCarrier.predicate(),
-            Self::Landing => Gate::ArcLanding.predicate(),
-            Self::SweepRange => Gate::ArcSweepRange.predicate(),
+            Self::Radius => Gate::ArcRadius,
+            Self::OnCarrier => Gate::ArcStartOnCarrier,
+            Self::Landing => Gate::ArcLanding,
+            Self::SweepRange => Gate::ArcSweepRange,
         }
     }
 }
@@ -319,6 +346,52 @@ impl fmt::Display for ArcCheck {
             Self::OnCarrier => "its start vertex is off its carrier circle",
             Self::Landing => "its sweep does not carry its start vertex onto its end vertex",
             Self::SweepRange => "its sweep is not between zero and a full turn",
+        })
+    }
+}
+
+/// Which consistency check of a stored ellipse arc refused it
+/// ([`ProfileError::InconsistentEllipse`]): [`ArcCheck`]'s four, asked
+/// of an ellipse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EllipseCheck {
+    /// A stored semi-axis is not definitely positive
+    /// (`Gate::EllipseSemiAxis`): no carrier for a vertex to lie on.
+    SemiAxis,
+    /// A vertex does not lie on the stored carrier
+    /// (`Gate::EllipseEndsOnCarrier`).
+    OnCarrier,
+    /// The stored sweep does not carry one vertex along the ellipse onto
+    /// the other (`Gate::EllipseLanding`).
+    Landing,
+    /// The stored sweep is not in 0 < |ΔE| < 2π, or, for a full turn,
+    /// is not |ΔE| = 2π (`Gate::EllipseSweepRange`).
+    SweepRange,
+}
+
+impl EllipseCheck {
+    /// The gate the check decides under.
+    #[must_use]
+    pub fn gate(self) -> Gate {
+        match self {
+            Self::SemiAxis => Gate::EllipseSemiAxis,
+            Self::OnCarrier => Gate::EllipseEndsOnCarrier,
+            Self::Landing => Gate::EllipseLanding,
+            Self::SweepRange => Gate::EllipseSweepRange,
+        }
+    }
+}
+
+impl fmt::Display for EllipseCheck {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::SemiAxis => "a semi-axis is not positive",
+            Self::OnCarrier => "a vertex is off its carrier ellipse",
+            Self::Landing => "its sweep does not carry one vertex onto the other",
+            Self::SweepRange => {
+                "its sweep is not between zero and a full turn, or not a full turn where it is \
+                 the loop's one segment"
+            }
         })
     }
 }
@@ -498,10 +571,9 @@ impl fmt::Display for NoCornerReason {
 /// D9: never a panic). All indices reference the *input* profile.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProfileError {
-    /// The run's tolerance could not form a classification band — a
-    /// misconfigured ε **or** K, the two arms
-    /// [`Band::linear`](geom_core::Band::linear)'s `# Errors` states
-    /// with their conditions.
+    /// The run's tolerance could not form a classification band, on
+    /// the condition [`Band::linear`](geom_core::Band::linear)'s
+    /// `# Errors` states.
     Band(BandError),
     /// The sketch plane's placement has a component that is not finite
     /// for every value it stands for (poison, an infinity, or an
@@ -519,7 +591,7 @@ pub enum ProfileError {
     /// An arc segment is within tolerance of a full circle (its
     /// half-span chord reaches the carrier diameter at tolerance): the
     /// complement gap is a sliver and span classification would not be
-    /// honest there (the `arc_diameter_clearance` predicate — M2 PR 2
+    /// honest there (the `Gate::ArcDiameterClearance` predicate — M2 PR 2
     /// review fix). Split the arc at another vertex, or close it as a
     /// full circle: one arc at one vertex (D1's full turn).
     NearFullArc(SegmentRef),
@@ -535,7 +607,7 @@ pub enum ProfileError {
     },
     /// A consistency check read a stored arc off its vertices, but at a
     /// magnitude where `f64` rounding alone is past the band
-    /// (`arc_carrier_resolution`): the reading is the scene's
+    /// (`Gate::ArcCarrierResolution`): the reading is the scene's
     /// resolution, not a statement about the input, so the arc is
     /// refused as unreadable here rather than as inconsistent.
     ArcBelowSceneResolution {
@@ -545,12 +617,63 @@ pub enum ProfileError {
         check: ArcCheck,
         /// What that check classified.
         margin: MarginDiag,
-        /// What `arc_carrier_resolution` classified: K·ε/(n·2⁻⁵²) less
+        /// What `Gate::ArcCarrierResolution` classified: K·ε/(n·2⁻⁵²) less
         /// the check's magnitude, meters, for the check's stated
         /// rounding bound of n ulps — how far the magnitude sits below
         /// the one where that rounding reaches the escalation band (not
         /// positive here).
         headroom: MarginDiag,
+    },
+    /// A stored ellipse arc has no carrier, or disagrees with its own
+    /// vertices ([`EllipseCheck`]): [`ProfileError::InconsistentArc`] of
+    /// an ellipse.
+    InconsistentEllipse {
+        /// The offending segment.
+        at: SegmentRef,
+        /// The check that refused it.
+        check: EllipseCheck,
+    },
+    /// [`ProfileError::ArcBelowSceneResolution`] of an ellipse arc
+    /// (`Gate::EllipseCarrierResolution`). A landing's magnitude counts
+    /// how many times faster the ellipse is at one vertex than at the
+    /// other, which a vertex's rounding grows by.
+    EllipseBelowSceneResolution {
+        /// The segment.
+        at: SegmentRef,
+        /// The check whose difference could not be read.
+        check: EllipseCheck,
+        /// What that check classified.
+        margin: MarginDiag,
+        /// What `Gate::EllipseCarrierResolution` classified, read as
+        /// [`ProfileError::ArcBelowSceneResolution`]'s `headroom` is.
+        headroom: MarginDiag,
+    },
+    /// An ellipse arc's two semi-axes are within the tolerance of each
+    /// other (`Gate::EllipseSemiAxesApart`): to it the carrier is a
+    /// circle, which is an arc's.
+    EllipseNearCircle {
+        /// The segment.
+        at: SegmentRef,
+        /// The semi-axes' difference, as classified.
+        margin: MarginDiag,
+    },
+    /// One of two segments is an ellipse arc, and where an ellipse arc
+    /// meets another segment is not read yet. The refusal says nothing
+    /// about the profile, which may be valid.
+    EllipsePairUnbuilt {
+        /// One segment of the pair.
+        first: SegmentRef,
+        /// The other.
+        second: SegmentRef,
+    },
+    /// Whether a loop lies inside one that holds an ellipse arc is not
+    /// read yet. The refusal says nothing about the profile, which may
+    /// be valid.
+    EllipseContainmentUnbuilt {
+        /// The loop whose containment was asked.
+        loop_index: usize,
+        /// The loop holding the ellipse arc.
+        against_loop: usize,
     },
     /// Two segments meet where they may not (any contact other than
     /// adjacent segments' shared vertex).
@@ -700,12 +823,16 @@ impl ProfileError {
             | Self::NearFullArc(at)
             | Self::InconsistentArc { at, .. }
             | Self::ArcBelowSceneResolution { at, .. }
+            | Self::InconsistentEllipse { at, .. }
+            | Self::EllipseBelowSceneResolution { at, .. }
+            | Self::EllipseNearCircle { at, .. }
             | Self::Escalated {
                 site: EscalationSite::Segment(at),
                 ..
             } => segments(&[at]),
             Self::NonSimple { first, second, .. }
             | Self::TangentialContact { first, second }
+            | Self::EllipsePairUnbuilt { first, second }
             | Self::TangencyContradicted { first, second, .. }
             | Self::Escalated {
                 site: EscalationSite::SegmentPair(first, second),
@@ -723,10 +850,105 @@ impl ProfileError {
             Self::RayCastingExhausted {
                 loop_index,
                 against_loop,
+            }
+            | Self::EllipseContainmentUnbuilt {
+                loop_index,
+                against_loop,
             } => loops(&[*loop_index, *against_loop]),
             Self::MultipleOuterLoops { outer_loops } => loops(outer_loops),
             Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => ErrorPlaces::default(),
         }
+    }
+
+    /// **Whether this refusal of some of a profile's loops stands
+    /// whatever the profile's other loops are.** Every check but one
+    /// reads a loop alone, or two against each other, and a loop only
+    /// gets deeper as loops are added. Several outer loops do not stand:
+    /// a loop around them all makes them its holes.
+    fn stands_with_more_loops(&self) -> bool {
+        match self {
+            Self::MultipleOuterLoops { .. } => false,
+            Self::Band(_)
+            | Self::PlaneNotFinite
+            | Self::EmptyLoop { .. }
+            | Self::DegenerateSegment(_)
+            | Self::NearFullArc(_)
+            | Self::InconsistentArc { .. }
+            | Self::ArcBelowSceneResolution { .. }
+            | Self::InconsistentEllipse { .. }
+            | Self::EllipseBelowSceneResolution { .. }
+            | Self::EllipseNearCircle { .. }
+            | Self::EllipsePairUnbuilt { .. }
+            | Self::EllipseContainmentUnbuilt { .. }
+            | Self::NonSimple { .. }
+            | Self::TangentialContact { .. }
+            | Self::TangentJointOutOfRange { .. }
+            | Self::TangentJointOnFullTurn { .. }
+            | Self::TangencyContradicted { .. }
+            | Self::SliverLoop { .. }
+            | Self::NestingTooDeep { .. }
+            | Self::RayCastingExhausted { .. }
+            | Self::Escalated { .. }
+            | Self::Structure(_) => true,
+        }
+    }
+
+    /// The same refusal, each loop it names at `at` of its index: of
+    /// loops validated apart from their profile's others, `at` where
+    /// each is among them all.
+    fn renumbered(mut self, at: impl Fn(usize) -> usize) -> Self {
+        let seg = |s: &mut SegmentRef| s.loop_index = at(s.loop_index);
+        match &mut self {
+            Self::DegenerateSegment(s)
+            | Self::NearFullArc(s)
+            | Self::InconsistentArc { at: s, .. }
+            | Self::ArcBelowSceneResolution { at: s, .. }
+            | Self::InconsistentEllipse { at: s, .. }
+            | Self::EllipseBelowSceneResolution { at: s, .. }
+            | Self::EllipseNearCircle { at: s, .. }
+            | Self::Escalated {
+                site: EscalationSite::Segment(s),
+                ..
+            } => seg(s),
+            Self::NonSimple { first, second, .. }
+            | Self::TangentialContact { first, second }
+            | Self::EllipsePairUnbuilt { first, second }
+            | Self::TangencyContradicted { first, second, .. }
+            | Self::Escalated {
+                site: EscalationSite::SegmentPair(first, second),
+                ..
+            } => {
+                seg(first);
+                seg(second);
+            }
+            Self::EmptyLoop { loop_index }
+            | Self::TangentJointOutOfRange { loop_index, .. }
+            | Self::TangentJointOnFullTurn { loop_index }
+            | Self::SliverLoop { loop_index }
+            | Self::NestingTooDeep { loop_index, .. }
+            | Self::Escalated {
+                site: EscalationSite::Loop { loop_index },
+                ..
+            } => *loop_index = at(*loop_index),
+            Self::RayCastingExhausted {
+                loop_index,
+                against_loop,
+            }
+            | Self::EllipseContainmentUnbuilt {
+                loop_index,
+                against_loop,
+            } => {
+                *loop_index = at(*loop_index);
+                *against_loop = at(*against_loop);
+            }
+            Self::MultipleOuterLoops { outer_loops } => {
+                outer_loops.iter_mut().for_each(|i| *i = at(*i));
+            }
+            // A guided validation's, which names loops of its record: a
+            // profile with a loop missing is guided by none.
+            Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => {}
+        }
+        self
     }
 }
 
@@ -768,6 +990,47 @@ impl fmt::Display for ProfileError {
                 f,
                 "{at} stores an arc that disagrees with its vertices: {check} — author the \
                  arc through the path lattice, which stores a carrier consistent with its ends"
+            ),
+            Self::InconsistentEllipse { at, check } => write!(
+                f,
+                "{at} stores an ellipse arc that is not one: {check}. Recourse: store a \
+                 centre, semi-axes and a sweep that agree with its two vertices"
+            ),
+            Self::EllipseBelowSceneResolution {
+                at,
+                check,
+                margin,
+                headroom,
+            } => write!(
+                f,
+                "{at} stores an ellipse arc whose {} reads {margin} off its vertices, a \
+                 difference too fine to resolve at this scene's magnitude (the largest \
+                 that resolves it, less the one it was read at: {headroom}). Recourse: {ELLIPSE_SCENE_RESOLUTION_RECOURSE}",
+                match check {
+                    EllipseCheck::Landing => "sweep",
+                    EllipseCheck::SemiAxis | EllipseCheck::OnCarrier | EllipseCheck::SweepRange =>
+                        "carrier",
+                }
+            ),
+            Self::EllipseNearCircle { at, margin } => write!(
+                f,
+                "{at} stores an ellipse arc whose semi-axes differ by {margin}, which the \
+                 tolerance reads as a circle. Recourse: {ELLIPSE_NEAR_CIRCLE_RECOURSE}"
+            ),
+            Self::EllipsePairUnbuilt { first, second } => write!(
+                f,
+                "one of {first} and {second} is an ellipse arc, and the kernel does not yet read \
+                 where an ellipse arc meets another segment, so a valid profile refuses here \
+                 too. Recourse: use an ellipse only as a whole loop, alone in its profile"
+            ),
+            Self::EllipseContainmentUnbuilt {
+                loop_index,
+                against_loop,
+            } => write!(
+                f,
+                "loop {against_loop} holds an ellipse arc, and the kernel does not yet read \
+                 whether loop {loop_index} lies inside such a loop, so a valid profile refuses \
+                 here too. Recourse: use an ellipse only as a whole loop, alone in its profile"
             ),
             Self::NonSimple {
                 first,
@@ -868,7 +1131,7 @@ impl fmt::Display for ProfileError {
 impl ProfileError {
     /// An escalation at `site`.
     pub(crate) fn escalated(site: EscalationSite, e: Escalation) -> Self {
-        let (gate, source) = e.parts();
+        let (gate, source) = (e.decision(), e.erased());
         Self::Escalated { site, gate, source }
     }
 }
@@ -899,10 +1162,12 @@ impl core::fmt::Display for LoopRole {
 
 /// A validated segment's classified carrier, with the unit directions
 /// the segment records, exposed read-only for sweeps (a sweep lowers
-/// `Arc` to a circle carrier and `Line` to a line carrier).
+/// `Arc` to a circle carrier and `Line` to a line carrier, and refuses
+/// `Ellipse`, whose walls none builds yet).
 ///
 /// **A direction lives in the arm of its kind**: a line holds its
-/// director beside its length ([`Stride`]), an arc its two radials, so a line with radials or an arc
+/// director beside its length ([`Stride`]), an arc its two radials, an
+/// ellipse arc its two phases, so a line with radials or an arc
 /// with a director cannot be written. Each is a [`UnitVec2`]: the one
 /// the segment's construction made, carried, or for a segment that
 /// recorded none (a table's, or an arc read as a line) decided once, at
@@ -961,6 +1226,23 @@ pub enum SegmentKind<T: Real> {
         /// end.
         radials: [UnitVec2<T>; 2],
     },
+    /// An ellipse arc.
+    Ellipse {
+        /// The carrier (sketch coordinates) and the signed sweep in the
+        /// eccentric anomaly.
+        ellipse: Ellipse2<T>,
+        /// Which way the arc winds about its centre, read per scalar as
+        /// an arc's `turn` is.
+        turn: ArcSweep,
+        /// The phases ([`Ellipse2::phase_at`]) of the start and of the
+        /// end: `(cos E, sin E)` of the vertex's eccentric anomaly. An
+        /// ellipse's radials do not turn with its sweep and its phases
+        /// do, so these are what an arc's radials are to it: the vertex
+        /// ([`Ellipse2::on_phase`]), the tangent ([`Ellipse2::heading`])
+        /// and the carrier's start are read off one with no root of the
+        /// anomaly.
+        phases: [UnitVec2<T>; 2],
+    },
 }
 
 /// One segment of a validated loop, in canonical traversal order.
@@ -991,6 +1273,21 @@ impl ValidatedSegment<f64> {
                 arc: arc.fixture_at(geom_core::test_support::fixture::<U>),
                 turn,
                 radials: radials.map(UnitVec2::lifted),
+            },
+            SegmentKind::Ellipse {
+                ellipse,
+                turn,
+                phases,
+            } => SegmentKind::Ellipse {
+                ellipse: Ellipse2 {
+                    centre: ellipse.centre.map(geom_core::test_support::fixture::<U>),
+                    principal: ellipse.principal.lifted(),
+                    semi_u: geom_core::test_support::fixture(ellipse.semi_u),
+                    semi_v: geom_core::test_support::fixture(ellipse.semi_v),
+                    sweep: geom_core::test_support::fixture(ellipse.sweep),
+                },
+                turn,
+                phases: phases.map(UnitVec2::lifted),
             },
         };
         ValidatedSegment {
@@ -1106,7 +1403,7 @@ impl<T: Real> ValidatedLoop<T> {
     ///
     /// Validation decides which, once per tangent joint between
     /// distinct carriers, with the question the path door asks of the
-    /// same junction (`path_junction_side`); one carrier continuing
+    /// same junction (`Gate::PathJunctionSide`); one carrier continuing
     /// never reverses. A swept wall pair meeting at a cusp
     /// joint subtends material wedge 0 (2π on a hole loop).
     pub fn cusp_joints(&self) -> &[usize] {
@@ -1198,7 +1495,7 @@ impl<T: Real> ValidatedLoop<T> {
                     turn,
                     radials,
                 }),
-                SegmentKind::Line { .. } => None,
+                SegmentKind::Line { .. } | SegmentKind::Ellipse { .. } => None,
             })
             .collect()
     }
@@ -1270,7 +1567,7 @@ pub struct BlendArc<T: Real> {
 /// vertex when a vertex moves. Stated honestly, the direction
 /// invariance is *decision* invariance: the output values are exact
 /// reindexings of the input, but the predicate margins deciding them
-/// are computed in traversal-dependent order (e.g. `loop_orientation`
+/// are computed in traversal-dependent order (e.g. `Gate::LoopOrientation`
 /// anchors its shoelace at the chain's first vertex), so a margin
 /// within an ulp of a band edge could in principle classify
 /// differently across directions — a measure-zero configuration,
@@ -1329,7 +1626,7 @@ pub enum ValueNotAPoint {
         vertex: usize,
     },
     /// Segment `segment` of canonical loop `loop_index`: an endpoint,
-    /// or an arc's carrier or sweep.
+    /// an arc's carrier or sweep, or an ellipse's principal direction.
     Segment {
         /// The canonical loop.
         loop_index: usize,
@@ -1374,9 +1671,11 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
     /// they are. Where they are not (validation's own mint of a quotient
     /// over points, or a verb's direction over a box), the channel's
     /// direction is minted again at the channel's own points by the one
-    /// mint validation uses (`seg::mint_stride`, `seg::mint_radial`),
-    /// so it agrees with what the `f64` witness stores to that mint's
-    /// rounding.
+    /// mint validation uses (`seg::mint_stride`, `seg::mint_radial`,
+    /// `seg::mint_phase`), so it agrees with what the `f64` witness
+    /// stores to that mint's rounding. An ellipse's principal direction
+    /// is carrier data and not one of them: no vertex mints it, so it
+    /// refuses as a scalar does.
     ///
     /// # Errors
     ///
@@ -1451,6 +1750,28 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                                 arc,
                                 turn,
                                 radials: [vec2(rs, at_start), vec2(re, at_end)],
+                            }
+                        }
+                        SegmentKind::Ellipse {
+                            ellipse,
+                            turn,
+                            phases: [ps, pe],
+                        } => {
+                            let ellipse = ellipse.value_channel();
+                            let u = ellipse.principal.get();
+                            if [ellipse.centre.x, ellipse.centre.y, u.x, u.y]
+                                .into_iter()
+                                .chain([ellipse.semi_u, ellipse.semi_v, ellipse.sweep])
+                                .any(f64::is_nan)
+                            {
+                                return Err(site);
+                            }
+                            let Ok(at_start) = seg::mint_phase(ellipse, start);
+                            let Ok(at_end) = seg::mint_phase(ellipse, end);
+                            SegmentKind::Ellipse {
+                                ellipse,
+                                turn,
+                                phases: [vec2(ps, at_start), vec2(pe, at_end)],
                             }
                         }
                     };
@@ -1912,14 +2233,17 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
             }
         }
         let outer_loops: Vec<usize> = (0..n).filter(|&i| depth[i] == 0).collect();
-        if outer_loops.len() > 1 {
-            return Err(ProfileError::MultipleOuterLoops { outer_loops });
-        }
+        // Depth first: no loop added makes one less deep, and one added
+        // around them all makes several outer loops one
+        // ([`ProfileError::stands_with_more_loops`]).
         if let Some(i) = (0..n).find(|&i| depth[i] >= 2) {
             return Err(ProfileError::NestingTooDeep {
                 loop_index: i,
                 depth: depth[i],
             });
+        }
+        if outer_loops.len() > 1 {
+            return Err(ProfileError::MultipleOuterLoops { outer_loops });
         }
         // With ≥ 1 loop, simplicity makes containment a strict partial
         // order, so a depth-0 loop exists; defensively treat absence as
@@ -2047,6 +2371,19 @@ impl<T: Decide> ConstructedProfile<T> {
         )
     }
 
+    /// **What refuses these loops whatever their profile's others
+    /// become**, of a profile whose others are not finished:
+    /// [`validate`](Self::validate)'s refusal, its loops numbered as the
+    /// profile's (`at` the place there of each of these, in order), or
+    /// `None` where they pass or a loop still to come can settle it
+    /// (several outer loops, which a loop around them all makes holes).
+    #[must_use]
+    pub fn wrong_among(&self, at: &[usize], tol: Tol) -> Option<ProfileError> {
+        (self.validate(tol).err())
+            .filter(ProfileError::stands_with_more_loops)
+            .map(|refused| refused.renumbered(|i| at[i]))
+    }
+
     /// [`Profile::validate_recording`] of loops the lattice constructed,
     /// deciding no consistency check ([`validate`](Self::validate)):
     /// the evaluator's f64 pass 1.
@@ -2069,7 +2406,7 @@ impl<T: Decide> ConstructedProfile<T> {
     /// representative) runs against a band an ulp wide — total at `f64`
     /// by that band's design, and indeterminate at an interval scalar
     /// on essentially every input, because two enclosures of
-    /// nearly-equal coordinates overlap. `loop_orientation` is the same
+    /// nearly-equal coordinates overlap. `Gate::LoopOrientation` is the same
     /// story at a sliver. Re-running either at a lane scalar would
     /// therefore refuse almost everything it was asked, so the
     /// representative, the start and the reversal are taken from the
@@ -2088,7 +2425,7 @@ impl<T: Decide> ConstructedProfile<T> {
     /// construction in the guided replay, at this scalar (D1). At an
     /// exact scalar the check is the exact witness of the endpoint
     /// identities its lowering registers, or the door's inline decision
-    /// (a `Center` arc's `path_arc_center_equidistant`); at a point
+    /// (a `Center` arc's `Gate::PathArcCenterEquidistant`); at a point
     /// scalar it is the door's read-back of the stored arc against what
     /// was authored (`seg::read_back_arc`).
     ///
@@ -2121,13 +2458,13 @@ impl<T: Decide> ConstructedProfile<T> {
 /// **The predicates a guided validation does not run**: the
 /// containment representative's lexicographic order and each loop's
 /// orientation, which guidance takes from the record rather than asking
-/// a lane scalar (`lex_min_index`, `loop_orientation`). Each is decided
+/// a lane scalar (`lex_min_index`, `Gate::LoopOrientation`). Each is decided
 /// at that site and nowhere else, so where the guided pass decides what
 /// the recording one did, its log is the recording's less these.
-pub const PINNED_UNDER_GUIDANCE: [&str; 3] = [
-    Gate::CanonicalOrderX.predicate(),
-    Gate::CanonicalOrderY.predicate(),
-    Gate::LoopOrientation.predicate(),
+pub const PINNED_UNDER_GUIDANCE: [geom_core::Predicate; 3] = [
+    Gate::CanonicalOrderX.erased(),
+    Gate::CanonicalOrderY.erased(),
+    Gate::LoopOrientation.erased(),
 ];
 
 /// How a validation treats its own discrete decisions: selecting
@@ -2218,6 +2555,18 @@ fn seg_refusal<T: Real>(
             margin,
             headroom,
         },
+        SegIssue::InconsistentEllipse { check } => ProfileError::InconsistentEllipse { at, check },
+        SegIssue::EllipseBelowSceneResolution {
+            check,
+            margin,
+            headroom,
+        } => ProfileError::EllipseBelowSceneResolution {
+            at,
+            check,
+            margin,
+            headroom,
+        },
+        SegIssue::EllipseNearCircle { margin } => ProfileError::EllipseNearCircle { at, margin },
     }
 }
 
@@ -2264,7 +2613,10 @@ pub(crate) fn judge_pair<T: Decide>(
         _ => None,
     };
     let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], shared_end, band)
-        .map_err(|source| ProfileError::escalated(site, source))?;
+        .map_err(|refusal| match refusal {
+            PairRefusal::Escalated(source) => ProfileError::escalated(site, source),
+            PairRefusal::EllipseUnbuilt => ProfileError::EllipsePairUnbuilt { first, second },
+        })?;
     let contacts = match outcome {
         PairOutcome::Overlap => {
             return Err(ProfileError::NonSimple {
@@ -2291,6 +2643,7 @@ pub(crate) fn judge_pair<T: Decide>(
             CKind::Touch => {
                 let mut discounted = false;
                 for &v in &shared {
+                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
                     match seg::coincident(Gate::ContactAtSharedVertex, contact.point, v, band)
                         .map_err(|source| ProfileError::escalated(site, source))?
                     {
@@ -2417,7 +2770,7 @@ struct JointVerdicts {
 /// - in-band / poisoned ⇒ [`ProfileError::Escalated`] at the pair site.
 ///
 /// Every tangent joint between distinct carriers is then asked which
-/// way it departs ([`seg::junction_reverses`], `path_junction_side` —
+/// way it departs ([`seg::junction_reverses`], `Gate::PathJunctionSide` —
 /// the question the path door asks of the same junction): the ones that
 /// reverse the heading are the cusps.
 fn judge_joints<T: Decide>(
@@ -2472,7 +2825,7 @@ fn judge_joints<T: Decide>(
             && seg::junction_reverses(
                 arriving.heading_at(arriving.b),
                 leaving.heading_at(leaving.a),
-                arriving.arm().min(leaving.arm()),
+                arriving.arm(arriving.b).min(leaving.arm(leaving.a)),
                 band,
             )
             .map_err(escalated)?;
@@ -2492,15 +2845,16 @@ fn judge_joints<T: Decide>(
 }
 
 /// Containment of point `p` in the loop with segments `segs`. A loop
-/// whose segments are all arcs of one circle (**`carrier_circles_identity`**
+/// whose segments are all arcs of one circle (**`Gate::CarrierCirclesIdentity`**
 /// between each arc and the next, the question the simplicity pass
 /// asked of each such pair) bounds that circle's disc, and `p` is inside
 /// it where it stands nearer the centre than the radius
-/// (**`circle_side`**): decisions about the loops themselves, with no ray
+/// (**`Gate::CircleSide`**): decisions about the loops themselves, with no ray
 /// chosen whose own carrier question can turn over a box while the
 /// containment does not. Either undecided escalates, as a touch the
 /// simplicity pass let through would. Every other loop is read by ray
-/// parity, retrying grazing rays deterministically (module docs).
+/// parity, retrying grazing rays deterministically (module docs), and
+/// one that holds an ellipse arc refuses as unbuilt.
 fn point_in_loop<T: Decide>(
     p: Point2<T>,
     segs: &[Seg<T>],
@@ -2522,7 +2876,13 @@ fn point_in_loop<T: Decide>(
         for seg in segs {
             match seg::ray_crossings(p, dir, seg, band) {
                 Ok(count) => crossings += count,
-                Err(seg::Graze) => continue 'ray,
+                Err(seg::RayRefusal::Graze) => continue 'ray,
+                Err(seg::RayRefusal::EllipseUnbuilt) => {
+                    return Err(ProfileError::EllipseContainmentUnbuilt {
+                        loop_index,
+                        against_loop,
+                    });
+                }
             }
         }
         return Ok(crossings % 2 == 1);
@@ -2553,7 +2913,7 @@ fn one_circle<T: Decide>(
         .iter()
         .map(|s| match &s.kind {
             SegKind::Arc(g) => Some(g),
-            SegKind::Line => None,
+            SegKind::Line | SegKind::Ellipse(_) => None,
         })
         .collect::<Option<Vec<&seg::ArcGeom<T>>>>()
     else {
@@ -2571,7 +2931,7 @@ fn one_circle<T: Decide>(
 
 /// Compares two points in the canonical lexicographic order (least x,
 /// then least y) through the exact-order band (module docs) — the
-/// **`canonical_order_x`** / **`canonical_order_y`** predicates.
+/// **`Gate::CanonicalOrderX`** / **`Gate::CanonicalOrderY`** predicates.
 fn lex_less<T: Decide>(p: Point2<T>, q: Point2<T>) -> Result<bool, Escalation> {
     match prove(Gate::CanonicalOrderX, Margin::of(p.x - q.x))? {
         Sign::Negative => Ok(true),
@@ -2624,7 +2984,7 @@ fn lex_min_index<T: Decide>(
 /// kept rather than replaced by a geometric choice that jumps when a
 /// vertex moves.
 ///
-/// Orientation is the **`loop_orientation`** predicate: the sign of the
+/// Orientation is the **`Gate::LoopOrientation`** predicate: the sign of the
 /// loop's signed area ([`loop_orientation`]). Positive = the input chain
 /// runs counterclockwise.
 #[allow(clippy::too_many_arguments)] // one call site; the arguments are
@@ -2640,7 +3000,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     band: Band,
     recorded: Option<&LoopCanonical>,
 ) -> Result<(ValidatedLoop<T>, LoopPermutation), ProfileError> {
-    // The permutation is PINNED under guidance: `loop_orientation` does
+    // The permutation is PINNED under guidance: `Gate::LoopOrientation` does
     // not run at all, because it is not a question a lane scalar can be
     // trusted to answer the f64 way. What the guided pass verifies is
     // the value channel the recorded permutation produces, below.
@@ -2734,6 +3094,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
         let shape = match &s.kind {
             seg::SegKind::Line => SegmentShape::Line,
             seg::SegKind::Arc(g) => SegmentShape::Arc { turn: g.turn },
+            seg::SegKind::Ellipse(g) => SegmentShape::Ellipse { turn: g.turn },
         };
         if let Some(rec) = recorded
             && rec.segments.get(k) != Some(&shape)
@@ -2811,7 +3172,7 @@ struct LoopPermutation {
     segments: Vec<SegmentShape>,
 }
 
-/// **`loop_orientation`**: which way round a loop runs, by the sign of
+/// **`Gate::LoopOrientation`**: which way round a loop runs, by the sign of
 /// its arc-polygon area alone.
 ///
 /// The loop is simple by now, so it bounds a region and its area has a
@@ -2840,13 +3201,19 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>]) -> Result<Sign, Escalation> {
                 // square, and here it is the tight square of something
                 // already known nonnegative: a stored radius is positive
                 // in value (`Arc2::radius`; a table's is decided so at
-                // its door, `arc_radius`), so at `Interval` the enclosure
+                // its door, `Gate::ArcRadius`), so at `Interval` the enclosure
                 // has `lo >= 0` and the plain product's four-corner
                 // minimum IS the tight square. The conversion changes no
                 // bound at any instantiation — it is here so the file
                 // spells a square the one way the rule names, not
                 // because this site was wide.
                 twice_area = twice_area + g.arc.radius.powi(2) * theta.less_sin();
+            }
+            // The unit circle's segment, its area scaled by the
+            // stretch's determinant.
+            SegKind::Ellipse(g) => {
+                let e = &g.ellipse;
+                twice_area = twice_area + e.semi_u * e.semi_v * e.sweep.less_sin();
             }
         }
     }
@@ -2868,7 +3235,7 @@ pub(crate) fn ray_directions() -> [(f64, f64); N_RAYS] {
 #[cfg(test)]
 mod ray_table_tests {
     use super::{RAY_BASE, RAY_STEP, ray_directions};
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Interval, Real};
 
     /// Each written direction lies in the enclosure of `(cos, sin)` of
     /// its schedule angle (`Interval::sin_cos` of the angle's point,
@@ -2883,19 +3250,62 @@ mod ray_table_tests {
             let angle = RAY_BASE + (k as f64) * RAY_STEP;
             let (sin, cos) = Interval::from_f64(angle).sin_cos();
             assert!(
-                Bounds::lo(cos) <= c && c <= Bounds::hi(cos),
+                geom_core::test_support::RawEnds::lo(cos) <= c
+                    && c <= geom_core::test_support::RawEnds::hi(cos),
                 "ray {k}: cos {c} outside [{}, {}]",
-                Bounds::lo(cos),
-                Bounds::hi(cos)
+                geom_core::test_support::RawEnds::lo(cos),
+                geom_core::test_support::RawEnds::hi(cos)
             );
             assert!(
-                Bounds::lo(sin) <= s && s <= Bounds::hi(sin),
+                geom_core::test_support::RawEnds::lo(sin) <= s
+                    && s <= geom_core::test_support::RawEnds::hi(sin),
                 "ray {k}: sin {s} outside [{}, {}]",
-                Bounds::lo(sin),
-                Bounds::hi(sin)
+                geom_core::test_support::RawEnds::lo(sin),
+                geom_core::test_support::RawEnds::hi(sin)
             );
             // The enclosure is narrow enough to tell a mistyped digit.
-            assert!(Bounds::hi(cos) - Bounds::lo(cos) < 1e-12, "ray {k}");
+            assert!(
+                geom_core::test_support::RawEnds::hi(cos)
+                    - geom_core::test_support::RawEnds::lo(cos)
+                    < 1e-12,
+                "ray {k}"
+            );
         }
+    }
+}
+
+#[cfg(test)]
+mod ellipse_containment_tests {
+    use super::{ProfileError, Segment, point_in_loop};
+    use crate::seg::{Consistency, build_seg};
+    use geom_core::{Band, Ellipse2, Point2, Tol, UnitVec2};
+
+    /// Containment in a loop with an ellipse arc is refused as unbuilt,
+    /// naming the loop asked about and the loop that holds the arc, each
+    /// in its own place. Asked here of `point_in_loop` itself: the pair
+    /// pass refuses such a profile before its containment.
+    #[test]
+    #[allow(clippy::panic)]
+    fn the_refusal_names_the_loop_that_holds_the_arc() {
+        let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("band: {e}"));
+        let ellipse = Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: UnitVec2::exact_x(),
+            semi_u: 2.0,
+            semi_v: 1.0,
+            sweep: 1.5,
+        };
+        let a = Point2::new(2.0, 0.0);
+        let segment = Segment::Ellipse(ellipse);
+        let arc = build_seg(a, ellipse.landing(a), segment, Consistency::Decide, band)
+            .unwrap_or_else(|e| panic!("a sound arc: {}", e.gate().key()));
+        let got = point_in_loop(Point2::new(0.0, 0.0), &[arc], band, 3, 7);
+        assert_eq!(
+            got,
+            Err(ProfileError::EllipseContainmentUnbuilt {
+                loop_index: 3,
+                against_loop: 7
+            })
+        );
     }
 }

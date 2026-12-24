@@ -7,8 +7,8 @@
 //! tangent plane: the two sides cross there, a crossing tangency, and
 //! their section is node-joined through it (C5). The section value lists
 //! the node, with its four rays and which surface lies on its normal's
-//! side in each sector, decided (`ruling_crossing_turn`,
-//! `ruling_crossing_side`); the march carries its arcs to it
+//! side in each sector, decided (`geom_brep::RulingRead::CrossingTurn`,
+//! `geom_brep::RulingRead::CrossingSide`); the march carries its arcs to it
 //! (`geom_brep::ssi::crossing`); and the join's node pass mints it in
 //! both faces as it mints an equal cylinder pair's node
 //! (`topo::boolean::node::mint_nodes`, `NodePair::Cone`). Before that
@@ -27,22 +27,10 @@
 //! four parts round it (in `K` alone, the partner alone, both, neither),
 //! each operand's depth `10⁻³` or more clear of zero ([`about_node`]);
 //! spread through each operand ([`Convex::inside`], which reaches a
-//! partner's parts outside `K`); and over a `5³` grid. Where the door
-//! refuses a point `PartialConeFace` (a cone face a marched arc bounds,
-//! `work/inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds.md`)
-//! the point is unanswered, never wrong. Near the node the door leaves
-//! every point in `K` unanswered (the rod along `z`, every run: its rays
-//! meet `K`'s cone face, which the arcs bound), and with `K` moved off
-//! every frame it leaves every point in `K` unanswered, near the node or
-//! not (ε 1e-6, probe 51014137968). So the check parts the partner's
-//! sectors outside `K` from the sectors in neither, and reads the parts
-//! in `K` where the door answers them; the volume holds those. Most
-//! points are answered; each part outside `K` holds an answered point;
-//! and each run answers a point about the node out of its body, and one
-//! in it where its body holds points there outside `K` (`∪`, and the
-//! partner less `K`) and the door answers the partner there: a rod's, not
-//! the narrow cone's ([`Pose::answers_partner`]). A run reads both the
-//! volume and the points before it fails, and names each it misses.
+//! partner's parts outside `K`); and over a `5³` grid. Every point is
+//! answered, and each of the four parts holds an answered point about the
+//! node. A run reads both the volume and the points before it fails, and
+//! names each it misses.
 //!
 //! The partners, each in ∪, ∩ and ∖ with `K` first and second:
 //!
@@ -57,9 +45,8 @@
 //!   (`work/sectcone/a-cone-seam-through-a-crossing-tangency-touches-the-partner-unsettled.md`);
 //! - a narrow cone of half-angle `0.2`, its apex two metres back along
 //!   `−z` and its axis tilted toward `K`'s axis by its half-angle, its
-//!   base past `K` (a cone × cone crossing): five runs build, and the
-//!   narrow cone less `K` refuses at its shell probe, `PartialConeFace`;
-//!   at ε `1e-6` every run escalates the ruling tangency;
+//!   base past `K` (a cone × cone crossing): every run builds, but at ε
+//!   `1e-6`, where every run escalates the ruling tangency;
 //! - the rod along `z` tangent `10⁻³` inside `K`'s base rim: every run
 //!   refuses, at the default ε at a minted edge's description, at `1e-6`
 //!   at the rim's pierce, at `1e-12` at the ruling tangency
@@ -68,9 +55,9 @@
 //!   the section refuses at the pose, `Pinched { kc_sphere_tangency }`,
 //!   in every run
 //!   (`work/sectcone/a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose.md`);
-//! - a ball on `K`'s axis, which the value reads elsewhere (coaxial): the
-//!   node pass reads no section of the pair and no desync, and the join
-//!   refuses the pair typed (`GermFrameUnsupported`).
+//! - a ball on `K`'s axis, which the value reads elsewhere (coaxial) and
+//!   whose door lists its circles on the value: the node pass reads no
+//!   node of the pair and no desync, and every run builds.
 //!
 //! At ε 1e-12 the rods along `z` and turned `0.6` build in every run, and
 //! the narrow cone's runs are pinned as at the default; the moved rods
@@ -525,11 +512,6 @@ struct Pose {
     along: Vec3<f64>,
     at: Point3<f64>,
     normal: Vec3<f64>,
-    /// Whether `point_in_solid` answers the partner's points about the
-    /// node outside `K`: a rod's, not a narrow cone's, whose rays there
-    /// meet its own cone face the arcs bound (`PartialConeFace`, every
-    /// run, probe 51002203584).
-    answers_partner: bool,
 }
 
 /// A solid's depth, positive inside.
@@ -547,16 +529,15 @@ enum Want {
 /// 1e-12**: the ruling sweep's ceiling over the crossing reads about
 /// `1.0`–`1.3·10⁻¹²`, in band, on the moved rods and the rod at `π/3`,
 /// so every run refuses there before any march
-/// (`work/sectcone/a-crossing-on-the-cone-k-escalates-its-ruling-tangency-at-1e-12.md`,
+/// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`,
 /// which holds the probes that read it). At the default ε and `1e-6`
 /// the row builds.
 fn escalates_at_the_finest(tol: Tol) -> Want {
     if tol.eps() <= 1e-11 {
         Want::Refuses("the ruling tangency escalated", |e| {
-            matches!(
-                e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some("ruling_tangency")
-            )
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+            })
         })
     } else {
         Want::Builds
@@ -568,19 +549,11 @@ fn escalates_at_the_finest(tol: Tol) -> Want {
 struct Answers {
     /// The points the truth reads clear of the boundary.
     asked: usize,
-    /// Those the door refused `PartialConeFace`.
-    unanswered: usize,
     /// The answered points in each part ([`Among::ALL`]): of all points,
     /// and of the first `near`, those about the node.
     among: [usize; 4],
     among_near: [usize; 4],
-    /// The answered points about the node the run's body holds, and
-    /// those it leaves out; and the points about the node outside `K`
-    /// that the body holds, answered or not.
-    near_in: usize,
-    near_out: usize,
-    near_in_past_k: usize,
-    /// Each answer the truth disagrees with, and each other refusal.
+    /// Each answer the truth disagrees with, and each refusal.
     wrong: Vec<String>,
 }
 
@@ -602,16 +575,9 @@ fn answers(
             continue;
         }
         out.asked += 1;
-        if i < near && d > 0.0 && k.depth(p) < 0.0 {
-            out.near_in_past_k += 1;
-        }
         match topo::point_in_solid(body, p, band, tol) {
-            Ok(topo::SolidContainment::In) if d > 0.0 => out.near_in += usize::from(i < near),
-            Ok(topo::SolidContainment::Out) if d < 0.0 => out.near_out += usize::from(i < near),
-            Err(topo::PointInSolidError::PartialConeFace { .. }) => {
-                out.unanswered += 1;
-                continue;
-            }
+            Ok(topo::SolidContainment::In) if d > 0.0 => {}
+            Ok(topo::SolidContainment::Out) if d < 0.0 => {}
             got => {
                 out.wrong.push(format!("at {p:?} (depth {d:e}) {got:?}"));
                 continue;
@@ -713,10 +679,9 @@ fn in_orders(
                     let volume_off = (v - v_want).abs() > pad + 4.0 * error;
                     let got = answers(body, &*truth, (&kc, &oc), (&points, about), tol);
                     println!(
-                        "[oracle] {label}: {} of {} points answered, by part (K alone, the \
+                        "[oracle] {label}: {} points asked, answered by part (K alone, the \
                          partner alone, both, neither) {:?}, about the node {:?} of {near:?}; \
                          {} wrong",
-                        got.asked - got.unanswered,
                         got.asked,
                         got.among,
                         got.among_near,
@@ -731,27 +696,9 @@ fn in_orders(
                         &got.wrong[..got.wrong.len().min(6)]
                     );
                     assert!(
-                        2 * got.unanswered < got.asked,
-                        "{label}: {} of {} points unanswered",
-                        got.unanswered,
-                        got.asked
-                    );
-                    // The parts outside `K` (the partner alone, neither), which
-                    // the door answers.
-                    let past_k = [1, 3].map(|part| got.among[part]);
-                    assert!(
-                        past_k.iter().all(|&n| n > 0)
-                            && got.near_out > 0
-                            && (got.near_in > 0
-                                || got.near_in_past_k == 0
-                                || !pose.answers_partner),
-                        "{label}: a part outside K holds no answered point ({:?}), or none \
-                         about the node is out of the body ({}), or in it ({}) where the \
-                         body holds points there outside K ({})",
-                        got.among,
-                        got.near_out,
-                        got.near_in,
-                        got.near_in_past_k
+                        got.among_near.iter().all(|&n| n > 0),
+                        "{label}: a part about the node holds no answered point: {:?}",
+                        got.among_near
                     );
                 }
                 (Want::Builds, Err(e)) => panic!("{label}: refused {e:?}"),
@@ -778,7 +725,6 @@ fn rod_pose(theta: f64, motion: Option<Affine3<f64>>, tol: Tol) -> Pose {
         along: m.transform_vec(axis),
         at: m.transform_point(q),
         normal: m.transform_vec(n),
-        answers_partner: true,
     }
 }
 
@@ -797,7 +743,6 @@ fn rim_pose(tol: Tol) -> Pose {
         along: Vec3::unit_z(),
         at: q,
         normal: n,
-        answers_partner: true,
     }
 }
 
@@ -899,7 +844,6 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
         along: Vec3::unit_x(),
         at: q,
         normal: n,
-        answers_partner: true,
     };
     every_order(
         "the rod on the seam",
@@ -962,7 +906,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::A,
                         diag,
                         ..
-                    } if diag.predicate == Some("conic_quadric_sub_side")
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
                 )
             })
         } else {
@@ -973,16 +917,15 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::B,
                         diag,
                         ..
-                    } if diag.predicate == Some("conic_quadric_sub_side")
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
                 )
             })
         }
     } else if tol.eps() <= 1e-11 {
         Want::Refuses("the ruling tangency escalated", |e| {
-            matches!(
-                e,
-                BooleanError::Escalated { diag, .. } if diag.predicate == Some("ruling_tangency")
-            )
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+            })
         })
     } else {
         Want::Refuses("a minted edge's end-endpoint residual", |e| {
@@ -1024,44 +967,29 @@ fn narrow_cone(orders: &[&str]) {
         along: axis,
         at: q,
         normal: n,
-        answers_partner: false,
     };
     in_orders(
         "the narrow cone",
         &pose,
         orders,
-        &|name, op| narrow_cone_runs(name, op, tol),
+        &|_, _| narrow_cone_runs(tol),
         tol,
     );
 }
 
-/// **What the narrow cone's runs do**: every run builds, but the narrow
-/// cone less `K`, which refuses at its result's shell probe, whose
-/// point-in-solid meets a cone face a marched arc bounds,
-/// `Pieces(Probe { PartialConeFace })`
-/// (`work/inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds.md`).
-/// At ε `1e-6` the section escalates its ruling tangency before any
-/// march, in every run
+/// **What the narrow cone's runs do**: every run builds, but at ε `1e-6`
+/// the section escalates its ruling tangency before any march, in every
+/// run
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
-fn narrow_cone_runs(name: &str, op: &str, tol: Tol) -> Want {
-    match (tol.eps() >= 1e-6, name, op) {
-        (true, ..) => Want::Refuses("the ruling tangency escalated", |e| {
-            matches!(
-                e,
-                BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some("ruling_tangency")
-            )
-        }),
-        (false, "K second", "∖") => Want::Refuses("the shell probe's cone face", |e| {
-            matches!(
-                e,
-                BooleanError::Pieces(topo::PieceSortError::Probe {
-                    source: topo::PointInSolidError::PartialConeFace { .. },
-                    ..
-                })
-            )
-        }),
-        _ => Want::Builds,
+fn narrow_cone_runs(tol: Tol) -> Want {
+    if tol.eps() >= 1e-6 {
+        Want::Refuses("the ruling tangency escalated", |e| {
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+            })
+        })
+    } else {
+        Want::Builds
     }
 }
 
@@ -1072,11 +1000,10 @@ fn a_narrow_cone_crossing_the_cones_side_builds_with_k_first() {
     narrow_cone(&["K first"]);
 }
 
-/// **The narrow cone with `K` second builds its union and intersection,
-/// and its difference refuses at the shell probe** ([`narrow_cone`]); at
-/// ε `1e-6` every run escalates its ruling tangency.
+/// **The narrow cone with `K` second builds every op** ([`narrow_cone`]);
+/// at ε `1e-6` every run escalates its ruling tangency.
 #[test]
-fn a_narrow_cone_crossing_the_cones_side_builds_with_k_second_but_its_difference() {
+fn a_narrow_cone_crossing_the_cones_side_builds_with_k_second() {
     narrow_cone(&["K second"]);
 }
 
@@ -1104,7 +1031,6 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
         along: Vec3::unit_z(),
         at: q,
         normal: n,
-        answers_partner: true,
     };
     every_order(
         "the crossing ball",
@@ -1115,11 +1041,10 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
                     e,
                     BooleanError::GermSectionUnbuilt {
                         why: topo::SectionUnbuilt::Refused(geom_brep::SectionError::Pinched {
-                            predicate: "kc_sphere_tangency"
+                            predicate
                         }),
                         ..
-                    }
-                )
+                    } if *predicate == geom_brep::ConeDecision::SphereTangency.erased())
             })
         },
         tol,
@@ -1127,14 +1052,26 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
 }
 
 /// **A ball on `K`'s axis, whose pair the value reads elsewhere, is no
-/// node pair's desync**: radius `0.7` about `(0, 0.8, 0)`, cutting `K`'s
-/// side in two circles, clear of its apex and base. The node pass reads
-/// the pair among those the door's table read elsewhere and goes on; the
-/// join then refuses it typed, `GermFrameUnsupported`, in every run.
+/// node pair's desync, and builds**: radius `0.7` about `(0, 0.8, 0)`,
+/// cutting `K`'s side in two circles, clear of its apex and base. The
+/// pair's door lists the circles on the value
+/// (`geom_brep::ClosedDoor::on_the_value`), the section table holds them,
+/// the node pass reads no node of theirs and goes on, and every run builds,
+/// held to the oracle about a point of the lower circle, its normal the
+/// bisector of the two walls' there. Was `GermFrameUnsupported` in every
+/// run while the table held nothing for the pair
+/// (`work/sectcone/the-cone-poses-read-elsewhere-have-no-germ-frame.md`).
 #[test]
-fn a_ball_on_the_cones_axis_is_no_node_pairs_desync_in_every_order() {
+fn a_ball_on_the_cones_axis_builds_in_every_order() {
     let tol = Tol::witness();
     let (centre, r) = (Point3::new(0.0, 0.8, 0.0), 0.7);
+    // `K`'s lower circle: the station `h` from the apex down the axis
+    // where `(h − 1.2)² + (h/2)² = r²`, its radius `h/2`.
+    let (s, c) = (5.0_f64.sqrt().recip(), 2.0 / 5.0_f64.sqrt());
+    let h = 1.2 * c * c + c * (r * r - 1.44 * s * s).sqrt();
+    let at = Point3::new(0.0, 2.0 - h, 0.5 * h);
+    let on_k = Vec3::new(0.0, s, c);
+    let on_ball = (at - centre) / r;
     let pose = Pose {
         k: k(tol),
         other: (
@@ -1146,18 +1083,8 @@ fn a_ball_on_the_cones_axis_is_no_node_pairs_desync_in_every_order() {
             Convex::Ball { centre, r },
         ),
         along: Vec3::unit_z(),
-        at: Point3::new(0.0, 0.8, 0.6),
-        normal: Vec3::unit_z(),
-        answers_partner: true,
+        at,
+        normal: (on_k + on_ball).normalize(),
     };
-    every_order(
-        "the coaxial ball",
-        &pose,
-        &|_, _| {
-            Want::Refuses("GermFrameUnsupported", |e| {
-                matches!(e, BooleanError::GermFrameUnsupported { .. })
-            })
-        },
-        tol,
-    );
+    every_order("the coaxial ball", &pose, &|_, _| Want::Builds, tol);
 }

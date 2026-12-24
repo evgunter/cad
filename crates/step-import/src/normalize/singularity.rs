@@ -587,7 +587,7 @@ impl Ray {
             .iter()
             .map(|e| {
                 let spec = &solid.edges[e];
-                let (_, hi) = geom::carrier_speed::speed_range(&spec.carrier);
+                let hi = geom::carrier_speed::speed_sup(&spec.carrier);
                 (spec.carrier.eval(spec.t0) - o).norm() + hi.to_meters(spec.t1 - spec.t0)
             })
             .fold(0.0, f64::max);
@@ -720,7 +720,7 @@ fn landings(
             let at = match span.read(p, ray.from, read.band()) {
                 Ok(curve_pair::Reading::On { t, margin }) => curve_pair::Hit::On { t, margin },
                 Ok(curve_pair::Reading::End(end)) => curve_pair::Hit::End(end),
-                Ok(curve_pair::Reading::Off(_)) => continue,
+                Ok(curve_pair::Reading::Off) => continue,
                 Err(why) => {
                     undecided = Some(span_refused(why, read, id));
                     continue;

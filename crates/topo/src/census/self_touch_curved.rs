@@ -16,6 +16,7 @@
 use super::*;
 use crate::test_support_fixtures::mapped_cube;
 use geom_core::{Tol, Vec3};
+use test_utils::fuzz;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -40,6 +41,18 @@ enum Seat {
     /// Inside its wall at [`THETA`], [`UP`] above the bottom, tied to
     /// the wall.
     Wall,
+}
+
+/// `part`'s shell moved into `body`'s one solid.
+fn graft_in(body: &mut Body<f64>, part: &Body<f64>) {
+    let first = body.vertices.keys().next().unwrap();
+    let keep = census_entity_solid(body, EntityId::Vertex(first)).unwrap();
+    let gone = crate::instance::graft_disjoint(body, part).unwrap();
+    for sh in body.solids.remove(gone).unwrap().shells {
+        body.shells[sh].solid = keep;
+        body.solids[keep].shells.push(sh);
+    }
+    body.solid_provenance.remove(gone);
 }
 
 /// The post with its axis corner at `c`, and a parallelepiped cornered
@@ -80,13 +93,7 @@ fn seat_r(
     }
     let part = mapped_cube::<f64>(move |u, v, w| p + a * u + b * v + e * w, tol);
     let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
-    let keep = census_entity_solid(&body, EntityId::Vertex(*before.first().unwrap())).unwrap();
-    let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
-    for sh in body.solids.remove(gone).unwrap().shells {
-        body.shells[sh].solid = keep;
-        body.solids[keep].shells.push(sh);
-    }
-    body.solid_provenance.remove(gone);
+    graft_in(&mut body, &part);
     let near =
         |body: &Body<f64>, v: VertexKey| (body.points[body.vertices[v].point] - p).norm() < 1e-9;
     let corner = body
@@ -296,6 +303,140 @@ fn a_corner_inside_its_own_curved_posts_wall_reads_its_tangent_plane() {
     rows_hold(Seat::Wall);
 }
 
+/// [`seat`] on the wall, and beside its corner a box whose edge lies on
+/// the wall's ruling through the corner, the corner inside that edge, 0.2
+/// up it of its 0.6. The box's other two edges are `arms`, each its
+/// components along the wall's radial there and the circle's direction.
+fn seat_beside_an_edge(
+    c: Point3<f64>,
+    edges: [[f64; 3]; 3],
+    arms: [[f64; 2]; 2],
+) -> (Body<f64>, VertexKey, Ties) {
+    let (mut body, corner, mut ties) = seat(c, Seat::Wall, edges);
+    let (n, z) = (Vec3::new(THETA.cos(), THETA.sin(), 0.0), Vec3::unit_z());
+    let foot = c + n * R + z * (UP * H - 0.2);
+    let [mut a, mut b] = arms.map(|[x, y]| n * x + z.cross(n) * y);
+    if a.cross(b).dot(z) < 0.0 {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let up = z * 0.6;
+    let part = mapped_cube::<f64>(move |u, v, w| foot + a * u + b * v + up * w, Tol::witness());
+    let before: BTreeSet<EdgeKey> = body.edges.keys().collect();
+    graft_in(&mut body, &part);
+    let at = |v: VertexKey| body.points[body.vertices[v].point];
+    let edge = body
+        .half_edges
+        .iter()
+        .find(|&(he, half)| {
+            !before.contains(&half.edge)
+                && (at(half.start) - foot).norm() < 1e-9
+                && (at(body.half_edge_end(he).unwrap()) - (foot + up)).norm() < 1e-9
+        })
+        .map(|(_, half)| half.edge)
+        .expect("the box's edge on the ruling");
+    ties.ve.push((corner, edge));
+    (body, corner, ties)
+}
+
+/// **A corner on its post's wall beside an edge on the ruling through it
+/// is read**: the edge holds the corner inside it, and each of its two rays
+/// runs to its own vertex, where the wall's ruling is read
+/// ([`crate::link::LineEnds`]). Clear of each other and of the post the
+/// three rest; a corner whose edges reach round into the box crosses it.
+/// Red where the edge's rays carry no vertex, or each the other's.
+#[test]
+fn a_corner_beside_an_edge_on_its_posts_ruling_is_read() {
+    let off = [[0.3, -0.3, 0.1], [0.3, -0.1, -0.1], [0.3, -0.2, 0.2]];
+    let round = [[0.3, -0.3, 0.1], [0.3, 0.2, -0.1], [0.3, -0.2, 0.2]];
+    let arms = [[0.3, 0.05], [0.2, 0.3]];
+    for far in [0.0, 4.5e2] {
+        let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
+        let (body, corner, ties) = seat_beside_an_edge(c, off, arms);
+        let (_, verdict) = read(&body, corner, &ties);
+        assert!(
+            matches!(verdict, TouchVerdict::Rest(_)),
+            "{far} off: {verdict:?}"
+        );
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let at = geo.vmap[&corner];
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces");
+        let link = Link::tangent_of(&body, &geo, &holds, at, band()).expect("a link");
+        let mut held = 0;
+        for s in link.cone().sectors.iter().filter(|s| !s.closed) {
+            let ends = s.wedges.first().zip(s.wedges.last());
+            let (&(first, _), &(_, last)) = ends.expect("a fan");
+            for ray in [first, last] {
+                let to = ray.far().expect("every bound here is a line's") - at;
+                let u = ray.unit().get();
+                assert!(
+                    (to.normalize() - u).norm() < 1e-9,
+                    "{far} off: {u:?} runs to {to:?}"
+                );
+                held += usize::from(u.z.abs() > 1.0 - 1e-12);
+            }
+        }
+        assert_eq!(held, 4, "two faces along the edge, each way");
+        let (body, corner, ties) = seat_beside_an_edge(c, round, arms);
+        assert_eq!(
+            read(&body, corner, &ties).1,
+            TouchVerdict::Crossing,
+            "{far} off"
+        );
+    }
+}
+
+/// **Random corners beside a random edge on the ruling are read as they
+/// stand** ([`seat_beside_an_edge`]). Along the ruling the post is a
+/// half-plane, the box a wedge, and the corner the wedge from its first
+/// edge's azimuth round to its last. All three being convex, and the post
+/// and the box holding the ruling, the corner and the box share a point
+/// near the touch exactly where their two wedges do. Where they are apart
+/// the touch is never a crossing, and where they overlap never a rest.
+#[test]
+fn random_corners_beside_an_edge_on_the_ruling_are_read_as_they_stand() {
+    let c = Point3::new(0.3, 0.2, 0.0);
+    let mut rng = fuzz::start("ruling_edge");
+    let mut unit = || rng.unit();
+    let (mut rests, mut crossings, mut unread) = ([0, 0], [0, 0], [0, 0]);
+    for i in 0..fuzz::scaled(200) {
+        let mut azimuth = || (170.0 * unit() - 85.0f64).to_radians();
+        let (mut arms, mut corner) = ([azimuth(), azimuth()], [azimuth(), azimuth(), azimuth()]);
+        arms.sort_by(f64::total_cmp);
+        corner.sort_by(f64::total_cmp);
+        let lifts = [unit(), unit(), unit()].map(|x| 0.6 * x - 0.3);
+        // Half a degree either way of the two wedges just touching, or a
+        // wedge or a corner thinner than that, is not drawn.
+        let least = 0.5f64.to_radians();
+        let apart = (corner[0] - arms[1]).max(arms[0] - corner[2]);
+        let edges = [0, 1, 2].map(|k| [0.3 * corner[k].cos(), 0.3 * corner[k].sin(), lifts[k]]);
+        let [a, b, e] = edges.map(|[x, y, z]| Vec3::new(x, y, z).normalize());
+        if apart.abs() < least || arms[1] - arms[0] < least || a.cross(b).dot(e).abs() < 1e-3 {
+            continue;
+        }
+        let (body, at, ties) =
+            seat_beside_an_edge(c, edges, arms.map(|t| [0.3 * t.cos(), 0.3 * t.sin()]));
+        let verdict = read(&body, at, &ties).1;
+        let clear = usize::from(apart > 0.0);
+        match verdict {
+            TouchVerdict::Rest(_) => rests[clear] += 1,
+            TouchVerdict::Crossing => crossings[clear] += 1,
+            TouchVerdict::Unread(_) => unread[clear] += 1,
+        }
+        assert!(
+            rests[0] == 0 && crossings[1] == 0,
+            "{i}: arms {arms:?}, corner {corner:?}, {lifts:?}, apart {apart}: {verdict:?}; {}",
+            fuzz::replay()
+        );
+    }
+    println!("overlapping, apart: {rests:?} rests, {crossings:?} crossings, {unread:?} unread");
+    assert!(
+        rests[1] > unread[1] && crossings[0] > unread[0],
+        "apart or not: {rests:?} rests, {crossings:?} crossings, {unread:?} unread"
+    );
+}
+
 /// **An edge leaves its vertex along its tangent there**
 /// ([`departure`]): each half-edge of an arc over `[0.3, 1.9]` of the
 /// unit circle, which leaves its two ends at different turns, leaves
@@ -478,6 +619,188 @@ fn a_cusp_corner_is_read_one_order_down() {
     );
 }
 
+/// **A lamina in `z = 0` pinched at the origin between a line and an arc**:
+/// its loop runs along the line from `(−2, 0)` to `(1, 0)`, up to
+/// `(√3/2, 1/2)`, back along the unit circle about `(0, 1)`, which is tangent
+/// to the line at the origin, to `(−1/2, 1 − √3/2)`, and down to its start.
+/// Neither edge has a vertex at the origin, nor its middle there. The body,
+/// its two faces, and the line and the arc.
+fn pinched_lamina() -> (Body<f64>, [FaceKey; 2], [EdgeKey; 2]) {
+    use crate::euler::{FaceSurface, MefSite, MevSite};
+    use crate::test_support_fixtures::line;
+    let tol = Tol::witness();
+    let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+    let half = 0.75_f64.sqrt();
+    let [a, b, c, d] = [
+        Point3::new(-2.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(half, 0.5, 0.0),
+        Point3::new(-0.5, 1.0 - half, 0.0),
+    ];
+    let centre = Point3::new(0.0, 1.0, 0.0);
+    // About `−z`, so that it runs from `c` through the origin to `d`.
+    let circle = geom::Curve3::circle(centre, -z, geom_core::Size::fixture(1.0), x);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
+    let bottom = body
+        .mev(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            b,
+            line(a, b),
+            tol,
+        )
+        .unwrap();
+    let after = |he| MevSite::Fan { he1: he, he2: he };
+    let right = body
+        .mev(after(bottom.he_minus), c, line(b, c), tol)
+        .unwrap();
+    let arc = body
+        .mev(
+            after(right.he_minus),
+            d,
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                circle,
+                core::f64::consts::FRAC_PI_6,
+                2.0 * core::f64::consts::FRAC_PI_3,
+            )
+            .unwrap(),
+            tol,
+        )
+        .unwrap();
+    let chords = MefSite::Chords {
+        he1: arc.he_minus,
+        he2: bottom.he_plus,
+    };
+    let closed = body
+        .mef(
+            chords,
+            line(d, a),
+            FaceSurface::New {
+                surface: geom::Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), z, x),
+                },
+                sense: geom_brep::FaceSense::AGAINST,
+            },
+            tol,
+        )
+        .unwrap();
+    let under = FaceSurface::Shared {
+        key: body.faces[closed.face].surface,
+        sense: geom_brep::FaceSense::ALONG,
+    };
+    body.set_face_surface(seed.face, under).unwrap();
+    let faces = [seed.face, closed.face];
+    (body, faces, [bottom.edge, arc.edge])
+}
+
+/// **A face held inside a line and an arc tangent to it is the two horns
+/// between them, not a half plane beside each** ([`tangent_sectors`],
+/// [`crate::link::ends_at_other`]). [`pinched_lamina`]'s two faces at the
+/// origin, held inside both edges: each is two horns, one along each way of
+/// the line, each from one edge to the other. Held inside the line alone, a
+/// face is one half plane. Each way holds its edge as it runs there: the
+/// line to its own vertex that way, 2 and 1 off, the arc over its own reach,
+/// 0.52 and 1 to its ends, and which of the two is the line and which the
+/// circle. Red where a pass keeps its own half plane beside the other edge,
+/// a horn takes both its bounds from one edge, or a way is read over the
+/// other way's reach.
+#[test]
+fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
+    use crate::link::TangentPiece;
+    let (body, faces, [line, arc]) = pinched_lamina();
+    let geo = snapshot(&body);
+    let p = Point3::origin();
+    let both = [Held::Edge(line), Held::Edge(arc)];
+    for f in faces {
+        let pieces = tangent_sectors(&body, &geo, f, p, &both, band()).unwrap();
+        let mut ways = Vec::new();
+        for piece in &pieces {
+            let TangentPiece::Horn(horn) = piece else {
+                panic!("{f:?}: a horn, not a sector");
+            };
+            let [(out, from), (back, to)] = horn.ends;
+            assert!(
+                [from.edge, to.edge] == [line, arc] || [from.edge, to.edge] == [arc, line],
+                "{f:?}: from one edge to the other"
+            );
+            let (out, back) = (out.unit().get(), back.unit().get());
+            assert!((out - back).norm() < 1e-12, "{f:?}: one ray");
+            for (way, bound) in horn.ends {
+                let right = out.x > 0.0;
+                let straight = bound.edge == line;
+                assert_eq!(
+                    (bound.line, bound.circle),
+                    (straight, !straight),
+                    "{f:?}: the line is a line, the arc a circle's"
+                );
+                let far = match (straight, right) {
+                    (true, true) => Some(Point3::new(1.0, 0.0, 0.0)),
+                    (true, false) => Some(Point3::new(-2.0, 0.0, 0.0)),
+                    (false, _) => None,
+                };
+                assert_eq!(
+                    way.far().map(witness),
+                    far.map(witness),
+                    "{f:?}: a line edge's vertex that way"
+                );
+                let chord = match (straight, right) {
+                    (true, true) | (false, true) => 1.0,
+                    (true, false) => 2.0,
+                    (false, false) => (0.25 + (1.0 - 0.75_f64.sqrt()).powi(2)).sqrt(),
+                };
+                let (below, above) = (way.arm().below().length(), way.arm().above().length());
+                assert!(
+                    0.9 * chord < below && below <= above && above < 1.1 * chord,
+                    "{f:?}: over its own reach, {chord}: {below} to {above}"
+                );
+            }
+            ways.push(out.x.round());
+        }
+        ways.sort_by(f64::total_cmp);
+        assert_eq!(ways, [-1.0, 1.0], "{f:?}: one horn each way");
+        let alone = tangent_sectors(&body, &geo, f, p, &both[..1], band()).unwrap();
+        assert!(
+            matches!(&alone[..], [TangentPiece::Sector(_)]),
+            "{f:?}: held inside the line alone, a half plane"
+        );
+    }
+}
+
+/// **Where a face left of one edge meets another's** ([`crate::link::ends_at_other`]),
+/// in `z = 0` about `+z`, one edge running out along `+x`: another running
+/// back a quarter turn to the left comes before the edge's own half turn, one
+/// to the right after it. Back along `+x` itself, one bending left comes
+/// first and one bending right last. One that bends alike, or runs back along
+/// `−x`, is not read.
+#[test]
+fn a_face_left_of_an_edge_ends_at_the_first_edge_back() {
+    use crate::link::{Dir, ends_at_other};
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let way = |u: Vec3<f64>| {
+        let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
+        Dir::at(geom_core::UnitVec3::squared(u), reach)
+    };
+    let none = Vec3::zero();
+    let read = |back: Vec3<f64>, bend| {
+        ends_at_other(
+            Point3::origin(),
+            z,
+            (way(x), none),
+            (way(back), bend),
+            band(),
+        )
+    };
+    assert_eq!(read(y, none), Ok(true), "a quarter turn left");
+    assert_eq!(read(-y, none), Ok(false), "a quarter turn right");
+    assert_eq!(read(x, y), Ok(true), "tangent, bending left");
+    assert_eq!(read(x, -y), Ok(false), "tangent, bending right");
+    let unread = Err(TouchUnread::Curved(CurvedUnread::Unreadable));
+    assert_eq!(read(x, none), unread, "bending alike");
+    assert_eq!(read(-x, y), unread, "back along the edge's own");
+}
+
 /// **An elliptic edge's direction at a touch reads at its certified
 /// parameter, and where it does not read it refuses as itself**
 /// ([`half_edge_tangent`]): on an oblique wall's rim, one closed ellipse,
@@ -505,10 +828,10 @@ fn an_elliptic_edges_direction_reads_at_its_certified_parameter_or_refuses_as_it
         let on = rim.eval(t);
         let want = rim.deriv(t).normalize();
         for (he, sign) in [(edge.he_plus, T::one()), (edge.he_minus, -T::one())] {
-            let (d, line, _) = half_edge_tangent(&body, he, on, band())
+            let read = half_edge_tangent(&body, he, on, band())
                 .unwrap_or_else(|why| panic!("{scalar}: on the rim, {why:?}"));
-            assert!(!line, "{scalar}: the rim is no line");
-            let gap = upper((d - want * sign).norm());
+            assert!(!read.bound.line, "{scalar}: the rim is no line");
+            let gap = upper((read.along - want * sign).norm());
             assert!(
                 gap < 1e-9,
                 "{scalar}: the tangent at t = 1 on {e:?}, off by {gap:e}"
@@ -522,7 +845,7 @@ fn an_elliptic_edges_direction_reads_at_its_certified_parameter_or_refuses_as_it
         );
     }
     rows::<f64>("f64", |x| x);
-    rows::<geom_core::Interval>("Interval", geom_core::Bounds::hi);
+    rows::<geom_core::Interval>("Interval", geom_core::test_support::RawEnds::hi);
 }
 
 /// The arc of the circle about `center` of unit axis `axis` and radius
@@ -555,6 +878,307 @@ fn arc_on(
     .unwrap()
 }
 
+/// The radii of the circles of [`thorn_and_corner`]'s two bent edges.
+const A: f64 = 2.0;
+const B: f64 = 3.0;
+
+/// Where a thorn of tip `c` ends, at `x` along its ray: on its line, on its
+/// circle in `z`, and on its circle in `y`.
+fn thorn_base(c: Point3<f64>, x: f64) -> [Point3<f64>; 3] {
+    let rise = |r: f64| r - (r * r - x * x).sqrt();
+    [
+        Vec3::new(x, 0.0, 0.0),
+        Vec3::new(x, rise(A), 0.0),
+        Vec3::new(x, 0.0, rise(B)),
+    ]
+    .map(|at| c + at)
+}
+
+/// **`body`, a thorn of tip `c` or two tip to tip, all chords and planes, put
+/// on its carriers** ([`thorn_and_corner`]): the bent edges on their circles
+/// through `c`, each base at `x` in `bases` on the sphere's circle there, and
+/// the faces on the planes `y` and `z`, the sphere, and the bases' planes.
+fn on_thorn_carriers(body: &mut Body<f64>, c: Point3<f64>, bases: &[f64]) {
+    use crate::euler::FaceSurface;
+    let tol = Tol::witness();
+    let x = Vec3::unit_x();
+    let at = |body: &Body<f64>, v: VertexKey| body.points[body.vertices[v].point];
+    let near = |q: Point3<f64>, r: Point3<f64>| (q - r).norm() < 1e-9;
+    // Where a point of the thorn lies, as a set: on the line (0), on the
+    // circle in `z` (1) or in `y` (2), or the tip, on all three.
+    let on = |q: Point3<f64>| -> [bool; 3] {
+        core::array::from_fn(|k| near(q, c) || bases.iter().any(|&x| near(q, thorn_base(c, x)[k])))
+    };
+    let all: Vec<EdgeKey> = body.edges.keys().collect();
+    for e in all {
+        let he = body.edges[e].he_plus;
+        let (p, q) = (
+            at(body, body.half_edges[he].start),
+            at(body, body.half_edge_end(he).unwrap()),
+        );
+        let (a, b) = (on(p), on(q));
+        let both = |k: usize| a[k] && b[k];
+        let (centre, axis, radius) = if both(0) {
+            continue;
+        } else if both(1) {
+            (c + Vec3::new(0.0, A, 0.0), Vec3::unit_z(), A)
+        } else if both(2) {
+            (c + Vec3::new(0.0, 0.0, B), Vec3::unit_y(), B)
+        } else if a[0] || b[0] {
+            continue;
+        } else {
+            let along = (p - c).x;
+            (
+                c + Vec3::new(along, A, B),
+                x,
+                (A * A + B * B - along * along).sqrt(),
+            )
+        };
+        let spec = arc_on(body, e, centre, axis, radius);
+        body.set_edge_curve(e, spec, tol).unwrap();
+    }
+    let plane = |origin: Point3<f64>, normal: Vec3<f64>, u_ref: Vec3<f64>| geom::Surface::Plane {
+        frame: geom::Frame::new(origin, normal, u_ref),
+    };
+    let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+    for f in faces {
+        let held: Vec<Point3<f64>> = body
+            .proven_face(f)
+            .cycles()
+            .flat_map(|(_, cycle)| cycle)
+            .map(|he| at(body, body.half_edges[he].start))
+            .collect();
+        // A side face misses one of the three; a base holds each.
+        let missed = (0..3).find(|&k| !held.iter().any(|&q| !near(q, c) && on(q)[k]));
+        let (surface, sense) = match missed {
+            Some(2) => (plane(c, -Vec3::unit_z(), x), true),
+            Some(1) => (plane(c, -Vec3::unit_y(), x), true),
+            Some(_) => (
+                geom::Surface::Sphere {
+                    frame: geom::Frame::new(c + Vec3::new(0.0, A, B), x, Vec3::unit_y()),
+                    radius: geom::Radius::fixture((A * A + B * B).sqrt(), tol),
+                },
+                false,
+            ),
+            None => {
+                let out = x * (held[0] - c).x.signum();
+                (plane(held[0], out, Vec3::unit_y()), true)
+            }
+        };
+        body.set_face_surface(
+            f,
+            FaceSurface::New {
+                surface,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
+        )
+        .unwrap();
+    }
+}
+
+/// A parallelepiped cornered at `p`, spanned by `edges`, moved into `body`'s
+/// one solid: its corner there.
+fn corner_at(body: &mut Body<f64>, p: Point3<f64>, edges: [Vec3<f64>; 3]) -> VertexKey {
+    let [mut a, mut b, e] = edges;
+    if a.cross(b).dot(e) < 0.0 {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let part = mapped_cube::<f64>(move |u, v, w| p + a * u + b * v + e * w, Tol::witness());
+    let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+    graft_in(body, &part);
+    let near = |v: VertexKey| (body.points[body.vertices[v].point] - p).norm() < 1e-9;
+    body.vertices
+        .keys()
+        .find(|&v| !before.contains(&v) && near(v))
+        .unwrap()
+}
+
+/// **Two thorns of one solid, tip to tip at `c`**: [`thorn_and_corner`]'s
+/// carriers from `x = −1` to `x = 1` past `c`. Its three edges, the line and
+/// the two circles' arcs, run through `c` with no vertex there, and each of
+/// its three side faces is pinched there between two of them. The body, its
+/// side faces and the three edges.
+fn double_thorn(c: Point3<f64>) -> (Body<f64>, Vec<FaceKey>, Vec<EdgeKey>) {
+    let [_, side_y, side_z] = thorn_base(Point3::origin(), 1.0);
+    let mut body = Body::<f64>::new();
+    crate::test_support_fixtures::prism_ops(
+        &mut body,
+        &[(0.0, 0.0), (side_y.y, 0.0), (0.0, side_z.z)],
+        (-1.0, 1.0),
+        |y, z, x| c + Vec3::new(x, y, z),
+        crate::test_support_fixtures::FaceGeometry::Certified,
+        Tol::witness(),
+    );
+    on_thorn_carriers(&mut body, c, &[-1.0, 1.0]);
+    let at = |v: VertexKey| body.points[body.vertices[v].point];
+    let past = |v: VertexKey| (at(v) - c).x > 0.0;
+    let edges: Vec<EdgeKey> = body
+        .edges
+        .iter()
+        .filter(|(_, e)| {
+            let far = body.half_edge_end(e.he_plus).unwrap();
+            past(body.half_edges[e.he_plus].start) != past(far)
+        })
+        .map(|(k, _)| k)
+        .collect();
+    let faces = body
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| {
+            let cycles = body.proven_face(f).cycles();
+            let mut starts = cycles
+                .flat_map(|(_, cycle)| cycle)
+                .map(|he| past(body.half_edges[he].start));
+            let first = starts.next().unwrap();
+            starts.any(|side| side != first)
+        })
+        .collect();
+    (body, faces, edges)
+}
+
+/// **A solid pinched to a point, three edges through it and no vertex of
+/// theirs there, is read at the pinch**: [`double_thorn`], and a
+/// parallelepiped's corner on the point, tied to the three edges. Each side
+/// face is held inside two edges and is two horns, and the horns are two
+/// thorns. The corner clear of both rays rests; one round the ray of either
+/// crosses it. Near the origin and far off it. Red where a face pinched
+/// between two edges is a half plane beside each, or no reading.
+#[test]
+fn two_thorns_tip_to_tip_are_read_with_no_vertex_there() {
+    let clear = [
+        Vec3::new(0.0, -0.3, 0.1),
+        Vec3::new(0.1, 0.1, -0.3),
+        Vec3::new(-0.1, 0.1, -0.3),
+    ];
+    let round = |way: f64| {
+        [
+            Vec3::new(0.3 * way, 0.3, -0.1),
+            Vec3::new(0.3 * way, -0.1, 0.3),
+            Vec3::new(0.3 * way, -0.2, -0.2),
+        ]
+    };
+    for far in [0.0, 4.5e2] {
+        let c = Point3::new(0.3 + far, 0.2 - 2.0 * far, 0.5 * far);
+        let verdict = |edges| {
+            let (mut body, faces, through) = double_thorn(c);
+            assert_eq!(
+                (faces.len(), through.len()),
+                (3, 3),
+                "the side faces and edges"
+            );
+            let corner = corner_at(&mut body, c, edges);
+            let ties = Ties {
+                ve: through.into_iter().map(|e| (corner, e)).collect(),
+                ..Ties::default()
+            };
+            read(&body, corner, &ties).1
+        };
+        let rests = verdict(clear);
+        assert!(
+            matches!(rests, TouchVerdict::Rest(_)),
+            "{far} off: {rests:?}"
+        );
+        for way in [1.0, -1.0] {
+            let crossed = verdict(round(way));
+            assert_eq!(crossed, TouchVerdict::Crossing, "{far} off, round {way}");
+        }
+    }
+}
+
+/// **Off the point where two edges are tangent, a pinched face's two passes
+/// disagree, and the link refuses them** ([`tangent_sectors`]):
+/// [`double_thorn`]'s three side faces read at a point of its line 100 ε and
+/// 300 ε off the pinch, each edge still in the band of it. Each face gives
+/// its pieces there, and the link they make does not close. At the pinch
+/// itself it rests. Red where the pieces are taken for a link that closes.
+#[test]
+fn a_pinched_face_read_off_its_tangent_point_does_not_close() {
+    let c = Point3::origin();
+    let (body, faces, through) = double_thorn(c);
+    let geo = snapshot(&body);
+    let holds: std::collections::BTreeMap<FaceKey, Vec<Held>> = faces
+        .iter()
+        .map(|&f| {
+            let own = body.proven_face(f).cycles().flat_map(|(_, cycle)| cycle);
+            let own: Vec<_> = own.map(|he| body.half_edges[he].edge).collect();
+            let held = through.iter().filter(|e| own.contains(e));
+            (f, held.map(|&e| Held::Edge(e)).collect())
+        })
+        .collect();
+    let read = |x: f64| {
+        let p = c + Vec3::new(x, 0.0, 0.0);
+        for (&f, held) in &holds {
+            let pieces = tangent_sectors(&body, &geo, f, p, held, band());
+            assert_eq!(pieces.map(|p| p.len()), Ok(2), "{f:?} at {x}: two passes");
+        }
+        Link::tangent_of(&body, &geo, &holds, p, band()).map_or_else(TouchVerdict::from, |link| {
+            rest::one_material_tangent(&link, band())
+        })
+    };
+    let at = read(0.0);
+    assert!(matches!(at, TouchVerdict::Rest(_)), "at the pinch: {at:?}");
+    let eps = Tol::witness().eps();
+    for off in [100.0, 300.0, -100.0, -300.0] {
+        assert_eq!(
+            read(off * eps),
+            TouchVerdict::Unread(TouchUnread::Unanalysed),
+            "{off} ε off"
+        );
+    }
+}
+
+/// **A face more than two passes hold the point inside is not read**
+/// ([`tangent_sectors`]): a lamina of six sides, three of them the lines
+/// through the origin at 0°, 60° and 120°, its face the three wedges between
+/// them. Held inside two of the lines it is read. Red where one pass is cut
+/// by whichever other comes first in the loop.
+#[test]
+fn a_face_held_by_more_than_two_passes_refuses() {
+    use crate::euler::{MefSite, MevSite};
+    let tol = Tol::witness();
+    let at = |turns: f64| {
+        let (y, x) = (turns * core::f64::consts::FRAC_PI_3).sin_cos();
+        Point3::new(x, y, 0.0)
+    };
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(at(3.0), geom_brep::FaceSense::ALONG).unwrap();
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let first = body.mev_line(lone, at(0.0), tol).unwrap();
+    let mut last = first;
+    let mut sides = vec![first.edge];
+    for turns in [1.0, 4.0, 5.0, 2.0] {
+        let site = MevSite::Fan {
+            he1: last.he_minus,
+            he2: last.he_minus,
+        };
+        last = body.mev_line(site, at(turns), tol).unwrap();
+        sides.push(last.edge);
+    }
+    let close = MefSite::Chords {
+        he1: last.he_minus,
+        he2: first.he_plus,
+    };
+    let f = body.mef_chord(close, tol).unwrap().face;
+    let plane = crate::euler::FaceSurface::New {
+        surface: geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        },
+        sense: geom_brep::FaceSense::AGAINST,
+    };
+    body.set_face_surface(f, plane).unwrap();
+    let geo = snapshot(&body);
+    let read = |held: &[EdgeKey]| {
+        let holds: Vec<Held> = held.iter().map(|&e| Held::Edge(e)).collect();
+        tangent_sectors(&body, &geo, f, Point3::origin(), &holds, band())
+    };
+    let through = [sides[0], sides[2], sides[4]];
+    assert_eq!(read(&through[..2]).unwrap().len(), 2, "two passes");
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    assert_eq!(read(&through).err(), Some(unread), "three passes");
+}
+
 /// **A thorn of its solid's own**, its tip at `c`: the material outside
 /// the sphere about `c + (0, A, B)` through `c`, with `y` and `z` above
 /// `c`'s and `x` short of a unit past it. Three faces leave the tip
@@ -568,14 +1192,9 @@ fn arc_on(
 /// thorn's solid. Returns the body, the corner, and the tie that holds
 /// it at the tip.
 fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, VertexKey, Ties) {
-    use crate::euler::{FaceSurface, MefSite, MevSite};
-    const A: f64 = 2.0;
-    const B: f64 = 3.0;
+    use crate::euler::{MefSite, MevSite};
     let tol = Tol::witness();
-    let x = Vec3::unit_x();
-    let (tip, base) = (c, c + x);
-    let side_y = c + Vec3::new(1.0, A - (A * A - 1.0).sqrt(), 0.0);
-    let side_z = c + Vec3::new(1.0, 0.0, B - (B * B - 1.0).sqrt());
+    let (tip, [base, side_y, side_z]) = (c, thorn_base(c, 1.0));
     let mut body = Body::<f64>::new();
     // A tetrahedron by Euler's operators, every edge a chord, then its
     // curved edges and its faces put on their carriers.
@@ -635,98 +1254,13 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
         tol,
     )
     .unwrap();
-    let centre = c + Vec3::new(0.0, A, B);
-    let radius = (A * A + B * B).sqrt();
-    let at = |body: &Body<f64>, v: VertexKey| body.points[body.vertices[v].point];
-    let near = |q: Point3<f64>, r: Point3<f64>| (q - r).norm() < 1e-9;
-    let ends = |body: &Body<f64>, e: EdgeKey| {
-        let he = body.edges[e].he_plus;
-        [
-            at(body, body.half_edges[he].start),
-            at(body, body.half_edge_end(he).unwrap()),
-        ]
-    };
-    let edge_of = |body: &Body<f64>, p: Point3<f64>, q: Point3<f64>| {
-        body.edges
-            .keys()
-            .find(|&e| {
-                let [a, b] = ends(body, e);
-                (near(a, p) && near(b, q)) || (near(a, q) && near(b, p))
-            })
-            .unwrap()
-    };
-    for (p, q, centre, axis, radius) in [
-        (tip, side_y, c + Vec3::new(0.0, A, 0.0), Vec3::unit_z(), A),
-        (tip, side_z, c + Vec3::new(0.0, 0.0, B), Vec3::unit_y(), B),
-        (
-            side_y,
-            side_z,
-            c + Vec3::new(1.0, A, B),
-            x,
-            (A * A + B * B - 1.0).sqrt(),
-        ),
-    ] {
-        let e = edge_of(&body, p, q);
-        let spec = arc_on(&body, e, centre, axis, radius);
-        body.set_edge_curve(e, spec, tol).unwrap();
-    }
-    let plane = |origin: Point3<f64>, normal: Vec3<f64>, u_ref: Vec3<f64>| geom::Surface::Plane {
-        frame: geom::Frame::new(origin, normal, u_ref),
-    };
-    let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
-    for f in faces {
-        let held: Vec<Point3<f64>> = body
-            .proven_face(f)
-            .cycles()
-            .flat_map(|(_, cycle)| cycle)
-            .map(|he| at(&body, body.half_edges[he].start))
-            .collect();
-        let has = |q: Point3<f64>| held.iter().any(|&r| near(q, r));
-        let (surface, sense) = match (has(tip), has(base), has(side_y), has(side_z)) {
-            (true, true, true, false) => (plane(c, -Vec3::unit_z(), x), true),
-            (true, true, false, true) => (plane(c, -Vec3::unit_y(), x), true),
-            (false, true, true, true) => (plane(base, x, Vec3::unit_y()), true),
-            (true, false, true, true) => (
-                geom::Surface::Sphere {
-                    frame: geom::Frame::new(centre, x, Vec3::unit_y()),
-                    radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
-                },
-                false,
-            ),
-            other => panic!("a face of the tetrahedron: {other:?}"),
-        };
-        body.set_face_surface(
-            f,
-            FaceSurface::New {
-                surface,
-                sense: geom_brep::FaceSense::of_same_sense(sense),
-            },
-        )
-        .unwrap();
-    }
+    on_thorn_carriers(&mut body, c, &[1.0]);
     let thorn_tip = body
         .vertices
         .keys()
-        .find(|&v| near(at(&body, v), tip))
+        .find(|&v| (body.points[body.vertices[v].point] - tip).norm() < 1e-9)
         .unwrap();
-    let [mut a, mut b, e] = edges;
-    if a.cross(b).dot(e) < 0.0 {
-        std::mem::swap(&mut a, &mut b);
-    }
-    let part = mapped_cube::<f64>(move |u, v, w| tip + a * u + b * v + e * w, tol);
-    let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
-    let keep = census_entity_solid(&body, EntityId::Vertex(thorn_tip)).unwrap();
-    let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
-    for sh in body.solids.remove(gone).unwrap().shells {
-        body.shells[sh].solid = keep;
-        body.solids[keep].shells.push(sh);
-    }
-    body.solid_provenance.remove(gone);
-    let corner = body
-        .vertices
-        .keys()
-        .find(|&v| !before.contains(&v) && near(at(&body, v), tip))
-        .unwrap();
+    let corner = corner_at(&mut body, tip, edges);
     let ties = Ties {
         vv: vec![(corner, thorn_tip), (thorn_tip, corner)],
         ..Ties::default()

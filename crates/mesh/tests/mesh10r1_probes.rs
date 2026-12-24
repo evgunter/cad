@@ -99,12 +99,8 @@ fn r1_every_donut_split_is_the_donut() {
     let tol = Tol::witness();
     let base = donut();
     let r0 = receipts(&base);
-    let mp0 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", base.clone(), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap();
+    let mp0 =
+        topo::mass_properties(&base, tol, topo::test_support::pinned_resolution(tol)).unwrap();
     let n = base.edges().count();
     println!("donut edges: {n}");
     let mut bad = Vec::new();
@@ -215,18 +211,14 @@ fn r1_the_class_sweep_measured_over_the_curved_corpus() {
     for (name, make) in corpus {
         let base = make();
         let r0 = receipts(&base);
-        let mp0 = topo::mass_properties(
-            &topo::test_support::finished("the measured body", base.clone(), tol),
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .map(|m| {
-            (
-                m.enclosure.volume.to_bits(),
-                m.enclosure.surface_area.to_bits(),
-            )
-        })
-        .map_err(|e| format!("{e:?}"));
+        let mp0 = topo::mass_properties(&base, tol, topo::test_support::pinned_resolution(tol))
+            .map(|m| {
+                (
+                    m.enclosure.volume.to_bits(),
+                    m.enclosure.surface_area.to_bits(),
+                )
+            })
+            .map_err(|e| format!("{e:?}"));
         let n = base.edges().count();
         for i in 0..n {
             for fracs in [&[0.5][..], &[0.3129, 0.15645][..]] {

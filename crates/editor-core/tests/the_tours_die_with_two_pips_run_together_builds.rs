@@ -20,7 +20,7 @@
 //! into arcs, so the pip-rim fillet's selection, recorded on the
 //! nominal die, names a whole rim no longer there (N5, `Vanished`,
 //! recourse a rebind); a pip moved to 0.8 runs its dimple into the
-//! band the box-edge fillet cuts away (`fillet3_ring_clearance`).
+//! band the box-edge fillet cuts away (`sweep::blend::BlendDecision::RingClearance`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::corpus::body_of;
@@ -74,7 +74,7 @@ fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door()
     // member five, on a hole loop it cannot place (`work/lathe/the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the tour's die with two pips run together",
         &[
             "the pips' union builds and names: the fold refused at the step that folds in member 5",

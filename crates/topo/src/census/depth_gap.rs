@@ -68,19 +68,17 @@ use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::seat::Seat;
 
-/// K name: the gap between one face's least depth and the other's
-/// greatest, less both faces' pads (metres).
-pub(crate) const DEPTH_GAP: &str = "census_backstop_depth_gap";
-
-/// K name: the offset from a depth's axis or centre to the other face's
-/// nearest boundary segment point (metres), before it is read as a unit
-/// direction ([`toward`]).
-pub(crate) const DEPTH_TOWARD: &str = "census_backstop_depth_toward";
-
-/// K name: an arc's chord normal (its conic's unit normal crossed with
-/// the chord), or the offset between two cover sites' axes or centres
-/// ([`Cover::about`], metres), before it is read as a unit direction ([`across`]).
-pub(crate) const DEPTH_ACROSS: &str = "census_backstop_depth_across";
+geom_core::decisions! {
+    /// Whether two faces' depths along one direction stand apart.
+    pub enum DepthGapRead {
+        /// The two depths stand apart.
+        Gap,
+        /// A depth's centre stands off the other face.
+        Toward,
+        /// A direction across an arc has a length.
+        Across,
+    }
+}
 
 /// A depth, and where it came from.
 #[derive(Clone, Copy, Debug)]
@@ -271,13 +269,13 @@ fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
 
 /// Whether a gap is definitely positive.
 fn clears<T: Decide>(gap: T, band: Band) -> bool {
-    crate::validate::definitely_positive(DEPTH_GAP, gap, band)
+    crate::validate::definitely_positive(DepthGapRead::Gap, gap, band)
 }
 
 /// An upper bound on the depth about `around` over the face read as
 /// `read`, `around` in the face's coordinates.
 fn greatest_on<T: Decide>(read: &Read<T>, around: &Around<T>) -> Option<T> {
-    greatest([Some(read.cover.range_about(around).1)].into_iter())
+    greatest([Some(read.cover.farthest_about(around))].into_iter())
 }
 
 /// A lower bound on the depth about `around` over the face `f`, read as
@@ -295,7 +293,7 @@ fn least_on<T: geom_brep::ScalarLanes>(
         Around::Line(line) => face_nearest(body, f, &read.cover, &Site::Line(line), band),
         // cover-reader: refuses — a face's nearest distance where its least lies on the boundary: a looser reading lowers the least depth, refusing a pair that is apart
         Around::Point(center) => face_nearest(body, f, &read.cover, &Site::Point(center), band),
-        Around::Circle(_) => read.cover.range_about(around).0,
+        Around::Circle(_) => read.cover.nearest_about(around),
     };
     greatest([Some(near)].into_iter())
 }
@@ -403,10 +401,8 @@ pub(super) fn proposed<T: Decide>(
 /// read as a unit direction.
 ///
 /// The same axis proposed twice (a cover's and each coaxial rim's)
-/// proposes two directions that agree only to rounding. They are kept,
-/// as [`crate::separating::face_axes`] keeps every normal at a
-/// scalar with no bracket to key them by: a second reading of a span
-/// that no verdict depends on.
+/// proposes two directions that agree only to rounding. Both are kept:
+/// a second reading of a span that no verdict depends on.
 pub(super) fn toward<T: Decide>(
     ra: &Read<T>,
     rb: &Read<T>,
@@ -429,7 +425,7 @@ pub(super) fn toward<T: Decide>(
                             nearer.select_le_zero(o.z, m.z),
                         )
                     })?;
-                geom_core::UnitVec3::new(nearest, DEPTH_TOWARD, band).ok()
+                geom_core::UnitVec3::new(nearest, DepthGapRead::Toward, band).ok()
             })
         })
         .collect()
@@ -468,7 +464,7 @@ pub(super) fn across<T: Decide>(
     rb: &Read<T>,
     band: Band,
 ) -> Vec<geom_core::UnitVec3<T>> {
-    let unit = |v: Vec3<T>| geom_core::UnitVec3::new(v, DEPTH_ACROSS, band).ok();
+    let unit = |v: Vec3<T>| geom_core::UnitVec3::new(v, DepthGapRead::Across, band).ok();
     let chords = [ra, rb].into_iter().flat_map(|read| {
         read.depths
             .iter()
@@ -626,7 +622,7 @@ mod tests {
     /// `toward` reads and logs**: the segment's projection off the axis
     /// only contains zero, so the quotient that places the nearest point
     /// is unbounded, and the offset holds every member's own depth and
-    /// decides Positive under `census_backstop_depth_toward`. Red where
+    /// decides Positive under `DepthGapRead::Toward`. Red where
     /// the unbounded quotient is clamped as if it were a number: the
     /// offset then carries a decoration no margin reads, and `toward`
     /// logs nothing at the box lane where `f64` logs Positive. The two
@@ -634,8 +630,9 @@ mod tests {
     /// whole run from the end `p`; the row below does.
     #[test]
     fn a_segment_along_the_axis_over_a_wide_box_logs_its_toward() {
+        use geom_core::Sign;
         use geom_core::interval::Interval;
-        use geom_core::{Bounds, Sign};
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_bounds;
         let d = 1e-3;
         let axis = Around::Line(geom::Line {
@@ -659,8 +656,9 @@ mod tests {
                 "the member ({a}, {b}, {c}, {e}) at depth {member} lies in {depth:?}"
             );
         }
-        let (unit, record) =
-            geom_core::k_stats::detached(|| geom_core::UnitVec3::new(offset, DEPTH_TOWARD, band()));
+        let (unit, record) = geom_core::k_stats::detached(|| {
+            geom_core::UnitVec3::new(offset, DepthGapRead::Toward, band())
+        });
         assert!(unit.is_ok(), "the offset reads as a direction: {unit:?}");
         let logged: Vec<_> = record
             .recorded()
@@ -670,7 +668,7 @@ mod tests {
             .collect();
         assert_eq!(
             logged,
-            vec![(DEPTH_TOWARD, Sign::Positive)],
+            vec![(DepthGapRead::Toward.erased(), Sign::Positive)],
             "toward is logged"
         );
     }
@@ -686,8 +684,8 @@ mod tests {
     /// depth then reads `p`'s box alone and misses that member.
     #[test]
     fn a_segment_whose_far_box_reaches_nearer_the_axis_is_read_over_its_run() {
-        use geom_core::Bounds;
         use geom_core::interval::Interval;
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_bounds;
         let d = 1e-3;
         let axis = Around::Line(geom::Line {
@@ -727,8 +725,8 @@ mod tests {
         .unwrap();
         assert_eq!(tube.range_about(&core(2.0)), (0.0, 0.45), "the tube");
         let disc = rim_about(p(0.0, 0.0, 0.0), 2.0).convex();
-        assert!(disc.range_about(&core(2.0)).1 >= 2.0, "the disc's centre");
-        assert_eq!(disc.range_about(&z_axis()).1, 2.0, "an axis reads the rim");
+        assert!(disc.farthest_about(&core(2.0)) >= 2.0, "the disc's centre");
+        assert_eq!(disc.farthest_about(&z_axis()), 2.0, "an axis reads the rim");
     }
 
     /// **A carrier's cover reads its level about its own site**: a ring
@@ -912,7 +910,10 @@ mod tests {
         let centre = Around::Point(p(0.5, 0.5, 1.0));
         let (body, top) = coned_top(p(0.5, 0.5, 6.0), v(0.0, 0.0, -1.0));
         let read = face_read(&body, top, band()).expect("a cone face is read");
-        assert!(read.cover.range_about(&centre).1 >= 5.0, "the apex is held");
+        assert!(
+            read.cover.farthest_about(&centre) >= 5.0,
+            "the apex is held"
+        );
     }
 
     /// **A bound that is not a number is no bound**, though `max` and
@@ -948,7 +949,7 @@ mod tests {
         assert!((hi - 1.09f64.sqrt()).abs() < 1e-15, "its ends: {hi}");
         let centre = Around::Point(p(0.0, 0.0, 2.5));
         assert!(
-            (chord.range_about(&centre).0 - 0.3).abs() < 1e-15,
+            (chord.nearest_about(&centre) - 0.3).abs() < 1e-15,
             "a centre"
         );
     }
@@ -1122,7 +1123,7 @@ mod tests {
                     let up = v(0.0, 0.0, 1.0);
                     let s1 = Cover::segment(p1 - up, p1 + up).unwrap();
                     let s2 = Cover::segment(p2 - up, p2 + up).unwrap();
-                    let (hi, lo) = (s1.range_about(&axis).1, s2.range_about(&axis).0);
+                    let (hi, lo) = (s1.farthest_about(&axis), s2.nearest_about(&axis));
                     if clears(gap(hi, lo, band), band) {
                         cleared += 1;
                         if margin <= band.zero() {

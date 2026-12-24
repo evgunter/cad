@@ -493,11 +493,15 @@ fn piece_nets<T: SpanLocate>(
                 [c.x * w, c.y * w, c.z * w, w]
             })
             .collect();
-        let channel = |c: usize| {
-            let line: Vec<T> = homogeneous.iter().map(|h| h[c]).collect();
-            T::restrict_window(&line, span, held, ends, held_ends)
-        };
-        let [x, y, z, w] = [0, 1, 2, 3].map(channel);
+        let lines: [Vec<T>; 4] =
+            core::array::from_fn(|c| homogeneous.iter().map(|h| h[c]).collect());
+        let [x, y, z, w] = T::restrict_windows(
+            lines.each_ref().map(Vec::as_slice),
+            span,
+            held,
+            ends,
+            held_ends,
+        );
         if !w.iter().all(|&w| w.structure_positive()) {
             return None;
         }
@@ -560,7 +564,7 @@ enum Level<'a, T: Real> {
 
 impl Curve3<geom_core::Interval> {
     /// **How near the curve over `window` comes to `q`, from below**: the
-    /// near end of [`Self::cover_over`]'s [`Cover::distance_range`]. A
+    /// [`Cover::nearest_from`] of [`Self::cover_over`]. A
     /// spline that keeps what it reads ([`Self::with_span_memo`]) takes its
     /// cover once per window, in the form whose nearest reads the same
     /// value ([`Pieced::nearest_from`]); every other kind, a periodic
@@ -578,7 +582,7 @@ impl Curve3<geom_core::Interval> {
                 .into_iter()
                 .next()
                 .flatten(),
-            _ => Some(self.cover_over(window).ok()?.distance_range(&site).0),
+            _ => Some(self.cover_over(window).ok()?.nearest_from(&site)),
         }
     }
 }

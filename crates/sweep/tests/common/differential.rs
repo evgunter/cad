@@ -293,15 +293,24 @@ pub fn judged_at_resolution(
 }
 
 /// **A row's measured regression guard at the run's ε**: the half-width
-/// `guards` keys at exactly `tol`'s ε, `(ε, width)`, or `None` at an ε
-/// the row measured none at. A guard claims sharpness, not soundness:
-/// it is a multiple of what the row measured there, where a ceiling
-/// ([`Budget`]) is what the measurement's resolution admits.
-pub fn guard_at(tol: Tol, guards: &[(f64, f64)]) -> Option<f64> {
-    guards
-        .iter()
-        .find(|&&(at, _)| at == tol.eps())
-        .map(|&(_, width)| width)
+/// `guards` keys at the run's ε row ([`test_utils::eps_row`]), `(row,
+/// width)`. An empty table is a pose the row measured no guard for, and
+/// reads `None`. A guard claims sharpness, not soundness: it is a multiple
+/// of what the row measured there, where a ceiling ([`Budget`]) is what
+/// the measurement's resolution admits.
+///
+/// # Panics
+///
+/// Where the table holds guards and none at the run's row: a guard that is
+/// silently absent guards nothing, so the row is measured there first.
+pub fn guard_at(tol: Tol, guards: &[(&str, f64)]) -> Option<f64> {
+    let row = test_utils::eps_row(tol.eps());
+    let held = guards.iter().find(|&&(at, _)| at == row);
+    assert!(
+        held.is_some() || guards.is_empty(),
+        "no guard is measured at the ε row {row}: {guards:?}"
+    );
+    held.map(|&(_, width)| width)
 }
 
 /// **One run of a body whose spline-chorded walls the rotational lane
@@ -320,7 +329,7 @@ pub fn off_at_resolution(
     want: f64,
     tol: Tol,
     area: f64,
-    guards: &[(f64, f64)],
+    guards: &[(&str, f64)],
 ) -> Option<String> {
     let j = judged_at_resolution(r, Some(want), tol, area, resolution_pad(tol, area));
     let guard = guard_at(tol, guards);
@@ -1132,16 +1141,18 @@ pub fn nt_poly_volume(poly: &NtPoly) -> f64 {
 
 /// The body's mass properties at the pinned resolution: its volume and
 /// its surface area, read off the B-rep.
-pub fn body_props(body: &Body<f64>) -> topo::MassProperties<f64> {
+pub fn body_props(
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> topo::MassProperties<f64> {
     topo::test_support::pinned_volume(
         "the meshed body",
-        &sweep::test_support::at_rest(body, Tol::witness()),
+        &finished("the meshed body", body.clone(), Tol::witness()),
         Tol::witness(),
     )
 }
 
 /// [`body_props`]' volume.
-pub fn body_volume(body: &Body<f64>) -> f64 {
+pub fn body_volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     body_props(body).volume
 }
 
@@ -1149,7 +1160,13 @@ pub fn body_volume(body: &Body<f64>) -> f64 {
 /// chordal deficit of the body's, both read off the B-rep
 /// (`mesh::validate::check_volume`), and every sphere-, cylinder-,
 /// torus- and sheet-face triangle wound outward ([`assert_outward`]).
-pub fn assert_meshed_geometry(label: &str, body: &Body<f64>, mesh: &mesh::Mesh, delta: f64) {
+pub fn assert_meshed_geometry(
+    label: &str,
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+    mesh: &mesh::Mesh,
+    delta: f64,
+) {
+    let body = &finished("the meshed body", body.clone(), Tol::witness());
     let p = body_props(body);
     mesh::validate::check_volume(mesh, p.volume, p.surface_area, delta)
         .unwrap_or_else(|e| panic!("{label}: the mesh encloses the body, got {e:?}"));

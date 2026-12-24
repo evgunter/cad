@@ -52,12 +52,14 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
 ) -> Confirmation {
     let mut errors = Vec::new();
     if !contacts.is_empty() {
+        let geo = super::snapshot(body);
+        let beside = super::Declared::index(&geo, contacts);
         super::confirm_records(
             body,
-            &super::snapshot(body),
+            &geo,
             contacts,
             band,
-            (region, super::Reading::Sides),
+            (region, super::Reading::Sides, Some(&beside)),
             &mut errors,
         );
     }
@@ -90,41 +92,54 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
     out
 }
 
-/// **The coincidences tier 3 handed on that no record backs**
-/// (`[topology.tiers]` item 3): each pair of edges leaving a vertex along
-/// one carrier ([`crate::rest_facts::Coincident`]) that no edge–edge
-/// record backs (`recorded`, every recorded pair), as the census names
-/// an overlap it finds
-/// unrecorded, witnessed at the vertex. Shared bounds back nothing: two
-/// edges between the same two point keys are owed their record. A pair a
-/// record backs is the confirmation's ([`confirm_only`]), which reads its
-/// two wedges.
-pub(crate) fn unbacked<T: geom_core::Real>(
-    body: &Body<T>,
-    coincident: &[crate::rest_facts::Coincident],
-    recorded: &[(crate::EdgeKey, crate::EdgeKey)],
-) -> Vec<ValidationError> {
-    coincident
-        .iter()
-        .filter(|c| {
-            let [a, b] = c.edges;
-            !recorded
+/// **The pairs of cells a body's records state**, of the three kinds tier
+/// 3 hands on.
+pub(crate) struct RecordedPairs {
+    pub(crate) vertex_vertex: Vec<(crate::VertexKey, crate::VertexKey)>,
+    pub(crate) vertex_edge: Vec<(crate::VertexKey, crate::EdgeKey)>,
+    pub(crate) edge_edge: Vec<(crate::EdgeKey, crate::EdgeKey)>,
+}
+
+impl RecordedPairs {
+    /// Whether a record states the two cells of `contact`.
+    fn states(&self, contact: &super::CensusContact) -> bool {
+        use super::CensusContact as C;
+        match *contact {
+            C::VertexVertex { a, b } => self
+                .vertex_vertex
                 .iter()
-                .any(|&(x, y)| super::ordered(x, y) == [a, b])
-        })
-        .map(|c| {
-            let [a, b] = c.edges;
-            let Some(vertex) = body.get_vertex(c.vertex) else {
-                unreachable!(
-                    "tier 3 handed on a coincidence at {:?}, which the body it read does not hold",
-                    c.vertex
-                )
-            };
-            ValidationError::UnrecordedContact {
-                contact: super::CensusContact::EdgeEdgeOverlap { a, b },
-                witness: super::witness(body.point_of(c.vertex, vertex)),
-                margin: None,
-            }
+                .any(|&pair| pair == (a, b) || pair == (b, a)),
+            C::VertexOnEdge { vertex, edge } => self.vertex_edge.contains(&(vertex, edge)),
+            C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => self
+                .edge_edge
+                .iter()
+                .any(|&(x, y)| super::ordered(x, y) == super::ordered(a, b)),
+            ref other => unreachable!("tier 3 hands on no {other:?}"),
+        }
+    }
+}
+
+/// **The meetings tier 3 handed on that no record backs**
+/// (`[topology.tiers]` item 3), as the census names a meeting it finds
+/// unrecorded:
+/// each ([`crate::rest_facts::SelfTouch`]) that no record of its two
+/// cells backs, an overlap's an edge–edge one.
+///
+/// Shared bounds back nothing: two edges between the same two point keys
+/// are owed their record. A pair a record backs is the confirmation's
+/// ([`confirm_only`]), which reads a coincidence's two wedges.
+pub(crate) fn unbacked(
+    handed: crate::rest_facts::Coincidences,
+    recorded: &RecordedPairs,
+) -> Vec<ValidationError> {
+    handed
+        .into_touches()
+        .into_iter()
+        .filter(|touch| !recorded.states(&touch.contact))
+        .map(|touch| ValidationError::UnrecordedContact {
+            contact: touch.contact,
+            witness: touch.witness,
+            margin: None,
         })
         .collect()
 }
@@ -164,7 +179,7 @@ pub(crate) fn decided_apart<T: crate::props::AtRestPolicy>(
         Item::Face(f) => Some((body, f)),
         _ => None,
     });
-    let mut axes = crate::separating::face_axes(faces, band, None);
+    let mut axes = crate::separating::face_axes(faces, band);
     axes.extend(crate::separating::world_axes());
     crate::separating::apart((body, x), (body, y), &axes, 0.0, band).then(|| record.kind().stale())
 }
@@ -251,11 +266,17 @@ fn reading(finding: &ValidationError) -> Reading {
         },
         // What the confirmation says of a record it read: no touch
         // behind it, a different contact than recorded, in the band, or
-        // undecided; or, of an edge–edge overlap it confirmed, two
-        // wedges that overlap or do not read.
+        // undecided; of an edge–edge overlap it confirmed, two wedges
+        // that overlap or do not read; of a line edge it confirmed in a
+        // face, an end no record bounds, or an edge's wedge the face's
+        // material overlaps or does not read against.
         ValidationError::StaleContactDeclaration { .. }
         | ValidationError::CoincidentWedgesOverlap { .. }
         | ValidationError::CoincidentWedgesOverlapUndecided { .. }
+        | ValidationError::UnrecordedContact { .. }
+        | ValidationError::FaceThroughEdgeWedge { .. }
+        | ValidationError::TouchInterference { .. }
+        | ValidationError::FaceThroughEdgeWedgeUndecided { .. }
         | ValidationError::ContactContradicted { .. }
         | ValidationError::CensusEscalated { .. }
         | ValidationError::CensusUndecidable { .. }
@@ -268,6 +289,7 @@ fn reading(finding: &ValidationError) -> Reading {
         // here by whoever adds it; none is a lane's "not mine", so
         // each refuses.
         ValidationError::OutsideSessionBox { .. }
+        | ValidationError::PastRoundingReach { .. }
         | ValidationError::SessionBoxUnshown { .. }
         | ValidationError::SessionBoxUncovered { .. }
         | ValidationError::Band { .. }
@@ -315,6 +337,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::Pcurve { .. }
         | ValidationError::RingMeetsOuter { .. }
         | ValidationError::RingContactEscalated { .. }
+        | ValidationError::RingContactUnread { .. }
         | ValidationError::RingOutsideOuter { .. }
         | ValidationError::RingNestingUndecided { .. }
         | ValidationError::CycleOffFaceSide { .. }
@@ -322,23 +345,22 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::EssentialCyclesUnpaired { .. }
         | ValidationError::RingMeetsRing { .. }
         | ValidationError::RingPairContactEscalated { .. }
+        | ValidationError::RingPairContactUnread { .. }
         | ValidationError::RingInsideRing { .. }
         | ValidationError::RingPairNestingUndecided { .. }
         | ValidationError::PinchCornerCrossed { .. }
         | ValidationError::PinchCornerEscalated { .. }
+        | ValidationError::LoopCrossesItself { .. }
+        | ValidationError::LoopSelfMeetingUndecided { .. }
         | ValidationError::TiedVertexUnread { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }
-        | ValidationError::UnrecordedContact { .. }
-        | ValidationError::FaceThroughEdgeWedge { .. }
-        | ValidationError::FaceThroughEdgeWedgeUndecided { .. }
         | ValidationError::BoundaryCrossesItself { .. }
         | ValidationError::BoundaryCrossesItselfUndecided { .. }
         | ValidationError::ArcEndOffCorner { .. }
         | ValidationError::InstanceInterference { .. }
         | ValidationError::SameSideInterference { .. }
-        | ValidationError::TouchInterference { .. }
         | ValidationError::DanglingTopology { .. }
         | ValidationError::DanglingGeometry { .. }
         | ValidationError::NextPrevMismatch { .. }

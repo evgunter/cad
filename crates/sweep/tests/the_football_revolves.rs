@@ -14,6 +14,7 @@
 
 use crate::revolve_common::{half_length, validated};
 use core::f64::consts::PI;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::bulge_loop;
 use sweep::{Revolution, RevolveAxis, RevolveError, revolve};
@@ -911,13 +912,8 @@ fn thin_lemon_admitted((big, r): (f64, f64), tol: Tol) -> bool {
 
 /// The mesh of `body` at `delta`, closed (`check_mesh`) and wound
 /// (`check_winding`).
-fn closed_and_wound(what: &str, body: &topo::Body<f64>, delta: f64, tol: Tol) -> mesh::Mesh {
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        delta,
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+fn closed_and_wound(what: &str, body: &topo::AtRestBody<f64>, delta: f64, tol: Tol) -> mesh::Mesh {
+    let mesh = mesh::tessellate(body, delta, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: not closed: {e:?}"));
     mesh::validate::check_winding(&mesh).unwrap_or_else(|e| panic!("{what}: unwound: {e:?}"));
     mesh
@@ -1072,25 +1068,17 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 /// gains points off its boundary), or one with a single singular row
 /// does (the half lemon's band does).
 ///
-/// Pinned red at ε 1e-12: the lune's spindle edge refuses limb 2 of its
-/// rung-3 certificate
-/// (`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`).
+/// At 1e-12 the lune's spindle edge refused limb 2 of its rung-3
+/// certificate, its bound `1.350767731087229e-12` m past that ε
+/// (`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`);
+/// no admitted run is that tight, and at the least ε (1.37e-12) the
+/// bound is within it, so the row runs at every ε.
 #[test]
 fn a_thin_lemons_lune_and_half_take_no_row() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-12],
-        "a thin lemon's lune and half",
-        &[
-            "the lune, R -0.99999, r 1: an Euler operation refused: edge 3v1's description does not certify",
-            "limb 2 (control-hull sup-norm bound) bounds the carrier's distance from \
-             the spindle by 1.350767731087229e-12 m",
-        ],
-        thin_lemons_lune_and_half_take_no_row,
-    );
+    thin_lemons_lune_and_half_take_no_row();
 }
 
-/// The row [`a_thin_lemons_lune_and_half_take_no_row`] runs, under its pin.
+/// The row [`a_thin_lemons_lune_and_half_take_no_row`] runs.
 fn thin_lemons_lune_and_half_take_no_row() {
     let tol = Tol::witness();
     let lune: fn(f64, f64) -> profile::ProfileLoop<f64> = |big, r| football(big, r);

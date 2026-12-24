@@ -35,7 +35,7 @@
 use pncad::document::{
     CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, FailureLever, LeverRefusal,
     MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind,
-    RecipeNodeId, ResolveFault, SlotId, Speaker, StoodBy, VarName, pose,
+    RecipeNodeId, ResolveFault, SlotId, StoodBy, VarName, pose,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -396,7 +396,7 @@ pub fn offers(failure: Failure<'_>) -> Offers {
 /// offers one), and an unused body's product door.
 fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     let doc = current.doc();
-    let by = Speaker::of(doc);
+    let by = current.speaker();
     // The assertion the kernel minted by the rule that quiets the row,
     // authored as it is: never seats built from the finding's cell
     // names, which are keyed by the `⊔` that gathered them.
@@ -440,8 +440,6 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
         // capability), is answered in a part's
         // document, or is the assertion above.
         CheckEvidence::Connectedness { .. }
-        | CheckEvidence::Escalated { .. }
-        | CheckEvidence::Unsupported { .. }
         | CheckEvidence::UnprovenCoincidence { .. }
         | CheckEvidence::Interference { .. }
         | CheckEvidence::CarriedInterference { .. }
@@ -709,14 +707,16 @@ fn stood_act(stood: StoodBy) -> NodeAct {
     }
 }
 
-/// **The act `kind`'s recourse names.**
+/// **The act `kind`'s recourse names**: the refusal's own, where `kind`
+/// quotes one ([`NodeErrorKind::raised`]), so a pattern's member the box
+/// refused offers the pattern's placement.
 fn node_act(kind: &NodeErrorKind) -> NodeAct {
     use NodeErrorKind as K;
+    let kind = kind.raised();
     match kind {
         K::PastSessionBox { stood, .. } => stood_act(*stood),
-        // A member's refusal offers what its own refusal offers: a
-        // pattern's member the box refused, the pattern's placement.
-        K::MemberRefused { source, .. } => node_act(source),
+        // Never raised: each quotes the refusal read here.
+        K::MemberRefused { .. } | K::FoldStep { .. } => NodeAct::None,
         // The accept is offered off the reference's standing
         // ([`standing_offers`]), which a pin that no longer holds is
         // behind in.
@@ -794,6 +794,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::PathSweep { .. }
         | K::MissingInput { .. }
         | K::UnresolvedRead { .. }
+        | K::AxisPiece { .. }
         | K::SelectResolve { .. }
         | K::ParamBox { .. }
         | K::Seed { .. }
@@ -824,7 +825,6 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::CountOutOfRange { .. }
         | K::UnschedulableCycle
         | K::Naming { .. }
-        | K::FoldStep { .. }
         | K::Shell { .. }
         | K::ShellLaneUnsupported { .. }
         | K::WitnessBifurcation { .. }
@@ -845,7 +845,7 @@ fn node_offers(current: Current<'_>, error: &NodeError) -> Vec<Offer> {
     let doc = current.doc();
     failure_offers(
         Some(current),
-        &error.failure(doc, Speaker::of(doc)),
+        &error.failure(doc, current.speaker()),
         &error.kind,
     )
 }
@@ -894,7 +894,9 @@ fn lever_offer(
     written: pncad::document::WrittenUnits,
 ) -> Offer {
     match lever {
-        FailureLever::Slot { node, slot, builds } => Offer::Lead(Lead::Slot {
+        FailureLever::Slot {
+            node, slot, builds, ..
+        } => Offer::Lead(Lead::Slot {
             written,
             label: format!("{}…", lever.words()),
             node: *node,
@@ -949,12 +951,15 @@ pub fn node_words(kind: &NodeErrorKind) -> Vec<Unoffered> {
 /// **What an instance's standing offers**: the accept of the head the
 /// session's read of the folder holds for `part`, where the reference is
 /// behind it, whether the instance is drawn from what it pins or
-/// refuses it; nothing where it is current. Read off a [`Current`] run,
+/// refuses it; nothing where it is current or its file holds no version
+/// to accept. Read off a [`Current`] run,
 /// since the accept edits the document that run answers.
 pub fn standing_offers(current: Current<'_>, part: DocumentId, standing: Standing) -> Vec<Offer> {
     match standing {
         Standing::Behind => accept(current, part).into_iter().collect(),
-        Standing::Current => Vec::new(),
+        Standing::Current | Standing::Gone | Standing::GoneOrDamaged | Standing::Damaged => {
+            Vec::new()
+        }
     }
 }
 
@@ -1031,6 +1036,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::Frame(_)
         | Refusal::Edit(_)
         | Refusal::Dimension(_)
+        | Refusal::EntryReadsNoVariable { .. }
         | Refusal::NoGesture
         | Refusal::GestureInFlight
         | Refusal::WrongGesture
@@ -1046,6 +1052,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::BundleStale { .. }
         | Refusal::PlaceOnACopy { .. }
         | Refusal::SeveralSources { .. }
+        | Refusal::ListedInOperand { .. }
         | Refusal::OperandInAnotherSpace { .. }
         | Refusal::SpaceStillRead {
             placement: None, ..

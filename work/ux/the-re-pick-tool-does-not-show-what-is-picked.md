@@ -2,11 +2,13 @@
 id: the-re-pick-tool-does-not-show-what-is-picked
 kind: issue
 title: the re-pick tool for a fillet's edges starts empty, lights only the last edge it has taken, and has no Select all edges
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
 branch: ux/small-ends
+closed: 2026-12-23
+pr: 10098
 ---
 
 ## Finding
@@ -78,3 +80,7 @@ The source was not traced.
 
 Changing which edges are round is a common second thought. Deleting the
 fillet and making it again is a way round.
+
+## Closed (2026-12-23)
+
+PR 10098. The re-pick tool opens on what its slot reads, all of it lit, with `Select all edges` and `Clear picks`, and the node is selected after the commit.

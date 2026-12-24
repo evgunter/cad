@@ -270,7 +270,8 @@ fn n1r1_surface_lift_matches_source_including_normal() {
 mod interval_probes {
     use super::*;
     use geom_core::scalar_map::Included as _;
-    use geom_core::{Bounds, Interval, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Vec3};
 
     fn contains(e: Interval, x: f64) -> bool {
         e.lo() <= x && x <= e.hi()

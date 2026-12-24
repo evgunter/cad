@@ -66,6 +66,7 @@ fn an_inward_cap_offset_re_anchors_the_walls_spline_edges() {
         face_on(&body, [0.0, 0.0, 1.0]),
         -0.25,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the cap moves inward along the wall");
     let after = spline_edges(&moved);
@@ -114,9 +115,14 @@ fn an_outward_cap_offset_runs_past_the_spline_carriers_end() {
         face_on(&body, [0.0, 0.0, 1.0]),
         0.25,
         Tol::witness(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect_err("the carrier ends at the cap");
-    let ReplaceFaceError::ReanchorPastCarrierEnd { edge, gap } = e else {
+    let ReplaceFaceError::ReanchorPastCarrierEnd {
+        edge,
+        gap: topo::EndGap::Measured(gap),
+    } = e
+    else {
         panic!(
             "expected the past-the-end refusal, got {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)

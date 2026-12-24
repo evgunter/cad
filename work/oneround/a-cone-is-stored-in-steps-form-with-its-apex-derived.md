@@ -4,7 +4,7 @@ kind: unit
 title: a cone is stored in STEP's form (an axis point, its radius there, its slope) with its apex derived
 status: open
 opened: 2026-12-19
-priority: P2
+priority: P1
 cost: H
 ---
 
@@ -12,6 +12,20 @@ cost: H
 From the reach-lengths design fork on `[ev]` PR 9580 (both designers agree; `analysis/design-fork/oneround-reach-lengths` @ `a87a18e38ff`).
 
 **The class it lifts (N1).** A cone nearly parallel to its axis stores an apex at about r·L/δ, which passes the run's rounding reach. PR 9580 refuses it, pinning `sweep revolve_axis_gaps::a_kink_in_a_pocket_has_the_outer_loops_reading` (default ε, apex about 4.0e6 m) and topo's `a_seamless_frustum_band_does_not_hold_its_apex` (least ε, apex 10 km) to the refusal; this unit turns them back. At the default ε the class arises only from a revolve profile transformed in float32 or at 6–8 digits (a wall 10–200 nm off parallel). Precision alone tilts no wall.
+
+Since 2026-12-22 PR 9580 asks no cone's apex, so it refuses neither; the exception waits on this unit, which is why it is P1 (a gap that a design page discloses).
+
+**What main refuses for the same cause** (PR 9580's second delta read, `review/PR-9580/delta-1.md` @ `2fe6531365`; measured on main `d110898afe`): a slender cone cut in half by a plane that holds its axis. A tank of radius 100 m narrowing 0.3 mm over 10 m at ε 1e-9, and a column of radius 1 m narrowing 1 mm over 2 m at 1.37e-12, both refuse with the apex's stand-off from the plane undecided: the apex is derived 3,300 km (2 km) away, and its rounding there passes the band. The whole bodies build. The cut's rulings need no apex; they are read at the piece once the cone is stored there.
+
+**What this unit has to win back at import** (PR 9580's import rule, `anchored_by_its_surfaces` in `crates/step-import/src/build.rs`, against main's). PR 9580 holds a slender cone's ruling in the session box where main holds it at the apex. Main's ruling rounds as the cone's own chart does from there, and one held in the box does not, so some seamed frusta that main imports are refused by a residual the size of ε:
+
+- At the least ε, of six families of 200 frusta with apexes 1 to 240 km off, main imports 504 of the 1,200 and PR 9580 313.
+- At 1e-9, of a grid of 588, one frustum (its apex 5,000 km off, at two of the three declared coincidences) imports on main alone. Over that grid PR 9580 imports more than main: 465 against 389, and 261 against 183 at the least ε.
+
+A cone stored at the piece has its chart and its rulings round alike there. The generator is `seamed_frustum(r, r − taper, h, false)` in `crates/step-import/tests/a_seamless_frustum_wall_stands_at_the_origin.rs`, in mm, each file imported and counted if it is `Ok`:
+
+- The families, at the default import options: `(r₀, h, taper)` of (20000, 100, 0.3), (5, 10000, 0.05), (100, 1000, 0.01), (1000, 10000, 1), (500, 1000, 0.05) and (10000, 10000, 0.5), with `r = r₀·(1 + i/1000)` for `i` in 0..200.
+- The grid: `r` of 1, 5, 25, 100, 500, 1000, 5000, 20000, 100000 and 400000; `h` of 100, 1000, 10000 and 100000; `taper` of 1e-4, 1e-3, 5e-2, 0.3 and 3, where less than `r`; `eps_in` of 1e-9, 1e-7 and 1e-6.
 
 **The state.** `Surface::Cone` stores (an axis point, at the carrier's point nearest the box's centre, or at the piece; the signed radius there; the slope), STEP's own CONICAL_SURFACE form. The apex is derived where a reader needs it. Import stops converting to the apex. A cylinder is this form at slope zero.
 - The apex readers that want it as a point (apex rulings, apex vertices, mesh fans, the apex closed forms) act only where the piece reaches the apex, which is in the box.

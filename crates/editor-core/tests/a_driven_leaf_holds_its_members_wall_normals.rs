@@ -53,7 +53,8 @@ use editor_core::{
 use geom::Surface;
 use geom_core::sym::deferred::with_deferred_session;
 use geom_core::sym::with_session_rules;
-use geom_core::{Bounds, Interval, Sym, SymBudget, SymRetry, SymRules, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Sym, SymBudget, SymRetry, SymRules, Tol, Vec3};
 
 /// The drive's own budget.
 const BUDGET: SymBudget = SymBudget {

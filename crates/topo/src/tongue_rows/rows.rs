@@ -332,7 +332,7 @@ const NEEDLE_POSES: [(&str, Pose, bool); 5] = [
 /// builder builds. The body as built builds at every scalar and every ε,
 /// and the row asks that it does. A posed body whose rounded corners
 /// leave a face's Newell plane undecided at the run's band is refused by
-/// the builder at that plane (`newell_plane_residual` at `Interval`,
+/// the builder at that plane (`geom_brep::NewellRead::PlaneResidual` at `Interval`,
 /// `NotPlanar` at `f64`), and the row holds such a pose to that refusal
 /// and reads no verdict of it. Which poses build moves with ε and the
 /// scalar: at the default ε all five build at `f64` and two at
@@ -350,7 +350,8 @@ pub(crate) fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that
             built = Some(the_tongue_in(5.0 * band(), 1e-2, 0.2, 1.5, pose, mirrored));
         })) {
             assert!(
-                message.contains("newell_plane_residual") || message.contains("NotPlanar"),
+                message.contains(geom_brep::NewellRead::PlaneResidual.key())
+                    || message.contains("NotPlanar"),
                 "the tongue {name} at {SCALAR} builds or fails at the Newell plane: {message}"
             );
             unbuilt.push(name);
@@ -519,14 +520,14 @@ fn the_dipped_tongue(t: f64, y0: f64, d: f64, g: f64, pose: Pose) -> Built {
 /// rows name. Any other failure fails the row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Unbuilt {
-    /// A wedge of the outline in the band (`dihedral_wedge`): a slope or
+    /// A wedge of the outline in the band (`geom_brep::WedgeRead::Wedge`): a slope or
     /// a dip under the band at a coarse ε.
     DihedralWedge,
     /// Tier 3 finds an edge left a scaffold: the fixture did not describe
     /// it as its faces' intersection.
     ScaffoldAtRest,
     /// A turned face's corners not decided on one plane
-    /// (`newell_plane_residual`), at `Interval` at a fine ε.
+    /// (`geom_brep::NewellRead::PlaneResidual`), at `Interval` at a fine ε.
     NewellPlaneResidual,
     /// An edge's description not certified on its surface
     /// (`DescriptionUncertified { SurfaceResidual }`), the same.
@@ -584,8 +585,11 @@ fn the_pair_read(
         crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| built = Some(build())))
     {
         let named = [
-            ("dihedral_wedge", Unbuilt::DihedralWedge),
-            ("newell_plane_residual", Unbuilt::NewellPlaneResidual),
+            (geom_brep::WedgeRead::Wedge.key(), Unbuilt::DihedralWedge),
+            (
+                geom_brep::NewellRead::PlaneResidual.key(),
+                Unbuilt::NewellPlaneResidual,
+            ),
             ("SurfaceResidual", Unbuilt::SurfaceResidual),
         ];
         return match named.iter().find(|(name, _)| message.contains(name)) {
@@ -594,8 +598,8 @@ fn the_pair_read(
         };
     }
     let built = built.expect("a build that does not panic returns its body");
-    let geometric = match crate::geometric(&built.body, tol()) {
-        Ok(geometric) => geometric,
+    let (geometric, near) = match geometric_but_self_near(&built.body) {
+        Ok(read) => read,
         Err(errors)
             if errors
                 .iter()
@@ -606,17 +610,28 @@ fn the_pair_read(
         Err(errors) => panic!("tier 3 passes the body or finds a scaffold: {errors:?}"),
     };
     let pair = vec![built.faces["A"], built.faces["B"]];
-    Ok(crate::clearance::embedded(
-        &geometric,
-        pair,
-        Band::linear(tol()).unwrap(),
-        budgets(),
-    ))
+    let report =
+        crate::clearance::embedded(&geometric, pair, Band::linear(tol()).unwrap(), budgets());
+    assert!(
+        near.is_empty() || !matches!(report.verdict, Embedding::Embedded),
+        "{SCALAR}: embedded, and tier 3 refuses it: {near:?}"
+    );
+    Ok(report)
+}
+
+/// Tier 3's facts on `body`, with what its self-meeting arm finds: a
+/// far corner within the band of `A` stands so over an edge of an end
+/// wall it is a corner of, and that arm refuses it before the door is
+/// asked ([`crate::validate::ConstructionFacts::geometric_but_self_near`]).
+fn geometric_but_self_near(
+    body: &crate::Body<T>,
+) -> Result<(crate::Geometric<'_, T>, Vec<crate::ValidationError>), Vec<crate::ValidationError>> {
+    crate::validate::ConstructionFacts::geometric_but_self_near(body, tol())
 }
 
 /// What the verdict door tells the pair `A`, `B` of `built`, which builds.
 fn the_pair_asked(built: &Built) -> crate::clearance::EmbeddingReport {
-    let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the body");
+    let (geometric, _) = geometric_but_self_near(&built.body).expect("tier 3 passes the body");
     let pair = vec![built.faces["A"], built.faces["B"]];
     crate::clearance::embedded(&geometric, pair, Band::linear(tol()).unwrap(), budgets())
 }
@@ -668,8 +683,12 @@ fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
             ("Interval", 1e-6, census(18, [3, 6, 0, 0])),
             ("f64", 1e-9, census(27, [0; 4])),
             ("Interval", 1e-9, census(27, [0; 4])),
-            ("f64", 1e-12, census(27, [0; 4])),
-            ("Interval", 1e-12, census(21, [0, 0, 5, 1])),
+            ("f64", test_utils::least_eps(), census(27, [0; 4])),
+            (
+                "Interval",
+                test_utils::least_eps(),
+                census(21, [0, 0, 3, 3]),
+            ),
         ],
     );
 }
@@ -755,8 +774,12 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
             ("Interval", 1e-6, census(27, [36, 9, 0, 0])),
             ("f64", 1e-9, census(72, [0; 4])),
             ("Interval", 1e-9, census(72, [0; 4])),
-            ("f64", 1e-12, census(72, [0; 4])),
-            ("Interval", 1e-12, census(56, [0, 0, 12, 4])),
+            ("f64", test_utils::least_eps(), census(72, [0; 4])),
+            (
+                "Interval",
+                test_utils::least_eps(),
+                census(56, [0, 0, 8, 8]),
+            ),
         ],
     );
 }
@@ -830,8 +853,12 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
             ("Interval", 1e-6, census(6, [15, 3, 0, 0])),
             ("f64", 1e-9, census(24, [0; 4])),
             ("Interval", 1e-9, census(24, [0; 4])),
-            ("f64", 1e-12, census(24, [0; 4])),
-            ("Interval", 1e-12, census(18, [0, 0, 6, 0])),
+            ("f64", test_utils::least_eps(), census(24, [0; 4])),
+            (
+                "Interval",
+                test_utils::least_eps(),
+                census(18, [0, 0, 6, 0]),
+            ),
         ],
     );
 }
@@ -882,8 +909,8 @@ fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
             ("Interval", 1e-6, census(0, [1, 1, 0, 0])),
             ("f64", 1e-9, census(2, [0; 4])),
             ("Interval", 1e-9, census(2, [0; 4])),
-            ("f64", 1e-12, census(2, [0; 4])),
-            ("Interval", 1e-12, census(2, [0; 4])),
+            ("f64", test_utils::least_eps(), census(2, [0; 4])),
+            ("Interval", test_utils::least_eps(), census(2, [0; 4])),
         ],
     );
 }
@@ -939,8 +966,12 @@ fn the_hinge(phi: f64, len: f64, c: [[f64; 2]; 3]) -> Built {
 }
 
 /// Where a hinge's pose is measured not to build: at `(scalar, ε)`, each
-/// pose's name with the substring its builder's panic is named by.
-type HingeUnbuilt = (&'static str, f64, &'static [(&'static str, &'static str)]);
+/// pose's name with the substrings its builder's panic is named by one of.
+type HingeUnbuilt = (
+    &'static str,
+    f64,
+    &'static [(&'static str, &'static [&'static str])],
+);
 
 /// [`the_hinge`]'s pair `A`, `B` alone and, with `every_face`, every
 /// face, as built and with its corners mirrored across the hinge's
@@ -952,7 +983,7 @@ type HingeUnbuilt = (&'static str, f64, &'static [(&'static str, &'static str)])
 /// (`work/embedcorner/the-control-tongue-posed-off-its-axes-does-not-build-at-some-eps-its-newell-planes-undecided.md`),
 /// and the row reads no verdict of that pose. Which poses do not build is
 /// pinned at each leg measured (`unbuilt`, by pose and by the builder's
-/// message), and at a leg measured ([`MEASURED_EPS`]) a pose not pinned
+/// message), and at a leg measured ([`measured_eps`]) a pose not pinned
 /// there must build: a pose unbuilt where none is pinned, or built where
 /// one is, is red. At an ε not measured a pose may fail at `Interval` at
 /// either message, but at least one pose is read. Where a pin says no pose builds, the row reads no
@@ -966,8 +997,8 @@ fn the_hinge_is_embedded(
 ) {
     let eps = tol().eps();
     let at = |e: f64| (e / eps - 1.0).abs() < 1e-9;
-    let measured = MEASURED_EPS.iter().any(|&e| at(e));
-    let pinned: &[(&str, &str)] = unbuilt
+    let measured = measured_eps().iter().any(|&e| at(e));
+    let pinned: &[(&str, &[&str])] = unbuilt
         .iter()
         .find(|&&(scalar, e, _)| scalar == SCALAR && at(e))
         .map_or(&[], |&(_, _, poses)| poses);
@@ -984,12 +1015,17 @@ fn the_hinge_is_embedded(
         })) {
             assert!(
                 match pin {
-                    Some(&(_, why)) => message.contains(why),
+                    Some(&(_, why)) => why.iter().any(|why| message.contains(why)),
                     None => {
                         !measured
                             && SCALAR == "Interval"
-                            && (message.contains("newell_plane_residual")
-                                || message.contains("carrier_on_surface"))
+                            && (message.contains(geom_brep::NewellRead::PlaneResidual.key())
+                                || [
+                                    geom_brep::CertifyRead::OnSurface1,
+                                    geom_brep::CertifyRead::OnSurface2,
+                                ]
+                                .iter()
+                                .any(|read| message.contains(read.key())))
                     }
                 },
                 "{what}, {name} at {SCALAR}, ε {eps:e}: builds, or fails as pinned \
@@ -1034,8 +1070,10 @@ fn the_hinge_is_embedded(
 }
 
 /// The ε legs the hinge rows were measured at: the default and CI's two
-/// ε legs.
-const MEASURED_EPS: [f64; 3] = [1e-6, 1e-9, 1e-12];
+/// ε legs, the tighter of them the least ε (`.config/least-eps`).
+fn measured_eps() -> [f64; 3] {
+    [1e-6, 1e-9, test_utils::least_eps()]
+}
 
 /// **A thin wedge whose hinge ends at an obtuse corner is `Embedded`**.
 /// `A` and `B` open five bands of angle about a hinge one long and run
@@ -1049,8 +1087,8 @@ const MEASURED_EPS: [f64; 3] = [1e-6, 1e-9, 1e-12];
 /// refused at no cell the walk reaches. Red if `OpensWithinBand` fires
 /// on a pair whose cells can still be read at the shared edge's other
 /// end: it was refused there at depth 0 when the refusal read the chord
-/// at `c1` alone. At `Interval` at `ε = 1e-12` neither pose builds
-/// (each refused at `newell_plane_residual`), so on that leg the row
+/// at `c1` alone. At `Interval` at the least ε neither pose builds
+/// (each refused at `geom_brep::NewellRead::PlaneResidual`), so on that leg the row
 /// reads no body: it holds both poses to that refusal and is no guard
 /// there. Every other leg measured reads both poses.
 #[test]
@@ -1058,19 +1096,14 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
     let lean = 5.0_f64.to_radians();
     let c2 = [1.0 + 5.0 * lean.cos(), 5.0 * lean.sin()];
     let c3 = [c2[0] - 1.46 * lean.sin(), c2[1] + 1.46 * lean.cos()];
+    const OFF_PLANE: &str = geom_brep::NewellRead::PlaneResidual.key();
+    const UNPLANED: &[(&str, &[&str])] = &[("as built", &[OFF_PLANE]), ("mirrored", &[OFF_PLANE])];
     the_hinge_is_embedded(
         "the hinge with an obtuse corner",
         5.0 * band(),
         [c2, c3, [0.0, 2.0]],
         true,
-        &[(
-            "Interval",
-            1e-12,
-            &[
-                ("as built", "newell_plane_residual"),
-                ("mirrored", "newell_plane_residual"),
-            ],
-        )],
+        &[("Interval", test_utils::least_eps(), UNPLANED)],
     );
 }
 
@@ -1092,10 +1125,10 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
 /// (`work/embedcorner/the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row.md`).
 /// The row reads `A`, `B` alone: the wall `c4–c0–d4` is a needle
 /// `0.03·phi` across, which `B` against it leaves `Uncertified` at the
-/// depth floor at `Interval` at `ε = 1e-12`, a reading this row is not
-/// about. On that leg the hinge mirrored does not build (refused at
-/// `carrier_on_surface`), and the row reads the hinge as built alone;
-/// every other leg measured reads both poses.
+/// depth floor at `Interval` at a tight ε, a reading this row is not
+/// about. At 1e-12 the hinge mirrored did not build (refused at
+/// `carrier_on_surface`); at every leg measured, the least ε included,
+/// both poses build and are read.
 #[test]
 fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
     the_hinge_is_embedded(
@@ -1103,6 +1136,6 @@ fn a_thin_wedge_whose_hinge_ends_at_an_acute_corner_is_embedded() {
         120.0 * band(),
         [[0.1022, 0.0628], [0.0242, 0.0451], [0.0054, 0.0303]],
         false,
-        &[("Interval", 1e-12, &[("mirrored", "carrier_on_surface")])],
+        &[],
     );
 }

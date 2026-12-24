@@ -462,7 +462,7 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
         } else {
             format!(
                 "not a slot: {word:?} — a slot is named by its own word (`distance`, \
-             `radius`, `count`, `origin_x`), the word `EditError.slot` answers in"
+             `radius`, `count`, `axis_slide_x`), the word `EditError.slot` answers in"
             )
         },
     ))
@@ -482,12 +482,14 @@ pub(crate) fn seam(
 pub(crate) struct NodeId(pub(crate) d::RecipeNodeId);
 
 /// **What `DocEdit.set_param` writes**: a node, read through its
-/// output, or anything a slot argument is — a variable, a formula, a
-/// value.
+/// output, a revolve's line, or anything a slot argument is — a
+/// variable, a formula, a value.
 #[derive(FromPyObject)]
 pub(crate) enum SlotValueArg {
     /// A node, read through its one output.
     Node(NodeId),
+    /// The line a revolve turns about (`axis_line`).
+    Line(super::pose::Pose2Def),
     /// A variable, a formula or a value.
     Slot(super::expr::SlotArg),
 }
@@ -847,6 +849,7 @@ impl Doc {
                     d::VarDef::Output { .. }
                     | d::VarDef::Select(_)
                     | d::VarDef::Pose(_)
+                    | d::VarDef::Pose2(_)
                     | d::VarDef::Pick(_)
                     | d::VarDef::Source(_) => held.kind().dimension(),
                 });
@@ -2315,6 +2318,16 @@ impl Doc {
             .map(|id| Var::of(&self.inner, id)))
     }
 
+    /// **The line a revolve turns its profile about**, as it was written
+    /// (`Doc::axis_line`), or `None` for a node that turns about none.
+    fn axis_line(&self, node: &NodeId) -> Option<super::pose::Pose2Def> {
+        let (line, _) = self.inner.axis_line(self.inner.node(node.0)?)?;
+        match self.inner.written_operand(line) {
+            d::Operand::Pose2(inner) => Some(super::pose::Pose2Def { inner: *inner }),
+            _ => None,
+        }
+    }
+
     /// The name this document holds for `var`, or `None` — for an
     /// anonymous variable, or one the document no longer holds.
     fn var_name(&self, var: &Var) -> Option<VarName> {
@@ -2890,7 +2903,7 @@ impl Node {
     /// Each expression slot of `node` checked against the slot it
     /// lands in, so a refusal names that slot.
     pub(crate) fn check_slots(py: Python<'_>, node: &d::AuthoredNode) -> PyResult<()> {
-        for slot in node.slots() {
+        for slot in node.own_slots() {
             if let Some(expr) = node.expr(slot) {
                 slot_expr(
                     py,
@@ -2972,7 +2985,8 @@ impl Node {
     /// The node is built from the loop's RECORDED program — the same
     /// verbs, with the same authored arguments, that the chain wrote
     /// — so what Python authored and what the document replays are
-    /// one program, not two spellings of one shape.
+    /// one program, not two spellings of one shape. A complete-loop
+    /// form written with a formula is that form's program as written.
     ///
     /// `outline` is ONE loop or a LIST of them — a plate with holes is
     /// `[outer, hole, hole]`, in that order (`ProfileProgram.loops` is
@@ -2981,18 +2995,20 @@ impl Node {
     /// Nothing about the loop SET is pre-checked. Which loop is outer,
     /// whether the holes nest, whether two loops cross — all of that
     /// is `Profile::validate`'s work, and it fires as the kernel's own
-    /// typed refusal at `evaluate`. The binding's only job is that the
-    /// loops arrive in the order they were written.
+    /// typed refusal at `evaluate`. The binding's job is that the loops
+    /// arrive in the order they were written, and that each argument a
+    /// loop wrote as a formula measures its slot's dimension
+    /// (`slot_dimension_mismatch`, naming the loop by its place).
     #[staticmethod]
     fn profile(py: Python<'_>, outline: &Bound<'_, PyAny>) -> PyResult<Self> {
         let loops = loops_from_outline(py, outline)?;
-        Ok(Self {
-            inner: d::Node::Profile(d::ProfileProgram {
-                loops,
-                ids: Vec::new(),
-                on: None,
-            }),
-        })
+        let inner = d::Node::Profile(d::ProfileProgram {
+            loops,
+            ids: Vec::new(),
+            on: None,
+        });
+        Self::check_slots(py, &inner)?;
+        Ok(Self { inner })
     }
 
     /// The path an ended PATHS chain authors, drawn on its own xy: one
@@ -3071,15 +3087,16 @@ impl Node {
         })
     }
 
-    /// Revolve an upstream profile about an axis line in its own plane.
+    /// Revolve an upstream profile about `axis`, a line in the profile's
+    /// own coordinates (`Pose2Def`): along one of its straight pieces, or
+    /// its x or y axis moved.
     ///
-    /// `axis_through` and `axis_heading` are the line in the profile's
-    /// own 2-D coordinates: a point on it, two lengths, and its heading
-    /// from the profile's x axis, an angle (`0` along x, `turn/4` along
-    /// y). Two lengths and an angle in the plane cannot leave it, so no
-    /// residual is checked. The revolve's second output
-    /// (`Doc.output(revolve, 1)`) is the line lifted to 3-D, an axis
-    /// other nodes read.
+    /// A half disc turned about its own straight side is
+    /// `Node.revolve(half, Pose2Def.along(side), turn)`. The line may be
+    /// of another profile drawn on the same frame. A line in other
+    /// coordinates refuses `axis_line` at the edit. The revolve's second
+    /// output (`Doc.output(revolve, 1)`) is the line lifted to 3-D, an
+    /// axis other nodes read.
     ///
     /// `angle` is the node's `revolve_angle` slot —
     /// `DocEdit.set_param` is what drives it afterwards, as it is for
@@ -3088,19 +3105,14 @@ impl Node {
     fn revolve(
         py: Python<'_>,
         profile: OperandArg,
-        axis_through: (super::expr::SlotArg, super::expr::SlotArg),
-        axis_heading: super::expr::SlotArg,
+        axis: super::pose::Pose2Def,
         angle: super::expr::SlotArg,
     ) -> PyResult<Self> {
         let angle = slot_expr(py, d::SlotId::RevolveAngle, &angle)?;
         Ok(Self {
             inner: d::Node::Revolve {
                 profile: profile.read(),
-                axis_through: [
-                    slot_expr(py, d::SlotId::Origin(d::Axis3::X), &axis_through.0)?,
-                    slot_expr(py, d::SlotId::Origin(d::Axis3::Y), &axis_through.1)?,
-                ],
-                axis_heading: slot_expr(py, d::SlotId::AxisHeading, &axis_heading)?,
+                axis: axis.inner.into(),
                 angle,
             },
         })
@@ -4865,15 +4877,17 @@ impl DocEdit {
     /// for a slot this node does not carry (naming the slot it
     /// lacks), `slot_dimension_mismatch` for an expression of the
     /// wrong dimension, or any expression at an operand (carrying the
-    /// required and offered pair), and `slot_unknown_var_name` /
-    /// `slot_var_kind` for a read the slot does not take; at an operand
-    /// also `operand_unresolved`, `ambiguous_output`,
+    /// required and offered pair), `assertion_dimension` for an
+    /// assertion's `bound` of another dimension than its value, and
+    /// `slot_unknown_var_name` / `slot_var_kind` for a read the slot
+    /// does not take; at an operand also `operand_unresolved`, `ambiguous_output`,
     /// `defines_nothing` and `would_cycle`.
     #[staticmethod]
     fn set_param(py: Python<'_>, node: &NodeId, slot: &str, value: SlotValueArg) -> PyResult<Self> {
         let slot = slot_from_text(slot)?;
         let value = match (value, slot.dimension()) {
             (SlotValueArg::Node(node), _) => d::SlotValue::Read(d::Operand::Node(node.0)),
+            (SlotValueArg::Line(line), _) => d::SlotValue::Read(line.inner.into()),
             (SlotValueArg::Slot(super::expr::SlotArg::Var(var)), None) => {
                 d::SlotValue::Read(d::Operand::Var(var.0))
             }
@@ -5339,7 +5353,11 @@ impl DocEdit {
     /// for a node holding no program, and then everything an insert
     /// refuses of a profile: `slot_unknown_var_name` and its siblings
     /// over every argument, `profile_program_refused` for a program
-    /// that does not close, replay or validate.
+    /// that is no path's on a path node, a block that is not one, a
+    /// `circle_split` of fewer than two arcs, and a trace the profile
+    /// does not hold. The order of a chain's steps is not the door's: a
+    /// program that does not follow, close, replay or validate is held,
+    /// and refuses at `evaluate`.
     #[staticmethod]
     fn set_program(
         py: Python<'_>,

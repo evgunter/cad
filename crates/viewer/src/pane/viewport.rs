@@ -53,6 +53,20 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
+/// **What an open axis tool draws and says for one frame**
+/// (`ViewerBehavior::axis_pick`), its lanes two positions per segment.
+#[derive(Debug, Default)]
+pub(crate) struct AxisLines {
+    /// The lines a click takes, the one the pointer is on left out.
+    offered: Vec<[f32; 3]>,
+    /// The axes the profile cannot turn about, or is still to be asked of.
+    refused: Vec<[f32; 3]>,
+    /// The line the pointer is on, where a click takes it.
+    lit: Vec<[f32; 3]>,
+    /// What the pointer's hover says: the line, or why it is refused.
+    said: Option<String>,
+}
+
 /// **A label of the edited profile's drawing**: the step numbers `said`
 /// at one place of a loop of `steps` steps. `first_of` names the loop, on
 /// the first label of each loop of a profile that has several.
@@ -156,6 +170,21 @@ fn push_points(lane: &mut marks::LegLane, points: &[pncad::geom_core::Point3<f64
     }
 }
 
+/// **A straight line, dashed**: a refused axis, which is no part of the
+/// outline it is drawn in the colour of.
+fn push_dashes(lane: &mut marks::LegLane, line: &[pncad::geom_core::Point3<f64>]) {
+    const DASHES: u32 = 24;
+    let &[from, to] = line else {
+        return;
+    };
+    // A dash and a gap as long, ending on a dash.
+    let step = (to - from) * (1.0 / f64::from(2 * DASHES - 1));
+    for dash in 0..DASHES {
+        let at = from + step * f64::from(2 * dash);
+        lane.leg(at, at + step);
+    }
+}
+
 /// **The world box around what the viewport hands the GPU as
 /// geometry** ([`crate::narrowing::drawn_box`]): the scene's drawn
 /// corners, and the loops of the committed profiles and the previews.
@@ -191,7 +220,8 @@ pub(crate) type LitPoint = (pncad::profile::SketchPlane<f64>, [f64; 2], [f64; 2]
 /// names.
 #[derive(Debug, Default)]
 pub(crate) struct CommittedLanes {
-    /// The validated profiles' loops, and the datums' origins.
+    /// The validated and the unfinished profiles' loops, and the datums'
+    /// origins.
     pub(crate) profiles: marks::LegLane,
     /// The failed profiles' loops ([`marks::EdgeOverlay::stand_ins`]).
     pub(crate) stand_ins: marks::LegLane,
@@ -202,6 +232,9 @@ pub(crate) struct CommittedLanes {
     /// on the plane it is drawn on: marked by a cross once the camera is
     /// settled, at [`sketch::TIP_MARK_PX`] on screen ([`LitPoint`]).
     pub(crate) lit_points: Vec<LitPoint>,
+    /// Where the loops of the profiles that are only unfinished stop,
+    /// marked as [`Self::lit_points`] are, in the profiles' lane.
+    pub(crate) tips: Vec<LitPoint>,
 }
 
 /// What a frame's camera half takes: the camera it starts from, what
@@ -227,6 +260,9 @@ pub(crate) struct CameraFrame<'a> {
     pub(crate) constructions: &'a Constructions,
     /// Whether a fit is owed this frame.
     pub(crate) fit: bool,
+    /// The corners of what was just added, which the frame shows whole;
+    /// empty on every other frame.
+    pub(crate) added: &'a [pncad::geom_core::Point3<f64>],
     /// The bindings the events fold through.
     pub(crate) input: &'a input::InputMap,
     /// The pane, in physical pixels.
@@ -241,7 +277,11 @@ pub(crate) struct CameraFrame<'a> {
 pub(crate) struct FramedCamera {
     /// The fit's fold, when one was owed.
     pub(crate) fit: Option<camera::Folded>,
-    /// The events' fold, started from the fit's camera.
+    /// The camera the events' fold starts from: the fit's, or the
+    /// frame's own, drawn back to show what was just added
+    /// ([`Camera::drawn_back_to_show`]).
+    pub(crate) start: Camera,
+    /// The events' fold, started from [`Self::start`].
     pub(crate) events: camera::Folded,
     /// The committed profiles' segments.
     pub(crate) profiles: Vec<[f32; 3]>,
@@ -279,6 +319,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         edit_in_place,
         constructions,
         fit,
+        added,
         input: map,
         viewport,
         events,
@@ -293,6 +334,12 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         camera::fold_recorded(camera, std::slice::from_ref(&op))
     });
     let start = fit.as_ref().map_or(*camera, |fit| fit.camera);
+    // A camera that cannot show what was added stays: the picture is
+    // still drawn, and a fit frames it.
+    let start = viewport
+        .aspect()
+        .and_then(|aspect| start.drawn_back_to_show(added, aspect).ok())
+        .unwrap_or(start);
     let events = input::fold_events(map, &start, viewport, events);
     // In pixels, read at each vertex's own depth
     // ([`screen::View::screen_metres_at`]). A window this camera has no
@@ -302,7 +349,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     let mut steps = marks::LegLane::default();
     // A refused tip a failed profile's lit point already marks is marked
     // once, by the lit cross: the preview's gives way to it.
-    let lit: Vec<_> = (profiles.lit_points.iter())
+    let lit: Vec<_> = (profiles.lit_points.iter().chain(&profiles.tips))
         .map(|(plane, at, _)| plane.to_world(pncad::geom_core::Point2::from_array(*at)))
         .collect();
     push_previews_marks(&mut steps, previews, view, &lit);
@@ -313,8 +360,10 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     push_constructions(&mut construction, constructions, view);
     push_datums(&mut profiles.profiles, datums, view);
     push_lit_points(&mut profiles.lit, &profiles.lit_points, view);
+    push_lit_points(&mut profiles.profiles, &profiles.tips, view);
     FramedCamera {
         fit,
+        start,
         events,
         profiles: profiles.profiles.into_segments(),
         stand_ins: profiles.stand_ins.into_segments(),
@@ -456,7 +505,9 @@ pub(crate) fn push_committed(
                 continue;
             }
             sketch::OutlineDrawing::Profile => None,
-            sketch::OutlineDrawing::StandIn(mark) => Some(mark),
+            sketch::OutlineDrawing::StandIn(mark) | sketch::OutlineDrawing::Unfinished(mark) => {
+                Some(mark)
+            }
         };
         let polylines: Vec<_> = profile
             .loops
@@ -473,6 +524,9 @@ pub(crate) fn push_committed(
                     profile.plane,
                     display.outline_map(profile.frame, profile.copy),
                 );
+                // An outline only unfinished is drawn as any profile is,
+                // and where it stops is marked as no failure.
+                let failed = matches!(profile.kind, sketch::OutlineDrawing::StandIn(_));
                 for polyline in &mark.lit {
                     match polyline[..] {
                         // A place with no leg is marked once the
@@ -480,9 +534,12 @@ pub(crate) fn push_committed(
                         [at] => {
                             // A point the fit frames now; its cross is
                             // sized once the camera is settled.
-                            lanes
-                                .stand_ins
-                                .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
+                            (if failed {
+                                &mut lanes.stand_ins
+                            } else {
+                                &mut lanes.profiles
+                            })
+                            .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
                             // Turned to the chain's heading at the tip it
                             // marks, as the preview's cross there is.
                             let heading = (profile.loops.iter())
@@ -492,7 +549,12 @@ pub(crate) fn push_committed(
                                         .then(|| heading(&lp.points, tip, lp.end.closes()))?
                                 })
                                 .unwrap_or([1.0, 0.0]);
-                            lanes.lit_points.push((plane, at, heading));
+                            let points = if failed {
+                                &mut lanes.lit_points
+                            } else {
+                                &mut lanes.tips
+                            };
+                            points.push((plane, at, heading));
                         }
                         _ => {
                             let world: Vec<_> = (polyline.iter())
@@ -502,7 +564,11 @@ pub(crate) fn push_committed(
                         }
                     }
                 }
-                &mut lanes.stand_ins
+                if failed {
+                    &mut lanes.stand_ins
+                } else {
+                    &mut lanes.profiles
+                }
             }
             None => &mut lanes.profiles,
         };
@@ -692,7 +758,7 @@ fn draw_placed<R>(
 ) -> R {
     let area = || {
         egui::Area::new(id)
-            .order(egui::Order::Foreground)
+            .order(CALLOUT_ORDER)
             .fixed_pos(place.min)
             .default_size(place.size())
             .constrain(false)
@@ -710,8 +776,10 @@ fn draw_placed<R>(
 
 /// What a callout says, and what it is drawn with.
 struct CalloutWords<'a> {
-    title: &'a pncad::document::Sentence,
+    title: pncad::document::Sentence,
     headline: pncad::document::Sentence,
+    /// What the hover of the control that puts it away says.
+    put_away: &'static str,
     offers: &'a [crate::recourse::Offer],
     doc: &'a pncad::document::Doc<pncad::document::ProfileProgram>,
     notation: crate::props::Notation,
@@ -757,7 +825,7 @@ fn callout_contents(
                             ui.set_max_width(title);
                             crate::widgets::sentence(
                                 ui,
-                                words.title,
+                                &words.title,
                                 words.doc,
                                 Some((words.theme, crate::frame::Tone::Actionable)),
                             )
@@ -765,7 +833,7 @@ fn callout_contents(
                         .inner;
                     let close = ui
                         .small_button(PUT_AWAY)
-                        .on_hover_text("put this callout away until the failure changes")
+                        .on_hover_text(words.put_away)
                         .clicked();
                     (followed, close)
                 })
@@ -802,6 +870,29 @@ fn callout_contents(
         .inner
 }
 
+/// **What the overflow line counts**, by which callouts found no place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Uncalled {
+    /// Failures alone.
+    Failures,
+    /// Broken requirements alone.
+    Requirements,
+    /// Some of each.
+    Both,
+}
+
+impl Uncalled {
+    /// `count` of them, as the line leads with it.
+    fn counted(self, count: usize) -> String {
+        let plural = if count == 1 { "" } else { "s" };
+        match self {
+            Self::Failures => format!("and {count} more failure{plural}:"),
+            Self::Requirements => format!("and {count} more broken:"),
+            Self::Both => format!("and {count} more:"),
+        }
+    }
+}
+
 /// The height of the overflow line inside its frame: one row, whatever
 /// its names are written in.
 fn overflow_row(style: &egui::Style) -> f32 {
@@ -810,23 +901,20 @@ fn overflow_row(style: &egui::Style) -> f32 {
 }
 
 /// **The overflow line's contents: one row of `size` in `frame`**. It
-/// leads with how many failures have no callout, then a link to each as
+/// leads with how many have no callout, the `what` of them, then a link to each as
 /// far as they fit, the first that does not cut with "…". Its hover
 /// names them all. Answers the link clicked, by its place in `names`.
 fn overflow_contents(
     ui: &mut egui::Ui,
     frame: egui::Frame,
     size: egui::Vec2,
+    what: Uncalled,
     names: &[&String],
 ) -> Option<usize> {
     frame
         .show(ui, |ui| {
             let (row, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-            let count = format!(
-                "and {} more failure{}:",
-                names.len(),
-                if names.len() == 1 { "" } else { "s" }
-            );
+            let count = what.counted(names.len());
             let every = names
                 .iter()
                 .map(|name| name.as_str())
@@ -974,14 +1062,38 @@ fn stand_in_contents(
         .inner
 }
 
-/// The area the callout of `node`'s failure is drawn in.
+/// The area the callout of `node`, a failure or a broken requirement,
+/// is drawn in.
 pub(crate) fn callout_area(node: RecipeNodeId) -> egui::Id {
-    egui::Id::new(("failure callout", node))
+    egui::Id::new(("callout", node))
+}
+
+/// **The layer callouts and the corner's lines are drawn in**: over the
+/// panes, which are egui's background layer itself, and under every
+/// floating window and every menu, so an open window is read whole.
+pub(crate) const CALLOUT_ORDER: egui::Order = egui::Order::Background;
+
+/// Where what is remembered of a callout put away is kept: a
+/// [`PutAway`].
+fn put_away_at(node: RecipeNodeId) -> egui::Id {
+    egui::Id::new(("callout put away", node))
+}
+
+/// **What a callout was put away for**: it stays away while its node says
+/// the same.
+#[derive(Clone, Debug, PartialEq)]
+enum PutAway {
+    /// A failure, by its line in the canonical notation, so a change of
+    /// units brings nothing back.
+    Failure(String),
+    /// A broken requirement, by its answer and not its words, so a rename
+    /// of what it reads brings nothing back.
+    Requirement(crate::nodes::Answer),
 }
 
 /// The area the overflow line is drawn in.
 pub(crate) fn overflow_area() -> egui::Id {
-    egui::Id::new("failure callouts overflow")
+    egui::Id::new("callouts overflow")
 }
 
 /// The area the stand-ins' line is drawn in.
@@ -1026,13 +1138,12 @@ impl Stands {
     }
 }
 
-/// **What a callout asks of the layout** ([`place_callouts`]): its
-/// size ([`laid_out_size`]) and where it wants to stand.
+/// **What a callout asks of the layout** ([`place_callouts`]): where it
+/// wants to stand.
 #[derive(Clone, Copy, Debug)]
 struct CalloutWanted {
-    size: egui::Vec2,
     stands: Stands,
-    /// Whether its failure's site has a point on the model, in view or
+    /// Whether what it is about has a point on the model, in view or
     /// not.
     sited: bool,
 }
@@ -1082,35 +1193,57 @@ fn corner_places(rect: egui::Rect, style: &egui::Style) -> Option<Corner> {
 /// order given. The first that together take at most [`CALLOUT_SHARE`]
 /// of `rect` are placed, and the first whatever it takes; where none of
 /// those has a place, the first that has one alone is. So which are tried
-/// is decided by the failures and their sizes and not by the camera, and
+/// is decided by the callouts and their sizes and not by the camera, and
 /// one is drawn wherever one fits. `None` is a callout said in the
-/// overflow line instead, whose rect is `line`.
+/// overflow line instead, whose rect is one of `kept`.
+///
+/// All stand clear of `kept` and of `yielding`; where no callout then has a
+/// place, `yielding` is stood over: in a view that small a failure is worth
+/// more than the bearings.
+///
+/// `size` lays one out ([`laid_out_size`]), and is asked only of those
+/// tried: however many there are, no more than the share holds and one
+/// over, or, where none of those has a place, as many as it takes to find
+/// one that has.
 fn place_callouts(
     rect: egui::Rect,
     wanted: &[CalloutWanted],
-    line: egui::Rect,
+    (kept, yielding): (&[egui::Rect], &[egui::Rect]),
+    mut size: impl FnMut(usize) -> egui::Vec2,
 ) -> Vec<Option<egui::Rect>> {
+    let all_kept = [kept, yielding].concat();
     let mut tried: Vec<usize> = (0..wanted.len()).collect();
     tried.sort_by_key(|&i| !wanted[i].sited);
     let mut left = CALLOUT_SHARE * rect.area();
-    let within = tried
-        .iter()
-        .take_while(|&&i| {
-            left -= wanted[i].size.x * wanted[i].size.y;
-            left >= 0.0
-        })
-        .count()
-        .max(1)
-        .min(tried.len());
-    let mut places = vec![None; wanted.len()];
-    let first: Vec<CalloutWanted> = tried[..within].iter().map(|&i| wanted[i]).collect();
-    for (&i, place) in tried.iter().zip(place_each(rect, &first, line)) {
-        places[i] = place;
+    let mut sized: Vec<(CalloutWanted, egui::Vec2)> = Vec::new();
+    // Whether the last one sized went over the share, and is not tried.
+    let mut over = false;
+    for &i in &tried {
+        let laid = size(i);
+        left -= laid.x * laid.y;
+        sized.push((wanted[i], laid));
+        if left < 0.0 {
+            over = sized.len() > 1;
+            break;
+        }
     }
-    if places.iter().all(Option::is_none) {
-        let alone = |&i: &usize| Some((i, place_each(rect, &[wanted[i]], line).pop()??));
-        if let Some((i, place)) = tried.iter().find_map(alone) {
-            places[i] = Some(place);
+    let within = sized.len() - usize::from(over);
+    let mut places = vec![None; wanted.len()];
+    for kept in [&all_kept[..], kept] {
+        for (&i, place) in tried.iter().zip(place_each(rect, &sized[..within], kept)) {
+            places[i] = place;
+        }
+        if places.iter().any(Option::is_some) {
+            return places;
+        }
+        for (nth, &i) in tried.iter().enumerate() {
+            if nth == sized.len() {
+                sized.push((wanted[i], size(i)));
+            }
+            places[i] = place_each(rect, &sized[nth..=nth], kept).pop().flatten();
+            if places[i].is_some() {
+                return places;
+            }
         }
     }
     places
@@ -1123,20 +1256,25 @@ fn place_callouts(
 /// (above its anchor, or under the docked ones already placed), inside
 /// `rect` less a gap, clear by a gap of every callout placed before it
 /// and of the square about each of their anchors, so what a callout
-/// points at stays pickable, and of the overflow line's rect, `line`,
-/// over an anchor or not. `None` is a callout with no such place.
+/// points at stays pickable, and of what is written at a place of its own
+/// (`kept`: the overflow line and the bearings), over an anchor or not.
+/// `None` is a callout with no such place.
 fn place_each(
     rect: egui::Rect,
-    wanted: &[CalloutWanted],
-    line: egui::Rect,
+    wanted: &[(CalloutWanted, egui::Vec2)],
+    kept: &[egui::Rect],
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(CALLOUT_GAP);
-    let mut taken: Vec<egui::Rect> = wanted
-        .iter()
-        .filter_map(|w| w.stands.anchor())
-        .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
-        .chain([line])
-        .collect();
+    // Callouts of one point share its square, which is one rect to stand
+    // clear of however many they are.
+    let mut taken: Vec<egui::Rect> = Vec::new();
+    for at in wanted.iter().filter_map(|(w, _)| w.stands.anchor()) {
+        let square = egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE));
+        if !taken.contains(&square) {
+            taken.push(square);
+        }
+    }
+    taken.extend(kept.iter().copied());
     let inside = |r: egui::Rect| {
         let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
         let dy = (room.top() - r.top()).max(0.0) - (r.bottom() - room.bottom()).max(0.0);
@@ -1144,19 +1282,19 @@ fn place_each(
     };
     let desired: Vec<egui::Rect> = wanted
         .iter()
-        .map(|w| match w.stands {
+        .map(|(w, size)| match w.stands {
             Stands::Over(at) => egui::Rect::from_min_size(
-                egui::pos2(at.x - w.size.x / 2.0, at.y - CALLOUT_CLEARANCE - w.size.y),
-                w.size,
+                egui::pos2(at.x - size.x / 2.0, at.y - CALLOUT_CLEARANCE - size.y),
+                *size,
             ),
-            Stands::Docked => egui::Rect::from_min_size(room.min, w.size),
+            Stands::Docked => egui::Rect::from_min_size(room.min, *size),
         })
         .collect();
     let mut order: Vec<usize> = (0..wanted.len()).collect();
-    let rank = |i: usize| match wanted[i].stands {
+    let rank = |i: usize| match wanted[i].0.stands {
         // One with no point on the model never leaves the edge, so one
         // whose point has left the view docks after it, and moves none.
-        Stands::Docked => u8::from(wanted[i].sited),
+        Stands::Docked => u8::from(wanted[i].0.sited),
         Stands::Over(_) => 2,
     };
     order.sort_by(|&a, &b| {
@@ -1170,7 +1308,7 @@ fn place_each(
     let mut leaders: Vec<[egui::Pos2; 2]> = Vec::new();
     for i in order {
         let want = desired[i];
-        let anchor = wanted[i].stands.anchor();
+        let anchor = wanted[i].0.stands.anchor();
         let free = |r: &egui::Rect, taken: &[egui::Rect]| {
             room.contains_rect(*r)
                 && !taken
@@ -1227,14 +1365,10 @@ fn place_each(
             let d = r.min - want.min;
             d.x.abs() + d.y.abs()
         };
-        let best = candidates
-            .into_iter()
-            .filter(|c| free(c, &taken))
-            .min_by(|a, b| {
-                away(a)
-                    .partial_cmp(&away(b))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
+        // Nearest first, so the first that is free is the one: whether a
+        // place is free is the dear question.
+        candidates.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        let best = candidates.into_iter().find(|c| free(c, &taken));
         if let Some(best) = best {
             taken.push(best);
             if let Some(at) = anchor {
@@ -1253,17 +1387,40 @@ pub(super) fn label_font() -> egui::FontId {
 }
 
 /// The corner the bearings' triad is drawn in, from the view's lower
-/// left, and the height of the strip along its foot the scale bar and
-/// its figure stand in.
+/// left.
 const TRIAD_CORNER: egui::Vec2 = egui::vec2(88.0, 88.0);
-const SCALE_STRIP: f32 = 46.0;
 
-/// Where the bearings stand in the viewport `rect`: the triad's corner
-/// and the scale bar's strip.
-fn bearings_places(rect: egui::Rect) -> [egui::Rect; 2] {
-    [TRIAD_CORNER, egui::vec2(rect.width(), SCALE_STRIP)].map(|size| {
-        egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - size.y), size)
-    })
+/// Half the height of the ticks at the scale bar's ends.
+const SCALE_TICK: f32 = 4.0;
+
+/// **The scale bar as it is drawn**, from end to end, its figure over it.
+struct ScaleDrawn {
+    ends: [egui::Pos2; 2],
+    figure: std::sync::Arc<egui::Galley>,
+    /// The figure's upper left corner.
+    figure_at: egui::Pos2,
+}
+
+impl ScaleDrawn {
+    /// The bar with its ticks and its figure.
+    fn place(&self) -> egui::Rect {
+        let bar = egui::Rect::from_two_pos(self.ends[0], self.ends[1]);
+        let figure = egui::Rect::from_min_size(self.figure_at, self.figure.size());
+        bar.expand2(egui::vec2(0.0, SCALE_TICK)).union(figure)
+    }
+}
+
+/// Where the bearings stand in the viewport `rect`: the triad's corner,
+/// and the scale bar where there is one.
+fn bearings_places(rect: egui::Rect, scale: Option<&ScaleDrawn>) -> Vec<egui::Rect> {
+    let triad = egui::Rect::from_min_size(
+        egui::pos2(rect.left(), rect.bottom() - TRIAD_CORNER.y),
+        TRIAD_CORNER,
+    );
+    [triad]
+        .into_iter()
+        .chain(scale.map(ScaleDrawn::place))
+        .collect()
 }
 
 /// **The viewport's bearings**, painted over the picture: an
@@ -1273,14 +1430,15 @@ fn bearings_places(rect: egui::Rect) -> [egui::Rect; 2] {
 /// length it spans at the orbit's target said in `notation`'s unit.
 /// The picture is fitted to whatever is drawn, so without these a small
 /// part and a large one look the same. The bar is measured through
-/// `view`, the pane's ([`DisplayView::screen`]); none without one.
+/// `view`, the pane's ([`DisplayView::screen`]); none without one. Answers
+/// where they stand ([`bearings_places`]).
 fn paint_bearings(
     ui: &egui::Ui,
     rect: egui::Rect,
     (camera, view): (&Camera, Option<screen::View>),
     pixels_per_point: f64,
     notation: crate::props::Notation,
-) {
+) -> Vec<egui::Rect> {
     let painter = ui.painter_at(rect);
     let ink = ui.visuals().text_color();
     let dim = ui.visuals().weak_text_color();
@@ -1303,36 +1461,36 @@ fn paint_bearings(
             colour,
         );
     }
-    let Some(view) = view else {
-        return;
-    };
     // The bar's room: the pane's width less the triad's corner and the
     // margins, so a narrow pane keeps it inside.
     let room = f64::from(rect.width()) - f64::from(2.0 * (reach + 18.0)) - 18.0 - 8.0;
     let unit = notation.length.def();
-    let Some((metres, points)) = view
-        .screen_metres_at(camera.target(), pixels_per_point)
+    let scale = view
+        .and_then(|view| view.screen_metres_at(camera.target(), pixels_per_point))
         .and_then(|metres_per_point| scale_bar(metres_per_point, unit, room))
-    else {
-        return;
-    };
-    let right = rect.right_bottom() + egui::vec2(-18.0, -22.0);
-    let left = right - egui::vec2(points as f32, 0.0);
-    let stroke = egui::Stroke::new(1.5, ink);
-    painter.line_segment([left, right], stroke);
-    for end in [left, right] {
-        painter.line_segment(
-            [end - egui::vec2(0.0, 4.0), end + egui::vec2(0.0, 4.0)],
-            stroke,
-        );
+        .map(|(metres, points)| {
+            let right = rect.right_bottom() + egui::vec2(-18.0, -22.0);
+            let left = right - egui::vec2(points as f32, 0.0);
+            let said =
+                crate::props::computed_text(pncad::document::Dimension::Length, metres, notation);
+            let figure = painter.layout_no_wrap(said, font, ink);
+            let over = egui::pos2((left.x + right.x) * 0.5, left.y - 6.0);
+            ScaleDrawn {
+                ends: [left, right],
+                figure_at: over - egui::vec2(figure.size().x * 0.5, figure.size().y),
+                figure,
+            }
+        });
+    if let Some(scale) = &scale {
+        let stroke = egui::Stroke::new(1.5, ink);
+        painter.line_segment(scale.ends, stroke);
+        for end in scale.ends {
+            let tick = egui::vec2(0.0, SCALE_TICK);
+            painter.line_segment([end - tick, end + tick], stroke);
+        }
+        painter.galley(scale.figure_at, scale.figure.clone(), ink);
     }
-    painter.text(
-        egui::pos2((left.x + right.x) * 0.5, left.y - 6.0),
-        egui::Align2::CENTER_BOTTOM,
-        crate::props::computed_text(pncad::document::Dimension::Length, metres, notation),
-        font,
-        ink,
-    );
+    bearings_places(rect, scale.as_ref())
 }
 
 /// The doors' profile previews, as each door holds one.
@@ -1611,6 +1769,23 @@ mod composed {
             self
         }
 
+        /// Add the lines an axis pick offers, over the lanes
+        /// ([`Self::with_lanes`]): those a click takes as an offer, the
+        /// axes it does not in the profile's own colour, as the pieces it
+        /// does not take are, and the one the pointer is on lit, shown
+        /// through whatever is in front of it since a click there takes it
+        /// all the same.
+        pub(crate) fn with_axis(mut self, axis: Option<&super::AxisLines>) -> Self {
+            if let Some(axis) = axis {
+                let first = marks::PairRole::First as usize;
+                self.edges.offered[first].extend(&axis.offered);
+                self.edges.profiles.extend(&axis.refused);
+                self.edges.given[first].extend(&axis.lit);
+                self.edges.hovered.extend(&axis.lit);
+            }
+            self
+        }
+
         /// Add the lanes a pick implies nothing about — the committed
         /// profiles, the preview and its construction — which the pane
         /// composes itself.
@@ -1677,6 +1852,7 @@ mod composed {
         create_drawn: bool,
         row_hovered: Option<pncad::document::RecipeNodeId>,
         candidates: &[crate::session::VertexSelection],
+        planes: &super::PlanesDrawn,
     ) -> Composed {
         let Some(index) = on_screen else {
             return Composed {
@@ -1685,12 +1861,12 @@ mod composed {
             };
         };
         // One tool is open at a time, so the mirror's or the split's
-        // plane and the assertion tool's face seats share these two
-        // slots.
-        let plane = tools
-            .mirror()
-            .and_then(crate::combine::MirrorTool::face)
-            .or_else(|| tools.split().and_then(crate::combine::SplitTool::face));
+        // plane, the re-pick tool's one face and the assertion tool's
+        // face seats share these two slots.
+        let cutting = tools.plane_seats();
+        let plane = cutting
+            .and_then(crate::combine::PlaneSeats::face)
+            .or_else(|| tools.repick().and_then(crate::combine::RepickTool::face));
         let [a, b] = match (plane, tools.assertion()) {
             (Some(plane), _) => [Some(plane), None],
             (None, Some(tool)) => [tool.face(0), tool.face(1)],
@@ -1700,23 +1876,38 @@ mod composed {
         let pairs = editor
             .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
             .unwrap_or_default();
+        let mut faces = [
+            tools
+                .on_face()
+                .filter(|_| create_drawn)
+                .and_then(crate::onface::OnFaceTool::face)
+                .map(crate::nodes::HeldPick::face),
+            a,
+            b,
+        ];
+        // A tool that holds a list of faces holds nothing else: its first
+        // take every slot, and the scene's focus lights the whole list.
+        if let Some(list) = tools.faces() {
+            for (slot, face) in faces.iter_mut().zip(list.picks()) {
+                *slot = Some(face);
+            }
+        }
         let held = marks::Held {
-            faces: [
-                tools
-                    .on_face()
-                    .filter(|_| create_drawn)
-                    .and_then(crate::onface::OnFaceTool::face)
-                    .map(crate::nodes::HeldPick::face),
-                a,
-                b,
-            ],
-            edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
+            faces,
+            edges: tools.edges().and_then(crate::blend::BlendTool::held_edges),
             pairs: &pairs,
             candidates,
         };
+        // The axis tool's lines run along the outline of the profile that is
+        // selected, and are what is asked about: nothing is marked under
+        // them.
+        let selection = match tools.axis() {
+            Some(_) => &crate::session::Selection::None,
+            None => session.selection(),
+        };
         let (mut highlight, mut edges) =
-            marks::compose(index, display, session.selection(), session.hover(), &held);
-        let selected = match session.selection() {
+            marks::compose(index, display, selection, session.hover(), &held);
+        let selected = match selection {
             crate::session::Selection::Node(node) => Some(*node),
             _ => None,
         };
@@ -1759,7 +1950,78 @@ mod composed {
                 };
             }
         }
+        // No placement editor is open beside a split or a mirror, so
+        // their plane takes the first role's lanes.
+        if let (Some(seats), Some(landed)) = (cutting, session.landed_pair()) {
+            let role = marks::PairRole::First as usize;
+            edges.given[role] = planes.held.across(index, display, session, seats);
+            // The hover is a pick of the picture, so it is read of the
+            // document the picture is of.
+            let clicked = session
+                .hover()
+                .map(|over| seats.clicked(landed.0, &over.selection()))
+                .filter(|clicked| clicked.taken() != seats.taken());
+            edges.offered[role] = clicked.map_or_else(Vec::new, |clicked| {
+                planes.hovered.across(index, display, session, &clicked)
+            });
+        }
         Composed { highlight, edges }
+    }
+}
+
+/// **The planes drawn for a split or a mirror**, the held one and the one
+/// that a click would give, each kept while nothing that it is drawn by
+/// changes: drawing one maps every vertex of the bodies it is drawn across.
+#[derive(Default)]
+pub(crate) struct PlanesDrawn {
+    held: PlaneDrawn,
+    hovered: PlaneDrawn,
+}
+
+/// One such plane's legs, by the landed run and [`PlaneKey`].
+#[derive(Default)]
+struct PlaneDrawn(crate::generation::GenerationMemo<PlaneKey, Vec<[f32; 3]>>);
+
+/// **What a plane is drawn by**, beside the landed run: the picture's
+/// meshes, where the view draws them, and what is held.
+#[derive(Clone, PartialEq)]
+struct PlaneKey {
+    picture: PictureKey,
+    bodies: crate::display::BodiesView,
+    plane: crate::session::ToolPlane,
+    body: Option<(RecipeNodeId, pncad::document::Operand)>,
+}
+
+impl PlaneDrawn {
+    /// The plane `seats` hold, across their body
+    /// ([`marks::plane_across`]); empty where they hold none, or it is not
+    /// drawn.
+    fn across(
+        &self,
+        index: &PickIndex,
+        display: &DisplayView,
+        session: &crate::session::DocSession,
+        seats: &crate::combine::PlaneSeats,
+    ) -> Vec<[f32; 3]> {
+        let (Some(landed), Some(run), Some(plane)) = (
+            session.landed_pair(),
+            session.landed_generation(),
+            seats.taken(),
+        ) else {
+            return Vec::new();
+        };
+        let key = PlaneKey {
+            picture: index.key(),
+            bodies: display.of_bodies(),
+            plane,
+            body: seats.body(),
+        };
+        self.0.get_or(run, &key, || {
+            let taken = session.plane_taken(&key.plane);
+            taken.map_or_else(Vec::new, |taken| {
+                marks::plane_across(index, display, landed, &taken, key.body.as_ref())
+            })
+        })
     }
 }
 
@@ -1943,6 +2205,25 @@ fn cursor_news(
 /// Direction the light travels, world space; a unit vector over the
 /// viewer's left shoulder.
 const LIGHT_DIRECTION: [f32; 3] = [0.408_248_3, 0.408_248_3, -0.816_496_6];
+
+/// Where the id of the picture's own widget is kept.
+fn picture() -> egui::Id {
+    egui::Id::new("viewer::pane::viewport::picture")
+}
+
+/// **Whether a press of `button` on the widget `on` can only move the
+/// camera** by `map`: it is on the picture, with a button whose click
+/// selects nothing.
+pub(crate) fn only_moves_the_camera(
+    ctx: &egui::Context,
+    map: &input::InputMap,
+    on: egui::Id,
+    button: egui::PointerButton,
+) -> bool {
+    ctx.data(|data| data.get_temp::<egui::Id>(picture())) == Some(on)
+        && viewer_button(button)
+            .is_none_or(|button| !map.bindings.contains(&input::Binding::Click { button }))
+}
 
 /// Which button of the viewer's vocabulary an `egui` button denotes,
 /// or `None` for one the viewer binds nothing to.
@@ -2221,6 +2502,8 @@ impl ViewerBehavior<'_> {
     pub(crate) fn viewport_ui(&mut self, ui: &mut egui::Ui) {
         let (rect, response) =
             ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(picture(), response.id));
         let pixels_per_point = f64::from(ui.ctx().pixels_per_point());
         let viewport = ViewportSize {
             width_px: f64::from(rect.width()) * pixels_per_point,
@@ -2237,7 +2520,7 @@ impl ViewerBehavior<'_> {
             // This closes that arm and NOT the one where the pane is
             // not drawn at all, which needs a "the viewport did not
             // draw this frame" latch and is
-            // `work/view/projection-fault-has-no-sweeper.md`.
+            // `work/vseam/projection-fault-has-no-sweeper.md`.
             *self.projection_fault = None;
             return;
         };
@@ -2266,6 +2549,7 @@ impl ViewerBehavior<'_> {
             edit_in_place: self.unseen_display.previewed_node().is_some(),
             constructions: self.profile_constructions,
             fit: std::mem::take(self.pending_fit),
+            added: &std::mem::take(self.pending_added),
             input: &self.input,
             viewport,
             events: &events,
@@ -2273,6 +2557,7 @@ impl ViewerBehavior<'_> {
         if let Some(fit) = &framed.fit {
             land(self.camera, self.notices, self.status, fit);
         }
+        *self.camera = framed.start;
         // ONE fold, the same one `map_stream` gives the tests.
         //
         // Landed only when the fold is a camera event — it applied a
@@ -2351,7 +2636,14 @@ impl ViewerBehavior<'_> {
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
         let ray_asked = cursor_px.is_some_and(|cursor| ray_asked_at(&actions, step, cursor));
-        if let (Some(index), Some((doc, eval))) = (on_screen, self.session.landed_pair()) {
+        let axis = self.axis_pick(&actions, cursor_px, viewport, &display);
+        if axis.is_some() {
+            // The axis tool measures its own lines, and nothing else on
+            // screen is a pick while it is open.
+            if self.session.hover().is_some() {
+                self.ops.push(SessionOp::Hover(None));
+            }
+        } else if let (Some(index), Some((doc, eval))) = (on_screen, self.session.landed_pair()) {
             for action in actions {
                 if skips_the_ray(action, step) {
                     continue;
@@ -2366,7 +2658,7 @@ impl ViewerBehavior<'_> {
                 // reads a pick of a profile, to open the step clicked
                 if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
                     (action, &op)
-                    && let Some(node) = selection.node()
+                    && let Some(node) = selection.node(self.session.doc())
                     && let Some((drawn, _)) = self.edited_drawing(node)
                     && let Ok(Some(pick)) =
                         index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
@@ -2432,12 +2724,16 @@ impl ViewerBehavior<'_> {
             self.profile_was_drawn.create,
             self.row_was_hovered,
             &asked,
+            self.planes,
         )
         .with_site(
             on_screen
                 .map(|index| self.site.segments(index, &display))
                 .unwrap_or_default(),
         );
+        if let Some(said) = axis.as_ref().and_then(|axis| axis.said.as_ref()) {
+            response.clone().on_hover_text_at_pointer(said);
+        }
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
         // A hover on a stand-in names the node it stands in for, and one
         // on a lit site entity the failure that names it.
@@ -2495,7 +2791,8 @@ impl ViewerBehavior<'_> {
         construction.extend(self.revolve_axes_lane(&display));
         let marks = composed
             .with_lanes(framed.profiles, framed.preview, construction)
-            .with_stand_ins(framed.stand_ins, framed.lit);
+            .with_stand_ins(framed.stand_ins, framed.lit)
+            .with_axis(axis.as_ref());
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -2582,8 +2879,7 @@ impl ViewerBehavior<'_> {
         // person can put the pane into, on a frame no person can see,
         // so the refusal is spent on not drawing an infinity and on
         // nothing else. An overlay LEG past the seam is the opposite
-        // case and is badged (`marks::LegLane::undrawn`, and the
-        // VNEWS row above): that one is authorable, and it leaves a
+        // case, counted at `marks::LegLane::undrawn`: that one is authorable, and it leaves a
         // picture a person is looking at.
         let (Some(viewport_px), Some(point_scale)) = (
             [viewport.width_px, viewport.height_px].narrow(),
@@ -2626,7 +2922,7 @@ impl ViewerBehavior<'_> {
                 id_query,
             },
         ));
-        paint_bearings(
+        let bearings = paint_bearings(
             ui,
             rect,
             (self.camera, display.screen),
@@ -2639,14 +2935,14 @@ impl ViewerBehavior<'_> {
         let line = corner_places(rect, ui.style())
             .and_then(|places| places.stand_ins)
             .filter(|_| !stand_ins.is_empty());
-        let mut overlays = self.failure_callouts(ui, rect, line, viewport, pixels_per_point);
+        let mut overlays = self.callouts(ui, rect, (line, &bearings), viewport, pixels_per_point);
         let Some(index) = index else {
             return;
         };
         let mut said = BTreeSet::new();
         if let Some(eye) = super::captions::Eye::new(self.camera, rect, viewport, pixels_per_point)
         {
-            overlays.boxes.extend(bearings_places(rect));
+            overlays.boxes.extend(bearings);
             overlays.boxes.extend(steps);
             // Drawn or not, so no caption decides whether the line is.
             overlays.boxes.extend(line);
@@ -2839,26 +3135,32 @@ impl ViewerBehavior<'_> {
     /// leader from the entity its site lights
     /// ([`crate::marks::SiteMark::anchors`]) to the callout as drawn; a
     /// failure whose site lights nothing, or stands out of view, docks at
-    /// the viewport's top edge. Every callout's size is known before any is
-    /// placed ([`laid_out_size`]), then all are placed ([`place_callouts`]),
-    /// none over another nor over the anchor of one drawn, and together
+    /// the viewport's top edge. Every callout tried is laid out before any
+    /// is placed ([`laid_out_size`], [`place_callouts`]),
+    /// none over another, over the anchor of one drawn or, but where none
+    /// would then be drawn, over the bearings ([`bearings_places`]), and together
     /// they leave most of the picture free; the rest are said in one row in
     /// the top right corner, "and 2 more failures:", naming the failed
     /// nodes as links to them ([`overflow_contents`]), and that corner is
     /// kept clear whether the row is drawn or not. Nothing is kept between
     /// frames but which are put away.
-    /// Each can be put away until its failure changes. Every word is the
+    /// Each can be put away until its failure, or the requirement's answer,
+    /// changes ([`PutAway`]). Every word is the
     /// failure value's, its offers the frame's failed row's
     /// ([`ViewerBehavior::failed_rows`]).
     ///
+    /// **A broken requirement has a callout of the same kind**, after the
+    /// failures': its name and "is broken", what was asked and what was
+    /// found ([`crate::nodes::Requirement::said`]), and no offer.
+    ///
     /// `stand_in_line` is the place kept for the stand-ins' line, where
-    /// the picture shows one. Answers where it drew them, the leaders and
+    /// the picture shows one, and `bearings` where those stand. Answers where it drew them, the leaders and
     /// the row, which the captions stand clear of ([`super::captions`]).
-    fn failure_callouts(
+    fn callouts(
         &mut self,
         ui: &mut egui::Ui,
         rect: egui::Rect,
-        stand_in_line: Option<egui::Rect>,
+        (stand_in_line, bearings): (Option<egui::Rect>, &[egui::Rect]),
         viewport: ViewportSize,
         pixels_per_point: f64,
     ) -> super::captions::Overlays {
@@ -2885,12 +3187,11 @@ impl ViewerBehavior<'_> {
         // The width a callout's words wrap to.
         let room = rect.shrink(CALLOUT_GAP).width();
         let width = (room - frame.total_margin().sum().x).clamp(0.0, CALLOUT_WIDTH);
-        // Gather: each failure not put away, its words, its anchor on
-        // the picture, and its size.
-        let mut shown: Vec<(RecipeNodeId, CalloutWords<'_>, String, egui::Id)> = Vec::new();
-        let mut wanted: Vec<CalloutWanted> = Vec::new();
+        // Gather: each failure and broken requirement not put away, its
+        // words and its anchor on the picture.
+        let mut called: Vec<(RecipeNodeId, CalloutWords<'_>, PutAway)> = Vec::new();
         for (node, row) in self.failed_rows {
-            // failure-read: admitted — `failure_callouts` draws the failure value's title and
+            // failure-read: admitted — `callouts` draws the failure value's title and
             // headline and the row's offers at the site (GUI-DESIGN G6), never words of its own;
             // what this count cannot see there is the title's words
             let crate::nodes::RowStatus::Failed { failure, .. } = &row.status else {
@@ -2902,11 +3203,53 @@ impl ViewerBehavior<'_> {
             let line = failure
                 .line(pncad::geom_core::Notation::CANONICAL)
                 .to_string();
-            let put_away = egui::Id::new(("failure callout put away", *node));
-            if ctx.data(|data| data.get_temp::<String>(put_away)) == Some(line.clone()) {
+            let words = CalloutWords {
+                title: failure.title.clone(),
+                headline: failure.headline(notation),
+                put_away: "put this callout away until the failure changes",
+                offers: &row.offers,
+                doc,
+                notation,
+                theme: &theme,
+            };
+            called.push((*node, words, PutAway::Failure(line)));
+        }
+        let by = pncad::document::Speaker::of(doc);
+        for (node, row) in self.requirements {
+            let Some(held) = row.requirement() else {
+                continue;
+            };
+            match held.judged() {
+                crate::nodes::Judged::Broken => {}
+                // Met again, so a later break is said again, the same
+                // number or not.
+                crate::nodes::Judged::Holds => {
+                    ctx.data_mut(|data| data.remove::<PutAway>(put_away_at(*node)));
+                    continue;
+                }
+                crate::nodes::Judged::Undecided | crate::nodes::Judged::Pending => continue,
+            }
+            let words = CalloutWords {
+                title: pncad::document::sentence!(
+                    by.node(*node),
+                    format_args!(" is {}", held.judged().word())
+                ),
+                headline: held.said(notation).into(),
+                put_away: "put this callout away until the requirement's answer changes",
+                offers: &[],
+                doc,
+                notation,
+                theme: &theme,
+            };
+            called.push((*node, words, PutAway::Requirement(held.answer())));
+        }
+        let mut shown: Vec<(RecipeNodeId, CalloutWords<'_>, PutAway)> = Vec::new();
+        let mut wanted: Vec<CalloutWanted> = Vec::new();
+        for (node, words, said) in called {
+            if ctx.data(|data| data.get_temp::<PutAway>(put_away_at(node))) == Some(said.clone()) {
                 continue;
             }
-            let anchor = match self.site.anchors.get(node) {
+            let anchor = match self.site.anchors.get(&node) {
                 Some(&[x, y, z]) => match viewport.aspect().map(|aspect| {
                     self.camera
                         .project(pncad::geom_core::Point3::new(x, y, z), aspect)
@@ -2927,7 +3270,7 @@ impl ViewerBehavior<'_> {
                     Some(Err(refused)) => {
                         self.notices.push(crate::frame::Message::new(
                             crate::frame::Subject::Document,
-                            format!("the callout for a failure could not be placed: {refused}"),
+                            format!("a callout could not be placed: {refused}"),
                             crate::frame::Retold::Never,
                         ));
                         None
@@ -2936,23 +3279,11 @@ impl ViewerBehavior<'_> {
                 },
                 None => None,
             };
-            let id = callout_area(*node);
-            let words = CalloutWords {
-                title: &failure.title,
-                headline: failure.headline(notation),
-                offers: &row.offers,
-                doc,
-                notation,
-                theme: &theme,
-            };
             wanted.push(CalloutWanted {
-                size: laid_out_size(&ctx, id, |ui| {
-                    callout_contents(ui, frame, width, &words, &|_| None);
-                }),
                 stands: anchor.map_or(Stands::Docked, Stands::Over),
-                sited: self.site.anchors.contains_key(node),
+                sited: self.site.anchors.contains_key(&node),
             });
-            shown.push((*node, words, line, id));
+            shown.push((node, words, said));
         }
         if shown.is_empty() {
             return drawn;
@@ -2961,8 +3292,16 @@ impl ViewerBehavior<'_> {
             .iter()
             .map(|(node, ..)| crate::nodes::name_of(doc, *node))
             .collect();
-        let kept = stand_in_line.map_or(line_place, |line| line.union(line_place));
-        let places = place_callouts(rect, &wanted, kept);
+        // The row's corner and the axes' are fixed to the viewport, and the
+        // scale bar changes only as the view nears or leaves the model, so
+        // no callout moves for them as the camera turns.
+        let corner = stand_in_line.map_or(line_place, |line| line.union(line_place));
+        let places = place_callouts(rect, &wanted, (&[corner], bearings), |i| {
+            let (node, words, _) = &shown[i];
+            laid_out_size(&ctx, callout_area(*node), |ui| {
+                callout_contents(ui, frame, width, words, &|_| None);
+            })
+        });
         let said: Vec<usize> = (0..places.len()).filter(|&i| places[i].is_none()).collect();
         // Draw: each callout where it was placed, its leader to it.
         let nodes: Vec<RecipeNodeId> = shown.iter().map(|(node, ..)| *node).collect();
@@ -2972,13 +3311,13 @@ impl ViewerBehavior<'_> {
             painter.add(popup.shadow.as_shape(*place, popup.corner_radius));
             drawn.boxes.push(*place);
         }
-        for ((node, words, line, id), (place, want)) in
+        for ((node, words, kept), (place, want)) in
             shown.into_iter().zip(places.into_iter().zip(&wanted))
         {
             let Some(place) = place else {
                 continue;
             };
-            let clicked = draw_placed(&ctx, id, place, rect, |ui| {
+            let clicked = draw_placed(&ctx, callout_area(node), place, rect, |ui| {
                 callout_contents(ui, frame, width, &words, &|lead| {
                     self.leaving_loses(lead.way())
                 })
@@ -2991,7 +3330,7 @@ impl ViewerBehavior<'_> {
             }
             if clicked.close {
                 ctx.data_mut(|data| {
-                    data.insert_temp(egui::Id::new(("failure callout put away", node)), line);
+                    data.insert_temp(put_away_at(node), kept);
                 });
             }
             if let Some(followed) = clicked.followed {
@@ -3002,8 +3341,17 @@ impl ViewerBehavior<'_> {
         if !said.is_empty() {
             let named: Vec<&String> = said.iter().map(|&i| &names[i]).collect();
             let size = line_place.size() - frame.total_margin().sum();
+            let broken = said
+                .iter()
+                .filter(|&&i| self.site.broken.contains(&nodes[i]))
+                .count();
+            let what = match broken {
+                0 => Uncalled::Failures,
+                all if all == said.len() => Uncalled::Requirements,
+                _ => Uncalled::Both,
+            };
             let followed = draw_placed(&ctx, overflow_area(), line_place, rect, |ui| {
-                overflow_contents(ui, frame, size, &named)
+                overflow_contents(ui, frame, size, what, &named)
             });
             if let Some(k) = followed {
                 self.ops.push(crate::session::SessionOp::Follow(
@@ -3035,13 +3383,99 @@ impl ViewerBehavior<'_> {
         }
     }
 
+    /// **The open axis tool's lines, picked and drawn**: the line under the
+    /// pointer, what it says, and the click's commit
+    /// ([`Self::axis_clicked`]) or why there is none. `None` with no axis
+    /// tool open.
+    fn axis_pick(
+        &mut self,
+        actions: &[input::PickAction],
+        cursor: Option<[f64; 2]>,
+        viewport: ViewportSize,
+        display: &DisplayView,
+    ) -> Option<AxisLines> {
+        let tool = self.tools.axis()?.clone();
+        let profile = tool.profile();
+        let lines = self.session.axis_lines(profile, tool.revolve());
+        let Some((doc, evaluation)) = self.session.landed_pair() else {
+            return Some(AxisLines::default());
+        };
+        let places = sketch::profile_lines(doc, evaluation, profile, display, self.delta.get());
+        let under = |at| crate::axispick::under(&places, self.camera, viewport, at);
+        let hovered = cursor.and_then(under);
+        let clicked = actions.iter().find_map(|action| match action {
+            input::PickAction::Select(at) => Some(under(*at)),
+            input::PickAction::Hover(_) | input::PickAction::ClearHover => None,
+        });
+        let mut offered = marks::LegLane::default();
+        let mut refused = marks::LegLane::default();
+        let mut lit = marks::LegLane::default();
+        for drawn in &places {
+            for (at, polyline) in drawn.iter().enumerate() {
+                // With no answer about it, no line is on offer.
+                let taken = (lines.as_ref())
+                    .is_ok_and(|lines| lines.get(at).is_some_and(|line| line.refused.is_none()));
+                match (taken, crate::axispick::is_axis(at, drawn.len())) {
+                    (true, _) if hovered == Some(at) => push_points(&mut lit, polyline),
+                    (true, _) => push_points(&mut offered, polyline),
+                    // A piece is drawn as the profile's outline already.
+                    (false, true) => push_dashes(&mut refused, polyline),
+                    (false, false) => {}
+                }
+            }
+        }
+        let line = |at: usize| lines.as_ref().ok()?.get(at);
+        let waits = match &lines {
+            Err(crate::session::NoLines::Waits(waits)) => Some(*waits),
+            Ok(_)
+            | Err(crate::session::NoLines::NoValue | crate::session::NoLines::Unfinished(_)) => {
+                None
+            }
+        };
+        let said = hovered.and_then(|at| match waits {
+            Some(waits) => Some(waits.words().to_owned()),
+            None => line(at).map(|line| line.said(doc, profile)),
+        });
+        let missed = clicked.and_then(|under| match (waits, under.and_then(line)) {
+            (Some(waits), _) => Some(crate::axispick::AxisEvent::Waits(waits)),
+            (None, None) => Some(tool.missed()),
+            (None, Some(line)) => line
+                .refused
+                .is_some()
+                .then(|| crate::axispick::AxisEvent::Refused(line.said(doc, profile))),
+        });
+        if let Some(missed) = missed {
+            self.notices.push(frame::tool_notice(
+                &crate::tools::ToolNotice::Axis(missed),
+                Some((doc, evaluation)),
+            ));
+        } else if let Some(line) = clicked.flatten().and_then(line) {
+            self.axis_clicked(&line.line);
+        }
+        Some(AxisLines {
+            offered: offered.into_segments(),
+            refused: refused.into_segments(),
+            lit: lit.into_segments(),
+            said,
+        })
+    }
+
     /// **The selected revolve's axis, or the axes of the revolves that
     /// read the selected profile** ([`sketch::revolve_axes`]), drawn in
     /// the construction lane as `display` is seen
     /// ([`DisplayView::screen`]): a display aid sized on screen, so
     /// outside every fit.
+    ///
+    /// While an axis is picked, that of the revolve it is picked for, or
+    /// none for a new one: the profile's lines are on offer then, and
+    /// another revolve's axis would read as one of them.
     fn revolve_axes_lane(&self, display: &DisplayView) -> Vec<[f32; 3]> {
-        let crate::session::Selection::Node(selected) = self.session.selection() else {
+        let selected = match (self.tools.axis(), self.session.selection()) {
+            (Some(tool), _) => tool.revolve(),
+            (None, crate::session::Selection::Node(node)) => Some(*node),
+            (None, _) => None,
+        };
+        let Some(selected) = selected else {
             return Vec::new();
         };
         let Some((doc, evaluation)) = self.session.landed_pair() else {
@@ -3051,7 +3485,7 @@ impl ViewerBehavior<'_> {
         let axes = sketch::revolve_axes(
             doc,
             evaluation,
-            *selected,
+            selected,
             display,
             self.delta.get(),
             self.session.tol(),
@@ -3067,7 +3501,7 @@ impl ViewerBehavior<'_> {
     /// `Vec`. What it carries beyond the segments is `undrawn()` — how
     /// many legs the seam refused — and `extent()`, what a fit frames.
     /// Nothing here holds `undrawn()`: the badge that would say so is
-    /// the VNEWS row `an-overlay-leg-past-the-display-seam-is-not-badged`.
+    /// the CHROME row `an-overlay-leg-past-the-display-seam-is-not-badged`.
     ///
     /// From the landed evaluation, every frame, because a profile node
     /// has no body until something extrudes it and so nothing else
@@ -4499,7 +4933,7 @@ mod tests {
     /// viewer binds, by construction: a hand-written
     /// `[Primary, Secondary, Middle]` here would be a complete list of
     /// [`input::PointerButton`] that nothing forces — the shape
-    /// `work/view/viewer-suites-hold-hand-written-complete-variant-lists.md`
+    /// `work/chrome/viewer-suites-hold-hand-written-complete-variant-lists.md`
     /// catalogues, and one `viewer-vocab-declared-once.sh` names as a
     /// blind spot it cannot see. Derived, the row also widens itself
     /// on the day a side button gains a binding.
@@ -4849,6 +5283,7 @@ mod tests {
             edit_in_place: true,
             constructions: &super::Constructions::default(),
             fit: true,
+            added: &[],
             input: &map,
             viewport,
             events: &[],
@@ -5274,6 +5709,7 @@ mod tests {
                 edit_in_place: true,
                 constructions,
                 fit: false,
+                added: &[],
                 input: &map,
                 viewport: ViewportSize {
                     width_px: 800.0,
@@ -5326,6 +5762,7 @@ mod tests {
                 edit_in_place: true,
                 constructions,
                 fit: true,
+                added: &[],
                 input: &map,
                 viewport: ViewportSize {
                     width_px: 800.0,
@@ -5817,10 +6254,11 @@ mod tests {
         let said = crate::pane::headless::painted_text(|ui| {
             crate::pane::profile::preview_verdict(
                 ui,
-                crate::theme::Theme::DEFAULT,
-                crate::props::Notation::DEFAULT,
-                Some(&preview),
-                &|_| false,
+                (
+                    crate::theme::Theme::DEFAULT,
+                    crate::props::Notation::DEFAULT,
+                ),
+                &preview,
             );
         });
         assert!(
@@ -5893,6 +6331,7 @@ mod tests {
             false,
             row,
             &[],
+            &super::PlanesDrawn::default(),
         )
     }
 
@@ -6731,6 +7170,86 @@ mod callout_leader_tests {
 
     use super::{CALLOUT_WIDTH, CalloutWanted, Stands, place_callouts};
 
+    /// The places of callouts of known sizes.
+    fn placed(
+        rect: egui::Rect,
+        wanted: &[(CalloutWanted, egui::Vec2)],
+        line: egui::Rect,
+    ) -> Vec<Option<egui::Rect>> {
+        let asked: Vec<CalloutWanted> = wanted.iter().map(|(wanted, _)| *wanted).collect();
+        place_callouts(rect, &asked, (&[line], &[]), |i| wanted[i].1)
+    }
+
+    /// **Callouts are laid out only as far as they can be placed**: of two
+    /// hundred, those the share holds and the one that goes over it.
+    ///
+    /// Red if every one is laid out before any is placed: 200.
+    #[test]
+    fn no_more_callouts_are_laid_out_than_are_tried() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 500.0));
+        let docked = CalloutWanted {
+            stands: Stands::Docked,
+            sited: false,
+        };
+        let mut laid = 0;
+        let places = place_callouts(rect, &[docked; 200], (&[line_in(rect)], &[]), |_| {
+            laid += 1;
+            egui::vec2(200.0, 50.0)
+        });
+        // A third of the viewport is 116666 square points, and one takes
+        // 10000.
+        assert_eq!(laid, 12);
+        assert_eq!(places.iter().flatten().count(), 11);
+    }
+
+    /// **What a callout stands clear of only while it can takes no
+    /// callout's place**: wherever one alone, or one of three, is placed
+    /// with nothing of the kind, one is with it, clear of it where another
+    /// place is free.
+    ///
+    /// *Red if* such a place is kept as the overflow line's is.
+    #[test]
+    fn a_yielding_place_costs_no_callout() {
+        let mut seed = 7_u64;
+        let mut next = move |below: f32| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            #[allow(clippy::cast_precision_loss)]
+            let share = (seed >> 40) as f32 / (1_u64 << 24) as f32;
+            share * below
+        };
+        let (mut clear, mut over) = (0, 0);
+        for turn in 0..160 {
+            let across = egui::vec2(230.0 + next(500.0), 90.0 + next(400.0));
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, across);
+            let line = line_in(rect);
+            let corner = egui::Rect::from_min_max(
+                egui::pos2(0.0, rect.bottom() - 88.0),
+                egui::pos2(88.0, rect.bottom()),
+            );
+            let wanted: Vec<_> = (0..[1, 3][turn % 2])
+                .map(|_| {
+                    let at = egui::pos2(next(across.x), next(across.y));
+                    let stands = Stands::Over(at);
+                    let sited = true;
+                    let size = egui::vec2(150.0 + next(100.0), 30.0 + next(60.0));
+                    (CalloutWanted { stands, sited }, size)
+                })
+                .collect();
+            let asked: Vec<_> = wanted.iter().map(|(wanted, _)| *wanted).collect();
+            let without = placed(rect, &wanted, line);
+            let with = place_callouts(rect, &asked, (&[line], &[corner]), |i| wanted[i].1);
+            let some = |places: &[Option<egui::Rect>]| places.iter().any(Option::is_some);
+            assert_eq!(some(&with), some(&without), "{rect:?} {wanted:?}");
+            if with.iter().flatten().any(|at| at.intersects(corner)) {
+                assert_eq!(with, without, "placed as with no such place");
+                over += 1;
+            } else {
+                clear += usize::from(some(&with));
+            }
+        }
+        assert!(clear > 40 && over > 2, "the premise: {clear}, {over}");
+    }
+
     /// A row in the top right corner of `rect`, as the overflow line's.
     fn line_in(rect: egui::Rect) -> egui::Rect {
         let size = egui::vec2(240.0, 36.0);
@@ -6744,16 +7263,18 @@ mod callout_leader_tests {
     /// the line, or, with no room there, has no place.**
     #[test]
     fn a_callout_whose_point_the_line_covers_stands_clear_of_the_line() {
-        let wanted = [CalloutWanted {
-            size: egui::vec2(60.0, 30.0),
-            stands: Stands::Over(egui::pos2(150.0, 20.0)),
-            sited: true,
-        }];
+        let wanted = [(
+            CalloutWanted {
+                stands: Stands::Over(egui::pos2(150.0, 20.0)),
+                sited: true,
+            },
+            egui::vec2(60.0, 30.0),
+        )];
         for (height, fits) in [(200.0, true), (60.0, false)] {
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(256.0, height));
             let line = line_in(rect);
             assert!(line.contains(egui::pos2(150.0, 20.0)), "the premise");
-            let places = place_callouts(rect, &wanted, line);
+            let places = placed(rect, &wanted, line);
             assert_eq!(places[0].is_some(), fits, "{height} high: {places:?}");
             assert!(places[0].is_none_or(|at| !at.intersects(line)));
         }
@@ -6764,14 +7285,16 @@ mod callout_leader_tests {
     #[test]
     fn one_callout_is_drawn_wherever_one_fits() {
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
-        let docked = |width: f32, height: f32| CalloutWanted {
-            size: egui::vec2(width, height),
-            stands: Stands::Docked,
-            sited: false,
+        let docked = |width: f32, height: f32| {
+            let wanted = CalloutWanted {
+                stands: Stands::Docked,
+                sited: false,
+            };
+            (wanted, egui::vec2(width, height))
         };
         let (wide, large) = (docked(400.0, 30.0), docked(280.0, 130.0));
-        let drawn = |wanted: &[CalloutWanted]| -> Vec<bool> {
-            place_callouts(rect, wanted, line_in(rect))
+        let drawn = |wanted: &[(CalloutWanted, egui::Vec2)]| -> Vec<bool> {
+            placed(rect, wanted, line_in(rect))
                 .iter()
                 .map(Option::is_some)
                 .collect()
@@ -6790,12 +7313,14 @@ mod callout_leader_tests {
     #[test]
     fn a_failure_with_a_point_on_the_model_is_drawn_first() {
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
-        let wanted = [false, false, true, true].map(|sited| CalloutWanted {
-            size: egui::vec2(200.0, 50.0),
-            stands: Stands::Docked,
-            sited,
+        let wanted = [false, false, true, true].map(|sited| {
+            let wanted = CalloutWanted {
+                stands: Stands::Docked,
+                sited,
+            };
+            (wanted, egui::vec2(200.0, 50.0))
         });
-        let places = place_callouts(rect, &wanted, line_in(rect));
+        let places = placed(rect, &wanted, line_in(rect));
         let drawn: Vec<bool> = places.iter().map(Option::is_some).collect();
         assert_eq!(drawn, [false, false, true, true]);
     }
@@ -6806,15 +7331,13 @@ mod callout_leader_tests {
     #[test]
     fn a_callout_whose_point_leaves_the_view_moves_no_docked_one() {
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 500.0));
-        let at = |stands: Stands, sited: bool| CalloutWanted {
-            size: egui::vec2(200.0, 50.0),
-            stands,
-            sited,
+        let at = |stands: Stands, sited: bool| {
+            (CalloutWanted { stands, sited }, egui::vec2(200.0, 50.0))
         };
         let docked = [at(Stands::Docked, false), at(Stands::Docked, false)];
         let places = |stands: Stands| {
             let wanted = [at(stands, true), docked[0], docked[1]];
-            place_callouts(rect, &wanted, line_in(rect))
+            placed(rect, &wanted, line_in(rect))
         };
         let in_view = places(Stands::Over(egui::pos2(350.0, 400.0)));
         let out_of_view = places(Stands::Docked);
@@ -6895,25 +7418,31 @@ mod callout_leader_tests {
         let (mut placed_count, mut crossed) = (0, 0);
         let mut named = Vec::new();
         for trial in 0..trials {
-            let wanted: Vec<CalloutWanted> = (0..failures)
-                .map(|_| CalloutWanted {
-                    size: egui::vec2(
+            let wanted: Vec<(CalloutWanted, egui::Vec2)> = (0..failures)
+                .map(|_| {
+                    let size = egui::vec2(
                         CALLOUT_WIDTH.min(window.x - 40.0),
                         80.0 + 90.0 * seeded.next(),
-                    ),
-                    sited: true,
-                    stands: if seeded.next() > 0.15 {
+                    );
+                    let stands = if seeded.next() > 0.15 {
                         Stands::Over(egui::pos2(
                             20.0 + (window.x - 40.0) * seeded.next(),
                             20.0 + (window.y - 40.0) * seeded.next(),
                         ))
                     } else {
                         Stands::Docked
-                    },
+                    };
+                    (
+                        CalloutWanted {
+                            sited: true,
+                            stands,
+                        },
+                        size,
+                    )
                 })
                 .collect();
-            let places = place_callouts(rect, &wanted, line_in(rect));
-            for (i, (place, want)) in places.iter().zip(&wanted).enumerate() {
+            let places = placed(rect, &wanted, line_in(rect));
+            for (i, (place, (want, _))) in places.iter().zip(&wanted).enumerate() {
                 let (Some(place), Some(at)) = (place, want.stands.anchor()) else {
                     continue;
                 };
@@ -6962,5 +7491,181 @@ mod callout_leader_tests {
         println!("leaders placed={} crossed={}", total.0, total.1);
         assert!(total.0 > 0, "the premise: some anchored callout is placed");
         assert!(broken.is_empty(), "{}", broken.join("\n"));
+    }
+}
+
+/// Review of PR 10171: a callout's place against the search it replaced.
+#[cfg(test)]
+mod review_10171 {
+    use super::{CALLOUT_CLEARANCE, CALLOUT_GAP, CalloutWanted, Stands, crosses, place_each};
+    use test_utils::fuzz::Rng;
+
+    /// The search as it was at `111c03afe`.
+    fn place_each_was(
+        rect: egui::Rect,
+        wanted: &[(CalloutWanted, egui::Vec2)],
+        line: egui::Rect,
+    ) -> Vec<Option<egui::Rect>> {
+        let room = rect.shrink(CALLOUT_GAP);
+        let mut taken: Vec<egui::Rect> = wanted
+            .iter()
+            .filter_map(|(w, _)| w.stands.anchor())
+            .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
+            .chain([line])
+            .collect();
+        let inside = |r: egui::Rect| {
+            let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
+            let dy = (room.top() - r.top()).max(0.0) - (r.bottom() - room.bottom()).max(0.0);
+            r.translate(egui::vec2(dx, dy))
+        };
+        let desired: Vec<egui::Rect> = wanted
+            .iter()
+            .map(|(w, size)| match w.stands {
+                Stands::Over(at) => egui::Rect::from_min_size(
+                    egui::pos2(at.x - size.x / 2.0, at.y - CALLOUT_CLEARANCE - size.y),
+                    *size,
+                ),
+                Stands::Docked => egui::Rect::from_min_size(room.min, *size),
+            })
+            .collect();
+        let mut order: Vec<usize> = (0..wanted.len()).collect();
+        let rank = |i: usize| match wanted[i].0.stands {
+            // One with no point on the model never leaves the edge, so one
+            // whose point has left the view docks after it, and moves none.
+            Stands::Docked => u8::from(wanted[i].0.sited),
+            Stands::Over(_) => 2,
+        };
+        order.sort_by(|&a, &b| {
+            (rank(a), desired[a].top(), desired[a].left())
+                .partial_cmp(&(rank(b), desired[b].top(), desired[b].left()))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut placed = vec![None; wanted.len()];
+        // The leaders drawn so far, each from its anchor to its callout: a
+        // callout placed later stands off them as it stands off a callout.
+        let mut leaders: Vec<[egui::Pos2; 2]> = Vec::new();
+        for i in order {
+            let want = desired[i];
+            let anchor = wanted[i].0.stands.anchor();
+            let free = |r: &egui::Rect, taken: &[egui::Rect]| {
+                room.contains_rect(*r)
+                    && !taken
+                        .iter()
+                        .any(|t| t.expand(CALLOUT_GAP / 2.0).intersects(r.shrink(0.5)))
+                    && !leaders
+                        .iter()
+                        .any(|leader| crosses(*leader, r.expand(CALLOUT_GAP / 2.0)))
+                    // Its own leader passes under no rect taken but its own
+                    // anchor's square, where it starts.
+                    && anchor.is_none_or(|at| {
+                        taken
+                            .iter()
+                            .filter(|t| !t.contains(at))
+                            .all(|t| !crosses([at, r.clamp(at)], *t))
+                    })
+            };
+            // Beside every rect taken, on each of its four sides, from the
+            // place wanted and from each of those once more: two moves reach
+            // a corner between two taken rects.
+            let beside = |from: egui::Rect, taken: &[egui::Rect]| -> Vec<egui::Rect> {
+                let size = from.size();
+                let mut out = Vec::with_capacity(4 * taken.len());
+                for t in taken {
+                    out.push(egui::Rect::from_min_size(
+                        egui::pos2(from.left(), t.top() - CALLOUT_GAP - size.y),
+                        size,
+                    ));
+                    out.push(egui::Rect::from_min_size(
+                        egui::pos2(from.left(), t.bottom() + CALLOUT_GAP),
+                        size,
+                    ));
+                    out.push(egui::Rect::from_min_size(
+                        egui::pos2(t.left() - CALLOUT_GAP - size.x, from.top()),
+                        size,
+                    ));
+                    out.push(egui::Rect::from_min_size(
+                        egui::pos2(t.right() + CALLOUT_GAP, from.top()),
+                        size,
+                    ));
+                }
+                out.into_iter().map(inside).collect()
+            };
+            let first = inside(want);
+            let mut candidates = vec![first];
+            let once = beside(first, &taken);
+            for c in &once {
+                if !free(c, &taken) {
+                    candidates.extend(beside(*c, &taken));
+                }
+            }
+            candidates.extend(once);
+            let away = |r: &egui::Rect| {
+                let d = r.min - want.min;
+                d.x.abs() + d.y.abs()
+            };
+            let best = candidates
+                .into_iter()
+                .filter(|c| free(c, &taken))
+                .min_by(|a, b| {
+                    away(a)
+                        .partial_cmp(&away(b))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+            if let Some(best) = best {
+                taken.push(best);
+                if let Some(at) = anchor {
+                    leaders.push([at, best.clamp(at)]);
+                }
+                placed[i] = Some(best);
+            }
+        }
+        placed
+    }
+
+    /// **Every callout stands where it did**, over random callouts, many
+    /// of one point and many alike, in viewports down to none at all.
+    #[test]
+    fn review_every_callout_stands_where_it_did() {
+        let mut rng = Rng::from_seed(10_171);
+        let (mut placed, mut none) = (0, 0);
+        for case in 0..600_usize {
+            // On a coarse grid, so that places tie.
+            let mut on_grid = |n: usize, step: f32| {
+                let at = u16::try_from(rng.below(n)).unwrap_or(0);
+                f32::from(at) * step
+            };
+            let size = match case % 10 {
+                0 => egui::Vec2::ZERO,
+                1 => egui::vec2(60.0, 40.0),
+                _ => egui::vec2(200.0 + on_grid(9, 100.0), 150.0 + on_grid(7, 100.0)),
+            };
+            let rect = egui::Rect::from_min_size(egui::pos2(on_grid(3, 50.0), 10.0), size);
+            let line = egui::Rect::from_min_size(
+                egui::pos2(rect.right() - 120.0, rect.top() + 5.0),
+                egui::vec2(110.0, 20.0),
+            );
+            let step = if case % 2 == 0 { 50.0 } else { 7.3 };
+            let wanted: Vec<(CalloutWanted, egui::Vec2)> = (0..1 + case % 9)
+                .map(|i| {
+                    let at = egui::pos2(
+                        rect.left() - 50.0 + on_grid(14, step),
+                        rect.top() - 50.0 + on_grid(10, step),
+                    );
+                    let stands = if on_grid(4, 1.0) < 1.0 {
+                        Stands::Docked
+                    } else {
+                        Stands::Over(at)
+                    };
+                    let size = egui::vec2(60.0 + on_grid(3, 40.0), 20.0 + on_grid(2, 20.0));
+                    let sited = i % 2 == 0;
+                    (CalloutWanted { stands, sited }, size)
+                })
+                .collect();
+            let now = place_each(rect, &wanted, &[line]);
+            assert_eq!(now, place_each_was(rect, &wanted, line), "case {case}");
+            placed += now.iter().flatten().count();
+            none += now.iter().filter(|place| place.is_none()).count();
+        }
+        assert!(placed > 600 && none > 100, "{placed} placed, {none} not");
     }
 }

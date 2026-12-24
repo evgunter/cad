@@ -9,6 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_pair::pose::EdgePairPose;
 use geom::Curve3;
 use geom_core::k_stats::{Bracket, margin_watch};
 use geom_core::sym::with_session;
@@ -17,9 +18,6 @@ use geom_core::{Dual, Interval, Point3, Real, Sign, Size, Sym, SymBudget, UnitVe
 use super::meet_rows::{ZERO, band, u_for};
 use super::pose::{Pose, pose};
 use super::span::Span;
-
-const PARALLEL: &str = "curve_pair_pose_parallel";
-const CLEAR: &str = "curve_pair_pose_clear";
 
 /// A carrier, built at each scalar from its stated data (a direction
 /// is not carried into a box lane, only built there).
@@ -74,7 +72,7 @@ struct Read {
     windows: usize,
     parallel: Vec<Sign>,
     clear: Vec<Sign>,
-    escalated: Vec<&'static str>,
+    escalated: Vec<geom_core::Predicate>,
 }
 
 fn kind<T: Real>(p: &Pose<T>) -> &'static str {
@@ -112,8 +110,8 @@ fn read_at<T: geom::StoresFoot>((a, sa): &Side, (b, sb): &Side) -> Read {
     Read {
         pose: got.as_ref().map(kind).map_err(|f| format!("{f:?}")),
         windows,
-        parallel: signs(PARALLEL),
-        clear: signs(CLEAR),
+        parallel: signs(EdgePairPose::Parallel.erased()),
+        clear: signs(EdgePairPose::Clear.erased()),
         escalated: log.escalations.iter().map(|e| e.predicate()).collect(),
     }
 }
@@ -207,7 +205,7 @@ fn square_edges_meeting_at_a_point_route_alike_with_nothing_escalated() {
 /// **A line leaving a circle's rim square to its plane reads its
 /// parallel margin alike at every scalar**: Negative, never in band.
 /// The polish that places the meeting logs escalations of its own
-/// (`curve_carrier_piece_clear_by`), which this row does not read.
+/// (`geom::CarrierRead::PieceClearBy`), which this row does not read.
 /// Red where the window has no pad, and where the pad is `e` with no
 /// rounding charge (the margin, `−|d̂·n̂|·e` with the dot at `1 ±
 /// ulp`, straddles the escalation edge at the box scalars).
@@ -220,7 +218,7 @@ fn a_line_square_to_a_conics_plane_reads_its_parallel_margin_alike() {
             "at {lane}"
         );
         assert!(
-            !read.escalated.contains(&PARALLEL),
+            !read.escalated.contains(&EdgePairPose::Parallel.erased()),
             "at {lane}: {:?}",
             read.escalated
         );
@@ -247,7 +245,7 @@ fn the_clear_screen_reads_a_zero_gap_alike_at_every_scalar() {
             read.clear
         );
         assert!(
-            !read.escalated.contains(&CLEAR),
+            !read.escalated.contains(&EdgePairPose::Clear.erased()),
             "at {lane}: the clear screen escalated: {:?}",
             read.escalated
         );
@@ -400,7 +398,7 @@ fn an_obtuse_corner_past_thirty_degrees_reads_past_the_band() {
                 "{degrees}° at {lane}"
             );
             assert!(
-                !read.escalated.contains(&PARALLEL),
+                !read.escalated.contains(&EdgePairPose::Parallel.erased()),
                 "{degrees}° at {lane}: {:?}",
                 read.escalated
             );
@@ -421,6 +419,14 @@ const STEPS: [(f64, bool); 4] = [(-1.5, false), (-0.5, false), (0.5, true), (1.5
 /// - Two lines: a span of length `l` on `x̂` under a line at angle `θ` in
 ///   the plane `z = h`, crossing over the span's middle and covering it
 ///   (overlap `l`, offset `h`, rate `sin θ`), over 7 angles and 4 lengths.
+///   They stand `h` apart all along, which their offsets at the overlap's
+///   ends say too (`held_off`): below `E + 2·rate·e` they are certified
+///   nowhere, and from it where the drift over the overlap's half, `D`, is
+///   no more than `E`. That reading is along the middle's direction, the
+///   sum of two offsets of about `D` that leaves `h`. Its rounding `r`
+///   turns the direction by `r/h`, and the least reading by `D·r/h`, which
+///   a drift far past `h` makes the larger part of the pad `2·rate·e`:
+///   the row asks nothing between the two heights there.
 /// - A line and an ellipse (semi-axes 2 and 1, in `z = 0`): a line
 ///   through `(0, 0, h)` at `θ` out of the plane along the major axis,
 ///   covering the ellipse's extent (overlap `4·cos θ`, height at the
@@ -428,9 +434,9 @@ const STEPS: [(f64, bool); 4] = [(-1.5, false), (-0.5, false), (0.5, true), (1.5
 ///
 /// Below `h*` by half a step no scalar reads `Parallel`, and from half a
 /// step above every scalar does. Red where the rate is taken below its
-/// own (`rate/2`: certified below `h*`), where the overlap's half is
-/// read as a quarter, where the pad is `e` (below), and where the pad is
-/// `3e` (above, at the steeper angles).
+/// own (`rate/2`: certified below `h*`), where the ellipse's overlap has
+/// its half read as a quarter, where the pad is `e` (below), and where the
+/// pad is `3e` (above, at the steeper angles).
 #[test]
 fn the_parallel_argument_starts_at_the_offsets_own_threshold() {
     let e = 10.0 * ZERO;
@@ -438,20 +444,28 @@ fn the_parallel_argument_starts_at_the_offsets_own_threshold() {
     for theta in [1e-9_f64, 1e-6, 1e-3, 0.1, 0.5, 1.0, 1.4] {
         for l in [1e-3_f64, 0.1, 1.0, 10.0] {
             let (s, c) = theta.sin_cos();
-            let starts = e + s * (l / 2.0 + 2.0 * e);
+            let (least, starts) = (e + s * 2.0 * e, e + s * (l / 2.0 + 2.0 * e));
             for (k, certified) in STEPS {
-                let h = starts + k * step(s);
-                let cover = 2.0 * l / c;
-                let pair = (
-                    (line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, l)),
-                    (line([l / 2.0, 0.0, h], [c, s, 0.0]), (-cover, cover)),
-                );
-                for (lane, read) in three_lanes(&pair) {
-                    assert_eq!(
-                        read.pose == Ok("Parallel"),
-                        certified,
-                        "two lines, θ = {theta}, l = {l}, {k} steps from h*, at {lane}: {read:?}"
+                let mut heights = vec![if certified { starts } else { least }];
+                // The drift the ends' reading is held to (above).
+                if s * l / 2.0 <= e {
+                    heights.push(least);
+                }
+                for start in heights {
+                    let h = start + k * step(s);
+                    let cover = 2.0 * l / c;
+                    let pair = (
+                        (line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, l)),
+                        (line([l / 2.0, 0.0, h], [c, s, 0.0]), (-cover, cover)),
                     );
+                    for (lane, read) in three_lanes(&pair) {
+                        assert_eq!(
+                            read.pose == Ok("Parallel"),
+                            certified,
+                            "two lines, θ = {theta}, l = {l}, {k} steps from {start:e}, \
+                             at {lane}: {read:?}"
+                        );
+                    }
                 }
             }
         }

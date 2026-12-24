@@ -143,6 +143,7 @@ fn dump_shelled(label: &str, body: &Body<f64>, t: f64, open: &[FaceKey]) -> Opti
         t,
         open,
         tol(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Ok(s) => {
             dump_rows(label, &s.body);
@@ -194,6 +195,7 @@ fn r1_rows_corpus() {
         &finished("the operand", vessel(1.0, 2.0), tol()),
         0.1,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("hollows")
     .body;
@@ -260,7 +262,7 @@ fn zone(rho: f64, c: f64, a: f64, b: f64) -> f64 {
     PI * (rho * rho * (b - a) - ((b - c).powi(3) - (a - c).powi(3)) / 3.0)
 }
 
-fn check_result(what: &str, body: &Body<f64>, want: f64, tol_abs: f64) {
+fn check_result(what: &str, body: &topo::AtRestBody<f64>, want: f64, tol_abs: f64) {
     assert_eq!(
         topo::validate_geometric(body, tol()),
         Ok(()),
@@ -292,12 +294,7 @@ fn check_result(what: &str, body: &Body<f64>, want: f64, tol_abs: f64) {
         "{what}: volume {} vs {want}",
         props.enclosure.volume
     );
-    let mesh = mesh::tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        1e-3,
-        tol(),
-    )
-    .expect("tessellates");
+    let mesh = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
 }
 
@@ -309,8 +306,13 @@ fn r1_end_to_end() {
     // 1. The pole-touching ball: one wall in one band, no seam ring.
     let (r, t): (f64, f64) = (1.0, 0.05);
     let sphere = unit_ball();
-    let out = topo::shell(&finished("the operand", sphere.clone(), tol()), t, tol())
-        .expect("the ball shells");
+    let out = topo::shell(
+        &finished("the operand", sphere.clone(), tol()),
+        t,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the ball shells");
     let want = 4.0 / 3.0 * PI * (r.powi(3) - (r - t).powi(3));
     check_result("ball", &out.body, want, 1e-12);
     // Every inner vertex — the two poles — is concentric at r − t.
@@ -338,8 +340,13 @@ fn r1_end_to_end() {
     let vase = sphere_zone_vase(rv, h);
     let big = (rv * rv + (h / 2.0) * (h / 2.0)).sqrt();
     let outer = zone(big, h / 2.0, 0.0, h);
-    let sealed = topo::shell(&finished("the operand", vase.clone(), tol()), tv, tol())
-        .expect("the vase hollows");
+    let sealed = topo::shell(
+        &finished("the operand", vase.clone(), tol()),
+        tv,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the vase hollows");
     check_result(
         "vase sealed",
         &sealed.body,
@@ -351,6 +358,7 @@ fn r1_end_to_end() {
         tv,
         &cap_at_y(&vase, h),
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the vase opens");
     check_result(
@@ -366,6 +374,7 @@ fn r1_end_to_end() {
         &finished("the operand", vessel(1.0, 2.0), tol()),
         0.1,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the vessel hollows")
     .body;
@@ -383,6 +392,7 @@ fn r1_end_to_end() {
         t8,
         &ceiling,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("opens on the void ceiling");
     let cyl = |rr: f64, hh: f64| PI * rr * rr * hh;
@@ -446,7 +456,12 @@ fn r1_hunt_the_pcurve_arm() {
     ];
     for (name, body, t) in cases {
         let v = topo::validate_geometric(&body, tol());
-        let out = topo::shell(&finished("the operand", body.clone(), tol()), t, tol());
+        let out = topo::shell(
+            &finished("the operand", body.clone(), tol()),
+            t,
+            tol(),
+            geom_core::WorkAllowance::ONE,
+        );
         match &out {
             Ok(s) => println!(
                 "[r1hunt] {name}: operand tier3 {} -> shells, rows {}, tier3 {:?}",
