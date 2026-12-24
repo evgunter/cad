@@ -11,8 +11,14 @@
 //! farther in space. Where a corner of one is nearer than that share, Newton
 //! is run from there and what is found kept, so the bound only falls.
 //!
-//! What is left is proved: with every piece dropped, no point of the surface
-//! is nearer than that share of the distance. Pieces need be no smaller than
+//! With every piece dropped, no point of the surface is nearer than that
+//! share of the distance, less [`RESOLVED`] of the coordinates. A piece's
+//! bound is read downward on enclosures, so it holds whatever it rounds; the
+//! distance found is an `f64` some rounding steps out, far inside
+//! [`RESOLVED`]. A foot within [`RESOLVED`] of the point asks for a place
+//! nearer than zero, which no distance is, so the whole net is dropped in one
+//! piece: a point on the surface has its foot at itself to that, and no
+//! better is said. Pieces need be no smaller than
 //! the distance itself, whatever the chart does there: round a side collapsed
 //! to a point, along a seam, and for a point about as far from all of the
 //! surface.
@@ -49,8 +55,8 @@ enum Piece {
 }
 
 /// A lower bound on the distance from the origin to the hull of `points`
-/// (module docs), zero or less where the hull may hold it. `None` where a
-/// point is no number.
+/// (module docs), zero where the hull may hold it. `None` where a point is
+/// no number.
 fn clear(points: &[[Interval; 3]]) -> Option<f64> {
     let mut sum = [0.0; 3];
     for q in points {
@@ -67,7 +73,7 @@ fn clear(points: &[[Interval; 3]]) -> Option<f64> {
         .map(|q| dot(&toward, q).ends().map(Ends::lo))
         .try_fold(f64::INFINITY, |least, at| Some(least.min(at?)))?;
     let bound = Interval::from_bounds(reached, reached) / norm_sq(&toward).sqrt();
-    Some(bound.ends().map_or(0.0, Ends::lo))
+    Some(bound.ends().map_or(0.0, Ends::lo).max(0.0))
 }
 
 impl<T: CertifiedBounds> NurbsSurface<T> {
@@ -281,16 +287,13 @@ mod tests {
         wall.nearest_from(p, first, NEAREST_MAX_PIECES)
     }
 
-    /// That `p`'s foot is read for the nearest and stands at `least`, to the
-    /// share.
+    /// That `p`'s foot is read for the nearest and stands at `least`, to a
+    /// hundredth.
     fn nearest(wall: &NurbsSurface<f64>, p: Point3<f64>, least: f64) -> usize {
         let (run, pieces) = read(wall, p);
         let off = run.best.unwrap().distance;
         assert!(run.nearest, "{p:?}: not read for the nearest");
-        assert!(
-            off <= least / NEARER_SHARE + 4.0 * RESOLVED,
-            "{p:?}: {off:e}, not {least:e}"
-        );
+        assert!(off <= least / 0.99 + 1e-13, "{p:?}: {off:e}, not {least:e}");
         pieces
     }
 
@@ -370,6 +373,33 @@ mod tests {
                         assert!(pieces < 1000, "{what} at {past:e}: {pieces}");
                     }
                 }
+            }
+        }
+    }
+
+    /// **A point on the wall is answered at its foot**, at once where it is no
+    /// farther off than its distance is resolved: at `0` and `1e-16` off, one
+    /// piece, and at `1e-13` as any point is, on the sphere's equator and
+    /// beside its pole, its foot as near as the point.
+    ///
+    /// *Breaks if* a piece holding the point is cut though nothing nearer is
+    /// asked for, or the resolution is coarser than the wall is told apart.
+    #[test]
+    fn a_point_on_the_wall_is_answered_at_its_foot() {
+        let sphere = sphere();
+        for (u, v) in [(0.3, 0.5), (0.3, 0.7), (0.3, 1.0 - 1e-5)] {
+            let on = sphere.eval(u, v);
+            for off in [0.0, 1e-16, 1e-13] {
+                let p = on + (on - Point3::origin()) * off;
+                let first = sphere.project_from_seed(p, u, v);
+                let (run, pieces) = sphere.nearest_from(p, first, NEAREST_MAX_PIECES);
+                let least = off + 4e-16;
+                assert!(
+                    run.nearest && run.best.unwrap().distance <= least,
+                    "{run:?}"
+                );
+                assert_eq!(pieces == 1, off < 1e-14, "{off:e}: {pieces} pieces");
+                nearest(&sphere, p, least);
             }
         }
     }

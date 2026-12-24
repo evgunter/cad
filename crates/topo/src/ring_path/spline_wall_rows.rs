@@ -745,3 +745,34 @@ fn at_a_dual_a_walls_paths_lean_and_cross_as_the_f64_builds_do() {
         "the leans read {leans:?} and {parities} parities are decided"
     );
 }
+
+/// **An end off the wall whose foot was not read for the nearest is no
+/// path's refusal but no answer**: a flat net, an end a metre over it. With
+/// every corner a number the end is off the wall and there is no path; with
+/// one far corner no number, nothing says the wall comes no nearer to the
+/// end, and the reading escalates at the foot.
+///
+/// *Breaks if* a far foot is read as the end's distance from the wall
+/// whether or not it was read for the nearest.
+#[test]
+fn an_end_whose_foot_was_not_read_for_the_nearest_escalates() {
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+    let paths = |corner: f64| {
+        let line = |inner: &[f64]| {
+            let all = [&[0.0; 2][..], inner, &[1.0; 2][..]].concat();
+            KnotVector::clamped(all, 1).unwrap()
+        };
+        let at = |i: usize| Point3::new((i / 2) as f64, (i % 2) as f64, 0.0);
+        let mut net: Vec<_> = (0..6).map(at).collect();
+        net[5].z = corner;
+        let flat = geom::NurbsSurface::new(line(&[0.5]), line(&[]), net, vec![1.0; 6]).unwrap();
+        let wall = SplineWall::of(&geom::Surface::Nurbs(Arc::new(flat))).unwrap();
+        let ends = (Point3::new(0.25, 0.5, 1.0), Point3::new(0.5, 0.25, 0.0));
+        wall.paths(ends, band)
+    };
+    assert!(paths(0.0).unwrap().is_empty(), "off the wall");
+    let Err(unread) = paths(f64::NAN) else {
+        panic!("a far foot not read for the nearest");
+    };
+    assert!(unread.margin.is_invalid(), "{unread:?}");
+}
