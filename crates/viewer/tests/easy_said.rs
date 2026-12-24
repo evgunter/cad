@@ -62,6 +62,13 @@ mod driven {
             .expect("its field")
     }
 
+    /// What is painted at `at`.
+    fn text_at(d: &Driver, at: Pos2) -> Option<String> {
+        let mut runs = d.screen().iter();
+        let run = runs.find(|run| run.visible().is_some_and(|rect| rect.contains(at)));
+        run.map(|run| run.text.trim().to_owned())
+    }
+
     /// `text` typed over what the field at `at` holds, and entered.
     fn enter(d: &mut Driver, at: Pos2, text: &str) {
         pick(d, at);
@@ -180,12 +187,7 @@ mod driven {
             ],
         );
         let field = |d: &Driver| beside(d, "n = ");
-        let count = |d: &Driver| {
-            let at = field(d);
-            let run =
-                (d.screen().iter()).find(|run| run.visible().is_some_and(|rect| rect.contains(at)));
-            run.map(|run| run.text.trim().to_owned())
-        };
+        let count = |d: &Driver| text_at(d, field(d));
         let held = count(&d);
         let steps = at(&d);
         let its = field(&d);
@@ -212,6 +214,72 @@ mod driven {
         assert_eq!(count(&d).as_deref(), Some("7"), "{}", d.dump());
         assert_eq!(at(&d), steps + 1, "a whole number is: {}", d.dump());
         assert!(!said(&d).contains("a count"), "{}", d.dump());
+    }
+
+    /// **A form's count answers a text as a document's does**: with what
+    /// is wrong with that text. Red where each reads "a count is a whole
+    /// number".
+    #[test]
+    fn a_forms_count_says_what_is_wrong_with_the_text() {
+        let mut d = empty("easy-count-words");
+        presses(&mut d, &["Add", "New profile", "Add circle loop"]);
+        presses(&mut d, &["circle", "split circle"]);
+        for (text, says) in [
+            ("5 mm", "this is a count"),
+            ("abc", "abc"),
+            ("1e30", "does not fit"),
+        ] {
+            let its = beside(&d, "n = ");
+            enter(&mut d, its, text);
+            let dump = said(&d);
+            assert!(d.shows(text), "{text} stands: {dump}");
+            assert!(!dump.contains(WHOLE), "{text}: {dump}");
+            assert!(dump.contains(says), "{text}: {dump}");
+        }
+    }
+
+    /// **A count's refused text is said as its field goes**: with its
+    /// loop, and with its form. Red where it goes without a word.
+    #[test]
+    fn a_counts_text_is_said_as_its_field_goes() {
+        const GONE: &str = "“2.5”, typed in a field, was discarded";
+        let mut d = empty("easy-count-gone");
+        presses(&mut d, &["Add", "New profile", "Add circle loop"]);
+        presses(&mut d, &["circle", "split circle"]);
+        let its = beside(&d, "n = ");
+        enter(&mut d, its, "2.5");
+        assert!(!said(&d).contains(GONE), "it stands: {}", d.dump());
+        click(&mut d, "split circle");
+        click(&mut d, "rectangle");
+        assert!(said(&d).contains(GONE), "{}", d.dump());
+    }
+
+    /// **A drag of a value that an expression drives keeps the reason**
+    /// that its press was refused for, through its moves and its release.
+    /// Red where a move says "no drag is in progress".
+    #[test]
+    fn a_refused_presss_reason_stands_through_the_drag() {
+        const DRIVEN: &str = "driven by an expression";
+        let mut d = empty("easy-driven");
+        presses(
+            &mut d,
+            &["Add", "New profile", "Add rectangle loop", "Extrude"],
+        );
+        let distance = beside(&d, "distance");
+        enter(&mut d, distance, "wide * 2");
+        click(&mut d, "Create variable");
+        let held = text_at(&d, distance);
+        assert_eq!(held.as_deref(), Some("wide * 2"), "{}", d.dump());
+        let from = beside(&d, "distance");
+        d.move_to(from);
+        d.step(vec![button(from, true)]);
+        for by in [12.0, 24.0, 36.0] {
+            moved(&mut d, from, by);
+            assert!(said(&d).contains(DRIVEN), "{by}: {}", d.dump());
+        }
+        d.step(vec![button(from + Vec2::new(36.0, 0.0), false)]);
+        d.settle().expect("settles");
+        assert!(said(&d).contains(DRIVEN), "{}", d.dump());
     }
 
     /// **Each choice of an arc's menus says what it is**: in words, or on
@@ -250,6 +318,18 @@ mod driven {
             assert!(d.shows(word), "{word}: {}", d.dump());
         }
         d.key(Key::Escape, Modifiers::NONE).expect("closes it");
+        // The menu keeps its width, so nothing after it moves. Red where
+        // it is as wide as the word it shows.
+        let after = d.find("point", 0).expect("the menu after it");
+        click(&mut d, winds);
+        let other = ["counterclockwise", "clockwise"]
+            .into_iter()
+            .find(|word| *word != winds)
+            .expect("two of them");
+        click(&mut d, other);
+        assert!(d.shows(other) && !d.shows(winds), "{}", d.dump());
+        let now = d.find("point", 0).expect("the menu after it");
+        assert_eq!(now, after, "{}", d.dump());
         click(&mut d, "point");
         for (label, meaning) in [
             ("point", "given by its x and y"),

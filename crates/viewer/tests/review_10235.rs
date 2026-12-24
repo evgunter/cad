@@ -270,7 +270,9 @@ mod driven {
         assert!(!d.shows("2.5"), "{}", d.dump());
     }
 
-    /// The same for a boolean member as the picks change place. Red.
+    /// **A member's refused text goes with its pick** as the picks change
+    /// place: it stands at the row the pick is in now. Red where it stays
+    /// at member 1, which is another pick.
     #[test]
     fn refused_text_does_not_move_to_another_members_count() {
         let mut d = on("rv-members", Some(rows().0));
@@ -280,7 +282,9 @@ mod driven {
         let at = count_at(&d, "member 1: read member");
         enter(&mut d, at, "2.5");
         click(&mut d, "the pattern of the copy of left");
-        assert!(!d.shows("2.5"), "{}", d.dump());
+        let read = |row| text_at(&d, count_at(&d, row));
+        assert_eq!(read("member 1: read member"), "0", "{}", d.dump());
+        assert_eq!(read("member 2: read member"), "2.5", "{}", d.dump());
     }
 
     /// **A form's count takes what a document's count takes**: `1 + 1`

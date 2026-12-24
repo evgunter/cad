@@ -252,3 +252,71 @@ impl FieldWriting {
         props::authored_in(self.unit, shown)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+
+    use pncad::geom_core::{Point2, Tol};
+    use pncad::profile::{ArcData, ArcMode, ArcSide, ArcSweep, Step, Target};
+
+    use super::{arc_mode_meaning, side_label, winding_label};
+
+    /// Which way the path turns that leaves the origin by `heading`, runs
+    /// along `arc` and closes straight: over zero where it turns left.
+    fn turned(heading: Option<f64>, arc: ArcData<f64>) -> f64 {
+        let start = [Step::At(Point2::origin())];
+        let steps = (start.into_iter())
+            .chain(heading.map(Step::Angle))
+            .chain([Step::ArcTo(arc), Step::LineTo(Target::Start)])
+            .collect();
+        let plane = crate::sketch::profile_plane();
+        let drawn = crate::sketch::preview(plane, &[steps], Tol::witness(), 1.0e-5)
+            .expect("the path draws");
+        let points = &drawn.loops[0].points;
+        let next = points.iter().cycle().skip(1);
+        (points.iter().zip(next))
+            .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+            .sum()
+    }
+
+    /// **An arc's words are the way that it turns**, by its side, its
+    /// winding and the sign of its bulge. Red where any pair is swapped.
+    #[test]
+    fn an_arcs_words_are_the_way_it_turns() {
+        for side in [ArcSide::Left, ArcSide::Right] {
+            let angle = core::f64::consts::FRAC_PI_2;
+            let left = turned(
+                Some(0.0),
+                ArcData::Sweep {
+                    r: 0.01,
+                    side,
+                    angle,
+                },
+            ) > 0.0;
+            let word = if left { "bends left" } else { "bends right" };
+            assert_eq!(side_label(side), word);
+        }
+        let target = Target::Point(Point2::new(0.02, 0.0));
+        for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
+            let c = Point2::new(0.01, 0.0);
+            let left = turned(None, ArcData::Center { c, winding, target }) > 0.0;
+            let word = if left {
+                "counterclockwise"
+            } else {
+                "clockwise"
+            };
+            assert_eq!(winding_label(winding), word);
+        }
+        let meaning = arc_mode_meaning(ArcMode::Bulge);
+        for (b, says) in [
+            (1.0, "1 is a half circle bending "),
+            (-1.0, "-1 one bending "),
+        ] {
+            let left = turned(None, ArcData::Bulge { target, b }) > 0.0;
+            let way = if left { "left" } else { "right" };
+            assert!(meaning.contains(&format!("{says}{way}")), "{b}: {meaning}");
+        }
+    }
+}

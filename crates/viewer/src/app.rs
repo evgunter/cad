@@ -5384,6 +5384,36 @@ mod tests {
         );
     }
 
+    /// **A move of a drag that lands clears what an earlier move was
+    /// refused for**, and nothing refused since the drag began. Red where
+    /// the batch does not deliver [`frame::drag_status`], and where
+    /// [`frame::refusal_subject`] calls a move's refusal the document's.
+    #[test]
+    fn a_move_that_lands_clears_what_an_earlier_one_was_refused_for() {
+        use pncad::document::Frame;
+        let tol = pncad::tolerance::witness();
+        let (doc, [block, _], _) = crate::test_support::two_blocks_apart(tol);
+        let mut app = ViewerApp::assemble_on_plate(&egui::Context::default(), tol)
+            .expect("startup that needs no graphics device");
+        app.session = crate::session::DocSession::inline(doc, tol);
+        app.session.pump();
+        let moved = |by| SessionOp::PreviewFreeMove {
+            node: block,
+            frame: Frame::translation([by, 0.0, 0.0]),
+        };
+        app.perform_batch(vec![SessionOp::BeginFreeMove { node: block }]);
+        assert!(app.status.is_none(), "it began: {:?}", app.status);
+        app.perform_batch(vec![moved(pncad::tolerance::SESSION_BOX_EXTENT)]);
+        assert!(app.status.is_some(), "the premise: a move is refused");
+        app.perform_batch(vec![moved(0.01)]);
+        assert!(app.status.is_none(), "{:?}", app.status);
+        app.perform_batch(vec![SessionOp::Undo]);
+        let said = format!("{:?}", app.status);
+        assert!(app.status.is_some(), "the premise: an undo is refused");
+        app.perform_batch(vec![moved(0.02)]);
+        assert_eq!(format!("{:?}", app.status), said);
+    }
+
     /// **Every painted part of the toolbar lies inside its row, at every
     /// width, and at or above the floor every control of the first row is
     /// wholly in sight** — swept from below the floor to a desktop

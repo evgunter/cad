@@ -4937,6 +4937,56 @@ mod tests {
         assert!(drafts.take_dropped().is_empty(), "nothing was lost");
     }
 
+    /// **A count's refused text stays with its loop as the loop lands**:
+    /// the step is new until then and has an id after, and the text is
+    /// that loop's by either, and no other's. Red where the text is keyed
+    /// by the draft's number for the loop alone, or by the loop's place.
+    #[test]
+    fn a_counts_refused_text_stays_with_its_loop_as_it_lands() {
+        use super::CountOf;
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        let tools = Tools::new();
+        let of = |edit: &ProfileEdit, loop_| CountOf::Pieces {
+            profile,
+            loop_: edit.loop_key(loop_),
+        };
+        let split = |x| Step::CircleSplit {
+            centre: Point2::new(x, 0.005),
+            radius: 0.001,
+            n: 4,
+            phase: 0.0,
+        };
+        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        for x in [0.003, 0.007] {
+            edit.add_loop(vec![split(x)], None, Notation::CANONICAL)
+                .expect("a loop");
+        }
+        edit.changed();
+        let (first, second) = (of(edit, 1), of(edit, 2));
+        let op = edit
+            .offer(false, false, |_, _, _| Ok(()))
+            .expect("the loops are offered");
+        let after = applied(&doc, edit);
+        drafts.counts.refuse(second.clone(), "2.5".to_owned());
+        assert_eq!(drafts.counts.text(&first), None);
+        assert!(drafts.retain_counts(&tools, &doc).is_empty(), "it stands");
+
+        drafts.landed(&op, Some(&after));
+        let edit = drafts.profile_edit(&after, profile).expect("held");
+        let (first, now) = (of(edit, 1), of(edit, 2));
+        assert_ne!(now, second, "the premise: the step has an id now");
+        assert_eq!(drafts.counts.text(&now), Some("2.5"));
+        assert_eq!(drafts.counts.text(&first), None);
+        assert!(drafts.retain_counts(&tools, &after).is_empty(), "it stands");
+
+        let edit = drafts.profile_edit(&after, profile).expect("held");
+        edit.remove_loop(2);
+        let gone = drafts.retain_counts(&tools, &after);
+        let texts: Vec<&str> = gone.iter().map(|gone| gone.text.as_str()).collect();
+        assert_eq!(texts, ["2.5"], "and is said as its loop goes");
+        assert!(drafts.counts.is_empty());
+    }
+
     /// **A held step is its committed step through every row edit
     /// around it**: an insert is new, a removal is dropped, a reorder
     /// moves the id with its row, and a moved number or a changed
